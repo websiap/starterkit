@@ -64,10 +64,10 @@ export const dbSql = <T>(run: (sql: SqlStorage) => T) =>
   runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => run(state.storage.sql))
 
 /** An enrolled server with its fake agent online. */
-export async function onlineServer(adminCookie: string, name = 'Web 1') {
+export async function onlineServer(adminCookie: string, name = 'Web 1', hello: object = HELLO) {
   const ticket = await addServer(adminCookie, name)
   const { credential } = await enroll(tokenOf(ticket))
-  const fake = await agent(credential!)
+  const fake = await agent(credential!, hello)
   await until(async () => (await serverOf(adminCookie, ticket.server.id))?.online === true)
   return { server: ticket.server, credential: credential!, agent: fake }
 }

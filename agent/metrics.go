@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -113,7 +114,8 @@ func parseLoad(loadavg string) []float64 {
 	return load
 }
 
-// disks lists real filesystems, one entry per device, at most maxDisks.
+// disks lists real filesystems, one entry per device, at most maxDisks. Read-only ones are left out (images are always
+// 100% full), except `/`, which a disk error can turn read-only.
 func (c *collector) disks() []disk {
 	file, err := os.Open(c.proc + "/mounts")
 	if err != nil {
@@ -125,7 +127,10 @@ func (c *collector) disks() []disk {
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() && len(disks) < maxDisks {
 		fields := strings.Fields(scanner.Text())
-		if len(fields) < 3 || !diskTypes[fields[2]] || seen[fields[0]] {
+		if len(fields) < 4 || !diskTypes[fields[2]] || seen[fields[0]] {
+			continue
+		}
+		if fields[1] != "/" && slices.Contains(strings.Split(fields[3], ","), "ro") {
 			continue
 		}
 		var st syscall.Statfs_t

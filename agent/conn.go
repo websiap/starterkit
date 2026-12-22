@@ -22,8 +22,14 @@ import (
 const (
 	pingEvery    = 30 * time.Second
 	silenceLimit = 90 * time.Second
-	metricsEvery = 30 * time.Second
-	maxBackoff   = 60 * time.Second
+	// While a terminal is open, someone is waiting: notice a dead connection and come back sooner.
+	busyPingEvery    = 10 * time.Second
+	busySilenceLimit = 30 * time.Second
+	busyMaxBackoff   = 10 * time.Second
+	metricsEvery     = 30 * time.Second
+	maxBackoff       = 60 * time.Second
+	// A connection that lasted this long worked: the next attempt starts over with a short wait.
+	healthyAfter = 20 * time.Second
 	// Close code the relay sends when this agent's credential is no longer valid (src/features/servers/relay.ts).
 	closeRevoked = 4001
 )
@@ -32,11 +38,14 @@ const (
 var errRevoked = errors.New("the app no longer accepts this agent's credential")
 
 type agent struct {
-	cfg     config
-	version string
+	cfg       config
+	version   string
+	terminals *sessions
 }
 
 func (a *agent) run(ctx context.Context) error {
+	a.terminals = newSessions()
+	defer a.terminals.stopAll()
 	backoff := time.Second
 	for {
 		started := time.Now()
@@ -47,8 +56,11 @@ func (a *agent) run(ctx context.Context) error {
 		if errors.Is(err, errRevoked) {
 			return err
 		}
-		if time.Since(started) > time.Minute {
+		if time.Since(started) > healthyAfter {
 			backoff = time.Second
+		}
+		if a.terminals.count() > 0 {
+			backoff = min(backoff, busyMaxBackoff)
 		}
 		wait := backoff + time.Duration(rand.Int64N(int64(backoff/2)+1))
 		log.Printf("disconnected (%v); reconnecting in %s", err, wait.Round(time.Second))
@@ -70,7 +82,8 @@ func wsURL(origin string) string {
 
 func (a *agent) hello() []byte {
 	hostname, _ := os.Hostname()
-	payload, _ := json.Marshal(map[string]string{"version": a.version, "os": osName(), "arch": runtime.GOARCH, "hostname": hostname})
+	// `sessions` also tells the relay that this agent keeps its shells when the connection drops.
+	payload, _ := json.Marshal(map[string]any{"version": a.version, "os": osName(), "arch": runtime.GOARCH, "hostname": hostname, "sessions": a.terminals.ids()})
 	return payload
 }
 
@@ -104,14 +117,14 @@ func (a *agent) connectOnce(ctx context.Context) error {
 	log.Printf("connected to %s", a.cfg.URL)
 
 	connCtx, stop := context.WithCancel(ctx)
+	defer a.terminals.detach() // after stop, which cancels pending sends
 	defer stop()
 	send := func(f frame) error {
 		writeCtx, cancel := context.WithTimeout(connCtx, 30*time.Second)
 		defer cancel()
 		return conn.Write(writeCtx, websocket.MessageBinary, encodeFrame(f))
 	}
-	terminals := newSessions(send)
-	defer terminals.stopAll()
+	a.terminals.attach(send)
 	if err := send(frame{Type: frameHello, Payload: a.hello()}); err != nil {
 		return err
 	}
@@ -134,26 +147,36 @@ func (a *agent) connectOnce(ctx context.Context) error {
 			continue // pong
 		}
 		if f, err := decodeFrame(data); err == nil {
-			terminals.handle(f)
+			a.terminals.handle(f)
 		}
 	}
 }
 
-// keepAlive pings every 30 s and drops a connection that has been silent for 90 s (a dead network path).
+// keepAlive pings every 30 s and drops a connection that has been silent for 90 s (a dead network path); every 10 s
+// and 30 s while a terminal is open.
 func (a *agent) keepAlive(ctx context.Context, stop context.CancelFunc, conn *websocket.Conn, lastRead *atomic.Int64) {
-	ticker := time.NewTicker(pingEvery)
+	ticker := time.NewTicker(busyPingEvery)
 	defer ticker.Stop()
+	lastPing := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
-		if time.Since(time.Unix(0, lastRead.Load())) > silenceLimit {
+		every, limit := pingEvery, silenceLimit
+		if a.terminals.count() > 0 {
+			every, limit = busyPingEvery, busySilenceLimit
+		}
+		if time.Since(time.Unix(0, lastRead.Load())) > limit {
 			log.Print("no answer from the app; reconnecting")
 			stop()
 			return
 		}
+		if time.Since(lastPing) < every-time.Second {
+			continue
+		}
+		lastPing = time.Now()
 		writeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		_ = conn.Write(writeCtx, websocket.MessageText, []byte("ping"))
 		cancel()

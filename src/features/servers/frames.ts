@@ -10,6 +10,8 @@ export const FRAME = {
   resize: 5,
   close: 6,
   exit: 7,
+  /** To the agent: continue a kept session, `{from, cols, rows}`. Back: its output continues at byte `{at}`. */
+  resume: 8,
 } as const
 
 export type FrameType = (typeof FRAME)[keyof typeof FRAME]

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -8,14 +9,24 @@ import (
 	"os/user"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/creack/pty"
 )
 
 // Terminal sessions: one root shell in a PTY per session id the relay opens. Output goes back as data frames;
 // when the shell ends, an exit frame says so and the session is forgotten.
+//
+// Sessions outlive the connection to the app: while it is down, a shell runs on and the end of its output is kept.
+// The next hello lists the sessions, and the relay resumes each from the last byte it has, or closes it. One that is
+// not resumed within keepFor is hung up: a root shell nobody can reach must not stay.
 
-const maxSessions = 32
+const (
+	maxSessions = 32
+	keepFor     = 10 * time.Minute
+	keepOutput  = 256 * 1024
+	chunkSize   = 32 * 1024
+)
 
 type size struct {
 	Cols uint16 `json:"cols"`
@@ -23,19 +34,75 @@ type size struct {
 }
 
 type ptySession struct {
+	id   uint32
 	cmd  *exec.Cmd
 	file *os.File
+
+	mu     sync.Mutex        // guards the fields below; held while sending, so output stays in order
+	send   func(frame) error // nil while the relay has not (re)taken the session on this connection
+	tail   []byte            // the end of the output (at least the last keepOutput bytes of it)
+	total  uint64            // bytes of output so far
+	exited bool
+	code   int
+	expiry *time.Timer // hangs up a session whose connection is gone
+
+	// Guarded by sessions.mu.
+	done   bool // the shell ended; the session stays only until its exit is told
+	closed bool // hung up: nobody waits for its exit
 }
 
 type sessions struct {
-	mu    sync.Mutex
-	open  map[uint32]*ptySession
-	send  func(frame) error
-	shell []string
+	mu      sync.Mutex
+	open    map[uint32]*ptySession
+	send    func(frame) error // of the current connection, nil without one
+	shell   []string
+	keepFor time.Duration
 }
 
-func newSessions(send func(frame) error) *sessions {
-	return &sessions{open: map[uint32]*ptySession{}, send: send, shell: loginShell()}
+func newSessions() *sessions {
+	return &sessions{open: map[uint32]*ptySession{}, shell: loginShell(), keepFor: keepFor}
+}
+
+// attach starts using a new connection. Kept sessions wait for the relay to resume them.
+func (s *sessions) attach(send func(frame) error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.send = send
+}
+
+// detach is called when the connection is gone (its pending sends must have been cancelled): shells run on.
+func (s *sessions) detach() {
+	s.mu.Lock()
+	s.send = nil
+	s.mu.Unlock()
+	for _, session := range s.all() {
+		session.mu.Lock()
+		session.send = nil
+		if session.expiry == nil {
+			id := session.id
+			session.expiry = time.AfterFunc(s.keepFor, func() { s.stop(id) })
+		}
+		session.mu.Unlock()
+	}
+}
+
+func (s *sessions) all() []*ptySession {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list := make([]*ptySession, 0, len(s.open))
+	for _, session := range s.open {
+		list = append(list, session)
+	}
+	return list
+}
+
+// ids of the sessions kept here, for the hello.
+func (s *sessions) ids() []uint32 {
+	ids := []uint32{}
+	for _, session := range s.all() {
+		ids = append(ids, session.id)
+	}
+	return ids
 }
 
 // loginShell is bash when the server has it, else sh, started as a login shell.
@@ -95,6 +162,8 @@ func (s *sessions) handle(f frame) {
 		}
 	case frameClose:
 		s.stop(f.Session)
+	case frameResume:
+		s.resume(f.Session, f.Payload)
 	}
 }
 
@@ -131,23 +200,67 @@ func (s *sessions) start(id uint32, payload []byte) {
 		s.exit(id, -1)
 		return
 	}
-	session := &ptySession{cmd: cmd, file: file}
+	session := &ptySession{id: id, cmd: cmd, file: file, send: s.send}
 	s.open[id] = session
 	s.mu.Unlock()
-	go s.pump(id, session)
+	go s.pump(session)
 }
 
-// pump sends the shell's output until it ends, then its exit code.
-func (s *sessions) pump(id uint32, session *ptySession) {
-	buf := make([]byte, 32*1024)
+// resume continues a kept session on this connection: the output from byte `from` on (or from the first line still
+// kept), then live output again.
+func (s *sessions) resume(id uint32, payload []byte) {
+	var request struct {
+		From uint64 `json:"from"`
+	}
+	session := s.get(id)
+	if session == nil || json.Unmarshal(payload, &request) != nil {
+		s.exit(id, -1)
+		return
+	}
+	if sz, err := parseSize(payload); err == nil {
+		_ = pty.Setsize(session.file, &pty.Winsize{Cols: sz.Cols, Rows: sz.Rows})
+	}
+	s.mu.Lock()
+	send := s.send
+	s.mu.Unlock()
+	if send == nil {
+		return
+	}
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	first := session.total - uint64(len(session.tail))
+	from := min(request.From, session.total)
+	if from < first {
+		from = first + uint64(bytes.IndexByte(session.tail, '\n')+1)
+	}
+	at, _ := json.Marshal(map[string]uint64{"at": from})
+	if send(frame{Type: frameResume, Session: id, Payload: at}) != nil {
+		return
+	}
+	for missed := session.tail[from-first:]; len(missed) > 0; {
+		n := min(len(missed), chunkSize)
+		if send(frame{Type: frameData, Session: id, Payload: missed[:n]}) != nil {
+			return
+		}
+		missed = missed[n:]
+	}
+	if session.expiry != nil {
+		session.expiry.Stop()
+		session.expiry = nil
+	}
+	session.send = send
+	if session.exited && session.sendExit() {
+		s.forget(session)
+	}
+}
+
+// pump reads the shell's output until it ends, then reports its exit code.
+func (s *sessions) pump(session *ptySession) {
+	buf := make([]byte, chunkSize)
 	for {
 		n, err := session.file.Read(buf)
 		if n > 0 {
-			payload := make([]byte, n)
-			copy(payload, buf[:n])
-			if s.send(frame{Type: frameData, Session: id, Payload: payload}) != nil {
-				break
-			}
+			session.output(buf[:n])
 		}
 		if err != nil {
 			break
@@ -162,39 +275,84 @@ func (s *sessions) pump(id uint32, session *ptySession) {
 		}
 	}
 	_ = session.file.Close()
+	session.mu.Lock()
+	session.exited, session.code = true, code
+	told := session.sendExit()
+	session.mu.Unlock()
 	s.mu.Lock()
-	if s.open[id] == session {
-		delete(s.open, id)
-	}
+	session.done = true
+	forget := told || session.closed
 	s.mu.Unlock()
-	s.exit(id, code)
+	if forget {
+		s.forget(session)
+	}
 }
 
-func (s *sessions) exit(id uint32, code int) {
+// output keeps the bytes and sends them when connected. A failed send means the connection is gone: they stay kept.
+func (session *ptySession) output(data []byte) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	session.tail = append(session.tail, data...)
+	session.total += uint64(len(data))
+	if len(session.tail) > 2*keepOutput {
+		session.tail = append([]byte(nil), session.tail[len(session.tail)-keepOutput:]...)
+	}
+	if session.send != nil && session.send(frame{Type: frameData, Session: session.id, Payload: data}) != nil {
+		session.send = nil
+	}
+}
+
+// sendExit tells the exit code when connected. Call with session.mu held.
+func (session *ptySession) sendExit() bool {
+	return session.send != nil && session.send(exitFrame(session.id, session.code)) == nil
+}
+
+func (s *sessions) forget(session *ptySession) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.open[session.id] == session {
+		delete(s.open, session.id)
+	}
+}
+
+func exitFrame(id uint32, code int) frame {
 	payload, _ := json.Marshal(map[string]int{"code": code})
-	_ = s.send(frame{Type: frameExit, Session: id, Payload: payload})
+	return frame{Type: frameExit, Session: id, Payload: payload}
+}
+
+// exit reports a session that has no shell (it could not start, or is no longer here).
+func (s *sessions) exit(id uint32, code int) {
+	s.mu.Lock()
+	send := s.send
+	s.mu.Unlock()
+	if send != nil {
+		_ = send(exitFrame(id, code))
+	}
 }
 
 // stop hangs up the session's whole process group, as closing a terminal window does.
 func (s *sessions) stop(id uint32) {
-	session := s.get(id)
-	if session == nil || session.cmd.Process == nil {
+	s.mu.Lock()
+	session := s.open[id]
+	if session == nil {
+		s.mu.Unlock()
 		return
 	}
+	session.closed = true
+	if session.done {
+		delete(s.open, id)
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
 	_ = syscall.Kill(-session.cmd.Process.Pid, syscall.SIGHUP)
 	_ = session.file.Close()
 }
 
-// stopAll ends every session (the connection to the app is gone; sessions never outlive it).
+// stopAll ends every session: the agent stops, or the app no longer accepts it.
 func (s *sessions) stopAll() {
-	s.mu.Lock()
-	ids := make([]uint32, 0, len(s.open))
-	for id := range s.open {
-		ids = append(ids, id)
-	}
-	s.mu.Unlock()
-	for _, id := range ids {
-		s.stop(id)
+	for _, session := range s.all() {
+		s.stop(session.id)
 	}
 }
 

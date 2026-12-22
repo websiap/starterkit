@@ -18,7 +18,7 @@ import { useIsMobile } from '@/ui/use-mobile'
 import { cn } from '@/ui/utils'
 import { formatDateTime } from './format'
 
-type Phase = { name: 'checking' } | { name: 'choosing'; sessions: ResumableSession[] } | { name: 'reauth' } | { name: 'connecting' } | { name: 'open' } | { name: 'resuming' } | { name: 'ended'; message: string }
+type Phase = { name: 'checking' } | { name: 'choosing'; sessions: ResumableSession[] } | { name: 'reauth' } | { name: 'connecting' } | { name: 'open' } | { name: 'waiting' } | { name: 'resuming' } | { name: 'ended'; message: string }
 
 const PING_MS = 15_000
 /** A connection that does not answer a ping (or open) within this time is dead, even if the browser has not noticed. */
@@ -67,13 +67,15 @@ export default function TerminalPage() {
   const probe = useRef<() => void>(() => {})
   /** While missed output is replayed: xterm answers queries found in it, which must not reach the shell again. */
   const muted = useRef(false)
+  /** The server lost its connection to the app: input is not sent until it is back. */
+  const away = useRef(false)
   const mounted = useRef(false)
   const modifier = useRef<'ctrl' | 'alt' | null>(null)
   const [activeModifier, setActiveModifier] = useState<'ctrl' | 'alt' | null>(null)
   const [phase, setPhase] = useState<Phase>({ name: 'checking' })
 
   const send = useCallback((data: string) => {
-    if (muted.current || socket.current?.readyState !== WebSocket.OPEN) return
+    if (muted.current || away.current || socket.current?.readyState !== WebSocket.OPEN) return
     let input = data
     if (modifier.current === 'ctrl') input = withCtrl(data)
     else if (modifier.current === 'alt') input = '\x1b' + data
@@ -143,6 +145,7 @@ export default function TerminalPage() {
       retry.current = setTimeout(() => { retry.current = undefined; attach(true, onGone) }, Math.min(1000 * 2 ** current.retries++, MAX_RETRY_MS))
     }
     const connected = () => {
+      away.current = false
       current.lostAt = null
       current.retries = 0
       terminal.focus()
@@ -170,6 +173,10 @@ export default function TerminalPage() {
       let message: TerminalEvent
       try { message = JSON.parse(event.data) as TerminalEvent } catch { return }
       if (message.t === 'exit') exit = message.code
+      else if (message.t === 'agent') {
+        away.current = !message.connected
+        setPhase(message.connected ? { name: 'open' } : { name: 'waiting' })
+      }
       else if (message.t === 'resumed') {
         if (message.reset) terminal.reset()
         current.received = message.at
@@ -270,14 +277,14 @@ export default function TerminalPage() {
 
   // Leaving a connected terminal (the link or the browser's Back) stops its shell: ask first. Not for a reload or a
   // closed tab, which the session survives.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => phase.name === 'open' && currentLocation.pathname !== nextLocation.pathname)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => (phase.name === 'open' || phase.name === 'waiting') && currentLocation.pathname !== nextLocation.pathname)
   const leaving = useRef(false)
   const asking = blocker.state === 'blocked'
   useEffect(() => {
     if (asking) return () => { if (!leaving.current) term.current?.focus() } // the user stays: keep typing
   }, [asking])
 
-  const status = phase.name === 'open' ? 'Tersambung' : phase.name === 'connecting' ? 'Menyambung…' : phase.name === 'resuming' ? 'Menyambung ulang…' : phase.name === 'ended' ? 'Terputus' : ''
+  const status = phase.name === 'open' ? 'Tersambung' : phase.name === 'connecting' ? 'Menyambung…' : phase.name === 'resuming' ? 'Menyambung ulang…' : phase.name === 'waiting' ? 'Menunggu server…' : phase.name === 'ended' ? 'Terputus' : ''
 
   return <div className="fixed inset-0 z-50 flex flex-col bg-[#0b0b0c] text-zinc-100">
     <div className="flex items-center gap-2 border-b border-zinc-800 px-2 py-1.5">
@@ -289,6 +296,9 @@ export default function TerminalPage() {
     </div>
     <div className="relative min-h-0 flex-1 p-1">
       <div ref={holder} className="h-full w-full" />
+      {phase.name === 'waiting' && <div className="absolute inset-x-0 bottom-0 bg-zinc-900/95 p-3 text-center text-sm">
+        Server terputus dari aplikasi. Menunggu tersambung lagi… Ketikan tidak dikirim sampai tersambung lagi.
+      </div>}
       {phase.name === 'resuming' && <div className="absolute inset-x-0 bottom-0 bg-zinc-900/95 p-3 text-center text-sm">
         Menyambung ulang ke sesi Anda… Ketikan tidak dikirim sampai tersambung lagi.
       </div>}

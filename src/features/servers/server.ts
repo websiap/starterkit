@@ -93,11 +93,11 @@ export function agentAllowed(sql: SqlStorage, id: number, secretHash: string): b
 
 /**
  * The relay reports the agent: online with what it said in its hello, or offline. Written on changes only, not pings.
- * A hello starts a new connection: sessions still open from an earlier one lost their shells.
+ * A hello starts a new connection: sessions still open from an earlier one lost their shells, except the `kept` ones.
  */
-export function agentSeen(sql: SqlStorage, id: number, hello: AgentHello | null) {
+export function agentSeen(sql: SqlStorage, id: number, hello: AgentHello | null, kept: number[] = []) {
   if (hello) {
-    endServerSessions(sql, id, 'agent_lost')
+    endServerSessions(sql, id, 'agent_lost', kept)
     sql.exec('UPDATE srv_servers SET online = 1, last_seen = ?, hostname = ?, os = ?, arch = ?, agent_version = ? WHERE id = ?',
       now(), hello.hostname, hello.os, hello.arch, hello.version, id)
   } else {

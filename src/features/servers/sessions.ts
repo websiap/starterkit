@@ -119,10 +119,10 @@ export function endSessions(sql: SqlStorage, ids: number[], reason: SessionEnd) 
   }
 }
 
-/** A server's agent connected again: shells of its earlier connection are gone. */
-export function endServerSessions(sql: SqlStorage, serverId: number, reason: SessionEnd) {
-  sql.exec(`UPDATE srv_sessions SET ended_at = ?, end_reason = ? WHERE server_id = ? AND started_at IS NOT NULL AND ended_at IS NULL`,
-    new Date().toISOString(), reason, serverId)
+/** A server's agent connected again: shells of its earlier connection are gone, except the `kept` ones. */
+export function endServerSessions(sql: SqlStorage, serverId: number, reason: SessionEnd, kept: number[]) {
+  sql.exec(`UPDATE srv_sessions SET ended_at = ?, end_reason = ? WHERE server_id = ? AND started_at IS NOT NULL AND ended_at IS NULL
+    AND id NOT IN (SELECT value FROM json_each(?))`, new Date().toISOString(), reason, serverId, JSON.stringify(kept))
 }
 
 /** Running sessions on a server: everyone's for an admin, the viewer's own for a member. */

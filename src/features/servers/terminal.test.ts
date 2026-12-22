@@ -1,10 +1,10 @@
-import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
+import { abortAllDurableObjects, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { accountSession, bootstrapAdmin, call, cookieOf, ORIGIN, PASSWORD } from '../../../tests/helpers'
 import { RESUME_MS, TERMINAL_CLOSE, type ResumableSession, type ServerDetail, type TerminalEvent, type TerminalSession } from './contract'
 import { FRAME } from './frames'
-import { dbSql, onlineServer, until } from './test-kit'
+import { agent as connectAgent, dbSql, HELLO, onlineServer, until } from './test-kit'
 
 // Phase 3: a terminal in the browser, through the relay, with a fake agent.
 
@@ -54,14 +54,14 @@ async function resume(cookie: string, serverId: number, sessionId: number, recei
 /** The page's connection breaks: anything but a close with 1000. */
 async function drop(page: { id: number; ws: WebSocket }, serverId: number) {
   page.ws.close(4000)
-  await until(() => runInDurableObject(env.RELAY.getByName(String(serverId)), (_, state) => state.storage.kv.get(`detached:${page.id}`) !== undefined))
+  await until(() => runInDurableObject(env.RELAY.getByName(String(serverId)), (_, state) => !!state.storage.kv.get<{ detachedAt: number | null }>(`session:${page.id}`)?.detachedAt))
 }
 
 const sessionRow = (id: number) => dbSql(sql => sql.exec<TerminalSession>('SELECT * FROM srv_sessions WHERE id = ?', id).toArray()[0])
 
-async function adminWithServer() {
+async function adminWithServer(hello: object = HELLO) {
   const admin = await bootstrapAdmin()
-  const online = await onlineServer(admin.cookie)
+  const online = await onlineServer(admin.cookie, 'Web 1', hello)
   expect((await reauth(admin.cookie)).status).toBe(200)
   return { admin, ...online }
 }
@@ -321,5 +321,115 @@ describe('resuming a terminal', () => {
     await until(async () => (await sessionRow(last.id)).end_reason === 'agent_lost')
     const left = await runInDurableObject(relay, (_, state) => [...state.storage.kv.list()].map(([key]) => key).filter(key => key !== 'watch'))
     expect(left).toEqual([])
+  })
+})
+
+describe('an agent that loses its connection', () => {
+  const KEEPS = { ...HELLO, version: '0.2.0', sessions: [] as number[] }
+  const saved = (serverId: number, sessionId: number) => runInDurableObject(env.RELAY.getByName(String(serverId)), (_, state) =>
+    state.storage.kv.get<{ agentLostAt: number | null }>(`session:${sessionId}`))
+  const lost = (serverId: number, sessionId: number) => until(async () => !!(await saved(serverId, sessionId))?.agentLostAt)
+
+  it('keeps the session, tells the page, and goes on where the output stopped', async () => {
+    const { admin, server, credential, agent } = await adminWithServer(KEEPS)
+    const page = await terminal(admin.cookie, server.id)
+    agent.send(FRAME.data, page.id, 'before ')
+    await until(() => page.output() === 'before ')
+    agent.ws.close(1001)
+    await until(() => page.events.length === 1)
+    expect(page.events).toEqual([{ t: 'agent', connected: false }])
+    page.ws.send(new TextEncoder().encode('never sent\r'))
+    page.ws.send(JSON.stringify({ t: 'resize', cols: 111, rows: 33 }))
+
+    const back = await connectAgent(credential, { ...KEEPS, sessions: [page.id] })
+    await until(() => back.received(FRAME.resume, page.id).length === 1)
+    expect(JSON.parse(back.received(FRAME.resume, page.id)[0])).toEqual({ from: 7, cols: 111, rows: 33 })
+    back.send(FRAME.resume, page.id, JSON.stringify({ at: 7 }))
+    back.send(FRAME.data, page.id, 'missed')
+    await until(() => page.output() === 'before missed')
+    expect(page.events.at(-1)).toEqual({ t: 'agent', connected: true })
+    page.ws.send(new TextEncoder().encode('ls\r'))
+    await until(() => back.received(FRAME.data, page.id).length > 0)
+    expect(back.received(FRAME.data, page.id)).toEqual(['ls\r'])
+    expect(page.closed()).toBeNull()
+    expect((await sessionRow(page.id)).ended_at).toBeNull()
+  })
+
+  it('keeps the session when the agent reconnects before its old socket is noticed gone', async () => {
+    const { admin, server, credential } = await adminWithServer(KEEPS)
+    const page = await terminal(admin.cookie, server.id)
+    const back = await connectAgent(credential, { ...KEEPS, sessions: [page.id] })
+    await until(() => back.received(FRAME.resume, page.id).length === 1)
+    back.send(FRAME.resume, page.id, JSON.stringify({ at: 0 }))
+    await until(() => page.events.length === 2)
+    expect(page.events).toEqual([{ t: 'agent', connected: false }, { t: 'agent', connected: true }])
+    expect((await sessionRow(page.id)).ended_at).toBeNull()
+  })
+
+  it('clears the page when output was lost for good', async () => {
+    const { admin, server, credential, agent } = await adminWithServer(KEEPS)
+    const page = await terminal(admin.cookie, server.id)
+    agent.ws.close(1001)
+    await lost(server.id, page.id)
+    const back = await connectAgent(credential, { ...KEEPS, sessions: [page.id] })
+    await until(() => back.received(FRAME.resume, page.id).length === 1)
+    back.send(FRAME.resume, page.id, JSON.stringify({ at: 5000 }))
+    back.send(FRAME.data, page.id, 'tail')
+    await until(() => page.output() === 'tail')
+    expect(page.events).toContainEqual({ t: 'resumed', at: 5000, replay: 0, reset: true })
+    const again = await resume(admin.cookie, server.id, page.id, 5002)
+    await until(() => again.output() === 'il')
+  })
+
+  it('ends sessions the agent no longer has, and hangs up shells that ended here meanwhile', async () => {
+    const { admin, server, credential, agent } = await adminWithServer(KEEPS)
+    const gone = await terminal(admin.cookie, server.id)
+    const forced = await terminal(admin.cookie, server.id)
+    agent.ws.close(1001)
+    await lost(server.id, forced.id)
+    expect((await call(`/api/admin/servers/${server.id}/sessions/${forced.id}/close`, { method: 'POST', cookie: admin.cookie })).status).toBe(200)
+    const back = await connectAgent(credential, { ...KEEPS, sessions: [forced.id] })
+    await until(() => back.received(FRAME.close, forced.id).length === 1)
+    await until(() => gone.closed() === TERMINAL_CLOSE.agentLost)
+    expect((await sessionRow(gone.id)).end_reason).toBe('agent_lost')
+    expect((await sessionRow(forced.id)).end_reason).toBe('forced')
+    expect(back.received(FRAME.resume, forced.id)).toEqual([])
+  })
+
+  it('gives up on an agent that stays away', async () => {
+    const { admin, server, agent } = await adminWithServer(KEEPS)
+    const page = await terminal(admin.cookie, server.id)
+    agent.ws.close(1001)
+    await lost(server.id, page.id)
+    const relay = env.RELAY.getByName(String(server.id))
+    const start = Date.now()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(start + RESUME_MS - 5000)
+    await runDurableObjectAlarm(relay)
+    expect(page.closed()).toBeNull()
+    vi.setSystemTime(start + RESUME_MS + 1000)
+    await runDurableObjectAlarm(relay)
+    await until(() => page.closed() === TERMINAL_CLOSE.agentLost)
+    expect((await sessionRow(page.id)).end_reason).toBe('agent_lost')
+  })
+
+  it('survives a restart of the app: every socket gone, unsaved output sent again', async () => {
+    const { admin, server, credential, agent } = await adminWithServer(KEEPS)
+    const page = await terminal(admin.cookie, server.id)
+    agent.send(FRAME.data, page.id, 'not saved yet')
+    await until(() => page.output() === 'not saved yet')
+    await abortAllDurableObjects()
+
+    // The page is back before the agent, with more output than the relay remembers.
+    const back = await resume(admin.cookie, server.id, page.id, 13)
+    await until(() => back.events.length === 2)
+    expect(back.events).toEqual([{ t: 'resumed', at: 0, replay: 0, reset: true }, { t: 'agent', connected: false }])
+    const again = await connectAgent(credential, { ...KEEPS, sessions: [page.id] })
+    await until(() => again.received(FRAME.resume, page.id).length === 1)
+    expect(JSON.parse(again.received(FRAME.resume, page.id)[0])).toMatchObject({ from: 0 })
+    again.send(FRAME.resume, page.id, JSON.stringify({ at: 0 }))
+    again.send(FRAME.data, page.id, 'not saved yet, and more')
+    await until(() => back.output() === 'not saved yet, and more')
+    expect((await sessionRow(page.id)).ended_at).toBeNull()
   })
 })

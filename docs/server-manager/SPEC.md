@@ -33,9 +33,9 @@ Manage Linux servers from the browser, including servers without a public IP: a 
 ## Agent (`agent/`, Go)
 
 - One static binary per architecture (`linux/amd64`, `linux/arm64`), runs as root under systemd. Code in `agent/` on this branch (a Go module; not part of the Worker build). Commands: `enroll <app-url> <token>`, `run`, `uninstall`, `version`; config in `/etc/websiap-agent/config.json` (mode 600).
-- One WebSocket to the relay, carrying many terminal sessions. Binary frames: `[type u8][session u32][payload]`. Types: `open(cols, rows)`, `data`, `resize(cols, rows)`, `close`, `exit(code)`, `ping`/`pong`, `metrics(json)`, `hello(version, os, arch)`.
-- Each `open` starts `bash -l` as root in a PTY (`creack/pty`). Ping every 30 s; reconnect with backoff from 1 s up to 60 s.
-- Metrics every 30 s: CPU %, memory, disk per mounted filesystem, load average, uptime, OS release, agent version.
+- One WebSocket to the relay, carrying many terminal sessions. Binary frames: `[type u8][session u32][payload]`. Types: `open(cols, rows)`, `data`, `resize(cols, rows)`, `close`, `exit(code)`, `resume`, `ping`/`pong`, `metrics(json)`, `hello(version, os, arch, hostname, sessions)`.
+- Each `open` starts `bash -l` as root in a PTY (`creack/pty`). Ping every 30 s, reconnect after 90 s of silence, with backoff from 1 s up to 60 s; while a terminal is open 10 s, 30 s, and up to 10 s.
+- Metrics every 30 s: CPU %, memory, disk per mounted filesystem (read-only ones left out, except `/`), load average, uptime, OS release, agent version.
 - Updates are manual (run the install command again). The app marks agents older than the current release. No auto-update until binaries are signed.
 - Binaries are built with `bun run agent:build` (`agent/build.sh`, version from `agent/VERSION`) into `public/agent/` and **committed** (decision 2026-12-03, replacing R2): they ship as static assets with every deploy and installer release, so the agent always matches the app and no bucket or CI token is needed. `public/agent/SHA256SUMS` lets `install.sh` check the download. CI runs the agent's Go tests (`ci:project`).
 - Credential revoked (401 at connect, or close 4001): the agent exits 0, so systemd does not restart it.
@@ -48,7 +48,9 @@ Manage Linux servers from the browser, including servers without a public IP: a 
 - **Resuming** (decision 2026-12-22, replacing "a disconnect ends the session"): when a page's connection breaks any other way (network, reload, closed tab), the shell runs on for 10 minutes (`RESUME_MS`) and the page reconnects by itself with `?resume=1&received=<bytes>`. The relay keeps the last 256 KB of output (in its storage, so it survives hibernation) and sends what the page missed, or all of it after a reload. The page finds a dead connection within about 25 s (ping every 15 s, answer within 10 s). Input is not sent while disconnected; keys typed before the page notices may be lost.
 - Opening a terminal while this login session has running ones on that server (a closed tab, another tab) first offers to continue one of them or to open a new one (`GET /api/servers/:id/resumable`). Continuing one that another tab shows moves it here.
 - Resuming needs the same login session that opened the terminal, and access to the server, but no new password confirmation. The idle and maximum limits, force close, and revoking access also apply to a session without a page. One nobody comes back to ends as `closed`.
-- A lost **agent** connection still ends its sessions (the agent stops its shells), so an app deploy does too. `tmux` is the answer for jobs that must survive that.
+- **A lost agent connection** (network, or an app deploy, which drops every socket) does not end sessions either (agent 0.2.0 and later). The agent keeps its shells and the last 256 KB of their output, and lists them in its next hello. The relay closes the ones it no longer has and sends `resume {from, cols, rows}` for the others; the agent answers `resume {at}` and sends its output from there. `from` is the relay's count of output bytes, so nothing is missing or doubled; when the agent kept too little, `at` is later, and the page is cleared. Meanwhile the page says it waits for the server, and input is dropped, never sent later.
+- Either side gives up after 10 minutes (`RESUME_MS`; `keepFor` in the agent, which hangs up a shell nobody resumed). A session closed while the agent is away (force close, revoked access, limits) is hung up when the agent returns, or by those 10 minutes. Shells still end when the agent's service or the server restarts, and when the credential is revoked. An agent before 0.2.0 sends no session list: its sessions end with its connection.
+- The relay keeps every running session in its storage (`session:<id>`, `output:<id>`), saved with the recording every 10 s, so a restart continues both from the same byte.
 - A session ends after 30 minutes without input or 8 hours in total (settings `servers.idleMinutes`, `servers.maxHours`). An admin can force-close any live session from the server page.
 - `srv_sessions` records who, which server, start, end, and how it ended (`exit`, `closed`, `idle`, `max`, `forced`, `agent_lost`).
 
@@ -83,4 +85,4 @@ Manage Linux servers from the browser, including servers without a public IP: a 
 
 ## Out of scope for now
 
-Service/Docker/file management (all possible through the terminal), metric history and charts, session sharing, resuming after the agent's connection drops, auto-update, non-root shells, Windows/macOS, TOTP, cloudflared.
+Service/Docker/file management (all possible through the terminal), metric history and charts, session sharing, auto-update, non-root shells, Windows/macOS, TOTP, cloudflared.

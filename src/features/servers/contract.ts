@@ -67,6 +67,12 @@ export function parseHello(value: unknown): AgentHello | null {
   return { version, os, arch, hostname } as AgentHello
 }
 
+/** The sessions an agent still runs, from its hello; null from an agent (before 0.2.0) whose shells end with its connection. */
+export function parseHelloSessions(value: unknown): number[] | null {
+  const { sessions } = value as { sessions?: unknown }
+  return Array.isArray(sessions) ? sessions.filter((id): id is number => Number.isSafeInteger(id) && id > 0).slice(0, 100) : null
+}
+
 /** The one-line install command an admin runs on the server. */
 export const installCommand = (origin: string, token: string) => `curl -fsSL ${origin}/install.sh | sudo sh -s ${token}`
 
@@ -133,7 +139,10 @@ export const REAUTH_MS = 10 * 60 * 1000
 /** How long a session created by POST /api/servers/:id/sessions waits for its WebSocket. */
 export const SESSION_CONNECT_MS = 60 * 1000
 
-/** How long a session whose page lost its connection keeps running, waiting for the page to come back. */
+/**
+ * How long a session keeps running while its page, or its server's agent, has lost its connection. The agent hangs up a
+ * shell nobody resumed after the same time (`keepFor`, agent/session.go).
+ */
 export const RESUME_MS = 10 * 60 * 1000
 
 /** Limits a session runs with, from the settings at the time it starts; `login`: hash of the login session it belongs to. */
@@ -148,9 +157,10 @@ export function parseSize(cols: unknown, rows: unknown): { cols: number; rows: n
 /**
  * Messages the relay sends a terminal page as text (bytes from the shell come as binary messages). `resumed` answers a
  * page that came back: the next binary message holds the `replay` bytes it missed (none when 0), which start at byte
- * `at` of the session's output; `reset`: they are not a continuation of what the page shows, so clear it first.
+ * `at` of the session's output; `reset`: they are not a continuation of what the page shows, so clear it first. `agent`:
+ * the server lost its connection to the app, or is back; input is dropped in between.
  */
-export type TerminalEvent = { t: 'exit'; code: number } | { t: 'resumed'; at: number; replay: number; reset: boolean }
+export type TerminalEvent = { t: 'exit'; code: number } | { t: 'resumed'; at: number; replay: number; reset: boolean } | { t: 'agent'; connected: boolean }
 
 /**
  * A running session this login session may come back to (times in epoch ms). `connected`: a page still shows it, and

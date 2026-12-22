@@ -40,3 +40,18 @@ func TestCollectOnThisMachine(t *testing.T) {
 		t.Fatalf("metrics = %+v", m)
 	}
 }
+
+func TestDisksLeavesOutReadOnlyImages(t *testing.T) {
+	proc := t.TempDir()
+	mounts := "/dev/sda / ext4 ro,relatime 0 0\n/dev/sdb /tmp ext4 ro,relatime 0 0\n/dev/sdc /usr ext4 rw,errors=remount-ro 0 0\n"
+	if err := os.WriteFile(proc+"/mounts", []byte(mounts), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range (&collector{proc: proc}).disks() {
+		got = append(got, d.Mount)
+	}
+	if len(got) != 2 || got[0] != "/" || got[1] != "/usr" {
+		t.Fatalf("disks = %v", got)
+	}
+}

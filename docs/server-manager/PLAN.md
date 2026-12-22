@@ -57,9 +57,14 @@ Rules for every step:
 
 ### 6. Sessions that survive a lost connection
 - [x] Browser side: the relay keeps the session for 10 minutes and the page resumes it (SPEC, "Terminal sessions"). No agent change.
-- [ ] Agent side (not decided yet): the agent keeps its shells while its own connection is down, and the relay takes them back after the hello. Needs a new agent version on every server.
+- [x] Agent side (agent 0.2.0): the agent keeps its shells while its own connection is down, and the relay resumes them after the hello (SPEC, "Terminal sessions"). Needs the new agent on every server.
+- [x] Agent: read-only mounts left out of the disk metrics.
 
 ## Log
+
+- 2026-12-23: Released `server-manager/v0.3.0` (phase 6, agent side, with agent 0.2.0).
+
+- 2026-12-23: Phase 6, agent side. Sessions moved from socket attachments to the relay's storage: a deploy drops all sockets without close events. Output is counted in bytes on both sides, so the agent sends again exactly what a restarted relay had not saved.
 
 - 2026-12-23: Released `server-manager/v0.2.1`: opening a terminal offers to continue this login session's running ones.
 
