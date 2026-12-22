@@ -11,7 +11,7 @@ Rules for agents working on `bukuwarga`, on top of `AGENTS.md` (which comes from
 
 ## Reference product
 
-<!-- The product or process this app follows, if any, and what may be taken from it (behaviour only: never its code, text, or images). Delete this section when there is none. -->
+Guyub (guyubmu.my.id). Behaviour only: never its code, text, announcement templates, images, or name.
 
 ## Domain terms
 
@@ -19,7 +19,22 @@ One name per concept, in code and in the UI.
 
 | Term (code) | UI (Indonesian) | Meaning |
 |---|---|---|
-| `item` | Item | <!-- example row: replace --> |
+| `house` | Rumah | The unit that is charged dues; one house, one phone number, one code |
+| `resident` | Warga | A person living in a house |
+| `staff` | Pengurus | An account with a role: ketua, bendahara, sekretaris, pengawas |
+| `dues_type` | Jenis iuran | One kind of dues, monthly or one-time |
+| `rate` | Tarif | What a kind of dues costs from a given month |
+| `exemption` | Keringanan | A lower or zero amount for one house over some months |
+| `payment` | Pembayaran | Money received from a house, split over months |
+| `entry` | Catatan kas | One income or expense in the cash book |
+| arrears | Tunggakan | Unpaid dues up to the current month |
+| `void` | Batalkan | Cancel a payment or entry with a reason; nothing is deleted |
+| `closing` | Tutup bulan | Lock a month's entries and payments |
+| `proof` | Bukti transfer | A resident's photo waiting for the bendahara |
+| `letter` | Surat pengantar | A cover letter approved by the ketua |
+| `link` | Tautan warga | The page shared in the group |
+| `code` | Kode rumah | Opens one house's own data from the link |
+| `ronda` | Ronda | The night watch |
 
 ## Project rules
 

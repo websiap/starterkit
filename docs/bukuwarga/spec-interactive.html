@@ -1,132 +1,186 @@
-<!doctype html>
-<html lang="id">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
 <title>Spesifikasi BukuWarga</title>
-<!-- Optional: a page to walk the client or a reviewer through SPEC.md. It reuses the prototypes' theme; SPEC.md and
-     PLAN.md stay the source of truth, so update this page after them, never instead of them. Delete a section that
-     says nothing for this project. -->
-<script src="prototypes/assets/theme.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
-<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
-<style type="text/tailwindcss">
-  @utility section { @apply scroll-mt-6 space-y-4 border-t pt-10; }
-  @utility section-title { @apply text-xl font-semibold tracking-tight; }
+<meta name="claude:search" content="Spesifikasi BukuWarga, aplikasi iuran, kas, dan administrasi untuk satu RT atau RW. Berisi tabel iuran yang bisa dicoba, mockup layar pengurus dan warga, diagram sistem, alur uang, model data, aturan, dan uji terima. Pembaca meninjau keputusan yang sudah disetujui. Hijau tua, bergaya buku kas; semacam PRD atau product spec.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fafbf9,#121513);--ink:light-dark(#262c29,#e8ede6);--mut:light-dark(#5b6857,#a3b09f);--card:light-dark(#fff,#1a1e1b);--soft:light-dark(#eaf0e6,#1b221d);--line:light-dark(#d9e1d4,#323c35);--pri:light-dark(#296c4e,#5fb988);--on:light-dark(#fff,#0d1f16);--deep:light-dark(#173f2e,#10281d);--amber:light-dark(#ffe3a6,#4a3710);--amberink:light-dark(#6e3d00,#ffd48a);--red:light-dark(#b3382b,#f08a7d);--redbg:light-dark(#fbe3df,#43201b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+.soft{background:var(--soft)}
+h1,h2,h3,p,ul,ol,figure{margin:0}h1,h2,h3{line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(34px,4.6vw,52px);font-weight:750}h2{font-size:clamp(27px,3.2vw,38px);font-weight:750;margin-bottom:12px}h3{font-size:20px;margin-bottom:8px}
+.lead{max-width:68ch;color:var(--mut);margin-bottom:28px}a{color:var(--pri)}
+:focus-visible{outline:3px solid #e39a1c;outline-offset:2px}
+button{font:inherit;cursor:pointer}
+/* pembuka */
+header{background:var(--deep);color:#f2f7ef}
+header .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+header p{color:#cfe0d3;margin-top:16px;max-width:52ch}.draft{display:inline-block;background:#ffe3a6;color:#6e3d00;border-radius:6px;padding:4px 10px;font-size:14px;font-weight:600;margin:0 0 16px}
+header a.go{display:inline-block;margin-top:22px;background:#ffe3a6;color:#3d2300;font-weight:700;padding:11px 18px;border-radius:8px;text-decoration:none}
+.led{background:var(--card);color:var(--ink);border-radius:14px;padding:18px;box-shadow:0 18px 40px #0005}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}.sum span{display:block;font-size:13px;color:var(--mut)}.sum b{font-size:clamp(16px,2vw,22px);font-variant-numeric:tabular-nums}
+.led table{width:100%;border-collapse:collapse;table-layout:fixed}.led th{font-size:13px;color:var(--mut);font-weight:600;padding:4px 2px}.led th:first-child{width:34%;text-align:left}
+.led td{border-top:1px solid var(--line);padding:3px 2px;text-align:center}.led td:first-child{text-align:left;font-size:14px;line-height:1.25}.led td small{display:block;color:var(--mut);font-size:13px}
+.c{width:100%;max-width:52px;height:44px;border:1.5px solid var(--line);border-radius:8px;background:none;color:var(--mut);font-size:14px;font-weight:700;padding:0}
+.c.l{background:var(--pri);border-color:var(--pri);color:var(--on)}.c.s{background:var(--amber);border-color:transparent;color:var(--amberink)}.c.f{border-style:dashed;font-size:13px;font-weight:500}
+.say{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:48px;margin-top:10px;background:var(--soft);border-radius:8px;padding:4px 12px;font-size:14px}.say button{border:0;background:none;color:var(--pri);font-weight:700;min-height:44px}
+.note{font-size:14px;color:var(--mut);margin-top:10px}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}nav .in{display:flex;gap:22px;overflow-x:auto;padding:0 max(5vw,16px)}nav a{flex:none;padding:14px 0;color:var(--ink);text-decoration:none;font-size:15px;font-weight:600}
+@media(min-width:900px){nav{position:sticky;top:0}}
+/* cakupan */
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,56px)}
+.two ul,.rules ul{padding-left:20px}.two li{margin-bottom:7px}
+table.t{width:100%;border-collapse:collapse;font-size:15px}.t th,.t td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.t th{font-size:14px;color:var(--mut)}
+.y{color:var(--pri);font-weight:700}.n{color:var(--mut)}
+/* mockup */
+.desk{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:grid;grid-template-columns:190px minmax(0,1fr);margin-bottom:12px}
+.side{background:var(--soft);padding:16px 12px;font-size:14px}.side b{display:block;font-size:17px;margin:0 8px 12px}.side span{display:block;padding:7px 8px;border-radius:7px}.side .on{background:var(--pri);color:var(--on);font-weight:600}
+.main{padding:20px}.kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0}.kp div{border-top:3px solid var(--pri);padding-top:8px;font-size:14px;color:var(--mut)}.kp b{display:block;font-size:22px;color:var(--ink);line-height:1.2}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}.row small{display:block;color:var(--mut);font-size:13px}.row>:last-child{text-align:right;flex:none}
+.bar{height:9px;border-radius:9px;background:var(--line);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--pri)}
+.tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:13px;font-weight:600;background:var(--soft);color:var(--pri)}.tag.w{background:var(--amber);color:var(--amberink)}.tag.r{background:var(--redbg);color:var(--red)}
+.b{display:block;background:var(--pri);color:var(--on);border-radius:8px;padding:10px;text-align:center;font-weight:600;font-size:14px;margin-top:10px}.b.o{background:none;color:var(--ink);border:1px solid var(--line)}
+.fld{border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin:8px 0;font-size:14px}.fld small{display:block;color:var(--mut);font-size:13px}
+.phones{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:34px 24px;margin-top:40px}
+.ph{background:var(--card);border:7px solid light-dark(#26332c,#3a463e);border-radius:32px;padding:18px 15px;height:550px;overflow:hidden}.ph h4{margin:0 0 4px;font-size:18px;line-height:1.2}.ph .m{font-size:13px;color:var(--mut)}
+figcaption{font-size:14.5px;color:var(--mut);margin-top:12px;max-width:75ch}figcaption b{color:var(--ink)}
+.wa{background:light-dark(#dff3d8,#1d3a28);border-radius:10px;padding:11px;font-size:14px;line-height:1.45;white-space:pre-line;margin-top:8px}
+.photo{height:112px;border-radius:9px;background:var(--soft);display:grid;place-content:center;text-align:center;font-size:14px;margin:8px 0;border:1px solid var(--line)}
+.paper{background:#fff;color:#222;padding:16px 14px;font:13px/1.5 Georgia,serif;height:394px;box-shadow:0 2px 12px #0003;margin-top:10px}.paper center{border-bottom:2px solid #222;padding-bottom:6px;margin-bottom:8px;font-weight:700}
+/* diagram */
+.dia{margin-top:36px}.dia:first-of-type{margin-top:0}.scroll{overflow-x:auto}.dia svg{display:block;width:100%;min-width:720px;height:auto;color:var(--ink);font-family:inherit}
+/* aturan */
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px clamp(24px,4vw,56px)}.rules li{margin-bottom:8px}.rules q{color:var(--red);quotes:"“" "”"}
+fieldset{border:0;border-top:2px solid var(--pri);padding:16px 0 20px;margin:0}legend{float:left;width:100%;font-weight:700;font-size:18px;margin-bottom:4px}fieldset p{clear:both;color:var(--mut);font-size:15px;margin-bottom:8px}
+label{display:flex;gap:10px;align-items:center;min-height:44px}input[type=radio]{width:20px;height:20px;accent-color:var(--pri);flex:none}
+.act{border:0;background:var(--pri);color:var(--on);border-radius:8px;min-height:46px;padding:0 20px;font-weight:700}#out{white-space:pre-line;margin-top:14px;font-size:15px}
+.tc{columns:2;column-gap:48px;padding:0;list-style:none;font-size:15px}.tc li{break-inside:avoid;padding:9px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:58px minmax(0,1fr)}.tc b{color:var(--pri)}
+@media(max-width:860px){header .in,.two,.rules{grid-template-columns:minmax(0,1fr)}.tc{columns:1}}
+@media(max-width:640px){.desk{grid-template-columns:minmax(0,1fr)}.side{display:none}.kp{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:minmax(0,1fr)}.led{padding:12px}.sum b{font-size:15px}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}}
 </style>
-</head>
-<body class="bg-muted/40">
-<div class="mx-auto flex max-w-6xl gap-8 px-5 py-10">
-  <aside class="sticky top-6 hidden h-fit w-52 shrink-0 space-y-4 lg:block">
-    <div><div class="font-semibold">BukuWarga</div><div class="text-xs text-muted-foreground">Spesifikasi · 2026-12-23</div></div>
-    <nav class="flex flex-col gap-0.5 text-sm" id="toc"></nav>
-  </aside>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+<header class="band"><div class="in">
+ <div><p class="draft">Disetujui, 23 Desember 2026</p>
+  <h1>BukuWarga: iuran, kas, dan administrasi satu RT/RW</h1>
+  <p>Pengurus mencatat iuran per rumah. Kas, tunggakan, kuitansi, dan laporan mengikuti sendiri. Warga mengecek lewat link, tanpa akun.</p>
+  <p>Semua keputusan sudah tetap. Langkah berikutnya adalah rencana pembangunan per fase.</p>
+  <a class="go" href="#putuskan">Lihat keputusan</a></div>
+ <div><div class="led"><div class="sum" id="sum"></div><table><thead><tr id="mh"></tr></thead><tbody id="grid"></tbody></table><div class="say" aria-live="polite"><span id="msg">Ketuk kotak kosong untuk mencatat lunas.</span><button id="undo" hidden>Urungkan</button></div></div>
+ <p class="note" style="color:#cfe0d3">Mockup yang bisa dicoba, untuk iuran Rp50.000 per bulan. Menampilkan 8 dari 50 rumah. Semua nama dan angka di halaman ini contoh.</p></div>
+</div></header>
+<nav aria-label="Bagian"><div class="in"><a href="#cakupan">Cakupan</a><a href="#peran">Peran</a><a href="#layar">Layar</a><a href="#cara-kerja">Cara kerja</a><a href="#aturan">Aturan</a><a href="#data">Data</a><a href="#putuskan">Keputusan</a><a href="#uji">Uji terima</a></div></nav>
 
-  <main class="min-w-0 flex-1 space-y-10">
-    <header class="space-y-3">
-      <h1 class="text-3xl font-semibold tracking-tight">BukuWarga</h1>
-      <p class="max-w-3xl text-muted-foreground">Ringkasan interaktif dari <a class="text-primary underline" href="SPEC.md">SPEC.md</a> dan <a class="text-primary underline" href="PLAN.md">PLAN.md</a>. Bila berbeda, yang berlaku adalah kedua dokumen itu.</p>
-    </header>
+<section class="band" id="cakupan"><div class="in"><h2>Versi pertama mengurus rumah, uang, dan kabar warga</h2>
+<p class="lead">Satu instalasi untuk satu RT atau satu RW, dengan satu buku kas. Pada RW, RT hanya menjadi label dan filter rumah.</p>
+<div class="two"><div><h3>Masuk versi pertama</h3><ul>
+<li>Data rumah dan penghuni, dengan tempel daftar atau impor Excel</li><li>Beberapa jenis iuran, riwayat tarif, dan keringanan</li><li>Pembayaran, kuitansi, tunggakan, dan bayar di muka</li><li>Buku kas, laporan bulanan, tutup bulan, dan riwayat perubahan</li><li>Tagihan pribadi lewat WhatsApp</li><li>Link warga dan kode per rumah</li><li>Bukti transfer yang diperiksa bendahara</li><li>Pengumuman, kegiatan, surat pengantar, dan ronda</li></ul></div>
+<div><h3>Tidak dikerjakan dulu</h3><ul>
+<li>Banyak komunitas dalam satu instalasi, atau paket langganan</li><li>Kas terpisah per RT di dalam RW</li><li>Akun untuk warga</li><li>QRIS atau payment gateway; uang tetap ke bendahara</li><li>Kirim WhatsApp otomatis; pengurus yang menekan kirim</li><li>Tanya AI, poster, arisan, dan menu pribadi</li><li>Menyimpan scan KTP atau KK</li></ul></div></div></div></section>
 
-    <section id="ikhtisar" class="section" data-title="Ikhtisar">
-      <h2 class="section-title">Ikhtisar</h2>
-      <p class="max-w-3xl">Masalah yang diselesaikan, untuk siapa, dan hasil yang diharapkan, dalam dua atau tiga kalimat.</p>
-      <div class="grid gap-4 sm:grid-cols-3">
-        <div class="stat"><div class="text-sm text-muted-foreground">Pengguna utama</div><div class="font-medium">…</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Fitur inti</div><div class="font-medium">…</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Di luar cakupan</div><div class="font-medium">…</div></div>
-      </div>
-    </section>
+<section class="band soft" id="peran"><div class="in"><h2>Lima peran pengurus, dan warga tanpa akun</h2>
+<p class="lead">Hak akses diperiksa di server. Data yang tidak boleh dilihat dijawab seolah tidak ada. </p>
+<table class="t stack"><thead><tr><th>Peran</th><th>Melihat</th><th>Mengubah</th></tr></thead><tbody id="roles"></tbody></table></div></section>
 
-    <section id="fitur" class="section" data-title="Peta fitur">
-      <h2 class="section-title">Peta fitur</h2>
-      <p class="text-muted-foreground">Fitur per plugin; plugin bawaan starter yang dipakai ulang ditandai.</p>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><i data-lucide="puzzle" class="size-4 text-primary"></i><span class="font-medium">&lt;plugin&gt;</span><span class="badge badge-secondary">baru</span></div>
-          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Kemampuan pertama</li><li>Kemampuan kedua</li></ul></div>
-        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><i data-lucide="users" class="size-4 text-primary"></i><span class="font-medium">users</span><span class="badge badge-outline">starter</span></div>
-          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Akun, peran, dan sesi dari starter</li></ul></div>
-      </div>
-    </section>
+<section class="band" id="layar"><div class="in"><h2>Layar utama</h2><p class="lead">Mockup memakai warna dan huruf starter. Pengurus sering bekerja dari HP, jadi setiap layar harus nyaman di lebar 360 px.</p>
+<figure><div class="desk"><div class="side"><b>BukuWarga</b><span class="on">Beranda</span><span>Iuran</span><span>Kas</span><span>Laporan</span><span>Rumah</span><span>Bukti transfer</span><span>Pengumuman</span><span>Kegiatan</span><span>Surat pengantar</span><span>Ronda</span><span>Pengaturan</span></div>
+<div class="main"><h3>RT 07 Cempaka</h3><div class="kp"><div>Saldo kas<b>Rp4.300.000</b></div><div>Masuk Desember<b>Rp1.825.000</b></div><div>Keluar Desember<b>Rp1.150.000</b></div><div>Tunggakan<b style="color:var(--red)">Rp975.000</b></div></div>
+<div class="cols"><div><b>Iuran Desember</b><div class="bar"><i style="width:75%"></i></div><div class="note" style="margin:0 0 14px">36 dari 48 rumah yang ditagih sudah lunas</div>
+<b>Perlu ditangani</b><div class="row"><span>Bukti transfer menunggu</span><span class="tag w">2</span></div><div class="row"><span>Pengajuan surat pengantar</span><span class="tag w">1</span></div><div class="row"><span>November belum ditutup</span><span class="tag r">Tutup bulan</span></div></div>
+<div><b>Kegiatan berikutnya</b><div class="row"><span>Kerja bakti selokan<small>Lapangan RT</small></span><span>Min, 27 Des<br>07.00</span></div><div class="row"><span>Rapat akhir tahun<small>Rumah Pak Hendra</small></span><span>Rab, 30 Des<br>19.30</span></div><b style="display:block;margin-top:14px">Ronda malam ini</b><div class="row"><span>Kelompok Rabu<small>A-01, A-06, A-09, B-02</small></span><span class="tag">4 orang</span></div></div></div></div></div>
+<figcaption><b>Beranda pengurus.</b> Setiap peran hanya melihat bagian yang menjadi haknya.</figcaption></figure>
+<figure style="margin-top:32px"><div class="desk"><div class="side"><b>BukuWarga</b><span>Beranda</span><span>Iuran</span><span>Kas</span><span>Laporan</span><span>Rumah</span><span>Bukti transfer</span><span class="on">Pengumuman</span></div><div class="main"><h3>Buat pengumuman</h3><div class="cols"><div><div class="fld"><small>Template</small>Undangan kerja bakti</div><div class="fld"><small>Hari dan tanggal</small>Minggu, 27 Desember 2026</div><div class="fld"><small>Jam dan tempat</small>07.00, lapangan RT</div><div class="fld"><small>Salam</small>Netral</div><div class="fld"><small>Tampil di link warga</small>Ya</div></div>
+<div><b>Hasil</b><div class="wa">Bapak/Ibu warga RT 07 Cempaka,
 
-    <section id="peran" class="section" data-title="Peran & akses">
-      <h2 class="section-title">Peran &amp; akses</h2>
-      <div class="card overflow-x-auto p-4"><table class="tbl">
-        <thead><tr><th>Aksi</th><th class="text-center">Admin</th><th class="text-center">Pengguna</th><th class="text-center">Publik</th></tr></thead>
-        <tbody>
-          <tr><td>Melihat data</td><td class="text-center">✓</td><td class="text-center">miliknya</td><td class="text-center">—</td></tr>
-          <tr><td>Mengubah data</td><td class="text-center">✓</td><td class="text-center">miliknya</td><td class="text-center">—</td></tr>
-        </tbody></table></div>
-    </section>
+Kita akan membersihkan selokan bersama pada Minggu, 27 Desember 2026, pukul 07.00. Titik kumpul di lapangan RT.
 
-    <section id="arsitektur" class="section" data-title="Arsitektur">
-      <h2 class="section-title">Arsitektur</h2>
-      <p class="max-w-3xl text-muted-foreground">Satu Worker dan satu Durable Object <code>Db</code> (SQLite). Rute plugin tipis, aturan di <code>server.ts</code>, setiap penulisan lewat <code>write(...)</code>. Tulis di sini hanya yang khusus proyek: binding tambahan, layanan luar, pekerjaan terjadwal.</p>
-    </section>
+Bawa sapu atau cangkul bila ada. Terima kasih.</div><span class="b">Buka WhatsApp</span><span class="b o">Salin teks</span></div></div></div></div><figcaption><b>Pengumuman.</b> Delapan template buatan sendiri. Teks masih bisa diubah sebelum dikirim.</figcaption></figure>
+<div class="phones" id="phones"></div></div></section>
 
-    <section id="data" class="section" data-title="Model data">
-      <h2 class="section-title">Model data</h2>
-      <details class="card p-4" open><summary class="cursor-pointer font-medium">&lt;tabel&gt;</summary>
-        <table class="tbl mt-3"><thead><tr><th>Kolom</th><th>Tipe</th><th>Catatan</th></tr></thead>
-          <tbody><tr><td>id</td><td>TEXT</td><td>kunci utama</td></tr><tr><td>name</td><td>TEXT</td><td>unik per pemilik</td></tr></tbody></table></details>
-    </section>
+<section class="band soft" id="cara-kerja"><div class="in"><h2>Cara kerjanya</h2><p class="lead">Lima diagram untuk bagian yang paling mudah salah paham: siapa terhubung ke mana, uang mengalir ke mana, dan kapan sebuah data terkunci.</p><div id="dias"></div></div></section>
 
-    <section id="aturan" class="section" data-title="Simulator aturan">
-      <h2 class="section-title">Simulator aturan</h2>
-      <p class="text-muted-foreground">Coba satu aturan bisnis dengan masukan sendiri. Ganti <code>rule()</code> dengan aturan proyek; server tetap yang menegakkannya.</p>
-      <div class="card grid gap-4 p-5 sm:grid-cols-2">
-        <label class="space-y-2"><span class="label">Jumlah</span><input class="input" id="sim-amount" type="number" value="100000"></label>
-        <label class="space-y-2"><span class="label">Batas</span><input class="input" id="sim-limit" type="number" value="250000"></label>
-        <div class="sm:col-span-2" id="sim-result"></div>
-      </div>
-    </section>
+<section class="band" id="aturan"><div class="in"><h2>Aturan dan pesan yang dilihat pengguna</h2><p class="lead">Teks merah adalah pesan saat tindakan ditolak.</p><div class="rules" id="rules"></div></div></section>
 
-    <section id="status" class="section" data-title="Status & alur">
-      <h2 class="section-title">Status &amp; alur</h2>
-      <div class="flex flex-wrap items-center gap-2 text-sm">
-        <span class="badge badge-secondary">draf</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
-        <span class="badge badge-default">aktif</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
-        <span class="badge badge-outline">selesai</span>
-      </div>
-      <p class="text-sm text-muted-foreground">Siapa memindahkan status, dan apa yang tidak boleh lagi berubah setelahnya.</p>
-    </section>
+<section class="band soft" id="data"><div class="in"><h2>Rumah menjadi pusat data</h2><p class="lead">Uang disimpan sebagai rupiah bulat. NIK dan nomor KK tidak punya kolom.</p><div id="er"></div>
+<p class="note">Tabel pendukung: pengurus dan perannya, berkas foto, bulan yang ditutup, pengumuman, kegiatan, kehadiran ronda, link warga, sesi kode rumah, penghitung nomor, dan riwayat perubahan.</p></div></section>
 
-    <section id="prototipe" class="section" data-title="Prototipe">
-      <h2 class="section-title">Prototipe</h2>
-      <div class="card overflow-hidden"><iframe class="h-[36rem] w-full" src="prototypes/index.html" title="Prototipe"></iframe></div>
-    </section>
+<section class="band" id="putuskan"><div class="in"><h2>Empat belas keputusan yang menjadi pegangan</h2><p class="lead">Semuanya disetujui pada 23 Desember 2026.</p>
+<div class="two"><div><h3>Cakupan dan data</h3><ol style="padding-left:22px"><li>Satu instalasi per komunitas</li><li>Khusus RT dan RW</li><li>Dikerjakan di branch <code>usecase/bukuwarga</code></li><li>Iuran ditagih per rumah</li><li>Satu buku kas per instalasi</li><li>Warga memakai link dan kode rumah</li><li>Bukti transfer, pengumuman dan kegiatan, surat, serta ronda masuk versi pertama</li><li>NIK tidak disimpan; diisi tangan di surat</li><li>Absen ronda tidak didenda, hanya direkap</li><li>Rumah kosong punya tarif khusus, boleh 0</li><li>Semua pengurus boleh melihat daftar penunggak; warga tidak</li></ol></div>
+<div><h3>Peran dan uang</h3><ul><li>Lima peran pengurus dengan hak seperti di bagian Peran</li><li>Catatan uang dibatalkan dengan alasan, tidak pernah dihapus</li><li>Bulan yang sudah ditutup terkunci; hanya admin yang bisa membuka bulan terakhir</li><li>Pengeluaran boleh membuat saldo minus, setelah peringatan</li></ul></div></div></div></section>
 
-    <section id="rencana" class="section" data-title="Rencana">
-      <h2 class="section-title">Rencana</h2>
-      <div class="card space-y-3 p-5" id="phases"></div>
-    </section>
+<section class="band soft" id="uji"><div class="in"><h2>25 uji terima</h2><p class="lead">TC-01 sampai TC-23 diuji otomatis. TC-24 dan TC-25 diperiksa di browser.</p><ul class="tc" id="tc"></ul><p class="note">Idenya mengikuti Guyub (guyubmu.my.id) dari sisi perilaku saja. Nama, teks, template, tampilan, dan kode dibuat sendiri.</p></div></section>
 
-    <section id="keputusan" class="section" data-title="Keputusan">
-      <h2 class="section-title">Keputusan &amp; pertanyaan terbuka</h2>
-      <ul class="list-disc space-y-1 pl-5 text-sm"><li><b>Diputuskan:</b> …</li><li><b>Terbuka:</b> …</li></ul>
-    </section>
-  </main>
-</div>
-<script>
-// Table of contents from the sections' data-title.
-document.getElementById('toc').innerHTML = [...document.querySelectorAll('section[data-title]')]
-  .map((s) => `<a class="rounded-md px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground" href="#${s.id}">${s.dataset.title}</a>`).join('')
-
-// Rule simulator: replace with one rule from SPEC.md. Returns [allowed, message].
-function rule(amount, limit) {
-  return amount <= limit ? [true, `Diterima: ${P.rp(amount)} tidak melebihi batas ${P.rp(limit)}.`] : [false, `Ditolak: melebihi batas ${P.rp(limit)}.`]
-}
-function simulate() {
-  const [ok, message] = rule(Number(document.getElementById('sim-amount').value), Number(document.getElementById('sim-limit').value))
-  document.getElementById('sim-result').innerHTML = `<div class="rounded-lg border px-4 py-3 text-sm ${ok ? 'border-success/40 bg-success/10' : 'border-destructive/40 bg-destructive/10'}">${message}</div>`
-}
-document.querySelectorAll('#aturan input').forEach((el) => el.addEventListener('input', simulate))
-simulate()
-
-// Plan phases: keep in step with PLAN.md. [phase, title, done steps, total steps].
-const PHASES = [['F0', 'Contoh fase', 0, 3]]
-document.getElementById('phases').innerHTML = PHASES.map(([id, title, done, total]) => `<div class="space-y-1">
-  <div class="flex justify-between text-sm"><span><b>${id}</b> ${title}</span><span class="text-muted-foreground">${done}/${total}</span></div>
-  <div class="h-2 rounded-full bg-muted"><div class="h-2 rounded-full bg-primary" style="width:${(100 * done) / total}%"></div></div></div>`).join('')
-</script>
-</body>
-</html>
+<script>{
+const $=i=>document.getElementById(i),put=(i,h)=>$(i).innerHTML=h,rp=n=>'Rp'+n.toLocaleString('id-ID');
+// tabel iuran
+const M=['Jul','Agu','Sep','Okt','Nov','Des'],H=[['A-01','Pak Hendra','llllll'],['A-02','Bu Lestari','lllll-'],['A-03','Pak Wahyu','llllls'],['A-05','Rumah kosong','ffffff'],['A-06','Bu Kartika','llllll'],['A-07','Pak Yoga','llll--'],['A-08','Bu Sulastri','lll---'],['A-09','Pak Rizal','llllll']].map(h=>[h[0],h[1],[...h[2]]]);
+let extra=0,last=null;const T={l:'✓',s:'½','-':'',f:'Bebas'},N={l:'lunas',s:'dibayar Rp25.000, kurang Rp25.000','-':'belum bayar',f:'bebas iuran karena rumah kosong'};
+const draw=()=>{put('sum',[['Saldo kas',rp(4300000+extra)],['Lunas Desember',33+H.filter(h=>h[2][5]=='l').length+' dari 48'],['Tunggakan',rp(975000-extra)]].map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join(''));
+put('grid',H.map((h,i)=>`<tr><td>${h[0]}<small>${h[1]}</small></td>${h[2].map((c,j)=>`<td><button id="g${i}${j}" class="c ${c}" data-i="${i}" data-j="${j}" aria-label="${h[0]}, ${M[j]}: ${N[c]}">${T[c]}</button></td>`).join('')}</tr>`).join(''))};
+put('mh','<th>Rumah</th>'+M.map(m=>`<th>${m}</th>`).join(''));draw();
+$('grid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,j=+b.dataset.j,h=H[i],c=h[2][j];if(c=='-'){h[2][j]='l';extra+=50000;last=[i,j];$('msg').textContent=`${h[0]} ${M[j]} lunas. Kas bertambah Rp50.000.`;$('undo').hidden=false;draw();$(b.id).focus()}else $('msg').textContent=`${h[0]} ${M[j]}: ${N[c]}.`});
+$('undo').addEventListener('click',()=>{if(!last)return;H[last[0]][2][last[1]]='-';extra-=50000;last=null;$('undo').hidden=true;$('msg').textContent='Pembayaran dibatalkan. Kas kembali seperti semula.';draw()});
+// peran
+put('roles',[['Admin','Semua','Semua, termasuk akun, peran, pengaturan, backup, link warga, dan membuka bulan yang ditutup'],['Ketua','Semua','Rumah, pengumuman, kegiatan, ronda, dan keputusan surat'],['Bendahara','Semua kecuali surat','Iuran, pembayaran, bukti transfer, kas, tutup bulan, kode rumah'],['Sekretaris','Semua kecuali bukti transfer','Rumah, pengumuman, kegiatan, ronda, dan menyiapkan surat'],['Pengawas','Iuran, kas, laporan, riwayat','Tidak ada'],['Warga dengan link','Ringkasan kas, kegiatan, pengumuman','Tidak ada'],['Warga dengan kode rumah','Data rumahnya sendiri','Mengirim bukti transfer dan pengajuan surat']].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join(''));
+// ponsel
+const row=(a,s,b)=>`<div class="row"><span>${a}${s?`<small>${s}</small>`:''}</span><span>${b}</span></div>`,f=(a,b)=>`<div class="fld"><small>${a}</small>${b}</div>`;
+put('phones',[
+['Catat pembayaran','Uang mengisi bulan tertua dulu. Bendahara boleh mengubah pembagiannya.',`<h4>Catat pembayaran</h4>${f('Rumah','A-08, Bu Sulastri')}${f('Jumlah diterima','<b>Rp200.000</b>')}${f('Tanggal dan cara','23 Des 2026, tunai')}<b style="font-size:14px">Dibagi ke</b>${row('Oktober','','Rp50.000')}${row('November','','Rp50.000')}${row('Desember','','Rp50.000')}${row('Januari','Bayar di muka','Rp50.000')}<span class="b">Simpan Rp200.000</span>`],
+['Tagih lewat WhatsApp','Satu pesan pribadi per rumah. Daftar ini tidak pernah tampil di link warga.',`<h4>Tagih iuran</h4><div class="m">12 rumah, total Rp975.000</div>${row('A-08 Bu Sulastri','Okt, Nov, Des','Rp150.000')}${row('A-07 Pak Yoga','Ditagih 3 hari lalu','Rp100.000')}${row('A-02 Bu Lestari','Nomor WA belum diisi','Rp50.000')}<b style="font-size:14px">Pesan untuk A-08</b><div class="wa">Selamat sore, Bu Sulastri. Iuran rumah A-08 untuk Oktober sampai Desember masih tercatat Rp150.000. Bila sudah membayar, mohon kabari kami. Terima kasih.</div><span class="b">Tagih via WA</span>`],
+['Periksa bukti transfer','Menyetujui langsung membuat pembayaran dan catatan kas dalam satu langkah.',`<h4>Bukti dari A-08</h4><span class="tag w">Menunggu</span><div class="photo"><b>Rp150.000</b>Foto bukti transfer</div>${row('Tanggal transfer','','22 Des 2026')}${row('Oktober','','Rp50.000')}${row('November','','Rp50.000')}${row('Desember','','Rp50.000')}<span class="b">Setujui Rp150.000</span><span class="b o">Tolak dengan alasan</span>`],
+['Laporan bulanan','Bisa menjadi teks WhatsApp, PDF, atau Excel. Nama penunggak tidak disebut.',`<h4>Laporan November 2026</h4><div class="m">41 dari 48 rumah lunas</div>${row('Saldo awal','','Rp3.150.000')}${row('Iuran','','Rp2.050.000')}${row('Donasi','','Rp300.000')}${row('Kebersihan','','−Rp900.000')}${row('Keamanan','','−Rp750.000')}${row('Perbaikan lampu','','−Rp225.000')}${row('<b>Saldo akhir</b>','','<b>Rp3.625.000</b>')}<span class="b">Kirim ke WhatsApp</span><span class="b o">Tutup bulan November</span>`],
+['Link warga','Dibagikan di grup. Tanpa nama, nomor telepon, atau tunggakan siapa pun.',`<h4>RT 07 Cempaka</h4><div class="m">Kas Desember, sampai hari ini</div>${row('Masuk','','Rp1.825.000')}${row('Keluar','','Rp1.150.000')}${row('<b>Saldo</b>','','<b>Rp4.300.000</b>')}${f('Kode rumah','Masukkan 6 karakter')}<span class="b">Buka data rumah saya</span><b style="display:block;font-size:14px;margin-top:14px">Kegiatan</b>${row('Kerja bakti selokan','','27 Des')}${row('Rapat akhir tahun','','30 Des')}`],
+['Rumah saya','Terbuka 24 jam setelah kode dimasukkan, hanya untuk rumah itu.',`<h4>Rumah A-08</h4><div class="m">Bu Sulastri</div>${row('Desember','','<span class="tag r">Belum</span>')}${row('November','','<span class="tag r">Belum</span>')}${row('Oktober','','<span class="tag r">Belum</span>')}${row('September','Kuitansi','<span class="tag">Lunas</span>')}<span class="b">Kirim bukti transfer</span><span class="b o">Ajukan surat pengantar</span>${row('Jadwal ronda','','Tiap Sabtu')}${row('Surat domisili','Diajukan 21 Des','<span class="tag w">Diajukan</span>')}`],
+['Surat pengantar','Nomor muncul setelah ketua menyetujui. NIK diisi tangan.',`<h4>Surat pengantar</h4><span class="tag">Disetujui</span><div class="paper"><center>RUKUN TETANGGA 07<br>KELURAHAN CEMPAKA</center>Nomor: 014/RT07/2026<br><br>Menerangkan bahwa:<br>Nama: Dimas Pratama<br>NIK: ______________<br>Alamat: Rumah B-02<br><br>adalah warga RT 07 dan memerlukan surat ini untuk mengurus surat domisili.<br><br>23 Desember 2026<br>Ketua RT 07<br><br><i>Hendra</i><br>Hendra Wijaya</div><span class="b">Cetak atau simpan PDF</span>`],
+['Ronda','Kehadiran hanya bisa dicatat pada malam tugas kelompok itu.',`<h4>Ronda Rabu, 23 Des</h4><div class="m">Kelompok Rabu, 4 rumah</div>${row('A-01 Pak Hendra','','<span class="tag">Hadir</span>')}${row('A-06 Bu Kartika','Diwakili Pak Seno','<span class="tag">Hadir</span>')}${row('A-09 Pak Rizal','Dinas luar kota','<span class="tag w">Izin</span>')}${row('B-02 Pak Pratama','','<span class="tag r">Alpa</span>')}<span class="b">Simpan kehadiran</span><span class="b o">Ingatkan lewat WhatsApp</span><b style="display:block;font-size:14px;margin-top:14px">Berikutnya</b>${row('Kelompok Kamis','5 rumah','24 Des')}`]
+].map(p=>`<figure><div class="ph">${p[2]}</div><figcaption><b>${p[0]}.</b> ${p[1]}</figcaption></figure>`).join(''));
+// diagram
+let id=0;
+const tx=(x,y,s,o='')=>`<text x="${x}" y="${y}" fill="currentColor" font-size="13" text-anchor="middle" ${o}>${s}</text>`;
+const bx=(x,y,w,h,t,s='',hot)=>{const l=s?s.split('|'):[],y0=y+h/2-(l.length*17)/2+5;return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${hot?'var(--pri)':'var(--card)'}" stroke="${hot?'var(--pri)':'currentColor'}" stroke-opacity="${hot?1:.45}"/><g ${hot?'style="color:var(--on)"':''}>${tx(x+w/2,y0,t,'font-weight="700" font-size="14"')}${l.map((q,i)=>tx(x+w/2,y0+17*(i+1),q)).join('')}</g>`};
+const ar=(p,l,x,y,a='middle')=>`<polyline points="${p}" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ID)"/>`+(l?`<text x="${x}" y="${y}" font-size="13" fill="currentColor" text-anchor="${a}">${l}</text>`:'');
+const fig=(w,h,t,cap,body)=>{const m='m'+id++;return `<figure class="dia"><h3>${t}</h3><div class="scroll"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${cap}"><defs><marker id="${m}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>${body.replaceAll('#ID','#'+m)}</svg></div><figcaption>${cap}</figcaption></figure>`};
+const life=(x,t)=>bx(x-85,8,170,40,t)+`<line x1="${x}" y1="48" x2="${x}" y2="372" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 5"/>`;
+const ms=(a,b,y,l)=>ar(`${a},${y} ${b},${y}`,l,(a+b)/2,y-8);
+const st=(y,n,a,b,la,c,lb)=>tx(65,y+27,n,'font-weight="700"')+bx(150,y,150,44,a)+ar(`300,${y+22} 520,${y+22}`,la,410,y+13)+bx(520,y,150,44,b,'',1)+(c?ar(`225,${y+44} 225,${y+74} 520,${y+74}`,lb,372,y+66)+bx(520,y+54,150,38,c):'');
+put('dias',[
+fig(920,320,'Pengurus login, warga cukup memakai link','Semua data berada di satu database milik komunitas. Foto disimpan terpisah dan privat. WhatsApp dibuka di perangkat pengurus; aplikasi tidak mengirim pesan sendiri.',
+bx(10,100,170,64,'Pengurus','punya akun')+bx(10,230,170,64,'Warga','tanpa akun')+bx(10,8,170,50,'WhatsApp')+bx(360,130,200,110,'BukuWarga','halaman|dan pemeriksaan akses',1)+bx(720,90,190,72,'Database','rumah, iuran, kas')+bx(720,220,190,72,'Penyimpanan foto','privat')
++ar('95,100 95,58','menekan kirim',108,84,'start')+ar('180,145 360,145','login',270,137)+ar('180,262 270,262 270,215 360,215','link + kode rumah',275,282)+ar('560,155 640,155 640,126 720,126','baca dan tulis',632,112)+ar('560,215 640,215 640,256 720,256','simpan foto',632,276)),
+fig(960,330,'Satu pembayaran mengubah tunggakan dan kas sekaligus','Pembayaran dan catatan kasnya selalu dibuat bersama dan dibatalkan bersama. Karena itu saldo dan status iuran tidak bisa berbeda cerita.',
+bx(10,20,180,52,'Ketuk kotak lunas')+bx(10,104,180,52,'Catat jumlah bebas')+bx(10,188,180,52,'Setujui bukti')+bx(290,94,160,72,'Pembayaran','satu nomor',1)+bx(550,20,170,64,'Bulan terbayar','tunggakan turun')+bx(550,140,170,64,'Catatan kas','uang masuk')+bx(290,256,160,52,'Pengeluaran')+bx(800,140,150,64,'Laporan','per bulan')+bx(800,256,150,52,'Tutup bulan','terkunci')
++ar('190,46 240,46 240,115 290,115')+ar('190,130 290,130')+ar('190,214 240,214 240,146 290,146')+ar('450,115 500,115 500,52 550,52','rincian',496,74,'end')+ar('450,146 500,146 500,172 550,172','otomatis',496,192,'end')+ar('450,282 635,282 635,204','uang keluar',540,274)+ar('720,172 800,172','dihitung',760,163)+ar('875,204 875,256','diperiksa',866,235,'end')),
+fig(900,430,'Biaya satu bulan ditentukan dari atas ke bawah','Biaya dihitung saat dibuka, bukan dibuat sebagai tagihan tiap bulan. Tarif baru hanya berlaku mulai bulan ini atau sesudahnya, dan tidak mengubah bulan yang sudah lunas.',
+[['Sudah lunas?','Tetap sebesar yang dibayar'],['Di luar masa iuran?','Tidak ditagih'],['Ada keringanan?','Nominal keringanan, boleh 0'],['Rumah kosong?','Tarif rumah kosong']].map((q,i)=>bx(150,8+i*86,220,48,q[0])+ar(`370,${32+i*86} 520,${32+i*86}`,'ya',445,24+i*86)+bx(520,8+i*86,260,48,q[1])+ar(`260,${56+i*86} 260,${94+i*86}`,'tidak',270,80+i*86,'start')).join('')+bx(130,352,260,54,'Tarif terbaru untuk bulan itu','',1)),
+fig(900,390,'Bukti transfer diperiksa ulang saat disetujui','Bila bulan yang sama sudah dibayar lewat jalan lain, persetujuan ditolak dan tidak ada pembayaran ganda.',
+life(120,'Warga')+life(450,'BukuWarga')+life(780,'Bendahara')+ms(120,450,90,'masukkan kode rumah')+ms(450,120,132,'tunggakan dan rekening tujuan')+ms(120,450,174,'pilih bulan, kirim foto')+ms(450,780,216,'bukti menunggu diperiksa')+ms(780,450,258,'setujui')+`<rect x="360" y="274" width="180" height="40" rx="8" fill="var(--pri)"/><g style="color:var(--on)">${tx(450,299,'cek ulang sisa tagihan')}</g>`+ms(450,120,346,'lunas, kuitansi tersedia')),
+fig(900,350,'Status yang sudah diputuskan tidak bergerak lagi','Bukti dan surat yang sudah diputuskan tidak diubah; kesalahan memerlukan pengajuan baru. Bulan kas ditutup berurutan, dan hanya admin yang bisa membuka bulan terakhir.',
+st(8,'Bukti transfer','Menunggu','Disetujui','bendahara setuju','Ditolak','dengan alasan')+st(128,'Surat','Diajukan','Disetujui','ketua setuju','Ditolak','dengan alasan')+st(258,'Bulan kas','Terbuka','Ditutup','bendahara menutup')+ar('595,302 595,332 225,332 225,302','admin membuka lagi, dengan alasan',410,325))
+].join(''));
+const e=(x,y,t,s,h)=>bx(x,y,200,92,t,s,h);
+put('er',fig(970,460,'Hubungan antartabel utama','Angka 1 dan n menunjukkan satu ke banyak. Rincian pembayaran menghubungkan uang dengan jenis iuran dan bulannya; catatan kas dari iuran selalu menunjuk ke satu pembayaran.',
+e(5,8,'Tarif','mulai bulan|nominal, tarif kosong')+e(255,8,'Jenis iuran','bulanan atau sekali|masa berlaku')+e(505,8,'Keringanan','rentang bulan|nominal, alasan')+e(755,8,'Anggota ronda','kelompok|nama petugas')
++e(5,184,'Rincian pembayaran','bulan|nominal')+e(255,184,'Pembayaran','nomor, tanggal|cara, pembatalan')+e(505,184,'Rumah','nomor, RT, WhatsApp|status, kode',1)+e(755,184,'Penghuni','nama|hubungan')
++e(5,360,'Kategori kas','masuk atau keluar')+e(255,360,'Catatan kas','tanggal, nominal|foto nota')+e(505,360,'Bukti transfer','foto, bulan|status')+e(755,360,'Surat pengantar','keperluan|status, nomor')
++[['205,54 255,54',230,46,'n : 1'],['455,54 505,54',480,46,'1 : n'],['605,100 605,184',613,147,'n : 1','start'],['205,230 255,230',230,222,'n : 1'],['455,230 505,230',480,222,'n : 1'],['705,230 755,230',730,222,'1 : n'],['105,184 105,142 355,142 355,100',230,134,'n : 1'],['655,184 655,142 855,142 855,100',755,134,'1 : n'],['355,276 355,360',363,323,'1 : 1','start'],['605,276 605,360',597,323,'1 : n','end'],['205,406 255,406',230,398,'1 : n'],['655,276 655,318 855,318 855,360',755,310,'1 : n']].map(a=>`<polyline points="${a[0]}" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="${a[1]}" y="${a[2]}" font-size="13" fill="currentColor" text-anchor="${a[4]||'middle'}">${a[3]}</text>`).join('')));
+// aturan
+const q=s=>`<q>${s}</q>`;
+put('rules',[
+['Rumah',['Nomor rumah unik. '+q('Nomor rumah sudah dipakai.'),'Nomor HP disimpan dalam format 62. '+q('Nomor WhatsApp tidak valid.'),'Impor disimpan hanya bila semua baris benar.','Rumah yang pernah membayar diarsipkan, tidak dihapus. '+q('Rumah ini sudah diarsipkan.'),'Kode baru langsung mengakhiri akses kode lama.']],
+['Iuran dan pembayaran',['Uang mengisi tunggakan tertua; sisanya menjadi bayar di muka.','Rincian harus sama dengan total. '+q('Rincian tidak sama dengan jumlah pembayaran.'),'Tidak melebihi sisa bulan itu. '+q('Jumlah melebihi sisa tagihan Desember.'),q('Tanggal tidak boleh di masa depan.'),'Tarif baru tidak berlaku mundur. '+q('Tarif baru hanya bisa berlaku mulai bulan ini atau sesudahnya.')]],
+['Kas dan laporan',['Catatan dari iuran hanya berubah lewat pembayarannya. '+q('Catatan ini berasal dari pembayaran iuran.'),'Pembatalan perlu alasan. '+q('Alasan wajib diisi.'),'Bulan ditutup berurutan. '+q('Tutup bulan November terlebih dahulu.'),q('Bulan berjalan belum bisa ditutup.'),'Bulan tertutup menolak perubahan. '+q('Bulan November sudah ditutup.')]],
+['Bukti transfer',['Foto JPG, PNG, atau WebP sampai 5 MB. '+q('Berkas harus berupa foto JPG, PNG, atau WebP, maksimal 5 MB.'),'Paling banyak tiga yang menunggu per rumah. '+q('Masih ada 3 bukti yang menunggu diperiksa.'),'Diperiksa ulang saat disetujui. '+q('Tagihan sudah berubah. Periksa lagi rinciannya.'),'Foto hanya terbuka untuk rumah itu, admin, ketua, dan bendahara.']],
+['Surat dan ronda',['Hanya ketua atau admin yang menyetujui surat. '+q('Surat ini sudah diputuskan.'),'Paling banyak tiga pengajuan terbuka per rumah. '+q('Masih ada 3 pengajuan yang menunggu.'),'Nomor surat mulai lagi dari awal setiap tahun.','Kehadiran ronda mengikuti hari kelompok. '+q('Kelompok ini tidak bertugas pada tanggal tersebut.')]],
+['Link warga',['Kode 6 karakter tanpa huruf dan angka yang mirip. '+q('Kode tidak cocok.'),'Sepuluh kode salah dalam 15 menit dari satu alamat, atau 100 di seluruh link, dihentikan sementara. '+q('Terlalu banyak percobaan. Coba lagi nanti.'),'Link bisa diganti. '+q('Tautan tidak ditemukan. Minta tautan terbaru kepada pengurus.'),'Ringkasan disimpan sementara di memori agar grup yang ramai tidak menghabiskan kuota gratis.']]
+].map(r=>`<div><h3>${r[0]}</h3><ul>${r[1].map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join(''));
+// uji
+put('tc',['Setiap peran hanya bisa melakukan haknya; akun tanpa peran tidak membaca apa pun.','Satu baris impor yang salah membatalkan semuanya; daftar yang benar tersimpan dengan kode unik.','Nomor rumah ganda dan nomor HP salah ditolak; 0812 menjadi 62812.','Biaya bulan mengikuti masa iuran, keringanan, tarif, dan status kosong.','Kenaikan tarif tidak mengubah bulan lunas; tarif mundur ditolak.','Pembayaran mengisi bulan tertua, lalu bulan berikutnya.','Jumlah, tanggal, atau bulan yang salah tidak mengubah apa pun.','Pembayaran dan kasnya dibuat dan dibatalkan bersama; kuitansi bertanda DIBATALKAN.','Catatan kas dari iuran tidak bisa dibatalkan dari buku kas.','Saldo akhir sama dengan saldo awal bulan berikutnya; catatan batal tidak dihitung.','Bulan ditutup berurutan dan terkunci; hanya admin membuka bulan terakhir.','Bukti yang disetujui dua kali tetap menjadi satu pembayaran.','Berkas salah atau terlalu besar ditolak; bukti menunggu keempat ditolak.','Foto bukti tidak terbuka untuk pihak yang tidak berhak.','Link warga tanpa nama, nomor, atau tunggakan; kas bisa disembunyikan.','Kode rumah hanya membuka rumah itu, berakhir 24 jam atau saat kode diganti.','Percobaan kode dibatasi; link lama tidak ditemukan.','Perubahan kas, kegiatan, dan pengumuman langsung terbaca di data link yang tersimpan.','Hanya ketua atau admin menyetujui surat; nomor tidak berulang; pengajuan keempat ditolak.','Kehadiran ronda di hari salah atau masa depan ditolak.','Pengumuman tersembunyi tidak tampil; kegiatan berulang punya tanggal yang benar.','Setiap tindakan penting tercatat dengan nilai sebelum dan sesudah.','Daftar tagihan dan isi pesannya cocok dengan tunggakan.','Satu ketukan mencatat lunas dan Urungkan membatalkannya.','Kuitansi, laporan, dan surat muat satu halaman A4; Excel terbaca.'].map((t,i)=>`<li><b>TC-${String(i+1).padStart(2,'0')}</b>${t}</li>`).join(''));
+}</script>
+</body></html>
