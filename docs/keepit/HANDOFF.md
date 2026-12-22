@@ -4,19 +4,16 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 ## Where things stand
 
-- Worker `keepit`, class `KeepitDb`, never deployed. **Phase 0 and the code of phase 1a are built** (2026-12-22): sign-in
-  from the app (`apiKeys.exchange`), API keys, link and text bookmarks, tags, manual lists, user settings, stats, stubs
-  for later phases, and the web pages `/`, `/app`, `/app/api-keys`.
-- **Phase 1a is not finished**: nobody has tried it with the real Karakeep app. The tests, a tRPC client against
-  `bun run dev`, and a browser pass (desktop and 360 px) worked.
+- Worker `keepit`, class `KeepitDb`, never deployed. **Phases 0 and 1a are done** (2026-12-22): sign-in from the app
+  (`apiKeys.exchange`), API keys, link and text bookmarks, tags, manual lists, user settings, stats, stubs for later
+  phases, and the web pages `/`, `/app`, `/app/api-keys`.
+- The user tried it with the Karakeep app on an Android phone and reported no errors.
 - The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for commits and
   pushes explicitly.
 
 ## Next
 
-1. The last open item of PLAN "Phase 1a": the pass with the app (1.16.0) on a phone. It needs an address the phone can
-   reach, a tunnel to `bun run dev` or a deployed Worker; the user picks. Write what broke in `COMPAT.md` and fix it.
-2. PLAN "Phase 1b": files in R2, crawl, search.
+PLAN "Phase 1b": files in R2, crawl, search. First step: the R2 binding `FILES` and `src/project/env.d.ts`.
 
 ## Good to know
 
@@ -25,6 +22,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
   or a `Failure` (`failure.ts`); `ok()` in `trpc.ts` turns it into a `TRPCError`.
 - `users.stats` is cached in the Durable Object's memory per user and dropped in `afterWrite`.
 - Until 1b, links have `crawlStatus: 'success'` and their URL as title, and search answers "not configured".
+- Trying it on a phone that shares a Tailscale network with this machine: `bun run build`, then `bunx vite preview --host
+  "$(tailscale ip -4)" --port 5197`, and that http address in the app (it accepts http). Not `bun run dev`: the dev
+  server also serves source files.
 - Worktree: `../websiap-starterkit-keepit` next to the main checkout (which stays on `main`).
 - Karakeep reference source: `~/.opensrc/repos/github.com/karakeep-app/karakeep/main` (`opensrc path
   karakeep-app/karakeep` fetches it again on another machine). AGPL: read it for the protocol, never copy from it.

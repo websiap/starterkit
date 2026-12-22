@@ -6,7 +6,7 @@ Karakeep mobile app against a reachable dev or deployed Worker) and a rewrite of
 SPEC's "Reuse" table and the other branches.
 
 Status: branch made and spec written 2026-12-06; starter synced and both documents reviewed 2026-12-22. Phases 0 and
-1a built 2026-12-22; 1a still needs its pass with the real app, then 1b.
+1a done 2026-12-22; phase 1b is next.
 
 ## Phase 0: project
 
@@ -45,7 +45,7 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - [x] Lists (manual): `list`, `get`, `create` (smart refused), `edit` (parent, no cycles; `public: true` refused),
       `delete`, `addToList`, `removeFromList`, `getListsOfBookmark`, `stats` (a `Map` through superjson)
 - [x] Ownership tests: another user's bookmark, tag, list answer `NOT_FOUND`; another key's id `FORBIDDEN`
-- [ ] Manual pass with the Karakeep app: set server address, sign in, open every tab, share a link from another app, add
+- [x] Manual pass with the Karakeep app: set server address, sign in, open every tab, share a link from another app, add
       a note, tag, favourite, archive, list, sign out; record what broke in COMPAT.md. Fix it before 1b
 
 ## Phase 1b: files, crawl, search
@@ -114,3 +114,5 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - 2026-12-22: Phase 1a built, not yet tried with the real app. Changes to the plan: `home` stays (only `/` and `/app` are
   replaced), the help steps are on `/app`, the FTS table moved to 1b (nothing searches in 1a, and a migration cannot be
   changed later), `searchBookmarks` answers "not configured" until then. Worker size: 313 KiB gzip.
+- 2026-12-22: Phase 1a finished: the user tried the Karakeep app on an Android phone against the built Worker
+  (`vite preview` over Tailscale) and reported no errors.

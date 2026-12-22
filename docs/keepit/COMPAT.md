@@ -74,4 +74,5 @@ REST paths the app calls: `GET /api/health` (done), `GET /api/version` (starter)
 
 ## Findings from real devices
 
-None yet: the first pass with the app ends phase 1a.
+- 2026-12-22, Android, phase 1a: the user went through the app and reported no errors. The installed app's version was not
+  noted. iPhone not tried.
