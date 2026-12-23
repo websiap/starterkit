@@ -23,6 +23,7 @@ import type {
   KbDocInput,
   LeadInput,
   LeadStatus,
+  NoAnswerInput,
   ReceiveInput,
   WaIdentityChange,
   Resolution,
@@ -112,7 +113,8 @@ const plugin = definePlugin({
     sapabotLastMessages: read(({ sql }, conversationId: string, limit?: number) =>
       convs.lastMessages(sql, conversationId, limit),
     ),
-    sapabotReceive: write(({ storage }, input: ReceiveInput) => convs.receiveMessage(storage, input)),
+    sapabotReceive: write(async (ctx, input: ReceiveInput) => convs.receiveMessage(ctx.storage, input, await sapabot.hasAi(ctx))),
+    sapabotNoAnswer: write(({ storage }, input: NoAnswerInput) => convs.answerWithoutAi(storage, input)),
     sapabotSetSendError: write(({ sql }, messageId: string, error: string) => convs.setSendError(sql, messageId, error)),
     sapabotStartTurn: write(({ sql }, conversationId: string) => convs.startTurn(sql, conversationId)),
     sapabotFinishTurn: write(({ sql }, answer: AppendMessageInput, ownPause: number | null) =>

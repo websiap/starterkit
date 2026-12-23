@@ -23,6 +23,7 @@ function baseAiCfg(overrides: Partial<ResolvedAiConfig> = {}): ResolvedAiConfig 
     gatewayToken: '',
     monthlyBudgetUsd: 0,
     monthSpentUsd: 0,
+    overBudget: 'economy',
     customPrices: [],
     ...overrides,
   }

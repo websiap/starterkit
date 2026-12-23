@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { database } from '@/server/db'
 import { applyMigrations, migrations } from '@/server/migrations'
-import { bootstrapAdmin, call } from '../../../tests/helpers'
+import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { analyzePendingConversations } from './automation/insights'
 import { hmacSha256Hex } from './channels/shared'
 import type { AgentBufferState } from './agent/agent'
@@ -822,7 +822,7 @@ describe('auto replies', () => {
         statements.push({ query, cursor })
         return cursor
       }) as typeof sql.exec)
-      const { replies } = receiveMessage(storage, { channel: 'telegram', channelUserId: 'fixed-cost', content: text, typed: true, auto: NEW_MEMORY })
+      const { replies } = receiveMessage(storage, { channel: 'telegram', channelUserId: 'fixed-cost', content: text, typed: true, auto: NEW_MEMORY }, true)
       spy.mockRestore()
       const sum = (key: 'rowsRead' | 'rowsWritten', of = statements) => of.reduce((total, { cursor }) => total + cursor[key], 0)
       return {
@@ -961,6 +961,186 @@ describe('menus', () => {
     expect(sent.map(m => m.text)).toEqual([MAIN, PRODUCTS])
     expect(await tell('menu-retry', '0')).toEqual([MAIN])
     expect(await thread('menu-retry', 'gowa')).toHaveLength(6)
+  })
+})
+
+describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
+  const HUMAN = 'Baik, tim kami akan membalas di sini.'
+  const FALLBACK = 'Maaf, kami belum bisa menjawab pesan ini secara otomatis. Tim kami akan membalas secepatnya.'
+  const withoutKey = () => settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+  /** Writes on Telegram, and gives what the customer got at once. */
+  const tell = async (user: string, text: string) => {
+    const before = sent.length
+    expect((await say(user, text)).status).toBe(200)
+    return got(user, before)
+  }
+  const got = (user: string, from = 0) => sent.slice(from).filter(m => m.chat_id === user).map(m => m.text)
+  const tickets = () => inDatabase(({ sql }) => [...sql.exec('SELECT summary, status FROM sb_tickets ORDER BY rowid').raw()])
+  const alerts = () => sent.filter(m => m.chat_id === '999').map(m => m.text.split('\n')[0])
+  const minutesPaused = async (user: string) => Math.round((((await conversation(user)).paused_until ?? 0) - Date.now()) / 60_000)
+  beforeEach(() => settings('sapabot-channels', { 'sapabot.ownerTelegramChatId': '999' }))
+
+  it('sends the text, opens one ticket, pauses for an hour, and alerts the owner (TC-15)', async () => {
+    await shop()
+    await settings('mail', { 'mail.enabled': true, 'mail.host': '127.0.0.1', 'mail.port': 1, 'mail.fromAddress': 'bot@contoh.id', 'mail.password': 'test' })
+    await settings('sapabot-channels', { 'sapabot.ownerEmail': 'pemilik@contoh.id' })
+    await say('human', 'ada diskon?')
+    await tell('human', 'menu')
+    expect(await tell('human', '4')).toEqual([HUMAN])
+    expect(await tickets()).toEqual([['[Pilihan "Hubungi tim"] 4', 'open']])
+    expect(await minutesPaused('human')).toBe(60)
+    expect(alerts()).toEqual(['[SapaBot] Tiket Eskalasi (other): Pilihan "Hubungi tim"'])
+    expect(await inDatabase(({ sql }) => [...sql.exec('SELECT to_address, subject FROM mail_outbox').raw()]))
+      .toEqual([['pemilik@contoh.id', '[SapaBot] Tiket Eskalasi (other): Pilihan "Hubungi tim"']])
+    // The team has the conversation, also for what waited for the AI.
+    await answer('human')
+    expect(aiRequests).toEqual([])
+    expect(await tell('human', 'menu')).toEqual([])
+
+    // After the hour the bot is back, and the ticket is still the same one.
+    await database(env).sapabotSetConvPaused((await conversation('human')).id, null)
+    await later('human', 31_000)
+    refusedChat = '999'
+    await tell('human', 'menu')
+    expect(await tell('human', '4')).toEqual([HUMAN])
+    expect(await tickets()).toHaveLength(1)
+    expect(await minutesPaused('human')).toBe(60)
+  })
+
+  it('calls the team on the retry when the agent stopped after storing it (TC-17)', async () => {
+    await shop()
+    await tell('human-retry', 'menu')
+    await runInDurableObject(agentOf('human-retry'), (_, { storage }) => {
+      vi.spyOn(storage, 'put').mockRejectedValueOnce(new Error('restarted'))
+    })
+    expect((await say('human-retry', '4', 7001)).status).toBe(500)
+    expect(alerts()).toEqual([])
+    await say('human-retry', '4', 7001)
+    await say('human-retry', '4', 7001)
+    expect(got('human-retry')).toEqual([MAIN, HUMAN])
+    expect(alerts()).toHaveLength(1)
+    expect(await tickets()).toHaveLength(1)
+  })
+
+  it('hands over to the AI for the next text, and "menu" still works (TC-16)', async () => {
+    await shop()
+    await tell('to-ai', 'menu')
+    expect(await tell('to-ai', '3')).toEqual(['Silakan tulis pertanyaan Anda.'])
+    expect(await tell('to-ai', 'jam buka hari raya?')).toEqual([])
+    await answer('to-ai')
+    expect(got('to-ai').at(-1)).toBe('Baik, Kak.')
+    expect(await tell('to-ai', 'menu')).toEqual([MAIN])
+  })
+
+  it('serves customers without an AI key: menus, one fallback in 10 minutes, one ticket (TC-22)', async () => {
+    await withoutKey()
+    await shop()
+    expect(await tell('no-ai', 'Halo')).toEqual([MAIN])
+    expect(await tell('no-ai', '2')).toEqual([HOURS])
+    for (const text of ['ada diskon?', 'untuk 10 bungkus']) expect(await tell('no-ai', text)).toEqual([])
+    const before = sent.length
+    await answer('no-ai')
+    // The menu that is open, after the text for this.
+    expect(got('no-ai', before)).toEqual([FALLBACK, MAIN])
+    expect(await tickets()).toEqual([['[Pesan belum terjawab] ada diskon?\nuntuk 10 bungkus', 'open']])
+    expect(alerts()).toHaveLength(1)
+    expect(await minutesPaused('no-ai')).toBeLessThanOrEqual(0)
+    expect((await marks()).slice(-2).map(row => row[1])).toEqual(['fallback', expect.stringMatching(/^menu:/)])
+    expect(await tell('no-ai', '2')).toEqual([HOURS])
+
+    await tell('no-ai', 'bagaimana?')
+    await answer('no-ai')
+    expect(got('no-ai', before)).toEqual([FALLBACK, MAIN, HOURS])
+    await inDatabase(({ sql }) => sql.exec('UPDATE sb_messages SET created_at = created_at - 660000'))
+    await tell('no-ai', 'halo?')
+    await answer('no-ai')
+    expect(got('no-ai', before).slice(3)).toEqual([FALLBACK, MAIN])
+    // The team still has the first ticket.
+    expect(await tickets()).toHaveLength(1)
+    expect(alerts()).toHaveLength(1)
+    expect(aiRequests).toEqual([])
+  })
+
+  it('answers a question in a first message without AI too, and shows the submenu that is open', async () => {
+    await withoutKey()
+    await shop()
+    expect(await tell('no-ai-first', 'Halo, ada diskon?')).toEqual([MAIN])
+    await answer('no-ai-first')
+    expect(await thread('no-ai-first')).toEqual(['user: Halo, ada diskon?', ...[MAIN, FALLBACK, MAIN].map(text => `assistant: ${text}`)])
+
+    await conversation('no-ai-deep')
+    for (const text of ['menu', '1', 'ada diskon?']) await tell('no-ai-deep', text)
+    await answer('no-ai-deep')
+    expect(got('no-ai-deep')).toEqual([MAIN, PRODUCTS, FALLBACK, PRODUCTS])
+  })
+
+  it('drops a waiting text without AI when a fixed reply answers the customer (SPEC 7.3)', async () => {
+    await withoutKey()
+    await shop()
+    await conversation('no-ai-drop')
+    await tell('no-ai-drop', 'ada diskon?')
+    await tell('no-ai-drop', 'jam buka')
+    await answer('no-ai-drop')
+    expect(got('no-ai-drop')).toEqual(['Buka 08.00.'])
+  })
+
+  it('stays silent in a pause that began while the message waited, also without AI', async () => {
+    await withoutKey()
+    await tell('no-ai-pause', 'ada diskon?')
+    await database(env).sapabotSetConvPaused((await conversation('no-ai-pause')).id, Date.now() + 60_000)
+    await answer('no-ai-pause')
+    expect(sent).toEqual([])
+    expect(await tickets()).toEqual([])
+  })
+
+  it('calls the team without AI for an escalation keyword and for "Tanya AI" (TC-23)', async () => {
+    await withoutKey()
+    await shop()
+    expect(await tell('no-ai-word', 'mau refund, jam buka?')).toEqual([HUMAN])
+    await tell('no-ai-ask', 'menu')
+    expect(await tell('no-ai-ask', '3')).toEqual([HUMAN])
+    expect(await tickets()).toEqual([['[Kata kunci eskalasi] mau refund, jam buka?', 'open'], ['[Pilihan "Tanya AI"] 3', 'open']])
+    expect([await minutesPaused('no-ai-word'), await minutesPaused('no-ai-ask')]).toEqual([60, 60])
+  })
+
+  it('stops the AI at the budget only when the owner chose so (TC-23)', async () => {
+    await settings('sapabot-ai', { 'sapabot.aiMonthlyBudgetUsd': 1 })
+    const { id } = await conversation('spent')
+    await database(env).sapabotAppendMessage({ conversationId: id, role: 'assistant', content: 'Hai', modelUsed: 'gpt-4o', costUsd: 1 })
+    await tell('budget', 'ada diskon?')
+    await answer('budget')
+    expect(got('budget')).toEqual(['Baik, Kak.'])
+
+    await settings('sapabot-ai', { 'sapabot.aiOverBudget': 'stop' })
+    await tell('budget', 'ada promo?')
+    await answer('budget')
+    expect(got('budget')).toEqual(['Baik, Kak.', FALLBACK])
+    expect(await tell('budget', 'mau refund')).toEqual([HUMAN])
+    expect(aiRequests).toHaveLength(1)
+    const suggest = await call('/api/sapabot/playground', { method: 'POST', cookie, body: { messages: [{ role: 'user', content: 'Halo' }] } })
+    expect(await suggest.json()).toEqual({ error: 'Batas biaya AI bulan ini sudah tercapai, jadi AI dihentikan.' })
+  })
+
+  it('sends the menu after the apology when the AI fails', async () => {
+    await shop()
+    await conversation('ai-down')
+    ai = () => { throw new Error('out of credit') }
+    await tell('ai-down', 'ada diskon?')
+    await answer('ai-down')
+    expect(got('ai-down')).toEqual([expect.stringContaining('gangguan sementara'), MAIN])
+    expect(await tickets()).toEqual([])
+    await later('ai-down', 6_000)
+    expect(await tell('ai-down', '2')).toEqual([HOURS])
+  }, 20_000)
+
+  it('counts a bot with auto replies and no AI as ready, and keeps the settings from members (TC-22, TC-27)', async () => {
+    await withoutKey()
+    await shop()
+    expect(await (await call('/api/sapabot/status', { cookie })).json()).toMatchObject({ aiConfigured: false, autoReplies: 4, connectedChannels: 3 })
+    const member = await accountSession(cookie, 'staf-cs')
+    const change = (section: string, changes: unknown) => call(`/api/admin/settings/${section}`, { method: 'PUT', cookie: member, body: { changes } })
+    expect((await change('sapabot', { 'sapabot.fallbackMessage': 'x' })).status).toBe(403)
+    expect((await change('sapabot-ai', { 'sapabot.aiOverBudget': 'stop' })).status).toBe(403)
   })
 })
 

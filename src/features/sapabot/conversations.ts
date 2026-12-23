@@ -1,7 +1,7 @@
 // Conversations, messages, leads, tickets, anti-spam, and webhook dedupe DB operations.
 // Runs inside Durable Object `Db` (synchronous SQLite).
 import { getSetting } from '@/features/settings/read'
-import { numberedText } from './auto/decide'
+import { noAnswer, numberedText, type AutoSend } from './auto/decide'
 import { answerWithin, type AutoMemory } from './auto/limits'
 import { activeEntries, countUse } from './auto/server'
 import { isWaUserId } from './contract'
@@ -9,13 +9,16 @@ import type {
   AppendMessageInput,
   ChannelId,
   ConversationRow,
+  FixedReply,
   InboxConversationItem,
   LeadInput,
   LeadRow,
   LeadStatus,
   MessageRow,
+  NoAnswerInput,
   ReceivedMessage,
   ReceiveInput,
+  TicketAlert,
   TicketCategory,
   TicketInput,
   TicketRow,
@@ -27,6 +30,8 @@ export const SPAM_SNOOZE_MS = 60 * 60 * 1000 // 1 hour
 const TOO_LATE_MS = 23 * 60 * 60 * 1000
 /** A channel tries again within minutes. A fixed reply that is older was sent, even when the agent does not know it. */
 const RETRY_MS = 10 * 60 * 1000
+/** At most one "we cannot answer this" per conversation in this time. */
+const FALLBACK_EVERY_MS = 10 * 60 * 1000
 export const DAILY_CAP_SNOOZE_MS = 12 * 60 * 60 * 1000 // 12 hours
 export const DAILY_TURN_CAP = 60
 export const DAILY_CAP_MESSAGE =
@@ -173,11 +178,11 @@ export function setSendError(sql: SqlStorage, id: string, error: string) {
  * Handles one incoming customer message in one step, all or nothing: finds or creates the conversation, stores the message
  * (also in a paused conversation, so staff see it), stores the fixed reply it gets (SPEC 7.3), and says what is left to do.
  */
-export function receiveMessage(storage: DurableObjectStorage, input: ReceiveInput, now = Date.now()): ReceivedMessage {
-  return storage.transactionSync(() => receive(storage.sql, input, now))
+export function receiveMessage(storage: DurableObjectStorage, input: ReceiveInput, hasAi: boolean, now = Date.now()): ReceivedMessage {
+  return storage.transactionSync(() => receive(storage.sql, input, hasAi, now))
 }
 
-function receive(sql: SqlStorage, input: ReceiveInput, now: number): ReceivedMessage {
+function receive(sql: SqlStorage, input: ReceiveInput, hasAi: boolean, now: number): ReceivedMessage {
   const isNew = !findConversation(sql, input.channel, input.channelUserId)
   const conv = getOrCreateConversation(sql, input.channel, input.channelUserId, input.displayName, now)
   if (input.waUserId && input.waUserId !== conv.wa_user_id) {
@@ -188,7 +193,8 @@ function receive(sql: SqlStorage, input: ReceiveInput, now: number): ReceivedMes
   const before = storedMessage(sql, messageId)
   const createdAt = before?.created_at ?? (late ? input.sentAt! : now)
   const received = {
-    conversationId: conv.id, messageId, createdAt, bufferSeconds: getSetting(sql, 'sapabot.bufferSeconds'), replies: [], auto: input.auto,
+    conversationId: conv.id, messageId, createdAt, bufferSeconds: getSetting(sql, 'sapabot.bufferSeconds'),
+    replies: [], dropWaiting: false, alert: null, auto: input.auto,
   }
   const store = (autoRef: string | null) => {
     if (before) return
@@ -207,21 +213,26 @@ function receive(sql: SqlStorage, input: ReceiveInput, now: number): ReceivedMes
     return { ...received, next: 'late' }
   }
 
+  // The pause that this message itself began, before the agent stopped: its answer is still to be sent.
+  const ownPause = !!before?.auto_ref && [SPAM_SNOOZE_MS, DAILY_CAP_SNOOZE_MS].some(ms => conv.paused_until === before.created_at + ms)
   const answer = answerWithin(
     { channel: input.channel, text: input.content, typed: input.typed, first: isNew || before?.created_at === conv.started_at },
     withMenuOnScreen(sql, conv.id, input.auto),
     {
       entries: activeEntries(sql),
-      // What happens without AI comes with PLAN step 8.6.
-      hasAi: true,
+      hasAi,
       escalationKeywords: getSetting(sql, 'sapabot.escalationKeywords').split(','),
-      paused: isBotPaused(sql, conv.id, now),
+      paused: ownPause ? getSetting(sql, 'sapabot.botPaused') : isBotPaused(sql, conv.id, now),
       now,
     },
   )
   const next = (): ReceivedMessage['next'] => {
     if (answer.limit) {
       setConversationPausedUntil(sql, conv.id, now + (answer.limit === 'day' ? DAILY_CAP_SNOOZE_MS : SPAM_SNOOZE_MS))
+      return 'paused'
+    }
+    if (answer.callHuman) {
+      setConversationPausedUntil(sql, conv.id, now + SPAM_SNOOZE_MS)
       return 'paused'
     }
     if (answer.handledBy) return answer.toBuffer ? 'answer' : 'done'
@@ -234,13 +245,56 @@ function receive(sql: SqlStorage, input: ReceiveInput, now: number): ReceivedMes
   store(answer.handledBy)
 
   const sends = answer.limit === 'day' ? [{ ref: 'limit', text: DAILY_CAP_MESSAGE, rows: [] }] : answer.sends
-  const replies = sends.map((send, index) => ({ id: `${messageId}:reply${index}`, text: numberedText(send), autoRef: send.ref }))
-  for (const { id, text, autoRef } of replies) {
-    insertMessage(sql, { id, conversationId: conv.id, role: 'assistant', content: text, createdAt: now, autoRef })
-    if (!before) countUse(sql, autoRef, now)
-  }
+  const replies = storeReplies(sql, conv.id, messageId, sends, now, !before)
   if (answer.choice && !before) countUse(sql, answer.choice.ref, now)
-  return { ...result, replies: replies.map(({ id, text }) => ({ id, text })) }
+  const reason = answer.choice ? `Pilihan "${answer.choice.label}"` : 'Kata kunci eskalasi'
+  return {
+    ...result,
+    replies,
+    dropWaiting: !hasAi && result.next === 'done' && replies.length > 0,
+    alert: answer.callHuman ? openTicket(sql, conv, reason, input.content) : null,
+  }
+}
+
+/** Stores fixed replies to a message. Their ids come from it, so a retry stores nothing twice. */
+function storeReplies(sql: SqlStorage, conversationId: string, messageId: string, sends: AutoSend[], now: number, count: boolean): FixedReply[] {
+  return sends.map((send, index) => {
+    const reply = { id: `${messageId}:reply${index}`, text: numberedText(send) }
+    insertMessage(sql, { ...reply, conversationId, role: 'assistant', content: reply.text, createdAt: now, autoRef: send.ref })
+    if (count) countUse(sql, send.ref, now)
+    return reply
+  })
+}
+
+/** The conversation's ticket: the one that is open, or a new one. */
+function openTicket(sql: SqlStorage, conv: ConversationRow, reason: string, text: string): TicketAlert {
+  const category = 'other'
+  const summary = text.slice(0, 500)
+  const ticketId = conv.open_ticket_id ?? createTicket(sql, { conversationId: conv.id, category, summary: `[${reason}] ${summary}` })
+  return { ticketId, category, reason, summary }
+}
+
+/**
+ * The buffer ended without an AI to ask, or the AI failed: the customer gets the text for that and a menu, and the team a
+ * ticket. Not twice within 10 minutes.
+ */
+export function answerWithoutAi(storage: DurableObjectStorage, input: NoAnswerInput, now = Date.now()): Pick<ReceivedMessage, 'replies' | 'alert' | 'auto'> {
+  const { sql } = storage
+  return storage.transactionSync(() => {
+    const { conversationId, failed } = input
+    const conv = getConversationById(sql, conversationId)
+    const auto = withMenuOnScreen(sql, conversationId, input.auto)
+    const isRecent = () => sql.exec(
+      "SELECT 1 FROM sb_messages WHERE conversation_id = ? AND created_at > ? AND auto_ref = 'fallback' LIMIT 1", conversationId, now - FALLBACK_EVERY_MS,
+    ).toArray().length > 0
+    if (!conv || isBotPaused(sql, conversationId, now) || (!failed && isRecent())) return { replies: [], alert: null, auto }
+
+    const { sends, state } = noAnswer(failed ? null : getSetting(sql, 'sapabot.fallbackMessage'), auto, { entries: activeEntries(sql), now })
+    const replies = storeReplies(sql, conversationId, `${input.messageId}:unanswered`, sends, now, true)
+    if (replies.length > 0) touchConversation(sql, conversationId, now)
+    const alert = failed || conv.open_ticket_id ? null : openTicket(sql, conv, 'Pesan belum terjawab', input.text)
+    return { replies, alert, auto: { ...auto, ...state, last: null, found: null } }
+  })
 }
 
 /**

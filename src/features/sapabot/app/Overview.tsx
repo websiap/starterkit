@@ -27,8 +27,10 @@ export default function Overview() {
     queryFn: () => request<SapabotStatus>('/api/sapabot/status'),
   })
 
+  /** Fixed replies and menus serve customers without AI too. */
+  const canAnswer = Boolean(status && (status.aiConfigured || status.autoReplies > 0))
   const setupDone = Boolean(status && status.aiConfigured && status.connectedChannels > 0 && status.kbDocs + status.catalogItems > 0)
-  const readyForCustomers = Boolean(status && status.aiConfigured && !status.botPaused && status.connectedChannels > 0)
+  const readyForCustomers = Boolean(status && canAnswer && !status.botPaused && status.connectedChannels > 0)
 
   return (
     <div className="space-y-6">
@@ -72,13 +74,15 @@ export default function Overview() {
               <AlertTriangle className="h-4 w-4 text-amber-600" />
             )}
             <span className="font-medium">
-              {!status.aiConfigured
+              {!canAnswer
                 ? 'API key penyedia AI belum diatur — bot belum dapat membalas otomatis.'
                 : status.botPaused
                   ? 'Bot sedang dijeda secara global.'
                   : status.connectedChannels === 0
-                    ? 'AI sudah siap, tetapi belum ada kanal pelanggan (Telegram / WA Cloud / GOWA) yang terhubung.'
-                    : `${status.botName} aktif di ${status.connectedChannels} kanal dan siap melayani pelanggan.`}
+                    ? 'Bot sudah siap, tetapi belum ada kanal pelanggan (Telegram / WA Cloud / GOWA) yang terhubung.'
+                    : !status.aiConfigured
+                      ? 'AI belum diatur. Bot hanya mengirim balasan otomatis.'
+                      : `${status.botName} aktif di ${status.connectedChannels} kanal dan siap melayani pelanggan.`}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -87,7 +91,7 @@ export default function Overview() {
                 <Link to="/app/agent">Atur Model AI</Link>
               </Button>
             )}
-            {status.aiConfigured && status.connectedChannels === 0 && (
+            {canAnswer && status.connectedChannels === 0 && (
               <Button asChild size="sm" variant="outline">
                 <Link to="/admin/sapabot/channels">Hubungkan Kanal</Link>
               </Button>

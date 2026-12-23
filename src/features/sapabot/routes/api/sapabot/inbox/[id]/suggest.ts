@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { completeWithFailover, type ChatMessage } from '@/features/sapabot/agent/client'
 import { buildSystemPrompt, chatHistory } from '@/features/sapabot/agent/prompt'
-import { resolveFallbackEndpoint, resolvePrimaryEndpoint } from '@/features/sapabot/agent/provider'
+import { noAiMessage, resolveFallbackEndpoint, resolvePrimaryEndpoint } from '@/features/sapabot/agent/provider'
 
 /** AI Co-pilot: suggests one concise Indonesian reply for the staff to review and send. */
 export const POST: Handler<Env> = async (c) => {
@@ -18,7 +18,7 @@ export const POST: Handler<Env> = async (c) => {
     db.sapabotAgentBehavior(),
   ])
   const primary = resolvePrimaryEndpoint(aiCfg, 'fast')
-  if (!primary) return c.json({ error: 'API key penyedia AI belum diatur.' }, 400)
+  if (!primary) return c.json({ error: noAiMessage(aiCfg) }, 400)
   const fallback = resolveFallbackEndpoint(aiCfg, 'fast')
 
   const messages: ChatMessage[] = chatHistory(history)

@@ -1,6 +1,6 @@
 // Token cost accounting and monthly budget guard for SapaBot.
 // Adapted in spirit from santmun/forja (MIT).
-import type { AiPriceRow, ModelTier } from './contract'
+import type { AiPriceRow, ModelTier, ResolvedAiConfig } from './contract'
 
 export interface ModelRates {
   inputPer1M: number
@@ -58,6 +58,11 @@ export function costOfUsage(modelId: string, usage: TokenUsage, customPrices: Ai
 export interface BudgetGuardResult {
   tier: ModelTier
   downgraded: boolean
+}
+
+/** Whether the used-up budget stops the AI, by the setting "Saat batas biaya AI tercapai". */
+export function budgetStopsAi({ overBudget, monthSpentUsd, monthlyBudgetUsd }: Pick<ResolvedAiConfig, 'overBudget' | 'monthSpentUsd' | 'monthlyBudgetUsd'>): boolean {
+  return overBudget === 'stop' && monthlyBudgetUsd > 0 && monthSpentUsd >= monthlyBudgetUsd
 }
 
 /**

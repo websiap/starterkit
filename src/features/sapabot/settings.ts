@@ -146,6 +146,15 @@ const declaration = defineSettings({
       default: 'refund, komplain, bicara admin, hubungi manusia',
       maxLength: 500,
     },
+    'sapabot.fallbackMessage': {
+      section: 'sapabot',
+      type: 'textarea',
+      label: 'Pesan saat tidak ada jawaban',
+      description: 'Dikirim bila tidak ada balasan otomatis yang cocok dan AI tidak tersedia. Tim Anda mendapat tiketnya.',
+      default: 'Maaf, kami belum bisa menjawab pesan ini secara otomatis. Tim kami akan membalas secepatnya.',
+      required: true,
+      maxLength: 500,
+    },
     'sapabot.customInstructions': {
       section: 'sapabot',
       type: 'textarea',
@@ -285,10 +294,21 @@ const declaration = defineSettings({
       section: 'sapabot-ai',
       type: 'number',
       label: 'Batas biaya AI bulanan (USD)',
-      description: 'Isi 0 untuk tanpa batas. Saat tercapai, bot turun ke model hemat agar tetap bisa menjawab.',
+      description: 'Isi 0 untuk tanpa batas.',
       default: 0,
       min: 0,
       max: 10000,
+    },
+    'sapabot.aiOverBudget': {
+      section: 'sapabot-ai',
+      type: 'select',
+      label: 'Saat batas biaya AI tercapai',
+      description: 'Balasan otomatis tetap jalan pada kedua pilihan. Bila AI dihentikan, pesan lain mendapat "Pesan saat tidak ada jawaban".',
+      default: 'economy',
+      options: [
+        { value: 'economy', label: 'Pakai model hemat' },
+        { value: 'stop', label: 'Hentikan AI' },
+      ],
     },
     'sapabot.aiFallbackProvider': {
       section: 'sapabot-ai',

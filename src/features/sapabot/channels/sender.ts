@@ -1,6 +1,6 @@
 // Channel reply dispatcher and multi-channel owner notifications (Telegram + starter SMTP mail).
 import { database } from '@/server/db'
-import type { ChannelConfig, ChannelId } from '../contract'
+import type { ChannelConfig, ChannelId, TicketAlert } from '../contract'
 import { gowaAdapter } from './gowa'
 import type { ChannelAdapter, SendReplyInput } from './shared'
 import { telegramAdapter, notifyOwnerTelegram } from './telegram'
@@ -59,4 +59,23 @@ export async function notifyOwner(
   }
 
   return { sent }
+}
+
+/** Tells the owner that a conversation waits for the team. */
+export function notifyTicket(
+  env: Cloudflare.Env,
+  cfg: ChannelConfig,
+  { ticketId, category, reason, summary }: TicketAlert,
+  conversationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ sent: string[] }> {
+  return notifyOwner(
+    env,
+    cfg,
+    {
+      subject: `[SapaBot] Tiket Eskalasi (${category}): ${reason}`,
+      body: `Ringkasan: ${summary}\nID Tiket: ${ticketId}\nID Percakapan: ${conversationId}`,
+    },
+    fetchImpl,
+  )
 }

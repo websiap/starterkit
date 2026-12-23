@@ -53,7 +53,7 @@ export interface AutoRow {
   ref: string
 }
 
-/** One message to the customer. `ref` goes to `sb_messages.auto_ref`: `reply:12`, `menu:4`, `option:31`, `notice`, `human`. */
+/** One message to the customer. `ref` goes to `sb_messages.auto_ref`: `reply:12`, `menu:4`, `option:31`, `notice`, `human`, `fallback`. */
 export interface AutoSend {
   ref: string
   text: string
@@ -78,9 +78,9 @@ export function numberedText({ text, rows }: Pick<AutoSend, 'text' | 'rows'>): s
   return rows.length === 0 ? text : `${text}\n\n${rows.map(row => `${row.key}. ${row.label}`).join('\n')}`
 }
 
-export function decide(message: AutoMessage, state: AutoState, context: AutoContext): Decision {
-  const { hasAi, now } = context
-  const text = message.typed ? normalizeText(message.text) : ''
+/** The menus as this conversation sees them: which one is on screen, and how to show one. */
+function view(state: AutoState, context: Pick<AutoContext, 'entries' | 'now'>) {
+  const { now } = context
   const entries = new Map(context.entries.map(entry => [entry.id, entry]))
   const menuOf = (id: number | undefined) => {
     const entry = id === undefined ? undefined : entries.get(id)
@@ -94,10 +94,6 @@ export function decide(message: AutoMessage, state: AutoState, context: AutoCont
   const current = menuOf(saved?.path.at(-1))
   const path = saved && current ? saved.path.filter(menuOf) : []
   const isOpen = !!saved && saved.expiresAt > now
-
-  const decision = (change: Partial<Decision>): Decision => ({
-    sends: [], toBuffer: false, callHuman: false, choice: null, matched: null, state, ...change,
-  })
 
   /** Opening a menu that is in the path already goes back to it, so a cycle does not make the path grow. */
   const pathTo = (id: number, from: number[]) => (from.includes(id) ? from.slice(0, from.indexOf(id) + 1) : [...from, id])
@@ -113,6 +109,29 @@ export function decide(message: AutoMessage, state: AutoState, context: AutoCont
       state: { ...state, menu: { path: to, optionIds: options.map(o => o.id), replied: false, expiresAt: now + EXPIRES_MS } },
     }
   }
+  return { entries, menuOf, isAvailable, welcome, saved, current, path, isOpen, pathTo, homeRow, showMenu }
+}
+
+/**
+ * What a customer gets when nobody can answer (SPEC 7.6): the line, if there is one, and then the menu that is open, or
+ * else the first-message menu.
+ */
+export function noAnswer(line: string | null, state: AutoState, context: Pick<AutoContext, 'entries' | 'now'>): Pick<Decision, 'sends' | 'state'> {
+  const { welcome, current, path, isOpen, showMenu } = view(state, context)
+  const to = current && isOpen ? path : welcome?.kind === 'menu' ? [welcome.id] : null
+  const menu = to ? showMenu(to) : { sends: [], state }
+  return { ...menu, sends: [...(line ? [{ ref: 'fallback', text: line, rows: [] }] : []), ...menu.sends] }
+}
+
+export function decide(message: AutoMessage, state: AutoState, context: AutoContext): Decision {
+  const { hasAi, now } = context
+  const text = message.typed ? normalizeText(message.text) : ''
+  const { entries, menuOf, isAvailable, welcome, saved, current, path, isOpen, pathTo, homeRow, showMenu } = view(state, context)
+
+  const decision = (change: Partial<Decision>): Decision => ({
+    sends: [], toBuffer: false, callHuman: false, choice: null, matched: null, state, ...change,
+  })
+
   /** An entry found by keyword, or the first-message entry: a menu starts a new path, a reply leaves the open menu as it is. */
   const showEntry = (entry: AutoReply): Pick<Decision, 'sends' | 'state'> =>
     entry.kind === 'menu'

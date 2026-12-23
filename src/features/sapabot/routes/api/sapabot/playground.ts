@@ -4,7 +4,7 @@ import { database } from '@/server/db'
 import { parsePlaygroundInput, type ModelTier, type PlaygroundResult } from '@/features/sapabot/contract'
 import { completeWithFailover } from '@/features/sapabot/agent/client'
 import { buildSystemPrompt } from '@/features/sapabot/agent/prompt'
-import { resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from '@/features/sapabot/agent/provider'
+import { noAiMessage, resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from '@/features/sapabot/agent/provider'
 import { applyBudgetGuard, costOfUsage } from '@/features/sapabot/pricing'
 
 /** "Uji bot": interactive playground using SapaBot's real prompt, tier selector, budget guard, and failover. */
@@ -36,7 +36,7 @@ export const POST: Handler<Env> = async (c) => {
 
   const primary = resolvePrimaryEndpoint(aiCfg, tier)
   if (!primary) {
-    return c.json({ error: 'API key penyedia AI utama belum diatur. Silakan isi di menu Pengaturan → Penyedia AI.' }, 400)
+    return c.json({ error: noAiMessage(aiCfg) }, 400)
   }
   const fallback = resolveFallbackEndpoint(aiCfg, tier)
   const systemPrompt = buildSystemPrompt(behavior)

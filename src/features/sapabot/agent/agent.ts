@@ -3,10 +3,10 @@
 // executes up to 6 LLM + tool rounds, and sends chunked replies back through the channel adapter.
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
-import type { ChannelConfig, ChannelId, IncomingMessage, ModelTier } from '../contract'
+import type { ChannelConfig, ChannelId, IncomingMessage, ModelTier, ReceivedMessage } from '../contract'
 import { NEW_MEMORY, type AutoMemory } from '../auto/limits'
 import { DAILY_CAP_MESSAGE, SPAM_SNOOZE_MS } from '../conversations'
-import { sendChannelReply } from '../channels/sender'
+import { notifyTicket, sendChannelReply } from '../channels/sender'
 import { maskTelegramToken } from '../channels/shared'
 import { transcribeAudio } from '../media/transcribe'
 import { applyBudgetGuard, costOfUsage } from '../pricing'
@@ -58,10 +58,12 @@ const DEFAULT_STATE: AgentBufferState = {
   auto: NEW_MEMORY,
 }
 
+type TurnState = AgentBufferState & { conversationId: string; channel: ChannelId }
+
 type IngestResult = { acknowledged: true; ignored?: true; paused?: true; duplicate?: true }
 
 export class SapabotAgent extends DurableObject<Cloudflare.Env> {
-  /** The last `ingest` in line: messages of one conversation are taken in one at a time, in order of arrival. */
+  /** The last in line: what changes the auto replies' memory runs one at a time, messages in order of arrival. */
   #line: Promise<unknown> = Promise.resolve()
   /** The messages a running AI turn is answering. They stay in the buffer until the answer is stored. */
   #answering = new Set<string>()
@@ -88,7 +90,11 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
 
   /** Called by webhook routes when a message arrives for this `(channel, channelUserId)`. Does not wait for an AI turn. */
   ingest(payload: IncomingMessage): Promise<IngestResult> {
-    const result = this.#line.then(() => this.receive(payload))
+    return this.inLine(() => this.receive(payload))
+  }
+
+  private inLine<T>(run: () => Promise<T>): Promise<T> {
+    const result = this.#line.then(run)
     this.#line = result.catch(() => {})
     return result
   }
@@ -135,7 +141,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       state.channelUserId = payload.channelUserId
       state.auto = message.auto
       // In a pause the team answers: nothing waits for the AI any more. Everything is in the history when it returns.
-      if (message.next === 'paused') state.pendingMessages = []
+      if (message.next === 'paused' || message.dropWaiting) state.pendingMessages = []
       else if (message.next === 'answer' && state.pendingMessages.every(m => m.id !== message.messageId)) {
         state.pendingMessages = [...state.pendingMessages, { id: message.messageId, text: content, receivedAt: message.createdAt }]
       }
@@ -146,7 +152,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
 
     // The alarm first: it must be set even when a send hangs.
     if (message.next === 'answer') await this.setBufferAlarm(state, message.bufferSeconds)
-    await this.sendFixed(payload, message.replies)
+    await this.sendFixed(payload, message)
     return message.next === 'paused' ? { acknowledged: true, paused: true } : { acknowledged: true }
   }
 
@@ -161,12 +167,13 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
 
   /**
    * Sends fixed replies, each in one message. They are stored and the delivery counts as handled, so a refused send is not
-   * tried again: the reason is kept with the message.
+   * tried again: the reason is kept with the message. Then tells the owner, when the team is called.
    */
   private async sendFixed(
-    { channel, channelUserId }: Pick<IncomingMessage, 'channel' | 'channelUserId'>, replies: { id: string; text: string }[],
+    { channel, channelUserId }: Pick<IncomingMessage, 'channel' | 'channelUserId'>,
+    { replies, alert, conversationId }: Pick<ReceivedMessage, 'replies' | 'alert' | 'conversationId'>,
   ): Promise<void> {
-    if (replies.length === 0) return
+    if (replies.length === 0 && !alert) return
     const db = database(this.env)
     const channelCfg = await db.sapabotChannelConfig()
     const fetchInTime: typeof fetch = (request, init) => fetch(request, { ...init, signal: AbortSignal.timeout(FIXED_REPLY_TIMEOUT_MS) })
@@ -179,6 +186,20 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
         await db.sapabotSetSendError(id, timedOut ? 'Kanal tidak menjawab dalam 15 detik.' : String(err instanceof Error ? err.message : err).slice(0, 300))
       }
     }
+    if (alert) await notifyTicket(this.env, channelCfg, alert, conversationId)
+  }
+
+  /** Nobody could answer these messages: the text for that, a menu, and a ticket for the team (SPEC 7.6). */
+  private async answerWithoutAi(state: TurnState, failed: boolean): Promise<void> {
+    const { conversationId, pendingMessages: turn } = state
+    await this.inLine(async () => {
+      const { auto } = await this.loadState()
+      const result = await database(this.env).sapabotNoAnswer({
+        conversationId, messageId: turn[0]!.id!, text: turn.map(m => m.text).join('\n'), failed, auto,
+      })
+      await this.updateState(current => { current.auto = result.auto })
+      await this.sendFixed(state, { ...result, conversationId })
+    })
   }
 
   /** The text of a message: typed, transcribed from a voice note, or a marker for an image. */
@@ -251,7 +272,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
 
   /** `done` takes the turn's messages out of the buffer, and saves what the next turn wants to know about this one. */
   private async answerTurn(
-    state: AgentBufferState & { conversationId: string; channel: ChannelId },
+    state: TurnState,
     ids: Set<string>,
     done: (change?: Partial<AgentBufferState>) => Promise<unknown>,
   ): Promise<{ processed: boolean; reply?: string }> {
@@ -292,7 +313,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
 
     const primary = resolvePrimaryEndpoint(aiCfg, tier)
     if (!primary) {
-      console.warn('[SapabotAgent] AI provider not configured — skipping reply')
+      await this.answerWithoutAi(state, false)
       await done()
       return { processed: false }
     }
@@ -324,6 +345,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const toolCallsMade: { toolName: string; input: unknown }[] = []
     let bestKbScore = state.lastSearchKbScore
     let ownPause: number | null = null
+    let failed = false
 
     try {
       for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
@@ -375,6 +397,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       }
     } catch (err) {
       console.error('[SapabotAgent] LLM turn failed:', err)
+      failed = true
       assistantText = 'Maaf, terjadi gangguan sementara di sisi kami. Silakan coba lagi beberapa saat.'
     }
 
@@ -398,6 +421,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     if (!stored) return { processed: false }
 
     await this.send(state, chunkReply(assistantText, behavior.maxChunks), behavior.interChunkDelayMs, channelCfg)
+    if (failed) await this.answerWithoutAi(state, true)
     return { processed: true, reply: assistantText }
   }
 

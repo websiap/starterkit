@@ -5,6 +5,8 @@ export type LlmProvider = 'anthropic' | 'openai' | 'xai'
 export type LlmProviderSetting = 'auto' | LlmProvider
 export type FallbackProviderSetting = 'none' | LlmProvider
 export type ModelTier = 'fast' | 'smart'
+/** What the monthly budget does once it is used up: go on with the cheaper model, or stop the AI. */
+export type OverBudget = 'economy' | 'stop'
 export type ModelOverride = 'auto' | ModelTier
 export type BotTone = 'ramah' | 'profesional' | 'santai'
 export type BotLanguage = 'id' | 'en'
@@ -13,6 +15,8 @@ export interface SapabotStatus {
   ok: true
   ready: boolean
   aiConfigured: boolean
+  /** How many auto replies and menus are switched on. */
+  autoReplies: number
   botName: string
   businessName: string
   botPaused: boolean
@@ -47,6 +51,7 @@ export interface ResolvedAiConfig {
   gatewayToken: string
   monthlyBudgetUsd: number
   monthSpentUsd: number
+  overBudget: OverBudget
   customPrices: AiPriceRow[]
 }
 
@@ -311,6 +316,18 @@ export interface ReceiveInput {
   auto: AutoMemory
 }
 
+/** The buffer ended, and nobody could answer it (SPEC 7.6). */
+export interface NoAnswerInput {
+  conversationId: string
+  /** The first message of the burst: the ids of the replies come from it. */
+  messageId: string
+  /** What the customer wrote, for the ticket. */
+  text: string
+  /** The AI was asked and failed. Its apology is sent already, so only the menu follows. */
+  failed: boolean
+  auto: AutoMemory
+}
+
 export interface ReceivedMessage {
   conversationId: string
   messageId: string
@@ -323,9 +340,26 @@ export interface ReceivedMessage {
   next: 'answer' | 'done' | 'paused' | 'late' | 'duplicate'
   bufferSeconds: number
   /** Fixed replies to send now, each in one message. They are stored already, under these ids. */
-  replies: { id: string; text: string }[]
+  replies: FixedReply[]
+  /** Without AI a fixed reply also ends the wait of earlier messages: the customer has just had an answer (SPEC 7.3). */
+  dropWaiting: boolean
+  /** Tell the owner about this ticket. */
+  alert: TicketAlert | null
   /** What the agent remembers from now on. */
   auto: AutoMemory
+}
+
+/** A fixed reply as it is stored, under this id. */
+export interface FixedReply {
+  id: string
+  text: string
+}
+
+export interface TicketAlert {
+  ticketId: string
+  category: TicketCategory
+  reason: string
+  summary: string
 }
 
 export type LeadStatus = 'new' | 'contacted' | 'sold' | 'lost'

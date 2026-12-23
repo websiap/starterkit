@@ -1,7 +1,7 @@
 // The 7 built-in SapaBot agent tools (adapted in spirit from santmun/forja, MIT).
 import { database } from '@/server/db'
 import type { ChannelConfig, TicketCategory } from '../contract'
-import { notifyOwner } from '../channels/sender'
+import { notifyTicket } from '../channels/sender'
 import { createCalcomBooking, getAvailableSlots, resolveEventTypeId } from '../integrations/calcom'
 import { hybridSearchKb } from '../kb/semantic'
 import { resolveDateInput, todayInTz } from '../time/resolveDate'
@@ -246,15 +246,7 @@ export async function executeTool(
       category,
       summary: `[${reason}] ${summary}`,
     })
-    await notifyOwner(
-      ctx.env,
-      ctx.channelCfg,
-      {
-        subject: `[SapaBot] Tiket Eskalasi (${category}): ${reason}`,
-        body: `Ringkasan: ${summary}\nID Tiket: ${ticketId}\nID Percakapan: ${ctx.conversationId}`,
-      },
-      ctx.fetchImpl,
-    )
+    await notifyTicket(ctx.env, ctx.channelCfg, { ticketId, category, reason, summary }, ctx.conversationId, ctx.fetchImpl)
     return { output: { ticketId, escalated: true }, parsedArgs: args }
   }
 

@@ -14,11 +14,13 @@ import type {
   FallbackProviderSetting,
   LlmProviderSetting,
   ModelOverride,
+  OverBudget,
   ResolvedAiConfig,
   SapabotStatus,
 } from './contract'
 import { enqueueJob } from './jobs'
-import { startOfMonthMs } from './pricing'
+import { activeEntries } from './auto/server'
+import { budgetStopsAi, startOfMonthMs } from './pricing'
 
 function splitCsv(raw: string): string[] {
   return raw
@@ -65,8 +67,27 @@ export async function getAiConfig(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env
     gatewayToken: gatewayToken ?? '',
     monthlyBudgetUsd: getSetting(sql, 'sapabot.aiMonthlyBudgetUsd'),
     monthSpentUsd: monthIaCostUsd(sql),
+    overBudget: getSetting(sql, 'sapabot.aiOverBudget') as OverBudget,
     customPrices: listAiPrices(sql),
   }
+}
+
+/** The month's AI cost, read again at most once a minute: every incoming message asks, and it sums each paid answer. */
+const spentCache = new WeakMap<SqlStorage, { usd: number; month: number; until: number }>()
+
+/** Whether the AI can answer a message: there is a key, and the budget does not stop it (SPEC 7.6). */
+export async function hasAi({ sql, storage, env }: Pick<RpcContext, 'sql' | 'storage' | 'env'>, now = Date.now()): Promise<boolean> {
+  if (!(await getSecret(storage, env, 'sapabot.aiApiKey'))?.trim()) return false
+  const overBudget = getSetting(sql, 'sapabot.aiOverBudget') as OverBudget
+  const monthlyBudgetUsd = getSetting(sql, 'sapabot.aiMonthlyBudgetUsd')
+  if (overBudget !== 'stop' || monthlyBudgetUsd <= 0) return true
+  const month = startOfMonthMs(now)
+  let spent = spentCache.get(sql)
+  if (!spent || spent.month !== month || spent.until <= now) {
+    spent = { usd: monthIaCostUsd(sql, now), month, until: now + 60_000 }
+    spentCache.set(sql, spent)
+  }
+  return !budgetStopsAi({ overBudget, monthlyBudgetUsd, monthSpentUsd: spent.usd })
 }
 
 export function getAgentBehavior(sql: SqlStorage): AgentBehaviorConfig {
@@ -105,6 +126,7 @@ export async function getStatus(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>
     ok: true,
     ready: true,
     aiConfigured: Boolean(apiKey && apiKey.trim()),
+    autoReplies: activeEntries(sql).length,
     botName: getSetting(sql, 'sapabot.botName'),
     businessName: getSetting(sql, 'sapabot.businessName'),
     botPaused: getSetting(sql, 'sapabot.botPaused'),

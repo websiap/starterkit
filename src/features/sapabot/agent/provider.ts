@@ -1,5 +1,6 @@
 // Provider resolution, tier auto-selection, and endpoint mapping for SapaBot.
 // Adapted in spirit from santmun/forja (MIT).
+import { budgetStopsAi } from '../pricing'
 import type { LlmProvider, ModelTier, ResolvedAiConfig } from '../contract'
 
 export interface ResolvedEndpoint {
@@ -102,9 +103,10 @@ export function inferProvider(cfg: Pick<ResolvedAiConfig, 'provider' | 'baseUrl'
   return 'openai'
 }
 
+/** Null when there is no AI to ask: no key, or the budget stops it. */
 export function resolvePrimaryEndpoint(cfg: ResolvedAiConfig, tier: ModelTier): ResolvedEndpoint | null {
   const apiKey = cfg.apiKey.trim()
-  if (!apiKey) return null
+  if (!apiKey || budgetStopsAi(cfg)) return null
   const provider = inferProvider(cfg)
   const baseUrl = (cfg.baseUrl.trim() || DEFAULT_BASE_URLS[provider]).replace(/\/+$/, '')
   const modelId = (tier === 'smart' ? cfg.modelSmart.trim() : cfg.modelFast.trim()) || DEFAULT_MODELS[provider][tier]
@@ -116,6 +118,13 @@ export function resolvePrimaryEndpoint(cfg: ResolvedAiConfig, tier: ModelTier): 
     gatewayToken: cfg.gatewayToken.trim() || undefined,
     supportsPromptCache: provider === 'anthropic',
   }
+}
+
+/** Why there is no AI to ask, for staff. */
+export function noAiMessage(cfg: ResolvedAiConfig): string {
+  return cfg.apiKey.trim()
+    ? 'Batas biaya AI bulan ini sudah tercapai, jadi AI dihentikan.'
+    : 'API key penyedia AI utama belum diatur. Silakan isi di menu Pengaturan → Penyedia AI.'
 }
 
 export function resolveFallbackEndpoint(cfg: ResolvedAiConfig, tier: ModelTier): ResolvedEndpoint | null {
