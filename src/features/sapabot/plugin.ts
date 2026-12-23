@@ -5,6 +5,8 @@ import * as kbDocs from './kb/docs'
 import * as kbSemantic from './kb/semantic'
 import * as catalog from './catalog'
 import * as convs from './conversations'
+import * as autoReplies from './auto/server'
+import type { AutoReplyInput } from './auto/contract'
 import * as live from './live'
 import * as autoDb from './automation/db'
 import { runAlarm } from './automation/runner'
@@ -127,6 +129,19 @@ const plugin = definePlugin({
     sapabotResolveTicket: write(({ sql }, id: string, userId: number | null) =>
       convs.resolveTicket(sql, id, userId),
     ),
+
+    // Auto replies and menus
+    sapabotListAutoReplies: read(({ sql }) => autoReplies.listAutoReplies(sql)),
+    sapabotSaveAutoReply: write(({ storage }, id: number | null, input: AutoReplyInput, userId: number | null) =>
+      autoReplies.saveAutoReply(storage, id, input, userId),
+    ),
+    sapabotSetAutoReplyEnabled: write(({ sql }, id: number, enabled: boolean, userId: number | null) =>
+      autoReplies.setAutoReplyEnabled(sql, id, enabled, userId),
+    ),
+    sapabotMoveAutoReply: write(({ storage }, id: number, direction: 'up' | 'down') =>
+      autoReplies.moveAutoReply(storage, id, direction),
+    ),
+    sapabotDeleteAutoReply: write(({ sql }, id: number) => autoReplies.deleteAutoReply(sql, id)),
 
     // Automation: Insights, Customer Facts, Flywheel, Follow-up, Watchdog, Purge, Jobs
     sapabotEnsureJobs: write(({ storage, sql }) =>

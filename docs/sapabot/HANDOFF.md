@@ -5,19 +5,19 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 ## Where the work stands (2026-12-23)
 
 - **Branch and worktree**: `usecase/sapabot` at `../websiap-starterkit-sapabot`.
-- **Released**: `sapabot/v0.1.0`, tagged on 2026-12-13 (`32d0cea164`) and pushed. There is no GitHub Release for it. It runs on live installs.
+- **Released**: `sapabot/v0.1.1`, tagged on 2026-12-23 (`d3aeb1ab87`): the bug fixes of steps 8.1 and 8.2. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.0` (`32d0cea164`), which runs on live installs. Neither has a GitHub Release.
 - **Current goal**: "Balasan otomatis", fixed replies and menus without AI (SPEC section 7, approved by the user on 2026-12-23 with decisions 11 to 13; PLAN Phase 8).
-- **Done, not pushed, not released**: the documents of Phase 8, and steps 8.1 and 8.2, one commit each. They only fix bugs of v0.1.0 and are meant to go out as `sapabot/v0.1.1`. No menu or keyword behaviour exists yet.
+- **Done, not pushed, not released**: step 8.3, one commit: the tables, the API, and the decision code of auto replies. Real messages do not use them yet, and there is no page. Do not release this step alone.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass.
 
 ## Next
 
-1. When the user asks: push, and release `sapabot/v0.1.1` (skill `websiap-release`).
-2. When the user says go: PLAN step 8.3 (data and decision code). Its migration is `sapabot_0006_auto_replies`; the columns `auto_ref` and `send_error` exist since `sapabot_0005_inbound`.
+When the user says go: PLAN step 8.4 (single replies, live). First action: keep an `AutoState` in the agent's state, pass it to `sapabotReceive`, and call `decide` there with `activeEntries(sql)`. The step lists what 8.3 leaves to it.
 
 ## What exists
 
-- One plugin, `src/features/sapabot/`: `agent/` (the `SapabotAgent` Durable Object, AI client, tools), `channels/` (Telegram, WhatsApp Cloud API, GOWA), `conversations.ts`, `kb/`, `catalog.ts`, `automation/` with `jobs.ts`, `campaigns.ts`, `costs.ts`, `app/` and `admin/` pages. Migrations `sapabot_0001` to `sapabot_0005`.
+- One plugin, `src/features/sapabot/`: `agent/` (the `SapabotAgent` Durable Object, AI client, tools), `channels/` (Telegram, WhatsApp Cloud API, GOWA), `conversations.ts`, `kb/`, `catalog.ts`, `automation/` with `jobs.ts`, `campaigns.ts`, `costs.ts`, `app/` and `admin/` pages. Migrations `sapabot_0001` to `sapabot_0006`; those up to `0005` are released: never edit them.
+- **Auto replies**, `auto/`: `contract.ts` (limits, messages, `parseAutoReply`, `normalizeText`), `server.ts` (save, move, switch, delete, `activeEntries` from memory, `countUse`), `decide.ts` (pure: a message, the conversation's `AutoState`, and the entries in; what to send and the next state out). Tests in `auto-replies.test.ts`; its `customer()` walks a conversation without a database.
 - **The way of a message**: webhook route, `ingest` in `agent/agent.ts` (one at a time), `sapabotReceive` (stores it and decides), the buffer and its alarm, `sapabotStartTurn`, the AI, `sapabotFinishTurn`, the send. `inbound.test.ts` walks all of it with a stubbed `fetch`: extend that file for steps 8.4 and 8.5.
 - Project choices in `src/project/`. The roles are `admin` (Pemilik) and `member` (Tim CS); everything outside `/api/admin/` is open to both.
 

@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are done and released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are done and not released. **Next: release them as `sapabot/v0.1.1` when the user asks, then step 8.3 when the user says go.** Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; step 8.3 is done and not released. **Next: step 8.4 when the user says go.** Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -79,7 +79,7 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 
 ## Phase 8: Balasan otomatis (auto replies and menus)
 
-Builds `SPEC.md` section 7 in `src/features/sapabot/`. The user approved section 7 on 2026-12-23, with decisions 11 to 13. Steps 8.1 and 8.2 are bug fixes, meant to be released on their own as v0.1.1; step 8.3 waits for the user's go-ahead. No starter change is needed. One session per step; each ends with `bun run check` and `bun run test`.
+Builds `SPEC.md` section 7 in `src/features/sapabot/`. The user approved section 7 on 2026-12-23, with decisions 11 to 13. Steps 8.1 and 8.2 are bug fixes, released on their own as v0.1.1. No starter change is needed. One session per step; each ends with `bun run check` and `bun run test`.
 
 **Reuse** (copy the approach and its tests, never import across branches). Searched on 2026-12-23 in all `origin/usecase/*` branches: none has Telegram buttons or callback queries, WhatsApp interactive messages, or canned replies, so those parts are new.
 
@@ -99,9 +99,10 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
   Exit: a message sent during an AI turn or a pause is in the Inbox, and the first is answered. Tests: TC-06, TC-07 (without menus), TC-08.
 - [x] **8.2 Duplicates, takeover, owner alert.** Delivery ids from the three adapters, kept in the agent (GOWA message events stop using `sb_rate`; device alerts keep it). Ignore GOWA `source: "api"`. WhatsApp timestamp and the 23-hour rule. `notifyOwner` sends email through `enqueueMail`: v0.1.0 calls `queueMail`, which does not exist, so no email alert has ever been sent. A `mail_delivery` job sends the outbox.
   Exit: the same webhook twice stores one message; a ticket puts an email in the outbox. Tests: TC-17 (one stored message), TC-20 (`source: "api"`), TC-25; the email half of TC-15.
-- [ ] **8.3 Data and decision code.** Migration `sapabot_0006_auto_replies`. `auto/contract.ts` (validation, normalizing), `auto/server.ts` (list, save, move, delete, use count, memory cache), `auto/decide.ts` (pure: entries, conversation state, message, time in; what to send and the next state out). Routes under `/api/sapabot/auto-replies`.
+- [x] **8.3 Data and decision code.** Migration `sapabot_0006_auto_replies`. `auto/contract.ts` (validation, normalizing), `auto/server.ts` (list, save, move, delete, use count, memory cache), `auto/decide.ts` (pure: entries, conversation state, message, time in; what to send and the next state out). Routes under `/api/sapabot/auto-replies`.
   Exit: entries can be managed through the API, and `decide` covers 7.3 to 7.5 in unit tests. Tests: TC-01, TC-02, TC-09, TC-26, TC-27 (entries).
 - [ ] **8.4 Single replies, live.** `sapabotReceive` runs `decide` and stores the reply in the same call; the agent sends it as text. First-message entry, repeat and loop limits, cached reads.
+  From 8.3: close the open menu (`state.menu = null`) once an AI answer is sent; pass `decide` the state that the agent keeps; count each `sends[].ref` and `choice.ref` with `countUse`. The limits of 7.7 are not in `decide` yet.
   Exit: a keyword is answered during the webhook call on all three channels. Tests: TC-03, TC-04 (keywords), TC-05, TC-10, TC-24 (limits), TC-31.
 - [ ] **8.5 Menus with numbers.** Open menu in the agent's state, numbered text on every channel, back and main menu, expiry, edits and deletions under an open menu.
   Exit: a menu with a submenu works by typing alone, GOWA included. Tests: TC-04 (choices), TC-07 (menus), TC-11 to TC-14, TC-20, TC-24 (choices).
@@ -127,12 +128,14 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ## Release
 
 - [x] `sapabot/v0.1.0`: tagged on 2026-12-13 at `32d0cea164` and pushed.
-- [ ] `sapabot/v0.1.1`: the bug fixes of steps 8.1 and 8.2, only when the user asks (skill `websiap-release`).
+- [x] `sapabot/v0.1.1`: the bug fixes of steps 8.1 and 8.2, tagged on 2026-12-23 at `d3aeb1ab87` and pushed; the Release workflow passed and uploaded the installer package.
 - [ ] The version with auto replies, after Phase 8 and only when the user asks.
 
 ---
 
 ## Log
+- **2026-12-23**: Step 8.3 built: migration `sapabot_0006_auto_replies`, `auto/` (validation, storage with the active entries in memory, `decide`), and the routes under `/api/sapabot/auto-replies`. Nothing uses it for real messages yet. 25 tests; five faults put in on purpose were each caught.
+- **2026-12-23**: Released `sapabot/v0.1.1` (steps 8.1 and 8.2) at `d3aeb1ab87`.
 - **2026-12-23**: Step 8.2 built: a delivery is handled once on all three channels, GOWA's `source: "api"` no longer pauses, late WhatsApp messages are not answered, and the owner's email alert is sent for the first time. 12 of its tests fail on the code before it. Checked in the browser on fake local data: a paused conversation shows a new message at once, at 1280 and 375 px.
 - **2026-12-23**: User approved SPEC section 7 with the recommendation on its three open questions. Step 8.1 built: migration `sapabot_0005_inbound`, every message stored on arrival, no message lost during an AI turn, late answers held back by a pause. 16 of the 19 tests in `inbound.test.ts` fail on v0.1.0.
 - **2026-12-23**: Requirements (SPEC section 7) and this plan's Phase 8 written for auto replies and menus. Documents only, no code. Channel limits read from the official documentation; row costs measured on local workerd.

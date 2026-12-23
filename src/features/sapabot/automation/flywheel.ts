@@ -3,9 +3,8 @@
 // Adapted in spirit from santmun/forja (MIT).
 import { database } from '@/server/db'
 import { completeWithFailover } from '../agent/client'
+import { PLACEHOLDER_MARKER } from '../auto/contract'
 import { resolveFallbackEndpoint, resolvePrimaryEndpoint } from '../agent/provider'
-
-const PLACEHOLDER_MARKER = '[LENGKAPI DI SINI]'
 
 function extractJson<T>(raw: string): T | null {
   const start = raw.indexOf('{')

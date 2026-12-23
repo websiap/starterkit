@@ -224,4 +224,39 @@ export const migrations: Migration[] = [
       CREATE INDEX idx_sb_msg_cost ON sb_messages(created_at, cost_usd) WHERE cost_usd > 0;
     `,
   },
+  {
+    // Ids are never used again (AUTOINCREMENT): buttons that customers got long ago carry them.
+    name: 'sapabot_0006_auto_replies',
+    sql: `
+      CREATE TABLE sb_auto_replies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK (kind IN ('reply', 'menu')),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+        body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 3500),
+        match_mode TEXT NOT NULL CHECK (match_mode IN ('word', 'exact', 'contains')),
+        keywords_json TEXT NOT NULL,
+        is_welcome INTEGER NOT NULL CHECK (is_welcome IN (0, 1)),
+        position INTEGER NOT NULL,
+        enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+        hits INTEGER NOT NULL DEFAULT 0,
+        last_hit_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL
+      );
+      CREATE UNIQUE INDEX idx_sb_auto_welcome ON sb_auto_replies(is_welcome) WHERE is_welcome = 1;
+
+      CREATE TABLE sb_auto_options (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        menu_id INTEGER NOT NULL REFERENCES sb_auto_replies(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        label TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND 20),
+        action TEXT NOT NULL CHECK (action IN ('open', 'ai', 'human')),
+        target_id INTEGER REFERENCES sb_auto_replies(id),
+        body TEXT,
+        hits INTEGER NOT NULL DEFAULT 0,
+        CHECK ((action = 'open') = (target_id IS NOT NULL) AND (action = 'open') = (body IS NULL))
+      );
+      CREATE INDEX idx_sb_auto_options_menu ON sb_auto_options(menu_id, position);
+    `,
+  },
 ]

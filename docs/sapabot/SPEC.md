@@ -229,9 +229,15 @@ Confirmed by the user on 2026-12-23:
 
 - `sb_auto_replies`: `id` INTEGER AUTOINCREMENT (never reused: old buttons carry it), `kind` `'reply'|'menu'`, `name`, `body`, `match_mode` `'word'|'exact'|'contains'`, `keywords_json`, `is_welcome` (at most one row, partial unique index), `position`, `enabled`, `hits`, `last_hit_at`, `updated_at`, `updated_by_user_id` (FK `users`, `ON DELETE SET NULL`).
 - `sb_auto_options`: `id` INTEGER AUTOINCREMENT, `menu_id` (FK, cascade), `position`, `label`, `action` `'open'|'ai'|'human'`, `target_id` (FK `sb_auto_replies`, for `open`: a reply or a menu), `body` (for `ai` and `human`), `hits`.
-- `sb_messages` gets two nullable columns: `auto_ref` (what handled or sent the message: `reply:12`, `menu:4`, `option:31`, `fallback`) and `send_error` (why the channel refused it).
+- `sb_messages` gets two nullable columns: `auto_ref` (what handled or sent the message: `reply:12`, `menu:4`, `option:31`, `back:4` and `home:1` for "Kembali" and "Menu utama", `notice`, `human`, `fallback`) and `send_error` (why the channel refused it).
 - Partial index on `sb_messages(created_at, cost_usd) WHERE cost_usd > 0`: the month's AI cost is summed on every AI turn and in v0.1.0 read every message of the month, so fixed replies would make each AI turn dearer.
 - `SapabotAgent` storage, per conversation: the open menu (menu id, path, the option ids in the order they were shown, expiry), the "AI chosen" time, the last automatic answer, counters for the limits, and the last 50 delivery ids.
+
+Saving, settled while building step 8.3:
+
+- Marking an entry as "Sapaan pertama" takes the mark from the one that had it.
+- An option keeps its id while its label and action stay the same; its place, target, and text may change.
+- Keywords are stored normalized, each once. An empty option text gets the default of 7.5.
 
 **Limits and messages** (checked on save, in the server):
 
@@ -242,7 +248,8 @@ Confirmed by the user on 2026-12-23:
 | At most 20 keywords, each 1 to 60 characters after normalizing | `Kata kunci maksimal 20, masing-masing 1 sampai 60 karakter.` |
 | A menu has 1 to 8 options (8, "Kembali", and "Menu utama" make WhatsApp's 10 rows) | `Menu perlu 1 sampai 8 pilihan.` |
 | Label required, at most 20 characters (UTF-16 units) | `Label pilihan wajib diisi, maksimal 20 karakter.` |
-| Labels differ after normalizing, are not only digits, and are not "Kembali" or "Menu utama" | `Label "{label}" sudah dipakai atau tidak boleh dipakai.` |
+| Labels differ after normalizing, hold a letter (a label of digits would be read as a number), and are not "Kembali" or "Menu utama" | `Label "{label}" sudah dipakai atau tidak boleh dipakai.` |
+| An option that opens something names it | `Pilih balasan atau menu untuk "{label}".` |
 | At most 100 replies and menus | `Maksimal 100 balasan dan menu.` (409) |
 | Deleting one that an option opens is refused | `Masih dipakai di menu "{nama}". Hapus pilihannya dulu.` (409) |
 | A text that still holds `[LENGKAPI DI SINI]` cannot be switched on | `Lengkapi dulu bagian [LENGKAPI DI SINI] sebelum mengaktifkan.` |
@@ -296,7 +303,8 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 - `Kembali` (`0`) and `Menu utama` (`00`) are added by the bot, and the words work too. A submenu, and a reply sent from a menu, show `0. Kembali`; from the second submenu on also `00. Menu utama`. "Kembali" after a reply shows the menu it came from. On the first menu both show it again.
 - The path is remembered as a list of menus. Opening one that is already in the path goes back to it, so a cycle does not make the path grow.
 - After a reply the menu stays open. The 30 minutes start again with each choice. The bot sends nothing when a menu expires.
-- The menu **closes** when a text goes on to the AI (a "2" may then answer the AI's question), when a human is called, and when the conversation is paused.
+- The menu **closes** when a text goes on to the AI (a "2" may then answer the AI's question), when a human is called, and when the conversation is paused. "Tanya AI" closes it at once. The first-message menu that goes out together with an AI answer (decision 11) stays open until that answer is sent, so a customer who picks from it straight away gets the choice. Without AI a text that matches nothing leaves the menu open.
+- A keyword works inside an open menu. A reply found that way carries no `0. Kembali`; "Kembali" then shows the open menu. A menu found by keyword starts a new path.
 
 **Options**
 
