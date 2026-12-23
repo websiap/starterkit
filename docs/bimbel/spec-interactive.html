@@ -89,7 +89,7 @@
   <p class="lede">Visualisasi interaktif dari <a href="SPEC.md">SPEC.md</a> dan <a href="PLAN.md">PLAN.md</a> (bahasa Inggris, sumber kebenaran). Acuan perilaku: <a href="https://github.com/imismaindra/SIMANLES">imismaindra/SIMANLES</a> (Laravel), dibaca untuk alur dan aturan saja, tanpa menyalin kode.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <span class="badge b-ok">Fase 0–9 sudah rilis (v0.2.1)</span>
-    <span class="badge b-warn">Model pembayaran baru: draf 23 Des 2026, fase A–C belum dibuat</span>
+    <span class="badge b-warn">Model pembayaran baru: disetujui 23 Des 2026, fase A–C belum dibuat</span>
     <span class="badge b-info">1 lembaga · banyak cabang · 1 Durable Object</span>
     <span class="badge b-acc">Plugin <code>bimbel</code></span>
     <span class="badge b-info">Tanpa gateway WA/email · tanpa payment gateway</span>
@@ -223,7 +223,7 @@
 
 <section id="open">
   <h2>Keputusan</h2>
-  <p class="lede">Nomor 1–8 diputuskan 24 November 2026, 9–11 pada 23 Desember 2026.</p>
+  <p class="lede">Nomor 1–8 diputuskan 24 November 2026, 9–15 pada 23 Desember 2026.</p>
   <div class="card scrollx"><table><thead><tr><th>#</th><th>Pertanyaan</th><th>Keputusan</th></tr></thead><tbody>
     <tr><td>1</td><td>Login pakai apa?</td><td><span class="badge b-ok">Username</span> untuk semua peran; guru default no. pegawai. Tanpa login email.</td></tr>
     <tr><td>2</td><td>Guru boleh lihat no. HP orang tua?</td><td><span class="badge b-ok">Tidak</span></td></tr>
@@ -236,14 +236,14 @@
     <tr><td>9</td><td>Model pembayaran baru</td><td><span class="badge b-ok">Tiga fase</span> A: program, pendaftaran, tagihan berbaris. B: diskon, cuti, saldo, verifikasi. C: kehadiran siswa, paket sesi, per kedatangan.</td></tr>
     <tr><td>10</td><td>Harga naik, siswa lama?</td><td><span class="badge b-ok">Harga lama tetap</span>; saat kenaikan kelas admin ditawari harga baru, tidak ada yang berubah sendiri.</td></tr>
     <tr><td>11</td><td>Verifikasi transfer</td><td><span class="badge b-ok">Pengaturan</span>; bila mati, transfer langsung diterima seperti sekarang.</td></tr>
+    <tr><td>12</td><td>Biaya pendaftaran</td><td><span class="badge b-ok">Langsung dibayar</span> dengan kwitansi; bisa dimatikan per pendaftaran.</td></tr>
+    <tr><td>13</td><td>Bayar beberapa bulan</td><td><span class="badge b-ok">Satu kwitansi</span> untuk satu pembayaran.</td></tr>
+    <tr><td>14</td><td>Nomor tagihan</td><td><span class="badge b-ok">Per cabang per tahun</span></td></tr>
+    <tr><td>15</td><td>Pindah cabang</td><td><span class="badge b-ok">Nanti</span>, sebagai fase kecil sendiri.</td></tr>
   </tbody></table></div>
   <h3>Pertanyaan terbuka</h3>
   <p class="note">Belum diputuskan. Kolom kanan hanya saran; alasannya di SPEC §11.</p>
   <div class="card scrollx"><table><thead><tr><th>#</th><th>Pertanyaan</th><th>Saran</th></tr></thead><tbody>
-    <tr><td>1</td><td>Biaya pendaftaran tetap langsung dibayar?</td><td>Ya, bisa dimatikan per pendaftaran; kini ada kwitansinya.</td></tr>
-    <tr><td>2</td><td>Bayar beberapa bulan: satu kwitansi?</td><td>Ya. Sekarang satu kwitansi per bulan.</td></tr>
-    <tr><td>3</td><td>Nomor tagihan</td><td>Per cabang per tahun.</td></tr>
-    <tr><td>4</td><td>Pindah cabang</td><td>Nanti, sebagai fase kecil sendiri.</td></tr>
     <tr><td>5</td><td>Siapa memverifikasi transfer, membuat nota kredit dan pengembalian? (B)</td><td>Verifikasi: kedua admin. Lainnya: Admin Pusat.</td></tr>
     <tr><td>6</td><td>Denda dan akses ditahan? (B)</td><td>Denda dibuat, default mati. Akses ditahan: tidak.</td></tr>
     <tr><td>7</td><td>Cuti memperpanjang program berjangka? (B)</td><td>Tidak.</td></tr>
@@ -392,7 +392,7 @@ const PH=[['0. Penyiapan proyek',['init-project bimbel, config combined, nonakti
  ['7. Presensi QR',['Fungsi token + uji tepi jendela','Kiosk + pemasangan kode','Scan HP','Manual','Rekap']],
  ['8. Dashboard & layout guru',['Dashboard pusat','Dashboard cabang','Bottom-nav guru']],
  ['9. Penerimaan rilis',['Semua uji SPEC §10','Uji manual 3 peran, desktop & 360 px','Backup & restore','Rilis v0.1.0, v0.2.0, v0.2.1']],
- ['A. Program, pendaftaran & tagihan',['Setujui SPEC, jawab pertanyaan 1–4','Prototype layar baru','Migrasi data v0.2.1 + uji data lama','Program, harga, pendaftaran siswa','Tagihan, pembayaran, kwitansi','Kenaikan kelas dengan tawaran harga baru','Laporan, uji HP, uji jumlah baris']],
+ ['A. Program, pendaftaran & tagihan',['Prototype layar baru','Migrasi data v0.2.1 + uji data lama','Program, harga, pendaftaran siswa','Tagihan, pembayaran, kwitansi','Kenaikan kelas dengan tawaran harga baru','Laporan, uji HP, uji jumlah baris']],
  ['B. Diskon, cuti, saldo & verifikasi',['Diskon','Cuti','Saldo, nota kredit, pengembalian','Verifikasi transfer + kode unik','Denda (default mati)','Umur piutang dan laporan saldo']],
  ['C. Kehadiran siswa, paket & kedatangan',['Kehadiran siswa','Paket sesi + isi ulang','Per kedatangan','Laporan sisa sesi']]]
 document.getElementById('phases').innerHTML=PH.map(([t,items])=>`<details><summary>${t} <span class="note" data-c></span></summary>${items.map(i=>`<label class="ck"><input type="checkbox"><span>${i}</span></label>`).join('')}</details>`).join('')

@@ -1,6 +1,6 @@
 # Bimbel on the starter: requirements and design
 
-Status: draft (2026-12-23): programs, invoices and payments (sections 4.1–4.3, 6, 7, decisions 9–11, TC-17 onwards) wait for the user's approval and for the open questions in section 11. Everything else is built and released (`bimbel/v0.2.1`), with the decisions of 2026-11-24. Approval covers documents only; implementation, release and deployment each need the user's go-ahead.
+Status: approved by the user on 2026-12-23. The new payment model (sections 4.1–4.3, 6, 7, TC-17 onwards) is not built yet; what phases B and C still need answered is in section 11. Everything else is built and released (`bimbel/v0.2.1`). Approval covers the document; release and deployment each need the user's go-ahead.
 
 The bimbel app manages a tutoring business (bimbel) with several branches: students, teachers and their quota of students, weekly sessions, teacher attendance by rotating QR code, programs with their fees (monthly tuition, instalments, session packages, visits), invoices and receipts, branch cash books, and a central view across branches. The reference is [imismaindra/SIMANLES](https://github.com/imismaindra/SIMANLES) (Laravel 13, Livewire, MySQL; an ITATS capstone project, cached by `opensrc path imismaindra/SIMANLES`). Its license is "Academic" and unclear: **read it for behaviour and rules only; never copy its code, views, strings or data.** Everything here is written from our own understanding, in the starter's structure.
 
@@ -235,7 +235,7 @@ A line is identified by its enrollment fee and a **period key**. The key comes f
 - A period whose price after discount is Rp 0 still gets an invoice, which is `lunas` at once.
 - Automatic run (decision 8), unchanged: `autoBilling` on or off, `billingDay` 1–28, the plugin's single `alarm` hook at 00:10 in the business timezone, one audit row, the next run scheduled; saving the setting reschedules; a late alarm in the same month catches up. Everything due in a month is issued on that day, so parents see it before its due date. A whole month missed is issued with `Buat tagihan` for that month.
 
-Invoice number: `INV/<CODE>/<yyyy>/<nnnnnn>`, a counter per branch and year of issue, taken in the same write (proposed, not confirmed: open question 3). A branch code is locked once an invoice or a receipt carries it.
+Invoice number: `INV/<CODE>/<yyyy>/<nnnnnn>`, a counter per branch and year of issue, taken in the same write (decision 14). A branch code is locked once an invoice or a receipt carries it.
 
 ### 6.5 Invoice state, voiding, overdue
 
@@ -247,7 +247,7 @@ Voiding (`Batalkan tagihan`, with a reason, central admin or branch admin) is al
 
 `bimbelPay(userId, studentId, { payerName, paidOn, method, invoices: [{ invoiceId, amount }] })` in one write. The sheet lists the student's open invoices, oldest due first, prefilled with what is owed; lowering an amount makes it a part payment (decision 3). For each invoice: it belongs to the student and is open (else "Tagihan ini sudah lunas." or "Tagihan dibatalkan."), and `1 <= amount <= owed` ("Nominal harus antara Rp 1 dan sisa tagihan."). If any fails, nothing is written.
 
-- **One payment is one receipt**, whatever it covers: number `KW/<CODE>/<yyyy>/<mm>/<nnnn>` from the counter `(branch, year and month of paidOn)`, and a random token. In v0.2.1 paying three months made three receipts; now it makes one that lists the three (open question 2).
+- **One payment is one receipt**, whatever it covers: number `KW/<CODE>/<yyyy>/<mm>/<nnnn>` from the counter `(branch, year and month of paidOn)`, and a random token. In v0.2.1 paying three months made three receipts; now it makes one that lists the three (decision 13).
 - The amount on an invoice fills its lines in order (one-time fees first), one allocation per line. The cash book gets one `masuk` entry per category among those lines, source `pembayaran`.
 - Registration (section 4.1) with `payNow` uses the same function for the one-time lines.
 - Siblings: a payment belongs to one student. One transfer for two children is recorded as two payments.
@@ -432,6 +432,10 @@ By the user on 2026-12-23:
 9. **New payment model, in three phases**: A, programs, fee items and enrollments with one-time, recurring and instalment plans, invoices with several lines, SPP moved over; B, discounts, leave, money balance, transfer verification with a unique code; C, student attendance, then session packages and per-visit fees. Changes the single tariff table and one bill per month of the first version.
 10. **The price is copied at enrollment and stays.** At the yearly promotion the admin is offered the new price for the promoted students; nothing changes by itself (sections 4.3, 6.2). Changed from "each bill takes the tariff of its month".
 11. **Verifying transfers is a setting.** Off, staff record a transfer as received at once, as before (section 6.12).
+12. **The registration fee is paid at once** by default, with a receipt; the admin can turn that off per registration (section 4.1).
+13. **One payment is one receipt**, also when it covers several months (section 6.6). Changed from one receipt per month paid.
+14. **Invoice numbers run per branch per year** (section 6.4).
+15. **Moving a student to another branch** comes later, as its own small phase.
 
 ## 10. Acceptance
 
@@ -484,12 +488,8 @@ Plus: the alarm generates on the configured day and not when automatic billing i
 
 ## 11. Open questions
 
-For the user. Sections 4 and 6 are written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 are needed before phase A, 5–8 before phase B or C as marked.
+For the user. Section 6 is written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 were answered on 2026-12-23 (decisions 12–15); the others keep their numbers and are needed before the phase they are marked with.
 
-1. **Is the registration fee still paid at once?** Recommended: yes, on by default, and the admin can turn it off per registration; it now gets a receipt too.
-2. **One receipt for a payment that covers several months?** Recommended: yes, as the design says. Today each month gets its own receipt and number.
-3. **Invoice numbers per branch per year** (`INV/PST/2026/000123`) or one sequence for the business? Recommended: per branch per year.
-4. **Moving a student to another branch.** The design describes it; the app has no such action today and it is not in decision 9. Recommended: later, as its own small phase.
 5. (B) **Who verifies transfers, and who makes credit notes and refunds?** Recommended: both admins verify (small branches have one admin); credit notes, refunds and voiding a receipt only the central admin.
 6. (B) **Late fee**: wanted at all? Recommended: build it, off by default (section 6.13). **Blocking access** for late payers (`block_after_days`): recommended no, there is nothing here to block.
 7. (B) **Does a leave prolong a program with a fixed number of periods?** Recommended: no, the program keeps its end month.

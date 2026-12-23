@@ -4,13 +4,13 @@
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0` (2026-11-25), `bimbel/v0.2.0` (2026-12-01), `bimbel/v0.2.1` (2026-12-13, the version in the public installer catalog). The plugin's code is still exactly that of v0.2.1; the branch adds only starter merges.
 - PLAN phases 0–9 are done. **The current goal is the new payment model, phases A–C.** This session wrote documents only: SPEC (sections 4, 6, 7, 9–11), PLAN (phases A–C), the terms in `AGENTS.project.md`, and `spec-interactive.html`. No code, no migration.
-- The SPEC is a draft: the user has decided the three points in SPEC §9 (9–11) and has not yet approved the rest.
-- The commit with these documents is local, **not pushed**. Nothing is uncommitted.
+- The user approved the SPEC on 2026-12-23, with open questions 1–4 answered (SPEC §9, decisions 12–15). Questions 5–11 stay open until phases B and C.
+- The commits with these documents are local, **not pushed**. Nothing is uncommitted.
 - `bun run check` and `bun run test` pass (81 test files) with these documents in place.
 
 ## Next
 
-PLAN phase A, step 0: the user reads SPEC §6 and answers open questions 1–4 (SPEC §11). Then step 1, the prototype of the changed screens. No code before the approval.
+PLAN phase A, step 1: the prototype of the changed screens in `docs/bimbel/prototypes/`, for the user to review. Then step 2, the migration with its old-data test.
 
 ## What exists
 
