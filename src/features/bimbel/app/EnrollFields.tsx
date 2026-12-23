@@ -12,7 +12,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { FormSheet } from '@/ui/FormSheet'
 import { NumberInput } from '@/ui/NumberInput'
 import { RequestError, request } from '@/ui/shared'
-import { gradeLabel, rupiah, type BilledBefore, type EnrollResult, type PayMethod, type Program, type ProgramList, type Student } from '../contract'
+import { discountText, gradeLabel, rupiah, type BilledBefore, type Discount, type EnrollResult, type PayMethod, type Program, type ProgramList, type Student } from '../contract'
 import { planText } from '../periods'
 import { billedAgain, listPrice, previewEnroll } from '../preview'
 import { branchParam } from './branch'
@@ -32,6 +32,9 @@ export function useOpenPrograms(branchId: number | null): Program[] | null {
   return query.data?.items.filter(program => program.active).map(program => ({ ...program, items: program.items.filter(item => item.active) })).filter(program => program.items.length > 0) ?? null
 }
 
+/** The discounts an admin may attach, from the same answer as the programs. */
+export const useDiscounts = (branchId: number | null) => useQuery<ProgramList>({ queryKey: [`/api/bimbel/programs${branchParam(branchId)}`], enabled: branchId !== null }).data?.discounts ?? []
+
 /** Picks a program, or none. The first one is preselected. */
 export function ProgramSelect({ id, programs, value, onChange, optional }: { id: string; programs: Program[]; value: string; onChange: (value: string) => void; optional: boolean }) {
   return (
@@ -42,26 +45,28 @@ export function ProgramSelect({ id, programs, value, onChange, optional }: { id:
   )
 }
 
-export function useEnrollment(programs: Program[] | null) {
+export function useEnrollment(programs: Program[] | null, options: Discount[] = []) {
   const today = useDefaults()?.today ?? ''
   const [picked, setPicked] = useState<string | null>(null)
   const [start, setStart] = useState('')
   const [skipped, setSkipped] = useState<number[]>([])
   const [discount, setDiscount] = useState<number | null>(0)
+  const [picks, setPicks] = useState<Record<number, number>>({})
   const [payNow, setPayNow] = useState(true)
   const [method, setMethod] = useState<PayMethod>('tunai')
   const choice = picked ?? (programs?.length ? String(programs[0]!.id) : NONE)
   const program = programs?.find(item => String(item.id) === choice) ?? null
   const startOn = start || today
   const items = program?.items.filter(item => item.required || !skipped.includes(item.id)) ?? []
+  const discounts = items.flatMap((item) => { const found = options.find(option => option.id === picks[item.id]); return found ? [{ itemId: item.id, discount: found }] : [] })
   return {
-    choice, program, startOn, items, skipped, discount, payNow, method,
-    setProgram: (value: string) => { setPicked(value); setSkipped([]); setDiscount(0) }, setStart, setDiscount, setPayNow, setMethod,
+    choice, program, startOn, items, skipped, discount, options, discounts, payNow, method,
+    setProgram: (value: string) => { setPicked(value); setSkipped([]); setDiscount(0); setPicks({}) }, pickDiscount: (itemId: number, id: number) => setPicks(current => ({ ...current, [itemId]: id })), setStart, setDiscount, setPayNow, setMethod,
     toggle: (id: number) => setSkipped(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id]),
     /** True once the person changed something. */
-    dirty: picked !== null || start !== '' || skipped.length > 0 || discount !== 0 || !payNow || method !== 'tunai',
+    dirty: picked !== null || start !== '' || skipped.length > 0 || discount !== 0 || discounts.length > 0 || !payNow || method !== 'tunai',
     /** What the server takes. `programId: null` registers without a program. */
-    body: program ? { programId: program.id, startOn, items: items.filter(item => !item.required).map(item => item.id), discount: discount ?? 0, payNow, method } : { programId: null },
+    body: program ? { programId: program.id, startOn, items: items.filter(item => !item.required).map(item => item.id), discount: discount ?? 0, discounts: discounts.map(({ itemId, discount: { id } }) => ({ itemId, discountId: id })), payNow, method } : { programId: null },
   }
 }
 export type EnrollmentForm = ReturnType<typeof useEnrollment>
@@ -83,15 +88,21 @@ export function EnrollFields({ form, programs, grade, optional = false, billed =
           {form.program.items.map((item) => {
             const price = grade === null ? null : listPrice(item.prices, grade, month)
             return (
-              <li key={item.id}><label className="flex items-start gap-2">
+              <li key={item.id} className="space-y-1"><label className="flex items-start gap-2">
                 <Checkbox className="mt-0.5" checked={form.items.includes(item)} disabled={item.required} onCheckedChange={() => form.toggle(item.id)} />
                 <span className="min-w-0 flex-1">{item.name} {!item.required && <Badge variant="outline">Pilihan</Badge>}<span className="block text-xs text-muted-foreground">{planText(item)}</span></span>
                 {grade !== null && <span className={price === null ? 'text-right text-amber-700' : 'whitespace-nowrap tabular-nums'}>{price === null ? 'belum ada harga' : rupiah(price)}</span>}
-              </label></li>
+              </label>
+              {item.planType !== 'one_time' && form.options.length > 0 && form.items.includes(item) && (
+                <Select value={String(form.discounts.find(({ itemId }) => itemId === item.id)?.discount.id ?? NONE)} onValueChange={value => form.pickDiscount(item.id, Number(value))}>
+                  <SelectTrigger size="sm" className="ml-6 max-w-[calc(100%-1.5rem)] text-xs" aria-label={`Diskon ${item.name}`}><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value={NONE}>Tanpa diskon</SelectItem>{form.options.map(option => <SelectItem key={option.id} value={String(option.id)}>{option.name} ({discountText(option)})</SelectItem>)}</SelectContent>
+                </Select>
+              )}</li>
             )
           })}
         </ul>
-        {error('items')}
+        {error('items')}{error('discounts')}
         {again.length > 0 && (
           <Alert className="border-amber-300 bg-amber-50 text-amber-900">
             <TriangleAlert />
@@ -110,7 +121,7 @@ export function EnrollFields({ form, programs, grade, optional = false, billed =
 
 function Preview({ form, grade, error }: { form: EnrollmentForm; grade: number; error: React.ReactNode }) {
   const defaults = useDefaults()!
-  const preview = previewEnroll(form.items, grade, form.startOn, form.discount ?? 0, defaults.today, defaults.rounding)
+  const preview = previewEnroll(form.items, grade, form.startOn, form.discount ?? 0, defaults.today, defaults.rounding, form.discounts)
   return <>
     {(preview.oneTime > 0 || form.discount !== 0) && <Field label="Diskon biaya awal" htmlFor="en-discount" hint={(form.discount ?? 0) > preview.oneTime ? `Paling banyak ${rupiah(preview.oneTime)}.` : undefined}><NumberInput id="en-discount" prefix="Rp" value={form.discount} onChange={form.setDiscount} min={0} max={preview.oneTime} />{error}</Field>}
     {preview.upfront > 0 && (
@@ -128,7 +139,7 @@ function Preview({ form, grade, error }: { form: EnrollmentForm; grade: number; 
           {invoice.lines.map((line, i) => <div key={i} className="flex justify-between gap-4"><span>{line.description}{line.discount > 0 && <span className="text-xs text-muted-foreground"> (diskon {rupiah(line.discount)})</span>}</span><span className="whitespace-nowrap tabular-nums">{rupiah(line.amount - line.discount)}</span></div>)}
         </div>
       ))}
-      {preview.later.length > 0 && <details><summary className="cursor-pointer text-muted-foreground">{preview.later.length} cicilan berikutnya</summary>{preview.later.map(period => <div key={period.description} className="flex justify-between gap-4 py-0.5"><span>{period.description}, {fullDate(period.dueOn)}</span><span className="whitespace-nowrap tabular-nums">{rupiah(period.amount!)}</span></div>)}</details>}
+      {preview.later.length > 0 && <details><summary className="cursor-pointer text-muted-foreground">{preview.later.length} cicilan berikutnya</summary>{preview.later.map(period => <div key={period.description} className="flex justify-between gap-4 py-0.5"><span>{period.description}, {fullDate(period.dueOn)}</span><span className="whitespace-nowrap tabular-nums">{rupiah(period.amount! - period.discount)}</span></div>)}</details>}
       {preview.unpriced.length > 0 && <p className="text-amber-700">Belum ada harga untuk {gradeLabel(grade)}: {preview.unpriced.join(', ')}. Tidak ditagih sampai Admin Pusat mengisinya.</p>}
       {form.payNow && preview.upfront > 0 && <div className="flex justify-between gap-4 font-medium"><span>Dibayar sekarang, dengan kwitansi</span><span className="whitespace-nowrap tabular-nums">{rupiah(preview.upfront)}</span></div>}
     </section>
@@ -141,7 +152,7 @@ export const issuedText = (result: Pick<EnrollResult, 'invoices' | 'receipt'>) =
 /** `Daftarkan ke program`: another program for a student who is already registered. */
 export function EnrollSheet({ student, taken, billed, onClose }: { student: Student; /** Programs the student is active in. */ taken: number[]; billed: BilledBefore[]; onClose: () => void }) {
   const programs = useOpenPrograms(student.branchId)?.filter(program => !taken.includes(program.id)) ?? null
-  const form = useEnrollment(programs)
+  const form = useEnrollment(programs, useDiscounts(student.branchId))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [receipt, setReceipt] = useState<number | null>(null)

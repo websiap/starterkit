@@ -5,6 +5,7 @@ import {
   asRecord, conflict, gradeRange, invalid, isError, notFound, parseFeeItem, parsePlan, parsePrice, parseProgram, rupiah,
   type BimbelError, type FeeItem, type FeeItemInput, type FeePrice, type PriceInput, type Program, type ProgramList, type Unpriced,
 } from './contract'
+import { activeDiscounts } from './discounts'
 import { monthKey, monthLabel, type Plan } from './periods'
 
 // Programs, their fee items and price lists (SPEC 6.1). The central admin changes them; a branch admin reads the programs
@@ -67,6 +68,7 @@ export function listPrograms(sql: SqlStorage, userId: number, branchId: number |
       id: row.id, name: row.name, branchId: row.branch_id, branchName: row.branch_name, active: row.active === 1, students: row.students,
       items: items.filter(entry => entry.program_id === row.id && (actor.role === 'pusat' || entry.active === 1)).map(item),
     })),
+    discounts: activeDiscounts(sql),
     unpriced: actor.role === 'pusat' ? unpriced(sql, branch) : [],
   }
 }

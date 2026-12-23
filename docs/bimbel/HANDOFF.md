@@ -5,19 +5,19 @@
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1` and **`bimbel/v0.3.0` (2026-12-23, phase A)**; the installer catalog offers v0.3.0. PLAN phases 0–9 and A are done.
 - **Phase B is being built.** The user approved the prototype and questions 12–15 (decisions 19–22) on 2026-12-24. Allowed now: steps 1 to 4, one local commit each. After step 4 the work stops: the orchestrator reviews the migration and the money rules before steps 5 to 8. Which steps are done: PLAN, phase B.
 - Committed locally, **not pushed**: everything since `bimbel/v0.3.0`. Nothing is half-done.
-- `bun run check` and `bun run test` pass (89 test files). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
+- `bun run check` and `bun run test` pass (90 test files). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
 - The user says nobody uses bimbel in production yet, only tests. Released migrations (0001 to 0004) still stay append only; 0005 is not released.
 
 ## Next
 
-PLAN phase B, step 2: discounts.
+PLAN phase B, step 3: leave. Start in `invoices.ts` (`generateFor` still asks for `s.status = 'aktif'`; it must look at `bimbel_enrollment_pauses`), `enrollments.ts` (`end`) and `students.ts` (`setStatus`).
 
 Not done, each needs its own request: pushing, a GitHub Release, release notes in the installer catalog, a deployment.
 
 ## What exists
 
 - `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`, `bimbel_0004_programs`: released, never edit; `bimbel_0005_balance`: phase B, not released), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code.
-- Money: `programs.ts` (fee items, prices), `periods.ts` (pure: what a fee asks for in a month), `enrollments.ts`, `invoices.ts` (issue, void, overdue, report), `payments.ts` (payment = receipt), `autobilling.ts` (alarm), `preview.ts` (the browser's preview of an enrollment, same functions as the server), `wa.ts` (message texts).
+- Money: `programs.ts` (fee items, prices), `periods.ts` (pure: what a fee asks for in a month, with its discount), `discounts.ts`, `enrollments.ts`, `invoices.ts` (issue, void, overdue, report), `payments.ts` (payment = receipt), `autobilling.ts` (alarm), `preview.ts` (the browser's preview of an enrollment, same functions as the server), `wa.ts` (message texts).
 - `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, `mobileNav`. `src/project/installer.json`: catalog title and description.
 - The pieces to copy from other branches are named per step in PLAN; the old-to-new data mapping and the measured row counts are in SPEC §6.18 and §6.19.
 

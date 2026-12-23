@@ -2,9 +2,10 @@ import { activeBranch, manager, reaches, scopeBranch, studentOf, type Actor } fr
 import { writeAudit } from './audit'
 import {
   asRecord, conflict, dateValue, invalid, isError, monthValue, notFound, parseEnroll, parseId,
-  type BilledBefore, type BimbelError, type Enrollment, type EnrollInput, type EnrollmentStatus, type EnrollResult, type PriceOffer, type PriceOffers, type StopResult,
+  type AttachedDiscount, type BilledBefore, type BimbelError, type Discount, type Enrollment, type EnrollInput, type EnrollmentStatus, type EnrollResult, type PriceOffer, type PriceOffers, type StopResult,
 } from './contract'
 import { businessToday, roundingOf } from './defaults'
+import { attach, activeDiscount } from './discounts'
 import { issue, voidUnpaid, type Branch, type NewLine } from './invoices'
 import { addMonths, draft, firstMonths, monthKey, periodsIn, priceIn, spreadDiscount, type Draft, type Plan } from './periods'
 import { payUpfront } from './payments'
@@ -18,7 +19,7 @@ import { planOf, priceFor } from './programs'
 /** An enrollment that passed every check and only has to be written. */
 export type ReadyEnrollment = {
   programId: number; programName: string; startOn: string; today: string; notices: string[]
-  fees: { itemId: number; category: string; plan: Plan; amount: number | null; drafts: Draft[] }[]
+  fees: { itemId: number; category: string; plan: Plan; amount: number | null; discounts: Discount[]; drafts: Draft[] }[]
 }
 
 /**
@@ -35,14 +36,23 @@ export function checkEnrollment(sql: SqlStorage, branch: Branch, grade: number, 
   if (input.items.some(id => !items.some(item => item.id === id))) return invalid('Komponen biaya tidak valid.', { items: 'Komponen biaya tidak valid.' })
   const chosen = items.filter(item => (item.required === 1 || input.items.includes(item.id)) && !(existing && item.plan_type === 'one_time'))
   if (!chosen.length) return conflict('Program ini belum punya komponen biaya untuk siswa ini.')
+  const discounts: { itemId: number; discount: Discount }[] = []
+  for (const { itemId, discountId } of input.discounts) {
+    if (!chosen.some(item => item.id === itemId && item.plan_type !== 'one_time')) return invalid('Diskon hanya untuk biaya berkala dan cicilan yang dipilih.', { discounts: 'Diskon hanya untuk biaya berkala dan cicilan yang dipilih.' })
+    const discount = activeDiscount(sql, discountId)
+    if (isError(discount)) return discount
+    discounts.push({ itemId, discount })
+  }
   const today = businessToday(sql)
   const rounding = roundingOf(sql)
   const months = existing ? [] : firstMonths(input.startOn, today)
   const fees = chosen.map((item) => {
     const plan = planOf(item)
     const amount = priceFor(sql, item.id, grade, monthKey(input.startOn))
-    const drafts = amount === null ? [] : months.flatMap(month => periodsIn({ ...plan, name: item.name, amount }, input.startOn, month, rounding)).map(period => draft({ ...period, amount: period.amount! }, today))
-    return { itemId: item.id, name: item.name, category: item.category, plan, amount, drafts }
+    const given = discounts.filter(({ itemId }) => itemId === item.id).map(({ discount }) => discount)
+    const copies = given.map(({ kind, value }) => ({ kind, value, validFrom: monthKey(input.startOn), validTo: null }))
+    const drafts = amount === null ? [] : months.flatMap(month => periodsIn({ ...plan, name: item.name, amount, discounts: copies }, input.startOn, month, rounding)).map(period => draft({ ...period, amount: period.amount! }, today))
+    return { itemId: item.id, name: item.name, category: item.category, plan, amount, discounts: given, drafts }
   })
   if (spreadDiscount(fees.flatMap(fee => fee.drafts), input.discount) > 0) return invalid('Diskon melebihi biaya pendaftaran.', { discount: 'Diskon melebihi biaya pendaftaran.' })
   const unpriced = fees.filter(fee => fee.amount === null).map(fee => fee.name)
@@ -58,6 +68,7 @@ export function applyEnrollment(sql: SqlStorage, branch: Branch, studentId: numb
   const lines = ready.fees.flatMap((fee): NewLine[] => {
     const feeId = sql.exec<{ id: number }>('INSERT INTO bimbel_enrollment_fees (enrollment_id, fee_item_id, amount, plan_type, params) VALUES (?, ?, ?, ?, ?) RETURNING id',
       id, fee.itemId, fee.amount, fee.plan.planType, JSON.stringify(fee.plan.params)).one().id
+    for (const discount of fee.discounts) attach(sql, feeId, discount, monthKey(ready.startOn), null)
     return fee.drafts.map(line => ({ ...line, feeId, category: fee.category }))
   })
   return { id, invoiceIds: issue(sql, branch, studentId, ready.today, lines) }
@@ -67,7 +78,7 @@ export function applyEnrollment(sql: SqlStorage, branch: Branch, studentId: numb
 export function completeEnrollment(sql: SqlStorage, actor: Actor, branch: Branch, student: { id: number; name: string; parent_name: string }, input: EnrollInput, ready: ReadyEnrollment): EnrollResult {
   const { id, invoiceIds } = applyEnrollment(sql, branch, student.id, ready)
   const receipt = input.payNow ? payUpfront(sql, actor.userId, branch, student, invoiceIds, input.method) : null
-  writeAudit(sql, actor, { action: 'Siswa ikut program', branchId: branch.id, detail: { enrollmentId: id, studentId: student.id, name: student.name, program: ready.programName, startOn: ready.startOn, discount: input.discount, receipt: receipt?.number } })
+  writeAudit(sql, actor, { action: 'Siswa ikut program', branchId: branch.id, detail: { enrollmentId: id, studentId: student.id, name: student.name, program: ready.programName, startOn: ready.startOn, discount: input.discount, discounts: ready.fees.flatMap(fee => fee.discounts.map(discount => discount.name)), receipt: receipt?.number } })
   return { id, invoices: invoiceIds.length, receipt, notices: ready.notices }
 }
 
@@ -98,9 +109,15 @@ export function enrollmentsOf(sql: SqlStorage, studentId: number): Enrollment[] 
   const fees = sql.exec<{ id: number; enrollment_id: number; fee_item_id: number; name: string; amount: number | null; next_amount: number | null; next_from: string | null; plan_type: string; params: string; waived: number }>(
     `SELECT f.id, f.enrollment_id, f.fee_item_id, i.name, f.amount, f.next_amount, f.next_from, f.plan_type, f.params, f.waived
      FROM bimbel_enrollments e JOIN bimbel_enrollment_fees f ON f.enrollment_id = e.id JOIN bimbel_fee_items i ON i.id = f.fee_item_id WHERE e.student_id = ? ORDER BY i.sort, i.id`, studentId).toArray()
+  const ofStudent = 'JOIN bimbel_enrollment_fees f ON f.enrollment_id = e.id'
+  const discounts = sql.exec<AttachedDiscount & { feeId: number }>(`SELECT d.enrollment_fee_id AS feeId, d.id, d.discount_id AS discountId, d.name, d.kind, d.value, d.valid_from AS validFrom, d.valid_to AS validTo
+    FROM bimbel_enrollments e ${ofStudent} JOIN bimbel_enrollment_fee_discounts d ON d.enrollment_fee_id = f.id WHERE e.student_id = ? ORDER BY d.valid_from, d.id`, studentId).toArray()
+  const held = sql.exec<{ feeId: number; key: string }>(`SELECT l.enrollment_fee_id AS feeId, l.period_key AS key
+    FROM bimbel_enrollments e ${ofStudent} JOIN bimbel_invoice_lines l ON l.enrollment_fee_id = f.id AND l.holds_period = 1 WHERE e.student_id = ?`, studentId).toArray()
   return sql.exec<EnrollmentRow>(`${ENROLLMENT} WHERE e.student_id = ? ORDER BY e.status <> 'aktif', e.start_on DESC, e.id DESC`, studentId).toArray().map(row => ({
     id: row.id, programId: row.program_id, programName: row.program_name, startOn: row.start_on, endOn: row.end_on, status: row.status,
-    fees: fees.filter(fee => fee.enrollment_id === row.id).map(fee => ({ ...planOf(fee), id: fee.id, feeItemId: fee.fee_item_id, name: fee.name, amount: fee.amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, waived: fee.waived === 1 })),
+    fees: fees.filter(fee => fee.enrollment_id === row.id).map(fee => ({ ...planOf(fee), id: fee.id, feeItemId: fee.fee_item_id, name: fee.name, amount: fee.amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, waived: fee.waived === 1,
+      discounts: discounts.filter(row => row.feeId === fee.id).map(({ feeId: _, ...discount }) => discount), held: held.filter(row => row.feeId === fee.id).map(row => row.key) })),
   }))
 }
 

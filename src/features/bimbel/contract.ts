@@ -1,5 +1,5 @@
 // Shared by routes, server code and the browser: types and input parsing. No React, Hono, or database imports.
-import type { Plan } from './periods'
+import type { FeeDiscount, Plan } from './periods'
 
 export type BimbelRole = 'pusat' | 'cabang' | 'guru'
 export type Level = 'TK' | 'SD' | 'SMP' | 'SMA'
@@ -313,7 +313,7 @@ export type Program = { id: number; name: string; branchId: number | null; branc
 
 /** A fee nobody can bill yet: no price covers the student's grade. */
 export type Unpriced = { studentName: string; feeName: string; feeItemId: number; grade: number }
-export type ProgramList = { items: Program[]; /** Only for the central admin, who sets prices. */ unpriced: Unpriced[] }
+export type ProgramList = { items: Program[]; /** The active ones, to pick from. */ discounts: Discount[]; /** Only for the central admin, who sets prices. */ unpriced: Unpriced[] }
 
 export type ProgramInput = { name: string; branchId: number | null; active: boolean }
 export type PriceInput = { gradeMin: number; gradeMax: number; amount: number; validFrom: string }
@@ -396,18 +396,62 @@ export function gradeRange(min: number, max: number): string {
   return min === max ? gradeLabel(min) : min === 0 && max === 12 ? 'Semua kelas' : `${gradeLabel(min)}–${max}`
 }
 
+// ---------- Discounts ----------
+
+/** A discount as the central admin defines it. Attaching one copies its name, kind and value. */
+export type Discount = { id: number; name: string } & Pick<FeeDiscount, 'kind' | 'value'>
+/** `students`: with an active enrollment that has it now or later. */
+export type DiscountRow = Discount & { active: boolean; students: number }
+export type DiscountInput = Omit<DiscountRow, 'id' | 'students'>
+/** A discount on an enrollment fee. */
+export type AttachedDiscount = FeeDiscount & { id: number; discountId: number; name: string }
+
+/** `10%` or `Rp 50.000`. */
+export const discountText = ({ kind, value }: Pick<FeeDiscount, 'kind' | 'value'>) => kind === 'percent' ? `${value}%` : rupiah(value)
+
+export function parseDiscount(value: unknown): DiscountInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const fail = (field: string, message: string) => invalid(message, { [field]: message })
+  const name = text(input.name, 100)
+  if (!name) return fail('name', 'Nama diskon wajib diisi (paling banyak 100 karakter).')
+  const kind = input.kind === 'percent' || input.kind === 'fixed' ? input.kind : null
+  if (!kind) return fail('kind', 'Pilih persen atau nominal tetap.')
+  const size = intValue(input.value, 1, kind === 'percent' ? 100 : MAX_MONEY)
+  if (size === null) return fail('value', kind === 'percent' ? 'Persen harus 1 sampai 100.' : 'Nominal minimal Rp 1.')
+  const active = flag(input.active, true)
+  if (active === null) return invalid('Status diskon tidak valid.')
+  return { name, kind, value: size, active }
+}
+
+/** `{ discountId, from, to }`: the months it is valid in; without `to` it has no end. */
+export function parseAttach(value: unknown): { discountId: number; from: string; to: string | null } | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const fail = (field: string, message: string) => invalid(message, { [field]: message })
+  const discountId = parseId(input.discountId)
+  if (discountId === null) return fail('discountId', 'Pilih diskon.')
+  const from = monthValue(input.from)
+  if (!from) return fail('from', 'Bulan pertama wajib diisi.')
+  const open = input.to === undefined || input.to === null || input.to === ''
+  const to = open ? null : monthValue(input.to)
+  if (!open && !to) return fail('to', 'Bulan terakhir tidak valid.')
+  if (to && to < from) return fail('to', 'Bulan terakhir tidak boleh sebelum bulan pertama.')
+  return { discountId, from, to }
+}
+
 // ---------- Enrollments ----------
 
 export type EnrollmentStatus = 'aktif' | 'selesai' | 'berhenti'
 export const ENROLLMENT_LABEL: Record<EnrollmentStatus, string> = { aktif: 'Aktif', selesai: 'Selesai', berhenti: 'Berhenti' }
 
 /** A fee with the plan and price copied at enrollment. From month `nextFrom` on, it costs `nextAmount`. */
-export type EnrollmentFee = Plan & { id: number; feeItemId: number; name: string; amount: number | null; nextAmount: number | null; nextFrom: string | null; waived: boolean }
+export type EnrollmentFee = Plan & { id: number; feeItemId: number; name: string; amount: number | null; nextAmount: number | null; nextFrom: string | null; waived: boolean; discounts: AttachedDiscount[]; /** Keys of the periods an invoice line holds. */ held: string[] }
 export type Enrollment = { id: number; programId: number; programName: string; startOn: string; endOn: string | null; status: EnrollmentStatus; fees: EnrollmentFee[] }
 
 export type PayMethod = 'tunai' | 'transfer'
-/** `items`: the optional fee items chosen; required ones always come along. */
-export type EnrollInput = { programId: number; startOn: string; items: number[]; discount: number; payNow: boolean; method: PayMethod }
+/** `items`: the optional fee items chosen; required ones always come along. `discounts` last from the start month on. */
+export type EnrollInput = { programId: number; startOn: string; items: number[]; discounts: { itemId: number; discountId: number }[]; discount: number; payNow: boolean; method: PayMethod }
 
 /** Whole months from month `a` to month `b` (`YYYY-MM…`). */
 const monthsBetween = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7))
@@ -425,10 +469,18 @@ export function parseEnroll(value: unknown, today: string): EnrollInput | Bimbel
   if (items.includes(null)) return fail('items', 'Komponen biaya tidak valid.')
   const discount = input.discount === undefined || input.discount === null || input.discount === '' ? 0 : intValue(input.discount, 0, MAX_MONEY)
   if (discount === null) return fail('discount', 'Diskon harus Rp 0 atau lebih.')
+  const discounts: EnrollInput['discounts'] = []
+  for (const item of input.discounts === undefined ? [] : Array.isArray(input.discounts) ? input.discounts : [null]) {
+    const row = asRecord(item)
+    const [itemId, discountId] = [parseId(row?.itemId), parseId(row?.discountId)]
+    if (itemId === null || discountId === null) return fail('discounts', 'Diskon tidak valid.')
+    if (discounts.some(other => other.itemId === itemId && other.discountId === discountId)) return fail('discounts', 'Diskon ini sudah terpasang di bulan yang sama.')
+    discounts.push({ itemId, discountId })
+  }
   const payNow = flag(input.payNow, false)
   const method = input.method === undefined ? 'tunai' : input.method === 'tunai' || input.method === 'transfer' ? input.method : null
   if (payNow === null || method === null) return fail('method', 'Pilih tunai atau transfer.')
-  return { programId, startOn, items: items as number[], discount, payNow, method }
+  return { programId, startOn, items: items as number[], discounts, discount, payNow, method }
 }
 
 export type EnrollResult = { id: number; invoices: number; /** With `payNow`, when something was due upfront. */ receipt: ReceiptSummary | null; notices: string[] }
@@ -525,7 +577,7 @@ export type ReceiptDetail = ReceiptView & { id: number; token: string; sentAt: s
  */
 export type BilledBefore = { feeItemId: number; description: string; through: string | null; number: string | null }
 /** `billed`: what enrolling the student again could bill a second time (SPEC 6.2). */
-export type StudentCard = { student: Student; enrollments: Enrollment[]; invoices: Invoice[]; payments: InvoicePayment[]; billed: BilledBefore[] }
+export type StudentCard = { student: Student; enrollments: Enrollment[]; invoices: Invoice[]; payments: InvoicePayment[]; billed: BilledBefore[]; /** The active ones, to give to a fee. */ discounts: Discount[] }
 export type AutoBillingSettings = { autoBilling: boolean; billingDay: number; nextRun: string | null }
 
 // ---------- Cash book (phase 6) ----------

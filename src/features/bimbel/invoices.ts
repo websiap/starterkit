@@ -6,6 +6,7 @@ import {
   type ArrearsRow, type BimbelError, type Invoice, type InvoiceDetail, type InvoiceLine, type InvoiceList, type InvoicePayment, type InvoiceRun, type InvoiceStatus, type ProgramReport,
 } from './contract'
 import { businessToday, roundingOf } from './defaults'
+import { discountsIn } from './discounts'
 import { addMonths, draft, groupByDue, monthKey, periodsIn, type Draft } from './periods'
 import { planOf, priceFor } from './programs'
 import { firstOfMonth } from './time'
@@ -65,6 +66,7 @@ export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: n
         ELSE e.status = 'aktif' AND (f.amount IS NULL OR substr(e.start_on, 1, 7) = ?) END
       ${branchIds ? `AND e.branch_id IN (${branchIds.map(() => '?').join(', ')})` : ''}
     ORDER BY s.name COLLATE NOCASE, s.id, e.id, i.sort, i.id`, ym, ...(branchIds ?? [])).toArray()
+  const discounts = discountsIn(sql, ym)
   const existing = new Set<number>()
   const noPrice = new Map<number, string>()
   const students = new Map<number, { branch: Branch; lines: NewLine[] }>()
@@ -74,7 +76,7 @@ export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: n
     const plan = planOf(fee)
     // A one-time fee that waited for its price is due in the first run that finds one, not only in its start month.
     const at = plan.planType === 'one_time' ? start : ym
-    const due = (amount: number | null) => periodsIn({ ...plan, name: fee.name, amount, nextAmount: fee.next_amount, nextFrom: fee.next_from }, fee.start_on, at, rounding)
+    const due = (amount: number | null) => periodsIn({ ...plan, name: fee.name, amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, discounts: discounts.get(fee.id) }, fee.start_on, at, rounding)
     if (!due(fee.amount).length) continue
     const amount = fee.amount ?? priceFor(sql, fee.fee_item_id, fee.grade, ym)
     if (amount === null) { noPrice.set(fee.student_id, fee.student_name); continue }

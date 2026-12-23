@@ -8,7 +8,7 @@ import { FormSheet } from '@/ui/FormSheet'
 import { RequestError, request } from '@/ui/shared'
 import { levelOf, type Registered, type Student, type StudentChange } from '../contract'
 import { branchParam } from './branch'
-import { EnrollFields, issuedText, useEnrollment, useOpenPrograms } from './EnrollFields'
+import { EnrollFields, issuedText, useDiscounts, useEnrollment, useOpenPrograms } from './EnrollFields'
 import { Field } from './fields'
 import { GRADE_OPTIONS, notify } from './labels'
 import { PaidDialog } from './receipts'
@@ -23,7 +23,7 @@ export function StudentForm({ student, branchId, onClose }: Props) {
   }
   const [form, setForm] = useState(initial)
   const programs = useOpenPrograms(student ? null : branchId)
-  const enrollment = useEnrollment(programs)
+  const enrollment = useEnrollment(programs, useDiscounts(student ? null : branchId))
   const [receipt, setReceipt] = useState<number | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)

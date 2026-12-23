@@ -1,24 +1,26 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, BookOpen, Lock, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
-import { gradeLabel, gradeRange, rupiah, type FeeItem, type FeePrice, type Program, type ProgramList } from '../contract'
+import { gradeLabel, gradeRange, rupiah, type DiscountRow, type FeeItem, type FeePrice, type Program, type ProgramList } from '../contract'
 import { monthLabel, planText } from '../periods'
 import { branchParam, useBranch } from './branch'
+import { DiscountForm, DiscountList } from './Discounts'
 import { useDefaults } from './me'
 import { ItemSheet, PriceDialog, ProgramDialog } from './ProgramDialogs'
 
-type Dialog = { program?: Program } | { itemOf: Program; item?: FeeItem } | { priceOf: FeeItem; price?: FeePrice; grade?: number }
+type Dialog = { program?: Program } | { itemOf: Program; item?: FeeItem } | { priceOf: FeeItem; price?: FeePrice; grade?: number } | { discount?: DiscountRow; kind: 'discount' }
 
 /** Which rows apply this month, which come later, and which a later row replaced. */
 function sorted(prices: FeePrice[], month: string) {
@@ -68,6 +70,7 @@ export default function Programs() {
   const defaults = useDefaults()
   const query = useQuery<ProgramList>({ queryKey: [`/api/bimbel/programs${branchParam(branchId)}`], enabled: pusat })
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [params, setParams] = useSearchParams()
   if (!me) return <Skeleton className="h-40 w-full" />
   if (!pusat) return <EmptyState icon={BookOpen} title="Halaman ini bukan untuk Anda" description="Program dan harga dikelola Admin Pusat." />
   const programs = query.data?.items ?? []
@@ -75,6 +78,7 @@ export default function Programs() {
   const month = defaults?.today.slice(0, 7) ?? '9999-12'
   const categories = [...new Set(programs.flatMap(program => program.items.map(item => item.category)))]
   const close = () => setDialog(null)
+  const tab = params.get('tab') === 'diskon' ? 'diskon' : 'program'
   const toggle = async (program: Program) => {
     await request(`/api/bimbel/programs/${program.id}`, 'PUT', { name: program.name, branchId: program.branchId, active: !program.active })
     toast.success(`${program.name} ${program.active ? 'dinonaktifkan' : 'diaktifkan'}.`)
@@ -83,7 +87,12 @@ export default function Programs() {
   return (
     <div className="space-y-6">
       <PageHeader title="Program" description="Yang bisa diikuti siswa dan biayanya. Harga disalin saat siswa didaftarkan, lalu tetap."
-        actions={<><Button asChild variant="outline"><Link to="/app/program/harga"><Tags />Terapkan harga baru</Link></Button><Button onClick={() => setDialog({})}><Plus />Program baru</Button></>} />
+        actions={tab === 'diskon' ? <Button onClick={() => setDialog({ kind: 'discount' })}><Plus />Diskon baru</Button>
+          : <><Button asChild variant="outline"><Link to="/app/program/harga"><Tags />Terapkan harga baru</Link></Button><Button onClick={() => setDialog({})}><Plus />Program baru</Button></>} />
+      <Tabs value={tab} onValueChange={(value) => { const next = new URLSearchParams(params); next.set('tab', value); setParams(next) }}>
+        <TabsList><TabsTrigger value="program">Program</TabsTrigger><TabsTrigger value="diskon">Diskon</TabsTrigger></TabsList>
+      </Tabs>
+      {tab === 'diskon' ? <DiscountList onEdit={discount => setDialog({ kind: 'discount', discount })} /> : <>
       {unpriced.length > 0 && (
         <Alert><AlertTriangle className="size-4" /><AlertDescription>
           <span><strong>Harga belum diatur.</strong> Belum ditagih: {unpriced.slice(0, 10).map(row => `${row.studentName} (${row.feeName}, ${gradeLabel(row.grade)})`).join(', ')}{unpriced.length > 10 && ` dan ${unpriced.length - 10} lagi`}. Tambahkan harga untuk kelasnya, lalu jalankan Buat tagihan.</span>
@@ -111,8 +120,10 @@ export default function Programs() {
         </div>
       )}
       <p className="text-xs text-muted-foreground">Program dan komponen tidak pernah dihapus. Yang nonaktif tidak menerima pendaftaran baru; siswa yang sudah terdaftar tetap berjalan.</p>
+      </>}
       {dialog && 'itemOf' in dialog ? <ItemSheet program={dialog.itemOf} item={dialog.item} categories={categories} onClose={close} />
         : dialog && 'priceOf' in dialog ? <PriceDialog item={dialog.priceOf} price={dialog.price} grade={dialog.grade} onClose={close} />
+        : dialog && 'kind' in dialog ? <DiscountForm discount={dialog.discount} onClose={close} />
         : dialog && <ProgramDialog program={dialog.program} onClose={close} />}
     </div>
   )

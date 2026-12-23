@@ -10,6 +10,7 @@ import * as dashboard from './dashboard'
 import * as cash from './cash'
 import * as branches from './branches'
 import { defaultsOf } from './defaults'
+import * as discounts from './discounts'
 import { migrations } from './migrations'
 import * as enrollments from './enrollments'
 import * as invoices from './invoices'
@@ -84,6 +85,12 @@ const plugin = definePlugin({
     bimbelFeePriceCreate: write(({ sql }: RpcContext, userId: number, itemId: number, input: unknown) => programs.createPrice(sql, userId, itemId, input)),
     bimbelFeePriceUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => programs.updatePrice(sql, userId, id, input)),
     bimbelFeePriceDelete: write(({ sql }: RpcContext, userId: number, id: number) => programs.deletePrice(sql, userId, id)),
+
+    bimbelDiscountList: read(({ sql }: RpcContext, userId: number) => discounts.listDiscounts(sql, userId)),
+    bimbelDiscountCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => discounts.createDiscount(sql, userId, input)),
+    bimbelDiscountUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => discounts.updateDiscount(sql, userId, id, input)),
+    bimbelDiscountAttach: write(({ sql }: RpcContext, userId: number, feeId: number, input: unknown) => discounts.attachDiscount(sql, userId, feeId, input)),
+    bimbelDiscountEnd: write(({ sql }: RpcContext, userId: number, id: number) => discounts.endDiscount(sql, userId, id)),
 
     bimbelEnroll: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => enrollments.enroll(sql, userId, studentId, input)),
     bimbelEnrollmentStop: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => enrollments.stopEnrollment(sql, userId, id, input)),

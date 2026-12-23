@@ -1,4 +1,4 @@
-import type { BilledBefore, FeeItem, FeePrice } from './contract'
+import type { BilledBefore, Discount, FeeItem, FeePrice } from './contract'
 import { draft, firstMonths, groupByDue, isUpfront, monthKey, periodsIn, schedule, spreadDiscount, type Draft, type Period } from './periods'
 
 // What registering or enrolling a student will do, computed in the browser before it is saved. It runs the same schedule
@@ -22,8 +22,12 @@ export type EnrollPreview = {
   unpriced: string[]
 }
 
-export function previewEnroll(items: FeeItem[], grade: number, startOn: string, discount: number, today: string, rounding: number): EnrollPreview {
-  const fees = items.map(item => ({ ...item, amount: listPrice(item.prices, grade, monthKey(startOn)) }))
+/** `discount`: the one-off one on the one-time fees. `picked`: the ones attached to a fee from the start month on. */
+export function previewEnroll(items: FeeItem[], grade: number, startOn: string, discount: number, today: string, rounding: number, picked: { itemId: number; discount: Discount }[] = []): EnrollPreview {
+  const fees = items.map(item => ({
+    ...item, amount: listPrice(item.prices, grade, monthKey(startOn)),
+    discounts: picked.filter(({ itemId }) => itemId === item.id).map(({ discount: { kind, value } }) => ({ kind, value, validFrom: monthKey(startOn), validTo: null })),
+  }))
   const priced = fees.filter(fee => fee.amount !== null)
   const drafts = priced.flatMap(fee => firstMonths(startOn, today).flatMap(month => periodsIn(fee, startOn, month, rounding)).map(period => draft({ ...period, amount: period.amount! }, today)))
   spreadDiscount(drafts, discount)

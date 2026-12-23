@@ -13,10 +13,13 @@ export type Plan =
   | { planType: 'installment'; params: InstallmentParams }
 export type PlanType = Plan['planType']
 
+/** A discount copied onto a fee, for the months `validFrom` to `validTo` (null: no end). */
+export type FeeDiscount = { kind: 'percent' | 'fixed'; value: number; validFrom: string; validTo: string | null }
 /** A fee with its copied price. From month `nextFrom` on, a recurring fee costs `nextAmount` (`Terapkan harga baru`). */
-export type Fee = Plan & { name: string; amount: number | null; nextAmount?: number | null; nextFrom?: string | null }
-/** One thing a fee asks for. `amount` is null while the fee has no price. */
-export type Period = { key: string; dueOn: string; amount: number | null; description: string }
+export type Fee = Plan & { name: string; amount: number | null; nextAmount?: number | null; nextFrom?: string | null; discounts?: FeeDiscount[] }
+/** One thing a fee asks for: `amount` less `discount`. `amount` is null while the fee has no price. */
+export type Period = { key: string; dueOn: string; amount: number | null; discount: number; description: string }
+type FullPeriod = Omit<Period, 'discount'>
 
 const index = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1
 export const monthKey = (date: string) => date.slice(0, 7)
@@ -34,7 +37,7 @@ export const dueIn = (month: string, day: number) => `${month}-${String(Math.min
 export const priceIn = (fee: Pick<Fee, 'amount' | 'nextAmount' | 'nextFrom'>, month: string): number | null =>
   fee.nextFrom && fee.nextAmount != null && month >= fee.nextFrom ? fee.nextAmount : fee.amount
 
-function recurring(fee: Fee, params: RecurringParams, startOn: string, month: string, rounding: number): Period[] {
+function recurring(fee: Fee, params: RecurringParams, startOn: string, month: string, rounding: number): FullPeriod[] {
   const passed = index(month) - index(startOn)
   if (passed % params.interval !== 0 || (params.periods !== null && passed / params.interval >= params.periods)) return []
   const until = params.interval > 1 ? ` – ${monthLabel(addMonths(month, params.interval - 1))}` : ''
@@ -50,9 +53,9 @@ function recurring(fee: Fee, params: RecurringParams, startOn: string, month: st
   return [{ key: month, dueOn: dueIn(month, params.dueDay ?? startDay), amount, description }]
 }
 
-function installments(fee: Fee, params: InstallmentParams, startOn: string, month: string, rounding: number): Period[] {
+function installments(fee: Fee, params: InstallmentParams, startOn: string, month: string, rounding: number): FullPeriod[] {
   const passed = index(month) - index(startOn)
-  const result: Period[] = []
+  const result: FullPeriod[] = []
   const dp = fee.amount === null ? 0 : Math.min(params.dp, fee.amount)
   if (params.dp > 0 && passed === 0) result.push({ key: 'dp', dueOn: startOn, amount: fee.amount === null ? null : dp, description: `${fee.name}, DP` })
   if (passed % params.interval !== 0) return result
@@ -71,8 +74,15 @@ function installments(fee: Fee, params: InstallmentParams, startOn: string, mont
 /** What a fee that started on `startOn` asks for in `month`. `rounding` is the setting `bimbel.rounding`. */
 export function periodsIn(fee: Fee, startOn: string, month: string, rounding: number): Period[] {
   if (month < monthKey(startOn)) return []
-  if (fee.planType === 'one_time') return month === monthKey(startOn) ? [{ key: 'once', dueOn: startOn, amount: fee.amount, description: fee.name }] : []
-  return fee.planType === 'recurring' ? recurring(fee, fee.params, startOn, month, rounding) : installments(fee, fee.params, startOn, month, rounding)
+  if (fee.planType === 'one_time') return month === monthKey(startOn) ? [{ key: 'once', dueOn: startOn, amount: fee.amount, discount: 0, description: fee.name }] : []
+  const periods = fee.planType === 'recurring' ? recurring(fee, fee.params, startOn, month, rounding) : installments(fee, fee.params, startOn, month, rounding)
+  return periods.map(period => ({ ...period, discount: discountIn(fee.discounts ?? [], month, period.amount ?? 0) }))
+}
+
+/** What the discounts valid in `month` take off `amount` (SPEC 6.9): percents added and rounded down, then the fixed ones. */
+export function discountIn(discounts: FeeDiscount[], month: string, amount: number): number {
+  const sum = (kind: FeeDiscount['kind']) => discounts.filter(item => item.kind === kind && item.validFrom <= month && (item.validTo === null || item.validTo >= month)).reduce((total, item) => total + item.value, 0)
+  return Math.min(amount, Math.floor((amount * Math.min(100, sum('percent'))) / 100) + sum('fixed'))
 }
 
 /** The first `count` periods of a fee, for a preview. */
@@ -80,6 +90,14 @@ export function schedule(fee: Fee, startOn: string, rounding: number, count: num
   const result: Period[] = []
   // The longest gap between two periods is 12 months.
   for (let passed = 0; passed <= count * 12 && result.length < count; passed++) result.push(...periodsIn(fee, startOn, addMonths(monthKey(startOn), passed), rounding))
+  return result.slice(0, count)
+}
+
+/** The next `count` periods of a fee from `month` on, without those an invoice line already holds: what a new discount changes. */
+export function upcoming(fee: Fee, startOn: string, month: string, rounding: number, count: number, held: string[]): Period[] {
+  const from = month < monthKey(startOn) ? monthKey(startOn) : month
+  const result: Period[] = []
+  for (let passed = 0; passed <= count * 12 && result.length < count; passed++) result.push(...periodsIn(fee, startOn, addMonths(from, passed), rounding).filter(period => !held.includes(period.key)))
   return result.slice(0, count)
 }
 
@@ -94,8 +112,8 @@ export const payRank = (key: string | null) => key === 'once' ? 0 : key === 'dp'
 export const isUpfront = (key: string | null) => payRank(key) < 2
 
 /** A period on its way to an invoice: a due date already passed becomes the issue date. */
-export type Draft = Period & { amount: number; discount: number }
-export const draft = (period: Period & { amount: number }, issuedOn: string): Draft => ({ ...period, dueOn: period.dueOn < issuedOn ? issuedOn : period.dueOn, discount: 0 })
+export type Draft = Period & { amount: number }
+export const draft = (period: Period & { amount: number }, issuedOn: string): Draft => ({ ...period, dueOn: period.dueOn < issuedOn ? issuedOn : period.dueOn })
 
 /** Spreads the one-off registration discount over the one-time lines, in their order. Returns what did not fit. */
 export function spreadDiscount(drafts: Draft[], discount: number): number {

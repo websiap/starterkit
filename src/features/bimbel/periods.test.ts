@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, draft, dueIn, firstMonths, groupByDue, periodsIn, planText, schedule, spreadDiscount, type Fee, type InstallmentParams, type RecurringParams } from './periods'
+import { addMonths, discountIn, draft, dueIn, firstMonths, groupByDue, periodsIn, planText, schedule, spreadDiscount, upcoming, type Fee, type FeeDiscount, type InstallmentParams, type RecurringParams } from './periods'
 
 const monthly = (params: Partial<RecurringParams> = {}, over: Partial<Pick<Fee, 'amount' | 'nextAmount' | 'nextFrom'>> = {}): Fee =>
   ({ planType: 'recurring', params: { interval: 1, periods: null, dueDay: 10, prorate: false, ...params }, name: 'SPP', amount: 300_000, ...over })
@@ -86,6 +86,21 @@ describe('invoices from periods', () => {
   })
   it('asks for a one-time fee once, in the start month', () => {
     expect(keys(once('Pendaftaran', 1), '2026-10-05', year('2026-08', 6))).toEqual(['once'])
+  })
+})
+
+describe('discounts (TC-29)', () => {
+  const off = (kind: FeeDiscount['kind'], value: number, validFrom = '2026-10', validTo: string | null = null): FeeDiscount => ({ kind, value, validFrom, validTo })
+  it('adds the percents, rounds them down, then takes the fixed amounts, never below 0', () => {
+    expect(discountIn([off('fixed', 50_000), off('percent', 10), off('percent', 15)], '2026-10', 333_333)).toBe(83_333 + 50_000)
+    expect(discountIn([off('percent', 60), off('percent', 60)], '2026-10', 200_000)).toBe(200_000)
+    expect(discountIn([off('percent', 50), off('fixed', 150_000)], '2026-10', 200_000)).toBe(200_000)
+    expect(['2026-09', '2026-10', '2026-11', '2026-12'].map(month => discountIn([off('fixed', 1, '2026-10', '2026-11')], month, 100))).toEqual([0, 1, 1, 0])
+  })
+  it('shows the next periods nobody holds yet, with the discount of their month', () => {
+    const fee = { ...plan(), discounts: [off('percent', 10, '2026-12')] }
+    expect(upcoming(fee, '2026-10-05', '2026-10', 1000, 6, ['dp', 'cicil-1']).map(period => [period.key, period.amount, period.discount])).toEqual([['cicil-2', 1_000_000, 100_000], ['cicil-3', 1_000_000, 100_000]])
+    expect(upcoming(monthly({ interval: 12 }), '2026-10-05', '2026-11', 1000, 3, []).map(period => period.key)).toEqual(['2027-10', '2028-10', '2029-10'])
   })
 })
 
