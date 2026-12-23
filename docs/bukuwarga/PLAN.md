@@ -1,6 +1,6 @@
 # BukuWarga: build plan
 
-Status: phase 4, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 5, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -59,11 +59,11 @@ Exit: a month can be reported and closed. Tests: TC-07 (locked dates), TC-09, TC
 
 ### 4. Billing and the resident link
 
-- [ ] Billing list, message template in the settings, `wa.me` links (from `school-payment` `wa.ts`), `billed_at`.
-- [ ] Public page `/w/:token`: cash summary, cached in the Durable Object's memory and briefly in the Worker, keyed by local date and cleared by every write that changes it; `show_cash`; replacing the token; `noindex`.
-- [ ] House code: session cookie, attempt limits, the house's own page with dues and receipts, a new code, "Kirim kode via WA".
-- [ ] Estimate the rows read for a day of 10,000 link visits and write the number in the log.
-- [ ] Backup and restore with the plugin's tables: a restored copy gives the same balance and arrears, and sessions and attempts are left out.
+- [x] Billing list, message template in the settings, `wa.me` links (from `school-payment` `wa.ts`), `billed_at`.
+- [x] Public page `/w/:token`: cash summary, cached in the Durable Object's memory and briefly in the Worker, keyed by local date and cleared by every write that changes it; `show_cash`; replacing the token; `noindex`.
+- [x] House code: session cookie, attempt limits, the house's own page with dues and receipts, a new code, "Kirim kode via WA".
+- [x] Estimate the rows read for a day of 10,000 link visits and write the number in the log.
+- [x] Backup and restore with the plugin's tables: a restored copy gives the same balance and arrears, and sessions and attempts are left out.
 
 Exit: residents check the cash and their own dues from the group's link; the app is usable for real dues. Tests: TC-15, TC-16, TC-17, TC-23.
 
@@ -116,3 +116,4 @@ Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (co
 - 2026-12-23: Phases 0 and 1 are done: the plugin, officer roles, history, houses, residents, and both imports.
 - 2026-12-23: Phase 2 is done: kinds of dues, rates, exemptions, opening arrears, payments, voids, receipts, and the grid. Measured with 500 houses and 36 months: 2,004 rows for the first arrears read, 0 for the next one and after a payment. The starter's Combobox opens without focus in its search box inside a sheet; HousePicker (app/pay.tsx) works around it.
 - 2026-12-23: Phase 3 is done: cash entries, categories, opening balance, monthly report (page, WhatsApp text, print, XLSX), closing and reopening. The nine findings of the review of phase 2 are fixed. The XLSX writer is our own (app/xlsx-write.ts, on fflate) instead of the one donations loads from esm.sh. Lists of payments and entries show one month at a time to save rows.
+- 2026-12-23: Phase 4 is done: billing by WhatsApp, the resident link with the cash, house codes and the house's own page, and a backup that restores to the same balance and arrears. Estimate for 10,000 link visits a day: at most about 10,000 rows for the visits (one setting per request that misses the Worker's 60-second copy), 1,300 rows for each rebuild after an officer's write (260,000 for 200 writes), and about 150 rows per opened house page (75,000 for 500 houses): under 7% of the Free Plan's 5M.

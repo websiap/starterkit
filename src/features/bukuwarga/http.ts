@@ -4,6 +4,7 @@ import { jsonInput, sessionToken } from '@/features/auth/http'
 import { database } from '@/server/db'
 import type { Env } from '@/server/types'
 import { isError, parseId } from './contract'
+import { forgetKeptLink } from './resident-http'
 
 // Server-only helpers for the thin routes under routes/.
 
@@ -24,7 +25,9 @@ export const route = (run: (call: Call) => unknown, ok: 200 | 201 = 200): Handle
     if (!body) return c.json({ error: 'Isi permintaan tidak valid.' }, 400)
     input = body
   }
-  return reply(c, await run({ c, db: database(c.env), user: c.get('user')?.id ?? 0, input, search: new URL(c.req.url).search, param: name => c.req.param(name) ?? '', id }), ok)
+  const result = await run({ c, db: database(c.env), user: c.get('user')?.id ?? 0, input, search: new URL(c.req.url).search, param: name => c.req.param(name) ?? '', id })
+  if (c.req.method !== 'GET') forgetKeptLink()
+  return reply(c, result, ok)
 }
 
 /** The signed-in user of a page outside the SPA (a print page), or 0. The RPC method then decides what they may see. */

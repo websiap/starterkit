@@ -5,12 +5,12 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-23)
 
 - Repository and branch: `usecase/bukuwarga`, worktree `../websiap-starterkit-bukuwarga`. One local commit per phase, not pushed: the user asks for the push.
-- Phase 3 is done: cash entries, categories, opening balance, monthly report (page, WhatsApp text, print, XLSX), closing and reopening. The nine findings of the review of phase 2 are fixed. The XLSX writer is our own (app/xlsx-write.ts, on fflate) instead of the one donations loads from esm.sh. Lists of payments and entries show one month at a time to save rows.
+- Phase 4 is done: billing by WhatsApp, the resident link with the cash, house codes and the house's own page, and a backup that restores to the same balance and arrears. Estimate for 10,000 link visits a day: at most about 10,000 rows for the visits (one setting per request that misses the Worker's 60-second copy), 1,300 rows for each rebuild after an officer's write (260,000 for 200 writes), and about 150 rows per opened house page (75,000 for 500 houses): under 7% of the Free Plan's 5M.
 - Checks: `bun run check`, `bun run test`, and `init-project --check` pass at this commit.
 
 ## Next
 
-1. Phase 4, step 1 of `PLAN.md`.
+1. Phase 5, step 1 of `PLAN.md`.
 
 ## What exists
 

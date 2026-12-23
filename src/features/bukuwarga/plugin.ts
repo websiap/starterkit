@@ -4,6 +4,7 @@ import * as audit from './audit'
 import * as book from './book'
 import * as dues from './dues'
 import * as houses from './houses'
+import * as link from './link'
 import { forgetLedger } from './ledger'
 import { migrations } from './migrations'
 import * as payments from './payments'
@@ -16,13 +17,16 @@ const change = <A extends unknown[], R>(run: (sql: SqlStorage, ...args: A) => R)
   })
 /** Writes that leave the ledger (ledger.ts) right: they do not change dues or houses, or they refresh it themselves. Every other write drops it. */
 const KEEPS_LEDGER = new Set(['bukuwargaPay', 'bukuwargaPaymentVoid', 'bukuwargaStaffSet', 'bukuwargaHouseCode',
-  'bukuwargaEntryCreate', 'bukuwargaEntryVoid', 'bukuwargaOpeningSet', 'bukuwargaCategorySave', 'bukuwargaMonthClose', 'bukuwargaMonthReopen'])
+  'bukuwargaEntryCreate', 'bukuwargaEntryVoid', 'bukuwargaOpeningSet', 'bukuwargaCategorySave', 'bukuwargaMonthClose', 'bukuwargaMonthReopen',
+  'bukuwargaHouseBilled', 'bukuwargaLinkSave', 'bukuwargaLinkReplace', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout'])
+/** Writes of a visitor, which change nothing the link shows. */
+const KEEPS_LINK = new Set(['bukuwargaHouseLogin', 'bukuwargaHouseLogout'])
 
 const plugin = definePlugin({
   name: 'bukuwarga',
   after: ['auth', 'settings'],
   migrations,
-  rowlessTables: ['bukuwarga_house_sessions'],
+  rowlessTables: ['bukuwarga_house_sessions', 'bukuwarga_attempts'],
   rpc: {
     bukuwargaMe: read(({ sql }: RpcContext, userId: number) => access.me(sql, userId)),
     bukuwargaAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
@@ -66,8 +70,22 @@ const plugin = definePlugin({
     bukuwargaReport: read(({ sql }: RpcContext, userId: number, month: string) => book.report(sql, userId, month)),
     bukuwargaMonthClose: change(book.closeMonth),
     bukuwargaMonthReopen: change(book.reopenMonth),
+
+    bukuwargaBilling: read(({ sql }: RpcContext, userId: number) => link.billing(sql, userId)),
+    bukuwargaHouseBilled: change(link.houseBilled),
+    bukuwargaLinkGet: read(({ sql }: RpcContext, userId: number) => link.getLink(sql, userId)),
+    bukuwargaLinkSave: change(link.saveLink),
+    bukuwargaLinkReplace: change(link.replaceLink),
+    bukuwargaLinkPage: read(({ sql }: RpcContext, token: string) => link.linkPage(sql, token)),
+    bukuwargaHouseLogin: change(link.houseLogin),
+    bukuwargaHouseLogout: change(link.houseLogout),
+    bukuwargaHouseView: read(({ sql }: RpcContext, token: string, session: string) => link.houseView(sql, token, session)),
   },
-  afterWrite: ({ sql }, method) => { if (method.startsWith('bukuwarga') && !KEEPS_LEDGER.has(method)) forgetLedger(sql) },
+  afterWrite: ({ sql }, method) => {
+    // Any other write may change what the link shows, the settings too.
+    if (!KEEPS_LINK.has(method)) link.forgetLinkPage(sql)
+    if (method.startsWith('bukuwarga') && !KEEPS_LEDGER.has(method)) forgetLedger(sql)
+  },
 })
 export default plugin
 

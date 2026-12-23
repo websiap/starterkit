@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, KeyRound, Pencil, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, KeyRound, Pencil, Send, Trash2 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -9,8 +10,8 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
-import { longDate, monthName, type HouseDetail } from '../contract'
-import { Line, Lines, Load, Section } from './bits'
+import { codeMessage, longDate, monthName, type HouseDetail, type LinkSettings } from '../contract'
+import { Line, Lines, Load, Section, linkUrl, openWa } from './bits'
 import { HouseForm } from './HouseForm'
 import { HouseMoney } from './HouseMoney'
 import { useMe } from './me'
@@ -23,7 +24,8 @@ export default function HousePage() {
 type Asking = 'archive' | 'restore' | 'delete' | 'code'
 
 function View({ house }: { house: HouseDetail }) {
-  const { can, today } = useMe()
+  const { can, today, me } = useMe()
+  const { data: link } = useQuery<LinkSettings>({ queryKey: ['/api/bukuwarga/link'] })
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [asking, setAsking] = useState<Asking | null>(null)
@@ -45,12 +47,12 @@ function View({ house }: { house: HouseDetail }) {
       </>} />
     <div className="grid gap-6 lg:grid-cols-2">
       <Section title="Data rumah">
-        <dl className="grid grid-cols-[9rem_1fr] gap-y-2 text-sm">
+        <dl className="grid grid-cols-[7rem_minmax(0,1fr)] sm:grid-cols-[9rem_minmax(0,1fr)] gap-y-2 text-sm">
           <dt className="text-muted-foreground">WhatsApp</dt><dd>{house.phone ? `+${house.phone}` : 'Belum diisi'}</dd>
           <dt className="text-muted-foreground">Mulai ditagih</dt><dd>{monthName(house.billedFrom)}</dd>
           {house.archivedAt && <><dt className="text-muted-foreground">Diarsipkan</dt><dd>{longDate(house.archivedAt)}</dd></>}
           {house.code && <><dt className="text-muted-foreground">Kode rumah</dt><dd className="flex flex-wrap items-center gap-2"><code className="rounded bg-muted px-2 py-0.5 text-base tracking-widest">{house.code}</code>
-            {!archived && <Button size="sm" variant="ghost" onClick={() => setAsking('code')}><KeyRound />Ganti</Button>}</dd></>}
+            {!archived && <><Button size="sm" variant="outline" disabled={!house.phone || !link} title={house.phone ? undefined : 'Nomor WA belum diisi'} onClick={() => openWa(house.phone, codeMessage({ ...house, code: house.code! }, linkUrl(link!.token), me!.community.name))}><Send />Kirim kode via WA</Button><Button size="sm" variant="ghost" onClick={() => setAsking('code')}><KeyRound />Ganti</Button></>}</dd></>}
         </dl>
       </Section>
       <Section title="Penghuni">

@@ -63,3 +63,10 @@ export function arrears(sql: SqlStorage, today: string): Map<number, Item[]> {
   return known.arrears!.items
 }
 export const sumLeft = (items: readonly Item[] = []) => items.reduce((sum, item) => sum + item.left, 0)
+
+/** Notes that a billing message was opened for the house, without dropping the ledger. */
+export function markBilled(sql: SqlStorage, houseId: number, date: string) {
+  sql.exec('UPDATE bukuwarga_houses SET billed_at = ? WHERE id = ?', date, houseId)
+  const house = cache.get(sql)?.houses.get(houseId)
+  if (house) house.billedAt = date
+}

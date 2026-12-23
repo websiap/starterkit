@@ -4,6 +4,7 @@ import type { Community } from './contract'
 // Printed papers (receipt, report, letter): one server-rendered page each, read on a screen and printed as it is.
 
 const STYLE = (size: 'A4' | 'A5') => `
+html{background:#f1f5f2}
 body{margin:0;background:#f1f5f2;color:#1c1917;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 .bar{display:flex;gap:.5rem;justify-content:center;padding:1rem}
 .bar button{font:inherit;font-weight:600;padding:.6rem 1.1rem;border:0;border-radius:.5rem;background:#25684a;color:#fff;cursor:pointer}

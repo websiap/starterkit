@@ -242,3 +242,39 @@ export function reportMessage(r: Report) {
     `*Saldo akhir: ${rupiah(r.closing)}*`, ...(r.houses.charged ? ['', `Iuran bulan ini: ${r.houses.paid} dari ${r.houses.charged} rumah sudah lunas.`] : []),
   ].join('\n')
 }
+
+// ---------- Billing and the resident link (SPEC 5.5, 9) ----------
+
+export type BillingRow = { id: number; number: string; rt: string; headName: string; phone?: string; total: number; months: string; billedAt: string | null }
+export type Billing = { items: BillingRow[]; total: number; template: string; link: string; community: string }
+export type LinkSettings = { token: string; showCash: boolean }
+/** The part of a report the link shows. */
+export type CashMonth = Pick<Report, 'month' | 'opening' | 'income' | 'expense' | 'totalIn' | 'totalOut' | 'closing'>
+/** What anyone with the link sees: never a name, a phone number, or who owes. */
+export type LinkPage = { community: Community; cash: { current: CashMonth; last: CashMonth | null } | null }
+export type HouseView = { community: Community; dues: HouseDues; payments: PaymentRow[] }
+
+export const HOUSE_COOKIE = 'bukuwarga_rumah'
+export const LINK_GONE = 'Tautan tidak ditemukan. Minta tautan terbaru kepada pengurus.'
+export const TOO_MANY = 'Terlalu banyak percobaan. Coba lagi nanti.'
+
+/** `Iuran bulanan Oktober 2026 sampai Desember 2026, Iuran 17 Agustus`: what is owed, in few words. Items come oldest first. */
+export function itemsText(items: readonly Item[]): string {
+  const parts: { typeId: number | null; from: Item; to: Item; count: number }[] = []
+  for (const item of items) {
+    const run = parts.find(part => part.typeId === item.typeId && part.to.month && item.month && addMonths(part.to.month, 1) === item.month)
+    if (run) { run.to = item; run.count++ } else parts.push({ typeId: item.typeId, from: item, to: item, count: 1 })
+  }
+  return parts.map(part => part.count === 1 ? part.from.label : `${part.from.label} ${part.count === 2 ? 'dan' : 'sampai'} ${monthName(part.to.month!)}`).join(', ')
+}
+/** Puts the values in the message template of the settings; an unknown `{code}` stays as typed. */
+export const billingMessage = (template: string, values: Record<'nama' | 'rumah' | 'bulan' | 'total' | 'link' | 'komunitas', string>) =>
+  template.replace(/\{(\w+)\}/g, (typed, key: string) => key in values ? values[key as keyof typeof values] : typed)
+export const codeMessage = (r: { headName: string; number: string; code: string }, link: string, community: string) =>
+  `Halo, ${r.headName}. Iuran, kuitansi, dan kabar warga bisa dilihat di ${link}\nKode rumah ${r.number}: ${r.code}\nMohon kode ini tidak dibagikan ke orang lain.\n${community}`
+/** `Ditagih hari ini`, `Ditagih 3 hari lalu`, or null when never. */
+export function billedText(billedAt: string | null, today: string): string | null {
+  if (!billedAt) return null
+  const days = Math.round((Date.parse(today) - Date.parse(billedAt)) / 86_400_000)
+  return days <= 0 ? 'Ditagih hari ini' : days === 1 ? 'Ditagih kemarin' : `Ditagih ${days} hari lalu`
+}

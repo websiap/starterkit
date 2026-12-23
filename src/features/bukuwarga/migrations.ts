@@ -170,4 +170,19 @@ export const migrations = [
     name: 'bukuwarga_0003_payments_by_date',
     sql: 'CREATE INDEX bukuwarga_payments_date ON bukuwarga_payments(date, id);',
   },
+  {
+    name: 'bukuwarga_0004_link',
+    sql: `CREATE TABLE bukuwarga_link (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    token TEXT NOT NULL,
+    show_cash INTEGER NOT NULL DEFAULT 1
+  );
+  INSERT INTO bukuwarga_link (id, token) VALUES (1, lower(hex(randomblob(16))));
+  -- Wrong house codes, per address and for the link as a whole.
+  CREATE TABLE bukuwarga_attempts (
+    key TEXT PRIMARY KEY,
+    attempts INTEGER NOT NULL,
+    reset_at INTEGER NOT NULL
+  ) WITHOUT ROWID;`,
+  },
 ]

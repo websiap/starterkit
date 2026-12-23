@@ -53,6 +53,7 @@ export function Line({ title, note, children }: { title: ReactNode; note?: React
 export const Lines = ({ children, empty, count }: { children: ReactNode; empty: string; count: number }) =>
   count ? <ul className="-my-2.5 divide-y">{children}</ul> : <p className="text-sm text-muted-foreground">{empty}</p>
 
+export const linkUrl = (token: string) => `${location.origin}/w/${token}`
 export const waLink = (phone: string, message: string) => `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
 export const openWa = (phone: string, message: string) => window.open(waLink(phone, message), '_blank', 'noopener')
 

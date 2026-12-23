@@ -2,6 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
+import { dumpChunks } from '@/features/backup/dump'
 import { STAFF_ROLES, addMonths, type DuesType, type HouseDetail, type HouseDues, type Role, type StaffRole } from './contract'
 import { forgetLedger } from './ledger'
 import { todayIn } from '@/ui/period'
@@ -59,5 +60,17 @@ export async function everyRole(adminId: number): Promise<Record<Role | 'none', 
     const ids = { admin: adminId, none: add('tanpa-peran') } as Record<Role | 'none', number>
     for (const role of STAFF_ROLES) { ids[role] = add(role); sql.exec('INSERT INTO bukuwarga_staff (user_id, role) VALUES (?, ?)', ids[role], role) }
     return ids
+  })
+}
+
+/** Takes a backup, loads it into an empty second Durable Object, and runs `fn` there. */
+export async function restored<T>(fn: (sql: SqlStorage) => T): Promise<T> {
+  const skip = ['PRAGMA foreign_keys=OFF;', 'BEGIN TRANSACTION;', 'COMMIT;']
+  const dump = (await withSql(sql => [...dumpChunks(sql, { appName: 'BukuWarga', username: 'admin', now: new Date() })].join(''))).split('\n').filter(line => !skip.includes(line)).join('\n')
+  return runInDurableObject(env.DB.get(env.DB.idFromName('restored')), async (_, { storage }) => {
+    await storage.deleteAll()
+    storage.transactionSync(() => { storage.sql.exec('PRAGMA defer_foreign_keys = ON'); storage.sql.exec(dump) })
+    forgetLedger(storage.sql)
+    return fn(storage.sql)
   })
 }

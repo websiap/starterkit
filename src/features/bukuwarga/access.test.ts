@@ -49,9 +49,14 @@ const RULES: Record<string, Rule> = {
   bukuwargaReport: { args: [MONTH], allow: every },
   bukuwargaMonthClose: { args: [MONTH], ...DUES },
   bukuwargaMonthReopen: { args: [MONTH, {}], ...ADMIN },
+  bukuwargaBilling: { args: [], allow: every },
+  bukuwargaHouseBilled: { args: [MISSING], ...DUES },
+  bukuwargaLinkGet: { args: [], allow: every },
+  bukuwargaLinkSave: { args: [{}], ...ADMIN },
+  bukuwargaLinkReplace: { args: [], ...ADMIN },
 }
 /** Methods without a signed-in officer, tested where they are used. */
-const OPEN = ['bukuwargaMe', 'bukuwargaReceipt']
+const OPEN = ['bukuwargaMe', 'bukuwargaReceipt', 'bukuwargaLinkPage', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaHouseView']
 
 it('TC-01: every method lets in the roles of SPEC 2 and nobody else', async () => {
   const { adminId } = await world()

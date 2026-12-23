@@ -19,7 +19,7 @@ const declaration = defineSettings({
     'bukuwarga.billingMessage': {
       section: 'bukuwarga', type: 'textarea', label: 'Pesan tagihan', maxLength: 1000, required: true,
       description: 'Kode yang diganti otomatis: {nama}, {rumah}, {bulan}, {total}, {link}, {komunitas}.',
-      default: 'Assalamu\'alaikum, {nama}. Iuran rumah {rumah} untuk {bulan} masih tercatat {total}. Bila sudah membayar, mohon kabari kami. Rincian bisa dilihat di {link} dengan kode rumah. Terima kasih.\n{komunitas}',
+      default: 'Assalamu\'alaikum, {nama}. Tagihan rumah {rumah} untuk {bulan} masih tercatat {total}. Bila sudah membayar, mohon kabari kami. Rincian bisa dilihat di {link} dengan kode rumah. Terima kasih.\n{komunitas}',
     },
     'bukuwarga.ketua': { section: 'bukuwarga-letters', type: 'text', label: 'Nama ketua', description: 'Tampil di bawah tanda tangan surat.', default: '', maxLength: 100 },
     'bukuwarga.letterhead': { section: 'bukuwarga-letters', type: 'textarea', label: 'Kepala surat', description: 'Satu baris per baris kepala surat. Kosongkan untuk memakai nama dan alamat komunitas.', default: '', maxLength: 400 },
