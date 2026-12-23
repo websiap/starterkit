@@ -2,12 +2,13 @@ import { activeBranch, manager, reaches, scopeBranch, studentOf, type Actor } fr
 import { writeAudit } from './audit'
 import {
   asRecord, conflict, dateValue, invalid, isError, monthValue, notFound, parseEnroll, parseId,
-  type AttachedDiscount, type BilledBefore, type BimbelError, type Discount, type Enrollment, type EnrollInput, type EnrollmentStatus, type EnrollResult, type PriceOffer, type PriceOffers, type StopResult,
+  type AttachedDiscount, type BilledBefore, type BimbelError, type Discount, type Enrollment, type EnrollmentPause, type EnrollInput, type EnrollmentStatus, type EnrollResult, type PriceOffer, type PriceOffers, type StopResult,
 } from './contract'
 import { businessToday, roundingOf } from './defaults'
 import { attach, activeDiscount } from './discounts'
 import { issue, voidUnpaid, type Branch, type NewLine } from './invoices'
 import { addMonths, draft, firstMonths, monthKey, periodsIn, priceIn, spreadDiscount, type Draft, type Plan } from './periods'
+import { closePauses } from './pauses'
 import { payUpfront } from './payments'
 import { planOf, priceFor } from './programs'
 
@@ -114,8 +115,10 @@ export function enrollmentsOf(sql: SqlStorage, studentId: number): Enrollment[] 
     FROM bimbel_enrollments e ${ofStudent} JOIN bimbel_enrollment_fee_discounts d ON d.enrollment_fee_id = f.id WHERE e.student_id = ? ORDER BY d.valid_from, d.id`, studentId).toArray()
   const held = sql.exec<{ feeId: number; key: string }>(`SELECT l.enrollment_fee_id AS feeId, l.period_key AS key
     FROM bimbel_enrollments e ${ofStudent} JOIN bimbel_invoice_lines l ON l.enrollment_fee_id = f.id AND l.holds_period = 1 WHERE e.student_id = ?`, studentId).toArray()
+  const pauses = sql.exec<EnrollmentPause & { enrollmentId: number }>('SELECT p.enrollment_id AS enrollmentId, p.from_on AS fromOn, p.to_on AS toOn FROM bimbel_enrollments e JOIN bimbel_enrollment_pauses p ON p.enrollment_id = e.id WHERE e.student_id = ? ORDER BY p.to_on IS NULL, p.from_on, p.id', studentId).toArray()
   return sql.exec<EnrollmentRow>(`${ENROLLMENT} WHERE e.student_id = ? ORDER BY e.status <> 'aktif', e.start_on DESC, e.id DESC`, studentId).toArray().map(row => ({
     id: row.id, programId: row.program_id, programName: row.program_name, startOn: row.start_on, endOn: row.end_on, status: row.status,
+    pauses: pauses.filter(pause => pause.enrollmentId === row.id).map(({ fromOn, toOn }) => ({ fromOn, toOn })),
     fees: fees.filter(fee => fee.enrollment_id === row.id).map(fee => ({ ...planOf(fee), id: fee.id, feeItemId: fee.fee_item_id, name: fee.name, amount: fee.amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, waived: fee.waived === 1,
       discounts: discounts.filter(row => row.feeId === fee.id).map(({ feeId: _, ...discount }) => discount), held: held.filter(row => row.feeId === fee.id).map(row => row.key) })),
   }))
@@ -157,6 +160,7 @@ function releaseInvoices(sql: SqlStorage, enrollment: EnrollmentRow, endOn: stri
 /** Ends an active enrollment. Instalments stay owed, and go on, unless `waive`. */
 function end(sql: SqlStorage, actor: Pick<Actor, 'userId' | 'username'>, row: EnrollmentRow, status: 'berhenti' | 'selesai', endOn: string, waive: boolean): StopResult {
   sql.exec('UPDATE bimbel_enrollments SET status = ?, end_on = ? WHERE id = ?', status, endOn, row.id)
+  closePauses(sql, [row.id], endOn)
   if (waive) sql.exec("UPDATE bimbel_enrollment_fees SET waived = 1 WHERE enrollment_id = ? AND plan_type = 'installment'", row.id)
   const result = releaseInvoices(sql, row, endOn, waive)
   writeAudit(sql, actor, { action: status === 'selesai' ? 'Program selesai' : 'Program dihentikan', branchId: row.branch_id, detail: { enrollmentId: row.id, studentId: row.student_id, program: row.program_name, endOn, waive, voided: result.voided } })

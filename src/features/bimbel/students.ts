@@ -11,6 +11,7 @@ import {
 import { applyEnrollment, billedBefore, checkEnrollment, completeEnrollment, endAll, enrollmentsOf, type ReadyEnrollment } from './enrollments'
 import { activeDiscounts } from './discounts'
 import { invoicesOf } from './invoices'
+import { leaveStart, pauseAll, pausedOf, resume, returnDay } from './pauses'
 import { localDate, schoolYearOf } from './time'
 
 // Students (SPEC 4.1–4.3, 4.6). Pusat writes in any branch, cabang in their own; a teacher has no access here (their
@@ -19,18 +20,19 @@ import { localDate, schoolYearOf } from './time'
 type Row = {
   id: number; branch_id: number; branch_name: string; name: string; birth_place: string; birth_date: string; address: string
   parent_name: string; parent_phone: string; grade: number; teacher_id: number | null; teacher_name: string | null
-  status: StudentStatus; archived_at: string | null; registered_on: string; created_at: string
+  status: StudentStatus; archived_at: string | null; registered_on: string; created_at: string; paused: number
 }
 
 const FROM = `bimbel_students s JOIN bimbel_branches b ON b.id = s.branch_id LEFT JOIN bimbel_teachers t ON t.id = s.teacher_id`
 const COLUMNS = `s.id, s.branch_id, b.name AS branch_name, s.name, s.birth_place, s.birth_date, s.address, s.parent_name, s.parent_phone,
-  s.grade, s.teacher_id, t.name AS teacher_name, s.status, s.archived_at, s.registered_on, s.created_at`
+  s.grade, s.teacher_id, t.name AS teacher_name, s.status, s.archived_at, s.registered_on, s.created_at,
+  (SELECT count(*) FROM bimbel_enrollments e JOIN bimbel_enrollment_pauses p ON p.enrollment_id = e.id AND p.to_on IS NULL WHERE e.student_id = s.id) AS paused`
 
 const student = (row: Row): Student => ({
   id: row.id, branchId: row.branch_id, branchName: row.branch_name, name: row.name, birthPlace: row.birth_place, birthDate: row.birth_date,
   address: row.address, parentName: row.parent_name, parentPhone: row.parent_phone, grade: row.grade, level: levelOf(row.grade),
   teacherId: row.teacher_id, teacherName: row.teacher_name, status: row.status, archived: row.archived_at !== null,
-  registeredOn: row.registered_on, createdAt: row.created_at,
+  registeredOn: row.registered_on, createdAt: row.created_at, pausedPrograms: row.paused,
 })
 
 const LEVEL_SQL = `CASE WHEN s.grade = 0 THEN 'TK' WHEN s.grade <= 6 THEN 'SD' WHEN s.grade <= 9 THEN 'SMP' ELSE 'SMA' END`
@@ -139,10 +141,13 @@ export function updateStudent(sql: SqlStorage, userId: number, id: number, value
     const notice = recheckTeacher(sql, factsOf(sql, id))
     if (notice) notices.push(notice)
   }
-  return { student: reload(sql, actor, id), notices }
+  return { student: reload(sql, actor, id), issued: 0, notices }
 }
 
-/** `{ status, waive }`: leaving (`keluar`) also ends the enrollments; `waive` drops the instalments still owed. */
+/**
+ * `{ status, date, waive }`. Leaving (`keluar`) also ends the enrollments; `waive` drops the instalments still owed. `cuti`
+ * pauses every program from `date` on; back to `aktif`, `date` is the first day back and this month may be billed at once.
+ */
 export function setStatus(sql: SqlStorage, userId: number, id: number, value: unknown): StudentChange | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
@@ -152,8 +157,24 @@ export function setStatus(sql: SqlStorage, userId: number, id: number, value: un
   const status = change?.status as StudentStatus
   if (!STUDENT_STATUSES.includes(status)) return invalid('Status tidak valid.')
   const notices: string[] = []
+  let issued = 0
   if (status !== current.status) {
+    const day = today(sql)
+    const from = status === 'cuti' ? leaveStart(change?.date, day) : null
+    if (isError(from)) return from
+    if (from && from > day) return invalid('Hari pertama cuti paling lambat hari ini.', { date: 'Hari pertama cuti paling lambat hari ini.' })
+    const paused = status === 'aktif' && current.status === 'cuti' ? pausedOf(sql, id) : null
+    const back = paused && returnDay(sql, paused, change?.date, day)
+    if (isError(back)) return back
     sql.exec('UPDATE bimbel_students SET status = ? WHERE id = ?', status, id)
+    if (from) {
+      pauseAll(sql, id, from)
+      writeAudit(sql, actor, { action: 'Cuti dimulai', branchId: current.branch_id, detail: { studentId: id, name: current.name, from } })
+    }
+    if (paused && back) {
+      issued = resume(sql, paused, back, day)
+      writeAudit(sql, actor, { action: 'Cuti berakhir', branchId: current.branch_id, detail: { studentId: id, name: current.name, back, issued } })
+    }
     if (status === 'keluar') {
       if (current.teacher_id !== null) notices.push('Guru dilepas dari siswa ini dan sesinya dihapus.')
       unassign(sql, id)
@@ -166,7 +187,7 @@ export function setStatus(sql: SqlStorage, userId: number, id: number, value: un
       writeAudit(sql, actor, { action: status === 'keluar' ? 'Siswa keluar' : 'Siswa aktif kembali', branchId: current.branch_id, detail: { studentId: id, name: current.name } })
     }
   }
-  return { student: reload(sql, actor, id), notices }
+  return { student: reload(sql, actor, id), issued, notices }
 }
 
 /** Archive (`archived: true`) or restore a student. Restoring checks the teacher against the quota again. */
@@ -184,7 +205,7 @@ export function setArchived(sql: SqlStorage, userId: number, id: number, archive
     }
     writeAudit(sql, actor, { action: archived ? 'Siswa diarsipkan' : 'Siswa dipulihkan', branchId: current.branch_id, detail: { studentId: id, name: current.name } })
   }
-  return { student: reload(sql, actor, id), notices }
+  return { student: reload(sql, actor, id), issued: 0, notices }
 }
 
 // ---------- Yearly promotion ----------

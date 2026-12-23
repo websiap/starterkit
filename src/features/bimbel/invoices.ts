@@ -48,11 +48,11 @@ type DueFee = {
 }
 
 /**
- * Issues what `year`-`month` asks for in the active branches in scope (null: all): recurring fees of active enrollments
- * and students, instalments unless they were waived, and one-time fees that are not issued yet because they had no price
+ * Issues what `year`-`month` asks for in the active branches in scope (null: all), or only for `enrollmentIds`: recurring
+ * fees of active enrollments unless their period starts in a leave (`onLeave` in periods.ts), instalments unless they were waived, and one-time fees that are not issued yet because they had no price
  * or were released for billing again. A period some line already holds is skipped. Does not check who may do it.
  */
-export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: number, month: number): InvoiceRun {
+export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: number, month: number, enrollmentIds: number[] | null = null): InvoiceRun {
   const ym = monthKey(firstOfMonth(year, month))
   const today = businessToday(sql)
   const rounding = roundingOf(sql)
@@ -61,11 +61,12 @@ export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: n
     FROM bimbel_enrollments e JOIN bimbel_enrollment_fees f ON f.enrollment_id = e.id JOIN bimbel_fee_items i ON i.id = f.fee_item_id
       JOIN bimbel_students s ON s.id = e.student_id JOIN bimbel_branches b ON b.id = e.branch_id
     WHERE b.active = 1 AND s.archived_at IS NULL AND CASE f.plan_type
-        WHEN 'recurring' THEN e.status = 'aktif' AND s.status = 'aktif'
+        WHEN 'recurring' THEN e.status = 'aktif' AND NOT EXISTS (SELECT 1 FROM bimbel_enrollment_pauses u WHERE u.enrollment_id = e.id
+          AND max(?, e.start_on) BETWEEN u.from_on AND coalesce(u.to_on, '9999-12-31'))
         WHEN 'installment' THEN f.waived = 0
         ELSE e.status = 'aktif' AND (f.amount IS NULL OR substr(e.start_on, 1, 7) = ?) END
-      ${branchIds ? `AND e.branch_id IN (${branchIds.map(() => '?').join(', ')})` : ''}
-    ORDER BY s.name COLLATE NOCASE, s.id, e.id, i.sort, i.id`, ym, ...(branchIds ?? [])).toArray()
+      ${branchIds ? `AND e.branch_id IN (${branchIds.map(() => '?').join(', ')})` : ''} ${enrollmentIds ? `AND e.id IN (${enrollmentIds.map(() => '?').join(', ')})` : ''}
+    ORDER BY s.name COLLATE NOCASE, s.id, e.id, i.sort, i.id`, `${ym}-01`, ym, ...(branchIds ?? []), ...(enrollmentIds ?? [])).toArray()
   const discounts = discountsIn(sql, ym)
   const existing = new Set<number>()
   const noPrice = new Map<number, string>()
@@ -133,7 +134,7 @@ function withLines(sql: SqlStorage, rows: Row[]): Invoice[] {
   const lines = new Map<number, InvoiceLine[]>()
   for (let from = 0; from < rows.length; from += 100) {
     const ids = rows.slice(from, from + 100).map(row => row.id)
-    for (const { invoice_id, ...line } of sql.exec<InvoiceLine & { invoice_id: number }>(`SELECT invoice_id, description, category, amount, discount FROM bimbel_invoice_lines WHERE invoice_id IN (${ids.map(() => '?').join(', ')}) ORDER BY id`, ...ids)) {
+    for (const { invoice_id, ...line } of sql.exec<InvoiceLine & { invoice_id: number }>(`SELECT invoice_id, id, enrollment_fee_id AS feeId, period_key AS key, description, category, amount, discount FROM bimbel_invoice_lines WHERE invoice_id IN (${ids.map(() => '?').join(', ')}) ORDER BY id`, ...ids)) {
       lines.set(invoice_id, [...lines.get(invoice_id) ?? [], line])
     }
   }

@@ -127,6 +127,8 @@ export type Student = {
   grade: number; level: Level
   teacherId: number | null; teacherName: string | null
   status: StudentStatus; archived: boolean; registeredOn: string; createdAt: string
+  /** Active programs with an open leave: all of them while the student is `cuti`. */
+  pausedPrograms: number
 }
 
 export type StudentInput = { name: string; birthPlace: string; birthDate: string; address: string; parentName: string; parentPhone: string; grade: number }
@@ -155,8 +157,8 @@ export function parseStudent(value: unknown): StudentInput | BimbelError {
 }
 
 /** Registering a student: `invoices` and `receipt` come from the program picked with it, if any. */
-export type Registered = StudentChange & Pick<EnrollResult, 'invoices' | 'receipt'>
-export type StudentChange = { student: Student; /** What the server changed on the side (a teacher removed, invoices voided). */ notices: string[] }
+export type Registered = Omit<StudentChange, 'issued'> & Pick<EnrollResult, 'invoices' | 'receipt'>
+export type StudentChange = { student: Student; /** Invoices issued at once on the return from a leave. */ issued: number; /** What the server changed on the side (a teacher removed, invoices voided). */ notices: string[] }
 /** One student the admin may pick for the yearly promotion. `nextGrade` is null for grade 12, who graduates. */
 export type PromotionStudent = { id: number; name: string; grade: number; level: Level; nextGrade: number | null; teacherName: string | null; losesTeacher: boolean }
 export type PromotionPreview = { schoolYear: string; students: PromotionStudent[]; onLeave: number; alreadyPromoted: number }
@@ -447,7 +449,11 @@ export const ENROLLMENT_LABEL: Record<EnrollmentStatus, string> = { aktif: 'Akti
 
 /** A fee with the plan and price copied at enrollment. From month `nextFrom` on, it costs `nextAmount`. */
 export type EnrollmentFee = Plan & { id: number; feeItemId: number; name: string; amount: number | null; nextAmount: number | null; nextFrom: string | null; waived: boolean; discounts: AttachedDiscount[]; /** Keys of the periods an invoice line holds. */ held: string[] }
-export type Enrollment = { id: number; programId: number; programName: string; startOn: string; endOn: string | null; status: EnrollmentStatus; fees: EnrollmentFee[] }
+export type Enrollment = { id: number; programId: number; programName: string; startOn: string; endOn: string | null; status: EnrollmentStatus; /** Oldest first; an open one is last. */ pauses: EnrollmentPause[]; fees: EnrollmentFee[] }
+/** A leave: `toOn` is its last day, null while it lasts. */
+export type EnrollmentPause = { fromOn: string; toOn: string | null }
+export const openPauseOf = (enrollment: Pick<Enrollment, 'pauses'>) => enrollment.pauses.find(pause => pause.toOn === null) ?? null
+export type ResumeResult = { /** Invoices issued at once. */ issued: number }
 
 export type PayMethod = 'tunai' | 'transfer'
 /** `items`: the optional fee items chosen; required ones always come along. `discounts` last from the start month on. */
@@ -503,8 +509,8 @@ export const monthValue = (value: unknown): string | null => typeof value === 's
 export type InvoiceStatus = 'belum_bayar' | 'sebagian' | 'lunas' | 'batal'
 export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = { belum_bayar: 'Belum bayar', sebagian: 'Sebagian', lunas: 'Lunas', batal: 'Batal' }
 
-/** `amount` is what the line asks for, after `discount`. */
-export type InvoiceLine = { description: string; category: string; amount: number; discount: number }
+/** `amount` is what the line asks for, after `discount`. `feeId` and `key` (its period) are null on a late fee. */
+export type InvoiceLine = { id: number; feeId: number | null; key: string | null; description: string; category: string; amount: number; discount: number }
 /** What an invoice is for, in one line. */
 export const invoiceText = ({ lines }: { lines: { description: string }[] }) => lines.map(line => line.description).join(', ')
 export type Invoice = {

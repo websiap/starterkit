@@ -31,7 +31,7 @@ describe('invoices', () => {
     expect(await json(await generate({ year: y, month: m }))).toEqual({ error: 'Tagihan hanya dibuat untuk bulan ini atau bulan yang sudah lewat.' })
     expect((await generate({ year, month: 13 })).status).toBe(400)
     // On leave, archived: skipped. Numbers go on per branch.
-    await a.post(`/api/bimbel/students/${ani}/status`, { status: 'cuti' })
+    await a.post(`/api/bimbel/students/${ani}/status`, { status: 'cuti', date: `${ym}-01` })
     await a.post(`/api/bimbel/students/${budi}/archive`, { archived: true })
     expect(await json(await generate({ year, month }))).toEqual({ created: 0, existing: 0, noPrice: [] })
     expect((await linesOf(budi)).map(line => line.number)).toEqual([`INV/SBY/${year}/000001`, `INV/SBY/${year}/000002`])

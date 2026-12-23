@@ -93,11 +93,17 @@ export function schedule(fee: Fee, startOn: string, rounding: number, count: num
   return result.slice(0, count)
 }
 
-/** The next `count` periods of a fee from `month` on, without those an invoice line already holds: what a new discount changes. */
-export function upcoming(fee: Fee, startOn: string, month: string, rounding: number, count: number, held: string[]): Period[] {
+/** The first day of a recurring period: the start date in the month a fee starts in. */
+export const firstDay = (month: string, startOn: string) => month === monthKey(startOn) ? startOn : `${month}-01`
+/** Whether the recurring period that starts in `month` falls in a leave and is skipped (SPEC 6.10). `generateFor` asks the same in SQL. */
+export const onLeave = (pauses: { fromOn: string; toOn: string | null }[], month: string, startOn: string) =>
+  pauses.some(pause => pause.fromOn <= firstDay(month, startOn) && (pause.toOn === null || pause.toOn >= firstDay(month, startOn)))
+
+/** The next `count` periods of a fee from `month` on, without those an invoice line already holds or a leave skips: what a new discount changes. */
+export function upcoming(fee: Fee, startOn: string, month: string, rounding: number, count: number, held: string[], pauses: { fromOn: string; toOn: string | null }[] = []): Period[] {
   const from = month < monthKey(startOn) ? monthKey(startOn) : month
   const result: Period[] = []
-  for (let passed = 0; passed <= count * 12 && result.length < count; passed++) result.push(...periodsIn(fee, startOn, addMonths(from, passed), rounding).filter(period => !held.includes(period.key)))
+  for (let passed = 0; passed <= count * 12 && result.length < count; passed++) result.push(...periodsIn(fee, startOn, addMonths(from, passed), rounding).filter(period => !held.includes(period.key) && !(fee.planType === 'recurring' && onLeave(pauses, period.key, startOn))))
   return result.slice(0, count)
 }
 

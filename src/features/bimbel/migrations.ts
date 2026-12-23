@@ -524,7 +524,7 @@ export const migrations: Migration[] = [
   CREATE INDEX bimbel_allocations_balance ON bimbel_allocations(balance_id) WHERE balance_id IS NOT NULL;
 
   -- Students on leave were skipped by status; now a leave says which periods are. It starts after the last period billed
-  -- (at the latest this month), so a past month that is generated again still bills them nothing.
+  -- (at the latest this month), so no month since then bills them, also when it is generated later.
   INSERT INTO bimbel_enrollment_pauses (enrollment_id, from_on)
     SELECT e.id, max(e.start_on, min(strftime('%Y-%m-01', 'now', ${LOCAL}), coalesce((SELECT min(b.next_on) FROM (
         SELECT max(date(l.period_key || '-01', '+' || json_extract(f.params, '$.interval') || ' months')) AS next_on

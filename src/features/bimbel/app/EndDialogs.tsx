@@ -54,7 +54,7 @@ export function StopDialog({ enrollment, onClose }: { enrollment: Enrollment; on
 }
 
 /** `Siswa keluar`: every program ends, the teacher and the lessons go. */
-export function LeaveDialog({ student, onClose }: { student: Student; onClose: () => void }) {
+export function ExitDialog({ student, onClose }: { student: Student; onClose: () => void }) {
   const [waive, setWaive] = useState(false)
   return (
     <FormDialog title={`Tandai ${student.name} keluar?`} description="Guru dilepas, sesinya dihapus, dan semua programnya berakhir hari ini. Tagihan dan kwitansinya tetap tersimpan." submit="Tandai keluar" busyLabel="Menyimpan…" destructive onClose={onClose}

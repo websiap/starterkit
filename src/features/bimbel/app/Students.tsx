@@ -17,9 +17,10 @@ import { request } from '@/ui/shared'
 import { gradeLabel, type Student, type StudentChange, type StudentStatus } from '../contract'
 import { AssignDialog } from './AssignDialog'
 import { useBranch } from './branch'
-import { LeaveDialog } from './EndDialogs'
+import { ExitDialog } from './EndDialogs'
 import { ImportStudents } from './ImportStudents'
 import { GRADE_OPTIONS, STATUS_LABEL, STATUS_VARIANT, notify } from './labels'
+import { PauseDialog, ResumeDialog } from './Pauses'
 import { PromotionDialog } from './PromotionDialog'
 import { StudentForm } from './StudentForm'
 
@@ -39,7 +40,7 @@ export default function Students() {
   const [assigning, setAssigning] = useState<Student | null>(null)
   const [importing, setImporting] = useState(false)
   const [promotion, setPromotion] = useState(false)
-  const [pending, setPending] = useState<{ student: Student; kind: 'keluar' | 'archive' } | null>(null)
+  const [pending, setPending] = useState<{ student: Student; kind: 'keluar' | 'archive' | 'cuti' | 'kembali' } | null>(null)
 
   if (!me) return <Skeleton className="h-40 w-full" />
   if (me.role !== 'pusat' && me.role !== 'cabang') return <EmptyState icon={Users} title="Halaman ini bukan untuk Anda" description="Guru melihat siswanya di Siswa saya." />
@@ -57,7 +58,7 @@ export default function Students() {
     { id: 'teacher', header: 'Guru', cell: s => s.teacherName ?? <span className="text-muted-foreground">Belum ada</span> },
     { id: 'parent', header: 'Orang tua', cell: s => <div><div>{s.parentName}</div><div className="text-xs text-muted-foreground">{s.parentPhone}</div></div> },
     ...(pusat && !branchId ? [{ id: 'branch', header: 'Cabang', cell: (s: Student) => s.branchName } satisfies Column<Student>] : []),
-    { id: 'status', header: 'Status', sortable: true, cell: s => <Badge variant={STATUS_VARIANT[s.status]}>{STATUS_LABEL[s.status]}</Badge> },
+    { id: 'status', header: 'Status', sortable: true, cell: s => <span className="inline-flex flex-wrap gap-1"><Badge variant={STATUS_VARIANT[s.status]}>{STATUS_LABEL[s.status]}</Badge>{s.status === 'aktif' && s.pausedPrograms > 0 && <Badge variant="secondary">{s.pausedPrograms} program cuti</Badge>}</span> },
   ]
 
   return (
@@ -92,8 +93,8 @@ export default function Students() {
             { label: 'Ubah data', icon: Pencil, onSelect: () => setForm({ student: s }) },
             { label: s.teacherId ? 'Ganti guru' : 'Tugaskan guru', icon: UserCheck, onSelect: () => setAssigning(s), hidden: s.status === 'keluar' || s.archived },
             { label: 'Lepas guru', icon: UserX, onSelect: () => void request(`/api/bimbel/students/${s.id}/teacher`, 'DELETE').then(() => toast.success('Guru dilepas.')), hidden: s.teacherId === null || s.archived },
-            { label: 'Jadikan cuti', icon: Pause, onSelect: () => void change(s, 'status', { status: 'cuti' }, `${s.name} cuti.`), hidden: s.status !== 'aktif' || s.archived },
-            { label: 'Aktifkan kembali', icon: Play, onSelect: () => void change(s, 'status', { status: 'aktif' }, s.status === 'keluar' ? `${s.name} aktif kembali. Daftarkan lagi ke programnya di Kartu siswa.` : `${s.name} aktif kembali.`), hidden: s.status === 'aktif' || s.archived },
+            { label: 'Jadikan cuti', icon: Pause, onSelect: () => setPending({ student: s, kind: 'cuti' }), hidden: s.status !== 'aktif' || s.archived },
+            { label: 'Aktifkan kembali', icon: Play, onSelect: () => s.status === 'cuti' ? setPending({ student: s, kind: 'kembali' }) : void change(s, 'status', { status: 'aktif' }, `${s.name} aktif kembali. Daftarkan lagi ke programnya di Kartu siswa.`), hidden: s.status === 'aktif' || s.archived },
             { label: 'Pulihkan dari arsip', icon: RotateCcw, onSelect: () => void change(s, 'archive', { archived: false }, `${s.name} dipulihkan.`), hidden: !s.archived },
           ]}
           danger={[
@@ -104,7 +105,9 @@ export default function Students() {
       {assigning && <AssignDialog student={assigning} onClose={() => setAssigning(null)} />}
       {form && <StudentForm student={form.student} branchId={branchId} onClose={() => setForm(null)} />}
 
-      {pending?.kind === 'keluar' && <LeaveDialog student={pending.student} onClose={() => setPending(null)} />}
+      {pending?.kind === 'keluar' && <ExitDialog student={pending.student} onClose={() => setPending(null)} />}
+      {pending?.kind === 'cuti' && <PauseDialog student={pending.student} onClose={() => setPending(null)} />}
+      {pending?.kind === 'kembali' && <ResumeDialog student={pending.student} onClose={() => setPending(null)} />}
       <ConfirmDialog open={pending?.kind === 'archive'} onOpenChange={(open) => { if (!open) setPending(null) }} destructive confirmLabel="Arsipkan" title={`Arsipkan ${pending?.student.name ?? ''}?`}
         description="Siswa hilang dari daftar, hitungan, dan tagihan baru. Tagihan, kwitansi, dan kas tetap tersimpan, dan siswa bisa dipulihkan."
         onConfirm={() => pending && change(pending.student, 'archive', { archived: true }, `${pending.student.name} diarsipkan.`)} />

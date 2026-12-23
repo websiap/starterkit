@@ -272,7 +272,7 @@ describe('bimbel_0005_balance', () => {
     expect(all(sql, 'SELECT paid, owed FROM bimbel_invoices WHERE id IN (11, 12) ORDER BY id')).toEqual([{ paid: 0, owed: 380000 }, { paid: 0, owed: 300000 }])
   }))
 
-  it('TC-30: opens a leave for each active enrollment of a student on leave, so past and present months still bill them nothing', () => onOldDatabase((sql, migrate) => {
+  it('TC-30: opens a leave for each active enrollment of a student on leave, and no month from then on bills them', () => onOldDatabase((sql, migrate) => {
     phaseA(sql, migrate)
     migrate()
     expect(all(sql, 'SELECT e.student_id, p.enrollment_id, p.from_on, p.to_on FROM bimbel_enrollment_pauses p JOIN bimbel_enrollments e ON e.id = p.enrollment_id ORDER BY p.enrollment_id')).toEqual([
@@ -282,10 +282,12 @@ describe('bimbel_0005_balance', () => {
       { student_id: 7, enrollment_id: 7, from_on: '2025-01-15', to_on: null }, // never billed: from the start
       { student_id: 3, enrollment_id: 102, from_on: month(0).first, to_on: null }, // every six months, billed last month
     ])
-    const invoices = () => all(sql, 'SELECT student_id, id FROM bimbel_invoices WHERE student_id IN (3, 4, 5, 7) ORDER BY id')
-    const old = invoices()
+    const last = sql.exec<{ id: number }>('SELECT max(id) AS id FROM bimbel_invoices').one().id
     for (const offset of [-4, -3, -2, -1, 0, 1]) generateFor(sql, null, month(offset).year, month(offset).month)
-    expect(invoices()).toEqual(old)
+    // Student 4 was billed this month and never before. Those earlier months precede the leave, so they are asked for
+    // when somebody generates them, as from any student.
+    expect(all(sql, `SELECT x.student_id, l.period_key FROM bimbel_invoices x JOIN bimbel_invoice_lines l ON l.invoice_id = x.id WHERE x.id > ${last} AND x.student_id IN (3, 4, 5, 7) ORDER BY x.id`)).toEqual(
+      [-4, -3, -2, -1].map(offset => ({ student_id: 4, period_key: month(offset).first.slice(0, 7) })))
   }))
 
   it('the database itself refuses a second late fee, a source-less allocation, a shared open amount and a changed ledger', () => onOldDatabase((sql, migrate) => {

@@ -15,6 +15,7 @@ import { migrations } from './migrations'
 import * as enrollments from './enrollments'
 import * as invoices from './invoices'
 import * as kiosk from './kiosk'
+import * as pauses from './pauses'
 import * as payments from './payments'
 import * as programs from './programs'
 import * as schedule from './schedule'
@@ -94,6 +95,8 @@ const plugin = definePlugin({
 
     bimbelEnroll: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => enrollments.enroll(sql, userId, studentId, input)),
     bimbelEnrollmentStop: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => enrollments.stopEnrollment(sql, userId, id, input)),
+    bimbelEnrollmentPause: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => pauses.pauseEnrollment(sql, userId, id, input)),
+    bimbelEnrollmentResume: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => pauses.resumeEnrollment(sql, userId, id, input)),
     bimbelPriceOffers: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => enrollments.listOffers(sql, userId, branchId, bulan)),
     bimbelPriceOffersApply: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => enrollments.applyOffers(sql, userId, branchId, input)),
 

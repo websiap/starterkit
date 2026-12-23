@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, discountIn, draft, dueIn, firstMonths, groupByDue, periodsIn, planText, schedule, spreadDiscount, upcoming, type Fee, type FeeDiscount, type InstallmentParams, type RecurringParams } from './periods'
+import { addMonths, discountIn, draft, dueIn, firstDay, firstMonths, onLeave, groupByDue, periodsIn, planText, schedule, spreadDiscount, upcoming, type Fee, type FeeDiscount, type InstallmentParams, type RecurringParams } from './periods'
 
 const monthly = (params: Partial<RecurringParams> = {}, over: Partial<Pick<Fee, 'amount' | 'nextAmount' | 'nextFrom'>> = {}): Fee =>
   ({ planType: 'recurring', params: { interval: 1, periods: null, dueDay: 10, prorate: false, ...params }, name: 'SPP', amount: 300_000, ...over })
@@ -100,6 +100,12 @@ describe('discounts (TC-29)', () => {
   it('shows the next periods nobody holds yet, with the discount of their month', () => {
     const fee = { ...plan(), discounts: [off('percent', 10, '2026-12')] }
     expect(upcoming(fee, '2026-10-05', '2026-10', 1000, 6, ['dp', 'cicil-1']).map(period => [period.key, period.amount, period.discount])).toEqual([['cicil-2', 1_000_000, 100_000], ['cicil-3', 1_000_000, 100_000]])
+    // A leave skips recurring periods only, by their first day.
+    const pauses = [{ fromOn: '2026-11-01', toOn: '2026-12-01' }]
+    expect(upcoming(monthly(), '2026-10-05', '2026-10', 1000, 3, [], pauses).map(period => period.key)).toEqual(['2026-10', '2027-01', '2027-02'])
+    expect(upcoming(plan(), '2026-10-05', '2026-10', 1000, 6, [], pauses)).toHaveLength(4)
+    expect([onLeave([{ fromOn: '2026-10-05', toOn: null }], '2026-10', '2026-10-05'), onLeave([{ fromOn: '2026-10-06', toOn: null }], '2026-10', '2026-10-05')]).toEqual([true, false])
+    expect(firstDay('2026-09', '2026-10-05')).toBe('2026-09-01') // billed before programs existed, then upgraded
     expect(upcoming(monthly({ interval: 12 }), '2026-10-05', '2026-11', 1000, 3, []).map(period => period.key)).toEqual(['2027-10', '2028-10', '2029-10'])
   })
 })
