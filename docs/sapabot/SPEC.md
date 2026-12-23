@@ -259,6 +259,10 @@ Confirmed by the user on 2026-12-23, after step 8.3:
 16. **A reply found by keyword inside an open menu** carries no `0. Kembali`; "Kembali" then shows that menu.
 17. **An option without a target** is refused with `Pilih balasan atau menu untuk "{label}".`
 
+Confirmed by the user on 2026-12-23, after step 8.4:
+
+18. **The same keyword entry within 30 seconds** (7.7) stays unanswered only while no other fixed reply went out in between. Changed on 2026-12-23 from: always.
+
 ### 7.2 Data
 
 - `sb_auto_replies`: `id` INTEGER AUTOINCREMENT (never reused: old buttons carry it), `kind` `'reply'|'menu'`, `name`, `body`, `match_mode` `'word'|'exact'|'contains'`, `keywords_json`, `is_welcome` (at most one row, partial unique index), `position`, `enabled`, `hits`, `last_hit_at`, `updated_at`, `updated_by_user_id` (FK `users`, `ON DELETE SET NULL`).
@@ -374,7 +378,7 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 ### 7.7 Duplicates, limits, and the WhatsApp window
 
 - **Duplicate webhook deliveries**: Telegram repeats an [`update_id`](https://core.telegram.org/bots/api#update), Meta retries [for up to 7 days](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview), GOWA keeps `X-Webhook-Request-Id` across retries. The agent remembers the last 50 ids of the conversation (Telegram `update_id`, WhatsApp message `id`, GOWA request id). An id counts as done once the message is stored: a failure before that lets the retry through, a failure after it (a refused send) is not retried, so nothing is sent twice. The stored message carries the delivery id in its own id, so it is not stored again even when the agent stopped before it could remember the delivery. In that case nothing was sent, so a retry within 10 minutes gets the stored fixed reply, without counting it again; a later one gets nothing. GOWA's device alerts keep their claim in `sb_rate`.
-- **Several quick messages**: the same text or button again within 5 seconds of its answer, and a second message that matches the same keyword entry within 30 seconds, are stored and not answered.
+- **Several quick messages**: the same text or button again within 5 seconds of its answer, and a second message that matches the same keyword entry within 30 seconds, are stored and not answered. The 30 seconds end early when another fixed reply goes out: "menu", a choice, and "menu" again gets the menu again (decision 18).
 - **Anti-spam**: messages answered by steps 5 to 8 do not count for the "3 identical messages" rule (choosing "1" three times is normal). They have their own limits: the 11th fixed reply in 60 seconds is not sent and pauses the conversation for 1 hour (two bots answering each other), and in place of the 100th in 24 hours the existing daily-limit text goes out, with a pause of 12 hours.
 - **The daily limit of 60** counts AI answers instead of stored customer messages. In v0.1.0 these were the same number; with messages stored on arrival they no longer are.
 - **WhatsApp's 24 hours**: free-form messages, buttons and lists included, are allowed [for 24 hours after the customer's last message](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages#customer-service-windows). A fixed reply always answers a message, so the window is open, except for a delivery that Meta retried late: hence the 23-hour rule in 7.3. Such a message keeps the time it was sent in the thread, and the conversation still moves to the top of the Inbox. The bot never starts a conversation with a menu.
@@ -415,7 +419,7 @@ Proved by Vitest through `call()` or RPC with a stubbed `fetch`, unless marked (
 | TC-01 | "BERAPA harga, kak?" matches the word "harga"; "seharga" and "harganya" do not; `Mengandung` matches both; `Sama persis` only "harga" and "Harga!" |
 | TC-02 | Any of several keywords is enough. With two matching entries only the upper one is sent; after moving the other one up, that one |
 | TC-03 | A fixed reply is sent during the webhook call, byte for byte as saved, in one message, with no AI call |
-| TC-04 | "harga" and "harga berapa" within 30 seconds: both stored, one reply. "1" twice within 5 seconds: one choice |
+| TC-04 | "harga" and "harga berapa" within 30 seconds: both stored, one reply. With another fixed reply in between: two. "1" twice within 5 seconds: one choice |
 | TC-05 | A text in the buffer followed by a keyword: the reply goes at once, and the AI later answers the first text |
 | TC-06 | A message that arrives during an AI turn is stored and answered, not lost |
 | TC-07 | Global pause and conversation pause: the message is stored, nothing is sent, the open menu is closed |

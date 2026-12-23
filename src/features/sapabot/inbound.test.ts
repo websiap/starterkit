@@ -586,7 +586,7 @@ describe('auto replies', () => {
   /** As if this time passed since the last fixed reply. */
   const later = (user: string, ms: number) => remember(user, auto => ({
     ...auto, last: auto.last && { ...auto.last, at: auto.last.at - ms },
-    found: auto.found.map(f => ({ ...f, at: f.at - ms })), sentAt: auto.sentAt.map(at => at - ms),
+    found: auto.found && { ...auto.found, at: auto.found.at - ms }, sentAt: auto.sentAt.map(at => at - ms),
   }))
 
   it.each(channels)('changes nothing on %s without entries: the same as v0.1.1', async channel => {
@@ -708,6 +708,13 @@ describe('auto replies', () => {
     expect(aiRequests).toEqual([])
   })
 
+  it('answers the same question again after another fixed reply (TC-04)', async () => {
+    await entry()
+    await entry({ name: 'Alamat', keywords: ['alamat'], body: 'Jalan Melati 1.' })
+    for (const text of ['harga', 'alamat', 'harga berapa', 'harga']) await say('fixed-between', text)
+    expect(sent.map(m => m.text)).toEqual(['Mulai Rp15.000.', 'Jalan Melati 1.', 'Mulai Rp15.000.'])
+  })
+
   it('answers a keyword at once, and lets the AI answer the text that was waiting (TC-05)', async () => {
     await entry()
     await say('fixed-wait', 'Bisa kirim ke Bali?')
@@ -784,7 +791,7 @@ describe('auto replies', () => {
   it('sends the daily-limit text as the 100th fixed reply of a day, and pauses for 12 hours (TC-24)', async () => {
     const { id } = await entry()
     await say('fixed-day', 'harga')
-    await remember('fixed-day', auto => ({ ...auto, last: null, found: [], sentAt: Array.from({ length: 98 }, (_, i) => Date.now() - 3_600_000 + i) }))
+    await remember('fixed-day', auto => ({ ...auto, last: null, found: null, sentAt: Array.from({ length: 98 }, (_, i) => Date.now() - 3_600_000 + i) }))
     await say('fixed-day', 'harga')
     await later('fixed-day', 61_000)
     await say('fixed-day', 'harga')

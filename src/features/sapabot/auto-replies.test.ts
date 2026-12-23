@@ -8,6 +8,7 @@ import {
   EXPIRED_TEXT, GONE_TEXT, NEW_STATE, decide, isGreeting, matchesKeyword, numberedText,
   type AutoContext, type AutoMessage, type AutoState, type Decision,
 } from './auto/decide'
+import { NEW_MEMORY, answerWithin } from './auto/limits'
 import { activeEntries, countUse } from './auto/server'
 
 const API = '/api/sapabot/auto-replies'
@@ -373,6 +374,18 @@ describe('menus (SPEC 7.5)', () => {
     chat.say('1')
     expect(chat.say('kak jam buka?').sends).toEqual([{ ref: 'reply:10', text: 'isi 10', rows: [] }])
     expect(refs(chat.say('0'))).toEqual(['menu:2'])
+  })
+
+  it('TC-04: the word "menu" opens the menu again after a choice, also within 30 seconds', () => {
+    let memory = NEW_MEMORY
+    let now = NOW
+    const say = (text: string) => {
+      now += 6_000
+      const answer = answerWithin(message(text), memory, context(SHOP(), { now }))
+      memory = answer.state
+      return answer.sends.map(s => s.ref)
+    }
+    expect(['menu', 'menu', '2', 'menu', '/menu'].map(say)).toEqual([['menu:1'], [], ['reply:10'], ['menu:1'], []])
   })
 
   it('TC-13: an expired menu is sent again with a notice, and not when something else came after it', () => {

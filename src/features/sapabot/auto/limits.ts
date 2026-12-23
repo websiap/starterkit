@@ -14,12 +14,12 @@ export const LAST_OF_DAY = 100
 export interface AutoMemory extends AutoState {
   /** The last text that got a fixed reply. */
   last: { text: string; ref: string; at: number } | null
-  /** Which entries were found by keyword in the last seconds. */
-  found: { ref: string; at: number }[]
+  /** The entry whose keyword got the last fixed reply. Null once another fixed reply, such as a menu choice, came after it. */
+  found: { ref: string; at: number } | null
   /** The times of the fixed replies of the last 24 hours. */
   sentAt: number[]
 }
-export const NEW_MEMORY: AutoMemory = { ...NEW_STATE, last: null, found: [], sentAt: [] }
+export const NEW_MEMORY: AutoMemory = { ...NEW_STATE, last: null, found: null, sentAt: [] }
 
 export interface Answer extends Omit<Decision, 'state'> {
   state: AutoMemory
@@ -42,8 +42,8 @@ export function answerWithin(message: AutoMessage, memory: AutoMemory, context: 
   const state = { ...memory, ...decision.state }
   if (decision.sends.length === 0) return { ...decision, state, handledBy: null, limit: null }
 
-  const found = memory.found.filter(entry => now - entry.at < SAME_ENTRY_MS)
-  if (decision.matched && found.some(entry => entry.ref === decision.matched)) return silent(decision.matched)
+  const { found } = memory
+  if (decision.matched && found?.ref === decision.matched && now - found.at < SAME_ENTRY_MS) return silent(decision.matched)
 
   const ref = decision.choice?.ref ?? decision.sends[0]!.ref
   const sentAt = memory.sentAt.filter(at => now - at < DAY_MS)
@@ -58,7 +58,7 @@ export function answerWithin(message: AutoMessage, memory: AutoMemory, context: 
     state: {
       ...state,
       last: text ? { text, ref, at: now } : null,
-      found: decision.matched ? [...found, { ref: decision.matched, at: now }] : found,
+      found: decision.matched ? { ref: decision.matched, at: now } : null,
       sentAt: [...sentAt, now],
     },
   }

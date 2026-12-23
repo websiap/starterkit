@@ -105,7 +105,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
   Built in `auto/limits.ts` (`answerWithin`: `decide` plus the limits of 7.7) and `receiveMessage` in `conversations.ts`. Menus are left out there by one filter on `kind`, which 8.5 removes; `hasAi: true` waits for 8.6.
   Exit: a keyword is answered during the webhook call on all three channels. Tests: TC-03, TC-04 (keywords), TC-05, TC-10, TC-24 (limits), TC-31.
 - [ ] **8.5 Menus with numbers.** Open menu in the agent's state, numbered text on every channel, back and main menu, expiry, edits and deletions under an open menu. Remove the filter on `kind` in `receiveMessage`; close the open menu (`state.auto.menu = null`) once an AI answer is sent.
-  To decide first: by the 30-second rule of 7.7 a customer who types "menu", picks an option, and types "menu" again within 30 seconds gets nothing. Proposal: the rule holds only while no other fixed reply went out in between.
+  The 30-second rule of 7.7 no longer stands in the way of "menu", a choice, and "menu" again (decision 18, built already in `auto/limits.ts`).
   Exit: a menu with a submenu works by typing alone, GOWA included. Tests: TC-04 (choices), TC-07 (menus), TC-11 to TC-14, TC-20, TC-24 (choices).
 - [ ] **8.6 Human, AI, and no AI.** The options "Hubungi tim" and "Tanya AI", the fallback, escalation keywords without AI, the two settings, Ringkasan's banner.
   Exit: a deploy without an AI key serves customers. Tests: TC-15, TC-16, TC-22, TC-23, TC-27 (settings).
