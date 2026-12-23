@@ -18,6 +18,7 @@ export const GET: Handler<Env> = async (c) => {
   for (const [name, value] of Object.entries(PRIVATE_PAGE)) c.header(name, value)
   if (!page) { c.status(404); return c.render(<main style="max-width:32rem;margin:20vh auto;padding:1rem;text-align:center;font:16px/1.5 system-ui,sans-serif"><p>{LINK_GONE}</p></main>) }
   const { community, cash } = page
+  const ended = c.req.query('kode') === 'lagi'
   return c.render(<Resident community={community}>
     {cash && <section class="card">
       <h2>Kas {monthName(cash.current.month)}</h2>
@@ -34,7 +35,7 @@ export const GET: Handler<Env> = async (c) => {
       <form data-api={`/api/bukuwarga/w/${token}/open`} data-next={`/w/${token}/rumah`}>
         <label for="code">Kode rumah</label>
         <input class="code" id="code" name="code" required maxlength={12} autocomplete="off" autocapitalize="characters" spellcheck={false} />
-        <p class="error" role="alert"></p>
+        <p class="error" role="alert">{ended ? 'Sesi sudah berakhir. Masukkan kode rumah lagi.' : ''}</p>
         <p style="margin:.8rem 0 0"><button type="submit">Buka</button></p>
       </form>
     </section>

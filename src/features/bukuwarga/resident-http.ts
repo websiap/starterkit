@@ -19,7 +19,7 @@ export async function newHouseSession(c: Context<Env>) {
 export const houseCookie = (c: Context<Env>, token: string, maxAge: number) =>
   setCookie(c, HOUSE_COOKIE, token, { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', path: '/', maxAge })
 
-// The link's page for at most 60 seconds, so a link shared in a group asks the Durable Object about once a minute.
+// The link's page for at most 60 seconds, so a link shared in a group builds the page about once a minute.
 let kept: { token: string; until: number; page: LinkPage } | null = null
 /** Drops it after an officer's write through this same Worker instance. */
 export const forgetKeptLink = () => { kept = null }

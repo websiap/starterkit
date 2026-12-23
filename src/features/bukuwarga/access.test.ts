@@ -54,9 +54,13 @@ const RULES: Record<string, Rule> = {
   bukuwargaLinkGet: { args: [], allow: every },
   bukuwargaLinkSave: { args: [{}], ...ADMIN },
   bukuwargaLinkReplace: { args: [], ...ADMIN },
+  bukuwargaEntryPhoto: { args: [MISSING, { key: 'x', type: 'image/png', size: 1 }], ...DUES },
+  bukuwargaProofList: { args: ['', false], allow: ['admin', 'ketua', 'bendahara'] },
+  bukuwargaProofApprove: { args: [MISSING, {}], allow: ['admin', 'bendahara'], see: ['ketua'] },
+  bukuwargaProofReject: { args: [MISSING, {}], allow: ['admin', 'bendahara'], see: ['ketua'] },
 }
 /** Methods without a signed-in officer, tested where they are used. */
-const OPEN = ['bukuwargaMe', 'bukuwargaReceipt', 'bukuwargaLinkPage', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaHouseView']
+const OPEN = ['bukuwargaMe', 'bukuwargaReceipt', 'bukuwargaLinkPage', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaHouseView', 'bukuwargaFile', 'bukuwargaHouseFile', 'bukuwargaFilesUnknown', 'bukuwargaProofSend']
 
 it('TC-01: every method lets in the roles of SPEC 2 and nobody else', async () => {
   const { adminId } = await world()

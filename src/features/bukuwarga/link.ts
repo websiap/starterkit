@@ -10,6 +10,8 @@ import { newToken } from './counter'
 import { duesOf } from './dues'
 import { arrears, ledger, markBilled, sumLeft } from './ledger'
 import { paymentsPage } from './payments'
+import { houseProofs } from './proofs'
+import { houseOf, linkToken } from './session'
 import { today } from './time'
 
 // Billing (SPEC 5.5) and what residents see through the link and a house code (SPEC 9).
@@ -29,7 +31,7 @@ export function billing(sql: SqlStorage, userId: number): Billing | AppError {
     const { number, rt, headName, phone, billedAt } = houses.get(id)!
     return { id, number, rt, headName, ...(phones ? { phone } : {}), total: sumLeft(late), months: itemsText(late), billedAt }
   })
-  return { items, total: items.reduce((sum, row) => sum + row.total, 0), template: getSetting(sql, 'bukuwarga.billingMessage'), link: linkRow(sql).token, community: communityOf(sql).name }
+  return { items, total: items.reduce((sum, row) => sum + row.total, 0), template: getSetting(sql, 'bukuwarga.billingMessage'), link: linkToken(sql), community: communityOf(sql).name }
 }
 export function houseBilled(sql: SqlStorage, userId: number, id: number): { billedAt: string } | AppError {
   const actor = changing(sql, userId, 'dues', 'dues')
@@ -90,7 +92,7 @@ export function linkPage(sql: SqlStorage, token: string): LinkPage | null {
  * Ten wrong codes from one address in 15 minutes, or 100 on the link, stop every code, right ones too.
  */
 export function houseLogin(sql: SqlStorage, token: string, code: string, address: string, session: string): { opened: true } | AppError {
-  if (linkRow(sql).token !== token) return { error: LINK_GONE, status: 404 }
+  if (linkToken(sql) !== token) return { error: LINK_GONE, status: 404 }
   const now = Date.now(), keys = [[`alamat:${address}`, PER_ADDRESS], ['link', PER_LINK]] as const
   sql.exec('DELETE FROM bukuwarga_attempts WHERE reset_at <= ?', now)
   for (const [key, max] of keys) {
@@ -110,13 +112,7 @@ export function houseLogout(sql: SqlStorage, session: string): { closed: true } 
   return { closed: true }
 }
 
-/** The house a session belongs to, or null when it ended or the link was replaced. Every method for residents starts here. */
-export function houseOf(sql: SqlStorage, token: string, session: string): number | null {
-  if (linkRow(sql).token !== token) return null
-  return sql.exec<{ house_id: number }>('SELECT house_id FROM bukuwarga_house_sessions WHERE token_hash = ? AND expires_at > ?', session, Date.now()).toArray()[0]?.house_id ?? null
-}
-
 export function houseView(sql: SqlStorage, token: string, session: string): HouseView | null {
   const house = houseOf(sql, token, session)
-  return house === null ? null : { community: communityOf(sql), dues: duesOf(sql, house)!, payments: paymentsPage(sql, '?size=50', house).items }
+  return house === null ? null : { community: communityOf(sql), account: getSetting(sql, 'bukuwarga.account'), today: today(sql), dues: duesOf(sql, house)!, payments: paymentsPage(sql, '?size=50', house).items, proofs: houseProofs(sql, house) }
 }

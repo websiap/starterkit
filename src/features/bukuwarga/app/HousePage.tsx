@@ -15,6 +15,7 @@ import { Line, Lines, Load, Section, linkUrl, openWa } from './bits'
 import { HouseForm } from './HouseForm'
 import { HouseMoney } from './HouseMoney'
 import { useMe } from './me'
+import { HouseProofs } from './Proofs'
 
 export default function HousePage() {
   const { id } = useParams()
@@ -24,7 +25,7 @@ export default function HousePage() {
 type Asking = 'archive' | 'restore' | 'delete' | 'code'
 
 function View({ house }: { house: HouseDetail }) {
-  const { can, today, me } = useMe()
+  const { can, sees, today, me } = useMe()
   const { data: link } = useQuery<LinkSettings>({ queryKey: ['/api/bukuwarga/link'] })
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
@@ -60,6 +61,7 @@ function View({ house }: { house: HouseDetail }) {
       </Section>
     </div>
     <HouseMoney house={house.id} />
+    {sees('proofs') && <HouseProofs house={house.id} />}
     {editing && <HouseForm house={house} today={today} onClose={() => setEditing(false)} />}
     <ConfirmDialog open={question !== null} onOpenChange={open => { if (!open) setAsking(null) }} title={question?.title} description={question?.description} confirmLabel={question?.confirm} destructive={asking === 'delete'} onConfirm={() => question?.run()} />
   </div>

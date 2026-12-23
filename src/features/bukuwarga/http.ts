@@ -33,5 +33,7 @@ export const route = (run: (call: Call) => unknown, ok: 200 | 201 = 200): Handle
 /** The signed-in user of a page outside the SPA (a print page), or 0. The RPC method then decides what they may see. */
 export const officerId = async (c: Context<Env>) => {
   const token = sessionToken(c)
-  return token ? (await database(c.env).authStatus(token)).user?.id ?? 0 : 0
+  const user = token ? (await database(c.env).authStatus(token)).user : null
+  // Like /api and /app: nothing opens before the temporary password is changed.
+  return user && !user.must_change_password ? user.id : 0
 }

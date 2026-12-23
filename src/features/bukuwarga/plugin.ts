@@ -3,11 +3,13 @@ import * as access from './access'
 import * as audit from './audit'
 import * as book from './book'
 import * as dues from './dues'
+import * as files from './files'
 import * as houses from './houses'
 import * as link from './link'
 import { forgetLedger } from './ledger'
 import { migrations } from './migrations'
 import * as payments from './payments'
+import * as proofs from './proofs'
 import * as staff from './staff'
 
 /** A method that writes: all of it is saved, or (when it throws) none. */
@@ -18,9 +20,10 @@ const change = <A extends unknown[], R>(run: (sql: SqlStorage, ...args: A) => R)
 /** Writes that leave the ledger (ledger.ts) right: they do not change dues or houses, or they refresh it themselves. Every other write drops it. */
 const KEEPS_LEDGER = new Set(['bukuwargaPay', 'bukuwargaPaymentVoid', 'bukuwargaStaffSet', 'bukuwargaHouseCode',
   'bukuwargaEntryCreate', 'bukuwargaEntryVoid', 'bukuwargaOpeningSet', 'bukuwargaCategorySave', 'bukuwargaMonthClose', 'bukuwargaMonthReopen',
-  'bukuwargaHouseBilled', 'bukuwargaLinkSave', 'bukuwargaLinkReplace', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout'])
+  'bukuwargaHouseBilled', 'bukuwargaLinkSave', 'bukuwargaLinkReplace', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout',
+  'bukuwargaEntryPhoto', 'bukuwargaProofSend', 'bukuwargaProofApprove', 'bukuwargaProofReject'])
 /** Writes of a visitor, which change nothing the link shows. */
-const KEEPS_LINK = new Set(['bukuwargaHouseLogin', 'bukuwargaHouseLogout'])
+const KEEPS_LINK = new Set(['bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaProofSend'])
 
 const plugin = definePlugin({
   name: 'bukuwarga',
@@ -80,6 +83,15 @@ const plugin = definePlugin({
     bukuwargaHouseLogin: change(link.houseLogin),
     bukuwargaHouseLogout: change(link.houseLogout),
     bukuwargaHouseView: read(({ sql }: RpcContext, token: string, session: string) => link.houseView(sql, token, session)),
+
+    bukuwargaFile: read(({ sql }: RpcContext, userId: number, id: number) => files.fileFor(sql, userId, id)),
+    bukuwargaHouseFile: read(({ sql }: RpcContext, token: string, session: string, id: number) => files.fileForHouse(sql, token, session, id)),
+    bukuwargaFilesUnknown: read(({ sql }: RpcContext, keys: string[]) => files.unknownKeys(sql, keys)),
+    bukuwargaEntryPhoto: change(files.setEntryPhoto),
+    bukuwargaProofSend: change(proofs.sendProof),
+    bukuwargaProofList: read(({ sql }: RpcContext, userId: number, search: string, done: boolean) => proofs.listProofs(sql, userId, search, done)),
+    bukuwargaProofApprove: change(proofs.approveProof),
+    bukuwargaProofReject: change(proofs.rejectProof),
   },
   afterWrite: ({ sql }, method) => {
     // Any other write may change what the link shows, the settings too.

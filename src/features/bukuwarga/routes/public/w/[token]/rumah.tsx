@@ -1,8 +1,9 @@
 import type { Handler } from 'hono'
 import { METHOD_LABEL, STATE_LABEL, longDate, rupiah, shortMonth } from '@/features/bukuwarga/contract'
+import { ProofForm, ProofList } from '@/features/bukuwarga/proof-form'
 import { PRIVATE_PAGE } from '@/features/bukuwarga/paper'
 import { Resident } from '@/features/bukuwarga/resident'
-import { houseSession } from '@/features/bukuwarga/resident-http'
+import { houseCookie, houseSession } from '@/features/bukuwarga/resident-http'
 import { database } from '@/server/db'
 import type { Env } from '@/server/types'
 
@@ -11,7 +12,11 @@ export const GET: Handler<Env> = async (c) => {
   const token = c.req.param('token')!, session = await houseSession(c)
   const view = session ? await database(c.env).bukuwargaHouseView(token, session) : null
   for (const [name, value] of Object.entries(PRIVATE_PAGE)) c.header(name, value)
-  if (!view) return c.redirect(`/w/${encodeURIComponent(token)}`)
+  if (!view) {
+    // The code was replaced or a day has passed: forget the cookie, and say why the code is needed again.
+    if (session) houseCookie(c, '', 0)
+    return c.redirect(`/w/${encodeURIComponent(token)}${session ? '?kode=lagi' : ''}`)
+  }
   const { community, dues, payments } = view
   return c.render(<Resident community={community} title={`Rumah ${dues.number}`}>
     <section class="card">
@@ -20,6 +25,8 @@ export const GET: Handler<Env> = async (c) => {
       <p class="muted" style="margin:.1rem 0 .75rem">{dues.arrears ? 'Belum dibayar' : 'Tidak ada tunggakan. Terima kasih.'}</p>
       {dues.arrearsItems.map(item => <div class="row"><span>{item.label}</span><b>{rupiah(item.left)}</b></div>)}
     </section>
+    <ProofList view={view} token={token} />
+    <ProofForm view={view} token={token} />
     {dues.types.length > 0 && <section class="card"><h2>Iuran per bulan</h2>
       {dues.types.map(type => <><h3>{type.name}</h3><ul class="months">{type.cells.map(({ month, label, cell }) => <li class={month ? cell.state : `${cell.state} wide`}><b>{month ? shortMonth(month) : label}</b>{cell.state === 'sebagian' ? `Sisa ${rupiah(cell.left)}` : STATE_LABEL[cell.state]}</li>)}</ul></>)}
     </section>}

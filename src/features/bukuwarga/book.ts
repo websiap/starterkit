@@ -8,7 +8,7 @@ import {
   type AppError, type CashSummary, type Category, type Direction, type EntryRow, type Method, type Report,
 } from './contract'
 import { monthCounts } from './dues'
-import { today } from './time'
+import { localDate, today } from './time'
 
 // The cash book for officers: entries, categories, reports, and closing a month (SPEC 6).
 
@@ -48,9 +48,9 @@ export function listEntries(sql: SqlStorage, userId: number, search: string): Li
   if (isError(actor)) return actor
   const params = new URLSearchParams(search), where: string[] = [], values: SqlStorageValue[] = []
   inMonth(sql, params, 'e.date', where, values)
-  const page = listPage<{ id: number; date: string; direction: Direction; category: string; amount: number; method: Method; note: string; payment_id: number | null; voided: number; void_reason: string | null; by: string }>(
+  const page = listPage<{ id: number; date: string; direction: Direction; category: string; amount: number; method: Method; note: string; payment_id: number | null; voided: number; void_reason: string | null; by: string; photo: number | null }>(
     sql, 'bukuwarga_entries e JOIN bukuwarga_categories c ON c.id = e.category_id JOIN users u ON u.id = e.recorded_by',
-    "e.id, e.date, e.direction, c.name AS category, e.amount, e.method, e.note, e.payment_id, e.voided_at IS NOT NULL AS voided, e.void_reason, coalesce(nullif(u.display_name, ''), u.username) AS by",
+    "e.id, e.date, e.direction, c.name AS category, e.amount, e.method, e.note, e.payment_id, e.voided_at IS NOT NULL AS voided, e.void_reason, coalesce(nullif(u.display_name, ''), u.username) AS by, e.file_id AS photo",
     SPEC, parseListQuery(params, SPEC), { where: where.join(' AND ') || '1 = 1', params: values })
   return { total: page.total, items: page.items.map(({ payment_id, void_reason, voided, ...row }) => ({ ...row, fromPayment: payment_id !== null, voided: voided === 1, voidReason: void_reason ?? '' })) }
 }
@@ -139,7 +139,7 @@ export function reportOf(sql: SqlStorage, month: string): Report {
     month, community: communityOf(sql), ...monthTotals(sql, month),
     // A closed month keeps the counts it was reported with (SPEC 6).
     houses: closed ? { paid: closed.houses_paid, charged: closed.houses_charged } : monthCounts(sql, month),
-    closed: closed ? { at: closed.closed_at, by: closed.by } : null,
+    closed: closed ? { at: localDate(sql, closed.closed_at), by: closed.by } : null,
   }
 }
 export function report(sql: SqlStorage, userId: number, value: string): Report | AppError {

@@ -25,6 +25,7 @@ export default function ReportPage() {
   return <Load<Report> key={month} url={`/api/bukuwarga/reports/${month}`}>{report => <View report={report} picker={<MonthSelect today={today} value={month} onChange={value => setParams(value ? { bulan: value } : {})} />} />}</Load>
 }
 
+/** A payment's note names its house, so the sheet leaves it out: this file may go to the residents' group. */
 async function download(report: Report) {
   const items: EntryRow[] = []
   for (let page = 1; ; page++) {
@@ -35,7 +36,7 @@ async function download(report: Report) {
   const { xlsxFile } = await import('./xlsx-write')
   const bytes = xlsxFile([
     { name: 'Laporan', widths: [36, 18], rows: [[`Laporan kas ${monthName(report.month)}`, report.community.name], ['Saldo awal', report.opening], [null], ['Pemasukan', null], ...report.income.map(row => [row.name, row.amount]), ['Jumlah pemasukan', report.totalIn], [null], ['Pengeluaran', null], ...report.expense.map(row => [row.name, row.amount]), ['Jumlah pengeluaran', report.totalOut], [null], ['Saldo akhir', report.closing], ['Rumah lunas', report.houses.paid], ['Rumah ditagih', report.houses.charged]] },
-    { name: 'Catatan', widths: [14, 14, 20, 12, 16, 16, 44], rows: [['Tanggal', 'Jenis', 'Kategori', 'Cara', 'Masuk', 'Keluar', 'Catatan'], ...items.filter(row => !row.voided).map(row => [row.date, DIRECTION_LABEL[row.direction], row.category, METHOD_LABEL[row.method], row.direction === 'in' ? row.amount : null, row.direction === 'out' ? row.amount : null, row.note])] },
+    { name: 'Catatan', widths: [14, 14, 20, 12, 16, 16, 44], rows: [['Tanggal', 'Jenis', 'Kategori', 'Cara', 'Masuk', 'Keluar', 'Catatan'], ...items.filter(row => !row.voided).map(row => [row.date, DIRECTION_LABEL[row.direction], row.category, METHOD_LABEL[row.method], row.direction === 'in' ? row.amount : null, row.direction === 'out' ? row.amount : null, row.fromPayment ? '' : row.note])] },
   ])
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   Object.assign(document.createElement('a'), { href: url, download: `laporan-kas-${report.month}.xlsx` }).click()
@@ -43,7 +44,7 @@ async function download(report: Report) {
 }
 
 function View({ report, picker }: { report: Report; picker: React.ReactNode }) {
-  const { can } = useMe()
+  const { can, today } = useMe()
   const cash = useCash()
   const [asking, setAsking] = useState<'close' | 'reopen' | null>(null)
   const month = monthName(report.month), message = reportMessage(report), url = `/api/bukuwarga/reports/${report.month}`
@@ -69,7 +70,7 @@ function View({ report, picker }: { report: Report; picker: React.ReactNode }) {
       {table('Pengeluaran', report.expense, report.totalOut, 'Tidak ada pengeluaran.')}
     </div>
     <Section title="Iuran bulan ini"><p className="text-sm">{report.houses.charged ? <><b>{report.houses.paid}</b> dari <b>{report.houses.charged}</b> rumah sudah lunas.</> : 'Tidak ada rumah yang ditagih bulan ini.'}</p></Section>
-    {can('cash') && cash?.nextClose === report.month && <Section title="Tutup bulan" description={`Setelah ditutup, catatan dan pembayaran sampai akhir ${month} tidak bisa ditambah atau dibatalkan.`} actions={<Button size="sm" onClick={() => setAsking('close')}><Lock />Tutup {month}</Button>}>
+    {can('cash') && cash?.nextClose === report.month && report.month < today.slice(0, 7) && <Section title="Tutup bulan" description={`Setelah ditutup, catatan dan pembayaran sampai akhir ${month} tidak bisa ditambah atau dibatalkan.`} actions={<Button size="sm" onClick={() => setAsking('close')}><Lock />Tutup {month}</Button>}>
       <p className="text-sm text-muted-foreground">Cocokkan saldo akhir dengan uang yang ada lebih dulu.</p></Section>}
     {can('cash') && !report.closed && cash?.nextClose && cash.nextClose < report.month && <p className="text-sm text-muted-foreground">Bulan berikutnya yang bisa ditutup: {monthName(cash.nextClose)}.</p>}
     {can('admin') && cash?.lastClosed === report.month && <Button variant="outline" onClick={() => setAsking('reopen')}><LockOpen />Buka lagi {month}</Button>}

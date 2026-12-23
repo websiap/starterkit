@@ -67,6 +67,11 @@ describe('the resident link', () => {
     expect((await house(link, '')).status).toBe(302)
     await w.ok('POST', `/houses/${a.id}/code`, {})
     expect((await house(link, session.cookie)).status).toBe(302)
+    // The page says why, and the dead cookie goes.
+    const ended = await house(link, session.cookie)
+    expect(ended.headers.get('Location')).toBe(`/w/${link}?kode=lagi`)
+    expect(ended.headers.get('Set-Cookie')).toMatch(/Max-Age=0/)
+    expect(await (await call(`/w/${link}?kode=lagi`)).text()).toContain('Sesi sudah berakhir')
     const again = await enter(link, await codeOf(w, a.id))
     await withSql(sql => sql.exec('UPDATE bukuwarga_house_sessions SET expires_at = ?', Date.now() - 1))
     expect((await house(link, again.cookie)).status).toBe(302)

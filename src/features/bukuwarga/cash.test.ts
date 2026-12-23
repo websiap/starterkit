@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { monthName, reportMessage, type CashSummary, type EntryRow, type Report } from './contract'
 import { call } from '../../../tests/helpers'
 import { excelText } from './app/xlsx-write'
-import { MONTH, TODAY, month, world, type World } from './test-support'
+import { MONTH, TODAY, month, withSql, world, type World } from './test-support'
 
 const KEBERSIHAN = 5, DONASI = 3
 const entry = (w: World, date: string, amount: number, categoryId = KEBERSIHAN) => w.api<{ id: number }>('POST', '/cash/entries', { date, amount, categoryId, method: 'tunai' })
@@ -105,5 +105,7 @@ it('prints the report for an officer only, and keeps formulas out of the spreads
   expect(page.status).toBe(200)
   expect(await page.text()).toContain('Rp1.000.000')
   expect((await call(`/cetak/laporan/${MONTH}`)).status).toBe(404)
+  await withSql(sql => sql.exec('UPDATE users SET must_change_password = 1 WHERE id = ?', w.adminId))
+  expect((await call(`/cetak/laporan/${MONTH}`, { cookie: w.admin })).status).toBe(404)
   expect([excelText('=1+1'), excelText('Sapu')]).toEqual(["'=1+1", 'Sapu'])
 })

@@ -33,7 +33,7 @@ export type Community = { name: string; type: 'RT' | 'RW'; address: string }
 
 // ---------- Errors ----------
 
-export type AppError = { error: string; status: 400 | 403 | 404 | 409 | 429; errors?: Record<string, string> }
+export type AppError = { error: string; status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429; errors?: Record<string, string> }
 export const isError = (value: unknown): value is AppError => !!value && typeof value === 'object' && 'error' in value && 'status' in value
 export const invalid = (error: string, errors?: Record<string, string>): AppError => ({ error, status: 400, ...(errors ? { errors } : {}) })
 export const conflict = (error: string): AppError => ({ error, status: 409 })
@@ -218,7 +218,7 @@ export function receiptMessage(r: { number: string; houseNumber: string; total: 
 export type Direction = 'in' | 'out'
 export const DIRECTION_LABEL: Record<Direction, string> = { in: 'Pemasukan', out: 'Pengeluaran' }
 export type Category = { id: number; name: string; direction: Direction; /** `Iuran` and `Saldo awal`, which the app fills itself. */ fixed: boolean; archived: boolean }
-export type EntryRow = { id: number; date: string; direction: Direction; category: string; amount: number; method: Method; note: string; fromPayment: boolean; voided: boolean; voidReason: string; by: string }
+export type EntryRow = { id: number; date: string; direction: Direction; category: string; amount: number; method: Method; note: string; fromPayment: boolean; voided: boolean; voidReason: string; by: string; photo: number | null }
 export type CashSummary = {
   balance: number; monthIn: number; monthOut: number
   opening: { id: number; date: string; amount: number } | null
@@ -252,7 +252,7 @@ export type LinkSettings = { token: string; showCash: boolean }
 export type CashMonth = Pick<Report, 'month' | 'opening' | 'income' | 'expense' | 'totalIn' | 'totalOut' | 'closing'>
 /** What anyone with the link sees: never a name, a phone number, or who owes. */
 export type LinkPage = { community: Community; cash: { current: CashMonth; last: CashMonth | null } | null }
-export type HouseView = { community: Community; dues: HouseDues; payments: PaymentRow[] }
+export type HouseView = { community: Community; account: string; today: string; dues: HouseDues; payments: PaymentRow[]; proofs: ProofRow[] }
 
 export const HOUSE_COOKIE = 'bukuwarga_rumah'
 export const LINK_GONE = 'Tautan tidak ditemukan. Minta tautan terbaru kepada pengurus.'
@@ -278,3 +278,18 @@ export function billedText(billedAt: string | null, today: string): string | nul
   const days = Math.round((Date.parse(today) - Date.parse(billedAt)) / 86_400_000)
   return days <= 0 ? 'Ditagih hari ini' : days === 1 ? 'Ditagih kemarin' : `Ditagih ${days} hari lalu`
 }
+
+// ---------- Transfer proof (SPEC 7) ----------
+
+export type ProofStatus = 'menunggu' | 'disetujui' | 'ditolak'
+export const PROOF_LABEL: Record<ProofStatus, string> = { menunggu: 'Menunggu', disetujui: 'Disetujui', ditolak: 'Ditolak' }
+export type ProofRow = {
+  id: number; at: string; houseId: number; houseNumber: string; headName: string; total: number; transferDate: string; note: string
+  lines: (LineInput & { label: string })[]; status: ProofStatus; reason: string; photo: number; decidedBy: string | null; receipt: string | null
+}
+export const MAX_PHOTO = 5 * 1024 * 1024
+export const BAD_PHOTO = 'Berkas harus berupa foto JPG, PNG, atau WebP, maksimal 5 MB.'
+export const SESSION_ENDED: AppError = { error: 'Sesi sudah berakhir. Masukkan kode rumah lagi.', status: 401 }
+export const DUES_CHANGED = 'Tagihan sudah berubah. Periksa lagi rinciannya.'
+/** A file already in the bucket, about to be recorded. */
+export type StoredFile = { key: string; type: string; size: number }

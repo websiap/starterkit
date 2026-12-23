@@ -71,7 +71,16 @@ export function HousePicker({ id, value, onChange }: { id: string; value: Combob
   return <Combobox id={id} value={value} onChange={onChange} search={search} placeholder="Cari nomor atau nama…" />
 }
 
-const keyOf = (item: Pick<Item, 'typeId' | 'month'>) => `${item.typeId}:${item.month}`
+export const keyOf = (item: Pick<Item, 'typeId' | 'month'>) => `${item.typeId}:${item.month}`
+
+export type Split = Record<string, number | null>
+export const splitLines = (items: Item[], split: Split): LineInput[] => items.flatMap(item => split[keyOf(item)] ? [{ typeId: item.typeId, month: item.month, amount: split[keyOf(item)]! }] : [])
+/** What each open item gets, typed by hand. */
+export const SplitList = ({ items, split, onChange }: { items: Item[]; split: Split; onChange: (split: Split) => void }) =>
+  <ul className="divide-y rounded-md border">{items.map(item => <li key={keyOf(item)} className="grid grid-cols-[1fr_9rem] items-center gap-3 px-3 py-2 text-sm">
+    <div className="min-w-0"><div className="break-words">{item.label}</div><div className="text-xs text-muted-foreground">Sisa {rupiah(item.left)}</div></div>
+    <NumberInput aria-label={item.label} prefix="Rp" value={split[keyOf(item)] ?? null} onChange={value => onChange({ ...split, [keyOf(item)]: value })} />
+  </li>)}</ul>
 
 /** Records a payment. Mount it only while open. */
 export function PaymentForm({ house, onClose }: { house?: { id: number; number: string; headName: string }; onClose: () => void }) {
@@ -84,7 +93,7 @@ export function PaymentForm({ house, onClose }: { house?: { id: number; number: 
   const [note, setNote] = useState('')
   const [aheadType, setAheadType] = useState('')
   /** The split as typed, or null while the app makes it. */
-  const [split, setSplit] = useState<Record<string, number | null> | null>(null)
+  const [split, setSplit] = useState<Split | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const { data: dues, error: loadError } = useQuery<HouseDues>({ queryKey: [`/api/bukuwarga/houses/${chosen?.value}/dues`], enabled: chosen !== null })
@@ -92,7 +101,7 @@ export function PaymentForm({ house, onClose }: { house?: { id: number; number: 
   const ahead = dues?.ahead.find(type => String(type.typeId) === aheadType) ?? dues?.ahead[0]
   const items = useMemo(() => [...dues?.payable ?? [], ...ahead?.items ?? [], ...dues?.later ?? []], [dues, ahead])
   const automatic = fill(amount ?? 0, items)
-  const lines: LineInput[] = split ? items.flatMap(item => split[keyOf(item)] ? [{ typeId: item.typeId, month: item.month, amount: split[keyOf(item)]! }] : []) : automatic.lines
+  const lines: LineInput[] = split ? splitLines(items, split) : automatic.lines
   const rest = (amount ?? 0) - lines.reduce((sum, line) => sum + line.amount, 0)
   const labels = new Map(items.map(item => [keyOf(item), item.label]))
 
@@ -128,10 +137,7 @@ export function PaymentForm({ house, onClose }: { house?: { id: number; number: 
       <div className="flex items-center justify-between gap-2"><legend className="text-sm font-medium">Dipakai untuk</legend>
         <Button type="button" size="sm" variant="ghost" onClick={() => setSplit(split ? null : Object.fromEntries(automatic.lines.map(line => [keyOf(line), line.amount])))}>{split ? 'Bagi otomatis' : 'Ubah rincian'}</Button></div>
       {split
-        ? <ul className="divide-y rounded-md border">{items.map(item => <li key={keyOf(item)} className="grid grid-cols-[1fr_9rem] items-center gap-3 px-3 py-2 text-sm">
-          <div className="min-w-0"><div className="break-words">{item.label}</div><div className="text-xs text-muted-foreground">Sisa {rupiah(item.left)}</div></div>
-          <NumberInput aria-label={item.label} prefix="Rp" value={split[keyOf(item)] ?? null} onChange={value => setSplit({ ...split, [keyOf(item)]: value })} />
-        </li>)}</ul>
+        ? <SplitList items={items} split={split} onChange={setSplit} />
         : lines.length ? <ul className="divide-y rounded-md border">{lines.map(line => <li key={keyOf(line)} className="flex justify-between gap-3 px-3 py-2 text-sm"><span>{labels.get(keyOf(line))}</span><Money value={line.amount} /></li>)}</ul>
         : <p className="text-sm text-muted-foreground">Isi jumlah. Uang dibagi ke tunggakan paling lama lebih dulu.</p>}
       {rest !== 0 && <p className="text-sm text-destructive" role="alert">{rest < 0 ? `Rincian lebih ${rupiah(-rest)} dari jumlah diterima.` : split ? `Masih ada ${rupiah(rest)} yang belum dibagi.` : `${rupiah(rest)} tidak punya tagihan. Bayar di muka paling jauh 12 bulan ke depan.`}</p>}

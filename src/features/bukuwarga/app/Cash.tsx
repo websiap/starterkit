@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDownLeft, ArrowUpRight, Ban, BookOpen, Minus, Plus, Tags, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Ban, BookOpen, Camera, Minus, Plus, Tags, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -19,6 +19,7 @@ import { request } from '@/ui/shared'
 import { DIRECTION_LABEL, METHOD_LABEL, longDate, monthName, rupiah, type CashSummary, type Category, type Direction, type EntryRow, type Method } from '../contract'
 import { ErrorBox, Field, Money, MonthSelect, NativeSelect } from './bits'
 import { useMe } from './me'
+import { PHOTO_TYPES, photoUrl, sendPhoto } from './photo'
 import { VoidDialog, VoidedBadge } from './pay'
 
 const FACETS = ['arah', 'metode'], EXTRA = ['bulan']
@@ -30,7 +31,7 @@ const columns: Column<EntryRow>[] = [
   { id: 'date', header: 'Tanggal', sortable: true, cell: row => <div className="whitespace-nowrap">{longDate(row.date)}<div className="text-xs text-muted-foreground">{METHOD_LABEL[row.method]}</div></div> },
   { id: 'amount', header: 'Jumlah', sortable: true, cell: row => <div className="flex flex-wrap items-center gap-2"><Money value={row.direction === 'in' ? row.amount : -row.amount} className={row.voided ? 'text-muted-foreground line-through' : row.direction === 'in' ? 'font-medium text-success' : 'font-medium'} />{row.voided && <VoidedBadge />}</div> },
   { id: 'category', header: 'Kategori', cell: row => row.category },
-  { id: 'note', header: 'Catatan', className: 'min-w-48 max-w-80 whitespace-normal', cell: row => <>{row.note || '–'}{row.voided && <div className="text-xs text-muted-foreground">Alasan batal: {row.voidReason}</div>}</> },
+  { id: 'note', header: 'Catatan', className: 'min-w-48 max-w-80 whitespace-normal', cell: row => <>{row.note || '–'}{row.photo && <> <a className="whitespace-nowrap text-primary underline" href={photoUrl(row.photo)} target="_blank" rel="noreferrer">Lihat foto</a></>}{row.voided && <div className="text-xs text-muted-foreground">Alasan batal: {row.voidReason}</div>}</> },
   { id: 'by', header: 'Dicatat oleh', cell: row => row.by },
 ]
 
@@ -42,6 +43,8 @@ export default function Cash() {
   const table = useDataTable<EntryRow>({ endpoint: '/api/bukuwarga/cash/entries', facets: FACETS, defaultSort: '-date', extra: EXTRA })
   const [adding, setAdding] = useState<Direction | 'opening' | null>(null)
   const [voiding, setVoiding] = useState<EntryRow | null>(null)
+  const [photoFor, setPhotoFor] = useState<EntryRow | null>(null)
+  const lockedUntil = cash?.lastClosed ? `${cash.lastClosed}-31` : ''
   const edit = can('cash'), month = today ? monthName(today) : ''
   return <div className="space-y-6">
     <PageHeader title="Kas" description={cash?.opening ? `Dibuka dengan ${rupiah(cash.opening.amount)} pada ${longDate(cash.opening.date)}.` : 'Semua uang masuk dan keluar. Pembayaran iuran tercatat di sini dengan sendirinya.'}
@@ -57,10 +60,14 @@ export default function Cash() {
     </div>
     <DataTable table={table} columns={columns} facets={facets} rowKey={row => row.id} searchPlaceholder="Cari catatan atau kategori…" empty="Belum ada catatan pada bulan ini."
       toolbar={today && <MonthSelect all today={today} value={table.extra.bulan ?? ''} onChange={bulan => table.setExtra({ bulan })} />}
-      actions={row => <RowActions label={`Aksi untuk ${row.category} ${longDate(row.date)}`} actions={[{ label: 'Buka pembayaran', hidden: !row.fromPayment, to: `/app/iuran/pembayaran?bulan=${row.date.slice(0, 7)}&q=${encodeURIComponent(row.note.split(',')[0]!)}` }]}
+      actions={row => <RowActions label={`Aksi untuk ${row.category} ${longDate(row.date)}`} actions={[{ label: 'Buka pembayaran', hidden: !row.fromPayment, to: `/app/iuran/pembayaran?bulan=${row.date.slice(0, 7)}&q=${encodeURIComponent(row.note.split(',')[0]!)}` },
+        { label: row.photo ? 'Ganti foto' : 'Tambah foto', icon: Camera, hidden: !edit || row.voided || row.date <= lockedUntil, onSelect: () => setPhotoFor(row) }]}
         danger={[{ label: 'Batalkan catatan', icon: Ban, hidden: !edit || row.voided || row.fromPayment, onSelect: () => setVoiding(row) }]} />} />
     {(adding === 'in' || adding === 'out') && <EntryForm direction={adding} balance={cash?.balance ?? 0} onClose={() => setAdding(null)} />}
     {adding === 'opening' && <OpeningForm onClose={() => setAdding(null)} />}
+    {photoFor && <FormDialog title={photoFor.photo ? 'Ganti foto' : 'Tambah foto'} description={`${photoFor.category}, ${rupiah(photoFor.amount)}, ${longDate(photoFor.date)}.`} submit="Simpan foto" busyLabel="Mengunggah…" onClose={() => setPhotoFor(null)}
+      onSubmit={async data => { await sendPhoto(`/api/bukuwarga/cash/entries/${photoFor.id}/photo`, data.get('photo') as File); toast.success('Foto tersimpan.'); setPhotoFor(null) }}>
+      <Field label="Foto nota atau kuitansi" htmlFor="photo"><Input id="photo" name="photo" type="file" accept={PHOTO_TYPES} required /></Field></FormDialog>}
     {voiding && <VoidDialog title="Batalkan catatan kas?" description={`${voiding.category}, ${rupiah(voiding.amount)}, ${longDate(voiding.date)}. Catatan tetap terlihat dengan tanda dibatalkan.`} url={`/api/bukuwarga/cash/entries/${voiding.id}/void`} onClose={() => setVoiding(null)} />}
   </div>
 }
@@ -70,14 +77,19 @@ function EntryForm({ direction, balance, onClose }: { direction: Direction; bala
   const { data } = useQuery<{ items: Category[] }>({ queryKey: ['/api/bukuwarga/cash/categories'] })
   const choices = data?.items.filter(row => row.direction === direction && !row.fixed && !row.archived) ?? []
   const [form, setForm] = useState({ date: today, categoryId: 0, amount: null as number | null, method: 'tunai' as Method, note: '' })
+  const [photo, setPhoto] = useState<File | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
   async function save() {
     setBusy(true); setError('')
     try {
-      await request('/api/bukuwarga/cash/entries', 'POST', { ...form, categoryId: form.categoryId || choices[0]?.id })
-      toast.success(`${DIRECTION_LABEL[direction]} ${rupiah(form.amount ?? 0)} tercatat.`); onClose()
+      const { id } = await request<{ id: number }>('/api/bukuwarga/cash/entries', 'POST', { ...form, categoryId: form.categoryId || choices[0]?.id })
+      onClose()
+      const saved = `${DIRECTION_LABEL[direction]} ${rupiah(form.amount ?? 0)} tercatat`
+      // The entry is saved either way; the photo can be added again from its menu.
+      const failed = photo && await sendPhoto(`/api/bukuwarga/cash/entries/${id}/photo`, photo).then(() => '', (problem: Error) => problem.message)
+      if (failed) toast.warning(`${saved}, tetapi fotonya gagal disimpan.`, { description: failed }); else toast.success(`${saved}.`)
     } catch (problem) { setError((problem as Error).message) }
     finally { setBusy(false) }
   }
@@ -91,6 +103,7 @@ function EntryForm({ direction, balance, onClose }: { direction: Direction; bala
       <Field label="Cara" htmlFor="method"><NativeSelect id="method" value={form.method} onChange={e => set({ method: e.target.value as Method })}><option value="tunai">Tunai</option><option value="transfer">Transfer</option></NativeSelect></Field>
     </div>
     <Field label="Catatan" htmlFor="note"><Input id="note" maxLength={200} value={form.note} onChange={e => set({ note: e.target.value })} placeholder={direction === 'out' ? 'Misalnya: sapu dan tempat sampah' : 'Misalnya: sumbangan warga blok B'} /></Field>
+    <Field label="Foto nota" htmlFor="entry-photo" hint="Boleh kosong. Hanya pengurus yang bisa melihatnya."><Input id="entry-photo" type="file" accept={PHOTO_TYPES} onChange={e => setPhoto(e.target.files?.[0] ?? null)} /></Field>
   </FormSheet>
 }
 

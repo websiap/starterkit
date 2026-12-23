@@ -4,6 +4,7 @@
   "compatibility_date": "2025-08-03",
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
+  "r2_buckets": [{ "binding": "PRIVATE_FILES", "bucket_name": "bukuwarga-private-files" }],
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "BukuwargaDb" }]
   },

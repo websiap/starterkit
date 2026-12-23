@@ -1,6 +1,6 @@
 # BukuWarga: build plan
 
-Status: phase 5, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 6, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -69,10 +69,10 @@ Exit: residents check the cash and their own dues from the group's link; the app
 
 ### 5. Transfer proof and photos
 
-- [ ] Private R2 bucket in `wrangler.jsonc`, upload and access-checked download routes, removal of photos nothing refers to, the note about photos the backup leaves out (`backupNote`) (from `school-payment` `files.ts` and `donations` `media.ts`).
-- [ ] Sending a proof from the house page: months, destination account, photo made smaller in the browser.
-- [ ] The treasurer's queue: approve, correct the split, reject.
-- [ ] Optional photo on a cash entry.
+- [x] Private R2 bucket in `wrangler.jsonc`, upload and access-checked download routes, removal of photos nothing refers to, the note about photos the backup leaves out (`backupNote`) (from `school-payment` `files.ts` and `donations` `media.ts`).
+- [x] Sending a proof from the house page: months, destination account, photo made smaller in the browser.
+- [x] The treasurer's queue: approve, correct the split, reject.
+- [x] Optional photo on a cash entry.
 
 Exit: a proof sent from a phone becomes a payment. Tests: TC-12, TC-13, TC-14.
 
@@ -117,3 +117,4 @@ Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (co
 - 2026-12-23: Phase 2 is done: kinds of dues, rates, exemptions, opening arrears, payments, voids, receipts, and the grid. Measured with 500 houses and 36 months: 2,004 rows for the first arrears read, 0 for the next one and after a payment. The starter's Combobox opens without focus in its search box inside a sheet; HousePicker (app/pay.tsx) works around it.
 - 2026-12-23: Phase 3 is done: cash entries, categories, opening balance, monthly report (page, WhatsApp text, print, XLSX), closing and reopening. The nine findings of the review of phase 2 are fixed. The XLSX writer is our own (app/xlsx-write.ts, on fflate) instead of the one donations loads from esm.sh. Lists of payments and entries show one month at a time to save rows.
 - 2026-12-23: Phase 4 is done: billing by WhatsApp, the resident link with the cash, house codes and the house's own page, and a backup that restores to the same balance and arrears. Estimate for 10,000 link visits a day: at most about 10,000 rows for the visits (one setting per request that misses the Worker's 60-second copy), 1,300 rows for each rebuild after an officer's write (260,000 for 200 writes), and about 150 rows per opened house page (75,000 for 500 houses): under 7% of the Free Plan's 5M.
+- 2026-12-23: Phase 5 is done: private photos in R2 (binding PRIVATE_FILES), transfer proofs from the house page to a payment, photos of cash entries, and the backup's note about photos. Photos nothing refers to are removed at once, or by a daily look at the days before when the Worker stopped halfway. The five small findings of the review of phases 3 and 4 are fixed.

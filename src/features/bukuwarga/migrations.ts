@@ -185,4 +185,33 @@ export const migrations = [
     reset_at INTEGER NOT NULL
   ) WITHOUT ROWID;`,
   },
+  {
+    name: 'bukuwarga_0005_proofs',
+    // The bytes are in the PRIVATE_FILES bucket under `key`.
+    sql: `CREATE TABLE bukuwarga_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,
+    purpose TEXT NOT NULL CHECK(purpose IN ('proof', 'entry', 'signature')),
+    content_type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE bukuwarga_proofs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    house_id INTEGER NOT NULL REFERENCES bukuwarga_houses(id),
+    lines TEXT NOT NULL,
+    total INTEGER NOT NULL CHECK(total > 0),
+    transfer_date TEXT NOT NULL,
+    file_id INTEGER NOT NULL REFERENCES bukuwarga_files(id),
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'menunggu' CHECK(status IN ('menunggu', 'disetujui', 'ditolak')),
+    reason TEXT NOT NULL DEFAULT '',
+    payment_id INTEGER REFERENCES bukuwarga_payments(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    decided_by INTEGER REFERENCES users(id),
+    decided_at TEXT
+  );
+  CREATE INDEX bukuwarga_proofs_house ON bukuwarga_proofs(house_id);
+  CREATE INDEX bukuwarga_proofs_status ON bukuwarga_proofs(status, id);`,
+  },
 ]
