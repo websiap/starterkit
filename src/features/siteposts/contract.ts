@@ -29,7 +29,7 @@ export const POST_MESSAGES = {
   tooManyResults: 'Terlalu banyak hasil. Persempit pencarian.',
   restoring: 'Situs sedang dipulihkan dari backup. Coba lagi setelah selesai.',
   changed: 'Pos ini sudah berubah di WordPress. Daftar dimuat ulang.',
-  noPermission: 'Pengguna login tidak boleh melakukan ini di WordPress.',
+  noPermission: SITE_MESSAGES.noPostPermission,
   inTrash: 'Pos ini ada di tempat sampah. Kembalikan dulu.',
   notTrash: 'Pos ini tidak ada di tempat sampah.',
   noTrash: 'Situs ini tidak memakai tempat sampah, jadi pos akan terhapus permanen. Hapus dari WordPress.',

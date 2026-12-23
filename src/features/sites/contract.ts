@@ -108,6 +108,12 @@ export const SITE_MESSAGES = {
   badSlug: 'Slug tidak valid. Pakai huruf atau angka.',
   badPostTime: 'Waktu itu tidak ada di jam situs ini. Pilih waktu lain.',
   pastPostTime: 'Waktu itu sudah lewat di situs ini. Pilih waktu lain, atau terbitkan sekarang.',
+  noPostPermission: 'Pengguna login tidak boleh melakukan ini di WordPress.',
+  badAuthor: 'Penulis ini tidak boleh menulis pos di situs itu.',
+  badContent: 'Situs menolak isi tulisan ini. Perbarui connector Jagawp di situs, lalu coba lagi.',
+  badArticleImage: 'Gambar yang diterima situs tidak sama dengan yang dikirim. Tidak ada yang diterbitkan.',
+  articleOpen: 'Draf tulisan ini sedang dibuka di editor WordPress. Tutup dulu di sana, lalu kirim ulang.',
+  articleBusy: 'Situs masih mengerjakan tulisan ini.',
 } as const
 
 /** Why the rest of a site's items were cancelled (SPEC section 7). */
@@ -603,6 +609,8 @@ export const manageSupported = (snapshot: Pick<Snapshot, 'connector'>) => compar
 /** The first connector that answers the post commands (SPEC section 14) and a login that lands on a post's editor. */
 export const POSTS_MIN = '0.5.0'
 export const postsSupported = (snapshot: Pick<Snapshot, 'connector'>) => compareVersions(snapshot.connector, POSTS_MIN) >= 0
+/** The first connector that takes an article (SPEC section 15). */
+export const ARTICLES_MIN = '0.6.0'
 
 export function parseManageItem(value: unknown): ManageItem | null {
   if (!value || typeof value !== 'object') return null
@@ -699,6 +707,7 @@ export const ACTIVITY_ACTIONS = [
   'Tambah klien', 'Ubah klien', 'Hapus klien', 'Ubah klien situs', 'Buat laporan', 'Kirim laporan', 'Cabut link laporan', 'Hapus laporan',
   'Nyalakan mode pemeliharaan', 'Matikan mode pemeliharaan', 'Bersihkan situs', 'Tambah pengguna WP', 'Ubah peran pengguna WP', 'Hapus pengguna WP',
   'Ubah pos', 'Jadwalkan pos', 'Pindahkan pos ke sampah', 'Kembalikan pos', 'Hapus pos permanen', 'Hapus situs',
+  'Kirim tulisan', 'Hapus tulisan',
   'Backup situs', 'Hapus backup', 'Ubah jadwal backup', 'Pulihkan situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]

@@ -14,6 +14,7 @@ import { storeComponents } from '@/features/monitor/vulns'
 import { deliverAlerts, raiseAlert } from '@/features/alerts/server'
 import { BACKUP_KIND } from '@/features/sitebackup/jobs'
 import { RESTORE_KIND } from '@/features/sitebackup/restore'
+import { CHECK_KIND, SEND_KIND } from '@/features/siteposts/send'
 import { PRUNE_KIND } from '@/features/sitebackup/prune'
 import { runBackupSchedules } from '@/features/sitebackup/schedule'
 
@@ -626,6 +627,9 @@ const KINDS: Record<string, JobKind> = {
   restore: RESTORE_KIND,
   // Retention of a site's backups in the bucket (src/features/sitebackup/prune.ts).
   backup_prune: PRUNE_KIND,
+  // An article to one site, and the look-up after a lost answer (src/features/siteposts/send.ts).
+  article_send: SEND_KIND,
+  article_check: CHECK_KIND,
 }
 
 /** Deletes finished jobs and activity entries past their retention (SPEC section 3). Both deletes use an index. */

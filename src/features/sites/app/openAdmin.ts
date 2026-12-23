@@ -7,7 +7,7 @@ import { request } from '@/ui/shared'
  * dashboard has it (valid 60 seconds). A browser that blocks the tab gets the link in the toast. With `post`, the
  * link lands on the editor of that post of the site.
  */
-export async function openAdmin(site: Site, post?: number) {
+export async function openAdmin(site: Pick<Site, 'id' | 'name'>, post?: number) {
   const what = post === undefined ? 'WP Admin' : 'editor WordPress'
   const tab = window.open('', '_blank')
   if (tab) {

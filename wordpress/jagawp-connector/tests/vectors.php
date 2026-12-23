@@ -39,5 +39,13 @@ $check('altered payload', $run($connection, str_replace('42', '43', $v['payload'
 // Backups: the signed file list (includes/backup.php) as src/features/sitebackup/run.ts reads it.
 $check('a backup manifest is signed as the vector says', jagawp_backup_sign($v['backup']['body'], $v['backup']['key']) === $v['backup']['manifest']);
 
+// Articles: the blocks src/features/siteposts/blocks.ts makes pass, and nothing else does (TC-57, TC-59).
+foreach ($v['articles']['documents'] as $example) {
+	$check('blocks are accepted: ' . $example['name'], jagawp_check_blocks($example['blocks']));
+}
+foreach ($v['articles']['refused'] as $example) {
+	$check('blocks are refused: ' . $example['name'], !jagawp_check_blocks($example['content']));
+}
+
 echo $failed ? "{$failed} failed\n" : "all passed\n";
 exit($failed ? 1 : 0);

@@ -15,7 +15,15 @@ const WP = fileURLToPath(new URL('../../dev/wp.sh', import.meta.url))
 // connector's zip (`served.redirect` answers a redirect instead).
 export const enrolments: Record<string, unknown>[] = []
 export const served = { zip: Buffer.alloc(0), redirect: false, downloads: 0 }
+/** What `/api/article-image/<id>` answers to a connector that sends the token: the image of an article on its way (SPEC section 15). */
+export const images = new Map<number, { token: string; data: Buffer; type?: string }>()
 export const dashboard = createServer((request, response) => {
+  const image = /^\/api\/article-image\/(\d+)$/.exec(request.url ?? '')
+  if (request.method === 'GET' && image) {
+    const found = images.get(Number(image[1]))
+    if (!found || request.headers['x-jagawp-token'] !== found.token) return response.writeHead(404, { 'content-type': 'application/json' }).end('{}')
+    return response.writeHead(200, { 'content-type': found.type ?? 'image/jpeg' }).end(found.data)
+  }
   if (request.method === 'GET' && request.url === '/connector/jagawp-connector.zip') {
     served.downloads++
     if (served.redirect) return response.writeHead(302, { location: 'https://example.org/other.zip' }).end()
@@ -69,6 +77,19 @@ export async function send(key: CryptoKey, command: Command, tamper?: (signed: {
   const response = await fetch(AJAX, { method: 'POST', redirect: 'manual', body: new URLSearchParams(signed) })
   return { status: response.status, body: await response.json().catch(() => null) as Record<string, unknown> | null }
 }
+
+const COMPOSE = fileURLToPath(new URL('../../dev/compose.yaml', import.meta.url))
+/** Runs PHP inside the running WordPress container and answers the JSON it prints: many times faster than a wp-cli container each time. */
+export const php = <T>(code: string) => new Promise<T>((resolve, reject) => {
+  const child = execFile('docker', ['compose', '-f', COMPOSE, 'exec', '-T', '-u', '33:33', 'wordpress', 'php'], (error, stdout, stderr) => {
+    try { if (error) throw error; resolve(JSON.parse(stdout.trim() || 'null') as T) } catch { reject(new Error(`php: ${stdout.slice(0, 300)} ${stderr.slice(0, 300)}`)) }
+  })
+  child.stdin!.end(`<?php require '/var/www/html/wp-load.php'; global $wpdb; ${code}`)
+})
+
+type Answer = { status: number; body: Record<string, unknown> | null }
+/** A command the connector took and could not do, with this code. */
+export const failedWith = (result: Answer, code: string) => result.status === 422 && result.body?.code === code
 
 let failed = 0
 export function check(name: string, ok: boolean, detail?: unknown) {

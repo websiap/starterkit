@@ -1,6 +1,6 @@
 # Jagawp: requirements and design
 
-Status: approved by the user on 2026-12-17. Section 14 (posts and pages: manage), with decision 14 and TC-41 to TC-56: approved by the user on 2026-12-23. Section 15 (write and send), with decisions 15 and 16 and TC-57 to TC-70: draft (2026-12-23), not approved yet; the user approves it with the review of its prototype (decision 22). Decisions 19 to 22: user, 2026-12-23.
+Status: approved by the user on 2026-12-17. Section 14 (posts and pages: manage), with decision 14 and TC-41 to TC-56: approved by the user on 2026-12-23. Section 15 (write and send), with decisions 15 and 16 and TC-57 to TC-70: approved by the user on 2026-12-24, with the review of its prototype (decision 22). Decisions 19 to 22: user, 2026-12-23.
 
 Jagawp manages many WordPress sites from one dashboard, self-hosted on Cloudflare Workers. It is for one owner who maintains sites for themselves and their clients. The reference product is ManageWP (Orion): behaviour only, never its code, text, or images. Its Worker plugin (GPL) was read to learn the problems, not to be copied.
 
@@ -270,15 +270,15 @@ The page **Tulisan** (`/app/articles`, admin only, in the sidebar group Situs & 
 - The editor offers paragraphs, headings 2 to 4, bold, italic, strikethrough, code, links (`https`, `http`, `mailto`), lists, quotes, code blocks, and a line. No images in the text, tables, embeds, colours, or raw HTML.
 - Stored in the dashboard as the editor's document (JSON), checked and rebuilt by the Worker against that list; never as HTML from the browser.
 - **Stored in WordPress as blocks** (paragraph, heading, list, quote, code, separator), which the block editor opens as normal blocks. A site with the classic editor shows the same post, since the blocks hold plain HTML.
-- Allowed HTML: `p`, `br`, `h2` to `h4`, `strong`, `em`, `s`, `code`, `pre`, `a` with `href`, `ul`, `ol` with `start`, `li`, `blockquote`, `hr`, and the classes WordPress's own blocks need. The connector checks this again, whatever its user may write in WordPress, and refuses content with anything else in it. Text in square brackets is stored so that it shows as text: an article cannot run a shortcode.
+- Allowed HTML: `p`, `br`, `h2` to `h4`, `strong`, `em`, `s`, `code`, `pre`, `a` with `href`, `ul`, `ol` with `start`, `li`, `blockquote`, `hr`, and the classes WordPress's own blocks need. The connector checks this again, whatever its user may write in WordPress, and refuses content with anything else in it. Text in square brackets is stored so that it shows as text: an article cannot run a shortcode. This holds until someone saves the post in WordPress: its editors write the brackets back as plain ones, and WordPress then treats them like anything else typed there.
 - At most 40,000 bytes of blocks, about 6,000 words, so a signed command stays under the connector's 64 KB limit: "Tulisan terlalu panjang untuk dikirim (maksimal 40.000 byte)." The content travels base64-encoded, so a site's firewall does not take its HTML for an attack.
 - A draft is saved with **Simpan**, and by itself when **Kirim** is pressed; not on every key. Leaving the page with unsaved text asks first. Saving a draft that another tab changed meanwhile: "Tulisan ini sudah diubah di tab lain. Muat ulang dulu."
 
 ### The image
 
 - JPEG, PNG, or WebP is chosen; the browser turns it into a JPEG of at most 2,000 px and 1.5 MB. The Worker accepts only that, by its first bytes and size: "Gambar harus JPG, PNG, atau WebP dan tidak lebih dari 1,5 MB setelah diperkecil."
-- It goes through the Worker, far below its body limit, into one row of the dashboard's database. It does not use the backup bucket: a browser upload with a presigned URL would need CORS rules on the bucket, which the backup never needed because servers upload there. **So a user without S3 storage gets exactly the same.**
-- The connector fetches it from its own dashboard with a random token for this send (stored as a hash, 15 minutes, 404 afterwards), without redirects, as it does its own update. The command carries the size and SHA-256. The connector refuses anything that differs or is not a JPEG, names the file itself, and gives it to WordPress's media library.
+- It is stored at once when it is chosen, not with **Simpan**; its description belongs to the draft. It goes through the Worker, far below its body limit, into one row of the dashboard's database. It does not use the backup bucket: a browser upload with a presigned URL would need CORS rules on the bucket, which the backup never needed because servers upload there. **So a user without S3 storage gets exactly the same.**
+- The connector fetches it from its own dashboard with a random token for this send (sent in the header `X-Jagawp-Token`, so it stays out of logs of addresses; stored as a hash, 15 minutes, 404 afterwards), without redirects, as it does its own update. The command carries the size and SHA-256. The connector refuses anything that differs or is not a JPEG, names the file itself, and gives it to WordPress's media library.
 - All images together may take 200 MB: "Ruang gambar penuh. Hapus tulisan lama." They are left out of the dashboard's own backup file, where they would take twice their size and hold up writes; a dashboard loaded from that file asks for the image again.
 
 ### Sending
@@ -307,7 +307,7 @@ The page **Tulisan** (`/app/articles`, admin only, in the sidebar group Situs & 
 ### For both stages
 
 - Commands are signed, expire, and work once, as in section 4; the protocol version stays. No WordPress password is asked for or stored, and no image token appears in a log or an answer to the browser (TC-04).
-- Free plan: opening the list costs one request to the Worker and one to the site and writes no row; nothing polls. A bulk action writes one log row per post. A send is one site call per job and an estimated 12 rows written per site (TC-70 measures it); the article's page polls every 3 seconds only while a send is open.
+- Free plan: opening the list costs one request to the Worker and one to the site and writes no row; nothing polls. A bulk action writes one log row per post. A send is one site call per job and 21 rows written per site, 15 of them the queue's and the log's (TC-70 measures it); the article's page polls every 3 seconds only while a send is open.
 
 ## Decisions (2026-12-17)
 
@@ -326,8 +326,8 @@ The page **Tulisan** (`/app/articles`, admin only, in the sidebar group Situs & 
 12. **The content of an existing post is edited in WordPress, through the one-click login that lands on its editor.** A simple editor here would break Gutenberg or Elementor layouts. (user, 2026-12-23)
 13. **Posts are read from the site while the page is open and not kept in the dashboard**, as WordPress users are. No need to store them was found. (user, 2026-12-23)
 14. **Changes are made as the site's login user, with WordPress's own permission checks asked first, and the stored content is put back into every save.** (approved with section 14, user, 2026-12-23)
-15. **A new post is stored in WordPress as a small set of core blocks, and its image travels through the dashboard, not through S3.** Proposed with the draft (2026-12-23).
-16. **A sent post belongs to its site: the dashboard never overwrites it.** Proposed with the draft (2026-12-23).
+15. **A new post is stored in WordPress as a small set of core blocks, and its image travels through the dashboard, not through S3.** (approved with section 15, user, 2026-12-24)
+16. **A sent post belongs to its site: the dashboard never overwrites it.** (approved with section 15, user, 2026-12-24)
 17. **Deleting for good works only on chosen posts already in the trash, up to 20 at once; there is no "Kosongkan sampah".** (user, 2026-12-23)
 18. **0.6 is built without a prototype**; its screen follows Pengguna WP and Plugin & tema. (user, 2026-12-23)
 19. **0.7 sends the featured image only.** Images inside the text come later; until then they are added through Edit di WordPress. (user, 2026-12-23)
@@ -337,7 +337,7 @@ The page **Tulisan** (`/app/articles`, admin only, in the sidebar group Situs & 
 
 ## Open questions
 
-None. The user approves section 15 as a whole with the review of its prototype (decision 22).
+None.
 
 ## Acceptance
 
@@ -414,6 +414,6 @@ Each check is a Vitest test through `call()` or `Db` RPC against a fake site, un
 | TC-67 | 0.7 | WP: a send stopped halfway or without its image leaves nothing public; the next try finishes the same post |
 | TC-68 | 0.7 | One scheduled moment is right on sites in different time zones; a past one is refused |
 | TC-69 | 0.7 | A sent article is locked, its copy is not; deleting it leaves the sites' posts; no route changes a sent post's content |
-| TC-70 | 0.7 | Sending to 20 sites stays within 40 requests per alarm and 300 rows written; the dialog shows the note on duplicate content from two sites on |
+| TC-70 | 0.7 | Sending to 20 sites stays within 40 requests per alarm and 450 rows written; the dialog shows the note on duplicate content from two sites on |
 
 Plus: `bun run check` and `bun run test` pass.

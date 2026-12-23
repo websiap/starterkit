@@ -2,24 +2,12 @@
 // protocol code and read with its own parsers (siteposts/contract.ts). A must-use plugin written here turns WordPress's constants
 // and permissions as a test needs them and records the hooks that ran. What these checks create or set, they put back.
 // Run: bun run connector:test. It leaves the local site disconnected.
-import { execFile } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { parsePost, parsePostAnswers, parsePostCategories, parsePostList, type Post, type PostList, type PostOp } from '../../../src/features/siteposts/contract'
 import { buildCommand } from '../../../src/features/sites/protocol'
-import { AJAX, check, enrol, keyPair, run, send, SITE } from './harness'
+import { AJAX, check, enrol, failedWith, keyPair, php, run, send, SITE } from './harness'
 
 const HOME = AJAX.replace(/wp-admin\/admin-ajax\.php.*$/, '')
 const LOGIN = AJAX.replace('action=jagawp', 'action=jagawp_login')
-type Answer = { status: number; body: Record<string, unknown> | null }
-const failedWith = (result: Answer, code: string) => result.status === 422 && result.body?.code === code
-const COMPOSE = fileURLToPath(new URL('../../dev/compose.yaml', import.meta.url))
-/** Runs PHP inside the running WordPress container and answers the JSON it prints: many times faster than a wp-cli container each time. */
-const php = <T>(code: string) => new Promise<T>((resolve, reject) => {
-  const child = execFile('docker', ['compose', '-f', COMPOSE, 'exec', '-T', '-u', '33:33', 'wordpress', 'php'], (error, stdout, stderr) => {
-    try { if (error) throw error; resolve(JSON.parse(stdout.trim() || 'null') as T) } catch { reject(new Error(`php: ${stdout.slice(0, 300)} ${stderr.slice(0, 300)}`)) }
-  })
-  child.stdin!.end(`<?php require '/var/www/html/wp-load.php'; global $wpdb; ${code}`)
-})
 
 /** What the must-use plugin reads: constants, capabilities to take away, seconds a save takes. */
 type Switches = { define?: Record<string, unknown>; deny?: string[]; slow?: number; limit?: number }

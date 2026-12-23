@@ -26,5 +26,480 @@
     "key": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "body": "{\"v\":1,\"backup\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"site\":42,\"created\":\"2026-12-21T00:00:00+00:00\",\"home\":\"https://zaduna.my.id\",\"wp\":\"7.2\",\"prefix\":\"wp_\",\"files\":[[\"uploads/2026/12/foto ü.jpg\",1234,1766275200,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]],\"db\":[[\"db-0001.sql.gz\",99,\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]]}",
     "manifest": "{\"v\":1,\"backup\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"site\":42,\"created\":\"2026-12-21T00:00:00+00:00\",\"home\":\"https://zaduna.my.id\",\"wp\":\"7.2\",\"prefix\":\"wp_\",\"files\":[[\"uploads/2026/12/foto ü.jpg\",1234,1766275200,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]],\"db\":[[\"db-0001.sql.gz\",99,\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]]}\nc5661c0ca6a1d0e8d3b56722f2d6298c367733e10ef59d65d0dcc918a3ae65f4\n"
+  },
+  "articles": {
+    "_comment": "Articles as WordPress blocks: what src/features/siteposts/blocks.ts makes of a document, and content jagawp_check_blocks (includes/articles.php) refuses.",
+    "documents": [
+      {
+        "name": "marks, a line break, and a link that is partly bold",
+        "doc": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Halo "
+                },
+                {
+                  "type": "text",
+                  "text": "tebal",
+                  "marks": [
+                    {
+                      "type": "bold"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": " dan "
+                },
+                {
+                  "type": "text",
+                  "text": "miring tebal",
+                  "marks": [
+                    {
+                      "type": "bold"
+                    },
+                    {
+                      "type": "italic"
+                    }
+                  ]
+                },
+                {
+                  "type": "hardBreak"
+                },
+                {
+                  "type": "text",
+                  "text": "coret",
+                  "marks": [
+                    {
+                      "type": "strike"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "text",
+                  "text": "kode",
+                  "marks": [
+                    {
+                      "type": "code"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": " & "
+                },
+                {
+                  "type": "text",
+                  "text": "taut",
+                  "marks": [
+                    {
+                      "type": "link",
+                      "attrs": {
+                        "href": "https://contoh.id/?a=1&b=2"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": "an",
+                  "marks": [
+                    {
+                      "type": "bold"
+                    },
+                    {
+                      "type": "link",
+                      "attrs": {
+                        "href": "https://contoh.id/?a=1&b=2"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "blocks": "<!-- wp:paragraph -->\n<p>Halo <strong>tebal</strong> dan <strong><em>miring tebal</em></strong><br><s>coret</s> <code>kode</code> &amp; <a href=\"https://contoh.id/?a=1&amp;b=2\">taut<strong>an</strong></a></p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "headings 2 to 4; empty blocks are left out",
+        "doc": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Dua"
+                }
+              ]
+            },
+            {
+              "type": "paragraph"
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 3
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Tiga"
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 4
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Empat"
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              }
+            }
+          ]
+        },
+        "blocks": "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Dua</h2>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":3} -->\n<h3 class=\"wp-block-heading\">Tiga</h3>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":4} -->\n<h4 class=\"wp-block-heading\">Empat</h4>\n<!-- /wp:heading -->"
+      },
+      {
+        "name": "lists inside lists",
+        "doc": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "satu"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "orderedList",
+                      "attrs": {
+                        "start": 1
+                      },
+                      "content": [
+                        {
+                          "type": "listItem",
+                          "content": [
+                            {
+                              "type": "paragraph",
+                              "content": [
+                                {
+                                  "type": "text",
+                                  "text": "satu a"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "dua"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "masih dua"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "orderedList",
+              "attrs": {
+                "start": 5
+              },
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "lima"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "blocks": "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>satu<!-- wp:list {\"ordered\":true} -->\n<ol class=\"wp-block-list\"><!-- wp:list-item -->\n<li>satu a</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list --></li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>dua<br>masih dua</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:list {\"ordered\":true,\"start\":5} -->\n<ol start=\"5\" class=\"wp-block-list\"><!-- wp:list-item -->\n<li>lima</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list -->"
+      },
+      {
+        "name": "text after an inner list starts another item",
+        "doc": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "a"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "bulletList",
+                      "content": [
+                        {
+                          "type": "listItem",
+                          "content": [
+                            {
+                              "type": "paragraph",
+                              "content": [
+                                {
+                                  "type": "text",
+                                  "text": "b"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "blocks": "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>a<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>b</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>c</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->"
+      },
+      {
+        "name": "a quote with a list, code, and a line",
+        "doc": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "blockquote",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Kata orang"
+                    }
+                  ]
+                },
+                {
+                  "type": "bulletList",
+                  "content": [
+                    {
+                      "type": "listItem",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "poin"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "if (a < b) {\n\treturn [1]\n}\nhttps://contoh.id/video"
+                }
+              ]
+            },
+            {
+              "type": "horizontalRule"
+            }
+          ]
+        },
+        "blocks": "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Kata orang</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>poin</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></blockquote>\n<!-- /wp:quote -->\n\n<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>if (a &lt; b) {\n\treturn &#091;1]\n}\nhttps:&#047;&#047;contoh.id/video</code></pre>\n<!-- /wp:code -->\n\n<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->"
+      },
+      {
+        "name": "a shortcode, HTML, and an entity typed as text",
+        "doc": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "[gallery ids=\"1\"] <script>alert(1)</script> &amp; <!-- wp:html --> “kutip” 🙂"
+                }
+              ]
+            }
+          ]
+        },
+        "blocks": "<!-- wp:paragraph -->\n<p>&#091;gallery ids=\"1\"] &lt;script&gt;alert(1)&lt;/script&gt; &amp;amp; &lt;!-- wp:html --&gt; “kutip” 🙂</p>\n<!-- /wp:paragraph -->"
+      }
+    ],
+    "refused": [
+      {
+        "name": "a script",
+        "content": "<!-- wp:paragraph -->\n<p>teks</p>\n<!-- /wp:paragraph -->\n\n<script>alert(1)</script>"
+      },
+      {
+        "name": "raw HTML at the top",
+        "content": "<p>teks</p>"
+      },
+      {
+        "name": "text outside a block",
+        "content": "teks"
+      },
+      {
+        "name": "another block",
+        "content": "<!-- wp:html -->\n<p>teks</p>\n<!-- /wp:html -->"
+      },
+      {
+        "name": "a block without an end",
+        "content": "<!-- wp:paragraph -->\n<p>teks</p>"
+      },
+      {
+        "name": "a tag without an end",
+        "content": "<!-- wp:paragraph -->\n<p>teks\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "tags closed in the wrong order",
+        "content": "<!-- wp:paragraph -->\n<p><strong><em>teks</strong></em></p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "a block attribute outside the list",
+        "content": "<!-- wp:paragraph {\"className\":\"x\"} -->\n<p>teks</p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "an event handler",
+        "content": "<!-- wp:paragraph -->\n<p onclick=\"alert(1)\">teks</p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "a style",
+        "content": "<!-- wp:paragraph -->\n<p><span style=\"color:red\">teks</span></p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "a script link",
+        "content": "<!-- wp:paragraph -->\n<p><a href=\"javascript:alert(1)\">teks</a></p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "a link with another attribute",
+        "content": "<!-- wp:paragraph -->\n<p><a href=\"https://contoh.id\" onclick=\"x()\">teks</a></p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "an image",
+        "content": "<!-- wp:paragraph -->\n<p><img src=\"https://contoh.id/a.jpg\"></p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "a shortcode",
+        "content": "<!-- wp:paragraph -->\n<p>[gallery]</p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "a shortcode in a link",
+        "content": "<!-- wp:paragraph -->\n<p><a href=\"https://contoh.id/[gallery]\">teks</a></p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "an unknown entity",
+        "content": "<!-- wp:paragraph -->\n<p>&#91;gallery]</p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "a heading 1",
+        "content": "<!-- wp:heading -->\n<h1 class=\"wp-block-heading\">teks</h1>\n<!-- /wp:heading -->"
+      },
+      {
+        "name": "a heading that says another level",
+        "content": "<!-- wp:heading -->\n<h2>teks</h2>\n<!-- /wp:heading -->"
+      },
+      {
+        "name": "a comment",
+        "content": "<!-- wp:paragraph -->\n<p>teks</p>\n<!-- /wp:paragraph --><!-- catatan -->"
+      },
+      {
+        "name": "a dynamic block",
+        "content": "<!-- wp:latest-posts /-->"
+      },
+      {
+        "name": "an unclosed angle bracket",
+        "content": "<!-- wp:paragraph -->\n<p>a < b</p>\n<!-- /wp:paragraph -->"
+      },
+      {
+        "name": "a list item outside a list",
+        "content": "<!-- wp:list-item -->\n<li>teks</li>\n<!-- /wp:list-item -->"
+      },
+      {
+        "name": "a control character",
+        "content": "<!-- wp:paragraph -->\n<p>te\u0000ks</p>\n<!-- /wp:paragraph -->"
+      }
+    ]
   }
 }

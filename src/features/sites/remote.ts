@@ -8,7 +8,7 @@ import { buildCommand, signCommand } from './protocol'
  * `uncertain` marks a failure after which the command may still have run on the site (a timeout, a dropped connection,
  * a server error, an answer that is not the connector's): a change that ends so is `unknown` until a sync decides.
  */
-export type CallResult = { ok: true; body: Record<string, unknown> } | { ok: false; error: string; uncertain?: true }
+export type CallResult = { ok: true; body: Record<string, unknown> } | { ok: false; error: string; uncertain?: true; /** The connector's own code for a failure it answered. */ code?: string }
 
 /** Why a connector refused, by the `reason` it answers (wordpress/jagawp-connector/includes/protocol.php). */
 const REFUSALS: Record<string, string> = {
@@ -54,12 +54,20 @@ const FAILURES: Record<string, string> = {
   bad_slug: SITE_MESSAGES.badSlug,
   bad_time: SITE_MESSAGES.badPostTime,
   past_time: SITE_MESSAGES.pastPostTime,
+  no_permission: SITE_MESSAGES.noPostPermission,
+  bad_author: SITE_MESSAGES.badAuthor,
+  bad_content: SITE_MESSAGES.badContent,
+  bad_image: SITE_MESSAGES.badArticleImage,
+  post_open: SITE_MESSAGES.articleOpen,
+  busy: SITE_MESSAGES.articleBusy,
   restore_not_allowed: 'Situs menolak backup yang tidak ditandatanganinya. Kalau situs ini dipasang ulang dari nol, minta administrator WordPress menekan "Izinkan pemulihan selama 1 jam" di Pengaturan > Jagawp, lalu ulangi.',
 }
 
 /** Failures that carry WordPress's own words, after this lead. */
 const WORDS: Record<string, string> = {
   update_failed: 'Pembaruan gagal di situs', manage_failed: 'Tindakan gagal di situs',
+  // An article's image (includes/articles.php).
+  image_fetch: 'Situs tidak bisa mengambil gambar dari dashboard, jadi tidak ada yang diterbitkan',
   // Backups (wordpress/jagawp-connector/includes/backup.php): the connector's words say what and where.
   backup_s3: 'Backup gagal', backup_space: 'Backup gagal', backup_read: 'Backup gagal', backup_db: 'Backup gagal', backup_state: 'Backup gagal', backup_changing: 'Backup gagal',
   // Restore (includes/restore.php).
@@ -103,7 +111,7 @@ export async function callSite(ajaxUrl: string, siteId: number, key: CryptoKey, 
 
   if (response.status === 200 && body?.ok === true) return { ok: true, body }
   if (response.status === 403 && body?.error === 'refused') return { ok: false, error: REFUSALS[String(body.reason)] ?? 'Situs menolak perintah.' }
-  if (response.status === 422 && body?.error === 'failed') return { ok: false, error: failure(body) }
+  if (response.status === 422 && body?.error === 'failed') return { ok: false, error: failure(body), code: String(body.code) }
   if (response.status >= 300 && response.status < 400) return { ok: false, error: `Situs mengalihkan permintaan ke alamat lain (HTTP ${response.status}). Hubungkan ulang dari alamat yang benar.` }
   // admin-ajax.php answers "0" (HTTP 400) for an action nobody handles.
   if (response.status === 400 && text.trim() === '0') return { ok: false, error: 'Connector Jagawp tidak aktif di situs ini.' }
