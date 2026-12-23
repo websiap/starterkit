@@ -2,19 +2,19 @@
 
 ## Where the work stands (2026-12-23)
 
-- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0` (2026-11-25), `bimbel/v0.2.0` (2026-12-01), `bimbel/v0.2.1` (2026-12-13, the version in the public installer catalog). The plugin's code is still exactly that of v0.2.1; the branch adds only starter merges.
-- PLAN phases 0–9 are done. **The current goal is the new payment model, phases A–C.** Written so far: the documents (SPEC, PLAN, terms, `spec-interactive.html`) and the phase A prototype in `docs/bimbel/prototypes/`. No code, no migration.
+- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0` (2026-11-25), `bimbel/v0.2.0` (2026-12-01), `bimbel/v0.2.1` (2026-12-13, the version in the public installer catalog). Nothing of phase A is released.
+- PLAN phases 0–9 are done. **The current goal is the new payment model, phases A–C.** Done: the documents, the prototype (approved by the user), and the migration `bimbel_0004_programs` with its old-data test. The app still runs on the old tables: tariffs, bills and receipts are read and written as in v0.2.1 until steps 4–8 replace that code.
 - The user approved the SPEC on 2026-12-23, with open questions 1–4 answered (SPEC §9, decisions 12–15). Questions 5–11 stay open until phases B and C.
-- The commits with these documents and the prototype are local, **not pushed**. Nothing is uncommitted.
-- `bun run check` and `bun run test` pass (81 test files) with the documents and prototype in place.
+- The commits of phase A so far are local, **not pushed**. Nothing is uncommitted.
+- `bun run check` and `bun run test` pass (82 test files) with the migration in place.
 
 ## Next
 
-PLAN phase A, step 1 waits for the user's review of the prototype. Work their remarks into the prototype and SPEC, tick step 1, then start step 2, the migration with its old-data test.
+PLAN phase A, step 3: `periods.ts`, pure functions with unit tests (keys, due dates, clamping, proration, instalment split). The rules are SPEC §6.3; `periodsIn` in `docs/bimbel/prototypes/assets/data.js` shows them working, including the price from a month (§6.2). Then step 4.
 
 ## What exists
 
-- `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`: released, never edit), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code.
+- `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`: released, never edit; `bimbel_0004_programs`: not released yet), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code.
 - Phase A replaces `tariffs.ts`, the bill part of `billing.ts`, and `payments.ts`, and touches `autobilling.ts`, `cash.ts`, `students.ts`, `dashboard.ts`, `branches.ts` (code lock) and `seed.ts`. Tests that assert the old behaviour: billing, cash, students, dashboard, seed, acceptance.
 - `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, `mobileNav`. `src/project/installer.json`: catalog title and description.
 - The pieces to copy from other branches are named per step in PLAN; the old-to-new data mapping and the measured row counts are in SPEC §6.18 and §6.19.
@@ -22,7 +22,7 @@ PLAN phase A, step 1 waits for the user's review of the prototype. Work their re
 ## Good to know
 
 - **Traps for phase A.** `bimbel_attendance` is the teachers' attendance and `bimbel_sessions` the weekly schedule. Fees without a price must stay reported, not billed. A cancelled bill keeps its period. SQLite cannot change a `CHECK`: `cash` is rebuilt. An older Worker refuses a database with a newer migration, so an upgrade has no way back except a backup.
-- The draft migration SQL used to check SPEC §6.18 was throwaway and is not in the repository; the real one is written in phase A, step 2, with its test.
+- **Do not run `bun run dev` with the existing local data until phase A is finished.** The first start applies 0004 to `.wrangler/state`; bills and receipts the old code makes after that never reach the new tables, and a later fix to 0004 would not run again. Tests are enough until step 8. 0004 may still be edited only while no database has applied it.
 - Not checked: whether GitHub Releases or deployments exist for v0.2.x, and how many bills real installs have.
 - Dev server: `bun run dev -- --port 5180`. New Tailwind classes in a new file need a restart; stop the server by its PID. Local demo data exists; do not reset `.wrangler/state`.
 - Browser checks used Playwright (`playwright-core` from another project's `node_modules`, Chromium in `~/.cache/ms-playwright`).

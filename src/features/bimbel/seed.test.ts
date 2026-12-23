@@ -27,7 +27,7 @@ describe('bun run seed', () => {
     expect(await withSql(sql => sql.exec<{ n: number }>("SELECT count(*) AS n FROM bimbel_students WHERE teacher_id IS NOT NULL").one().n)).toBeGreaterThan(20)
     // Everything the seed made is consistent: a bill never has more paid than its amount, cash matches the receipts.
     expect(await withSql(sql => sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_bills WHERE paid > amount').one().n)).toBe(0)
-    expect(await withSql(sql => sql.exec<{ a: number; b: number }>("SELECT (SELECT coalesce(sum(amount), 0) FROM bimbel_receipts WHERE voided_at IS NULL) AS a, (SELECT coalesce(sum(amount), 0) FROM bimbel_cash WHERE source = 'spp' AND voided_at IS NULL) AS b").one())).toSatisfy((row: { a: number; b: number }) => row.a === row.b)
+    expect(await withSql(sql => sql.exec<{ a: number; b: number }>("SELECT (SELECT coalesce(sum(amount), 0) FROM bimbel_receipts WHERE voided_at IS NULL) AS a, (SELECT coalesce(sum(amount), 0) FROM bimbel_cash WHERE source = 'pembayaran' AND voided_at IS NULL) AS b").one())).toSatisfy((row: { a: number; b: number }) => row.a === row.b)
     expect((await call('/api/bimbel/dashboard', { cookie: admin })).status).toBe(200)
     await expect(seedDemo(send, PASSWORD)).rejects.toThrow('Sudah ada cabang')
     expect(await count('bimbel_branches')).toBe(2)

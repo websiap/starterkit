@@ -51,7 +51,7 @@ export function pay(sql: SqlStorage, userId: number, studentId: number, value: u
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, bill.id, bill.branch_id, number, token, payer, input.paidOn, input.method, line.amount, userId).one().id
     const paid = bill.paid + line.amount
     sql.exec('UPDATE bimbel_bills SET paid = ?, status = ? WHERE id = ?', paid, statusOf(paid, bill.amount), bill.id)
-    sql.exec(`INSERT INTO bimbel_cash (branch_id, date, type, category, amount, note, source, source_id, recorded_by) VALUES (?, ?, 'masuk', 'SPP', ?, ?, 'spp', ?, ?)`,
+    sql.exec(`INSERT INTO bimbel_cash (branch_id, date, type, category, amount, note, source, source_id, recorded_by) VALUES (?, ?, 'masuk', 'SPP', ?, ?, 'pembayaran', ?, ?)`,
       bill.branch_id, input.paidOn, line.amount, `SPP ${bill.month}/${bill.year} ${number}`, id, userId)
     receipts.push({ id, number, token, billId: bill.id, amount: line.amount, paidOn: input.paidOn, method: input.method, voided: false, sentAt: null })
   })
@@ -137,7 +137,7 @@ export function voidReceipt(sql: SqlStorage, userId: number, id: number, value: 
   const paid = bill.paid - receipt.amount
   sql.exec("UPDATE bimbel_receipts SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), void_reason = ? WHERE id = ?", reason, id)
   sql.exec('UPDATE bimbel_bills SET paid = ?, status = ? WHERE id = ?', paid, statusOf(paid, bill.amount), bill.id)
-  sql.exec("UPDATE bimbel_cash SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE source = 'spp' AND source_id = ? AND voided_at IS NULL", id)
+  sql.exec("UPDATE bimbel_cash SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE source = 'pembayaran' AND source_id = ? AND voided_at IS NULL", id)
   writeAudit(sql, actor, { action: 'Kwitansi dibatalkan', branchId: receipt.branch_id, detail: { receiptId: id, number: receipt.number, amount: receipt.amount, reason } })
   return { ok: true }
 }

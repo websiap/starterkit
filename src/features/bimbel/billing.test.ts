@@ -7,7 +7,7 @@ import { billed, currentMonth, db, insertTariff, json, newBranch, newStaff, newS
 
 type A = Awaited<ReturnType<typeof api>>
 const bills = async (a: A, query = '', cookie = a.admin) => json<ListPage<Bill>>(await a.get(`/api/bimbel/bills${query}`, cookie))
-const cash = (sql: SqlStorage) => sql.exec<{ amount: number; voided_at: string | null; source: string; category: string }>("SELECT amount, voided_at, source, category FROM bimbel_cash WHERE source = 'spp' ORDER BY id").toArray()
+const cash = (sql: SqlStorage) => sql.exec<{ amount: number; voided_at: string | null; source: string; category: string }>("SELECT amount, voided_at, source, category FROM bimbel_cash WHERE source = 'pembayaran' ORDER BY id").toArray()
 
 describe('tariffs', () => {
   it('is for the central admin only, refuses overlapping ranges and keeps rows a bill uses', async () => {
@@ -122,8 +122,8 @@ describe('paying (TC-10, TC-11)', () => {
     expect(receipts[0]!.number).toBe(`KW/SBY/${year}/${String(month).padStart(2, '0')}/0001`)
     expect(receipts[0]!.token).toHaveLength(22)
     expect((await bills(a)).items[0]).toMatchObject({ status: 'lunas', paid: 250000, left: 0 })
-    expect(await withSql(cash)).toEqual([{ amount: 250000, voided_at: null, source: 'spp', category: 'SPP' }])
-    expect(await withSql(sql => sql.exec<{ date: string }>("SELECT date FROM bimbel_cash WHERE source = 'spp'").one().date)).toBe(today)
+    expect(await withSql(cash)).toEqual([{ amount: 250000, voided_at: null, source: 'pembayaran', category: 'SPP' }])
+    expect(await withSql(sql => sql.exec<{ date: string }>("SELECT date FROM bimbel_cash WHERE source = 'pembayaran'").one().date)).toBe(today)
     const again = await pay(a, student.id, [{ billId: bill.id, amount: 1000 }])
     expect(again.status).toBe(409)
     expect((await json<{ error: string }>(again)).error).toBe('Tagihan ini sudah lunas.')

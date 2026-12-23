@@ -394,7 +394,7 @@ export type AutoBillingSettings = { autoBilling: boolean; billingDay: number; ne
 // ---------- Cash book (phase 6) ----------
 
 export type CashType = 'masuk' | 'keluar'
-export type CashSource = 'manual' | 'spp' | 'pendaftaran'
+export type CashSource = 'manual' | 'pembayaran' | 'pendaftaran'
 export type CashEntry = {
   id: number; branchId: number; branchName: string; date: string; type: CashType; category: string; amount: number; note: string
   source: CashSource; voided: boolean; recordedBy: string | null

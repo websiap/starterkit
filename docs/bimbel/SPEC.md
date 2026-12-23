@@ -330,38 +330,41 @@ Branch admins see their branch; the central admin all. Each total equals the sum
 
 ### 6.18 Upgrade from v0.2.1
 
-v0.2.1 is in the public installer catalog, so its data moves by itself, at the first start of the new version, in migration `bimbel_0004_*` (migrations 0001–0003 are not touched). SQL only, one transaction: it moves everything or the old data stays as it was.
+v0.2.1 is in the public installer catalog, so its data moves by itself, at the first start of the new version, in migration `bimbel_0004_programs` (migrations 0001–0003 are not touched). SQL only, one transaction: it moves everything or the old data stays as it was.
 
 | Old | New | Rule |
 |---|---|---|
 | (none) | `programs`, `fee_items` | One program `Reguler` for all branches with `SPP` (recurring, every month, no end, due day 31, no proration) and `Pendaftaran` (one-time). |
 | `tariffs` | `fee_prices` of `SPP` | Row by row: grades, amount, `valid_from`. |
 | setting `bimbel.registrationFee` | `fee_prices` of `Pendaftaran`, grades 0–12 | The saved value, or 100000 when none was saved. The setting is then gone from the form. |
-| `students` | `enrollments`, `enrollment_fees` | One enrollment each in `Reguler` from `registered_on`, `berhenti` for `keluar`, else `aktif`; only the `SPP` fee, so no old student is billed a registration. Its price is what v0.2.1 would have used for the next bill: the tariff for the student's grade in the month after the last bill, or the current month (UTC+7) if that is later. No tariff, no price. |
-| `bills` | `invoices`, `invoice_lines` | Same id; one line, key `YYYY-MM`; amount and paid kept; due on the month's last day, which keeps the overdue list the same; number from the new counter in id order. `batal` → voided with its reason, the key still held, so it is not billed again. |
+| `students` | `enrollments`, `enrollment_fees` | One enrollment each in `Reguler` from `registered_on`, `berhenti` for `keluar`, else `aktif`; only the `SPP` fee, so no old student is billed a registration. Its price is what v0.2.1 would have used for the next bill: the tariff for the student's grade in the month after the last bill, or the current month if that is later. No tariff, no price. The end date of a `berhenti` one stays empty: v0.2.1 did not keep it. |
+| `bills` | `invoices`, `invoice_lines` | Same id; one line, key `YYYY-MM`; amount and paid kept; due on the month's last day, which keeps the overdue list the same; issued on the day the bill was made, number from the new counter in id order. `batal` → voided with its reason (dated like the bill: v0.2.1 kept the time only in the audit log), the key still held, so it is not billed again. |
 | `receipts` | `payments`, `allocations` | Same id, **number and token**, payer, date, method, recorder, `sent_at`, void data; one allocation each. |
 | `receipt_counters`, `billing_runs` | unchanged | Numbering goes on; a month already run is not run again by the alarm. |
 | `cash` | `cash` (rebuilt: SQLite cannot change its `source` check) | Same rows and ids; source `spp` → `pembayaran`, whose `source_id` is the payment with the same id. Old `pendaftaran` entries stay as they are: no invoice is invented for them. |
+
+Days are in the business time zone. SQLite knows no zone names, so the migration maps Makassar, Singapore and Kuala Lumpur to UTC+8, Jayapura to UTC+9 and everything else to UTC+7; without this a bill made by the alarm at 00:10 would be dated, and numbered, in the month or year before. A fresh installation runs the same SQL and starts with the program `Reguler`, without a monthly price.
 
 `tariffs`, `bills` and `receipts` stay, unread, until the first migration of phase B drops them, so a mistake in the copy can still be repaired from the source.
 
 What changes for the user: a tariff for a later month no longer reaches existing students by itself (decision 10); the release notes and the `Terapkan harga baru` list say so. Months before a student's start date can no longer be billed. The app cannot go back to v0.2.1 afterwards (an older Worker refuses a database with unknown migrations), so the release notes ask for a backup first.
 
-Proof: **TC-17** and **TC-18** build a v0.2.1 database (migrations 0001–0003 and rows of every kind), migrate it and compare. A throwaway draft of this SQL was run in workerd on 2026-12-23 with made-up data (1,900 bills, 1,900 receipts): paid amounts, the overdue total, cash totals per branch, month and category, and receipt numbers and tokens were equal, with no broken foreign key.
+Proof: **TC-17** and **TC-18** build a v0.2.1 database (migrations 0001–0003 and rows of every kind), migrate it and compare. A throwaway draft of this SQL was run in workerd on 2026-12-23 with made-up data (1,900 bills, 1,900 receipts): paid amounts, the overdue total, cash totals per branch, month and category, and receipt numbers and tokens were equal, with no broken foreign key. The real migration and its test (`migrations.test.ts`) prove the same on every run of the tests; the parts of TC-17 and TC-18 that need the new code (generating, the public link, voiding, restore) come with that code.
 
 ### 6.19 Rows per day on the Free Plan
 
-Limits: 5,000,000 rows read and 100,000 written per day. Measured with the same draft (rows written include indexes); TC-28 keeps them true.
+Limits: 5,000,000 rows read and 100,000 written per day. Measured with the migration itself on 400 students and 4,800 bills (rows written include indexes); TC-28 keeps them true.
 
 | Work | Read | Written |
 |---|---|---|
-| Issue one invoice with one line | about 32 | 11 |
+| Issue one invoice with one line | about 32 | 12 |
 | One payment on one invoice | about 56 | 16 |
-| A month's run again, 400 students, nothing to do | about 1,800 | 0 |
+| A month's run again, 400 students, nothing to do | about 2,000 | 0 |
 | Overdue list, 1,200 open invoices | about 1 per invoice | 0 |
 | The upgrade | about 39 per old bill | about 18 per old bill with one receipt |
 
-- 1,000 students: the billing day writes about 11,000 rows, and all of them paying on one day about 16,000 more. The run is a small part of the daily limit.
+- 1,000 students: the billing day writes about 12,000 rows, and all of them paying on one day about 16,000 more. The run is a small part of the daily limit.
+- The upgrade of a database with more than about 5,000 old bills would write more than one day's limit. The first release is a month old, so none is likely near that (not checked); the release notes name it.
 - Lists of open invoices read a partial index on `owed > 0`, so years of paid invoices cost nothing. Balance, lots and unbilled attendance are read per student or enrollment through their indexes, never by a scan of the table.
 - The upgrade fits a day up to roughly 5,000 old bills. The first release was on 2026-11-25, so no install should be near that; the release notes say that a larger one needs the Workers Paid plan on that day.
 - Nothing here polls, and the only public page is the receipt, read by its unique token.

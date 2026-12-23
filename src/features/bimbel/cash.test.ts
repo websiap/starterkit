@@ -59,7 +59,7 @@ describe('manual entries (TC-12)', () => {
     expect(registration).toMatchObject({ source: 'pendaftaran', category: 'Pendaftaran', editable: false })
     const billId = await withSql(sql => sql.exec<{ id: number }>('SELECT id FROM bimbel_bills').one().id)
     await pay(a, student.id, [{ billId, amount: 100000 }])
-    const spp = (await list(a, `?bulan=${month}&tipe=masuk`)).items.find(item => item.source === 'spp')!
+    const spp = (await list(a, `?bulan=${month}&tipe=masuk`)).items.find(item => item.source === 'pembayaran')!
     for (const id of [registration!.id, spp.id]) {
       expect((await a.put(`/api/bimbel/cash/${id}`, entry({ date: today, type: 'masuk' }))).status).toBe(409)
       expect((await a.del(`/api/bimbel/cash/${id}`)).status).toBe(409)
@@ -135,7 +135,7 @@ describe('the monthly report (TC-13)', () => {
     expect(after).toMatchObject({ income: 75000, net: 75000 })
     expect(after.categories).toEqual([{ type: 'masuk', category: 'Pendaftaran', total: 75000, count: 1 }])
     const entries = (await list(a, `?bulan=${month}&cabang=${branch}`)).items
-    expect(entries.find(item => item.source === 'spp')).toMatchObject({ voided: true })
+    expect(entries.find(item => item.source === 'pembayaran')).toMatchObject({ voided: true })
   })
 })
 

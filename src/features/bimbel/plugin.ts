@@ -22,7 +22,7 @@ import * as teachers from './teachers'
 
 const plugin = definePlugin({
   name: 'bimbel',
-  after: ['auth'],
+  after: ['auth', 'settings'], // migration 0004 reads the saved settings
   migrations,
   rpc: {
     bimbelMe: read(({ sql }: RpcContext, userId: number) => meOf(sql, userId)),

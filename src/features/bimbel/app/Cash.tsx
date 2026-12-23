@@ -24,7 +24,7 @@ import { useDefaults } from './me'
 import { request } from '@/ui/shared'
 
 const FACETS: Facet[] = [{ id: 'tipe', title: 'Jenis', options: [{ value: 'masuk', label: 'Masuk' }, { value: 'keluar', label: 'Keluar' }] }]
-const SOURCE: Record<string, string> = { manual: 'Manual', spp: 'SPP', pendaftaran: 'Pendaftaran' }
+const SOURCE: Record<string, string> = { manual: 'Manual', pembayaran: 'Pembayaran', pendaftaran: 'Pendaftaran' }
 
 function CashDialog({ item, branchId, today, onClose }: { item?: CashEntry; branchId: number | null; today: string; onClose: () => void }) {
   const [type, setType] = useState<CashType>(item?.type ?? 'keluar')

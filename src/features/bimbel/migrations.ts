@@ -2,6 +2,14 @@ import type { Migration } from '@/server/migrations'
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
 
+// A saved setting, or null (`settings.value` is JSON). For 0004 only: a migration never reads the live declaration.
+const saved = (key: string) => `(SELECT CASE WHEN json_valid(value) THEN json_extract(value, '$') END FROM settings WHERE key = '${key}')`
+// The business time zone as a SQLite date modifier: SQLite knows no IANA names, so the zones around Indonesia are listed.
+const LOCAL = `(SELECT CASE WHEN zone IN ('Asia/Makassar', 'Asia/Ujung_Pandang', 'Asia/Singapore', 'Asia/Kuala_Lumpur') THEN '+8 hours'
+    WHEN zone = 'Asia/Jayapura' THEN '+9 hours' ELSE '+7 hours' END FROM (SELECT ${saved('bimbel.timezone')} AS zone))`
+const MONTHS = `'["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"]'`
+const SPP = `'{"interval":1,"periods":null,"dueDay":31,"prorate":false}'`
+
 // Every table of SPEC section 3 at once: the schema is known. Append new migrations; never edit this one.
 export const migrations: Migration[] = [
   {
@@ -222,5 +230,192 @@ export const migrations: Migration[] = [
     at TEXT NOT NULL DEFAULT (${NOW}),
     PRIMARY KEY (student_id, school_year)
   );`,
+  },
+  {
+    // Programs, enrollments, invoices and payments, and the move of v0.2.1's data into them (SPEC 6.18; migrations.test.ts).
+    // Tariffs, bills and receipts stay as they are, unread, until phase B drops them. Bills, receipts, students and
+    // tariffs keep their ids in the new tables, which is what ties the rows together below.
+    name: 'bimbel_0004_programs',
+    sql: `CREATE TABLE bimbel_programs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    branch_id INTEGER REFERENCES bimbel_branches(id),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (${NOW})
+  );
+  CREATE TABLE bimbel_fee_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    program_id INTEGER NOT NULL REFERENCES bimbel_programs(id),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    category TEXT NOT NULL CHECK(length(category) BETWEEN 1 AND 60),
+    plan_type TEXT NOT NULL CHECK(plan_type IN ('one_time', 'recurring', 'installment', 'credit', 'usage')),
+    params TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(params)),
+    required INTEGER NOT NULL DEFAULT 1 CHECK(required IN (0, 1)),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    sort INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (${NOW})
+  );
+  CREATE INDEX bimbel_fee_items_program ON bimbel_fee_items(program_id, sort);
+  CREATE TABLE bimbel_fee_prices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fee_item_id INTEGER NOT NULL REFERENCES bimbel_fee_items(id),
+    grade_min INTEGER NOT NULL CHECK(grade_min BETWEEN 0 AND 12),
+    grade_max INTEGER NOT NULL CHECK(grade_max BETWEEN 0 AND 12),
+    amount INTEGER NOT NULL CHECK(amount >= 0),
+    valid_from TEXT NOT NULL CHECK(valid_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-01'),
+    created_at TEXT NOT NULL DEFAULT (${NOW}),
+    CHECK(grade_min <= grade_max)
+  );
+  CREATE INDEX bimbel_fee_prices_item ON bimbel_fee_prices(fee_item_id, valid_from);
+  CREATE TABLE bimbel_enrollments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES bimbel_students(id),
+    program_id INTEGER NOT NULL REFERENCES bimbel_programs(id),
+    branch_id INTEGER NOT NULL REFERENCES bimbel_branches(id),
+    start_on TEXT NOT NULL CHECK(start_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    end_on TEXT CHECK(end_on IS NULL OR end_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    status TEXT NOT NULL DEFAULT 'aktif' CHECK(status IN ('aktif', 'selesai', 'berhenti')),
+    created_at TEXT NOT NULL DEFAULT (${NOW})
+  );
+  CREATE UNIQUE INDEX bimbel_enrollments_active ON bimbel_enrollments(student_id, program_id) WHERE status = 'aktif';
+  CREATE INDEX bimbel_enrollments_student ON bimbel_enrollments(student_id);
+  CREATE TABLE bimbel_enrollment_fees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    enrollment_id INTEGER NOT NULL REFERENCES bimbel_enrollments(id),
+    fee_item_id INTEGER NOT NULL REFERENCES bimbel_fee_items(id),
+    amount INTEGER CHECK(amount IS NULL OR amount >= 0),
+    next_amount INTEGER CHECK(next_amount IS NULL OR next_amount >= 0),
+    next_from TEXT CHECK(next_from IS NULL OR next_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'),
+    plan_type TEXT NOT NULL CHECK(plan_type IN ('one_time', 'recurring', 'installment', 'credit', 'usage')),
+    params TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(params)),
+    waived INTEGER NOT NULL DEFAULT 0 CHECK(waived IN (0, 1)),
+    UNIQUE (enrollment_id, fee_item_id),
+    CHECK((next_amount IS NULL) = (next_from IS NULL))
+  );
+  CREATE TABLE bimbel_invoices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE,
+    branch_id INTEGER NOT NULL REFERENCES bimbel_branches(id),
+    student_id INTEGER NOT NULL REFERENCES bimbel_students(id),
+    issued_on TEXT NOT NULL CHECK(issued_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    due_on TEXT NOT NULL CHECK(due_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    total INTEGER NOT NULL CHECK(total >= 0),
+    paid INTEGER NOT NULL DEFAULT 0 CHECK(paid >= 0),
+    owed INTEGER NOT NULL CHECK(owed >= 0),
+    voided_at TEXT,
+    void_reason TEXT CHECK(void_reason IS NULL OR length(void_reason) <= 300),
+    created_at TEXT NOT NULL DEFAULT (${NOW}),
+    CHECK(paid + owed <= total),
+    CHECK(voided_at IS NULL OR owed = 0)
+  );
+  CREATE INDEX bimbel_invoices_branch ON bimbel_invoices(branch_id, due_on);
+  CREATE INDEX bimbel_invoices_student ON bimbel_invoices(student_id, due_on);
+  CREATE INDEX bimbel_invoices_open ON bimbel_invoices(due_on) WHERE owed > 0;
+  CREATE TABLE bimbel_invoice_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    invoice_id INTEGER NOT NULL REFERENCES bimbel_invoices(id),
+    enrollment_fee_id INTEGER REFERENCES bimbel_enrollment_fees(id),
+    period_key TEXT CHECK(period_key IS NULL OR length(period_key) BETWEEN 1 AND 20),
+    category TEXT NOT NULL CHECK(length(category) BETWEEN 1 AND 60),
+    description TEXT NOT NULL CHECK(length(description) BETWEEN 1 AND 200),
+    qty INTEGER NOT NULL DEFAULT 1 CHECK(qty >= 1),
+    unit_price INTEGER NOT NULL CHECK(unit_price >= 0),
+    discount INTEGER NOT NULL DEFAULT 0 CHECK(discount >= 0),
+    amount INTEGER NOT NULL CHECK(amount >= 0),
+    holds_period INTEGER NOT NULL DEFAULT 1 CHECK(holds_period IN (0, 1)),
+    CHECK(amount = qty * unit_price - discount),
+    CHECK((enrollment_fee_id IS NULL) = (period_key IS NULL))
+  );
+  CREATE INDEX bimbel_invoice_lines_invoice ON bimbel_invoice_lines(invoice_id);
+  CREATE UNIQUE INDEX bimbel_invoice_lines_period ON bimbel_invoice_lines(enrollment_fee_id, period_key) WHERE holds_period = 1;
+  CREATE TABLE bimbel_invoice_counters (
+    branch_id INTEGER NOT NULL REFERENCES bimbel_branches(id),
+    year INTEGER NOT NULL,
+    last INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (branch_id, year)
+  );
+  CREATE TABLE bimbel_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    branch_id INTEGER NOT NULL REFERENCES bimbel_branches(id),
+    student_id INTEGER NOT NULL REFERENCES bimbel_students(id),
+    number TEXT UNIQUE,
+    token TEXT UNIQUE CHECK(token IS NULL OR length(token) = 22),
+    payer_name TEXT NOT NULL DEFAULT '' CHECK(length(payer_name) <= 100),
+    paid_on TEXT NOT NULL CHECK(paid_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    method TEXT NOT NULL CHECK(method IN ('tunai', 'transfer')),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    status TEXT NOT NULL DEFAULT 'diterima' CHECK(status IN ('diterima', 'menunggu', 'ditolak')),
+    recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    sent_at TEXT,
+    voided_at TEXT,
+    void_reason TEXT CHECK(void_reason IS NULL OR length(void_reason) <= 300),
+    created_at TEXT NOT NULL DEFAULT (${NOW}),
+    CHECK((status = 'diterima') = (number IS NOT NULL)),
+    CHECK((number IS NULL) = (token IS NULL))
+  );
+  CREATE INDEX bimbel_payments_student ON bimbel_payments(student_id);
+  CREATE TABLE bimbel_allocations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    line_id INTEGER NOT NULL REFERENCES bimbel_invoice_lines(id),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    payment_id INTEGER REFERENCES bimbel_payments(id),
+    voided_at TEXT
+  );
+  CREATE INDEX bimbel_allocations_line ON bimbel_allocations(line_id);
+  CREATE INDEX bimbel_allocations_payment ON bimbel_allocations(payment_id);
+
+  INSERT INTO bimbel_programs (id, name) VALUES (1, 'Reguler');
+  INSERT INTO bimbel_fee_items (id, program_id, name, category, plan_type, params, sort) VALUES
+    (1, 1, 'SPP', 'SPP', 'recurring', ${SPP}, 1), (2, 1, 'Pendaftaran', 'Pendaftaran', 'one_time', '{}', 0);
+  INSERT INTO bimbel_fee_prices (id, fee_item_id, grade_min, grade_max, amount, valid_from, created_at)
+    SELECT id, 1, grade_min, grade_max, amount, valid_from, created_at FROM bimbel_tariffs;
+  INSERT INTO bimbel_fee_prices (fee_item_id, grade_min, grade_max, amount, valid_from)
+    VALUES (2, 0, 12, coalesce(${saved('bimbel.registrationFee')}, 100000), '2000-01-01');
+
+  INSERT INTO bimbel_enrollments (id, student_id, program_id, branch_id, start_on, status)
+    SELECT id, id, 1, branch_id, registered_on, CASE status WHEN 'keluar' THEN 'berhenti' ELSE 'aktif' END FROM bimbel_students;
+  INSERT INTO bimbel_enrollment_fees (id, enrollment_id, fee_item_id, plan_type, params, amount)
+    SELECT id, id, 1, 'recurring', ${SPP},
+      (SELECT t.amount FROM bimbel_tariffs t WHERE t.grade_min <= s.grade AND t.grade_max >= s.grade AND t.valid_from <= s.next_month
+        ORDER BY t.valid_from DESC, t.id DESC LIMIT 1)
+    FROM (SELECT st.id, st.grade, max(strftime('%Y-%m-01', 'now', ${LOCAL}),
+      coalesce((SELECT max(date(printf('%04d-%02d-01', b.year, b.month), '+1 month')) FROM bimbel_bills b WHERE b.student_id = st.id), '')) AS next_month
+      FROM bimbel_students st) s;
+
+  INSERT INTO bimbel_invoices (id, number, branch_id, student_id, issued_on, due_on, total, paid, owed, voided_at, void_reason, created_at)
+    SELECT b.id, printf('INV/%s/%s/%06d', br.code, substr(b.issued_on, 1, 4), row_number() OVER (PARTITION BY b.branch_id, substr(b.issued_on, 1, 4) ORDER BY b.id)),
+      b.branch_id, b.student_id, b.issued_on, date(printf('%04d-%02d-01', b.year, b.month), '+1 month', '-1 day'), b.amount, b.paid,
+      CASE b.status WHEN 'batal' THEN 0 ELSE b.amount - b.paid END, CASE b.status WHEN 'batal' THEN b.created_at END, b.cancel_reason, b.created_at
+    FROM (SELECT *, date(created_at, ${LOCAL}) AS issued_on FROM bimbel_bills) b JOIN bimbel_branches br ON br.id = b.branch_id;
+  INSERT INTO bimbel_invoice_counters (branch_id, year, last)
+    SELECT branch_id, CAST(substr(issued_on, 1, 4) AS INTEGER), count(*) FROM bimbel_invoices GROUP BY 1, 2;
+  INSERT INTO bimbel_invoice_lines (id, invoice_id, enrollment_fee_id, period_key, category, description, unit_price, amount)
+    SELECT id, id, student_id, printf('%04d-%02d', year, month), 'SPP', printf('SPP %s %d', json_extract(${MONTHS}, printf('$[%d]', month - 1)), year), amount, amount
+    FROM bimbel_bills;
+  INSERT INTO bimbel_payments (id, branch_id, student_id, number, token, payer_name, paid_on, method, amount, recorded_by, sent_at, voided_at, void_reason, created_at)
+    SELECT r.id, r.branch_id, b.student_id, r.number, r.token, r.payer_name, r.paid_on, r.method, r.amount, r.recorded_by, r.sent_at, r.voided_at, r.void_reason, r.created_at
+    FROM bimbel_receipts r JOIN bimbel_bills b ON b.id = r.bill_id;
+  INSERT INTO bimbel_allocations (id, line_id, amount, payment_id, voided_at) SELECT id, bill_id, amount, id, voided_at FROM bimbel_receipts;
+
+  CREATE TABLE bimbel_cash_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    branch_id INTEGER NOT NULL REFERENCES bimbel_branches(id),
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    type TEXT NOT NULL CHECK(type IN ('masuk', 'keluar')),
+    category TEXT NOT NULL CHECK(length(category) BETWEEN 1 AND 60),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 300),
+    source TEXT NOT NULL DEFAULT 'manual' CHECK(source IN ('manual', 'pembayaran', 'pengembalian', 'pendaftaran')),
+    source_id INTEGER,
+    voided_at TEXT,
+    recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (${NOW})
+  );
+  INSERT INTO bimbel_cash_new (id, branch_id, date, type, category, amount, note, source, source_id, voided_at, recorded_by, created_at)
+    SELECT id, branch_id, date, type, category, amount, note, CASE source WHEN 'spp' THEN 'pembayaran' ELSE source END, source_id, voided_at, recorded_by, created_at FROM bimbel_cash;
+  DROP TABLE bimbel_cash;
+  ALTER TABLE bimbel_cash_new RENAME TO bimbel_cash;
+  CREATE INDEX bimbel_cash_branch ON bimbel_cash(branch_id, date);
+  CREATE INDEX bimbel_cash_source ON bimbel_cash(source, source_id);`,
   },
 ]
