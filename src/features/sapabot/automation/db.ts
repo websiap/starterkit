@@ -17,7 +17,7 @@ export const MAX_LESSONS = 15
  */
 const HAS_NEW_ANSWER = `EXISTS (SELECT 1 FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user')
          AND EXISTS (SELECT 1 FROM sb_messages m WHERE m.conversation_id = c.id AND m.role != 'user'
-                       AND m.created_at > COALESCE(i.analyzed_at, 0))`
+                       AND m.auto_ref IS NULL AND m.created_at > COALESCE(i.analyzed_at, 0))`
 
 export function pickPendingInsights(sql: SqlStorage, now = Date.now(), limit = 10): { id: string; open_tickets: number }[] {
   return sql
@@ -342,6 +342,7 @@ export function pickFollowupCandidates(sql: SqlStorage, now = Date.now(), limit 
                 (SELECT COUNT(*) FROM (
                    SELECT role, LAG(role) OVER (ORDER BY m.created_at, m.rowid) AS previous
                    FROM sb_messages m WHERE m.conversation_id = c.id
+                     AND (m.role != 'user' OR m.auto_ref IS NULL OR m.auto_ref LIKE 'reply:%')
                  ) WHERE role = 'user' AND previous IS NOT 'user') AS exchanges,
                 (SELECT role FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_role
          FROM sb_conversations c

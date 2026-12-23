@@ -8,7 +8,8 @@ import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
 import { request } from '@/ui/shared'
-import { customerNumber, type ConversationRow, type InboxConversationItem, type MessageRow } from '../contract'
+import { customerNumber, type ConversationRow, type InboxConversationItem, type ThreadMessage } from '../contract'
+import { normalizeText } from '../auto/contract'
 import { useLiveInbox } from './useLiveInbox'
 
 const CHANNEL_LABEL: Record<string, string> = {
@@ -47,7 +48,7 @@ export default function InboxPage() {
     queryKey: ['sapabot', 'thread', selectedId],
     enabled: Boolean(selectedId),
     queryFn: () =>
-      request<{ conversation: ConversationRow & { is_paused: boolean }; messages: MessageRow[] }>(
+      request<{ conversation: ConversationRow & { is_paused: boolean }; messages: ThreadMessage[] }>(
         `/api/sapabot/inbox/${encodeURIComponent(selectedId)}`,
       ),
   })
@@ -123,7 +124,7 @@ export default function InboxPage() {
         description="Pantau percakapan pelanggan secara realtime, ambil alih kapan saja, atau gunakan saran balasan AI."
       />
 
-      <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
         {/* Left pane: conversation list */}
         <div className="flex flex-col rounded-lg border bg-card">
           <div className="space-y-2 border-b p-3">
@@ -282,6 +283,9 @@ export default function InboxPage() {
                       tools = []
                     }
                   }
+                  // A typed "2" says little without its label; a pressed button is stored as the label already.
+                  const chosen = isUser && /^(?:option|back|home):/.test(m.auto_ref ?? '') && m.auto_name && normalizeText(m.auto_name) !== normalizeText(m.content)
+                    ? m.auto_name : null
                   return (
                     <div key={m.id} className={`flex flex-col ${isUser ? 'items-start' : 'items-end'}`}>
                       <div className="mb-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -289,17 +293,28 @@ export default function InboxPage() {
                         <span>{isUser ? 'Pelanggan' : isOwner ? 'Tim (Manusia)' : 'SapaBot'}</span>
                         <span>· {formatTime(m.created_at)}</span>
                       </div>
-                      <div
-                        className={`max-w-[82%] whitespace-pre-wrap rounded-lg px-3.5 py-2 text-sm ${
-                          isUser
-                            ? 'bg-muted text-foreground'
-                            : isOwner
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-primary text-primary-foreground'
-                        }`}
-                      >
-                        {m.content}
+                      <div className="flex max-w-[82%] items-center gap-2">
+                        <div
+                          className={`min-w-0 break-words whitespace-pre-wrap rounded-lg px-3.5 py-2 text-sm ${
+                            isUser
+                              ? 'bg-muted text-foreground'
+                              : isOwner
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-primary text-primary-foreground'
+                          }`}
+                        >
+                          {m.content}
+                        </div>
+                        {chosen && <span className="shrink-0 text-xs text-muted-foreground">{chosen}</span>}
                       </div>
+                      {!isUser && m.auto_ref && (
+                        <Badge variant="secondary" className="mt-1 max-w-[82%] text-[10px]">
+                          <span className="truncate">Balasan otomatis{m.auto_name && `: ${m.auto_name}`}</span>
+                        </Badge>
+                      )}
+                      {m.send_error && (
+                        <p className="mt-1 max-w-[82%] text-xs break-words text-destructive">Gagal terkirim: {m.send_error}</p>
+                      )}
                       {tools.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">
                           {tools.map((t, idx) => (
@@ -315,14 +330,14 @@ export default function InboxPage() {
               </div>
 
               <form onSubmit={sendHumanReply} className="space-y-2 border-t p-3">
-                <div className="flex gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                   <input
                     type="text"
                     value={replyText}
                     onChange={e => setReplyText(e.target.value)}
                     placeholder="Balas langsung sebagai manusia (otomatis jeda bot 1 jam)…"
                     disabled={sending}
-                    className="flex-1 rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                    className="min-w-0 flex-1 basis-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring sm:basis-0"
                   />
                   <Button
                     type="button"

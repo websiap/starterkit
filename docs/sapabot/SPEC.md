@@ -401,7 +401,7 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 - **Inbox**: a fixed reply appears as a SapaBot message with a badge `Balasan otomatis: {nama}`; a menu is stored as the customer read it, with its numbered lines. A press is stored as the option's label. A typed number stays as typed, with the label beside it. A refused message shows `Gagal terkirim: {alasan}`.
 - **What the AI reads**: the same rows, as ordinary history. When the history holds fixed replies, the system prompt gets one more line: they were sent automatically, do not repeat them, and do not write numbered menus.
 - **Costs**: no model, no tokens, cost 0. They appear in neither Biaya AI nor the budget. Each entry and option counts its own uses.
-- **Automation**: a choice from a menu does not count as a customer message for the follow-up ("at least 4 messages"), and a conversation with fixed replies only is not sent to the Insights Analyzer, which would cost AI tokens.
+- **Automation**: opening a menu and choosing from it do not count as customer messages for the follow-up ("at least 4 messages"); a question that a keyword answers does. And a conversation with fixed replies only is not sent to the Insights Analyzer, which would cost AI tokens.
 
 ### 7.10 Free Plan
 

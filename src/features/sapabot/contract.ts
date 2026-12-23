@@ -287,6 +287,12 @@ export interface MessageRow {
   send_error: string | null
 }
 
+/** A message as the Inbox shows it. */
+export interface ThreadMessage extends MessageRow {
+  /** What `auto_ref` stands for: the name of the reply or menu, or the label of the chosen option. Null when it is deleted. */
+  auto_name: string | null
+}
+
 export interface AppendMessageInput {
   conversationId: string
   role: 'user' | 'assistant' | 'owner' | 'tool'

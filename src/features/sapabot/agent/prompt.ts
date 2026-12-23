@@ -92,6 +92,13 @@ function appendAddons(base: string, customInstructions: string, learnedLessons?:
   return parts.join('\n\n')
 }
 
+/** One more line for the system prompt when the history holds fixed replies (SPEC 7.9). */
+export function fixedRepliesNote(rows: Pick<MessageRow, 'role' | 'auto_ref'>[]): string[] {
+  return rows.some(row => row.role === 'assistant' && row.auto_ref)
+    ? ['Sebagian balasan dalam riwayat ini dikirim otomatis (balasan tetap dan menu), bukan kamu tulis. Jangan mengulanginya, dan jangan menulis menu bernomor.']
+    : []
+}
+
 /**
  * Stored messages as the AI reads them. A burst of customer messages, one row each, becomes one message: providers
  * expect the two sides to alternate.

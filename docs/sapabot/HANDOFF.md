@@ -8,13 +8,13 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 - **Released**: `sapabot/v0.1.1`, tagged on 2026-12-23 (`d3aeb1ab87`): the bug fixes of steps 8.1 and 8.2. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.0` (`32d0cea164`), which runs on live installs. Neither has a GitHub Release.
 - **Current goal**: "Balasan otomatis", fixed replies and menus without AI (SPEC section 7, approved by the user on 2026-12-23 with decisions 11 to 13; PLAN Phase 8).
 - **Done, not pushed, not released** (one commit per step):
-  - Steps 8.3 to 8.9: replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox does not mark them yet.
+  - Steps 8.3 to 8.10: replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox names them.
   - Step 8.11a: WhatsApp customers who hide their number (SPEC section 5). v0.1.1 drops their messages, on live installs too. Commit `880969eb42` holds it without the menus, so it can be tagged on its own as `sapabot/v0.1.2`: the user has not decided.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass.
 
 ## Next
 
-The user approved a plan to build steps 8.5 to 8.11 in one go, one local commit per step; 8.12 needs their channel accounts. Next: PLAN step 8.10.
+The user approved a plan to build steps 8.5 to 8.11 in one go, one local commit per step; 8.12 needs their channel accounts. Next: PLAN step 8.11.
 
 Waiting for the user: whether to release step 8.11a before the menus are done.
 
@@ -36,8 +36,7 @@ Waiting for the user: whether to release step 8.11a before the menus are done.
 - **Seen, not fixed**:
   - `channels/whatsapp.ts` is pinned to Graph API v21.0, which ends on 2027-01-21. Meta then runs its calls on the next version. PLAN step 8.12.
   - A conversation that began with a hidden number keeps showing `Nomor disembunyikan` when the number shows up later.
-  - The Inbox scrolls sideways on a phone (in step 8.10).
-  - A failed send of an AI answer is only logged, as in v0.1.1. Only fixed replies keep the reason in `send_error`; no page shows it before step 8.10.
+  - A failed send of an AI answer is only logged, as in v0.1.1. Only fixed replies keep the reason (`send_error`), which the Inbox shows.
   - An AI answer that a pause holds back is not stored, so its cost is missing from the cost report.
 - **Tests**: `runDurableObjectAlarm` on the agent ends the buffer at once. The agents' storage is not wiped between tests, so each test uses its own user id.
 - **Channels**: Telegram, WhatsApp Cloud API, and GOWA are built. Instagram and Messenger are the optional Phase 5.

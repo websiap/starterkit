@@ -3,7 +3,7 @@
 import { getSetting } from '@/features/settings/read'
 import { noAnswer, numberedText, type AutoSend } from './auto/decide'
 import { answerWithin, type AutoMemory } from './auto/limits'
-import { activeEntries, countUse } from './auto/server'
+import { activeEntries, countUse, namesOf } from './auto/server'
 import { isWaUserId } from './contract'
 import type {
   AppendMessageInput,
@@ -18,6 +18,7 @@ import type {
   NoAnswerInput,
   ReceivedMessage,
   ReceiveInput,
+  ThreadMessage,
   TicketAlert,
   TicketCategory,
   TicketInput,
@@ -369,6 +370,13 @@ export function lastMessages(sql: SqlStorage, conversationId: string, limit = 20
     .toArray()
     .reverse()
   return rows.map(r => ({ ...r, role: r.role as MessageRow['role'] }))
+}
+
+/** The last messages as the Inbox shows them: with the names of the auto replies behind them. */
+export function threadMessages(sql: SqlStorage, conversationId: string, limit: number): ThreadMessage[] {
+  const rows = lastMessages(sql, conversationId, limit)
+  const names = namesOf(sql, rows.flatMap(row => row.auto_ref ?? []))
+  return rows.map(row => ({ ...row, auto_name: names.get(row.auto_ref ?? '') ?? null }))
 }
 
 const normalized = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ')

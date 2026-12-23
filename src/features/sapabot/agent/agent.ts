@@ -13,7 +13,7 @@ import { transcribeAudio } from '../media/transcribe'
 import { applyBudgetGuard, costOfUsage } from '../pricing'
 import { chunkReply } from '../replies/chunker'
 import { completeWithFailover, type ChatMessage } from './client'
-import { buildSystemPrompt, chatHistory } from './prompt'
+import { buildSystemPrompt, chatHistory, fixedRepliesNote } from './prompt'
 import { resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from './provider'
 import { enabledToolDefinitions, executeTool } from './tools'
 
@@ -348,6 +348,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     // reply answered them already: then both are history.
     const since = turn[0]!.receivedAt
     const earlier = rows.filter(m => !ids.has(m.id) && !(m.role === 'user' && m.created_at >= since && !m.auto_ref))
+    systemBlocks.push(...fixedRepliesNote(earlier))
     const chatMessages: ChatMessage[] = chatHistory([...earlier, { role: 'user', content: combined }]).slice(-HISTORY_MESSAGES)
 
     let assistantText = ''

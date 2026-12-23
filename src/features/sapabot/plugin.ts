@@ -114,6 +114,7 @@ const plugin = definePlugin({
     sapabotLastMessages: read(({ sql }, conversationId: string, limit?: number) =>
       convs.lastMessages(sql, conversationId, limit),
     ),
+    sapabotThread: read(({ sql }, conversationId: string, limit: number) => convs.threadMessages(sql, conversationId, limit)),
     sapabotReceive: write(async (ctx, input: ReceiveInput) => convs.receiveMessage(ctx.storage, input, await sapabot.hasAi(ctx))),
     sapabotNoAnswer: write(({ storage }, input: NoAnswerInput) => convs.answerWithoutAi(storage, input)),
     sapabotSetSendError: write(({ sql }, messageId: string, error: string) => convs.setSendError(sql, messageId, error)),

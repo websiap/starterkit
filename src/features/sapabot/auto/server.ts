@@ -1,7 +1,7 @@
 // Auto replies and menus in the database (SPEC 7.2). Runs inside the Durable Object `Db`.
 import { getSetting } from '@/features/settings/read'
 import {
-  FULL_MESSAGE, GAP_MESSAGE, MAX_ENTRIES, NOT_FOUND_MESSAGE, hasGap, keywordWarnings,
+  BACK_LABEL, FULL_MESSAGE, GAP_MESSAGE, HOME_LABEL, MAX_ENTRIES, NOT_FOUND_MESSAGE, hasGap, keywordWarnings,
   type AutoKind, type AutoOption, type AutoReply, type AutoReplyInput, type AutoReplyItem, type MatchMode, type OptionAction,
 } from './contract'
 import { preview, type PreviewInput, type PreviewResult } from './preview'
@@ -178,6 +178,22 @@ export function previewAutoReply(sql: SqlStorage, input: PreviewInput, hasAi: bo
     fallbackMessage: getSetting(sql, 'sapabot.fallbackMessage'),
     now,
   })
+}
+
+/** What the refs of messages (`sb_messages.auto_ref`) stand for: names of entries and labels of options. */
+export function namesOf(sql: SqlStorage, refs: string[]): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const ref of new Set(refs)) {
+    const [type, id] = ref.split(':')
+    const row =
+      type === 'reply' || type === 'menu' ? sql.exec<{ name: string }>('SELECT name FROM sb_auto_replies WHERE id = ?', Number(id)).toArray()[0]
+      : type === 'option' ? sql.exec<{ name: string }>('SELECT label AS name FROM sb_auto_options WHERE id = ?', Number(id)).toArray()[0]
+      : type === 'back' ? { name: BACK_LABEL }
+      : type === 'home' ? { name: HOME_LABEL }
+      : undefined
+    if (row) names.set(ref, row.name)
+  }
+  return names
 }
 
 /** Counts one use of an entry or option, named as in `sb_messages.auto_ref` (`reply:12`, `menu:4`, `option:31`). */

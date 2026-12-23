@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { completeWithFailover, type ChatMessage } from '@/features/sapabot/agent/client'
-import { buildSystemPrompt, chatHistory } from '@/features/sapabot/agent/prompt'
+import { buildSystemPrompt, chatHistory, fixedRepliesNote } from '@/features/sapabot/agent/prompt'
 import { noAiMessage, resolveFallbackEndpoint, resolvePrimaryEndpoint } from '@/features/sapabot/agent/provider'
 
 /** AI Co-pilot: suggests one concise Indonesian reply for the staff to review and send. */
@@ -32,7 +32,7 @@ export const POST: Handler<Env> = async (c) => {
     const res = await completeWithFailover(
       primary,
       fallback,
-      { system: [buildSystemPrompt(behavior)], messages, temperature: 0.4, maxTokens: 300 },
+      { system: [buildSystemPrompt(behavior), ...fixedRepliesNote(history)], messages, temperature: 0.4, maxTokens: 300 },
       { signal: AbortSignal.timeout(20_000) },
     )
     return c.json({ suggestion: res.content.trim() })

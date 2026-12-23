@@ -11,7 +11,7 @@ import type { AgentBufferState } from './agent/agent'
 import { numberedText } from './auto/decide'
 import { NEW_MEMORY, type AutoMemory } from './auto/limits'
 import type { PreviewResult, PreviewState } from './auto/preview'
-import { customerNumber, type ChannelId } from './contract'
+import { customerNumber, type ChannelId, type ThreadMessage } from './contract'
 import { receiveMessage } from './conversations'
 
 type AiRequest = { messages: { role: string; content: string }[] }
@@ -1400,6 +1400,70 @@ describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
     const change = (section: string, changes: unknown) => call(`/api/admin/settings/${section}`, { method: 'PUT', cookie: member, body: { changes } })
     expect((await change('sapabot', { 'sapabot.fallbackMessage': 'x' })).status).toBe(403)
     expect((await change('sapabot-ai', { 'sapabot.aiOverBudget': 'stop' })).status).toBe(403)
+  })
+})
+
+describe('what staff, the AI, and the automation see of fixed replies (SPEC 7.9)', () => {
+  const NOTE = 'Sebagian balasan dalam riwayat ini dikirim otomatis'
+  const inbox = async (user: string) => {
+    const { id } = await conversation(user)
+    const { messages } = await (await call(`/api/sapabot/inbox/${id}`, { cookie })).json<{ messages: ThreadMessage[] }>()
+    return messages.map(m => [m.role, m.auto_name, m.send_error])
+  }
+
+  it('names the reply, menu, or choice behind each message, with the reason of a refused send (TC-29)', async () => {
+    await shop()
+    const price = await entry()
+    for (const text of ['menu', '1', '0', '4']) await say('named', text)
+    expect(await inbox('named')).toEqual([
+      ['user', 'Menu utama toko', null], ['assistant', 'Menu utama toko', null],
+      ['user', 'Produk', null], ['assistant', 'Produk', null],
+      ['user', 'Kembali', null], ['assistant', 'Menu utama toko', null],
+      ['user', 'Hubungi tim', null], ['assistant', 'Hubungi tim', null],
+    ])
+
+    refusedChat = 'named-refused'
+    await conversation('named-refused')
+    await say('named-refused', 'harga')
+    await say('named-refused', 'ada diskon?')
+    expect(await inbox('named-refused')).toEqual([['user', 'Harga', null], ['assistant', 'Harga', expect.stringContaining('chat not found')], ['user', null, null]])
+    await inDatabase(({ sql }) => sql.exec('DELETE FROM sb_auto_replies WHERE id = ?', price.id))
+    expect((await inbox('named-refused'))[1]![1]).toBeNull()
+  })
+
+  it('gives the AI the fixed replies as history, and says that they are not its own (TC-29)', async () => {
+    await shop()
+    await conversation('ai-history')
+    for (const text of ['ada promo?', 'sampai kapan?']) { await say('ai-history', text); await answer('ai-history') }
+    expect(JSON.stringify(aiRequests)).not.toContain(NOTE)
+    await say('ai-history', 'jam buka')
+    await say('ai-history', 'hari Minggu juga?')
+    await answer('ai-history')
+    expect(aiRequests[2]!.messages.filter(m => m.role !== 'system').map(m => m.content)).toEqual(['ada promo?', 'Baik, Kak.', 'sampai kapan?', 'Baik, Kak.', 'jam buka', HOURS.split('\n')[0], 'hari Minggu juga?'])
+    expect(JSON.stringify(aiRequests[2])).toContain(NOTE)
+
+    const { id } = await conversation('ai-history')
+    expect((await call(`/api/sapabot/inbox/${id}/suggest`, { method: 'POST', cookie, body: {} })).status).toBe(200)
+    expect(JSON.stringify(aiRequests[3])).toContain(NOTE)
+  })
+
+  it('costs nothing, and starts no analysis and no follow-up by itself (TC-30)', async () => {
+    await shop()
+    const db = database(env)
+    const inHours = Date.now() + 4 * 60 * 60 * 1000
+    const costs = async () => (await call('/api/admin/sapabot/costs', { cookie })).json()
+    const before = await costs()
+    for (const text of ['menu', '1', '1', '0', '0', 'menu', '2', '0']) { await say('only-menu', text); await later('only-menu', 6_000) }
+    expect(await db.sapabotPickPendingInsights(inHours)).toEqual([])
+    expect(await db.sapabotCountPendingInsights(inHours)).toBe(0)
+    expect(await db.sapabotPickFollowups(inHours)).toEqual([])
+    expect(await costs()).toEqual(before)
+
+    // Questions count as before, also those that a keyword answered.
+    await entry()
+    for (const text of ['harga?', 'Yang susu?', 'Yang hitam?', 'Bisa antar?']) { await later('only-menu', 61_000); await say('only-menu', text); await answer('only-menu') }
+    expect((await db.sapabotPickFollowups(inHours)).map(c => c.reason)).toEqual(['active'])
+    expect(await db.sapabotCountPendingInsights(inHours)).toBe(1)
   })
 })
 

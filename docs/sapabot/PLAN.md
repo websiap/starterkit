@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 to 8.9 and 8.11a are done and not released. The user asked for steps 8.5 to 8.11 in one go. **Next: step 8.10.** Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 to 8.10 and 8.11a are done and not released. The user asked for steps 8.5 to 8.11 in one go. **Next: step 8.11.** Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -120,7 +120,8 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 - [x] **8.9 Page and preview.** `/app/replies` with list, form, and preview; the note on Uji bot.
   `app/RepliesPage.tsx`, `ReplyForm.tsx`, and `ReplyPreview.tsx`. The preview (`auto/preview.ts`) runs `decide` and `noAnswer` on the server; the page keeps the customer's state and sends it along.
   Exit: staff build and try a menu without a channel. Tests: TC-28, TC-33 (browser).
-- [ ] **8.10 Inbox, AI history, automation.** The Inbox scrolls 84 px sideways at 375 px (already in v0.1.0): fix it here. Badges and send errors in the thread, the extra prompt line, the insights and follow-up queries.
+- [x] **8.10 Inbox, AI history, automation.** The Inbox scrolls 84 px sideways at 375 px (already in v0.1.0): fix it here. Badges and send errors in the thread, the extra prompt line, the insights and follow-up queries.
+  `sapabotThread` adds the names (`auto_name`) to the messages; `fixedRepliesNote` in `agent/prompt.ts` is the extra line, also for \"Sarankan\". Koneksi Kanal scrolled sideways on a phone too: fixed in 8.9.
   Exit: staff see what was sent and why. Tests: TC-29, TC-30.
 - [ ] **8.11 Examples.** One set per niche pack.
   Exit: a new shop has a menu to fill in after one click. Tests: TC-32.
@@ -143,6 +144,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-23**: Step 8.10 built: the Inbox names the fixed reply behind a message, shows the label of a typed number and why a send failed; the AI knows which answers were not its own; menus start no analysis and no follow-up. Checked in the browser at 1280, 768, and 375 px on a copy of the local data, with a stand-in for GOWA: no sideways scroll any more.
 - **2026-12-23**: Step 8.9 built: the page Balasan Otomatis with its form and preview. Checked in the browser at 1280, 768, and 375 px on a copy of the local data: a menu with a submenu and a new reply written from the form, all three channels in the preview.
 - **2026-12-23**: Step 8.8 built: menus have reply buttons or a list on WhatsApp Cloud API. No real account used.
 - **2026-12-23**: Step 8.7 built: menus have buttons on Telegram, and every press is acknowledged.
