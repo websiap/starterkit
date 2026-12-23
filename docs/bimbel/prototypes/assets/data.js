@@ -199,6 +199,8 @@ function enroll(db, studentId, programId, { startOn, itemIds, issuedOn, discount
   drafts.filter((d) => d.fee.plan === 'one_time').forEach((d) => { d.discount = Math.min(discount, d.amount); discount -= d.discount })
   return { enrollment: e, invoices: issue(db, s, drafts, issuedOn), noPrice: res.noPrice }
 }
+/** What is paid at registration: one-time fees, then the DP (SPEC §4.1). A payment fills an invoice in the same order. */
+const payRank = (l) => l.key === 'once' ? 0 : l.key === 'dp' ? 1 : 2, upfront = (l) => payRank(l) < 2
 /** One payment is one receipt, whatever it covers; one cash entry per fee category (SPEC §6.6). */
 function pay(db, studentId, { payer, paidOn, method, by, items }) {
   if (!items.length) fail('Pilih minimal satu tagihan.')
@@ -217,7 +219,7 @@ function pay(db, studentId, { payer, paidOn, method, by, items }) {
   const cats = {}
   picked.forEach(({ inv, amount }) => {
     let left = amount
-    db.lines.filter((l) => l.invoiceId === inv.id).sort((a, b) => (a.plan !== 'one_time') - (b.plan !== 'one_time') || a.id - b.id).forEach((l) => {
+    db.lines.filter((l) => l.invoiceId === inv.id).sort((a, b) => payRank(a) - payRank(b) || a.id - b.id).forEach((l) => {
       const open = l.amount - paidOnLine(db, l.id), take = Math.min(open, left)
       if (take <= 0) return
       left -= take; cats[l.category] = (cats[l.category] || 0) + take
@@ -328,14 +330,14 @@ window.S = {
       if (d.amount == null) return noPrice.push(i.name)
       const cut = i.plan === 'one_time' ? Math.min(left, d.amount) : 0; left -= cut
       const due = d.due < TODAY ? TODAY : d.due
-      ;(groups[due] ||= []).push({ text: d.text, amount: d.amount - cut, discount: cut, once: i.plan === 'one_time' })
+      ;(groups[due] ||= []).push({ text: d.text, amount: d.amount - cut, discount: cut, upfront: upfront(d) })
     }))
     return { invoices: Object.entries(groups).sort().map(([due, lines]) => ({ due, lines, total: lines.reduce((a, l) => a + l.amount, 0) })), noPrice }
   },
   enroll(studentId, programId, { startOn, itemIds, discount, payNow, method }) {
     const r = enroll(db, studentId, programId, { startOn, itemIds, discount, issuedOn: TODAY }), s = this.student(studentId)
     if (payNow) {
-      const items = r.invoices.map((v) => ({ invoiceId: v.id, amount: db.lines.filter((l) => l.invoiceId === v.id && l.plan === 'one_time').reduce((a, l) => a + l.amount, 0) })).filter((x) => x.amount > 0)
+      const items = r.invoices.map((v) => ({ invoiceId: v.id, amount: db.lines.filter((l) => l.invoiceId === v.id && upfront(l)).reduce((a, l) => a + l.amount, 0) })).filter((x) => x.amount > 0)
       if (items.length) r.payment = pay(db, studentId, { payer: s.parentName, paidOn: TODAY, method, by: this.me[this.role], items })
     }
     save(); this.log('Siswa masuk program', `${s.name}: ${this.program(programId).name}, mulai ${startOn}`, s.branchId)

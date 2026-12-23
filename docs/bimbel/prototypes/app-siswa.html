@@ -76,8 +76,8 @@ function enrollBox(optional, taken = []) {
   return `<div class="space-y-4 rounded-lg border p-4" id="enrollBox"><div class="grid gap-4 sm:grid-cols-2">${UI.field('Program', `<select id="eProgram" class="input" onchange="pickProgram()">${programs.map((p) => `<option value="${p.id}">${UI.esc(p.name)}</option>`).join('')}${optional ? '<option value="">Tanpa program dulu</option>' : ''}</select>`)}
     <div id="eStartRow">${UI.field('Mulai', `<input id="eStart" type="date" class="input" value="${S.TODAY}" onchange="drawEnroll()">`)}</div></div>
     <div id="eBody" class="space-y-4"><div id="eItems" class="space-y-2"></div>
-      <div id="eOnce" class="space-y-4">${UI.field('Diskon biaya awal', '<input class="input" id="eDisc" inputmode="numeric" value="0" oninput="drawEnroll()">')}
-        <div class="flex flex-wrap items-center gap-3 text-sm"><label class="flex items-center gap-2"><input id="ePay" type="checkbox" checked class="size-4 accent-[var(--primary)]" onchange="drawEnroll()">Biaya awal langsung dibayar</label>
+      <div class="space-y-4"><div id="eOnce">${UI.field('Diskon biaya awal', '<input class="input" id="eDisc" inputmode="numeric" value="0" oninput="drawEnroll()">')}</div>
+        <div id="ePayRow" class="flex flex-wrap items-center gap-3 text-sm"><label class="flex items-center gap-2"><input id="ePay" type="checkbox" checked class="size-4 accent-[var(--primary)]" onchange="drawEnroll()">Biaya awal langsung dibayar, termasuk DP</label>
         <select id="eMethod" class="input h-8 w-auto py-0" aria-label="Metode"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select></div></div>
       <div id="ePreview" class="space-y-2"></div></div></div>`
 }
@@ -97,13 +97,13 @@ function drawEnroll() {
   if (!v.programId || !v.startOn) return
   const ym = v.startOn.slice(0, 7), r = S.previewEnroll(v.programId, v.itemIds, enrollGrade(), v.startOn, v.discount)
   document.querySelectorAll('[data-price]').forEach((x) => { const n = S.priceFor(+x.dataset.price, enrollGrade(), ym); x.innerHTML = n == null ? '<span class="text-warning">belum ada harga</span>' : P.rp(n) })
-  el('eOnce').hidden = !onceTotal(v); el('eMethod').hidden = !v.payNow
-  const paid = v.payNow ? r.invoices.reduce((a, i) => a + i.lines.filter((l) => l.once).reduce((b, l) => b + l.amount, 0), 0) : 0
+  el('eOnce').hidden = !onceTotal(v); el('ePayRow').hidden = !r.invoices.some((i) => i.lines.some((l) => l.upfront)); el('eMethod').hidden = !v.payNow
+  const paid = v.payNow ? r.invoices.reduce((a, i) => a + i.lines.filter((l) => l.upfront).reduce((b, l) => b + l.amount, 0), 0) : 0
   const later = S.itemsOf(v.programId).filter((i) => i.plan === 'installment' && v.itemIds.includes(i.id)).flatMap((i) => { const n = S.priceFor(i.id, enrollGrade(), ym); return n == null ? [] : S.schedule(i, n, v.startOn, 24).filter((x) => !r.invoices.some((y) => y.lines.some((l) => l.text === x.text))) })
   el('ePreview').innerHTML = `<div class="text-sm font-medium">Terbit sekarang</div>${r.invoices.map((i) => `<div class="rounded-md bg-muted/60 p-3 text-sm"><div class="flex justify-between text-xs text-muted-foreground"><span>Jatuh tempo ${UI.date(i.due)}</span></div>${i.lines.map((l) => `<div class="kv"><span>${UI.esc(l.text)}${l.discount ? ` <span class="text-xs">(diskon ${P.rp(l.discount)})</span>` : ''}</span><span class="tabular-nums">${P.rp(l.amount)}</span></div>`).join('')}</div>`).join('') || '<p class="text-sm text-muted-foreground">Belum ada tagihan untuk tanggal mulai ini.</p>'}
     ${later.length ? `<details class="text-sm"><summary class="cursor-pointer text-muted-foreground">${later.length} cicilan berikutnya</summary>${later.map((x) => `<div class="kv"><span>${UI.esc(x.text)}, ${UI.date(x.due)}</span><span class="tabular-nums">${P.rp(x.amount)}</span></div>`).join('')}</details>` : ''}
     ${r.noPrice.length ? `<p class="text-sm text-warning">Belum ada harga untuk ${S.gradeLabel(enrollGrade())}: ${r.noPrice.join(', ')}. Tidak ditagih sampai Admin Pusat mengisinya.</p>` : ''}
-    ${paid ? `<div class="flex justify-between text-sm font-medium"><span>Dibayar sekarang, dengan kwitansi</span><span class="tabular-nums">${P.rp(paid)}</span></div>` : ''}`
+    ${paid ? `<div class="flex justify-between text-sm font-medium"><span>Dibayar sekarang, dengan kwitansi</span><span class="whitespace-nowrap tabular-nums">${P.rp(paid)}</span></div>` : ''}`
 }
 const enrolled = (r) => r.payment ? ` Kwitansi ${r.payment.number}.` : r.invoices.length ? ` ${r.invoices.length} tagihan terbit.` : ''
 

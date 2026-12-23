@@ -137,7 +137,7 @@ Settings (`src/features/bimbel/settings.ts`, starter settings engine): `bimbel.b
 
 ### 4.1 Registration
 
-`bimbelRegisterStudent` writes in one `write(...)`: the student (status `aktif`), an enrollment in the chosen program (section 6.2; the only one is preselected) with the invoices due from the start, and, when `Biaya awal langsung dibayar` is on (the default), the payment of the one-time fees with its receipt and cash entry. The one-off registration discount (0 to the sum of the one-time fees: "Diskon melebihi biaya pendaftaran.") lowers those lines. A student can also be saved without a program. The form takes grade, not level; the level shown is derived. Required: name, birth date, parent name, parent phone, grade. A phone is normalized to digits with `0…` → `62…`; 9 to 15 digits.
+`bimbelRegisterStudent` writes in one `write(...)`: the student (status `aktif`), an enrollment in the chosen program (section 6.2; the only one is preselected) with the invoices due from the start, and, when `Biaya awal langsung dibayar, termasuk DP` is on (the default), one payment of the one-time fees and the DP of an instalment plan, with its receipt and a cash entry per category. The one-off registration discount (0 to the sum of the one-time fees: "Diskon melebihi biaya pendaftaran.") lowers those lines. A student can also be saved without a program. The form takes grade, not level; the level shown is derived. Required: name, birth date, parent name, parent phone, grade. A phone is normalized to digits with `0…` → `62…`; 9 to 15 digits.
 
 ### 4.2 Status, archive, edit
 
@@ -248,8 +248,8 @@ Voiding (`Batalkan tagihan`, with a reason, central admin or branch admin) is al
 `bimbelPay(userId, studentId, { payerName, paidOn, method, invoices: [{ invoiceId, amount }] })` in one write. The sheet lists the student's open invoices, oldest due first, prefilled with what is owed; lowering an amount makes it a part payment (decision 3). For each invoice: it belongs to the student and is open (else "Tagihan ini sudah lunas." or "Tagihan dibatalkan."), and `1 <= amount <= owed` ("Nominal harus antara Rp 1 dan sisa tagihan."). If any fails, nothing is written.
 
 - **One payment is one receipt**, whatever it covers: number `KW/<CODE>/<yyyy>/<mm>/<nnnn>` from the counter `(branch, year and month of paidOn)`, and a random token. In v0.2.1 paying three months made three receipts; now it makes one that lists the three (decision 13).
-- The amount on an invoice fills its lines in order (one-time fees first), one allocation per line. The cash book gets one `masuk` entry per category among those lines, source `pembayaran`.
-- Registration (section 4.1) with `payNow` uses the same function for the one-time lines.
+- The amount on an invoice fills its lines in order (one-time fees first, then a DP), one allocation per line. The cash book gets one `masuk` entry per category among those lines, source `pembayaran`.
+- Registration (section 4.1) with `payNow` uses the same function for the one-time lines and the DP; the first month of a recurring fee and the instalments stay open.
 - Siblings: a payment belongs to one student. One transfer for two children is recorded as two payments.
 
 ### 6.7 Receipt page and WhatsApp
@@ -432,7 +432,7 @@ By the user on 2026-12-23:
 9. **New payment model, in three phases**: A, programs, fee items and enrollments with one-time, recurring and instalment plans, invoices with several lines, SPP moved over; B, discounts, leave, money balance, transfer verification with a unique code; C, student attendance, then session packages and per-visit fees. Changes the single tariff table and one bill per month of the first version.
 10. **The price is copied at enrollment and stays.** At the yearly promotion the admin is offered the new price for the promoted students; nothing changes by itself (sections 4.3, 6.2). Changed from "each bill takes the tariff of its month".
 11. **Verifying transfers is a setting.** Off, staff record a transfer as received at once, as before (section 6.12).
-12. **The registration fee is paid at once** by default, with a receipt; the admin can turn that off per registration (section 4.1).
+12. **The registration fee is paid at once** by default, with a receipt; the admin can turn that off per registration (section 4.1). Extended on 2026-12-23 (user): the DP of an instalment plan is paid in the same payment, on the same receipt.
 13. **One payment is one receipt**, also when it covers several months (section 6.6). Changed from one receipt per month paid.
 14. **Invoice numbers run per branch per year** (section 6.4).
 15. **Moving a student to another branch** comes later, as its own small phase.
@@ -458,7 +458,7 @@ The reference's test cases, adapted, are acceptance tests (Vitest in workerd, th
 | **Phase A** | |
 | TC-17 | **Upgrade, amounts.** A v0.2.1 database (migrations 0001–0003) with students `aktif`, `cuti`, `keluar`, archived and without a tariff; bills unpaid, part paid, paid, cancelled; receipts, some voided; a tariff for next month; registration entries with and without a saved fee setting. After the migration: `foreign_key_check` is empty, each bill's amount, paid and state, the overdue list per student, and the cash report per branch, month and category equal the old ones; generating every old month creates nothing, a cancelled one included; the next month bills what v0.2.1 would have. |
 | TC-18 | **Upgrade, receipts.** `/k/:token` of each old receipt shows the same number, student, amount and voided state; the next receipt of a month continues its counter; voiding an old receipt gives the amount back to its invoice and voids its old cash entry. A backup of the migrated database restores equal. |
-| TC-19 | Enrolling copies plan and price and issues the invoices due: fees with the same due date in one invoice with several lines, others apart. `payNow` gives one receipt and a cash entry. A second active enrollment in the program is refused. A failing item saves nothing, the student included. |
+| TC-19 | Enrolling copies plan and price and issues the invoices due: fees with the same due date in one invoice with several lines, others apart. `payNow` gives one receipt covering the one-time fees and the DP, with a cash entry per category, and leaves a monthly fee due the same day open. A second active enrollment in the program is refused. A failing item saves nothing, the student included. |
 | TC-20 | A new price, a new grade and a promotion change no enrollment. `Terapkan harga baru` changes only the picked ones, only from the chosen month on (an earlier month issued late keeps the old price), leaves issued invoices alone, and writes old and new amount to the audit log. A fee without a price is reported, then billed once a price exists. |
 | TC-21 | Recurring: intervals of 1 and 6 months hit the right months; `periods` ends the plan; due day 31 gives 28 or 29 February; the first period is prorated and rounded down only when the item says so. |
 | TC-22 | **Keys, not counts.** With `periods: 6`, voiding the invoice of month 2 leaves months 3–6 as they were, adds no seventh, and month 2 is not billed again; voided with `Boleh ditagih ulang` it is billed again exactly once. |
@@ -488,7 +488,7 @@ Plus: the alarm generates on the configured day and not when automatic billing i
 
 ## 11. Open questions
 
-For the user. Section 6 is written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 were answered on 2026-12-23 (decisions 12–15); the others keep their numbers and are needed before the phase they are marked with. Question 12 came up while building the prototype.
+For the user. Section 6 is written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 were answered on 2026-12-23 (decisions 12–15); the others keep their numbers and are needed before the phase they are marked with.
 
 5. (B) **Who verifies transfers, and who makes credit notes and refunds?** Recommended: both admins verify (small branches have one admin); credit notes, refunds and voiding a receipt only the central admin.
 6. (B) **Late fee**: wanted at all? Recommended: build it, off by default (section 6.13). **Blocking access** for late payers (`block_after_days`): recommended no, there is nothing here to block.
@@ -497,4 +497,3 @@ For the user. Section 6 is written with the recommendation, marked "proposed" wh
 9. (C) **Who records student attendance?** Recommended: the teacher for the own students, up to 7 days back, and the branch admin for all.
 10. **Photos of transfer proofs and a portal for parents.** Recommended: neither now. Photos need R2, which this app does not use and which asks every installer for a payment method on Cloudflare; parents send the proof over WhatsApp.
 11. **Spreading the revenue** of a package over its months: recommended no; the cash book stays cash-based. **WhatsApp reminders**: recommended to stay `wa.me` links opened by staff.
-12. (A) **Is the DP of an instalment plan paid at registration too?** Now `Biaya awal langsung dibayar` covers the one-time fees only (section 4.1), so a DP paid the same day needs a second payment and receipt. Recommended: include the DP, so there is one receipt.
