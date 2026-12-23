@@ -1,6 +1,6 @@
 # BukuWarga: build plan
 
-Status: phases 0 to 8 are built; next is the release, only when the user asks (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: done, released as `bukuwarga/v0.1.0` (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -102,8 +102,8 @@ Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (co
 
 ### Last. Release
 
-- [ ] `src/project/installer.json` with title and description, if the app goes to the installer catalog.
-- [ ] Tag a release only when the user asks (`websiap-release` skill).
+- [x] `src/project/installer.json` with title and description, if the app goes to the installer catalog.
+- [x] Tag a release only when the user asks (`websiap-release` skill).
 
 ## Later
 
@@ -121,3 +121,4 @@ Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (co
 - 2026-12-23: Phase 6 is done: announcements from eight own templates (WhatsApp, copy, link) and events with weekly and monthly repeats. The link lists the five nearest events, a repeating one once, without the person in charge.
 - 2026-12-23: Phase 7 is done: cover letters (request by a house or an officer, number at approval, A4 page, signature image) and ronda (groups, reminders, attendance, recap, the house's own nights). An approved letter keeps the letterhead, name, and signature it was approved with. Groups and members with attendance are only marked removed, so the recap stays right.
 - 2026-12-23: Phase 8 is done: the dashboard per role and the first-run steps. The findings of the review of phases 5 to 7 are fixed (an approved letter keeps its house and community data). With 500 houses and 36 months the dashboard reads 14 rows once arrears are in memory. Receipt, report, and letter each print on one A4 page.
+- 2026-12-23: Released 0.1.0: tag `bukuwarga/v0.1.0` on 7182e5bcf8, with the installer catalog title and description.
