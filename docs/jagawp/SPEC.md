@@ -1,6 +1,6 @@
 # Jagawp: requirements and design
 
-Status: approved by the user on 2026-12-17. Section 14 (posts and pages: manage), with decision 14 and TC-41 to TC-56: approved by the user on 2026-12-23. Section 15 (write and send), with decisions 15 and 16 and TC-57 to TC-70: draft (2026-12-23), waiting for the user's approval.
+Status: approved by the user on 2026-12-17. Section 14 (posts and pages: manage), with decision 14 and TC-41 to TC-56: approved by the user on 2026-12-23. Section 15 (write and send), with decisions 15 and 16 and TC-57 to TC-70: draft (2026-12-23), not approved yet; the user approves it with the review of its prototype (decision 22). Decisions 19 to 22: user, 2026-12-23.
 
 Jagawp manages many WordPress sites from one dashboard, self-hosted on Cloudflare Workers. It is for one owner who maintains sites for themselves and their clients. The reference product is ManageWP (Orion): behaviour only, never its code, text, or images. Its Worker plugin (GPL) was read to learn the problems, not to be copied.
 
@@ -330,15 +330,14 @@ The page **Tulisan** (`/app/articles`, admin only): write an article once, give 
 16. **A sent post belongs to its site: the dashboard never overwrites it.** Proposed with the draft (2026-12-23).
 17. **Deleting for good works only on chosen posts already in the trash, up to 20 at once; there is no "Kosongkan sampah".** (user, 2026-12-23)
 18. **0.6 is built without a prototype**; its screen follows Pengguna WP and Plugin & tema. (user, 2026-12-23)
+19. **0.7 sends the featured image only.** Images inside the text come later; until then they are added through Edit di WordPress. (user, 2026-12-23)
+20. **No SEO plugin fields in 0.7** (Yoast's or Rank Math's title, description, focus keyword); they are filled in through Edit di WordPress. (user, 2026-12-23)
+21. **The same article on several sites gets a note only**: nothing is blocked, and no main site or canonical address is set. (user, 2026-12-23)
+22. **The editor and the send dialog get a prototype, reviewed by the user before phase 7 is built.** (user, 2026-12-23)
 
 ## Open questions
 
-All for 0.7. Each has a recommendation; the text above follows it until the user answers.
-
-1. **Images inside the text.** Recommended: later; the featured image only, as agreed. Each extra image is one more file to send to every site.
-2. **SEO plugin fields**, such as Yoast's or Rank Math's title, description, and focus keyword. Recommended: later; they are filled in through Edit di WordPress. Each plugin stores them its own way.
-3. **The same article on several sites.** Recommended: the note only. The other choice is a "main site" whose address the copies name as canonical, which needs support per SEO plugin.
-4. **A prototype** of the editor and the send dialog. Recommended: yes, reviewed before phase 7 is built.
+None. The user approves section 15 as a whole with the review of its prototype (decision 22).
 
 ## Acceptance
 

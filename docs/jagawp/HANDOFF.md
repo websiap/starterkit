@@ -4,12 +4,12 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-23)
 
-- Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, merged with `main` up to ec0d1d0caf (merge b805378ec3, the last pushed commit). Everything is pushed: `jagawp/v0.6.0` (5b315a7ca2) and the documents commit that carries this file. Nothing uncommitted, no code half-done.
+- Branch: `usecase/jagawp`, worktree `../websiap-starterkit-jagawp`, merged with `main` up to ec0d1d0caf (merge b805378ec3, the last pushed commit). Pushed: `jagawp/v0.6.0` (5b315a7ca2) and the documents of the release. The documents commit with the answers for 0.7 may still be local. Nothing uncommitted, no code half-done.
 - **Phase 6 (0.6: Pos & halaman) is built and released with connector 0.5.0.** Its exit on the user's Worker is open.
 - `bun run check` passes; `bun run test`: 88 files, 849 passed, 1 skipped. Every part of `connector:test` and `connector:test-updates` passes with 0.5.0, and the released 0.4.0 was seen to update itself to 0.5.0 on the local WordPress.
 - Released (no GitHub Release and no deploy was ever made here; the installer follows the latest version): `jagawp/v0.6.0` (5b315a7ca2, 2026-12-23: posts and pages, connector 0.5.0), `jagawp/v0.5.2` (accf470f3f, 2026-12-21: Nonaktifkan on the plugin cards of Kerentanan, a clearer inactive badge, migration `monitor_0005_component_active`), `v0.5.1` (fc4bd0656f, documents only), `v0.5.0` (d14b0a6e09: site backup and restore, connector 0.4.0, sidebar groups, English URLs), `v0.4.0` (120ee7341b), `v0.3.0` (91185da0a5), `v0.2.1`, `v0.2.0`, `v0.1.1`. The released connector is 0.5.0. Check a release's package for `client/connector/jagawp-connector.zip`, whose SHA-256 must equal the one in `src/features/sites/connector.json` of the same build.
 - Phase 5 (Backup and restore) is built through step 6 and released, but **not closed**: its browser check of "Backup dulu" and its exit in the user's environment are open.
-- Posts (user, 2026-12-23), two stages. SPEC section 14 (0.6, manage) is approved, with decisions 17 (delete for good only chosen posts already in the trash, no "Kosongkan sampah") and 18 (no prototype). Section 15 (0.7, write and send) is a **draft waiting for the user's approval**, with four open questions; no code for it.
+- Posts (user, 2026-12-23), two stages. SPEC section 14 (0.6, manage) is approved, with decisions 17 (delete for good only chosen posts already in the trash, no "Kosongkan sampah") and 18 (no prototype). Section 15 (0.7, write and send) is a **draft**: its open questions are answered (decisions 19 to 22), and the user approves it with the review of its prototype. No prototype and no code for it yet.
 - Backup decisions (user, 2026-12-21) are in SPEC section 12 and decision 9. Sidebar and URLs (user, 2026-12-21): three groups (Situs & klien, Perawatan, Pantauan) above Pengelolaan, set by `group` and `order` in each plugin's `client.ts`; page paths and the site page's tab hashes are English (`/app/sites`, `/app/updates`, `#maintenance`, ...); `/laporan/:token` redirects (301) to `/reports/:token`; old `/app/<indonesian>` bookmarks are not redirected.
 
 ## Next
@@ -17,7 +17,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 1. Phase 5, open step: check "Backup dulu" (`sit_jobs.hold`, `sitebackup/updates.ts`, `POST /api/backup/updates`) in a browser. With `bun run dev` and the local RustFS (`s3`, port 9010), tick it on Pembaruan at 1280 and 360 px and watch the batch page ("Menunggu backup situs selesai." then progress).
 2. Phase 5's exit in the user's environment: a staging site damaged and restored, then restored from zero.
 3. Phase 6's exit (PLAN): on the user's Worker, updated to 0.6.0, with a trial site's connector updated from Pembaruan: change a post, schedule one and see it appear, trash and restore one, open its editor.
-4. Waiting on the user: approve SPEC section 15 and answer its four open questions (images in the text, SEO fields, the same article on several sites, a prototype of the editor). Then phase 7.
+4. Phase 7 step (a): the prototype of the page Tulisan, its editor, and the send dialog (skill `websiap-prototype`), on the kit already in `docs/jagawp/prototypes/`. The user reviews it and approves SPEC section 15 with it; only then steps (b) to (g).
 5. Still waiting, all on the user's Worker: update it to 0.6.0 and each site's connector (0.1.0 by hand once, then from Pembaruan); the exits of phases 1 to 4 (zaduna.my.id trial, Telegram down and up, maintenance mode and cleanup on a trial site, a real scheduled run, a client's report emailed). Never a changing command on a live site without the user's yes.
 
 ## What exists

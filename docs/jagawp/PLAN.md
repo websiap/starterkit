@@ -167,7 +167,7 @@ Exit: on the user's Worker, with the connector of a trial site updated from Pemb
 
 ### 7. Posts: write and send (0.7)
 
-SPEC section 15. Needs phase 6, the user's approval, and the answers to the SPEC's open questions; connector **0.6.0** (`ARTICLES_MIN`), released with the app's 0.7.0. `includes/articles.php` in the connector; tables `pst_…` in the `siteposts` plugin.
+SPEC section 15. Needs phase 6 and the user's approval, given with the review of step (a)'s prototype (SPEC decision 22; decisions 19 to 21 settle images in the text, SEO fields, and copies on several sites); connector **0.6.0** (`ARTICLES_MIN`), released with the app's 0.7.0. `includes/articles.php` in the connector; tables `pst_…` in the `siteposts` plugin.
 
 Copied, with their tests, never imported:
 
@@ -178,7 +178,7 @@ Copied, with their tests, never imported:
 
 Steps:
 
-- [ ] (a) A prototype of the editor and the send dialog, reviewed by the user (if open question 4 is answered so).
+- [ ] (a) A prototype of the editor and the send dialog, reviewed by the user before any code (SPEC decision 22).
 - [ ] (b) Articles: `siteposts_0001_articles` (`pst_articles`, `pst_images` as a rowless table, `pst_publications`), create, save with a version, duplicate, delete, the page **Tulisan** with the editor (loaded only there). TC-60, and the document part of TC-57.
 - [ ] (c) Blocks: `blocks.ts` turns the document into WordPress blocks; vectors in `wordpress/jagawp-connector/tests/vectors.json`, checked by both sides; the connector's check of blocks, tags, and attributes. A browser check with a throwaway WordPress 6.4 in its own Compose project beside the newest one, so the test site and its data are not touched. TC-57, TC-58, TC-59.
 - [ ] (d) The image: shrink, upload (`upload = { maxSize }`), the row in `pst_images` with the 200 MB limit, the preview, and the token route under the plugin's own `serverApi` prefix. TC-61.
@@ -199,7 +199,7 @@ Exit: on the user's Worker, one article with an image is sent to two trial sites
 - MCP tools, so an AI app can read site status.
 - Team members with access per site (server-manager's `access.ts`).
 - Link monitor, template builder, clone, Google Analytics.
-- Posts (after 0.7, SPEC open questions 1 to 3): other post types such as WooCommerce products, images inside an article, SEO plugin fields, a canonical address for copies of an article.
+- Posts (after 0.7, SPEC decisions 11 and 19 to 21): other post types such as WooCommerce products, images inside an article, SEO plugin fields, a canonical address for copies of an article.
 
 ## Progress log
 
@@ -253,3 +253,4 @@ Exit: on the user's Worker, one article with an image is sent to two trial sites
 - 2026-12-23: The user approved SPEC section 14 with the recommendations for deleting for good (decision 17) and no prototype (decision 18), and phase 6 started. Section 15 stays a draft.
 - 2026-12-23: Phase 6 built, steps (a) to (g); its exit is open. Connector 0.5.0 (unreleased): `includes/posts.php` (`posts`, `post_terms`, `post_change`) and `login` with a post's id. Worker: the plugin `siteposts` (no table, no migration), three RPC methods, the tab **Pos & halaman** with its dialogs, activity actions for posts. Measured first on the 20,000-post fixture: page 1, page 1,000, and the title search take 10 to 60 ms in PHP, 47 to 67 ms over HTTP, so the SPEC's search rule stays. Settled in the build: WP-Cron counts as late after 15 minutes (SPEC section 14). Tests: `siteposts.test.ts` (TC-42, TC-52 to TC-55 on the dashboard's side) and the connector's `tests/posts.ts` (TC-41, TC-43 to TC-56), which was seen to fail with the content filter, the template guard, or the lock check taken out. Browser check at 1280×800 and 360×640 against the real connector, through mocked API routes that sign the commands: all passed after one fix (**Ubah pos** did not scroll on a short phone, because the starter's `DialogContent` does not). `bun run test` 88 files, 849 passed, 1 skipped; every part of `connector:test` and `connector:test-updates` passed. The released 0.4.0 (from the tag `jagawp/v0.5.2`), installed on the local WordPress, updated itself to 0.5.0 and then listed posts (a one-off script; `tests/e2e.ts` covers the self-update from the current version only).
 - 2026-12-23: Released `jagawp/v0.6.0` (user, "oke push dan rilis") on 5b315a7ca2: phase 6 with connector 0.5.0, and the installer description now names posts and pages. Before the tag: `bun run check` and `bun run test` green, the package built locally from that commit (title and description in `release.json`; the connector zip's SHA-256 equal to the one in `connector.json`), the branch pushed. The tag was pushed alone and the remote tag checked. The Release and CI workflows passed. No GitHub Release and no deploy. Phase 6's exit was not run before the release.
+- 2026-12-23: The user answered the four open questions for 0.7, each as recommended: featured image only, no SEO plugin fields, a note only for the same article on several sites, and a prototype first (SPEC decisions 19 to 22). Next is phase 7 step (a).
