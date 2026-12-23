@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase A, step 3** (`periods.ts`). Phases 0–9 are built and released (`bimbel/v0.2.1`); the user approved SPEC on 2026-12-23. Release and deployment need their own request.
+Status: **Phase A, step 4** (`programs.ts` and the page `Program`). Phases 0–9 are built and released (`bimbel/v0.2.1`); the user approved SPEC on 2026-12-23. Release and deployment need their own request.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -117,7 +117,7 @@ Changes the plugin `src/features/bimbel/`. SPEC §4.1–4.3, 4.6, 6.1–6.8, 6.1
 - [x] 0. The user approves SPEC and answers open questions 1–4 (2026-12-23: SPEC §9, decisions 12–15).
 - [x] 1. Prototype of the changed screens (Program, enroll and register, invoice list, pay sheet, receipt with several lines, `Terapkan harga baru`) in `docs/bimbel/prototypes/`; the user approved it on 2026-12-23. Skill `websiap-prototype`.
 - [x] 2. Migration `bimbel_0004_programs`: new tables, copy, `cash` rebuild (SPEC §6.18), with the old-data test. Reuse: the test pattern of absensi `attendance-migration.test.ts` (`applyMigrations` up to a name, old rows, the rest, compare, `foreign_key_check`); the table rebuild of school-payment `schoolpay_0005_scholarship_once`. The columns that phases B and C need nullable (`number`, `token`) and the full `plan_type` and `status` checks are in from the start, so later phases only add columns and tables.
-- [ ] 3. `periods.ts`, pure functions with unit tests: keys, due dates, clamping, proration, instalment split. No import from the server, so the browser previews the same schedule.
+- [x] 3. `periods.ts`, pure functions with unit tests: keys, due dates, clamping, proration, instalment split. No import from the server, so the browser previews the same schedule.
 - [ ] 4. `programs.ts` (replaces `tariffs.ts`): programs, fee items, price lists, locks; page `Program`. `enrollments.ts`: enroll, stop, finish, price copy, `Terapkan harga baru`.
 - [ ] 5. `invoices.ts` (replaces the bill part of `billing.ts`): issue, void, overdue; `autobilling.ts` calls it, its schedule unchanged. Reuse: school-payment `invoices.ts` (lines, preview then generate) and `counter.ts` (`nextNumber`) for the invoice number; the receipt counter stays as it is.
 - [ ] 6. `payments.ts`: one payment over several invoices, allocations per line, cash entries per category, void, receipt views. Reuse: school-payment `cashier.ts` (`openLines`, `check` then record in one write, `voidTransaction`, `publicReceipt`).
@@ -199,3 +199,4 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-23 (user): SPEC approved, with the recommendations on open questions 1–4 (decisions 12–15). Phase A starts with the prototype.
 - 2026-12-23: phase A prototype built: `app-program`, `app-harga`, `app-kartu` new, `app-tagihan` replaces `app-spp`, registration, promotion, receipt and settings changed. It showed a gap: a new price applied "from month X" would also have hit earlier months billed late. SPEC §3, §6.2 and TC-20 now keep both prices. The user decided that the DP is paid at registration with the one-time fees (decision 12).
 - 2026-12-23 (user): prototype approved. Step 2 done: migration `bimbel_0004_programs` and `migrations.test.ts` (old data of every kind, the time zone edge, an empty database; six deliberate breaks of the SQL were each caught). The plugin now comes after `settings`, whose table the migration reads. The `cash` source `spp` became `pembayaran` in the old payment code too, because the rebuilt table refuses `spp`. Checked in Chromium at 1280 and 360 px with the three roles.
+- 2026-12-23 (user): steps 3 to 8 may run in order, one local commit each. Step 3 done: `periods.ts` and `periods.test.ts` (keys, due dates, clamping, proration, instalments, the price from a month, the first months of an enrollment, spreading the discount, grouping by due date).

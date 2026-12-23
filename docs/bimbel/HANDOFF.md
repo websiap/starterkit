@@ -3,14 +3,14 @@
 ## Where the work stands (2026-12-23)
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0` (2026-11-25), `bimbel/v0.2.0` (2026-12-01), `bimbel/v0.2.1` (2026-12-13, the version in the public installer catalog). Nothing of phase A is released.
-- PLAN phases 0–9 are done. **The current goal is the new payment model, phases A–C.** Done: the documents, the prototype (approved by the user), and the migration `bimbel_0004_programs` with its old-data test. The app still runs on the old tables: tariffs, bills and receipts are read and written as in v0.2.1 until steps 4–8 replace that code.
+- PLAN phases 0–9 are done. **The current goal is the new payment model, phases A–C.** Done: the documents, the prototype (approved by the user), the migration `bimbel_0004_programs` with its old-data test, and `periods.ts` (pure schedule functions, not called yet). The app still runs on the old tables: tariffs, bills and receipts are read and written as in v0.2.1 until steps 4–8 replace that code.
 - The user approved the SPEC on 2026-12-23, with open questions 1–4 answered (SPEC §9, decisions 12–15). Questions 5–11 stay open until phases B and C.
 - The commits of phase A so far are local, **not pushed**. Nothing is uncommitted.
-- `bun run check` and `bun run test` pass (82 test files) with the migration in place.
+- `bun run check` and `bun run test` pass (83 test files). On a busy computer a test in `billing.test.ts` can pass its 5-second limit; rerun it alone before looking for a bug.
 
 ## Next
 
-PLAN phase A, step 3: `periods.ts`, pure functions with unit tests (keys, due dates, clamping, proration, instalment split). The rules are SPEC §6.3; `periodsIn` in `docs/bimbel/prototypes/assets/data.js` shows them working, including the price from a month (§6.2). Then step 4.
+PLAN phase A, step 4: programs, fee items and prices with the page `Program`, then enrollments. The user approved steps 3 to 8 in order (2026-12-23), one local commit per step; step 9 and any push or release need their word. `docs/bimbel/prototypes/app-program.html` shows the page.
 
 ## What exists
 

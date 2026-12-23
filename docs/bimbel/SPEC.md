@@ -364,7 +364,6 @@ Limits: 5,000,000 rows read and 100,000 written per day. Measured with the migra
 | The upgrade | about 39 per old bill | about 18 per old bill with one receipt |
 
 - 1,000 students: the billing day writes about 12,000 rows, and all of them paying on one day about 16,000 more. The run is a small part of the daily limit.
-- The upgrade of a database with more than about 5,000 old bills would write more than one day's limit. The first release is a month old, so none is likely near that (not checked); the release notes name it.
 - Lists of open invoices read a partial index on `owed > 0`, so years of paid invoices cost nothing. Balance, lots and unbilled attendance are read per student or enrollment through their indexes, never by a scan of the table.
 - The upgrade fits a day up to roughly 5,000 old bills. The first release was on 2026-11-25, so no install should be near that; the release notes say that a larger one needs the Workers Paid plan on that day.
 - Nothing here polls, and the only public page is the receipt, read by its unique token.

@@ -1,0 +1,125 @@
+import { MONTH_NAMES, rupiah } from './contract'
+
+// What a fee asks for in a month (SPEC 6.3): keys, due dates, amounts. Pure: the server issues from it and the browser
+// previews the same schedule. A key comes from the calendar and the plan, never from counting lines that exist, so a
+// voided invoice or a leave cannot shift, repeat or prolong a plan. Months are `YYYY-MM`, dates `YYYY-MM-DD`.
+
+/** `dueDay` null: the day of the start date. `periods` null: no end. */
+export type RecurringParams = { interval: number; periods: number | null; dueDay: number | null; prorate: boolean }
+export type InstallmentParams = { dp: number; count: number; interval: number; dueDay: number | null }
+export type Plan =
+  | { planType: 'one_time'; params: Record<string, never> }
+  | { planType: 'recurring'; params: RecurringParams }
+  | { planType: 'installment'; params: InstallmentParams }
+export type PlanType = Plan['planType']
+
+/** A fee with its copied price. From month `nextFrom` on, a recurring fee costs `nextAmount` (`Terapkan harga baru`). */
+export type Fee = Plan & { name: string; amount: number | null; nextAmount?: number | null; nextFrom?: string | null }
+/** One thing a fee asks for. `amount` is null while the fee has no price. */
+export type Period = { key: string; dueOn: string; amount: number | null; description: string }
+
+const index = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1
+export const monthKey = (date: string) => date.slice(0, 7)
+export function addMonths(month: string, count: number): string {
+  const moved = index(month) + count
+  return `${String(Math.floor(moved / 12)).padStart(4, '0')}-${String((moved % 12) + 1).padStart(2, '0')}`
+}
+export const monthLabel = (month: string) => `${MONTH_NAMES[Number(month.slice(5, 7))]} ${month.slice(0, 4)}`
+const daysIn = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
+
+/** Day `day` of a month, or its last day when it has no such day (31 → 28 February). */
+export const dueIn = (month: string, day: number) => `${month}-${String(Math.min(day, daysIn(month))).padStart(2, '0')}`
+
+/** The price of a fee for the month a period starts in. */
+export const priceIn = (fee: Pick<Fee, 'amount' | 'nextAmount' | 'nextFrom'>, month: string): number | null =>
+  fee.nextFrom && fee.nextAmount != null && month >= fee.nextFrom ? fee.nextAmount : fee.amount
+
+function recurring(fee: Fee, params: RecurringParams, startOn: string, month: string, rounding: number): Period[] {
+  const passed = index(month) - index(startOn)
+  if (passed % params.interval !== 0 || (params.periods !== null && passed / params.interval >= params.periods)) return []
+  const until = params.interval > 1 ? ` – ${monthLabel(addMonths(month, params.interval - 1))}` : ''
+  let amount = priceIn(fee, month)
+  let description = `${fee.name} ${monthLabel(month)}${until}`
+  const startDay = Number(startOn.slice(8))
+  if (passed === 0 && params.prorate && startDay > 1) {
+    const days = Array.from({ length: params.interval }, (_, i) => daysIn(addMonths(month, i))).reduce((sum, n) => sum + n, 0)
+    const left = days - startDay + 1
+    if (amount !== null) amount = Math.floor((amount * left) / (days * rounding)) * rounding
+    description += ` (prorata ${left}/${days} hari)`
+  }
+  return [{ key: month, dueOn: dueIn(month, params.dueDay ?? startDay), amount, description }]
+}
+
+function installments(fee: Fee, params: InstallmentParams, startOn: string, month: string, rounding: number): Period[] {
+  const passed = index(month) - index(startOn)
+  const result: Period[] = []
+  const dp = fee.amount === null ? 0 : Math.min(params.dp, fee.amount)
+  if (params.dp > 0 && passed === 0) result.push({ key: 'dp', dueOn: startOn, amount: fee.amount === null ? null : dp, description: `${fee.name}, DP` })
+  if (passed % params.interval !== 0) return result
+  const n = passed / params.interval + (params.dp > 0 ? 0 : 1)
+  if (n < 1 || n > params.count) return result
+  const rest = (fee.amount ?? 0) - dp
+  const part = Math.floor(rest / (params.count * rounding)) * rounding
+  result.push({
+    key: `cicil-${n}`, dueOn: dueIn(month, params.dueDay ?? Number(startOn.slice(8))),
+    amount: fee.amount === null ? null : n === params.count ? rest - part * (params.count - 1) : part,
+    description: `${fee.name}, cicilan ${n} dari ${params.count}`,
+  })
+  return result
+}
+
+/** What a fee that started on `startOn` asks for in `month`. `rounding` is the setting `bimbel.rounding`. */
+export function periodsIn(fee: Fee, startOn: string, month: string, rounding: number): Period[] {
+  if (month < monthKey(startOn)) return []
+  if (fee.planType === 'one_time') return month === monthKey(startOn) ? [{ key: 'once', dueOn: startOn, amount: fee.amount, description: fee.name }] : []
+  return fee.planType === 'recurring' ? recurring(fee, fee.params, startOn, month, rounding) : installments(fee, fee.params, startOn, month, rounding)
+}
+
+/** The first `count` periods of a fee, for a preview. */
+export function schedule(fee: Fee, startOn: string, rounding: number, count: number): Period[] {
+  const result: Period[] = []
+  // The longest gap between two periods is 12 months.
+  for (let passed = 0; passed <= count * 12 && result.length < count; passed++) result.push(...periodsIn(fee, startOn, addMonths(monthKey(startOn), passed), rounding))
+  return result.slice(0, count)
+}
+
+/** The months an enrollment is billed for at once: from its start to this month, and the start month even when it is ahead. */
+export function firstMonths(startOn: string, today: string): string[] {
+  const start = monthKey(startOn)
+  return Array.from({ length: Math.max(0, index(today) - index(start)) + 1 }, (_, i) => addMonths(start, i))
+}
+
+/** Paid at registration (SPEC 4.1), and the order a payment fills the lines of an invoice in: one-time fees, then the DP. */
+export const payRank = (key: string | null) => key === 'once' ? 0 : key === 'dp' ? 1 : 2
+export const isUpfront = (key: string | null) => payRank(key) < 2
+
+/** A period on its way to an invoice: a due date already passed becomes the issue date. */
+export type Draft = Period & { amount: number; discount: number }
+export const draft = (period: Period & { amount: number }, issuedOn: string): Draft => ({ ...period, dueOn: period.dueOn < issuedOn ? issuedOn : period.dueOn, discount: 0 })
+
+/** Spreads the one-off registration discount over the one-time lines, in their order. Returns what did not fit. */
+export function spreadDiscount(drafts: Draft[], discount: number): number {
+  let left = discount
+  for (const line of drafts) {
+    if (line.key !== 'once') continue
+    line.discount = Math.min(left, line.amount)
+    left -= line.discount
+  }
+  return left
+}
+
+/** One group per due date, earliest first: each becomes one invoice (SPEC 6.4). */
+export function groupByDue<T extends { dueOn: string }>(drafts: T[]): { dueOn: string; lines: T[] }[] {
+  return [...new Set(drafts.map(line => line.dueOn))].sort().map(dueOn => ({ dueOn, lines: drafts.filter(line => line.dueOn === dueOn) }))
+}
+
+const dueText = (day: number | null) => day === null ? 'tanggal mulai' : day === 31 ? 'akhir bulan' : `tanggal ${day}`
+const everyText = (interval: number) => interval === 1 ? 'tiap bulan' : `tiap ${interval} bulan`
+
+/** A plan in one line, for the pages. */
+export function planText(plan: Plan): string {
+  if (plan.planType === 'one_time') return 'Sekali, saat mulai'
+  const { interval, dueDay } = plan.params
+  if (plan.planType === 'recurring') return `Berkala ${everyText(interval)}${plan.params.periods ? `, ${plan.params.periods} kali` : ''}, jatuh tempo ${dueText(dueDay)}${plan.params.prorate ? ', prorata di awal' : ''}`
+  return `Cicilan: ${plan.params.dp ? `DP ${rupiah(plan.params.dp)} + ` : ''}${plan.params.count} kali ${everyText(interval)}, jatuh tempo ${dueText(dueDay)}`
+}
