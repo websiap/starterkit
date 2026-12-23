@@ -22,6 +22,9 @@ const MAX_TOOL_ROUNDS = 6
 const HISTORY_ROWS = 40
 const HISTORY_MESSAGES = 20
 
+/** How many handled deliveries the agent remembers. An older one is still known by its message row. */
+const DELIVERIES_KEPT = 50
+
 /** A stored customer message that waits for the AI. Without `id` it comes from v0.1.0, which stored it only when answering. */
 type PendingMessage = { id?: string; text: string; receivedAt: number }
 
@@ -33,6 +36,8 @@ export interface AgentBufferState {
   toolCallsInLast2Turns: number
   lastSearchKbScore: number
   imageRetryCount: number
+  /** The channel's ids of the last deliveries handled, newest last. Missing in the state of v0.1.0. */
+  deliveries: string[]
 }
 
 const DEFAULT_STATE: AgentBufferState = {
@@ -43,9 +48,10 @@ const DEFAULT_STATE: AgentBufferState = {
   toolCallsInLast2Turns: 0,
   lastSearchKbScore: 1,
   imageRetryCount: 0,
+  deliveries: [],
 }
 
-type IngestResult = { acknowledged: true; ignored?: boolean; paused?: boolean }
+type IngestResult = { acknowledged: true; ignored?: true; paused?: true; duplicate?: true }
 
 export class SapabotAgent extends DurableObject<Cloudflare.Env> {
   /** The last `ingest` in line: messages of one conversation are taken in one at a time, in order of arrival. */
@@ -82,11 +88,19 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
 
   private async receive(payload: IncomingMessage): Promise<IngestResult> {
     const db = database(this.env)
+    const { deliveryId } = payload
+    // A delivery counts as handled once its message is stored, and is saved together with the buffer: when something
+    // fails before that, the channel's next try goes through.
+    const handled = (state: AgentBufferState) => {
+      if (deliveryId) state.deliveries = [...state.deliveries, deliveryId].slice(-DELIVERIES_KEPT)
+    }
+    if (deliveryId && (await this.loadState()).deliveries.includes(deliveryId)) return { acknowledged: true, duplicate: true }
 
     // Owner replied directly (e.g. GOWA is_from_me) → pause bot for 1 hour
     if (payload.isOwnerMessage) {
       const conv = await db.sapabotGetOrCreateConv(payload.channel, payload.channelUserId, payload.displayName)
       await db.sapabotSetConvPaused(conv.id, Date.now() + SPAM_SNOOZE_MS)
+      await this.updateState(handled)
       return { acknowledged: true, paused: true }
     }
 
@@ -100,19 +114,26 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       displayName: payload.displayName,
       content,
       typed: !payload.audioUrl && !payload.imageUrl,
+      deliveryId,
+      sentAt: payload.sentAt,
     })
 
-    const answers = message.next === 'answer'
     const state = await this.updateState(state => {
+      handled(state)
+      if (message.next === 'late' || message.next === 'duplicate') return
       state.conversationId = message.conversationId
       state.channel = payload.channel
       state.channelUserId = payload.channelUserId
       // In a pause the team answers: nothing waits for the AI any more. Everything is in the history when it returns.
-      if (!answers) state.pendingMessages = []
-      else state.pendingMessages = [...state.pendingMessages, { id: message.messageId, text: content, receivedAt: message.createdAt }]
+      if (message.next === 'paused') state.pendingMessages = []
+      else if (state.pendingMessages.every(m => m.id !== message.messageId)) {
+        state.pendingMessages = [...state.pendingMessages, { id: message.messageId, text: content, receivedAt: message.createdAt }]
+      }
       if (payload.imageUrl) state.imageRetryCount = 0
     })
-    if (!answers) return { acknowledged: true, paused: true }
+    if (message.next === 'duplicate') return { acknowledged: true, duplicate: true }
+    if (message.next === 'late') return { acknowledged: true }
+    if (message.next === 'paused') return { acknowledged: true, paused: true }
 
     const now = Date.now()
     const bufferMs = Math.max(1, message.bufferSeconds) * 1000

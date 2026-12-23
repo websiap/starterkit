@@ -2,6 +2,7 @@
 // finishes jobs under ctx.write, and re-enqueues recurring maintenance schedules.
 import type { RpcContext } from '@/server/plugin'
 import { database } from '@/server/db'
+import { deliverDue, nextMailDue } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/read'
 import {
   claimDueJobs,
@@ -17,7 +18,12 @@ import { autoApplyCopilot, runFlywheel } from './flywheel'
 import { runFollowups } from './followup'
 import { checkBotHealth } from './watchdog'
 
-async function runOneJob(env: Cloudflare.Env, job: JobRow): Promise<void> {
+async function runOneJob(ctx: RpcContext, job: JobRow): Promise<void> {
+  const { env } = ctx
+  if (job.kind === 'mail_delivery') {
+    await deliverDue(ctx)
+    return
+  }
   if (job.kind === 'watchdog_check') {
     await checkBotHealth(env)
     return
@@ -39,7 +45,7 @@ export async function runAlarm(ctx: RpcContext): Promise<void> {
   const due = await ctx.write(() => claimDueJobs(ctx.storage, now, 5))
   for (const job of due) {
     try {
-      await runOneJob(ctx.env, job)
+      await runOneJob(ctx, job)
       await ctx.write(() => {
         finishJob(ctx.storage, job, { ok: true })
         // Re-schedule recurring jobs cleanly
@@ -55,6 +61,10 @@ export async function runAlarm(ctx: RpcContext): Promise<void> {
             { kind: 'nightly_maintenance', entity: 'recurring', runAt: nextDailyRunAt(hourWib, doneAt) },
             doneAt,
           )
+        } else if (job.kind === 'mail_delivery') {
+          // A mail that the server did not take is tried again when it is due.
+          const due = nextMailDue(ctx.sql)
+          if (due !== null) enqueueJob(ctx.storage, { kind: 'mail_delivery', entity: 'retry', runAt: due }, doneAt)
         }
       })
     } catch (err) {

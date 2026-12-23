@@ -18,6 +18,8 @@ import type {
 } from './contract'
 
 export const SPAM_SNOOZE_MS = 60 * 60 * 1000 // 1 hour
+/** WhatsApp takes answers for 24 hours after a message; Meta may deliver one days late. An hour is kept in hand. */
+const TOO_LATE_MS = 23 * 60 * 60 * 1000
 export const DAILY_CAP_SNOOZE_MS = 12 * 60 * 60 * 1000 // 12 hours
 export const DAILY_TURN_CAP = 60
 export const DAILY_CAP_MESSAGE =
@@ -136,19 +138,41 @@ export function appendMessage(sql: SqlStorage, input: AppendMessageInput): strin
  */
 export function receiveMessage(sql: SqlStorage, input: ReceiveInput, now = Date.now()): ReceivedMessage {
   const conv = getOrCreateConversation(sql, input.channel, input.channelUserId, input.displayName)
+  const late = input.sentAt !== undefined && now - input.sentAt >= TOO_LATE_MS
+  const received = {
+    conversationId: conv.id,
+    messageId: input.deliveryId ? `${conv.id}:${input.deliveryId}` : crypto.randomUUID(),
+    createdAt: late ? input.sentAt! : now,
+    bufferSeconds: getSetting(sql, 'sapabot.bufferSeconds'),
+  }
   let paused = isBotPaused(sql, conv.id, now)
-  if (!paused && input.typed && isRepeatSpam(sql, conv.id, input.content)) {
+
+  // Stored before, but the agent does not know it: it stopped right after storing (answer it now), or long ago.
+  const storedAt = messageTime(sql, received.messageId)
+  if (storedAt !== null) {
+    const next = late || isAnswered(sql, conv.id, storedAt) ? 'duplicate' : paused ? 'paused' : 'answer'
+    return { ...received, createdAt: storedAt, next }
+  }
+
+  if (!paused && !late && input.typed && isRepeatSpam(sql, conv.id, input.content)) {
     setConversationPausedUntil(sql, conv.id, now + SPAM_SNOOZE_MS)
     paused = true
   }
-  const messageId = appendMessage(sql, { conversationId: conv.id, role: 'user', content: input.content, createdAt: now })
-  return {
-    conversationId: conv.id,
-    messageId,
-    createdAt: now,
-    next: paused ? 'paused' : 'answer',
-    bufferSeconds: getSetting(sql, 'sapabot.bufferSeconds'),
-  }
+  appendMessage(sql, { id: received.messageId, conversationId: conv.id, role: 'user', content: input.content, createdAt: received.createdAt })
+  // A late message keeps its own time in the thread, and still brings the conversation to the top of the Inbox.
+  if (late) touchConversation(sql, conv.id, now)
+  return { ...received, next: late ? 'late' : paused ? 'paused' : 'answer' }
+}
+
+function messageTime(sql: SqlStorage, id: string): number | null {
+  return sql.exec<{ created_at: number }>('SELECT created_at FROM sb_messages WHERE id = ?', id).toArray()[0]?.created_at ?? null
+}
+
+/** Whether the bot or the team wrote in the conversation at or after this time. */
+function isAnswered(sql: SqlStorage, conversationId: string, since: number): boolean {
+  return sql.exec(
+    "SELECT 1 FROM sb_messages WHERE conversation_id = ? AND created_at >= ? AND role != 'user' LIMIT 1", conversationId, since,
+  ).toArray().length > 0
 }
 
 /** Before an AI turn: whether it may run. Over the daily limit it says so to the customer, and pauses. */

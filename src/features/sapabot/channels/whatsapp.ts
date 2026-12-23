@@ -60,6 +60,9 @@ interface WhatsAppWebhookPayload {
         contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>
         messages?: Array<{
           from?: string
+          id?: string
+          /** Seconds since 1970, as text. */
+          timestamp?: string
           type?: string
           text?: { body?: string }
           audio?: { id?: string }
@@ -110,7 +113,10 @@ export async function parseWhatsAppEvents(
         }
 
         if (!text && !audioUrl && !imageUrl) continue
-        out.push({ channel: 'whatsapp', channelUserId: m.from, displayName, text, audioUrl, imageUrl })
+        out.push({
+          channel: 'whatsapp', channelUserId: m.from, displayName, text, audioUrl, imageUrl,
+          deliveryId: m.id, sentAt: Number(m.timestamp) * 1000 || undefined,
+        })
       }
     }
   }

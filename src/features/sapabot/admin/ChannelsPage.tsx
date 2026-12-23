@@ -603,7 +603,11 @@ export default function ChannelsPage() {
               onChange={e => setOwnerEmail(e.target.value)}
               placeholder="pemilik@tokoanda.com"
               className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              aria-describedby="alert-email-hint"
             />
+            <p id="alert-email-hint" className="text-xs text-muted-foreground">
+              Email baru terkirim setelah server SMTP diaktifkan di Pengaturan, bagian Email (SMTP).
+            </p>
           </div>
         </div>
       </FormSheet>

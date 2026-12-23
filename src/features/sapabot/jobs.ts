@@ -1,7 +1,7 @@
 // Durable SQLite job queue driven by the Durable Object's single `alarm` hook.
 // Adapted from usecase/donations (atomic transactionSync alarm scheduling + leases + retry backoff).
 
-export type JobKind = 'watchdog_check' | 'followup_sweep' | 'nightly_maintenance'
+export type JobKind = 'watchdog_check' | 'followup_sweep' | 'nightly_maintenance' | 'mail_delivery'
 export type JobState = 'pending' | 'leased' | 'succeeded' | 'failed'
 
 export interface JobRow {

@@ -215,6 +215,10 @@ export interface IncomingMessage {
   audioUrl?: string
   imageUrl?: string
   isOwnerMessage?: boolean
+  /** The channel's id of this delivery, the same when it delivers it again. */
+  deliveryId?: string
+  /** When the customer sent it, where the channel says so (WhatsApp Cloud API). */
+  sentAt?: number
 }
 
 export interface ConversationRow {
@@ -270,14 +274,19 @@ export interface ReceiveInput {
   content: string
   /** Typed text only, no voice note or image: the rule against repeated messages applies. */
   typed: boolean
+  deliveryId?: string
+  sentAt?: number
 }
 
 export interface ReceivedMessage {
   conversationId: string
   messageId: string
   createdAt: number
-  /** What the agent does next: answer after the buffer, or stay silent because the bot is paused here. */
-  next: 'answer' | 'paused'
+  /**
+   * What the agent does next: answer after the buffer, stay silent because the bot is paused here, leave a message that
+   * came too late to be answered (`late`), or nothing at all because this delivery was handled before (`duplicate`).
+   */
+  next: 'answer' | 'paused' | 'late' | 'duplicate'
   bufferSeconds: number
 }
 

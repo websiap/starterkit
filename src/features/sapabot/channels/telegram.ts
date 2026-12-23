@@ -3,6 +3,7 @@ import type { ChannelConfig, IncomingMessage } from '../contract'
 import { maskTelegramToken, sleepMs, type ChannelAdapter, type SendReplyInput } from './shared'
 
 interface TelegramUpdate {
+  update_id?: number
   message?: {
     chat?: { id?: number | string; type?: string }
     from?: { id?: number | string; first_name?: string; last_name?: string; username?: string; is_bot?: boolean }
@@ -53,8 +54,11 @@ export async function parseTelegramUpdate(
   }
 
   if (!text && !audioUrl && !imageUrl) return null
-  return { channel: 'telegram', channelUserId, displayName, text, audioUrl, imageUrl }
+  return { channel: 'telegram', channelUserId, displayName, text, audioUrl, imageUrl, deliveryId: update.update_id?.toString() }
 }
+
+/** An alert to the owner that hangs must not hold up the answer to the customer. */
+const SEND_TIMEOUT_MS = 15_000
 
 export async function sendTelegramText(
   chatId: string,
@@ -67,6 +71,7 @@ export async function sendTelegramText(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: chatId, text }),
+    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   })
   if (!res.ok) {
     const detail = (await res.text().catch(() => '')).slice(0, 200)

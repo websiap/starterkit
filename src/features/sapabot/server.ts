@@ -1,4 +1,5 @@
 // SQL and domain rules for SapaBot. Runs only inside the Durable Object `Db`.
+import { enqueueMail, mailEnabled } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/read'
 import { getSecret } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
@@ -16,6 +17,7 @@ import type {
   ResolvedAiConfig,
   SapabotStatus,
 } from './contract'
+import { enqueueJob } from './jobs'
 import { startOfMonthMs } from './pricing'
 
 function splitCsv(raw: string): string[] {
@@ -165,13 +167,26 @@ export async function getCalcomConfig(ctx: Pick<RpcContext, 'sql' | 'storage' | 
   }
 }
 
+/**
+ * Puts an alert to the owner in the outbox of the starter's mail plugin, and has the next alarm deliver it. False without
+ * a mail server: the mail would wait in the outbox until someone sets one up, and arrive long after the ticket.
+ */
+export function queueOwnerMail(storage: DurableObjectStorage, to: string, alert: { subject: string; body: string }): boolean {
+  if (!mailEnabled(storage.sql)) return false
+  // The AI wrote part of the subject: one line, within the outbox's limit.
+  const subject = alert.subject.replace(/\s+/g, ' ').trim().slice(0, 300)
+  enqueueMail(storage.sql, { to, subject, text: alert.body })
+  enqueueJob(storage, { kind: 'mail_delivery' })
+  return true
+}
+
 export async function getChannelsSummary(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>): Promise<ChannelsSummary> {
   const [ch, cal] = await Promise.all([getChannelConfig(ctx), getCalcomConfig(ctx)])
   const ownerAlertChannels: string[] = []
   const telegramConfigured = Boolean(ch.telegramBotToken)
   const ownerAlertReady = telegramConfigured && Boolean(ch.ownerTelegramChatId)
   if (ownerAlertReady) ownerAlertChannels.push('Telegram')
-  if (ch.ownerEmail) ownerAlertChannels.push('Email')
+  if (ch.ownerEmail && mailEnabled(ctx.sql)) ownerAlertChannels.push('Email')
 
   return {
     telegram: {

@@ -60,6 +60,9 @@ const plugin = definePlugin({
     sapabotChannelConfig: read(ctx => sapabot.getChannelConfig(ctx)),
     sapabotCalcomConfig: read(ctx => sapabot.getCalcomConfig(ctx)),
     sapabotChannelsSummary: read(ctx => sapabot.getChannelsSummary(ctx)),
+    sapabotQueueOwnerMail: write(({ storage }, to: string, alert: { subject: string; body: string }) =>
+      sapabot.queueOwnerMail(storage, to, alert),
+    ),
 
     // Knowledge Base
     sapabotListKbDocs: read(({ sql }) => kbDocs.listKbDocs(sql)),

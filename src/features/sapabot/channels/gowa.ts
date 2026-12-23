@@ -52,6 +52,8 @@ interface GowaWebhookBody {
     from_name?: string
     sender_display_name?: string
     is_from_me?: boolean
+    /** `api` for a message that was sent through GOWA's own API, so by this bot. */
+    source?: string
     body?: string
     text?: string
     caption?: string
@@ -66,7 +68,8 @@ function normalizePhoneOrJid(raw: string): string {
   return raw.trim()
 }
 
-export function parseGowaEvent(body: unknown): ParsedGowaEvent {
+/** `requestId` is `X-Webhook-Request-Id`, which GOWA keeps when it delivers an event again. */
+export function parseGowaEvent(body: unknown, requestId?: string): ParsedGowaEvent {
   const data = body as GowaWebhookBody
   const event = (data?.event ?? '').trim().toLowerCase()
   const payload = data?.payload
@@ -80,7 +83,7 @@ export function parseGowaEvent(body: unknown): ParsedGowaEvent {
     }
   }
 
-  if (event !== 'message' || !payload) return { kind: 'ignore' }
+  if (event !== 'message' || !payload || payload.source === 'api') return { kind: 'ignore' }
 
   const chatId = (payload.chat_id || payload.from || '').trim()
   if (!chatId) return { kind: 'ignore' }
@@ -91,6 +94,7 @@ export function parseGowaEvent(body: unknown): ParsedGowaEvent {
 
   const channelUserId = normalizePhoneOrJid(chatId)
   const displayName = (payload.sender_display_name || payload.from_name || '').trim() || undefined
+  const deliveryId = requestId || payload.id
 
   // Owner replied directly from phone/WA Web → trigger 1h takeover pause
   if (payload.is_from_me) {
@@ -101,6 +105,7 @@ export function parseGowaEvent(body: unknown): ParsedGowaEvent {
         channelUserId,
         displayName,
         isOwnerMessage: true,
+        deliveryId,
       },
     }
   }
@@ -131,6 +136,7 @@ export function parseGowaEvent(body: unknown): ParsedGowaEvent {
       text,
       audioUrl,
       imageUrl,
+      deliveryId,
     },
   }
 }

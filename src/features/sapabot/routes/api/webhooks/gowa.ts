@@ -12,13 +12,6 @@ export const POST: Handler<Env> = async (c) => {
   const valid = await verifyGowaSignature(raw, c.req.raw.headers, cfg.gowaWebhookSecret)
   if (!valid) return c.text('bad signature', 403)
 
-  // Deduplicate GOWA delivery retries using X-Webhook-Request-Id
-  const reqId = c.req.header('x-webhook-request-id')?.trim()
-  if (reqId) {
-    const claimed = await db.sapabotClaimWebhookId(`gowa:${reqId}`)
-    if (!claimed) return c.json({ ok: true, duplicate: true }, 200)
-  }
-
   let body: unknown
   try {
     body = JSON.parse(raw)
@@ -26,10 +19,12 @@ export const POST: Handler<Env> = async (c) => {
     return c.text('bad json', 400)
   }
 
-  const parsed = parseGowaEvent(body)
+  const requestId = c.req.header('x-webhook-request-id')?.trim()
+  const parsed = parseGowaEvent(body, requestId)
   if (parsed.kind === 'ignore') return c.json({ ok: true, ignored: true }, 200)
 
   if (parsed.kind === 'device_alert') {
+    if (requestId && !(await db.sapabotClaimWebhookId(`gowa:${requestId}`))) return c.json({ ok: true, duplicate: true }, 200)
     await notifyOwner(c.env, cfg, {
       subject: `[SapaBot] Peringatan Koneksi GOWA: ${parsed.event}`,
       body: `Device: ${parsed.deviceId ?? '-'}\nAlasan: ${parsed.reason ?? 'Tidak disebutkan'}\nPeriksa server go-whatsapp-web-multidevice Anda dan tautkan ulang bila perlu.`,
@@ -39,6 +34,7 @@ export const POST: Handler<Env> = async (c) => {
 
   const msg = parsed.msg
   const agent = c.env.AGENT.get(c.env.AGENT.idFromName(`${msg.channel}:${msg.channelUserId}`))
-  await agent.ingest(msg)
-  return c.json({ ok: true }, 200)
+  // The agent knows the deliveries of its conversation, and forgets none that failed: GOWA's next try goes through.
+  const { duplicate } = await agent.ingest(msg)
+  return c.json({ ok: true, ...(duplicate && { duplicate }) }, 200)
 }

@@ -5,26 +5,45 @@ import { database } from '@/server/db'
 import { applyMigrations, migrations } from '@/server/migrations'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { analyzePendingConversations } from './automation/insights'
+import { hmacSha256Hex } from './channels/shared'
+import type { ChannelId } from './contract'
 
 type AiRequest = { messages: { role: string; content: string }[] }
 type AiReply = string | { tool: string; args: unknown }
 
+/** What the bot sent, per channel in one shape: to whom, and the text. */
 let sent: { chat_id: string; text: string }[]
+/** The Telegram chat that refuses messages. */
+let refusedChat: string | null
 let aiRequests: AiRequest[]
 /** Answers one AI request. A test replaces it to do something while the AI "works". */
 let ai: (request: AiRequest) => AiReply | Promise<AiReply>
 let updateId = 1
+const SECRET = 'test-secret'
 let cookie: string
 
 beforeEach(async () => {
   sent = []
+  refusedChat = null
   aiRequests = []
   ai = () => 'Baik, Kak.'
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url.startsWith('https://api.telegram.org/')) {
-      sent.push(JSON.parse(String(init?.body)))
+      const message = JSON.parse(String(init?.body)) as { chat_id: string; text: string }
+      if (message.chat_id === refusedChat) return Response.json({ ok: false, description: 'chat not found' }, { status: 400 })
+      sent.push(message)
       return Response.json({ ok: true })
+    }
+    if (url.startsWith('https://graph.facebook.com/')) {
+      const message = JSON.parse(String(init?.body)) as { to: string; text: { body: string } }
+      sent.push({ chat_id: message.to, text: message.text.body })
+      return Response.json({ messages: [{ id: 'wamid.out' }] })
+    }
+    if (url.startsWith('https://gowa.example.com/')) {
+      const message = JSON.parse(String(init?.body)) as { phone: string; message: string }
+      sent.push({ chat_id: message.phone, text: message.message })
+      return Response.json({ code: 'SUCCESS' })
     }
     if (url.startsWith('https://api.openai.com/')) {
       const request = JSON.parse(String(init?.body)) as AiRequest
@@ -39,7 +58,11 @@ beforeEach(async () => {
   })
   cookie = (await bootstrapAdmin()).cookie
   await settings('sapabot-ai', { 'sapabot.aiProvider': 'openai', 'sapabot.aiApiKey': 'sk-test' })
-  await settings('sapabot-channels', { 'sapabot.telegramBotToken': '123:ABC' })
+  await settings('sapabot-channels', {
+    'sapabot.telegramBotToken': '123:ABC',
+    'sapabot.waPhoneNumberId': '1', 'sapabot.waAccessToken': 'wa-token', 'sapabot.waAppSecret': SECRET,
+    'sapabot.gowaBaseUrl': 'https://gowa.example.com', 'sapabot.gowaWebhookSecret': SECRET,
+  })
   await settings('sapabot', { 'sapabot.bufferSeconds': 60 })
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -52,14 +75,30 @@ async function settings(section: string, changes: Record<string, unknown>) {
 const agentOf = (user: string, channel = 'telegram') => env.AGENT.get(env.AGENT.idFromName(`${channel}:${user}`))
 /** Ends the buffer now: runs the alarm that would answer. False when none is set. */
 const answer = (user: string, channel?: string) => runDurableObjectAlarm(agentOf(user, channel))
-const conversation = (user: string) => database(env).sapabotGetOrCreateConv('telegram', user)
+const conversation = (user: string, channel: ChannelId = 'telegram') => database(env).sapabotGetOrCreateConv(channel, user)
 const say = (user: string, text: string, id = updateId++) =>
   call('/api/webhooks/telegram', {
     method: 'POST',
     body: { update_id: id, message: { chat: { id: user, type: 'private' }, from: { first_name: 'Rani' }, text } },
   })
-async function thread(user: string) {
-  const conv = await conversation(user)
+/** A WhatsApp Cloud API delivery. Meta gives times in seconds, as text. */
+async function sayWhatsApp(user: string, text: string, id: string, at = Date.now()) {
+  const message = { from: user, id, timestamp: String(Math.floor(at / 1000)), type: 'text', text: { body: text } }
+  const body = { entry: [{ changes: [{ value: { messages: [message] } }] }] }
+  const signature = `sha256=${await hmacSha256Hex(SECRET, JSON.stringify(body))}`
+  return call('/api/webhooks/whatsapp', { method: 'POST', body, headers: { 'x-hub-signature-256': signature } })
+}
+async function gowa(payload: Record<string, unknown>, requestId: string, event = 'message') {
+  const body = { event, payload }
+  const time = String(Math.floor(Date.now() / 1000))
+  const signature = `sha256=${await hmacSha256Hex(SECRET, `${time}.${JSON.stringify(body)}`)}`
+  return call('/api/webhooks/gowa', {
+    method: 'POST', body,
+    headers: { 'x-webhook-timestamp': time, 'x-webhook-signature-256': signature, 'x-webhook-request-id': requestId },
+  })
+}
+async function thread(user: string, channel?: ChannelId) {
+  const conv = await conversation(user, channel)
   return (await database(env).sapabotLastMessages(conv.id, 100)).map(m => `${m.role}: ${m.content}`)
 }
 const customerTexts = (request: AiRequest | undefined) => request?.messages.filter(m => m.role === 'user').map(m => m.content)
@@ -124,6 +163,178 @@ describe('messages stored on arrival', () => {
     await answer('broken')
     expect(await thread('broken')).toEqual(['user: Halo', 'assistant: Baik, Kak.'])
     expect(sent).toHaveLength(1)
+  })
+})
+
+describe('repeated deliveries (TC-17)', () => {
+  /** Delivers one message; the same `id` again is the channel's retry. */
+  const deliver: Record<ChannelId, (user: string, text: string, id: number) => Promise<Response>> = {
+    telegram: say,
+    whatsapp: (user, text, id) => sayWhatsApp(user, text, `wamid.${id}`),
+    gowa: (user, text, id) => gowa({ chat_id: user, body: text }, `request-${id}`),
+  }
+  const channels = Object.keys(deliver) as ChannelId[]
+  const inDb = (change: (sql: SqlStorage) => void) =>
+    runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, { storage }) => change(storage.sql))
+
+  it.each(channels)('stores and answers a %s message once, however often it is delivered', async channel => {
+    const user = `twice-${channel}`
+    const first = () => deliver[channel](user, 'Halo', 501)
+    expect((await Promise.all([first(), first()])).map(response => response.status)).toEqual([200, 200])
+    await answer(user, channel)
+    // Meta retries for days: also after the answer.
+    expect((await first()).status).toBe(200)
+    await answer(user, channel)
+    expect(await thread(user, channel)).toEqual(['user: Halo', 'assistant: Baik, Kak.'])
+    expect(sent.map(m => m.text)).toEqual(['Baik, Kak.'])
+
+    // The same words in a new delivery are a new message.
+    await deliver[channel](user, 'Halo', 502)
+    await answer(user, channel)
+    expect(await thread(user, channel)).toHaveLength(4)
+  })
+
+  it.each(channels)('lets the retry of a %s message through when storing it failed', async channel => {
+    const user = `unstored-${channel}`
+    await inDb(sql => sql.exec("CREATE TRIGGER broken BEFORE INSERT ON sb_messages BEGIN SELECT RAISE(ABORT, 'down'); END"))
+    expect((await deliver[channel](user, 'Halo', 511)).status).toBe(500)
+    await inDb(sql => sql.exec('DROP TRIGGER broken'))
+    expect((await deliver[channel](user, 'Halo', 511)).status).toBe(200)
+    await answer(user, channel)
+    expect(await thread(user, channel)).toEqual(['user: Halo', 'assistant: Baik, Kak.'])
+  })
+
+  it.each(channels)('does not store a %s message again when something failed after storing it', async channel => {
+    const user = `stored-${channel}`
+    await runInDurableObject(agentOf(user, channel), (_, { storage }) => {
+      vi.spyOn(storage, 'put').mockRejectedValueOnce(new Error('restarted'))
+    })
+    expect((await deliver[channel](user, 'Halo', 521)).status).toBe(500)
+    expect(await thread(user, channel)).toEqual(['user: Halo'])
+    expect((await deliver[channel](user, 'Halo', 521)).status).toBe(200)
+    await answer(user, channel)
+    expect(await thread(user, channel)).toEqual(['user: Halo', 'assistant: Baik, Kak.'])
+    expect(sent).toHaveLength(1)
+  })
+
+  it('knows an answered message by its row when the agent no longer remembers the delivery', async () => {
+    await say('forgot', 'Halo', 531)
+    await answer('forgot')
+    await runInDurableObject(agentOf('forgot'), (_, { storage }) => storage.deleteAll())
+    await say('forgot', 'Halo', 531)
+    await answer('forgot')
+    expect(await thread('forgot')).toEqual(['user: Halo', 'assistant: Baik, Kak.'])
+  })
+
+  it('pauses once for a message of the owner that is delivered twice', async () => {
+    const owner = () => gowa({ chat_id: 'owner-twice', is_from_me: true, body: 'Saya bantu' }, 'request-owner')
+    await owner()
+    const { id } = await conversation('owner-twice', 'gowa')
+    expect(await database(env).sapabotIsConvPaused(id)).toBe(true)
+    await database(env).sapabotSetConvPaused(id, null)
+    expect(await (await owner()).json()).toEqual({ ok: true, duplicate: true })
+    expect(await database(env).sapabotIsConvPaused(id)).toBe(false)
+  })
+})
+
+describe('channel rules', () => {
+  it('does not take the bot\'s own message on GOWA for one of the owner (TC-20)', async () => {
+    await gowa({ chat_id: 'own-api', is_from_me: true, source: 'api', body: 'Baik, Kak.' }, 'request-api')
+    const { id } = await conversation('own-api', 'gowa')
+    expect(await database(env).sapabotIsConvPaused(id)).toBe(false)
+    await gowa({ chat_id: 'own-api', is_from_me: true, body: 'Saya bantu ya' }, 'request-phone')
+    expect(await database(env).sapabotIsConvPaused(id)).toBe(true)
+  })
+
+  it('alerts the owner once about a GOWA device event that is delivered twice', async () => {
+    await settings('sapabot-channels', { 'sapabot.ownerTelegramChatId': '999' })
+    for (const _ of [1, 2]) await gowa({ reason: 'logged_out' }, 'request-device', 'device.disconnected')
+    expect(sent.map(m => m.chat_id)).toEqual(['999'])
+  })
+
+  it('stores a WhatsApp message that arrives 23 hours late, and does not answer it (TC-25)', async () => {
+    const sentAt = (Math.floor(Date.now() / 1000) - 23 * 60 * 60) * 1000
+    await sayWhatsApp('late-wa', 'Masih buka?', 'wamid.late', sentAt)
+    expect(await answer('late-wa', 'whatsapp')).toBe(false)
+    expect(aiRequests).toEqual([])
+    const { id, last_message_at } = await conversation('late-wa', 'whatsapp')
+    expect((await database(env).sapabotLastMessages(id)).map(m => [m.content, m.created_at])).toEqual([['Masih buka?', sentAt]])
+    // The conversation is at the top of the Inbox all the same.
+    expect(last_message_at).toBeGreaterThan(Date.now() - 60_000)
+
+    await sayWhatsApp('late-wa', 'Halo?', 'wamid.hour', Date.now() - 22 * 60 * 60 * 1000)
+    await answer('late-wa', 'whatsapp')
+    expect(sent.map(m => m.text)).toEqual(['Baik, Kak.'])
+  })
+})
+
+describe('owner alerts (TC-15)', () => {
+  const OWNER = 'pemilik@contoh.id'
+  const mail = { 'mail.enabled': true, 'mail.host': '127.0.0.1', 'mail.port': 1, 'mail.fromAddress': 'bot@contoh.id', 'mail.password': 'test' }
+  const query = <T extends Record<string, SqlStorageValue>>(statement: string) =>
+    runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, { storage }) => storage.sql.exec<T>(statement).toArray())
+  const outbox = () => query<{ to_address: string; subject: string; text_body: string }>('SELECT to_address, subject, text_body FROM mail_outbox')
+
+  /** The customer asks for a person, and the AI calls the team. */
+  async function handoff(user: string) {
+    await say(user, 'Mau bicara dengan orang')
+    const before = aiRequests.length
+    ai = () => aiRequests.length === before + 1
+      ? { tool: 'handoffHuman', args: { reason: 'Minta\norang', summary: 'Pelanggan minta bantuan', category: 'other' } }
+      : 'Baik, tim kami akan membalas.'
+    await answer(user)
+    const { id } = await conversation(user)
+    return (await database(env).sapabotListTickets('open')).filter(ticket => ticket.conversation_id === id)
+  }
+
+  it('puts an email in the outbox for a ticket, and delivers it from the alarm', async () => {
+    await settings('mail', mail)
+    await settings('sapabot-channels', { 'sapabot.ownerEmail': OWNER })
+    const [ticket] = await handoff('mail-on')
+    expect(ticket).toBeDefined()
+    const mails = await outbox()
+    expect(mails).toEqual([{
+      to_address: OWNER,
+      subject: '[SapaBot] Tiket Eskalasi (other): Minta orang',
+      text_body: expect.stringContaining(ticket!.id),
+    }])
+    expect(sent.map(m => m.text)).toEqual(['Baik, tim kami akan membalas.'])
+
+    // Nothing listens on that port: the first try fails, and the next one is planned.
+    await vi.waitFor(async () => {
+      await runDurableObjectAlarm(env.DB.get(env.DB.idFromName('main')))
+      expect(await query('SELECT attempts, status FROM mail_outbox')).toEqual([{ attempts: 1, status: 'pending' }])
+      const [mailRow] = await query<{ due: number }>('SELECT next_attempt_at AS due FROM mail_outbox')
+      expect(await query("SELECT run_at FROM sb_jobs WHERE kind = 'mail_delivery' AND state = 'pending'")).toEqual([{ run_at: mailRow!.due }])
+    }, { timeout: 5_000 })
+  })
+
+  it('leaves no mail behind without a mail server, and the ticket and the reply still work', async () => {
+    await settings('sapabot-channels', { 'sapabot.ownerEmail': OWNER })
+    expect(await handoff('mail-off')).toHaveLength(1)
+    expect(await outbox()).toEqual([])
+    expect(sent.map(m => m.text)).toEqual(['Baik, tim kami akan membalas.'])
+    const summary = () => database(env).sapabotChannelsSummary()
+    expect((await summary()).ownerAlertChannels).toEqual([])
+    await settings('mail', mail)
+    expect((await summary()).ownerAlertChannels).toEqual(['Email'])
+  })
+
+  it('keeps the ticket, the reply, and the email when the Telegram alert is refused', async () => {
+    await settings('mail', mail)
+    await settings('sapabot-channels', { 'sapabot.ownerEmail': OWNER, 'sapabot.ownerTelegramChatId': '999' })
+    refusedChat = '999'
+    expect(await handoff('alert-refused')).toHaveLength(1)
+    expect(await outbox()).toHaveLength(1)
+    expect(sent.map(m => m.text)).toEqual(['Baik, tim kami akan membalas.'])
+  })
+
+  it('keeps the ticket and the reply when the email address is not one', async () => {
+    await settings('mail', mail)
+    await settings('sapabot-channels', { 'sapabot.ownerEmail': 'bukan alamat' })
+    expect(await handoff('bad-address')).toHaveLength(1)
+    expect(await outbox()).toEqual([])
+    expect(sent.map(m => m.text)).toEqual(['Baik, tim kami akan membalas.'])
   })
 })
 

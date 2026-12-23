@@ -52,14 +52,7 @@ export async function notifyOwner(
 
   if (cfg.ownerEmail) {
     try {
-      // Queue via starter's built-in `mail` plugin if available
-      const db = database(env) as unknown as {
-        queueMail?: (input: { to: string; subject: string; text: string }) => Promise<unknown>
-      }
-      if (typeof db.queueMail === 'function') {
-        await db.queueMail({ to: cfg.ownerEmail, subject: alert.subject, text: alert.body })
-        sent.push('Email')
-      }
+      if (await database(env).sapabotQueueOwnerMail(cfg.ownerEmail, alert)) sent.push('Email')
     } catch (err) {
       console.error('[sapabot/notifyOwner] email failed:', err)
     }

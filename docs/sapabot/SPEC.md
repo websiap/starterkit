@@ -58,7 +58,7 @@ flowchart LR
 ### Key Architectural Decisions
 1. **Two Durable Objects** (exported in `src/durable-objects.ts`):
    - `SapabotDb` (`Db` alias): single source of truth for all relational data, FTS5 search, WebSocket connections for the Live Inbox, and the durable job scheduler (`sb_jobs` + `alarm`).
-   - `SapabotAgent`: one DO per `channel:channelUserId` (`idFromName(...)`). Holds only ephemeral per-user buffer state (`pendingMessages`, debounce alarm, turn counters; with section 7 also the open menu and recent delivery ids). Calls `database(env).sapabot*()` for persistence and config.
+   - `SapabotAgent`: one DO per `channel:channelUserId` (`idFromName(...)`). Holds only ephemeral per-user buffer state (`pendingMessages`, debounce alarm, turn counters, recent delivery ids; with section 7 also the open menu). Calls `database(env).sapabot*()` for persistence and config.
 2. **LLM Layer**:
    - Supports **Anthropic** (with ephemeral system-prompt caching), **OpenAI / OpenAI-compatible** (including custom `baseUrl` & Cloudflare AI Gateway), and **xAI (Grok)**.
    - Two tiers (`fast` and `smart`) with automatic escalation (high tool count, image retry, low KB match score, customer frustration keywords in Indonesian/English) and cross-provider failover with jittered retry.
@@ -113,7 +113,7 @@ All channels implement a shared `ChannelAdapter` contract (`parseIncoming`, `sen
 **MVP Channels (Phase 3):**
 - `POST /api/webhooks/telegram`: Telegram Bot webhook with `X-Telegram-Bot-Api-Secret-Token` check + token masking on file URLs.
 - `GET/POST /api/webhooks/whatsapp`: WhatsApp Cloud API (Meta) verification + HMAC-SHA256 signature check + `GET /api/webhooks/whatsapp/media/:id` signed media proxy.
-- `POST /api/webhooks/gowa`: GOWA (`go-whatsapp-web-multidevice`) webhook with `X-Webhook-Signature-256` (`<timestamp>.<rawBody>` HMAC-SHA256 + anti-replay window) and `X-Webhook-Request-Id` deduplication; ignores group JIDs (`@g.us`) by default; maps `payload.is_from_me = true` to `isOwnerMessage` (auto-pauses bot for 1h when owner replies from phone/WA Web); triggers owner alert on `device.disconnected`, `device.logged_out`, or `device.temporary_ban`. Replies sent via `POST <gowa_base_url>/send/message` with Basic Auth + optional `X-Device-Id`.
+- `POST /api/webhooks/gowa`: GOWA (`go-whatsapp-web-multidevice`) webhook with `X-Webhook-Signature-256` (`<timestamp>.<rawBody>` HMAC-SHA256 + anti-replay window); ignores group JIDs (`@g.us`) by default and events with `source: "api"` (the bot's own messages); maps `payload.is_from_me = true` to `isOwnerMessage` (auto-pauses bot for 1h when owner replies from phone/WA Web); triggers owner alert on `device.disconnected`, `device.logged_out`, or `device.temporary_ban`. Replies sent via `POST <gowa_base_url>/send/message` with Basic Auth + optional `X-Device-Id`.
 
 **Optional Expansion (Phase 5):**
 - `GET/POST /api/webhooks/meta`: Meta Official (Facebook Messenger & Instagram DM) verification + dual App Secret check + `IG_OFFICIAL` kill switch.
@@ -123,7 +123,7 @@ All channels implement a shared `ChannelAdapter` contract (`parseIncoming`, `sen
 ### Agent Pipeline (`SapabotAgent`)
 Section 7.3 will put auto replies before the buffer. Storing on arrival, below, is its first part.
 
-Messages of one conversation are taken in one at a time, in order of arrival. A running AI turn does not hold them up.
+Messages of one conversation are taken in one at a time, in order of arrival. A running AI turn does not hold them up. A delivery that was handled before is dropped, and a WhatsApp message older than 23 hours is stored but not answered (both in 7.7).
 
 1. **Owner intervention check**: if `isOwnerMessage`, pause conversation for 1 hour and stop.
 2. **Media preprocessing**:
@@ -143,7 +143,7 @@ Messages of one conversation are taken in one at a time, in order of arrival. A 
 1. `searchKb` — hybrid FTS5 + optional Vectorize search over `sb_kb_docs`.
 2. `captureLead` — create/update lead in `sb_leads` (supports niche `metadata_json`).
 3. `scheduleAppointment` — check Cal.com availability & create booking (with Indonesian/English natural date resolver server-side).
-4. `handoffHuman` — create ticket in `sb_tickets`, link `open_ticket_id`, notify owner via Telegram and/or SMTP Email (`mail` plugin).
+4. `handoffHuman` — create ticket in `sb_tickets`, link `open_ticket_id`, notify owner via Telegram and/or email. The email goes into the outbox of the starter's `mail` plugin and is delivered by a `mail_delivery` job; without a mail server none is queued. A refused alert stops neither the ticket nor the reply.
 5. `pauseBot` — pause bot for current conversation.
 6. `snoozeUser` — snooze conversation for a requested duration.
 7. `catalogQuery` — search `sb_catalog` by name, description, or SKU (top 5 matches with price).
@@ -332,11 +332,11 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 
 ### 7.7 Duplicates, limits, and the WhatsApp window
 
-- **Duplicate webhook deliveries**: Telegram repeats an [`update_id`](https://core.telegram.org/bots/api#update), Meta retries [for up to 7 days](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview), GOWA keeps `X-Webhook-Request-Id` across retries. The agent remembers the last 50 ids of the conversation (Telegram `update_id`, WhatsApp message `id`, GOWA request id). An id counts as done once the message is stored: a failure before that lets the retry through, a failure after it (a refused send) is not retried, so nothing is sent twice.
+- **Duplicate webhook deliveries**: Telegram repeats an [`update_id`](https://core.telegram.org/bots/api#update), Meta retries [for up to 7 days](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview), GOWA keeps `X-Webhook-Request-Id` across retries. The agent remembers the last 50 ids of the conversation (Telegram `update_id`, WhatsApp message `id`, GOWA request id). An id counts as done once the message is stored: a failure before that lets the retry through, a failure after it (a refused send) is not retried, so nothing is sent twice. The stored message carries the delivery id in its own id, so it is not stored again even when the agent stopped before it could remember the delivery. GOWA's device alerts keep their claim in `sb_rate`.
 - **Several quick messages**: the same text or button again within 5 seconds of its answer, and a second message that matches the same keyword entry within 30 seconds, are stored and not answered.
 - **Anti-spam**: messages answered by steps 5 to 8 do not count for the "3 identical messages" rule (choosing "1" three times is normal). They have their own limits: more than 10 fixed replies in 60 seconds pauses the conversation for 1 hour (two bots answering each other), and the 100th in 24 hours sends the existing daily-limit text and pauses for 12 hours.
 - **The daily limit of 60** counts AI answers instead of stored customer messages. In v0.1.0 these were the same number; with messages stored on arrival they no longer are.
-- **WhatsApp's 24 hours**: free-form messages, buttons and lists included, are allowed [for 24 hours after the customer's last message](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages#customer-service-windows). A fixed reply always answers a message, so the window is open, except for a delivery that Meta retried late: hence the 23-hour rule in 7.3. The bot never starts a conversation with a menu.
+- **WhatsApp's 24 hours**: free-form messages, buttons and lists included, are allowed [for 24 hours after the customer's last message](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages#customer-service-windows). A fixed reply always answers a message, so the window is open, except for a delivery that Meta retried late: hence the 23-hour rule in 7.3. Such a message keeps the time it was sent in the thread, and the conversation still moves to the top of the Inbox. The bot never starts a conversation with a menu.
 - **A refused send**: when WhatsApp or Telegram refuses the buttons with a 4xx, the same message goes once more as text with numbered lines. When that fails too, or the first try timed out (it may have arrived), it is not repeated and the Inbox shows the reason.
 
 ### 7.8 Page, settings, access
