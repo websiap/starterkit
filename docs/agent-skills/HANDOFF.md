@@ -19,7 +19,7 @@ Plan and step status: `docs/agent-skills/PLAN.md`. Decision record: `docs/decisi
 - Scripts:
   - `scripts/lib/upstream.ts`: the starter's ref. It is `upstream/main` when an `upstream` remote exists, otherwise `origin/main`. `notStarterProblem` refuses a ref whose Worker is not `starter` (a project clone without `upstream`).
   - `scripts/starter.ts`: the shell entry to `upstream.ts` (`ref`, `remote`, `check-ref`, `is-main`, `worker`). `sync-main.sh` and `init-project --check` run `check-ref`.
-  - `scripts/new-project.ts`: makes a project repository from the starter.
+  - `scripts/new-project.ts`: makes a project from the starter, in its own repository or, with `--branch`, on a `usecase/*` branch in its own worktree.
   - `scripts/sync-main.sh`: run with `bun run sync-upstream` or `bun run sync-main`. Works for both a project repository and a `usecase/*` branch.
 - Workflows:
   - `.github/workflows/sync-upstream.yml`: runs in a project repository. Weekly sync pull request, or an issue when the sync fails.
@@ -28,7 +28,7 @@ Plan and step status: `docs/agent-skills/PLAN.md`. Decision record: `docs/decisi
   - `AGENTS.project.md`
   - `SPEC`, `PLAN`, `HANDOFF`, a phase file, and `spec-interactive.html`
   - a prototype shell
-- `.agents/skills/websiap-*`: eight skills. `.claude/skills` is a symlink to `../.agents/skills`.
+- `.agents/skills/websiap-*`: eight skills for the steps of one project, and `websiap-orchestrator` (with its `brief.sh`) to run many projects from one session. `.claude/skills` is a symlink to `../.agents/skills`.
 - Tests:
   - `tests/upstream.test.ts`
   - `tests/templates.test.ts`

@@ -1,19 +1,19 @@
 # Agent guide
 
-Rules for coding agents working in this repository. `README.md` is the full reference; this file lists what is easy to get wrong. `main` is the starter. A project built on it lives in its own repository with the starter as the remote `upstream` (`docs/decisions/0003-projects-in-their-own-repositories.md`); the older projects are `usecase/*` branches of the starter's repository. Both merge the starter regularly. This file comes from the starter: keep project-specific notes out of it (see the end).
+Rules for coding agents working in this repository. `README.md` is the full reference; this file lists what is easy to get wrong. `main` is the starter. A project built on it lives either on a `usecase/*` branch of the starter's repository or in its own repository with the starter as the remote `upstream`. Both are equal choices, for new projects too, and the user picks: ask when they have not said, and never suggest moving a project that already has a home (`docs/decisions/0003-projects-in-their-own-repositories.md`). Both merge the starter regularly. This file comes from the starter: keep project-specific notes out of it (see the end).
 
 ## Commands
 
 - `bun run check`: typecheck. `bun run test`: Vitest inside workerd. Run both before you say a change is done. Never `bun test` (Bun's own runner cannot load the Worker).
 - `bun run dev` for the app. Do not run `dev` and `preview` at the same time (shared local data).
 - Local dev account: `admin` / `Password123!@#`. Sign in with it for browser checks; create it on `/setup` when local data is new. Do not reset local data (`.wrangler/state`) unless the account is missing or the user asks. Local only, never on a deployed Worker.
-- `bun run new-project <folder> <worker-name>`: start a project in its own repository (skill `websiap-new-project`).
+- `bun run new-project --branch <worker-name>`: start a project on a `usecase/*` branch, in its own worktree. `bun run new-project <folder> <worker-name>`: start one in its own repository (skill `websiap-new-project`).
 - `bun run init-project` and `bun run sync-upstream` (same script as `sync-main`): see "Project names" and "Merging the starter".
 - `bun run check-branches`: merges the current commit into a copy of every `usecase/*` branch and runs what `sync-main` would. GitHub Actions runs it for every pull request to `main` and push to `main` (`.github/workflows/check-branches.yml`), and after a push to `main` pushes the merge to each branch that passed; for a change to a plugin contract, a filter, or a slot, open a pull request and wait for it, or run it locally before pushing.
 
 ## Skills
 
-The workflow of a project is in agent skills, `.agents/skills/websiap-*/SKILL.md` (Claude Code reads them through the `.claude/skills` link). In order: `websiap-new-project`, `websiap-spec`, `websiap-prototype`, `websiap-plan`, `websiap-add-plugin`, `websiap-handoff`, `websiap-sync-upstream`, `websiap-release`. Use the matching one; if your agent does not load skills, read its `SKILL.md`. A skill describes scripts and rules found elsewhere: when you change one of those, change the skill in the same commit (`tests/skills.test.ts` catches only renamed scripts and paths).
+The workflow of a project is in agent skills, `.agents/skills/websiap-*/SKILL.md` (Claude Code reads them through the `.claude/skills` link). In order: `websiap-new-project`, `websiap-spec`, `websiap-prototype`, `websiap-plan`, `websiap-add-plugin`, `websiap-handoff`, `websiap-sync-upstream`, `websiap-release`. Across projects: `websiap-orchestrator`, only when the user asks for it. Use the matching one; if your agent does not load skills, read its `SKILL.md`. A skill describes scripts and rules found elsewhere: when you change one of those, change the skill in the same commit (`tests/skills.test.ts` catches only renamed scripts and paths).
 
 ## Language
 
@@ -109,7 +109,7 @@ The starter and every project built on it aim for **low cost, high impact** on C
 Skill: `websiap-sync-upstream`.
 
 - A project in its own repository merges `upstream/main`: `bun run sync-upstream` on its `main` with a clean tree, or review the pull request (or issue) that `.github/workflows/sync-upstream.yml` opens every week. A pull request opened by that workflow starts no CI until it is closed and reopened.
-- A `usecase/*` branch is worked on in its own worktree next to the main checkout: `git worktree add ../websiap-starterkit-<project> usecase/<project>`. Not under `.claude/worktrees/` (the default of Claude Code's worktree tool). The main checkout stays on `main`.
+- A `usecase/*` branch is worked on in its own worktree next to the main checkout: `git worktree add ../websiap-starterkit-<project> usecase/<project>` (`new-project --branch` makes it for a new one). Not under `.claude/worktrees/` (the default of Claude Code's worktree tool). The main checkout stays on `main`.
 - After a push to `main`, GitHub Actions merges it into each `usecase/*` branch that merges cleanly and passes; pull the branch before working on it. For a branch it left alone (a conflict or a failure), run `bun run sync-main` on the project branch with a clean tree. Either name merges the starter (`upstream/main` when an `upstream` remote exists, else `origin/main`; `scripts/lib/upstream.ts`), installs dependencies, checks names and core edits, typechecks, and runs the tests.
 - On a conflict, keep the project's names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`) and the project's features; take the starter's changes everywhere else. Then commit and run `bun run sync-upstream --verify`.
 - A fix that belongs to every project is made on the starter's `main` first, then synced, not made in a project.
