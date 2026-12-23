@@ -4,6 +4,7 @@ import { getSetting } from '@/features/settings/read'
 import { numberedText } from './auto/decide'
 import { answerWithin } from './auto/limits'
 import { activeEntries, countUse } from './auto/server'
+import { isWaUserId } from './contract'
 import type {
   AppendMessageInput,
   ChannelId,
@@ -18,6 +19,7 @@ import type {
   TicketCategory,
   TicketInput,
   TicketRow,
+  WaIdentityChange,
 } from './contract'
 
 export const SPAM_SNOOZE_MS = 60 * 60 * 1000 // 1 hour
@@ -40,6 +42,7 @@ type RawConv = {
   paused_until: number | null
   open_ticket_id: string | null
   metadata_json: string | null
+  wa_user_id: string | null
 }
 
 function toConv(r: RawConv): ConversationRow {
@@ -80,6 +83,25 @@ export function getOrCreateConversation(
     now,
   )
   return toConv(sql.exec<RawConv>('SELECT * FROM sb_conversations WHERE id = ?', id).toArray()[0]!)
+}
+
+/** Under which `channel_user_id` a WhatsApp customer is known: the phone number, or the user id when that came first. */
+export function waChannelUserId(sql: SqlStorage, waUserId: string): string | null {
+  return sql
+    .exec<{ channel_user_id: string }>('SELECT channel_user_id FROM sb_conversations WHERE wa_user_id = ?', waUserId)
+    .toArray()[0]?.channel_user_id ?? null
+}
+
+/**
+ * Gives a conversation the customer's new WhatsApp number and user id. One who wrote from the new number already has a
+ * conversation there: then both stay as they are.
+ */
+export function changeWaIdentity(sql: SqlStorage, { oldPhone, oldUserId, newPhone, newUserId }: WaIdentityChange) {
+  const known = oldUserId ? waChannelUserId(sql, oldUserId) : null
+  const old = findConversation(sql, 'whatsapp', known ?? oldPhone ?? '')
+  // A phone number can pass to someone else: another user id on it is another customer.
+  if (!old || (!known && oldUserId && old.wa_user_id)) return
+  sql.exec('UPDATE OR IGNORE sb_conversations SET channel_user_id = ?, wa_user_id = ? WHERE id = ?', newPhone ?? newUserId, newUserId, old.id)
 }
 
 export function getConversationById(sql: SqlStorage, id: string): ConversationRow | null {
@@ -158,6 +180,9 @@ export function receiveMessage(storage: DurableObjectStorage, input: ReceiveInpu
 function receive(sql: SqlStorage, input: ReceiveInput, now: number): ReceivedMessage {
   const isNew = !findConversation(sql, input.channel, input.channelUserId)
   const conv = getOrCreateConversation(sql, input.channel, input.channelUserId, input.displayName, now)
+  if (input.waUserId && input.waUserId !== conv.wa_user_id) {
+    sql.exec('UPDATE OR IGNORE sb_conversations SET wa_user_id = ? WHERE id = ?', input.waUserId, conv.id)
+  }
   const late = input.sentAt !== undefined && now - input.sentAt >= TOO_LATE_MS
   const messageId = input.deliveryId ? `${conv.id}:${input.deliveryId}` : crypto.randomUUID()
   const before = storedMessage(sql, messageId)
@@ -503,7 +528,7 @@ export function exportLeadsCsv(sql: SqlStorage): string {
     [
       csvCell(l.id),
       csvCell(l.name),
-      csvCell(l.contact || l.channel_user_id),
+      csvCell(l.contact || (isWaUserId(l.channel_user_id ?? '') ? '' : l.channel_user_id)),
       csvCell(l.intent),
       csvCell(l.status),
       csvCell(l.notes),

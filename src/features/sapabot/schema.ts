@@ -259,4 +259,12 @@ export const migrations: Migration[] = [
       CREATE INDEX idx_sb_auto_options_menu ON sb_auto_options(menu_id, position);
     `,
   },
+  {
+    // WhatsApp's own id of a customer (BSUID), which stays when they hide their phone number (SPEC section 5).
+    name: 'sapabot_0007_wa_user_id',
+    sql: `
+      ALTER TABLE sb_conversations ADD COLUMN wa_user_id TEXT;
+      CREATE UNIQUE INDEX idx_sb_conv_wa_user ON sb_conversations(wa_user_id) WHERE wa_user_id IS NOT NULL;
+    `,
+  },
 ]

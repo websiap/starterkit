@@ -8,7 +8,7 @@ import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
 import { request } from '@/ui/shared'
-import type { ConversationRow, InboxConversationItem, MessageRow } from '../contract'
+import { customerNumber, type ConversationRow, type InboxConversationItem, type MessageRow } from '../contract'
 import { useLiveInbox } from './useLiveInbox'
 
 const CHANNEL_LABEL: Record<string, string> = {
@@ -170,7 +170,7 @@ export default function InboxPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm font-medium">
-                      {item.display_name || item.channel_user_id}
+                      {item.display_name || customerNumber(item.channel_user_id)}
                     </span>
                     <span className="shrink-0 text-[11px] text-muted-foreground">
                       {formatTime(item.last_message_at)}
@@ -227,10 +227,10 @@ export default function InboxPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
                 <div>
                   <h2 className="text-sm font-semibold">
-                    {activeConv.display_name || activeConv.channel_user_id}
+                    {activeConv.display_name || customerNumber(activeConv.channel_user_id)}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    {CHANNEL_LABEL[activeConv.channel] ?? activeConv.channel} · {activeConv.channel_user_id}
+                    {CHANNEL_LABEL[activeConv.channel] ?? activeConv.channel} · {customerNumber(activeConv.channel_user_id)}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

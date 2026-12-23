@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { timingSafeEqualStr } from '@/features/sapabot/channels/shared'
-import { parseWhatsAppEvents, verifyWhatsAppSignature } from '@/features/sapabot/channels/whatsapp'
+import { parseWhatsAppEvents, parseWhatsAppIdentityChanges, verifyWhatsAppSignature } from '@/features/sapabot/channels/whatsapp'
 
 export const GET: Handler<Env> = async (c) => {
   const mode = c.req.query('hub.mode')
@@ -18,7 +18,8 @@ export const GET: Handler<Env> = async (c) => {
 export const POST: Handler<Env> = async (c) => {
   const raw = await c.req.text()
   const sig = c.req.header('x-hub-signature-256')
-  const cfg = await database(c.env).sapabotChannelConfig()
+  const db = database(c.env)
+  const cfg = await db.sapabotChannelConfig()
   const valid = await verifyWhatsAppSignature(raw, sig, cfg.waAppSecret)
   if (!valid) return c.text('bad signature', 403)
 
@@ -29,11 +30,15 @@ export const POST: Handler<Env> = async (c) => {
     return c.text('bad json', 400)
   }
 
+  for (const change of parseWhatsAppIdentityChanges(body)) await db.sapabotChangeWaIdentity(change)
+
   const origin = new URL(c.req.url).origin
   const events = await parseWhatsAppEvents(body, cfg, origin)
   for (const msg of events) {
-    const agent = c.env.AGENT.get(c.env.AGENT.idFromName(`${msg.channel}:${msg.channelUserId}`))
-    await agent.ingest(msg)
+    // The same customer comes with a phone number one time and without it the next, and keeps one conversation and agent.
+    const channelUserId = (msg.waUserId && (await db.sapabotWaChannelUserId(msg.waUserId))) || msg.channelUserId
+    const agent = c.env.AGENT.get(c.env.AGENT.idFromName(`${msg.channel}:${channelUserId}`))
+    await agent.ingest({ ...msg, channelUserId })
   }
   return c.text('EVENT_RECEIVED', 200)
 }

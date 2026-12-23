@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 and 8.4 are done and not released. **Next: step 8.5 when the user says go.** Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3, 8.4, and 8.11a are done and not released. **Next: step 8.5 when the user says go.** Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -119,9 +119,10 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
   Exit: staff see what was sent and why. Tests: TC-29, TC-30.
 - [ ] **8.11 Examples.** One set per niche pack.
   Exit: a new shop has a menu to fill in after one click. Tests: TC-32.
-- [ ] **8.11a WhatsApp customers with a hidden number.** SPEC section 5, "WhatsApp customers without a phone number": proposed, needs the user's yes first. Not part of auto replies, and it can be built and released earlier. Migration (the next free number) with `wa_user_id` on `sb_conversations` and a partial unique index. `channels/whatsapp.ts`: read `from_user_id`, the username, and `system` messages; send with `recipient`. The webhook asks `Db` which conversation a customer belongs to before it picks the agent, because the agent is named after `channel_user_id`. Pages and CSV as in rule 4. Check before building: Meta's page names no lowest Graph API version for `recipient`, and `channels/whatsapp.ts` is pinned to v21.0.
+- [x] **8.11a WhatsApp customers with a hidden number.** SPEC section 5, "WhatsApp customers without a phone number", approved by the user on 2026-12-23 and built before the menus. Not part of auto replies.
+  Migration `sapabot_0007_wa_user_id`. The webhook asks `sapabotWaChannelUserId` which conversation a customer belongs to before it picks the agent, because the agent is named after `channel_user_id`; `sapabotChangeWaIdentity` follows a changed number. `isWaUserId` in `contract.ts` tells a BSUID from a number, for sending and for the pages.
   Exit: a customer with a username is answered, and stays in one conversation when the number appears or disappears. Tests: TC-35 to TC-38; the real send belongs to 8.12.
-- [ ] **8.12 Real channels.** TC-34 with the user's accounts; update `installer.json` and the handoff. Before this step, check until when Meta serves the Graph API version pinned in `channels/whatsapp.ts` (v21.0; the documentation shows v27.0).
+- [ ] **8.12 Real channels.** TC-34 with the user's accounts; update `installer.json` and the handoff. The Graph API version pinned in `channels/whatsapp.ts` (v21.0) ends on [2027-01-21](https://developers.facebook.com/docs/graph-api/changelog/versions); Meta then runs its calls on the next version, so nothing stops at once. Raise it here, where the real account shows that the new version works. Send to a `recipient` as well: Meta names no lowest version for it.
 
 ## Later
 
@@ -137,6 +138,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-23**: Step 8.11a built: WhatsApp customers who hide their number are answered and keep one conversation (TC-35 to TC-38; seven faults put in on purpose were each caught). Inbox and Leads checked in the browser at 1280 and 375 px on a copy of the local data. No real account used. The 30-second rule of 7.7 relaxed (decision 18, `a4e43b31f7`).
 - **2026-12-23**: Step 8.4 built: replies found by keyword and the first-message reply go out during the webhook call, with the limits of 7.7. Without entries nothing changed: the same scripted conversation gives the same result on the code of v0.1.1, on three channels. An answered message writes 11 rows and reads 6. Step 8.11a (hidden WhatsApp numbers) planned from Meta's documentation. The user confirmed the four choices of step 8.3 (decisions 14 to 17).
 - **2026-12-23**: Step 8.3 built: migration `sapabot_0006_auto_replies`, `auto/` (validation, storage with the active entries in memory, `decide`), and the routes under `/api/sapabot/auto-replies`. Nothing uses it for real messages yet. 25 tests; five faults put in on purpose were each caught.
 - **2026-12-23**: Released `sapabot/v0.1.1` (steps 8.1 and 8.2) at `d3aeb1ab87`.

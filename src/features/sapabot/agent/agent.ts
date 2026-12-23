@@ -118,6 +118,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const message = await db.sapabotReceive({
       channel: payload.channel,
       channelUserId: payload.channelUserId,
+      waUserId: payload.waUserId,
       displayName: payload.displayName,
       content,
       typed: !payload.audioUrl && !payload.imageUrl,

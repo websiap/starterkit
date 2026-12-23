@@ -208,9 +208,24 @@ export function parseCatalogItemInput(body: unknown): CatalogItemInput | null {
 
 export type ChannelId = 'telegram' | 'whatsapp' | 'gowa'
 
+/**
+ * True for a WhatsApp business-scoped user id (`ID.13491208655302741918`). It stands in for the phone number of a customer
+ * who hides it, and is no contact that staff can use.
+ */
+export function isWaUserId(channelUserId: string): boolean {
+  return /^[A-Z]{2}\.[A-Za-z0-9]/.test(channelUserId)
+}
+
+/** The customer's number or chat id, as pages show it. */
+export function customerNumber(channelUserId: string): string {
+  return isWaUserId(channelUserId) ? 'Nomor disembunyikan' : channelUserId
+}
+
 export interface IncomingMessage {
   channel: ChannelId
   channelUserId: string
+  /** WhatsApp Cloud API: the customer's business-scoped user id, there with and without a phone number. */
+  waUserId?: string
   displayName?: string
   text?: string
   audioUrl?: string
@@ -220,6 +235,15 @@ export interface IncomingMessage {
   deliveryId?: string
   /** When the customer sent it, where the channel says so (WhatsApp Cloud API). */
   sentAt?: number
+}
+
+/** A WhatsApp customer has a new phone number, and with it a new user id. */
+export interface WaIdentityChange {
+  oldPhone?: string
+  oldUserId?: string
+  /** Missing when the customer hides the number. */
+  newPhone?: string
+  newUserId: string
 }
 
 export interface ConversationRow {
@@ -232,6 +256,7 @@ export interface ConversationRow {
   paused_until: number | null
   open_ticket_id: string | null
   metadata_json: string | null
+  wa_user_id: string | null
 }
 
 export interface MessageRow {
@@ -275,6 +300,7 @@ export interface AppendMessageInput {
 export interface ReceiveInput {
   channel: ChannelId
   channelUserId: string
+  waUserId?: string
   displayName?: string
   content: string
   /** Typed text only, no voice note or image: the rule against repeated messages applies. */

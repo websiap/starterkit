@@ -8,7 +8,7 @@ import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
-import type { LeadRow, LeadStatus } from '../contract'
+import { customerNumber, type LeadRow, type LeadStatus } from '../contract'
 import type { NichePack } from '../niches'
 import { useLiveInbox } from './useLiveInbox'
 
@@ -96,7 +96,7 @@ export default function LeadsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{lead.name || 'Tanpa nama'}</span>
                   <span className="text-xs text-muted-foreground">
-                    {lead.contact || lead.channel_user_id || '-'}
+                    {lead.contact || customerNumber(lead.channel_user_id || '-')}
                   </span>
                 </div>
                 <p className="text-sm">{lead.intent}</p>

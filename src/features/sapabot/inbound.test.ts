@@ -8,7 +8,7 @@ import { analyzePendingConversations } from './automation/insights'
 import { hmacSha256Hex } from './channels/shared'
 import type { AgentBufferState } from './agent/agent'
 import { NEW_MEMORY, type AutoMemory } from './auto/limits'
-import type { ChannelId } from './contract'
+import { customerNumber, type ChannelId } from './contract'
 import { receiveMessage } from './conversations'
 
 type AiRequest = { messages: { role: string; content: string }[] }
@@ -39,8 +39,9 @@ beforeEach(async () => {
       return Response.json({ ok: true })
     }
     if (url.startsWith('https://graph.facebook.com/')) {
-      const message = JSON.parse(String(init?.body)) as { to: string; text: { body: string } }
-      sent.push({ chat_id: message.to, text: message.text.body })
+      const message = JSON.parse(String(init?.body)) as { to?: string; recipient?: string; text: { body: string } }
+      // With both, Meta takes `to`.
+      sent.push({ chat_id: message.to ?? `recipient ${message.recipient}`, text: message.text.body })
       return Response.json({ messages: [{ id: 'wamid.out' }] })
     }
     if (url.startsWith('https://gowa.example.com/')) {
@@ -86,8 +87,10 @@ const say = (user: string, text: string, id = updateId++) =>
   })
 /** A WhatsApp Cloud API delivery. Meta gives times in seconds, as text. */
 async function sayWhatsApp(user: string, text: string, id: string, at = Date.now()) {
-  const message = { from: user, id, timestamp: String(Math.floor(at / 1000)), type: 'text', text: { body: text } }
-  const body = { entry: [{ changes: [{ value: { messages: [message] } }] }] }
+  return deliverWhatsApp({ messages: [{ from: user, id, timestamp: String(Math.floor(at / 1000)), type: 'text', text: { body: text } }] })
+}
+async function deliverWhatsApp(value: Record<string, unknown>) {
+  const body = { entry: [{ changes: [{ value }] }] }
   const signature = `sha256=${await hmacSha256Hex(SECRET, JSON.stringify(body))}`
   return call('/api/webhooks/whatsapp', { method: 'POST', body, headers: { 'x-hub-signature-256': signature } })
 }
@@ -833,5 +836,115 @@ describe('auto replies', () => {
     expect(second.read).toBeLessThan(20)
     await call(`/api/sapabot/auto-replies/${id}`, { method: 'PUT', cookie, body: { kind: 'reply', name: 'Harga', body: 'Baru.', keywords: ['harga'] } })
     expect((await receive('harga')).replies).toEqual(['Baru.'])
+  })
+})
+
+describe('WhatsApp customers with a hidden number (SPEC section 5)', () => {
+  /** A message as Meta sends it: the number only when it may be shown, the user id always. */
+  const write = async (from: { phone?: string; id: string; name?: string; username?: string }, text: string) => {
+    const { phone, id, name, username } = from
+    expect((await deliverWhatsApp({
+      contacts: [{ wa_id: phone, user_id: id, profile: { name, username } }],
+      messages: [{ from: phone, from_user_id: id, id: `wamid.${updateId++}`, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: text } }],
+    })).status).toBe(200)
+  }
+  const changeNumber = async (system: Record<string, unknown>, from?: string) =>
+    expect((await deliverWhatsApp({ messages: [{ from, id: `wamid.${updateId++}`, timestamp: '1', type: 'system', system: { body: 'User changed', ...system } }] })).status).toBe(200)
+  const conversations = () => inDatabase(({ sql }) =>
+    [...sql.exec('SELECT channel_user_id, wa_user_id, display_name FROM sb_conversations ORDER BY rowid').raw()])
+  const texts = () => inDatabase(({ sql }) => [...sql.exec("SELECT content FROM sb_messages WHERE role = 'user' ORDER BY rowid").raw()].flat())
+  const keyword = (word: string, body: string) =>
+    call('/api/sapabot/auto-replies', { method: 'POST', cookie, body: { kind: 'reply', name: word, body, keywords: [word] } })
+
+  it('stores and answers a message without a number: fixed replies, the AI, and the team (TC-35)', async () => {
+    await keyword('harga', 'Mulai Rp15.000.')
+    const hidden = { id: 'ID.35A', username: 'siti.kopi' }
+    await write(hidden, 'harga')
+    await write(hidden, 'Ada stok kopi?')
+    await answer('ID.35A', 'whatsapp')
+    const { id } = await conversation('ID.35A', 'whatsapp')
+    expect((await call(`/api/sapabot/inbox/${id}/reply`, { method: 'POST', cookie, body: { text: 'Dari tim' } })).status).toBe(200)
+    expect(sent).toEqual(['Mulai Rp15.000.', 'Baik, Kak.', 'Dari tim'].map(text => ({ chat_id: 'recipient ID.35A', text })))
+    expect(await texts()).toEqual(['harga', 'Ada stok kopi?'])
+
+    sent = []
+    await write({ phone: '62835', id: 'ID.35B' }, 'harga')
+    expect(sent).toEqual([{ chat_id: '62835', text: 'Mulai Rp15.000.' }])
+  })
+
+  it('keeps one conversation when the number is hidden and shown again (TC-36)', async () => {
+    await keyword('harga', 'Mulai Rp15.000.')
+    // From before the update: the user id is not known yet.
+    await sayWhatsApp('62836', 'Halo', 'wamid.before')
+    const customer = { id: 'ID.36A', name: 'Siti' }
+    await write({ ...customer, phone: '62836' }, 'satu')
+    await write(customer, 'harga')
+    await write({ ...customer, phone: '62836' }, 'tiga')
+    expect(await conversations()).toEqual([['62836', 'ID.36A', 'Siti']])
+    expect(await texts()).toEqual(['Halo', 'satu', 'harga', 'tiga'])
+    // The number is known, so it is used.
+    expect(sent).toEqual([{ chat_id: '62836', text: 'Mulai Rp15.000.' }])
+    // One agent for both: one answer to all that waited.
+    expect(await answer('ID.36A', 'whatsapp')).toBe(false)
+    expect(await answer('62836', 'whatsapp')).toBe(true)
+    expect(customerTexts(aiRequests[0])!.at(-1)).toBe('Halo\nsatu\ntiga')
+  })
+
+  it('keeps the conversation of a customer whose number appears later (TC-36)', async () => {
+    await write({ id: 'ID.36B' }, 'satu')
+    await write({ phone: '628360', id: 'ID.36B' }, 'dua')
+    expect(await conversations()).toEqual([['ID.36B', 'ID.36B', null]])
+    expect(await texts()).toEqual(['satu', 'dua'])
+  })
+
+  it('follows a changed number, shown or hidden, without storing or sending anything (TC-37)', async () => {
+    await write({ phone: '62837', id: 'ID.37A', name: 'Siti' }, 'satu')
+    await write({ id: 'ID.37H' }, 'halo')
+    const shown = { type: 'user_changed_number', wa_id: '628370', user_id: 'ID.37B', previous_user_id: 'ID.37A' }
+    // Delivered twice, as Meta may do.
+    for (let i = 0; i < 2; i++) await changeNumber(shown, '62837')
+    expect((await conversations())[0]).toEqual(['628370', 'ID.37B', 'Siti'])
+    await changeNumber({ type: 'user_changed_user_id', user_id: 'ID.37C', previous_user_id: 'ID.37B' })
+    await changeNumber({ type: 'user_changed_user_id', user_id: 'ID.37I', previous_user_id: 'ID.37H' })
+    // Nobody we know.
+    await changeNumber({ type: 'user_changed_user_id', user_id: 'ID.37Z', previous_user_id: 'ID.37Y' })
+    expect(await conversations()).toEqual([['ID.37C', 'ID.37C', 'Siti'], ['ID.37I', 'ID.37I', null]])
+    expect(await texts()).toEqual(['satu', 'halo'])
+    expect(sent).toEqual([])
+
+    await write({ id: 'ID.37C', name: 'Siti' }, 'dua')
+    expect(await conversations()).toHaveLength(2)
+    expect((await thread('ID.37C', 'whatsapp'))).toEqual(['user: satu', 'user: dua'])
+  })
+
+  it('finds a changed number by the old one, and leaves other customers alone (TC-37)', async () => {
+    // From before the update, so only the number is known.
+    await sayWhatsApp('62838', 'Halo', 'wamid.old')
+    await changeNumber({ type: 'user_changed_number', wa_id: '628380', user_id: 'ID.38B', previous_user_id: 'ID.38A' }, '62838')
+    expect(await conversations()).toEqual([['628380', 'ID.38B', null]])
+
+    // Someone else has the old number now, and Meta delivers the change once more.
+    await write({ phone: '62838', id: 'ID.38N' }, 'Saya orang baru')
+    await changeNumber({ type: 'user_changed_number', wa_id: '628381', user_id: 'ID.38C', previous_user_id: 'ID.38A' }, '62838')
+    // This one wrote from the new number before the change arrived: two conversations, both kept.
+    await write({ phone: '628382', id: 'ID.38M' }, 'Nomor baru saya')
+    await changeNumber({ type: 'user_changed_number', wa_id: '628382', user_id: 'ID.38M', previous_user_id: 'ID.38N' }, '62838')
+    expect(await conversations()).toEqual([['628380', 'ID.38B', null], ['62838', 'ID.38N', null], ['628382', 'ID.38M', null]])
+  })
+
+  it('shows the name or the username, and no user id as a contact (TC-38)', async () => {
+    await write({ id: 'ID.38A', name: 'Siti', username: 'siti.kopi' }, 'Halo')
+    await write({ id: 'ID.38B', username: 'budi' }, 'Halo')
+    expect((await conversations()).map(row => row[2])).toEqual(['Siti', '@budi'])
+    expect(['ID.38A', 'US.13491208655302741918', '6281234', '6281234@s.whatsapp.net', '123@lid'].map(customerNumber))
+      .toEqual(['Nomor disembunyikan', 'Nomor disembunyikan', '6281234', '6281234@s.whatsapp.net', '123@lid'])
+
+    const db = database(env)
+    await db.sapabotCreateLead({ name: 'Siti', channelUserId: 'ID.38A', intent: 'Beli kopi' })
+    await db.sapabotCreateLead({ name: 'Rani', channelUserId: '6281234', intent: 'Beli teh' })
+    const csv = await (await call('/api/sapabot/leads/export', { cookie })).text()
+    expect(csv).toContain(',Siti,,Beli kopi')
+    expect(csv).toContain(',Rani,6281234,Beli teh')
+    expect(csv).not.toContain('ID.38A')
   })
 })

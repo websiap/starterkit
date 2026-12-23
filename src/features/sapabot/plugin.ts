@@ -24,6 +24,7 @@ import type {
   LeadInput,
   LeadStatus,
   ReceiveInput,
+  WaIdentityChange,
   Resolution,
   Sentiment,
   SuggestionPayload,
@@ -98,6 +99,8 @@ const plugin = definePlugin({
         convs.getOrCreateConversation(sql, channel, channelUserId, displayName),
     ),
     sapabotGetConv: read(({ sql }, id: string) => convs.getConversationById(sql, id)),
+    sapabotWaChannelUserId: read(({ sql }, waUserId: string) => convs.waChannelUserId(sql, waUserId)),
+    sapabotChangeWaIdentity: write(({ sql }, change: WaIdentityChange) => convs.changeWaIdentity(sql, change)),
     sapabotListConvs: read(({ sql }, opts?: { q?: string; filter?: string; channel?: string; limit?: number }) =>
       convs.listConversations(sql, opts),
     ),

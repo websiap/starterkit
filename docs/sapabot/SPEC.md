@@ -77,7 +77,7 @@ flowchart LR
 All tables live in `SapabotDb` via `sapabot_NNNN_*` migrations:
 
 - **Core messaging**:
-  - `sb_conversations` (`id`, `channel`, `channel_user_id`, `display_name`, `started_at`, `last_message_at`, `paused_until`, `open_ticket_id`, `metadata_json`, `UNIQUE(channel, channel_user_id)`)
+  - `sb_conversations` (`id`, `channel`, `channel_user_id`, `display_name`, `started_at`, `last_message_at`, `paused_until`, `open_ticket_id`, `metadata_json`, `wa_user_id`, `UNIQUE(channel, channel_user_id)`; `wa_user_id` is unique where it is set)
   - `sb_messages` (`id`, `conversation_id`, `role` `'user'|'assistant'|'owner'|'tool'`, `content`, `tool_calls_json`, `model_used`, `input_tokens`, `output_tokens`, `cached_input_tokens`, `audio_seconds`, `image_count`, `cost_usd`, `created_at`)
 - **CRM & Support**:
   - `sb_leads` (`id`, `conversation_id`, `name`, `contact`, `channel_user_id`, `intent`, `notes`, `status` `'new'|'contacted'|'sold'|'lost'`, `metadata_json`, `created_at`, `updated_at`)
@@ -195,7 +195,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
 
 ### WhatsApp customers without a phone number
 
-Status: **proposed on 2026-12-23, not confirmed by the user, not built** (PLAN step 8.11a). Until then `channels/whatsapp.ts` drops their messages.
+Status: **approved by the user on 2026-12-23**, built (PLAN step 8.11a), not released. `sapabot/v0.1.1` and older drop the messages of these customers. Not tried with a real account yet (TC-34).
 
 What Meta does ([business-scoped user ids](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids), as updated on 2026-11-05):
 
@@ -206,10 +206,10 @@ What Meta does ([business-scoped user ids](https://developers.facebook.com/docum
 
 What SapaBot does:
 
-1. **Finding the conversation**: by BSUID, then by number, then a new one, under the number when there is one and under the BSUID when not. A conversation found by its number remembers the BSUID, so it is found again once the number is hidden.
+1. **Finding the conversation**: by BSUID, then by number, then a new one, under the number when there is one and under the BSUID when not. A conversation found by its number remembers the BSUID, so it is found again once the number is hidden. A conversation keeps the key it began with, except after rule 3: one that began under the BSUID stays under it when the number shows up later.
 2. **Sending** to a customer who is known only by BSUID uses `recipient`: replies of the bot, the team, follow-ups, and broadcasts alike.
-3. **A changed number**: the conversation takes the new number or BSUID. Nothing is stored in the thread, and the bot does not answer.
-4. **On the pages** the BSUID is never shown as if it were a contact. The Inbox and Leads show the name, else `@username`, and `Nomor disembunyikan` in place of the number; the export leaves the contact empty.
+3. **A changed number**: the conversation takes the new number or BSUID. Nothing is stored in the thread, and the bot does not answer. When the customer already wrote from the new number, both conversations stay as they are. A number that passed to someone else is not mixed up with its old owner.
+4. **On the pages** the BSUID is never shown as if it were a contact. The Inbox shows the name, else `@username`; the Inbox and Leads show `Nomor disembunyikan` in place of the number; the export leaves the contact empty.
 
 Out of scope: asking the customer for the number (`REQUEST_CONTACT_INFO`), and the parent BSUID of businesses with several portfolios.
 

@@ -1,5 +1,5 @@
 // WhatsApp Cloud API (Meta) channel adapter + signed media proxy.
-import type { ChannelConfig, IncomingMessage } from '../contract'
+import { isWaUserId, type ChannelConfig, type IncomingMessage, type WaIdentityChange } from '../contract'
 import { hmacSha256Hex, sleepMs, timingSafeEqualStr, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
 
 const MEDIA_TTL_MS = 10 * 60 * 1000 // 10 minutes
@@ -57,9 +57,12 @@ interface WhatsAppWebhookPayload {
   entry?: Array<{
     changes?: Array<{
       value?: {
-        contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>
+        /** `wa_id`, like `from` below, is left out when the customer hides the phone number. */
+        contacts?: Array<{ wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }>
         messages?: Array<{
           from?: string
+          /** The business-scoped user id: always there, with or without a phone number. */
+          from_user_id?: string
           id?: string
           /** Seconds since 1970, as text. */
           timestamp?: string
@@ -69,10 +72,24 @@ interface WhatsAppWebhookPayload {
           image?: { id?: string; caption?: string }
           button?: { text?: string }
           interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } }
+          /** For `type: 'system'`: the customer changed the phone number. */
+          system?: { type?: string; wa_id?: string; user_id?: string; previous_user_id?: string }
         }>
       }
     }>
   }>
+}
+
+/** Customers who changed their phone number. Meta sends this as a message of its own, for which nothing is stored or answered. */
+export function parseWhatsAppIdentityChanges(body: unknown): WaIdentityChange[] {
+  return ((body as WhatsAppWebhookPayload)?.entry ?? [])
+    .flatMap(entry => entry.changes ?? [])
+    .flatMap(change => change.value?.messages ?? [])
+    .flatMap(({ type, from, system }) =>
+      type === 'system' && system?.user_id && (system.type === 'user_changed_number' || system.type === 'user_changed_user_id')
+        ? [{ oldPhone: from, oldUserId: system.previous_user_id, newPhone: system.wa_id, newUserId: system.user_id }]
+        : [],
+    )
 }
 
 export async function parseWhatsAppEvents(
@@ -89,12 +106,15 @@ export async function parseWhatsAppEvents(
       if (!val?.messages) continue
       const names = new Map<string, string>()
       for (const contact of val.contacts ?? []) {
-        if (contact.wa_id && contact.profile?.name) names.set(contact.wa_id, contact.profile.name)
+        const { name, username } = contact.profile ?? {}
+        const shown = name || (username && `@${username}`)
+        for (const id of [contact.wa_id, contact.user_id]) if (id && shown) names.set(id, shown)
       }
 
       for (const m of val.messages) {
-        if (!m.from) continue
-        const displayName = names.get(m.from)
+        const channelUserId = m.from || m.from_user_id
+        if (!channelUserId) continue
+        const displayName = names.get(channelUserId)
         let text =
           m.text?.body ??
           m.image?.caption ??
@@ -114,7 +134,7 @@ export async function parseWhatsAppEvents(
 
         if (!text && !audioUrl && !imageUrl) continue
         out.push({
-          channel: 'whatsapp', channelUserId: m.from, displayName, text, audioUrl, imageUrl,
+          channel: 'whatsapp', channelUserId, waUserId: m.from_user_id, displayName, text, audioUrl, imageUrl,
           deliveryId: m.id, sentAt: Number(m.timestamp) * 1000 || undefined,
         })
       }
@@ -141,7 +161,8 @@ export const whatsappAdapter: ChannelAdapter = {
         },
         body: JSON.stringify({
           messaging_product: 'whatsapp',
-          to: input.channelUserId,
+          // With a `to`, Meta ignores the `recipient`.
+          ...(isWaUserId(input.channelUserId) ? { recipient: input.channelUserId } : { to: input.channelUserId }),
           type: 'text',
           text: { body: chunk },
         }),
