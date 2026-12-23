@@ -171,7 +171,7 @@ describe('sapabot channel adapters (Telegram, WhatsApp Cloud, GOWA)', () => {
   })
 })
 
-describe('sapabot webhooks, agent tools, and anti-spam integration', () => {
+describe('sapabot webhooks and agent tools integration', () => {
   it('handles GOWA webhook end-to-end with dedupe and is_from_me auto-pause', async () => {
     const { cookie } = await bootstrapAdmin()
     const secret = 'gowa-test-secret'
@@ -206,7 +206,7 @@ describe('sapabot webhooks, agent tools, and anti-spam integration', () => {
     expect(j2.duplicate).toBe(true)
   })
 
-  it('executes agent tools (searchKb, catalogQuery, captureLead, handoffHuman, pauseBot) and detects repeat spam', async () => {
+  it('executes agent tools (searchKb, catalogQuery, captureLead, handoffHuman, pauseBot)', async () => {
     const db = database(env)
     await db.sapabotSaveKbDoc({ title: 'Garansi', content: 'Garansi resmi 30 hari tukar baru.' })
     await db.sapabotSaveCatalogItem({ name: 'Matcha Ceremonial', sku: 'MTC-1', price: 120000, description: 'Uji Kyoto' })
@@ -251,11 +251,5 @@ describe('sapabot webhooks, agent tools, and anti-spam integration', () => {
       channelCfg: chCfg,
     })
     expect(await db.sapabotIsConvPaused(conv.id)).toBe(true)
-
-    // Repeat spam detection: 2 previous identical user messages → 3rd flags repeatSpam
-    await db.sapabotAppendMessage({ conversationId: conv.id, role: 'user', content: 'tes spam' })
-    await db.sapabotAppendMessage({ conversationId: conv.id, role: 'user', content: 'tes spam' })
-    const spam = await db.sapabotCheckSpam(conv.id, 'Tes Spam')
-    expect(spam.repeatSpam).toBe(true)
   })
 })

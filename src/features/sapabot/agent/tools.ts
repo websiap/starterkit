@@ -140,6 +140,8 @@ export interface ToolExecContext {
   channelCfg: ChannelConfig
   fetchImpl?: typeof fetch
   onKbScore?: (bestScore: number) => void
+  /** The AI paused the conversation itself, until this time. */
+  onPause?: (until: number) => void
 }
 
 export async function executeTool(
@@ -258,7 +260,9 @@ export async function executeTool(
 
   if (name === 'pauseBot' || name === 'snoozeUser') {
     const mins = Math.max(1, Math.min(24 * 60, Number(args.minutes ?? 60) || 60))
-    await db.sapabotSetConvPaused(ctx.conversationId, Date.now() + mins * 60_000)
+    const until = Date.now() + mins * 60_000
+    await db.sapabotSetConvPaused(ctx.conversationId, until)
+    ctx.onPause?.(until)
     return { output: { paused: true, minutes: mins }, parsedArgs: args }
   }
 

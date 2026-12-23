@@ -11,6 +11,14 @@ export const MAX_LESSONS = 15
 
 // --- Insights & Customer Facts ----------------------------------------------
 
+/**
+ * The conversation has an exchange to grade: a customer message, and an answer (bot or team) since the last analysis.
+ * Customer messages alone, such as those stored while the conversation is paused, do not cost an AI call.
+ */
+const HAS_NEW_ANSWER = `EXISTS (SELECT 1 FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user')
+         AND EXISTS (SELECT 1 FROM sb_messages m WHERE m.conversation_id = c.id AND m.role != 'user'
+                       AND m.created_at > COALESCE(i.analyzed_at, 0))`
+
 export function pickPendingInsights(sql: SqlStorage, now = Date.now(), limit = 10): { id: string; open_tickets: number }[] {
   return sql
     .exec<{ id: string; open_tickets: number }>(
@@ -19,8 +27,7 @@ export function pickPendingInsights(sql: SqlStorage, now = Date.now(), limit = 1
        FROM sb_conversations c
        LEFT JOIN sb_conversation_insights i ON i.conversation_id = c.id
        WHERE c.last_message_at < ?
-         AND (i.conversation_id IS NULL OR i.analyzed_at < c.last_message_at)
-         AND (SELECT COUNT(*) FROM sb_messages m WHERE m.conversation_id = c.id) >= 2
+         AND ${HAS_NEW_ANSWER}
        ORDER BY c.last_message_at DESC
        LIMIT ?`,
       now - IDLE_FOR_INSIGHTS_MS,
@@ -37,8 +44,7 @@ export function countPendingInsights(sql: SqlStorage, now = Date.now()): number 
          FROM sb_conversations c
          LEFT JOIN sb_conversation_insights i ON i.conversation_id = c.id
          WHERE c.last_message_at < ?
-           AND (i.conversation_id IS NULL OR i.analyzed_at < c.last_message_at)
-           AND (SELECT COUNT(*) FROM sb_messages m WHERE m.conversation_id = c.id) >= 2`,
+           AND ${HAS_NEW_ANSWER}`,
         now - IDLE_FOR_INSIGHTS_MS,
       )
       .toArray()[0]?.n ?? 0
@@ -327,14 +333,17 @@ export function pickFollowupCandidates(sql: SqlStorage, now = Date.now(), limit 
       channel_user_id: string
       display_name: string | null
       sale_opportunity: number | null
-      user_msgs: number
+      exchanges: number
     }>(
       `SELECT * FROM (
          SELECT c.id, c.channel, c.channel_user_id, c.display_name,
                 i.sale_opportunity,
                 (SELECT MAX(created_at) FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user') AS last_user_at,
-                (SELECT COUNT(*) FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user') AS user_msgs,
-                (SELECT role FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_role
+                (SELECT COUNT(*) FROM (
+                   SELECT role, LAG(role) OVER (ORDER BY m.created_at, m.rowid) AS previous
+                   FROM sb_messages m WHERE m.conversation_id = c.id
+                 ) WHERE role = 'user' AND previous IS NOT 'user') AS exchanges,
+                (SELECT role FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_role
          FROM sb_conversations c
          LEFT JOIN sb_conversation_insights i ON i.conversation_id = c.id
          LEFT JOIN sb_followup_sends f ON f.conversation_id = c.id
@@ -344,8 +353,8 @@ export function pickFollowupCandidates(sql: SqlStorage, now = Date.now(), limit 
        WHERE last_user_at IS NOT NULL
          AND last_user_at <= ? AND last_user_at >= ?
          AND last_role = 'assistant'
-         AND (COALESCE(sale_opportunity, 0) = 1 OR user_msgs >= 4)
-       ORDER BY COALESCE(sale_opportunity, 0) DESC, user_msgs DESC
+         AND (COALESCE(sale_opportunity, 0) = 1 OR exchanges >= 4)
+       ORDER BY COALESCE(sale_opportunity, 0) DESC, exchanges DESC
        LIMIT ?`,
       now,
       now - FOLLOWUP_MIN_IDLE_MS,

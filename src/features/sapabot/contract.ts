@@ -257,6 +257,28 @@ export interface AppendMessageInput {
   audioSeconds?: number
   imageCount?: number
   costUsd?: number
+  /** A fixed id: storing the same message again does nothing. Default: a new one. */
+  id?: string
+  /** When it was written (ms). Default: now. */
+  createdAt?: number
+}
+
+export interface ReceiveInput {
+  channel: ChannelId
+  channelUserId: string
+  displayName?: string
+  content: string
+  /** Typed text only, no voice note or image: the rule against repeated messages applies. */
+  typed: boolean
+}
+
+export interface ReceivedMessage {
+  conversationId: string
+  messageId: string
+  createdAt: number
+  /** What the agent does next: answer after the buffer, or stay silent because the bot is paused here. */
+  next: 'answer' | 'paused'
+  bufferSeconds: number
 }
 
 export type LeadStatus = 'new' | 'contacted' | 'sold' | 'lost'

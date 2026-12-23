@@ -1,7 +1,8 @@
 // System prompt builder for SapaBot (Indonesian-first, with optional English mode).
 // Prompt design inspired by santmun/forja (MIT).
-import type { AgentBehaviorConfig } from '../contract'
+import type { AgentBehaviorConfig, MessageRow } from '../contract'
 import { getNichePack } from '../niches'
+import type { ChatMessage } from './client'
 
 const TONE_GUIDANCE_ID: Record<AgentBehaviorConfig['tone'], string> = {
   ramah: 'Gunakan bahasa Indonesia yang ramah, hangat, sopan, dan ringkas seperti CS toko yang membantu.',
@@ -89,4 +90,19 @@ function appendAddons(base: string, customInstructions: string, learnedLessons?:
     parts.push(`<pelajaran_operasional>\n${learnedLessons.map(l => `- ${l}`).join('\n')}\n</pelajaran_operasional>`)
   }
   return parts.join('\n\n')
+}
+
+/**
+ * Stored messages as the AI reads them. A burst of customer messages, one row each, becomes one message: providers
+ * expect the two sides to alternate.
+ */
+export function chatHistory(rows: Pick<MessageRow, 'role' | 'content'>[]): ChatMessage[] {
+  const messages: { role: 'user' | 'assistant'; content: string }[] = []
+  for (const row of rows) {
+    const role = row.role === 'user' || row.role === 'tool' ? 'user' : 'assistant'
+    const last = messages.at(-1)
+    if (role === 'user' && last?.role === 'user') last.content += `\n${row.content}`
+    else messages.push({ role, content: row.content })
+  }
+  return messages
 }

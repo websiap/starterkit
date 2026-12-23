@@ -41,7 +41,7 @@ export function getCostReport(sql: SqlStorage, days = 30, now = Date.now()): Cos
 
   const monthSpentUsd =
     sql
-      .exec<{ total: number | null }>('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM sb_messages WHERE created_at >= ?', startOfMonthMs(now))
+      .exec<{ total: number | null }>('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM sb_messages WHERE created_at >= ? AND cost_usd > 0', startOfMonthMs(now))
       .toArray()[0]?.total ?? 0
 
   const customPrices = sql

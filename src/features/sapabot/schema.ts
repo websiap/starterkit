@@ -214,4 +214,14 @@ export const migrations: Migration[] = [
       CREATE INDEX idx_sb_template_sends_time ON sb_template_sends(sent_at DESC);
     `,
   },
+  {
+    // `auto_ref` and `send_error` are for auto replies (SPEC 7.2). The index: the month's AI cost is summed on every
+    // AI turn, and only paid answers count.
+    name: 'sapabot_0005_inbound',
+    sql: `
+      ALTER TABLE sb_messages ADD COLUMN auto_ref TEXT;
+      ALTER TABLE sb_messages ADD COLUMN send_error TEXT;
+      CREATE INDEX idx_sb_msg_cost ON sb_messages(created_at, cost_usd) WHERE cost_usd > 0;
+    `,
+  },
 ]

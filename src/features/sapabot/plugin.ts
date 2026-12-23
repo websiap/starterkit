@@ -21,6 +21,7 @@ import type {
   KbDocInput,
   LeadInput,
   LeadStatus,
+  ReceiveInput,
   Resolution,
   Sentiment,
   SuggestionPayload,
@@ -103,10 +104,11 @@ const plugin = definePlugin({
     sapabotLastMessages: read(({ sql }, conversationId: string, limit?: number) =>
       convs.lastMessages(sql, conversationId, limit),
     ),
-    sapabotCheckSpam: read(({ sql }, conversationId: string, text: string) => ({
-      repeatSpam: convs.isRepeatSpam(sql, conversationId, text),
-      overDailyCap: convs.isOverDailyCap(sql, conversationId),
-    })),
+    sapabotReceive: write(({ sql }, input: ReceiveInput) => convs.receiveMessage(sql, input)),
+    sapabotStartTurn: write(({ sql }, conversationId: string) => convs.startTurn(sql, conversationId)),
+    sapabotFinishTurn: write(({ sql }, answer: AppendMessageInput, ownPause: number | null) =>
+      convs.finishTurn(sql, answer, ownPause),
+    ),
     sapabotClaimWebhookId: write(({ sql }, key: string, ttlMs?: number) =>
       convs.claimWebhookRequestId(sql, key, ttlMs),
     ),

@@ -1,28 +1,35 @@
 // Per-conversation AI agent Durable Object (docs/sapabot/SPEC.md).
-// One instance per `channel:channelUserId`: buffers rapid messages via alarm, runs anti-spam,
+// One instance per `channel:channelUserId`: stores each message in `Db` as it arrives, buffers rapid messages via alarm,
 // executes up to 6 LLM + tool rounds, and sends chunked replies back through the channel adapter.
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
-import type { ChannelId, IncomingMessage, ModelTier } from '../contract'
-import { DAILY_CAP_MESSAGE, DAILY_CAP_SNOOZE_MS, SPAM_SNOOZE_MS } from '../conversations'
+import type { ChannelConfig, ChannelId, IncomingMessage, ModelTier } from '../contract'
+import { DAILY_CAP_MESSAGE, SPAM_SNOOZE_MS } from '../conversations'
 import { sendChannelReply } from '../channels/sender'
 import { maskTelegramToken } from '../channels/shared'
 import { transcribeAudio } from '../media/transcribe'
 import { applyBudgetGuard, costOfUsage } from '../pricing'
 import { chunkReply } from '../replies/chunker'
 import { completeWithFailover, type ChatMessage } from './client'
-import { buildSystemPrompt } from './prompt'
+import { buildSystemPrompt, chatHistory } from './prompt'
 import { resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from './provider'
 import { enabledToolDefinitions, executeTool } from './tools'
 
 const STATE_KEY = 'agent_state'
 const MAX_TOOL_ROUNDS = 6
 
+/** How many rows of the conversation the AI may see, and how many messages they become once a burst is joined. */
+const HISTORY_ROWS = 40
+const HISTORY_MESSAGES = 20
+
+/** A stored customer message that waits for the AI. Without `id` it comes from v0.1.0, which stored it only when answering. */
+type PendingMessage = { id?: string; text: string; receivedAt: number }
+
 export interface AgentBufferState {
   conversationId: string | null
   channel: ChannelId | ''
   channelUserId: string
-  pendingMessages: { text: string; receivedAt: number }[]
+  pendingMessages: PendingMessage[]
   toolCallsInLast2Turns: number
   lastSearchKbScore: number
   imageRetryCount: number
@@ -38,7 +45,14 @@ const DEFAULT_STATE: AgentBufferState = {
   imageRetryCount: 0,
 }
 
+type IngestResult = { acknowledged: true; ignored?: boolean; paused?: boolean }
+
 export class SapabotAgent extends DurableObject<Cloudflare.Env> {
+  /** The last `ingest` in line: messages of one conversation are taken in one at a time, in order of arrival. */
+  #line: Promise<unknown> = Promise.resolve()
+  /** The messages a running AI turn is answering. They stay in the buffer until the answer is stored. */
+  #answering = new Set<string>()
+
   async ping(): Promise<{ ok: true }> {
     return { ok: true }
   }
@@ -48,104 +62,104 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     return saved ? { ...DEFAULT_STATE, ...saved } : { ...DEFAULT_STATE }
   }
 
-  private async saveState(state: AgentBufferState): Promise<void> {
+  /**
+   * Changes the state as it is now. An AI turn and new messages run at the same time, so neither may save a copy it read
+   * before waiting for something else. `change` must not wait: nothing else runs between the read and the write.
+   */
+  private async updateState(change: (state: AgentBufferState) => void): Promise<AgentBufferState> {
+    const state = await this.loadState()
+    change(state)
     await this.ctx.storage.put(STATE_KEY, state)
+    return state
   }
 
-  /**
-   * Called by webhook routes when a message arrives for this `(channel, channelUserId)`.
-   * Handles owner takeover pause, anti-spam, audio transcription, and debounce alarm arming.
-   */
-  async ingest(payload: IncomingMessage): Promise<{ acknowledged: true; ignored?: boolean; paused?: boolean }> {
-    const db = database(this.env)
-    const conv = await db.sapabotGetOrCreateConv(payload.channel, payload.channelUserId, payload.displayName)
+  /** Called by webhook routes when a message arrives for this `(channel, channelUserId)`. Does not wait for an AI turn. */
+  ingest(payload: IncomingMessage): Promise<IngestResult> {
+    const result = this.#line.then(() => this.receive(payload))
+    this.#line = result.catch(() => {})
+    return result
+  }
 
-    const state = await this.loadState()
-    state.conversationId = conv.id
-    state.channel = payload.channel
-    state.channelUserId = payload.channelUserId
+  private async receive(payload: IncomingMessage): Promise<IngestResult> {
+    const db = database(this.env)
 
     // Owner replied directly (e.g. GOWA is_from_me) → pause bot for 1 hour
     if (payload.isOwnerMessage) {
+      const conv = await db.sapabotGetOrCreateConv(payload.channel, payload.channelUserId, payload.displayName)
       await db.sapabotSetConvPaused(conv.id, Date.now() + SPAM_SNOOZE_MS)
-      await this.saveState(state)
       return { acknowledged: true, paused: true }
     }
 
-    // Conversation paused → stay silent
-    if (await db.sapabotIsConvPaused(conv.id)) {
-      await this.saveState(state)
-      return { acknowledged: true, ignored: true }
-    }
+    const content = await this.readContent(payload)
+    if (!content) return { acknowledged: true, ignored: true }
 
-    // Anti-spam & daily cap checks for plain text turns
-    if (payload.text && !payload.audioUrl && !payload.imageUrl) {
-      try {
-        const spam = await db.sapabotCheckSpam(conv.id, payload.text)
-        if (spam.repeatSpam) {
-          await db.sapabotSetConvPaused(conv.id, Date.now() + SPAM_SNOOZE_MS)
-          await this.saveState(state)
-          return { acknowledged: true, ignored: true }
-        }
-        if (spam.overDailyCap) {
-          await db.sapabotSetConvPaused(conv.id, Date.now() + DAILY_CAP_SNOOZE_MS)
-          await db.sapabotAppendMessage({ conversationId: conv.id, role: 'assistant', content: DAILY_CAP_MESSAGE })
-          const channelCfg = await db.sapabotChannelConfig()
-          await sendChannelReply(
-            { channel: payload.channel, channelUserId: payload.channelUserId, chunks: [DAILY_CAP_MESSAGE] },
-            channelCfg,
-          ).catch(err => console.error('[SapabotAgent] daily cap reply failed:', err))
-          await this.saveState(state)
-          return { acknowledged: true, ignored: true }
-        }
-      } catch (err) {
-        console.warn('[SapabotAgent] spam check failed:', err)
-      }
-    }
+    await this.storeOldPending()
+    const message = await db.sapabotReceive({
+      channel: payload.channel,
+      channelUserId: payload.channelUserId,
+      displayName: payload.displayName,
+      content,
+      typed: !payload.audioUrl && !payload.imageUrl,
+    })
 
-    // Media preprocessing
-    let processedText = payload.text?.trim() ?? ''
-    if (payload.audioUrl) {
-      try {
-        const channelCfg = await db.sapabotChannelConfig()
-        const tr = await transcribeAudio(payload.audioUrl, this.env, channelCfg.telegramBotToken)
-        processedText = processedText
-          ? `${processedText}\n${tr.text || '(audio tanpa transkripsi)'}`
-          : tr.text || '(audio tanpa transkripsi)'
-      } catch (err) {
-        console.error('[SapabotAgent] transcription failed:', err)
-        processedText = processedText || '(tidak dapat memahami pesan suara)'
-      }
-    }
-
-    let hasImage = false
-    if (payload.imageUrl) {
-      hasImage = true
-      processedText = `${processedText || '(pelanggan mengirim gambar)'}\n[IMAGE_URL: ${maskTelegramToken(payload.imageUrl)}]`
-    }
-
-    if (!processedText) {
-      await this.saveState(state)
-      return { acknowledged: true, ignored: true }
-    }
+    const answers = message.next === 'answer'
+    const state = await this.updateState(state => {
+      state.conversationId = message.conversationId
+      state.channel = payload.channel
+      state.channelUserId = payload.channelUserId
+      // In a pause the team answers: nothing waits for the AI any more. Everything is in the history when it returns.
+      if (!answers) state.pendingMessages = []
+      else state.pendingMessages = [...state.pendingMessages, { id: message.messageId, text: content, receivedAt: message.createdAt }]
+      if (payload.imageUrl) state.imageRetryCount = 0
+    })
+    if (!answers) return { acknowledged: true, paused: true }
 
     const now = Date.now()
-    state.pendingMessages = [...state.pendingMessages, { text: processedText, receivedAt: now }]
-    if (hasImage) state.imageRetryCount = 0
-    await this.saveState(state)
-
-    const behavior = await db.sapabotAgentBehavior()
-    if (behavior.botPaused) {
-      return { acknowledged: true, paused: true }
-    }
-
-    const bufferMs = Math.max(1, behavior.bufferSeconds) * 1000
-    const oldestAt = state.pendingMessages[0]?.receivedAt ?? now
+    const bufferMs = Math.max(1, message.bufferSeconds) * 1000
+    const oldestAt = state.pendingMessages.find(m => !this.#answering.has(m.id ?? ''))?.receivedAt ?? now
     // Stranded-message rescue: if oldest buffered message waited > 2x buffer window, fire almost immediately
     const delayMs = now - oldestAt > bufferMs * 2 ? 500 : bufferMs
     await this.ctx.storage.setAlarm(now + delayMs)
-
     return { acknowledged: true }
+  }
+
+  /** The text of a message: typed, transcribed from a voice note, or a marker for an image. */
+  private async readContent(payload: IncomingMessage): Promise<string> {
+    let text = payload.text?.trim() ?? ''
+    if (payload.audioUrl) {
+      try {
+        const channelCfg = await database(this.env).sapabotChannelConfig()
+        const tr = await transcribeAudio(payload.audioUrl, this.env, channelCfg.telegramBotToken)
+        text = text ? `${text}\n${tr.text || '(audio tanpa transkripsi)'}` : tr.text || '(audio tanpa transkripsi)'
+      } catch (err) {
+        console.error('[SapabotAgent] transcription failed:', err)
+        text = text || '(tidak dapat memahami pesan suara)'
+      }
+    }
+    if (payload.imageUrl) {
+      text = `${text || '(pelanggan mengirim gambar)'}\n[IMAGE_URL: ${maskTelegramToken(payload.imageUrl)}]`
+    }
+    return text
+  }
+
+  /**
+   * Stores what v0.1.0 left in the buffer (it stored messages only when answering them). The ids are derived from the
+   * buffer, so a repeat after a failure, or at the same time from a message and an alarm, stores nothing twice.
+   */
+  private async storeOldPending(): Promise<AgentBufferState> {
+    const state = await this.loadState()
+    const { conversationId } = state
+    if (!conversationId || state.pendingMessages.every(m => m.id)) return state
+    const oldId = (m: PendingMessage, index: number) => m.id ?? `${conversationId}:v0.1.0:${m.receivedAt}:${index}`
+    for (const [index, m] of state.pendingMessages.entries()) {
+      if (m.id) continue
+      await database(this.env).sapabotAppendMessage({
+        conversationId, role: 'user', content: m.text, id: oldId(m, index), createdAt: m.receivedAt,
+      })
+    }
+    return this.updateState(current => {
+      current.pendingMessages = current.pendingMessages.map((m, index) => ({ ...m, id: oldId(m, index) }))
+    })
   }
 
   override async alarm(): Promise<void> {
@@ -153,33 +167,49 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
   }
 
   /**
-   * Drains buffered user messages, executes the multi-round LLM + tool loop,
-   * persists the reply + usage, and delivers chunked bubbles via the channel adapter.
+   * Answers the buffered messages with the multi-round LLM + tool loop, stores the reply + usage, and delivers chunked
+   * bubbles via the channel adapter. Messages leave the buffer only when that is decided: after a restart in between,
+   * the alarm runs again and finds them.
    */
   async processBuffer(): Promise<{ processed: boolean; reply?: string }> {
-    const state = await this.loadState()
-    const buffered = [...state.pendingMessages]
-    state.pendingMessages = []
-    await this.saveState(state)
+    const state = await this.storeOldPending()
+    const turn = state.pendingMessages
+    const { conversationId, channel } = state
+    if (turn.length === 0 || !conversationId || !channel) return { processed: false }
 
-    if (buffered.length === 0 || !state.conversationId || !state.channel) {
+    const ids = new Set(turn.map(m => m.id!))
+    this.#answering = ids
+    try {
+      return await this.answerTurn({ ...state, conversationId, channel }, ids, change =>
+        this.updateState(current => {
+          current.pendingMessages = current.pendingMessages.filter(m => !ids.has(m.id ?? ''))
+          Object.assign(current, change)
+        }),
+      )
+    } finally {
+      this.#answering = new Set()
+    }
+  }
+
+  /** `done` takes the turn's messages out of the buffer, and saves what the next turn wants to know about this one. */
+  private async answerTurn(
+    state: AgentBufferState & { conversationId: string; channel: ChannelId },
+    ids: Set<string>,
+    done: (change?: Partial<AgentBufferState>) => Promise<unknown>,
+  ): Promise<{ processed: boolean; reply?: string }> {
+    const { conversationId: convId, channel, pendingMessages: turn } = state
+    const combined = turn.map(m => m.text).join('\n').trim()
+    const db = database(this.env)
+
+    const start = await db.sapabotStartTurn(convId)
+    if (start !== 'go') {
+      await done()
+      if (start === 'over-limit') await this.send(state, [DAILY_CAP_MESSAGE], 0, await db.sapabotChannelConfig())
       return { processed: false }
     }
 
-    const combined = buffered
-      .map(m => m.text)
-      .join('\n')
-      .trim()
-    if (!combined) return { processed: false }
-
-    const db = database(this.env)
-    const convId = state.conversationId
-    const channel = state.channel
-
-    await db.sapabotAppendMessage({ conversationId: convId, role: 'user', content: combined })
-
-    const [history, aiCfg, behavior, channelCfg, customerFacts, learnedLessons] = await Promise.all([
-      db.sapabotLastMessages(convId, 20),
+    const [rows, aiCfg, behavior, channelCfg, customerFacts, learnedLessons] = await Promise.all([
+      db.sapabotLastMessages(convId, HISTORY_ROWS),
       db.sapabotAiConfig(),
       db.sapabotAgentBehavior(),
       db.sapabotChannelConfig(),
@@ -205,6 +235,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const primary = resolvePrimaryEndpoint(aiCfg, tier)
     if (!primary) {
       console.warn('[SapabotAgent] AI provider not configured — skipping reply')
+      await done()
       return { processed: false }
     }
     const fallback = resolveFallbackEndpoint(aiCfg, tier)
@@ -221,10 +252,10 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       )
     }
 
-    const chatMessages: ChatMessage[] = history.map(m => ({
-      role: (m.role === 'owner' ? 'assistant' : m.role === 'tool' ? 'user' : m.role) as 'user' | 'assistant',
-      content: m.content,
-    }))
+    // The turn's messages come last, once. Customer messages written since are answered in the next turn.
+    const since = turn[0]!.receivedAt
+    const earlier = rows.filter(m => !ids.has(m.id) && !(m.role === 'user' && m.created_at >= since))
+    const chatMessages: ChatMessage[] = chatHistory([...earlier, { role: 'user', content: combined }]).slice(-HISTORY_MESSAGES)
 
     let assistantText = ''
     let totalInput = 0
@@ -233,6 +264,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     let usedModelId = primary.modelId
     const toolCallsMade: { toolName: string; input: unknown }[] = []
     let bestKbScore = state.lastSearchKbScore
+    let ownPause: number | null = null
 
     try {
       for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
@@ -267,6 +299,9 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
             onKbScore: s => {
               bestKbScore = s
             },
+            onPause: until => {
+              ownPause = until
+            },
           })
           toolCallsMade.push({ toolName: tc.function.name, input: exec.parsedArgs })
           chatMessages.push({
@@ -285,35 +320,39 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     }
 
     const costUsd = costOfUsage(usedModelId, { input: totalInput, cached: totalCached, output: totalOutput }, aiCfg.customPrices)
-    await db.sapabotAppendMessage({
-      conversationId: convId,
-      role: 'assistant',
-      content: assistantText,
-      toolCalls: toolCallsMade,
-      modelUsed: usedModelId,
-      inputTokens: totalInput,
-      outputTokens: totalOutput,
-      cachedInputTokens: totalCached,
-      costUsd,
-    })
+    const stored = await db.sapabotFinishTurn(
+      {
+        conversationId: convId,
+        role: 'assistant',
+        content: assistantText,
+        toolCalls: toolCallsMade,
+        modelUsed: usedModelId,
+        inputTokens: totalInput,
+        outputTokens: totalOutput,
+        cachedInputTokens: totalCached,
+        costUsd,
+      },
+      ownPause,
+    )
+    await done({ toolCallsInLast2Turns: toolCallsMade.length, lastSearchKbScore: bestKbScore })
+    // A pause began while the AI worked: the team has the conversation now.
+    if (!stored) return { processed: false }
 
-    state.toolCallsInLast2Turns = toolCallsMade.length
-    state.lastSearchKbScore = bestKbScore
-    await this.saveState(state)
-
-    const chunks = chunkReply(assistantText, behavior.maxChunks)
-    if (chunks.length > 0) {
-      await sendChannelReply(
-        {
-          channel,
-          channelUserId: state.channelUserId,
-          chunks,
-          interChunkDelayMs: behavior.interChunkDelayMs,
-        },
-        channelCfg,
-      )
-    }
-
+    await this.send(state, chunkReply(assistantText, behavior.maxChunks), behavior.interChunkDelayMs, channelCfg)
     return { processed: true, reply: assistantText }
+  }
+
+  /** The reply is stored already: a refused send is logged, not repeated. */
+  private async send(
+    to: { channel: ChannelId; channelUserId: string },
+    chunks: string[],
+    interChunkDelayMs: number,
+    channelCfg: ChannelConfig,
+  ): Promise<void> {
+    if (chunks.length === 0) return
+    const { channel, channelUserId } = to
+    await sendChannelReply({ channel, channelUserId, chunks, interChunkDelayMs }, channelCfg).catch(err =>
+      console.error('[SapabotAgent] reply not sent:', err),
+    )
   }
 }

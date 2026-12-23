@@ -1,5 +1,6 @@
 // Conversations, messages, leads, tickets, anti-spam, and webhook dedupe DB operations.
 // Runs inside Durable Object `Db` (synchronous SQLite).
+import { getSetting } from '@/features/settings/read'
 import type {
   AppendMessageInput,
   ChannelId,
@@ -9,6 +10,8 @@ import type {
   LeadRow,
   LeadStatus,
   MessageRow,
+  ReceivedMessage,
+  ReceiveInput,
   TicketCategory,
   TicketInput,
   TicketRow,
@@ -88,19 +91,25 @@ export function isConversationPaused(sql: SqlStorage, id: string, now = Date.now
   return Boolean(row?.paused_until && row.paused_until > now)
 }
 
+/** The pause of all of the bot, or of this conversation. */
+function isBotPaused(sql: SqlStorage, conversationId: string, now: number): boolean {
+  return getSetting(sql, 'sapabot.botPaused') || isConversationPaused(sql, conversationId, now)
+}
+
 export function touchConversation(sql: SqlStorage, id: string, now = Date.now()) {
-  sql.exec('UPDATE sb_conversations SET last_message_at = ? WHERE id = ?', now, id)
+  sql.exec('UPDATE sb_conversations SET last_message_at = MAX(last_message_at, ?) WHERE id = ?', now, id)
 }
 
 export function setOpenTicket(sql: SqlStorage, id: string, ticketId: string | null) {
   sql.exec('UPDATE sb_conversations SET open_ticket_id = ? WHERE id = ?', ticketId, id)
 }
 
+/** Stores a message and returns its id. A message whose `id` is stored already is left as it is. */
 export function appendMessage(sql: SqlStorage, input: AppendMessageInput): string {
-  const id = crypto.randomUUID()
-  const now = Date.now()
-  sql.exec(
-    `INSERT INTO sb_messages
+  const id = input.id ?? crypto.randomUUID()
+  const createdAt = input.createdAt ?? Date.now()
+  const { rowsWritten } = sql.exec(
+    `INSERT OR IGNORE INTO sb_messages
        (id, conversation_id, role, content, tool_calls_json, model_used, input_tokens, output_tokens, cached_input_tokens, audio_seconds, image_count, cost_usd, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
@@ -115,10 +124,51 @@ export function appendMessage(sql: SqlStorage, input: AppendMessageInput): strin
     input.audioSeconds ?? null,
     input.imageCount ?? null,
     input.costUsd ?? 0,
-    now,
+    createdAt,
   )
-  touchConversation(sql, input.conversationId, now)
+  if (rowsWritten > 0) touchConversation(sql, input.conversationId, createdAt)
   return id
+}
+
+/**
+ * Handles one incoming customer message in one write: finds or creates the conversation, stores the message (also in a
+ * paused conversation, so staff see it), and says whether the bot answers it.
+ */
+export function receiveMessage(sql: SqlStorage, input: ReceiveInput, now = Date.now()): ReceivedMessage {
+  const conv = getOrCreateConversation(sql, input.channel, input.channelUserId, input.displayName)
+  let paused = isBotPaused(sql, conv.id, now)
+  if (!paused && input.typed && isRepeatSpam(sql, conv.id, input.content)) {
+    setConversationPausedUntil(sql, conv.id, now + SPAM_SNOOZE_MS)
+    paused = true
+  }
+  const messageId = appendMessage(sql, { conversationId: conv.id, role: 'user', content: input.content, createdAt: now })
+  return {
+    conversationId: conv.id,
+    messageId,
+    createdAt: now,
+    next: paused ? 'paused' : 'answer',
+    bufferSeconds: getSetting(sql, 'sapabot.bufferSeconds'),
+  }
+}
+
+/** Before an AI turn: whether it may run. Over the daily limit it says so to the customer, and pauses. */
+export function startTurn(sql: SqlStorage, conversationId: string, now = Date.now()): 'go' | 'paused' | 'over-limit' {
+  if (isBotPaused(sql, conversationId, now)) return 'paused'
+  if (!isOverDailyCap(sql, conversationId, DAILY_TURN_CAP, now)) return 'go'
+  setConversationPausedUntil(sql, conversationId, now + DAILY_CAP_SNOOZE_MS)
+  appendMessage(sql, { conversationId, role: 'assistant', content: DAILY_CAP_MESSAGE, createdAt: now })
+  return 'over-limit'
+}
+
+/**
+ * After an AI turn: stores the answer, unless a pause began while the AI worked. Then it returns false, and the answer
+ * is not sent either. `ownPause` is the pause the AI set itself in this turn, which does not hold back its last words.
+ */
+export function finishTurn(sql: SqlStorage, answer: AppendMessageInput, ownPause: number | null, now = Date.now()): boolean {
+  const pausedUntil = getConversationById(sql, answer.conversationId)?.paused_until ?? 0
+  if (getSetting(sql, 'sapabot.botPaused') || (pausedUntil > now && pausedUntil !== ownPause)) return false
+  appendMessage(sql, answer)
+  return true
 }
 
 type RawMessage = {
@@ -140,39 +190,54 @@ type RawMessage = {
 export function lastMessages(sql: SqlStorage, conversationId: string, limit = 20): MessageRow[] {
   const rows = sql
     .exec<RawMessage>(
-      `SELECT * FROM (
-         SELECT * FROM sb_messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT ?
-       ) ORDER BY created_at ASC`,
+      'SELECT * FROM sb_messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
       conversationId,
       limit,
     )
     .toArray()
+    .reverse()
   return rows.map(r => ({ ...r, role: r.role as MessageRow['role'] }))
 }
 
-/** True when the same normalized text already appeared >= 2 times among the last 5 user messages (making this the 3rd). */
+const normalized = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ')
+
+/**
+ * True when the customer already sent this same text in two of the last five exchanges, so this is the third time.
+ * An exchange is all they wrote before an answer: "halo" three times in one burst is one exchange, still unanswered.
+ */
 export function isRepeatSpam(sql: SqlStorage, conversationId: string, incomingText: string): boolean {
-  const norm = incomingText.trim().toLowerCase().replace(/\s+/g, ' ')
-  if (!norm) return false
+  const text = normalized(incomingText)
+  if (!text) return false
   const recent = sql
-    .exec<{ content: string }>(
-      "SELECT content FROM sb_messages WHERE conversation_id = ? AND role = 'user' ORDER BY created_at DESC LIMIT 5",
+    .exec<{ role: string; content: string }>(
+      'SELECT role, content FROM sb_messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 20',
       conversationId,
     )
     .toArray()
-  let matches = 0
-  for (const r of recent) {
-    if (r.content.trim().toLowerCase().replace(/\s+/g, ' ') === norm) matches++
+  const exchanges: string[][] = []
+  let answered = false
+  let open = false
+  for (const message of recent) {
+    if (message.role !== 'user') {
+      answered = true
+      open = false
+      continue
+    }
+    if (!answered) continue
+    if (!open) exchanges.push([])
+    open = true
+    exchanges.at(-1)!.unshift(message.content)
   }
-  return matches >= 2
+  return exchanges.slice(0, 5).filter(messages => normalized(messages.join(' ')) === text).length >= 2
 }
 
-/** True when the conversation has reached the daily user-turn cap in the last 24 hours. */
+/** True when the AI has answered this conversation `cap` times in the last 24 hours. */
 export function isOverDailyCap(sql: SqlStorage, conversationId: string, cap = DAILY_TURN_CAP, now = Date.now()): boolean {
   const since = now - 24 * 60 * 60 * 1000
   const row = sql
     .exec<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM sb_messages WHERE conversation_id = ? AND role = 'user' AND created_at >= ?",
+      `SELECT COUNT(*) AS n FROM sb_messages
+       WHERE conversation_id = ? AND role = 'assistant' AND model_used IS NOT NULL AND created_at >= ?`,
       conversationId,
       since,
     )
@@ -271,8 +336,8 @@ export function listConversations(
   const rows = sql
     .exec<RawInboxItem>(
       `SELECT c.*,
-              (SELECT m.content FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,
-              (SELECT m.role FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_role,
+              (SELECT m.content FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message,
+              (SELECT m.role FROM sb_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_role,
               (SELECT COUNT(*) FROM sb_messages m WHERE m.conversation_id = c.id) AS message_count
        FROM sb_conversations c
        ${clause}

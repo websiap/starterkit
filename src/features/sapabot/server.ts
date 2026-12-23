@@ -28,7 +28,7 @@ function splitCsv(raw: string): string[] {
 export function monthIaCostUsd(sql: SqlStorage, now = Date.now()): number {
   const since = startOfMonthMs(now)
   const row = sql
-    .exec<{ total: number | null }>('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM sb_messages WHERE created_at >= ?', since)
+    .exec<{ total: number | null }>('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM sb_messages WHERE created_at >= ? AND cost_usd > 0', since)
     .toArray()[0]
   return Number(row?.total ?? 0)
 }

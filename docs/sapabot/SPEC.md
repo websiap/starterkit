@@ -2,7 +2,7 @@
 
 Self-hosted, open-source AI customer support & sales chatbot for Indonesian SMBs on Cloudflare Workers, built as a plugin on `websiap-starterkit`. Inspired by [Forja](https://github.com/santmun/forja) (MIT).
 
-Status: sections 1 to 6 are built and released as `sapabot/v0.1.0`, except the optional Meta channel and control API. Section 7 is a **draft (2026-12-23)**; the lines marked "section 7" below change with it.
+Status: sections 1 to 6 are built and released as `sapabot/v0.1.0`, except the optional Meta channel and control API. Section 7 is approved by the user on 2026-12-23 and is being built (PLAN Phase 8); the lines marked "section 7" below change with it.
 
 ## 1. Goals & Non-Goals
 
@@ -121,18 +121,22 @@ All channels implement a shared `ChannelAdapter` contract (`parseIncoming`, `sen
 *(Deferred/out of initial scope: Twilio WhatsApp, ManyChat, Universal Webhook Learn Mode.)*
 
 ### Agent Pipeline (`SapabotAgent`)
-Section 7.3 puts auto replies before the buffer, stores each message on arrival (also when paused), and changes what the anti-spam rules count.
+Section 7.3 will put auto replies before the buffer. Storing on arrival, below, is its first part.
+
+Messages of one conversation are taken in one at a time, in order of arrival. A running AI turn does not hold them up.
 
 1. **Owner intervention check**: if `isOwnerMessage`, pause conversation for 1 hour and stop.
-2. **Pause & Anti-Spam check**: ignore if conversation paused; 3 identical messages in last 5 → 1h cooldown; daily turn cap → polite Indonesian farewell + 12h cooldown.
-3. **Media preprocessing**:
+2. **Media preprocessing**:
    - Audio → Workers AI Whisper transcription (`@cf/openai/whisper-large-v3-turbo`) when `AI` binding is available; graceful fallback note otherwise.
    - Image → attach as multimodal input when enabled (masking Telegram token in DB storage).
+3. **Store, pause & repeat check** (`sapabotReceive`, one write): the message is stored, also in a paused conversation, and the Inbox updates. Paused (this conversation or the whole bot): nothing more happens, and what waited in the buffer is dropped from it, not from the Inbox. The same typed text for the third time in five exchanges → 1h pause. An exchange is all the customer wrote before an answer, so "halo" three times in one burst counts once.
 4. **Buffer & Debounce**: append to `pendingMessages`, arm alarm for `bufferSeconds` (default 15s, configurable 1–60s). If oldest buffered message is > 2x `bufferSeconds` (stranded alarm rescue), process in 500ms.
 5. **Turn execution**:
-   - Load last 20 messages + up to 8 `sb_customer_facts` + enabled tools + active learned lessons (max 15).
+   - Check the pauses and the daily limit: 60 AI answers in 24 hours → polite Indonesian farewell + 12h pause.
+   - Load the last 20 messages (a burst of customer messages is joined into one) + up to 8 `sb_customer_facts` + enabled tools + active learned lessons (max 15).
    - Select tier (`fast` vs `smart`), apply Budget Guard, run up to 6 tool rounds, retry + failover on transient/provider errors.
-   - Persist assistant reply, token usage, model used, cost, and tool call trace.
+   - Check the pauses again: when one began meanwhile, the answer is neither stored nor sent. Its AI cost is then missing from the cost report. A pause the AI set itself in this turn does not hold back its last words.
+   - Persist assistant reply, token usage, model used, cost, and tool call trace. Only now the answered messages leave the buffer, so a restart during the turn loses nothing. Messages that arrived meanwhile get their own turn.
    - Split reply with `chunkReply(text, maxChunks)` (1–5 chunks) and deliver via channel adapter with `interChunkDelayMs`.
 
 ### 7 Built-in Tools (individually toggleable in UI)
@@ -145,13 +149,13 @@ Section 7.3 puts auto replies before the buffer, stores each message on arrival 
 7. `catalogQuery` — search `sb_catalog` by name, description, or SKU (top 5 matches with price).
 
 ### Automated Loops (via `sb_jobs`)
-- **Insights Analyzer**: grades idle conversations (≥ 3h since last message, ≥ 2 messages) with `fast` model → writes `sb_conversation_insights` & `sb_customer_facts`.
+- **Insights Analyzer**: grades idle conversations (≥ 3h since last message, with a customer message and an answer since the last analysis) with `fast` model → writes `sb_conversation_insights` & `sb_customer_facts`.
 - **Self-Improvement Flywheel**:
   - `missed_kb` → drafts `kb_entry` suggestion.
   - Owner takeover threads → distills concise imperative rule (`leccion`, ≤ 140 chars).
   - Deduped by `(kind, fingerprint)` so dismissed ideas never recur.
   - **Manual** (owner clicks Terapkan/Abaikan) or **Copilot** (auto-applies safe suggestions nightly).
-- **Automated Follow-up**: 1 gentle follow-up per conversation ever (`sb_followup_sends` PK claim) for idle 3–20h threads where bot spoke last and `sale_opportunity = 1` or user sent ≥ 4 messages. Respects global pause & daily cap (default 30/day).
+- **Automated Follow-up**: 1 gentle follow-up per conversation ever (`sb_followup_sends` PK claim) for idle 3–20h threads where bot spoke last and `sale_opportunity = 1` or the customer wrote in ≥ 4 exchanges. Respects global pause & daily cap (default 30/day).
 - **Watchdog**: if ≥ 3 failed assistant replies in 30 minutes, alerts owner (6h throttle).
 - **Auto-Purge**: deletes `sb_messages` older than 90 days nightly.
 
@@ -191,7 +195,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
 
 ## 7. Balasan otomatis (auto replies)
 
-Status: **draft (2026-12-23), waiting for the user's approval.** Built in PLAN Phase 8. The app's language is Indonesian.
+Status: **approved by the user on 2026-12-23**, with the recommendation on all three open questions (decisions 11 to 13). Built in PLAN Phase 8; its status line says how far. The app's language is Indonesian.
 
 Staff write fixed texts that the bot sends word for word, without AI: a **balasan** (one reply, sent when a message matches a keyword) or a **menu** (a text with options that open a reply or a submenu). They work with no AI key and never look at the AI budget.
 
@@ -209,20 +213,24 @@ Agreed with the user on 2026-12-23:
 6. **One page** with a conversation preview.
 7. **Works without AI.** Text and links only.
 
-Settled in this draft:
+Settled while writing this section, approved with it:
 
 8. **Staff edit auto replies** (`admin` and `member`), like the knowledge base and the catalog. The settings in 7.8 stay with `admin`.
-9. **Every incoming message is stored when it arrives**, also in a paused conversation. Today it is stored when the buffer is processed, and never in a paused conversation, although the setting "Jeda bot secara global" promises it.
+9. **Every incoming message is stored when it arrives**, also in a paused conversation. v0.1.0 stored it when the buffer was processed, and never in a paused conversation, although the setting "Jeda bot secara global" promises it.
 10. **Submenus may form a cycle.** Every step waits for the customer, so a cycle cannot run by itself.
 
-Proposed, not confirmed (see 7.12): **11** first message with a question, **12** what the budget cap does, **13** a ticket for an unanswered message.
+Confirmed by the user on 2026-12-23:
+
+11. **A first message with a question** ("Halo, ada stok kopi?"): the menu goes out at once, and the AI answers the message as well, unless it is only a greeting (a fixed list: halo, hai, permisi, selamat pagi, assalamualaikum, and the like).
+12. **The budget cap** gets a setting, `Pakai model hemat` (default, as before: the cap only switches to the cheaper model) or `Hentikan AI` (7.6).
+13. **An unanswered message without AI** opens a ticket and alerts the owner, one per conversation while the ticket is open (7.6).
 
 ### 7.2 Data
 
 - `sb_auto_replies`: `id` INTEGER AUTOINCREMENT (never reused: old buttons carry it), `kind` `'reply'|'menu'`, `name`, `body`, `match_mode` `'word'|'exact'|'contains'`, `keywords_json`, `is_welcome` (at most one row, partial unique index), `position`, `enabled`, `hits`, `last_hit_at`, `updated_at`, `updated_by_user_id` (FK `users`, `ON DELETE SET NULL`).
 - `sb_auto_options`: `id` INTEGER AUTOINCREMENT, `menu_id` (FK, cascade), `position`, `label`, `action` `'open'|'ai'|'human'`, `target_id` (FK `sb_auto_replies`, for `open`: a reply or a menu), `body` (for `ai` and `human`), `hits`.
 - `sb_messages` gets two nullable columns: `auto_ref` (what handled or sent the message: `reply:12`, `menu:4`, `option:31`, `fallback`) and `send_error` (why the channel refused it).
-- Partial index on `sb_messages(created_at, cost_usd) WHERE cost_usd > 0`: the month's AI cost is summed on every AI turn and today reads every message of the month, so fixed replies would make each AI turn dearer.
+- Partial index on `sb_messages(created_at, cost_usd) WHERE cost_usd > 0`: the month's AI cost is summed on every AI turn and in v0.1.0 read every message of the month, so fixed replies would make each AI turn dearer.
 - `SapabotAgent` storage, per conversation: the open menu (menu id, path, the option ids in the order they were shown, expiry), the "AI chosen" time, the last automatic answer, counters for the limits, and the last 50 delivery ids.
 
 **Limits and messages** (checked on save, in the server):
@@ -251,7 +259,7 @@ Messages of one conversation are handled one at a time, in order of arrival. An 
 5. **A button press**: 7.5.
 6. **A menu is open** and the text is one of its numbers or labels: 7.5.
 7. **Keywords**: 7.4.
-8. **First message of a new customer**: the reply or menu marked "Sapaan pertama". New means that this message created the conversation. On Telegram, `/start` always counts as a first message.
+8. **First message of a new customer**: the reply or menu marked "Sapaan pertama". New means that this message created the conversation. On Telegram, `/start` always counts as a first message. Unless the message is only a greeting, it also goes on to step 9, so the AI answers it too (decision 11).
 9. **Otherwise** the message waits in the buffer and goes to the AI, as today, or to 7.6 when there is no AI.
 
 - Steps 5 to 8 answer at once; only step 9 waits for the buffer (`bufferSeconds`).
@@ -317,9 +325,9 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 2. Then the menu that is open, otherwise the first-message menu, when there is one.
 
 - Not again within 10 minutes in the same conversation; the messages are still stored.
-- **Decision 13 (proposed)**: it opens a ticket and alerts the owner, unless the conversation already has an open ticket. The conversation is not paused, so menus keep working.
+- It opens a ticket and alerts the owner, unless the conversation already has an open ticket. The conversation is not paused, so menus keep working (decision 13).
 - An AI call that fails after the failover (a provider out of credit, for instance) sends today's apology, which the watchdog counts, then the same menu.
-- **Decision 12 (proposed)**: a setting **Saat batas biaya AI tercapai**: `Pakai model hemat` (default, as today) or `Hentikan AI`. Fixed replies work in both.
+- The setting **Saat batas biaya AI tercapai** is `Pakai model hemat` (default) or `Hentikan AI` (decision 12). Fixed replies work in both.
 - Ringkasan calls the bot ready when a channel is connected and either an AI key is saved or an auto reply is on. The banner without a key: `AI belum diatur. Bot hanya mengirim balasan otomatis.`
 
 ### 7.7 Duplicates, limits, and the WhatsApp window
@@ -327,7 +335,7 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 - **Duplicate webhook deliveries**: Telegram repeats an [`update_id`](https://core.telegram.org/bots/api#update), Meta retries [for up to 7 days](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview), GOWA keeps `X-Webhook-Request-Id` across retries. The agent remembers the last 50 ids of the conversation (Telegram `update_id`, WhatsApp message `id`, GOWA request id). An id counts as done once the message is stored: a failure before that lets the retry through, a failure after it (a refused send) is not retried, so nothing is sent twice.
 - **Several quick messages**: the same text or button again within 5 seconds of its answer, and a second message that matches the same keyword entry within 30 seconds, are stored and not answered.
 - **Anti-spam**: messages answered by steps 5 to 8 do not count for the "3 identical messages" rule (choosing "1" three times is normal). They have their own limits: more than 10 fixed replies in 60 seconds pauses the conversation for 1 hour (two bots answering each other), and the 100th in 24 hours sends the existing daily-limit text and pauses for 12 hours.
-- **The daily limit of 60** counts AI answers instead of stored customer messages. Today these are the same number; with messages stored on arrival they no longer are.
+- **The daily limit of 60** counts AI answers instead of stored customer messages. In v0.1.0 these were the same number; with messages stored on arrival they no longer are.
 - **WhatsApp's 24 hours**: free-form messages, buttons and lists included, are allowed [for 24 hours after the customer's last message](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages#customer-service-windows). A fixed reply always answers a message, so the window is open, except for a delivery that Meta retried late: hence the 23-hour rule in 7.3. The bot never starts a conversation with a menu.
 - **A refused send**: when WhatsApp or Telegram refuses the buttons with a 4xx, the same message goes once more as text with numbered lines. When that fails too, or the first try timed out (it may have arrived), it is not repeated and the Inbox shows the reason.
 
@@ -371,7 +379,7 @@ Proved by Vitest through `call()` or RPC with a stubbed `fetch`, unless marked (
 | TC-07 | Global pause and conversation pause: the message is stored, nothing is sent, the open menu is closed |
 | TC-08 | A pause set while the AI is working stops its answer |
 | TC-09 | "mau refund, jam buka?" skips the entry "jam buka"; an entry with the keyword "refund" answers it |
-| TC-10 | First message of a new customer gets the first-message entry; the second message and an existing customer do not; `/start` does; a keyword match wins over it |
+| TC-10 | First message of a new customer gets the first-message entry; the second message and an existing customer do not; `/start` does; a keyword match wins over it. "Halo" gets the entry alone; "Halo, ada stok kopi?" gets the entry and then an answer of the AI |
 | TC-11 | In an open menu a number, a number with a dot, and the label each choose. Text that matches nothing reaches the AI and closes the menu |
 | TC-12 | "0" and "00" and their buttons work after a submenu and after a reply; in a cycle A, B, A, "0" does not walk an endless path |
 | TC-13 | After 31 minutes "1" is not a choice: the menu is sent again with the notice. "1" after an AI answer goes to the AI |
@@ -399,6 +407,4 @@ Proved by Vitest through `call()` or RPC with a stubbed `fetch`, unless marked (
 
 ### 7.12 Open questions
 
-1. **First message with a question** ("Halo, ada stok kopi?"). Decision 11, proposed: the menu goes out at once; when the message is only a greeting (a fixed list: halo, hai, permisi, selamat pagi, assalamualaikum, and the like) that is all, otherwise the AI answers the question as well. The alternative is the menu alone, which is quieter but makes the customer ask again.
-2. **The budget cap.** Decision 12, proposed: a setting with today's behaviour as the default. Today the cap never stops the AI, it only switches to the cheaper model.
-3. **A ticket for an unanswered message without AI.** Decision 13, proposed: yes, one per conversation while it is open. The fallback promises that the team will answer, so someone must hear about it; a busy shop without AI does get more alerts.
+None. The three questions of the draft became decisions 11 to 13.

@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { completeWithFailover, type ChatMessage } from '@/features/sapabot/agent/client'
-import { buildSystemPrompt } from '@/features/sapabot/agent/prompt'
+import { buildSystemPrompt, chatHistory } from '@/features/sapabot/agent/prompt'
 import { resolveFallbackEndpoint, resolvePrimaryEndpoint } from '@/features/sapabot/agent/provider'
 
 /** AI Co-pilot: suggests one concise Indonesian reply for the staff to review and send. */
@@ -13,7 +13,7 @@ export const POST: Handler<Env> = async (c) => {
   if (!conv) return c.json({ error: 'Percakapan tidak ditemukan.' }, 404)
 
   const [history, aiCfg, behavior] = await Promise.all([
-    db.sapabotLastMessages(id, 20),
+    db.sapabotLastMessages(id, 40),
     db.sapabotAiConfig(),
     db.sapabotAgentBehavior(),
   ])
@@ -21,10 +21,7 @@ export const POST: Handler<Env> = async (c) => {
   if (!primary) return c.json({ error: 'API key penyedia AI belum diatur.' }, 400)
   const fallback = resolveFallbackEndpoint(aiCfg, 'fast')
 
-  const messages: ChatMessage[] = history.map(m => ({
-    role: (m.role === 'owner' ? 'assistant' : m.role === 'tool' ? 'user' : m.role) as 'user' | 'assistant',
-    content: m.content,
-  }))
+  const messages: ChatMessage[] = chatHistory(history)
   messages.push({
     role: 'user',
     content:

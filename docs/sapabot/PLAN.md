@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are done and released as `sapabot/v0.1.0`. **Next: Phase 8, step 8.1, once the user approves SPEC section 7.** Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are done and released as `sapabot/v0.1.0`. **Next: Phase 8, step 8.2.** SPEC section 7 is approved (2026-12-23). Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -79,7 +79,7 @@ Every phase ends with `bun run check`, `bun run test`, `bun run init-project --c
 
 ## Phase 8: Balasan otomatis (auto replies and menus)
 
-Builds `SPEC.md` section 7 in `src/features/sapabot/`. **Do not start before the user approves section 7** and answers its three open questions (7.12). No starter change is needed. One session per step; each ends with `bun run check` and `bun run test`.
+Builds `SPEC.md` section 7 in `src/features/sapabot/`. The user approved section 7 on 2026-12-23, with decisions 11 to 13. Steps 8.1 and 8.2 are bug fixes, meant to be released on their own as v0.1.1; step 8.3 waits for the user's go-ahead. No starter change is needed. One session per step; each ends with `bun run check` and `bun run test`.
 
 **Reuse** (copy the approach and its tests, never import across branches). Searched on 2026-12-23 in all `origin/usecase/*` branches: none has Telegram buttons or callback queries, WhatsApp interactive messages, or canned replies, so those parts are new.
 
@@ -95,7 +95,7 @@ Builds `SPEC.md` section 7 in `src/features/sapabot/`. **Do not start before the
 
 Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `usecase/server-manager` and `usecase/flowkit` (Telegram text only).
 
-- [ ] **8.1 No lost messages.** Migration `sapabot_0005_inbound` (`auto_ref`, `send_error`, the partial cost index; the month query gets `cost_usd > 0`). RPC `sapabotReceive` (write, added to `NOTIFY_METHODS`) finds or creates the conversation and stores the message on arrival, also when paused. `agent.ts`: one message at a time per conversation; state changes re-read the state first (today `processBuffer` saves its old copy after the AI turn and so erases messages that arrived meanwhile); pauses checked before the turn and before the send. The daily limit counts AI answers and is checked before the turn. History now has one row per message: join consecutive customer rows before the AI call.
+- [x] **8.1 No lost messages.** Migration `sapabot_0005_inbound` (`auto_ref`, `send_error`, the partial cost index; the month query gets `cost_usd > 0`). RPC `sapabotReceive` (write, added to `NOTIFY_METHODS`) finds or creates the conversation and stores the message on arrival, also when paused. `agent.ts`: one message at a time per conversation; state changes re-read the state first (`processBuffer` of v0.1.0 saved its old copy after the AI turn and so erased messages that arrived meanwhile); pauses checked before the turn and before the send. The daily limit counts AI answers and is checked before the turn; repeat spam and follow-up count exchanges; insights need an answer since the last analysis. History now has one row per message: join consecutive customer rows before the AI call.
   Exit: a message sent during an AI turn or a pause is in the Inbox, and the first is answered. Tests: TC-06, TC-07 (without menus), TC-08.
 - [ ] **8.2 Duplicates, takeover, owner alert.** Delivery ids from the three adapters, kept in the agent (GOWA message events stop using `sb_rate`; device alerts keep it). Ignore GOWA `source: "api"`. WhatsApp timestamp and the 23-hour rule. `notifyOwner` sends email through `enqueueMail`: it calls `queueMail` today, which does not exist, so no email alert has ever been sent.
   Exit: the same webhook twice stores one message; a ticket puts an email in the outbox. Tests: TC-17 (one stored message), TC-20 (`source: "api"`), TC-25; the email half of TC-15.
@@ -132,6 +132,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-23**: User approved SPEC section 7 with the recommendation on its three open questions. Step 8.1 built: migration `sapabot_0005_inbound`, every message stored on arrival, no message lost during an AI turn, late answers held back by a pause. 16 of the 19 tests in `inbound.test.ts` fail on v0.1.0.
 - **2026-12-23**: Requirements (SPEC section 7) and this plan's Phase 8 written for auto replies and menus. Documents only, no code. Channel limits read from the official documentation; row costs measured on local workerd.
 - **2026-12-13**: UI/UX browser review & inline-editing polish via `ego-browser`: inline `FormSheet` drawers on every channel card in `/admin/sapabot/channels` (Telegram, WA Cloud, GOWA, Cal.com, Owner Alerts) and on all 4 clickable pipeline nodes in `/app/agent`, friendly Indonesian tool labels, streamlined sidebar (`nav.hide: ['/app/mcp']`, paired tabs for `Pengetahuan & Katalog` and `Wawasan & Perbaikan`, mobile bottom nav), inline Vectorize toggle in `/app/kb`, accurate 3-step setup checklist & clickable KPI cards in `/app`, widened Leads search input, labeled custom model price columns in `/admin/sapabot/costs`, and helpful empty-state CTAs in `/app/inbox`. Verified in `ego-browser`, `bun run check`, `bun run init-project --check`, `bun run build`, and `bun run test` (67 files / 618 passed).
 - **2026-12-13**: Phase 7 built and verified (`bun run check`, `bun run init-project --check`, `bun run build`, `bun run test` 67 files / 618 passed): migration `sapabot_0004_campaigns` (`sb_tracked_links`, `sb_template_sends`), segmented broadcast campaigns with anti-duplicate lock & GOWA rate-limit safety (`campaigns.ts`, `/app/campaigns`, `/l/:code`), interactive Visual Agent Pipeline + tool toggles + global pause in `/app/agent`, token cost report & custom model pricing (`/admin/sapabot/costs`, `costs.ts`), and `campaigns-costs.test.ts`.
