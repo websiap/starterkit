@@ -2,7 +2,7 @@ import type { Migration } from '@/server/migrations'
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
 
-// A saved setting, or null (`settings.value` is JSON). For 0004 only: a migration never reads the live declaration.
+// A saved setting, or null (`settings.value` is JSON). For 0004 and 0005: a migration never reads the live declaration.
 const saved = (key: string) => `(SELECT CASE WHEN json_valid(value) THEN json_extract(value, '$') END FROM settings WHERE key = '${key}')`
 // The business time zone as a SQLite date modifier: SQLite knows no IANA names, so the zones around Indonesia are listed.
 const LOCAL = `(SELECT CASE WHEN zone IN ('Asia/Makassar', 'Asia/Ujung_Pandang', 'Asia/Singapore', 'Asia/Kuala_Lumpur') THEN '+8 hours'
@@ -418,5 +418,122 @@ export const migrations: Migration[] = [
   ALTER TABLE bimbel_cash_new RENAME TO bimbel_cash;
   CREATE INDEX bimbel_cash_branch ON bimbel_cash(branch_id, date);
   CREATE INDEX bimbel_cash_source ON bimbel_cash(source, source_id);`,
+  },
+  {
+    // Discounts, leave, the balance with credit notes, and transfer requests (SPEC 3, 6.9 to 6.13). Nothing here changes an
+    // amount. The tables of v0.2.1 go: 0004 copied them and nothing has read them since.
+    name: 'bimbel_0005_balance',
+    sql: `CREATE TABLE bimbel_discounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK(length(name) BETWEEN 1 AND 100),
+    kind TEXT NOT NULL CHECK(kind IN ('percent', 'fixed')),
+    value INTEGER NOT NULL CHECK(value > 0 AND (kind = 'fixed' OR value <= 100)),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (${NOW})
+  );
+  CREATE TABLE bimbel_enrollment_fee_discounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    enrollment_fee_id INTEGER NOT NULL REFERENCES bimbel_enrollment_fees(id),
+    discount_id INTEGER NOT NULL REFERENCES bimbel_discounts(id),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    kind TEXT NOT NULL CHECK(kind IN ('percent', 'fixed')),
+    value INTEGER NOT NULL CHECK(value > 0 AND (kind = 'fixed' OR value <= 100)),
+    valid_from TEXT NOT NULL CHECK(valid_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'),
+    valid_to TEXT CHECK(valid_to IS NULL OR (valid_to GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND valid_to >= valid_from)),
+    created_at TEXT NOT NULL DEFAULT (${NOW})
+  );
+  CREATE INDEX bimbel_enrollment_fee_discounts_fee ON bimbel_enrollment_fee_discounts(enrollment_fee_id);
+  CREATE INDEX bimbel_enrollment_fee_discounts_discount ON bimbel_enrollment_fee_discounts(discount_id);
+  CREATE TABLE bimbel_enrollment_pauses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    enrollment_id INTEGER NOT NULL REFERENCES bimbel_enrollments(id),
+    from_on TEXT NOT NULL CHECK(from_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    to_on TEXT CHECK(to_on IS NULL OR (to_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND to_on >= from_on)),
+    created_at TEXT NOT NULL DEFAULT (${NOW})
+  );
+  CREATE INDEX bimbel_enrollment_pauses_enrollment ON bimbel_enrollment_pauses(enrollment_id);
+  CREATE UNIQUE INDEX bimbel_enrollment_pauses_open ON bimbel_enrollment_pauses(enrollment_id) WHERE to_on IS NULL;
+  CREATE TABLE bimbel_credit_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    line_id INTEGER NOT NULL REFERENCES bimbel_invoice_lines(id),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    to_balance INTEGER NOT NULL DEFAULT 0 CHECK(to_balance BETWEEN 0 AND amount),
+    reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 300),
+    recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    at TEXT NOT NULL DEFAULT (${NOW}),
+    voided_at TEXT,
+    void_reason TEXT CHECK(void_reason IS NULL OR length(void_reason) <= 300)
+  );
+  CREATE INDEX bimbel_credit_notes_line ON bimbel_credit_notes(line_id);
+  CREATE TABLE bimbel_balance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES bimbel_students(id),
+    branch_id INTEGER NOT NULL REFERENCES bimbel_branches(id),
+    delta INTEGER NOT NULL CHECK(delta <> 0),
+    kind TEXT NOT NULL CHECK(kind IN ('lebih', 'nota', 'pakai', 'kembali', 'batal')),
+    payment_id INTEGER REFERENCES bimbel_payments(id),
+    credit_note_id INTEGER REFERENCES bimbel_credit_notes(id),
+    undoes INTEGER UNIQUE REFERENCES bimbel_balance(id),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 400),
+    recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    at TEXT NOT NULL DEFAULT (${NOW}),
+    CHECK((kind = 'batal') = (undoes IS NOT NULL)),
+    CHECK(kind = 'batal' OR (delta > 0) = (kind IN ('lebih', 'nota'))),
+    CHECK(kind <> 'lebih' OR payment_id IS NOT NULL),
+    CHECK(kind <> 'nota' OR credit_note_id IS NOT NULL)
+  );
+  CREATE INDEX bimbel_balance_student ON bimbel_balance(student_id);
+  CREATE INDEX bimbel_balance_payment ON bimbel_balance(payment_id) WHERE payment_id IS NOT NULL;
+  CREATE INDEX bimbel_balance_credit_note ON bimbel_balance(credit_note_id) WHERE credit_note_id IS NOT NULL;
+  CREATE TRIGGER bimbel_balance_no_update BEFORE UPDATE OF id, student_id, branch_id, delta, kind, payment_id, credit_note_id, undoes, note, at ON bimbel_balance
+    BEGIN SELECT RAISE(ABORT, 'the balance ledger is append-only'); END;
+  CREATE TRIGGER bimbel_balance_no_delete BEFORE DELETE ON bimbel_balance BEGIN SELECT RAISE(ABORT, 'the balance ledger is append-only'); END;
+  CREATE TABLE bimbel_transfer_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    branch_id INTEGER NOT NULL REFERENCES bimbel_branches(id),
+    student_id INTEGER NOT NULL REFERENCES bimbel_students(id),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    code INTEGER CHECK(code IS NULL OR code BETWEEN 1 AND 999),
+    payable INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'terbuka' CHECK(status IN ('terbuka', 'terpakai', 'batal', 'kedaluwarsa')),
+    sent_on TEXT NOT NULL CHECK(sent_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    expires_on TEXT NOT NULL CHECK(expires_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    created_at TEXT NOT NULL DEFAULT (${NOW}),
+    CHECK(payable = amount + coalesce(code, 0))
+  );
+  CREATE INDEX bimbel_transfer_requests_student ON bimbel_transfer_requests(student_id);
+  CREATE UNIQUE INDEX bimbel_transfer_requests_payable ON bimbel_transfer_requests(payable) WHERE status = 'terbuka' AND code IS NOT NULL;
+  CREATE TABLE bimbel_transfer_request_invoices (
+    request_id INTEGER NOT NULL REFERENCES bimbel_transfer_requests(id),
+    invoice_id INTEGER NOT NULL REFERENCES bimbel_invoices(id),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    PRIMARY KEY (request_id, invoice_id)
+  );
+  CREATE INDEX bimbel_transfer_request_invoices_invoice ON bimbel_transfer_request_invoices(invoice_id);
+
+  ALTER TABLE bimbel_invoices ADD COLUMN late_of INTEGER REFERENCES bimbel_invoices(id);
+  CREATE UNIQUE INDEX bimbel_invoices_late_of ON bimbel_invoices(late_of) WHERE late_of IS NOT NULL;
+  ALTER TABLE bimbel_payments ADD COLUMN plan TEXT CHECK(plan IS NULL OR json_valid(plan));
+  ALTER TABLE bimbel_payments ADD COLUMN request_id INTEGER REFERENCES bimbel_transfer_requests(id);
+  ALTER TABLE bimbel_payments ADD COLUMN verified_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE bimbel_payments ADD COLUMN verified_at TEXT;
+  ALTER TABLE bimbel_payments ADD COLUMN reject_reason TEXT CHECK(reject_reason IS NULL OR length(reject_reason) <= 300);
+  CREATE INDEX bimbel_payments_waiting ON bimbel_payments(branch_id) WHERE status = 'menunggu';
+  CREATE INDEX bimbel_payments_request ON bimbel_payments(request_id) WHERE request_id IS NOT NULL;
+  ALTER TABLE bimbel_allocations ADD COLUMN balance_id INTEGER REFERENCES bimbel_balance(id) CHECK((payment_id IS NULL) <> (balance_id IS NULL));
+  CREATE INDEX bimbel_allocations_balance ON bimbel_allocations(balance_id) WHERE balance_id IS NOT NULL;
+
+  -- Students on leave were skipped by status; now a leave says which periods are. It starts after the last period billed
+  -- (at the latest this month), so a past month that is generated again still bills them nothing.
+  INSERT INTO bimbel_enrollment_pauses (enrollment_id, from_on)
+    SELECT e.id, max(e.start_on, min(strftime('%Y-%m-01', 'now', ${LOCAL}), coalesce((SELECT min(b.next_on) FROM (
+        SELECT max(date(l.period_key || '-01', '+' || json_extract(f.params, '$.interval') || ' months')) AS next_on
+        FROM bimbel_enrollment_fees f JOIN bimbel_invoice_lines l ON l.enrollment_fee_id = f.id AND l.holds_period = 1
+        WHERE f.enrollment_id = e.id AND f.plan_type = 'recurring' GROUP BY f.id) b), e.start_on)))
+    FROM bimbel_enrollments e JOIN bimbel_students s ON s.id = e.student_id WHERE s.status = 'cuti' AND e.status = 'aktif';
+
+  DROP TABLE bimbel_receipts;
+  DROP TABLE bimbel_bills;
+  DROP TABLE bimbel_tariffs;`,
   },
 ]

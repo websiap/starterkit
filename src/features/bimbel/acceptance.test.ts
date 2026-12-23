@@ -94,7 +94,9 @@ describe('backup and restore of a seeded database', () => {
       // Chunk by chunk: one statement text for the whole dump would be too long for the database.
       storage.transactionSync(() => {
         storage.sql.exec('PRAGMA defer_foreign_keys = ON')
-        for (const chunk of chunks) {
+        // All tables before any row: 0005 made older tables point at newer ones. `sqlite3` loads the file as it is, with foreign keys off.
+        const isTable = (chunk: string) => chunk.startsWith('CREATE TABLE')
+        for (const chunk of [...chunks.filter(isTable), ...chunks.filter(chunk => !isTable(chunk))]) {
           const body = chunk.split('\n').filter(line => !['PRAGMA foreign_keys=OFF;', 'BEGIN TRANSACTION;', 'COMMIT;'].includes(line)).join('\n')
           if (body.replace(/^--.*$/gm, '').trim()) storage.sql.exec(body)
         }

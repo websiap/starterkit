@@ -89,7 +89,7 @@
   <p class="lede">Visualisasi interaktif dari <a href="SPEC.md">SPEC.md</a> dan <a href="PLAN.md">PLAN.md</a> (bahasa Inggris, sumber kebenaran). Acuan perilaku: <a href="https://github.com/imismaindra/SIMANLES">imismaindra/SIMANLES</a> (Laravel), dibaca untuk alur dan aturan saja, tanpa menyalin kode.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <span class="badge b-ok">Fase 0–9 dan A sudah rilis (v0.3.0)</span>
-    <span class="badge b-warn">Fase B disetujui, prototype menunggu ditinjau</span>
+    <span class="badge b-warn">Fase B sedang dibuat</span>
     <span class="badge b-warn">Fase C belum dibuat</span>
     <span class="badge b-info">1 lembaga · banyak cabang · 1 Durable Object</span>
     <span class="badge b-acc">Plugin <code>bimbel</code></span>
@@ -224,7 +224,7 @@
 
 <section id="open">
   <h2>Keputusan</h2>
-  <p class="lede">Nomor 1–8 diputuskan 24 November 2026, 9–15 pada 23 Desember 2026, 16–18 pada 24 Desember 2026.</p>
+  <p class="lede">Nomor 1–8 diputuskan 24 November 2026, 9–15 pada 23 Desember 2026, 16–22 pada 24 Desember 2026.</p>
   <div class="card scrollx"><table><thead><tr><th>#</th><th>Pertanyaan</th><th>Keputusan</th></tr></thead><tbody>
     <tr><td>1</td><td>Login pakai apa?</td><td><span class="badge b-ok">Username</span> untuk semua peran; guru default no. pegawai. Tanpa login email.</td></tr>
     <tr><td>2</td><td>Guru boleh lihat no. HP orang tua?</td><td><span class="badge b-ok">Tidak</span></td></tr>
@@ -244,18 +244,18 @@
     <tr><td>16</td><td>Siapa memverifikasi transfer, membuat nota kredit dan pengembalian? (B)</td><td><span class="badge b-ok">Verifikasi: kedua admin</span> Nota kredit, pengembalian, dan pembatalan kwitansi hanya Admin Pusat.</td></tr>
     <tr><td>17</td><td>Denda dan akses ditahan? (B)</td><td><span class="badge b-ok">Denda dibuat, awalnya mati</span> Akses siswa yang menunggak tidak pernah ditahan.</td></tr>
     <tr><td>18</td><td>Cuti memperpanjang program berjangka? (B)</td><td><span class="badge b-ok">Tidak</span>, bulan terakhirnya tetap.</td></tr>
+    <tr><td>19</td><td>Siapa boleh menghapus denda? (B)</td><td><span class="badge b-ok">Kedua admin</span>, seperti membatalkan tagihan yang belum dibayar.</td></tr>
+    <tr><td>20</td><td>Denda saat transfernya masih menunggu verifikasi? (B)</td><td><span class="badge b-ok">Tidak terbit</span>; baru terbit bila transfernya ditolak.</td></tr>
+    <tr><td>21</td><td>Berapa lama kode unik berlaku? (B)</td><td><span class="badge b-ok">30 hari</span></td></tr>
+    <tr><td>22</td><td>Kembali dari cuti pada tanggal 1 atau sebelumnya? (B)</td><td><span class="badge b-ok">Tagihan bulan itu langsung terbit</span></td></tr>
   </tbody></table></div>
   <h3>Pertanyaan terbuka</h3>
-  <p class="note">Belum diputuskan. Kolom kanan hanya saran; alasannya di SPEC §11. Nomor 10 dan 11 diikuti kecuali Anda keberatan; 12–15 muncul saat prototype fase B dibuat.</p>
+  <p class="note">Belum diputuskan. Kolom kanan hanya saran; alasannya di SPEC §11. Nomor 10 dan 11 diikuti kecuali Anda keberatan.</p>
   <div class="card scrollx"><table><thead><tr><th>#</th><th>Pertanyaan</th><th>Saran</th></tr></thead><tbody>
     <tr><td>8</td><td>Hadir saat sesi habis? (C)</td><td>Tetap dicatat dengan peringatan; ditutup paket berikutnya.</td></tr>
     <tr><td>9</td><td>Siapa mencatat kehadiran siswa? (C)</td><td>Guru untuk siswanya (7 hari terakhir) dan admin cabang.</td></tr>
     <tr><td>10</td><td>Foto bukti transfer, portal orang tua?</td><td>Belum; bukti tetap lewat WhatsApp.</td></tr>
     <tr><td>11</td><td>Pengakuan pendapatan per bulan, pengingat WA otomatis?</td><td>Tidak; uang paket masuk kas pada hari diterima, pengingat tetap lewat wa.me.</td></tr>
-    <tr><td>12</td><td>Siapa boleh menghapus denda? (B)</td><td>Kedua admin, seperti membatalkan tagihan yang belum dibayar.</td></tr>
-    <tr><td>13</td><td>Denda saat transfernya masih menunggu verifikasi? (B)</td><td>Tidak terbit; baru terbit bila transfernya ditolak.</td></tr>
-    <tr><td>14</td><td>Berapa lama kode unik berlaku? (B)</td><td>30 hari.</td></tr>
-    <tr><td>15</td><td>Kembali dari cuti pada tanggal 1 atau sebelumnya? (B)</td><td>Tagihan bulan itu langsung terbit.</td></tr>
   </tbody></table></div>
 </section>
 
@@ -398,7 +398,7 @@ const PH=[['0. Penyiapan proyek',['init-project bimbel, config combined, nonakti
  ['8. Dashboard & layout guru',['Dashboard pusat','Dashboard cabang','Bottom-nav guru']],
  ['9. Penerimaan rilis',['Semua uji SPEC §10','Uji manual 3 peran, desktop & 360 px','Backup & restore','Rilis v0.1.0, v0.2.0, v0.2.1']],
  ['A. Program, pendaftaran & tagihan',['Prototype layar baru','Migrasi data v0.2.1 + uji data lama','Program, harga, pendaftaran siswa','Tagihan, pembayaran, kwitansi','Kenaikan kelas dengan tawaran harga baru','Laporan, uji HP, uji jumlah baris']],
- ['B. Diskon, cuti, saldo & verifikasi',['Prototype layar baru (menunggu ditinjau)','Migrasi data','Diskon','Cuti','Saldo, nota kredit, pengembalian','Verifikasi transfer + kode unik','Denda (default mati)','Umur piutang dan laporan saldo']],
+ ['B. Diskon, cuti, saldo & verifikasi',['Prototype layar baru','Migrasi data','Diskon','Cuti','Saldo, nota kredit, pengembalian','Verifikasi transfer + kode unik','Denda (default mati)','Umur piutang dan laporan saldo']],
  ['C. Kehadiran siswa, paket & kedatangan',['Kehadiran siswa','Paket sesi + isi ulang','Per kedatangan','Laporan sisa sesi']]]
 document.getElementById('phases').innerHTML=PH.map(([t,items])=>`<details><summary>${t} <span class="note" data-c></span></summary>${items.map(i=>`<label class="ck"><input type="checkbox"><span>${i}</span></label>`).join('')}</details>`).join('')
 function recount(){let d=0,n=0;document.querySelectorAll('#phases details').forEach(x=>{const c=[...x.querySelectorAll('input')],k=c.filter(i=>i.checked).length;d+=k;n+=c.length;x.querySelector('[data-c]').textContent=`${k}/${c.length}`});const p=Math.round(d/n*100);pct.textContent=p+'%';pbar.style.width=p+'%'}

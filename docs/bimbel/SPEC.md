@@ -1,6 +1,6 @@
 # Bimbel on the starter: requirements and design
 
-Status: approved by the user on 2026-12-23. Phase A of the new payment model is built and released (`bimbel/v0.3.0`), like everything before it. Phase B, the parts marked (B), was approved by the user on 2026-12-24 (decisions 16–18) and is not built: its prototype waits for the user's review. Phase C, marked (C), is not built; what it still needs answered is in section 11. Approval covers the document; release and deployment each need the user's go-ahead.
+Status: approved by the user on 2026-12-23. Phase A of the new payment model is built and released (`bimbel/v0.3.0`), like everything before it. Phase B, the parts marked (B), was approved by the user on 2026-12-24 with its prototype (decisions 16–22) and is being built. Phase C, marked (C), is not built; what it still needs answered is in section 11. Approval covers the document; release and deployment each need the user's go-ahead.
 
 The bimbel app manages a tutoring business (bimbel) with several branches: students, teachers and their quota of students, weekly sessions, teacher attendance by rotating QR code, programs with their fees (monthly tuition, instalments, session packages, visits), invoices and receipts, branch cash books, and a central view across branches. The reference is [imismaindra/SIMANLES](https://github.com/imismaindra/SIMANLES) (Laravel 13, Livewire, MySQL; an ITATS capstone project, cached by `opensrc path imismaindra/SIMANLES`). Its license is "Academic" and unclear: **read it for behaviour and rules only; never copy its code, views, strings or data.** Everything here is written from our own understanding, in the starter's structure.
 
@@ -283,9 +283,9 @@ A leave (`Cuti`) belongs to an enrollment: a first day, and a last day set on re
 
 - The first day of a leave of the whole student is at most today; a leave of one program may start later. A first day before the enrollment's start becomes the start.
 - An invoice issued before the leave was recorded is voided by hand; the dialog names the unpaid ones the leave would cover.
-- On return the admin gives the first day back, from the leave's first day ("Tanggal kembali tidak boleh sebelum hari pertama cuti.") to today ("Tanggal kembali paling lambat hari ini."). The day before it is the last day of the leave; back on the first day means there was no leave. In the same write the current month is issued if its first day is no longer in a leave, as when enrolling: back on 1 December bills December at once, back on 2 December starts with January.
+- On return the admin gives the first day back, from the leave's first day ("Tanggal kembali tidak boleh sebelum hari pertama cuti.") to today ("Tanggal kembali paling lambat hari ini."). The day before it is the last day of the leave; back on the first day means there was no leave. In the same write the current month is issued if its first day is no longer in a leave, as when enrolling: back on 1 December bills December at once, back on 2 December starts with January (decision 22).
 - Ending an enrollment closes its leave.
-- In phase A, as in v0.2.1, a student who is `cuti` at the moment of the run gets no recurring line; the phase B migration opens a leave from the first day of the current month for each of them.
+- In phase A, as in v0.2.1, a student who is `cuti` at the moment of the run gets no recurring line; the phase B migration opens a leave on each active enrollment of such a student. It starts after the last period that was billed, and at the latest on the first day of the current month, so running a past month again still bills them nothing.
 
 ### 6.11 Balance, credit notes and refunds (B)
 
@@ -321,7 +321,7 @@ Both admins verify and reject (decision 16), on the page `Transfer` (`/app/trans
 
 - The exact amount is unique among open requests of **all branches** (branches may share a bank account); the code starts at a random number and walks up. When all 999 are taken the request has no code and says so: "Kode unik habis. Cocokkan transfer ini secara manual."
 - Sending the same invoices again, with the same sums, reuses the open request and its code. Any change to what is owed on them, or a new request for one of them, cancels it.
-- A request lapses after 30 days (proposed), unless a transfer for it waits. There is no job for it: whoever looks for a code or an amount first closes the lapsed ones in the same write.
+- A request lapses after 30 days (decision 21), unless a transfer for it waits. There is no job for it: whoever looks for a code or an amount first closes the lapsed ones in the same write.
 - `Cari transfer` takes the amount from the bank statement and finds the one open request in the admin's reach; another branch's is not found. It fills in the student, invoices and amount. `Catat dan verifikasi` receives it in one step, because the statement is in view; `Catat dulu` leaves it waiting. The request stays reserved while the payment waits ("Permintaan ini sudah diproses."), is used up on verification and reopens on rejection. An unknown amount is recorded by hand.
 - The code's rupiah are income (`Pendapatan lain`) or go to the balance: `bimbel.uniqueCodePolicy`. The receipt lists them as `Kode unik transfer`.
 
@@ -329,10 +329,10 @@ Both admins verify and reject (decision 16), on the page `Transfer` (`/app/trans
 
 Built, and off by default (decision 17): `bimbel.lateFee` (0 = off) and `bimbel.graceDays` (7). When on, the single alarm wakes daily (its next time is the earlier of the billing run and tomorrow 00:10) and issues, for each invoice still owed more than `graceDays` after its due date, **one separate invoice** with the fee, linked by `late_of`: one line `Denda keterlambatan <invoice number>`, category `Denda`, due on the day it is issued. Due 30 November with 7 days of grace: the fee comes on 8 December.
 
-- `late_of` is unique, so an invoice gets one late fee ever, however many days pass. Voiding it is how a fee is waived (`Hapus denda`, both admins, with a reason, no question about billing again), and it does not come back.
+- `late_of` is unique, so an invoice gets one late fee ever, however many days pass. Voiding it is how a fee is waived (`Hapus denda`, both admins (decision 19), with a reason, no question about billing again), and it does not come back.
 - Late fee invoices get no late fee themselves. Nor do invoices of archived students.
 - Only invoices due on or after the day the fee was turned on (`bimbel.lateFeeSince`) count, so turning it on never fines old arrears; off and on again starts from the new day.
-- **No late fee while a transfer for that invoice waits**: the parent has paid and the office has not looked yet. If it is rejected, the next night issues the fee.
+- **No late fee while a transfer for that invoice waits** (decision 20): the parent has paid and the office has not looked yet. If it is rejected, the next night issues the fee.
 - Voiding an invoice voids its unpaid late fee.
 
 Nothing is ever blocked for a late payer (decision 17): the design's `block_after_days` is dropped.
@@ -385,7 +385,7 @@ v0.2.1 is in the public installer catalog, so its data moves by itself, at the f
 
 Days are in the business time zone. SQLite knows no zone names, so the migration maps Makassar, Singapore and Kuala Lumpur to UTC+8, Jayapura to UTC+9 and everything else to UTC+7; without this a bill made by the alarm at 00:10 would be dated, and numbered, in the month or year before. A fresh installation runs the same SQL and starts with the program `Reguler`, without a monthly price.
 
-`tariffs`, `bills` and `receipts` stay, unread, until the first migration of phase B drops them, so a mistake in the copy can still be repaired from the source.
+`tariffs`, `bills` and `receipts` stayed, unread, through v0.3.0. The first migration of phase B, `bimbel_0005_balance`, drops them and changes no amount: `migrations.test.ts` compares every row of v0.3.0, and what each student was invoiced, paid and owes, before and after.
 
 What changes for the user: a tariff for a later month no longer reaches existing students by itself (decision 10); the release notes and the `Terapkan harga baru` list say so. Months before a student's start date can no longer be billed. The app cannot go back to v0.2.1 afterwards (an older Worker refuses a database with unknown migrations), so the release notes ask for a backup first.
 
@@ -485,6 +485,13 @@ By the user on 2026-12-24, for phase B:
 17. **Late fee**: built, off by default. Access is never blocked for late payers; `block_after_days` of the design is dropped (section 6.13).
 18. **A leave does not prolong** a program with a fixed number of periods; it keeps its end month (section 6.10).
 
+By the user on 2026-12-24, with the prototype of phase B:
+
+19. **Waiving a late fee**: both admins, like voiding any invoice nothing was paid on (section 6.13).
+20. **No late fee while a transfer waits** to be verified (section 6.13).
+21. **A transfer request lapses after 30 days** (section 6.12).
+22. **Back from leave on or before the 1st** issues that month at once (section 6.10).
+
 Recommended, followed unless the user objects (told on 2026-12-24, no objection): questions 10 and 11 of section 11.
 
 ## 10. Acceptance
@@ -539,7 +546,7 @@ Plus: the alarm generates on the configured day and not when automatic billing i
 
 ## 11. Open questions
 
-For the user. Section 6 is written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 were answered on 2026-12-23 (decisions 12–15) and 5–7 on 2026-12-24 (decisions 16–18); the others keep their numbers.
+For the user. Section 6 is written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 were answered on 2026-12-23 (decisions 12–15), 5–7 and 12–15 on 2026-12-24 (decisions 16–22); the others keep their numbers.
 
 8. (C) **A student attends with no sessions left**: recommended: save it with a warning, and let the next package cover it.
 9. (C) **Who records student attendance?** Recommended: the teacher for the own students, up to 7 days back, and the branch admin for all.
@@ -548,10 +555,3 @@ Recommended, followed unless the user objects (the user was told on 2026-12-24 a
 
 10. **Photos of transfer proofs and a portal for parents**: neither now. Photos need R2, which this app does not use and which asks every installer for a payment method on Cloudflare; parents send the proof over WhatsApp.
 11. **Spreading the revenue** of a package over its months: no; package money stays in the cash book on the day it is received. **WhatsApp reminders** stay `wa.me` links opened by staff.
-
-Rules that came up while building the phase B prototype, to confirm with its review:
-
-12. (B) **Who may waive a late fee** (section 6.13)? Recommended: both admins, like voiding any invoice nothing was paid on.
-13. (B) **No late fee while a transfer waits** (section 6.13). Recommended: yes.
-14. (B) **A transfer request lapses after 30 days** (section 6.12). Recommended: yes.
-15. (B) **Back from leave on or before the 1st issues that month at once** (section 6.10). Recommended: yes; otherwise the month would wait for `Buat tagihan`.

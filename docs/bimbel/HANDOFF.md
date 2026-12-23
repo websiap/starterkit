@@ -3,21 +3,20 @@
 ## Where the work stands (2026-12-24)
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1` and **`bimbel/v0.3.0` (2026-12-23, phase A)**; the installer catalog offers v0.3.0. PLAN phases 0–9 and A are done.
-- **Phase B is approved; step 0 is waiting for the user's review.** The answers to questions 5–7 are decisions 16–18 (SPEC §9). SPEC §6.9–6.13 and 6.17 hold the final rules, and the prototype shows every flow of TC-29 to TC-36.
-- Committed locally, **not pushed**: the phase B documents and prototype, in the commit that holds this file. Nothing is half-done. No file in `src/` changed since v0.3.0 and no migration exists for phase B.
-- `bun run check` and `bun run test` pass (89 test files). On a busy computer a test can pass its 5-second limit; use `--maxWorkers=2`, or rerun it alone before looking for a bug.
-- The user says nobody uses bimbel in production yet, only tests. Released migrations still stay append only.
+- **Phase B is being built.** The user approved the prototype and questions 12–15 (decisions 19–22) on 2026-12-24. Allowed now: steps 1 to 4, one local commit each. After step 4 the work stops: the orchestrator reviews the migration and the money rules before steps 5 to 8. Which steps are done: PLAN, phase B.
+- Committed locally, **not pushed**: everything since `bimbel/v0.3.0`. Nothing is half-done.
+- `bun run check` and `bun run test` pass (89 test files). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
+- The user says nobody uses bimbel in production yet, only tests. Released migrations (0001 to 0004) still stay append only; 0005 is not released.
 
 ## Next
 
-1. The user reviews the prototype, starting at `fase-b.html`, and answers SPEC §11, questions 12–15 (each has a recommendation, and SPEC is written with it). Change SPEC and prototype together if something differs, then tick step 0.
-2. Only then PLAN phase B, step 1: migration `bimbel_0005_balance` with its old-data test.
+PLAN phase B, step 2: discounts.
 
 Not done, each needs its own request: pushing, a GitHub Release, release notes in the installer catalog, a deployment.
 
 ## What exists
 
-- `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`, `bimbel_0004_programs`: all released, never edit), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code.
+- `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`, `bimbel_0004_programs`: released, never edit; `bimbel_0005_balance`: phase B, not released), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code.
 - Money: `programs.ts` (fee items, prices), `periods.ts` (pure: what a fee asks for in a month), `enrollments.ts`, `invoices.ts` (issue, void, overdue, report), `payments.ts` (payment = receipt), `autobilling.ts` (alarm), `preview.ts` (the browser's preview of an enrollment, same functions as the server), `wa.ts` (message texts).
 - `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, `mobileNav`. `src/project/installer.json`: catalog title and description.
 - The pieces to copy from other branches are named per step in PLAN; the old-to-new data mapping and the measured row counts are in SPEC §6.18 and §6.19.
@@ -25,7 +24,7 @@ Not done, each needs its own request: pushing, a GitHub Release, release notes i
 ## Good to know
 
 - **Traps for phase A.** `bimbel_attendance` is the teachers' attendance and `bimbel_sessions` the weekly schedule. Fees without a price must stay reported, not billed. A voided invoice keeps its period unless the admin released it. An older Worker refuses a database with a newer migration, so an upgrade has no way back except a backup.
-- **The first `bun run dev` applies 0004 to the local `.wrangler/state`**, which still has the v0.2.1 data; there is no way back except a copy. For a browser check without touching local data, copy the project without `.git`, `.wrangler`, `.dev.vars` and `node_modules` to a temporary folder, link `node_modules`, start it on another port (5181), register `admin` and run `bun run seed -- --url http://localhost:5181`. For an upgrade check, do the same with `git archive bimbel/v0.2.1`, then give its `.wrangler` to a copy of the current code.
+- **The first `bun run dev` applies 0004 and 0005 to the local `.wrangler/state`**, which still has the v0.2.1 data; there is no way back except a copy. For a browser check without touching local data, copy the project without `.git`, `.wrangler`, `.dev.vars` and `node_modules` to a temporary folder, link `node_modules`, start it on another port (5181), register `admin` and run `bun run seed -- --url http://localhost:5181`. For an upgrade check, do the same with `git archive bimbel/v0.2.1`, then give its `.wrangler` to a copy of the current code.
 - The invoice page is at `/app/spp`, although the menu says `Tagihan`.
 - The seeded data has no arrears on its first day: a due date that has passed becomes the issue date.
 - Not checked: whether GitHub Releases or deployments exist for v0.2.x, and how many bills real installs have.

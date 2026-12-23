@@ -7,22 +7,25 @@ import { generateFor } from './invoices'
 import { getReceipt, pay, publicReceipt, voidReceipt } from './payments'
 import { localDate, monthOf, yearOf } from './time'
 
-// bimbel_0004_programs moves the data of v0.2.1 (SPEC 6.18, TC-17 and TC-18), and the code of this build goes on with it.
+// bimbel_0004_programs moves the data of v0.2.1 (SPEC 6.18, TC-17 and TC-18), bimbel_0005_balance drops what it was copied
+// from and adds phase B, and the code of this build goes on with the result.
 
-/** Every migration a v0.2.1 database has applied. */
-const RELEASED = migrations.slice(0, migrations.findIndex(m => m.name === 'bimbel_0004_programs'))
+const before = (name: string) => migrations.slice(0, migrations.findIndex(m => m.name === name))
+/** Every migration a database of that release has applied. */
+const V021 = before('bimbel_0004_programs')
+const V030 = before('bimbel_0005_balance')
 
 type Rows = Record<string, SqlStorageValue>[]
 const all = (sql: SqlStorage, query: string): Rows => sql.exec(query).toArray()
 
-/** Runs `check` on a database rewound to v0.2.1; `migrate` then applies the rest of this build. */
-const onOldDatabase = (check: (sql: SqlStorage, migrate: () => void) => void) =>
+/** Runs `check` on a database rewound to v0.2.1; `migrate` then applies the rest of this build, or stops at v0.3.0. */
+const onOldDatabase = (check: (sql: SqlStorage, migrate: (until?: typeof V030) => void) => void) =>
   runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_, { storage }) => {
     await storage.deleteAll()
-    applyMigrations(storage, RELEASED)
+    applyMigrations(storage, V021)
     storage.sql.exec("INSERT INTO users (username, password_hash, role, must_change_password, active, created_at) VALUES ('admin', 'x', 'admin', 0, 1, '2026-01-01T00:00:00.000Z')")
     storage.sql.exec("INSERT INTO bimbel_branches (id, code, name, qr_secret) VALUES (1, 'SBY', 'Surabaya', ?), (2, 'MLG', 'Malang', ?)", 'a'.repeat(64), 'b'.repeat(64))
-    check(storage.sql, () => applyMigrations(storage))
+    check(storage.sql, until => applyMigrations(storage, until))
   })
 
 const setting = (sql: SqlStorage, key: string, value: unknown) =>
@@ -58,6 +61,9 @@ function bill(sql: SqlStorage, id: number, studentId: number, offset: number, am
   })
 }
 
+/** What each student was invoiced, paid and owes; a cancelled bill counts for nothing. */
+const OLD_TOTALS = "SELECT student_id, sum(iif(status = 'batal', 0, amount)) AS total, sum(iif(status = 'batal', 0, paid)) AS paid, sum(iif(status = 'batal', 0, amount - paid)) AS owed FROM bimbel_bills GROUP BY 1 ORDER BY 1"
+const TOTALS = 'SELECT student_id, sum(iif(voided_at IS NULL, total, 0)) AS total, sum(iif(voided_at IS NULL, paid, 0)) AS paid, sum(owed) AS owed FROM bimbel_invoices GROUP BY 1 ORDER BY 1'
 const CASH_REPORT = "SELECT branch_id, substr(date, 1, 7) AS month, type, category, count(*) AS n, sum(amount) AS total FROM bimbel_cash WHERE voided_at IS NULL GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4"
 
 describe('bimbel_0004_programs (upgrade from v0.2.1)', () => {
@@ -85,6 +91,8 @@ describe('bimbel_0004_programs (upgrade from v0.2.1)', () => {
     sql.exec("INSERT INTO bimbel_billing_runs (year, month, source, created) VALUES (2026, 6, 'auto', 4)")
 
     const before = {
+      totals: all(sql, OLD_TOTALS),
+      tariffs: all(sql, 'SELECT grade_min, grade_max, amount, valid_from FROM bimbel_tariffs ORDER BY id'),
       bills: all(sql, "SELECT id, branch_id, student_id, printf('%04d-%02d', year, month) AS key, amount AS total, paid, iif(status = 'batal', 0, amount - paid) AS owed, status = 'batal' AS voided, cancel_reason AS reason FROM bimbel_bills ORDER BY id"),
       overdue: all(sql, `SELECT student_id, count(*) AS n, sum(amount - paid) AS owed FROM bimbel_bills WHERE status IN ('belum_bayar', 'sebagian') AND year * 12 + month - 1 < ${yearOf(today) * 12 + monthOf(today) - 1} GROUP BY 1 ORDER BY 1`),
       receipts: all(sql, 'SELECT r.id, r.bill_id, r.branch_id, b.student_id, number, token, payer_name, paid_on, method, r.amount, recorded_by, sent_at, voided_at, void_reason, r.created_at FROM bimbel_receipts r JOIN bimbel_bills b ON b.id = r.bill_id ORDER BY r.id'),
@@ -96,6 +104,7 @@ describe('bimbel_0004_programs (upgrade from v0.2.1)', () => {
     migrate()
 
     expect(all(sql, 'PRAGMA foreign_key_check')).toEqual([])
+    expect(all(sql, TOTALS)).toEqual(before.totals)
     expect(all(sql, `SELECT i.id, i.branch_id, i.student_id, l.period_key AS key, i.total, i.paid, i.owed, i.voided_at IS NOT NULL AS voided, i.void_reason AS reason
       FROM bimbel_invoices i JOIN bimbel_invoice_lines l ON l.invoice_id = i.id ORDER BY i.id`)).toEqual(before.bills)
     expect(all(sql, `SELECT student_id, count(*) AS n, sum(owed) AS owed FROM bimbel_invoices WHERE owed > 0 AND due_on < '${today}' GROUP BY 1 ORDER BY 1`)).toEqual(before.overdue)
@@ -118,8 +127,7 @@ describe('bimbel_0004_programs (upgrade from v0.2.1)', () => {
       { student_id: 5, branch_id: 1, start_on: '2025-01-15', status: 'aktif', fee_item_id: 1, amount: 250000 },
       { student_id: 6, branch_id: 1, start_on: '2025-01-15', status: 'aktif', fee_item_id: 1, amount: null },
     ])
-    expect(all(sql, 'SELECT grade_min, grade_max, amount, valid_from FROM bimbel_fee_prices WHERE fee_item_id = 1 ORDER BY id')).toEqual(
-      all(sql, 'SELECT grade_min, grade_max, amount, valid_from FROM bimbel_tariffs ORDER BY id'))
+    expect(all(sql, 'SELECT grade_min, grade_max, amount, valid_from FROM bimbel_fee_prices WHERE fee_item_id = 1 ORDER BY id')).toEqual(before.tariffs)
     expect(all(sql, 'SELECT grade_min, grade_max, amount FROM bimbel_fee_prices WHERE fee_item_id = 2')).toEqual([{ grade_min: 0, grade_max: 12, amount: 150000 }])
 
     // TC-42: a student who had left is known to have paid the registration, which was only a cash entry, and the old bill.
@@ -200,5 +208,100 @@ describe('bimbel_0004_programs (upgrade from v0.2.1)', () => {
       { program: 'Reguler', branch_id: null, name: 'SPP', plan_type: 'recurring', required: 1, params: '{"interval":1,"periods":null,"dueDay":31,"prorate":false}', price: null },
     ])
     expect(all(sql, 'SELECT count(*) AS n FROM bimbel_invoices')).toEqual([{ n: 0 }])
+  }))
+})
+
+describe('bimbel_0005_balance', () => {
+  /** v0.2.1 data taken to v0.3.0, then what only v0.3.0 could write: several lines, a discount, one receipt for two invoices. */
+  function phaseA(sql: SqlStorage, migrate: (until?: typeof V030) => void) {
+    sql.exec("INSERT INTO bimbel_tariffs (id, level, grade_min, grade_max, amount, valid_from) VALUES (1, 'SD', 1, 6, 250000, '2025-01-01')")
+    for (const id of [1, 2]) student(sql, id)
+    student(sql, 3, { status: 'cuti' })
+    student(sql, 4, { status: 'cuti', branch: 2 })
+    student(sql, 5, { status: 'cuti', archived: true })
+    student(sql, 6, { status: 'keluar' })
+    student(sql, 7, { status: 'cuti', grade: 11 }) // no price, so never billed
+    bill(sql, 1, 1, -1, 250000, [{ amount: 100000 }, { amount: 50000, voided: true }])
+    bill(sql, 2, 2, 0, 250000)
+    bill(sql, 3, 3, -4, 250000, [{ amount: 250000 }]) // on leave since: nothing after that month
+    bill(sql, 4, 4, 0, 250000)
+    bill(sql, 5, 5, -1, 250000)
+    bill(sql, 6, 6, -5, 250000, [], true)
+    migrate(V030)
+    const start = `${month(-1).first.slice(0, 7)}-10`
+    sql.exec(`INSERT INTO bimbel_programs (id, name) VALUES (2, 'Intensif');
+      INSERT INTO bimbel_fee_items (id, program_id, name, category, plan_type, params) VALUES (3, 2, 'Daftar', 'Pendaftaran', 'one_time', '{}'),
+        (4, 2, 'Paket', 'Paket', 'installment', '{"dp":300000,"count":2,"interval":1,"dueDay":10}'), (5, 2, 'Modul', 'Modul', 'recurring', '{"interval":6,"periods":null,"dueDay":5,"prorate":false}');
+      INSERT INTO bimbel_enrollments (id, student_id, program_id, branch_id, start_on, status) VALUES (101, 2, 2, 1, '${start}', 'aktif'), (102, 3, 2, 1, '${start}', 'aktif'), (103, 3, 2, 1, '${start}', 'berhenti');
+      INSERT INTO bimbel_enrollment_fees (id, enrollment_id, fee_item_id, amount, plan_type, params) VALUES (201, 101, 3, 100000, 'one_time', '{}'),
+        (202, 101, 4, 900000, 'installment', '{"dp":300000,"count":2,"interval":1,"dueDay":10}'), (203, 102, 5, 60000, 'recurring', '{"interval":6,"periods":null,"dueDay":5,"prorate":false}');
+      INSERT INTO bimbel_invoices (id, number, branch_id, student_id, issued_on, due_on, total, paid, owed, voided_at, void_reason) VALUES
+        (11, 'INV/SBY/2026/000091', 1, 2, '${start}', '${start}', 380000, 330000, 50000, NULL, NULL), (12, 'INV/SBY/2026/000092', 1, 2, '${start}', '${month(0).first}', 300000, 300000, 0, NULL, NULL),
+        (13, 'INV/SBY/2026/000093', 1, 3, '${start}', '${start}', 60000, 0, 60000, NULL, NULL), (14, 'INV/SBY/2026/000094', 1, 2, '${start}', '${start}', 5000, 0, 0, '2026-06-06T00:00:00.000Z', 'Salah');
+      INSERT INTO bimbel_invoice_lines (id, invoice_id, enrollment_fee_id, period_key, category, description, unit_price, discount, amount, holds_period) VALUES
+        (21, 11, 201, 'once', 'Pendaftaran', 'Daftar', 100000, 20000, 80000, 1), (22, 11, 202, 'dp', 'Paket', 'Paket, DP', 300000, 0, 300000, 1), (23, 12, 202, 'cicil-1', 'Paket', 'Paket, cicilan 1 dari 2', 300000, 0, 300000, 1),
+        (24, 13, 203, '${start.slice(0, 7)}', 'Modul', 'Modul', 60000, 0, 60000, 1), (25, 14, 202, 'cicil-2', 'Paket', 'Paket', 5000, 0, 5000, 0);
+      INSERT INTO bimbel_payments (id, branch_id, student_id, number, token, payer_name, paid_on, method, amount, recorded_by) VALUES (91, 1, 2, 'KW/SBY/2026/06/0091', 'yyyyyyyyyyyyyyyyyyyy91', 'Ibu', '2026-06-20', 'tunai', 630000, 1);
+      INSERT INTO bimbel_allocations (line_id, amount, payment_id) VALUES (21, 80000, 91), (22, 250000, 91), (23, 300000, 91);
+      INSERT INTO bimbel_cash (branch_id, date, type, category, amount, source, source_id) VALUES (1, '2026-06-20', 'masuk', 'Pendaftaran', 80000, 'pembayaran', 91), (1, '2026-06-20', 'masuk', 'Paket', 550000, 'pembayaran', 91)`)
+  }
+  const KEPT = ['students', 'programs', 'fee_items', 'fee_prices', 'enrollments', 'enrollment_fees', 'invoices', 'invoice_lines', 'invoice_counters', 'payments', 'allocations', 'receipt_counters', 'cash', 'billing_runs', 'audit']
+
+  it('keeps every row of v0.3.0 and each student’s invoiced, paid and owed amounts, and drops the tables of v0.2.1', () => onOldDatabase((sql, migrate) => {
+    phaseA(sql, migrate)
+    // What 0004 copied is still there, amount for amount, just before its source goes.
+    expect(all(sql, `SELECT b.id FROM bimbel_bills b LEFT JOIN bimbel_invoices x ON x.id = b.id AND x.student_id = b.student_id AND x.total = b.amount AND x.paid = b.paid WHERE x.id IS NULL`)).toEqual([])
+    expect(all(sql, `SELECT r.id FROM bimbel_receipts r LEFT JOIN bimbel_payments p ON p.id = r.id AND p.number = r.number AND p.token = r.token AND p.amount = r.amount AND p.voided_at IS r.voided_at WHERE p.id IS NULL`)).toEqual([])
+    expect(all(sql, `SELECT t.id FROM bimbel_tariffs t LEFT JOIN bimbel_fee_prices p ON p.id = t.id AND p.amount = t.amount AND p.valid_from = t.valid_from WHERE p.id IS NULL`)).toEqual([])
+    const columns = Object.fromEntries(KEPT.map(name => [name, sql.exec<{ name: string }>(`PRAGMA table_info("bimbel_${name}")`).toArray().map(row => row.name).join(', ')]))
+    const rows = () => KEPT.map(name => all(sql, `SELECT ${columns[name]} FROM bimbel_${name} ORDER BY 1, 2`))
+    const overdue = () => all(sql, `SELECT student_id, count(*) AS n, sum(owed) AS owed FROM bimbel_invoices WHERE owed > 0 AND due_on < '${today}' GROUP BY 1 ORDER BY 1`)
+    const old = { rows: rows(), totals: all(sql, TOTALS), overdue: overdue(), cash: all(sql, CASH_REPORT) }
+    expect(old.totals).toContainEqual({ student_id: 2, total: 930000, paid: 630000, owed: 300000 })
+    migrate()
+
+    expect(rows()).toEqual(old.rows)
+    expect({ rows: rows(), totals: all(sql, TOTALS), overdue: overdue(), cash: all(sql, CASH_REPORT) }).toEqual(old)
+    expect(all(sql, 'PRAGMA foreign_key_check')).toEqual([])
+    expect(all(sql, "SELECT name FROM sqlite_master WHERE name LIKE 'bimbel_bill%' OR name LIKE 'bimbel_tariff%' OR name = 'bimbel_receipts' ORDER BY name").map(row => row.name)).toEqual(['bimbel_billing_runs', 'bimbel_billing_runs_month'])
+    expect(all(sql, "SELECT count(*) AS n FROM bimbel_payments WHERE plan IS NOT NULL OR request_id IS NOT NULL OR verified_by IS NOT NULL OR reject_reason IS NOT NULL")).toEqual([{ n: 0 }])
+    // Old receipts still open by their links, and money can still be taken and given back.
+    expect(publicReceipt(sql, 'x'.repeat(20) + '10')).toMatchObject({ number: 'KW/SBY/2026/06/10', amount: 100000 })
+    expect(publicReceipt(sql, 'y'.repeat(20) + '91')).toMatchObject({ amount: 630000, lines: [{ amount: 80000 }, { amount: 250000, leftAfter: 50000 }, { amount: 300000 }] })
+    expect(voidReceipt(sql, 1, 91, { reason: 'Salah' })).toEqual({ ok: true })
+    expect(all(sql, 'SELECT paid, owed FROM bimbel_invoices WHERE id IN (11, 12) ORDER BY id')).toEqual([{ paid: 0, owed: 380000 }, { paid: 0, owed: 300000 }])
+  }))
+
+  it('TC-30: opens a leave for each active enrollment of a student on leave, so past and present months still bill them nothing', () => onOldDatabase((sql, migrate) => {
+    phaseA(sql, migrate)
+    migrate()
+    expect(all(sql, 'SELECT e.student_id, p.enrollment_id, p.from_on, p.to_on FROM bimbel_enrollment_pauses p JOIN bimbel_enrollments e ON e.id = p.enrollment_id ORDER BY p.enrollment_id')).toEqual([
+      { student_id: 3, enrollment_id: 3, from_on: month(-3).first, to_on: null }, // the month after the last one billed
+      { student_id: 4, enrollment_id: 4, from_on: month(0).first, to_on: null }, // this month was billed: from its first day
+      { student_id: 5, enrollment_id: 5, from_on: month(0).first, to_on: null },
+      { student_id: 7, enrollment_id: 7, from_on: '2025-01-15', to_on: null }, // never billed: from the start
+      { student_id: 3, enrollment_id: 102, from_on: month(0).first, to_on: null }, // every six months, billed last month
+    ])
+    const invoices = () => all(sql, 'SELECT student_id, id FROM bimbel_invoices WHERE student_id IN (3, 4, 5, 7) ORDER BY id')
+    const old = invoices()
+    for (const offset of [-4, -3, -2, -1, 0, 1]) generateFor(sql, null, month(offset).year, month(offset).month)
+    expect(invoices()).toEqual(old)
+  }))
+
+  it('the database itself refuses a second late fee, a source-less allocation, a shared open amount and a changed ledger', () => onOldDatabase((sql, migrate) => {
+    phaseA(sql, migrate)
+    migrate()
+    const late = (id: number) => sql.exec("INSERT INTO bimbel_invoices (id, number, branch_id, student_id, issued_on, due_on, total, owed, late_of) VALUES (?, ?, 1, 1, '2026-07-01', '2026-07-01', 5000, 5000, 1)", id, `INV/X/${id}`)
+    late(501)
+    expect(() => late(502)).toThrow(/UNIQUE/)
+    sql.exec("INSERT INTO bimbel_balance (id, student_id, branch_id, delta, kind, payment_id) VALUES (1, 1, 1, 5000, 'lebih', 10)")
+    expect(() => sql.exec('INSERT INTO bimbel_allocations (line_id, amount) VALUES (1, 1)')).toThrow(/CHECK/)
+    expect(() => sql.exec('INSERT INTO bimbel_allocations (line_id, amount, payment_id, balance_id) VALUES (1, 1, 10, 1)')).toThrow(/CHECK/)
+    expect(() => sql.exec('UPDATE bimbel_balance SET delta = 1')).toThrow(/append-only/)
+    expect(() => sql.exec('DELETE FROM bimbel_balance')).toThrow(/append-only/)
+    expect(() => sql.exec("INSERT INTO bimbel_balance (student_id, branch_id, delta, kind) VALUES (1, 1, 5000, 'pakai')")).toThrow(/CHECK/)
+    const request = (code: number | null, status = 'terbuka') => sql.exec("INSERT INTO bimbel_transfer_requests (branch_id, student_id, amount, code, payable, status, sent_on, expires_on) VALUES (1, 1, 1000, ?, ?, ?, '2026-07-01', '2026-07-31')", code, 1000 + (code ?? 0), status)
+    request(5); request(null); request(null); request(5, 'terpakai')
+    expect(() => request(5)).toThrow(/UNIQUE/)
   }))
 })

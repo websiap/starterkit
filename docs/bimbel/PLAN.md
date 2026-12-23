@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase B, step 0**: questions answered and prototype built; the user's review of the prototype is open, and step 1 waits for it. Phase A is released (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`; the user approved SPEC on 2026-12-23 and phase B on 2026-12-24. Release and deployment need their own request.
+Status: **Phase B, step 2**: the prototype is approved and the migration is done; steps 1 to 4 are approved to build, then the orchestrator reviews them before steps 5 to 8. Phase A is released (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`; the user approved SPEC on 2026-12-23 and phase B on 2026-12-24. Release and deployment need their own request.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -133,11 +133,11 @@ Tests: TC-09, TC-10, TC-11 (rewritten for invoices), TC-17 to TC-28, TC-42. TC-0
 
 SPEC §6.9–6.13, 6.17.
 
-- [ ] 0. The user reviews the prototype and SPEC §11, questions 12–15.
+- [x] 0. The user reviewed the prototype and answered SPEC §11, questions 12–15 (2026-12-24: SPEC §9, decisions 19–22).
   - [x] Open questions 5–7 answered (2026-12-24: SPEC §9, decisions 16–18).
   - [x] Prototype of the new screens in `docs/bimbel/prototypes/`, start at `fase-b.html`: every flow of TC-29 to TC-36, per role, at desktop width and 360 px.
-  - [ ] The user approved it. No migration and no code in `src/` before that.
-- [ ] 1. Migration `bimbel_0005_balance`: new tables, added columns, a leave for each `cuti` student; drops the old `tariffs`, `bills` and `receipts`. Old-data test from both v0.2.1 and phase A.
+  - [x] The user approved it (2026-12-24).
+- [x] 1. Migration `bimbel_0005_balance`: new tables, added columns, a leave for each `cuti` student; drops the old `tariffs`, `bills` and `receipts`. Old-data test from both v0.2.1 and phase A.
 - [ ] 2. Discounts: the list (tab `Diskon` of `Program`, central admin) and attaching them to enrollment fees, on the card and while enrolling, with the preview from `periods.ts`. Look first at school-payment `scholarships.ts` (value copied, valid months).
 - [ ] 3. Leave: `cuti` and `aktif` open and close it, pause of one program, the generator skips by date, the first day back and what it issues at once.
 - [ ] 4. `balance.ts`: ledger, use on invoices, undo, credit notes, refund and its cancelling, the refusals between them and in `voidReceipt` (SPEC §6.11), `Uang diterima` in the pay sheet. Reuse: school-payment `savings.ts` (`balanceOf`, a void refused when the balance would go below 0).
@@ -213,3 +213,5 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-23 (user: "oke setuju. lanjutkan itu"): phase A released as `bimbel/v0.3.0`, on the commit that adds this line: the catalog description names programs, instalments and receipts. Tag only: no GitHub Release and no deployment. The catalog follows the latest package, so it offers v0.3.0 once the Release workflow has uploaded it.
 - 2026-12-24 (user): phase B approved. Questions 5–7 answered (decisions 16–18): both admins verify transfers, credit notes, refunds and voiding a receipt only the central admin; late fee built but off, no blocking of access; a leave does not prolong a program. Questions 10 and 11 follow the recommendation unless the user objects.
 - 2026-12-24: phase B prototype built (step 0): `app-transfer` and the walkthrough `fase-b` new, `assets/billing.js` shared by the money pages, student card, invoices, program, settings, receipt and dashboard extended; the prototype has its own date that can be moved on, running the nightly bills and late fees. Every flow of TC-29 to TC-36 was clicked through in Chromium at 1280 and 360 px. Building it settled what SPEC §6.9–6.13 left open: refusals between credit notes, balance uses and voided receipts, cancelling a wrong refund, the first day back from a leave, no late fee while a transfer waits, ageing from day 1. Four of them wait for the user's word (SPEC §11, 12–15). No code, no migration.
+- 2026-12-24 (user): prototype of phase B approved with the recommendations on questions 12–15 (decisions 19–22). Steps 1 to 4 may run in order, one local commit each; then a review of the migration and the money rules.
+- 2026-12-24: phase B step 1 done: migration `bimbel_0005_balance`. Nothing in `src/` read the tables of v0.2.1 any more (only migration 0004 and its test). `migrations.test.ts` upgrades data of v0.2.1 and of v0.3.0 and compares every row and what each student was invoiced, paid and owes. The upgrade also ran on copies of three seeded databases (v0.2.1, v0.3.0 made from it, and a fresh v0.3.0): totals per student, arrears, cash, receipts and all 210 public links were the same. Different from SPEC as approved: the leave of a student who was on leave starts after the last billed period, not always on the first of this month; otherwise `Buat tagihan` for a past month would bill months v0.3.0 left out (SPEC §6.10). Good to know: `payments` and `allocations` now refer to tables made after them. The backup file still loads with `sqlite3` (foreign keys off, README); a loader that keeps them on must create all tables before the rows.
