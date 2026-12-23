@@ -64,6 +64,12 @@ describe('backup and restore of a seeded database', () => {
     expect(await withSql(sql => sql.exec('SELECT 1 FROM bimbel_kiosk_pairings').toArray().length)).toBe(1)
     expect((await a.put('/api/bimbel/billing', { autoBilling: true, billingDay: 5 })).status).toBe(200)
 
+    const voidable = await withSql(sql => ({
+      payment: sql.exec<{ id: number }>('SELECT id FROM bimbel_payments ORDER BY id LIMIT 1').one().id, invoice: sql.exec<{ id: number }>('SELECT id FROM bimbel_invoices WHERE paid = 0 AND owed > 0 ORDER BY id LIMIT 1').one().id,
+    }))
+    expect((await a.post(`/api/bimbel/receipts/${voidable.payment}/void`, { reason: 'Salah catat' })).status).toBe(200)
+    expect((await a.post(`/api/bimbel/invoices/${voidable.invoice}/void`, { reason: 'Salah', again: false })).status).toBe(200)
+
     const names = await withSql(sql => sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'bimbel_%' ORDER BY name").toArray().map(row => row.name))
     const literal = (column: string) => `CASE typeof("${column}") WHEN 'real' THEN printf('%!.17g', "${column}") ELSE quote("${column}") END`
     const rows = (sql: SqlStorage, table: string) => {
@@ -71,6 +77,10 @@ describe('backup and restore of a seeded database', () => {
       return [...sql.exec(`SELECT ${columns.map(literal).join(', ')} FROM "${table}"`).raw()].map(row => JSON.stringify(row)).sort()
     }
     const before = await inObject('main', storage => Object.fromEntries(names.map(name => [name, rows(storage.sql, name)])))
+    // Every table of programs and invoices holds rows, a voided receipt and a voided invoice included, so equal means kept.
+    for (const name of ['programs', 'fee_items', 'fee_prices', 'enrollments', 'enrollment_fees', 'invoices', 'invoice_lines', 'invoice_counters', 'payments', 'allocations', 'receipt_counters', 'cash', 'billing_runs']) {
+      expect(before[`bimbel_${name}`]?.length, name).toBeGreaterThan(0)
+    }
     const settingsBefore = await inObject('main', storage => rows(storage.sql, 'settings'))
     const chunks = await inObject('main', storage => [...dumpChunks(storage.sql, { appName: 'Bimbel', username: 'owner', now: new Date('2026-11-25T00:00:00Z'), chunkRows: 10 })])
     const dump = chunks.join('')
@@ -96,6 +106,13 @@ describe('backup and restore of a seeded database', () => {
       else expect(after[name], name).toEqual(before[name])
     }
     expect(await inObject('bimbel-restore', storage => rows(storage.sql, 'settings'))).toEqual(settingsBefore)
+
+    // The totals kept on the invoices still agree with the allocations, and the links between the tables hold.
+    expect(await inObject('bimbel-restore', storage => [
+      storage.sql.exec('PRAGMA foreign_key_check').toArray(),
+      storage.sql.exec(`SELECT x.id FROM bimbel_invoices x WHERE x.paid <> (SELECT coalesce(sum(a.amount), 0) FROM bimbel_invoice_lines l JOIN bimbel_allocations a ON a.line_id = l.id WHERE l.invoice_id = x.id AND a.voided_at IS NULL)
+        OR x.owed <> iif(x.voided_at IS NULL, x.total - x.paid, 0)`).toArray(),
+    ])).toEqual([[], []])
 
     // The restored database remembers that this month was generated, so the alarm that runs next generates nothing.
     const counts = (storage: DurableObjectStorage) => ({ invoices: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_invoices').one().n, runs: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_billing_runs').one().n })

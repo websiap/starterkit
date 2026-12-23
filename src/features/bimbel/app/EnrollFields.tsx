@@ -98,7 +98,7 @@ export function EnrollFields({ form, programs, grade, optional = false, billed =
             <AlertTitle className="line-clamp-none">Sudah pernah ditagih, akan ditagih lagi</AlertTitle>
             <AlertDescription className="text-amber-900">
               <ul className="list-disc pl-4">{again.map((line, i) => <li key={i} className="break-words">{line.description}{line.number && ` (${line.number})`}</li>)}</ul>
-              <p>Pendaftaran tetap bisa disimpan. Supaya tidak ditagih dua kali, ubah tanggal mulai, isi diskon biaya awal, atau batalkan tagihan lama yang belum dibayar.</p>
+              <p>Anda tetap bisa menyimpan. Supaya tidak ditagih dua kali, ubah tanggal mulai, isi diskon biaya awal, atau batalkan tagihan lama yang belum dibayar.</p>
             </AlertDescription>
           </Alert>
         )}

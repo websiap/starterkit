@@ -95,7 +95,7 @@ export default function Programs() {
             <section key={program.id} className={program.active ? 'space-y-4 rounded-lg border bg-card p-4' : 'space-y-4 rounded-lg border bg-card p-4 opacity-70'}>
               <div className="flex items-start justify-between gap-3">
                 <div><h2 className="font-semibold">{program.name} {!program.active && <Badge variant="outline">Nonaktif</Badge>}</h2>
-                  <p className="text-sm text-muted-foreground">{program.branchName ?? 'Semua cabang'} · {program.students} siswa aktif</p></div>
+                  <p className="text-sm text-muted-foreground">{program.branchName ?? 'Semua cabang'} · {program.students} siswa terdaftar</p></div>
                 <RowActions label={`Aksi untuk ${program.name}`} actions={[
                   { label: 'Ubah program', icon: Pencil, onSelect: () => setDialog({ program }) },
                   { label: program.active ? 'Nonaktifkan' : 'Aktifkan', icon: BookOpen, onSelect: () => void toggle(program).catch((error: Error) => toast.error(error.message)) },

@@ -356,17 +356,17 @@ Proof: **TC-17** and **TC-18** build a v0.2.1 database (migrations 0001–0003 a
 
 ### 6.19 Rows per day on the Free Plan
 
-Limits: 5,000,000 rows read and 100,000 written per day. Measured with the migration itself on 400 students and 4,800 bills (rows written include indexes); TC-28 keeps them true.
+Limits: 5,000,000 rows read and 100,000 written per day. Rows written include indexes. The upgrade was measured with the migration itself on 400 students and 4,800 bills, the rest by `rows.test.ts` (TC-28) on 100 students with a year of invoices.
 
 | Work | Read | Written |
 |---|---|---|
-| Issue one invoice with one line | about 32 | 12 |
-| One payment on one invoice | about 56 | 16 |
-| A month's run again, 400 students, nothing to do | about 2,000 | 0 |
-| Overdue list, 1,200 open invoices | about 1 per invoice | 0 |
+| Issue one invoice with one line, in a run | about 26 | 11 |
+| One payment on one invoice | about 46 | 16 |
+| A month's run again, 400 students, nothing to do | about 3,200 (8 per student) | 0 |
+| Overdue list, 1,200 overdue invoices | about 9,600 (8 per invoice, with its student, branch and lines) | 0 |
 | The upgrade | about 39 per old bill | about 18 per old bill with one receipt |
 
-- 1,000 students: the billing day writes about 12,000 rows, and all of them paying on one day about 16,000 more. The run is a small part of the daily limit.
+- 1,000 students: the billing day writes about 11,000 rows, and all of them paying on one day about 16,000 more. The run is a small part of the daily limit.
 - Lists of open invoices read a partial index on `owed > 0`, so years of paid invoices cost nothing. Balance, lots and unbilled attendance are read per student or enrollment through their indexes, never by a scan of the table.
 - The upgrade fits a day up to roughly 5,000 old bills. The first release was on 2026-11-25, so no install should be near that; the release notes say that a larger one needs the Workers Paid plan on that day.
 - Nothing here polls, and the only public page is the receipt, read by its unique token.
