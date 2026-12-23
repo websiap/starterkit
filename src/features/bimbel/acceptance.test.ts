@@ -5,7 +5,7 @@ import { PASSWORD, call } from '../../../tests/helpers'
 import { dumpChunks } from '@/features/backup/dump'
 import type { InvoiceDetail, Me, StudentCard } from './contract'
 import { SeedError, seedDemo, type Send } from './seed'
-import { api, json, moneyProblemsIn, newBranch, newStaff, newTeacher, teacherSession, withSql } from './test-support'
+import { api, json, moneyProblemsIn, newBranch, newStaff, newTeacher, setRules, teacherSession, withSql } from './test-support'
 
 // Release acceptance (PLAN phase 9): what no single feature test covers.
 
@@ -81,10 +81,13 @@ describe('backup and restore of a seeded database', () => {
     await ok(await a.post(`/api/bimbel/invoice-lines/${lines[0]!.id}/credit-notes`, { amount: lines[0]!.amount - 1000, reason: 'Libur' }))
     const card = await json<StudentCard>(await a.get(`${student}/card`))
     const fee = card.enrollments.filter(enrollment => enrollment.status === 'aktif').flatMap(enrollment => enrollment.fees).find(item => item.planType !== 'one_time' && item.amount !== null)!
-    const discount = await json<{ id: number }>(await ok(await a.post('/api/bimbel/discounts', { name: 'Kakak adik', kind: 'percent', value: 10, active: true })))
+    const discount = await json<{ id: number }>(await ok(await a.post('/api/bimbel/discounts', { name: 'Anak guru', kind: 'percent', value: 20, active: true })))
     const month = card.invoices[0]!.issuedOn.slice(0, 7)
     await ok(await a.post(`/api/bimbel/enrollment-fees/${fee.id}/discounts`, { discountId: discount.id, from: month }))
     await ok(await a.post(`${student}/status`, { status: 'cuti' }))
+    await setRules(a, { verifyTransfers: true, uniqueCode: true })
+    const unpaid = await withSql(sql => sql.exec<{ id: number; student_id: number }>('SELECT id, student_id FROM bimbel_invoices WHERE owed > 0 ORDER BY id LIMIT 1').one())
+    await ok(await a.post(`/api/bimbel/students/${unpaid.student_id}/transfer-request`, { invoices: [unpaid.id] }))
 
     const names = await withSql(sql => sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'bimbel_%' ORDER BY name").toArray().map(row => row.name))
     const literal = (column: string) => `CASE typeof("${column}") WHEN 'real' THEN printf('%!.17g', "${column}") ELSE quote("${column}") END`
@@ -94,7 +97,7 @@ describe('backup and restore of a seeded database', () => {
     }
     const before = await inObject('main', storage => Object.fromEntries(names.map(name => [name, rows(storage.sql, name)])))
     // Every table of programs and invoices holds rows, a voided receipt and a voided invoice included, so equal means kept.
-    for (const name of ['programs', 'fee_items', 'fee_prices', 'enrollments', 'enrollment_fees', 'invoices', 'invoice_lines', 'invoice_counters', 'payments', 'allocations', 'receipt_counters', 'cash', 'billing_runs', 'balance', 'credit_notes', 'discounts', 'enrollment_fee_discounts', 'enrollment_pauses']) {
+    for (const name of ['programs', 'fee_items', 'fee_prices', 'enrollments', 'enrollment_fees', 'invoices', 'invoice_lines', 'invoice_counters', 'payments', 'allocations', 'receipt_counters', 'cash', 'billing_runs', 'balance', 'credit_notes', 'discounts', 'enrollment_fee_discounts', 'enrollment_pauses', 'transfer_requests', 'transfer_request_invoices']) {
       expect(before[`bimbel_${name}`]?.length, name).toBeGreaterThan(0)
     }
     const settingsBefore = await inObject('main', storage => rows(storage.sql, 'settings'))

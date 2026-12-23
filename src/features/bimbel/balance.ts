@@ -1,10 +1,10 @@
 import { getSetting } from '@/features/settings/read'
-import { actorOf, allow, manager, studentOf } from './access'
+import { actorOf, allow, manager, scopeBranch, studentOf } from './access'
 import { CREDITED_SQL, PAID_SQL, allocate, cancelRequests, fill, frozen, release, sharesFor, sumBy } from './allocations'
 import { writeAudit } from './audit'
 import {
   asRecord, conflict, dateValue, invalid, isError, moneyValue, notFound, parseShares, text,
-  type BalanceEntry, type BalanceKind, type BalanceUse, type BimbelError, type CreditNote, type CreditResult,
+  type BalanceEntry, type BalanceKind, type BalanceUse, type BimbelError, type CreditNote, type CreditResult, type StudentBalance,
 } from './contract'
 import { businessToday } from './defaults'
 import { dateOfInstant } from './time'
@@ -191,6 +191,22 @@ export function ledgerOf(sql: SqlStorage, studentId: number): BalanceEntry[] {
     balance += row.delta
     return { ...row, date: moved_on ?? dateOfInstant(at, timezone), balance, undoable: undone === 0 && (row.kind === 'pakai' || row.kind === 'kembali') }
   }).reverse()
+}
+
+/** `Saldo siswa`: every student with a balance, the highest first; those who left or are archived included. */
+export function listBalances(sql: SqlStorage, userId: number, branchId: number | null): { items: StudentBalance[] } | BimbelError {
+  const actor = manager(sql, userId)
+  if (isError(actor)) return actor
+  const scope = scopeBranch(sql, actor, branchId, true)
+  if (isError(scope)) return scope
+  const timezone = getSetting(sql, 'bimbel.timezone')
+  return {
+    items: sql.exec<Omit<StudentBalance, 'changedOn'> & { at: string }>(`SELECT s.id AS studentId, s.name AS studentName, b.name AS branchName, t.balance, l.at
+      FROM (SELECT student_id, sum(delta) AS balance, max(id) AS last FROM bimbel_balance GROUP BY student_id HAVING sum(delta) > 0) t
+        JOIN bimbel_balance l ON l.id = t.last JOIN bimbel_students s ON s.id = t.student_id JOIN bimbel_branches b ON b.id = s.branch_id
+      ${scope.branch ? 'WHERE s.branch_id = ?' : ''} ORDER BY t.balance DESC, s.name COLLATE NOCASE, s.id`, ...(scope.branch ? [scope.branch.id] : [])).toArray()
+      .map(({ at, ...row }) => ({ ...row, changedOn: dateOfInstant(at, timezone) })),
+  }
 }
 
 /** The balance used on one invoice, undone uses included. */

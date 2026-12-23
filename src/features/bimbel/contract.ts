@@ -536,6 +536,8 @@ export type ArrearsRow = {
 }
 /** `billed` = `credited` + `paid` + what is left. */
 export type ProgramReport = { month: string; items: { program: string; category: string; billed: number; credited: number; paid: number }[] }
+/** `Saldo siswa`: what the business holds for one student. `changedOn`: the day of the last ledger row. */
+export type StudentBalance = { studentId: number; studentName: string; branchName: string; balance: number; changedOn: string }
 
 // ---------- Payments and receipts ----------
 

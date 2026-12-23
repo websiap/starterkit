@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { listBalances } from './balance'
 import { generateFor, overdue } from './invoices'
 import { issueLateFees } from './latefees'
 import { pay } from './payments'
@@ -112,6 +113,13 @@ it('TC-34, TC-35: 1,000 students with a year of invoices: the late fee and the s
       const plan = sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query.text}`, ...query.values).toArray().map(row => row.detail)
       expect(plan.filter(step => /^SCAN (x|p|q|i|f|bimbel_)/.test(step) && !step.includes('USING')), query.text).toEqual([])
     }
+    // A deposit and two uses for each student: the report of balances reads the ledger once.
+    expect(pay(sql, admin, 1, { payerName: 'Ibu', method: 'tunai', invoices: [], received: 300000, toBalance: true })).toMatchObject({ amount: 300000 })
+    sql.exec(`${upTo(999)} INSERT INTO bimbel_balance (student_id, branch_id, delta, kind, payment_id) SELECT 1 + i, branch_id, delta, kind, payment_id FROM n, bimbel_balance`)
+    sql.exec(`${upTo(2000)} INSERT INTO bimbel_balance (student_id, branch_id, delta, kind) SELECT 1 + i % 1000, ?, -100000, 'pakai' FROM n`, branch)
+    const balances = counted(sql, s => listBalances(s, admin, null))
+    expect(balances.result).toMatchObject({ items: { length: 1000 } })
+    within('the balances of 1,000 students', balances, 6_002, 0)
     within('300 late fees in one night', night, 300 * 23, 300 * 12)
     within('a night without new ones, 300 still late', quiet, 300 * 2, 0)
     within('the first bill sent', sends[0]!, 47, 10)

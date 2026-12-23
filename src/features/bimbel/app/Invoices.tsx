@@ -11,10 +11,9 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { useViewParam } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { ReportTable, type ReportColumn, type ReportRow } from '@/ui/ReportTable'
 import { RowActions } from '@/ui/RowActions'
 import { StatCard } from '@/ui/StatCard'
-import { INVOICE_STATUS_LABEL, invoiceText, rupiah, type ArrearsRow, type Invoice, type InvoiceList, type InvoiceStatus, type ProgramReport } from '../contract'
+import { INVOICE_STATUS_LABEL, invoiceText, rupiah, type ArrearsRow, type Invoice, type InvoiceList, type InvoiceStatus } from '../contract'
 import { monthLabel } from '../periods'
 import { daysBetween } from '../time'
 import { branchParam, useBranch } from './branch'
@@ -24,6 +23,7 @@ import { fullDate } from './labels'
 import { useDefaults } from './me'
 import { PaySheet, type PayTarget } from './PaySheet'
 import { PaymentRulesDialog } from './PaymentRules'
+import { ReportPicker, Reports, useReport } from './Reports'
 import { useSendBill } from './SendBill'
 
 const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: (Object.keys(INVOICE_STATUS_LABEL) as InvoiceStatus[]).map(value => ({ value, label: INVOICE_STATUS_LABEL[value] })) }]
@@ -107,34 +107,9 @@ function Arrears({ pay, view }: TabProps) {
   )
 }
 
-/** `Nota kredit` is shown once there is one. */
-const REPORT: ReportColumn[] = [{ id: 'billed', header: 'Ditagih' }, { id: 'credited', header: 'Nota kredit' }, { id: 'paid', header: 'Dibayar' }, { id: 'owed', header: 'Sisa' }]
+const TABS = { tagihan: List, tunggakan: Arrears, laporan: ({ month }: TabProps) => <Reports month={month} /> }
 
-function Report({ month }: TabProps) {
-  const { branchId } = useBranch()
-  const query = useQuery<ProgramReport>({ queryKey: [`/api/bimbel/reports/programs?bulan=${month}${branchParam(branchId, false)}`], enabled: !!month })
-  if (!query.data) return <Skeleton className="h-40 w-full" />
-  const items = query.data.items
-  const sum = (rows: ProgramReport['items']) => {
-    const add = (key: 'billed' | 'credited' | 'paid') => rows.reduce((total, row) => total + row[key], 0)
-    return { billed: add('billed'), credited: add('credited'), paid: add('paid'), owed: add('billed') - add('credited') - add('paid') }
-  }
-  const rows: ReportRow[] = [...new Set(items.map(item => item.program))].map((program) => {
-    const own = items.filter(item => item.program === program)
-    return { id: program, label: program, kind: 'group', values: sum(own), children: own.map(item => ({ id: `${program}/${item.category}`, label: item.category, values: sum([item]) })) }
-  })
-  if (rows.length) rows.push({ id: 'total', label: 'Total', kind: 'total', values: sum(items) })
-  return (
-    <div className="space-y-2">
-      <ReportTable columns={REPORT.filter(column => column.id !== 'credited' || items.some(item => item.credited))} rows={rows} format={rupiah} labelHeader="Program" empty={`Belum ada tagihan yang jatuh tempo ${monthLabel(month)}.`} />
-      {rows.length > 0 && <p className="text-xs text-muted-foreground">Dibayar termasuk yang dibayar dari saldo.</p>}
-    </div>
-  )
-}
-
-const TABS = { tagihan: List, tunggakan: Arrears, program: Report }
-
-/** `Tagihan`: the invoices due in a month, overdue students, and the month per program. */
+/** `Tagihan`: the invoices due in a month, overdue students, and the reports. */
 export default function Invoices() {
   const { me, pusat, branchId } = useBranch()
   const defaults = useDefaults()
@@ -142,6 +117,7 @@ export default function Invoices() {
   const [paying, setPaying] = useState<PayTarget | null>(null)
   const [dialog, setDialog] = useState<'generate' | 'auto' | 'rules' | null>(null)
   const drawer = useViewParam()
+  const report = useReport()
   if (!me) return <Skeleton className="h-40 w-full" />
   if (me.role !== 'pusat' && me.role !== 'cabang') return <EmptyState icon={Banknote} title="Halaman ini bukan untuk Anda" description="Tagihan dan kas dikelola admin." />
   const requested = params.get('tab') ?? ''
@@ -158,8 +134,11 @@ export default function Invoices() {
           <Button variant="outline" onClick={() => setDialog('generate')}><ReceiptText />Buat tagihan</Button>
         </>} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={tab} onValueChange={change}><TabsList><TabsTrigger value="tagihan">Tagihan</TabsTrigger><TabsTrigger value="tunggakan">Tunggakan</TabsTrigger><TabsTrigger value="program">Per program</TabsTrigger></TabsList></Tabs>
-        {tab !== 'tunggakan' && <MonthInput month={month} />}
+        <Tabs value={tab} onValueChange={change}><TabsList><TabsTrigger value="tagihan">Tagihan</TabsTrigger><TabsTrigger value="tunggakan">Tunggakan</TabsTrigger><TabsTrigger value="laporan">Laporan</TabsTrigger></TabsList></Tabs>
+        <div className="flex flex-wrap items-center gap-3">
+          {tab === 'laporan' && <ReportPicker />}
+          {(tab === 'tagihan' || (tab === 'laporan' && report === 'program')) && <MonthInput month={month} />}
+        </div>
       </div>
       <Tab pay={setPaying} view={drawer.open} month={month} />
       <InvoiceDrawer id={drawer.id} onOpen={drawer.open} onClose={drawer.close} onPay={setPaying} />

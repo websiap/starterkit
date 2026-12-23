@@ -44,6 +44,8 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     { name: 'Modul', category: 'Buku', planType: 'one_time', params: {}, amount: 150000, required: false },
   ]) await api('POST', `/api/bimbel/programs/${exam}/items`, { ...item, validFrom: startOn })
 
+  const siblings = (await api<{ id: number }>('POST', '/api/bimbel/discounts', { name: 'Kakak adik', kind: 'percent', value: 10, active: true })).id
+
   log('Guru…')
   const teacherSpecs: [string, string[], string[]][] = [
     ['Sari Wulandari', ['SD', 'SMP'], ['SBY']], ['Budi Hartono', ['SMP', 'SMA'], ['SBY']], ['Rina Kusuma', ['TK', 'SD'], ['SBY']], ['Agus Prasetyo', ['SMA'], ['SBY', 'MLG']],
@@ -67,7 +69,7 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
       const result = await api<{ student: { id: number } }>('POST', `/api/bimbel/students?cabang=${branches[code]}`, {
         name, birthPlace: code === 'SBY' ? 'Surabaya' : 'Malang', birthDate: `${year - 5 - grade}-${pad(between(1, 12))}-${pad(between(1, 28))}`, address: `Jl. Mawar No. ${between(1, 99)}`,
         parentName: `Orang tua ${name.split(' ')[0]}`, parentPhone: `0812${between(10000000, 99999999)}`, grade,
-        programId: regular.id, startOn, discount: i % 7 === 0 ? 50000 : 0, payNow: i % 4 === 0, method: 'tunai',
+        programId: regular.id, startOn, discount: i % 7 === 0 ? 50000 : 0, discounts: i % 10 === 2 ? [{ itemId: spp, discountId: siblings }] : [], payNow: i % 4 === 0, method: 'tunai',
       })
       studentIds[code]!.push(result.student.id)
       if (grade === 6 || grade === 9 || grade === 12) await api('POST', `/api/bimbel/students/${result.student.id}/enrollments`, { programId: exam, startOn: today, payNow: true, method: 'transfer' })
@@ -108,6 +110,13 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
         await api('POST', `/api/bimbel/students/${studentId}/pay`, { payerName: 'Orang tua', paidOn: `${y}-${pad(m)}-${pad(between(3, 12))}`, method: index % 2 ? 'transfer' : 'tunai', invoices: [{ invoiceId: invoice.id, amount }] })
       }
     }
+  }
+
+  log('Saldo dan cuti…')
+  for (const code of ['SBY', 'MLG']) {
+    const [saver, resting] = [studentIds[code]![1]!, studentIds[code]![6]!]
+    await api('POST', `/api/bimbel/students/${saver}/pay`, { payerName: 'Orang tua', paidOn: today, method: 'transfer', invoices: [], received: 300000, toBalance: true })
+    await api('POST', `/api/bimbel/students/${resting}/status`, { status: 'cuti' }) // from today
   }
 
   log('Kas…')

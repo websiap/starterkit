@@ -124,6 +124,7 @@ const plugin = definePlugin({
     bimbelTransferRecord: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => requests.recordRequest(sql, userId, id, input)),
     bimbelTransferVerify: write(({ sql }: RpcContext, userId: number, id: number) => transfers.verifyTransfer(sql, userId, id)),
     bimbelTransferReject: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => transfers.rejectTransfer(sql, userId, id, input)),
+    bimbelBalanceList: read(({ sql }: RpcContext, userId: number, branchId: number | null) => balance.listBalances(sql, userId, branchId)),
     bimbelBalanceUse: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => balance.useBalance(sql, userId, studentId, input)),
     bimbelBalanceRefund: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => balance.refund(sql, userId, studentId, input)),
     bimbelBalanceUndo: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => balance.undoEntry(sql, userId, id, input)),

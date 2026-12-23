@@ -367,7 +367,8 @@ Each `credit` line, once nothing is owed on it, grants one **lot**: its number o
 ### 6.17 Reports
 
 - Phase A: `Tunggakan`; `Kartu siswa` (`/app/siswa/:id`, opened from the student's name: enrollments, invoices and payments, newest first; also where a student is enrolled in another program, a program is ended, and the open invoices are paid); invoiced and paid per program and category for a month.
-- Phase B: `Umur piutang` (what is overdue, per student, by days late: 1–30, 31–60, 61–90, over 90; its total is that of `Tunggakan`), `Menunggu verifikasi` (number and sum, above the list on the page `Transfer`), `Saldo siswa` (what the business owes students, those who left or are archived included). The report per program shows invoiced, credited (the column appears once there is a credit note in the month), paid (from the balance too) and left; so does Beranda, where a month asks for its total less what was credited. The student card gains the balance, its ledger (`Buku saldo`), leave and discounts.
+- The tab `Laporan` of `Tagihan` holds `Per program`, `Umur piutang` and `Saldo siswa`; the choice is in the address (`?tab=laporan&laporan=umur`).
+- Phase B: `Umur piutang` (what is overdue, per student, by days late: 1–30, 31–60, 61–90, over 90, the highest total first; worked out from the rows of `Tunggakan`, so the two totals cannot differ, and archived students are left out of both), `Menunggu verifikasi` (number and sum, above the list on the page `Transfer`), `Saldo siswa` (what the business owes students, those who left or are archived included, with the day of the last change). The report per program shows invoiced, credited (the column appears once there is a credit note in the month), paid (from the balance too) and left; so does Beranda, where a month asks for its total less what was credited. The student card gains the balance, its ledger (`Buku saldo`), leave and discounts.
 - Phase C: remaining sessions per enrollment, with the next expiry.
 
 Branch admins see their branch; the central admin all. Each total equals the sum of the rows it lists.
@@ -409,10 +410,11 @@ Limits: 5,000,000 rows read and 100,000 written per day. Rows written include in
 | A night with 300 invoices still late and nothing to issue | 605 (2 per late invoice) | 0 |
 | Sending a bill with a unique code | 47; 2,042 when 998 other open requests ask for the same sum | 10 |
 | Finding a transfer by its amount | 14 | 0 |
+| The report `Saldo siswa`, 1,000 students with 3 ledger rows each | 6,002 (the whole ledger once) | 0 |
 | The upgrade | about 39 per old bill | about 18 per old bill with one receipt |
 
 - 1,000 students: the billing day writes about 11,000 rows, and all of them paying on one day about 16,000 more. The run is a small part of the daily limit.
-- Lists of open invoices read a partial index on `owed > 0`, so years of paid invoices cost nothing. Balance, lots and unbilled attendance are read per student or enrollment through their indexes, never by a scan of the table.
+- Lists of open invoices read a partial index on `owed > 0`, so years of paid invoices cost nothing. Balance, lots and unbilled attendance are read per student or enrollment through their indexes, never by a scan of the table; only the report `Saldo siswa` reads the whole ledger, when somebody opens it.
 - The upgrade fits a day up to roughly 5,000 old bills. The first release was on 2026-11-25, so no install should be near that; the release notes say that a larger one needs the Workers Paid plan on that day.
 - Picking a code reads the codes given out for the same sum, twice at most, so sending 999 bills of one same sum reads about a million rows in total: a fifth of a day, and only then. Finding a transfer reads one index entry however many bills were sent.
 - Nothing here polls, and the only public page is the receipt, read by its unique token.
