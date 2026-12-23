@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 to 8.11a are done and not released. **Next: step 8.12**, which needs the user's channel accounts. Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3, 8.4, and 8.11a as `sapabot/v0.1.2`; steps 8.5 to 8.11 are done and not released. **Next: step 8.12**, which needs the user's channel accounts. Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -140,11 +140,13 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 
 - [x] `sapabot/v0.1.0`: tagged on 2026-12-13 at `32d0cea164` and pushed.
 - [x] `sapabot/v0.1.1`: the bug fixes of steps 8.1 and 8.2, tagged on 2026-12-23 at `d3aeb1ab87` and pushed; the Release workflow passed and uploaded the installer package.
+- [x] `sapabot/v0.1.2`: WhatsApp customers who hide their number (step 8.11a), on top of steps 8.3 and 8.4 without a page. Tagged on 2026-12-24 at `880969eb42` and pushed; the Release workflow passed and uploaded the installer package.
 - [ ] The version with auto replies, after Phase 8 and only when the user asks.
 
 ---
 
 ## Log
+- **2026-12-24**: Released `sapabot/v0.1.2` (steps 8.3, 8.4, and 8.11a) at `880969eb42`, before the menus, by the user's decision.
 - **2026-12-23**: Step 8.11 built: an empty page offers a menu with replies for the kind of business, switched off until the gaps are filled. Checked in the browser at 1280 and 375 px on a copy of the local data. Steps 8.5 to 8.11 are done; no real account was used.
 - **2026-12-23**: Step 8.10 built: the Inbox names the fixed reply behind a message, shows the label of a typed number and why a send failed; the AI knows which answers were not its own; menus start no analysis and no follow-up. Checked in the browser at 1280, 768, and 375 px on a copy of the local data, with a stand-in for GOWA: no sideways scroll any more.
 - **2026-12-23**: Step 8.9 built: the page Balasan Otomatis with its form and preview. Checked in the browser at 1280, 768, and 375 px on a copy of the local data: a menu with a submenu and a new reply written from the form, all three channels in the preview.

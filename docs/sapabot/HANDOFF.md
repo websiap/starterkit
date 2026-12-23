@@ -2,35 +2,34 @@
 
 Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sapabot/PLAN.md`.
 
-## Where the work stands (2026-12-23)
+## Where the work stands (2026-12-24)
 
 - **Branch and worktree**: `usecase/sapabot` at `../websiap-starterkit-sapabot`.
-- **Released**: `sapabot/v0.1.1`, tagged on 2026-12-23 (`d3aeb1ab87`): the bug fixes of steps 8.1 and 8.2. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.0` (`32d0cea164`), which runs on live installs. Neither has a GitHub Release.
+- **Released**: `sapabot/v0.1.2`, tagged on 2026-12-24 (`880969eb42`): WhatsApp customers who hide their number (step 8.11a; SPEC section 5), not tried with a real account yet. It also holds steps 8.3 and 8.4, but no page for them. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.1` (`d3aeb1ab87`) and `sapabot/v0.1.0` (`32d0cea164`). None has a GitHub Release.
 - **Current goal**: "Balasan otomatis", fixed replies and menus without AI (SPEC section 7, approved by the user on 2026-12-23 with decisions 11 to 13; PLAN Phase 8).
-- **Done, not pushed, not released** (one commit per step):
-  - Steps 8.3 to 8.11: replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox names them. An empty page offers an example per kind of business.
-  - Step 8.11a: WhatsApp customers who hide their number (SPEC section 5). v0.1.1 drops their messages, on live installs too. Commit `880969eb42` holds it without the menus, so it can be tagged on its own as `sapabot/v0.1.2`: the user has not decided.
+- **Done, not pushed, not released**: the commits after `880969eb42` (steps 8.5 to 8.11, one commit per step).
+  With them, replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox names them. An empty page offers an example per kind of business.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass.
 
 ## Next
 
 PLAN step 8.12: try everything with the user's own Telegram, WhatsApp Cloud API, and GOWA accounts (TC-34), raise the Graph API version, and update `installer.json`. It cannot start without those accounts, and sends real messages: ask first.
 
-Waiting for the user: whether to release step 8.11a before 8.12 is done; corrections to the example texts in `niche-examples.ts`.
+Waiting for the user: corrections to the example texts in `niche-examples.ts`.
 
 ## What exists
 
-- One plugin, `src/features/sapabot/`: `agent/` (the `SapabotAgent` Durable Object, AI client, tools), `channels/` (Telegram, WhatsApp Cloud API, GOWA), `conversations.ts`, `kb/`, `catalog.ts`, `automation/` with `jobs.ts`, `campaigns.ts`, `costs.ts`, `app/` and `admin/` pages. Migrations `sapabot_0001` to `sapabot_0007`; those up to `0005` are released: never edit them.
+- One plugin, `src/features/sapabot/`: `agent/` (the `SapabotAgent` Durable Object, AI client, tools), `channels/` (Telegram, WhatsApp Cloud API, GOWA), `conversations.ts`, `kb/`, `catalog.ts`, `automation/` with `jobs.ts`, `campaigns.ts`, `costs.ts`, `app/` and `admin/` pages. Migrations `sapabot_0001` to `sapabot_0007`; all are released: never edit them.
 - **Auto replies**, `auto/`: `contract.ts` (limits, messages, `parseAutoReply`, `normalizeText`), `server.ts` (save, move, switch, delete, `activeEntries` from memory, `countUse`), `decide.ts` (pure: a message, the conversation's `AutoState`, and the entries in; what to send and the next state out), `limits.ts` (`answerWithin`: `decide` plus the limits; its `AutoMemory` is what the agent keeps as `auto`). `preview.ts` is the same for a customer who exists only on the page. Tests in `auto-replies.test.ts`; its `customer()` walks a conversation without a database.
 - **The way of a message**: webhook route (for WhatsApp it first looks up the customer by `wa_user_id`), `ingest` in `agent/agent.ts` (one at a time), `sapabotReceive` (stores it, and stores the fixed reply it gets), the send of that reply, or the buffer and its alarm, `sapabotStartTurn`, the AI, `sapabotFinishTurn`, the send. Without AI: `sapabotNoAnswer` in place of the last three. A pressed button comes in as `press` (`option:31`), and `text` is its label. `inbound.test.ts` walks all of it with a stubbed `fetch`: extend that file. Its test "changes nothing … the same as v0.1.1" is the proof for installs without entries: do not change what it expects.
 - Project choices in `src/project/`. The roles are `admin` (Pemilik) and `member` (Tim CS); everything outside `/api/admin/` is open to both.
 
 ## Good to know
 
-- **Updating a live v0.1.0 install**: the migration adds two empty columns and one index. Messages waiting in an agent's buffer are stored and answered once. Going back to v0.1.0 afterwards does not work: it refuses a database with a migration it does not know. An AI answer that the deploy itself cuts off was already out of the buffer of v0.1.0, so that one message is not answered.
+- **Updating a live v0.1.0 install** (to v0.1.1): the migration adds two empty columns and one index. Messages waiting in an agent's buffer are stored and answered once. Going back to v0.1.0 afterwards does not work: it refuses a database with a migration it does not know. An AI answer that the deploy itself cuts off was already out of the buffer of v0.1.0, so that one message is not answered.
 - **First email alerts**: an install with a mail server and an owner email gets alert emails from v0.1.1 on. v0.1.0 never sent any.
 - **An agent is named after `channel_user_id`**: when a customer changes their WhatsApp number, a new agent with an empty memory goes on with the same conversation.
-- **An install without an AI key** was silent in v0.1.1. From the next release on, a message that nothing answers gets the text of `Pesan saat tidak ada jawaban` and opens a ticket.
+- **An install without an AI key** was silent up to v0.1.2. From the next release on, a message that nothing answers gets the text of `Pesan saat tidak ada jawaban` and opens a ticket.
 - **Telegram webhooks set with `allowed_updates: ["message"]`** never deliver presses. Koneksi Kanal says so; typed numbers work all the same.
 - **Agent state**: change it only through `updateState`, whose callback must not wait. Saving a copy read before an `await` is the bug that erased messages.
 - **Seen, not fixed**:

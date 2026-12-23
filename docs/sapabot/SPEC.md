@@ -195,7 +195,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
 
 ### WhatsApp customers without a phone number
 
-Status: **approved by the user on 2026-12-23**, built (PLAN step 8.11a), not released. `sapabot/v0.1.1` and older drop the messages of these customers. Not tried with a real account yet (TC-34).
+Status: **approved by the user on 2026-12-23**, built (PLAN step 8.11a) and released as `sapabot/v0.1.2` on 2026-12-24. `sapabot/v0.1.1` and older drop the messages of these customers. Not tried with a real account yet (TC-34).
 
 What Meta does ([business-scoped user ids](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids), as updated on 2026-11-05):
 
