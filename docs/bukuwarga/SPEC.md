@@ -90,7 +90,7 @@ All tables start with `bukuwarga_`. Money is an integer number of rupiah. Dates 
 
 ## 4. Houses and residents
 
-- List with search (number, name, phone) and filters (RT, status, archived). Create, edit, archive. A house with payments is archived, never deleted.
+- List with search (number, name, phone) and filters (RT, status, archived). Create, edit, archive. A house with any history is archived, never deleted: "Rumah ini sudah punya riwayat. Arsipkan saja.". An archived house can be restored; it is then charged as if it had not been archived.
 - Paste import from a spreadsheet: number, RT, head of the house, phone, status, and optionally the first month charged and the opening arrears (admin only). The preview marks each bad row; nothing is saved until no bad row is left. `.xlsx` files are read only in the browser (first sheet) and go through the same preview; the file is never uploaded, and the server checks the rows as it does pasted ones.
 - `billed_from` is the current month unless the form says otherwise. A house that already paid ahead before the app was used gets the first month it has not paid. After creation only the admin and the bendahara change it.
 - A change between `dihuni` and `kosong` counts from the current month; earlier months keep their status. To correct an earlier month, use an exemption.

@@ -1,0 +1,148 @@
+// Shared by routes, server code, and the browser: types and input parsing. No React, Hono, or database imports.
+
+/** The admin is the starter's `admin`; the others are members with a `bukuwarga_staff` row (SPEC 2). */
+export const STAFF_ROLES = ['ketua', 'bendahara', 'sekretaris', 'pengawas'] as const
+export type StaffRole = (typeof STAFF_ROLES)[number]
+export type Role = 'admin' | StaffRole
+export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', ketua: 'Ketua', bendahara: 'Bendahara', sekretaris: 'Sekretaris', pengawas: 'Pengawas' }
+
+/** What a role may see, and what it may change (SPEC 2). The server decides with this; the browser hides with it. */
+export type Area = 'houses' | 'codes' | 'dues' | 'cash' | 'proofs' | 'letters' | 'news' | 'ronda' | 'history'
+export type Right = 'houses' | 'codes' | 'dues' | 'cash' | 'proofs' | 'letters' | 'decideLetters' | 'news' | 'ronda' | 'admin'
+
+const ALL: Area[] = ['houses', 'codes', 'dues', 'cash', 'proofs', 'letters', 'news', 'ronda', 'history']
+const without = (...areas: Area[]) => ALL.filter(area => !areas.includes(area))
+export const SEES: Record<Role, readonly Area[]> = {
+  admin: ALL,
+  ketua: without('codes'),
+  bendahara: without('letters'),
+  sekretaris: without('proofs', 'codes'),
+  pengawas: ['dues', 'cash', 'history'],
+}
+export const CHANGES: Record<Role, readonly Right[]> = {
+  admin: ['houses', 'codes', 'dues', 'cash', 'proofs', 'letters', 'decideLetters', 'news', 'ronda', 'admin'],
+  ketua: ['houses', 'news', 'letters', 'decideLetters', 'ronda'],
+  bendahara: ['dues', 'cash', 'proofs', 'codes'],
+  sekretaris: ['houses', 'news', 'letters', 'ronda'],
+  pengawas: [],
+}
+
+/** What the browser learns about the signed-in account. It only hides things; every RPC resolves the actor again. */
+export type Me = { role: Role | null; name: string; today: string; community: Community }
+export type Community = { name: string; type: 'RT' | 'RW'; address: string }
+
+// ---------- Errors ----------
+
+export type AppError = { error: string; status: 400 | 403 | 404 | 409 | 429; errors?: Record<string, string> }
+export const isError = (value: unknown): value is AppError => !!value && typeof value === 'object' && 'error' in value && 'status' in value
+export const invalid = (error: string, errors?: Record<string, string>): AppError => ({ error, status: 400, ...(errors ? { errors } : {}) })
+export const conflict = (error: string): AppError => ({ error, status: 409 })
+export const notFound = (what: string): AppError => ({ error: `${what} tidak ditemukan.`, status: 404 })
+export const FORBIDDEN: AppError = { error: 'Anda tidak punya akses untuk tindakan ini.', status: 403 }
+export const HIDDEN: AppError = { error: 'Data tidak ditemukan.', status: 404 }
+export const NO_ROLE: AppError = { error: 'Akun Anda belum diberi peran.', status: 403 }
+
+// ---------- Parsing ----------
+
+export function parseId(value: unknown): number | null {
+  const number = typeof value === 'string' && /^[1-9]\d{0,14}$/.test(value) ? Number(value) : typeof value === 'number' ? value : NaN
+  return Number.isSafeInteger(number) && number > 0 ? number : null
+}
+export const asRecord = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+/** A trimmed string of 1..max characters (0..max with `optional`), else null. */
+export function text(value: unknown, max: number, optional = false): string | null {
+  if (typeof value !== 'string') return optional && (value === undefined || value === null) ? '' : null
+  const trimmed = value.trim()
+  return trimmed.length > max || (!optional && !trimmed) ? null : trimmed
+}
+/** A calendar date `YYYY-MM-DD` that exists, else null. */
+export function dateValue(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const parsed = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null
+}
+export const monthValue = (value: unknown): string | null => typeof value === 'string' && /^20\d{2}-(0[1-9]|1[0-2])$/.test(value) ? value : null
+/** An amount of rupiah: a whole number from `min`, at most one hundred billion. */
+export const amountValue = (value: unknown, min = 0): number | null => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= 100_000_000_000 ? value : null
+
+/** `0812-3456-7890`, `+62 812…`, `812…` → `62812…`; '' stays ''; anything else is null. */
+export function phoneValue(value: unknown): string | null {
+  if (value === undefined || value === null) return ''
+  if (typeof value !== 'string') return null
+  const typed = value.trim()
+  if (!typed) return ''
+  if (!/^[+\d\s().-]+$/.test(typed)) return null
+  const digits = typed.replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628')
+  return /^628\d{7,12}$/.test(digits) ? digits : null
+}
+
+// ---------- Dates and amounts for people ----------
+
+export const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+export const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+/** `YYYY-MM` moved by `by` months. */
+export function addMonths(month: string, by: number): string {
+  const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + by
+  return `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}`
+}
+export const addDays = (date: string, by: number) => new Date(Date.parse(`${date}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10)
+export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
+export const monthName = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`
+export const shortMonth = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]!.slice(0, 3)} ${month.slice(2, 4)}`
+export const longDate = (date: string) => `${Number(date.slice(8, 10))} ${monthName(date)}`
+export const dayDate = (date: string) => `${DAYS[weekdayOf(date)]}, ${longDate(date)}`
+/** `Rp1.250.000`, with a minus sign for a negative amount. */
+export const rupiah = (amount: number) => `${amount < 0 ? '−' : ''}Rp${String(Math.abs(amount)).replace(/\B(?=(\d{3})+$)/g, '.')}`
+
+// ---------- Houses (SPEC 4) ----------
+
+export type HouseStatus = 'dihuni' | 'kosong'
+export type HouseRow = {
+  id: number; number: string; rt: string; headName: string; phone: string; status: HouseStatus
+  billedFrom: string; archivedAt: string | null
+  /** Only for a role that may see codes. */
+  code?: string
+}
+export type Resident = { name: string; relation: string; phone: string }
+export type HouseDetail = HouseRow & { residents: Resident[] }
+export type HouseInput = { number: string; rt: string; headName: string; phone: string; status: HouseStatus; billedFrom: string | null }
+
+export const HOUSE_NUMBER_TAKEN = 'Nomor rumah sudah dipakai.'
+export const BAD_PHONE = 'Nomor WhatsApp tidak valid.'
+export const HOUSE_ARCHIVED = 'Rumah ini sudah diarsipkan.'
+
+/** The fields of a house, or the message for each bad one. */
+export function parseHouse(value: unknown): HouseInput | { errors: Record<string, string> } {
+  const input = asRecord(value), errors: Record<string, string> = {}
+  const number = text(input.number, 20), rt = text(input.rt, 10, true), headName = text(input.headName, 100), phone = phoneValue(input.phone)
+  if (!number) errors.number = 'Isi nomor rumah, paling banyak 20 karakter.'
+  if (rt === null || !/^[A-Za-z0-9-]*$/.test(rt)) errors.rt = 'RT hanya huruf, angka, atau -, paling banyak 10 karakter.'
+  if (!headName) errors.headName = 'Isi nama kepala rumah, paling banyak 100 karakter.'
+  if (phone === null) errors.phone = BAD_PHONE
+  const typed = typeof input.status === 'string' ? input.status.trim().toLowerCase() : ''
+  const status = typed === '' ? 'dihuni' : typed
+  if (status !== 'dihuni' && status !== 'kosong') errors.status = 'Status harus dihuni atau kosong.'
+  const from = input.billedFrom === undefined || input.billedFrom === null || input.billedFrom === '' ? null : monthValue(typeof input.billedFrom === 'string' ? input.billedFrom.trim() : '')
+  if (from === null && input.billedFrom) errors.billedFrom = 'Tulis bulan seperti 2026-07.'
+  return Object.keys(errors).length ? { errors } : { number: number!, rt: rt!.toUpperCase(), headName: headName!, phone: phone!, status: status as HouseStatus, billedFrom: from }
+}
+
+export function parseResidents(value: unknown): Resident[] | AppError {
+  if (!Array.isArray(value) || value.length > 30) return invalid('Daftar penghuni tidak valid.')
+  const rows: Resident[] = []
+  for (const item of value) {
+    const input = asRecord(item), name = text(input.name, 100), relation = text(input.relation, 40, true), phone = phoneValue(input.phone)
+    if (!name) return invalid('Isi nama setiap penghuni.')
+    if (relation === null) return invalid('Hubungan paling banyak 40 karakter.')
+    if (phone === null) return invalid(BAD_PHONE)
+    rows.push({ name, relation, phone })
+  }
+  return rows
+}
+
+// ---------- Staff and history ----------
+
+export type StaffRow = { userId: number; username: string; name: string; active: boolean; role: StaffRole | null }
+/** Decides who may read a history row: an area of `SEES`, or `general` for everyone with the history. */
+export type AuditArea = 'dues' | 'cash' | 'proofs' | 'letters' | 'codes' | 'general'
+export type AuditRow = { id: number; at: string; by: string; action: string; subject: string; before: string; after: string }
