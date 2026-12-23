@@ -819,6 +819,7 @@ The steps of building a project are written once as agent skills, so any coding 
 | `websiap-handoff` | rewrite `docs/<project>/HANDOFF.md` at the end of a session |
 | `websiap-sync-upstream` | merge the starter and resolve conflicts the project's way |
 | `websiap-release` | tag a release |
+| `websiap-orchestrator` | run many projects from one session: a briefing on all of them, and one visible worker per project (needs Herdr's `hc`; [CCS](https://github.com/kaitranntt/ccs) to pick the account) |
 
 The documents they fill start from `templates/project/`, which `new-project` copies. Agents find the skills here:
 
