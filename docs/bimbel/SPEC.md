@@ -1,6 +1,6 @@
 # Bimbel on the starter: requirements and design
 
-Status: approved by the user on 2026-12-23. The new payment model (sections 4.1–4.3, 6, 7, TC-17 onwards) is not built yet; what phases B and C still need answered is in section 11. Everything else is built and released (`bimbel/v0.2.1`). Approval covers the document; release and deployment each need the user's go-ahead.
+Status: approved by the user on 2026-12-23. Phase A of the new payment model is built and released (`bimbel/v0.3.0`), like everything before it. The parts marked (B) and (C) are not built; what they still need answered is in section 11. Approval covers the document; release and deployment each need the user's go-ahead.
 
 The bimbel app manages a tutoring business (bimbel) with several branches: students, teachers and their quota of students, weekly sessions, teacher attendance by rotating QR code, programs with their fees (monthly tuition, instalments, session packages, visits), invoices and receipts, branch cash books, and a central view across branches. The reference is [imismaindra/SIMANLES](https://github.com/imismaindra/SIMANLES) (Laravel 13, Livewire, MySQL; an ITATS capstone project, cached by `opensrc path imismaindra/SIMANLES`). Its license is "Academic" and unclear: **read it for behaviour and rules only; never copy its code, views, strings or data.** Everything here is written from our own understanding, in the starter's structure.
 
@@ -187,7 +187,7 @@ Overlap is `a.start < b.end && b.start < a.end` (touching ends are allowed). The
 
 ## 6. Programs, invoices and payments
 
-Sections marked **(B)** and **(C)** arrive with those phases of [PLAN.md](PLAN.md); the rest of this section is phase A. Until phase A is released, the app runs the simpler SPP of v0.2.1 (one tariff table, one bill per month); section 6.18 says how its data moves over. Terms are in `AGENTS.project.md`.
+Sections marked **(B)** and **(C)** arrive with those phases of [PLAN.md](PLAN.md); the rest of this section is phase A, released in v0.3.0. Up to v0.2.1 the app had a simpler SPP (one tariff table, one bill per month); section 6.18 says how its data moves over. Terms are in `AGENTS.project.md`.
 
 The chain is: a **program** has **fee items**; a student's **enrollment** copies them, with their price; the generator turns them into **invoices** with lines; a **payment** is allocated to those lines and is the receipt.
 

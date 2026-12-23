@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase A done, not released**. Next: the release of phase A, or phase B, as the user decides. Phases 0–9 are built and released (`bimbel/v0.2.1`); the user approved SPEC on 2026-12-23. Release and deployment need their own request.
+Status: **Phase A done and released** (`bimbel/v0.3.0`). Next: phase B, step 1, after the user says so. Phases 0–9 were released up to `bimbel/v0.2.1`; the user approved SPEC on 2026-12-23. Release and deployment need their own request.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -165,7 +165,8 @@ Tests: TC-37 to TC-41.
 
 ### Last. Release
 
-- [ ] After each of phases A, B and C, only when the user asks (skill `websiap-release`). The release notes of phase A say: make a backup first, no way back to v0.2.1, prices no longer change by themselves, one receipt per payment, and the limit of about 5,000 old bills on the Free Plan (SPEC §6.18, 6.19).
+- [x] Phase A: `bimbel/v0.3.0` (2026-12-23).
+- [ ] After each of phases B and C, only when the user asks (skill `websiap-release`). The release notes of phase A say: make a backup first, no way back to v0.2.1, prices no longer change by themselves, one receipt per payment, and the limit of about 5,000 old bills on the Free Plan (SPEC §6.18, 6.19).
 
 ### Later
 
@@ -206,3 +207,4 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-23: step 8 done: `Kartu siswa` at `/app/siswa/:id`, enrolling and ending a program there, `Siswa keluar` with `Hapus sisa cicilan`, `Terapkan harga baru` at `/app/program/harga` and its offer after the promotion, the menu entry `Tagihan`. Different from the prototype: the programs of a student are on the card, not in the edit sheet. Checked in Chromium on a separate copy with seeded data: every page at 1280 and 360 px as central admin, at 360 px as branch admin and teacher, and the flows register, second program, part payment, end, leave, void invoice and receipt, generate, promotion, new price and import at 360 px. Two layout faults on the phone fixed (dashboard cards wider than the screen, amounts broken over two lines).
 - 2026-12-23 (user): the review of steps 3 to 8 found that a student enrolled again in the same program is billed twice for the month and the one-time fees. Confirmed with a test. The enroll form now warns and names each line (SPEC §6.2, TC-42); saving stays possible. Checked in Chromium at 1280 and 360 px on the separate copy. The user also allowed step 9.
 - 2026-12-23: step 9 done, phase A complete. `rows.test.ts` proves TC-28 on 100 students with a year of invoices: per student 26 rows read and 11 written in a first run, 8 and 0 in a repeated run; 46 and 16 for a payment; 8 per invoice for the overdue list, which uses the partial index. The SPEC had said 1 per invoice, counting only the index; the table in §6.19 now has the measured numbers. The backup test voids a receipt and an invoice first and checks that every new table holds rows, that links hold and that kept totals agree after the restore. A v0.2.1 database made by its own `seed` (40 students, 64 receipts), with a voided receipt, a cancelled bill, a student who left, one on leave and one archived, was upgraded in a copy: arrears, cash reports of three months per branch, students, the billing schedule and all 64 receipts with their public links were the same before and after; running December again created nothing. Pages checked at 1280 and 360 px, and paying three old bills with one receipt and enrolling the student who had left. Migration 0004 needed no change. The label on the program card now says `siswa terdaftar`: it counts students on leave too.
+- 2026-12-23 (user: "oke setuju. lanjutkan itu"): phase A released as `bimbel/v0.3.0`, on the commit that adds this line: the catalog description names programs, instalments and receipts. Tag only: no GitHub Release and no deployment. The catalog follows the latest package, so it offers v0.3.0 once the Release workflow has uploaded it.
