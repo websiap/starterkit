@@ -8,13 +8,13 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 - **Released**: `sapabot/v0.1.1`, tagged on 2026-12-23 (`d3aeb1ab87`): the bug fixes of steps 8.1 and 8.2. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.0` (`32d0cea164`), which runs on live installs. Neither has a GitHub Release.
 - **Current goal**: "Balasan otomatis", fixed replies and menus without AI (SPEC section 7, approved by the user on 2026-12-23 with decisions 11 to 13; PLAN Phase 8).
 - **Done, not pushed, not released** (one commit per step):
-  - Steps 8.3 to 8.7: replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram has buttons. There is no page yet: entries are made through the API only.
+  - Steps 8.3 to 8.8: replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. There is no page yet: entries are made through the API only.
   - Step 8.11a: WhatsApp customers who hide their number (SPEC section 5). v0.1.1 drops their messages, on live installs too. Commit `880969eb42` holds it without the menus, so it can be tagged on its own as `sapabot/v0.1.2`: the user has not decided.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass.
 
 ## Next
 
-The user approved a plan to build steps 8.5 to 8.11 in one go, one local commit per step; 8.12 needs their channel accounts. Next: PLAN step 8.8.
+The user approved a plan to build steps 8.5 to 8.11 in one go, one local commit per step; 8.12 needs their channel accounts. Next: PLAN step 8.9.
 
 Waiting for the user: whether to release step 8.11a before the menus are done.
 

@@ -1,6 +1,7 @@
 // WhatsApp Cloud API (Meta) channel adapter + signed media proxy.
 import { isWaUserId, type ChannelConfig, type IncomingMessage, type WaIdentityChange } from '../contract'
 import { hmacSha256Hex, sleepMs, throwIfRefused, timingSafeEqualStr, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
+import { whatsAppMenu } from './whatsapp-menu'
 
 const MEDIA_TTL_MS = 10 * 60 * 1000 // 10 minutes
 
@@ -71,7 +72,7 @@ interface WhatsAppWebhookPayload {
           audio?: { id?: string }
           image?: { id?: string; caption?: string }
           button?: { text?: string }
-          interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } }
+          interactive?: { button_reply?: { id?: string; title?: string }; list_reply?: { id?: string; title?: string } }
           /** For `type: 'system'`: the customer changed the phone number. */
           system?: { type?: string; wa_id?: string; user_id?: string; previous_user_id?: string }
         }>
@@ -91,6 +92,9 @@ export function parseWhatsAppIdentityChanges(body: unknown): WaIdentityChange[] 
         : [],
     )
 }
+
+/** What the bot gives its own menu buttons as id. */
+const MENU_REF = /^(?:option|back|home):\d+$/
 
 export async function parseWhatsAppEvents(
   body: unknown,
@@ -115,13 +119,11 @@ export async function parseWhatsAppEvents(
         const channelUserId = m.from || m.from_user_id
         if (!channelUserId) continue
         const displayName = names.get(channelUserId)
-        let text =
-          m.text?.body ??
-          m.image?.caption ??
-          m.button?.text ??
-          m.interactive?.button_reply?.title ??
-          m.interactive?.list_reply?.title
-        text = text?.trim() || undefined
+        const chosen = m.interactive?.button_reply ?? m.interactive?.list_reply
+        // Any other id is of a message that this bot did not send as a menu: its title counts as text.
+        const press = chosen?.id && MENU_REF.test(chosen.id) ? chosen.id : undefined
+        const title = press ? chosen?.title?.replace(/^\d+\. /, '') || '(tombol menu)' : chosen?.title
+        const text = (m.text?.body ?? m.image?.caption ?? m.button?.text ?? title)?.trim() || undefined
 
         let audioUrl: string | undefined
         let imageUrl: string | undefined
@@ -134,7 +136,7 @@ export async function parseWhatsAppEvents(
 
         if (!text && !audioUrl && !imageUrl) continue
         out.push({
-          channel: 'whatsapp', channelUserId, waUserId: m.from_user_id, displayName, text, audioUrl, imageUrl,
+          channel: 'whatsapp', channelUserId, waUserId: m.from_user_id, displayName, text, press, audioUrl, imageUrl,
           deliveryId: m.id, sentAt: Number(m.timestamp) * 1000 || undefined,
         })
       }
@@ -143,31 +145,36 @@ export async function parseWhatsAppEvents(
   return out
 }
 
+/** Sends one message. `content` holds its type and what belongs to that type. */
+async function sendWhatsApp(channelUserId: string, content: Record<string, unknown>, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (!cfg.waPhoneNumberId || !cfg.waAccessToken) {
+    throw new Error('Kredensial WhatsApp Cloud API belum lengkap.')
+  }
+  const res = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.waPhoneNumberId)}/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cfg.waAccessToken}`,
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      // With a `to`, Meta ignores the `recipient`.
+      ...(isWaUserId(channelUserId) ? { recipient: channelUserId } : { to: channelUserId }),
+      ...content,
+    }),
+  })
+  await throwIfRefused(res, 'WhatsApp Cloud API')
+}
+
 export const whatsappAdapter: ChannelAdapter = {
   id: 'whatsapp',
+  sendMenu: (channelUserId, menu, cfg, fetchImpl) =>
+    sendWhatsApp(channelUserId, { type: 'interactive', interactive: whatsAppMenu(menu) }, cfg, fetchImpl),
   async sendReply(input: SendReplyInput, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch) {
-    if (!cfg.waPhoneNumberId || !cfg.waAccessToken) {
-      throw new Error('Kredensial WhatsApp Cloud API belum lengkap.')
-    }
-    const endpoint = `https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.waPhoneNumberId)}/messages`
     for (let i = 0; i < input.chunks.length; i++) {
       const chunk = input.chunks[i]!.trim()
       if (!chunk) continue
-      const res = await fetchImpl(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${cfg.waAccessToken}`,
-        },
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          // With a `to`, Meta ignores the `recipient`.
-          ...(isWaUserId(input.channelUserId) ? { recipient: input.channelUserId } : { to: input.channelUserId }),
-          type: 'text',
-          text: { body: chunk },
-        }),
-      })
-      await throwIfRefused(res, 'WhatsApp Cloud API')
+      await sendWhatsApp(input.channelUserId, { type: 'text', text: { body: chunk } }, cfg, fetchImpl)
       if (i < input.chunks.length - 1 && input.interChunkDelayMs) {
         await sleepMs(input.interChunkDelayMs)
       }

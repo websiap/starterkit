@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 to 8.7 and 8.11a are done and not released. The user asked for steps 8.5 to 8.11 in one go. **Next: step 8.8.** Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 to 8.8 and 8.11a are done and not released. The user asked for steps 8.5 to 8.11 in one go. **Next: step 8.9.** Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -114,7 +114,8 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 - [x] **8.7 Telegram buttons.** Inline keyboard, `callback_query` parsing, acknowledgement, the `getWebhookInfo` check on Koneksi Kanal, numbered text after a refusal.
   An adapter with `sendMenu` sends options to press; `sendFixedReply` in `channels/sender.ts` goes on with numbered text after a `ChannelRefusal` with a 4xx. The agent acknowledges a press after storing it, the route one that it does not take in (a group).
   Exit: every kind of press is acknowledged. Tests: TC-17 (presses), TC-18, TC-21 (Telegram).
-- [ ] **8.8 WhatsApp buttons and lists.** Reply buttons or list by the rule in 7.5; read the reply's `id`, not only its title.
+- [x] **8.8 WhatsApp buttons and lists.** Reply buttons or list by the rule in 7.5; read the reply's `id`, not only its title.
+  The shape is in `channels/whatsapp-menu.ts` (pure), so the preview of 8.9 can draw the same. A button id that is not of a menu counts as text.
   Exit: each shape stays within Meta's limits. Tests: TC-19, TC-21 (WhatsApp).
 - [ ] **8.9 Page and preview.** `/app/replies` with list, form, and preview; the note on Uji bot.
   Exit: staff build and try a menu without a channel. Tests: TC-28, TC-33 (browser).
@@ -141,6 +142,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-23**: Step 8.8 built: menus have reply buttons or a list on WhatsApp Cloud API. No real account used.
 - **2026-12-23**: Step 8.7 built: menus have buttons on Telegram, and every press is acknowledged.
 - **2026-12-23**: Step 8.6 built: "Hubungi tim", "Tanya AI", and customers served without an AI key.
 - **2026-12-23**: Step 8.5 built: menus with submenus, back, and main menu work by typing on all three channels.

@@ -6,6 +6,7 @@ import { applyMigrations, migrations } from '@/server/migrations'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { analyzePendingConversations } from './automation/insights'
 import { hmacSha256Hex } from './channels/shared'
+import { whatsAppMenu, type WhatsAppMenu } from './channels/whatsapp-menu'
 import type { AgentBufferState } from './agent/agent'
 import { NEW_MEMORY, type AutoMemory } from './auto/limits'
 import { customerNumber, type ChannelId } from './contract'
@@ -16,10 +17,10 @@ type AiReply = string | { tool: string; args: unknown }
 
 type Button = { text: string; callback_data: string }
 /** What the bot sent, per channel in one shape: to whom, and the text as the customer reads it, options included. */
-let sent: { chat_id: string; text: string; buttons?: Button[] }[]
+let sent: { chat_id: string; text: string; buttons?: Button[]; as?: 'button' | 'list' }[]
 /** The Telegram chat that refuses messages. */
 let refusedChat: string | null
-/** What Telegram does with a message that has buttons, in place of taking it. */
+/** What Telegram or WhatsApp does with a message that has buttons, in place of taking it. */
 let onButtons: (() => Response) | null
 /** The acknowledged Telegram presses: the id, the text shown, and how many messages were sent before it. */
 let presses: { id: string; text?: string; sentBefore: number }[]
@@ -62,9 +63,22 @@ beforeEach(async () => {
       return Response.json({ ok: true })
     }
     if (url.startsWith('https://graph.facebook.com/')) {
-      const message = JSON.parse(String(init?.body)) as { to?: string; recipient?: string; text: { body: string } }
+      const { to, recipient, text, interactive } = JSON.parse(String(init?.body)) as {
+        to?: string; recipient?: string; text: { body: string }; interactive?: WhatsAppMenu
+      }
       // With both, Meta takes `to`.
-      sent.push({ chat_id: message.to ?? `recipient ${message.recipient}`, text: message.text.body })
+      const chat_id = to ?? `recipient ${recipient}`
+      if (chat_id === refusedChat) return Response.json({ error: { message: 'not allowed' } }, { status: 400 })
+      if (interactive) {
+        if (onButtons) return onButtons()
+        const options = interactive.type === 'button' ? interactive.action.buttons.map(b => b.reply) : interactive.action.sections.flatMap(s => s.rows)
+        sent.push({
+          chat_id, text: `${interactive.body.text}\n\n${options.map(o => o.title).join('\n')}`,
+          buttons: options.map(o => ({ text: o.title, callback_data: o.id })), as: interactive.type,
+        })
+      } else {
+        sent.push({ chat_id, text: text.body })
+      }
       return Response.json({ messages: [{ id: 'wamid.out' }] })
     }
     if (url.startsWith('https://gowa.example.com/')) {
@@ -1117,6 +1131,93 @@ describe('buttons on Telegram', () => {
     webhookInfo = { url: '' }
     expect(await missesPresses()).toBeNull()
     expect((await call('/api/admin/sapabot/channels/telegram-webhook', { cookie: await accountSession(cookie, 'staf-cs') })).status).toBe(403)
+  })
+})
+
+describe('buttons and lists on WhatsApp', () => {
+  /** Presses a button or a list row, as Meta reports it, with a phone number or a user id. */
+  const press = async (user: string, id: string, title: string, message = `wamid.${updateId++}`) => {
+    const before = sent.length
+    const response = await deliverWhatsApp({
+      messages: [{
+        ...(user.includes('.') ? { from_user_id: user } : { from: user }), id: message, timestamp: String(Math.floor(Date.now() / 1000)), type: 'interactive',
+        interactive: sent.at(-1)?.as === 'list' ? { type: 'list_reply', list_reply: { id, title } } : { type: 'button_reply', button_reply: { id, title } },
+      }],
+    })
+    expect(response.status).toBe(200)
+    return sent.slice(before).map(m => m.text)
+  }
+  const pressLabel = (user: string, title: string) => press(user, sent.at(-1)!.buttons!.find(b => b.text === title)!.callback_data, title)
+
+  it('uses reply buttons when all fits, and a list otherwise (TC-19)', () => {
+    const rows = (labels: string[]) => labels.map((label, i) => ({ key: String(i + 1), label, ref: `option:${i + 1}` }))
+    const short = rows(['Harga', 'Jam buka', 'x'.repeat(17)])
+    expect(whatsAppMenu({ body: 'x'.repeat(1024), rows: short })).toEqual({
+      type: 'button', body: { text: 'x'.repeat(1024) },
+      action: { buttons: [['option:1', '1. Harga'], ['option:2', '2. Jam buka'], ['option:3', `3. ${'x'.repeat(17)}`]].map(([id, title]) => ({ type: 'reply', reply: { id, title } })) },
+    })
+    expect(whatsAppMenu({ body: 'Menu', rows: rows(['a', 'b', 'c', 'd']) })).toEqual({
+      type: 'list', body: { text: 'Menu' },
+      action: { button: 'Lihat pilihan', sections: [{ title: 'Pilihan', rows: ['a', 'b', 'c', 'd'].map((label, i) => ({ id: `option:${i + 1}`, title: `${i + 1}. ${label}` })) }] },
+    })
+    expect(whatsAppMenu({ body: 'x'.repeat(1025), rows: short }).type).toBe('list')
+    expect(whatsAppMenu({ body: 'Menu', rows: rows(['x'.repeat(18)]) }).type).toBe('list')
+  })
+
+  it.each(['6281200000019', 'ID.press'])('takes buttons and list rows like typed choices, for %s (TC-12, TC-19)', async user => {
+    await shop()
+    if (user.startsWith('ID')) await deliverWhatsApp({ messages: [{ from_user_id: user, id: `wamid.${updateId++}`, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: 'menu' } }] })
+    else await sayWhatsApp(user, 'menu', `wamid.${updateId++}`)
+    expect(sent.at(-1)).toMatchObject({ text: MAIN, as: 'list', chat_id: user.startsWith('ID') ? `recipient ${user}` : user })
+    expect(await pressLabel(user, '1. Produk')).toEqual([PRODUCTS])
+    expect(sent.at(-1)!.as).toBe('button')
+    expect(await pressLabel(user, '1. Kopi')).toEqual([COFFEE])
+    expect(await pressLabel(user, '0. Kembali')).toEqual([PRODUCTS])
+    expect((await thread(user, 'whatsapp')).filter(line => line.startsWith('user'))).toEqual(['user: menu', 'user: Produk', 'user: Kopi', 'user: Kembali'])
+    expect(aiRequests).toEqual([])
+  })
+
+  it('answers a press that is delivered twice once, and reads a button of another sender as text (TC-17)', async () => {
+    await shop()
+    await sayWhatsApp('6281200000020', 'menu', 'wamid.menu')
+    const { callback_data } = sent.at(-1)!.buttons![0]!
+    expect(await press('6281200000020', callback_data, '1. Produk', 'wamid.press')).toEqual([PRODUCTS])
+    expect(await press('6281200000020', callback_data, '1. Produk', 'wamid.press')).toEqual([])
+    expect(await press('6281200000020', 'promo-1', 'Jam buka?')).toEqual([HOURS.split('\n')[0]])
+    expect(await thread('6281200000020', 'whatsapp')).toContain('user: Jam buka?')
+    // A button of any age works, by its id: the agent remembers nothing of the menu.
+    await remember('6281200000020', () => NEW_MEMORY, 'whatsapp')
+    expect(await press('6281200000020', callback_data, '1. Produk')).toEqual([PRODUCTS])
+  })
+
+  it('has room for eight options and both ways back', async () => {
+    const reply = await entry({ name: 'Isi', keywords: [], body: 'Isi.' })
+    const options = Array.from({ length: 8 }, (_, i) => ({ label: `Pilihan nomor ke-${i + 1}xx`, action: 'open', targetId: reply.id }))
+    const deep = await entry({ kind: 'menu', name: 'Dalam', keywords: [], body: 'Dalam', options })
+    const middle = await entry({ kind: 'menu', name: 'Tengah', keywords: [], body: 'Tengah', options: [{ label: 'Dalam', action: 'open', targetId: deep.id }] })
+    await entry({ kind: 'menu', name: 'Atas', keywords: ['atas'], body: 'Atas', options: [{ label: 'Tengah', action: 'open', targetId: middle.id }] })
+    await sayWhatsApp('6281200000021', 'atas', 'wamid.top')
+    await pressLabel('6281200000021', '1. Tengah')
+    await pressLabel('6281200000021', '1. Dalam')
+    const { as, buttons } = sent.at(-1)!
+    expect(as).toBe('list')
+    expect(buttons).toHaveLength(10)
+    expect(buttons!.slice(-2).map(b => b.text)).toEqual(['0. Kembali', '00. Menu utama'])
+    expect(Math.max(...buttons!.map(b => b.text.length))).toBeLessThanOrEqual(24)
+  })
+
+  it('sends numbered text once when Meta refuses the buttons (TC-21)', async () => {
+    await shop()
+    onButtons = () => Response.json({ error: { message: 'not supported' } }, { status: 400 })
+    await sayWhatsApp('6281200000022', 'menu', 'wamid.refused')
+    expect(sent).toEqual([{ chat_id: '6281200000022', text: MAIN }])
+    refusedChat = '6281200000023'
+    await sayWhatsApp(refusedChat, 'menu', 'wamid.refused2')
+    expect((await marks()).at(-1)![2]).toContain('WhatsApp Cloud API HTTP 400')
+    onButtons = () => new Response('down', { status: 500 })
+    await sayWhatsApp('6281200000024', 'menu', 'wamid.down')
+    expect((await marks()).at(-1)![2]).toContain('HTTP 500')
+    expect(sent).toHaveLength(1)
   })
 })
 
