@@ -1,13 +1,14 @@
 # Bimbel implementation plan
 
-Status: approved; open decisions settled by the user on 2026-11-24 (SPEC §9). On 2026-11-24 the user set the goal of finishing every phase with the work committed in steps, which starts them all. Release and deployment still need their own request.
+Status: **Phase A, step 0** (approval): phases 0–9 are built and released (`bimbel/v0.2.1`); phases A–C are planned from SPEC of 2026-12-23, which the user has not approved yet. No code before that. Release and deployment need their own request.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
 ## Execution rules
 
 - Work on `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Project code lives in `src/features/bimbel/` and `src/project/`; never edit a file that comes from `main` except the shared files listed in AGENTS.md. A missing hook or filter is made on `main` first, then `bun run sync-main`.
-- One plugin, `bimbel`: RPC methods start with `bimbel`, migrations with `bimbel_`, tables with `bimbel_`. Routes stay thin; SQL and rules in `server.ts` (split by domain: `students.ts`, `teachers.ts`, `schedule.ts`, `billing.ts`, `cash.ts`, `attendance.ts`, `audit.ts` under the plugin, called from `plugin.ts`).
+- One plugin, `bimbel`: RPC methods start with `bimbel`, migrations with `bimbel_`, tables with `bimbel_`. Routes stay thin; SQL and rules in `server.ts` (split by domain: `students.ts`, `teachers.ts`, `schedule.ts`, `billing.ts`, `cash.ts`, `attendance.ts`, `audit.ts` under the plugin, called from `plugin.ts`). Migrations are append only: 0001–0003 are in released versions.
+- Code from another `usecase/*` branch is copied with its tests and adapted (`git show origin/usecase/<name>:<path>`), never imported.
 - Access is resolved in the Durable Object from the user id on every call (`actorOf`), never from the browser's session hint.
 - Every write method in `write(...)`; no `await` between a check and the write that depends on it.
 - Per slice: `bun run check` and `bun run test`, plus the slice's browser check on desktop and 360 px with the local dev account (`admin` / `Password123!@#`; branch admin and teacher accounts from `bun run seed`). Never reset `.wrangler/state` unless the user asks.
@@ -105,7 +106,70 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 
 - [x] All of SPEC §10 green; manual pass of every page on desktop and 360 px with the three roles.
 - [x] Backup and restore of a seeded database; the alarm after restore does not generate twice.
-- [ ] First release tag `bimbel/v0.1.0` only when the user asks; deploying needs separate authorization. (Not done: waiting for the request.)
+- [x] First release tag `bimbel/v0.1.0`, on the user's request (2026-11-25). Deploying needs separate authorization.
+
+Tests: TC-01, TC-02 (the starter's); the "Plus" list of SPEC §10.
+
+### A. Programs, enrollments and invoices
+
+Changes the plugin `src/features/bimbel/`. SPEC §4.1–4.3, 4.6, 6.1–6.8, 6.17–6.19, 7. Ships as one release: the old and the new billing never run side by side, so steps 1–8 are committed on the branch without a tag.
+
+- [ ] 0. The user approves SPEC and answers open questions 1–4 (SPEC §11).
+- [ ] 1. Prototype of the changed screens (Program, enroll and register, invoice list, pay sheet, receipt with several lines, `Terapkan harga baru`) in `docs/bimbel/prototypes/`; the user reviews it. Skill `websiap-prototype`.
+- [ ] 2. Migration `bimbel_0004_programs`: new tables, copy, `cash` rebuild (SPEC §6.18), with the old-data test. Reuse: the test pattern of absensi `attendance-migration.test.ts` (`applyMigrations` up to a name, old rows, the rest, compare, `foreign_key_check`); the table rebuild of school-payment `schoolpay_0005_scholarship_once`. The columns that phases B and C need nullable (`number`, `token`) and the full `plan_type` and `status` checks are in from the start, so later phases only add columns and tables.
+- [ ] 3. `periods.ts`, pure functions with unit tests: keys, due dates, clamping, proration, instalment split. No import from the server, so the browser previews the same schedule.
+- [ ] 4. `programs.ts` (replaces `tariffs.ts`): programs, fee items, price lists, locks; page `Program`. `enrollments.ts`: enroll, stop, finish, price copy, `Terapkan harga baru`.
+- [ ] 5. `invoices.ts` (replaces the bill part of `billing.ts`): issue, void, overdue; `autobilling.ts` calls it, its schedule unchanged. Reuse: school-payment `invoices.ts` (lines, preview then generate) and `counter.ts` (`nextNumber`) for the invoice number; the receipt counter stays as it is.
+- [ ] 6. `payments.ts`: one payment over several invoices, allocations per line, cash entries per category, void, receipt views. Reuse: school-payment `cashier.ts` (`openLines`, `check` then record in one write, `voidTransaction`, `publicReceipt`).
+- [ ] 7. The callers: registration with `payNow`, status changes, promotion with the price offer, import with a program, dashboards, branch code lock, cash filters, `seed.ts` (it posts to the old routes), and the settings form without `registrationFee`.
+- [ ] 8. Pages: SPP becomes `Tagihan`, pay sheet, receipt and `/k/:token`, `Kartu siswa`, the monthly report per program. Phone check at 360 px with the three roles.
+- [ ] 9. Row counts (TC-28), the backup round trip of `acceptance.test.ts` with the new tables, and the browser check of an upgraded v0.2.1 database made by its own `seed`.
+
+Exit: a v0.2.1 database starts on the new version with the same arrears, cash report and working receipt links; a student enrolled in a program with a registration fee, a monthly fee and an instalment plan gets the right invoices, pays several with one receipt, and running the month twice adds nothing.
+
+Tests: TC-09, TC-10, TC-11 (rewritten for invoices), TC-17 to TC-28. TC-03, TC-13 and TC-15 are extended to the new routes.
+
+### B. Discounts, leave, balance and transfer verification
+
+SPEC §6.9–6.13, 6.17.
+
+- [ ] 0. The user answers open questions 5–7; prototype of the new screens.
+- [ ] 1. Migration `bimbel_0005_balance`: new tables, added columns, a leave for each `cuti` student; drops the old `tariffs`, `bills` and `receipts`. Old-data test from both v0.2.1 and phase A.
+- [ ] 2. Discounts on enrollment fees. Look first at school-payment `scholarships.ts` (value copied, valid months).
+- [ ] 3. Leave: `cuti` and `aktif` open and close it, pause of one program, the generator skips by date.
+- [ ] 4. `balance.ts`: ledger, use on invoices, undo, credit notes, refund, the refusal in `voidReceipt`. Reuse: school-payment `savings.ts` (`balanceOf`, a void refused when the balance would go below 0).
+- [ ] 5. Verification setting, waiting payments, `Verifikasi` and `Tolak`. Reuse: school-payment `portal.ts` (request states, lines checked again on approval), without its parent login and uploads.
+- [ ] 6. Transfer requests with the unique code, `Kirim tagihan`, `Cari transfer`. Reuse: shopkit `payment.ts` (`pickUniqueCode(taken, max, random)` and its cases in `payments.test.ts`) and the idea of donations `checkout.ts` (`allocateCode`, table `donations_unique_allocations`: the exact amount is reserved until released).
+- [ ] 7. Late fee: setting with its start date, daily alarm time inside the one `alarm` hook, waive.
+- [ ] 8. Reports: ageing, waiting transfers, balances. Phone check.
+
+Exit: a wrong invoice is corrected with a credit note and leaves the overdue list; money left over pays the next invoice; with verification on, an amount read from the bank statement finds its student; with everything at its default, daily work is the same as in phase A.
+
+Tests: TC-29 to TC-36.
+
+### C. Student attendance, session packages and visits
+
+SPEC §6.14–6.16, 6.17.
+
+- [ ] 0. The user answers open questions 8–9; prototype of `Kehadiran siswa`.
+- [ ] 1. Migration `bimbel_0006_student_attendance` (attendance, lots, uses), named apart from the teachers' `bimbel_attendance`.
+- [ ] 2. `student-attendance.ts` and its page: the day's list from the schedule, extra lessons, teacher and branch admin access. Look first at lms and absensi for a student attendance list; an earlier quick search found none that fits.
+- [ ] 3. `credit`: lots on settlement, use by expiry, uncovered lessons, top-up, expiry moved by leave.
+- [ ] 4. The refusal when a used package's payment is voided; credit notes that cancel unused sessions.
+- [ ] 5. `usage`: the run bills everything unbilled up to the closed month, supplementary keys, locked attendance.
+- [ ] 6. Remaining sessions on `Kartu siswa`, in the attendance list and as a report; seed data for both plan types. Phone check for teachers.
+
+Exit: a teacher records a lesson on a phone; a package counts down, expires and is topped up; visits entered late are billed exactly once.
+
+Tests: TC-37 to TC-41.
+
+### Last. Release
+
+- [ ] After each of phases A, B and C, only when the user asks (skill `websiap-release`). The release notes of phase A say: make a backup first, no way back to v0.2.1, prices no longer change by themselves, one receipt per payment, and the limit of about 5,000 old bills on the Free Plan (SPEC §6.18, 6.19).
+
+### Later
+
+Moving a student to another branch; photos of transfer proofs (R2); a portal for parents; revenue spread over months. SPEC §11 has the reasons.
 
 ## Progress log
 
@@ -129,3 +193,6 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-25 (user): the phone's `Lainnya` menu is a drawer instead of a bottom sheet: `app/Drawer.tsx` (shadcn-style wrapper on `vaul@1.1.2`, pinned): grab handle, drag down or tap outside to close, Escape and the Back hook work as with any dialog. Chromium at 360 px: drag, tap outside, link (closes and navigates), Back, Escape, and an /admin link.
 - 2026-11-25 (user): `main` got the phone bottom bar (`mobileNav`, a `Drawer` component on `vaul`, a fixed top bar). Merged it and dropped the project's own copy: `app/BottomNav.tsx` and `app/Drawer.tsx` are gone, `src/project/config.ts` sets `mobileNav.primary` (teacher's four first, then the admins' four; a user sees only the ones their role shows), and the `header` slot is just the branch picker again. Gains over the project's version: the "Bantuan" links, the theme switch, the account block and a sticky top bar. The project's `vaul` pin was replaced by main's `^1.1.2`. Chromium at 360 px: admin bar (Beranda, Siswa, SPP, Presensi guru, Lainnya), teacher bar (Beranda, Jadwal saya, Siswa saya, Absen, Lainnya), drawer, link, Back and Escape; no overflow, no page errors. 492 tests.
 - 2026-11-25 (user: "rilis"): released `bimbel/v0.1.0`. Remote had no `bimbel/*` tag and no GitHub Release; pushed `usecase/bimbel`, tagged the pushed commit `103b4ea` (lightweight), pushed only the tag, checked it with `git ls-remote`. No GitHub Release, no deployment.
+- 2026-12-01: released `bimbel/v0.2.0` (`d4ddfa8`): the starter's changes merged, no change to the bimbel plugin.
+- 2026-12-13: released `bimbel/v0.2.1` (`a20c9a1`): `src/project/installer.json` with the title and description for the public installer catalog, and starter merges.
+- 2026-12-23 (user): new payment design ("Spec Pembayaran Bimbel") and three decisions (SPEC §9, 9–11). SPEC §4 and §6 rewritten around programs, enrollments and invoices, with the upgrade mapping, the seven gaps of the design settled, TC-17 to TC-41 and the open questions; phases A–C added here. Documents only. A throwaway draft of the phase A migration ran in workerd on made-up v0.2.1 data and kept every total (SPEC §6.18).

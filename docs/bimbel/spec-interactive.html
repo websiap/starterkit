@@ -88,7 +88,8 @@
   <h1>Aplikasi bimbel di atas starterkit</h1>
   <p class="lede">Visualisasi interaktif dari <a href="SPEC.md">SPEC.md</a> dan <a href="PLAN.md">PLAN.md</a> (bahasa Inggris, sumber kebenaran). Acuan perilaku: <a href="https://github.com/imismaindra/SIMANLES">imismaindra/SIMANLES</a> (Laravel), dibaca untuk alur dan aturan saja, tanpa menyalin kode.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <span class="badge b-warn">Draf · keputusan 24 Nov 2026 sudah masuk</span>
+    <span class="badge b-ok">Fase 0–9 sudah rilis (v0.2.1)</span>
+    <span class="badge b-warn">Model pembayaran baru: draf 23 Des 2026, fase A–C belum dibuat</span>
     <span class="badge b-info">1 lembaga · banyak cabang · 1 Durable Object</span>
     <span class="badge b-acc">Plugin <code>bimbel</code></span>
     <span class="badge b-info">Tanpa gateway WA/email · tanpa payment gateway</span>
@@ -97,7 +98,7 @@
 
 <section id="overview">
   <h2>Ikhtisar</h2>
-  <p class="lede">Sistem manajemen bimbel multi-cabang: siswa, guru dan kuotanya, jadwal, presensi guru dengan QR berganti, SPP bulanan dengan kwitansi, buku kas, dan pengawasan pusat. Semua fitur aslinya bisa dibuat; beberapa diganti caranya karena berjalan di Cloudflare Workers.</p>
+  <p class="lede">Sistem manajemen bimbel multi-cabang: siswa, guru dan kuotanya, jadwal, presensi guru dengan QR berganti, program dan biayanya (SPP bulanan, cicilan, paket sesi, per kedatangan) dengan tagihan dan kwitansi, buku kas, dan pengawasan pusat. Semua fitur aslinya bisa dibuat; beberapa diganti caranya karena berjalan di Cloudflare Workers.</p>
   <div class="banner"><b>Batas persetujuan:</b> dokumen ini hanya rancangan. Implementasi, deploy, dan impor data masing-masing menunggu izin.</div>
   <div class="grid g3">
     <div class="card"><h3 style="margin-top:0">🏢 Satu lembaga, banyak cabang</h3><p class="note">Semua cabang dalam satu Durable Object SQLite. Isolasi cabang dicek di server pada setiap RPC; data cabang lain dijawab 404.</p></div>
@@ -126,8 +127,8 @@
     <tr><td>Nomor kwitansi dari hitungan tagihan lunas.</td><td>Counter per cabang per bulan, ditulis bersama pembayaran.</td><td><span class="badge b-warn">Tinggi</span> Dua pembayaran bersamaan bisa dapat nomor sama.</td></tr>
     <tr><td>Kata sandi awal guru = tanggal lahir.</td><td>Kata sandi awal dari admin, wajib diganti saat masuk.</td><td><span class="badge b-warn">Tinggi</span> Tanggal lahir diketahui orang lain.</td></tr>
     <tr><td>Penugasan tidak cek guru mengajar di cabang siswa.</td><td>Dicek.</td><td><span class="badge b-info">Sedang</span></td></tr>
-    <tr><td>Tarif kosong jatuh ke nominal hard-code di model.</td><td>Tidak ada tagihan; generator melaporkan "tarif belum diatur".</td><td><span class="badge b-info">Sedang</span> Nominal salah diam-diam.</td></tr>
-    <tr><td>SPP dibayar sekaligus.</td><td>Boleh dicicil, sebanyak apa pun sampai lunas; satu kwitansi per pembayaran.</td><td><span class="badge b-acc">Keputusan</span></td></tr>
+    <tr><td>Tarif kosong jatuh ke nominal hard-code di model.</td><td>Tidak ada tagihan; generator melaporkan "harga belum diatur".</td><td><span class="badge b-info">Sedang</span> Nominal salah diam-diam.</td></tr>
+    <tr><td>SPP dibayar sekaligus.</td><td>Tagihan boleh dibayar sebagian, berapa kali pun sampai lunas; satu kwitansi per pembayaran.</td><td><span class="badge b-acc">Keputusan</span></td></tr>
     <tr><td>Tagihan otomatis tiap tanggal 1 lewat cron server.</td><td>Bisa dimatikan, tanggalnya dipilih (1–28); berjalan di alarm Durable Object.</td><td><span class="badge b-acc">Keputusan</span></td></tr>
     <tr><td>Hari les Senin–Sabtu, tetap.</td><td>Hari les diatur Admin Pusat (default Senin–Sabtu).</td><td><span class="badge b-acc">Keputusan</span></td></tr>
     <tr><td>Pembayaran tidak bisa dikoreksi.</td><td>Pusat bisa membatalkan kwitansi dengan alasan; riwayat tetap.</td><td><span class="badge b-info">Operasional</span></td></tr>
@@ -151,7 +152,7 @@
     <g class="node" data-k="kiosk"><rect x="20" y="160" width="200" height="80" rx="12" fill="#e6f0ea" stroke="#296c4e" stroke-width="1.5"/><text x="120" y="192" text-anchor="middle" font-weight="700" font-size="13">Layar kiosk cabang</text><text x="120" y="212" text-anchor="middle" font-size="11" fill="#4d5a52">dipasangkan dengan kode</text></g>
     <g class="node" data-k="hp"><rect x="20" y="300" width="200" height="80" rx="12" fill="#e6f0ea" stroke="#296c4e" stroke-width="1.5"/><text x="120" y="332" text-anchor="middle" font-weight="700" font-size="13">HP guru / orang tua</text><text x="120" y="352" text-anchor="middle" font-size="11" fill="#4d5a52">scan · /k/:token</text></g>
     <g class="node" data-k="worker"><rect x="330" y="120" width="230" height="160" rx="12" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="445" y="155" text-anchor="middle" font-weight="700" font-size="13">Worker (Hono)</text><text x="445" y="180" text-anchor="middle" font-size="11" fill="#4d5a52">routes/api, app, public</text><text x="445" y="198" text-anchor="middle" font-size="11" fill="#4d5a52">validasi contract.ts</text><text x="445" y="216" text-anchor="middle" font-size="11" fill="#4d5a52">sesi starter, tanpa SQL</text></g>
-    <g class="node" data-k="do"><rect x="680" y="90" width="240" height="220" rx="12" fill="#fff8ec" stroke="#a35a00" stroke-width="1.5"/><text x="800" y="125" text-anchor="middle" font-weight="700" font-size="13">Durable Object "Db"</text><text x="800" y="150" text-anchor="middle" font-size="11" fill="#4d5a52">plugin bimbel</text><text x="800" y="172" text-anchor="middle" font-size="11" fill="#4d5a52">SQLite: 15 tabel bimbel_*</text><text x="800" y="194" text-anchor="middle" font-size="11" fill="#4d5a52">actorOf() · write()/read()</text><text x="800" y="216" text-anchor="middle" font-size="11" fill="#4d5a52">alarm tanggal 1</text><text x="800" y="238" text-anchor="middle" font-size="11" fill="#4d5a52">backup starter</text></g>
+    <g class="node" data-k="do"><rect x="680" y="90" width="240" height="220" rx="12" fill="#fff8ec" stroke="#a35a00" stroke-width="1.5"/><text x="800" y="125" text-anchor="middle" font-weight="700" font-size="13">Durable Object "Db"</text><text x="800" y="150" text-anchor="middle" font-size="11" fill="#4d5a52">plugin bimbel</text><text x="800" y="172" text-anchor="middle" font-size="11" fill="#4d5a52">SQLite: tabel bimbel_*</text><text x="800" y="194" text-anchor="middle" font-size="11" fill="#4d5a52">actorOf() · write()/read()</text><text x="800" y="216" text-anchor="middle" font-size="11" fill="#4d5a52">satu alarm tagihan</text><text x="800" y="238" text-anchor="middle" font-size="11" fill="#4d5a52">backup starter</text></g>
     <g class="node" data-k="wa"><rect x="330" y="320" width="230" height="60" rx="12" fill="#eef1ec" stroke="#8a948d" stroke-dasharray="4 3"/><text x="445" y="355" text-anchor="middle" font-size="12" fill="#4d5a52">wa.me (dibuka di browser staf)</text></g>
     <path d="M220 60 L330 170" stroke="#8a948d" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
     <path d="M220 200 L330 200" stroke="#8a948d" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
@@ -179,9 +180,9 @@
       <p class="note">Sesi yang ada: <b>15.00–17.00</b> di Cabang Waru. Sesi baru di Ponokawan:</p>
       <div style="display:flex;gap:8px;align-items:center"><input id="jA" type="time" value="15:30"> – <input id="jB" type="time" value="16:30"></div>
       <div class="bar" id="jBar"></div><div id="jOut" style="margin-top:22px"></div></div>
-    <div class="card"><h3 style="margin-top:0">Tagihan SPP idempoten</h3>
-      <p class="note">12 siswa aktif, 1 jenjang tanpa tarif (2 siswa). Jalankan berkali-kali.</p>
-      <button class="btn" id="gGo">Buat tagihan November</button> <button class="btn ghost" id="gReset">Reset</button><div id="gOut" style="margin-top:10px"></div></div>
+    <div class="card"><h3 style="margin-top:0">Tagihan idempoten</h3>
+      <p class="note">12 siswa aktif, 2 di antaranya tanpa harga. Jalankan berkali-kali, juga setelah membatalkan tagihan. Yang mencegah tagihan ganda adalah kunci periode (<code>2026-11</code>), bukan jumlah tagihan.</p>
+      <button class="btn" id="gGo">Buat tagihan November</button> <button class="btn ghost" id="gVoid">Batalkan satu</button> <button class="btn ghost" id="gRe">Batalkan satu, boleh ditagih ulang</button> <button class="btn ghost" id="gReset">Reset</button><div id="gOut" style="margin-top:10px"></div></div>
     <div class="card"><h3 style="margin-top:0">Jendela token QR</h3>
       <p class="note">Jendela 30 detik. Geser waktu pindai relatif terhadap QR yang ditampilkan (jendela <i>w</i>).</p>
       <input id="qT" type="range" min="0" max="119" value="20" style="width:100%"><div class="timeline" id="qLine"></div><div id="qOut"></div></div>
@@ -191,7 +192,7 @@
 <section id="state">
   <h2>Status &amp; alur</h2>
   <div class="grid g2">
-    <div class="card"><h3 style="margin-top:0">Tagihan SPP</h3>
+    <div class="card"><h3 style="margin-top:0">Tagihan (status dihitung, tidak disimpan)</h3>
       <div><span class="state" data-s="bb">belum_bayar</span><span class="arrow">→</span><span class="state" data-s="sebagian">sebagian</span><span class="arrow">→</span><span class="state" data-s="lunas">lunas</span><span class="arrow">↺</span><span class="state" data-s="void">batal bayar (Pusat)</span></div>
       <div style="margin-top:8px"><span class="state" data-s="bb2">belum_bayar</span><span class="arrow">→</span><span class="state" data-s="batal">batal</span></div>
       <div class="detail" id="sDetail"><span class="note">Pilih status.</span></div></div>
@@ -222,7 +223,7 @@
 
 <section id="open">
   <h2>Keputusan</h2>
-  <p class="lede">Diputuskan 24 November 2026.</p>
+  <p class="lede">Nomor 1–8 diputuskan 24 November 2026, 9–11 pada 23 Desember 2026.</p>
   <div class="card scrollx"><table><thead><tr><th>#</th><th>Pertanyaan</th><th>Keputusan</th></tr></thead><tbody>
     <tr><td>1</td><td>Login pakai apa?</td><td><span class="badge b-ok">Username</span> untuk semua peran; guru default no. pegawai. Tanpa login email.</td></tr>
     <tr><td>2</td><td>Guru boleh lihat no. HP orang tua?</td><td><span class="badge b-ok">Tidak</span></td></tr>
@@ -232,6 +233,24 @@
     <tr><td>6</td><td>Bukti kehadiran tambahan</td><td><span class="badge b-ok">Tidak ada</span>, cukup QR 30 detik.</td></tr>
     <tr><td>7</td><td>Data lama aplikasi acuan</td><td><span class="badge b-ok">Mulai baru</span> + data contoh dari <code>bun run seed</code>.</td></tr>
     <tr><td>8</td><td>Tagihan otomatis</td><td><span class="badge b-ok">Bisa diatur</span>: aktif atau tidak, dan tanggal berapa (1–28) oleh Admin Pusat.</td></tr>
+    <tr><td>9</td><td>Model pembayaran baru</td><td><span class="badge b-ok">Tiga fase</span> A: program, pendaftaran, tagihan berbaris. B: diskon, cuti, saldo, verifikasi. C: kehadiran siswa, paket sesi, per kedatangan.</td></tr>
+    <tr><td>10</td><td>Harga naik, siswa lama?</td><td><span class="badge b-ok">Harga lama tetap</span>; saat kenaikan kelas admin ditawari harga baru, tidak ada yang berubah sendiri.</td></tr>
+    <tr><td>11</td><td>Verifikasi transfer</td><td><span class="badge b-ok">Pengaturan</span>; bila mati, transfer langsung diterima seperti sekarang.</td></tr>
+  </tbody></table></div>
+  <h3>Pertanyaan terbuka</h3>
+  <p class="note">Belum diputuskan. Kolom kanan hanya saran; alasannya di SPEC §11.</p>
+  <div class="card scrollx"><table><thead><tr><th>#</th><th>Pertanyaan</th><th>Saran</th></tr></thead><tbody>
+    <tr><td>1</td><td>Biaya pendaftaran tetap langsung dibayar?</td><td>Ya, bisa dimatikan per pendaftaran; kini ada kwitansinya.</td></tr>
+    <tr><td>2</td><td>Bayar beberapa bulan: satu kwitansi?</td><td>Ya. Sekarang satu kwitansi per bulan.</td></tr>
+    <tr><td>3</td><td>Nomor tagihan</td><td>Per cabang per tahun.</td></tr>
+    <tr><td>4</td><td>Pindah cabang</td><td>Nanti, sebagai fase kecil sendiri.</td></tr>
+    <tr><td>5</td><td>Siapa memverifikasi transfer, membuat nota kredit dan pengembalian? (B)</td><td>Verifikasi: kedua admin. Lainnya: Admin Pusat.</td></tr>
+    <tr><td>6</td><td>Denda dan akses ditahan? (B)</td><td>Denda dibuat, default mati. Akses ditahan: tidak.</td></tr>
+    <tr><td>7</td><td>Cuti memperpanjang program berjangka? (B)</td><td>Tidak.</td></tr>
+    <tr><td>8</td><td>Hadir saat sesi habis? (C)</td><td>Tetap dicatat dengan peringatan; ditutup paket berikutnya.</td></tr>
+    <tr><td>9</td><td>Siapa mencatat kehadiran siswa? (C)</td><td>Guru untuk siswanya (7 hari terakhir) dan admin cabang.</td></tr>
+    <tr><td>10</td><td>Foto bukti transfer, portal orang tua?</td><td>Belum.</td></tr>
+    <tr><td>11</td><td>Pengakuan pendapatan per bulan, pengingat WA otomatis?</td><td>Tidak; pengingat tetap lewat wa.me.</td></tr>
   </tbody></table></div>
 </section>
 
@@ -243,14 +262,14 @@ addEventListener('scroll',spy,{passive:true});spy()
 const chips=(el,items,cur,on)=>{el.innerHTML=items.map(([k,l])=>`<button class="chip${k===cur?' on':''}" data-k="${k}">${l}</button>`).join('');el.onclick=e=>{const b=e.target.closest('[data-k]');if(b)on(b.dataset.k)}}
 
 // ---- feature map
-const ST={sama:['Sama','b-ok'],baik:['Diperbaiki','b-acc'],ganti:['Diganti caranya','b-warn'],tidak:['Tidak dibuat','b-bad']}
+const ST={sama:['Sama','b-ok'],baik:['Diperbaiki','b-acc'],ganti:['Diganti caranya','b-warn'],baru:['Baru','b-info'],tidak:['Tidak dibuat','b-bad']}
 const F=[
  ['KF-01','Autentikasi','Login/logout password terenkripsi','sama','Login starter (PBKDF2, sesi cookie)',0],
  ['KF-02','Autentikasi','Menu & akses sesuai peran','baik','visible(user) + cek ulang di server; tutup API tanpa auth',0],
  ['KF-03','Autentikasi','Tarif, biaya, cabang hanya Pusat','sama','Halaman Pengelolaan khusus admin',1],
  ['KF-04','Dashboard','Dashboard pusat','sama','Kartu per cabang + grafik SVG',8],
  ['KF-05','Dashboard','Dashboard cabang','sama','Siswa tanpa guru, slot, jadwal & presensi hari ini',8],
- ['KF-06','Siswa','Pendaftaran siswa','sama','Sheet daftar + kas Pendaftaran + tagihan bulan berjalan',2],
+ ['KF-06','Siswa','Pendaftaran siswa','baik','Sheet daftar + program; biaya pendaftaran bisa langsung dibayar dan mendapat kwitansi','2, A'],
  ['KF-07','Siswa','Cari & filter','sama','DataTable starter',2],
  ['KF-08','Siswa','Status, soft delete','baik','Arsip + pulihkan; aturan guru saat cuti/keluar',2],
  ['KF-09','Siswa','Kenaikan kelas massal','baik','Admin memilih siswanya dulu; satu siswa sekali per tahun ajaran',2],
@@ -264,16 +283,18 @@ const F=[
  ['KF-17','Presensi','QR berganti berkala','baik','HMAC per jendela, tanpa tabel token',7],
  ['KF-18','Presensi','Scan QR via browser HP','sama','jsQR (lazy) + kode 6 digit',7],
  ['KF-19','Presensi','Rekap harian, 7 hari, bulanan','sama','Tiga tab rekap',7],
- ['KF-20','SPP','Matriks tarif','baik','+ bulan berlaku, riwayat tarif',5],
- ['KF-21','SPP','Generate idempoten','baik','UNIQUE + ON CONFLICT DO NOTHING; otomatis bisa on/off dan tanggalnya diatur',5],
- ['KF-22','SPP','Pelunasan + nomor kwitansi unik','baik','Counter per cabang per bulan; bisa dicicil (satu kwitansi per pembayaran) dan bayar beberapa bulan',5],
- ['KF-23','SPP','Cetak kwitansi','ganti','Halaman cetak A5/thermal, simpan PDF lewat browser',5],
- ['KF-24','SPP','Kirim bukti bayar ke WA','sama','wa.me + tautan publik /k/:token',5],
- ['KF-25','SPP','Laporan tunggakan','sama','Tab Tunggakan + tombol pengingat',5],
+ ['KF-20','Program & tagihan','Matriks tarif','baik','Program dan komponen biaya dengan daftar harga per kelas; harga disalin saat siswa didaftarkan dan tetap','5, A'],
+ ['KF-21','Program & tagihan','Generate idempoten','baik','Satu baris per kunci periode; berkala, cicilan, sekali; otomatis bisa on/off dan tanggalnya diatur','5, A'],
+ ['KF-22','Program & tagihan','Pelunasan + nomor kwitansi unik','baik','Counter per cabang per bulan; bayar sebagian, atau beberapa tagihan dengan satu kwitansi','5, A'],
+ ['KF-23','Program & tagihan','Cetak kwitansi','ganti','Halaman cetak A5/thermal, simpan PDF lewat browser','5, A'],
+ ['KF-24','Program & tagihan','Kirim bukti bayar ke WA','sama','wa.me + tautan publik /k/:token; tautan lama tetap berlaku','5, A'],
+ ['KF-25','Program & tagihan','Laporan tunggakan','baik','Lewat jatuh tempo per siswa + pengingat; umur piutang','5, A, B'],
  ['KF-26','Kas','Kas masuk/keluar','baik','+ ubah/batalkan entri manual dengan audit',6],
  ['KF-27','Kas','Laba rugi & konsolidasi','sama','Per kategori + perbandingan cabang, ekspor CSV',6],
  ['KF-28','Pengaturan','Tambah/nonaktifkan cabang','sama','Kartu cabang + admin cabang',1],
- ['KF-29','Pengaturan','Biaya pendaftaran, diskon/promo','ganti','Biaya di settings, diskon per siswa; aturan promo tidak dibuat',2],
+ ['KF-29','Program & tagihan','Biaya pendaftaran, diskon/promo','baik','Biaya sebagai komponen program; diskon persen atau nominal dengan masa berlaku','2, B'],
+ ['—','Program & tagihan','Cuti, saldo, nota kredit, pengembalian, verifikasi transfer dengan kode unik','baru','Verifikasi adalah pengaturan; bila mati, transfer langsung diterima','B'],
+ ['—','Kehadiran siswa','Kehadiran siswa, paket sesi, biaya per kedatangan','baru','Terpisah dari presensi guru','C'],
  ['KF-30','Keamanan','Audit log','baik','Ditulis dalam write yang sama dengan perubahannya',1],
  ['KF-31','Presensi','Guru lihat histori absen','sama','Tab Absen di HP',7],
  ['KF-32','Guru','Guru lihat siswa bimbingan','sama','Tanpa kontak orang tua (keputusan #2)',3],
@@ -287,7 +308,7 @@ drawF()
 
 // ---- roles
 const R={pusat:'Admin Pusat',cabang:'Admin Cabang',guru:'Guru'}
-const A=[['Dashboard','Semua cabang + per cabang','Cabang sendiri','Hari ini: status absen, jadwal'],['Siswa','Semua, tulis di cabang mana pun','Cabang sendiri','Nama & kelas siswa bimbingan'],['Guru & penugasan','Semua','Guru yang mengajar di cabangnya','Profil sendiri'],['Jadwal','Semua','Cabang sendiri','Minggu sendiri, lintas cabang'],['Pasangkan layar kiosk','Cabang mana pun','Cabang sendiri',null],['Pindai QR',null,null,'Ya'],['Rekap presensi','Semua','Cabang sendiri','Riwayat sendiri'],['SPP & buku kas','Semua + batal bayar','Cabang sendiri',null],['Tarif, cabang, pengaturan, audit, pengguna, backup','Ya',null,null]]
+const A=[['Dashboard','Semua cabang + per cabang','Cabang sendiri','Hari ini: status absen, jadwal'],['Siswa','Semua, tulis di cabang mana pun','Cabang sendiri','Nama & kelas siswa bimbingan'],['Guru & penugasan','Semua','Guru yang mengajar di cabangnya','Profil sendiri'],['Jadwal','Semua','Cabang sendiri','Minggu sendiri, lintas cabang'],['Pasangkan layar kiosk','Cabang mana pun','Cabang sendiri',null],['Pindai QR',null,null,'Ya'],['Rekap presensi','Semua','Cabang sendiri','Riwayat sendiri'],['Pendaftaran program, tagihan, pembayaran, buku kas','Semua','Cabang sendiri',null],['Batal kwitansi; nota kredit dan pengembalian (fase B)','Ya',null,null],['Kehadiran siswa (fase C)','Semua','Cabang sendiri','Siswa sendiri, tanpa nominal'],['Program & harga, diskon, cabang, pengaturan, audit, pengguna, backup','Ya',null,null]]
 let rCur='cabang'
 function drawR(){chips(document.getElementById('rChips'),Object.entries(R),rCur,k=>{rCur=k;drawR()});const i={pusat:1,cabang:2,guru:3}[rCur]
  document.getElementById('rBody').innerHTML=A.map(r=>`<tr><td>${r[0]}</td><td>${r[i]?`<span class="ok">✓</span> ${r[i]}`:'<span class="bad">✕ tidak tampil · server 403/404</span>'}</td></tr>`).join('')}
@@ -298,15 +319,17 @@ const AI={admin:['Browser admin','SPA /app dengan areas combined. Admin Pusat pu
  kiosk:['Layar kiosk','Halaman publik /kiosk tanpa login. Pertama kali, layar menampilkan kode pemasangan 8 karakter; admin cabang memasukkannya di Presensi guru > Perangkat kiosk dan layar menjadi kiosk cabang itu (cookie httpOnly, bisa dicabut). Lalu meminta token ke server setiap jendela (bimbelKioskState) sehingga rahasia QR tidak pernah sampai ke browser. QR berisi URL /app/presensi/scan?b=&t= agar kamera bawaan HP juga bisa.'],
  hp:['HP guru dan orang tua','Guru: layout bottom-nav, halaman scan dengan getUserMedia + jsQR yang dimuat lazy dengan versi terkunci. Orang tua: halaman publik /k/:token (noindex, no-store), hanya isi kwitansi.'],
  worker:['Worker (Hono)','Route tipis per plugin: baca request, validasi dengan contract.ts, panggil database(env).bimbel*(), kembalikan JSON/view. API wajib sesi; /k/:token adalah route publik GET.'],
- do:['Durable Object "Db"','Plugin bimbel: 15 tabel, migrasi bimbel_0001_core, satu-satunya hook alarm. Setiap RPC memanggil actorOf(userId) lalu cek akses; semua penulisan di write(...) agar backup tidak menangkap setengah perubahan.'],
+ do:['Durable Object "Db"','Plugin bimbel: tabel bimbel_*, migrasi yang hanya ditambah (0001–0003 sudah rilis), satu-satunya hook alarm. Setiap RPC memanggil actorOf(userId) lalu cek akses; semua penulisan di write(...) agar backup tidak menangkap setengah perubahan.'],
  wa:['wa.me','Tidak ada pengiriman dari server. Staf menekan "Kirim WA", browser membuka wa.me dengan teks siap kirim, lalu server mencatat sent_at.']}
 document.querySelectorAll('.node').forEach(n=>n.addEventListener('click',()=>{const i=AI[n.dataset.k];document.getElementById('archDetail').innerHTML=`<b>${i[0]}</b><p class="note" style="margin:4px 0 0">${i[1]}</p>`}))
 
 // ---- data model
-const D={org:['Cabang & akun',[['branches','code unik (untuk nomor kwitansi), name, address, active, qr_secret. Tidak pernah dihapus.'],['settings (starter)','bimbel.weekdays (hari les, default Senin–Sabtu), autoBilling (on/off) + billingDay (1–28), businessName, registrationFee, teacherQuota, qrWindowSeconds, timezone.'],['staff','user_id → branch_id. Satu cabang per admin cabang.'],['audit','at, user_id, username, branch_id, action, detail JSON. Append only.']]],
+const D={org:['Cabang & akun',[['branches','code unik (untuk nomor kwitansi), name, address, active, qr_secret. Tidak pernah dihapus.'],['settings (starter)','bimbel.weekdays (hari les, default Senin–Sabtu), autoBilling (on/off) + billingDay (1–28), businessName, teacherQuota, qrWindowSeconds, timezone, rounding. Fase B: verifyTransfers (default mati), uniqueCode, autoApplyBalance, lateFee (default 0).'],['staff','user_id → branch_id. Satu cabang per admin cabang.'],['audit','at, user_id, username, branch_id, action, detail JSON. Append only.']]],
  people:['Siswa & guru',[['students','branch_id, nama, tgl lahir, orang tua, no. WA 62…, grade 0–12 (jenjang diturunkan), teacher_id, status aktif/cuti/keluar, archived_at.'],['teachers','user_id unik nullable, nama, no. pegawai unik, aktif.'],['teacher_levels','(teacher_id, level) TK/SD/SMP/SMA.'],['teacher_branches','(teacher_id, branch_id).'],['promotions','(branch_id, school_year) PK: kenaikan kelas sekali setahun.']]],
  sched:['Jadwal & presensi',[['sessions','branch_id, teacher_id, student_id nullable, weekday 1–7, start_min < end_min.'],['attendance','UNIQUE(teacher_id, date); check_in_at, check_out_at, status hadir/izin/sakit/alpa, method qr/manual.']]],
- money:['SPP & kas',[['tariffs','level, grade_min–max, amount, valid_from. Tidak diubah setelah dipakai.'],['bills','UNIQUE(student_id, year, month); amount, paid (jumlah kwitansi aktif), tariff_id, status belum_bayar/sebagian/lunas/batal.'],['receipts','Satu per pembayaran (cicilan): number unik KW/KODE/yyyy/mm/nnnn, token unik untuk /k/, amount, payer, paid_on, method, sent_at, voided_at.'],['receipt_counters','(branch_id, year, month) → last.'],['cash','type masuk/keluar, category, amount > 0, source manual/spp/pendaftaran, voided_at.']]]}
+ prog:['Program (fase A)',[['programs','branch_id nullable (kosong = semua cabang), name, active.'],['fee_items','Komponen biaya: name, category, plan_type one_time/recurring/installment/credit/usage, params, required.'],['fee_prices','Harga per rentang kelas mulai bulan tertentu. Menggantikan tariffs.'],['enrollments','Siswa di program: start_on, end_on, status aktif/selesai/berhenti. Satu yang aktif per program.'],['enrollment_fees','Salinan harga dan jenis tagihan saat didaftarkan. Tidak berubah sendiri.']]],
+ money:['Tagihan & kas (fase A)',[['invoices','number INV/KODE/yyyy/nnnnnn, due_on, total, paid, owed, voided_at. Menggantikan bills.'],['invoice_lines','UNIQUE(enrollment_fee_id, period_key) selama kunci dipegang; category, qty, unit_price, discount, amount.'],['payments','Pembayaran = kwitansi: number KW/KODE/yyyy/mm/nnnn dan token unik, status diterima/menunggu/ditolak. Menggantikan receipts; nomor dan tautan lama tetap.'],['allocations','Pembayaran → baris tagihan, amount > 0.'],['receipt_counters, invoice_counters','Nomor terakhir per cabang.'],['cash','type masuk/keluar, category, amount > 0, source manual/pembayaran/pengembalian/pendaftaran, voided_at.']]],
+ later:['Fase B & C',[['discounts, enrollment_fee_discounts','Diskon persen atau nominal, disalin ke siswa dengan masa berlaku.'],['enrollment_pauses','Cuti: from_on, to_on.'],['balance','Buku saldo uang siswa; tidak pernah di bawah 0.'],['credit_notes','Selalu menunjuk satu baris tagihan: mengurangi sisa dulu, lebihnya ke saldo.'],['transfer_requests','Kode unik disimpan saat tagihan dikirim, sebelum ada pembayaran. Nominal unik selama terbuka.'],['student_attendance','Kehadiran siswa; billed_line_id menandai yang sudah ditagih.'],['session_lots, session_uses','Sesi per paket dengan masa berlaku sendiri; dipakai dari yang paling cepat habis masa berlakunya.']]]}
 let dCur='org'
 function drawD(){chips(document.getElementById('dChips'),Object.entries(D).map(([k,v])=>[k,v[0]]),dCur,k=>{dCur=k;drawD()})
  document.getElementById('dBody').innerHTML=`<table><tbody>${D[dCur][1].map(([t,d])=>`<tr><td style="width:190px"><code>bimbel_${t}</code></td><td>${d}</td></tr>`).join('')}</tbody></table>`}
@@ -329,10 +352,15 @@ function drawJ(){const a=toMin(jA.value),b=toMin(jB.value),o=[900,1020],bad=a>=b
 jA.oninput=jB.oninput=drawJ;drawJ()
 
 // ---- idempotent billing simulator
-let billed=new Set(),runs=0
-function gen(){runs++;let created=0,existing=0;for(let i=1;i<=12;i++){if(i>10)continue;if(billed.has(i))existing++;else{billed.add(i);created++}}
- document.getElementById('gOut').innerHTML=`<div>Jalan ke-${runs}: <b>${created}</b> baru, <b>${existing}</b> sudah ada, <b>2</b> tarif belum diatur.</div><div class="note">Total tagihan November: ${billed.size} (tidak pernah lebih dari jumlah siswa).</div>`}
-gOut=document.getElementById('gOut');document.getElementById('gGo').onclick=gen;document.getElementById('gReset').onclick=()=>{billed=new Set();runs=0;gOut.innerHTML=''}
+let lines=new Map(),runs=0
+const gShow=msg=>{const live=[...lines.values()].filter(v=>v==='terbit').length,held=lines.size-live
+ document.getElementById('gOut').innerHTML=`<div>${msg}</div><div class="note">Tagihan November berlaku: ${live}. Dibatalkan dan kuncinya tetap terpakai: ${held}.</div>`}
+function gen(){runs++;let created=0,existing=0;for(let i=1;i<=10;i++){if(lines.has(i))existing++;else{lines.set(i,'terbit');created++}}
+ gShow(`Jalan ke-${runs}: <b>${created}</b> baru, <b>${existing}</b> sudah ada, <b>2</b> harga belum diatur.`)}
+function gCancel(again){const i=[...lines].find(([,v])=>v==='terbit')?.[0];if(!i)return gShow('Belum ada tagihan yang bisa dibatalkan.')
+ if(again)lines.delete(i);else lines.set(i,'batal');gShow(again?'Satu tagihan dibatalkan; kuncinya dilepas, jadi terbit lagi satu kali.':'Satu tagihan dibatalkan; periode itu tidak akan ditagih lagi.')}
+document.getElementById('gGo').onclick=gen;document.getElementById('gVoid').onclick=()=>gCancel(false);document.getElementById('gRe').onclick=()=>gCancel(true)
+document.getElementById('gReset').onclick=()=>{lines=new Map();runs=0;document.getElementById('gOut').innerHTML=''}
 
 // ---- QR window simulator
 function drawQ(){const t=+qT.value,w=Math.floor(t/30);document.getElementById('qLine').innerHTML=[0,1,2,3].map(i=>`<div class="win ${i===w?'now':''} ${i===0?'acc':i===1?'acc':'rej'}">${i===0?'w (QR tampil)':i===1?'w+1':'w+'+i}<br><span class="note">${i*30}–${i*30+29} dtk</span></div>`).join('')
@@ -340,12 +368,12 @@ function drawQ(){const t=+qT.value,w=Math.floor(t/30);document.getElementById('q
 qT.oninput=drawQ;drawQ()
 
 // ---- states
-const SI={bb:'Dibuat oleh generator (tombol, atau otomatis pada tanggal yang diatur bila aktif), satu per siswa per bulan. Bisa dibayar, diingatkan via WA, atau dibatalkan.',sebagian:'Sudah dicicil: 0 < paid < amount. Tiap pembayaran = satu kwitansi + satu entri kas sebesar yang diterima. Nominal 1 sampai sisa; lebih dari sisa ditolak dan tidak ada yang tersimpan. Masuk tunggakan bila bulannya lewat.',lunas:'paid = amount. Setiap pembayaran ditulis dalam satu write: counter naik, kwitansi bernomor KW/KODE/yyyy/mm/nnnn + token acak, paid dan status diperbarui, entri kas SPP. Bayar lagi → "Tagihan ini sudah lunas."',void:'Hanya Admin Pusat, dengan alasan, per kwitansi. Kwitansi diberi voided_at (nomor tidak dipakai ulang), nominalnya dikurangkan dari paid dan status dihitung ulang (lunas bisa jadi sebagian), entri kas dicoret dan tidak dihitung, tautan publik menampilkan "dibatalkan".',bb2:'Tagihan yang belum dibayar.',batal:'Untuk siswa yang tidak ikut les bulan itu, dengan alasan, selama belum ada pembayaran. Tidak masuk tunggakan.'}
+const SI={bb:'Terbit dari tombol, otomatis pada tanggal yang diatur, atau saat siswa didaftarkan ke program. Satu tagihan bisa berisi beberapa baris dengan jatuh tempo yang sama. Bisa dibayar, diingatkan lewat WA, atau dibatalkan.',sebagian:'Sudah dibayar atau dikurangi nota kredit sebagian, masih ada sisa. Nominal 1 sampai sisa. Masuk tunggakan mulai sehari setelah jatuh tempo.',lunas:'Tidak ada sisa. Satu pembayaran = satu kwitansi KW/KODE/yyyy/mm/nnnn, walau untuk beberapa tagihan; kas mendapat satu entri per kategori biaya. Tagihan Rp 0 (diskon 100%) langsung lunas.',void:'Hanya Admin Pusat, dengan alasan, per kwitansi. Nomor tidak dipakai ulang, nominal kembali menjadi sisa di setiap tagihannya, entri kas dicoret, tautan publik menampilkan "dibatalkan". Ditolak bila kelebihannya atau sesi paketnya sudah dipakai (fase B dan C).',bb2:'Tagihan yang belum menerima pembayaran.',batal:'Dengan alasan, selama belum ada pembayaran. Periodenya tidak ditagih lagi, kecuali admin memilih "Boleh ditagih ulang". Tagihan yang sudah dibayar dikoreksi dengan nota kredit (fase B).'}
 const PI={p0:'Belum ada baris hari ini. Pindai pertama → datang (status hadir, metode qr).',p1:'Sudah datang. Pindai lagi < 60 detik → ditolak ("baru saja absen datang"). Pindai berikutnya → pulang; boleh di cabang lain yang ia ajar.',p2:'Lengkap. Pindai lagi → "Absensi hari ini sudah lengkap".',pm:'Dicatat admin cabang (izin/sakit/alpa atau koreksi jam). Pindai QR hari itu ditolak: "Hari ini tercatat izin. Hubungi admin cabang."'}
 document.querySelectorAll('.state').forEach(n=>n.addEventListener('click',()=>{const box=n.closest('.card');box.querySelectorAll('.state').forEach(x=>x.classList.toggle('sel',x===n));const t=SI[n.dataset.s]||PI[n.dataset.s];box.querySelector('.detail').innerHTML=`<p class="note" style="margin:0">${t}</p>`}))
 
 // ---- prototypes
-const PR=[['app-beranda.html','Beranda','Pusat: semua cabang dan grafik. Cabang: siswa tanpa guru, kuota guru, jadwal hari ini.'],['app-siswa.html','Siswa','Daftar, status, arsip, kenaikan kelas, impor tempel.'],['app-guru.html','Guru','Kuota, penugasan dengan cek langsung, bagi otomatis, akun guru.'],['app-jadwal.html','Jadwal','Grid mingguan dengan cek bentrok saat mengisi.'],['app-presensi.html','Presensi','Rekap hari ini, 7 hari, bulanan; catat manual.'],['kiosk.html','Layar QR','QR dan kode berganti 30 detik.'],['guru.html','HP guru','Beranda, jadwal, siswa, pindai QR, riwayat.'],['app-spp.html','Tagihan SPP','Generate idempoten, bayar lunas atau cicil, rincian kwitansi, WA, batal, tunggakan.'],['kwitansi.html','Kwitansi','Cetak dan tautan publik.'],['app-kas.html','Buku kas','Transaksi dan laba rugi.'],['app-pengaturan.html','Cabang & tarif','Khusus Pusat (pilih peran Admin Pusat).'],['app-audit.html','Audit log','Khusus Pusat.']]
+const PR=[['app-beranda.html','Beranda','Pusat: semua cabang dan grafik. Cabang: siswa tanpa guru, kuota guru, jadwal hari ini.'],['app-siswa.html','Siswa','Daftar, status, arsip, kenaikan kelas, impor tempel.'],['app-guru.html','Guru','Kuota, penugasan dengan cek langsung, bagi otomatis, akun guru.'],['app-jadwal.html','Jadwal','Grid mingguan dengan cek bentrok saat mengisi.'],['app-presensi.html','Presensi','Rekap hari ini, 7 hari, bulanan; catat manual.'],['kiosk.html','Layar QR','QR dan kode berganti 30 detik.'],['guru.html','HP guru','Beranda, jadwal, siswa, pindai QR, riwayat.'],['app-spp.html','Tagihan SPP','Versi v0.2.1; layar fase A belum digambar. Generate idempoten, bayar lunas atau cicil, rincian kwitansi, WA, batal, tunggakan.'],['kwitansi.html','Kwitansi','Cetak dan tautan publik.'],['app-kas.html','Buku kas','Transaksi dan laba rugi.'],['app-pengaturan.html','Cabang & tarif','Khusus Pusat (pilih peran Admin Pusat).'],['app-audit.html','Audit log','Khusus Pusat.']]
 let pCur=PR[0][0],dev='desktop'
 function drawP(){chips(document.getElementById('pChips'),PR.map(p=>[p[0],p[1]]),pCur,k=>{pCur=k;drawP()});const p=PR.find(x=>x[0]===pCur)
  document.getElementById('pFrame').src='prototypes/'+p[0];document.getElementById('pOpen').href='prototypes/'+p[0];document.getElementById('pDesc').textContent=p[2]
@@ -363,7 +391,10 @@ const PH=[['0. Penyiapan proyek',['init-project bimbel, config combined, nonakti
  ['6. Buku kas',['Entri manual + koreksi','Laba rugi + konsolidasi + CSV']],
  ['7. Presensi QR',['Fungsi token + uji tepi jendela','Kiosk + pemasangan kode','Scan HP','Manual','Rekap']],
  ['8. Dashboard & layout guru',['Dashboard pusat','Dashboard cabang','Bottom-nav guru']],
- ['9. Penerimaan rilis',['Semua uji SPEC §10','Uji manual 3 peran, desktop & 360 px','Backup & restore','Tag bimbel/v0.1.0 bila diminta']]]
+ ['9. Penerimaan rilis',['Semua uji SPEC §10','Uji manual 3 peran, desktop & 360 px','Backup & restore','Rilis v0.1.0, v0.2.0, v0.2.1']],
+ ['A. Program, pendaftaran & tagihan',['Setujui SPEC, jawab pertanyaan 1–4','Prototype layar baru','Migrasi data v0.2.1 + uji data lama','Program, harga, pendaftaran siswa','Tagihan, pembayaran, kwitansi','Kenaikan kelas dengan tawaran harga baru','Laporan, uji HP, uji jumlah baris']],
+ ['B. Diskon, cuti, saldo & verifikasi',['Diskon','Cuti','Saldo, nota kredit, pengembalian','Verifikasi transfer + kode unik','Denda (default mati)','Umur piutang dan laporan saldo']],
+ ['C. Kehadiran siswa, paket & kedatangan',['Kehadiran siswa','Paket sesi + isi ulang','Per kedatangan','Laporan sisa sesi']]]
 document.getElementById('phases').innerHTML=PH.map(([t,items])=>`<details><summary>${t} <span class="note" data-c></span></summary>${items.map(i=>`<label class="ck"><input type="checkbox"><span>${i}</span></label>`).join('')}</details>`).join('')
 function recount(){let d=0,n=0;document.querySelectorAll('#phases details').forEach(x=>{const c=[...x.querySelectorAll('input')],k=c.filter(i=>i.checked).length;d+=k;n+=c.length;x.querySelector('[data-c]').textContent=`${k}/${c.length}`});const p=Math.round(d/n*100);pct.textContent=p+'%';pbar.style.width=p+'%'}
 document.querySelectorAll('#phases input').forEach(c=>c.addEventListener('change',()=>{c.closest('.ck').classList.toggle('done',c.checked);recount()}));recount()

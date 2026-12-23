@@ -13,17 +13,35 @@ Cached by `opensrc path imismaindra/SIMANLES`. Useful places: `app/Services/` (r
 | Term (code) | UI (Indonesian) | Meaning |
 |---|---|---|
 | branch | Cabang | A location. Has a unique `code` used in receipt numbers. Never deleted, only deactivated. |
-| central admin | Admin Pusat | Core role `admin`. Sees and writes every branch; owns tariffs, branches, settings, audit. |
+| central admin | Admin Pusat | Core role `admin`. Sees and writes every branch; owns programs and prices, branches, settings, audit. |
 | branch admin | Admin Cabang | Core `member` with a `bimbel_staff` row: one branch. |
 | teacher | Guru | `bimbel_teachers` row, optionally linked to a `member` account. Teaches levels at branches. |
 | student | Siswa | Belongs to one branch; `grade` 0 (TK) to 12; level derived from grade. Status `aktif`/`cuti`/`keluar`; archived instead of deleted. |
 | level | Jenjang | TK, SD, SMP, SMA (covers SMA/SMK). |
 | quota | Kuota | Max active students per teacher (setting, 6). |
 | session | Sesi / jadwal | Weekly slot: teacher, optional student, weekday, start, end. |
-| bill | Tagihan SPP | One per student per month, idempotent. |
-| receipt | Kwitansi | Proof of payment; number `KW/<code>/<yyyy>/<mm>/<nnnn>`; public link `/k/:token`. |
-| cash entry | Kas | Income or expense of a branch; SPP and registration entries are automatic. |
+| receipt | Kwitansi | A received payment; number `KW/<code>/<yyyy>/<mm>/<nnnn>`; public link `/k/:token`. |
+| cash entry | Kas | Income or expense of a branch; entries of payments (and registration fees) are automatic. |
+| teacher attendance (`attendance`) | Presensi guru | Teachers only, by QR. Not the students' (below). |
 | kiosk | Layar QR | Branch screen showing the rotating attendance QR. It has no account: it is paired once with a code a branch admin enters (SPEC §8.4). |
+
+Terms of the new payment model (SPEC §6). **Planned, phases A–C**: the code of v0.2.1 still says `tariff` (Tarif) and `bill` (Tagihan SPP, one per student per month), which phase A replaces.
+
+| Term (code) | UI (Indonesian) | Meaning |
+|---|---|---|
+| program | Program | What a student enrolls in; for one branch or all. |
+| fee item | Komponen biaya | One fee of a program, with a plan type and a price list. |
+| plan type | Jenis tagihan | `one_time` Sekali, `recurring` Berkala, `installment` Cicilan, `credit` Paket sesi, `usage` Per kedatangan. |
+| enrollment | Pendaftaran program | A student in a program, with the prices copied at the start. Status `aktif`/`selesai`/`berhenti`. |
+| invoice, line | Tagihan, baris tagihan | What is owed by one due date; number `INV/<code>/<yyyy>/<nnnnnn>`. |
+| period key | (not shown) | What a line bills (`2026-12`, `cicil-2`); unique per enrollment fee, so nothing is billed twice. |
+| payment, allocation | Pembayaran | Money received, split over invoice lines. The receipt is the payment itself. |
+| leave | Cuti | Days on which recurring fees are not billed (phase B). |
+| balance | Saldo | Money of the student held by the business (phase B). |
+| credit note | Nota kredit | Lowers an issued line; what was already paid goes to the balance (phase B). |
+| transfer request | Permintaan transfer | An open amount with its unique code, sent with the bill (phase B). |
+| student attendance | Kehadiran siswa | Present, permission or absent per lesson (phase C). |
+| session lot | Paket sesi | Sessions from one paid package, with their own expiry (phase C). |
 
 ## Rules specific to this project
 
