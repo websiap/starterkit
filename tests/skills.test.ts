@@ -8,8 +8,8 @@ const skills = Object.entries(import.meta.glob<string>('/.agents/skills/*/SKILL.
 const repoFiles = Object.keys(import.meta.glob(['/{src,scripts,docs,tests,templates}/**/*', '/.github/**/*']))
 const scripts = Object.keys((JSON.parse(packageJson) as { scripts: Record<string, string> }).scripts)
 
-const SKILLS = ['websiap-add-plugin', 'websiap-handoff', 'websiap-new-project', 'websiap-plan', 'websiap-prototype',
-  'websiap-release', 'websiap-spec', 'websiap-sync-upstream']
+const SKILLS = ['websiap-add-plugin', 'websiap-handoff', 'websiap-new-project', 'websiap-orchestrator', 'websiap-plan',
+  'websiap-prototype', 'websiap-release', 'websiap-spec', 'websiap-sync-upstream']
 const MAX_LINES = 120
 
 function frontmatter(text: string): Record<string, string> {

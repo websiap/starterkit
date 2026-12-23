@@ -28,7 +28,7 @@ Plan and step status: `docs/agent-skills/PLAN.md`. Decision record: `docs/decisi
   - `AGENTS.project.md`
   - `SPEC`, `PLAN`, `HANDOFF`, a phase file, and `spec-interactive.html`
   - a prototype shell
-- `.agents/skills/websiap-*`: eight skills. `.claude/skills` is a symlink to `../.agents/skills`.
+- `.agents/skills/websiap-*`: eight skills for the steps of one project, and `websiap-orchestrator` (with its `brief.sh`) to run many projects from one session. `.claude/skills` is a symlink to `../.agents/skills`.
 - Tests:
   - `tests/upstream.test.ts`
   - `tests/templates.test.ts`
