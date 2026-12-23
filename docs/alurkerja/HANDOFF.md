@@ -5,15 +5,15 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-23)
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
-- Current goal: Phase 5 (scheduling, public forms, email, API, webhooks) is complete. Nothing after it has been started.
-- Not pushed: the Phase 5 commit that carries this handoff. Everything before it is on `origin/usecase/alurkerja` (`3220205fef`). Push only when the user says so.
+- Current goal: Phase 5 is complete, and so is the one item of Phase 6 the user picked: built-in templates. Nothing else has been started.
+- Not pushed: the templates commit that carries this handoff. Everything before it, Phase 5 included, is on `origin/usecase/alurkerja` (`37824d12a2`). Push only when the user says so.
 - Uncommitted or half-done: none.
-- Checks: `bun run check` OK, `bun run test` passed (75 files, 761 passed, 8 skipped), `bun run init-project --check` OK, `bun run build` OK (Worker 355 KB gzipped). Every new screen was used in a browser at 1280 and 360 px.
+- Checks: `bun run check` OK, `bun run test` passed (76 files, 766 passed, 8 skipped), `bun run init-project --check` OK, `bun run build` OK (Worker 355 KB gzipped). Every new screen was used in a browser at 1280 and 360 px.
 - Not tried for real: sending mail through an SMTP server (tests use a fake transport), and a webhook to a server that answers (in the browser check only a failing delivery).
 
 ## Next
 
-1. The user chooses: **Phase 6 — Optional polish** (`docs/alurkerja/PLAN.md`; every item is optional, ask which) or **Last. Release** (first step: `src/project/installer.json`).
+1. The user chooses: another item of **Phase 6 — Optional polish** (`docs/alurkerja/PLAN.md`; suggested next: Telegram notifications, so that reminders reach people outside the app) or **Last. Release** (first step: `src/project/installer.json`).
 
 ## What exists
 
@@ -22,9 +22,9 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - `src/features/alurkerja/`:
   - `plugin.ts`: migrations `alurkerja_0001_org`..`alurkerja_0005_phase5`; the RPCs of Phases 0–5; `alarm` (`runAlarm`); `serverApi` `/api/v1`; WebSocket Hibernation (`init`, `fetch`, `webSocketMessage`/`Close`/`Error`); `afterWrite` (`syncAfterWrite`, `realtime.flush`, `scheduleAlarm`); `userDeleted` (`deleteUserR2Files`).
   - Durable Object modules: `server.ts` (roles, groups, `checkMcpAccess`), `workflows.ts`, `access.ts` (task permissions, `withoutRestricted`), `runs.ts`, `pages.ts`, `files.ts`, `datasets.ts`, `collab.ts`, `reports.ts`, `activity.ts`, `realtime.ts`; Phase 5: `jobs.ts` (queue, alarm time), `scheduler.ts` (what the alarm does), `schedules.ts`, `reminders.ts`, `links.ts` (public forms, triggers, rate limits), `batch.ts`, `emails.ts`, `webhooks.ts`, `apikeys.ts`.
-  - Worker and shared modules: `tools.ts` (MCP), `api.ts` (REST: key, scope, answers), `views.ts` (what MCP and REST show of a run or workflow), `contract-automation.ts`, `crypto.ts`, `uploads.ts`, `csv.ts`, `contract.ts`, `richtext.ts`, `dates.ts`, `logic.ts`, `diff.ts`, `settings.ts` (`timezone`, `dateFormat`, `maxUploadMb`, `reminderHours`).
+  - Worker and shared modules: `tools.ts` (MCP), `api.ts` (REST: key, scope, answers), `views.ts` (what MCP and REST show of a run or workflow), `contract-automation.ts`, `templates.ts` (built-in templates, pure data), `crypto.ts`, `uploads.ts`, `csv.ts`, `contract.ts`, `richtext.ts`, `dates.ts`, `logic.ts`, `diff.ts`, `settings.ts` (`timezone`, `dateFormat`, `maxUploadMb`, `reminderHours`).
   - `client.ts`: sidebar, notification bell, `backupNote`, `⌘+K` commands and search, `session`, `roleLabel`, `navVisible` (hides Library, Pages, Data Sets, Reports, and `/app/mcp` from `guest`, and `/app/automations` from everyone but `admin` and `builder`), `logout`. SPA pages are in `app/` and `admin/`.
-  - Tests: `alurkerja.test.ts` (`TC-01`), `phase1.test.ts` (`TC-02`–`TC-05`), `phase2.test.ts` (`TC-06`–`TC-08`), `phase3.test.ts` (`TC-09`–`TC-12`), `tools.test.ts` (`TC-13`), `phase5.test.ts` (`TC-14`, `TC-15`), `restricted.test.ts` (restricted tasks, `TC-07`).
+  - Tests: `alurkerja.test.ts` (`TC-01`), `phase1.test.ts` (`TC-02`–`TC-05`), `phase2.test.ts` (`TC-06`–`TC-08`), `phase3.test.ts` (`TC-09`–`TC-12`), `tools.test.ts` (`TC-13`), `phase5.test.ts` (`TC-14`, `TC-15`), `templates.test.ts` (`TC-17`), `restricted.test.ts` (restricted tasks, `TC-07`).
 - `docs/alurkerja/`: approved `SPEC.md`, `PLAN.md`, `phases/F1`–`F3`, `F5`, `spec-interactive.html`, `prototypes/`.
 
 ## Good to know
@@ -34,6 +34,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - An org `admin` may decide any approval step, in the browser and through MCP (SPEC 4.7; confirmed by the user on 2026-12-23). Everyone else must be an approver of the waiting step.
 - Restricted tasks (SPEC 4.7): code that sends task data, or a notification that names a task, goes through `access.ts` (`canViewTask`, `restrictedParts`, `loadRestricted` for lists, `taskViewers` for recipients). Build a run answer only with `buildRunDetail` and a template answer with `readableSchema` (`workflows.ts`), which gives editors the whole schema: saving a reduced draft would delete tasks. In the browser use `evaluateRunLogic(run, values)`, not `evaluateLogic`: rules on a restricted field are missing from `run.schema`, and their targets keep the server's state until the next save.
 - What a restricted caller can still infer: a snippet names the field key it uses (`[gaji]`), an org Saved View names its columns, a template lists the role slots of its restricted tasks, a due date counted from a restricted date is shown, and writing a restricted field answers 403 where an unknown one answers 400.
+- A new built-in template is one entry in `WORKFLOW_TEMPLATES`; `templates.test.ts` runs it to the end by itself. No required `file_upload` field: the test cannot fill one, and it blocks people without a file at hand.
 - Alarm: a write adds its job with `setJob`/`addJob` (`jobs.ts`); `afterWrite` moves the alarm. Never call `setAlarm` elsewhere. In tests, call `runAlarm(ctx, { fetcher, transport, clock })` instead of waiting.
 - A new way to start or finish a run goes through `startRun`/`completeTask` (`runs.ts`): they send the webhook events and the automatic mails.
 - Tokens, API keys, and webhook secrets are shown once (`app/CopyOnce.tsx`); the database holds a hash, or the secret encrypted with `SETTINGS_KEY`.

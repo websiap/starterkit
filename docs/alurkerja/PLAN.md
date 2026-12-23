@@ -1,6 +1,6 @@
 # AlurKerja: build plan
 
-Status: Phase 5 complete (`TC-14`, `TC-15` passing); Phase 6 (optional polish) is the user's choice, 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 5 complete; of Phase 6 (optional polish, picked item by item by the user) the built-in templates are done (`TC-17` passing), 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -89,7 +89,7 @@ Exit: recurring runs, public forms, email triggers/actions, REST API, and webhoo
 
 ### 6. Optional polish & value-add
 
-- [ ] Built-in starter templates (New Hire Onboarding, Client Onboarding, General SOP, Internal Audit).
+- [x] Built-in starter templates (New Hire Onboarding, Client Onboarding, General SOP, Internal Audit). Tests: `TC-17` (passing, `templates.test.ts`).
 - [ ] Analytics tab in Reports backed by rollup counters (no full-table scan on read).
 - [ ] BYO-key AI workflow generator (encrypted setting, `steps(...)` call outside lock).
 - [ ] 2–3 priority native connectors (Slack/Telegram notification, Google Sheets append row).
@@ -123,3 +123,4 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 - 2026-12-23: grouped the sidebar (Pekerjaan, SOP & Referensi, Integrasi; for admins Organisasi, Sistem) (user). Checked as admin, `user`, and `guest`, and at 360 px as admin.
 - 2026-12-23: restricted tasks are left out of workflow templates and their files too, for members who may not edit the workflow; role slots stay (user).
 - 2026-12-23: completed Phase 5 (`alurkerja_0005_phase5`; one alarm for schedules, reminders, bulk starts, webhooks, and the `mail` outbox; snooze; `/f/:token` for public forms and shared tasks; incoming triggers; `Send Email` widget; `/api/v1` with keys; signed webhooks; pages `/app/automations` and `/admin/integrations`, `Jalankan banyak` in the library; `alurkerja.timezone` is now a public setting; `TC-14` and `TC-15` passing, Worker 355 KB gzipped, checked in a browser at 1280 and 360 px).
+- 2026-12-23: Phase 6, built-in templates only (user): `templates.ts` and the picker in "Alur kerja baru"; no migration, no route. `TC-17` passing, checked in a browser at 1280 and 360 px.

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
@@ -23,9 +23,11 @@ import type {
   PrincipalRef,
   RunDetail,
   WorkflowDetail,
+  WorkflowSchemaV1,
   WorkflowSummary,
 } from '@/features/alurkerja/contract'
 import { richFromText } from '@/features/alurkerja/richtext'
+import type { WorkflowTemplate } from '@/features/alurkerja/templates'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -37,11 +39,27 @@ import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { request } from '@/ui/shared'
+import { request, type Workspace } from '@/ui/shared'
 import { defaultRoleMap, RoleSelects } from './RoleSelects'
 import { RunBatch } from './RunBatch'
+import { TemplatePicker } from './TemplatePicker'
+
+/** What the form of a new workflow holds before anyone types: the values of the template, or of a blank one. */
+const startOf = (template: WorkflowTemplate | null) => template ?? { emoji: '📋', title: '', description: '' }
+
+const blankSchema = (): WorkflowSchemaV1 => ({
+  schemaVersion: 1,
+  roleSlots: [],
+  runDueRule: null,
+  tasks: [{
+    key: 't_1', title: 'Langkah Pertama', kind: 'task', isStop: false,
+    widgets: [{ kind: 'content', type: 'text', key: 'w_intro', label: 'Instruksi', doc: richFromText('Tulis panduan langkah kerja di sini.') }],
+  }],
+  rules: [],
+})
 
 export default function Library() {
+  const { user } = useOutletContext<Workspace>()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [scope, setScope] = useState<LibraryScope>('org')
@@ -62,6 +80,8 @@ export default function Library() {
   const [wfTitle, setWfTitle] = useState('')
   const [wfEmoji, setWfEmoji] = useState('📋')
   const [wfDesc, setWfDesc] = useState('')
+  const [template, setTemplate] = useState<WorkflowTemplate | null>(null)
+  const templateSchema = useMemo(() => template?.schema({ type: 'user', id: user.id }) ?? null, [template, user.id])
   const [savingWf, setSavingWf] = useState(false)
 
   // Start run sheet state
@@ -161,6 +181,24 @@ export default function Library() {
     }
   }
 
+  function openNewWorkflow() {
+    setTemplate(null)
+    setWfEmoji(startOf(null).emoji)
+    setWfTitle('')
+    setWfDesc('')
+    setWfSheetOpen(true)
+  }
+
+  /** Fills the form from the template, except what the user typed. */
+  function pickTemplate(next: WorkflowTemplate | null) {
+    const before = startOf(template)
+    const after = startOf(next)
+    if (wfEmoji === before.emoji) setWfEmoji(after.emoji)
+    if (wfTitle === before.title) setWfTitle(after.title)
+    if (wfDesc === before.description) setWfDesc(after.description)
+    setTemplate(next)
+  }
+
   async function createWorkflow() {
     setSavingWf(true)
     try {
@@ -170,33 +208,9 @@ export default function Library() {
         description: wfDesc.trim(),
         scope,
         folderId: currentFolderId,
-        draft: {
-          schemaVersion: 1,
-          roleSlots: [],
-          runDueRule: null,
-          tasks: [
-            {
-              key: 't_1',
-              title: 'Langkah Pertama',
-              kind: 'task',
-              isStop: false,
-              widgets: [
-                {
-                  kind: 'content',
-                  type: 'text',
-                  key: 'w_intro',
-                  label: 'Instruksi',
-                  doc: richFromText('Tulis panduan langkah kerja di sini.'),
-                },
-              ],
-            },
-          ],
-          rules: [],
-        },
+        draft: templateSchema ?? blankSchema(),
       })
       setWfSheetOpen(false)
-      setWfTitle('')
-      setWfDesc('')
       toast.success('Alur kerja dibuat.')
       navigate(`/app/workflows/${created.id}`)
     } catch (err) {
@@ -268,7 +282,7 @@ export default function Library() {
                 <FolderPlus className="size-4" />
                 Folder baru
               </Button>
-              <Button size="sm" onClick={() => setWfSheetOpen(true)}>
+              <Button size="sm" onClick={openNewWorkflow}>
                 <Plus className="size-4" />
                 Alur kerja baru
               </Button>
@@ -388,12 +402,12 @@ export default function Library() {
             title="Belum ada alur kerja di lokasi ini"
             description={
               canManageCurrent
-                ? 'Buat alur kerja pertama untuk menyusun checklist SOP yang dapat dijalankan berulang.'
+                ? 'Buat alur kerja pertama dari templat siap pakai, atau susun sendiri checklist SOP Anda.'
                 : 'Belum ada alur kerja terbit di folder ini.'
             }
             action={
               canManageCurrent ? (
-                <Button size="sm" onClick={() => setWfSheetOpen(true)}>
+                <Button size="sm" onClick={openNewWorkflow}>
                   <Plus className="size-4" />
                   Buat alur kerja
                 </Button>
@@ -507,10 +521,12 @@ export default function Library() {
         onOpenChange={setWfSheetOpen}
         title="Buat alur kerja baru"
         description="Setelah dibuat, Anda dapat menyusun daftar tugas, widget, form field, lalu menerbitkannya."
-        dirty={wfTitle.trim().length > 0 || wfDesc.trim().length > 0}
+        dirty={template !== null || wfTitle.trim().length > 0 || wfDesc.trim().length > 0}
         busy={savingWf}
+        submitLabel="Buat alur kerja"
         onSubmit={() => void createWorkflow()}
       >
+        <TemplatePicker value={template} schema={templateSchema} onChange={pickTemplate} />
         <div className="grid grid-cols-[72px_1fr] gap-3">
           <div className="space-y-2">
             <Label htmlFor="ak-wf-emoji">Ikon</Label>

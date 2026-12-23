@@ -120,7 +120,8 @@ All timestamps are UTC milliseconds (`INTEGER`). JSON columns are validated stri
     - **REST API (`/api/v1/*`):** `/me`, `/workflows`, `/workflows/:id`, `/runs`, `/runs/:id`, `/runs/:id/tasks/:taskKey/complete`, `/datasets`, `/datasets/:id/rows`, with `Authorization: Bearer ak_...`. A key (`/admin/integrations`) acts as the admin who made it, with scope `read` or `read` + `write`, and stops with that account. Approvals are not in the API: a decision belongs to a person. Incoming trigger: `POST /api/v1/hooks/:token` with `{ title?, values? }`.
     - **Outgoing webhooks:** https to public hosts only, no redirects. `X-AlurKerja-Signature: sha256=<hex>` is HMAC-SHA256 of `<X-AlurKerja-Timestamp>.<body>`; at most 3 retries (1, 5, 30 minutes) outside the `WriteLock`. The body names the run, the task, and the actor, never field values.
     - Inbound *Run/Task via Email* is deferred.
-15. **Optional Polish (Phase 6):** Starter templates, rollup analytics charts (zero full-table scans on read), BYO-key AI workflow generator (calling LLM outside `WriteLock`), Slack/Telegram/Google Sheets connectors, PWA/Web Push.
+15. **Built-in templates (Phase 6):** "Alur kerja baru" starts blank or from one of four templates (`templates.ts`): Onboarding Karyawan Baru, Onboarding Klien Baru, SOP Umum, Audit Internal. A template makes an ordinary draft, not linked to it afterwards, with role slots without a default assignee. Its approvals name the person who creates the workflow until someone changes them, because an approval needs an approver.
+16. **Optional Polish (Phase 6, not started):** Rollup analytics charts (zero full-table scans on read), BYO-key AI workflow generator (calling LLM outside `WriteLock`), Slack/Telegram/Google Sheets connectors, PWA/Web Push.
 
 ## 5. Decisions (user, 2026-12-20)
 
@@ -159,5 +160,6 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-14 | Single `alarm` hook processes scheduled runs, retries webhooks (max 3x, HMAC-signed, outside `WriteLock`), drains `mail` outbox, and schedules against `nextMailDue`. |
 | TC-15 | Public run link (`access = 'public'`) starts a run from an anonymous request with valid token, rejects invalid/revoked tokens, and enforces rate limit (`ak_rate_limits`). |
 | TC-16 | Browser check: key flows (Tugas Saya at `/app`, Library, Builder, Run, Reports, Data Sets) work at desktop width and at 360 px. |
+| TC-17 | Every built-in template is accepted as a draft, publishes, and runs to completion for the first and the last answer of its dropdowns; no task of it is unreachable, and its rules, due dates, and snippets only name tasks and fields it has. |
 
 Plus: `bun run init-project --check`, `bun run check`, and `bun run test` pass.
