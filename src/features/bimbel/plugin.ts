@@ -14,6 +14,7 @@ import { defaultsOf } from './defaults'
 import { migrations } from './migrations'
 import * as kiosk from './kiosk'
 import * as payments from './payments'
+import * as programs from './programs'
 import * as schedule from './schedule'
 import * as staff from './staff'
 import * as students from './students'
@@ -73,6 +74,15 @@ const plugin = definePlugin({
     bimbelSessionUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => schedule.updateSession(sql, userId, id, input)),
     bimbelSessionDelete: write(({ sql }: RpcContext, userId: number, id: number) => schedule.deleteSession(sql, userId, id)),
     bimbelLessonDaysSave: write(({ sql }: RpcContext, userId: number, input: unknown) => schedule.saveLessonDays(sql, userId, input)),
+
+    bimbelProgramList: read(({ sql }: RpcContext, userId: number, branchId: number | null) => programs.listPrograms(sql, userId, branchId)),
+    bimbelProgramCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => programs.createProgram(sql, userId, input)),
+    bimbelProgramUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => programs.updateProgram(sql, userId, id, input)),
+    bimbelFeeItemCreate: write(({ sql }: RpcContext, userId: number, programId: number, input: unknown) => programs.createItem(sql, userId, programId, input)),
+    bimbelFeeItemUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => programs.updateItem(sql, userId, id, input)),
+    bimbelFeePriceCreate: write(({ sql }: RpcContext, userId: number, itemId: number, input: unknown) => programs.createPrice(sql, userId, itemId, input)),
+    bimbelFeePriceUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => programs.updatePrice(sql, userId, id, input)),
+    bimbelFeePriceDelete: write(({ sql }: RpcContext, userId: number, id: number) => programs.deletePrice(sql, userId, id)),
 
     bimbelTariffList: read(({ sql }: RpcContext, userId: number) => tariffs.listTariffs(sql, userId)),
     bimbelTariffCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => tariffs.createTariff(sql, userId, input)),

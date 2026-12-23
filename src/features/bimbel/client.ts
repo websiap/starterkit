@@ -1,4 +1,4 @@
-import { Banknote, Building2, CalendarDays, QrCode, UserCheck, Wallet, GraduationCap, Home, ScrollText, UserRound, Users } from 'lucide-react'
+import { Banknote, BookOpen, Building2, CalendarDays, QrCode, UserCheck, Wallet, GraduationCap, Home, ScrollText, UserRound, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { BranchPicker } from './app/branch'
 import { installDialogBack } from './app/dialog-back'
@@ -21,6 +21,7 @@ export default defineClient({
     { area: 'app', path: '/app/presensi', label: 'Presensi guru', icon: UserCheck, order: 35, visible: manager },
     { area: 'app', path: '/app/presensi/scan', label: 'Absen', icon: QrCode, order: 3, visible: teacher },
     { area: 'app', path: '/app/presensi/riwayat', label: 'Kehadiran saya', icon: UserCheck, order: 4, visible: teacher },
+    { area: 'app', path: '/app/program', label: 'Program', icon: BookOpen, order: 55, group: 'Pengelolaan', visible: pusat },
     { area: 'app', path: '/app/cabang', label: 'Cabang', icon: Building2, order: 60, group: 'Pengelolaan', visible: pusat },
     { area: 'app', path: '/app/audit', label: 'Log audit', icon: ScrollText, order: 70, group: 'Pengelolaan', visible: pusat },
   ],

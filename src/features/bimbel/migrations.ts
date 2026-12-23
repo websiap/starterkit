@@ -292,6 +292,7 @@ export const migrations: Migration[] = [
     UNIQUE (enrollment_id, fee_item_id),
     CHECK((next_amount IS NULL) = (next_from IS NULL))
   );
+  CREATE INDEX bimbel_enrollment_fees_unpriced ON bimbel_enrollment_fees(enrollment_id) WHERE amount IS NULL;
   CREATE TABLE bimbel_invoices (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     number TEXT NOT NULL UNIQUE,

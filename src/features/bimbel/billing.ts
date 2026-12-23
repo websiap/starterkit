@@ -1,5 +1,5 @@
 import type { ListPage } from '@/features/list/contract'
-import { getSetting } from '@/features/settings/read'
+import { businessToday } from './defaults'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { actorOf, allow, reaches, scopeBranch, type Actor } from './access'
 import { writeAudit } from './audit'
@@ -7,7 +7,7 @@ import {
   asRecord, conflict, invalid, isError, levelOf, notFound, parseId, text,
   type Bill, type BillStatus, type BimbelError, type GenerateResult, type Level, type OverdueRow,
 } from './contract'
-import { firstOfMonth, localDate, monthOf, yearOf } from './time'
+import { firstOfMonth, monthOf, yearOf } from './time'
 
 // Tariff lookup, monthly bills, cancelling and the overdue list (SPEC 6.1, 6.2, 6.6). Paying is in payments.ts.
 
@@ -24,8 +24,6 @@ export function insertBill(sql: SqlStorage, branchId: number, studentId: number,
   return sql.exec<{ id: number }>(`INSERT INTO bimbel_bills (branch_id, student_id, year, month, amount, tariff_id) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(student_id, year, month) DO NOTHING RETURNING id`, branchId, studentId, year, month, tariff.amount, tariff.id).toArray()[0]?.id ?? null
 }
-
-export const businessToday = (sql: SqlStorage) => localDate(getSetting(sql, 'bimbel.timezone'))
 
 function manager(sql: SqlStorage, userId: number): Actor | BimbelError {
   const actor = actorOf(sql, userId)

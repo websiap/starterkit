@@ -1,7 +1,7 @@
 import { getSetting } from '@/features/settings/read'
 import { actorOf, allow, reaches, type Actor } from './access'
 import { writeAudit } from './audit'
-import { businessToday } from './billing'
+import { businessToday } from './defaults'
 import {
   asRecord, conflict, invalid, isError, notFound, parsePayment, text,
   type BillReceipt, type BimbelError, type ReceiptDetail, type ReceiptSummary, type ReceiptView,

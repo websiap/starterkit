@@ -2,7 +2,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { activeBranch, actorOf, allow, reaches, scopeBranch, type Actor } from './access'
 import { writeAudit } from './audit'
-import { businessToday } from './billing'
+import { businessToday } from './defaults'
 import {
   conflict, invalid, isError, notFound, parseCash, parseId, text, asRecord,
   type BimbelError, type CashEntry, type CashReport, type CashSource, type CashType, type CategoryTotal,

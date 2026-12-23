@@ -196,7 +196,8 @@ The chain is: a **program** has **fee items**; a student's **enrollment** copies
 The central admin manages programs at `/app/program`: name, branch (one, or all), active. A program has fee items: name, category (used in the cash book), plan type (section 6.3) with its parameters, required or optional, and a price list. A price row is a grade range, an amount (0 or more) and the month it applies from; the price for a grade and a month is the row whose range contains the grade and whose `valid_from` is the latest one not after the month's first day. This is the old tariff matrix, now per fee item.
 
 - Rows of one fee item with the same `valid_from` may not overlap: "Rentang kelas tumpang tindih dengan harga lain."
-- Plan type and parameters are locked once an enrollment uses the item: "Komponen ini sudah dipakai siswa. Buat komponen baru." Prices can always gain a row; a row is never edited once an enrollment was priced after its `valid_from`.
+- Plan type and parameters are locked once an enrollment uses the item: "Komponen ini sudah dipakai siswa. Buat komponen baru." Prices can always gain a row; a row can be edited or deleted only until an enrollment has copied its amount: "Harga ini sudah dipakai siswa. Tambahkan harga baru dengan bulan berlaku yang lebih baru."
+- Program names are unique ("Nama program sudah dipakai."). A new fee item gets its first price at once, for all grades. The price of an instalment item is its total and must be above the DP: "DP harus lebih kecil dari harga total."
 - A program or fee item is never deleted, only deactivated: no new enrollments, existing ones go on.
 - The dashboard warns while an active enrollment has a fee without a price.
 

@@ -1,7 +1,7 @@
 import { actorOf, allow, scopeBranch } from './access'
 import { quota } from './assignment'
 import { branchCounts, myAttendance, todaySummary } from './attendance'
-import { businessToday } from './billing'
+import { businessToday } from './defaults'
 import { isError, levelOf, type BimbelError, type BranchCard, type BranchDashboard, type CentralDashboard, type Dashboard, type MonthPoint, type TeacherDashboard } from './contract'
 import { missingLevels } from './tariffs'
 import { monthOf, weekdayOf, yearOf } from './time'

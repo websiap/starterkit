@@ -1,4 +1,5 @@
 // Shared by routes, server code and the browser: types and input parsing. No React, Hono, or database imports.
+import type { Plan } from './periods'
 
 export type BimbelRole = 'pusat' | 'cabang' | 'guru'
 export type Level = 'TK' | 'SD' | 'SMP' | 'SMA'
@@ -208,7 +209,7 @@ export function parseStudentRows(records: unknown): { rows: StudentInput[] } | {
 }
 
 /** Settings the browser needs to fill forms and draw the schedule. Not secrets. */
-export type Defaults = { businessName: string; registrationFee: number; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number }
+export type Defaults = { businessName: string; registrationFee: number; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number; /** Prorated and instalment amounts are multiples of it. */ rounding: number }
 
 // ---------- Teachers and assignment (phase 3) ----------
 
@@ -313,6 +314,97 @@ export function parseSession(value: unknown): SessionInput | BimbelError {
 
 /** Whether two slots overlap on one weekday. Touching ends do not. */
 export const overlaps = (a: { startMin: number; endMin: number }, b: { startMin: number; endMin: number }) => a.startMin < b.endMin && b.startMin < a.endMin
+
+// ---------- Programs, fee items and prices ----------
+
+export type FeePrice = { id: number; gradeMin: number; gradeMax: number; amount: number; /** First day of a month. */ validFrom: string; /** An enrollment copied its amount: it can no longer change. */ used: boolean }
+export type FeeItem = Plan & { id: number; programId: number; name: string; category: string; required: boolean; active: boolean; /** An enrollment has it: its plan can no longer change. */ used: boolean; prices: FeePrice[] }
+export type Program = { id: number; name: string; branchId: number | null; branchName: string | null; active: boolean; /** Active enrollments within the actor's reach. */ students: number; items: FeeItem[] }
+
+/** A fee nobody can bill yet: no price covers the student's grade. */
+export type Unpriced = { studentName: string; feeName: string; feeItemId: number; grade: number }
+export type ProgramList = { items: Program[]; /** Only for the central admin, who sets prices. */ unpriced: Unpriced[] }
+
+export type ProgramInput = { name: string; branchId: number | null; active: boolean }
+export type PriceInput = { gradeMin: number; gradeMax: number; amount: number; validFrom: string }
+export type FeeItemInput = { name: string; category: string; plan: Plan; required: boolean; active: boolean }
+
+const MAX_MONEY = 1_000_000_000
+const flag = (value: unknown, fallback: boolean) => value === undefined ? fallback : typeof value === 'boolean' ? value : null
+
+export function parseProgram(value: unknown): ProgramInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const name = text(input.name, 100)
+  if (!name) return invalid('Nama program wajib diisi (paling banyak 100 karakter).', { name: 'Nama program wajib diisi.' })
+  const all = input.branchId === undefined || input.branchId === null || input.branchId === ''
+  const branchId = all ? null : parseId(input.branchId)
+  if (!all && branchId === null) return invalid('Cabang tidak valid.', { branchId: 'Cabang tidak valid.' })
+  const active = flag(input.active, true)
+  if (active === null) return invalid('Status program tidak valid.')
+  return { name, branchId, active }
+}
+
+/** A plan type with its parameters, only the known ones and in a fixed order. */
+export function parsePlan(planType: unknown, value: unknown): Plan | BimbelError {
+  const params = asRecord(value) ?? {}
+  const fail = (field: string, message: string) => invalid(message, { [field]: message })
+  if (planType === 'one_time') return { planType, params: {} }
+  if (planType !== 'recurring' && planType !== 'installment') return fail('planType', 'Pilih jenis tagihan.')
+  const interval = intValue(params.interval ?? 1, 1, 12)
+  if (interval === null || ![1, 3, 6, 12].includes(interval)) return fail('interval', 'Jarak tagihan harus 1, 3, 6, atau 12 bulan.')
+  const onStart = params.dueDay === undefined || params.dueDay === null
+  const dueDay = onStart ? null : intValue(params.dueDay, 1, 31)
+  if (!onStart && dueDay === null) return fail('dueDay', 'Tanggal jatuh tempo harus 1 sampai 31.')
+  if (planType === 'recurring') {
+    const endless = params.periods === undefined || params.periods === null
+    const periods = endless ? null : intValue(params.periods, 1, 120)
+    if (!endless && periods === null) return fail('periods', 'Jumlah periode harus 1 sampai 120, atau kosong untuk tanpa batas.')
+    return { planType, params: { interval, periods, dueDay, prorate: params.prorate === true } }
+  }
+  const dp = intValue(params.dp ?? 0, 0, MAX_MONEY)
+  if (dp === null) return fail('dp', 'DP harus Rp 0 atau lebih.')
+  const count = intValue(params.count, 1, 60)
+  if (count === null) return fail('count', 'Jumlah cicilan harus 1 sampai 60.')
+  return { planType, params: { dp, count, interval, dueDay } }
+}
+
+export function parseFeeItem(value: unknown): FeeItemInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const name = text(input.name, 100)
+  if (!name) errors.name = 'Nama komponen wajib diisi (paling banyak 100 karakter).'
+  const category = text(input.category, 60)
+  if (!category) errors.category = 'Kategori wajib diisi (paling banyak 60 karakter).'
+  if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
+  const plan = parsePlan(input.planType, input.params)
+  if (isError(plan)) return plan
+  const required = flag(input.required, true)
+  const active = flag(input.active, true)
+  if (required === null || active === null) return invalid('Status komponen tidak valid.')
+  return { name: name!, category: category!, plan, required, active }
+}
+
+export function parsePrice(value: unknown): PriceInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const gradeMin = intValue(input.gradeMin, 0, 12)
+  const gradeMax = intValue(input.gradeMax, 0, 12)
+  if (gradeMin === null || gradeMax === null || gradeMin > gradeMax) errors.gradeMin = 'Rentang kelas harus dari yang kecil ke besar (TK sampai 12).'
+  const amount = intValue(input.amount, 0, MAX_MONEY)
+  if (amount === null) errors.amount = 'Harga harus Rp 0 atau lebih.'
+  const validFrom = dateValue(input.validFrom)
+  if (!validFrom?.endsWith('-01')) errors.validFrom = 'Berlaku mulai harus tanggal 1 sebuah bulan.'
+  if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
+  return { gradeMin: gradeMin!, gradeMax: gradeMax!, amount: amount!, validFrom: validFrom! }
+}
+
+/** `Kelas 4–6`, `TK–3`, `Semua kelas`. */
+export function gradeRange(min: number, max: number): string {
+  return min === max ? gradeLabel(min) : min === 0 && max === 12 ? 'Semua kelas' : `${gradeLabel(min)}–${max}`
+}
 
 // ---------- Tariffs, bills, receipts (phase 5) ----------
 

@@ -25,6 +25,11 @@ const declaration = defineSettings({
       description: 'Nilai awal di formulir pendaftaran siswa.',
       default: 100000, min: 0, max: 100_000_000, integer: true,
     },
+    'bimbel.rounding': {
+      section: 'bimbel', type: 'select', label: 'Pembulatan nominal',
+      description: 'Prorata dan cicilan dibulatkan ke bawah ke kelipatan ini. Selisih cicilan masuk ke cicilan terakhir.',
+      default: '1000', options: [{ value: '1', label: 'Tanpa pembulatan' }, { value: '100', label: 'Rp 100' }, { value: '500', label: 'Rp 500' }, { value: '1000', label: 'Rp 1.000' }],
+    },
     'bimbel.teacherQuota': {
       section: 'bimbel', type: 'number', label: 'Kuota siswa per guru',
       description: 'Jumlah siswa aktif paling banyak untuk satu guru.',
