@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { Banknote, BellRing, Pause, Pencil, Play, Plus, UserRound } from 'lucide-react'
+import { Banknote, Pause, Pencil, Play, Plus, UserRound } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -17,7 +17,8 @@ import { FeeDiscountDialog, currentDiscounts } from './Discounts'
 import { StopDialog, canWaive } from './EndDialogs'
 import { EnrollSheet } from './EnrollFields'
 import { BigMoney } from './fields'
-import { InvoiceBadge, InvoiceDrawer, WaitingBadge, useRemind } from './InvoiceDialogs'
+import { useSendBill } from './SendBill'
+import { InvoiceBadge, InvoiceDrawer, WaitingBadge } from './InvoiceDialogs'
 import { STATUS_LABEL, STATUS_VARIANT, fullDate } from './labels'
 import { useDefaults } from './me'
 import { PauseDialog, ResumeDialog } from './Pauses'
@@ -114,7 +115,7 @@ function History({ card, view }: { card: Card; view: (id: number) => void }) {
 export default function StudentCard() {
   const { id } = useParams()
   const today = useDefaults()?.today ?? ''
-  const remind = useRemind()
+  const sending = useSendBill()
   const query = useQuery<Card>({ queryKey: [`/api/bimbel/students/${id}/card`] })
   const drawer = useViewParam('tagihan')
   const [paying, setPaying] = useState<PayTarget | null>(null)
@@ -143,7 +144,7 @@ export default function StudentCard() {
           <Button variant="outline" onClick={() => setDialog('edit')}><Pencil />Ubah data</Button>
           {present && active.length > 0 && <Button variant="outline" onClick={() => setDialog({ pause: null })}><Pause />Cuti</Button>}
           {student.status === 'cuti' && !student.archived && <Button variant="outline" onClick={() => setDialog({ resume: null })}><Play />Aktifkan lagi</Button>}
-          {open.length > 0 && <Button variant="outline" onClick={() => remind({ studentName: student.name, parentPhone: student.parentPhone }, open)}><BellRing />Ingatkan</Button>}
+          {open.length > 0 && <Button variant="outline" onClick={() => sending.send({ ...target, parentPhone: student.parentPhone }, open)}><sending.icon />{sending.label}</Button>}
           {open.length > 0 && <Button onClick={() => setPaying(target)}><Banknote />Bayar</Button>}
         </>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -159,6 +160,7 @@ export default function StudentCard() {
       <section className="space-y-3"><h2 className="font-semibold">Riwayat tagihan dan pembayaran</h2><History card={card} view={drawer.open} /></section>
 
       <InvoiceDrawer id={drawer.id} onClose={drawer.close} onPay={setPaying} />
+      {sending.dialog}
       {paying && <PaySheet {...paying} onClose={() => setPaying(null)} />}
       {stopping && <StopDialog enrollment={stopping} onClose={() => setStopping(null)} />}
       {discounted && <FeeDiscountDialog studentName={student.name} enrollment={discounted.enrollment} fee={discounted.fee} options={card.discounts} onClose={close} />}

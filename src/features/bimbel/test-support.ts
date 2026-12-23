@@ -135,10 +135,10 @@ export async function paid(a: Api, studentId: number, invoices: [number, number]
   return response.json<import('./contract').ReceiptSummary & { number: string }>()
 }
 
-/** Changes some options of `Transfer & denda` and keeps the others. */
+/** Changes some options of `Transfer & denda` and keeps the others. Verification with codes needs an account. */
 export async function setRules(a: Api, over: Partial<import('./contract').PaymentRules>) {
   const now = await (await a.get('/api/bimbel/payment-rules')).json<import('./contract').PaymentRules>()
-  const response = await a.put('/api/bimbel/payment-rules', { ...now, ...over })
+  const response = await a.put('/api/bimbel/payment-rules', { ...now, transferInfo: now.transferInfo || 'BCA 123 a.n. Bimbel', ...over })
   if (response.status !== 200) throw new Error(`rules failed: ${response.status} ${await response.text()}`)
   return response.json<import('./contract').SavedRules>()
 }
@@ -180,7 +180,7 @@ export const linesOf = (studentId: number) => withSql(sql => sql.exec<LineRow>(`
 /**
  * What is wrong with the money of the whole database, or nothing (SPEC 6.11). For each line and each invoice that stands
  * total = paid + owed + credited; the ledger never went below 0; what is in the cash book is what was paid plus what
- * students still have; and a transfer that waits or was rejected moved nothing. Call it after every write.
+ * students still have plus the rupiah of unique codes, never more than the code; and a transfer that waits or was rejected moved nothing. Call it after every write.
  */
 export const moneyProblems = () => withSql(moneyProblemsIn)
 export function moneyProblemsIn(sql: SqlStorage): string[] {
@@ -205,8 +205,16 @@ export function moneyProblemsIn(sql: SqlStorage): string[] {
     if (balance < 0) problems.push(`student ${row.student_id}: balance ${balance} after ledger row ${row.id}`)
   }
   const { cash } = sql.exec<{ cash: number }>("SELECT coalesce(sum(CASE type WHEN 'masuk' THEN amount ELSE -amount END), 0) AS cash FROM bimbel_cash WHERE source IN ('pembayaran', 'pengembalian') AND voided_at IS NULL").one()
-  const held = lines.reduce((total, line) => total + line.paid, 0) + [...balances.values()].reduce((total, balance) => total + balance, 0)
-  if (cash !== held) problems.push(`cash ${cash}, paid and balances ${held}`)
+  let codes = 0
+  for (const row of sql.exec<{ id: number; rest: number; code: number }>(`SELECT p.id, p.amount - coalesce((SELECT sum(amount) FROM bimbel_allocations WHERE payment_id = p.id), 0) - coalesce((SELECT delta FROM bimbel_balance WHERE payment_id = p.id AND kind = 'lebih'), 0) AS rest,
+      coalesce((SELECT code FROM bimbel_transfer_requests WHERE id = p.request_id), 0) AS code FROM bimbel_payments p WHERE p.status = 'diterima' AND p.voided_at IS NULL`)) {
+    codes += row.rest
+    if (row.rest < 0 || row.rest > row.code) problems.push(`payment ${row.id}: ${row.rest} went nowhere, its code is ${row.code}`)
+  }
+  for (const row of sql.exec<{ id: number }>(`SELECT DISTINCT q.id FROM bimbel_transfer_requests q JOIN bimbel_transfer_request_invoices i ON i.request_id = q.id JOIN bimbel_invoices x ON x.id = i.invoice_id
+    WHERE q.status = 'terbuka' AND i.amount <> x.owed`)) problems.push(`request ${row.id} is open for a sum that is no longer owed`)
+  const held = lines.reduce((total, line) => total + line.paid, codes) + [...balances.values()].reduce((total, balance) => total + balance, 0)
+  if (cash !== held) problems.push(`cash ${cash}, paid, balances and codes ${held}`)
   for (const row of sql.exec<{ id: number; status: string }>(`SELECT id, status FROM bimbel_payments p WHERE status <> 'diterima' AND (number IS NOT NULL OR token IS NOT NULL
       OR EXISTS(SELECT 1 FROM bimbel_allocations WHERE payment_id = p.id) OR EXISTS(SELECT 1 FROM bimbel_balance WHERE payment_id = p.id) OR EXISTS(SELECT 1 FROM bimbel_cash WHERE source = 'pembayaran' AND source_id = p.id))`)) problems.push(`payment ${row.id} is ${row.status} and has moved money`)
   return problems

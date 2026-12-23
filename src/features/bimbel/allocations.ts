@@ -1,4 +1,4 @@
-import { conflict, invalid, notFound, type BimbelError, type InvoiceShare } from './contract'
+import { conflict, invalid, isError, notFound, type BimbelError, type InvoiceShare } from './contract'
 import { payRank } from './periods'
 
 // Money on invoice lines, whether it comes from a payment or from the balance (SPEC 6.6, 6.11). Together with credit notes
@@ -38,15 +38,21 @@ export function fill(sql: SqlStorage, invoiceId: number, amount: number): Share[
   return shares
 }
 
+/** What a student's invoice still asks for, or why no money can go to it. */
+export function owedOn(sql: SqlStorage, studentId: number, invoiceId: number): number | BimbelError {
+  const invoice = sql.exec<{ owed: number; voided_at: string | null }>('SELECT owed, voided_at FROM bimbel_invoices WHERE id = ? AND student_id = ?', invoiceId, studentId).toArray()[0]
+  if (!invoice) return notFound('Tagihan')
+  if (invoice.voided_at) return conflict('Tagihan dibatalkan.')
+  return invoice.owed || conflict('Tagihan ini sudah lunas.')
+}
+
 /** The amounts an admin chose for a student's invoices, split over their lines, or why one is refused. Writes nothing. */
 export function sharesFor(sql: SqlStorage, studentId: number, items: InvoiceShare[]): Share[] | BimbelError {
   const shares: Share[] = []
   for (const { invoiceId, amount } of items) {
-    const invoice = sql.exec<{ owed: number; voided_at: string | null }>('SELECT owed, voided_at FROM bimbel_invoices WHERE id = ? AND student_id = ?', invoiceId, studentId).toArray()[0]
-    if (!invoice) return notFound('Tagihan')
-    if (invoice.voided_at) return conflict('Tagihan dibatalkan.')
-    if (invoice.owed === 0) return conflict('Tagihan ini sudah lunas.')
-    if (amount > invoice.owed) return invalid('Nominal harus antara Rp 1 dan sisa tagihan.')
+    const owed = owedOn(sql, studentId, invoiceId)
+    if (isError(owed)) return owed
+    if (amount > owed) return invalid('Nominal harus antara Rp 1 dan sisa tagihan.')
     shares.push(...fill(sql, invoiceId, amount))
   }
   return shares
@@ -58,10 +64,22 @@ export function sumBy<K>(shares: Share[], key: (share: Share) => K): Map<K, numb
   return sums
 }
 
+/**
+ * An open transfer request asks for what its invoices owed when it was sent. Call this after any change to what `invoiceId`
+ * owes: the request then asks for the wrong sum, so it is cancelled and its amount can be given out again.
+ */
+export function cancelRequests(sql: SqlStorage, invoiceId: number) {
+  sql.exec(`UPDATE bimbel_transfer_requests SET status = 'batal' WHERE status = 'terbuka' AND id IN
+    (SELECT i.request_id FROM bimbel_transfer_request_invoices i JOIN bimbel_invoices x ON x.id = i.invoice_id WHERE i.invoice_id = ? AND i.amount <> x.owed)`, invoiceId)
+}
+
 /** Puts checked money on its lines. */
 export function allocate(sql: SqlStorage, source: Source, shares: Share[]) {
   for (const share of shares) sql.exec(`INSERT INTO bimbel_allocations (line_id, amount, ${column(source)}) VALUES (?, ?, ?)`, share.lineId, share.amount, idOf(source))
-  for (const [invoiceId, amount] of sumBy(shares, share => share.invoiceId)) sql.exec('UPDATE bimbel_invoices SET paid = paid + ?, owed = owed - ? WHERE id = ?', amount, amount, invoiceId)
+  for (const [invoiceId, amount] of sumBy(shares, share => share.invoiceId)) {
+    sql.exec('UPDATE bimbel_invoices SET paid = paid + ?, owed = owed - ? WHERE id = ?', amount, amount, invoiceId)
+    cancelRequests(sql, invoiceId)
+  }
 }
 
 /** Why this money cannot be taken off its lines, or null: a credit note already moved part of it to the balance. */
@@ -75,6 +93,9 @@ export function frozen(sql: SqlStorage, source: Source): BimbelError | null {
 export function release(sql: SqlStorage, source: Source, now: string) {
   const back = sql.exec<{ invoice_id: number; amount: number }>(`SELECT l.invoice_id, sum(a.amount) AS amount FROM bimbel_allocations a JOIN bimbel_invoice_lines l ON l.id = a.line_id
     WHERE a.${column(source)} = ? AND a.voided_at IS NULL GROUP BY l.invoice_id`, idOf(source)).toArray()
-  for (const invoice of back) sql.exec('UPDATE bimbel_invoices SET paid = paid - ?, owed = owed + ? WHERE id = ?', invoice.amount, invoice.amount, invoice.invoice_id)
+  for (const invoice of back) {
+    sql.exec('UPDATE bimbel_invoices SET paid = paid - ?, owed = owed + ? WHERE id = ?', invoice.amount, invoice.amount, invoice.invoice_id)
+    cancelRequests(sql, invoice.invoice_id)
+  }
   sql.exec(`UPDATE bimbel_allocations SET voided_at = ? WHERE ${column(source)} = ? AND voided_at IS NULL`, now, idOf(source))
 }

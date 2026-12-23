@@ -20,6 +20,8 @@ import { isUpfront } from './periods'
 
 /** The cash category of money kept as balance. */
 const BALANCE_CATEGORY = 'Saldo siswa'
+/** The cash category of a unique code's rupiah. */
+const CODE_CATEGORY = 'Pendapatan lain'
 type Payment = { payerName: string; paidOn: string; method: PayMethod }
 type Payer = { id: number; name: string }
 
@@ -41,12 +43,13 @@ function record(sql: SqlStorage, userId: number, branch: Branch, student: Payer,
   return { id, number, amount }
 }
 
-/** What a receipt does: its allocations, what the invoices still ask for, `excess` in the balance, and a cash entry per category. */
-export function settle(sql: SqlStorage, userId: number, branch: Branch, student: Payer, { id, number, paidOn }: { id: number; number: string; paidOn: string }, shares: Share[], excess: number, note: string) {
+/** What a receipt does: its allocations, what the invoices still ask for, `excess` in the balance, and a cash entry per category. `codeIncome` is only that: income. */
+export function settle(sql: SqlStorage, userId: number, branch: Branch, student: Payer, { id, number, paidOn }: { id: number; number: string; paidOn: string }, shares: Share[], excess: number, note: string, codeIncome = 0) {
   allocate(sql, { payment: id }, shares)
   if (excess) post(sql, { id: student.id, branch_id: branch.id }, excess, { kind: 'lebih', payment: id, note, by: userId })
   const categories = sumBy(shares, share => share.category)
   if (excess) categories.set(BALANCE_CATEGORY, (categories.get(BALANCE_CATEGORY) ?? 0) + excess)
+  if (codeIncome) categories.set(CODE_CATEGORY, (categories.get(CODE_CATEGORY) ?? 0) + codeIncome)
   for (const [category, paid] of categories) {
     sql.exec(`INSERT INTO bimbel_cash (branch_id, date, type, category, amount, note, source, source_id, recorded_by) VALUES (?, ?, 'masuk', ?, ?, ?, 'pembayaran', ?, ?)`,
       branch.id, paidOn, category, paid, `${category}, ${student.name} (${number})`, id, userId)
@@ -55,10 +58,10 @@ export function settle(sql: SqlStorage, userId: number, branch: Branch, student:
 
 const mustWait = (sql: SqlStorage, method: PayMethod) => method === 'transfer' && getSetting(sql, 'bimbel.verifyTransfers')
 
-/** Keeps a checked transfer until it is found on the bank statement: no number, allocation or cash entry, only the amounts chosen. */
-function hold(sql: SqlStorage, userId: number, branch: Branch, studentId: number, payment: Payment, plan: InvoiceShare[], amount: number): ReceiptSummary {
-  const { id } = sql.exec<{ id: number }>(`INSERT INTO bimbel_payments (branch_id, student_id, payer_name, paid_on, method, amount, recorded_by, status, plan) VALUES (?, ?, ?, ?, ?, ?, ?, 'menunggu', ?) RETURNING id`,
-    branch.id, studentId, payment.payerName, payment.paidOn, payment.method, amount, userId, JSON.stringify(plan)).one()
+/** Keeps a checked transfer until it is found on the bank statement: no number, allocation or cash entry, only the amounts chosen. `requestId`: found by its exact amount. */
+export function hold(sql: SqlStorage, userId: number, branch: Branch, studentId: number, payment: Payment, plan: InvoiceShare[], amount: number, requestId: number | null = null): ReceiptSummary {
+  const { id } = sql.exec<{ id: number }>(`INSERT INTO bimbel_payments (branch_id, student_id, payer_name, paid_on, method, amount, recorded_by, status, plan, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, 'menunggu', ?, ?) RETURNING id`,
+    branch.id, studentId, payment.payerName, payment.paidOn, payment.method, amount, userId, JSON.stringify(plan), requestId).one()
   return { id, number: null, amount }
 }
 
@@ -123,9 +126,10 @@ function view(sql: SqlStorage, row: ReceiptRow): ReceiptView {
   const { left } = sql.exec<{ left: number }>(`WITH own AS (SELECT a.id, l.invoice_id FROM bimbel_allocations a JOIN bimbel_invoice_lines l ON l.id = a.line_id WHERE a.payment_id = ?1)
     SELECT coalesce(sum(l.amount - ${CREDITED_THEN} - coalesce((SELECT sum(a.amount) FROM bimbel_allocations a WHERE a.line_id = l.id AND (a.payment_id = ?1 OR (a.voided_at IS NULL AND a.id < (SELECT min(id) FROM own)))), 0)), 0) AS left
     FROM (SELECT DISTINCT invoice_id FROM own) t JOIN bimbel_invoice_lines l ON l.invoice_id = t.invoice_id`, row.id, row.counted_at).one()
+  const saved = incomeRow(sql, 'payment_id', row.id)?.delta ?? 0
   return {
     number: row.number, businessName: getSetting(sql, 'bimbel.businessName'), footer: getSetting(sql, 'bimbel.receiptFooter'), branchName: row.branch_name, studentName: row.student_name,
-    amount: row.amount, paidOn: row.paid_on, method: row.method, payerName: row.payer_name, recordedBy: row.username, lines, saved: incomeRow(sql, 'payment_id', row.id)?.delta ?? 0, leftAfter: Math.max(0, left), voided: row.voided_at !== null, voidReason: row.void_reason,
+    amount: row.amount, paidOn: row.paid_on, method: row.method, payerName: row.payer_name, recordedBy: row.username, lines, saved, codeIncome: lines.reduce((rest, line) => rest - line.amount, row.amount - saved), leftAfter: Math.max(0, left), voided: row.voided_at !== null, voidReason: row.void_reason,
   }
 }
 

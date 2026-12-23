@@ -16,7 +16,6 @@ import { DetailDrawer } from '@/ui/DetailDrawer'
 import { date, request } from '@/ui/shared'
 import { INVOICE_STATUS_LABEL, invoiceText, rupiah, type AutoBillingSettings, type CreditNote, type Invoice, type InvoiceDetail, type InvoicePayment, type InvoiceRun, type InvoiceStatus } from '../contract'
 import { monthLabel } from '../periods'
-import { reminderMessage, waLink } from '../wa'
 import { CreditNoteDialog, UndoDialog, VoidCreditNoteDialog } from './Balance'
 import { branchParam, useBranch } from './branch'
 import { Field } from './fields'
@@ -95,13 +94,6 @@ function Records({ title, undoLabel, rows }: { title: string; undoLabel: string;
       </ul>
     </section>
   )
-}
-
-/** Opens WhatsApp with a reminder for these open invoices of one student. */
-export function useRemind() {
-  const businessName = useDefaults()?.businessName ?? ''
-  return (student: { studentName: string; parentPhone: string }, invoices: Parameters<typeof reminderMessage>[2]) =>
-    void window.open(waLink(student.parentPhone, reminderMessage(businessName, student.studentName, invoices)), '_blank', 'noopener')
 }
 
 type Asking = { invoice: InvoiceDetail } | { receipt: InvoicePayment } | { credit: InvoiceDetail['lines'][number] } | { note: CreditNote } | { use: { id: number; amount: number } }

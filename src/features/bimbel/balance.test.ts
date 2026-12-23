@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { creditNote, refund, undoEntry, useBalance, voidCreditNote } from './balance'
 import { conflict, forbidden, isError, type BalanceEntry, type CashEntry, type InvoiceDetail, type OpenInvoices, type ProgramReport, type ReceiptDetail, type StudentCard } from './contract'
 import { generateFor, voidInvoice } from './invoices'
 import { pay as payIn, voidReceipt } from './payments'
 import { addMonths } from './periods'
+import { findRequest, recordRequest, sendBill } from './requests'
+import { saveSetting } from './defaults'
 import { rejectTransfer, verifyTransfer } from './transfers'
 import { billed, currentMonth, done, enrollIn, json, linesOf, moneyProblems, moneyProblemsIn, newProgram, newStaff, newBranch, newStudent, paid, pay, refused, run, setRules, snapshot, teacherSession, newTeacher, withSql, type Api } from './test-support'
 
@@ -25,7 +27,7 @@ const payOut = (a: Api, studentId: number, amount: number, over: Record<string, 
 const voidPay = (a: Api, id: number) => a.post(`/api/bimbel/receipts/${id}/void`, { reason: 'Salah catat' })
 const deposit = (a: Api, studentId: number, amount: number) => done<{ id: number }>(pay(a, studentId, [], { received: amount, toBalance: true }))
 
-afterEach(async () => { expect(await moneyProblems()).toEqual([]) })
+afterEach(async () => { vi.restoreAllMocks(); expect(await moneyProblems()).toEqual([]) })
 
 describe('TC-31: credit notes', () => {
   it('on an unpaid invoice lowers what is owed, up to nothing, and leaves the overdue list', async () => {
@@ -264,6 +266,7 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
     // A fixed sequence (mulberry32), so a failure can be repeated.
     let seed = 20261224
     const random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+    vi.spyOn(Math, 'random').mockImplementation(random) // the unique code starts at a random one
     const below = (n: number) => Math.floor(random() * n)
     const oneOf = (table: string, where = '1 = 1') => { const ids = sql.exec<{ id: number }>(`SELECT id FROM bimbel_${table} WHERE ${where} ORDER BY id`).toArray(); return ids[below(ids.length)]?.id ?? 0 }
     const amount = () => (1 + below(30)) * 10000
@@ -278,6 +281,10 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
       () => { const id = who(), item = share(id); return payIn(sql, admin, id, { method: 'transfer', payerName: '', invoices: [item], received: item.amount + below(2) * 30000, toBalance: true }) },
       () => verifyTransfer(sql, admin, oneOf('payments', random() < 0.8 ? "status = 'menunggu'" : '1 = 1')),
       () => { if (random() < 0.5) return conflict('-'); return rejectTransfer(sql, admin, oneOf('payments', "status = 'menunggu'"), reason) },
+      // Bills sent with a code: found by the amount, received at once or left waiting, whatever happened to the invoices since.
+      () => { const id = who(); return sendBill(sql, admin, id, { invoices: [share(id).invoiceId, share(id).invoiceId].slice(0, 1 + below(2)) }) },
+      () => { const id = oneOf('transfer_requests', random() < 0.9 ? "status = 'terbuka'" : '1 = 1'); const { payable } = sql.exec<{ payable: number }>('SELECT coalesce(max(payable), 0) AS payable FROM bimbel_transfer_requests WHERE id = ?', id).one(); const hit = findRequest(sql, admin, { amount: payable }); return isError(hit) ? hit : recordRequest(sql, admin, hit.found?.id ?? id, { verify: random() < 0.6 }) },
+      () => { if (random() < 0.8) return conflict('-'); saveSetting(sql, admin, 'bimbel.uniqueCodePolicy', random() < 0.5 ? 'saldo' : 'pendapatan'); return { ok: true } },
       () => { const id = who(); return useBalance(sql, admin, id, { invoices: [share(id)] }) },
       () => creditNote(sql, admin, oneOf('invoice_lines'), { amount: amount(), ...reason }),
       () => voidCreditNote(sql, admin, oneOf('credit_notes'), reason),
@@ -287,7 +294,7 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
       () => voidInvoice(sql, admin, oneOf('invoices'), { ...reason, again: random() < 0.5 }),
       () => { if (random() < 0.3) month = addMonths(month, 1); return generateFor(sql, null, Number(month.slice(0, 4)), Number(month.slice(5))) },
     ]
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 500; i++) {
       const before = JSON.stringify(snapshot(sql))
       const at = below(steps.length)
       const result = steps[at]!()
@@ -295,8 +302,9 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
       if (problems.length) throw new Error(`step ${i} (${at}) ${JSON.stringify(result)}: ${problems.join('; ')}`)
       if (isError(result)) { refusals++; if (JSON.stringify(snapshot(sql)) !== before) throw new Error(`step ${i} (${at}) was refused (${result.error}) and wrote`) } else done++
     }
-    return { done, refusals }
+    return { done, refusals, received: sql.exec<{ n: number }>("SELECT count(*) AS n FROM bimbel_payments WHERE status = 'diterima' AND request_id IS NOT NULL").one().n }
   })
   expect(counts.done).toBeGreaterThan(100)
   expect(counts.refusals).toBeGreaterThan(30)
+  expect(counts.received).toBeGreaterThan(5)
 }, 30_000)

@@ -71,6 +71,16 @@ const declaration = defineSettings({
       description: 'Bank dan nomor rekening, untuk pesan tagihan WhatsApp.',
       default: '', maxLength: 300, hidden: true,
     },
+    'bimbel.uniqueCode': {
+      section: 'bimbel', type: 'boolean', label: 'Kode unik',
+      description: 'Bila aktif, nominal di pesan tagihan ditambah Rp 1 sampai 999 supaya transfernya mudah dikenali. Hanya bersama verifikasi transfer.',
+      default: true, hidden: true,
+    },
+    'bimbel.uniqueCodePolicy': {
+      section: 'bimbel', type: 'select', label: 'Uang dari kode unik',
+      description: 'Masuk kas sebagai Pendapatan lain, atau masuk saldo siswa.',
+      default: 'pendapatan', options: [{ value: 'pendapatan', label: 'Masuk kas, Pendapatan lain' }, { value: 'saldo', label: 'Masuk saldo siswa' }], hidden: true,
+    },
     'bimbel.autoApplyBalance': {
       section: 'bimbel', type: 'boolean', label: 'Pakai saldo otomatis',
       description: 'Bila aktif, saldo siswa langsung dipakai untuk tagihan baru saat terbit.',

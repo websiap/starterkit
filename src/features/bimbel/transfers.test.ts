@@ -43,7 +43,7 @@ describe('TC-33: verifying transfers', () => {
     expect(await openOf(a, student.id)).toMatchObject({ items: [{ owed: 250000, waiting: true }], waiting: [{ payerName: 'Ibu Santoso', amount: 200000 }] })
     expect((await cardOf(a, student.id)).payments).toMatchObject([{ id: sent.id, number: null, status: 'menunggu', amount: 200000 }])
     expect(await cashOf()).toEqual([])
-    expect(await transfersOf(a)).toEqual([{ id: sent.id, studentId: student.id, studentName: student.name, grade: 3, branchName: 'Cabang SBY', payerName: 'Ibu Santoso', paidOn: '2026-01-05', amount: 200000, recordedBy: 'owner', invoices: [expect.stringContaining('SPP')], surplus: 0 }])
+    expect(await transfersOf(a)).toEqual([{ id: sent.id, studentId: student.id, studentName: student.name, grade: 3, branchName: 'Cabang SBY', payerName: 'Ibu Santoso', paidOn: '2026-01-05', amount: 200000, recordedBy: 'owner', invoices: [expect.stringContaining('SPP')], surplus: 0, code: null, reopens: false }])
     // It is no receipt: neither to staff nor behind a link.
     expect((await a.get(`/api/bimbel/receipts/${sent.id}`)).status).toBe(404)
     await refused(() => a.post(`/api/bimbel/receipts/${sent.id}/void`, { reason: 'x' }), 404, 'Kwitansi tidak ditemukan.')

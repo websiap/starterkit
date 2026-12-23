@@ -1,3 +1,4 @@
+import { getSetting } from '@/features/settings/read'
 import { branchOf, manager, reaches, scopeBranch } from './access'
 import { fill } from './allocations'
 import { writeAudit } from './audit'
@@ -9,6 +10,9 @@ import { nextReceipt, settle } from './payments'
 
 /** What a waiting payment `p` was meant for: `i.invoice_id` and `i.amount`. */
 const PLAN = `(SELECT j.value ->> 'invoiceId' AS invoice_id, j.value ->> 'amount' AS amount, p.id AS payment_id FROM bimbel_payments p, json_each(p.plan) j WHERE p.status = 'menunggu'`
+
+/** What an invoice `x` asks for, in words. */
+export const LINES_SQL = "(SELECT group_concat(l.description, ', ') FROM (SELECT description FROM bimbel_invoice_lines WHERE invoice_id = x.id ORDER BY id) l)"
 
 /** The invoices with a transfer that waits. Reads the waiting payments only, so nothing while there are none. */
 export const waitingInvoices = (sql: SqlStorage): Set<number> =>
@@ -27,7 +31,7 @@ export function listTransfers(sql: SqlStorage, userId: number, branchId: number 
   const [where, args] = scope.branch ? ['AND p.branch_id = ?', [scope.branch.id]] : ['', []]
   const plans = new Map<number, { invoices: string[]; surplus: number }>()
   for (const row of sql.exec<{ payment_id: number; amount: number; owed: number; lines: string }>(`SELECT i.payment_id, i.amount, x.owed,
-      (SELECT group_concat(l.description, ', ') FROM (SELECT description FROM bimbel_invoice_lines WHERE invoice_id = x.id ORDER BY id) l) AS lines
+      ${LINES_SQL} AS lines
     FROM ${PLAN} ${where}) i JOIN bimbel_invoices x ON x.id = i.invoice_id ORDER BY i.payment_id, x.due_on, x.id`, ...args)) {
     const plan = plans.get(row.payment_id) ?? { invoices: [], surplus: 0 }
     plan.invoices.push(row.lines)
@@ -35,19 +39,19 @@ export function listTransfers(sql: SqlStorage, userId: number, branchId: number 
     plans.set(row.payment_id, plan)
   }
   return {
-    items: sql.exec<Omit<Transfer, 'invoices' | 'surplus'>>(`SELECT p.id, p.student_id AS studentId, s.name AS studentName, s.grade, b.name AS branchName, p.payer_name AS payerName, p.paid_on AS paidOn, p.amount, u.username AS recordedBy
-      FROM bimbel_payments p JOIN bimbel_students s ON s.id = p.student_id JOIN bimbel_branches b ON b.id = p.branch_id LEFT JOIN users u ON u.id = p.recorded_by
-      WHERE p.status = 'menunggu' ${where} ORDER BY p.paid_on, p.id`, ...args).toArray().map(row => ({ ...row, ...plans.get(row.id) ?? { invoices: [], surplus: 0 } })),
+    items: sql.exec<Omit<Transfer, 'invoices' | 'surplus' | 'reopens'> & { reopens: number }>(`SELECT p.id, p.student_id AS studentId, s.name AS studentName, s.grade, b.name AS branchName, p.payer_name AS payerName, p.paid_on AS paidOn, p.amount, u.username AS recordedBy, q.code, q.code IS NOT NULL AND q.status = 'terbuka' AS reopens
+      FROM bimbel_payments p JOIN bimbel_students s ON s.id = p.student_id JOIN bimbel_branches b ON b.id = p.branch_id LEFT JOIN users u ON u.id = p.recorded_by LEFT JOIN bimbel_transfer_requests q ON q.id = p.request_id
+      WHERE p.status = 'menunggu' ${where} ORDER BY p.paid_on, p.id`, ...args).toArray().map(row => ({ ...row, reopens: row.reopens === 1, ...plans.get(row.id) ?? { invoices: [], surplus: 0 } })),
   }
 }
 
-type Held = { id: number; branch_id: number; student_id: number; name: string; paid_on: string; amount: number; status: string; plan: string }
+type Held = { id: number; branch_id: number; student_id: number; name: string; paid_on: string; amount: number; status: string; plan: string; request_id: number | null }
 
 /** The actor and a transfer in their reach that still waits, or why not. Both admins may decide on it. */
 function held(sql: SqlStorage, userId: number, id: number) {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
-  const payment = sql.exec<Held>('SELECT p.id, p.branch_id, p.student_id, s.name, p.paid_on, p.amount, p.status, p.plan FROM bimbel_payments p JOIN bimbel_students s ON s.id = p.student_id WHERE p.id = ?', id).toArray()[0]
+  const payment = sql.exec<Held>('SELECT p.id, p.branch_id, p.student_id, s.name, p.paid_on, p.amount, p.status, p.plan, p.request_id FROM bimbel_payments p JOIN bimbel_students s ON s.id = p.student_id WHERE p.id = ?', id).toArray()[0]
   if (!payment || !reaches(actor, payment.branch_id)) return notFound('Transfer')
   return payment.status === 'menunggu' ? { actor, payment } : conflict('Transfer ini sudah diproses.')
 }
@@ -63,15 +67,20 @@ export function verifyTransfer(sql: SqlStorage, userId: number, id: number): Rec
   const branch = branchOf(sql, payment.branch_id)!
   const plan = JSON.parse(payment.plan) as InvoiceShare[]
   const shares = plan.flatMap(({ invoiceId, amount }) => fill(sql, invoiceId, amount))
-  const excess = payment.amount - shares.reduce((sum, share) => sum + share.amount, 0)
+  const rest = payment.amount - shares.reduce((sum, share) => sum + share.amount, 0)
+  const code = payment.request_id && getSetting(sql, 'bimbel.uniqueCodePolicy') === 'pendapatan'
+    ? sql.exec<{ code: number | null }>('SELECT code FROM bimbel_transfer_requests WHERE id = ?', payment.request_id).one().code ?? 0 : 0
+  const codeIncome = Math.min(rest, code)
   const { number, token } = nextReceipt(sql, branch, payment.paid_on)
   sql.exec("UPDATE bimbel_payments SET status = 'diterima', number = ?, token = ?, verified_by = ?, verified_at = ? WHERE id = ?", number, token, userId, new Date().toISOString(), id)
-  settle(sql, userId, branch, { id: payment.student_id, name: payment.name }, { id, number, paidOn: payment.paid_on }, shares, excess, plan.length ? 'Kelebihan bayar' : 'Setoran')
+  settle(sql, userId, branch, { id: payment.student_id, name: payment.name }, { id, number, paidOn: payment.paid_on }, shares, rest - codeIncome, plan.length ? 'Kelebihan bayar' : 'Setoran', codeIncome)
+  // After `settle`: what the invoices owe has changed, which cancels an open request.
+  if (payment.request_id) sql.exec("UPDATE bimbel_transfer_requests SET status = 'terpakai' WHERE id = ?", payment.request_id)
   writeAudit(sql, actor, { action: 'Transfer diverifikasi', branchId: branch.id, detail: { paymentId: id, studentId: payment.student_id, name: payment.name, number, amount: payment.amount } })
   return { id, number, amount: payment.amount }
 }
 
-/** `{ reason }`: the money never arrived. The payment stays as a record; its invoices were open all along. */
+/** `{ reason }`: the money never arrived. The payment stays as a record; its invoices, and the request it came from, were open all along. */
 export function rejectTransfer(sql: SqlStorage, userId: number, id: number, value: unknown): { ok: true } | BimbelError {
   const found = held(sql, userId, id)
   if (isError(found)) return found

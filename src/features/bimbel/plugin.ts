@@ -19,6 +19,7 @@ import * as kiosk from './kiosk'
 import * as pauses from './pauses'
 import * as payments from './payments'
 import * as programs from './programs'
+import * as requests from './requests'
 import * as rules from './rules'
 import * as schedule from './schedule'
 import * as staff from './staff'
@@ -116,6 +117,11 @@ const plugin = definePlugin({
     bimbelReceiptSent: write(({ sql }: RpcContext, userId: number, id: number) => payments.markSent(sql, userId, id)),
     bimbelReceiptVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => payments.voidReceipt(sql, userId, id, input)),
     bimbelTransferList: read(({ sql }: RpcContext, userId: number, branchId: number | null) => transfers.listTransfers(sql, userId, branchId)),
+    bimbelTransferRequests: read(({ sql }: RpcContext, userId: number, branchId: number | null) => requests.listRequests(sql, userId, branchId)),
+    bimbelTransferSend: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => requests.sendBill(sql, userId, studentId, input)),
+    // A write: it closes a lapsed request that is in the way.
+    bimbelTransferFind: write(({ sql }: RpcContext, userId: number, input: unknown) => requests.findRequest(sql, userId, input)),
+    bimbelTransferRecord: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => requests.recordRequest(sql, userId, id, input)),
     bimbelTransferVerify: write(({ sql }: RpcContext, userId: number, id: number) => transfers.verifyTransfer(sql, userId, id)),
     bimbelTransferReject: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => transfers.rejectTransfer(sql, userId, id, input)),
     bimbelBalanceUse: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => balance.useBalance(sql, userId, studentId, input)),

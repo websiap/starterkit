@@ -1,6 +1,6 @@
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { manager, reaches, scopeBranch, studentOf } from './access'
-import { CREDITED_SQL, PAID_SQL } from './allocations'
+import { CREDITED_SQL, PAID_SQL, cancelRequests } from './allocations'
 import { writeAudit } from './audit'
 import { applyBalance, balanceOf, creditNotesOf, usesOf } from './balance'
 import {
@@ -210,7 +210,10 @@ export function getInvoice(sql: SqlStorage, userId: number, id: number): Invoice
 
 /** Voids invoices nothing was paid on or credited. The lines keep their periods, so they are never billed again. */
 export function voidUnpaid(sql: SqlStorage, ids: number[], reason: string) {
-  for (const id of ids) sql.exec("UPDATE bimbel_invoices SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), void_reason = ?, owed = 0 WHERE id = ? AND owed = total AND voided_at IS NULL", reason, id)
+  for (const id of ids) {
+    sql.exec("UPDATE bimbel_invoices SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), void_reason = ?, owed = 0 WHERE id = ? AND owed = total AND voided_at IS NULL", reason, id)
+    cancelRequests(sql, id)
+  }
 }
 
 /** `{ reason, again }`: only while nothing was paid or credited. `again` releases the periods, so the next run for that month bills them once more. */

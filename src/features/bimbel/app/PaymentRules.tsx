@@ -5,11 +5,12 @@ import { useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/ui/components/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { request, type Workspace } from '@/ui/shared'
-import type { PaymentRules, SavedRules } from '../contract'
+import type { CodePolicy, PaymentRules, SavedRules } from '../contract'
 import { Field } from './fields'
 
 // `Transfer & denda` (SPEC 3, 6.12): what happens with transfers and with a balance. Central admin.
@@ -43,6 +44,13 @@ function RulesForm({ initial, onClose }: { initial: PaymentRules; onClose: () =>
           hint="Transfer menunggu sampai dicocokkan dengan mutasi rekening; baru setelah itu kwitansi terbit dan kas tercatat. Bila mati, transfer langsung diterima. Tunai tidak pernah menunggu." />
         {rules.verifyTransfers && <Inset>
           <Field label="Rekening tujuan" htmlFor="rule-account" hint="Ikut di pesan tagihan WhatsApp."><Textarea id="rule-account" rows={2} maxLength={300} value={rules.transferInfo} placeholder="BCA 123 456 7890 a.n. …" onChange={e => set({ transferInfo: e.target.value })} /></Field>
+          <Option label="Kode unik" checked={rules.uniqueCode} onChange={uniqueCode => set({ uniqueCode })} hint="Nominal di pesan ditambah Rp 1–999 supaya transfernya mudah dikenali." />
+          {rules.uniqueCode && <Field label="Uang dari kode unik" htmlFor="rule-policy">
+            <Select value={rules.uniqueCodePolicy} onValueChange={value => set({ uniqueCodePolicy: value as CodePolicy })}>
+              <SelectTrigger id="rule-policy" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="pendapatan">Masuk kas, Pendapatan lain</SelectItem><SelectItem value="saldo">Masuk saldo siswa</SelectItem></SelectContent>
+            </Select>
+          </Field>}
         </Inset>}
         <Option label="Pakai saldo otomatis" checked={rules.autoApplyBalance} onChange={autoApplyBalance => set({ autoApplyBalance })} hint="Tagihan baru langsung dibayar dari saldo siswa, bila ada." />
       </div>

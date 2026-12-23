@@ -203,7 +203,7 @@ export function parseStudentRows(records: unknown): { rows: StudentInput[] } | {
 }
 
 /** Settings the browser needs to fill forms and draw the schedule. Not secrets. */
-export type Defaults = { businessName: string; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number; /** Prorated and instalment amounts are multiples of it. */ rounding: number; /** A transfer waits until it was found on the bank statement. */ verifyTransfers: boolean; /** The account to transfer to, for messages. */ transferInfo: string }
+export type Defaults = { businessName: string; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number; /** Prorated and instalment amounts are multiples of it. */ rounding: number; /** A transfer waits until it was found on the bank statement. */ verifyTransfers: boolean; /** Sending a bill gives it a code (transfer requests); only with verification. */ uniqueCode: boolean; /** The account to transfer to, for messages. */ transferInfo: string }
 
 // ---------- Teachers and assignment (phase 3) ----------
 
@@ -568,13 +568,19 @@ export function receivedProblem(chosen: number, received: number, toBalance: boo
   return received > chosen && !toBalance ? `Ada kelebihan ${rupiah(received - chosen)}. Centang "Simpan kelebihan ke saldo" atau ubah nominalnya.` : null
 }
 
+/** The day money came in: today when left out, never later. */
+export function parsePaidOn(value: unknown, today: string): string | BimbelError {
+  const paidOn = value === undefined ? today : dateValue(value)
+  return !paidOn || paidOn > today ? invalid('Tanggal bayar tidak valid (tidak boleh di masa depan).') : paidOn
+}
+
 export function parsePayment(value: unknown, today: string): PayInput | BimbelError {
   const input = asRecord(value)
   if (!input) return invalid('Isi permintaan tidak valid.')
   const payerName = text(input.payerName, 100, true)
   if (payerName === null) return invalid('Nama pembayar paling banyak 100 karakter.')
-  const paidOn = input.paidOn === undefined ? today : dateValue(input.paidOn)
-  if (!paidOn || paidOn > today) return invalid('Tanggal bayar tidak valid (tidak boleh di masa depan).')
+  const paidOn = parsePaidOn(input.paidOn, today)
+  if (isError(paidOn)) return paidOn
   const method = input.method === 'transfer' || input.method === 'tunai' ? input.method : null
   if (!method) return invalid('Pilih tunai atau transfer.')
   const invoices = parseShares(input.invoices)
@@ -602,11 +608,32 @@ export type Transfer = {
   payerName: string; paidOn: string; amount: number; recordedBy: string | null
   /** What each invoice it was meant for asks. Empty for a deposit. */
   invoices: string[]; surplus: number
+  /** The code it was sent with, when it was found by its exact amount. `reopens`: rejecting it makes the code findable again. */
+  code: number | null; reopens: boolean
 }
+/** Where the rupiah of a unique code go when the transfer is received. */
+export type CodePolicy = 'pendapatan' | 'saldo'
 /** The options of the dialog `Transfer & denda`. */
-export type PaymentRules = { verifyTransfers: boolean; transferInfo: string; autoApplyBalance: boolean }
+export type PaymentRules = { verifyTransfers: boolean; transferInfo: string; uniqueCode: boolean; uniqueCodePolicy: CodePolicy; autoApplyBalance: boolean }
 /** `waiting`: transfers that still have to be verified, whatever the options say now. */
 export type SavedRules = PaymentRules & { waiting: number }
+
+/** `Kirim tagihan`: what the parent is asked to transfer. `code` is null when all 999 were taken; `reused`: it was sent before. */
+export type SentBill = { id: number; amount: number; code: number | null; payable: number; expiresOn: string; reused: boolean }
+/** The invoices of `Kirim tagihan`, each once. */
+export function parseInvoiceIds(value: unknown): number[] | BimbelError {
+  const raw = Array.isArray(value) ? value : []
+  if (!raw.length) return invalid('Pilih minimal satu tagihan.')
+  if (raw.length > 24) return invalid('Paling banyak 24 tagihan sekali kirim.')
+  const ids = raw.map(parseId)
+  return ids.every(id => id !== null) ? [...new Set(ids)].sort((a, b) => a - b) : invalid('Tagihan tidak valid.')
+}
+/** `kedaluwarsa` also covers one that nobody closed yet. `menunggu`: a transfer for it was recorded and waits. */
+export type RequestStatus = 'terbuka' | 'menunggu' | 'terpakai' | 'batal' | 'kedaluwarsa'
+/** A row of `Tagihan terkirim`. */
+export type TransferRequest = Pick<Transfer, 'id' | 'studentId' | 'studentName' | 'grade' | 'branchName' | 'invoices' | 'code'> & { payable: number; sentOn: string; expiresOn: string; status: RequestStatus }
+/** `Cari transfer`: the request that asks for exactly this amount. `waiting`: its transfer was recorded already. */
+export type FoundRequest = Pick<TransferRequest, 'id' | 'studentId' | 'studentName' | 'grade' | 'branchName' | 'invoices' | 'code' | 'payable'> & { waiting: { paymentId: number; recordedBy: string | null } | null }
 
 /** `leftAfter`: what the line still asked for right after this receipt. `installment`: "cicilan ke-n", null when it was paid at once. */
 export type ReceiptLine = { description: string; amount: number; leftAfter: number; installment: number | null }
@@ -614,10 +641,11 @@ export type ReceiptLine = { description: string; amount: number; leftAfter: numb
 /** `cicilan ke-2, sisa Rp 50.000`; empty for a line paid at once. */
 const partText = (line: ReceiptLine) => line.installment === null ? '' : `cicilan ke-${line.installment}, ${line.leftAfter ? `sisa ${rupiah(line.leftAfter)}` : 'lunas'}`
 
-/** What a receipt covers, for every place that lists it: its lines, then money kept as balance. */
-export const receiptRows = ({ lines, saved }: Pick<ReceiptView, 'lines' | 'saved'>): { description: string; detail: string; amount: number }[] => [
+/** What a receipt covers, for every place that lists it: its lines, then money kept as balance and the rupiah of a code. */
+export const receiptRows = ({ lines, saved, codeIncome }: Pick<ReceiptView, 'lines' | 'saved' | 'codeIncome'>): { description: string; detail: string; amount: number }[] => [
   ...lines.map(line => ({ description: line.description, detail: partText(line), amount: line.amount })),
   ...(saved ? [{ description: 'Disimpan sebagai saldo siswa', detail: '', amount: saved }] : []),
+  ...(codeIncome ? [{ description: 'Kode unik transfer', detail: '', amount: codeIncome }] : []),
 ]
 
 /** A receipt as the printable page and the public link show it. Internal ids are left out of the public one. */
@@ -627,6 +655,8 @@ export type ReceiptView = {
   lines: ReceiptLine[]
   /** The part kept as the student's balance. */
   saved: number
+  /** The part that was only the unique code, kept as income. */
+  codeIncome: number
   /** What the invoices it paid still asked for right after it, lines it did not reach included. */
   leftAfter: number
   voided: boolean; voidReason: string | null

@@ -9,6 +9,9 @@ export const businessToday = (sql: SqlStorage) => localDate(getSetting(sql, 'bim
 /** What prorated and instalment amounts are rounded down to, in rupiah. */
 export const roundingOf = (sql: SqlStorage) => Number(getSetting(sql, 'bimbel.rounding'))
 
+/** Whether sending a bill gives it a unique code: codes only help somebody who checks the bank statement. */
+export const codesOn = (sql: SqlStorage) => getSetting(sql, 'bimbel.verifyTransfers') && getSetting(sql, 'bimbel.uniqueCode')
+
 /** Writes a hidden setting. The caller checked the value: the starter's settings API refuses these keys. */
 export const saveSetting = <K extends keyof SettingValues & `bimbel.${string}`>(sql: SqlStorage, userId: number, key: K, value: SettingValues[K]) =>
   void sql.exec(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)
@@ -28,6 +31,7 @@ export function defaultsOf(sql: SqlStorage, userId: number): Defaults | BimbelEr
     billingDay: getSetting(sql, 'bimbel.billingDay'),
     rounding: roundingOf(sql),
     verifyTransfers: getSetting(sql, 'bimbel.verifyTransfers'),
+    uniqueCode: codesOn(sql),
     transferInfo: getSetting(sql, 'bimbel.transferInfo'),
   }
 }

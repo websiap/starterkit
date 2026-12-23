@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Banknote, BellRing, CalendarClock, FileText, ReceiptText, SlidersHorizontal } from 'lucide-react'
+import { Banknote, CalendarClock, FileText, ReceiptText, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -17,12 +17,13 @@ import { StatCard } from '@/ui/StatCard'
 import { INVOICE_STATUS_LABEL, invoiceText, rupiah, type ArrearsRow, type Invoice, type InvoiceList, type InvoiceStatus, type ProgramReport } from '../contract'
 import { monthLabel } from '../periods'
 import { branchParam, useBranch } from './branch'
-import { AutoBillingDialog, GenerateDialog, InvoiceBadge, InvoiceDrawer, WaitingBadge, useRemind } from './InvoiceDialogs'
+import { AutoBillingDialog, GenerateDialog, InvoiceBadge, InvoiceDrawer, WaitingBadge } from './InvoiceDialogs'
 import { BigMoney } from './fields'
 import { fullDate } from './labels'
 import { useDefaults } from './me'
 import { PaySheet, type PayTarget } from './PaySheet'
 import { PaymentRulesDialog } from './PaymentRules'
+import { useSendBill } from './SendBill'
 
 const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: (Object.keys(INVOICE_STATUS_LABEL) as InvoiceStatus[]).map(value => ({ value, label: INVOICE_STATUS_LABEL[value] })) }]
 const FACET_IDS = ['status']
@@ -40,7 +41,7 @@ function MonthInput({ month }: { month: string }) {
 function List({ pay, view, month }: TabProps) {
   const { branchId } = useBranch()
   const today = useDefaults()?.today ?? ''
-  const remind = useRemind()
+  const sending = useSendBill()
   const table = useDataTable<Invoice>({ endpoint: '/api/bimbel/invoices', facets: FACET_IDS, defaultSort: 'name', extra: EXTRA })
   const totals = (table.data as InvoiceList | undefined)?.totals
   const credited = totals ? totals.billed - totals.paid - totals.owed : 0
@@ -67,15 +68,16 @@ function List({ pay, view, month }: TabProps) {
           actions={[
             { label: 'Bayar', icon: Banknote, onSelect: () => pay({ studentId: v.studentId, studentName: v.studentName, parentName: v.parentName, invoiceId: v.id }), hidden: v.owed === 0 },
             { label: 'Rincian', icon: FileText, onSelect: () => view(v.id) },
-            { label: 'Ingatkan lewat WA', icon: BellRing, onSelect: () => remind(v, [v]), hidden: v.owed === 0 },
+            { label: sending.label === 'Ingatkan' ? 'Ingatkan lewat WA' : sending.label, icon: sending.icon, onSelect: () => sending.send(v, [v]), hidden: v.owed === 0 },
           ]} />} />
+      {sending.dialog}
     </div>
   )
 }
 
 function Arrears({ pay, view }: TabProps) {
   const { branchId } = useBranch()
-  const remind = useRemind()
+  const sending = useSendBill()
   const query = useQuery<{ items: ArrearsRow[] }>({ queryKey: [`/api/bimbel/invoices/overdue${branchParam(branchId)}`] })
   if (query.isLoading) return <Skeleton className="h-40 w-full" />
   const items = query.data?.items ?? []
@@ -93,12 +95,13 @@ function Arrears({ pay, view }: TabProps) {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <div className="text-right font-semibold tabular-nums">{rupiah(row.owed)}</div>
-              <Button size="sm" variant="outline" onClick={() => remind(row, row.invoices)}><BellRing />Ingatkan</Button>
+              <Button size="sm" variant="outline" onClick={() => sending.send(row, row.invoices)}><sending.icon />{sending.label}</Button>
               <Button size="sm" onClick={() => pay({ studentId: row.studentId, studentName: row.studentName, parentName: row.parentName })}><Banknote />Bayar</Button>
             </div>
           </li>
         ))}
       </ul>
+      {sending.dialog}
     </div>
   )
 }

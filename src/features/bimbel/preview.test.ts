@@ -32,8 +32,13 @@ it('the preview of an enrollment shows the invoices the server then issues', asy
 
 it('WhatsApp texts name every line, what is left and the total', () => {
   const lines = [{ description: 'SPP Desember 2026', amount: 200000, leftAfter: 50000, installment: 2 }, { description: 'Pendaftaran', amount: 100000, leftAfter: 0, installment: null }]
-  expect(receiptMessage({ businessName: 'Bimbel Cerdas', studentName: 'Budi', amount: 300000, lines, saved: 0, leftAfter: 50000, number: 'KW/SBY/2026/12/0001' }, 'https://x/k/abc')).toBe(
-    'Terima kasih. Pembayaran Budi sebesar Rp 300.000 sudah kami terima:\n- SPP Desember 2026: Rp 200.000 (cicilan ke-2, sisa Rp 50.000)\n- Pendaftaran: Rp 100.000\nSisa tagihan: Rp 50.000.\nNo. kwitansi: KW/SBY/2026/12/0001\nhttps://x/k/abc\n— Bimbel Cerdas')
+  expect(receiptMessage({ businessName: 'Bimbel Cerdas', studentName: 'Budi', amount: 300000, lines, saved: 0, codeIncome: 217, leftAfter: 50000, number: 'KW/SBY/2026/12/0001' }, 'https://x/k/abc')).toBe(
+    'Terima kasih. Pembayaran Budi sebesar Rp 300.000 sudah kami terima:\n- SPP Desember 2026: Rp 200.000 (cicilan ke-2, sisa Rp 50.000)\n- Pendaftaran: Rp 100.000\n- Kode unik transfer: Rp 217\nSisa tagihan: Rp 50.000.\nNo. kwitansi: KW/SBY/2026/12/0001\nhttps://x/k/abc\n— Bimbel Cerdas')
   expect(reminderMessage('Bimbel Cerdas', 'Budi', [{ dueOn: '2026-12-10', owed: 50000, lines: [{ description: 'SPP Desember 2026' }, { description: 'Modul' }] }, { dueOn: '2027-01-10', owed: 200000, lines: [{ description: 'SPP Januari 2027' }] }])).toBe(
     'Yth. orang tua/wali Budi, kami mengingatkan tagihan berikut belum lunas:\n- SPP Desember 2026, Modul: Rp 50.000, jatuh tempo 10 Desember 2026\n- SPP Januari 2027: Rp 200.000, jatuh tempo 10 Januari 2027\nTotal: Rp 250.000.\nTerima kasih. — Bimbel Cerdas')
+  const invoices = [{ dueOn: '2026-12-10', owed: 50000, lines: [{ description: 'Modul' }] }]
+  const start = 'Yth. orang tua/wali Budi, kami mengingatkan tagihan berikut belum lunas:\n- Modul: Rp 50.000, jatuh tempo 10 Desember 2026\nTotal: Rp 50.000.\n'
+  expect(reminderMessage('Bimbel Cerdas', 'Budi', invoices, { account: 'BCA 123', code: 217, payable: 50217 })).toBe(`${start}\nTransfer TEPAT Rp 50.217 (sudah termasuk kode unik 217) ke:\nBCA 123\nNominal yang tepat membantu kami mengenali pembayaran Bapak/Ibu.\n\nTerima kasih. — Bimbel Cerdas`)
+  expect(reminderMessage('Bimbel Cerdas', 'Budi', invoices, { account: 'BCA 123' })).toBe(`${start}\nTransfer ke:\nBCA 123\n\nTerima kasih. — Bimbel Cerdas`)
+  expect(reminderMessage('Bimbel Cerdas', 'Budi', invoices, { account: '' })).toBe(`${start}Terima kasih. — Bimbel Cerdas`)
 })
