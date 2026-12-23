@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Program & harga · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="program" data-pusat-only="1" class="space-y-6"></main>
+<script>
+// Programs, fee items and price lists (SPEC §6.1). Central admin only.
+const db = S.db, $ = (id) => document.getElementById(id)
+const THIS = S.TODAY.slice(0, 7)
+const range = (x) => x.min === x.max ? S.gradeLabel(x.min) : x.min === 0 && x.max === 12 ? 'Semua kelas' : `${x.min === 0 ? 'TK' : 'Kelas ' + x.min}–${x.max}`
+const used = (itemId) => db.fees.filter((f) => f.itemId === itemId).length
+let itemFor = null, priceItem = null
+
+function render() {
+  const list = db.programs.filter((p) => !S.branch || !p.branchId || p.branchId === S.branch), missing = S.noPrice()
+  $('page').innerHTML = `${UI.head('Program & harga', 'Yang bisa diikuti siswa dan biayanya. Harga disalin saat siswa didaftarkan, lalu tetap.',
+      `<a class="btn btn-outline" href="app-harga.html"><i data-lucide="tags"></i>Terapkan harga baru</a><button class="btn btn-primary" onclick="openProgram()"><i data-lucide="plus"></i>Program baru</button>`)}
+    ${missing.length ? `<div class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm"><i data-lucide="triangle-alert" class="mt-0.5 size-4 shrink-0 text-warning"></i><span><b>Harga belum diatur.</b> Belum ditagih: ${missing.map((m) => `${UI.esc(m.student.name)} (${m.fee.name}, ${S.gradeLabel(m.student.grade)})`).join(', ')}. Tambahkan harga untuk kelasnya, lalu jalankan Buat tagihan.</span></div>` : ''}
+    <div class="grid gap-4 xl:grid-cols-2">${list.map((p) => {
+      const n = db.enrollments.filter((e) => e.programId === p.id && e.status === 'aktif').length
+      return `<section class="card gap-4 px-5 ${p.active ? '' : 'opacity-70'}"><div class="flex items-start justify-between gap-3"><div><h2 class="font-semibold">${UI.esc(p.name)} ${p.active ? '' : '<span class="badge badge-outline">Nonaktif</span>'}</h2>
+          <p class="text-sm text-muted-foreground">${p.branchId ? S.branchName(p.branchId) : 'Semua cabang'} · ${n} siswa aktif</p></div>
+          <button class="btn btn-ghost btn-sm" onclick="toggleProgram(${p.id})">${p.active ? 'Nonaktifkan' : 'Aktifkan'}</button></div>
+        <ul class="divide-y rounded-lg border">${S.itemsOf(p.id).map((i) => itemRow(i)).join('') || '<li class="p-4 text-sm text-muted-foreground">Belum ada komponen biaya.</li>'}</ul>
+        <div><button class="btn btn-outline btn-sm" onclick="openItem(${p.id})"><i data-lucide="plus"></i>Komponen biaya</button></div></section>` }).join('')}</div>
+    <p class="text-xs text-muted-foreground">Program dan komponen tidak pernah dihapus. Yang nonaktif tidak menerima pendaftaran baru; siswa yang sudah terdaftar tetap berjalan.</p>`
+  P.icons()
+}
+function itemRow(i) {
+  const rows = db.prices.filter((x) => x.itemId === i.id), now = rows.filter((x) => x.from <= THIS && !rows.some((y) => y.from > x.from && y.from <= THIS && y.min <= x.min && x.max <= y.max)), later = rows.filter((x) => x.from > THIS), old = rows.filter((x) => !now.includes(x) && !later.includes(x))
+  const line = (x) => `<div class="kv"><span>${range(x)}${x.from > THIS ? ` <span class="text-xs">mulai ${S.mLabel(x.from)}</span>` : ''}</span><span class="font-medium tabular-nums">${P.rp(x.amount)}</span></div>`
+  return `<li class="space-y-2 p-4"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="text-sm font-medium">${UI.esc(i.name)} ${i.required ? '' : '<span class="badge badge-outline">Pilihan</span>'}</div>
+      <p class="text-xs text-muted-foreground">${S.planText(i.plan, i.params)} · kas: ${UI.esc(i.category)}${used(i.id) ? ' · <i data-lucide="lock" class="inline size-3"></i> jenis terkunci' : ''}</p></div>
+      <button class="btn btn-ghost btn-sm shrink-0" onclick="openPrice(${i.id})"><i data-lucide="plus"></i>Harga</button></div>
+    <div class="text-sm">${now.sort((a, b) => a.min - b.min).map(line).join('') || '<p class="text-warning">Belum ada harga yang berlaku.</p>'}</div>
+    ${later.length ? `<div class="rounded-md bg-muted/60 px-3 py-1.5 text-sm">${later.map(line).join('')}</div>` : ''}
+    ${old.length ? `<details class="text-xs text-muted-foreground"><summary class="cursor-pointer">Harga lama</summary>${old.map((x) => `<div class="kv"><span>${range(x)}, mulai ${S.mLabel(x.from)}</span><span>${P.rp(x.amount)}</span></div>`).join('')}</details>` : ''}</li>`
+}
+const show = (id, msg) => { $(id).textContent = msg; $(id).hidden = !msg; return !!msg }
+
+// ---- program
+document.body.insertAdjacentHTML('beforeend', UI.dialog('program', 'Program baru', `${UI.field('Nama program *', '<input id="pName" class="input" placeholder="Intensif SNBT">')}
+  ${UI.field('Berlaku di', `<select id="pBranch" class="input"><option value="">Semua cabang</option>${db.branches.filter((b) => b.active).map((b) => `<option value="${b.id}">${b.name}</option>`).join('')}</select>`)}<p id="pErr" class="text-sm text-destructive" hidden></p>`,
+  `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveProgram()">Simpan program</button>`))
+function openProgram() { $('pName').value = ''; show('pErr', ''); P.open('program') }
+function saveProgram() {
+  const name = $('pName').value.trim()
+  if (show('pErr', !name ? 'Nama program wajib diisi.' : db.programs.some((p) => p.name.toLowerCase() === name.toLowerCase()) ? 'Nama program sudah dipakai.' : '')) return
+  db.programs.push({ id: db.next.program++, name, branchId: +$('pBranch').value || null, active: true }); S.save(); S.log('Program dibuat', name); P.close('program'); render(); P.toast('Program dibuat. Tambahkan komponen biayanya.')
+}
+function toggleProgram(id) { const p = S.program(id); p.active = !p.active; S.save(); S.log(p.active ? 'Program diaktifkan' : 'Program dinonaktifkan', p.name); render(); P.toast(`${p.name} ${p.active ? 'aktif' : 'nonaktif'}.`) }
+
+// ---- fee item, with a live example of its schedule
+document.body.insertAdjacentHTML('beforeend', UI.sheet('item', '<span id="iTitle"></span>', `
+  <div class="grid gap-3 sm:grid-cols-2">${UI.field('Nama *', '<input id="iName" class="input" placeholder="SPP" oninput="drawItem()">')}${UI.field('Kategori di buku kas *', '<input id="iCat" class="input" list="iCats"><datalist id="iCats"></datalist>')}</div>
+  ${UI.field('Jenis tagihan', `<select id="iPlan" class="input" onchange="drawItem()"><option value="one_time">Sekali</option><option value="recurring" selected>Berkala</option><option value="installment">Cicilan</option><option disabled>Paket sesi (fase C)</option><option disabled>Per kedatangan (fase C)</option></select>`)}
+  <div id="iParams" class="grid gap-3 sm:grid-cols-2"></div>
+  ${UI.field('<span id="iAmountLabel">Harga semua kelas *</span>', '<input id="iAmount" class="input" inputmode="numeric" value="200000" oninput="drawItem()">', 'Harga per kelas bisa ditambah setelah disimpan.')}
+  <label class="flex items-center gap-2 text-sm"><input id="iReq" type="checkbox" checked class="size-4 accent-[var(--primary)]">Wajib untuk setiap siswa program ini</label>
+  <div class="space-y-2 rounded-lg border p-4"><div class="text-sm font-medium">Contoh: siswa mulai <input id="iStart" type="date" class="input ml-1 inline-flex h-8 w-auto py-0" value="${S.TODAY}" onchange="drawItem()"></div><div id="iPreview" class="text-sm"></div></div>
+  <p id="iErr" class="text-sm text-destructive" hidden></p>`, `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveItem()">Simpan komponen</button>`))
+let shownPlan = ''
+function openItem(programId) {
+  itemFor = programId; shownPlan = ''
+  $('iTitle').textContent = `Komponen biaya, ${S.program(programId).name}`; $('iName').value = ''; $('iCat').value = ''
+  $('iCats').innerHTML = [...new Set(db.items.map((i) => i.category))].map((c) => `<option>${UI.esc(c)}</option>`).join('')
+  show('iErr', ''); drawItem(); P.open('item')
+}
+const days = (id) => UI.field('Jatuh tempo', `<select id="${id}" class="input" onchange="drawItem()"><option value="">Tanggal mulai siswa</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${i === 9 ? 'selected' : ''}>${i === 30 ? 'Akhir bulan' : `Tanggal ${i + 1}`}</option>`).join('')}</select>`)
+const every = UI.field('Setiap', `<select id="iInt" class="input" onchange="drawItem()">${[[1, 'bulan'], [3, '3 bulan'], [6, '6 bulan'], [12, '12 bulan']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)
+function readItem() {
+  const plan = $('iPlan').value, num = (id) => P.digits($(id)?.value || '')
+  const params = plan === 'recurring' ? { interval: +$('iInt').value, periods: num('iPer') || null, dueDay: +$('iDay').value || null, prorate: $('iPro').checked }
+    : plan === 'installment' ? { dp: num('iDp'), count: num('iCount'), interval: +$('iInt').value, dueDay: +$('iDay').value || null } : {}
+  return { name: $('iName').value.trim(), category: $('iCat').value.trim(), plan, params, amount: num('iAmount') }
+}
+function drawItem() {
+  const plan = $('iPlan').value
+  if (plan !== shownPlan) {
+    shownPlan = plan
+    $('iParams').innerHTML = plan === 'recurring' ? `${every}${days('iDay')}${UI.field('Berapa kali', '<input id="iPer" class="input" inputmode="numeric" placeholder="Tanpa batas" oninput="drawItem()">')}<label class="flex items-center gap-2 self-end pb-2 text-sm"><input id="iPro" type="checkbox" class="size-4 accent-[var(--primary)]" onchange="drawItem()">Prorata di periode pertama</label>`
+      : plan === 'installment' ? `${UI.field('Uang muka (DP)', '<input id="iDp" class="input" inputmode="numeric" value="500000" oninput="drawItem()">')}${UI.field('Jumlah cicilan', '<input id="iCount" class="input" inputmode="numeric" value="3" oninput="drawItem()">')}${every}${days('iDay')}` : ''
+    $('iAmountLabel').textContent = plan === 'installment' ? 'Harga total, semua kelas *' : 'Harga semua kelas *'
+    $('iAmount').value = plan === 'installment' ? '3000000' : '200000'
+  }
+  const i = readItem(), rows = $('iStart').value && !itemError(i, true) ? S.schedule({ ...i, name: i.name || 'Komponen' }, i.amount, $('iStart').value, 7) : []
+  $('iPreview').innerHTML = rows.slice(0, 6).map((x) => `<div class="kv"><span>${UI.esc(x.text)}<span class="block text-xs">jatuh tempo ${UI.date(x.due)}</span></span><span class="tabular-nums">${P.rp(x.amount)}</span></div>`).join('') + (rows.length > 6 ? '<p class="pt-1 text-xs text-muted-foreground">dan seterusnya</p>' : '') || '<p class="text-muted-foreground">Lengkapi isian untuk melihat jadwalnya.</p>'
+}
+function itemError(i, preview) {
+  if (!preview && !i.name) return 'Nama wajib diisi.'
+  if (!preview && !i.category) return 'Kategori wajib diisi.'
+  if (i.plan === 'installment' && !(i.params.count >= 1)) return 'Jumlah cicilan minimal 1.'
+  if (i.plan === 'installment' && i.params.dp >= i.amount) return 'DP harus lebih kecil dari harga total.'
+  return ''
+}
+function saveItem() {
+  const { amount, ...i } = readItem()
+  if (show('iErr', itemError({ ...i, amount }))) return
+  const id = db.next.item++
+  db.items.push({ id, programId: itemFor, ...i, required: $('iReq').checked, active: true }); db.prices.push({ id: db.next.price++, itemId: id, min: 0, max: 12, amount, from: THIS })
+  S.save(); S.log('Komponen biaya dibuat', `${S.program(itemFor).name}, ${i.name}: ${P.rp(amount)}`); P.close('item'); render(); P.toast('Komponen disimpan. Berlaku untuk pendaftaran berikutnya.')
+}
+
+// ---- price row
+document.body.insertAdjacentHTML('beforeend', UI.dialog('price', '<span id="hTitle"></span>', `<div class="grid grid-cols-2 gap-3">${UI.field('Kelas dari', `<select id="hA" class="input">${Array.from({ length: 13 }, (_, g) => `<option value="${g}">${S.gradeLabel(g)}</option>`).join('')}</select>`)}${UI.field('sampai', `<select id="hB" class="input">${Array.from({ length: 13 }, (_, g) => `<option value="${g}">${S.gradeLabel(g)}</option>`).join('')}</select>`)}
+    ${UI.field('Harga', '<input id="hM" class="input" inputmode="numeric">')}${UI.field('Berlaku mulai', `<input id="hF" type="month" class="input" value="${THIS}">`)}</div>
+  <p class="text-xs text-muted-foreground">Harga lama tidak diubah. Siswa yang sudah terdaftar tetap memakai harganya sampai kamu menerapkan harga baru.</p><p id="hErr" class="text-sm text-destructive" hidden></p>`,
+  `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="savePrice()">Simpan harga</button>`))
+function openPrice(id) {
+  priceItem = db.items.find((i) => i.id === id)
+  const gap = S.noPrice().find((m) => m.fee.itemId === id)?.student.grade
+  $('hTitle').textContent = `Harga ${priceItem.name}, ${S.program(priceItem.programId).name}`; $('hA').value = $('hB').value = gap ?? 1; $('hM').value = ''; show('hErr', ''); P.open('price')
+}
+function savePrice() {
+  const x = { itemId: priceItem.id, min: +$('hA').value, max: +$('hB').value, amount: P.digits($('hM').value), from: $('hF').value }
+  if (show('hErr', x.min > x.max ? 'Rentang kelas terbalik.' : !$('hM').value.trim() ? 'Harga wajib diisi.' : !x.from ? 'Bulan berlaku wajib diisi.' : db.prices.some((y) => y.itemId === x.itemId && y.from === x.from && y.min <= x.max && x.min <= y.max) ? 'Rentang kelas tumpang tindih dengan harga lain.' : '')) return
+  db.prices.push({ id: db.next.price++, ...x }); S.save(); S.log('Harga ditambah', `${S.program(priceItem.programId).name}, ${priceItem.name}, ${range(x)}: ${P.rp(x.amount)} mulai ${S.mLabel(x.from)}`)
+  P.close('price'); render(); const n = S.priceOffers(x.from > THIS ? x.from : THIS).length
+  P.toast(n ? `Harga disimpan. ${n} siswa masih memakai harga lama; buka Terapkan harga baru bila perlu.` : 'Harga disimpan.')
+}
+</script>
+</body>
+</html>

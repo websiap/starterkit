@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kartu siswa · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="siswa" data-title="Kartu siswa" class="space-y-6"></main>
+<script>
+// One student's programs, invoices and payments in time order (SPEC §6.17).
+const db = S.db, s = S.student(+new URLSearchParams(location.search).get('id')) || S.student(11)
+const enrollBadge = { aktif: 'badge-success', selesai: 'badge-secondary', berhenti: 'badge-outline' }
+function render() {
+  const page = document.getElementById('page')
+  if (!S.inScope(s.branchId)) { page.innerHTML = '<p class="py-16 text-center text-sm text-muted-foreground">Siswa tidak ditemukan. (Cabang lain dijawab 404.)</p>'; return }
+  const invoices = db.invoices.filter((v) => v.studentId === s.id), open = S.openInvoices(s.id), owed = open.reduce((a, v) => a + v.owed, 0), over = open.filter((v) => S.isOverdue(v)).reduce((a, v) => a + v.owed, 0)
+  const rows = [...invoices.map((v) => ({ at: v.issuedOn, o: 0, html: `<td><span class="font-medium">Tagihan</span> <span class="font-mono text-xs text-muted-foreground">${v.number}</span><span class="block text-xs text-muted-foreground">${S.linesOf(v.id).map((l) => UI.esc(l.text)).join(', ')} · jatuh tempo ${UI.date(v.dueOn)}</span></td><td>${UI.billBadge(S.state(v))}</td><td class="text-right tabular-nums ${v.voided ? 'text-muted-foreground line-through' : ''}">${P.rp(v.total)}</td><td></td>` })),
+    ...db.payments.filter((p) => p.studentId === s.id).map((p) => ({ at: p.paidOn, o: 1, html: `<td><span class="font-medium">Pembayaran</span> <a class="font-mono text-xs text-primary" href="kwitansi.html?id=${p.id}">${p.number}</a><span class="block text-xs text-muted-foreground">${S.allocationsOf(p.id).map((a) => UI.esc(db.lines.find((l) => l.id === a.lineId).text)).join(', ')}</span></td><td>${p.voided ? '<span class="badge badge-outline">Batal</span>' : ''}</td><td></td><td class="text-right tabular-nums ${p.voided ? 'text-muted-foreground line-through' : 'text-success'}">${P.rp(p.amount)}</td>` }))]
+    .sort((a, b) => b.at.localeCompare(a.at) || b.o - a.o)
+  page.innerHTML = `${UI.head(UI.esc(s.name), `${S.gradeLabel(s.grade)} · ${S.branchName(s.branchId)} · wali ${UI.esc(s.parentName)}`, open.length ? `<a class="btn btn-outline" target="_blank" href="${S.waReminder(open)}"><i data-lucide="message-circle"></i>Ingatkan</a><a class="btn btn-primary" href="app-tagihan.html?bayar=${s.id}">Bayar</a>` : '')}
+    <div class="grid grid-cols-2 gap-3"><div class="stat"><div class="text-sm text-muted-foreground">Belum dibayar</div><div class="text-lg font-semibold whitespace-nowrap tabular-nums sm:text-2xl">${P.rp(owed)}</div><div class="text-xs text-muted-foreground">${open.length} tagihan</div></div>
+      <div class="stat"><div class="text-sm text-muted-foreground">Lewat jatuh tempo</div><div class="text-lg font-semibold whitespace-nowrap tabular-nums sm:text-2xl ${over ? 'text-destructive' : ''}">${P.rp(over)}</div></div></div>
+    <section class="space-y-3"><h2 class="font-semibold">Program</h2><div class="grid gap-3 md:grid-cols-2">${S.enrollmentsOf(s.id).map((e) => `<div class="card gap-2 px-5"><div class="flex items-center justify-between"><span class="font-medium">${S.program(e.programId).name}</span><span class="badge ${enrollBadge[e.status]}">${e.status[0].toUpperCase() + e.status.slice(1)}</span></div>
+      <p class="text-xs text-muted-foreground">Mulai ${UI.date(e.startOn)}${e.endOn ? `, berakhir ${UI.date(e.endOn)}` : ''}</p>${S.feesOf(e.id).map((f) => `<div class="kv"><span>${f.name}</span><span class="tabular-nums">${f.amount == null ? '<span class="text-warning">harga belum diatur</span>' : P.rp(f.amount)}${f.nextFrom ? `<span class="block text-xs text-muted-foreground">${P.rp(f.nextAmount)} mulai ${S.mLabel(f.nextFrom)}</span>` : ''}</span></div>`).join('')}</div>`).join('') || '<p class="text-sm text-muted-foreground">Belum ikut program.</p>'}</div></section>
+    <section class="space-y-3"><h2 class="font-semibold">Riwayat</h2><div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Tanggal</th><th>Transaksi</th><th></th><th class="text-right">Ditagih</th><th class="text-right">Dibayar</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="whitespace-nowrap tabular-nums">${UI.date(r.at)}</td>${r.html}</tr>`).join('') || '<tr><td colspan="5" class="py-10 text-center text-muted-foreground">Belum ada transaksi.</td></tr>'}</tbody></table></div></section>`
+}
+</script>
+</body>
+</html>

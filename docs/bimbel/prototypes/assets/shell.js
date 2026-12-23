@@ -12,11 +12,12 @@ const NAV = [
     { id: 'presensi', label: 'Presensi guru', icon: 'scan-qr-code', href: 'app-presensi.html' },
   ] },
   { label: 'Keuangan', items: [
-    { id: 'spp', label: 'Tagihan SPP', icon: 'receipt-text', href: 'app-spp.html' },
+    { id: 'tagihan', label: 'Tagihan', icon: 'receipt-text', href: 'app-tagihan.html' },
     { id: 'kas', label: 'Buku kas', icon: 'wallet', href: 'app-kas.html' },
   ] },
   { label: 'Pengelolaan', pusat: true, items: [
-    { id: 'pengaturan', label: 'Cabang & tarif', icon: 'building-2', href: 'app-pengaturan.html' },
+    { id: 'program', label: 'Program & harga', icon: 'layers', href: 'app-program.html' },
+    { id: 'pengaturan', label: 'Cabang & pengaturan', icon: 'building-2', href: 'app-pengaturan.html' },
     { id: 'audit', label: 'Audit log', icon: 'history', href: 'app-audit.html' },
     { id: 'pengguna', label: 'Pengguna', icon: 'user-cog', href: '#' },
     { id: 'backup', label: 'Backup', icon: 'database-backup', href: '#' },

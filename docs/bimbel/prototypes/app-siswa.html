@@ -12,7 +12,8 @@
 <body>
 <main id="page" data-page="siswa" class="space-y-6"></main>
 <script>
-// Students (SPEC §4.1–§4.3, §4.6): data table, registration, status, archive, yearly promotion, paste import.
+// Students (SPEC §4.1–§4.3, §4.6, §6.2): data table, registration with a program, status, archive, yearly promotion with
+// the price offer, paste import.
 const db = S.db
 let q = '', fLevel = '', fStatus = '', fTeacher = '', archived = false, editing = null
 
@@ -25,7 +26,6 @@ function rows() {
 function render() {
   const page = document.getElementById('page')
   const list = rows()
-  const fee = 100000
   page.innerHTML = `${UI.head('Siswa', S.branch ? S.branchName(S.branch) : 'Semua cabang',
       S.branch ? `<button class="btn btn-outline" onclick="P.open('import')"><i data-lucide="clipboard-paste"></i>Impor</button><button class="btn btn-outline" onclick="openPromo()"><i data-lucide="arrow-up-circle"></i>Kenaikan kelas</button><button class="btn btn-primary" onclick="openNew()"><i data-lucide="user-plus"></i>Daftarkan siswa</button>` : '')}
     ${UI.needBranch()}
@@ -53,7 +53,7 @@ function form(s = {}) {
   const g = s.grade ?? 1
   return `<div class="grid gap-4 sm:grid-cols-2">
     <div class="sm:col-span-2">${UI.field('Nama lengkap *', `<input class="input" id="fName" value="${UI.esc(s.name || '')}">`)}</div>
-    ${UI.field('Kelas *', `<select class="input" id="fGrade" onchange="document.getElementById('fLevel').textContent=S.level(+this.value)">${[0, ...Array.from({ length: 12 }, (_, i) => i + 1)].map((x) => `<option value="${x}" ${x === g ? 'selected' : ''}>${S.gradeLabel(x)}</option>`).join('')}</select>`, 'Jenjang dihitung dari kelas: <b id="fLevel">' + S.level(g) + '</b>')}
+    ${UI.field('Kelas *', `<select class="input" id="fGrade" onchange="document.getElementById('fLevel').textContent=S.level(+this.value);drawEnroll()">${[0, ...Array.from({ length: 12 }, (_, i) => i + 1)].map((x) => `<option value="${x}" ${x === g ? 'selected' : ''}>${S.gradeLabel(x)}</option>`).join('')}</select>`, 'Jenjang dihitung dari kelas: <b id="fLevel">' + S.level(g) + '</b>')}
     ${UI.field('Tanggal lahir *', `<input type="date" class="input" id="fBirth" value="${s.birthDate || ''}">`)}
     ${UI.field('Tempat lahir', `<input class="input" value="${UI.esc(s.birthPlace || '')}">`)}
     ${UI.field('Nama orang tua/wali *', `<input class="input" id="fParent" value="${UI.esc(s.parentName || '')}">`)}
@@ -62,15 +62,77 @@ function form(s = {}) {
   </div><p id="formErr" class="text-sm text-destructive" hidden></p>`
 }
 function openNew() {
-  editing = null
+  editing = enrollFor = null; enrollGrade = () => +document.getElementById('fGrade').value
   document.getElementById('sheetTitle').textContent = 'Daftarkan siswa'
-  document.querySelector('#studentSheet [data-body]').innerHTML = form() + `<div class="space-y-3 rounded-lg border p-4">
-    <div class="kv"><span>Biaya pendaftaran</span><span>${P.rp(100000)}</span></div>
-    ${UI.field('Diskon', `<input class="input" id="fDisc" inputmode="numeric" value="0" oninput="document.getElementById('fTotal').textContent=P.rp(Math.max(0,100000-Math.min(100000,P.digits(this.value))))">`)}
-    <div class="kv font-medium"><span>Dicatat ke kas (Pendaftaran)</span><span id="fTotal">${P.rp(100000)}</span></div>
-    <p class="text-xs text-muted-foreground">Tagihan SPP November 2026 dibuat bila tarif jenjangnya ada.</p></div>`
-  P.open('studentSheet')
+  document.querySelector('#studentSheet [data-body]').innerHTML = form() + enrollBox(true)
+  pickProgram(); P.open('studentSheet')
 }
+
+// ---- program choice: shared by registration and by "Daftarkan ke program" (one box on the page at a time)
+let enrollGrade = () => +document.getElementById('fGrade').value, enrollFor = null
+const el = (id) => document.getElementById(id)
+function enrollBox(optional, taken = []) {
+  const programs = S.programsFor(enrollFor?.branchId ?? S.branch).filter((p) => !taken.includes(p.id))
+  return `<div class="space-y-4 rounded-lg border p-4" id="enrollBox"><div class="grid gap-4 sm:grid-cols-2">${UI.field('Program', `<select id="eProgram" class="input" onchange="pickProgram()">${programs.map((p) => `<option value="${p.id}">${UI.esc(p.name)}</option>`).join('')}${optional ? '<option value="">Tanpa program dulu</option>' : ''}</select>`)}
+    <div id="eStartRow">${UI.field('Mulai', `<input id="eStart" type="date" class="input" value="${S.TODAY}" onchange="drawEnroll()">`)}</div></div>
+    <div id="eBody" class="space-y-4"><div id="eItems" class="space-y-2"></div>
+      <div id="eOnce" class="space-y-4">${UI.field('Diskon biaya awal', '<input class="input" id="eDisc" inputmode="numeric" value="0" oninput="drawEnroll()">')}
+        <div class="flex flex-wrap items-center gap-3 text-sm"><label class="flex items-center gap-2"><input id="ePay" type="checkbox" checked class="size-4 accent-[var(--primary)]" onchange="drawEnroll()">Biaya awal langsung dibayar</label>
+        <select id="eMethod" class="input h-8 w-auto py-0" aria-label="Metode"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select></div></div>
+      <div id="ePreview" class="space-y-2"></div></div></div>`
+}
+function pickProgram() {
+  const id = +el('eProgram').value
+  el('eBody').hidden = el('eStartRow').hidden = !id
+  el('eItems').innerHTML = S.itemsOf(id).map((i) => `<label class="flex items-start gap-2 text-sm"><input type="checkbox" class="eItem mt-0.5 size-4 accent-[var(--primary)]" value="${i.id}" checked ${i.required ? 'disabled' : ''} onchange="drawEnroll()"><span class="flex-1">${UI.esc(i.name)}${i.required ? '' : ' <span class="badge badge-outline">Pilihan</span>'}<span class="block text-xs text-muted-foreground">${S.planText(i.plan, i.params)}</span></span><span class="tabular-nums" data-price="${i.id}"></span></label>`).join('')
+  drawEnroll()
+}
+const readEnroll = () => ({ programId: +el('eProgram').value, startOn: el('eStart').value, itemIds: [...document.querySelectorAll('.eItem:checked')].map((x) => +x.value), discount: P.digits(el('eDisc').value), payNow: el('ePay').checked, method: el('eMethod').value })
+const onceTotal = (v) => S.itemsOf(v.programId).filter((i) => i.plan === 'one_time' && v.itemIds.includes(i.id)).reduce((a, i) => a + (S.priceFor(i.id, enrollGrade(), v.startOn.slice(0, 7)) || 0), 0)
+function enrollError(v) { return !v.programId ? '' : !v.startOn ? 'Tanggal mulai wajib diisi.' : v.discount > onceTotal(v) ? 'Diskon melebihi biaya pendaftaran.' : '' }
+function drawEnroll() {
+  for (const id of ['formErr', 'enErr']) if (el(id)) el(id).hidden = true // the old message is about the old values
+  if (!el('enrollBox')) return
+  const v = readEnroll()
+  if (!v.programId || !v.startOn) return
+  const ym = v.startOn.slice(0, 7), r = S.previewEnroll(v.programId, v.itemIds, enrollGrade(), v.startOn, v.discount)
+  document.querySelectorAll('[data-price]').forEach((x) => { const n = S.priceFor(+x.dataset.price, enrollGrade(), ym); x.innerHTML = n == null ? '<span class="text-warning">belum ada harga</span>' : P.rp(n) })
+  el('eOnce').hidden = !onceTotal(v); el('eMethod').hidden = !v.payNow
+  const paid = v.payNow ? r.invoices.reduce((a, i) => a + i.lines.filter((l) => l.once).reduce((b, l) => b + l.amount, 0), 0) : 0
+  const later = S.itemsOf(v.programId).filter((i) => i.plan === 'installment' && v.itemIds.includes(i.id)).flatMap((i) => { const n = S.priceFor(i.id, enrollGrade(), ym); return n == null ? [] : S.schedule(i, n, v.startOn, 24).filter((x) => !r.invoices.some((y) => y.lines.some((l) => l.text === x.text))) })
+  el('ePreview').innerHTML = `<div class="text-sm font-medium">Terbit sekarang</div>${r.invoices.map((i) => `<div class="rounded-md bg-muted/60 p-3 text-sm"><div class="flex justify-between text-xs text-muted-foreground"><span>Jatuh tempo ${UI.date(i.due)}</span></div>${i.lines.map((l) => `<div class="kv"><span>${UI.esc(l.text)}${l.discount ? ` <span class="text-xs">(diskon ${P.rp(l.discount)})</span>` : ''}</span><span class="tabular-nums">${P.rp(l.amount)}</span></div>`).join('')}</div>`).join('') || '<p class="text-sm text-muted-foreground">Belum ada tagihan untuk tanggal mulai ini.</p>'}
+    ${later.length ? `<details class="text-sm"><summary class="cursor-pointer text-muted-foreground">${later.length} cicilan berikutnya</summary>${later.map((x) => `<div class="kv"><span>${UI.esc(x.text)}, ${UI.date(x.due)}</span><span class="tabular-nums">${P.rp(x.amount)}</span></div>`).join('')}</details>` : ''}
+    ${r.noPrice.length ? `<p class="text-sm text-warning">Belum ada harga untuk ${S.gradeLabel(enrollGrade())}: ${r.noPrice.join(', ')}. Tidak ditagih sampai Admin Pusat mengisinya.</p>` : ''}
+    ${paid ? `<div class="flex justify-between text-sm font-medium"><span>Dibayar sekarang, dengan kwitansi</span><span class="tabular-nums">${P.rp(paid)}</span></div>` : ''}`
+}
+const enrolled = (r) => r.payment ? ` Kwitansi ${r.payment.number}.` : r.invoices.length ? ` ${r.invoices.length} tagihan terbit.` : ''
+
+// ---- existing student: another program, or ending one
+document.body.insertAdjacentHTML('beforeend', UI.dialog('enroll', '<span id="enTitle"></span>', '<div id="enBody" class="max-h-[65vh] overflow-auto"></div><p id="enErr" class="text-sm text-destructive" hidden></p>', `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveEnroll()">Daftarkan</button>`))
+function openEnroll() {
+  const s = enrollFor = editing, taken = S.enrollmentsOf(s.id).filter((e) => e.status === 'aktif').map((e) => e.programId)
+  if (s.status !== 'aktif') return P.toast('Hanya siswa aktif yang bisa didaftarkan ke program.', 'error')
+  if (S.programsFor(s.branchId).every((p) => taken.includes(p.id))) return P.toast('Siswa sudah ikut semua program di cabangnya.', 'error')
+  P.close('studentSheet'); document.querySelector('#studentSheet [data-body]').innerHTML = ''
+  enrollGrade = () => s.grade; el('enTitle').textContent = `Daftarkan ${s.name} ke program`; el('enErr').hidden = true
+  el('enBody').innerHTML = enrollBox(false, taken); pickProgram(); P.open('enroll')
+}
+function saveEnroll() {
+  const v = readEnroll(), s = enrollFor, bad = enrollError(v)
+  try { if (bad) throw new Error(bad); const r = S.enroll(s.id, v.programId, v); P.close('enroll'); el('enBody').innerHTML = ''; render(); openEdit(s.id); P.toast(`${s.name} terdaftar di ${S.program(v.programId).name}.${enrolled(r)}`) }
+  catch (e) { el('enErr').textContent = e.message; el('enErr').hidden = false }
+}
+let stopping = null
+document.body.insertAdjacentHTML('beforeend', UI.dialog('stop', '<span id="stTitle"></span>', '<div id="stBody" class="space-y-4"></div>', `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-destructive" onclick="doStop()">Akhiri program</button>`))
+function openStop(enrollmentId) {
+  const e = stopping = db.enrollments.find((x) => x.id === enrollmentId), inst = S.feesOf(e.id).filter((f) => f.plan === 'installment')
+  el('stTitle').textContent = `Akhiri ${S.program(e.programId).name}`
+  el('stBody').innerHTML = `${UI.field('Sebagai', '<select id="stAs" class="input"><option value="berhenti">Berhenti</option><option value="selesai">Selesai</option></select>')}
+    <p class="text-sm text-muted-foreground">Biaya berkala tidak ditagih lagi. Tagihan yang sudah terbit untuk periode sebelumnya tetap harus dibayar.</p>
+    ${inst.length ? `<label class="flex items-start gap-2 text-sm"><input id="stWaive" type="checkbox" class="mt-0.5 size-4 accent-[var(--primary)]"><span>Hapus sisa cicilan<span class="block text-xs text-muted-foreground">Bila tidak dicentang, cicilan ${inst.map((f) => f.name).join(', ')} tetap terbit sesuai jadwal.</span></span></label>` : ''}`
+  P.open('stop')
+}
+function doStop() { S.stop(stopping.id, el('stAs').value, !!el('stWaive')?.checked); P.close('stop'); openEdit(stopping.studentId); P.toast('Program diakhiri.') }
 function openEdit(id) {
   const s = editing = S.student(id)
   document.getElementById('sheetTitle').textContent = s.name
@@ -78,16 +140,19 @@ function openEdit(id) {
     <div class="space-y-2 rounded-lg border p-4"><div class="text-sm font-medium">Status</div><div class="flex flex-wrap gap-2">
       ${['aktif', 'cuti', 'keluar'].map((v) => `<button class="btn btn-sm ${s.status === v ? 'btn-secondary' : 'btn-outline'}" onclick="setStatus('${v}')">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}
       <button class="btn btn-sm btn-ghost ml-auto text-destructive" onclick="toggleArchive()"><i data-lucide="${s.archived ? 'archive-restore' : 'archive'}"></i>${s.archived ? 'Pulihkan' : 'Arsipkan'}</button></div>
-      <p class="text-xs text-muted-foreground">Keluar melepas guru dan jadwal. Arsip menyembunyikan siswa dari daftar dan tagihan; riwayat SPP dan kas tetap.</p></div>
+      <p class="text-xs text-muted-foreground">Keluar melepas guru dan jadwal serta menghentikan programnya. Arsip menyembunyikan siswa dari daftar dan tagihan; riwayat tagihan dan kas tetap.</p></div>
     <div class="space-y-1 rounded-lg border p-4 text-sm"><div class="kv"><span>Guru</span><span>${s.teacherId ? S.teacher(s.teacherId).name : '—'} <a class="text-primary" href="app-guru.html">Atur</a></span></div>
-      <div class="kv"><span>SPP belum lunas</span><span>${db.bills.filter((b) => b.studentId === s.id && (b.status === 'belum_bayar' || b.status === 'sebagian')).length} bulan <a class="text-primary" href="app-spp.html">Lihat</a></span></div></div>` + form(s)
+      <div class="kv"><span>Belum dibayar</span><span class="tabular-nums">${P.rp(S.openInvoices(s.id).reduce((a, v) => a + v.owed, 0))} <a class="text-primary" href="app-kartu.html?id=${s.id}">Kartu siswa</a></span></div></div>
+    <div class="space-y-2 rounded-lg border p-4"><div class="flex items-center justify-between"><span class="text-sm font-medium">Program</span><button class="btn btn-outline btn-sm" onclick="openEnroll()"><i data-lucide="plus"></i>Daftarkan ke program</button></div>
+      ${S.enrollmentsOf(s.id).map((e) => `<div class="flex items-center gap-2 text-sm"><span class="flex-1">${UI.esc(S.program(e.programId).name)}<span class="block text-xs text-muted-foreground">mulai ${UI.date(e.startOn)} · ${S.feesOf(e.id).map((f) => `${f.name} ${f.amount == null ? 'belum ada harga' : P.rp(f.amount)}`).join(', ')}</span></span>${e.status === 'aktif' ? `<button class="btn btn-ghost btn-sm" onclick="openStop(${e.id})">Akhiri</button>` : `<span class="badge badge-outline">${e.status}</span>`}</div>`).join('') || '<p class="text-sm text-muted-foreground">Belum ikut program.</p>'}</div>` + form(s)
+  P.icons()
   P.open('studentSheet')
 }
 function saveStudent() {
   const name = document.getElementById('fName').value.trim(), parent = document.getElementById('fParent').value.trim()
   const phone = document.getElementById('fPhone').value.replace(/\D/g, '').replace(/^0/, '62'), birth = document.getElementById('fBirth').value
   const grade = +document.getElementById('fGrade').value
-  const err = !name ? 'Nama wajib diisi.' : !birth ? 'Tanggal lahir wajib diisi.' : !parent ? 'Nama orang tua wajib diisi.' : !/^62\d{8,13}$/.test(phone) ? 'Nomor WhatsApp tidak valid.' : ''
+  const err = !name ? 'Nama wajib diisi.' : !birth ? 'Tanggal lahir wajib diisi.' : !parent ? 'Nama orang tua wajib diisi.' : !/^62\d{8,13}$/.test(phone) ? 'Nomor WhatsApp tidak valid.' : editing ? '' : enrollError(readEnroll())
   const box = document.getElementById('formErr')
   if (err) { box.textContent = err; box.hidden = false; return }
   if (editing) {
@@ -96,16 +161,14 @@ function saveStudent() {
     S.save(); P.close('studentSheet'); render(); P.toast(lost ? 'Tersimpan. Guru dilepas karena tidak mengajar jenjang baru.' : 'Data siswa tersimpan.')
     return
   }
-  const disc = Math.min(100000, P.digits(document.getElementById('fDisc').value)), s = { id: db.next.student++, branchId: S.branch, name, grade, teacherId: null, status: 'aktif', archived: false, birthDate: birth, birthPlace: '', address: '', parentName: parent, parentPhone: phone, registeredOn: S.TODAY }
-  db.students.push(s)
-  if (100000 - disc > 0) db.cash.push({ id: db.next.cash++, branchId: S.branch, date: S.TODAY, type: 'masuk', category: 'Pendaftaran', amount: 100000 - disc, note: `Pendaftaran siswa baru: ${name}`, source: 'pendaftaran', voided: false })
-  const r = S.generate(S.branch, 2026, 11)
-  S.log('Siswa didaftarkan', `${name}, ${S.gradeLabel(grade)}, diskon ${P.rp(disc)}`, S.branch)
-  P.close('studentSheet'); render(); P.toast(`${name} terdaftar${r.created ? ', tagihan November dibuat' : r.noTariff.length ? ', tarif belum diatur' : ''}.`)
+  const v = readEnroll(), s = { id: db.next.student++, branchId: S.branch, name, grade, teacherId: null, status: 'aktif', archived: false, birthDate: birth, birthPlace: '', address: '', parentName: parent, parentPhone: phone, registeredOn: S.TODAY }
+  db.students.push(s); S.log('Siswa didaftarkan', `${name}, ${S.gradeLabel(grade)}`, S.branch)
+  const r = v.programId ? S.enroll(s.id, v.programId, v) : null
+  P.close('studentSheet'); render(); P.toast(`${name} terdaftar.${r ? enrolled(r) : ' Belum ikut program.'}`)
 }
 function setStatus(v) {
   const s = editing
-  if (v === 'keluar') { s.teacherId = null; db.sessions = db.sessions.filter((x) => x.studentId !== s.id) }
+  if (v === 'keluar') { s.teacherId = null; db.sessions = db.sessions.filter((x) => x.studentId !== s.id); S.enrollmentsOf(s.id).filter((e) => e.status === 'aktif').forEach((e) => S.stop(e.id, 'berhenti', false)) }
   let note = ''
   if (v === 'aktif' && s.status === 'cuti' && s.teacherId) { s.status = 'cuti'; const e = S.canAssign(s.teacherId, s.id); if (e) { s.teacherId = null; note = ' Guru dilepas: kuota penuh.' } }
   s.status = v; S.save(); S.log('Status siswa diubah', `${s.name}: ${v}`, s.branchId); openEdit(s.id); render(); P.toast(`Status ${s.name}: ${v}.${note}`)
@@ -139,18 +202,25 @@ function runPromo() {
   const ids = promoPicked()
   db.students.filter((s) => ids.includes(s.id) && s.branchId === S.branch && s.promotedYear !== YEAR).forEach((s) => {
     s.promotedYear = YEAR
-    if (s.grade >= 12) { s.status = 'keluar'; s.teacherId = null; graduated++; return }
+    if (s.grade >= 12) { s.status = 'keluar'; s.teacherId = null; S.enrollmentsOf(s.id).filter((e) => e.status === 'aktif').forEach((e) => S.stop(e.id, 'selesai', false)); graduated++; return }
     s.grade++; promoted++
     if (s.teacherId && !S.teacher(s.teacherId).levels.includes(S.level(s.grade))) s.teacherId = null
   })
   db.promotions.push({ branchId: S.branch, year: YEAR, at: S.TODAY, promoted, graduated }); S.save()
   S.log('Kenaikan kelas', `${S.branchName(S.branch)}: ${promoted} naik, ${graduated} lulus (dipilih ${ids.length})`, S.branch)
   P.close('promo'); render(); P.toast(`${promoted} siswa naik kelas, ${graduated} lulus.`)
+  const n = S.priceOffers(S.mAdd(S.TODAY.slice(0, 7), 1), ids).length
+  if (!n) return
+  el('offerText').textContent = `${n} dari siswa yang naik kelas punya harga berbeda di kelas barunya. Tidak ada yang berubah sampai kamu memilih siswanya.`
+  el('offerGo').href = `app-harga.html?siswa=${ids.join(',')}`; P.open('offer')
 }
+
+document.body.insertAdjacentHTML('beforeend', UI.dialog('offer', 'Terapkan harga baru?', '<p id="offerText" class="text-sm"></p>', `<button class="btn btn-outline" data-close>Tetap harga lama</button><a id="offerGo" class="btn btn-primary">Pilih siswa</a>`))
 
 // ---- paste import (PasteImport pattern)
 document.body.insertAdjacentHTML('beforeend', UI.dialog('import', 'Impor siswa dari spreadsheet', `<p class="text-sm text-muted-foreground">Salin baris dari Excel atau Google Sheets lalu tempel. Kolom: Nama, Kelas (0 untuk TK), Tanggal lahir, Nama orang tua, No. WA.</p>
-  <textarea id="paste" class="textarea min-h-32 font-mono text-xs" oninput="checkPaste()" placeholder="Nama&#9;Kelas&#9;Tgl lahir&#9;Orang tua&#9;No WA"></textarea><div id="pasteOut"></div>`,
+  <textarea id="paste" class="textarea min-h-32 font-mono text-xs" oninput="checkPaste()" placeholder="Nama&#9;Kelas&#9;Tgl lahir&#9;Orang tua&#9;No WA"></textarea><div id="pasteOut"></div>
+  <div class="grid gap-3 sm:grid-cols-2">${UI.field('Masukkan ke program', `<select id="impProgram" class="input"><option value="">Tanpa program dulu</option>${S.programsFor(S.branch).map((p, i) => `<option value="${p.id}" ${i ? '' : 'selected'}>${UI.esc(p.name)}</option>`).join('')}</select>`)}${UI.field('Mulai', `<input id="impStart" type="date" class="input" value="${S.TODAY}">`)}</div>`,
   `<button class="btn btn-outline" onclick="document.getElementById('paste').value='Hana Pertiwi\\t3\\t2018-04-02\\tIbu Pertiwi\\t081234500011\\nIqbal Ramadhan\\t13\\t2009-01-09\\tBpk Ramadhan\\t08123\\nJasmine Ayu\\t8\\t2013-06-21\\tIbu Ayu\\t081298700022';checkPaste()">Isi contoh</button><button class="btn btn-outline" data-close>Batal</button><button id="importGo" class="btn btn-primary" disabled onclick="doImport()">Simpan semua</button>`))
 let parsed = []
 function checkPaste() {
@@ -165,11 +235,16 @@ function checkPaste() {
   })
   const bad = parsed.filter((r) => r.errs.length).length
   document.getElementById('pasteOut').innerHTML = parsed.length ? `<div class="max-h-48 overflow-auto rounded-lg border"><table class="tbl text-xs"><tbody>${parsed.map((r) => `<tr><td>${UI.esc(r.name)}</td><td>${r.grade}</td><td>${r.errs.length ? `<span class="text-destructive">${r.errs.join(', ')}</span>` : '<span class="text-success">OK</span>'}</td></tr>`).join('')}</tbody></table></div>
-    <p class="mt-2 text-sm ${bad ? 'text-destructive' : 'text-muted-foreground'}">${bad ? `${bad} baris bermasalah. Perbaiki di spreadsheet lalu tempel lagi; tidak ada yang disimpan sebagian.` : `${parsed.length} siswa siap disimpan, tanpa biaya pendaftaran dan tagihan.`}</p>` : ''
+    <p class="mt-2 text-sm ${bad ? 'text-destructive' : 'text-muted-foreground'}">${bad ? `${bad} baris bermasalah. Perbaiki di spreadsheet lalu tempel lagi; tidak ada yang disimpan sebagian.` : `${parsed.length} siswa siap disimpan. Biaya sekali bayar tidak ditagih; biaya berkala ditagih pada Buat tagihan berikutnya.`}</p>` : ''
   document.getElementById('importGo').disabled = !parsed.length || !!bad
 }
 function doImport() {
-  parsed.forEach((r) => db.students.push({ id: db.next.student++, branchId: S.branch, name: r.name, grade: r.grade, teacherId: null, status: 'aktif', archived: false, birthDate: r.birth, birthPlace: '', address: '', parentName: r.parent, parentPhone: r.phone, registeredOn: S.TODAY }))
+  const program = +el('impProgram').value, startOn = el('impStart').value || S.TODAY
+  parsed.forEach((r) => {
+    const id = db.next.student++
+    db.students.push({ id, branchId: S.branch, name: r.name, grade: r.grade, teacherId: null, status: 'aktif', archived: false, birthDate: r.birth, birthPlace: '', address: '', parentName: r.parent, parentPhone: r.phone, registeredOn: S.TODAY })
+    if (program) S.enrollOnly(id, program, startOn)
+  })
   S.log('Impor siswa', `${parsed.length} siswa`, S.branch); P.close('import'); render(); P.toast(`${parsed.length} siswa diimpor.`)
 }
 if (location.hash === '#baru') addEventListener('load', () => S.branch && openNew())

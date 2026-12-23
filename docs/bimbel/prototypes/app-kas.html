@@ -12,7 +12,7 @@
 <body>
 <main id="page" data-page="kas" class="space-y-6"></main>
 <script>
-// Cash book (SPEC §7): entries, manual vs automatic (SPP, registration), monthly profit and loss, branches side by side.
+// Cash book (SPEC §7): entries, manual vs automatic (one entry per fee category of a payment), monthly profit and loss, branches side by side.
 const db = S.db
 let tab = 'transaksi', month = 11, fType = '', editId = null
 const mm = () => `2026-${String(month).padStart(2, '0')}`

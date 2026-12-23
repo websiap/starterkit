@@ -25,7 +25,7 @@ function render() {
     <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Cabang</th><th>Aksi</th><th>Detail</th></tr></thead><tbody>
     ${rows.map((a) => `<tr><td class="tabular-nums text-muted-foreground">${new Date(a.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td class="font-mono text-xs">${a.username}</td>
       <td>${a.branchId ? S.branchName(a.branchId).replace('Cabang ', '') : '<span class="text-muted-foreground">Pusat</span>'}</td><td><span class="badge badge-secondary">${a.action}</span></td><td class="max-w-md truncate">${UI.esc(a.detail)}</td></tr>`).join('')}
-    </tbody></table></div><p class="text-xs text-muted-foreground">Coba bayar SPP, ubah tarif, atau catat kas di halaman lain; entrinya muncul di sini.</p>`
+    </tbody></table></div><p class="text-xs text-muted-foreground">coba catat pembayaran, ubah harga, atau catat kas di halaman lain; entrinya muncul di sini.</p>`
   P.icons()
 }
 </script>

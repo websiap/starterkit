@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terapkan harga baru · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="program" data-title="Terapkan harga baru" class="space-y-6"></main>
+<script>
+// Bulk price change for students already enrolled (SPEC §6.2); after a promotion it opens with ?siswa=<ids>.
+const db = S.db, $ = (id) => document.getElementById(id), only = new URLSearchParams(location.search).get('siswa')?.split(',').map(Number)
+const MONTHS = Array.from({ length: 6 }, (_, i) => S.mAdd(S.TODAY.slice(0, 7), i))
+let ym = only ? MONTHS[1] : '2027-01', picked = new Set()
+function render() {
+  const list = S.priceOffers(ym, only).sort((a, b) => a.student.name.localeCompare(b.student.name))
+  picked = new Set([...picked].filter((id) => list.some((o) => o.fee.id === id)))
+  $('page').innerHTML = `${UI.head('Terapkan harga baru', only ? `Untuk ${only.length} siswa yang baru naik kelas.` : `${S.branch ? S.branchName(S.branch) : 'Semua cabang'}. Siswa yang harganya berbeda dari daftar harga.`)}
+    <div class="flex flex-wrap items-center gap-3 text-sm"><label class="flex items-center gap-2">Berlaku mulai <select class="input h-9 w-auto py-0" onchange="ym=this.value;render()">${MONTHS.map((m) => `<option value="${m}" ${m === ym ? 'selected' : ''}>${S.mLabel(m)}</option>`).join('')}</select></label>
+      ${list.length ? `<button class="btn btn-outline btn-sm" onclick="pickAll(true)">Pilih semua</button><button class="btn btn-outline btn-sm" onclick="pickAll(false)">Kosongkan</button>` : ''}</div>
+    ${list.length ? `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th class="w-8"></th><th>Siswa</th><th>Biaya</th><th class="hidden text-right sm:table-cell">Harga sekarang</th><th class="text-right">Harga baru</th></tr></thead><tbody>
+      ${list.map((o) => `<tr><td><input type="checkbox" aria-label="Pilih ${UI.esc(o.student.name)}" class="size-4 accent-[var(--primary)]" ${picked.has(o.fee.id) ? 'checked' : ''} onchange="picked[this.checked?'add':'delete'](${o.fee.id});foot()"></td>
+        <td><span class="block font-medium">${UI.esc(o.student.name)}</span><span class="text-xs text-muted-foreground">${S.gradeLabel(o.student.grade)}${S.branch ? '' : ` · ${S.branchName(o.student.branchId)}`}</span></td><td>${o.fee.name}<span class="block text-xs text-muted-foreground">${S.program(o.fee.programId).name}</span></td>
+        <td class="hidden text-right tabular-nums sm:table-cell">${P.rp(o.old)}</td><td class="text-right font-medium tabular-nums">${P.rp(o.next)}<span class="block text-xs font-normal text-muted-foreground sm:hidden">dari ${P.rp(o.old)}</span><span class="block text-xs font-normal ${o.next > o.old ? 'text-warning' : 'text-success'}">${o.next > o.old ? '+' : '−'}${P.rp(Math.abs(o.next - o.old))}</span></td></tr>`).join('')}</tbody></table></div>
+      <div class="flex flex-wrap items-center gap-3"><button id="go" class="btn btn-primary" onclick="apply()"></button><span class="text-sm text-muted-foreground">Yang tidak dipilih tetap memakai harga sekarang.</span></div>`
+      : `<div class="rounded-lg border py-12 text-center text-sm text-muted-foreground">Tidak ada siswa yang harganya berbeda dari daftar harga ${S.mLabel(ym)}.</div>`}
+    <p class="text-xs text-muted-foreground">Tagihan yang sudah terbit dan periode sebelum bulan yang dipilih tidak berubah. Cicilan tidak ada di sini karena totalnya sudah disepakati.</p>`
+  foot(); P.icons()
+}
+function foot() { const b = $('go'); if (b) { b.disabled = !picked.size; b.textContent = picked.size ? `Terapkan ke ${picked.size} siswa` : 'Pilih siswa dulu' } }
+function pickAll(on) { picked = new Set(on ? S.priceOffers(ym, only).map((o) => o.fee.id) : []); render() }
+function apply() { const n = picked.size; S.applyPrices(ym, [...picked]); picked.clear(); render(); P.toast(`Harga baru untuk ${n} siswa berlaku mulai ${S.mLabel(ym)}.`) }
+</script>
+</body>
+</html>
