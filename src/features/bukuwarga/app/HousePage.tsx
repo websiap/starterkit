@@ -14,8 +14,10 @@ import { codeMessage, longDate, monthName, type HouseDetail, type LinkSettings }
 import { Line, Lines, Load, Section, linkUrl, openWa } from './bits'
 import { HouseForm } from './HouseForm'
 import { HouseMoney } from './HouseMoney'
+import { HouseLetters } from './Letters'
 import { useMe } from './me'
 import { HouseProofs } from './Proofs'
+import { HouseRonda } from './Ronda'
 
 export default function HousePage() {
   const { id } = useParams()
@@ -62,6 +64,8 @@ function View({ house }: { house: HouseDetail }) {
     </div>
     <HouseMoney house={house.id} />
     {sees('proofs') && <HouseProofs house={house.id} />}
+    {sees('letters') && <HouseLetters house={house.id} />}
+    {sees('ronda') && <HouseRonda house={house.id} />}
     {editing && <HouseForm house={house} today={today} onClose={() => setEditing(false)} />}
     <ConfirmDialog open={question !== null} onOpenChange={open => { if (!open) setAsking(null) }} title={question?.title} description={question?.description} confirmLabel={question?.confirm} destructive={asking === 'delete'} onConfirm={() => question?.run()} />
   </div>

@@ -252,7 +252,7 @@ export type LinkSettings = { token: string; showCash: boolean }
 export type CashMonth = Pick<Report, 'month' | 'opening' | 'income' | 'expense' | 'totalIn' | 'totalOut' | 'closing'>
 /** What anyone with the link sees: never a name, a phone number, or who owes. */
 export type LinkPage = { community: Community; cash: { current: CashMonth; last: CashMonth | null } | null; events: LinkEvent[]; announcements: Pick<Announcement, 'id' | 'title' | 'body' | 'at'>[] }
-export type HouseView = { community: Community; account: string; today: string; dues: HouseDues; payments: PaymentRow[]; proofs: ProofRow[] }
+export type HouseView = { community: Community; account: string; today: string; dues: HouseDues; payments: PaymentRow[]; proofs: ProofRow[]; letters: LetterRow[]; ronda: { group: string; weekday: number; personName: string; next: string }[] }
 
 export const HOUSE_COOKIE = 'bukuwarga_rumah'
 export const LINK_GONE = 'Tautan tidak ditemukan. Minta tautan terbaru kepada pengurus.'
@@ -325,3 +325,33 @@ export function nextDates({ date, repeat, until }: Pick<EventInput, 'date' | 're
   }
   return dates
 }
+
+// ---------- Cover letters (SPEC 8.3) ----------
+
+export type LetterStatus = 'diajukan' | 'disetujui' | 'ditolak'
+export const LETTER_LABEL: Record<LetterStatus, string> = { diajukan: 'Diajukan', disetujui: 'Disetujui', ditolak: 'Ditolak' }
+export type LetterRow = {
+  id: number; at: string; houseId: number; houseNumber: string; residentName: string; purpose: string; details: string
+  status: LetterStatus; reason: string; number: string | null; decidedBy: string | null
+}
+/** An approved letter on paper. */
+export type Letter = {
+  number: string; date: string; community: Community; /** Its lines; the first one is the biggest. */ letterhead: string; signedName: string; signature: number | null
+  houseNumber: string; rt: string; residentName: string; purpose: string; details: string
+}
+export const LETTER_DECIDED = 'Surat ini sudah diputuskan.'
+
+// ---------- Ronda (SPEC 8.4) ----------
+
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const
+export const dayName = (weekday: number) => DAYS[weekday]!
+export type Attendance = 'hadir' | 'izin' | 'alpa'
+export const ATTENDANCE_LABEL: Record<Attendance, string> = { hadir: 'Hadir', izin: 'Izin', alpa: 'Alpa' }
+export type RondaMember = { id: number; houseId: number; houseNumber: string; personName: string; phone: string }
+export type RondaGroup = { id: number; name: string; weekday: number; /** Its next night, today included. */ next: string; members: RondaMember[] }
+export type RondaNight = { memberId: number; status: Attendance; note: string }
+export type RondaRecap = { houseId: number; houseNumber: string; headName: string } & Record<Attendance, number>
+export const WRONG_NIGHT = 'Kelompok ini tidak bertugas pada tanggal tersebut.'
+export const nextNight = (weekday: number, from: string) => addDays(from, (weekday - weekdayOf(from) + 7) % 7)
+export const rondaMessage = (group: RondaGroup, community: string, person?: string) =>
+  `${person ? `Halo ${person}, mengingatkan` : 'Mengingatkan'} jadwal ronda *${group.name}* pada ${dayDate(group.next)}.${person ? '' : `\n\n${group.members.map((member, i) => `${i + 1}. ${member.personName} (${member.houseNumber})`).join('\n')}`}\n\nBila berhalangan, mohon kabari pengurus. Terima kasih.\n${community}`

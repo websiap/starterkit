@@ -5,12 +5,12 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-23)
 
 - Repository and branch: `usecase/bukuwarga`, worktree `../websiap-starterkit-bukuwarga`. One local commit per phase, not pushed: the user asks for the push.
-- Phase 6 is done: announcements from eight own templates (WhatsApp, copy, link) and events with weekly and monthly repeats. The link lists the five nearest events, a repeating one once, without the person in charge.
+- Phase 7 is done: cover letters (request by a house or an officer, number at approval, A4 page, signature image) and ronda (groups, reminders, attendance, recap, the house's own nights). An approved letter keeps the letterhead, name, and signature it was approved with. Groups and members with attendance are only marked removed, so the recap stays right.
 - Checks: `bun run check`, `bun run test`, and `init-project --check` pass at this commit.
 
 ## Next
 
-1. Phase 7, step 1 of `PLAN.md`.
+1. Phase 8, step 1 of `PLAN.md`.
 
 ## What exists
 

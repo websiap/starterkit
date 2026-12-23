@@ -5,12 +5,14 @@ import * as book from './book'
 import * as dues from './dues'
 import * as files from './files'
 import * as houses from './houses'
+import * as letters from './letters'
 import * as link from './link'
 import { forgetLedger } from './ledger'
 import { migrations } from './migrations'
 import * as news from './news'
 import * as payments from './payments'
 import * as proofs from './proofs'
+import * as ronda from './ronda'
 import * as staff from './staff'
 
 /** A method that writes: all of it is saved, or (when it throws) none. */
@@ -23,9 +25,11 @@ const KEEPS_LEDGER = new Set(['bukuwargaPay', 'bukuwargaPaymentVoid', 'bukuwarga
   'bukuwargaEntryCreate', 'bukuwargaEntryVoid', 'bukuwargaOpeningSet', 'bukuwargaCategorySave', 'bukuwargaMonthClose', 'bukuwargaMonthReopen',
   'bukuwargaHouseBilled', 'bukuwargaLinkSave', 'bukuwargaLinkReplace', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout',
   'bukuwargaEntryPhoto', 'bukuwargaProofSend', 'bukuwargaProofApprove', 'bukuwargaProofReject',
-  'bukuwargaAnnouncementSave', 'bukuwargaAnnouncementDelete', 'bukuwargaEventSave', 'bukuwargaEventDelete'])
+  'bukuwargaAnnouncementSave', 'bukuwargaAnnouncementDelete', 'bukuwargaEventSave', 'bukuwargaEventDelete',
+  'bukuwargaLetterCreate', 'bukuwargaLetterRequest', 'bukuwargaLetterApprove', 'bukuwargaLetterReject', 'bukuwargaSignatureSet', 'bukuwargaSignatureRemove',
+  'bukuwargaRondaSave', 'bukuwargaRondaDelete', 'bukuwargaRondaAttend'])
 /** Writes of a visitor, which change nothing the link shows. */
-const KEEPS_LINK = new Set(['bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaProofSend'])
+const KEEPS_LINK = new Set(['bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaProofSend', 'bukuwargaLetterRequest'])
 
 const plugin = definePlugin({
   name: 'bukuwarga',
@@ -87,7 +91,7 @@ const plugin = definePlugin({
     bukuwargaHouseView: read(({ sql }: RpcContext, token: string, session: string) => link.houseView(sql, token, session)),
 
     bukuwargaFile: read(({ sql }: RpcContext, userId: number, id: number) => files.fileFor(sql, userId, id)),
-    bukuwargaHouseFile: read(({ sql }: RpcContext, token: string, session: string, id: number) => files.fileForHouse(sql, token, session, id)),
+    bukuwargaHouseFile: read(({ sql }: RpcContext, token: string, session: string, of: 'proof' | 'letter', id: number) => files.fileForHouse(sql, token, session, of, id)),
     bukuwargaFilesUnknown: read(({ sql }: RpcContext, keys: string[]) => files.unknownKeys(sql, keys)),
     bukuwargaEntryPhoto: change(files.setEntryPhoto),
     bukuwargaProofSend: change(proofs.sendProof),
@@ -101,6 +105,24 @@ const plugin = definePlugin({
     bukuwargaEventList: read(({ sql }: RpcContext, userId: number) => news.listEvents(sql, userId)),
     bukuwargaEventSave: change(news.saveEvent),
     bukuwargaEventDelete: change(news.deleteEvent),
+
+    bukuwargaLetterList: read(({ sql }: RpcContext, userId: number, search: string) => letters.listLetters(sql, userId, search)),
+    bukuwargaLetterCreate: change(letters.createLetter),
+    bukuwargaLetterRequest: change(letters.requestLetter),
+    bukuwargaLetterApprove: change(letters.approveLetter),
+    bukuwargaLetterReject: change(letters.rejectLetter),
+    bukuwargaLetterGet: read(({ sql }: RpcContext, userId: number, id: number) => letters.getLetter(sql, userId, id)),
+    bukuwargaHouseLetter: read(({ sql }: RpcContext, token: string, session: string, id: number) => letters.houseLetter(sql, token, session, id)),
+    bukuwargaSignatureGet: read(({ sql }: RpcContext, userId: number) => letters.getSignature(sql, userId)),
+    bukuwargaSignatureSet: change(letters.setSignature),
+    bukuwargaSignatureRemove: change(letters.removeSignature),
+
+    bukuwargaRondaList: read(({ sql }: RpcContext, userId: number) => ronda.listRonda(sql, userId)),
+    bukuwargaRondaSave: change(ronda.saveGroup),
+    bukuwargaRondaDelete: change(ronda.deleteGroup),
+    bukuwargaRondaNight: read(({ sql }: RpcContext, userId: number, id: number, date: string) => ronda.night(sql, userId, id, date)),
+    bukuwargaRondaAttend: change(ronda.attend),
+    bukuwargaRondaRecap: read(({ sql }: RpcContext, userId: number, from: string, to: string) => ronda.recap(sql, userId, from, to)),
   },
   afterWrite: ({ sql }, method) => {
     // Any other write may change what the link shows, the settings too.

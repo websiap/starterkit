@@ -7,4 +7,4 @@ import type { Env } from '@/server/types'
 
 export const access = 'public'
 
-export const GET: Handler<Env> = async (c) => photoResponse(c, await database(c.env).bukuwargaHouseFile(c.req.param('token')!, await houseSession(c), parseId(c.req.param('id')) ?? 0))
+export const GET: Handler<Env> = async (c) => photoResponse(c, await database(c.env).bukuwargaHouseFile(c.req.param('token')!, await houseSession(c), 'proof', parseId(c.req.param('id')) ?? 0))

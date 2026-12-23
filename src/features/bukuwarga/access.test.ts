@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import plugin from './plugin'
 import { FORBIDDEN, HIDDEN, NO_ROLE, STAFF_ROLES, isError, type Role } from './contract'
-import { MONTH, db, everyRole, world } from './test-support'
+import { MONTH, TODAY, db, everyRole, world } from './test-support'
 
 // TC-01: every RPC method, who may call it, and what the others get. A method missing here fails the test.
 type Rule = { args: unknown[]; allow: Role[]; /** Roles that see the area but may not change it: 403 instead of 404. */ see?: Role[] }
@@ -10,6 +10,8 @@ const not = (...roles: Role[]) => every.filter(role => !roles.includes(role))
 const HOUSES = { allow: ['admin', 'ketua', 'sekretaris'] as Role[], see: ['bendahara'] as Role[] }
 const ADMIN = { allow: ['admin'] as Role[], see: [...STAFF_ROLES] as Role[] }
 const DUES = { allow: ['admin', 'bendahara'] as Role[], see: ['ketua', 'sekretaris', 'pengawas'] as Role[] }
+const LETTERS: Role[] = ['admin', 'ketua', 'sekretaris']
+const DECIDE = { allow: ['admin', 'ketua'] as Role[], see: ['sekretaris'] as Role[] }
 const MISSING = 9999
 
 const RULES: Record<string, Rule> = {
@@ -64,9 +66,23 @@ const RULES: Record<string, Rule> = {
   bukuwargaEventList: { args: [], allow: not('pengawas') },
   bukuwargaEventSave: { args: [{}], ...HOUSES },
   bukuwargaEventDelete: { args: [MISSING], ...HOUSES },
+  bukuwargaLetterList: { args: [''], allow: LETTERS },
+  bukuwargaLetterCreate: { args: [{}], allow: LETTERS },
+  bukuwargaLetterApprove: { args: [MISSING], ...DECIDE },
+  bukuwargaLetterReject: { args: [MISSING, {}], ...DECIDE },
+  bukuwargaLetterGet: { args: [MISSING], allow: LETTERS },
+  bukuwargaSignatureGet: { args: [], allow: LETTERS },
+  bukuwargaSignatureSet: { args: [{ key: 'y', type: 'image/png', size: 1 }], ...DECIDE },
+  bukuwargaSignatureRemove: { args: [], ...DECIDE },
+  bukuwargaRondaList: { args: [], allow: not('pengawas') },
+  bukuwargaRondaSave: { args: [{}], ...HOUSES },
+  bukuwargaRondaDelete: { args: [MISSING], ...HOUSES },
+  bukuwargaRondaNight: { args: [MISSING, TODAY], allow: not('pengawas') },
+  bukuwargaRondaAttend: { args: [MISSING, {}], ...HOUSES },
+  bukuwargaRondaRecap: { args: [TODAY, TODAY], allow: not('pengawas') },
 }
 /** Methods without a signed-in officer, tested where they are used. */
-const OPEN = ['bukuwargaMe', 'bukuwargaReceipt', 'bukuwargaLinkPage', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaHouseView', 'bukuwargaFile', 'bukuwargaHouseFile', 'bukuwargaFilesUnknown', 'bukuwargaProofSend']
+const OPEN = ['bukuwargaMe', 'bukuwargaReceipt', 'bukuwargaLinkPage', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaHouseView', 'bukuwargaFile', 'bukuwargaHouseFile', 'bukuwargaFilesUnknown', 'bukuwargaProofSend', 'bukuwargaLetterRequest', 'bukuwargaHouseLetter']
 
 it('TC-01: every method lets in the roles of SPEC 2 and nobody else', async () => {
   const { adminId } = await world()

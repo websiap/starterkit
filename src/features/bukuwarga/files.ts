@@ -16,11 +16,11 @@ export function fileFor(sql: SqlStorage, userId: number, id: number): StoredFile
   if (!row || isError(seeing(sql, userId, AREA[row.purpose]!))) return HIDDEN
   return { key: row.key, type: row.type, size: row.size }
 }
-/** The photo of the house's own proof `id`. */
-export function fileForHouse(sql: SqlStorage, token: string, session: string, id: number): StoredFile | AppError {
+/** The photo of the house's own proof `id`, or the signature on its own letter `id`. */
+export function fileForHouse(sql: SqlStorage, token: string, session: string, of: 'proof' | 'letter', id: number): StoredFile | AppError {
   const house = houseOf(sql, token, session)
   if (house === null) return HIDDEN
-  const row = sql.exec<StoredFile & { purpose: string }>(`${FILE} JOIN bukuwarga_proofs p ON p.file_id = f.id WHERE p.id = ? AND p.house_id = ?`, id, house).toArray()[0]
+  const row = sql.exec<StoredFile & { purpose: string }>(`${FILE} JOIN ${of === 'proof' ? 'bukuwarga_proofs p ON p.file_id' : 'bukuwarga_letters p ON p.signature_id'} = f.id WHERE p.id = ? AND p.house_id = ?`, id, house).toArray()[0]
   return row ? { key: row.key, type: row.type, size: row.size } : HIDDEN
 }
 /** The keys no record refers to. */

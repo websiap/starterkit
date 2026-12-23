@@ -235,4 +235,53 @@ export const migrations = [
     until TEXT
   );`,
   },
+  {
+    name: 'bukuwarga_0007_letters_ronda',
+    // An approved letter keeps the letterhead, name, and signature it was approved with.
+    sql: `CREATE TABLE bukuwarga_letters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT UNIQUE,
+    house_id INTEGER NOT NULL REFERENCES bukuwarga_houses(id),
+    resident_name TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'diajukan' CHECK(status IN ('diajukan', 'disetujui', 'ditolak')),
+    reason TEXT NOT NULL DEFAULT '',
+    created_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    decided_by INTEGER REFERENCES users(id),
+    date TEXT,
+    letterhead TEXT,
+    signed_name TEXT,
+    signature_id INTEGER REFERENCES bukuwarga_files(id)
+  );
+  CREATE INDEX bukuwarga_letters_house ON bukuwarga_letters(house_id);
+  CREATE INDEX bukuwarga_letters_status ON bukuwarga_letters(status, id);
+  CREATE TABLE bukuwarga_signature (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    file_id INTEGER NOT NULL REFERENCES bukuwarga_files(id)
+  );
+  CREATE TABLE bukuwarga_ronda_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+    removed_at TEXT
+  );
+  CREATE TABLE bukuwarga_ronda_members (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL REFERENCES bukuwarga_ronda_groups(id),
+    house_id INTEGER NOT NULL REFERENCES bukuwarga_houses(id),
+    person_name TEXT NOT NULL,
+    removed_at TEXT
+  );
+  CREATE INDEX bukuwarga_ronda_members_group ON bukuwarga_ronda_members(group_id);
+  CREATE INDEX bukuwarga_ronda_members_house ON bukuwarga_ronda_members(house_id);
+  CREATE TABLE bukuwarga_ronda_attendance (
+    date TEXT NOT NULL,
+    member_id INTEGER NOT NULL REFERENCES bukuwarga_ronda_members(id),
+    status TEXT NOT NULL CHECK(status IN ('hadir', 'izin', 'alpa')),
+    note TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (date, member_id)
+  ) WITHOUT ROWID;`,
+  },
 ]

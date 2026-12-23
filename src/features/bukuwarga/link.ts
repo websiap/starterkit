@@ -9,9 +9,11 @@ import {
 import { newToken } from './counter'
 import { duesOf } from './dues'
 import { arrears, ledger, markBilled, sumLeft } from './ledger'
+import { houseLetters } from './letters'
 import { published, upcoming } from './news'
 import { paymentsPage } from './payments'
 import { houseProofs } from './proofs'
+import { houseRonda } from './ronda'
 import { houseOf, linkToken } from './session'
 import { today } from './time'
 
@@ -117,5 +119,5 @@ export function houseLogout(sql: SqlStorage, session: string): { closed: true } 
 
 export function houseView(sql: SqlStorage, token: string, session: string): HouseView | null {
   const house = houseOf(sql, token, session)
-  return house === null ? null : { community: communityOf(sql), account: getSetting(sql, 'bukuwarga.account'), today: today(sql), dues: duesOf(sql, house)!, payments: paymentsPage(sql, '?size=50', house).items, proofs: houseProofs(sql, house) }
+  return house === null ? null : { community: communityOf(sql), account: getSetting(sql, 'bukuwarga.account'), today: today(sql), dues: duesOf(sql, house)!, payments: paymentsPage(sql, '?size=50', house).items, proofs: houseProofs(sql, house), letters: houseLetters(sql, house), ronda: houseRonda(sql, house) }
 }
