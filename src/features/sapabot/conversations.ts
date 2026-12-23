@@ -2,7 +2,7 @@
 // Runs inside Durable Object `Db` (synchronous SQLite).
 import { getSetting } from '@/features/settings/read'
 import { numberedText } from './auto/decide'
-import { answerWithin } from './auto/limits'
+import { answerWithin, type AutoMemory } from './auto/limits'
 import { activeEntries, countUse } from './auto/server'
 import { isWaUserId } from './contract'
 import type {
@@ -209,10 +209,10 @@ function receive(sql: SqlStorage, input: ReceiveInput, now: number): ReceivedMes
 
   const answer = answerWithin(
     { channel: input.channel, text: input.content, typed: input.typed, first: isNew || before?.created_at === conv.started_at },
-    input.auto,
+    withMenuOnScreen(sql, conv.id, input.auto),
     {
-      // Menus come with PLAN step 8.5, and what happens without AI with step 8.6.
-      entries: activeEntries(sql).filter(entry => entry.kind === 'reply'),
+      entries: activeEntries(sql),
+      // What happens without AI comes with PLAN step 8.6.
       hasAi: true,
       escalationKeywords: getSetting(sql, 'sapabot.escalationKeywords').split(','),
       paused: isBotPaused(sql, conv.id, now),
@@ -241,6 +241,19 @@ function receive(sql: SqlStorage, input: ReceiveInput, now: number): ReceivedMes
   }
   if (answer.choice && !before) countUse(sql, answer.choice.ref, now)
   return { ...result, replies: replies.map(({ id, text }) => ({ id, text })) }
+}
+
+/**
+ * An open menu closes when the AI, the team, or a follow-up wrote after it: a "2" may then answer their question. The
+ * agent does not see all of these, so the thread decides.
+ */
+function withMenuOnScreen(sql: SqlStorage, conversationId: string, auto: AutoMemory): AutoMemory {
+  if (!auto.menu) return auto
+  const last = sql.exec<{ auto_ref: string | null }>(
+    `SELECT auto_ref FROM sb_messages WHERE conversation_id = ? AND role != 'user'
+     ORDER BY created_at DESC, rowid DESC LIMIT 1`, conversationId,
+  ).toArray()[0]
+  return last?.auto_ref ? auto : { ...auto, menu: null }
 }
 
 function storedMessage(sql: SqlStorage, id: string) {

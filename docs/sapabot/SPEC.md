@@ -340,7 +340,7 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 - `Kembali` (`0`) and `Menu utama` (`00`) are added by the bot, and the words work too. A submenu, and a reply sent from a menu, show `0. Kembali`; from the second submenu on also `00. Menu utama`. "Kembali" after a reply shows the menu it came from. On the first menu both show it again.
 - The path is remembered as a list of menus. Opening one that is already in the path goes back to it, so a cycle does not make the path grow.
 - After a reply the menu stays open. The 30 minutes start again with each choice. The bot sends nothing when a menu expires.
-- The menu **closes** when a text goes on to the AI (a "2" may then answer the AI's question), when a human is called, and when the conversation is paused. "Tanya AI" closes it at once. For the first-message menu see decision 15. Without AI a text that matches nothing leaves the menu open.
+- The menu **closes** when a text goes on to the AI (a "2" may then answer the AI's question), when a human is called, when the conversation is paused, and when the AI, the team, or a follow-up wrote after it. "Tanya AI" closes it at once. For the first-message menu see decision 15. Without AI a text that matches nothing leaves the menu open.
 - A keyword works inside an open menu. A menu found that way starts a new path; for a reply see decision 16.
 
 **Options**

@@ -569,37 +569,39 @@ const AS_IN_V0_1_1 = {
   paused: true,
 }
 
+/** Saves an entry through the API. */
+async function entry(over: Record<string, unknown> = {}) {
+  const body = { kind: 'reply', name: 'Harga', body: 'Mulai Rp15.000.', keywords: ['harga'], ...over }
+  const response = await call('/api/sapabot/auto-replies', { method: 'POST', cookie, body })
+  expect(response.status).toBe(201)
+  return (await response.json<{ item: { id: number } }>()).item
+}
+/** Role, `auto_ref`, and `send_error` of every stored message. */
+const marks = () => inDatabase(({ sql }) => [...sql.exec('SELECT role, auto_ref, send_error FROM sb_messages ORDER BY created_at, rowid').raw()])
+const uses = (id: number) => inDatabase(({ sql }) => sql.exec<{ hits: number }>('SELECT hits FROM sb_auto_replies WHERE id = ?', id).one().hits)
+/** Changes what the agent remembers of the conversation. */
+const remember = (user: string, change: (auto: AutoMemory) => AutoMemory, channel?: string) => runInDurableObject(agentOf(user, channel), async (_, { storage }) => {
+  const state = await storage.get<AgentBufferState>('agent_state')
+  await storage.put('agent_state', { ...state, auto: change(state!.auto) })
+})
+/** As if this time passed since the last fixed reply. */
+const later = (user: string, ms: number, channel?: string) => remember(user, auto => ({
+  ...auto, last: auto.last && { ...auto.last, at: auto.last.at - ms },
+  found: auto.found && { ...auto.found, at: auto.found.at - ms }, sentAt: auto.sentAt.map(at => at - ms),
+  menu: auto.menu && { ...auto.menu, expiresAt: auto.menu.expiresAt - ms },
+}), channel)
+
 describe('auto replies', () => {
   const channels = Object.keys(deliverOn) as ChannelId[]
-  /** Saves an entry through the API. */
-  async function entry(over: Record<string, unknown> = {}) {
-    const body = { kind: 'reply', name: 'Harga', body: 'Mulai Rp15.000.', keywords: ['harga'], ...over }
-    const response = await call('/api/sapabot/auto-replies', { method: 'POST', cookie, body })
-    expect(response.status).toBe(201)
-    return (await response.json<{ item: { id: number } }>()).item
-  }
-  /** Role, `auto_ref`, and `send_error` of every stored message. */
-  const marks = () => inDatabase(({ sql }) => [...sql.exec('SELECT role, auto_ref, send_error FROM sb_messages ORDER BY created_at, rowid').raw()])
-  const uses = (id: number) => inDatabase(({ sql }) => sql.exec<{ hits: number }>('SELECT hits FROM sb_auto_replies WHERE id = ?', id).one().hits)
-  /** Changes what the agent remembers of the conversation. */
-  const remember = (user: string, change: (auto: AutoMemory) => AutoMemory) => runInDurableObject(agentOf(user), async (_, { storage }) => {
-    const state = await storage.get<AgentBufferState>('agent_state')
-    await storage.put('agent_state', { ...state, auto: change(state!.auto) })
-  })
-  /** As if this time passed since the last fixed reply. */
-  const later = (user: string, ms: number) => remember(user, auto => ({
-    ...auto, last: auto.last && { ...auto.last, at: auto.last.at - ms },
-    found: auto.found && { ...auto.found, at: auto.found.at - ms }, sentAt: auto.sentAt.map(at => at - ms),
-  }))
 
   it.each(channels)('changes nothing on %s without entries: the same as v0.1.1', async channel => {
     expect(await talkWithoutAutoReplies(channel, `plain-${channel}`)).toEqual(AS_IN_V0_1_1)
   })
 
-  it('changes nothing for texts that match no entry, and for entries that are switched off or menus (until step 8.5)', async () => {
+  it('changes nothing for texts that match no entry, and for entries that are switched off', async () => {
     await entry({ keywords: ['alamat'] })
     await entry({ keywords: ['harga', 'menu'], isWelcome: true, enabled: false })
-    await entry({ kind: 'menu', keywords: ['menu', 'halo'], matchMode: 'exact', options: [{ label: 'Tim', action: 'human' }] })
+    await entry({ kind: 'menu', keywords: ['menu', 'halo'], matchMode: 'exact', enabled: false, options: [{ label: 'Tim', action: 'human' }] })
     expect(await talkWithoutAutoReplies('telegram', 'plain-off')).toEqual(AS_IN_V0_1_1)
   })
 
@@ -836,6 +838,129 @@ describe('auto replies', () => {
     expect(second.read).toBeLessThan(20)
     await call(`/api/sapabot/auto-replies/${id}`, { method: 'PUT', cookie, body: { kind: 'reply', name: 'Harga', body: 'Baru.', keywords: ['harga'] } })
     expect((await receive('harga')).replies).toEqual(['Baru.'])
+  })
+})
+
+/** Main opens Produk and Jam buka; Produk opens Kopi. */
+async function shop() {
+  const coffee = await entry({ name: 'Kopi', keywords: [], body: 'Arabika Rp20.000.' })
+  const products = await entry({ kind: 'menu', name: 'Produk', keywords: [], body: 'Produk kami:', options: [{ label: 'Kopi', action: 'open', targetId: coffee.id }] })
+  const hours = await entry({ name: 'Jam buka', keywords: ['jam buka'], body: 'Buka 08.00.' })
+  const options = [
+    { label: 'Produk', action: 'open', targetId: products.id }, { label: 'Jam buka', action: 'open', targetId: hours.id },
+    { label: 'Tanya AI', action: 'ai' }, { label: 'Hubungi tim', action: 'human' },
+  ]
+  const main = await entry({ kind: 'menu', name: 'Menu utama toko', keywords: ['menu'], matchMode: 'exact', isWelcome: true, body: 'Ada yang bisa dibantu?', options })
+  return { coffee, products, hours, main }
+}
+const MAIN = 'Ada yang bisa dibantu?\n\n1. Produk\n2. Jam buka\n3. Tanya AI\n4. Hubungi tim'
+const PRODUCTS = 'Produk kami:\n\n1. Kopi\n0. Kembali'
+const COFFEE = 'Arabika Rp20.000.\n\n0. Kembali'
+const HOURS = 'Buka 08.00.\n\n0. Kembali'
+
+describe('menus', () => {
+  const channels = Object.keys(deliverOn) as ChannelId[]
+  /** Writes, and gives what the bot sent back at once. */
+  const tell = async (user: string, text: string, channel: ChannelId = 'gowa') => {
+    const before = sent.length
+    expect((await deliverOn[channel](user, text, updateId++)).status).toBe(200)
+    return sent.slice(before).map(m => m.text)
+  }
+
+  it.each(channels)('works by typing alone on %s: a submenu, a reply, back, and the main menu (TC-12, TC-20)', async channel => {
+    const { coffee, products, main } = await shop()
+    const user = `menu-${channel}`
+    const says = ['Halo', '1', '1.', '0', '0', 'jam buka']
+    const answers = [MAIN, PRODUCTS, COFFEE, PRODUCTS, MAIN, HOURS]
+    for (const [i, text] of says.entries()) {
+      expect(await tell(user, text, channel)).toEqual([answers[i]])
+      await later(user, 6_000, channel)
+    }
+    expect(await answer(user, channel)).toBe(false)
+    expect(aiRequests).toEqual([])
+    // The Inbox shows what the customer read.
+    expect(await thread(user, channel)).toEqual(says.flatMap((text, i) => [`user: ${text}`, `assistant: ${answers[i]}`]))
+    expect((await marks()).slice(2, 4).map(row => row[1])).toEqual([expect.stringMatching(/^option:\d+$/), `menu:${products.id}`])
+    expect([await uses(main.id), await uses(coffee.id)]).toEqual([2, 1])
+  })
+
+  it('takes a choice typed twice as one, and four slow ones not for spam (TC-04, TC-24)', async () => {
+    await shop()
+    await tell('menu-fast', 'menu')
+    expect([await tell('menu-fast', '2'), await tell('menu-fast', '2')]).toEqual([[HOURS], []])
+    for (let i = 0; i < 4; i++) {
+      await later('menu-fast', 6_000, 'gowa')
+      expect(await tell('menu-fast', '2')).toEqual([HOURS])
+    }
+    const { id } = await conversation('menu-fast', 'gowa')
+    expect(await database(env).sapabotIsConvPaused(id)).toBe(false)
+  })
+
+  it('sends a text that is no choice to the AI, and a number after its answer as well (TC-11, TC-13)', async () => {
+    await shop()
+    await tell('menu-ai', 'menu')
+    ai = () => 'Mau 1 atau 2 bungkus?'
+    expect(await tell('menu-ai', 'mau pesan kopi')).toEqual([])
+    await answer('menu-ai', 'gowa')
+    expect(await tell('menu-ai', '2')).toEqual([])
+    await answer('menu-ai', 'gowa')
+    expect(customerTexts(aiRequests.at(-1))!.at(-1)).toBe('2')
+  })
+
+  it('keeps the first menu open until the AI has answered the question that came with it (TC-10)', async () => {
+    await shop()
+    expect(await tell('menu-first', 'Halo, ada stok kopi?')).toEqual([MAIN])
+    expect(await tell('menu-first', '1')).toEqual([PRODUCTS])
+    await answer('menu-first', 'gowa')
+    expect(customerTexts(aiRequests[0])!.at(-1)).toBe('Halo, ada stok kopi?')
+    // The AI spoke last, so this number is for it.
+    await later('menu-first', 6_000, 'gowa')
+    expect(await tell('menu-first', '1')).toEqual([])
+  })
+
+  it('closes the menu in a pause, and when the team wrote after it (TC-07)', async () => {
+    await shop()
+    const db = database(env)
+    await tell('menu-pause', 'menu')
+    const { id } = await conversation('menu-pause', 'gowa')
+    await db.sapabotSetConvPaused(id, Date.now() + 60_000)
+    expect(await tell('menu-pause', '2')).toEqual([])
+    await db.sapabotSetConvPaused(id, null)
+    expect(await tell('menu-pause', '2')).toEqual([])
+    await answer('menu-pause', 'gowa')
+
+    await later('menu-pause', 31_000, 'gowa')
+    expect(await tell('menu-pause', 'menu')).toEqual([MAIN])
+    expect((await call(`/api/sapabot/inbox/${id}/reply`, { method: 'POST', cookie, body: { text: 'Mau yang 1 atau 2?' } })).status).toBe(200)
+    await db.sapabotSetConvPaused(id, null)
+    expect(await tell('menu-pause', '2')).toEqual([])
+    expect(await answer('menu-pause', 'gowa')).toBe(true)
+  })
+
+  it('sends an expired menu again, and uses an edit at once (TC-13, TC-14)', async () => {
+    const { main, hours } = await shop()
+    await tell('menu-late', 'menu')
+    await later('menu-late', 31 * 60_000, 'gowa')
+    expect(await tell('menu-late', '2')).toEqual(['Menu tadi sudah tidak aktif. Silakan pilih lagi.', MAIN])
+    expect(await call(`/api/sapabot/auto-replies/${hours.id}`, { method: 'PATCH', cookie, body: { enabled: false } })).toHaveProperty('status', 200)
+    await later('menu-late', 6_000, 'gowa')
+    const without = 'Ada yang bisa dibantu?\n\n1. Produk\n2. Tanya AI\n3. Hubungi tim'
+    expect(await tell('menu-late', '2')).toEqual(['Pilihan ini sudah tidak tersedia.', without])
+    expect((await marks()).slice(-3).map(row => row[1])).toEqual([expect.stringMatching(/^option:/), 'notice', `menu:${main.id}`])
+  })
+
+  it('gives a retry the same answer when the agent stopped after storing it', async () => {
+    await shop()
+    await tell('menu-retry', 'menu')
+    const choose = () => gowa({ chat_id: 'menu-retry', body: '1' }, 'request-retry')
+    await runInDurableObject(agentOf('menu-retry', 'gowa'), (_, { storage }) => {
+      vi.spyOn(storage, 'put').mockRejectedValueOnce(new Error('restarted'))
+    })
+    expect((await choose()).status).toBe(500)
+    expect((await choose()).status).toBe(200)
+    expect(sent.map(m => m.text)).toEqual([MAIN, PRODUCTS])
+    expect(await tell('menu-retry', '0')).toEqual([MAIN])
+    expect(await thread('menu-retry', 'gowa')).toHaveLength(6)
   })
 })
 
