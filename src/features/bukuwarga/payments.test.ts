@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AuditRow, DuesType, Grid, PaymentRow, Receipt } from './contract'
 import { addDays } from './contract'
+import { home } from './home'
 import { arrears } from './ledger'
 import { MONTH, TODAY, db, month, withSql, world } from './test-support'
 
@@ -176,6 +177,9 @@ it('TC-30: 500 houses with 36 months of payments are read without the payment ta
   expect((await w.pay(house, 50_000)).status).toBe(201)
   const warm = await watched(sql => arrears(sql, TODAY).size)
   expect(warm).toEqual({ result: 499, rows: 0, statements: [] })
+  const dashboard = await watched(sql => home(sql, w.adminId))
+  expect(dashboard.result).toMatchObject({ dues: { arrears: 499 * 50_000, late: 499 } })
+  expect(dashboard.rows).toBeLessThan(100)
   expect((await w.owes(house)).arrears).toBe(0)
 })
 

@@ -1,5 +1,5 @@
 import { queryClient, RequestError } from '@/ui/shared'
-import { BAD_PHOTO } from '../contract'
+import { BAD_PHOTO, MAX_PHOTO } from '../contract'
 
 // Photos in the officer's browser: made smaller, then sent. The server checks the bytes and the size again.
 
@@ -18,7 +18,9 @@ async function smaller(file: File, max = 1600): Promise<Blob> {
 /** Sends one photo as `photo` to `path`; every query is refreshed after. */
 export async function sendPhoto(path: string, file: File) {
   const form = new FormData()
-  form.append('photo', await smaller(file), 'foto')
+  const photo = await smaller(file)
+  if (photo.size > MAX_PHOTO) throw new Error(BAD_PHOTO)
+  form.append('photo', photo, 'foto')
   const response = await fetch(path, { method: 'POST', body: form }), data = await response.json().catch(() => ({})) as { error?: string }
   if (!response.ok) throw new RequestError(data.error || 'Foto gagal dikirim. Coba lagi.', response.status, data)
   await queryClient.invalidateQueries()

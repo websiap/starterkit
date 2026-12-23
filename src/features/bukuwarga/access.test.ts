@@ -15,6 +15,8 @@ const DECIDE = { allow: ['admin', 'ketua'] as Role[], see: ['sekretaris'] as Rol
 const MISSING = 9999
 
 const RULES: Record<string, Rule> = {
+  bukuwargaHome: { args: [], allow: every },
+  bukuwargaSetupSkip: { args: [{}], ...ADMIN },
   bukuwargaAuditList: { args: [''], allow: every },
   bukuwargaStaffList: { args: [], ...ADMIN },
   bukuwargaStaffSet: { args: [MISSING, { role: 'ketua' }], ...ADMIN },

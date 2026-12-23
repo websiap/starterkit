@@ -355,3 +355,19 @@ export const WRONG_NIGHT = 'Kelompok ini tidak bertugas pada tanggal tersebut.'
 export const nextNight = (weekday: number, from: string) => addDays(from, (weekday - weekdayOf(from) + 7) % 7)
 export const rondaMessage = (group: RondaGroup, community: string, person?: string) =>
   `${person ? `Halo ${person}, mengingatkan` : 'Mengingatkan'} jadwal ronda *${group.name}* pada ${dayDate(group.next)}.${person ? '' : `\n\n${group.members.map((member, i) => `${i + 1}. ${member.personName} (${member.houseNumber})`).join('\n')}`}\n\nBila berhalangan, mohon kabari pengurus. Terima kasih.\n${community}`
+
+// ---------- Dashboard and first run (SPEC 10) ----------
+
+export const SETUP_STEPS = ['community', 'opening', 'dues', 'houses'] as const
+export type SetupStep = typeof SETUP_STEPS[number]
+export type SetupState = Record<SetupStep, 'open' | 'done' | 'skipped'>
+/** Null marks a part the role may not see. */
+export type HomeData = {
+  cash: { balance: number; monthIn: number; monthOut: number }
+  dues: { paid: number; charged: number; arrears: number; late: number }
+  proofs: number | null; letters: number | null; events: EventRow[] | null
+  /** The groups on duty tonight. */
+  ronda: RondaGroup[] | null
+  /** For the admin, until every step is done or skipped. */
+  setup: SetupState | null
+}

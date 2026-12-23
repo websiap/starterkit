@@ -1,4 +1,4 @@
-import { BAD_PHOTO, PROOF_LABEL, longDate, rupiah, type HouseView, type Item } from './contract'
+import { BAD_PHOTO, MAX_PHOTO, PROOF_LABEL, longDate, rupiah, type HouseView, type Item } from './contract'
 
 // "Sudah transfer?" on the house's own page (SPEC 7): the form, and the proofs sent before.
 
@@ -8,7 +8,7 @@ const picks=()=>[...f.querySelectorAll('[data-left]:checked')],sum=()=>picks().r
 const show=()=>{out.textContent='Rp'+sum().toLocaleString('id-ID')};f.addEventListener('change',show);show();
 const shrink=async file=>{let b;try{b=await createImageBitmap(file)}catch{throw new Error(${JSON.stringify(BAD_PHOTO)})}
 const s=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
-const j=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));return j&&j.size<file.size?j:file};
+const j=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));const p=j&&j.size<file.size?j:file;if(p.size>${MAX_PHOTO})throw new Error(${JSON.stringify(BAD_PHOTO)});return p};
 f.addEventListener('submit',async e=>{e.preventDefault();const b=f.querySelector('button[type=submit]'),m=f.querySelector('.error'),old=b.textContent;m.textContent='';
 if(!picks().length){m.textContent='Pilih iuran yang dibayar.';return}
 b.disabled=true;b.textContent='Mengirim…';

@@ -66,6 +66,7 @@ describe('transfer proofs', () => {
     for (let i = 0; i < 3; i++) expect((await r.send([MONTH])).status).toBe(201)
     expect(await r.send([MONTH])).toMatchObject({ status: 409, data: { error: 'Masih ada 3 bukti yang menunggu diperiksa.' } })
     expect(await stored()).toHaveLength(3)
+    expect(await w.api('DELETE', `/dues/types/${r.type}`)).toMatchObject({ status: 409, data: { error: 'Ada bukti transfer untuk iuran ini. Isi bulan akhirnya saja.' } })
     const page = async () => (await call(`/w/${r.link}/rumah`, { cookie: r.cookie })).text()
     const [waiting] = (await w.ok<{ items: ProofRow[] }>('GET', '/proofs')).items
     expect((await w.api('POST', `/proofs/${waiting!.id}/reject`, {})).status).toBe(400)
@@ -99,6 +100,11 @@ describe('photos', () => {
     await expect.poll(stored).toHaveLength(1)
     expect((await w.ok<{ items: EntryRow[] }>('GET', '/cash/entries')).items[0]!.photo).toBeTypeOf('number')
     expect(await restored(sql => sql.exec('SELECT key FROM bukuwarga_files').toArray())).toHaveLength(1)
+    const house = await w.house('A-01')
+    await w.dues()
+    await w.pay(house.id, 50_000)
+    const fromPayment = (await w.ok<{ items: EntryRow[] }>('GET', '/cash/entries')).items.find(row => row.fromPayment)!
+    expect((await post(`/cash/entries/${fromPayment.id}/photo`, photoForm(PNG), w.admin)).status).toBe(409)
     // Two days later the day of the upload is looked through: the entry's photo stays, a lost one goes.
     const kept = await stored(), day = new Date().toISOString().slice(0, 10)
     await env.PRIVATE_FILES.put(`${day}/lost`, PNG)

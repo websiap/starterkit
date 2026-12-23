@@ -57,6 +57,11 @@ describe('cover letters', () => {
     expect([(await own(b.cookie)).status, (await own('')).status, (await image(b.cookie)).status]).toEqual([404, 404, 404])
     expect((await call(`/cetak/surat/${id}`, { cookie: clerk.cookie })).status).toBe(200)
     expect([(await call(`/cetak/surat/${id}`, { cookie: treasurer.cookie })).status, (await call(`/cetak/surat/${id}`)).status]).toEqual([404, 404])
+    // Later changes of the house or the community leave the paper as it was.
+    const house = await w.ok<HouseDetail>('GET', `/houses/${a.id}`)
+    await w.ok('PUT', `/houses/${a.id}`, { number: 'Z-99', rt: '01', headName: house.headName, phone: house.phone, status: house.status, residents: [] })
+    await call('/api/admin/settings/bukuwarga', { method: 'PUT', cookie: w.admin, body: { changes: { 'bukuwarga.name': 'RT Baru' } } })
+    expect((await (await own(a.cookie)).text()).split('<main')[1]).toBe(page.split('<main')[1])
     // The letter keeps its signature when it is taken away, and its file.
     await w.ok('POST', '/signature/remove', {})
     expect((await image(a.cookie)).status).toBe(200)

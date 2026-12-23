@@ -1,6 +1,6 @@
 # BukuWarga: build plan
 
-Status: phase 8, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phases 0 to 8 are built; next is the release, only when the user asks (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -92,11 +92,11 @@ Exit: a letter goes from request to print, and a night's attendance is recorded.
 
 ### 8. First run and finish
 
-- [ ] Dashboard for each role.
-- [ ] First-run steps for the admin: community, opening balance, first dues, houses; each can be skipped.
-- [ ] Check the finished pages in the browser with the 500-house fixture, and the rows the dashboard reads.
-- [ ] Restore a backup made with the tables of phases 5 to 7.
-- [ ] Browser check of every page at desktop width and 360 px, and of every print page.
+- [x] Dashboard for each role.
+- [x] First-run steps for the admin: community, opening balance, first dues, houses; each can be skipped.
+- [x] Check the finished pages in the browser with the 500-house fixture, and the rows the dashboard reads.
+- [x] Restore a backup made with the tables of phases 5 to 7.
+- [x] Browser check of every page at desktop width and 360 px, and of every print page.
 
 Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (complete), TC-25.
 
@@ -120,3 +120,4 @@ Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (co
 - 2026-12-23: Phase 5 is done: private photos in R2 (binding PRIVATE_FILES), transfer proofs from the house page to a payment, photos of cash entries, and the backup's note about photos. Photos nothing refers to are removed at once, or by a daily look at the days before when the Worker stopped halfway. The five small findings of the review of phases 3 and 4 are fixed.
 - 2026-12-23: Phase 6 is done: announcements from eight own templates (WhatsApp, copy, link) and events with weekly and monthly repeats. The link lists the five nearest events, a repeating one once, without the person in charge.
 - 2026-12-23: Phase 7 is done: cover letters (request by a house or an officer, number at approval, A4 page, signature image) and ronda (groups, reminders, attendance, recap, the house's own nights). An approved letter keeps the letterhead, name, and signature it was approved with. Groups and members with attendance are only marked removed, so the recap stays right.
+- 2026-12-23: Phase 8 is done: the dashboard per role and the first-run steps. The findings of the review of phases 5 to 7 are fixed (an approved letter keeps its house and community data). With 500 houses and 36 months the dashboard reads 14 rows once arrears are in memory. Receipt, report, and letter each print on one A4 page.

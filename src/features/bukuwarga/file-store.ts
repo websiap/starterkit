@@ -16,7 +16,7 @@ function sniff(bytes: Uint8Array): string | null {
 /** The `upload` size of a route that takes one photo with a few fields. */
 export const PHOTO_UPLOAD = { maxSize: MAX_PHOTO + 64 * 1024 }
 
-/** Checks and stores `photo`, then runs `save` with it. When `save` refuses or throws, the photo is removed again. */
+/** Checks and stores `photo`, then runs `save` with it. When `save` refuses, the photo is removed again; when it throws, the record may still have been written, so `sweep` decides. */
 export async function withPhoto<T>(c: Context<Env>, photo: unknown, save: (file: StoredFile) => Promise<unknown>): Promise<T | AppError> {
   if (!(photo instanceof File) || !photo.size) return invalid('Pilih foto.')
   const bytes = photo.size > MAX_PHOTO ? null : new Uint8Array(await photo.arrayBuffer()), type = bytes && sniff(bytes)
@@ -24,8 +24,7 @@ export async function withPhoto<T>(c: Context<Env>, photo: unknown, save: (file:
   // The day in front lets `sweep` look at a few days only; the rest says nothing about the photo.
   const key = `${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}`
   await c.env.PRIVATE_FILES.put(key, bytes, { httpMetadata: { contentType: type } })
-  let saved: T | AppError
-  try { saved = await save({ key, type, size: bytes.length }) as T | AppError } catch (error) { await c.env.PRIVATE_FILES.delete(key); throw error }
+  const saved = await save({ key, type, size: bytes.length }) as T | AppError
   if (isError(saved)) await c.env.PRIVATE_FILES.delete(key)
   else c.executionCtx.waitUntil(sweep(c.env).catch(error => console.error('photo sweep failed', error)))
   return saved

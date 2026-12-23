@@ -13,7 +13,7 @@ import { renderNumber } from './numbers'
 import { houseOf } from './session'
 import { localDate, today } from './time'
 
-// Cover letters (SPEC 8.3). The number, letterhead, name, and signature are set at approval and never change after.
+// Cover letters (SPEC 8.3). The number, letterhead, names, address, and signature are set at approval and never change after.
 
 const MAX_OPEN = 3
 
@@ -57,12 +57,12 @@ export function listLetters(sql: SqlStorage, userId: number, search: string): Li
 }
 export const houseLetters = (sql: SqlStorage, house: number) => page(sql, '?size=20', house).items
 
-function open(sql: SqlStorage, userId: number, id: number): { actor: Actor; subject: string } | AppError {
+function open(sql: SqlStorage, userId: number, id: number): { actor: Actor; subject: string; house: string; rt: string } | AppError {
   const actor = changing(sql, userId, 'decideLetters', 'letters')
   if (isError(actor)) return actor
-  const row = sql.exec<{ status: LetterStatus; name: string; purpose: string; house: string }>('SELECT l.status, l.resident_name AS name, l.purpose, h.number AS house FROM bukuwarga_letters l JOIN bukuwarga_houses h ON h.id = l.house_id WHERE l.id = ?', id).toArray()[0]
+  const row = sql.exec<{ status: LetterStatus; name: string; house: string; rt: string }>('SELECT l.status, l.resident_name AS name, h.number AS house, h.rt FROM bukuwarga_letters l JOIN bukuwarga_houses h ON h.id = l.house_id WHERE l.id = ?', id).toArray()[0]
   if (!row) return notFound('Surat')
-  return row.status === 'diajukan' ? { actor, subject: `Rumah ${row.house}, ${row.name}, ${row.purpose}` } : conflict(LETTER_DECIDED)
+  return row.status === 'diajukan' ? { actor, house: row.house, rt: row.rt, subject: `Rumah ${row.house}, ${row.name}` } : conflict(LETTER_DECIDED)
 }
 const signature = (sql: SqlStorage) => sql.exec<{ id: number; key: string }>('SELECT f.id, f.key FROM bukuwarga_signature s JOIN bukuwarga_files f ON f.id = s.file_id').toArray()[0] ?? null
 
@@ -74,8 +74,8 @@ export function approveLetter(sql: SqlStorage, userId: number, id: number): { id
   let number = ''
   do number = renderNumber(format, date, nextNumber(sql, 'letter', date.slice(0, 4)))
   while (sql.exec('SELECT 1 FROM bukuwarga_letters WHERE number = ?', number).toArray().length)
-  sql.exec("UPDATE bukuwarga_letters SET status = 'disetujui', number = ?, date = ?, letterhead = ?, signed_name = ?, signature_id = ?, decided_by = ? WHERE id = ?",
-    number, date, getSetting(sql, 'bukuwarga.letterhead').trim() || [community.name, community.address].filter(Boolean).join('\n'), getSetting(sql, 'bukuwarga.ketua').trim(), signature(sql)?.id ?? null, userId, id)
+  sql.exec("UPDATE bukuwarga_letters SET status = 'disetujui', number = ?, date = ?, letterhead = ?, signed_name = ?, signature_id = ?, paper = ?, decided_by = ? WHERE id = ?",
+    number, date, getSetting(sql, 'bukuwarga.letterhead').trim() || [community.name, community.address].filter(Boolean).join('\n'), getSetting(sql, 'bukuwarga.ketua').trim(), signature(sql)?.id ?? null, JSON.stringify({ houseNumber: letter.house, rt: letter.rt, community }), userId, id)
   writeAudit(sql, letter.actor, 'letters', 'Surat disetujui', letter.subject, 'Diajukan', number)
   return { id, number }
 }
@@ -91,12 +91,12 @@ export function rejectLetter(sql: SqlStorage, userId: number, id: number, value:
 
 /** The paper: only an approved letter has one. */
 function paper(sql: SqlStorage, id: number, house?: number): Letter | AppError {
-  const row = sql.exec<Omit<Letter, 'community'> & { house_id: number }>(
-    `SELECT l.number, l.date, l.letterhead, l.signed_name AS signedName, l.signature_id AS signature, h.number AS houseNumber, h.rt, l.resident_name AS residentName, l.purpose, l.details, l.house_id
+  const row = sql.exec<Omit<Letter, 'community'> & { house_id: number; paper: string | null }>(
+    `SELECT l.number, l.date, l.letterhead, l.signed_name AS signedName, l.signature_id AS signature, h.number AS houseNumber, h.rt, l.resident_name AS residentName, l.purpose, l.details, l.house_id, l.paper
       FROM bukuwarga_letters l JOIN bukuwarga_houses h ON h.id = l.house_id WHERE l.id = ? AND l.status = 'disetujui'`, id).toArray()[0]
   if (!row || (house !== undefined && row.house_id !== house)) return notFound('Surat')
-  const { house_id: _, ...letter } = row
-  return { ...letter, community: communityOf(sql) }
+  const { house_id: _, paper: kept, ...letter } = row
+  return { ...letter, community: communityOf(sql), ...(kept ? JSON.parse(kept) as Pick<Letter, 'houseNumber' | 'rt' | 'community'> : {}) }
 }
 export function getLetter(sql: SqlStorage, userId: number, id: number): Letter | AppError {
   const actor = seeing(sql, userId, 'letters')

@@ -284,4 +284,14 @@ export const migrations = [
     PRIMARY KEY (date, member_id)
   ) WITHOUT ROWID;`,
   },
+  {
+    name: 'bukuwarga_0008_setup',
+    // First-run steps the admin skipped (SPEC 10).
+    sql: `CREATE TABLE bukuwarga_setup (step TEXT PRIMARY KEY) WITHOUT ROWID;`,
+  },
+  {
+    name: 'bukuwarga_0009_letter_paper',
+    // The house and community as they were at approval, as JSON. Empty for a letter approved before this: those read the current ones.
+    sql: `ALTER TABLE bukuwarga_letters ADD COLUMN paper TEXT;`,
+  },
 ]

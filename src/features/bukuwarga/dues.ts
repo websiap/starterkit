@@ -75,6 +75,8 @@ export function deleteType(sql: SqlStorage, userId: number, id: number): { delet
   const type = typeOf(sql, id)
   if (!type) return notFound('Iuran')
   if (sql.exec('SELECT 1 FROM bukuwarga_payment_lines WHERE type_id = ? LIMIT 1', id).toArray().length) return conflict('Iuran ini sudah pernah dibayar. Isi bulan akhirnya saja.')
+  // Proofs keep the type inside their lines, where no foreign key guards it.
+  if (sql.exec("SELECT 1 FROM bukuwarga_proofs p, json_each(p.lines) l WHERE l.value ->> 'typeId' = ? LIMIT 1", id).toArray().length) return conflict('Ada bukti transfer untuk iuran ini. Isi bulan akhirnya saja.')
   sql.exec('DELETE FROM bukuwarga_dues_types WHERE id = ?', id)
   forgetLedger(sql)
   writeAudit(sql, actor, 'dues', 'Iuran dihapus', type.name)

@@ -61,7 +61,7 @@ export default function Cash() {
     <DataTable table={table} columns={columns} facets={facets} rowKey={row => row.id} searchPlaceholder="Cari catatan atau kategori…" empty="Belum ada catatan pada bulan ini."
       toolbar={today && <MonthSelect all today={today} value={table.extra.bulan ?? ''} onChange={bulan => table.setExtra({ bulan })} />}
       actions={row => <RowActions label={`Aksi untuk ${row.category} ${longDate(row.date)}`} actions={[{ label: 'Buka pembayaran', hidden: !row.fromPayment, to: `/app/iuran/pembayaran?bulan=${row.date.slice(0, 7)}&q=${encodeURIComponent(row.note.split(',')[0]!)}` },
-        { label: row.photo ? 'Ganti foto' : 'Tambah foto', icon: Camera, hidden: !edit || row.voided || row.date <= lockedUntil, onSelect: () => setPhotoFor(row) }]}
+        { label: row.photo ? 'Ganti foto' : 'Tambah foto', icon: Camera, hidden: !edit || row.voided || row.fromPayment || row.date <= lockedUntil, onSelect: () => setPhotoFor(row) }]}
         danger={[{ label: 'Batalkan catatan', icon: Ban, hidden: !edit || row.voided || row.fromPayment, onSelect: () => setVoiding(row) }]} />} />
     {(adding === 'in' || adding === 'out') && <EntryForm direction={adding} balance={cash?.balance ?? 0} onClose={() => setAdding(null)} />}
     {adding === 'opening' && <OpeningForm onClose={() => setAdding(null)} />}

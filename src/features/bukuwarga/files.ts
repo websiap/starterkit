@@ -30,8 +30,9 @@ export const unknownKeys = (sql: SqlStorage, keys: string[]) => keys.filter(key 
 export function setEntryPhoto(sql: SqlStorage, userId: number, id: number, file: StoredFile): { photo: number; old: string | null } | AppError {
   const actor = changing(sql, userId, 'cash', 'cash')
   if (isError(actor)) return actor
-  const entry = sql.exec<{ date: string; voided_at: string | null; file_id: number | null; key: string | null }>('SELECT e.date, e.voided_at, e.file_id, f.key FROM bukuwarga_entries e LEFT JOIN bukuwarga_files f ON f.id = e.file_id WHERE e.id = ?', id).toArray()[0]
+  const entry = sql.exec<{ date: string; voided_at: string | null; payment_id: number | null; file_id: number | null; key: string | null }>('SELECT e.date, e.voided_at, e.payment_id, e.file_id, f.key FROM bukuwarga_entries e LEFT JOIN bukuwarga_files f ON f.id = e.file_id WHERE e.id = ?', id).toArray()[0]
   if (!entry) return notFound('Catatan kas')
+  if (entry.payment_id) return conflict('Catatan ini berasal dari pembayaran iuran.')
   if (entry.voided_at) return conflict('Catatan ini sudah dibatalkan.')
   const problem = lockProblem(sql, entry.date)
   if (problem) return conflict(problem)

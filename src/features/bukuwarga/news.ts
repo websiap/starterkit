@@ -5,12 +5,12 @@ import { localDate, today } from './time'
 // Announcements and events (SPEC 8.1, 8.2). They hold no money, so they may be deleted.
 
 type Row = { id: number; title: string; body: string; published: number; at: string; by: string | null }
-const announcements = (sql: SqlStorage, where = '1 = 1', limit = 200): Announcement[] =>
+const announcements = (sql: SqlStorage, where = '1 = 1'): Announcement[] =>
   sql.exec<Row>(`SELECT a.id, a.title, a.body, a.published, a.created_at AS at, coalesce(nullif(u.display_name, ''), u.username) AS by
-    FROM bukuwarga_announcements a LEFT JOIN users u ON u.id = a.created_by WHERE ${where} ORDER BY a.id DESC LIMIT ?`, limit).toArray()
+    FROM bukuwarga_announcements a LEFT JOIN users u ON u.id = a.created_by WHERE ${where} ORDER BY a.id DESC`).toArray()
     .map(row => ({ ...row, published: row.published === 1, by: row.by ?? '', at: localDate(sql, row.at) }))
 /** What the link shows. */
-export const published = (sql: SqlStorage) => announcements(sql, 'a.published = 1', 10).map(({ id, title, body, at }) => ({ id, title, body, at }))
+export const published = (sql: SqlStorage) => announcements(sql, 'a.published = 1').map(({ id, title, body, at }) => ({ id, title, body, at }))
 
 export function listAnnouncements(sql: SqlStorage, userId: number): { items: Announcement[] } | AppError {
   const actor = seeing(sql, userId, 'news')

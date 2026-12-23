@@ -4,6 +4,7 @@ import * as audit from './audit'
 import * as book from './book'
 import * as dues from './dues'
 import * as files from './files'
+import * as home from './home'
 import * as houses from './houses'
 import * as letters from './letters'
 import * as link from './link'
@@ -27,7 +28,7 @@ const KEEPS_LEDGER = new Set(['bukuwargaPay', 'bukuwargaPaymentVoid', 'bukuwarga
   'bukuwargaEntryPhoto', 'bukuwargaProofSend', 'bukuwargaProofApprove', 'bukuwargaProofReject',
   'bukuwargaAnnouncementSave', 'bukuwargaAnnouncementDelete', 'bukuwargaEventSave', 'bukuwargaEventDelete',
   'bukuwargaLetterCreate', 'bukuwargaLetterRequest', 'bukuwargaLetterApprove', 'bukuwargaLetterReject', 'bukuwargaSignatureSet', 'bukuwargaSignatureRemove',
-  'bukuwargaRondaSave', 'bukuwargaRondaDelete', 'bukuwargaRondaAttend'])
+  'bukuwargaRondaSave', 'bukuwargaRondaDelete', 'bukuwargaRondaAttend', 'bukuwargaSetupSkip'])
 /** Writes of a visitor, which change nothing the link shows. */
 const KEEPS_LINK = new Set(['bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaProofSend', 'bukuwargaLetterRequest'])
 
@@ -38,6 +39,8 @@ const plugin = definePlugin({
   rowlessTables: ['bukuwarga_house_sessions', 'bukuwarga_attempts'],
   rpc: {
     bukuwargaMe: read(({ sql }: RpcContext, userId: number) => access.me(sql, userId)),
+    bukuwargaHome: read(({ sql }: RpcContext, userId: number) => home.home(sql, userId)),
+    bukuwargaSetupSkip: change(home.skipSetup),
     bukuwargaAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     bukuwargaStaffList: read(({ sql }: RpcContext, userId: number) => staff.listStaff(sql, userId)),
     bukuwargaStaffSet: change(staff.setStaff),
