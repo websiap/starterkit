@@ -467,6 +467,10 @@ export function publishWorkflow(sql: SqlStorage, actorId: number, id: number): R
   if (parsed.schema.tasks.length === 0) {
     return { ok: false, status: 400, error: 'Tambahkan minimal satu tugas sebelum menerbitkan alur kerja.' }
   }
+  const emptyMail = parsed.schema.tasks.find((t) => t.widgets.some((w) => w.type === 'send_email' && (!w.to || !w.subject || !w.body)))
+  if (emptyMail) {
+    return { ok: false, status: 400, error: `Lengkapi penerima, subjek, dan isi email pada tugas "${emptyMail.title}".` }
+  }
 
   const nextVersionNo = sql.exec<{ next: number }>(
     'SELECT COALESCE(MAX(version_no), 0) + 1 AS next FROM ak_workflow_versions WHERE workflow_id = ?',

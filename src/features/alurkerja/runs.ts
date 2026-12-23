@@ -38,11 +38,14 @@ import {
   type WorkflowTaskV1,
 } from './contract'
 import { resolveLookupOptions } from './datasets'
-import { computeDueAt, dueBucket, isoDateToAnchorMs, type DueDateRule } from './dates'
+import { computeDueAt, dueBucket, isoDateToAnchorMs, isoDateToMorningMs, type DueDateRule } from './dates'
+import { emailStates, emailWidgets, queueEmail, sendOnComplete } from './emails'
 import { evaluateLogic } from './logic'
 import { loadLinkedPages } from './pages'
 import { emitChange } from './realtime'
 import { getMembership } from './server'
+import { mailEnabled } from '@/features/mail/server'
+import { emitEvent } from './webhooks'
 
 type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
 
@@ -95,7 +98,7 @@ type StandaloneRow = {
   completed_at: number | null
 }
 
-function orgTimezone(sql: SqlStorage): string {
+export function orgTimezone(sql: SqlStorage): string {
   return getSetting(sql, 'alurkerja.timezone') || 'Asia/Jakarta'
 }
 
@@ -360,6 +363,7 @@ export function syncVisibilityAndRunStatus(
       now,
       runId,
     )
+    emitEvent(sql, 'run.completed', { runId, actorId: null }, now)
   } else if (remaining > 0 && currentRunStatus === 'completed') {
     sql.exec(
       "UPDATE ak_workflow_runs SET status = 'active', completed_at = NULL, updated_at = ? WHERE id = ?",
@@ -426,11 +430,13 @@ function buildRunDetail(sql: SqlStorage, actor: OrgMembership, row: RunRow): Run
     hiddenFields: [...hiddenFields].filter((key) => !restricted.fields.has(key)),
     linkedPages: loadLinkedPages(sql, actor, referencedPageIds),
     lookupOptions,
+    emails: emailStates(sql, row.id, schema),
+    emailEnabled: mailEnabled(sql),
     timezone: orgTimezone(sql),
   }
 }
 
-function validateFieldWithLookup(
+export function validateFieldWithLookup(
   sql: SqlStorage,
   field: FormFieldWidgetV1,
   raw: unknown,
@@ -446,7 +452,7 @@ function validateFieldWithLookup(
   return base
 }
 
-function allFieldsByKey(schema: WorkflowSchemaV1): Map<string, { taskKey: string; field: FormFieldWidgetV1 }> {
+export function allFieldsByKey(schema: WorkflowSchemaV1): Map<string, { taskKey: string; field: FormFieldWidgetV1 }> {
   const map = new Map<string, { taskKey: string; field: FormFieldWidgetV1 }>()
   for (const task of schema.tasks) {
     for (const widget of task.widgets) {
@@ -497,7 +503,18 @@ function recalcDownstreamDueDates(
   }
 }
 
-export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput, now = Date.now()): Result<RunDetail> {
+/** What started a run when no person did it in the app: whoever set that up is then told about it. */
+export type RunOrigin = 'schedule' | 'form' | 'hook' | 'batch'
+const ORIGIN_LABELS: Record<Exclude<RunOrigin, 'batch'>, string> = {
+  schedule: 'dari jadwal',
+  form: 'dari formulir publik',
+  hook: 'dari pemicu masuk',
+}
+
+export type Startable = { actor: OrgMembership; workflowId: number; title: string; versionId: number; schema: WorkflowSchemaV1 }
+
+/** The published version of a workflow, when `actorId` may start it. */
+export function loadStartable(sql: SqlStorage, actorId: number, workflowId: number): Result<Startable> {
   const actor = getMembership(sql, actorId)
   if (!actor) return { ok: false, status: 404, error: 'Pengguna tidak ditemukan.' }
   if (actor.orgRole === 'guest') {
@@ -513,11 +530,14 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
     status: string
   }>(
     'SELECT id, scope, owner_id, title, published_version_id, status FROM ak_workflows WHERE id = ?',
-    input.workflowId,
+    workflowId,
   ).toArray()[0]
   if (!wf) return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
   if (wf.scope === 'private' && wf.owner_id !== actor.userId && actor.orgRole !== 'admin') {
     return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
+  }
+  if (wf.status === 'archived') {
+    return { ok: false, status: 400, error: 'Alur kerja sudah diarsipkan.' }
   }
   if (wf.published_version_id === null) {
     return { ok: false, status: 400, error: 'Terbitkan alur kerja terlebih dahulu sebelum dijalankan.' }
@@ -531,7 +551,46 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
     return { ok: false, status: 400, error: 'Terbitkan alur kerja terlebih dahulu sebelum dijalankan.' }
   }
 
-  const schema = parseStoredSchema(version.schema_json)
+  return { ok: true, data: { actor, workflowId: wf.id, title: wf.title, versionId: version.id, schema: parseStoredSchema(version.schema_json) } }
+}
+
+/** The values a new run starts with: the fields' defaults, then `initial`, checked for what `actor` may fill in. */
+export function startValues(sql: SqlStorage, { actor, schema }: Startable, initial: Record<string, unknown> = {}): Result<RunValues> {
+  const values: RunValues = {}
+  const fieldIndex = allFieldsByKey(schema)
+  for (const [key, { field }] of fieldIndex) {
+    if (field.defaultValue !== undefined && field.defaultValue !== '') {
+      const checked = validateFieldValue(field, field.defaultValue)
+      if (checked.ok && checked.value !== null) values[key] = checked.value
+    }
+  }
+  const restricted = restrictedParts(actor, schema)
+  for (const [key, raw] of Object.entries(initial)) {
+    const entry = fieldIndex.get(key)
+    if (!entry) continue
+    if (restricted.fields.has(key)) {
+      return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengubah field pada tugas ini.' }
+    }
+    const checked = validateFieldWithLookup(sql, entry.field, raw)
+    if (!checked.ok) return { ok: false, status: 400, error: checked.error }
+    values[key] = checked.value
+  }
+  return { ok: true, data: values }
+}
+
+export function startRun(
+  sql: SqlStorage,
+  actorId: number,
+  input: StartRunInput,
+  now = Date.now(),
+  origin: RunOrigin | null = null,
+): Result<RunDetail> {
+  const startable = loadStartable(sql, actorId, input.workflowId)
+  if (!startable.ok) return startable
+  const { actor, schema, ...wf } = startable.data
+  const initial = startValues(sql, startable.data, input.initialValues)
+  if (!initial.ok) return initial
+  const values = initial.data
   const timezone = orgTimezone(sql)
 
   // Build role map (template defaults + caller overrides, filtered to existing users/groups)
@@ -541,29 +600,6 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
     if (candidate) {
       const valid = filterValidPrincipals(sql, [candidate])
       if (valid[0]) rawRoleMap[slot.key] = valid[0]
-    }
-  }
-
-  // Populate default values + validate optional initialValues
-  const values: RunValues = {}
-  const fieldIndex = allFieldsByKey(schema)
-  for (const [key, { field }] of fieldIndex) {
-    if (field.defaultValue !== undefined && field.defaultValue !== '') {
-      const checked = validateFieldValue(field, field.defaultValue)
-      if (checked.ok && checked.value !== null) values[key] = checked.value
-    }
-  }
-  if (input.initialValues) {
-    const restricted = restrictedParts(actor, schema)
-    for (const [key, raw] of Object.entries(input.initialValues)) {
-      const entry = fieldIndex.get(key)
-      if (!entry) continue
-      if (restricted.fields.has(key)) {
-        return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengubah field pada tugas ini.' }
-      }
-      const checked = validateFieldWithLookup(sql, entry.field, raw)
-      if (!checked.ok) return { ok: false, status: 400, error: checked.error }
-      values[key] = checked.value
     }
   }
 
@@ -577,8 +613,8 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
       (workflow_id, version_id, title, status, started_by, due_at, values_json, role_map_json, created_at, updated_at)
      VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)
      RETURNING id`,
-    wf.id,
-    version.id,
+    wf.workflowId,
+    wf.versionId,
     runTitle,
     actorId,
     runDueAt,
@@ -636,16 +672,26 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
     }
   })
 
-  notifyUsers(
+  // A bulk start tells each person once, when all its runs exist (batch.ts).
+  if (origin !== 'batch') {
+    const assigned = expandPrincipalUserIds(sql, allAssignedRefs)
+    notifyUsers(sql, assigned, 'task_assigned', `Anda ditugaskan pada eksekusi "${runTitle}"`, `/app/runs/${runId}`, origin ? null : actorId, now)
+    if (origin && !assigned.includes(actorId)) {
+      notifyUsers(sql, [actorId], 'run_started', `Eksekusi "${runTitle}" dimulai ${ORIGIN_LABELS[origin]}`, `/app/runs/${runId}`, null, now)
+    }
+  }
+  const byPerson = origin === null || origin === 'batch'
+  logActivity(
     sql,
-    expandPrincipalUserIds(sql, allAssignedRefs),
-    'task_assigned',
-    `Anda ditugaskan pada eksekusi "${runTitle}"`,
-    `/app/runs/${runId}`,
-    actorId,
+    byPerson ? actorId : null,
+    'run.started',
+    'run',
+    runId,
+    `Memulai eksekusi "${runTitle}"${byPerson ? '' : ` ${ORIGIN_LABELS[origin]}`}`,
+    { workflowId: wf.workflowId, ...(origin ? { origin } : {}) },
     now,
   )
-  logActivity(sql, actorId, 'run.started', 'run', runId, `Memulai eksekusi "${runTitle}"`, { workflowId: wf.id }, now)
+  emitEvent(sql, 'run.started', { runId, actorId: byPerson ? actorId : null }, now)
   emitChange(sql, { t: 'run', runId })
 
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
@@ -813,12 +859,14 @@ export function updateRunValues(
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
 }
 
+/** Completes a task as `actorId`. `viaLink`: a stranger did it through a public link, with the rights of the link's creator; no account is named. */
 export function completeTask(
   sql: SqlStorage,
   actorId: number,
   runId: number,
   taskKey: string,
   now = Date.now(),
+  viaLink = false,
 ): Result<RunDetail> {
   const actor = getMembership(sql, actorId)
   if (!actor) return { ok: false, status: 404, error: 'Eksekusi tidak ditemukan.' }
@@ -854,11 +902,13 @@ export function completeTask(
   }
 
   sql.exec(
-    "UPDATE ak_task_runs SET status = 'completed', completed_by = ?, completed_at = ? WHERE id = ?",
-    actorId,
+    "UPDATE ak_task_runs SET status = 'completed', completed_by = ?, completed_at = ?, snoozed_until = NULL WHERE id = ?",
+    viaLink ? null : actorId,
     now,
     target.id,
   )
+  emitEvent(sql, 'task.completed', { runId, taskKey, actorId: viaLink ? null : actorId }, now)
+  sendOnComplete(sql, viaLink ? null : actor, { runId, runTitle: row.title, schema, values }, taskDef, now)
 
   // If any rejected approval task had `reopenTaskKey === taskKey`, reset that approval to pending for re-review
   for (const other of taskRuns) {
@@ -877,10 +927,37 @@ export function completeTask(
 
   recalcDownstreamDueDates(sql, row, schema, taskRuns, values, taskKey, now)
   syncVisibilityAndRunStatus(sql, runId, row.status, schema, values, now)
-  logActivity(sql, actorId, 'task.completed', 'task_run', target.id, `Menyelesaikan tugas "${target.title}" pada "${row.title}"`, { runId, taskKey }, now)
+  logActivity(
+    sql,
+    viaLink ? null : actorId,
+    'task.completed',
+    'task_run',
+    target.id,
+    `Menyelesaikan tugas "${target.title}" pada "${row.title}"${viaLink ? ' lewat tautan publik' : ''}`,
+    { runId, taskKey },
+    now,
+  )
   emitChange(sql, { t: 'run', runId })
 
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
+}
+
+/** Sends (again) the mail of an email widget, by hand. */
+export function sendTaskEmail(sql: SqlStorage, actorId: number, runId: number, taskKey: string, widgetKey: string, now: number): Result<RunDetail> {
+  const actor = getMembership(sql, actorId)
+  const row = actor && queryRunRow(sql, runId)
+  if (!actor || !row || !canAccessRun(sql, actor, row)) return { ok: false, status: 404, error: 'Eksekusi tidak ditemukan.' }
+  const schema = parseStoredSchema(row.schema_json)
+  const taskDef = schema.tasks.find((t) => t.key === taskKey)
+  const target = loadTaskRunsWithAssignees(sql, runId).find((t) => t.taskKey === taskKey)
+  const widget = taskDef && emailWidgets(taskDef).find((w) => w.key === widgetKey)
+  if (!taskDef || !target || !widget || !canViewTask(actor, taskDef)) return { ok: false, status: 404, error: 'Email tidak ditemukan.' }
+  if (!canEditOrCompleteTask(actor, taskDef, target)) return { ok: false, status: 403, error: 'Anda tidak memiliki izin untuk mengubah tugas ini.' }
+  const error = queueEmail(sql, actor, { runId, runTitle: row.title, schema, values: parseJsonObject<RunValues>(row.values_json, {}) }, widget, now)
+  if (error) return { ok: false, status: 400, error }
+  logActivity(sql, actorId, 'email.queued', 'run', runId, `Mengirim email tugas "${target.title}" pada "${row.title}"`, { runId, taskKey }, now)
+  emitChange(sql, { t: 'run', runId })
+  return { ok: true, data: buildRunDetail(sql, actor, row) }
 }
 
 export function decideApproval(
@@ -963,6 +1040,7 @@ export function decideApproval(
     input.note,
     now,
   )
+  emitEvent(sql, input.decision === 'approved' ? 'approval.approved' : 'approval.rejected', { runId, taskKey, actorId }, now)
 
   if (input.decision === 'rejected') {
     sql.exec(
@@ -1177,6 +1255,40 @@ export function reassignTask(
   return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
 }
 
+const SNOOZE_MAX = 366 * 86_400_000
+
+/** When a snooze until `date` ends (08:00 that day), or null for no snooze. */
+function snoozeEnd(date: string | null, timezone: string, now: number): Result<number | null> {
+  if (date === null) return { ok: true, data: null }
+  const until = isoDateToMorningMs(date, timezone)
+  if (!(until > now) || until - now > SNOOZE_MAX) return { ok: false, status: 400, error: 'Pilih tanggal setelah hari ini, paling lama setahun ke depan.' }
+  return { ok: true, data: until }
+}
+
+/** Holds the notices of a pending task until the morning of `date`, or ends that (`null`). */
+export function snoozeTask(
+  sql: SqlStorage,
+  actorId: number,
+  runId: number,
+  taskKey: string,
+  date: string | null,
+  now = Date.now(),
+): Result<RunDetail> {
+  const actor = getMembership(sql, actorId)
+  const row = actor && queryRunRow(sql, runId)
+  if (!actor || !row || !canAccessRun(sql, actor, row)) return { ok: false, status: 404, error: 'Eksekusi tidak ditemukan.' }
+  const taskDef = parseStoredSchema(row.schema_json).tasks.find((t) => t.key === taskKey)
+  const target = loadTaskRunsWithAssignees(sql, runId).find((t) => t.taskKey === taskKey)
+  if (!target || !taskDef || !canViewTask(actor, taskDef)) return { ok: false, status: 404, error: 'Tugas tidak ditemukan.' }
+  if (!canEditOrCompleteTask(actor, taskDef, target)) return { ok: false, status: 403, error: 'Anda tidak memiliki izin untuk mengubah tugas ini.' }
+  if (target.status !== 'pending') return { ok: false, status: 400, error: 'Hanya tugas yang belum selesai yang bisa ditunda.' }
+  const until = snoozeEnd(date, orgTimezone(sql), now)
+  if (!until.ok) return until
+  sql.exec('UPDATE ak_task_runs SET snoozed_until = ? WHERE id = ?', until.data, target.id)
+  emitChange(sql, { t: 'run', runId })
+  return { ok: true, data: buildRunDetail(sql, actor, queryRunRow(sql, runId)!) }
+}
+
 export function myWork(
   sql: SqlStorage,
   actorId: number,
@@ -1201,6 +1313,7 @@ export function myWork(
     is_stop: number
     status: TaskRunStatus
     due_at: number | null
+    snoozed_until: number | null
   }
 
   let taskRunRows: AssignedRow[]
@@ -1208,7 +1321,7 @@ export function myWork(
     taskRunRows = sql.exec<AssignedRow>(
       `SELECT DISTINCT tr.id, tr.run_id, r.title AS run_title,
               r.workflow_id, w.title AS workflow_title, w.emoji AS workflow_emoji,
-              r.version_id, tr.task_key, tr.title, tr.kind, tr.is_stop, tr.status, tr.due_at
+              r.version_id, tr.task_key, tr.title, tr.kind, tr.is_stop, tr.status, tr.due_at, tr.snoozed_until
        FROM ak_task_assignees a
        JOIN ak_task_runs tr ON tr.id = a.task_run_id
        JOIN ak_workflow_runs r ON r.id = tr.run_id
@@ -1229,7 +1342,7 @@ export function myWork(
     taskRunRows = sql.exec<AssignedRow>(
       `SELECT DISTINCT tr.id, tr.run_id, r.title AS run_title,
               r.workflow_id, w.title AS workflow_title, w.emoji AS workflow_emoji,
-              r.version_id, tr.task_key, tr.title, tr.kind, tr.is_stop, tr.status, tr.due_at
+              r.version_id, tr.task_key, tr.title, tr.kind, tr.is_stop, tr.status, tr.due_at, tr.snoozed_until
        FROM ak_task_assignees a
        JOIN ak_task_runs tr ON tr.id = a.task_run_id
        JOIN ak_workflow_runs r ON r.id = tr.run_id
@@ -1282,6 +1395,7 @@ export function myWork(
         isStop: r.is_stop === 1,
         status: r.status,
         dueAt: r.due_at,
+        snoozedUntil: r.snoozed_until,
         bucket: dueBucket(r.due_at, now, timezone),
       })),
       standaloneTasks: standaloneRows.map((s) => ({
@@ -1312,6 +1426,8 @@ export function saveStandaloneTask(
     return { ok: false, status: 403, error: 'Tamu tidak dapat membuat tugas pribadi.' }
   }
   const timezone = orgTimezone(sql)
+  const snooze = input.snoozeDate === undefined ? null : snoozeEnd(input.snoozeDate, timezone, now)
+  if (snooze && !snooze.ok) return snooze
 
   const resolveDue = (dueDate: string | null | undefined, fallback: number | null): number | null => {
     if (dueDate === undefined) return fallback
@@ -1364,13 +1480,14 @@ export function saveStandaloneTask(
 
   const row = sql.exec<StandaloneRow>(
     `UPDATE ak_standalone_tasks
-     SET title = ?, due_at = ?, status = ?, completed_at = ?
+     SET title = ?, due_at = ?, status = ?, completed_at = ?, snoozed_until = ?
      WHERE id = ?
      RETURNING id, owner_id, title, due_at, snoozed_until, status, created_at, completed_at`,
     nextTitle,
     nextDueAt,
     nextStatus,
     nextCompletedAt,
+    nextStatus === 'completed' ? null : snooze ? snooze.data : existing.snoozed_until,
     id,
   ).one()
 

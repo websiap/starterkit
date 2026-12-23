@@ -16,14 +16,20 @@ import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request, useUnsaved, type Workspace } from '@/ui/shared'
+import { SnoozeButton } from './SnoozeButton'
 
-const BUCKET_ORDER: DueBucket[] = ['overdue', 'today', 'this_week', 'upcoming', 'no_due']
-const BUCKET_LABEL: Record<DueBucket, string> = {
+/** Snoozed tasks sit in a group of their own, whatever their due date. */
+type Group = DueBucket | 'snoozed'
+const groupOf = (item: MyWorkTaskRunItem): Group => (item.snoozedUntil !== null ? 'snoozed' : item.bucket)
+
+const BUCKET_ORDER: Group[] = ['overdue', 'today', 'this_week', 'upcoming', 'no_due', 'snoozed']
+const BUCKET_LABEL: Record<Group, string> = {
   overdue: 'Terlambat',
   today: 'Hari ini',
   this_week: 'Minggu ini',
   upcoming: 'Mendatang',
   no_due: 'Tanpa tenggat',
+  snoozed: 'Ditunda',
 }
 
 function formatDue(ms: number | null, tz: string): string {
@@ -66,16 +72,16 @@ export default function MyWork() {
   }, [data, workflowFilter])
 
   const groupedTasks = useMemo(() => {
-    const map = new Map<DueBucket, MyWorkTaskRunItem[]>()
+    const map = new Map<Group, MyWorkTaskRunItem[]>()
     for (const bucket of BUCKET_ORDER) map.set(bucket, [])
     for (const item of filteredTasks) {
-      map.get(item.bucket)!.push(item)
+      map.get(groupOf(item))!.push(item)
     }
     return BUCKET_ORDER.map((bucket) => ({ bucket, items: map.get(bucket)! })).filter((g) => g.items.length > 0)
   }, [filteredTasks])
 
-  const overdueCount = (data?.taskRuns ?? []).filter((t) => t.bucket === 'overdue').length
-  const todayCount = (data?.taskRuns ?? []).filter((t) => t.bucket === 'today').length
+  const overdueCount = (data?.taskRuns ?? []).filter((t) => groupOf(t) === 'overdue').length
+  const todayCount = (data?.taskRuns ?? []).filter((t) => groupOf(t) === 'today').length
   const pendingPersonalCount = (data?.standaloneTasks ?? []).filter((t) => t.status === 'pending').length
   const isGuest = data?.orgRole === 'guest'
   const tz = data?.timezone || 'Asia/Jakarta'
@@ -119,6 +125,11 @@ export default function MyWork() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menghapus tugas.')
     }
+  }
+
+  async function snooze(url: string, method: 'POST' | 'PATCH', body: object) {
+    await request(url, method, body)
+    await qc.invalidateQueries({ queryKey: ['/api/alurkerja/my-work'] })
   }
 
   return (
@@ -227,38 +238,49 @@ export default function MyWork() {
                   </div>
                   <div className="space-y-2">
                     {items.map((item) => (
-                      <Link
-                        key={item.id}
-                        to={`/app/runs/${item.runId}?task=${encodeURIComponent(item.taskKey)}`}
-                        className="flex flex-col gap-2 rounded-xl border bg-card p-4 transition-colors hover:border-primary/50 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium text-foreground">{item.title}</span>
-                            {item.kind === 'approval' && (
-                              <Badge variant="default" className="text-[11px]">
-                                Persetujuan
-                              </Badge>
-                            )}
-                            {item.isStop && (
-                              <Badge variant="secondary" className="gap-1 text-[11px]">
-                                <Hand className="size-3" />
-                                Stop
-                              </Badge>
-                            )}
+                      <div key={item.id} className="relative flex items-center gap-2 rounded-xl border bg-card p-4 transition-colors hover:border-primary/50">
+                        <Link
+                          to={`/app/runs/${item.runId}?task=${encodeURIComponent(item.taskKey)}`}
+                          className="flex min-w-0 flex-1 flex-col gap-2 after:absolute after:inset-0 after:rounded-xl sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-medium text-foreground">{item.title}</span>
+                              {item.kind === 'approval' && (
+                                <Badge variant="default" className="text-[11px]">
+                                  Persetujuan
+                                </Badge>
+                              )}
+                              {item.isStop && (
+                                <Badge variant="secondary" className="gap-1 text-[11px]">
+                                  <Hand className="size-3" />
+                                  Stop
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {item.workflowEmoji ? `${item.workflowEmoji} ` : ''}
+                              {item.workflowTitle} · {item.runTitle}
+                            </p>
                           </div>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {item.workflowEmoji ? `${item.workflowEmoji} ` : ''}
-                            {item.workflowTitle} · {item.runTitle}
-                          </p>
+                          <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                            <CalendarClock className="size-3.5" />
+                            <span className={bucket === 'overdue' ? 'font-medium text-destructive' : ''}>
+                              {item.snoozedUntil !== null ? `Ditunda sampai ${formatDue(item.snoozedUntil, tz)}` : formatDue(item.dueAt, tz)}
+                            </span>
+                          </div>
+                        </Link>
+                        {/* Above the link that covers the card. */}
+                        <div className="relative z-10 shrink-0">
+                          <SnoozeButton
+                            compact
+                            snoozedUntil={item.snoozedUntil}
+                            timezone={tz}
+                            label={item.title}
+                            save={(date) => snooze(`/api/alurkerja/runs/${item.runId}/tasks/${encodeURIComponent(item.taskKey)}/snooze`, 'POST', { date })}
+                          />
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                          <CalendarClock className="size-3.5" />
-                          <span className={bucket === 'overdue' ? 'font-medium text-destructive' : ''}>
-                            {formatDue(item.dueAt, tz)}
-                          </span>
-                        </div>
-                      </Link>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -320,7 +342,19 @@ export default function MyWork() {
                               {formatDue(task.dueAt, tz)}
                             </div>
                           )}
+                          {task.snoozedUntil !== null && (
+                            <div className="text-xs text-muted-foreground">Ditunda sampai {formatDue(task.snoozedUntil, tz)}</div>
+                          )}
                         </div>
+                        {task.status === 'pending' && (
+                          <SnoozeButton
+                            compact
+                            snoozedUntil={task.snoozedUntil}
+                            timezone={tz}
+                            label={task.title}
+                            save={(date) => snooze(`/api/alurkerja/tasks/${task.id}`, 'PATCH', { snoozeDate: date })}
+                          />
+                        )}
                         <Button
                           variant="ghost"
                           size="icon"

@@ -5,7 +5,7 @@ const declaration = defineSettings({
     {
       id: 'alurkerja',
       title: 'Organisasi & Alur Kerja',
-      description: 'Zona waktu dan format tanggal default untuk tenggat tugas dan laporan.',
+      description: 'Zona waktu, format tanggal, unggahan, dan pengingat tenggat.',
       order: 200,
     },
   ],
@@ -13,6 +13,8 @@ const declaration = defineSettings({
     'alurkerja.timezone': {
       section: 'alurkerja',
       type: 'select',
+      // Read in the browser: the times of schedules and deliveries are shown in it.
+      public: true,
       label: 'Zona waktu',
       default: 'Asia/Jakarta',
       options: [
@@ -41,6 +43,17 @@ const declaration = defineSettings({
       default: 25,
       min: 1,
       max: 95,
+      step: 1,
+      integer: true,
+    },
+    'alurkerja.reminderHours': {
+      section: 'alurkerja',
+      type: 'number',
+      label: 'Pengingat sebelum tenggat (jam)',
+      description: 'Penerima tugas diberi tahu sekian jam sebelum tenggat. Isi 0 untuk mematikannya; pemberitahuan saat tenggat terlewat tetap dikirim.',
+      default: 24,
+      min: 0,
+      max: 336,
       step: 1,
       integer: true,
     },

@@ -1,6 +1,6 @@
 # AlurKerja: build plan
 
-Status: Phase 4 complete (`TC-13` passing) and restricted tasks closed in the browser API; ready for Phase 5 (Scheduling, Public Forms, Outbound Email & Automations), 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 5 complete (`TC-14`, `TC-15` passing); Phase 6 (optional polish) is the user's choice, 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -79,13 +79,13 @@ Exit: Claude/ChatGPT/Gemini/coding agents can inspect SOPs, query Data Sets, sta
 
 Plugin: `src/features/alurkerja/`.
 
-- [ ] Single job queue (`ak_jobs`) + single DO `alarm` hook (invoking `deliverDue(ctx)` from `mail` plugin and scheduling `min(nextAkJobDue, nextMailDue(sql))`).
-- [ ] Scheduled Workflows (`ak_schedules`), due-date reminders, and snooze.
-- [ ] Public Run Link / Standalone Form (`access = 'public'`, hashed token in `ak_share_links`, rate limit via `ak_rate_limits` in `rowlessTables`) + batched *Run Multiple* via `ak_jobs`.
-- [ ] Outbound `Send Email` widget (variable interpolation → `enqueueMail` in `mail` plugin, SMTP 465/587).
-- [ ] REST API `/api/v1/*` (`serverApi`), API keys (`ak_api_keys`, SHA-256 + `read`/`write` scopes), incoming webhook triggers, outgoing HMAC webhooks (`ak_webhooks`, `ak_webhook_deliveries` pruned after 30 days, max 3 retries via `steps(...)`).
+- [x] Single job queue (`ak_jobs`) + single DO `alarm` hook (invoking `deliverDue(ctx)` from `mail` plugin and scheduling `min(nextAkJobDue, nextMailDue(sql))`).
+- [x] Scheduled Workflows (`ak_schedules`), due-date reminders, and snooze.
+- [x] Public Run Link / Standalone Form (`access = 'public'`, hashed token in `ak_share_links`, rate limit via `ak_rate_limits` in `rowlessTables`) + batched *Run Multiple* via `ak_jobs`.
+- [x] Outbound `Send Email` widget (variable interpolation → `enqueueMail` in `mail` plugin, SMTP 465/587).
+- [x] REST API `/api/v1/*` (`serverApi`), API keys (`ak_api_keys`, SHA-256 + `read`/`write` scopes), incoming webhook triggers, outgoing HMAC webhooks (`ak_webhooks`, `ak_webhook_deliveries` pruned after 30 days, max 3 retries from the `alarm`).
 
-Exit: recurring runs, public forms, email triggers/actions, REST API, and webhooks run reliably under Free Plan limits. Tests: `TC-14`, `TC-15`.
+Exit: recurring runs, public forms, email triggers/actions, REST API, and webhooks run reliably under Free Plan limits. Tests: `TC-14`, `TC-15` (passing, `phase5.test.ts`).
 
 ### 6. Optional polish & value-add
 
@@ -122,3 +122,4 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 - 2026-12-23: closed the leak of restricted tasks before Phase 5 (`access.ts`: one place for task permissions; `buildRunDetail` leaves out everything of a task the caller may not see; reports, CSV, report fields, run lists, My Work, task comments and notifications, live events, and files follow the same rule; `evaluateRunLogic` keeps targets of unsent rules as the server decided; `TC-07` extended in `restricted.test.ts`). Also fixed: the run list, reports, and CSV export failed on more than 100 runs (a query takes at most 100 parameters). Browser check at 1280 and 360 px as a restricted user.
 - 2026-12-23: grouped the sidebar (Pekerjaan, SOP & Referensi, Integrasi; for admins Organisasi, Sistem) (user). Checked as admin, `user`, and `guest`, and at 360 px as admin.
 - 2026-12-23: restricted tasks are left out of workflow templates and their files too, for members who may not edit the workflow; role slots stay (user).
+- 2026-12-23: completed Phase 5 (`alurkerja_0005_phase5`; one alarm for schedules, reminders, bulk starts, webhooks, and the `mail` outbox; snooze; `/f/:token` for public forms and shared tasks; incoming triggers; `Send Email` widget; `/api/v1` with keys; signed webhooks; pages `/app/automations` and `/admin/integrations`, `Jalankan banyak` in the library; `alurkerja.timezone` is now a public setting; `TC-14` and `TC-15` passing, Worker 355 KB gzipped, checked in a browser at 1280 and 360 px).

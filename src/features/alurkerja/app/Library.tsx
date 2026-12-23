@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Folder as FolderIcon,
   FolderPlus,
+  ListPlus,
   Pencil,
   Play,
   Plus,
@@ -16,7 +17,6 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
-  DirectoryPayload,
   Folder,
   LibraryPayload,
   LibraryScope,
@@ -38,15 +38,8 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-
-function encodePrincipal(ref: PrincipalRef | null | undefined): string {
-  return ref ? `${ref.type}:${ref.id}` : ''
-}
-
-function decodePrincipal(raw: string): PrincipalRef | null {
-  const m = /^(user|group):(\d+)$/.exec(raw)
-  return m ? { type: m[1] as 'user' | 'group', id: Number(m[2]) } : null
-}
+import { defaultRoleMap, RoleSelects } from './RoleSelects'
+import { RunBatch } from './RunBatch'
 
 export default function Library() {
   const navigate = useNavigate()
@@ -77,10 +70,10 @@ export default function Library() {
   const [roleMap, setRoleMap] = useState<Record<string, PrincipalRef>>({})
   const [initialRoleMap, setInitialRoleMap] = useState<Record<string, PrincipalRef>>({})
   const [startingRun, setStartingRun] = useState(false)
+  const [batchTarget, setBatchTarget] = useState<WorkflowDetail | null>(null)
 
   const libraryUrl = `/api/alurkerja/library?scope=${scope}${showArchived ? '&archived=1' : ''}`
   const { data: lib, isLoading, error } = useQuery<LibraryPayload>({ queryKey: [libraryUrl] })
-  const { data: directory } = useQuery<DirectoryPayload>({ queryKey: ['/api/alurkerja/directory'] })
 
   const canManageCurrent = scope === 'private' ? lib?.orgRole !== 'guest' : Boolean(lib?.canCreateOrg)
 
@@ -226,14 +219,19 @@ export default function Library() {
   async function openStartRun(wf: WorkflowSummary) {
     try {
       const detail = await request<WorkflowDetail>(`/api/alurkerja/workflows/${wf.id}`)
-      const defaults: Record<string, PrincipalRef> = {}
-      for (const slot of detail.draft.roleSlots) {
-        if (slot.defaultAssignee) defaults[slot.key] = slot.defaultAssignee
-      }
+      const defaults = defaultRoleMap((detail.publishedSchema ?? detail.draft).roleSlots)
       setRunTarget(detail)
       setRunTitle(`${detail.title}`)
       setRoleMap(defaults)
       setInitialRoleMap(defaults)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal membuka detail alur kerja.')
+    }
+  }
+
+  async function openBatch(wf: WorkflowSummary) {
+    try {
+      setBatchTarget(await request<WorkflowDetail>(`/api/alurkerja/workflows/${wf.id}`))
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal membuka detail alur kerja.')
     }
@@ -430,10 +428,16 @@ export default function Library() {
                 </CardHeader>
                 <CardFooter className="flex flex-wrap gap-2">
                   {wf.publishedVersionId && wf.status === 'active' && (
-                    <Button size="sm" onClick={() => void openStartRun(wf)}>
-                      <Play className="size-3.5" />
-                      Jalankan
-                    </Button>
+                    <>
+                      <Button size="sm" onClick={() => void openStartRun(wf)}>
+                        <Play className="size-3.5" />
+                        Jalankan
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => void openBatch(wf)}>
+                        <ListPlus className="size-3.5" />
+                        Jalankan banyak
+                      </Button>
+                    </>
                   )}
                   {canManageCurrent && (
                     <>
@@ -561,47 +565,10 @@ export default function Library() {
           />
         </div>
 
-        {(runTarget?.draft.roleSlots ?? []).length > 0 && (
-          <div className="space-y-3">
-            <Label>Penugasan Peran (Role Assignment)</Label>
-            {runTarget!.draft.roleSlots.map((slot) => (
-              <div key={slot.key} className="space-y-1">
-                <Label htmlFor={`slot-${slot.key}`} className="text-xs text-muted-foreground">{slot.label}</Label>
-                <select
-                  id={`slot-${slot.key}`}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                  value={encodePrincipal(roleMap[slot.key])}
-                  onChange={(e) => {
-                    const parsed = decodePrincipal(e.target.value)
-                    setRoleMap((prev) => {
-                      const next = { ...prev }
-                      if (parsed) next[slot.key] = parsed
-                      else delete next[slot.key]
-                      return next
-                    })
-                  }}
-                >
-                  <option value="">(Gunakan penanggung jawab default / pemulai)</option>
-                  {(directory?.groups ?? []).length > 0 && (
-                    <optgroup label="Grup">
-                      {directory!.groups.map((g) => (
-                        <option key={`g-${g.id}`} value={`group:${g.id}`}>Grup: {g.name}</option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {(directory?.users ?? []).length > 0 && (
-                    <optgroup label="Pengguna">
-                      {directory!.users.map((u) => (
-                        <option key={`u-${u.id}`} value={`user:${u.id}`}>{u.displayName} (@{u.username})</option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-              </div>
-            ))}
-          </div>
-        )}
+        {runTarget && <RoleSelects slots={(runTarget.publishedSchema ?? runTarget.draft).roleSlots} value={roleMap} onChange={setRoleMap} />}
       </FormSheet>
+
+      {batchTarget && <RunBatch workflow={batchTarget} onClose={() => setBatchTarget(null)} />}
 
       <ConfirmDialog
         open={deletingFolder !== null}

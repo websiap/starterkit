@@ -30,6 +30,14 @@ import * as collab from './collab'
 import * as reports from './reports'
 import * as activity from './activity'
 import * as realtime from './realtime'
+import * as schedules from './schedules'
+import * as links from './links'
+import * as batch from './batch'
+import * as apiKeys from './apikeys'
+import * as webhooks from './webhooks'
+import { scheduleAlarm } from './jobs'
+import { runAlarm } from './scheduler'
+import type { ApiKeyInput, BatchInput, LinkInput, ScheduleInput, WebhookInput } from './contract-automation'
 import { deleteUserR2Files } from './uploads'
 
 const plugin = definePlugin({
@@ -292,7 +300,128 @@ const plugin = definePlugin({
   CREATE INDEX ak_activity_log_entity ON ak_activity_log(entity_type, entity_id);
   CREATE INDEX ak_activity_log_action ON ak_activity_log(action);`,
     },
+    {
+      name: 'alurkerja_0005_phase5',
+      sql: `CREATE TABLE ak_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK(length(kind) BETWEEN 1 AND 40),
+    ref_id INTEGER NOT NULL DEFAULT 0,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    run_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_jobs_due ON ak_jobs(run_at);
+  CREATE UNIQUE INDEX ak_jobs_ref ON ak_jobs(kind, ref_id) WHERE ref_id > 0;
+
+  CREATE TABLE ak_schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workflow_id INTEGER NOT NULL REFERENCES ak_workflows(id) ON DELETE CASCADE,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL DEFAULT '' CHECK(length(title) <= 160),
+    role_map_json TEXT NOT NULL DEFAULT '{}',
+    rule_json TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    last_run_at INTEGER,
+    last_run_id INTEGER REFERENCES ak_workflow_runs(id) ON DELETE SET NULL,
+    last_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_schedules_workflow ON ak_schedules(workflow_id);
+
+  CREATE TABLE ak_share_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK(kind IN ('form', 'hook', 'task')),
+    label TEXT NOT NULL DEFAULT '' CHECK(length(label) <= 120),
+    workflow_id INTEGER NOT NULL REFERENCES ak_workflows(id) ON DELETE CASCADE,
+    run_id INTEGER REFERENCES ak_workflow_runs(id) ON DELETE CASCADE,
+    task_key TEXT CHECK(task_key IS NULL OR length(task_key) BETWEEN 1 AND 64),
+    token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash) = 64),
+    created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER,
+    revoked_at INTEGER,
+    use_count INTEGER NOT NULL DEFAULT 0,
+    last_used_at INTEGER,
+    CHECK((kind = 'task') = (run_id IS NOT NULL AND task_key IS NOT NULL))
+  );
+  CREATE INDEX ak_share_links_workflow ON ak_share_links(workflow_id, kind);
+  CREATE INDEX ak_share_links_run ON ak_share_links(run_id) WHERE run_id IS NOT NULL;
+
+  CREATE TABLE ak_rate_limits (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    reset_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_rate_limits_reset ON ak_rate_limits(reset_at);
+
+  CREATE TABLE ak_api_keys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    key_hash TEXT NOT NULL UNIQUE CHECK(length(key_hash) = 64),
+    prefix TEXT NOT NULL,
+    scopes TEXT NOT NULL CHECK(scopes IN ('read', 'read write')),
+    created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    revoked_at INTEGER
+  );
+
+  CREATE TABLE ak_webhooks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    url TEXT NOT NULL CHECK(length(url) BETWEEN 1 AND 2000),
+    secret_enc TEXT NOT NULL,
+    events_json TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE ak_webhook_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    webhook_id INTEGER NOT NULL REFERENCES ak_webhooks(id) ON DELETE CASCADE,
+    event TEXT NOT NULL CHECK(length(event) BETWEEN 1 AND 40),
+    body TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'sent', 'failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    response_status INTEGER,
+    last_error TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX ak_webhook_deliveries_webhook ON ak_webhook_deliveries(webhook_id, id);
+  CREATE INDEX ak_webhook_deliveries_created ON ak_webhook_deliveries(created_at);
+
+  -- The date a notice was sent for. What was already due before this version is not told again.
+  ALTER TABLE ak_task_runs ADD COLUMN soon_notified_due INTEGER;
+  ALTER TABLE ak_task_runs ADD COLUMN overdue_notified_due INTEGER;
+  ALTER TABLE ak_standalone_tasks ADD COLUMN soon_notified_due INTEGER;
+  ALTER TABLE ak_standalone_tasks ADD COLUMN overdue_notified_due INTEGER;
+  ALTER TABLE ak_pages ADD COLUMN review_notified_for INTEGER;
+  UPDATE ak_task_runs SET soon_notified_due = due_at, overdue_notified_due = due_at WHERE due_at <= unixepoch() * 1000;
+  UPDATE ak_standalone_tasks SET soon_notified_due = due_at, overdue_notified_due = due_at WHERE due_at <= unixepoch() * 1000;
+  UPDATE ak_pages SET review_notified_for = next_review_at WHERE next_review_at <= unixepoch() * 1000;
+
+  -- Only rows still to be told about: the next reminder is the first row of each index (reminders.ts).
+  CREATE INDEX ak_task_runs_soon ON ak_task_runs(due_at)
+    WHERE status = 'pending' AND is_hidden = 0 AND due_at IS NOT NULL AND soon_notified_due IS NOT due_at;
+  CREATE INDEX ak_task_runs_overdue ON ak_task_runs(due_at)
+    WHERE status = 'pending' AND is_hidden = 0 AND due_at IS NOT NULL AND overdue_notified_due IS NOT due_at;
+  CREATE INDEX ak_task_runs_snoozed ON ak_task_runs(snoozed_until) WHERE snoozed_until IS NOT NULL;
+  CREATE INDEX ak_standalone_tasks_soon ON ak_standalone_tasks(due_at)
+    WHERE status = 'pending' AND due_at IS NOT NULL AND soon_notified_due IS NOT due_at;
+  CREATE INDEX ak_standalone_tasks_overdue ON ak_standalone_tasks(due_at)
+    WHERE status = 'pending' AND due_at IS NOT NULL AND overdue_notified_due IS NOT due_at;
+  CREATE INDEX ak_standalone_tasks_snoozed ON ak_standalone_tasks(snoozed_until) WHERE snoozed_until IS NOT NULL;
+  CREATE INDEX ak_pages_review ON ak_pages(next_review_at)
+    WHERE status = 'published' AND next_review_at IS NOT NULL AND review_notified_for IS NOT next_review_at;`,
+    },
   ],
+  rowlessTables: ['ak_rate_limits'],
+  // The REST API: routes/api/v1 check an API key, or the token of an incoming trigger, instead of a session.
+  serverApi: { prefix: '/api/v1', error: (c) => c.json({ error: 'Terjadi kesalahan di server.' }, 500) },
   rpc: {
     // Phase 0: Org roles & groups
     alurkerjaGetMembership: read(({ sql }: RpcContext, userId: number) => alurkerja.getMembership(sql, userId)),
@@ -340,6 +469,9 @@ const plugin = definePlugin({
       runs.saveStandaloneTask(sql, actorId, input, id, now)),
     alurkerjaDeleteStandaloneTask: write(({ sql }: RpcContext, actorId: number, id: number) =>
       runs.deleteStandaloneTask(sql, actorId, id)),
+
+    alurkerjaSnoozeTask: write(({ sql }: RpcContext, actorId: number, runId: number, taskKey: string, date: string | null, now?: number) =>
+      runs.snoozeTask(sql, actorId, runId, taskKey, date, now)),
 
     // Phase 2: Approvals & SOP Pages
     alurkerjaDecideApproval: write(({ sql }: RpcContext, actorId: number, runId: number, taskKey: string, input: ApprovalDecisionInput, now?: number) =>
@@ -423,6 +555,41 @@ const plugin = definePlugin({
 
     // Phase 4: MCP (tools.ts)
     alurkerjaMcpAccess: read(({ sql }: RpcContext, actorId: number) => alurkerja.checkMcpAccess(sql, actorId)),
+
+    // Phase 5: Schedules, Run Multiple, public links & email
+    alurkerjaListSchedules: read(({ sql }: RpcContext, actorId: number) => schedules.listSchedules(sql, actorId)),
+    alurkerjaSaveSchedule: write(({ sql }: RpcContext, actorId: number, input: ScheduleInput, id: number | null, now = Date.now()) =>
+      schedules.saveSchedule(sql, actorId, input, id, now)),
+    alurkerjaDeleteSchedule: write(({ sql }: RpcContext, actorId: number, id: number, now = Date.now()) =>
+      schedules.deleteSchedule(sql, actorId, id, now)),
+    alurkerjaPreviewBatch: read(({ sql }: RpcContext, actorId: number, input: BatchInput) => batch.previewBatch(sql, actorId, input)),
+    alurkerjaStartBatch: write(({ sql }: RpcContext, actorId: number, input: BatchInput, now = Date.now()) =>
+      batch.startBatch(sql, actorId, input, now)),
+    alurkerjaListLinks: read(({ sql }: RpcContext, actorId: number, runId: number | null) => links.listLinks(sql, actorId, runId)),
+    alurkerjaCreateLink: write(({ sql }: RpcContext, actorId: number, input: LinkInput, tokenHash: string, now = Date.now()) =>
+      links.createLink(sql, actorId, input, tokenHash, now)),
+    alurkerjaRevokeLink: write(({ sql }: RpcContext, actorId: number, id: number, now = Date.now()) => links.revokeLink(sql, actorId, id, now)),
+    alurkerjaReadPublicForm: read(({ sql }: RpcContext, tokenHash: string, now = Date.now()) => links.readPublicForm(sql, tokenHash, now)),
+    alurkerjaSubmitPublicForm: write(({ storage }: RpcContext, tokenHash: string, input: links.Submission, now = Date.now()) =>
+      links.submitPublicForm(storage, tokenHash, input, now)),
+    alurkerjaRunHook: write(({ sql }: RpcContext, tokenHash: string, body: Record<string, unknown>, now = Date.now()) =>
+      links.runHook(sql, tokenHash, body, now)),
+    alurkerjaSendTaskEmail: write(({ sql }: RpcContext, actorId: number, runId: number, taskKey: string, widgetKey: string, now = Date.now()) =>
+      runs.sendTaskEmail(sql, actorId, runId, taskKey, widgetKey, now)),
+
+    // Phase 5: API keys & webhooks (admin routes)
+    alurkerjaListApiKeys: read(({ sql }: RpcContext) => apiKeys.listApiKeys(sql)),
+    alurkerjaCreateApiKey: write(({ sql }: RpcContext, actorId: number, input: ApiKeyInput, secret: { hash: string; prefix: string }, now = Date.now()) =>
+      apiKeys.createApiKey(sql, actorId, input, secret, now)),
+    alurkerjaRevokeApiKey: write(({ sql }: RpcContext, actorId: number, id: number, now = Date.now()) => apiKeys.revokeApiKey(sql, actorId, id, now)),
+    alurkerjaCheckApiKey: read(({ sql }: RpcContext, hash: string, now = Date.now()) => apiKeys.checkApiKey(sql, hash, now)),
+    alurkerjaTouchApiKey: write(({ sql }: RpcContext, id: number, now = Date.now()) => apiKeys.touchApiKey(sql, id, now)),
+    alurkerjaListWebhooks: read(({ sql }: RpcContext) => webhooks.listWebhooks(sql)),
+    alurkerjaSaveWebhook: write(({ sql }: RpcContext, actorId: number, input: WebhookInput, target: { id: number } | { secret: string }, now = Date.now()) =>
+      webhooks.saveWebhook(sql, actorId, input, target, now)),
+    alurkerjaDeleteWebhook: write(({ sql }: RpcContext, actorId: number, id: number, now = Date.now()) => webhooks.deleteWebhook(sql, actorId, id, now)),
+    alurkerjaPingWebhook: write(({ sql }: RpcContext, id: number, now = Date.now()) => webhooks.pingWebhook(sql, id, now)),
+    alurkerjaListDeliveries: read(({ sql }: RpcContext, webhookId: number) => webhooks.listDeliveries(sql, webhookId)),
   },
   // WebSocket Hibernation hooks: auto-respond to 'ping' and never write inside socket handlers.
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
@@ -445,8 +612,11 @@ const plugin = definePlugin({
       // ignore
     }
   },
-  afterWrite: ({ sql, state }, method, result) => {
+  alarm: (ctx) => runAlarm(ctx),
+  afterWrite: ({ sql, state, storage }, method, result) => {
     alurkerja.syncAfterWrite(sql, method, result)
+    if (method === 'saveSettings') schedules.rescheduleAll(sql, Date.now())
+    scheduleAlarm(storage)
     realtime.flush(state, sql, !method.startsWith('alurkerja'))
   },
   userDeleted: (env, userId) => deleteUserR2Files(env, userId),

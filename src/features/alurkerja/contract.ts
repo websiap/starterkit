@@ -78,7 +78,7 @@ export type RoleSlot = {
   defaultAssignee?: PrincipalRef | null
 }
 
-export const CONTENT_WIDGET_TYPES = ['text', 'image', 'file', 'video', 'subtasks', 'embed', 'snippet', 'page'] as const
+export const CONTENT_WIDGET_TYPES = ['text', 'image', 'file', 'video', 'subtasks', 'embed', 'snippet', 'page', 'send_email'] as const
 export type ContentWidgetType = (typeof CONTENT_WIDGET_TYPES)[number]
 
 export const FORM_FIELD_TYPES = [
@@ -122,6 +122,18 @@ export type TableColumnDef = {
 
 export type TableRowValue = Record<string, string | number>
 
+/** An email of a task. `to`, `subject`, and `body` may hold `{{field_key}}`; `to` takes several addresses with commas between. */
+export type SendEmailWidgetV1 = {
+  kind: 'content'
+  type: 'send_email'
+  key: string
+  label?: string
+  to: string
+  subject: string
+  body: string
+  trigger: 'manual' | 'on_complete'
+}
+
 export type ContentWidgetV1 =
   | { kind: 'content'; type: 'text'; key: string; label?: string; doc: RichDoc }
   | { kind: 'content'; type: 'image'; key: string; label?: string; url: string; alt?: string }
@@ -131,6 +143,7 @@ export type ContentWidgetV1 =
   | { kind: 'content'; type: 'embed'; key: string; label?: string; url: string }
   | { kind: 'content'; type: 'snippet'; key: string; label?: string; template: string }
   | { kind: 'content'; type: 'page'; key: string; label?: string; pageId: number }
+  | SendEmailWidgetV1
 
 export type FormFieldWidgetV1 = {
   kind: 'field'
@@ -351,8 +364,14 @@ export type RunDetail = RunSummary & {
   hiddenFields: string[]
   linkedPages: Record<string, LinkedPagePreview>
   lookupOptions: Record<string, string[]>
+  /** The last send of each email widget, by widget key; a widget that was never sent is missing. */
+  emails: Record<string, EmailState>
+  /** Whether an admin set up sending email. */
+  emailEnabled: boolean
   timezone: string
 }
+
+export type EmailState = { recipients: number; status: 'pending' | 'sent' | 'failed'; error: string | null; at: number }
 
 export type UpdateRunValuesInput = {
   values?: RunValues
@@ -377,6 +396,8 @@ export type StandaloneTaskInput = {
   title?: string
   dueDate?: string | null
   status?: 'pending' | 'completed'
+  /** Hides the task's notices until this day; null ends the snooze. */
+  snoozeDate?: string | null
 }
 
 export type MyWorkTaskRunItem = {
@@ -392,6 +413,7 @@ export type MyWorkTaskRunItem = {
   isStop: boolean
   status: TaskRunStatus
   dueAt: number | null
+  snoozedUntil: number | null
   bucket: DueBucket
 }
 
@@ -981,6 +1003,18 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
           const pageId = typeof w.pageId === 'number' && Number.isSafeInteger(w.pageId) && w.pageId > 0 ? w.pageId : null
           if (!pageId) return { ok: false, error: 'Pilih halaman SOP yang valid untuk widget halaman.' }
           widgets.push({ kind: 'content', type: 'page', key, ...(label ? { label } : {}), pageId })
+        } else if (type === 'send_email') {
+          const part = (value: unknown, max: number) => (value === undefined ? '' : typeof value === 'string' && value.length <= max ? value.trim() : null)
+          const to = part(w.to, 1000)
+          const subject = part(w.subject, 200)
+          const body = part(w.body, 10_000)
+          if (to === null || subject === null || body === null) {
+            return { ok: false, error: 'Widget email: penerima maksimal 1.000, subjek 200, dan isi 10.000 karakter.' }
+          }
+          widgets.push({
+            kind: 'content', type: 'send_email', key, ...(label ? { label } : {}),
+            to, subject: subject.replace(/\s+/g, ' '), body, trigger: w.trigger === 'on_complete' ? 'on_complete' : 'manual',
+          })
         }
       } else {
         return { ok: false, error: 'Jenis widget tidak dikenal.' }
@@ -1173,7 +1207,11 @@ export function parseStandaloneTaskInput(body: unknown): StandaloneTaskInput | n
     if (data.status !== 'pending' && data.status !== 'completed') return null
     out.status = data.status
   }
-  if (out.title === undefined && out.dueDate === undefined && out.status === undefined) return null
+  if (data.snoozeDate !== undefined) {
+    if (data.snoozeDate !== null && (typeof data.snoozeDate !== 'string' || !ISO_DATE_RE.test(data.snoozeDate))) return null
+    out.snoozeDate = data.snoozeDate
+  }
+  if (Object.keys(out).length === 0) return null
   return out
 }
 

@@ -1,6 +1,8 @@
 // Timezone-aware date & dynamic due-date arithmetic for AlurKerja.
 // Pure TypeScript using built-in Intl APIs (works in workerd and browsers).
 
+import type { ScheduleRule } from './contract-automation'
+
 export type DueDateAnchor = 'run_start' | 'task_completed' | 'date_field'
 export type DueDateUnit = 'hours' | 'days' | 'business_days'
 
@@ -184,4 +186,48 @@ export function dueBucket(dueAt: number | null, nowMs: number, timezone: string)
   const weekEndIso = isoDateInTimezone(nowMs + 7 * DAY_MS, tz)
   if (dueIso <= weekEndIso) return 'this_week'
   return 'upcoming'
+}
+
+/** The start of the working day (08:00) of an ISO date in `timezone`: when a snooze ends. */
+export function isoDateToMorningMs(isoDate: string, timezone: string): number {
+  const [year, month, day] = isoDate.split('-').map(Number) as [number, number, number]
+  return zonedToUtcMs(year, month, day, 8, 0, 0, timezone)
+}
+
+/** The last second of an ISO date in `timezone`. */
+export function isoDateToDayEndMs(isoDate: string, timezone: string): number {
+  const [year, month, day] = isoDate.split('-').map(Number) as [number, number, number]
+  return zonedToUtcMs(year, month, day, 23, 59, 59, timezone)
+}
+
+/** The first moment after `afterMs` that `rule` names, in `timezone`. */
+export function nextOccurrence(rule: ScheduleRule, afterMs: number, timezone: string): number | null {
+  const start = Date.parse(`${rule.startDate}T00:00:00Z`)
+  const today = Date.parse(`${isoDateInTimezone(afterMs, timezone)}T00:00:00Z`)
+  const [hour, minute] = rule.time.split(':').map(Number) as [number, number]
+  // Weeks count from the Monday of the start date.
+  const firstMonday = start - ((new Date(start).getUTCDay() + 6) % 7) * DAY_MS
+  const startDay = new Date(start)
+
+  const matches = (day: number): boolean => {
+    const date = new Date(day)
+    if (rule.unit === 'day') return ((day - start) / DAY_MS) % rule.every === 0
+    if (rule.unit === 'week') {
+      return rule.weekdays.includes(date.getUTCDay()) && Math.floor((day - firstMonday) / (7 * DAY_MS)) % rule.every === 0
+    }
+    const months = (date.getUTCFullYear() - startDay.getUTCFullYear()) * 12 + date.getUTCMonth() - startDay.getUTCMonth()
+    const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
+    return months % rule.every === 0 && date.getUTCDate() === Math.min(rule.monthDay, lastDay)
+  }
+
+  // Two rounds of the longest interval (24 months), so there is always a match.
+  const from = Math.max(start, today)
+  for (let i = 0; i <= 1500; i++) {
+    const day = from + i * DAY_MS
+    if (!matches(day)) continue
+    const date = new Date(day)
+    const at = zonedToUtcMs(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), hour, minute, 0, timezone)
+    if (at > afterMs) return at
+  }
+  return null
 }

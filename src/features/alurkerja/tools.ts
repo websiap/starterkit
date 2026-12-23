@@ -8,18 +8,14 @@ import {
   parseUpdateRunValuesInput,
   type ApprovalDecisionInput,
   type CommentInput,
-  type FormFieldWidgetV1,
   type LibraryScope,
-  type RunDetail,
   type RunStatus,
-  type RunValues,
   type StandaloneTaskInput,
   type StartRunInput,
   type UpdateRunValuesInput,
-  type WorkflowTaskV1,
 } from './contract'
-import { interpolateSnippet } from './logic'
 import { plainTextOfRich } from './richtext'
+import { dataSetSummary, iso, OPTIONS_MAX, runSummary, runView, workflowSummary, workflowView, type RunView } from './views'
 
 // MCP tools of AlurKerja (SPEC 4.13). Each calls the same RPC methods as the routes in routes/api/alurkerja with the
 // signed-in user's ID, so roles, ownership, task permissions, and approvers are checked in the Durable Object: a record
@@ -33,8 +29,6 @@ const TASK_KEY_MAX = 64
 const NOTE_MAX = 2000
 const ROWS_DEFAULT = 100
 const ROWS_MAX = 500
-/** A Data Set lookup longer than this is left out of a field's options: the agent queries the Data Set instead. */
-const OPTIONS_MAX = 100
 
 // --- Schemas ---
 
@@ -136,93 +130,6 @@ const refusal = ({ status, error }: { status: number; error: string }): ToolFail
 
 const reply = <T, Out>(result: Reply<T>, view: (data: T) => Out) => (result.ok ? { data: view(result.data) } : refusal(result))
 
-const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString())
-
-/** The fields and instructions of a template task, as an agent reads them. `run` fills in snippets and page titles. */
-function describeTask(task: WorkflowTaskV1, run?: { values: RunValues; linkedPages: RunDetail['linkedPages'] }) {
-  const content: { type: string; label?: string; text: string; pageId?: number }[] = []
-  const subtasks: { id: string; label: string }[] = []
-  const fields: FormFieldWidgetV1[] = []
-  for (const widget of task.widgets) {
-    if (widget.kind === 'field') {
-      fields.push(widget)
-      continue
-    }
-    const base = { type: widget.type, ...(widget.label ? { label: widget.label } : {}) }
-    switch (widget.type) {
-      case 'text': content.push({ ...base, text: plainTextOfRich(widget.doc) }); break
-      case 'snippet': content.push({ ...base, text: run ? interpolateSnippet(widget.template, run.values) : widget.template }); break
-      case 'file': content.push({ ...base, text: widget.filename ?? '' }); break
-      case 'page': content.push({ ...base, text: run?.linkedPages[String(widget.pageId)]?.title ?? '', pageId: widget.pageId }); break
-      // The browser stores a done sub-task as "<widget key>:<item key>".
-      case 'subtasks': subtasks.push(...widget.items.map(item => ({ id: `${widget.key}:${item.key}`, label: item.label }))); break
-      default: content.push({ ...base, text: widget.url })
-    }
-  }
-  return { content, subtasks, fields }
-}
-
-function describeField(field: FormFieldWidgetV1, lookup?: string[]) {
-  const options = field.dataSetLookup ? lookup : field.options
-  return {
-    key: field.key,
-    label: field.label,
-    type: field.type,
-    required: Boolean(field.required),
-    ...(field.helpText ? { helpText: field.helpText } : {}),
-    ...(options && (!field.dataSetLookup || options.length <= OPTIONS_MAX) ? { options } : {}),
-    ...(field.dataSetLookup ? { dataSetLookup: { dataSetId: field.dataSetLookup.dataSetId, columnKey: field.dataSetLookup.columnKey } } : {}),
-    ...(field.columns ? { columns: field.columns.map(({ key, label, type }) => ({ key, label, type })) } : {}),
-  }
-}
-
-type RunHead = Omit<RunDetail, 'workflowEmoji' | 'versionId' | 'schema' | 'values' | 'roleMap' | 'taskRuns' | 'approvals' | 'hiddenFields' | 'linkedPages' | 'lookupOptions' | 'timezone'>
-const runSummary = (run: RunHead) => ({
-  id: run.id, title: run.title, status: run.status, workflowId: run.workflowId, workflowTitle: run.workflowTitle, versionNo: run.versionNo,
-  startedBy: run.startedBy, startedByName: run.startedByName, dueAt: iso(run.dueAt), completedAt: iso(run.completedAt),
-  totalTasks: run.totalTasks, completedTasks: run.completedTasks, createdAt: iso(run.createdAt), updatedAt: iso(run.updatedAt),
-})
-
-/** A run as an agent reads it. The Durable Object already left out everything of a task restricted to others. */
-function runView(run: RunDetail) {
-  const definitions = new Map(run.schema.tasks.map(task => [task.key, task]))
-  return {
-    ...runSummary(run),
-    timezone: run.timezone,
-    tasks: run.taskRuns.filter(task => !task.isHidden && definitions.has(task.taskKey)).map(task => {
-      const { content, subtasks, fields } = describeTask(definitions.get(task.taskKey)!, run)
-      const approval = task.approvalState
-      return {
-        id: task.id,
-        key: task.taskKey,
-        title: task.title,
-        kind: task.kind,
-        isStop: task.isStop,
-        status: task.status,
-        dueAt: iso(task.dueAt),
-        completedBy: task.completedBy,
-        completedAt: iso(task.completedAt),
-        assignees: task.assignees,
-        content,
-        subtasks: subtasks.map(subtask => ({ ...subtask, done: task.subtasksDone.includes(subtask.id) })),
-        fields: fields.filter(field => !run.hiddenFields.includes(field.key)).map(field => ({ ...describeField(field, run.lookupOptions[field.key]), value: run.values[field.key] ?? null })),
-        approval: approval && {
-          mode: approval.mode,
-          steps: approval.steps.map((step, index) => ({
-            label: step.label,
-            status: step.status,
-            active: task.status === 'pending' && step.status === 'pending' && (approval.mode === 'parallel' || index === approval.currentStepIndex),
-            approvers: step.approvers,
-          })),
-          decisions: run.approvals.filter(decision => decision.taskKey === task.taskKey)
-            .map(decision => ({ step: decision.stepOrder, actorName: decision.actorName, decision: decision.decision, note: decision.note, createdAt: iso(decision.createdAt) })),
-        },
-      }
-    }),
-  }
-}
-type RunView = ReturnType<typeof runView>
-
 const workflowSummarySchema = {
   id: integer, title: text, description: text, scope: { type: 'string', enum: SCOPES }, folderId: nullable('integer'), ownerId: integer,
   publishedVersionNo: { ...nullable('integer'), description: 'Null while never published: it cannot be started.' }, updatedAt: time,
@@ -236,19 +143,9 @@ const dataSetProperties = {
   columns: list(object({ key: text, label: text, type: text, required: boolean, options: list(text) }, ['key', 'label', 'type', 'required'])),
 }
 
-type WorkflowHead = { id: number; title: string; description: string; scope: LibraryScope; folderId: number | null; ownerId: number; publishedVersionNo: number | null; updatedAt: number }
-const workflowSummary = (w: WorkflowHead) =>
-  ({ id: w.id, title: w.title, description: w.description, scope: w.scope, folderId: w.folderId, ownerId: w.ownerId, publishedVersionNo: w.publishedVersionNo, updatedAt: iso(w.updatedAt) })
-
 type PageHead = { id: number; title: string; scope: LibraryScope; folderId: number | null; ownerId: number; status: string; currentVersionNo: number; nextReviewAt: number | null; updatedAt: number }
 const pageSummary = (p: PageHead) =>
   ({ id: p.id, title: p.title, scope: p.scope, folderId: p.folderId, ownerId: p.ownerId, status: p.status, versionNo: p.currentVersionNo, nextReviewAt: iso(p.nextReviewAt), updatedAt: iso(p.updatedAt) })
-
-type DataSetHead = { id: number; name: string; description: string; rowCount: number; updatedAt: number; columns: { key: string; label: string; type: string; required?: boolean; options?: string[] }[] }
-const dataSetSummary = (d: DataSetHead) => ({
-  id: d.id, name: d.name, description: d.description, rowCount: d.rowCount, updatedAt: iso(d.updatedAt),
-  columns: d.columns.map(({ key, label, type, required, options }) => ({ key, label, type, required: Boolean(required), ...(options ? { options } : {}) })),
-})
 
 type StandaloneHead = { id: number; title: string; status: string; dueAt: number | null; createdAt: number; completedAt: number | null }
 const standaloneView = (s: StandaloneHead) =>
@@ -305,23 +202,7 @@ export default {
       rules: { ...list({ type: 'object' }), description: 'Conditions on field values that show or hide fields and tasks.' },
     }),
     parse: parseId,
-    run: async (db, user, args) => reply(await db.alurkerjaGetWorkflow(user.id, args.id), data => {
-      const schema = data.publishedSchema ?? data.draft
-      return {
-        ...workflowSummary(data),
-        source: data.publishedSchema ? 'published' : 'draft',
-        roleSlots: schema.roleSlots.map(slot => ({ key: slot.key, label: slot.label, defaultAssignee: slot.defaultAssignee ?? null })),
-        tasks: schema.tasks.map(task => {
-          const { content, subtasks, fields } = describeTask(task)
-          return {
-            key: task.key, title: task.title, kind: task.kind, isStop: task.isStop, roleSlotKey: task.roleSlotKey ?? null,
-            content, subtasks, fields: fields.map(field => describeField(field)),
-            approval: task.approval ? { mode: task.approval.mode, steps: task.approval.steps.map(({ label, approvers }) => ({ label, approvers })) } : null,
-          }
-        }),
-        rules: schema.rules,
-      }
-    }),
+    run: async (db, user, args) => reply(await db.alurkerjaGetWorkflow(user.id, args.id), workflowView),
   }),
 
   'alurkerja.pageSearch': tool({
@@ -415,7 +296,7 @@ export default {
     inputSchema: object({ workflowId: id('Only run tasks of this workflow.') }, []),
     outputSchema: object({
       timezone: text,
-      tasks: list(object({ id: integer, runId: integer, runTitle: text, workflowId: integer, workflowTitle: text, taskKey: text, title: text, kind: text, isStop: boolean, dueAt: time, bucket: text })),
+      tasks: list(object({ id: integer, runId: integer, runTitle: text, workflowId: integer, workflowTitle: text, taskKey: text, title: text, kind: text, isStop: boolean, dueAt: time, snoozedUntil: { ...time, description: 'Put off until then, or null.' }, bucket: text })),
       personalTasks: list(object({ ...standaloneProperties, bucket: text })),
     }),
     parse: args => (optional(args as Raw, { workflowId: isId }) ? (args as { workflowId?: number }) : null),
@@ -423,7 +304,7 @@ export default {
       timezone: data.timezone,
       tasks: data.taskRuns.map(task => ({
         id: task.id, runId: task.runId, runTitle: task.runTitle, workflowId: task.workflowId, workflowTitle: task.workflowTitle,
-        taskKey: task.taskKey, title: task.title, kind: task.kind, isStop: task.isStop, dueAt: iso(task.dueAt), bucket: task.bucket,
+        taskKey: task.taskKey, title: task.title, kind: task.kind, isStop: task.isStop, dueAt: iso(task.dueAt), snoozedUntil: iso(task.snoozedUntil), bucket: task.bucket,
       })),
       personalTasks: data.standaloneTasks.map(task => ({ ...standaloneView(task), bucket: task.bucket })),
     })),

@@ -36,7 +36,11 @@ import type {
   TableRowValue,
 } from '@/features/alurkerja/contract'
 import { evaluateRunLogic, interpolateSnippet } from '@/features/alurkerja/logic'
+import { PUBLIC_FIELD_TYPES } from '@/features/alurkerja/contract-automation'
 import { CommentsPanel } from './CommentsPanel'
+import { EmailWidget } from './EmailWidget'
+import { SnoozeButton } from './SnoozeButton'
+import { TaskLinks } from './TaskLinks'
 import { RichView } from './RichText'
 import { LineEditor, type LineColumn, type LineRow } from '@/ui/line-editor/LineEditor'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -440,6 +444,9 @@ export default function RunDetailPage() {
 
   const completedCount = visibleTaskRuns.filter((t) => t.status === 'completed' || t.status === 'approved').length
   const pct = visibleTaskRuns.length ? Math.round((completedCount / visibleTaskRuns.length) * 100) : 0
+  const canShareTask = activeTaskRun?.status === 'pending' && run.status === 'active' && activeTaskRun.kind === 'task'
+    && activeTaskDef?.permissions?.mode !== 'restricted'
+    && Boolean(activeTaskDef?.widgets.some((w) => w.kind === 'field' && (PUBLIC_FIELD_TYPES as readonly string[]).includes(w.type)))
   const taskApprovals = activeTaskRun ? run.approvals.filter((a) => a.taskKey === activeTaskRun.taskKey) : []
 
   return (
@@ -545,6 +552,9 @@ export default function RunDetailPage() {
                       <CalendarClock className="size-3.5" />
                       {formatDue(activeTaskRun.dueAt, run.timezone)}
                     </span>
+                    {activeTaskRun.snoozedUntil !== null && (
+                      <Badge variant="secondary">Ditunda sampai {formatDue(activeTaskRun.snoozedUntil, run.timezone)}</Badge>
+                    )}
                     <span className="inline-flex flex-wrap items-center gap-1">
                       <Users className="size-3.5" />
                       {activeTaskRun.assignees.length
@@ -553,12 +563,27 @@ export default function RunDetailPage() {
                     </span>
                   </div>
                 </div>
-                {directory && activeTaskRun.kind !== 'approval' && (
-                  <Button variant="outline" size="sm" onClick={openAssigneeSheet}>
-                    <Users className="size-3.5" />
-                    Penanggung jawab
-                  </Button>
-                )}
+                <div className="flex flex-wrap gap-2 sm:justify-end">
+                  {activeTaskRun.status === 'pending' && run.status === 'active' && (
+                    <SnoozeButton
+                      key={`snooze-${activeTaskRun.id}`}
+                      snoozedUntil={activeTaskRun.snoozedUntil}
+                      timezone={run.timezone}
+                      label={activeTaskRun.title}
+                      save={async (date) => {
+                        qc.setQueryData([runUrl], await request<RunDetail>(`/api/alurkerja/runs/${run.id}/tasks/${encodeURIComponent(activeTaskRun.taskKey)}/snooze`, 'POST', { date }))
+                      }}
+                    />
+                  )}
+                  {/* The directory is refused to guests, who make no links either. */}
+                  {directory && canShareTask && <TaskLinks key={`links-${activeTaskRun.id}`} runId={run.id} taskKey={activeTaskRun.taskKey} taskTitle={activeTaskRun.title} />}
+                  {directory && activeTaskRun.kind !== 'approval' && (
+                    <Button variant="outline" size="sm" onClick={openAssigneeSheet}>
+                      <Users className="size-3.5" />
+                      Penanggung jawab
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {blockedByStop && activeTaskRun.status === 'pending' && (
@@ -621,6 +646,21 @@ export default function RunDetailPage() {
                             {interpolateSnippet(widget.template, draftValues)}
                           </p>
                         </div>
+                      )
+                    }
+                    if (widget.type === 'send_email') {
+                      return (
+                        <EmailWidget
+                          key={widget.key}
+                          widget={widget}
+                          state={run.emails[widget.key]}
+                          enabled={run.emailEnabled}
+                          taskDone={activeTaskRun.status === 'completed'}
+                          fill={(template) => interpolateSnippet(template, run.values)}
+                          send={async () => {
+                            qc.setQueryData([runUrl], await request<RunDetail>(`/api/alurkerja/runs/${run.id}/tasks/${encodeURIComponent(activeTaskRun.taskKey)}/emails/${encodeURIComponent(widget.key)}`, 'POST'))
+                          }}
+                        />
                       )
                     }
                     if (widget.type === 'page') {

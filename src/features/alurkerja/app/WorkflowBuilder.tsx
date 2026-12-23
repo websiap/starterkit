@@ -77,6 +77,7 @@ const CONTENT_LABELS: Record<ContentWidgetType, string> = {
   embed: 'Embed (YouTube/Figma/Loom/Docs)',
   snippet: 'Snippet dinamis ({{field}})',
   page: 'Halaman SOP tertaut',
+  send_email: 'Kirim email',
 }
 
 const FIELD_LABELS: Record<FormFieldType, string> = {
@@ -386,6 +387,12 @@ export default function WorkflowBuilder() {
         break
       case 'snippet':
         widget = { kind: 'content', type: 'snippet', key, label: 'Ringkasan dinamis', template: allFields[0] ? `Ringkasan: {{${allFields[0].key}}}` : 'Tulis template dengan {{kunci_field}}' }
+        break
+      case 'send_email':
+        widget = {
+          kind: 'content', type: 'send_email', key, label: 'Kirim email', trigger: 'manual',
+          to: allFields.find((f) => f.type === 'email') ? `{{${allFields.find((f) => f.type === 'email')!.key}}}` : '', subject: '', body: '',
+        }
         break
       case 'page': {
         const firstPageId = pagesList?.pages[0]?.id
@@ -1058,7 +1065,7 @@ export default function WorkflowBuilder() {
 
                     {selectedTask.widgets.length === 0 ? (
                       <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                        Tambahkan widget konten (instruksi, gambar, video, sub-tugas, embed, snippet, halaman SOP) atau form field di atas.
+                        Tambahkan widget konten (instruksi, gambar, video, sub-tugas, embed, snippet, halaman SOP, email) atau form field di atas.
                       </div>
                     ) : (
                       selectedTask.widgets.map((widget, wIdx) => (
@@ -1190,6 +1197,68 @@ export default function WorkflowBuilder() {
                                   ))}
                                 </div>
                               )}
+                            </div>
+                          )}
+
+                          {widget.kind === 'content' && widget.type === 'send_email' && (
+                            <div className="space-y-2">
+                              <div className="space-y-1">
+                                <p className="text-xs text-muted-foreground">Judul blok (opsional)</p>
+                                <Input
+                                  value={widget.label ?? ''}
+                                  aria-label="Label email"
+                                  placeholder="Label (opsional)"
+                                  onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, label: e.target.value })}
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <p className="text-xs text-muted-foreground">Kepada</p>
+                                <Input
+                                  value={widget.to}
+                                  maxLength={1000}
+                                  aria-label="Penerima email"
+                                  placeholder="Penerima: nama@contoh.com, {{email_pelanggan}}"
+                                  onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, to: e.target.value })}
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <p className="text-xs text-muted-foreground">Subjek</p>
+                                <Input
+                                  value={widget.subject}
+                                  maxLength={200}
+                                  aria-label="Subjek email"
+                                  placeholder="Subjek: Pesanan {{nomor_pesanan}} sudah dikirim"
+                                  onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, subject: e.target.value })}
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <p className="text-xs text-muted-foreground">Isi</p>
+                                <Textarea
+                                  rows={5}
+                                  value={widget.body}
+                                  maxLength={10000}
+                                  aria-label="Isi email"
+                                  placeholder={'Halo {{nama}},\n\n...'}
+                                  onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, body: e.target.value })}
+                                />
+                              </div>
+                              {allFields.length > 0 && (
+                                <p className="text-xs break-words text-muted-foreground">
+                                  Field yang bisa disisipkan: {allFields.slice(0, 12).map((f) => `{{${f.key}}}`).join(' ')}
+                                </p>
+                              )}
+                              <div className="space-y-1">
+                                <p className="text-xs text-muted-foreground">Waktu kirim</p>
+                                <select
+                                  aria-label="Waktu kirim email"
+                                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                  value={widget.trigger}
+                                  onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, trigger: e.target.value === 'on_complete' ? 'on_complete' : 'manual' })}
+                                >
+                                  <option value="manual">Dikirim dengan tombol</option>
+                                  <option value="on_complete">Dikirim otomatis saat tugas selesai</option>
+                                </select>
+                              </div>
                             </div>
                           )}
 
