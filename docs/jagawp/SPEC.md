@@ -1,6 +1,6 @@
 # Jagawp: requirements and design
 
-Status: approved by the user on 2026-12-17.
+Status: approved by the user on 2026-12-17. Sections 14 and 15 (posts and pages), with decisions 10 to 16 and TC-41 to TC-70: draft (2026-12-23), waiting for the user's approval.
 
 Jagawp manages many WordPress sites from one dashboard, self-hosted on Cloudflare Workers. It is for one owner who maintains sites for themselves and their clients. The reference product is ManageWP (Orion): behaviour only, never its code, text, or images. Its Worker plugin (GPL) was read to learn the problems, not to be copied.
 
@@ -20,6 +20,8 @@ The app has two parts:
 | 0.3 | Manage plugins, themes, and users; previous version; scheduled updates; maintenance mode; cleanup; connector self-update |
 | 0.4 | Clients, performance check, client report |
 | 0.5 | Backup to S3-compatible storage and restore |
+| 0.6 | Manage a site's posts and pages |
+| 0.7 | Write a post and send it to one site or several |
 
 UI text is Indonesian (`id-ID`). The connector's own admin page is Indonesian too.
 
@@ -30,6 +32,7 @@ Out of scope unless the user asks:
 - Running PHP from the dashboard (code snippets) and editing site files: a stolen session would own every site.
 - SEO ranking (needs a paid data source), SMS, clone and migration, template builder, local sync, link monitor, malware signature scan, Google Analytics, comment moderation.
 - WordPress multisite networks. The connector refuses to connect one.
+- Post types other than posts and pages (WooCommerce products and the like): later. Editing the content of an existing post: always in WordPress.
 
 ### Where we deliberately differ from the reference
 
@@ -81,6 +84,8 @@ Free tags on sites, used for filters and bulk selection.
 - 0.3: `sit_ignored` (the version an update goes to, set aside for one site or for every site), `sit_schedules` (one row per scheduled update: its name, one site or one tag, weekday, hour and time zone, what it updates, the next and last run, and the batch whose result is still to be reported).
 - 0.4: `sit_clients` (name, email, notes) with `sit_sites.client_id`, `mon_performance` (each PageSpeed run per strategy), `mon_fixed` (a vulnerability that stopped applying to a site, for the reports; recorded from the upgrade to 0.4 on), `rep_reports`.
 - 0.5: `bak_backups` (one row per backup: site, status, kind, sizes, counts, error) and `bak_sites` (per site: schedule, storage used); the file lists and contents are in the S3 bucket, never in SQLite rows (a daily list of 50,000 files would pass the 100,000 rows written a day).
+- 0.6: none. Posts and pages are read from the site.
+- 0.7: `pst_articles` (an article written here: title, document, excerpt, tags, the image's description, size, and SHA-256, a version number, dates), `pst_images` (one JPEG per article; its rows are left out of the dashboard's own backup), `pst_publications` (one article on one site: the key, author, categories, status and time asked for, the result, the post's id and link, the image token's hash).
 
 ## 4. Connection and commands (0.1)
 
@@ -192,6 +197,118 @@ Target: 50 sites on the Free plan. Durable Object limits are 100,000 requests an
 - Progress pages poll every 3 seconds, and only while a job is running and the tab is visible.
 - The Worker stays under 3 MB compressed. The connector zip is a static asset, outside the Worker.
 
+## 14. Posts and pages: manage (0.6)
+
+The site page gets the tab **Pos & halaman**: the site's posts and pages, read from the site while the tab is open and not kept in the dashboard (as Pengguna WP, section 10). Each action is a signed command the person waits for, never repeated by itself. Other post types come later.
+
+### The list
+
+- 20 rows a page, newest date first: title, type (Pos, Halaman), status, date on the site's clock, author, categories, tags, and the badges **Kata sandi**, **Disematkan**, **Sedang diedit {name}**, **Jadwal terlewat**. Published rows link to the page on the site.
+- Filters: type, status (Terbit, Terjadwal, Draf, Menunggu tinjauan, Privat, Sampah), category, and a search in the title. "Semua" leaves the trash out. Statuses added by plugins are not listed. A multilingual plugin does not hide the other languages.
+- A sticky post stands at its date, once. The content and a post's password never leave the site: the answer only says that there is a password.
+- **Large sites**: the search looks in titles only, because a search in the content reads every post. The connector asks the database for one row more than a page and answers whether there is a next page, instead of counting every match; the numbers per status come from WordPress's own count. Pages go up to 1,000: "Terlalu banyak hasil. Persempit pencarian."
+- A site with a connector older than 0.5.0 shows the notice of the other tabs ("belum bisa mengelola pos dan halaman", with the link to Pembaruan); nothing is sent to it. A paused or unconnected site shows the sentence of Pengguna WP.
+
+### Who makes a change
+
+- Every change is made as the site's `login_user`, the administrator WP Admin signs in as. The connector sets that user for the command only: no session, no cookie, no password. Without one: "Pilih pengguna untuk WP Admin dulu." No longer an administrator: the sentence of section 6.
+- WordPress's update functions check no permission themselves, so the connector asks WordPress first, per post: may this user edit it, publish, delete it, assign categories. A role plugin that says no is obeyed: "Pengguna login tidak boleh melakukan ini di WordPress."
+- The post's author does not change. WordPress's "last edited by" and its revisions name the login user.
+- Changes go through WordPress's own functions, so its hooks run as after a save in WP Admin. Plugins may then email subscribers or post to social media: publishing asks first and says so.
+- **The content of an existing post never changes here.** WordPress saves the whole post again when only its title changes, and filters the content on the way: without a user that may write unfiltered HTML, embeds and scripts would be stripped. The connector therefore puts the stored content and excerpt back into every save it makes, and leaves the page template and the comment setting as they are.
+
+### Being edited, or changed since it was read
+
+- A post open in the WordPress editor is refused: "Sedang diedit oleh {name} di WordPress. Coba lagi setelah editornya ditutup." The connector reads WordPress's lock itself, because WordPress ignores a lock of the same user, and here that is usually the owner's own open editor. There is no take over; a lock ends about 150 seconds after the editor closes or loses its connection.
+- Each row carries a fingerprint of the post (its fields, terms, content, and time of change), which goes back with a change. When it no longer matches: "Pos ini sudah berubah di WordPress. Daftar dimuat ulang." So a click repeated after a lost answer cannot apply a change twice.
+- No answer: logged "tidak diketahui", and the list is read again.
+
+### What can be changed
+
+- **Title**: plain text, 1 to 300 characters: "Isi judul, maksimal 300 karakter."
+- **Slug**: up to 200 characters, cleaned by WordPress. WordPress makes a taken slug unique with a number; the answer carries the slug it kept: "Slug itu sudah dipakai, jadi WordPress memakai {slug}." A draft's slug is only settled when it is published. Changing the slug of something published asks first: WordPress redirects the old address of a post, but not of a page ("Alamat lama halaman ini tidak dialihkan.").
+- **Categories** (posts only): chosen from the site's own, searched on the site, at least one: "Pilih minimal satu kategori." None is created here; one that is gone meanwhile: "Kategori ini sudah tidak ada di situs." **Tags** are shown, not changed.
+- **Status**: Draf, Menunggu tinjauan, Terbit, Privat. "Terbit" means visible now: a future date becomes the current time.
+- **Password, private, sticky**: a password and the sticky mark stay through every change and are set in WordPress only. One exception is WordPress's own: making a protected post private removes its password, and the confirmation says so.
+- The site's front page, posts page, and privacy page cannot be trashed or made non-public here: "Halaman ini dipakai situs sebagai {role}. Ubah dulu di WordPress."
+
+### Scheduling
+
+- For a draft, a post waiting for review, or a scheduled one. The time is typed on the site's clock (its WordPress time zone, a named zone or an offset), which the dialog shows with the site's current time. The connector converts it.
+- WordPress publishes at once when a scheduled time has passed, so the connector refuses a time less than a minute ahead: "Waktu itu sudah lewat di situs ini. Pilih waktu lain, atau terbitkan sekarang."
+- WordPress publishes scheduled posts with WP-Cron, which runs on visits or a server job. A scheduled post more than 5 minutes late gets **Jadwal terlewat** with **Terbitkan sekarang**, which keeps the planned time. When the site has late WP-Cron tasks, the dialog warns: "WP-Cron situs ini tampaknya tidak berjalan, jadi pos terjadwal bisa terlambat terbit." The dashboard never publishes a late post by itself.
+
+### Trash and deleting
+
+- **Pindahkan ke sampah** and **Kembalikan**, as in WordPress: a restored post comes back as a draft with its slug and comments, whatever it was before, and the message says so.
+- On a site with the trash turned off (`EMPTY_TRASH_DAYS` 0), WordPress deletes at once instead. The connector refuses: "Situs ini tidak memakai tempat sampah, jadi pos akan terhapus permanen. Hapus dari WordPress."
+- **Hapus permanen** works only on chosen posts that are already in the trash, and asks first. There is no "Kosongkan sampah": it would delete posts nobody looked at, and WordPress empties its trash itself after the number of days the Sampah filter shows. (Proposed, not confirmed: open question 1.)
+
+### Several at once
+
+- Up to 20 posts, the page on screen: Terbitkan, Jadikan draf, Tambah kategori, Pindahkan ke sampah, Kembalikan, Hapus permanen. More: "Pilih maksimal 20 pos." Title, slug, and schedule are per post.
+- It is one command. Each post is checked and changed on its own, so one that is refused does not stop the others. The connector starts no new post after its time budget (3 to 20 seconds, as cleanup): "Belum dikerjakan: waktu habis." The result lists each post with its reason, and those not done stay selected.
+
+### Editing in WordPress
+
+- **Edit di WordPress** uses the one-click login of section 6 and lands on the editor of that post. The signed `login` command carries the post's id, never an address. The connector checks that it is a post or page of this site, outside the trash, that the user may edit, keeps the id with the one-time token, and builds the editor's address itself. The link holds only the token; anything added to it is ignored.
+- A post that is gone: "Pos ini sudah tidak ada di situs. Muat ulang daftar."
+
+### Log, cache, and other work on the site
+
+- Aktivitas gets one entry per post: Ubah pos, Jadwalkan pos, Pindahkan pos ke sampah, Kembalikan pos, Hapus pos permanen, with the title and what changed ("Status: Draf menjadi Terbit"). Reading the list is not logged. The editor link is logged as Login WP Admin with the title.
+- WordPress clears its own cache for a changed post, and cache plugins clear theirs through its hooks. Jagawp calls no cache plugin and no CDN, and the page says: "Cache situs atau CDN bisa menampilkan versi lama beberapa saat."
+- While a restore of the site waits or runs, changes are refused: "Situs sedang dipulihkan dari backup. Coba lagi setelah selesai."
+
+## 15. Posts: write and send (0.7)
+
+The page **Tulisan** (`/app/articles`, admin only): write an article once, give it a featured image, and send it to one site or several as a new post. Pages are not made here.
+
+### The article and its format
+
+- An article has a title (1 to 300 characters), text, an optional excerpt (up to 500), up to 20 tags, and an optional image with its description. It is a draft in the dashboard until it is sent.
+- The editor offers paragraphs, headings 2 to 4, bold, italic, strikethrough, code, links (`https`, `http`, `mailto`), lists, quotes, code blocks, and a line. No images in the text, tables, embeds, colours, or raw HTML.
+- Stored in the dashboard as the editor's document (JSON), checked and rebuilt by the Worker against that list; never as HTML from the browser.
+- **Stored in WordPress as blocks** (paragraph, heading, list, quote, code, separator), which the block editor opens as normal blocks. A site with the classic editor shows the same post, since the blocks hold plain HTML.
+- Allowed HTML: `p`, `br`, `h2` to `h4`, `strong`, `em`, `s`, `code`, `pre`, `a` with `href`, `ul`, `ol` with `start`, `li`, `blockquote`, `hr`, and the classes WordPress's own blocks need. The connector checks this again, whatever its user may write in WordPress, and refuses content with anything else in it. Text in square brackets is stored so that it shows as text: an article cannot run a shortcode.
+- At most 40,000 bytes of blocks, about 6,000 words, so a signed command stays under the connector's 64 KB limit: "Tulisan terlalu panjang untuk dikirim (maksimal 40.000 byte)." The content travels base64-encoded, so a site's firewall does not take its HTML for an attack.
+- Saving a draft that another tab changed meanwhile: "Tulisan ini sudah diubah di tab lain. Muat ulang dulu."
+
+### The image
+
+- JPEG, PNG, or WebP is chosen; the browser turns it into a JPEG of at most 2,000 px and 1.5 MB. The Worker accepts only that, by its first bytes and size: "Gambar harus JPG, PNG, atau WebP dan tidak lebih dari 1,5 MB setelah diperkecil."
+- It goes through the Worker, far below its body limit, into one row of the dashboard's database. It does not use the backup bucket: a browser upload with a presigned URL would need CORS rules on the bucket, which the backup never needed because servers upload there. **So a user without S3 storage gets exactly the same.**
+- The connector fetches it from its own dashboard with a random token for this send (stored as a hash, 15 minutes, 404 afterwards), without redirects, as it does its own update. The command carries the size and SHA-256. The connector refuses anything that differs or is not a JPEG, names the file itself, and gives it to WordPress's media library.
+- All images together may take 200 MB: "Ruang gambar penuh. Hapus tulisan lama." They are left out of the dashboard's own backup file, where they would take twice their size and hold up writes; a dashboard loaded from that file asks for the image again.
+
+### Sending
+
+- **Kirim** chooses up to 20 connected sites with connector 0.6.0 or newer; others are shown with the reason. For each site: **categories** from that site (at least one), the **author**, and what it becomes: Terbit, Draf, or Terjadwal. The choices start from what the last article sent to that site used, else the site's default category and its login user.
+- The author must be a user of that site who may write posts: "Penulis ini tidak boleh menulis pos di situs itu." The post is made as `login_user` (section 14), with the author set.
+- Categories are never created. Tags that a site does not have are created there, as WordPress does.
+- One moment for all sites when scheduled, typed on the browser's clock; the dialog shows each site's own time next to it. The rules of section 14 for a past time, WP-Cron, and a site being restored apply.
+- With more than one site, the dialog notes: "Artikel yang sama di beberapa situs: mesin pencari biasanya hanya menampilkan salah satunya. Ubah tulisannya per situs kalau semuanya perlu ditemukan." Nothing is blocked and no canonical address is set.
+
+### Results
+
+- Each site is its own job on the queue and has its own result (Menunggu, Berjalan, Terkirim, Gagal, Belum pasti), so one failure stops nothing. The article's page shows them, with the post's link and **Edit di WordPress**. **Kirim ulang** covers the sites that failed.
+- **No double post.** Each article and site pair has one random key, which stays the same for every try. The connector keeps it with the post and looks for it first: found means it answers with that post. It takes a database lock on the key, so two tries at the same time make one post.
+- The connector makes the post as a draft, adds image, categories, and tags, and gives it its final status last. A send that stops halfway leaves an unpublished draft, which the next try finishes. An image that cannot be fetched fails the send; nothing is published without it.
+- A lost answer gives "Belum pasti". The send is not repeated by itself: a minute later the dashboard asks the site, by the key, whether the post exists (reading only, three times at most), and that decides Terkirim or Gagal. Otherwise **Periksa lagi**.
+- A post found in the site's trash is reported so and not made again. One deleted for good is made again only by **Kirim ulang**.
+
+### After sending
+
+- From the first send the article is locked. It can go to more sites with the same text. When every send has failed, it can be edited again.
+- A sent post belongs to its site: it is changed there, or under Pos & halaman. The dashboard never overwrites it, because the site's copy may have been edited since. **Duplikat** makes a new draft from the article.
+- Deleting an article deletes its text, image, and results here, never the posts on the sites. Not while a send is running: "Tulisan ini sedang dikirim." A removed site's result stays, with the site's name.
+- Aktivitas: Kirim tulisan per site with its result, and Hapus tulisan.
+
+### For both stages
+
+- Commands are signed, expire, and work once, as in section 4; the protocol version stays. No WordPress password is asked for or stored, and no image token appears in a log or an answer to the browser (TC-04).
+- Free plan: opening the list costs one request to the Worker and one to the site and writes no row; nothing polls. A bulk action writes one log row per post. A send is one site call per job and an estimated 12 rows written per site (TC-70 measures it); the article's page polls every 3 seconds only while a send is open.
+
 ## Decisions (2026-12-17)
 
 1. **The name is Jagawp.** (user)
@@ -204,9 +321,23 @@ Target: 50 sites on the Free plan. Durable Object limits are 100,000 requests an
 8. **Ed25519 key pair per site**, instead of a shared secret: the site holds nothing that can sign. Approved with the SPEC.
 9. **Backups go to an S3-compatible bucket the admin chooses, uploaded by the connector with presigned URLs; restore is guarded by a site-held HMAC, and covers a site reinstalled from zero after a WordPress administrator allows it.** Replaces "the dashboard streams parts to a private R2 bucket". (user, 2026-12-21)
 
+10. **Posts come in two stages: manage (0.6: list, search, filters; title, slug, categories, status, schedule, trash, restore), then write (0.7: a new post with a featured image, sent to one site or several).** (user, 2026-12-23)
+11. **Posts and pages only; other post types later.** (user, 2026-12-23)
+12. **The content of an existing post is edited in WordPress, through the one-click login that lands on its editor.** A simple editor here would break Gutenberg or Elementor layouts. (user, 2026-12-23)
+13. **Posts are read from the site while the page is open and not kept in the dashboard**, as WordPress users are. No need to store them was found. (user, 2026-12-23)
+14. **Changes are made as the site's login user, with WordPress's own permission checks asked first, and the stored content is put back into every save.** Proposed with the draft (2026-12-23).
+15. **A new post is stored in WordPress as a small set of core blocks, and its image travels through the dashboard, not through S3.** Proposed with the draft (2026-12-23).
+16. **A sent post belongs to its site: the dashboard never overwrites it.** Proposed with the draft (2026-12-23).
+
 ## Open questions
 
-- None.
+Each has a recommendation; the text above follows it until the user answers.
+
+1. **Deleting for good (0.6).** Recommended: only chosen posts that are already in the trash, up to 20, and no "Kosongkan sampah". The other choice is no permanent deletion in Jagawp at all.
+2. **Images inside the text (0.7).** Recommended: later; the featured image only, as agreed. Each extra image is one more file to send to every site.
+3. **SEO plugin fields (0.7)**, such as Yoast's or Rank Math's title, description, and focus keyword. Recommended: later; they are filled in through Edit di WordPress. Each plugin stores them its own way.
+4. **The same article on several sites (0.7).** Recommended: the note only. The other choice is a "main site" whose address the copies name as canonical, which needs support per SEO plugin.
+5. **Prototypes.** Recommended: none for 0.6, whose screen follows Pengguna WP and Plugin & tema, and one for 0.7's editor and send dialog, reviewed before that phase is built.
 
 ## Acceptance
 
@@ -254,5 +385,35 @@ Each check is a Vitest test through `call()` or `Db` RPC against a fake site, un
 | TC-38 | 0.5 | Retention deletes only files no remaining backup uses; the storage limit stops new backups |
 | TC-39 | 0.5 | A restore needs the typed address and does not start when the fresh backup failed |
 | TC-40 | all | Browser: each page works at desktop width and at 360 px |
+| TC-41 | 0.6 | WP: the list, its filters, and the title search return the right posts and pages; the trash only when asked; a sticky post once, at its date; no content and no post password in the answer |
+| TC-42 | 0.6 | Reading the list stores and logs nothing; a member gets 404; a paused or unconnected site, or one being restored, gets its sentence and no command |
+| TC-43 | 0.6 | WP: on a site with 20,000 posts, the first page, page 1,000, and a title search each answer within 2 seconds on the local WordPress, with whether there is a next page |
+| TC-44 | 0.6 | WP: a change is made as the login user (last editor, revision), keeps the author, and runs WordPress's save hooks; a user who is no administrator or lacks the permission is refused |
+| TC-45 | 0.6 | WP: after every action, content with blocks, an iframe, and a script, the excerpt, the page template, and the comment setting are byte for byte the same, also where the login user may not write unfiltered HTML |
+| TC-46 | 0.6 | WP: a post locked by any user, the login user too, or changed since it was read is refused and unchanged; a change sent again after a lost answer is not applied twice |
+| TC-47 | 0.6 | WP: a taken slug gets WordPress's number and the answer says so; a published post's old address redirects; the dialog says that a page's does not |
+| TC-48 | 0.6 | WP: a time is read on the site's clock (a named zone and an offset); a past one is refused and publishes nothing; a late post is marked and Terbitkan sekarang keeps its time |
+| TC-49 | 0.6 | WP: categories change, tags stay; an empty choice and a category that is gone are refused |
+| TC-50 | 0.6 | WP: a password and the sticky mark survive title, slug, and status changes; the front, posts, and privacy pages cannot be trashed or hidden |
+| TC-51 | 0.6 | WP: a trashed post comes back as a draft with its slug and comments; with the trash turned off nothing is deleted; Hapus permanen refuses a post outside the trash |
+| TC-52 | 0.6 | WP: of several posts, a refused one does not stop the others; past the time budget the rest is reported as not done; 21 posts are refused |
+| TC-53 | 0.6 | Each changed post has one entry in Aktivitas with title, change, and result; a call without an answer is "tidak diketahui" and not repeated |
+| TC-54 | 0.6 | A connector older than 0.5.0 shows the notice, and the routes refuse without calling the site |
+| TC-55 | 0.6 | WP: Edit di WordPress lands on that post's editor; a missing or trashed post or another type gives no link; an address or id added to the link changes nothing |
+| TC-56 | 0.6 | WP: a change fires WordPress's cache-clearing hook for that post; the page shows the note about caches |
+| TC-57 | 0.7 | Unknown nodes, marks, attributes, and link schemes never reach the stored document; the blocks made from it match the shared vectors |
+| TC-58 | 0.7 | Browser: a sent post opens in the block editor without "unexpected content", on WordPress 6.4 and the newest, and reads right with the classic editor |
+| TC-59 | 0.7 | WP: the connector refuses a signed command whose content has a script, another block, or an attribute outside the list; a shortcode in the text shows as text |
+| TC-60 | 0.7 | A draft saved from an old version is refused; the limits on title, text, excerpt, and tags give their messages |
+| TC-61 | 0.7 | The image works without S3 settings; another type or size is refused; its address works for one send only and expires |
+| TC-62 | 0.7 | WP: the image becomes the featured image with its description; one with another SHA-256 or that is not a JPEG is refused |
+| TC-63 | 0.7 | WP: author, categories, and status are set per site; an author who may not write posts and a missing category are refused; missing tags are created |
+| TC-64 | 0.7 | One of three sites fails: the other two stay sent, and Kirim ulang calls only the failed one |
+| TC-65 | 0.7 | WP: the same key sent twice, also at the same time, gives one post |
+| TC-66 | 0.7 | A lost answer is "Belum pasti", is not sent again by itself, and is settled by the reading check |
+| TC-67 | 0.7 | WP: a send stopped halfway or without its image leaves nothing public; the next try finishes the same post |
+| TC-68 | 0.7 | One scheduled moment is right on sites in different time zones; a past one is refused |
+| TC-69 | 0.7 | A sent article is locked, its copy is not; deleting it leaves the sites' posts; no route changes a sent post's content |
+| TC-70 | 0.7 | Sending to 20 sites stays within 40 requests per alarm and 300 rows written; the dialog shows the note on duplicate content from two sites on |
 
 Plus: `bun run check` and `bun run test` pass.

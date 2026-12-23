@@ -1,6 +1,6 @@
 # Jagawp: build plan
 
-Status: phases 1 to 4 are built and released (latest `jagawp/v0.4.0`, 2026-12-21); their exit checks wait for the user's Worker, and phase 1's trial runs alongside. Phase 5 (backup and restore) started 2026-12-21: built through step 6, not yet released or tried on a staging site. Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phases 1 to 5 are built and released (latest `jagawp/v0.5.2`, 2026-12-21, connector 0.4.0); their exit checks wait for the user's Worker, and phase 1's trial runs alongside. Phase 5 is still open: the browser check of "Backup dulu" and its exit on a staging site. Phases 6 and 7 (posts and pages) are planned (2026-12-23) and wait for the user's approval of SPEC sections 14 and 15. Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 Every phase ends with a version that can be deployed and used. Phase 1 alone replaces the daily round of logging in to each site to update it. Later phases can stop or change order, except where "Needs" says otherwise.
 
@@ -12,11 +12,13 @@ Every phase ends with a version that can be deployed and used. Phase 1 alone rep
 | 3 | 0.3 | Manage plugins, users, and schedules without opening WordPress | 1 |
 | 4 | 0.4 | Send clients a report | 1, 2 |
 | 5 | 0.5 | Back up and restore | 1 |
+| 6 | 0.6 | Find, change, schedule, and trash posts and pages without opening WordPress | 1, 3 |
+| 7 | 0.7 | Write a post once and send it to several sites | 6 |
 
 ## Execution rules
 
 - Work in the worktree `../websiap-starterkit-jagawp` on `usecase/jagawp`; take starter changes with `bun run sync-main`.
-- Plugins: `sites` (RPC `sites…`, tables `sit_`), `monitor` (`mon_`), `reports` (`rep_`), `sitebackup` (`bak_`). Migrations start with the plugin's name.
+- Plugins: `sites` (RPC `sites…`, tables `sit_`), `monitor` (`mon_`), `reports` (`rep_`), `sitebackup` (`bak_`), `siteposts` (`pst_`, from phase 6). Migrations start with the plugin's name.
 - Only `sites` has the `alarm` hook. Its queue runs the other plugins' work too, and delivers due mail. Order per alarm: prune, `runMonitor` (monitor: syncs, checks, vulnerability lookups), `deliverAlerts` (alerts, which also runs the mail outbox), then the queue with the requests left.
 - Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`, and one that calls the network between writes in `steps(...)`.
 - Other branches are copied from, with their tests, never imported.
@@ -143,6 +145,49 @@ Started by the user on 2026-12-21. Decisions (user, 2026-12-21): an S3-compatibl
 
 Exit: a staging site is damaged and restored from its backup, then restored from zero. Tests: TC-36 to TC-39.
 
+### 6. Posts and pages: manage (0.6)
+
+SPEC section 14. Not started: it waits for the user's approval of SPEC sections 14 and 15 and the answers to its open questions 1 and 5. Needs connector **0.5.0** (`POSTS_MIN`), released with the app's 0.6.0; the connector's version goes up in step (a) and stays unreleased until the phase ends. Phase 5's open browser check and exit are not part of this phase and stay open.
+
+A new plugin `siteposts` (`after: sites`, RPC `siteposts…`), as `sitebackup` is: the `sites` plugin is large already, and phase 7 adds tables to this one. No table and no migration in this phase. The connector gets `includes/posts.php`; the protocol stays version 1, with new actions only.
+
+Reused from this branch: `liveCall`, `logLive`, and `UNKNOWN_HINTS` (`sites/live.ts`), the shape of `wpusers.ts` and `app/UsersTab.tsx` (paging, filters, `useDebounced`, `RowActions`, the 30 seconds of freshness), `OldConnector`, `loginSite` and `openAdmin`, `restoreActive` (`sitebackup/restore.ts`), and in the connector `jagawp_int_arg`, `jagawp_string_arg`, `jagawp_login_admin`, and `jagawp_cleanup_budget`. Looked at and not used: `school-payment`'s bulk invoices skip what exists but report no failure per item; the "refused" list of Backup dulu and `BatchPage.tsx` here are closer.
+
+Each step changes the connector and the dashboard in one commit, with Worker tests against the fake site (`siteposts/*.test.ts`) and tests on the local WordPress in a new `wordpress/jagawp-connector/tests/posts.ts` (part of `connector:test`; it reads the real answers with the dashboard's own parsers and removes what it made).
+
+- [ ] (a) The list. Connector: `posts` `{user, type, status, category, search, page}` → `{posts, next, counts, timezone, now, trash_days, cron_late}` and `post_terms` `{search}` → categories, both as the login user; a `WP_Query` with `search_columns` title, `no_found_rows`, one row more than the page, `suppress_filters`, and `ignore_sticky_posts`; the fingerprint `rev` per row. Dashboard: `contract.ts` with the parsers, `GET /api/sites/:id/posts` and `/post-terms`, the tab **Pos & halaman** (`#posts`), the old connector's notice. Measure first on the fixture of `wordpress/dev/measure` (20,000 posts); if the title search is too slow there, change the SPEC rule before going on. TC-41, TC-42, TC-43, TC-54.
+- [ ] (b) Change one post. Connector: `post_change` `{user, op, items: [{id, rev}], ...}` with the op `edit` (title, slug, categories, status): `wp_set_current_user`, the permission checks, the lock read from `_edit_lock`, `rev`, the special pages, and a last `wp_insert_post_data` filter that puts content and excerpt back; the page template is left out of the save. The answer is the post's new row. Dashboard: the edit dialog, confirmations, the actions in `ACTIVITY_ACTIONS`, the failure codes in `sites/remote.ts`. Test content: blocks, an iframe, a script, an Elementor-like template name the theme does not offer, and a run with `DISALLOW_UNFILTERED_HTML`. TC-44, TC-45, TC-46, TC-47, TC-49, TC-50, TC-53, TC-56.
+- [ ] (c) Schedule: the op `schedule` `{at}` (wall time of the site, converted by the connector) and Terbitkan sekarang; the late mark and the WP-Cron warning. Tested with a named zone and an offset, and a late post made by writing its date. TC-48.
+- [ ] (d) Trash, restore, and Hapus permanen (by the answer to open question 1), with a run where `EMPTY_TRASH_DAYS` is 0. TC-51.
+- [ ] (e) Several posts at once: selection in the tab, the same command with up to 20 items, a result per post. TC-52.
+- [ ] (f) Edit di WordPress: `login` takes an optional `post` (id), checked before the token is made and again when it is used; `POST /api/sites/:id/login` takes `{post}`. TC-55, and TC-13 again for the plain login.
+- [ ] (g) Browser check of the tab, every dialog, and every refusal at 1280 and 360 px (nine tabs now); `connector:test` and `connector:test-updates` in full, so an installed 0.4.0 updates itself to 0.5.0.
+
+Exit: on the user's Worker, with the connector of a trial site updated from Pembaruan, a post's title, category, and status are changed, one post is scheduled and appears on time, one is trashed and restored, and Edit di WordPress opens its editor. On a live site only with the user's yes. Tests: TC-41 to TC-56, TC-40 for the new tab.
+
+### 7. Posts: write and send (0.7)
+
+SPEC section 15. Needs phase 6 and the answers to open questions 2 to 5; connector **0.6.0** (`ARTICLES_MIN`), released with the app's 0.7.0. `includes/articles.php` in the connector; tables `pst_…` in the `siteposts` plugin.
+
+Copied, with their tests, never imported:
+
+- `origin/usecase/alurkerja`: `src/features/alurkerja/richtext.ts` (checks and rebuilds the editor's JSON without its library, so the Worker stays small) and `app/RichText.tsx` (the editor and a renderer; adds `@tiptap/*` to `package.json`, browser only); the rich text tests of `origin/usecase/ruangtim`'s `pure.test.ts`. Changed here: headings 2 to 4, no underline, a link button.
+- `origin/usecase/ai-agent-meal-helper`: `src/features/meals/app/upload.ts` (shrinks to a JPEG of 2,000 px, and notices a browser that alters canvas pixels). `origin/usecase/event`: `sniff` in `src/features/event/media.ts` (the type from the first bytes).
+- `origin/usecase/blog`: the 409 dialog for a post changed in another tab, in `src/features/blog/admin/PostEditor.tsx`.
+- Not used: `blog`, `cms`, and `feedback` write Markdown, which has no direct way to WordPress's blocks; `donations`' `sanitize.ts` cleans HTML, and here no HTML comes in; the media libraries of `blog`, `cms`, `mizwala`, and `event` need an R2 binding.
+
+Steps:
+
+- [ ] (a) A prototype of the editor and the send dialog, reviewed by the user (if open question 5 is answered so).
+- [ ] (b) Articles: `siteposts_0001_articles` (`pst_articles`, `pst_images` as a rowless table, `pst_publications`), create, save with a version, duplicate, delete, the page **Tulisan** with the editor (loaded only there). TC-60, and the document part of TC-57.
+- [ ] (c) Blocks: `blocks.ts` turns the document into WordPress blocks; vectors in `wordpress/jagawp-connector/tests/vectors.json`, checked by both sides; the connector's check of blocks, tags, and attributes. A browser check with a throwaway WordPress 6.4 in its own Compose project beside the newest one, so the test site and its data are not touched. TC-57, TC-58, TC-59.
+- [ ] (d) The image: shrink, upload (`upload = { maxSize }`), the row in `pst_images` with the 200 MB limit, the preview, and the token route under the plugin's own `serverApi` prefix. TC-61.
+- [ ] (e) Send to one site: connector `article_options` (categories, authors), `article_create` (database lock on the key, find by key, draft first, image, terms, final status last), `article_find`; job kinds for the send and the check, registered in `KINDS` of `sites/server.ts` as the backup's are. The local tests stop a send halfway (a filter that ends the request), send one key twice at once, and drop an answer. TC-62, TC-63, TC-65, TC-66, TC-67.
+- [ ] (f) Send to several sites: the dialog with choices per site, results, Kirim ulang, Periksa lagi, one scheduled moment, the lock on a sent article, the log. TC-64, TC-68, TC-69.
+- [ ] (g) The budget test for 20 sites (rows counted as in `monitor/budget.test.ts`), the note on duplicate content, browser check at 1280 and 360 px, `connector:test` and `connector:test-updates` in full. TC-70.
+
+Exit: on the user's Worker, one article with an image is sent to two trial sites, one of which is unreachable at first; Kirim ulang completes it, and each site has the post once. On live sites only with the user's yes. Tests: TC-57 to TC-70, TC-40 for the new pages.
+
 ### Last. Release
 
 - [ ] Tag `jagawp/v0.<phase>.0` after each phase, only when the user asks (`websiap-release` skill).
@@ -154,6 +199,7 @@ Exit: a staging site is damaged and restored from its backup, then restored from
 - MCP tools, so an AI app can read site status.
 - Team members with access per site (server-manager's `access.ts`).
 - Link monitor, template builder, clone, Google Analytics.
+- Posts (after 0.7, SPEC open questions 2 to 4): other post types such as WooCommerce products, images inside an article, SEO plugin fields, a canonical address for copies of an article.
 
 ## Progress log
 
@@ -202,3 +248,5 @@ Exit: a staging site is damaged and restored from its backup, then restored from
 - 2026-12-21: Phase 5 step 5: restore (TC-37, TC-39). Connector (still 0.4.0, unreleased): `includes/restore.php`, one action `restore_step` (check the HMAC or "Izinkan pemulihan", plan, fetch with SHA-256 checks, import into temporary tables, one `RENAME TABLE` with the connector's options kept and a new table prefix carried over, files, clean, finish), the switch on Pengaturan > Jagawp (one hour, off after a restore); every `jagawp-work-*` folder is now left out of backups and restores. Worker: `sitebackup_0002_restores` (`bak_restores`), `restore.ts` (`startRestore` with the typed address and a fresh backup first, `backupEnded`, `RESTORE_KIND`), `POST /api/sites/:id/restores`, retention and Hapus backup keep the backup being restored, activity **Pulihkan situs**, a sync after. Pages: Pulihkan in the Backup tab's history (`RestoreDialog`), the latest restore's progress or result. Tests: `restore.test.ts` (7); the connector's `tests/restore.ts`, part of `connector:test` (TC-37: database and files equal the backup after changes; database only; an unsigned backup refused; from zero under the prefix `jg_` with the switch). `bun run test` 86 files, 826 passed, 1 skipped; `connector:test` all passed. Checked in a browser at 1280 and 360 px (fixed: the history's actions were cut off at 360 px since step 4).
 - 2026-12-21: Phase 5 step 6: "Backup dulu". `sites_0006_job_hold` adds `sit_jobs.hold`: a queued job with a hold is not claimed and wakes no alarm (`enqueueJob`, `claimNext`, `scheduleAlarm`), and `releaseHeld` / `failHeld` (`sites/jobs.ts`) end the hold. `POST /api/backup/updates` (`sitebackup/updates.ts`, same body as `/api/batches`): per site it waits for the backup already running (unless a restore is active) or starts one (`kind` update); a site whose backup cannot start gets no updates and is listed in `refused` (409 with its reason when nothing could be queued). `backupEnded` releases the held updates when the backup is done, or fails them with `updatesHeld` and logs "Mulai pembaruan" gagal. The batch page shows "Menunggu backup situs selesai." for a held item; the update confirmation has a **Backup dulu** checkbox (on by default) when the bucket is set up, else a warning. Scheduled updates are unchanged. Tests: `updates.test.ts` (7); `bun run test` 87 files, 833 passed, 1 skipped. Not checked in a browser (no browser tool in the session).
 - 2026-12-21: Released `jagawp/v0.5.0` (user, "rilis versi baru", minor chosen in a dialog) on d14b0a6e09: phase 5 (site backup and restore, connector 0.4.0) plus sidebar groups and English page URLs. The installer description now names site backups (d14b0a6e09 is that commit). Before the tag: `bun run check` and `bun run test` green, the branch pushed, `RELEASE_USECASE=jagawp RELEASE_VERSION=0.5.0 bun scripts/release.ts` run locally (`release.json` with the title and the description; the connector zip's SHA-256 equal to the one in `connector.json`). The tag was pushed alone and the remote tag checked. Phase 5's exit in the user's environment (a staging site damaged and restored, then restored from zero) was not run before the release. No GitHub Release and no deploy.
+- 2026-12-21: Released `jagawp/v0.5.1` on fc4bd0656f (the documents of the 0.5.0 release; no change to the app or the connector) and `jagawp/v0.5.2` on accf470f3f: **Nonaktifkan** on the plugin cards of Kerentanan (`monitor_0005_component_active` records in `mon_components` whether a component is active) and an inactive badge that differs clearly from the active one. The connector stays 0.4.0. The Release workflow passed for both; no GitHub Release. Written down afterwards (2026-12-23) from git and the workflow's runs.
+- 2026-12-23: Posts and pages asked for by the user in two stages (manage, then write). SPEC sections 14 and 15, decisions 10 to 16, five open questions, and TC-41 to TC-70 drafted; phases 6 and 7 planned. Documents only. WordPress 7.2's own source was read for the rules: a command runs without a user, so WordPress would filter a post's content on any save (hence the content is put back, TC-45); `wp_check_post_lock` ignores a lock of the same user; `wp_trash_post` deletes at once when `EMPTY_TRASH_DAYS` is 0; a scheduled time in the past publishes at once; a restored post is a draft; only posts, not pages, redirect an old slug. The branch was pulled first (merges of `main` up to ec0d1d0caf, the starter's scripts and skills only).
