@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import type { ReactNode } from 'react'
 import { Label } from '@/ui/components/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { cn } from '@/ui/utils'
+import type { PayMethod } from '../contract'
 
 /** A label above a control, with an optional hint below. */
 export function Field({ label, htmlFor, hint, className, children }: { label: ReactNode; htmlFor: string; hint?: ReactNode; className?: string; children: ReactNode }) {
@@ -11,5 +13,14 @@ export function Field({ label, htmlFor, hint, className, children }: { label: Re
       {children}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
+  )
+}
+
+export function MethodSelect({ id, value, onChange }: { id: string; value: PayMethod; onChange: (value: PayMethod) => void }) {
+  return (
+    <Select value={value} onValueChange={(next) => onChange(next as PayMethod)}>
+      <SelectTrigger id={id} className="w-full" aria-label="Cara bayar"><SelectValue /></SelectTrigger>
+      <SelectContent><SelectItem value="tunai">Tunai</SelectItem><SelectItem value="transfer">Transfer</SelectItem></SelectContent>
+    </Select>
   )
 }

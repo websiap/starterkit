@@ -1,0 +1,72 @@
+/** @jsxImportSource react */
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { CircleCheck, Printer, Send } from 'lucide-react'
+import { toast } from 'sonner'
+import { FormDialog } from '@/features/auth/admin/UserDialogs'
+import { Button } from '@/ui/components/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
+import { Input } from '@/ui/components/input'
+import { Skeleton } from '@/ui/components/skeleton'
+import { request } from '@/ui/shared'
+import { partText, rupiah, type ReceiptDetail, type ReceiptLine } from '../contract'
+import { receiptMessage, waLink } from '../wa'
+import { Field } from './fields'
+
+// What every page that shows a receipt shares: its lines, sending it, voiding it, and the dialog after a payment.
+
+export const receiptUrl = (id: number) => `/app/spp/kwitansi/${id}`
+
+/** Opens WhatsApp with the receipt text and marks the receipt as sent. The window opens first: a browser blocks one that waits. */
+export async function sendReceipt(receipt: ReceiptDetail) {
+  window.open(waLink(receipt.parentPhone, receiptMessage(receipt, `${location.origin}/k/${receipt.token}`)), '_blank', 'noopener')
+  try {
+    await request(`/api/bimbel/receipts/${receipt.id}/sent`, 'POST', {})
+    toast.success('Ditandai sudah dikirim.')
+  } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menandai kwitansi.') }
+}
+
+export function ReceiptLines({ lines, muted }: { lines: ReceiptLine[]; muted: string }) {
+  return lines.map((line, i) => (
+    <li key={i} className="flex justify-between gap-4 py-2">
+      <span>{line.description}{partText(line) && <span className={`block text-xs ${muted}`}>{partText(line)}</span>}</span>
+      <span className="whitespace-nowrap tabular-nums">{rupiah(line.amount)}</span>
+    </li>
+  ))
+}
+
+/** Shown right after a payment: what it covered, and the ways to hand the receipt over. */
+export function PaidDialog({ receiptId, onClose }: { receiptId: number; onClose: () => void }) {
+  const receipt = useQuery<ReceiptDetail>({ queryKey: [`/api/bimbel/receipts/${receiptId}`] }).data
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><CircleCheck className="size-5 text-success" />Pembayaran tercatat</DialogTitle>
+          <DialogDescription>{receipt ? `${receipt.studentName} · kwitansi ${receipt.number}` : 'Memuat kwitansi…'}</DialogDescription>
+        </DialogHeader>
+        {!receipt ? <Skeleton className="h-24 w-full" /> : (
+          <ul className="divide-y rounded-md border px-3 text-sm">
+            <ReceiptLines lines={receipt.lines} muted="text-muted-foreground" />
+            <li className="flex justify-between gap-4 py-2 font-medium"><span>Diterima</span><span className="tabular-nums">{rupiah(receipt.amount)}</span></li>
+          </ul>
+        )}
+        <DialogFooter className="flex-row flex-wrap justify-end">
+          <Button variant="outline" onClick={onClose}>Selesai</Button>
+          <Button asChild variant="outline"><Link to={receiptUrl(receiptId)}><Printer />Lihat dan cetak</Link></Button>
+          <Button disabled={!receipt} onClick={() => void sendReceipt(receipt!)}><Send />Kirim WA</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Central admin only. */
+export function VoidReceiptDialog({ receipt, onClose }: { receipt: { id: number; number: string }; onClose: () => void }) {
+  return (
+    <FormDialog title="Batalkan kwitansi" description={`${receipt.number}. Semua tagihan di kwitansi ini kembali belum dibayar, catatan kasnya dicoret, dan nomornya tidak dipakai lagi. Riwayatnya tetap tersimpan.`} submit="Batalkan kwitansi" busyLabel="Membatalkan…" destructive onClose={onClose}
+      onSubmit={async (data) => { await request(`/api/bimbel/receipts/${receipt.id}/void`, 'POST', { reason: data.get('reason') }); toast.success('Kwitansi dibatalkan.'); onClose() }}>
+      <Field label="Alasan" htmlFor="void-reason"><Input id="void-reason" name="reason" required maxLength={300} /></Field>
+    </FormDialog>
+  )
+}

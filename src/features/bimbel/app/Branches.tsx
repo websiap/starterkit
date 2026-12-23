@@ -26,7 +26,7 @@ const STAFF = '/api/bimbel/staff'
 function BranchDialog({ branch, onClose }: { branch?: BranchSummary; onClose: () => void }) {
   const [active, setActive] = useState(branch?.active ?? true)
   return (
-    <FormDialog title={branch ? `Ubah ${branch.name}` : 'Cabang baru'} description="Kode dipakai di nomor kwitansi dan tidak dapat diubah setelah ada kwitansi."
+    <FormDialog title={branch ? `Ubah ${branch.name}` : 'Cabang baru'} description="Kode dipakai di nomor tagihan dan kwitansi, dan tidak dapat diubah setelah ada salah satunya."
       submit={branch ? 'Simpan' : 'Buat cabang'} busyLabel="Menyimpan…" onClose={onClose}
       onSubmit={async (data) => {
         const body = { code: data.get('code'), name: data.get('name'), address: data.get('address'), ...(branch ? { active } : {}) }
@@ -137,7 +137,7 @@ export default function Branches() {
         <TabsContent value="staff" className="space-y-4">
           <div className="flex justify-end"><Button onClick={() => setDialog('staff')} disabled={!items.some(branch => branch.active)}><UserPlus />Admin cabang baru</Button></div>
           {staff.isLoading ? <Skeleton className="h-32 w-full" /> : (staff.data?.items.length ?? 0) === 0 ? (
-            <EmptyState icon={UserPlus} title="Belum ada admin cabang" description="Admin cabang mengelola siswa, guru, jadwal, SPP, dan kas cabangnya." />
+            <EmptyState icon={UserPlus} title="Belum ada admin cabang" description="Admin cabang mengelola siswa, guru, jadwal, tagihan, dan kas cabangnya." />
           ) : (
             <div className="overflow-x-auto rounded-lg border">
               <Table>

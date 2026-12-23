@@ -2,17 +2,17 @@ import { getSetting } from '@/features/settings/read'
 import type { RpcContext } from '@/server/plugin'
 import { actorOf, allow } from './access'
 import { writeAudit } from './audit'
-import { generateFor, recordRun } from './billing'
+import { generateFor, recordRun } from './invoices'
 import { asRecord, invalid, type AutoBillingSettings, type BimbelError } from './contract'
 import { localDate, monthOf, sameDayNextMonth, yearOf, zonedInstant } from './time'
 
-// Automatic monthly bills (SPEC 6.2): on the chosen day of the month at 00:10 in the business timezone, the plugin's
-// alarm generates the current month's bills for every active branch, then schedules the next month's run.
+// Automatic monthly invoices (SPEC 6.4): on the chosen day of the month at 00:10 in the business timezone, the plugin's
+// alarm issues the current month's invoices for every active branch, then schedules the next month's run.
 
 const RUN_AT = 10 // minutes after midnight
 const system = { userId: 0, username: 'sistem' }
 
-/** Whether this month's bills were generated for all branches (by hand or by the alarm). */
+/** Whether this month was generated for all branches (by hand or by the alarm). */
 const alreadyRun = (sql: SqlStorage, year: number, month: number) =>
   sql.exec('SELECT 1 FROM bimbel_billing_runs WHERE year = ? AND month = ? AND branch_id IS NULL LIMIT 1', year, month).toArray().length > 0
 
@@ -53,7 +53,7 @@ export async function alarm(ctx: RpcContext): Promise<void> {
       await ctx.write(() => {
         const result = generateFor(ctx.sql, null, year, month)
         recordRun(ctx.sql, year, month, null, 'auto', result.created)
-        writeAudit(ctx.sql, system, { action: 'Tagihan otomatis', detail: { year, month, created: result.created, existing: result.existing, noTariff: result.noTariff.length } })
+        writeAudit(ctx.sql, system, { action: 'Tagihan otomatis', detail: { year, month, created: result.created, existing: result.existing, noPrice: result.noPrice.length } })
       })
     }
   }

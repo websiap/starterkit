@@ -22,16 +22,12 @@ describe('branches', () => {
     expect((await a.put(`/api/bimbel/branches/${list.items[0]!.id}`, { code: 'SBY', name: 'Ubah' }, staff)).status).toBe(403)
   })
 
-  it('keeps a code that a receipt uses, deactivates and reactivates, and audits each change', async () => {
+  it('keeps a code that receipts or invoices carry, deactivates and reactivates, and audits each change', async () => {
     const a = await api()
     const id = await newBranch(a, 'MLG', 'Malang')
     expect((await a.put(`/api/bimbel/branches/${id}`, { code: 'MLN', name: 'Malang' })).status).toBe(200)
     expect((await json<BranchSummary>(await a.put(`/api/bimbel/branches/${id}`, { code: 'MLN', name: 'Malang Kota', active: false }))).active).toBe(false)
-    await withSql((sql) => {
-      const student = sql.exec<{ id: number }>("INSERT INTO bimbel_students (branch_id, name, birth_date, parent_name, parent_phone, grade, registered_on) VALUES (?, 'Siswa', '2015-01-01', 'Ortu', '628123456789', 3, '2026-01-01') RETURNING id", id).one().id
-      const bill = sql.exec<{ id: number }>('INSERT INTO bimbel_bills (branch_id, student_id, year, month, amount) VALUES (?, ?, 2026, 11, 100000) RETURNING id', id, student).one().id
-      sql.exec("INSERT INTO bimbel_receipts (bill_id, branch_id, number, token, paid_on, method, amount) VALUES (?, ?, 'KW/MLN/2026/11/0001', ?, '2026-11-02', 'tunai', 1000)", bill, id, 'x'.repeat(22))
-    })
+    await withSql(sql => sql.exec('INSERT INTO bimbel_receipt_counters (branch_id, year, month, last) VALUES (?, 2026, 11, 1)', id))
     const locked = await a.put(`/api/bimbel/branches/${id}`, { code: 'ZZZ', name: 'Malang Kota' })
     expect(locked.status).toBe(409)
     expect((await a.put(`/api/bimbel/branches/${id}`, { code: 'MLN', name: 'Malang Kota', active: true })).status).toBe(200)

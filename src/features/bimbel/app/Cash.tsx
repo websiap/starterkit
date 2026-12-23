@@ -17,14 +17,14 @@ import { useDataTable } from '@/ui/data-table/use-data-table'
 import { NumberInput } from '@/ui/NumberInput'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
-import { MONTH_NAMES, rupiah, type CashEntry, type CashReport, type CashType } from '../contract'
+import { MONTH_NAMES, rupiah, type CashEntry, type CashReport, type CashSource, type CashType } from '../contract'
 import { branchParam, useBranch } from './branch'
 import { Field } from './fields'
 import { useDefaults } from './me'
 import { request } from '@/ui/shared'
 
 const FACETS: Facet[] = [{ id: 'tipe', title: 'Jenis', options: [{ value: 'masuk', label: 'Masuk' }, { value: 'keluar', label: 'Keluar' }] }]
-const SOURCE: Record<string, string> = { manual: 'Manual', pembayaran: 'Pembayaran', pendaftaran: 'Pendaftaran' }
+const SOURCE: Record<CashSource, string> = { manual: 'Manual', pembayaran: 'Pembayaran', pengembalian: 'Pengembalian', pendaftaran: 'Pendaftaran' }
 
 function CashDialog({ item, branchId, today, onClose }: { item?: CashEntry; branchId: number | null; today: string; onClose: () => void }) {
   const [type, setType] = useState<CashType>(item?.type ?? 'keluar')
@@ -32,7 +32,7 @@ function CashDialog({ item, branchId, today, onClose }: { item?: CashEntry; bran
   const [category, setCategory] = useState(item?.category ?? '')
   const suggestions = useQuery<{ items: string[] }>({ queryKey: [`/api/bimbel/cash/categories${branchParam(item?.branchId ?? branchId)}`] })
   return (
-    <FormDialog title={item ? 'Ubah catatan kas' : 'Catatan kas baru'} description="Pemasukan SPP dan pendaftaran masuk otomatis. Catat di sini hal lain seperti listrik, sewa, atau donasi."
+    <FormDialog title={item ? 'Ubah catatan kas' : 'Catatan kas baru'} description="Pembayaran siswa masuk otomatis. Catat di sini hal lain seperti listrik, sewa, atau donasi."
       submit="Simpan" busyLabel="Menyimpan…" canSubmit={!!amount && !!category.trim()} onClose={onClose}
       onSubmit={async (data) => {
         const body = { date: data.get('date'), type, category: category.trim(), amount, note: data.get('note') }

@@ -6,7 +6,6 @@ import * as assign from './assign'
 import * as attendance from './attendance'
 import * as audit from './audit'
 import * as autobilling from './autobilling'
-import * as billing from './billing'
 import * as dashboard from './dashboard'
 import * as cash from './cash'
 import * as branches from './branches'
@@ -20,7 +19,6 @@ import * as programs from './programs'
 import * as schedule from './schedule'
 import * as staff from './staff'
 import * as students from './students'
-import * as tariffs from './tariffs'
 import * as teachers from './teachers'
 
 const plugin = definePlugin({
@@ -44,6 +42,7 @@ const plugin = definePlugin({
 
     bimbelStudentList: read(({ sql }: RpcContext, userId: number, search: string) => students.listStudents(sql, userId, search)),
     bimbelStudentGet: read(({ sql }: RpcContext, userId: number, id: number) => students.getStudent(sql, userId, id)),
+    bimbelStudentCard: read(({ sql }: RpcContext, userId: number, id: number) => students.studentCard(sql, userId, id)),
     bimbelStudentRegister: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => students.registerStudent(sql, userId, branchId, input)),
     bimbelStudentUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => students.updateStudent(sql, userId, id, input)),
     bimbelStudentStatus: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => students.setStatus(sql, userId, id, input)),
@@ -51,7 +50,7 @@ const plugin = definePlugin({
     bimbelPromotionPreview: read(({ sql }: RpcContext, userId: number, branchId: number | null) => students.promotionPreview(sql, userId, branchId)),
     bimbelPromotionRun: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => students.promote(sql, userId, branchId, input)),
     bimbelStudentImportPreview: read(({ sql }: RpcContext, userId: number, branchId: number | null, records: unknown) => students.previewImport(sql, userId, branchId, records)),
-    bimbelStudentImport: write(({ sql }: RpcContext, userId: number, branchId: number | null, records: unknown) => students.importStudents(sql, userId, branchId, records)),
+    bimbelStudentImport: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => students.importStudents(sql, userId, branchId, input)),
 
     bimbelTeacherList: read(({ sql }: RpcContext, userId: number, search: string) => teachers.listTeachers(sql, userId, search)),
     bimbelTeacherGet: read(({ sql }: RpcContext, userId: number, id: number) => teachers.getTeacher(sql, userId, id)),
@@ -98,21 +97,9 @@ const plugin = definePlugin({
     bimbelInvoicesOpen: read(({ sql }: RpcContext, userId: number, studentId: number) => invoices.openInvoices(sql, userId, studentId)),
     bimbelArrears: read(({ sql }: RpcContext, userId: number, branchId: number | null) => invoices.overdue(sql, userId, branchId)),
     bimbelProgramReport: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => invoices.programReport(sql, userId, branchId, bulan)),
-
-    bimbelTariffList: read(({ sql }: RpcContext, userId: number) => tariffs.listTariffs(sql, userId)),
-    bimbelTariffCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => tariffs.createTariff(sql, userId, input)),
-    bimbelTariffUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => tariffs.updateTariff(sql, userId, id, input)),
-    bimbelTariffDelete: write(({ sql }: RpcContext, userId: number, id: number) => tariffs.deleteTariff(sql, userId, id)),
-
-    bimbelBillList: read(({ sql }: RpcContext, userId: number, search: string) => billing.listBills(sql, userId, search)),
-    bimbelBillGenerate: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => billing.generateBills(sql, userId, branchId, input)),
-    bimbelBillCancel: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => billing.cancelBill(sql, userId, id, input)),
-    bimbelBillsOpen: read(({ sql }: RpcContext, userId: number, studentId: number) => billing.openBills(sql, userId, studentId)),
-    bimbelOverdue: read(({ sql }: RpcContext, userId: number, branchId: number | null) => billing.overdue(sql, userId, branchId)),
     bimbelPay: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => payments.pay(sql, userId, studentId, input)),
     bimbelReceiptGet: read(({ sql }: RpcContext, userId: number, id: number) => payments.getReceipt(sql, userId, id)),
     bimbelReceiptPublic: read(({ sql }: RpcContext, token: string) => payments.publicReceipt(sql, token)),
-    bimbelBillReceipts: read(({ sql }: RpcContext, userId: number, billId: number) => payments.billReceipts(sql, userId, billId)),
     bimbelReceiptSent: write(({ sql }: RpcContext, userId: number, id: number) => payments.markSent(sql, userId, id)),
     bimbelReceiptVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => payments.voidReceipt(sql, userId, id, input)),
     bimbelBillingGet: read((ctx: RpcContext, userId: number) => autobilling.billingSettings(ctx, userId)),

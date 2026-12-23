@@ -1,41 +1,44 @@
 import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
-import type { PromotionPreview, Student, StudentChange } from './contract'
-import { api, insertTariff, insertTeacher, json, newBranch, newStaff, newStudent, studentBody, withSql } from './test-support'
+import type { PromotionPreview, Registered, Student, StudentChange } from './contract'
+import { addMonths } from './periods'
+import { api, billed, currentMonth, enrollIn, insertTeacher, json, linesOf, newBranch, newProgram, newStaff, newStudent, run as runMonth, studentBody, withSql } from './test-support'
 
 const list = async (a: Awaited<ReturnType<typeof api>>, query = '', cookie = a.admin) => json<ListPage<Student>>(await a.get(`/api/bimbel/students${query}`, cookie))
 const names = (page: ListPage<Student>) => page.items.map(student => student.name)
 
 describe('registering a student (TC-04, TC-05)', () => {
-  it('saves the student in the admin’s branch with the fee as a cash entry and the month’s bill', async () => {
+  const items = [{ name: 'Pendaftaran', planType: 'one_time', amount: 100000 }, { name: 'SPP', planType: 'recurring', params: { dueDay: 31 }, amount: 250000 }] as const
+
+  it('saves the student in the admin’s branch with the program, its invoices and, when paid at once, the receipt', async () => {
     const a = await api()
     const branch = await newBranch(a, 'SBY')
     await newBranch(a, 'MLG')
-    await insertTariff('SD', 1, 6, 250000)
+    const program = await newProgram(a, 'Bulanan', [...items])
     const cookie = await newStaff(a, 'admin-sby', branch)
-    const response = await a.post('/api/bimbel/students', studentBody({ parentPhone: '0812-3456-7890' }), cookie)
+    const response = await a.post('/api/bimbel/students', studentBody({ parentPhone: '0812-3456-7890', programId: program.id, discount: 40000, payNow: true }), cookie)
     expect(response.status).toBe(201)
-    const { student, notices } = await json<StudentChange>(response)
+    const { student, notices, receipt } = await json<Registered>(response)
     expect(student).toMatchObject({ branchId: branch, name: 'Budi Santoso', grade: 3, level: 'SD', status: 'aktif', parentPhone: '6281234567890', teacherId: null })
     expect(notices).toEqual([])
-    const rows = await withSql(sql => ({
-      cash: sql.exec<{ type: string; category: string; amount: number; source: string; source_id: number }>('SELECT type, category, amount, source, source_id FROM bimbel_cash').toArray(),
-      bills: sql.exec<{ amount: number; status: string; student_id: number }>('SELECT amount, status, student_id FROM bimbel_bills').toArray(),
-    }))
-    expect(rows.cash).toEqual([{ type: 'masuk', category: 'Pendaftaran', amount: 100000, source: 'pendaftaran', source_id: student.id }])
-    expect(rows.bills).toEqual([{ amount: 250000, status: 'belum_bayar', student_id: student.id }])
+    expect(receipt).toMatchObject({ amount: 60000 })
+    expect((await linesOf(student.id)).map(line => [line.description.split(' ')[0], line.amount])).toEqual([['Pendaftaran', 60000], ['SPP', 250000]])
+    expect(await withSql(sql => sql.exec('SELECT type, category, amount, source, source_id FROM bimbel_cash').toArray())).toEqual([{ type: 'masuk', category: 'Pendaftaran', amount: 60000, source: 'pembayaran', source_id: receipt!.id }])
   })
 
-  it('applies a discount, skips the cash entry when the fee is covered, and warns when no tariff matches', async () => {
+  it('TC-19: a failing program saves nothing, the student included; without one only the student is saved', async () => {
     const a = await api()
     const branch = await newBranch(a, 'SBY')
-    const half = await json<StudentChange>(await a.post(`/api/bimbel/students?cabang=${branch}`, studentBody({ fee: 100000, discount: 40000 })))
-    expect(half.notices[0]).toContain('Tarif jenjang SD belum diatur')
-    await a.post(`/api/bimbel/students?cabang=${branch}`, studentBody({ name: 'Gratis', fee: 100000, discount: 100000 }))
-    expect((await a.post(`/api/bimbel/students?cabang=${branch}`, studentBody({ name: 'Rugi', fee: 100000, discount: 100001 }))).status).toBe(400)
-    const cash = await withSql(sql => sql.exec<{ amount: number }>('SELECT amount FROM bimbel_cash').toArray().map(row => row.amount))
-    expect(cash).toEqual([60000])
-    expect(await withSql(sql => sql.exec('SELECT 1 FROM bimbel_bills').toArray().length)).toBe(0)
+    const elsewhere = await newProgram(a, 'Privat', [...items], await newBranch(a, 'MLG'))
+    const program = await newProgram(a, 'Bulanan', [...items])
+    const register = (over: Record<string, unknown>) => a.post(`/api/bimbel/students?cabang=${branch}`, studentBody(over))
+    expect(await json(await register({ programId: program.id, discount: 100001 }))).toMatchObject({ error: 'Diskon melebihi biaya pendaftaran.' })
+    expect((await register({ programId: elsewhere.id })).status).toBe(404)
+    expect(await json(await register({ programId: undefined }))).toMatchObject({ errors: { programId: 'Pilih program.' } })
+    expect((await list(a)).total).toBe(0)
+    expect(await json(await register({ programId: null }))).toMatchObject({ student: { status: 'aktif' }, invoices: 0, receipt: null, notices: [] })
+    expect((await list(a)).total).toBe(1)
+    expect(await withSql(sql => sql.exec('SELECT 1 FROM bimbel_enrollments').toArray().length)).toBe(0)
   })
 
   it('answers 400 with a message per field and saves nothing when required fields are missing', async () => {
@@ -150,6 +153,25 @@ describe('status, grade and archive (SPEC 4.2)', () => {
     expect((await a.post(`/api/bimbel/students/${other.id}/status`, { status: 'libur' })).status).toBe(400)
   })
 
+  it('ends the programs of a student who leaves: later unpaid months are voided, instalments stay unless waived', async () => {
+    const { a, branch, student, invoice } = await billed()
+    const ym = (await currentMonth(a)).today.slice(0, 7)
+    const course = await newProgram(a, 'Paket', [{ name: 'Paket', planType: 'installment', params: { count: 3, dueDay: 28 }, amount: 900000 }])
+    const other = await newStudent(a, branch, { name: 'Ani', programId: course.id, startOn: `${ym}-01` })
+    await enrollIn(a, student.id, course.id, { startOn: `${ym}-01` })
+    await runMonth(addMonths(ym, 1))
+    const leave = async (id: number, waive: boolean) => (await json<StudentChange>(await a.post(`/api/bimbel/students/${id}/status`, { status: 'keluar', waive }))).notices
+    expect(await leave(student.id, false)).toEqual(['1 tagihan yang belum dibayar dibatalkan.'])
+    expect((await linesOf(student.id)).filter(line => line.voided).map(line => line.key)).toEqual([addMonths(ym, 1)])
+    expect((await linesOf(student.id)).find(line => line.invoice === invoice)).toMatchObject({ owed: 250000 })
+    const issued = (await linesOf(other.id)).length
+    expect(await leave(other.id, true)).toEqual([`${issued} tagihan yang belum dibayar dibatalkan.`])
+    expect(await withSql(sql => sql.exec("SELECT DISTINCT status FROM bimbel_enrollments").toArray())).toEqual([{ status: 'berhenti' }])
+    // Back again, the student is not enrolled by itself.
+    await a.post(`/api/bimbel/students/${student.id}/status`, { status: 'aktif' })
+    expect(await runMonth(addMonths(ym, 2))).toMatchObject({ created: 1 }) // the third instalment, still owed
+  })
+
   it('drops a teacher who does not teach the new grade’s level', async () => {
     const a = await api()
     const branch = await newBranch(a, 'SBY')
@@ -227,6 +249,16 @@ describe('yearly promotion (SPEC 4.3)', () => {
     expect(await withSql(sql => sql.exec("SELECT detail FROM bimbel_audit WHERE action = 'Kenaikan kelas'").one().detail)).toContain('"picked":2')
   })
 
+  it('TC-20: moves no price with the grade, and ends the program of who graduates as `selesai`', async () => {
+    const { a, branch, third, twelfth } = await school()
+    const program = await newProgram(a, 'Bulanan', [{ name: 'SPP', planType: 'recurring', amount: 100000 }])
+    for (const student of [third, twelfth]) await enrollIn(a, student.id, program.id)
+    await run(a, branch, [third.id, twelfth.id])
+    expect(await withSql(sql => sql.exec('SELECT e.student_id, e.status, f.amount FROM bimbel_enrollments e JOIN bimbel_enrollment_fees f ON f.enrollment_id = e.id ORDER BY e.id').toArray())).toEqual([
+      { student_id: third.id, status: 'aktif', amount: 100000 }, { student_id: twelfth.id, status: 'selesai', amount: 100000 },
+    ])
+  })
+
   it('can be run again for the ones left out, but a student moves only once per school year', async () => {
     const { a, branch, third, sixth } = await school()
     expect((await run(a, branch, [sixth.id])).status).toBe(200)
@@ -286,13 +318,30 @@ describe('paste import', () => {
     expect((await a.post(`/api/bimbel/students/import?cabang=${branch}`, { records: bad })).status).toBe(400)
     expect((await list(a, `?cabang=${branch}`)).total).toBe(0)
 
-    const good = await a.post(`/api/bimbel/students/import?cabang=${branch}`, { records: [row(), row({ name: 'Tono', grade: 'TK', birthDate: '2019-01-05' })] })
+    const good = await a.post(`/api/bimbel/students/import?cabang=${branch}`, { records: [row(), row({ name: 'Tono', grade: 'TK', birthDate: '2019-01-05' })], programId: null })
     expect(good.status).toBe(201)
-    expect(await json(good)).toEqual({ created: 2 })
+    expect(await json(good)).toEqual({ created: 2, notices: [] })
     const page = await list(a, `?cabang=${branch}`)
     expect(page.items.map(student => [student.name, student.grade, student.birthDate])).toEqual([['Rina', 4, '2014-04-12'], ['Tono', 0, '2019-01-05']])
     expect(await withSql(sql => sql.exec('SELECT 1 FROM bimbel_cash').toArray().length)).toBe(0)
     expect(await withSql(sql => sql.exec("SELECT detail FROM bimbel_audit WHERE action = 'Siswa diimpor'").one().detail)).toBe('{"count":2}')
     expect((await a.post(`/api/bimbel/students/import?cabang=${branch}`, { records: [] })).status).toBe(400)
+  })
+
+  it('enrolls the imported students without one-time fees or invoices; the next run bills them', async () => {
+    const a = await api()
+    const branch = await newBranch(a, 'SBY')
+    const program = await newProgram(a, 'Bulanan', [{ name: 'Pendaftaran', planType: 'one_time', amount: 100000 }, { name: 'SPP', planType: 'recurring', params: { dueDay: 31 }, amount: 250000 }])
+    const records = [row(), row({ name: 'Tono', grade: '7' })]
+    const send = (body: Record<string, unknown>) => a.post(`/api/bimbel/students/import?cabang=${branch}`, { records, ...body })
+    expect((await send({})).status).toBe(400) // the program is asked for, or refused on purpose with null
+    expect((await send({ programId: 999 })).status).toBe(404)
+    expect((await list(a)).total).toBe(0)
+    const { today } = await currentMonth(a)
+    expect(await json(await send({ programId: program.id, startOn: `${today.slice(0, 7)}-01` }))).toEqual({ created: 2, notices: [] })
+    expect(await withSql(sql => sql.exec('SELECT 1 FROM bimbel_invoices').toArray().length)).toBe(0)
+    expect(await runMonth(today.slice(0, 7))).toEqual({ created: 2, existing: 0, noPrice: [] })
+    for (const student of (await list(a)).items) expect((await linesOf(student.id)).map(line => [line.key, line.amount])).toEqual([[today.slice(0, 7), 250000]])
+    expect(JSON.parse(await withSql(sql => sql.exec<{ detail: string }>("SELECT detail FROM bimbel_audit WHERE action = 'Siswa diimpor'").one().detail))).toEqual({ count: 2, program: 'Bulanan', startOn: `${today.slice(0, 7)}-01` })
   })
 })

@@ -9,14 +9,16 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { StatCard } from '@/ui/StatCard'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { ATTENDANCE_LABEL, MONTH_NAMES, clock, gradeLabel, rupiah, type BranchCard, type BranchDashboard, type CentralDashboard, type Dashboard, type TeacherDashboard } from '../contract'
+import { ATTENDANCE_LABEL, MONTH_NAMES, clock, gradeLabel, rupiah, type BranchCard, type BranchDashboard, type CentralDashboard, type Dashboard, type TeacherDashboard, type Unpriced } from '../contract'
 import { branchParam, useBranch } from './branch'
 import { IncomeChart } from './IncomeChart'
 import { Quota } from './Quota'
 
-function MissingTariffs({ levels }: { levels: string[] }) {
-  if (levels.length === 0) return null
-  return <Alert><AlertTriangle className="size-4" /><AlertDescription>Belum ada tarif SPP untuk jenjang {levels.join(', ')}. <Link className="underline" to="/app/spp?tab=tarif">Atur tarif</Link></AlertDescription></Alert>
+/** Only the central admin gets rows: they set the prices. */
+function MissingPrices({ rows }: { rows: Unpriced[] }) {
+  if (rows.length === 0) return null
+  const missing = [...new Set(rows.map(row => `${row.feeName} ${gradeLabel(row.grade)}`))]
+  return <Alert><AlertTriangle className="size-4" /><AlertDescription><span>Harga belum diatur untuk {missing.slice(0, 5).join(', ')}{missing.length > 5 && ` dan ${missing.length - 5} lagi`}, jadi {new Set(rows.map(row => row.studentName)).size} siswa belum ditagih. <Link className="underline" to="/app/program">Atur harga</Link></span></AlertDescription></Alert>
 }
 
 function BranchTile({ card }: { card: BranchCard }) {
@@ -46,7 +48,7 @@ function Central({ data }: { data: CentralDashboard }) {
   const income = data.cards.reduce((sum, card) => sum + card.income, 0)
   return (
     <div className="space-y-6">
-      <MissingTariffs levels={data.missingTariffLevels} />
+      <MissingPrices rows={data.unpriced} />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Siswa aktif" value={data.cards.reduce((sum, card) => sum + card.students, 0)} icon={Users} />
         <StatCard label="Guru aktif" value={data.cards.reduce((sum, card) => sum + card.teachers, 0)} icon={UserCheck} />
@@ -60,10 +62,10 @@ function Central({ data }: { data: CentralDashboard }) {
 }
 
 function BranchHome({ data }: { data: BranchDashboard }) {
-  const bills = data.bills
+  const bills = data.invoices
   return (
     <div className="space-y-6">
-      <MissingTariffs levels={data.missingTariffLevels} />
+      <MissingPrices rows={data.unpriced} />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Siswa aktif" value={data.card.students} hint={data.card.unassigned > 0 ? `${data.card.unassigned} belum punya guru` : 'Semua sudah punya guru'} icon={Users} />
         <StatCard label="Guru" value={data.card.teachers} hint={`${data.card.slotsUsed} dari ${data.card.slotsTotal} tempat terisi`} icon={UserCheck} />
@@ -81,11 +83,11 @@ function BranchHome({ data }: { data: BranchDashboard }) {
           <p className="text-sm">{data.attendance.arrived} dari {data.attendance.scheduled} guru sudah datang, {data.attendance.left} sudah pulang, {data.attendance.teachingNow} sedang mengajar.</p>
           {data.attendance.notYet > 0 && <p className="mt-1 text-sm text-amber-700">{data.attendance.notYet} guru terjadwal belum datang.</p>}</CardContent></Card>
       </div>
-      <Card><CardHeader className="flex-row items-center justify-between space-y-0"><CardTitle className="text-base">Tagihan {MONTH_NAMES[data.month.month]}</CardTitle><Button asChild size="sm" variant="outline"><Link to="/app/spp">SPP</Link></Button></CardHeader><CardContent className="space-y-3">
-        {bills.count === 0 ? <p className="text-sm text-muted-foreground">Belum ada tagihan bulan ini.</p> : <>
-          <div className="h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${rupiah(bills.paid)} dari ${rupiah(bills.amount)} terbayar`}><div className="h-full bg-primary" style={{ width: `${bills.amount ? Math.min(100, (bills.paid / bills.amount) * 100) : 0}%` }} /></div>
-          <p className="text-sm">{rupiah(bills.paid)} dari {rupiah(bills.amount)} terbayar.</p>
-          <div className="flex flex-wrap gap-2 text-xs"><Badge>{bills.lunas} lunas</Badge><Badge variant="outline">{bills.sebagian} sebagian</Badge><Badge variant="secondary">{bills.belum} belum bayar</Badge>{bills.batal > 0 && <Badge variant="outline">{bills.batal} batal</Badge>}</div></>}</CardContent></Card>
+      <Card><CardHeader className="flex-row items-center justify-between space-y-0"><CardTitle className="text-base">Tagihan {MONTH_NAMES[data.month.month]}</CardTitle><Button asChild size="sm" variant="outline"><Link to="/app/spp">Tagihan</Link></Button></CardHeader><CardContent className="space-y-3">
+        {bills.count === 0 ? <p className="text-sm text-muted-foreground">Belum ada tagihan yang jatuh tempo bulan ini.</p> : <>
+          <div className="h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${rupiah(bills.paid)} dari ${rupiah(bills.billed)} terbayar`}><div className="h-full bg-primary" style={{ width: `${bills.billed ? Math.min(100, (bills.paid / bills.billed) * 100) : 0}%` }} /></div>
+          <p className="text-sm">{rupiah(bills.paid)} dari {rupiah(bills.billed)} terbayar.</p>
+          <div className="flex flex-wrap gap-2 text-xs"><Badge>{bills.lunas} lunas</Badge><Badge variant="outline">{bills.sebagian} sebagian</Badge><Badge variant="secondary">{bills.belum_bayar} belum bayar</Badge>{bills.batal > 0 && <Badge variant="outline">{bills.batal} batal</Badge>}</div></>}</CardContent></Card>
     </div>
   )
 }

@@ -7,7 +7,7 @@ import { api, currentMonth, enrollIn, json, linesOf, newBranch, newPrice, newPro
 async function setup() {
   const a = await api()
   const branch = await newBranch(a, 'SBY')
-  const student = await newStudent(a, branch, { fee: 0 })
+  const student = await newStudent(a, branch)
   const { today } = await currentMonth(a)
   return { a, branch, student: student.id, today, ym: today.slice(0, 7) }
 }
@@ -48,7 +48,7 @@ describe('enrolling', () => {
     const program = await newProgram(a, 'Intensif', [{ name: 'Pendaftaran', planType: 'one_time', amount: 100000 }, spp])
     const elsewhere = await newProgram(a, 'Privat', [spp], other)
     const empty = await newProgram(a, 'Kosong', [])
-    const away = await newStudent(a, branch, { name: 'Cuti', fee: 0 })
+    const away = await newStudent(a, branch, { name: 'Cuti' })
     await a.post(`/api/bimbel/students/${away.id}/status`, { status: 'cuti' })
     const staff = await newStaff(a, 'admin-mlg', other)
     for (const [studentId, body, status, error, cookie] of [
@@ -162,7 +162,7 @@ describe('plans over the months', () => {
 describe('TC-20: prices stay until they are applied', () => {
   it('leaves enrollments alone, offers the difference, and applies it to the picked ones from a month on', async () => {
     const { a, branch, student, ym } = await setup()
-    const other = await newStudent(a, branch, { name: 'Ani', fee: 0 })
+    const other = await newStudent(a, branch, { name: 'Ani' })
     const program = await newProgram(a, 'Bulanan', [spp])
     for (const id of [student, other.id]) await enrollIn(a, id, program.id, { startOn: `${ym}-01` })
     const [m1, m2, m3, m4] = [1, 2, 3, 4].map(i => addMonths(ym, i)) as [string, string, string, string]

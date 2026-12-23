@@ -77,16 +77,12 @@ export const insertTeacher = (name: string, levels: string[], branchIds: number[
   return id
 })
 
-/** Inserts a tariff row directly. */
-export const insertTariff = (level: string, gradeMin: number, gradeMax: number, amount: number, validFrom = '2020-01-01') => withSql(sql => sql.exec(
-  'INSERT INTO bimbel_tariffs (level, grade_min, grade_max, amount, valid_from) VALUES (?, ?, ?, ?, ?)', level, gradeMin, gradeMax, amount, validFrom))
-
 export const studentBody = (over: Record<string, unknown> = {}) => ({
   name: 'Budi Santoso', birthPlace: 'Surabaya', birthDate: '2015-04-12', address: 'Jl. Mawar 3',
-  parentName: 'Ibu Santoso', parentPhone: '081234567890', grade: 3, ...over,
+  parentName: 'Ibu Santoso', parentPhone: '081234567890', grade: 3, programId: null as number | null, ...over,
 })
 
-/** Registers a student through the API (central admin, branch `branchId`). Returns the student. */
+/** Registers a student through the API (central admin, branch `branchId`), without a program unless `over` names one. */
 export async function newStudent(a: Api, branchId: number, over: Record<string, unknown> = {}, cookie = a.admin) {
   const response = await a.post(`/api/bimbel/students?cabang=${branchId}`, studentBody(over), cookie)
   if (response.status !== 201) throw new Error(`student failed: ${response.status} ${await response.text()}`)
@@ -113,15 +109,13 @@ export async function teacherSession(a: Api, teacherId: number, username: string
   return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Permanent-guru-123!' } }))
 }
 
-export type World2 = { a: Api; branch: number; student: import('./contract').Student }
-
-/** A branch with SD tariff Rp 250.000 and one active student in grade 3 (the current month's bill exists). */
+/** A branch with a program that asks Rp 250.000 at the end of each month, and one student in it since today: one open invoice. */
 export async function billed(over: Record<string, unknown> = {}) {
   const a = await api()
   const branch = await newBranch(a, 'SBY')
-  await insertTariff('SD', 1, 6, 250000)
-  const student = await newStudent(a, branch, { fee: 0, ...over })
-  return { a, branch, student }
+  const program = await newProgram(a, 'Bulanan', [{ name: 'SPP', planType: 'recurring', params: { dueDay: 31 }, amount: 250000 }])
+  const student = await newStudent(a, branch, { programId: program.id, ...over })
+  return { a, branch, program, student, invoice: (await linesOf(student.id))[0]!.invoice }
 }
 
 export async function currentMonth(a: Api) {
@@ -129,8 +123,16 @@ export async function currentMonth(a: Api) {
   return { year: Number(defaults.today.slice(0, 4)), month: Number(defaults.today.slice(5, 7)), today: defaults.today }
 }
 
-export const pay = (a: Api, studentId: number, lines: { billId: number; amount: number }[], over: Record<string, unknown> = {}, cookie = a.admin) =>
-  a.post(`/api/bimbel/students/${studentId}/pay`, { payerName: 'Ibu Santoso', method: 'tunai', lines, ...over }, cookie)
+/** Pays invoices, `[invoiceId, amount]` each, with one receipt. */
+export const pay = (a: Api, studentId: number, invoices: [number, number][], over: Record<string, unknown> = {}, cookie = a.admin) =>
+  a.post(`/api/bimbel/students/${studentId}/pay`, { payerName: 'Ibu Santoso', method: 'tunai', invoices: invoices.map(([invoiceId, amount]) => ({ invoiceId, amount })), ...over }, cookie)
+
+/** The same, for a payment that must succeed. */
+export async function paid(a: Api, studentId: number, invoices: [number, number][], over: Record<string, unknown> = {}) {
+  const response = await pay(a, studentId, invoices, over)
+  if (response.status !== 201) throw new Error(`payment failed: ${response.status} ${await response.text()}`)
+  return response.json<import('./contract').ReceiptSummary>()
+}
 
 export type ItemSpec = { name: string; planType: 'one_time' | 'recurring' | 'installment'; params?: Record<string, unknown>; amount: number; category?: string; required?: boolean; validFrom?: string }
 

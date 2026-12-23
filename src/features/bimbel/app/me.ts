@@ -24,7 +24,7 @@ export function useMe() {
 }
 
 export const DEFAULTS_URL = '/api/bimbel/defaults'
-/** Settings the pages need (registration fee, lesson days, today in the business timezone). */
+/** Settings the pages need (lesson days, rounding, today in the business timezone). */
 export function useDefaults() {
   return useQuery<Defaults>({ queryKey: [DEFAULTS_URL], staleTime: 60_000 }).data ?? null
 }

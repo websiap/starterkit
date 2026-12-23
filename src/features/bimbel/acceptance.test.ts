@@ -13,14 +13,16 @@ const inObject = <R>(name: string, callback: (storage: DurableObjectStorage) => 
   runInDurableObject(env.DB.get(env.DB.idFromName(name)), (_, state) => callback(state.storage))
 
 describe('SPEC §10: access', () => {
-  it('TC-03: a branch admin opening tariffs, settings, the audit log or the branches gets 403', async () => {
+  it('TC-03: a branch admin changing programs or prices, or opening settings, the audit log or the branches gets 403', async () => {
     const a = await api()
     const branch = await newBranch(a, 'AAA')
     const cookie = await newStaff(a, 'admin-a', branch)
-    for (const path of ['/api/bimbel/tariffs', '/api/admin/settings', '/api/admin/settings/bimbel', '/api/bimbel/audit', '/api/bimbel/branches', '/api/bimbel/billing', '/api/admin/users', '/api/admin/backup']) {
+    for (const path of ['/api/admin/settings', '/api/admin/settings/bimbel', '/api/bimbel/audit', '/api/bimbel/branches', '/api/bimbel/billing', '/api/admin/users', '/api/admin/backup']) {
       expect((await a.get(path, cookie)).status, path).toBe(403)
     }
     expect((await a.put('/api/admin/settings/bimbel', { changes: { 'bimbel.teacherQuota': 20 } }, cookie)).status).toBe(403)
+    expect((await a.post('/api/bimbel/programs', { name: 'Baru' }, cookie)).status).toBe(403)
+    expect((await a.post('/api/bimbel/fee-items/1/prices', { gradeMin: 0, gradeMax: 12, amount: 1, validFrom: '2026-01-01' }, cookie)).status).toBe(403)
   })
 
   it('TC-15: a teacher’s session never lists another branch', async () => {
@@ -31,14 +33,14 @@ describe('SPEC §10: access', () => {
     const me = await json<Me>(await a.get('/api/bimbel/me', cookie))
     expect(me.branches.map(branch => branch.code)).toEqual(['AAA', 'BBB'])
     expect(JSON.stringify(await (await a.get('/api/bimbel/me/students', cookie)).json())).not.toContain('CCC')
-    for (const path of ['/api/bimbel/branches', '/api/bimbel/students', '/api/bimbel/teachers', '/api/bimbel/bills', '/api/bimbel/cash', '/api/bimbel/sessions', '/api/bimbel/kiosks', '/api/bimbel/audit']) {
+    for (const path of ['/api/bimbel/branches', '/api/bimbel/students', '/api/bimbel/teachers', '/api/bimbel/invoices', '/api/bimbel/programs', '/api/bimbel/cash', '/api/bimbel/sessions', '/api/bimbel/kiosks', '/api/bimbel/audit']) {
       expect((await a.get(path, cookie)).status, path).toBe(403)
     }
   })
 
   it('answers 401 without a session on every plugin API route', async () => {
     const a = await api()
-    for (const path of ['/api/bimbel/me', '/api/bimbel/students', '/api/bimbel/bills', '/api/bimbel/cash', '/api/bimbel/dashboard', '/api/bimbel/attendance/today', '/api/bimbel/kiosks']) {
+    for (const path of ['/api/bimbel/me', '/api/bimbel/students', '/api/bimbel/invoices', '/api/bimbel/cash', '/api/bimbel/dashboard', '/api/bimbel/attendance/today', '/api/bimbel/kiosks']) {
       expect((await call(path)).status, path).toBe(401)
     }
     expect((await call('/api/bimbel/students', { method: 'POST', body: {} })).status).toBe(401)
@@ -96,7 +98,7 @@ describe('backup and restore of a seeded database', () => {
     expect(await inObject('bimbel-restore', storage => rows(storage.sql, 'settings'))).toEqual(settingsBefore)
 
     // The restored database remembers that this month was generated, so the alarm that runs next generates nothing.
-    const counts = (storage: DurableObjectStorage) => ({ bills: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_bills').one().n, runs: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_billing_runs').one().n })
+    const counts = (storage: DurableObjectStorage) => ({ invoices: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_invoices').one().n, runs: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_billing_runs').one().n })
     const restored = await inObject('bimbel-restore', counts)
     await runInDurableObject(env.DB.get(env.DB.idFromName('bimbel-restore')), async (instance) => { await (instance as unknown as { alarm(): Promise<void> }).alarm() })
     expect(await inObject('bimbel-restore', counts)).toEqual(restored)

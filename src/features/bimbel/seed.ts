@@ -28,11 +28,21 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     await api('POST', '/api/bimbel/staff', { username: `admin-${code.toLowerCase()}`, password, branchId: branches[code] })
   }
 
-  log('Tarif…')
-  const from = shift(3)
-  for (const [level, gradeMin, gradeMax, amount] of [['TK', 0, 0, 150000], ['SD', 1, 6, 250000], ['SMP', 7, 9, 300000], ['SMA', 10, 12, 350000]] as const) {
-    await api('POST', '/api/bimbel/tariffs', { level, gradeMin, gradeMax, amount, validFrom: `${from.year}-${pad(from.month)}-01` })
+  log('Program dan harga…')
+  const { year: fromYear, month: fromMonth } = shift(2)
+  const startOn = `${fromYear}-${pad(fromMonth)}-01`
+  // Every database starts with the program Reguler; only its monthly prices are missing.
+  const { items: programs } = await api<{ items: { id: number; items: { id: number; name: string }[] }[] }>('GET', '/api/bimbel/programs')
+  const regular = programs[0]!
+  const spp = regular.items.find(item => item.name === 'SPP')!.id
+  for (const [gradeMin, gradeMax, amount] of [[0, 0, 150000], [1, 6, 250000], [7, 9, 300000], [10, 12, 350000]] as const) {
+    await api('POST', `/api/bimbel/fee-items/${spp}/prices`, { gradeMin, gradeMax, amount, validFrom: startOn })
   }
+  const exam = (await api<{ id: number }>('POST', '/api/bimbel/programs', { name: 'Persiapan Ujian' })).id
+  for (const item of [
+    { name: 'Paket belajar', category: 'Paket ujian', planType: 'installment', params: { dp: 500000, count: 4, interval: 1, dueDay: 10 }, amount: 2500000 },
+    { name: 'Modul', category: 'Buku', planType: 'one_time', params: {}, amount: 150000, required: false },
+  ]) await api('POST', `/api/bimbel/programs/${exam}/items`, { ...item, validFrom: startOn })
 
   log('Guru…')
   const teacherSpecs: [string, string[], string[]][] = [
@@ -56,9 +66,11 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
       const name = `${first[i % first.length]} ${pick(last)}`
       const result = await api<{ student: { id: number } }>('POST', `/api/bimbel/students?cabang=${branches[code]}`, {
         name, birthPlace: code === 'SBY' ? 'Surabaya' : 'Malang', birthDate: `${year - 5 - grade}-${pad(between(1, 12))}-${pad(between(1, 28))}`, address: `Jl. Mawar No. ${between(1, 99)}`,
-        parentName: `Orang tua ${name.split(' ')[0]}`, parentPhone: `0812${between(10000000, 99999999)}`, grade, discount: i % 7 === 0 ? 50000 : 0,
+        parentName: `Orang tua ${name.split(' ')[0]}`, parentPhone: `0812${between(10000000, 99999999)}`, grade,
+        programId: regular.id, startOn, discount: i % 7 === 0 ? 50000 : 0, payNow: i % 4 === 0, method: 'tunai',
       })
       studentIds[code]!.push(result.student.id)
+      if (grade === 6 || grade === 9 || grade === 12) await api('POST', `/api/bimbel/students/${result.student.id}/enrollments`, { programId: exam, startOn: today, payNow: true, method: 'transfer' })
     }
   }
 
@@ -83,19 +95,17 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
   log(`  ${sessions} sesi.`)
 
   log('Tagihan dan pembayaran…')
-  for (const back of [2, 1, 0]) {
-    const { year: y, month: m } = shift(back)
-    await api('POST', '/api/bimbel/bills/generate', { year: y, month: m })
-  }
+  await api('POST', '/api/bimbel/invoices/generate', { year, month }) // this month's run: the alarm has nothing left to do
+  // Enrolling two months back made one invoice with the months so far, due today: overdue from tomorrow on where unpaid.
   for (const code of ['SBY', 'MLG']) {
-    for (const back of [2, 1]) {
-      const { year: y, month: m } = shift(back)
-      const bills = await api<{ items: { id: number; studentId: number; amount: number }[] }>('GET', `/api/bimbel/bills?cabang=${branches[code]}&bulan=${y}-${pad(m)}&size=100`)
-      for (const [index, bill] of bills.items.entries()) {
-        if (index % 5 === 4) continue // stays unpaid: shows up as overdue
-        const amount = index % 5 === 3 ? Math.round(bill.amount / 2) : bill.amount
-        const paidOn = `${y}-${pad(m)}-${pad(between(3, 12))}`
-        await api('POST', `/api/bimbel/students/${bill.studentId}/pay`, { payerName: 'Orang tua', paidOn: paidOn <= today ? paidOn : today, method: index % 2 ? 'transfer' : 'tunai', lines: [{ billId: bill.id, amount }] })
+    for (const [index, studentId] of studentIds[code]!.entries()) {
+      if (index % 5 === 4) continue // stays unpaid
+      const invoice = (await api<{ items: { id: number; owed: number }[] }>('GET', `/api/bimbel/students/${studentId}/invoices`)).items[0]
+      if (!invoice) continue
+      const half = Math.floor(invoice.owed / 2)
+      for (const [back, amount] of index % 5 === 3 ? [[2, half]] as const : [[2, half], [1, invoice.owed - half]] as const) {
+        const { year: y, month: m } = shift(back)
+        await api('POST', `/api/bimbel/students/${studentId}/pay`, { payerName: 'Orang tua', paidOn: `${y}-${pad(m)}-${pad(between(3, 12))}`, method: index % 2 ? 'transfer' : 'tunai', invoices: [{ invoiceId: invoice.id, amount }] })
       }
     }
   }

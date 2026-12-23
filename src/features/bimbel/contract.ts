@@ -92,7 +92,7 @@ export type BranchInput = { code: string; name: string; address: string; active?
 export type BranchSummary = {
   id: number; code: string; name: string; address: string; active: boolean
   staff: number; teachers: number; students: number
-  /** True once a receipt carries the code: it can no longer change. */
+  /** True once an invoice or a receipt carries the code: it can no longer change. */
   codeLocked: boolean
 }
 
@@ -130,7 +130,6 @@ export type Student = {
 }
 
 export type StudentInput = { name: string; birthPlace: string; birthDate: string; address: string; parentName: string; parentPhone: string; grade: number }
-export type RegisterInput = StudentInput & { fee: number; discount: number }
 
 /** All required fields of a student, with a message per field that is missing or wrong. */
 export function parseStudent(value: unknown): StudentInput | BimbelError {
@@ -155,18 +154,9 @@ export function parseStudent(value: unknown): StudentInput | BimbelError {
   return { name: name!, birthPlace: birthPlace!, birthDate: birthDate!, address: address!, parentName: parentName!, parentPhone: parentPhone!, grade: grade! }
 }
 
-export function parseRegistration(value: unknown, defaultFee: number): RegisterInput | BimbelError {
-  const student = parseStudent(value)
-  if (isError(student)) return student
-  const input = asRecord(value)!
-  const fee = input.fee === undefined ? defaultFee : intValue(input.fee, 0, 1_000_000_000)
-  if (fee === null) return invalid('Biaya pendaftaran tidak valid.', { fee: 'Biaya pendaftaran tidak valid.' })
-  const discount = input.discount === undefined || input.discount === '' ? 0 : intValue(input.discount, 0, fee)
-  if (discount === null) return invalid('Diskon harus antara Rp 0 dan biaya pendaftaran.', { discount: 'Diskon harus antara Rp 0 dan biaya pendaftaran.' })
-  return { ...student, fee, discount }
-}
-
-export type StudentChange = { student: Student; /** What the server changed on the side (a teacher removed, a bill made). */ notices: string[] }
+/** Registering a student: `invoices` and `receipt` come from the program picked with it, if any. */
+export type Registered = StudentChange & Pick<EnrollResult, 'invoices' | 'receipt'>
+export type StudentChange = { student: Student; /** What the server changed on the side (a teacher removed, invoices voided). */ notices: string[] }
 /** One student the admin may pick for the yearly promotion. `nextGrade` is null for grade 12, who graduates. */
 export type PromotionStudent = { id: number; name: string; grade: number; level: Level; nextGrade: number | null; teacherName: string | null; losesTeacher: boolean }
 export type PromotionPreview = { schoolYear: string; students: PromotionStudent[]; onLeave: number; alreadyPromoted: number }
@@ -209,7 +199,7 @@ export function parseStudentRows(records: unknown): { rows: StudentInput[] } | {
 }
 
 /** Settings the browser needs to fill forms and draw the schedule. Not secrets. */
-export type Defaults = { businessName: string; registrationFee: number; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number; /** Prorated and instalment amounts are multiples of it. */ rounding: number }
+export type Defaults = { businessName: string; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number; /** Prorated and instalment amounts are multiples of it. */ rounding: number }
 
 // ---------- Teachers and assignment (phase 3) ----------
 
@@ -441,8 +431,14 @@ export function parseEnroll(value: unknown, today: string): EnrollInput | Bimbel
   return { programId, startOn, items: items as number[], discount, payNow, method }
 }
 
+export type EnrollResult = { id: number; invoices: number; /** With `payNow`, when something was due upfront. */ receipt: ReceiptSummary | null; notices: string[] }
+
 /** `voided`: invoices voided with the end. `kept`: numbers of invoices that stay, because something was paid or they hold other fees too. */
 export type StopResult = { voided: number; kept: string[] }
+export const stopNotices = ({ voided, kept }: StopResult): string[] => [
+  ...(voided ? [`${voided} tagihan yang belum dibayar dibatalkan.`] : []),
+  ...(kept.length ? [`Tagihan yang tetap harus dibayar: ${kept.join(', ')}.`] : []),
+]
 
 /** An enrollment whose copied price differs from the price list for the student's grade, in the month asked for. */
 export type PriceOffer = { feeId: number; studentId: number; studentName: string; grade: number; branchName: string; programName: string; feeName: string; oldAmount: number; newAmount: number }
@@ -457,12 +453,14 @@ export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = { belum_bayar
 
 /** `amount` is what the line asks for, after `discount`. */
 export type InvoiceLine = { description: string; category: string; amount: number; discount: number }
+/** What an invoice is for, in one line. */
+export const invoiceText = ({ lines }: { lines: { description: string }[] }) => lines.map(line => line.description).join(', ')
 export type Invoice = {
   id: number; number: string; branchId: number; branchName: string
   studentId: number; studentName: string; parentName: string; parentPhone: string
   issuedOn: string; dueOn: string; total: number; paid: number; owed: number; status: InvoiceStatus; voidReason: string | null; lines: InvoiceLine[]
 }
-/** `amount`: the part of the payment that went to this invoice. */
+/** `amount`: on an invoice, the part of the payment that went to it. */
 export type InvoicePayment = { id: number; number: string; token: string; amount: number; paidOn: string; method: PayMethod; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
 export type InvoiceDetail = Invoice & { payments: InvoicePayment[] }
 /** `totals` cover the whole month, whatever the filter; voided invoices are left out. */
@@ -474,42 +472,9 @@ export type ArrearsRow = {
 }
 export type ProgramReport = { month: string; items: { program: string; category: string; billed: number; paid: number }[] }
 
-// ---------- Tariffs, bills, receipts (phase 5) ----------
+// ---------- Payments and receipts ----------
 
-export type Tariff = { id: number; level: Level; gradeMin: number; gradeMax: number; amount: number; validFrom: string; used: boolean }
-export type TariffInput = { level: Level; gradeMin: number; gradeMax: number; amount: number; validFrom: string }
-
-export function parseTariff(value: unknown): TariffInput | BimbelError {
-  const input = asRecord(value)
-  if (!input) return invalid('Isi permintaan tidak valid.')
-  const level = LEVELS.includes(input.level as Level) ? input.level as Level : null
-  if (!level) return invalid('Pilih jenjang.', { level: 'Pilih jenjang.' })
-  const [low, high] = GRADES[level]
-  const gradeMin = intValue(input.gradeMin, low, high)
-  const gradeMax = intValue(input.gradeMax, low, high)
-  if (gradeMin === null || gradeMax === null || gradeMin > gradeMax) return invalid(`Kelas untuk ${level} harus antara ${low} dan ${high}, dari yang kecil ke besar.`, { gradeMin: 'Rentang kelas tidak valid.' })
-  const amount = intValue(input.amount, 1, 1_000_000_000)
-  if (amount === null) return invalid('Tarif harus lebih dari Rp 0.', { amount: 'Tarif harus lebih dari Rp 0.' })
-  const validFrom = dateValue(input.validFrom)
-  if (!validFrom || !validFrom.endsWith('-01')) return invalid('Berlaku mulai harus tanggal 1 sebuah bulan.', { validFrom: 'Berlaku mulai harus tanggal 1 sebuah bulan.' })
-  return { level, gradeMin, gradeMax, amount, validFrom }
-}
-
-export type BillStatus = 'belum_bayar' | 'sebagian' | 'lunas' | 'batal'
-export const BILL_STATUS_LABEL: Record<BillStatus, string> = { belum_bayar: 'Belum bayar', sebagian: 'Sebagian', lunas: 'Lunas', batal: 'Batal' }
-
-export type Bill = {
-  id: number; branchId: number; branchName: string; studentId: number; studentName: string; parentName: string; parentPhone: string
-  grade: number; year: number; month: number; amount: number; paid: number; left: number; status: BillStatus; cancelReason: string | null
-}
-export type GenerateResult = { created: number; existing: number; noTariff: string[] }
-
-export type OverdueRow = {
-  studentId: number; studentName: string; branchName: string; parentName: string; parentPhone: string
-  months: { billId: number; year: number; month: number; left: number }[]; totalLeft: number; oldest: { year: number; month: number }
-}
-
-export type PayInput = { payerName: string; paidOn: string; method: 'tunai' | 'transfer'; lines: { billId: number; amount: number }[] }
+export type PayInput = { payerName: string; paidOn: string; method: PayMethod; invoices: { invoiceId: number; amount: number }[] }
 
 export function parsePayment(value: unknown, today: string): PayInput | BimbelError {
   const input = asRecord(value)
@@ -518,43 +483,50 @@ export function parsePayment(value: unknown, today: string): PayInput | BimbelEr
   if (payerName === null) return invalid('Nama pembayar paling banyak 100 karakter.')
   const paidOn = input.paidOn === undefined ? today : dateValue(input.paidOn)
   if (!paidOn || paidOn > today) return invalid('Tanggal bayar tidak valid (tidak boleh di masa depan).')
-  const method = input.method === 'transfer' ? 'transfer' : input.method === 'tunai' ? 'tunai' : null
+  const method = input.method === 'transfer' || input.method === 'tunai' ? input.method : null
   if (!method) return invalid('Pilih tunai atau transfer.')
-  const raw = Array.isArray(input.lines) ? input.lines : []
+  const raw = Array.isArray(input.invoices) ? input.invoices : []
   if (!raw.length || raw.length > 24) return invalid('Pilih minimal satu tagihan (paling banyak 24).')
-  const lines: PayInput['lines'] = []
-  for (const line of raw) {
-    const row = asRecord(line)
-    const billId = parseId(row?.billId)
-    const amount = intValue(row?.amount, 1, 1_000_000_000)
-    if (billId === null || amount === null) return invalid('Nominal harus antara Rp 1 dan sisa tagihan.')
-    if (lines.some(other => other.billId === billId)) return invalid('Satu tagihan hanya boleh muncul sekali dalam satu pembayaran.')
-    lines.push({ billId, amount })
+  const invoices: PayInput['invoices'] = []
+  for (const item of raw) {
+    const row = asRecord(item)
+    const invoiceId = parseId(row?.invoiceId)
+    const amount = intValue(row?.amount, 1, MAX_MONEY)
+    if (invoiceId === null || amount === null) return invalid('Nominal harus antara Rp 1 dan sisa tagihan.')
+    if (invoices.some(other => other.invoiceId === invoiceId)) return invalid('Satu tagihan hanya boleh muncul sekali dalam satu pembayaran.')
+    invoices.push({ invoiceId, amount })
   }
-  return { payerName, paidOn, method, lines }
+  return { payerName, paidOn, method, invoices }
 }
 
-export type ReceiptSummary = { id: number; number: string; token: string; billId: number; amount: number; paidOn: string; method: 'tunai' | 'transfer'; voided: boolean; sentAt: string | null }
+/** What the browser needs right after a payment: the receipt's id, number and amount. */
+export type ReceiptSummary = { id: number; number: string; amount: number }
+
+/** `leftAfter`: what the line still asked for right after this receipt. `installment`: "cicilan ke-n", null when it was paid at once. */
+export type ReceiptLine = { description: string; amount: number; leftAfter: number; installment: number | null }
+
+/** `cicilan ke-2, sisa Rp 50.000`; empty for a line paid at once. */
+export const partText = (line: ReceiptLine) => line.installment === null ? '' : `cicilan ke-${line.installment}, ${line.leftAfter ? `sisa ${rupiah(line.leftAfter)}` : 'lunas'}`
 
 /** A receipt as the printable page and the public link show it. Internal ids are left out of the public one. */
 export type ReceiptView = {
-  number: string; businessName: string; footer: string; branchName: string
-  studentName: string; parentName: string; year: number; month: number
-  amount: number; paidOn: string; method: 'tunai' | 'transfer'; payerName: string; recordedBy: string | null
-  /** The bill's amount, what was paid up to and including this receipt, and what was left after it. */
-  billAmount: number; paidUntil: number; leftAfter: number
-  /** "Cicilan ke-n" when the bill has several payments; null for a single full payment. */
-  installment: number | null
+  number: string; businessName: string; footer: string; branchName: string; studentName: string
+  amount: number; paidOn: string; method: PayMethod; payerName: string; recordedBy: string | null
+  lines: ReceiptLine[]
+  /** What the invoices it paid still asked for right after it, lines it did not reach included. */
+  leftAfter: number
   voided: boolean; voidReason: string | null
 }
-export type ReceiptDetail = ReceiptView & { id: number; billId: number; token: string; sentAt: string | null; parentPhone: string; grade: number }
-export type BillReceipt = { id: number; number: string; token: string; amount: number; paidOn: string; method: 'tunai' | 'transfer'; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
+export type ReceiptDetail = ReceiptView & { id: number; token: string; sentAt: string | null; parentPhone: string }
+/** `Kartu siswa`: what a student takes part in, owes and paid. */
+export type StudentCard = { student: Student; enrollments: Enrollment[]; invoices: Invoice[]; payments: InvoicePayment[] }
 export type AutoBillingSettings = { autoBilling: boolean; billingDay: number; nextRun: string | null }
 
 // ---------- Cash book (phase 6) ----------
 
 export type CashType = 'masuk' | 'keluar'
-export type CashSource = 'manual' | 'pembayaran' | 'pendaftaran'
+/** `pendaftaran` is only on entries from before programs existed. */
+export type CashSource = 'manual' | 'pembayaran' | 'pengembalian' | 'pendaftaran'
 export type CashEntry = {
   id: number; branchId: number; branchName: string; date: string; type: CashType; category: string; amount: number; note: string
   source: CashSource; voided: boolean; recordedBy: string | null
@@ -658,7 +630,7 @@ export type BranchCard = {
 }
 export type MonthPoint = { year: number; month: number; income: number; expense: number }
 
-export type CentralDashboard = { kind: 'central'; month: { year: number; month: number }; cards: BranchCard[]; chart: MonthPoint[]; missingTariffLevels: Level[] }
+export type CentralDashboard = { kind: 'central'; month: { year: number; month: number }; cards: BranchCard[]; chart: MonthPoint[]; unpriced: Unpriced[] }
 export type BranchDashboard = {
   kind: 'branch'; branchId: number; branchName: string; month: { year: number; month: number }
   card: BranchCard
@@ -666,8 +638,10 @@ export type BranchDashboard = {
   freeTeachers: { id: number; name: string; used: number; quota: number }[]
   todaySessions: { id: number; startMin: number; endMin: number; teacherName: string; studentName: string | null }[]
   attendance: { scheduled: number; arrived: number; left: number; teachingNow: number; notYet: number }
-  bills: { count: number; amount: number; paid: number; lunas: number; sebagian: number; belum: number; batal: number }
-  missingTariffLevels: Level[]
+  /** Invoices due this month. `billed` leaves the voided ones out. */
+  invoices: { count: number; billed: number; paid: number; lunas: number; sebagian: number; belum_bayar: number; batal: number }
+  /** Fees of active enrollments nobody priced yet. Only for the central admin, who sets prices. */
+  unpriced: Unpriced[]
 }
 export type TeacherDashboard = {
   kind: 'teacher'; today: DayRecord | null; todayDate: string

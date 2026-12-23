@@ -1,0 +1,156 @@
+/** @jsxImportSource react */
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { Badge } from '@/ui/components/badge'
+import { Checkbox } from '@/ui/components/checkbox'
+import { Input } from '@/ui/components/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
+import { FormSheet } from '@/ui/FormSheet'
+import { NumberInput } from '@/ui/NumberInput'
+import { RequestError, request } from '@/ui/shared'
+import { gradeLabel, rupiah, type EnrollResult, type PayMethod, type Program, type ProgramList, type Student } from '../contract'
+import { planText } from '../periods'
+import { listPrice, previewEnroll } from '../preview'
+import { branchParam } from './branch'
+import { Field, MethodSelect } from './fields'
+import { fullDate, notify } from './labels'
+import { useDefaults } from './me'
+import { PaidDialog } from './receipts'
+
+// The program choice of a registration and of `Daftarkan ke program`: program, start, components, discount, payment, and
+// a preview of what is issued at once.
+
+const NONE = 'none'
+
+/** Programs that take enrollments in a branch, with their active components. */
+export function useOpenPrograms(branchId: number | null): Program[] | null {
+  const query = useQuery<ProgramList>({ queryKey: [`/api/bimbel/programs${branchParam(branchId)}`], enabled: branchId !== null })
+  return query.data?.items.filter(program => program.active).map(program => ({ ...program, items: program.items.filter(item => item.active) })).filter(program => program.items.length > 0) ?? null
+}
+
+/** Picks a program, or none. The first one is preselected. */
+export function ProgramSelect({ id, programs, value, onChange, optional }: { id: string; programs: Program[]; value: string; onChange: (value: string) => void; optional: boolean }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Pilih program" /></SelectTrigger>
+      <SelectContent>{programs.map(program => <SelectItem key={program.id} value={String(program.id)}>{program.name}</SelectItem>)}{optional && <SelectItem value={NONE}>Tanpa program dulu</SelectItem>}</SelectContent>
+    </Select>
+  )
+}
+
+export function useEnrollment(programs: Program[] | null) {
+  const today = useDefaults()?.today ?? ''
+  const [picked, setPicked] = useState<string | null>(null)
+  const [start, setStart] = useState('')
+  const [skipped, setSkipped] = useState<number[]>([])
+  const [discount, setDiscount] = useState<number | null>(0)
+  const [payNow, setPayNow] = useState(true)
+  const [method, setMethod] = useState<PayMethod>('tunai')
+  const choice = picked ?? (programs?.length ? String(programs[0]!.id) : NONE)
+  const program = programs?.find(item => String(item.id) === choice) ?? null
+  const startOn = start || today
+  const items = program?.items.filter(item => item.required || !skipped.includes(item.id)) ?? []
+  return {
+    choice, program, startOn, items, skipped, discount, payNow, method,
+    setProgram: (value: string) => { setPicked(value); setSkipped([]); setDiscount(0) }, setStart, setDiscount, setPayNow, setMethod,
+    toggle: (id: number) => setSkipped(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id]),
+    /** True once the person changed something. */
+    dirty: picked !== null || start !== '' || skipped.length > 0 || discount !== 0 || !payNow || method !== 'tunai',
+    /** What the server takes. `programId: null` registers without a program. */
+    body: program ? { programId: program.id, startOn, items: items.filter(item => !item.required).map(item => item.id), discount: discount ?? 0, payNow, method } : { programId: null },
+  }
+}
+export type EnrollmentForm = ReturnType<typeof useEnrollment>
+
+export function EnrollFields({ form, programs, grade, optional = false, errors }: { form: EnrollmentForm; programs: Program[] | null; /** Null until the class is chosen. */ grade: number | null; optional?: boolean; errors: Record<string, string> }) {
+  const defaults = useDefaults()
+  if (!programs || !defaults) return <Skeleton className="h-40 w-full" />
+  const error = (key: string) => errors[key] && <p className="text-xs text-destructive" role="alert">{errors[key]}</p>
+  const month = form.startOn.slice(0, 7)
+  return (
+    <div className="grid gap-4 rounded-lg border bg-muted/40 p-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Program" htmlFor="en-program"><ProgramSelect id="en-program" programs={programs} value={form.choice} onChange={form.setProgram} optional={optional} />{error('programId')}</Field>
+        {form.program && <Field label="Mulai" htmlFor="en-start"><Input id="en-start" type="date" value={form.startOn} onChange={e => form.setStart(e.target.value)} required />{error('startOn')}</Field>}
+      </div>
+      {form.program && <>
+        <ul className="space-y-2 text-sm" aria-label="Komponen biaya">
+          {form.program.items.map((item) => {
+            const price = grade === null ? null : listPrice(item.prices, grade, month)
+            return (
+              <li key={item.id}><label className="flex items-start gap-2">
+                <Checkbox className="mt-0.5" checked={form.items.includes(item)} disabled={item.required} onCheckedChange={() => form.toggle(item.id)} />
+                <span className="min-w-0 flex-1">{item.name} {!item.required && <Badge variant="outline">Pilihan</Badge>}<span className="block text-xs text-muted-foreground">{planText(item)}</span></span>
+                {grade !== null && <span className={price === null ? 'text-right text-amber-700' : 'whitespace-nowrap tabular-nums'}>{price === null ? 'belum ada harga' : rupiah(price)}</span>}
+              </label></li>
+            )
+          })}
+        </ul>
+        {error('items')}
+        {grade === null ? <p className="text-sm text-muted-foreground">Pilih kelas untuk melihat harga dan tagihannya.</p> : <Preview form={form} grade={grade} error={error('discount')} />}
+      </>}
+    </div>
+  )
+}
+
+function Preview({ form, grade, error }: { form: EnrollmentForm; grade: number; error: React.ReactNode }) {
+  const defaults = useDefaults()!
+  const preview = previewEnroll(form.items, grade, form.startOn, form.discount ?? 0, defaults.today, defaults.rounding)
+  return <>
+    {(preview.oneTime > 0 || form.discount !== 0) && <Field label="Diskon biaya awal" htmlFor="en-discount" hint={(form.discount ?? 0) > preview.oneTime ? `Paling banyak ${rupiah(preview.oneTime)}.` : undefined}><NumberInput id="en-discount" prefix="Rp" value={form.discount} onChange={form.setDiscount} min={0} max={preview.oneTime} />{error}</Field>}
+    {preview.upfront > 0 && (
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <label className="flex flex-1 basis-52 items-center gap-2"><Checkbox checked={form.payNow} onCheckedChange={(value) => form.setPayNow(value === true)} />Biaya awal langsung dibayar, termasuk DP</label>
+        {form.payNow && <div className="w-32"><MethodSelect id="en-method" value={form.method} onChange={form.setMethod} /></div>}
+      </div>
+    )}
+    <section className="space-y-2 text-sm" aria-live="polite">
+      <h3 className="font-medium">Terbit sekarang</h3>
+      {preview.invoices.length === 0 && <p className="text-muted-foreground">Belum ada tagihan untuk tanggal mulai ini.</p>}
+      {preview.invoices.map(invoice => (
+        <div key={invoice.dueOn} className="space-y-1 rounded-md border bg-background p-3">
+          <div className="text-xs text-muted-foreground">Jatuh tempo {fullDate(invoice.dueOn)}</div>
+          {invoice.lines.map((line, i) => <div key={i} className="flex justify-between gap-4"><span>{line.description}{line.discount > 0 && <span className="text-xs text-muted-foreground"> (diskon {rupiah(line.discount)})</span>}</span><span className="whitespace-nowrap tabular-nums">{rupiah(line.amount - line.discount)}</span></div>)}
+        </div>
+      ))}
+      {preview.later.length > 0 && <details><summary className="cursor-pointer text-muted-foreground">{preview.later.length} cicilan berikutnya</summary>{preview.later.map(period => <div key={period.description} className="flex justify-between gap-4 py-0.5"><span>{period.description}, {fullDate(period.dueOn)}</span><span className="whitespace-nowrap tabular-nums">{rupiah(period.amount!)}</span></div>)}</details>}
+      {preview.unpriced.length > 0 && <p className="text-amber-700">Belum ada harga untuk {gradeLabel(grade)}: {preview.unpriced.join(', ')}. Tidak ditagih sampai Admin Pusat mengisinya.</p>}
+      {form.payNow && preview.upfront > 0 && <div className="flex justify-between gap-4 font-medium"><span>Dibayar sekarang, dengan kwitansi</span><span className="whitespace-nowrap tabular-nums">{rupiah(preview.upfront)}</span></div>}
+    </section>
+  </>
+}
+
+/** What a finished enrollment says, for a toast. */
+export const issuedText = (result: Pick<EnrollResult, 'invoices' | 'receipt'>) => result.receipt ? ` Kwitansi ${result.receipt.number}.` : result.invoices ? ` ${result.invoices} tagihan terbit.` : ''
+
+/** `Daftarkan ke program`: another program for a student who is already registered. */
+export function EnrollSheet({ student, taken, onClose }: { student: Student; /** Programs the student is active in. */ taken: number[]; onClose: () => void }) {
+  const programs = useOpenPrograms(student.branchId)?.filter(program => !taken.includes(program.id)) ?? null
+  const form = useEnrollment(programs)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [receipt, setReceipt] = useState<number | null>(null)
+
+  async function submit() {
+    if (!form.program) return void toast.error('Pilih program.')
+    setBusy(true); setErrors({})
+    try {
+      const result = await request<EnrollResult>(`/api/bimbel/students/${student.id}/enrollments`, 'POST', form.body)
+      toast.success(`${student.name} terdaftar di ${form.program.name}.${issuedText(result)}`)
+      notify(result.notices, toast)
+      if (result.receipt) setReceipt(result.receipt.id); else onClose()
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 400) setErrors((error.data as { errors?: Record<string, string> }).errors ?? {})
+      toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.')
+    } finally { setBusy(false) }
+  }
+
+  if (receipt) return <PaidDialog receiptId={receipt} onClose={onClose} />
+  return (
+    <FormSheet open onOpenChange={(open) => { if (!open) onClose() }} title={`Daftarkan ${student.name} ke program`} description="Harga disalin sekarang dan tetap, sampai Anda menerapkan harga baru." dirty={form.dirty} busy={busy} onSubmit={() => void submit()} submitLabel="Daftarkan">
+      {programs?.length === 0 ? <p className="text-sm text-muted-foreground">Siswa sudah ikut semua program di cabangnya.</p> : <EnrollFields form={form} programs={programs} grade={student.grade} errors={errors} />}
+    </FormSheet>
+  )
+}

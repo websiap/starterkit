@@ -1,1 +1,1 @@
-export { default } from '@/features/bimbel/app/Spp'
+export { default } from '@/features/bimbel/app/Invoices'

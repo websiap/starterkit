@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
-import type { CashEntry, CashReport, ReceiptSummary } from './contract'
-import { api, currentMonth, insertTariff, json, newBranch, newStaff, newStudent, newTeacher, pay, teacherSession, withSql } from './test-support'
+import type { CashEntry, CashReport } from './contract'
+import { api, billed, currentMonth, json, newBranch, newStaff, newTeacher, paid, teacherSession, withSql } from './test-support'
 
 type A = Awaited<ReturnType<typeof api>>
 const entry = (over: Record<string, unknown> = {}) => ({ date: '2026-11-10', type: 'keluar', category: 'Listrik', amount: 150000, note: 'Token', ...over })
@@ -48,19 +48,14 @@ describe('manual entries (TC-12)', () => {
     expect(actions).toEqual(['Kas dicatat', 'Kas dicatat', 'Kas diubah', 'Kas diubah', 'Kas dibatalkan', 'Kas dibatalkan'])
   })
 
-  it('does not let automatic entries be edited or voided directly', async () => {
-    const a = await api()
-    const branch = await newBranch(a, 'AAA')
-    await insertTariff('SD', 1, 6, 100000)
-    const student = await newStudent(a, branch, { fee: 100000 })
+  it('does not let automatic entries be edited or voided directly, those from before programs included', async () => {
+    const { a, branch, student, invoice } = await billed()
+    await paid(a, student.id, [[invoice, 100000]])
     const { today } = await currentMonth(a)
-    const month = today.slice(0, 7)
-    const [registration] = (await list(a, `?bulan=${month}`)).items
-    expect(registration).toMatchObject({ source: 'pendaftaran', category: 'Pendaftaran', editable: false })
-    const billId = await withSql(sql => sql.exec<{ id: number }>('SELECT id FROM bimbel_bills').one().id)
-    await pay(a, student.id, [{ billId, amount: 100000 }])
-    const spp = (await list(a, `?bulan=${month}&tipe=masuk`)).items.find(item => item.source === 'pembayaran')!
-    for (const id of [registration!.id, spp.id]) {
+    await withSql(sql => sql.exec("INSERT INTO bimbel_cash (branch_id, date, type, category, amount, source, source_id) VALUES (?, ?, 'masuk', 'Pendaftaran', 100000, 'pendaftaran', ?)", branch, today, student.id))
+    const { items } = await list(a, `?bulan=${today.slice(0, 7)}`)
+    expect(items.map(item => [item.source, item.category, item.editable]).sort()).toEqual([['pembayaran', 'SPP', false], ['pendaftaran', 'Pendaftaran', false]])
+    for (const { id } of items) {
       expect((await a.put(`/api/bimbel/cash/${id}`, entry({ date: today, type: 'masuk' }))).status).toBe(409)
       expect((await a.del(`/api/bimbel/cash/${id}`)).status).toBe(409)
     }
@@ -121,21 +116,17 @@ describe('the monthly report (TC-13)', () => {
     expect((await a.get(`/api/bimbel/cash/report?cabang=${one}`, cookie)).status).toBe(404)
   })
 
-  it('counts tuition and registration automatically and drops a voided receipt from the totals', async () => {
-    const a = await api()
-    const branch = await newBranch(a, 'AAA')
-    await insertTariff('SD', 1, 6, 250000)
-    const student = await newStudent(a, branch, { fee: 100000, discount: 25000 })
-    const billId = await withSql(sql => sql.exec<{ id: number }>('SELECT id FROM bimbel_bills').one().id)
-    const receipt = (await json<{ receipts: ReceiptSummary[] }>(await pay(a, student.id, [{ billId, amount: 250000 }]))).receipts[0]!
+  it('counts payments and drops a voided receipt from the totals', async () => {
+    const { a, branch, student, invoice } = await billed()
+    await paid(a, student.id, [[invoice, 75000]])
+    const receipt = await paid(a, student.id, [[invoice, 175000]])
     const month = (await currentMonth(a)).today.slice(0, 7)
-    expect(await json<CashReport>(await a.get(`/api/bimbel/cash/report?bulan=${month}&cabang=${branch}`))).toMatchObject({ income: 325000, expense: 0, net: 325000 })
+    const report = async () => json<CashReport>(await a.get(`/api/bimbel/cash/report?bulan=${month}&cabang=${branch}`))
+    expect(await report()).toMatchObject({ income: 250000, expense: 0, net: 250000 })
     await a.post(`/api/bimbel/receipts/${receipt.id}/void`, { reason: 'Salah' })
-    const after = await json<CashReport>(await a.get(`/api/bimbel/cash/report?bulan=${month}&cabang=${branch}`))
-    expect(after).toMatchObject({ income: 75000, net: 75000 })
-    expect(after.categories).toEqual([{ type: 'masuk', category: 'Pendaftaran', total: 75000, count: 1 }])
+    expect(await report()).toMatchObject({ income: 75000, net: 75000, categories: [{ type: 'masuk', category: 'SPP', total: 75000, count: 1 }] })
     const entries = (await list(a, `?bulan=${month}&cabang=${branch}`)).items
-    expect(entries.find(item => item.source === 'pembayaran')).toMatchObject({ voided: true })
+    expect(entries.map(item => [item.amount, item.voided]).sort()).toEqual([[175000, true], [75000, false]])
   })
 })
 

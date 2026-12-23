@@ -11,13 +11,12 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { PasteImport, type ImportField } from '@/ui/paste/PasteImport'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { gradeLabel, type Student, type StudentChange, type StudentStatus } from '../contract'
 import { AssignDialog } from './AssignDialog'
 import { branchParam, useBranch } from './branch'
-import { useDefaults } from './me'
+import { ImportStudents } from './ImportStudents'
 import { GRADE_OPTIONS, STATUS_LABEL, STATUS_VARIANT, notify } from './labels'
 import { PromotionDialog } from './PromotionDialog'
 import { StudentForm } from './StudentForm'
@@ -31,21 +30,9 @@ const FACET_IDS = FACETS.map(facet => facet.id)
 const EXTRA = ['cabang', 'guru', 'arsip'] as const
 const ALL = '_all'
 
-const IMPORT_FIELDS: ImportField[] = [
-  { id: 'name', label: 'Nama', required: true, aliases: ['nama siswa'] },
-  { id: 'birthDate', label: 'Tanggal lahir', required: true, aliases: ['tgl lahir'], hint: 'YYYY-MM-DD atau DD/MM/YYYY' },
-  { id: 'grade', label: 'Kelas', required: true, hint: 'TK atau 1–12' },
-  { id: 'parentName', label: 'Nama orang tua', required: true, aliases: ['orang tua', 'wali'] },
-  { id: 'parentPhone', label: 'HP orang tua', required: true, aliases: ['hp', 'telepon', 'no hp'] },
-  { id: 'birthPlace', label: 'Tempat lahir' },
-  { id: 'address', label: 'Alamat' },
-]
-const IMPORT_EXAMPLE = [['Nama', 'Tanggal lahir', 'Kelas', 'Nama orang tua', 'HP orang tua'], ['Rina Putri', '12/04/2014', '4', 'Ibu Rina', '081234567890']]
-
 export default function Students() {
   const { me, pusat, branchId } = useBranch()
   const table = useDataTable<Student>({ endpoint: '/api/bimbel/students', facets: FACET_IDS, defaultSort: 'name', extra: EXTRA })
-  const defaults = useDefaults()
   const [form, setForm] = useState<{ student?: Student } | null>(null)
   const [assigning, setAssigning] = useState<Student | null>(null)
   const [importing, setImporting] = useState(false)
@@ -112,7 +99,7 @@ export default function Students() {
           ]} />} />
 
       {assigning && <AssignDialog student={assigning} onClose={() => setAssigning(null)} />}
-      {form && <StudentForm student={form.student} branchId={branchId} defaultFee={defaults?.registrationFee ?? 100000} onClose={() => setForm(null)} />}
+      {form && <StudentForm student={form.student} branchId={branchId} onClose={() => setForm(null)} />}
 
       <ConfirmDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null) }} destructive
         confirmLabel={pending?.kind === 'keluar' ? 'Tandai keluar' : 'Arsipkan'}
@@ -122,10 +109,7 @@ export default function Students() {
 
       {promotion && <PromotionDialog branchQuery={branchQuery} onClose={() => setPromotion(false)} />}
 
-      <PasteImport open={importing} onOpenChange={setImporting} title="Impor siswa" description="Salin sel dari Excel atau Google Sheets. Siswa impor dianggap siswa lama: tanpa biaya pendaftaran dan tanpa tagihan."
-        fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE}
-        preview={async (records) => (await request<{ issues: { row: number; field?: string; message: string }[] }>(`/api/bimbel/students/import/preview${branchQuery}`, 'POST', { records })).issues}
-        commit={async (records) => `${(await request<{ created: number }>(`/api/bimbel/students/import${branchQuery}`, 'POST', { records })).created} siswa ditambahkan.`} />
+      {importing && <ImportStudents branchId={branchId} onClose={() => setImporting(false)} />}
     </div>
   )
 }

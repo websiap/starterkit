@@ -2,11 +2,12 @@ import { activeBranch, manager, reaches, scopeBranch, studentOf, type Actor } fr
 import { writeAudit } from './audit'
 import {
   asRecord, conflict, dateValue, invalid, isError, monthValue, notFound, parseEnroll, parseId,
-  type BimbelError, type Enrollment, type EnrollInput, type EnrollmentStatus, type PriceOffer, type PriceOffers, type StopResult,
+  type BimbelError, type Enrollment, type EnrollInput, type EnrollmentStatus, type EnrollResult, type PriceOffer, type PriceOffers, type StopResult,
 } from './contract'
 import { businessToday, roundingOf } from './defaults'
 import { issue, voidUnpaid, type Branch, type NewLine } from './invoices'
 import { draft, firstMonths, monthKey, periodsIn, priceIn, spreadDiscount, type Draft, type Plan } from './periods'
+import { payUpfront } from './payments'
 import { planOf, priceFor } from './programs'
 
 // Enrollments (SPEC 6.2): a student in a program, with the plan and the price of each fee copied. The price then stays,
@@ -62,9 +63,15 @@ export function applyEnrollment(sql: SqlStorage, branch: Branch, studentId: numb
   return { id, invoiceIds: issue(sql, branch, studentId, ready.today, lines) }
 }
 
-export type EnrollResult = { id: number; invoices: number; notices: string[] }
+/** Writes a checked enrollment made by an admin, with the payment of what is due upfront when it was asked for. */
+export function completeEnrollment(sql: SqlStorage, actor: Actor, branch: Branch, student: { id: number; name: string; parent_name: string }, input: EnrollInput, ready: ReadyEnrollment): EnrollResult {
+  const { id, invoiceIds } = applyEnrollment(sql, branch, student.id, ready)
+  const receipt = input.payNow ? payUpfront(sql, actor.userId, branch, student, invoiceIds, input.method) : null
+  writeAudit(sql, actor, { action: 'Siswa ikut program', branchId: branch.id, detail: { enrollmentId: id, studentId: student.id, name: student.name, program: ready.programName, startOn: ready.startOn, discount: input.discount, receipt: receipt?.number } })
+  return { id, invoices: invoiceIds.length, receipt, notices: ready.notices }
+}
 
-/** `{ programId, startOn, items, discount }`: enrolls a student who is already registered. */
+/** `{ programId, startOn, items, discount, payNow, method }`: enrolls a student who is already registered. */
 export function enroll(sql: SqlStorage, userId: number, studentId: number, value: unknown): EnrollResult | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
@@ -78,9 +85,7 @@ export function enroll(sql: SqlStorage, userId: number, studentId: number, value
   if (sql.exec("SELECT 1 FROM bimbel_enrollments WHERE student_id = ? AND program_id = ? AND status = 'aktif'", studentId, input.programId).toArray().length) return conflict('Siswa sudah terdaftar di program ini.')
   const ready = checkEnrollment(sql, scope.branch, student.grade, input)
   if (isError(ready)) return ready
-  const { id, invoiceIds } = applyEnrollment(sql, scope.branch, studentId, ready)
-  writeAudit(sql, actor, { action: 'Siswa ikut program', branchId: student.branch_id, detail: { enrollmentId: id, studentId, name: student.name, program: ready.programName, startOn: ready.startOn, discount: input.discount } })
-  return { id, invoices: invoiceIds.length, notices: ready.notices }
+  return completeEnrollment(sql, actor, scope.branch, student, input, ready)
 }
 
 // ---------- Reading ----------

@@ -2,10 +2,11 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { applyMigrations, migrations } from '@/server/migrations'
+import { generateFor } from './invoices'
+import { getReceipt, pay, publicReceipt, voidReceipt } from './payments'
 import { localDate, monthOf, yearOf } from './time'
 
-// bimbel_0004_programs moves the data of v0.2.1 (SPEC 6.18, TC-17 and TC-18). What the new code does with the moved
-// rows (generating old months, the public receipt, voiding) is tested with that code.
+// bimbel_0004_programs moves the data of v0.2.1 (SPEC 6.18, TC-17 and TC-18), and the code of this build goes on with it.
 
 /** Every migration a v0.2.1 database has applied. */
 const RELEASED = migrations.slice(0, migrations.findIndex(m => m.name === 'bimbel_0004_programs'))
@@ -128,6 +129,35 @@ describe('bimbel_0004_programs (upgrade from v0.2.1)', () => {
     expect(sql.exec("INSERT INTO bimbel_cash (branch_id, date, type, category, amount) VALUES (1, '2026-07-01', 'masuk', 'Lain', 1) RETURNING id").one().id).toBe(before.cash.length + 1)
     expect(sql.exec("INSERT INTO bimbel_payments (branch_id, student_id, paid_on, method, amount, status) VALUES (1, 1, '2026-07-01', 'tunai', 1, 'menunggu') RETURNING id").one().id).toBe(61)
     expect(all(sql, "SELECT name FROM sqlite_master WHERE name LIKE '%_new'")).toEqual([])
+  }))
+
+  it('TC-17, TC-18: goes on where v0.2.1 stopped: billed months, the next month’s price, old links, the counter, voiding', () => onOldDatabase((sql, migrate) => {
+    sql.exec(`INSERT INTO bimbel_tariffs (id, level, grade_min, grade_max, amount, valid_from) VALUES (1, 'SD', 1, 6, 250000, '2025-01-01'), (2, 'SD', 1, 6, 275000, '${month(1).first}')`)
+    student(sql, 1)
+    student(sql, 2)
+    bill(sql, 1, 1, -2, 250000, [{ amount: 100000 }, { amount: 150000 }])
+    bill(sql, 2, 1, -1, 250000, [], true)
+    bill(sql, 3, 1, 0, 250000)
+    bill(sql, 4, 2, 0, 250000, [{ amount: 250000, voided: true }, { amount: 50000 }])
+    sql.exec('INSERT INTO bimbel_receipt_counters (branch_id, year, month, last) VALUES (1, 2026, 6, 5)')
+    migrate()
+    const lines = () => all(sql, 'SELECT x.student_id, l.period_key, l.amount, x.voided_at IS NOT NULL AS voided FROM bimbel_invoices x JOIN bimbel_invoice_lines l ON l.invoice_id = x.id WHERE x.student_id = 1 ORDER BY l.period_key')
+    const old = lines()
+    for (const offset of [-2, -1, 0]) generateFor(sql, null, month(offset).year, month(offset).month)
+    expect(lines()).toEqual(old) // the cancelled month included
+    expect(generateFor(sql, null, month(1).year, month(1).month)).toEqual({ created: 2, existing: 0, noPrice: [] })
+    expect(lines().at(-1)).toEqual({ student_id: 1, period_key: month(1).first.slice(0, 7), amount: 275000, voided: 0 })
+
+    // Receipts 10 and 11 were two parts of bill 1; 40 was voided.
+    expect(publicReceipt(sql, 'x'.repeat(20) + '11')).toMatchObject({ number: 'KW/SBY/2026/06/11', studentName: 'Siswa 1', payerName: 'Ayah', amount: 150000, method: 'transfer', voided: false, leftAfter: 0, lines: [{ amount: 150000, leftAfter: 0, installment: 2 }] })
+    expect(publicReceipt(sql, 'x'.repeat(20) + '10')).toMatchObject({ leftAfter: 150000, lines: [{ installment: 1 }] })
+    expect(publicReceipt(sql, 'x'.repeat(20) + '40')).toMatchObject({ number: 'KW/SBY/2026/06/40', amount: 250000, voided: true, voidReason: 'Salah catat' })
+    expect(getReceipt(sql, 1, 41)).toMatchObject({ number: 'KW/SBY/2026/06/41', leftAfter: 200000, sentAt: '2026-06-05T01:00:00.000Z' })
+
+    expect(pay(sql, 1, 2, { method: 'tunai', paidOn: '2026-06-20', invoices: [{ invoiceId: 4, amount: 200000 }] })).toMatchObject({ number: 'KW/SBY/2026/06/0006' })
+    expect(voidReceipt(sql, 1, 10, { reason: 'Salah siswa' })).toEqual({ ok: true })
+    expect(all(sql, 'SELECT paid, owed FROM bimbel_invoices WHERE id = 1')).toEqual([{ paid: 150000, owed: 100000 }])
+    expect(all(sql, "SELECT source_id, voided_at IS NOT NULL AS voided FROM bimbel_cash WHERE source_id IN (10, 11) ORDER BY source_id")).toEqual([{ source_id: 10, voided: 1 }, { source_id: 11, voided: 0 }])
   }))
 
   it('numbers old bills per branch and year, on the day they were made in the business time zone', () => onOldDatabase((sql, migrate) => {

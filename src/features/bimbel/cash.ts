@@ -1,6 +1,6 @@
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { activeBranch, actorOf, allow, reaches, scopeBranch, type Actor } from './access'
+import { activeBranch, manager, reaches, scopeBranch, type Actor } from './access'
 import { writeAudit } from './audit'
 import { businessToday } from './defaults'
 import {
@@ -8,7 +8,7 @@ import {
   type BimbelError, type CashEntry, type CashReport, type CashSource, type CashType, type CategoryTotal,
 } from './contract'
 
-// The cash book (SPEC 7). Pusat and cabang only. Tuition and registration entries are made by their source; manual
+// The cash book (SPEC 7). Pusat and cabang only. Automatic entries are made and voided by their source; manual
 // entries are edited or voided by a branch admin within the same month and by the central admin at any time.
 
 type Row = {
@@ -18,11 +18,6 @@ type Row = {
 
 const FROM = 'bimbel_cash c JOIN bimbel_branches b ON b.id = c.branch_id LEFT JOIN users u ON u.id = c.recorded_by'
 const COLUMNS = 'c.id, c.branch_id, b.name AS branch_name, c.date, c.type, c.category, c.amount, c.note, c.source, c.voided_at, u.username'
-
-function manager(sql: SqlStorage, userId: number): Actor | BimbelError {
-  const actor = actorOf(sql, userId)
-  return allow(actor, 'pusat', 'cabang') ?? actor
-}
 
 const monthOfDate = (date: string) => date.slice(0, 7)
 

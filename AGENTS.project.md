@@ -12,7 +12,7 @@ Cached by `opensrc path imismaindra/SIMANLES`. Useful places: `app/Services/` (r
 
 | Term (code) | UI (Indonesian) | Meaning |
 |---|---|---|
-| branch | Cabang | A location. Has a unique `code` used in receipt numbers. Never deleted, only deactivated. |
+| branch | Cabang | A location. Has a unique `code` used in invoice and receipt numbers. Never deleted, only deactivated. |
 | central admin | Admin Pusat | Core role `admin`. Sees and writes every branch; owns programs and prices, branches, settings, audit. |
 | branch admin | Admin Cabang | Core `member` with a `bimbel_staff` row: one branch. |
 | teacher | Guru | `bimbel_teachers` row, optionally linked to a `member` account. Teaches levels at branches. |
@@ -25,7 +25,7 @@ Cached by `opensrc path imismaindra/SIMANLES`. Useful places: `app/Services/` (r
 | teacher attendance (`attendance`) | Presensi guru | Teachers only, by QR. Not the students' (below). |
 | kiosk | Layar QR | Branch screen showing the rotating attendance QR. It has no account: it is paired once with a code a branch admin enters (SPEC §8.4). |
 
-Terms of the new payment model (SPEC §6). **Planned, phases A–C**: the code of v0.2.1 still says `tariff` (Tarif) and `bill` (Tagihan SPP, one per student per month), which phase A replaces.
+Terms of the payment model (SPEC §6). v0.2.1 and older said `tariff` (Tarif) and `bill` (Tagihan SPP, one per student per month); those tables stay unread until phase B drops them. Rows marked phase B or C are planned.
 
 | Term (code) | UI (Indonesian) | Meaning |
 |---|---|---|
@@ -48,7 +48,7 @@ Terms of the new payment model (SPEC §6). **Planned, phases A–C**: the code o
 - **One plugin**, `src/features/bimbel/`, owning the only `alarm` hook. RPC methods start with `bimbel`, migrations with `bimbel_`, tables with `bimbel_`.
 - **Access is resolved in the Durable Object** from the user id on every call (`actorOf`); the browser's session hint only hides menu entries. Another branch's record answers 404; a teacher calling finance routes gets 403.
 - **Money is an integer number of rupiah.** No floats, no decimals.
-- **Rules that read then write run in one `write(...)`**: quota, schedule conflicts, bill generation, receipt counter, scan state.
+- **Rules that read then write run in one `write(...)`**: quota, schedule conflicts, invoice generation, receipt counter, scan state.
 - **No server-sent messages.** WhatsApp goes through `wa.me` links opened by staff.
 - **QR tokens are derived, not stored** (HMAC of the branch secret and the time window); the secret never reaches the browser.
 - **Browser packages for the QR scanner and generator load lazily** with a pinned version; they are not in the Worker bundle.

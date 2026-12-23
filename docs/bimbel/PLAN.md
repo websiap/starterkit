@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase A, step 6** (`payments.ts`, in one commit with step 7). Phases 0–9 are built and released (`bimbel/v0.2.1`); the user approved SPEC on 2026-12-23. Release and deployment need their own request.
+Status: **Phase A, step 8** (the remaining pages). Phases 0–9 are built and released (`bimbel/v0.2.1`); the user approved SPEC on 2026-12-23. Release and deployment need their own request.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -120,9 +120,9 @@ Changes the plugin `src/features/bimbel/`. SPEC §4.1–4.3, 4.6, 6.1–6.8, 6.1
 - [x] 3. `periods.ts`, pure functions with unit tests: keys, due dates, clamping, proration, instalment split. No import from the server, so the browser previews the same schedule.
 - [x] 4. `programs.ts` (replaces `tariffs.ts`): programs, fee items, price lists, locks; page `Program`.
 - [x] 5. `enrollments.ts`: enroll, stop, finish, price copy, `Terapkan harga baru` (moved here from step 4: enrolling issues invoices). `invoices.ts` (replaces the bill part of `billing.ts`): issue, void, overdue; Reuse: school-payment `invoices.ts` (lines, preview then generate) and `counter.ts` (`nextNumber`) for the invoice number; the receipt counter stays as it is.
-- [ ] 6. `payments.ts`: one payment over several invoices, allocations per line, cash entries per category, void, receipt views. Reuse: school-payment `cashier.ts` (`openLines`, `check` then record in one write, `voidTransaction`, `publicReceipt`).
-- [ ] 7. The callers: registration with `payNow`, status changes, promotion with the price offer, import with a program, dashboards, branch code lock, cash filters, `seed.ts` (it posts to the old routes), and the settings form without `registrationFee`. `autobilling.ts` calls `invoices.ts`, its schedule unchanged (moved here from step 5). Then `tariffs.ts` and `billing.ts` go.
-- [ ] 8. Pages: SPP becomes `Tagihan`, pay sheet, receipt and `/k/:token`, `Kartu siswa`, the monthly report per program. Phone check at 360 px with the three roles.
+- [x] 6. `payments.ts`: one payment over several invoices, allocations per line, cash entries per category, void, receipt views. Reuse: school-payment `cashier.ts` (`openLines`, `check` then record in one write, `voidTransaction`, `publicReceipt`).
+- [x] 7. The callers: registration with `payNow`, status changes, promotion, import with a program, dashboards, branch code lock, cash filters, `seed.ts` (it posts to the old routes), and the settings form without `registrationFee`. `autobilling.ts` calls `invoices.ts`, its schedule unchanged (moved here from step 5). Then `tariffs.ts` and `billing.ts` go. The pages that called the old routes switch in the same commit: SPP becomes `Tagihan` (list, arrears, report per program), pay sheet, receipt and `/k/:token`, registration and import (moved here from step 8).
+- [ ] 8. Pages: `Kartu siswa`, enrolling and ending a program from the student, `Terapkan harga baru` and the offer after the promotion (moved here from step 7), the menu label. Phone check at 360 px with the three roles.
 - [ ] 9. Row counts (TC-28), the backup round trip of `acceptance.test.ts` with the new tables, and the browser check of an upgraded v0.2.1 database made by its own `seed`.
 
 Exit: a v0.2.1 database starts on the new version with the same arrears, cash report and working receipt links; a student enrolled in a program with a registration fee, a monthly fee and an instalment plan gets the right invoices, pays several with one receipt, and running the month twice adds nothing.
@@ -202,3 +202,4 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-23 (user): steps 3 to 8 may run in order, one local commit each. Step 3 done: `periods.ts` and `periods.test.ts` (keys, due dates, clamping, proration, instalments, the price from a month, the first months of an enrollment, spreading the discount, grouping by due date).
 - 2026-12-23: step 4 done: programs, fee items and prices with their locks, the page `/app/program`, the setting `bimbel.rounding`, a partial index for fees without a price in 0004. `tariffs.ts` goes when its callers are switched (step 7).
 - 2026-12-23: step 5 done: enrolling, ending, `Terapkan harga baru` (`enrollments.ts`), issuing, voiding, overdue and the report per program (`invoices.ts`), with their routes and TC-09, TC-20 to TC-23, TC-26, TC-27 and TC-19 without `payNow`. Nothing in the pages calls them yet.
+- 2026-12-23: steps 6 and 7 done in one commit: paying several invoices with one receipt, voiding, `/k/:token` with lines, registration with `payNow`, status, promotion, import, dashboards, alarm, branch code lock and seed on the new tables; `tariffs.ts`, `billing.ts` and their routes removed. The pages that called them switched too. `preview.ts` shows in the registration form what the server will issue; a test compares the two.

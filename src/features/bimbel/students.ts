@@ -1,15 +1,16 @@
 import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/read'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { actorOf, activeBranch, allow, reaches, scopeBranch, type Actor } from './access'
+import { activeBranch, manager, reaches, scopeBranch, type Actor } from './access'
 import { recheckTeacher, unassign, teachesLevel, type StudentFacts } from './assignment'
 import { writeAudit } from './audit'
-import { insertBill, tariffFor } from './billing'
 import {
-  asRecord, conflict, invalid, isError, levelOf, notFound, parseId, parseRegistration, parseStudent, parseStudentRows, STUDENT_STATUSES,
-  type BimbelError, type ImportIssueRow, type PromotionPreview, type PromotionResult, type Student, type StudentChange, type StudentStatus,
+  asRecord, conflict, invalid, isError, levelOf, notFound, parseEnroll, parseId, parseStudent, parseStudentRows, stopNotices, STUDENT_STATUSES,
+  type BimbelError, type EnrollInput, type ImportIssueRow, type InvoicePayment, type PromotionPreview, type PromotionResult, type Registered, type Student, type StudentCard, type StudentChange, type StudentInput, type StudentStatus,
 } from './contract'
-import { firstOfMonth, localDate, monthOf, schoolYearOf, yearOf } from './time'
+import { applyEnrollment, checkEnrollment, completeEnrollment, endAll, enrollmentsOf, type ReadyEnrollment } from './enrollments'
+import { invoicesOf } from './invoices'
+import { localDate, schoolYearOf } from './time'
 
 // Students (SPEC 4.1–4.3, 4.6). Pusat writes in any branch, cabang in their own; a teacher has no access here (their
 // "Siswa saya" page, phase 3, is separate and never shows the parent's phone). A record outside the actor's reach answers 404.
@@ -43,12 +44,6 @@ const STUDENT_LIST: ListSpec = {
     grade: { column: 's.grade', values: Object.fromEntries(Array.from({ length: 13 }, (_, grade) => [String(grade), grade])) },
   },
   tieBreaker: 's.id',
-}
-
-/** Pusat and cabang only; everyone else is refused. */
-function manager(sql: SqlStorage, userId: number): Actor | BimbelError {
-  const actor = actorOf(sql, userId)
-  return allow(actor, 'pusat', 'cabang') ?? actor
 }
 
 function find(sql: SqlStorage, actor: Actor, id: number): Row | null {
@@ -92,29 +87,42 @@ export function getStudent(sql: SqlStorage, userId: number, id: number): Student
   return row ? student(row) : notFound('Siswa')
 }
 
-/** Registers a student: the row, the registration fee as a cash entry (when above 0), and this month's bill when a tariff matches. */
-export function registerStudent(sql: SqlStorage, userId: number, branchId: number | null, value: unknown): StudentChange | BimbelError {
+/** `Kartu siswa`: one student's programs, invoices and payments, the latter two in time order. */
+export function studentCard(sql: SqlStorage, userId: number, studentId: number): StudentCard | BimbelError {
+  const student = getStudent(sql, userId, studentId)
+  if (isError(student)) return student
+  const payments = sql.exec<Omit<InvoicePayment, 'voided'> & { voidedAt: string | null }>(`SELECT p.id, p.number, p.token, p.amount, p.paid_on AS paidOn, p.method, p.voided_at AS voidedAt, p.void_reason AS voidReason, p.sent_at AS sentAt, u.username AS recordedBy
+    FROM bimbel_payments p LEFT JOIN users u ON u.id = p.recorded_by WHERE p.student_id = ? AND p.number IS NOT NULL ORDER BY p.paid_on, p.id`, studentId).toArray().map(({ voidedAt, ...payment }) => ({ ...payment, voided: voidedAt !== null }))
+  return { student, enrollments: enrollmentsOf(sql, studentId), invoices: invoicesOf(sql, studentId, false), payments }
+}
+
+const INSERT = `INSERT INTO bimbel_students (branch_id, name, birth_place, birth_date, address, parent_name, parent_phone, grade, status, registered_on)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aktif', ?) RETURNING id`
+
+const insertStudent = (sql: SqlStorage, branchId: number, input: StudentInput, date: string) =>
+  sql.exec<{ id: number }>(INSERT, branchId, input.name, input.birthPlace, input.birthDate, input.address, input.parentName, input.parentPhone, input.grade, date).one().id
+
+/** Registers a student and, unless `programId` is null, enrolls them (SPEC 4.1): all of it or nothing. */
+export function registerStudent(sql: SqlStorage, userId: number, branchId: number | null, value: unknown): Registered | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
   const scope = activeBranch(sql, actor, branchId)
   if (isError(scope)) return scope
-  const input = parseRegistration(value, getSetting(sql, 'bimbel.registrationFee'))
+  const input = parseStudent(value)
   if (isError(input)) return input
   const date = today(sql)
-  const id = sql.exec<{ id: number }>(`INSERT INTO bimbel_students (branch_id, name, birth_place, birth_date, address, parent_name, parent_phone, grade, status, registered_on)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aktif', ?) RETURNING id`, scope.branch.id, input.name, input.birthPlace, input.birthDate, input.address, input.parentName, input.parentPhone, input.grade, date).one().id
-  const notices: string[] = []
-  const paid = input.fee - input.discount
-  if (paid > 0) {
-    sql.exec(`INSERT INTO bimbel_cash (branch_id, date, type, category, amount, note, source, source_id, recorded_by) VALUES (?, ?, 'masuk', 'Pendaftaran', ?, ?, 'pendaftaran', ?, ?)`,
-      scope.branch.id, date, paid, `Pendaftaran ${input.name}`, id, userId)
-  }
-  const year = yearOf(date); const month = monthOf(date)
-  const tariff = tariffFor(sql, input.grade, firstOfMonth(year, month))
-  if (tariff) insertBill(sql, scope.branch.id, id, year, month, tariff)
-  else notices.push(`Tarif jenjang ${levelOf(input.grade)} belum diatur, jadi tagihan bulan ini belum dibuat.`)
-  return { student: reload(sql, actor, id), notices }
+  const program = programOf(value, date)
+  if (isError(program)) return program
+  const ready = program && checkEnrollment(sql, scope.branch, input.grade, program)
+  if (isError(ready)) return ready
+  const id = insertStudent(sql, scope.branch.id, input, date)
+  const enrolled = program && ready ? completeEnrollment(sql, actor, scope.branch, { id, name: input.name, parent_name: input.parentName }, program, ready) : null
+  return { student: reload(sql, actor, id), invoices: enrolled?.invoices ?? 0, receipt: enrolled?.receipt ?? null, notices: enrolled?.notices ?? [] }
 }
+
+/** The program chosen along with a registration or an import, or null when `programId` is null: a student may join one later. */
+const programOf = (value: unknown, date: string): EnrollInput | null | BimbelError =>
+  asRecord(value)?.programId === null ? null : parseEnroll(value, date)
 
 export function updateStudent(sql: SqlStorage, userId: number, id: number, value: unknown): StudentChange | BimbelError {
   const actor = manager(sql, userId)
@@ -133,12 +141,14 @@ export function updateStudent(sql: SqlStorage, userId: number, id: number, value
   return { student: reload(sql, actor, id), notices }
 }
 
+/** `{ status, waive }`: leaving (`keluar`) also ends the enrollments; `waive` drops the instalments still owed. */
 export function setStatus(sql: SqlStorage, userId: number, id: number, value: unknown): StudentChange | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
   const current = find(sql, actor, id)
   if (!current) return notFound('Siswa')
-  const status = (value && typeof value === 'object' ? (value as Record<string, unknown>).status : undefined) as StudentStatus
+  const change = asRecord(value)
+  const status = change?.status as StudentStatus
   if (!STUDENT_STATUSES.includes(status)) return invalid('Status tidak valid.')
   const notices: string[] = []
   if (status !== current.status) {
@@ -146,6 +156,7 @@ export function setStatus(sql: SqlStorage, userId: number, id: number, value: un
     if (status === 'keluar') {
       if (current.teacher_id !== null) notices.push('Guru dilepas dari siswa ini dan sesinya dihapus.')
       unassign(sql, id)
+      notices.push(...stopNotices(endAll(sql, actor, id, 'berhenti', change?.waive === true)))
     } else if (status === 'aktif') {
       const notice = recheckTeacher(sql, factsOf(sql, id))
       if (notice) notices.push(notice)
@@ -209,7 +220,7 @@ export function promotionPreview(sql: SqlStorage, userId: number, branchId: numb
 
 /**
  * `{ studentIds }`: promotes only the students the admin picked. Each one moves up one grade (grade 12 graduates: status
- * `keluar`) and loses the teacher when the new level is not taught; a student moves at most once per school year. A
+ * `keluar`, enrollments ended as `selesai`) and loses the teacher when the new level is not taught; a student moves at most once per school year. A
  * picked student who no longer qualifies (left, archived, on leave, another branch, already moved) is skipped and named.
  */
 export function promote(sql: SqlStorage, userId: number, branchId: number | null, value: unknown): PromotionResult | BimbelError {
@@ -234,7 +245,7 @@ export function promote(sql: SqlStorage, userId: number, branchId: number | null
     }
     const graduates = row.grade === 12
     if (losesTeacher(sql, row)) { unassign(sql, row.id); result.unassigned++ }
-    if (graduates) { sql.exec("UPDATE bimbel_students SET status = 'keluar' WHERE id = ?", row.id); unassign(sql, row.id); result.graduated++ }
+    if (graduates) { sql.exec("UPDATE bimbel_students SET status = 'keluar' WHERE id = ?", row.id); unassign(sql, row.id); endAll(sql, actor, row.id, 'selesai', false); result.graduated++ }
     else { sql.exec('UPDATE bimbel_students SET grade = grade + 1 WHERE id = ?', row.id); result.promoted++ }
     sql.exec('INSERT INTO bimbel_student_promotions (student_id, school_year, graduated) VALUES (?, ?, ?)', row.id, schoolYear, graduates ? 1 : 0)
   }
@@ -259,21 +270,35 @@ export function previewImport(sql: SqlStorage, userId: number, branchId: number 
   return { issues: 'issues' in parsed ? parsed.issues : [] }
 }
 
-/** Saves every row or none. Imported students are existing ones: no registration entry and no bill. */
-export function importStudents(sql: SqlStorage, userId: number, branchId: number | null, records: unknown): { created: number } | BimbelError {
+/**
+ * `{ records, programId, startOn }`: saves every row or none. Imported students are existing ones: they join the program
+ * without its one-time fees, and the next run sends their first invoice.
+ */
+export function importStudents(sql: SqlStorage, userId: number, branchId: number | null, value: unknown): { created: number; notices: string[] } | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
   const scope = activeBranch(sql, actor, branchId)
   if (isError(scope)) return scope
-  const parsed = parseStudentRows(records)
+  const parsed = parseStudentRows(asRecord(value)?.records)
   if (isError(parsed)) return parsed
   if ('issues' in parsed) return invalid(`${parsed.issues.length} sel perlu diperbaiki: ${parsed.issues[0]!.message}`)
   const date = today(sql)
-  for (const input of parsed.rows) {
-    sql.exec(`INSERT INTO bimbel_students (branch_id, name, birth_place, birth_date, address, parent_name, parent_phone, grade, status, registered_on)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aktif', ?)`, scope.branch.id, input.name, input.birthPlace, input.birthDate, input.address, input.parentName, input.parentPhone, input.grade, date)
+  const program = programOf(value, date)
+  if (isError(program)) return program
+  // What an enrollment copies depends only on the grade, so one check per grade covers all rows.
+  const byGrade = new Map<number, ReadyEnrollment>()
+  for (const { grade } of program ? parsed.rows : []) {
+    if (byGrade.has(grade)) continue
+    const ready = checkEnrollment(sql, scope.branch, grade, program!, true)
+    if (isError(ready)) return ready
+    byGrade.set(grade, ready)
   }
-  writeAudit(sql, actor, { action: 'Siswa diimpor', branchId: scope.branch.id, detail: { count: parsed.rows.length } })
-  return { created: parsed.rows.length }
+  for (const input of parsed.rows) {
+    const id = insertStudent(sql, scope.branch.id, input, date)
+    const ready = byGrade.get(input.grade)
+    if (ready) applyEnrollment(sql, scope.branch, id, ready)
+  }
+  const [first] = byGrade.values()
+  writeAudit(sql, actor, { action: 'Siswa diimpor', branchId: scope.branch.id, detail: { count: parsed.rows.length, program: first?.programName, startOn: first?.startOn } })
+  return { created: parsed.rows.length, notices: [...new Set([...byGrade.values()].flatMap(ready => ready.notices))] }
 }
-

@@ -10,8 +10,8 @@ async function setup() {
   const a = await api()
   const [sby, mlg] = [await newBranch(a, 'SBY'), await newBranch(a, 'MLG')]
   const program = await newProgram(a, 'Intensif', [spp])
-  const budi = (await newStudent(a, sby, { fee: 0 })).id
-  const ani = (await newStudent(a, mlg, { name: 'Ani', fee: 0 })).id
+  const budi = (await newStudent(a, sby)).id
+  const ani = (await newStudent(a, mlg, { name: 'Ani' })).id
   const { today, year, month } = await currentMonth(a)
   const ym = today.slice(0, 7)
   for (const id of [budi, ani]) await enrollIn(a, id, program.id, { startOn: `${ym}-01` })
@@ -68,7 +68,7 @@ describe('invoices', () => {
     expect(await arrears()).toEqual([])
 
     const free = await newProgram(a, 'Beasiswa', [{ ...spp, amount: 0 }], sby)
-    const eka = await newStudent(a, sby, { name: 'Eka', fee: 0 })
+    const eka = await newStudent(a, sby, { name: 'Eka' })
     await enrollIn(a, eka.id, free.id)
     const zero = (await linesOf(eka.id))[0]!
     expect(await json<InvoiceDetail>(await a.get(`/api/bimbel/invoices/${zero.invoice}`))).toMatchObject({ total: 0, owed: 0, status: 'lunas', payments: [] })

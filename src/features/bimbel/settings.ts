@@ -20,11 +20,6 @@ const declaration = defineSettings({
       description: 'Teks di bagian bawah kwitansi.',
       default: 'Terima kasih atas kepercayaan Anda.', maxLength: 300,
     },
-    'bimbel.registrationFee': {
-      section: 'bimbel', type: 'number', label: 'Biaya pendaftaran (Rp)',
-      description: 'Nilai awal di formulir pendaftaran siswa.',
-      default: 100000, min: 0, max: 100_000_000, integer: true,
-    },
     'bimbel.rounding': {
       section: 'bimbel', type: 'select', label: 'Pembulatan nominal',
       description: 'Prorata dan cicilan dibulatkan ke bawah ke kelipatan ini. Selisih cicilan masuk ke cicilan terakhir.',
@@ -56,8 +51,8 @@ const declaration = defineSettings({
       min: 1,
     },
     'bimbel.autoBilling': {
-      section: 'bimbel', type: 'boolean', label: 'Buat tagihan SPP otomatis',
-      description: 'Bila aktif, tagihan bulan berjalan dibuat setiap bulan pada tanggal di bawah. Diatur dari halaman SPP.',
+      section: 'bimbel', type: 'boolean', label: 'Buat tagihan otomatis',
+      description: 'Bila aktif, tagihan bulan berjalan dibuat setiap bulan pada tanggal di bawah. Diatur dari halaman Tagihan.',
       default: true, hidden: true,
     },
     'bimbel.billingDay': {

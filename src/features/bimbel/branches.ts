@@ -5,18 +5,18 @@ import { randomHex } from './crypto'
 
 // Branches (cabang). Central admin only. A branch is never deleted, only deactivated.
 
-type Row = { id: number; code: string; name: string; address: string; active: number; staff: number; teachers: number; students: number; receipts: number }
+type Row = { id: number; code: string; name: string; address: string; active: number; staff: number; teachers: number; students: number; numbered: number }
 
 const SUMMARY = `SELECT b.id, b.code, b.name, b.address, b.active,
   (SELECT count(*) FROM bimbel_staff s WHERE s.branch_id = b.id) AS staff,
   (SELECT count(*) FROM bimbel_teacher_branches t JOIN bimbel_teachers x ON x.id = t.teacher_id AND x.active = 1 WHERE t.branch_id = b.id) AS teachers,
   (SELECT count(*) FROM bimbel_students st WHERE st.branch_id = b.id AND st.archived_at IS NULL AND st.status = 'aktif') AS students,
-  (SELECT count(*) FROM bimbel_receipts r WHERE r.branch_id = b.id) AS receipts
+  EXISTS (SELECT 1 FROM bimbel_invoice_counters c WHERE c.branch_id = b.id) OR EXISTS (SELECT 1 FROM bimbel_receipt_counters c WHERE c.branch_id = b.id) AS numbered
   FROM bimbel_branches b`
 
 const summary = (row: Row): BranchSummary => ({
   id: row.id, code: row.code, name: row.name, address: row.address, active: row.active === 1,
-  staff: row.staff, teachers: row.teachers, students: row.students, codeLocked: row.receipts > 0,
+  staff: row.staff, teachers: row.teachers, students: row.students, codeLocked: row.numbered === 1,
 })
 
 export function listBranches(sql: SqlStorage, userId: number): { items: BranchSummary[] } | BimbelError {
@@ -48,7 +48,7 @@ export function updateBranch(sql: SqlStorage, userId: number, id: number, value:
   if (isError(input)) return input
   const code = input.code || current.code
   if (code !== current.code) {
-    if (current.receipts > 0) return conflict('Kode cabang tidak dapat diubah karena sudah dipakai kwitansi.')
+    if (current.numbered) return conflict('Kode cabang tidak dapat diubah karena sudah dipakai di nomor tagihan atau kwitansi.')
     if (sql.exec('SELECT 1 FROM bimbel_branches WHERE code = ? AND id <> ?', code, id).toArray().length) return conflict(`Kode ${code} sudah dipakai cabang lain.`)
   }
   const active = input.active ?? current.active === 1

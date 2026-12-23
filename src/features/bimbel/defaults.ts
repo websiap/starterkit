@@ -14,7 +14,6 @@ export function defaultsOf(sql: SqlStorage, userId: number): Defaults | BimbelEr
   if (denied) return denied
   return {
     businessName: getSetting(sql, 'bimbel.businessName'),
-    registrationFee: getSetting(sql, 'bimbel.registrationFee'),
     teacherQuota: getSetting(sql, 'bimbel.teacherQuota'),
     weekdays: getSetting(sql, 'bimbel.weekdays').map(Number).sort((a, b) => a - b),
     timezone: getSetting(sql, 'bimbel.timezone'),
