@@ -10,7 +10,7 @@ import { NumberInput } from '@/ui/NumberInput'
 import { request } from '@/ui/shared'
 import { receivedProblem, rupiah, type Invoice, type OpenInvoices, type PayMethod, type ReceiptSummary } from '../contract'
 import { UseBalanceDialog } from './Balance'
-import { Field, MethodSelect } from './fields'
+import { Field, MethodSelect, Warn } from './fields'
 import { fullDate } from './labels'
 import { useDefaults } from './me'
 import { PaidDialog } from './receipts'
@@ -43,6 +43,7 @@ export function PaySheet({ studentId, studentName, parentName, invoiceId, deposi
   const toBalance = keep ?? (deposit || (!!query.data && open.length === 0))
   const excess = Math.max(0, received - total)
   const date = paidOn || defaults?.today || ''
+  const waits = method === 'transfer' && !!defaults?.verifyTransfers
 
   async function submit() {
     if (invalid) return void toast.error('Nominal harus antara Rp 1 dan sisa tagihan.')
@@ -58,7 +59,7 @@ export function PaySheet({ studentId, studentName, parentName, invoiceId, deposi
     finally { setBusy(false) }
   }
 
-  if (receipt) return <PaidDialog receiptId={receipt.id} onClose={onClose} />
+  if (receipt) return <PaidDialog payment={receipt} onClose={onClose} />
   if (using) return <UseBalanceDialog student={{ id: studentId, name: studentName }} onClose={onClose} />
 
   function note(invoice: Invoice) {
@@ -72,6 +73,7 @@ export function PaySheet({ studentId, studentName, parentName, invoiceId, deposi
     <FormSheet open onOpenChange={(next) => { if (!next) onClose() }} title={deposit ? `Setor saldo ${studentName}` : `Bayar tagihan ${studentName}`} description="Semua yang dicentang masuk satu kwitansi. Isi nominal lebih kecil untuk membayar sebagian."
       dirty={Object.keys(amounts).length > 0 || Object.keys(picked).length > 0 || receivedInput !== undefined} busy={busy} onSubmit={() => void submit()} submitLabel={`Simpan${received ? ` ${rupiah(received)}` : ''}`}>
       <div className="grid gap-4">
+        {query.data?.waiting.map((transfer, i) => <Warn key={i}>Transfer {rupiah(transfer.amount)} dari {transfer.payerName} masih menunggu verifikasi. Periksa dulu supaya tidak tercatat dua kali.</Warn>)}
         {balance > 0 && open.length > 0 && !deposit && <div className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"><span>Ada saldo {rupiah(balance)} yang bisa dipakai.</span><Button type="button" size="sm" variant="outline" onClick={() => setUsing(true)}>Pakai saldo</Button></div>}
         {query.isLoading ? <p className="text-sm text-muted-foreground">Memuat tagihan…</p> : query.error ? <p className="text-sm text-destructive">{query.error.message}</p> : open.length === 0 ? <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Tidak ada tagihan yang belum lunas. Uangnya disimpan sebagai saldo.</p> : (
           <ul className="divide-y rounded-md border">
@@ -79,7 +81,7 @@ export function PaySheet({ studentId, studentName, parentName, invoiceId, deposi
               <li key={invoice.id} className="grid gap-2 px-3 py-3">
                 <label className="flex items-start gap-3 text-sm"><Checkbox className="mt-0.5" checked={isPicked(invoice)} onCheckedChange={(value) => setPicked({ ...picked, [invoice.id]: value === true })} />
                   <span className="min-w-0 flex-1">{invoice.lines.map((line, i) => <span key={i} className="block font-medium">{line.description}</span>)}
-                    <span className={defaults && invoice.dueOn < defaults.today ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>jatuh tempo {fullDate(invoice.dueOn)}</span></span>
+                    <span className={defaults && invoice.dueOn < defaults.today ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>jatuh tempo {fullDate(invoice.dueOn)}{invoice.waiting && ' · transfer menunggu'}</span></span>
                   <span className="text-right whitespace-nowrap tabular-nums">{rupiah(invoice.owed)}{invoice.owed < invoice.total && <span className="block text-xs text-muted-foreground">dari {rupiah(invoice.total)}</span>}</span>
                 </label>
                 {isPicked(invoice) && (
@@ -104,6 +106,7 @@ export function PaySheet({ studentId, studentName, parentName, invoiceId, deposi
           <Field label="Tanggal bayar" htmlFor="pay-date"><Input id="pay-date" type="date" value={date} max={defaults?.today} onChange={e => setPaidOn(e.target.value)} required /></Field>
           <Field label="Cara bayar" htmlFor="pay-method"><MethodSelect id="pay-method" value={method} onChange={setMethod} /></Field>
         </div>
+        {waits && <p className="text-xs text-muted-foreground">Transfer menunggu verifikasi dulu. Kwitansi terbit, tagihan lunas, dan kas tercatat setelah diverifikasi.</p>}
       </div>
     </FormSheet>
   )

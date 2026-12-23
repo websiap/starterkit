@@ -1,4 +1,4 @@
-import { actorOf, allow, scopeBranch } from './access'
+import { actorOf, allow, scopeBranch, waitingSum } from './access'
 import { quota } from './assignment'
 import { branchCounts, myAttendance, todaySummary } from './attendance'
 import { businessToday } from './defaults'
@@ -67,7 +67,7 @@ export function dashboard(sql: SqlStorage, userId: number, branchId: number | nu
   if (isError(scope)) return scope
   if (!scope.branch) {
     const branches = sql.exec<{ id: number; name: string; code: string; active: number }>('SELECT id, name, code, active FROM bimbel_branches ORDER BY active DESC, name COLLATE NOCASE').toArray()
-    return { kind: 'central', month: { year, month }, cards: branches.map(branch => card(sql, branch, year, month, limit, today)), chart: chart(sql, null, year, month), unpriced: unpriced(sql, null) } satisfies CentralDashboard
+    return { kind: 'central', month: { year, month }, cards: branches.map(branch => card(sql, branch, year, month, limit, today)), chart: chart(sql, null, year, month), unpriced: unpriced(sql, null), waiting: waitingSum(sql, null) } satisfies CentralDashboard
   }
 
   const branch = scope.branch
@@ -92,5 +92,6 @@ export function dashboard(sql: SqlStorage, userId: number, branchId: number | nu
       lunas: withStatus('lunas'), sebagian: withStatus('sebagian'), belum_bayar: withStatus('belum_bayar'), batal: withStatus('batal'),
     },
     unpriced: actor.role === 'pusat' ? unpriced(sql, branch.id) : [],
+    waiting: waitingSum(sql, branch.id),
   } satisfies BranchDashboard
 }

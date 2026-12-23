@@ -80,8 +80,9 @@ export function applyEnrollment(sql: SqlStorage, branch: Branch, studentId: numb
 export function completeEnrollment(sql: SqlStorage, actor: Actor, branch: Branch, student: { id: number; name: string; parent_name: string }, input: EnrollInput, ready: ReadyEnrollment): EnrollResult {
   const { id, invoiceIds } = applyEnrollment(sql, branch, student.id, ready)
   const receipt = input.payNow ? payUpfront(sql, actor.userId, branch, student, invoiceIds, input.method) : null
-  // After the payment, so the receipt is for the amount the form showed.
-  applyBalance(sql, { id: student.id, branch_id: branch.id }, invoiceIds)
+  // After the payment, so the receipt is for the amount the form showed. Not while that is a transfer that waits: the
+  // balance would pay what it was sent for.
+  if (receipt?.number !== null) applyBalance(sql, { id: student.id, branch_id: branch.id }, invoiceIds)
   writeAudit(sql, actor, { action: 'Siswa ikut program', branchId: branch.id, detail: { enrollmentId: id, studentId: student.id, name: student.name, program: ready.programName, startOn: ready.startOn, discount: input.discount, discounts: ready.fees.flatMap(fee => fee.discounts.map(discount => discount.name)), receipt: receipt?.number } })
   return { id, invoices: invoiceIds.length, receipt, notices: ready.notices }
 }

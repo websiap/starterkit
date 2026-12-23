@@ -3,6 +3,7 @@ import { WEEKDAY_NAMES } from './settings'
 import { activeBranch, actorOf, allow, reaches, scopeBranch, type Actor } from './access'
 import { teachesAt } from './assignment'
 import { writeAudit } from './audit'
+import { saveSetting } from './defaults'
 import {
   asRecord, clock, conflict, invalid, isError, notFound, overlaps, parseId, parseSession,
   type BimbelError, type Session, type SessionInput,
@@ -137,8 +138,7 @@ export function saveLessonDays(sql: SqlStorage, userId: number, value: unknown):
     }
   }
   const sorted = [...keep].sort((a, b) => a - b)
-  sql.exec(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES ('bimbel.weekdays', ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, JSON.stringify(sorted.map(String)), userId)
+  saveSetting(sql, userId, 'bimbel.weekdays', sorted.map(String))
   writeAudit(sql, actor, { action: 'Hari belajar diubah', detail: { weekdays: sorted } })
   return { weekdays: sorted }
 }

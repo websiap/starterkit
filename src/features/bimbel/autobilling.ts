@@ -2,6 +2,7 @@ import { getSetting } from '@/features/settings/read'
 import type { RpcContext } from '@/server/plugin'
 import { actorOf, allow } from './access'
 import { writeAudit } from './audit'
+import { saveSetting } from './defaults'
 import { generateFor, recordRun } from './invoices'
 import { asRecord, invalid, type AutoBillingSettings, type BimbelError } from './contract'
 import { localDate, monthOf, sameDayNextMonth, yearOf, zonedInstant } from './time'
@@ -76,10 +77,8 @@ export async function saveBillingSettings(ctx: Pick<RpcContext, 'sql' | 'storage
   const day = input?.billingDay
   if (typeof input?.autoBilling !== 'boolean') return invalid('Pilih aktif atau nonaktif.')
   if (typeof day !== 'number' || !Number.isInteger(day) || day < 1 || day > 28) return invalid('Tanggal tagihan harus 1 sampai 28.')
-  const save = (key: string, saved: unknown) => ctx.sql.exec(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?)
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, key, JSON.stringify(saved), userId)
-  save('bimbel.autoBilling', input.autoBilling)
-  save('bimbel.billingDay', day)
+  saveSetting(ctx.sql, userId, 'bimbel.autoBilling', input.autoBilling)
+  saveSetting(ctx.sql, userId, 'bimbel.billingDay', day)
   writeAudit(ctx.sql, actor, { action: 'Tagihan otomatis diatur', detail: { autoBilling: input.autoBilling, billingDay: day } })
   const at = await reschedule(ctx)
   return { autoBilling: input.autoBilling, billingDay: day, nextRun: at === null ? null : new Date(at).toISOString() }

@@ -1,5 +1,6 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
+import { expect } from 'vitest'
 import { database } from '@/server/db'
 import { generateFor } from './invoices'
 import { PASSWORD, accountSession, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
@@ -131,7 +132,15 @@ export const pay = (a: Api, studentId: number, invoices: [number, number][], ove
 export async function paid(a: Api, studentId: number, invoices: [number, number][], over: Record<string, unknown> = {}) {
   const response = await pay(a, studentId, invoices, over)
   if (response.status !== 201) throw new Error(`payment failed: ${response.status} ${await response.text()}`)
-  return response.json<import('./contract').ReceiptSummary>()
+  return response.json<import('./contract').ReceiptSummary & { number: string }>()
+}
+
+/** Changes some options of `Transfer & denda` and keeps the others. */
+export async function setRules(a: Api, over: Partial<import('./contract').PaymentRules>) {
+  const now = await (await a.get('/api/bimbel/payment-rules')).json<import('./contract').PaymentRules>()
+  const response = await a.put('/api/bimbel/payment-rules', { ...now, ...over })
+  if (response.status !== 200) throw new Error(`rules failed: ${response.status} ${await response.text()}`)
+  return response.json<import('./contract').SavedRules>()
 }
 
 export type ItemSpec = { name: string; planType: 'one_time' | 'recurring' | 'installment'; params?: Record<string, unknown>; amount: number; category?: string; required?: boolean; validFrom?: string }
@@ -170,8 +179,8 @@ export const linesOf = (studentId: number) => withSql(sql => sql.exec<LineRow>(`
 
 /**
  * What is wrong with the money of the whole database, or nothing (SPEC 6.11). For each line and each invoice that stands
- * total = paid + owed + credited; the ledger never went below 0; and what is in the cash book is what was paid plus what
- * students still have. Call it after every write.
+ * total = paid + owed + credited; the ledger never went below 0; what is in the cash book is what was paid plus what
+ * students still have; and a transfer that waits or was rejected moved nothing. Call it after every write.
  */
 export const moneyProblems = () => withSql(moneyProblemsIn)
 export function moneyProblemsIn(sql: SqlStorage): string[] {
@@ -198,5 +207,25 @@ export function moneyProblemsIn(sql: SqlStorage): string[] {
   const { cash } = sql.exec<{ cash: number }>("SELECT coalesce(sum(CASE type WHEN 'masuk' THEN amount ELSE -amount END), 0) AS cash FROM bimbel_cash WHERE source IN ('pembayaran', 'pengembalian') AND voided_at IS NULL").one()
   const held = lines.reduce((total, line) => total + line.paid, 0) + [...balances.values()].reduce((total, balance) => total + balance, 0)
   if (cash !== held) problems.push(`cash ${cash}, paid and balances ${held}`)
+  for (const row of sql.exec<{ id: number; status: string }>(`SELECT id, status FROM bimbel_payments p WHERE status <> 'diterima' AND (number IS NOT NULL OR token IS NOT NULL
+      OR EXISTS(SELECT 1 FROM bimbel_allocations WHERE payment_id = p.id) OR EXISTS(SELECT 1 FROM bimbel_balance WHERE payment_id = p.id) OR EXISTS(SELECT 1 FROM bimbel_cash WHERE source = 'pembayaran' AND source_id = p.id))`)) problems.push(`payment ${row.id} is ${row.status} and has moved money`)
   return problems
 }
+
+/** A write that must succeed and leave the money sound. */
+export async function done<T = unknown>(response: Response | Promise<Response>): Promise<T> {
+  const answer = await response
+  const body = await answer.json<T>()
+  expect([answer.status, body]).toEqual([expect.toBeOneOf([200, 201]), body])
+  expect(await moneyProblems()).toEqual([])
+  return body
+}
+/** A write that must be refused with this message, and change nothing. */
+export async function refused(send: () => Promise<Response>, status: number, error: string) {
+  const before = await withSql(snapshot)
+  const answer = await send()
+  expect([answer.status, (await answer.json<{ error: string }>()).error]).toEqual([status, error])
+  expect(await withSql(snapshot)).toEqual(before)
+}
+const TABLES = ['invoices', 'invoice_lines', 'allocations', 'payments', 'receipt_counters', 'cash', 'balance', 'credit_notes', 'audit', 'transfer_requests', 'transfer_request_invoices']
+export const snapshot = (sql: SqlStorage) => TABLES.map(name => JSON.stringify(sql.exec(`SELECT * FROM bimbel_${name}`).toArray()))

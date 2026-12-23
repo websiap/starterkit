@@ -9,9 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { StatCard } from '@/ui/StatCard'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { ATTENDANCE_LABEL, MONTH_NAMES, clock, gradeLabel, rupiah, type BranchCard, type BranchDashboard, type CentralDashboard, type Dashboard, type TeacherDashboard, type Unpriced } from '../contract'
+import { ATTENDANCE_LABEL, MONTH_NAMES, clock, gradeLabel, rupiah, type BranchCard, type BranchDashboard, type CentralDashboard, type Dashboard, type TeacherDashboard, type Unpriced, type WaitingSum } from '../contract'
 import { branchParam, useBranch } from './branch'
-import { BigMoney } from './fields'
+import { BigMoney, Warn } from './fields'
 import { IncomeChart } from './IncomeChart'
 import { Quota } from './Quota'
 
@@ -21,6 +21,9 @@ function MissingPrices({ rows }: { rows: Unpriced[] }) {
   const missing = [...new Set(rows.map(row => `${row.feeName} ${gradeLabel(row.grade)}`))]
   return <Alert><AlertTriangle className="size-4" /><AlertDescription><span>Harga belum diatur untuk {missing.slice(0, 5).join(', ')}{missing.length > 5 && ` dan ${missing.length - 5} lagi`}, jadi {new Set(rows.map(row => row.studentName)).size} siswa belum ditagih. <Link className="underline" to="/app/program">Atur harga</Link></span></AlertDescription></Alert>
 }
+
+const WaitingTransfers = ({ waiting }: { waiting: WaitingSum }) => waiting.count > 0 &&
+  <Warn>{waiting.count} transfer menunggu verifikasi, total {rupiah(waiting.amount)}. <Link className="font-medium underline" to="/app/transfer">Buka Transfer</Link></Warn>
 
 function BranchTile({ card }: { card: BranchCard }) {
   const { setBranch } = useBranch()
@@ -49,6 +52,7 @@ function Central({ data }: { data: CentralDashboard }) {
   const income = data.cards.reduce((sum, card) => sum + card.income, 0)
   return (
     <div className="space-y-6">
+      <WaitingTransfers waiting={data.waiting} />
       <MissingPrices rows={data.unpriced} />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Siswa aktif" value={data.cards.reduce((sum, card) => sum + card.students, 0)} icon={Users} />
@@ -66,6 +70,7 @@ function BranchHome({ data }: { data: BranchDashboard }) {
   const bills = data.invoices
   return (
     <div className="space-y-6">
+      <WaitingTransfers waiting={data.waiting} />
       <MissingPrices rows={data.unpriced} />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Siswa aktif" value={data.card.students} hint={data.card.unassigned > 0 ? `${data.card.unassigned} belum punya guru` : 'Semua sudah punya guru'} icon={Users} />

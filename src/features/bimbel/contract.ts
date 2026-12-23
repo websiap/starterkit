@@ -12,6 +12,8 @@ export type Me = {
   teacherId: number | null
   /** Branches the actor may pick from: all for pusat, the own one for cabang, those taught at for guru. */
   branches: { id: number; code: string; name: string; active: boolean }[]
+  /** Transfers are verified, or one still waits: the menu shows the page `Transfer`. */
+  transfers: boolean
 }
 
 /** The error shape every server function returns; `reply()` in http.ts turns it into a JSON error. */
@@ -201,7 +203,7 @@ export function parseStudentRows(records: unknown): { rows: StudentInput[] } | {
 }
 
 /** Settings the browser needs to fill forms and draw the schedule. Not secrets. */
-export type Defaults = { businessName: string; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number; /** Prorated and instalment amounts are multiples of it. */ rounding: number }
+export type Defaults = { businessName: string; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number; /** Prorated and instalment amounts are multiples of it. */ rounding: number; /** A transfer waits until it was found on the bank statement. */ verifyTransfers: boolean; /** The account to transfer to, for messages. */ transferInfo: string }
 
 // ---------- Teachers and assignment (phase 3) ----------
 
@@ -517,9 +519,11 @@ export type Invoice = {
   id: number; number: string; branchId: number; branchName: string
   studentId: number; studentName: string; parentName: string; parentPhone: string
   issuedOn: string; dueOn: string; total: number; paid: number; owed: number; status: InvoiceStatus; voidReason: string | null; lines: InvoiceLine[]
+  /** A transfer for it waits for verification. */
+  waiting: boolean
 }
 /** `amount`: on an invoice, the part of the payment that went to it. */
-export type InvoicePayment = { id: number; number: string; token: string; amount: number; paidOn: string; method: PayMethod; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
+export type InvoicePayment = { id: number; number: string; amount: number; paidOn: string; method: PayMethod; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
 /** What was paid on a line, from the balance too, and what credit notes took off it. The rest is owed. */
 export type InvoiceDetail = Omit<Invoice, 'lines'> & { lines: (InvoiceLine & { paid: number; credited: number })[]; payments: InvoicePayment[]; uses: BalanceUse[]; creditNotes: CreditNote[] }
 /** `totals` cover the whole month, whatever the filter; voided invoices are left out. */
@@ -527,7 +531,7 @@ export type InvoiceList = { items: Invoice[]; total: number; totals: { billed: n
 export type InvoiceRun = { created: number; existing: number; /** Students with a fee nobody priced yet. */ noPrice: string[] }
 export type ArrearsRow = {
   studentId: number; studentName: string; branchName: string; parentName: string; parentPhone: string
-  invoices: { id: number; number: string; dueOn: string; owed: number; lines: InvoiceLine[] }[]; owed: number; oldestDue: string
+  invoices: Pick<Invoice, 'id' | 'number' | 'dueOn' | 'owed' | 'lines' | 'waiting'>[]; owed: number; oldestDue: string
 }
 /** `billed` = `credited` + `paid` + what is left. */
 export type ProgramReport = { month: string; items: { program: string; category: string; billed: number; credited: number; paid: number }[] }
@@ -585,8 +589,24 @@ export function parsePayment(value: unknown, today: string): PayInput | BimbelEr
   return { payerName, paidOn, method, invoices, excess: received - chosen }
 }
 
-/** What the browser needs right after a payment: the receipt's id, number and amount. */
-export type ReceiptSummary = { id: number; number: string; amount: number }
+/** `menunggu`: a transfer nobody has found on the bank statement yet. It has no receipt, and its invoices stay open. */
+export type PaymentStatus = 'diterima' | 'menunggu' | 'ditolak'
+/** What the browser needs right after a payment. `number` is null while a transfer waits: there is no receipt yet. */
+export type ReceiptSummary = { id: number; number: string | null; amount: number }
+/** A payment on the student card, waiting and rejected ones too. */
+export type CardPayment = Omit<InvoicePayment, 'number'> & { number: string | null; status: PaymentStatus; rejectReason: string | null }
+
+/** A transfer that waits. `surplus`: what its invoices no longer need, which goes to the balance on verification. */
+export type Transfer = {
+  id: number; studentId: number; studentName: string; grade: number; branchName: string
+  payerName: string; paidOn: string; amount: number; recordedBy: string | null
+  /** What each invoice it was meant for asks. Empty for a deposit. */
+  invoices: string[]; surplus: number
+}
+/** The options of the dialog `Transfer & denda`. */
+export type PaymentRules = { verifyTransfers: boolean; transferInfo: string; autoApplyBalance: boolean }
+/** `waiting`: transfers that still have to be verified, whatever the options say now. */
+export type SavedRules = PaymentRules & { waiting: number }
 
 /** `leftAfter`: what the line still asked for right after this receipt. `installment`: "cicilan ke-n", null when it was paid at once. */
 export type ReceiptLine = { description: string; amount: number; leftAfter: number; installment: number | null }
@@ -620,7 +640,7 @@ export type ReceiptDetail = ReceiptView & { id: number; token: string; sentAt: s
 export type BilledBefore = { feeItemId: number; description: string; through: string | null; number: string | null }
 /** `billed`: what enrolling the student again could bill a second time (SPEC 6.2). */
 export type StudentCard = {
-  student: Student; enrollments: Enrollment[]; invoices: Invoice[]; payments: InvoicePayment[]; billed: BilledBefore[]
+  student: Student; enrollments: Enrollment[]; invoices: Invoice[]; payments: CardPayment[]; billed: BilledBefore[]
   /** The active ones, to give to a fee. */
   discounts: Discount[]
   ledger: BalanceEntry[]; creditNotes: CreditNote[]
@@ -641,7 +661,7 @@ export type BalanceUse = { id: number; date: string; amount: number; automatic: 
 export type CreditNote = { id: number; invoiceId: number; number: string; description: string; amount: number; toBalance: number; reason: string; date: string; voided: boolean; voidReason: string | null }
 export type CreditResult = { id: number; toBalance: number }
 /** What the pay sheet asks for. */
-export type OpenInvoices = { items: Invoice[]; balance: number }
+export type OpenInvoices = { items: Invoice[]; balance: number; /** Transfers of the student that wait, so the money is not recorded twice. */ waiting: { payerName: string; amount: number }[] }
 
 // ---------- Cash book (phase 6) ----------
 
@@ -751,7 +771,9 @@ export type BranchCard = {
 }
 export type MonthPoint = { year: number; month: number; income: number; expense: number }
 
-export type CentralDashboard = { kind: 'central'; month: { year: number; month: number }; cards: BranchCard[]; chart: MonthPoint[]; unpriced: Unpriced[] }
+/** Transfers that wait for verification. */
+export type WaitingSum = { count: number; amount: number }
+export type CentralDashboard = { kind: 'central'; month: { year: number; month: number }; cards: BranchCard[]; chart: MonthPoint[]; unpriced: Unpriced[]; waiting: WaitingSum }
 export type BranchDashboard = {
   kind: 'branch'; branchId: number; branchName: string; month: { year: number; month: number }
   card: BranchCard
@@ -763,6 +785,7 @@ export type BranchDashboard = {
   invoices: { count: number; billed: number; paid: number; lunas: number; sebagian: number; belum_bayar: number; batal: number }
   /** Fees of active enrollments nobody priced yet. Only for the central admin, who sets prices. */
   unpriced: Unpriced[]
+  waiting: WaitingSum
 }
 export type TeacherDashboard = {
   kind: 'teacher'; today: DayRecord | null; todayDate: string

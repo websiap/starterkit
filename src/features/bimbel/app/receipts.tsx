@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { CircleCheck, Printer, Send } from 'lucide-react'
+import { CircleCheck, Clock, Printer, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Button } from '@/ui/components/button'
@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
-import { receiptRows, rupiah, type ReceiptDetail } from '../contract'
+import { receiptRows, rupiah, type ReceiptDetail, type ReceiptSummary } from '../contract'
 import { receiptMessage, waLink } from '../wa'
 import { Field } from './fields'
 
@@ -35,8 +35,29 @@ export function ReceiptLines({ receipt, muted }: { receipt: ReceiptDetail; muted
   ))
 }
 
-/** Shown right after a payment: what it covered, and the ways to hand the receipt over. */
-export function PaidDialog({ receiptId, onClose }: { receiptId: number; onClose: () => void }) {
+/** Shown right after a payment: its receipt, or that the transfer waits for verification. */
+export const PaidDialog = ({ payment, onClose }: { payment: ReceiptSummary; onClose: () => void }) =>
+  payment.number ? <ReceivedDialog receiptId={payment.id} onClose={onClose} /> : <WaitingDialog amount={payment.amount} onClose={onClose} />
+
+function WaitingDialog({ amount, onClose }: { amount: number; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Clock className="size-5 text-warning" />Menunggu verifikasi</DialogTitle>
+          <DialogDescription>Transfer {rupiah(amount)} dicatat. Belum ada kwitansi dan tagihannya masih terbuka sampai uangnya terlihat di rekening.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="flex-row flex-wrap justify-end">
+          <Button variant="outline" onClick={onClose}>Selesai</Button>
+          <Button asChild><Link to="/app/transfer" onClick={onClose}>Buka Transfer</Link></Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** What the payment covered, and the ways to hand the receipt over. */
+function ReceivedDialog({ receiptId, onClose }: { receiptId: number; onClose: () => void }) {
   const receipt = useQuery<ReceiptDetail>({ queryKey: [`/api/bimbel/receipts/${receiptId}`] }).data
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>

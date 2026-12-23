@@ -315,6 +315,7 @@ Both admins verify and reject (decision 16), on the page `Transfer` (`/app/trans
 - `Tolak` needs a reason and changes nothing else.
 - Either on a transfer that no longer waits is refused: "Transfer ini sudah diproses."
 - Turning the setting off leaves waiting payments waiting; they can still be verified.
+- Paying at registration (section 4.1) by transfer waits like any other. The balance is then not used on the new invoices either: the transfer is meant for them, and what they no longer need when it is verified goes to the balance.
 - An invoice with a waiting transfer carries the mark `Transfer menunggu` in every list, and the pay sheet warns, so the money is not recorded twice.
 
 **Unique code.** The code is sent with the bill, before any payment exists, so it lives on a **transfer request**. With verification and `bimbel.uniqueCode` on, `Kirim tagihan` on one or more open invoices of a student creates the request: the sum owed, a code of 1–999, and the exact amount to transfer, shown in the `wa.me` text with `bimbel.transferInfo` (bank and account; required when codes are on: "Isi rekening tujuan dulu."). Otherwise the reminder text of section 6.7 stays as it is.

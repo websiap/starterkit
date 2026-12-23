@@ -27,6 +27,8 @@ import { VoidReceiptDialog, receiptUrl } from './receipts'
 
 const VARIANT: Record<InvoiceStatus, 'default' | 'secondary' | 'outline'> = { belum_bayar: 'secondary', sebagian: 'outline', lunas: 'default', batal: 'outline' }
 export const InvoiceBadge = ({ status }: { status: InvoiceStatus }) => <Badge variant={VARIANT[status]} className={status === 'batal' ? 'text-muted-foreground' : undefined}>{INVOICE_STATUS_LABEL[status]}</Badge>
+/** A transfer for this invoice was recorded and waits: do not record it again. */
+export const WaitingBadge = () => <Badge variant="outline" className="border-warning/50 text-warning">Transfer menunggu</Badge>
 
 /** `Buat tagihan`: one month for the branch (or all branches). The answer says how many were made, existed, and had no price. */
 export function GenerateDialog({ branchId, month, onClose }: { branchId: number | null; month: string; onClose: () => void }) {
@@ -114,7 +116,7 @@ export function InvoiceDrawer({ id, onClose, onPay }: { id: string | null; onClo
   const credited = invoice?.lines.reduce((sum, line) => sum + line.credited, 0) ?? 0
   return <>
     <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} loading={query.isLoading} error={query.error?.message} onRetry={() => void query.refetch()}
-      title={invoice?.studentName} status={invoice && <InvoiceBadge status={invoice.status} />}
+      title={invoice?.studentName} status={invoice && <span className="inline-flex flex-wrap gap-1"><InvoiceBadge status={invoice.status} />{invoice.waiting && <WaitingBadge />}</span>}
       subtitle={invoice && <><span className="font-mono text-xs">{invoice.number}</span><br />Terbit {fullDate(invoice.issuedOn)}, jatuh tempo {fullDate(invoice.dueOn)}</>}
       actions={invoice && invoice.status !== 'batal' && <>
         {invoice.owed > 0 && <Button size="sm" onClick={() => onPay({ studentId: invoice.studentId, studentName: invoice.studentName, parentName: invoice.parentName, invoiceId: invoice.id })}><Banknote />Bayar</Button>}

@@ -19,10 +19,12 @@ import * as kiosk from './kiosk'
 import * as pauses from './pauses'
 import * as payments from './payments'
 import * as programs from './programs'
+import * as rules from './rules'
 import * as schedule from './schedule'
 import * as staff from './staff'
 import * as students from './students'
 import * as teachers from './teachers'
+import * as transfers from './transfers'
 
 const plugin = definePlugin({
   name: 'bimbel',
@@ -113,11 +115,16 @@ const plugin = definePlugin({
     bimbelReceiptPublic: read(({ sql }: RpcContext, token: string) => payments.publicReceipt(sql, token)),
     bimbelReceiptSent: write(({ sql }: RpcContext, userId: number, id: number) => payments.markSent(sql, userId, id)),
     bimbelReceiptVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => payments.voidReceipt(sql, userId, id, input)),
+    bimbelTransferList: read(({ sql }: RpcContext, userId: number, branchId: number | null) => transfers.listTransfers(sql, userId, branchId)),
+    bimbelTransferVerify: write(({ sql }: RpcContext, userId: number, id: number) => transfers.verifyTransfer(sql, userId, id)),
+    bimbelTransferReject: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => transfers.rejectTransfer(sql, userId, id, input)),
     bimbelBalanceUse: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => balance.useBalance(sql, userId, studentId, input)),
     bimbelBalanceRefund: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => balance.refund(sql, userId, studentId, input)),
     bimbelBalanceUndo: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => balance.undoEntry(sql, userId, id, input)),
     bimbelCreditNoteCreate: write(({ sql }: RpcContext, userId: number, lineId: number, input: unknown) => balance.creditNote(sql, userId, lineId, input)),
     bimbelCreditNoteVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => balance.voidCreditNote(sql, userId, id, input)),
+    bimbelPaymentRules: read(({ sql }: RpcContext, userId: number) => rules.paymentRules(sql, userId)),
+    bimbelPaymentRulesSave: write(({ sql }: RpcContext, userId: number, input: unknown) => rules.saveRules(sql, userId, input)),
     bimbelBillingGet: read((ctx: RpcContext, userId: number) => autobilling.billingSettings(ctx, userId)),
     bimbelBillingSave: write((ctx: RpcContext, userId: number, input: unknown) => autobilling.saveBillingSettings(ctx, userId, input)),
 

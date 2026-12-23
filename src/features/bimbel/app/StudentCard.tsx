@@ -17,7 +17,7 @@ import { FeeDiscountDialog, currentDiscounts } from './Discounts'
 import { StopDialog, canWaive } from './EndDialogs'
 import { EnrollSheet } from './EnrollFields'
 import { BigMoney } from './fields'
-import { InvoiceBadge, InvoiceDrawer, useRemind } from './InvoiceDialogs'
+import { InvoiceBadge, InvoiceDrawer, WaitingBadge, useRemind } from './InvoiceDialogs'
 import { STATUS_LABEL, STATUS_VARIANT, fullDate } from './labels'
 import { useDefaults } from './me'
 import { PauseDialog, ResumeDialog } from './Pauses'
@@ -70,6 +70,15 @@ function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, on
   )
 }
 
+/** A transfer that waits or was rejected: it has no receipt to open. */
+const Unreceived = ({ payment }: { payment: Card['payments'][number] }) => (
+  <div className="flex items-start gap-3 p-3">
+    <span className="min-w-0 flex-1"><span className="font-medium">Pembayaran</span><span className="block text-xs text-muted-foreground">{fullDate(payment.paidOn)} · {payment.method}{payment.rejectReason && ` · alasan: ${payment.rejectReason}`}</span></span>
+    <span className="flex flex-col items-end gap-1 text-muted-foreground"><span className={payment.status === 'ditolak' ? 'whitespace-nowrap tabular-nums line-through' : 'whitespace-nowrap tabular-nums'}>{rupiah(payment.amount)}</span>
+      {payment.status === 'ditolak' ? <Badge variant="outline" className="border-destructive/50 text-destructive">Ditolak</Badge> : <Badge variant="outline" className="border-warning/50 text-warning">Menunggu verifikasi</Badge>}</span>
+  </div>
+)
+
 /** Invoices, credit notes and payments together, newest first; on one day a payment is above the invoice it paid. */
 function History({ card, view }: { card: Card; view: (id: number) => void }) {
   const today = useDefaults()?.today ?? ''
@@ -79,7 +88,7 @@ function History({ card, view }: { card: Card; view: (id: number) => void }) {
         <span className="min-w-0 flex-1"><span className="font-medium">Tagihan</span> <span className="font-mono text-xs text-muted-foreground">{invoice.number}</span>
           <span className="block">{invoiceText(invoice)}</span>
           <span className="block text-xs text-muted-foreground">terbit {fullDate(invoice.issuedOn)}, <span className={invoice.owed > 0 && invoice.dueOn < today ? 'text-destructive' : undefined}>jatuh tempo {fullDate(invoice.dueOn)}</span></span></span>
-        <span className="flex flex-col items-end gap-1"><span className={invoice.status === 'batal' ? 'whitespace-nowrap tabular-nums text-muted-foreground line-through' : 'whitespace-nowrap tabular-nums'}>{rupiah(invoice.total)}</span><InvoiceBadge status={invoice.status} /></span>
+        <span className="flex flex-col items-end gap-1"><span className={invoice.status === 'batal' ? 'whitespace-nowrap tabular-nums text-muted-foreground line-through' : 'whitespace-nowrap tabular-nums'}>{rupiah(invoice.total)}</span><InvoiceBadge status={invoice.status} />{invoice.waiting && <WaitingBadge />}</span>
       </button>
     ) })),
     ...card.creditNotes.map(note => ({ key: `n${note.id}`, at: note.date, order: 1, id: note.id, node: (
@@ -89,7 +98,7 @@ function History({ card, view }: { card: Card; view: (id: number) => void }) {
         <span className={note.voided ? 'whitespace-nowrap tabular-nums text-muted-foreground line-through' : 'whitespace-nowrap tabular-nums'}>−{rupiah(note.amount)}</span>
       </button>
     ) })),
-    ...card.payments.map(payment => ({ key: `p${payment.id}`, at: payment.paidOn, order: 2, id: payment.id, node: (
+    ...card.payments.map(payment => ({ key: `p${payment.id}`, at: payment.paidOn, order: 2, id: payment.id, node: payment.number === null ? <Unreceived payment={payment} /> : (
       <Link className="flex items-start gap-3 p-3 hover:bg-muted/50" to={receiptUrl(payment.id)}>
         <span className="min-w-0 flex-1"><span className="font-medium">Pembayaran</span> <span className="font-mono text-xs text-muted-foreground">{payment.number}</span>
           <span className="block text-xs text-muted-foreground">{fullDate(payment.paidOn)} · {payment.method}{payment.voided && ` · dibatalkan: ${payment.voidReason}`}</span></span>

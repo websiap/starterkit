@@ -5,7 +5,7 @@ import { writeAudit } from './audit'
 import { balanceOf, incomeRow, post, reverse } from './balance'
 import {
   asRecord, conflict, invalid, isError, notFound, parsePayment, text,
-  type BimbelError, type PayMethod, type ReceiptDetail, type ReceiptLine, type ReceiptSummary, type ReceiptView,
+  type BimbelError, type InvoiceShare, type PayMethod, type ReceiptDetail, type ReceiptLine, type ReceiptSummary, type ReceiptView,
 } from './contract'
 import { randomToken } from './crypto'
 import { businessToday } from './defaults'
@@ -13,37 +13,59 @@ import type { Branch } from './invoices'
 import { isUpfront } from './periods'
 
 // Payments (SPEC 6.6–6.8): one payment is one receipt, over any number of a student's invoices, split over their lines.
-// Every check comes before the first write, so a refused payment leaves nothing behind.
+// Every check comes before the first write, so a refused payment leaves nothing behind. A transfer that has to be found on
+// the bank statement first is only kept here (`hold`); transfers.ts receives or rejects it.
 
 // ---------- Recording ----------
 
 /** The cash category of money kept as balance. */
 const BALANCE_CATEGORY = 'Saldo siswa'
 type Payment = { payerName: string; paidOn: string; method: PayMethod }
+type Payer = { id: number; name: string }
 
-/** Writes a checked payment: the receipt, its allocations, what the invoices still ask for, `excess` in the balance, and a cash entry per category. */
-function record(sql: SqlStorage, userId: number, branch: Branch, student: { id: number; name: string }, payment: Payment, shares: Share[], excess = 0): ReceiptSummary {
-  const [year, month] = [payment.paidOn.slice(0, 4), payment.paidOn.slice(5, 7)]
+/** The number a payment of this date gets, and the token of its public link. */
+export function nextReceipt(sql: SqlStorage, branch: Branch, paidOn: string): { number: string; token: string } {
+  const [year, month] = [paidOn.slice(0, 4), paidOn.slice(5, 7)]
   const { last } = sql.exec<{ last: number }>(`INSERT INTO bimbel_receipt_counters (branch_id, year, month, last) VALUES (?, ?, ?, 1)
     ON CONFLICT(branch_id, year, month) DO UPDATE SET last = last + 1 RETURNING last`, branch.id, Number(year), Number(month)).one()
-  const number = `KW/${branch.code}/${year}/${month}/${String(last).padStart(4, '0')}`
+  return { number: `KW/${branch.code}/${year}/${month}/${String(last).padStart(4, '0')}`, token: randomToken(22) }
+}
+
+/** Writes a checked payment whose money counts now. `excess` goes to the balance. */
+function record(sql: SqlStorage, userId: number, branch: Branch, student: Payer, payment: Payment, shares: Share[], excess = 0): ReceiptSummary {
+  const { number, token } = nextReceipt(sql, branch, payment.paidOn)
   const amount = shares.reduce((sum, share) => sum + share.amount, excess)
   const { id } = sql.exec<{ id: number }>(`INSERT INTO bimbel_payments (branch_id, student_id, number, token, payer_name, paid_on, method, amount, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-    branch.id, student.id, number, randomToken(22), payment.payerName, payment.paidOn, payment.method, amount, userId).one()
+    branch.id, student.id, number, token, payment.payerName, payment.paidOn, payment.method, amount, userId).one()
+  settle(sql, userId, branch, student, { id, number, paidOn: payment.paidOn }, shares, excess, shares.length ? 'Kelebihan bayar' : 'Setoran')
+  return { id, number, amount }
+}
+
+/** What a receipt does: its allocations, what the invoices still ask for, `excess` in the balance, and a cash entry per category. */
+export function settle(sql: SqlStorage, userId: number, branch: Branch, student: Payer, { id, number, paidOn }: { id: number; number: string; paidOn: string }, shares: Share[], excess: number, note: string) {
   allocate(sql, { payment: id }, shares)
-  if (excess) post(sql, { id: student.id, branch_id: branch.id }, excess, { kind: 'lebih', payment: id, note: shares.length ? 'Kelebihan bayar' : 'Setoran', by: userId })
+  if (excess) post(sql, { id: student.id, branch_id: branch.id }, excess, { kind: 'lebih', payment: id, note, by: userId })
   const categories = sumBy(shares, share => share.category)
   if (excess) categories.set(BALANCE_CATEGORY, (categories.get(BALANCE_CATEGORY) ?? 0) + excess)
   for (const [category, paid] of categories) {
     sql.exec(`INSERT INTO bimbel_cash (branch_id, date, type, category, amount, note, source, source_id, recorded_by) VALUES (?, ?, 'masuk', ?, ?, ?, 'pembayaran', ?, ?)`,
-      branch.id, payment.paidOn, category, paid, `${category}, ${student.name} (${number})`, id, userId)
+      branch.id, paidOn, category, paid, `${category}, ${student.name} (${number})`, id, userId)
   }
-  return { id, number, amount }
+}
+
+const mustWait = (sql: SqlStorage, method: PayMethod) => method === 'transfer' && getSetting(sql, 'bimbel.verifyTransfers')
+
+/** Keeps a checked transfer until it is found on the bank statement: no number, allocation or cash entry, only the amounts chosen. */
+function hold(sql: SqlStorage, userId: number, branch: Branch, studentId: number, payment: Payment, plan: InvoiceShare[], amount: number): ReceiptSummary {
+  const { id } = sql.exec<{ id: number }>(`INSERT INTO bimbel_payments (branch_id, student_id, payer_name, paid_on, method, amount, recorded_by, status, plan) VALUES (?, ?, ?, ?, ?, ?, ?, 'menunggu', ?) RETURNING id`,
+    branch.id, studentId, payment.payerName, payment.paidOn, payment.method, amount, userId, JSON.stringify(plan)).one()
+  return { id, number: null, amount }
 }
 
 /**
  * `{ payerName, paidOn, method, invoices: [{ invoiceId, amount }], received, toBalance }`: one receipt for all of them. What was
- * received above the amounts goes to the balance, when `toBalance` says so; a deposit has no invoices at all.
+ * received above the amounts goes to the balance, when `toBalance` says so; a deposit has no invoices at all. With
+ * `bimbel.verifyTransfers` a transfer only waits.
  */
 export function pay(sql: SqlStorage, userId: number, studentId: number, value: unknown): ReceiptSummary | BimbelError {
   const actor = manager(sql, userId)
@@ -54,13 +76,20 @@ export function pay(sql: SqlStorage, userId: number, studentId: number, value: u
   if (isError(input)) return input
   const shares = sharesFor(sql, studentId, input.invoices)
   if (isError(shares)) return shares
-  return record(sql, userId, branchOf(sql, student.branch_id)!, student, { ...input, payerName: input.payerName || student.parent_name }, shares, input.excess)
+  const branch = branchOf(sql, student.branch_id)!, payment = { ...input, payerName: input.payerName || student.parent_name }
+  return mustWait(sql, input.method) ? hold(sql, userId, branch, studentId, payment, input.invoices, input.invoices.reduce((sum, { amount }) => sum + amount, input.excess))
+    : record(sql, userId, branch, student, payment, shares, input.excess)
 }
 
 /** Pays the one-time fees and the DP on invoices just issued, today (`payNow`). Null when nothing is due upfront. */
 export function payUpfront(sql: SqlStorage, userId: number, branch: Branch, student: { id: number; name: string; parent_name: string }, invoiceIds: number[], method: PayMethod): ReceiptSummary | null {
   const shares = invoiceIds.flatMap(invoiceId => openLines(sql, invoiceId).filter(line => isUpfront(line.period_key)).map(line => ({ lineId: line.id, invoiceId, category: line.category, amount: line.left })))
-  return shares.length ? record(sql, userId, branch, student, { payerName: student.parent_name, paidOn: businessToday(sql), method }, shares) : null
+  if (!shares.length) return null
+  const payment = { payerName: student.parent_name, paidOn: businessToday(sql), method }
+  if (!mustWait(sql, method)) return record(sql, userId, branch, student, payment, shares)
+  // Verification fills the same lines again: money on an invoice reaches one-time fees and a DP first.
+  const plan = [...sumBy(shares, share => share.invoiceId)].map(([invoiceId, amount]) => ({ invoiceId, amount }))
+  return hold(sql, userId, branch, student.id, payment, plan, plan.reduce((sum, { amount }) => sum + amount, 0))
 }
 
 // ---------- Reading receipts ----------
@@ -70,7 +99,7 @@ type ReceiptRow = {
   counted_at: string; sent_at: string | null; voided_at: string | null; void_reason: string | null; student_name: string; parent_phone: string; branch_name: string; username: string | null
 }
 
-/** A payment without a number has no receipt (phase B: a transfer waiting for verification). */
+/** A payment without a number has no receipt: a transfer that waits or was rejected. */
 const RECEIPT_SQL = `SELECT p.id, p.branch_id, p.number, p.token, p.payer_name, p.paid_on, p.method, p.amount, coalesce(p.verified_at, p.created_at) AS counted_at, p.sent_at, p.voided_at, p.void_reason,
     s.name AS student_name, s.parent_phone, b.name AS branch_name, u.username
   FROM bimbel_payments p JOIN bimbel_students s ON s.id = p.student_id JOIN bimbel_branches b ON b.id = p.branch_id LEFT JOIN users u ON u.id = p.recorded_by

@@ -8,6 +8,8 @@ export const ME_URL = '/api/bimbel/me'
 
 let current: Me | null = null
 export const roleNow = () => current?.role ?? null
+/** Transfers are verified, or one still waits. After a change, `refresh` of the workspace loads it again. */
+export const transfersNow = () => current?.transfers ?? false
 
 /** Called by the client's `session` hook: loads the role before the sidebar renders. */
 export async function loadMe(signedIn: boolean): Promise<void> {

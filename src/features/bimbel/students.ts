@@ -7,7 +7,7 @@ import { writeAudit } from './audit'
 import { creditNotesOf, ledgerOf } from './balance'
 import {
   asRecord, conflict, invalid, isError, levelOf, notFound, parseEnroll, parseId, parseStudent, parseStudentRows, stopNotices, STUDENT_STATUSES,
-  type BimbelError, type EnrollInput, type ImportIssueRow, type InvoicePayment, type PromotionPreview, type PromotionResult, type Registered, type Student, type StudentCard, type StudentChange, type StudentInput, type StudentStatus,
+  type BimbelError, type EnrollInput, type ImportIssueRow, type CardPayment, type PromotionPreview, type PromotionResult, type Registered, type Student, type StudentCard, type StudentChange, type StudentInput, type StudentStatus,
 } from './contract'
 import { applyEnrollment, billedBefore, checkEnrollment, completeEnrollment, endAll, enrollmentsOf, type ReadyEnrollment } from './enrollments'
 import { activeDiscounts } from './discounts'
@@ -95,8 +95,8 @@ export function getStudent(sql: SqlStorage, userId: number, id: number): Student
 export function studentCard(sql: SqlStorage, userId: number, studentId: number): StudentCard | BimbelError {
   const student = getStudent(sql, userId, studentId)
   if (isError(student)) return student
-  const payments = sql.exec<Omit<InvoicePayment, 'voided'> & { voidedAt: string | null }>(`SELECT p.id, p.number, p.token, p.amount, p.paid_on AS paidOn, p.method, p.voided_at AS voidedAt, p.void_reason AS voidReason, p.sent_at AS sentAt, u.username AS recordedBy
-    FROM bimbel_payments p LEFT JOIN users u ON u.id = p.recorded_by WHERE p.student_id = ? AND p.number IS NOT NULL ORDER BY p.paid_on, p.id`, studentId).toArray().map(({ voidedAt, ...payment }) => ({ ...payment, voided: voidedAt !== null }))
+  const payments = sql.exec<Omit<CardPayment, 'voided'> & { voidedAt: string | null }>(`SELECT p.id, p.number, p.status, p.reject_reason AS rejectReason, p.amount, p.paid_on AS paidOn, p.method, p.voided_at AS voidedAt, p.void_reason AS voidReason, p.sent_at AS sentAt, u.username AS recordedBy
+    FROM bimbel_payments p LEFT JOIN users u ON u.id = p.recorded_by WHERE p.student_id = ? ORDER BY p.paid_on, p.id`, studentId).toArray().map(({ voidedAt, ...payment }) => ({ ...payment, voided: voidedAt !== null }))
   return { student, enrollments: enrollmentsOf(sql, studentId), invoices: invoicesOf(sql, studentId, false), payments, billed: billedBefore(sql, studentId), discounts: activeDiscounts(sql), ledger: ledgerOf(sql, studentId), creditNotes: creditNotesOf(sql, 'x.student_id', studentId) }
 }
 

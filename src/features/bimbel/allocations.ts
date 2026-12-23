@@ -19,10 +19,10 @@ export const CREDITED_SQL = 'coalesce((SELECT sum(n.amount) FROM bimbel_credit_n
 export const PAID_SQL = `(coalesce((SELECT sum(a.amount) FROM bimbel_allocations a WHERE a.line_id = l.id AND a.voided_at IS NULL), 0)
   - coalesce((SELECT sum(n.to_balance) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL), 0))`
 
-/** What each line of an invoice still asks for, in the order money fills them: one-time fees, then a DP, then the rest. */
+/** What each line of an invoice that stands still asks for, in the order money fills them: one-time fees, then a DP, then the rest. */
 export function openLines(sql: SqlStorage, invoiceId: number) {
   return sql.exec<{ id: number; period_key: string | null; category: string; left: number }>(`SELECT l.id, l.period_key, l.category, l.amount - ${CREDITED_SQL} - ${PAID_SQL} AS left
-    FROM bimbel_invoice_lines l WHERE l.invoice_id = ? ORDER BY l.id`, invoiceId).toArray()
+    FROM bimbel_invoice_lines l WHERE l.invoice_id = (SELECT id FROM bimbel_invoices WHERE id = ? AND voided_at IS NULL) ORDER BY l.id`, invoiceId).toArray()
     .filter(line => line.left > 0).sort((a, b) => payRank(a.period_key) - payRank(b.period_key) || a.id - b.id)
 }
 

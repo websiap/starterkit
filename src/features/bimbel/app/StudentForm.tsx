@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
 import { RequestError, request } from '@/ui/shared'
-import { levelOf, type Registered, type Student, type StudentChange } from '../contract'
+import { levelOf, type ReceiptSummary, type Registered, type Student, type StudentChange } from '../contract'
 import { branchParam } from './branch'
 import { EnrollFields, issuedText, useDiscounts, useEnrollment, useOpenPrograms } from './EnrollFields'
 import { Field } from './fields'
@@ -24,7 +24,7 @@ export function StudentForm({ student, branchId, onClose }: Props) {
   const [form, setForm] = useState(initial)
   const programs = useOpenPrograms(student ? null : branchId)
   const enrollment = useEnrollment(programs, useDiscounts(student ? null : branchId))
-  const [receipt, setReceipt] = useState<number | null>(null)
+  const [receipt, setReceipt] = useState<ReceiptSummary | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const set = (key: keyof typeof initial) => (value: string) => setForm(current => ({ ...current, [key]: value }))
@@ -43,14 +43,14 @@ export function StudentForm({ student, branchId, onClose }: Props) {
       const result = await request<Registered>(`/api/bimbel/students${branchParam(branchId)}`, 'POST', { ...body, ...enrollment.body })
       toast.success(`${result.student.name} didaftarkan.${enrollment.program ? issuedText(result) : ' Belum ikut program.'}`)
       notify(result.notices, toast)
-      if (result.receipt) setReceipt(result.receipt.id); else onClose()
+      if (result.receipt) setReceipt(result.receipt); else onClose()
     } catch (error) {
       if (error instanceof RequestError && error.status === 400) setErrors((error.data as { errors?: Record<string, string> }).errors ?? {})
       toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.')
     } finally { setBusy(false) }
   }
 
-  if (receipt) return <PaidDialog receiptId={receipt} onClose={onClose} />
+  if (receipt) return <PaidDialog payment={receipt} onClose={onClose} />
   const error = (key: string) => errors[key] && <p className="text-xs text-destructive" role="alert">{errors[key]}</p>
   return (
     <FormSheet open onOpenChange={(open) => { if (!open) onClose() }} title={student ? `Ubah ${student.name}` : 'Siswa baru'}

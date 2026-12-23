@@ -1,6 +1,7 @@
-// Options of the bimbel plugin (SPEC section 3). None of them is a secret. The three that need a check against other
-// data (lesson days, automatic billing and its day) are `hidden`: the starter's settings form and API cannot write them,
-// the plugin's own endpoints do (schedule.ts, billing), so a day with sessions cannot be turned off and the billing alarm is rescheduled.
+// Options of the bimbel plugin (SPEC section 3). None of them is a secret. Those that need a check against other
+// data are `hidden`: the starter's settings form and API cannot write them, the plugin's own endpoints do (schedule.ts for
+// lesson days, autobilling.ts, rules.ts for transfers and late fees), so a day with sessions cannot be turned off and the
+// alarm is rescheduled.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
 
 export const WEEKDAY_NAMES = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
@@ -59,6 +60,16 @@ const declaration = defineSettings({
       section: 'bimbel', type: 'number', label: 'Tanggal tagihan otomatis',
       description: 'Tanggal 1 sampai 28, agar setiap bulan punya tanggal itu.',
       default: 1, min: 1, max: 28, integer: true, hidden: true,
+    },
+    'bimbel.verifyTransfers': {
+      section: 'bimbel', type: 'boolean', label: 'Verifikasi transfer',
+      description: 'Bila aktif, transfer menunggu sampai dicocokkan dengan mutasi rekening. Diatur dari halaman Tagihan, Transfer & denda.',
+      default: false, hidden: true,
+    },
+    'bimbel.transferInfo': {
+      section: 'bimbel', type: 'textarea', label: 'Rekening tujuan',
+      description: 'Bank dan nomor rekening, untuk pesan tagihan WhatsApp.',
+      default: '', maxLength: 300, hidden: true,
     },
     'bimbel.autoApplyBalance': {
       section: 'bimbel', type: 'boolean', label: 'Pakai saldo otomatis',

@@ -12,7 +12,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { FormSheet } from '@/ui/FormSheet'
 import { NumberInput } from '@/ui/NumberInput'
 import { RequestError, request } from '@/ui/shared'
-import { discountText, gradeLabel, rupiah, type BilledBefore, type Discount, type EnrollResult, type PayMethod, type Program, type ProgramList, type Student } from '../contract'
+import { discountText, gradeLabel, rupiah, type BilledBefore, type Discount, type EnrollResult, type PayMethod, type Program, type ProgramList, type ReceiptSummary, type Student } from '../contract'
 import { planText } from '../periods'
 import { billedAgain, listPrice, previewEnroll } from '../preview'
 import { branchParam } from './branch'
@@ -141,13 +141,13 @@ function Preview({ form, grade, error }: { form: EnrollmentForm; grade: number; 
       ))}
       {preview.later.length > 0 && <details><summary className="cursor-pointer text-muted-foreground">{preview.later.length} cicilan berikutnya</summary>{preview.later.map(period => <div key={period.description} className="flex justify-between gap-4 py-0.5"><span>{period.description}, {fullDate(period.dueOn)}</span><span className="whitespace-nowrap tabular-nums">{rupiah(period.amount! - period.discount)}</span></div>)}</details>}
       {preview.unpriced.length > 0 && <p className="text-amber-700">Belum ada harga untuk {gradeLabel(grade)}: {preview.unpriced.join(', ')}. Tidak ditagih sampai Admin Pusat mengisinya.</p>}
-      {form.payNow && preview.upfront > 0 && <div className="flex justify-between gap-4 font-medium"><span>Dibayar sekarang, dengan kwitansi</span><span className="whitespace-nowrap tabular-nums">{rupiah(preview.upfront)}</span></div>}
+      {form.payNow && preview.upfront > 0 && <div className="flex justify-between gap-4 font-medium"><span>{form.method === 'transfer' && defaults.verifyTransfers ? 'Ditransfer, menunggu verifikasi' : 'Dibayar sekarang, dengan kwitansi'}</span><span className="whitespace-nowrap tabular-nums">{rupiah(preview.upfront)}</span></div>}
     </section>
   </>
 }
 
 /** What a finished enrollment says, for a toast. */
-export const issuedText = (result: Pick<EnrollResult, 'invoices' | 'receipt'>) => result.receipt ? ` Kwitansi ${result.receipt.number}.` : result.invoices ? ` ${result.invoices} tagihan terbit.` : ''
+export const issuedText = (result: Pick<EnrollResult, 'invoices' | 'receipt'>) => result.receipt ? result.receipt.number ? ` Kwitansi ${result.receipt.number}.` : ' Transfernya menunggu verifikasi.' : result.invoices ? ` ${result.invoices} tagihan terbit.` : ''
 
 /** `Daftarkan ke program`: another program for a student who is already registered. */
 export function EnrollSheet({ student, taken, billed, onClose }: { student: Student; /** Programs the student is active in. */ taken: number[]; billed: BilledBefore[]; onClose: () => void }) {
@@ -155,7 +155,7 @@ export function EnrollSheet({ student, taken, billed, onClose }: { student: Stud
   const form = useEnrollment(programs, useDiscounts(student.branchId))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const [receipt, setReceipt] = useState<number | null>(null)
+  const [receipt, setReceipt] = useState<ReceiptSummary | null>(null)
 
   async function submit() {
     if (!form.program) return void toast.error('Pilih program.')
@@ -164,14 +164,14 @@ export function EnrollSheet({ student, taken, billed, onClose }: { student: Stud
       const result = await request<EnrollResult>(`/api/bimbel/students/${student.id}/enrollments`, 'POST', form.body)
       toast.success(`${student.name} terdaftar di ${form.program.name}.${issuedText(result)}`)
       notify(result.notices, toast)
-      if (result.receipt) setReceipt(result.receipt.id); else onClose()
+      if (result.receipt) setReceipt(result.receipt); else onClose()
     } catch (error) {
       if (error instanceof RequestError && error.status === 400) setErrors((error.data as { errors?: Record<string, string> }).errors ?? {})
       toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.')
     } finally { setBusy(false) }
   }
 
-  if (receipt) return <PaidDialog receiptId={receipt} onClose={onClose} />
+  if (receipt) return <PaidDialog payment={receipt} onClose={onClose} />
   return (
     <FormSheet open onOpenChange={(open) => { if (!open) onClose() }} title={`Daftarkan ${student.name} ke program`} description="Harga disalin sekarang dan tetap, sampai Anda menerapkan harga baru." dirty={form.dirty} busy={busy} onSubmit={() => void submit()} submitLabel="Daftarkan">
       {programs?.length === 0 ? <p className="text-sm text-muted-foreground">Siswa sudah ikut semua program di cabangnya.</p> : <EnrollFields form={form} programs={programs} grade={student.grade} billed={billed} errors={errors} />}

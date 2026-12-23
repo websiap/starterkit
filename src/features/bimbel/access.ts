@@ -1,4 +1,5 @@
-import { forbidden, isError, notFound, type BimbelError, type BimbelRole, type Me, type StudentStatus } from './contract'
+import { getSetting } from '@/features/settings/read'
+import { forbidden, isError, notFound, type BimbelError, type BimbelRole, type Me, type StudentStatus, type WaitingSum } from './contract'
 
 // Runs inside the Durable Object. The browser's session hint only hides menu entries: every RPC method resolves the
 // actor again from the user id, and a record outside the actor's reach answers like a missing one (404).
@@ -39,8 +40,13 @@ export function meOf(sql: SqlStorage, userId: number): Me {
   return {
     role: actor.role, branchId: actor.branchId, teacherId: actor.teacherId,
     branches: rows.map(row => ({ id: row.id, code: row.code, name: row.name, active: row.active === 1 })),
+    transfers: (actor.role === 'pusat' || actor.role === 'cabang') && (getSetting(sql, 'bimbel.verifyTransfers') || waitingSum(sql, actor.branchId).count > 0),
   }
 }
+
+/** Transfers that wait for verification, in one branch or (`null`) in all. */
+export const waitingSum = (sql: SqlStorage, branchId: number | null) =>
+  sql.exec<WaitingSum>(`SELECT count(*) AS count, coalesce(sum(amount), 0) AS amount FROM bimbel_payments WHERE status = 'menunggu' ${branchId ? 'AND branch_id = ?' : ''}`, ...(branchId ? [branchId] : [])).one()
 
 /** Only these roles pass; anything else gets 403. */
 export function allow(actor: Actor, ...roles: BimbelRole[]): BimbelError | null {

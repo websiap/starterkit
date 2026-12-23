@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { creditNote, refund, undoEntry, useBalance, voidCreditNote } from './balance'
-import { forbidden, isError, type BalanceEntry, type CashEntry, type InvoiceDetail, type OpenInvoices, type ProgramReport, type ReceiptDetail, type StudentCard } from './contract'
+import { conflict, forbidden, isError, type BalanceEntry, type CashEntry, type InvoiceDetail, type OpenInvoices, type ProgramReport, type ReceiptDetail, type StudentCard } from './contract'
 import { generateFor, voidInvoice } from './invoices'
 import { pay as payIn, voidReceipt } from './payments'
 import { addMonths } from './periods'
-import { billed, currentMonth, enrollIn, json, linesOf, moneyProblems, moneyProblemsIn, newProgram, newStaff, newBranch, newStudent, paid, pay, run, teacherSession, newTeacher, withSql, type Api } from './test-support'
+import { rejectTransfer, verifyTransfer } from './transfers'
+import { billed, currentMonth, done, enrollIn, json, linesOf, moneyProblems, moneyProblemsIn, newProgram, newStaff, newBranch, newStudent, paid, pay, refused, run, setRules, snapshot, teacherSession, newTeacher, withSql, type Api } from './test-support'
 
 // Balance, credit notes and refunds (SPEC 6.11).
 
@@ -14,23 +15,6 @@ const balanceOf = async (a: Api, studentId: number) => (await json<OpenInvoices>
 const receiptOf = async (a: Api, id: number) => json<ReceiptDetail>(await a.get(`/api/bimbel/receipts/${id}`))
 const cashOf = async (a: Api) => (await json<{ items: CashEntry[] }>(await a.get('/api/bimbel/cash?size=100'))).items
 const overdueOf = async (a: Api) => (await json<{ items: unknown[] }>(await a.get('/api/bimbel/invoices/overdue'))).items
-/** A write that must succeed and leave the money sound. */
-async function done<T = unknown>(response: Response | Promise<Response>): Promise<T> {
-  const answer = await response
-  const body = await answer.json<T>()
-  expect([answer.status, body]).toEqual([expect.toBeOneOf([200, 201]), body])
-  expect(await moneyProblems()).toEqual([])
-  return body
-}
-/** A write that must be refused with this message, and change nothing. */
-async function refused(send: () => Promise<Response>, status: number, error: string) {
-  const before = await withSql(snapshot)
-  const answer = await send()
-  expect([answer.status, (await answer.json<{ error: string }>()).error]).toEqual([status, error])
-  expect(await withSql(snapshot)).toEqual(before)
-}
-const TABLES = ['invoices', 'invoice_lines', 'allocations', 'payments', 'receipt_counters', 'cash', 'balance', 'credit_notes', 'audit']
-const snapshot = (sql: SqlStorage) => TABLES.map(name => JSON.stringify(sql.exec(`SELECT * FROM bimbel_${name}`).toArray()))
 const setAuto = (on: boolean) => withSql(sql => sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('bimbel.autoApplyBalance', ?, '2026-01-01T00:00:00.000Z')", JSON.stringify(on)))
 
 const note = (a: Api, lineId: number, amount: number, reason = 'Libur', cookie = a.admin) => a.post(`/api/bimbel/invoice-lines/${lineId}/credit-notes`, { amount, reason }, cookie)
@@ -274,6 +258,7 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
   await enrollIn(a, student.id, (await newProgram(a, 'Paket', [{ name: 'Modul', planType: 'one_time', amount: 90000 }, { name: 'Kelas', planType: 'installment', params: { count: 3, interval: 1, dp: 50000, dueDay: 10 }, amount: 350000 }])).id)
   const other = await newStudent(a, student.branchId, { name: 'Sari', programId: program.id })
   const { today } = await currentMonth(a)
+  await setRules(a, { verifyTransfers: true })
   const counts = await withSql((sql) => {
     const admin = sql.exec<{ id: number }>("SELECT id FROM users WHERE role = 'admin'").one().id
     // A fixed sequence (mulberry32), so a failure can be repeated.
@@ -288,7 +273,11 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
     let month = today.slice(0, 7), done = 0, refusals = 0
     const steps: (() => unknown)[] = [
       () => { const id = who(), item = share(id); return payIn(sql, admin, id, { method: 'tunai', payerName: '', invoices: [item], received: item.amount + below(3) * 40000, toBalance: random() < 0.8 }) },
-      () => payIn(sql, admin, who(), { method: 'transfer', payerName: '', invoices: [], received: amount(), toBalance: true }),
+      () => payIn(sql, admin, who(), { method: 'tunai', payerName: '', invoices: [], received: amount(), toBalance: true }),
+      // With verification on, a transfer waits: by the time somebody decides, its invoices may be paid, credited or voided.
+      () => { const id = who(), item = share(id); return payIn(sql, admin, id, { method: 'transfer', payerName: '', invoices: [item], received: item.amount + below(2) * 30000, toBalance: true }) },
+      () => verifyTransfer(sql, admin, oneOf('payments', random() < 0.8 ? "status = 'menunggu'" : '1 = 1')),
+      () => { if (random() < 0.5) return conflict('-'); return rejectTransfer(sql, admin, oneOf('payments', "status = 'menunggu'"), reason) },
       () => { const id = who(); return useBalance(sql, admin, id, { invoices: [share(id)] }) },
       () => creditNote(sql, admin, oneOf('invoice_lines'), { amount: amount(), ...reason }),
       () => voidCreditNote(sql, admin, oneOf('credit_notes'), reason),
@@ -298,7 +287,7 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
       () => voidInvoice(sql, admin, oneOf('invoices'), { ...reason, again: random() < 0.5 }),
       () => { if (random() < 0.3) month = addMonths(month, 1); return generateFor(sql, null, Number(month.slice(0, 4)), Number(month.slice(5))) },
     ]
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 400; i++) {
       const before = JSON.stringify(snapshot(sql))
       const at = below(steps.length)
       const result = steps[at]!()

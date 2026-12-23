@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Banknote, BellRing, CalendarClock, FileText, ReceiptText } from 'lucide-react'
+import { Banknote, BellRing, CalendarClock, FileText, ReceiptText, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -14,14 +14,15 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { ReportTable, type ReportColumn, type ReportRow } from '@/ui/ReportTable'
 import { RowActions } from '@/ui/RowActions'
 import { StatCard } from '@/ui/StatCard'
-import { INVOICE_STATUS_LABEL, rupiah, type ArrearsRow, type Invoice, type InvoiceList, type InvoiceStatus, type ProgramReport } from '../contract'
+import { INVOICE_STATUS_LABEL, invoiceText, rupiah, type ArrearsRow, type Invoice, type InvoiceList, type InvoiceStatus, type ProgramReport } from '../contract'
 import { monthLabel } from '../periods'
 import { branchParam, useBranch } from './branch'
-import { AutoBillingDialog, GenerateDialog, InvoiceBadge, InvoiceDrawer, useRemind } from './InvoiceDialogs'
+import { AutoBillingDialog, GenerateDialog, InvoiceBadge, InvoiceDrawer, WaitingBadge, useRemind } from './InvoiceDialogs'
 import { BigMoney } from './fields'
 import { fullDate } from './labels'
 import { useDefaults } from './me'
 import { PaySheet, type PayTarget } from './PaySheet'
+import { PaymentRulesDialog } from './PaymentRules'
 
 const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: (Object.keys(INVOICE_STATUS_LABEL) as InvoiceStatus[]).map(value => ({ value, label: INVOICE_STATUS_LABEL[value] })) }]
 const FACET_IDS = ['status']
@@ -51,7 +52,7 @@ function List({ pay, view, month }: TabProps) {
     { id: 'due', header: 'Jatuh tempo', sortable: true, className: 'whitespace-nowrap', cell: v => v.owed > 0 && v.dueOn < today ? <span className="text-destructive">{fullDate(v.dueOn)}<span className="block text-xs">lewat jatuh tempo</span></span> : fullDate(v.dueOn) },
     { id: 'total', header: 'Total', sortable: true, cell: v => <span className="tabular-nums whitespace-nowrap">{rupiah(v.total)}</span> },
     { id: 'left', header: 'Sisa', cell: v => <span className="font-medium tabular-nums whitespace-nowrap">{v.owed ? rupiah(v.owed) : '—'}</span> },
-    { id: 'status', header: 'Status', sortable: true, cell: v => <InvoiceBadge status={v.status} /> },
+    { id: 'status', header: 'Status', sortable: true, cell: v => <div className="flex flex-wrap gap-1"><InvoiceBadge status={v.status} />{v.waiting && <WaitingBadge />}</div> },
   ]
 
   return (
@@ -87,7 +88,7 @@ function Arrears({ pay, view }: TabProps) {
           <li key={row.studentId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0 flex-1 basis-56">
               <div className="font-medium"><Link className="hover:text-primary hover:underline" to={`/app/siswa/${row.studentId}`}>{row.studentName}</Link> <span className="text-xs font-normal text-muted-foreground">{row.branchName}</span></div>
-              <ul className="text-sm text-muted-foreground">{row.invoices.map(invoice => <li key={invoice.id}><button type="button" className="text-left hover:text-primary hover:underline" onClick={() => view(invoice.id)}>{invoice.lines.map(line => line.description).join(', ')}</button></li>)}</ul>
+              <ul className="text-sm text-muted-foreground">{row.invoices.map(invoice => <li key={invoice.id}><button type="button" className="text-left hover:text-primary hover:underline" onClick={() => view(invoice.id)}>{invoiceText(invoice)}</button>{invoice.waiting && <> <WaitingBadge /></>}</li>)}</ul>
               <div className="text-xs text-destructive">sejak {fullDate(row.oldestDue)}</div>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -135,7 +136,7 @@ export default function Invoices() {
   const defaults = useDefaults()
   const [params, setParams] = useSearchParams()
   const [paying, setPaying] = useState<PayTarget | null>(null)
-  const [dialog, setDialog] = useState<'generate' | 'auto' | null>(null)
+  const [dialog, setDialog] = useState<'generate' | 'auto' | 'rules' | null>(null)
   const drawer = useViewParam()
   if (!me) return <Skeleton className="h-40 w-full" />
   if (me.role !== 'pusat' && me.role !== 'cabang') return <EmptyState icon={Banknote} title="Halaman ini bukan untuk Anda" description="Tagihan dan kas dikelola admin." />
@@ -148,6 +149,7 @@ export default function Invoices() {
     <div className="space-y-6">
       <PageHeader title="Tagihan" description="Tagihan siswa, pembayaran, dan kwitansi."
         actions={<>
+          {pusat && <Button variant="outline" onClick={() => setDialog('rules')}><SlidersHorizontal />Transfer & denda</Button>}
           {pusat && <Button variant="outline" onClick={() => setDialog('auto')}><CalendarClock />Tagihan otomatis</Button>}
           <Button variant="outline" onClick={() => setDialog('generate')}><ReceiptText />Buat tagihan</Button>
         </>} />
@@ -160,6 +162,7 @@ export default function Invoices() {
       {paying && <PaySheet {...paying} onClose={() => setPaying(null)} />}
       {dialog === 'generate' && <GenerateDialog branchId={branchId} month={month} onClose={() => setDialog(null)} />}
       {dialog === 'auto' && <AutoBillingDialog onClose={() => setDialog(null)} />}
+      {dialog === 'rules' && <PaymentRulesDialog onClose={() => setDialog(null)} />}
     </div>
   )
 }

@@ -12,6 +12,7 @@ import { discountsIn } from './discounts'
 import { addMonths, draft, groupByDue, monthKey, periodsIn, type Draft } from './periods'
 import { planOf, priceFor } from './programs'
 import { firstOfMonth } from './time'
+import { waitingInvoices, waitingOf } from './transfers'
 
 // Invoices (SPEC 6.4, 6.5): issuing what a month asks for, listing, voiding, overdue. An issued invoice never gains a
 // line. The unique index on (enrollment_fee_id, period_key) is what makes issuing idempotent. Paying is in payments.ts,
@@ -136,8 +137,9 @@ export const STATUS_SQL = "CASE WHEN x.voided_at IS NOT NULL THEN 'batal' WHEN x
 const FROM = 'bimbel_invoices x JOIN bimbel_students s ON s.id = x.student_id JOIN bimbel_branches b ON b.id = x.branch_id'
 const COLUMNS = `x.id, x.number, x.branch_id, b.name AS branch_name, x.student_id, s.name AS student_name, s.parent_name, s.parent_phone, x.issued_on, x.due_on, x.total, x.paid, x.owed, x.voided_at, x.void_reason, ${STATUS_SQL} AS status`
 
-/** Rows with their lines, read in one query per 100 invoices. */
+/** Rows with their lines, read in one query per 100 invoices, and the mark of a transfer that waits. */
 function withLines(sql: SqlStorage, rows: Row[]): Invoice[] {
+  const waiting = waitingInvoices(sql)
   const lines = new Map<number, InvoiceLine[]>()
   for (let from = 0; from < rows.length; from += 100) {
     const ids = rows.slice(from, from + 100).map(row => row.id)
@@ -147,7 +149,7 @@ function withLines(sql: SqlStorage, rows: Row[]): Invoice[] {
   }
   return rows.map(row => ({
     id: row.id, number: row.number, branchId: row.branch_id, branchName: row.branch_name, studentId: row.student_id, studentName: row.student_name, parentName: row.parent_name, parentPhone: row.parent_phone,
-    issuedOn: row.issued_on, dueOn: row.due_on, total: row.total, paid: row.paid, owed: row.owed, status: row.status, voidReason: row.void_reason, lines: lines.get(row.id) ?? [],
+    issuedOn: row.issued_on, dueOn: row.due_on, total: row.total, paid: row.paid, owed: row.owed, status: row.status, voidReason: row.void_reason, lines: lines.get(row.id) ?? [], waiting: waiting.has(row.id),
   }))
 }
 
@@ -184,11 +186,11 @@ export function listInvoices(sql: SqlStorage, userId: number, search: string): I
 export const invoicesOf = (sql: SqlStorage, studentId: number, open: boolean) =>
   withLines(sql, sql.exec<Row>(`SELECT ${COLUMNS} FROM ${FROM} WHERE x.student_id = ? ${open ? 'AND x.owed > 0' : ''} ORDER BY x.due_on, x.id`, studentId).toArray())
 
-/** What the pay sheet needs: a student's open invoices and balance. */
+/** What the pay sheet needs: a student's open invoices, balance and waiting transfers. */
 export function openInvoices(sql: SqlStorage, userId: number, studentId: number): OpenInvoices | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
-  return studentOf(sql, actor, studentId) ? { items: invoicesOf(sql, studentId, true), balance: balanceOf(sql, studentId) } : notFound('Siswa')
+  return studentOf(sql, actor, studentId) ? { items: invoicesOf(sql, studentId, true), balance: balanceOf(sql, studentId), waiting: waitingOf(sql, studentId) } : notFound('Siswa')
 }
 
 export function getInvoice(sql: SqlStorage, userId: number, id: number): InvoiceDetail | BimbelError {
@@ -196,7 +198,7 @@ export function getInvoice(sql: SqlStorage, userId: number, id: number): Invoice
   if (isError(actor)) return actor
   const row = sql.exec<Row>(`SELECT ${COLUMNS} FROM ${FROM} WHERE x.id = ?`, id).toArray()[0]
   if (!row || !reaches(actor, row.branch_id)) return notFound('Tagihan')
-  const payments = sql.exec<Omit<InvoicePayment, 'voided'> & { voidedAt: string | null }>(`SELECT p.id, p.number, p.token, sum(a.amount) AS amount, p.paid_on AS paidOn, p.method, p.voided_at AS voidedAt, p.void_reason AS voidReason, p.sent_at AS sentAt, u.username AS recordedBy
+  const payments = sql.exec<Omit<InvoicePayment, 'voided'> & { voidedAt: string | null }>(`SELECT p.id, p.number, sum(a.amount) AS amount, p.paid_on AS paidOn, p.method, p.voided_at AS voidedAt, p.void_reason AS voidReason, p.sent_at AS sentAt, u.username AS recordedBy
     FROM bimbel_invoice_lines l JOIN bimbel_allocations a ON a.line_id = l.id JOIN bimbel_payments p ON p.id = a.payment_id LEFT JOIN users u ON u.id = p.recorded_by
     WHERE l.invoice_id = ? GROUP BY p.id ORDER BY p.paid_on, p.id`, id).toArray().map(({ voidedAt, ...payment }) => ({ ...payment, voided: voidedAt !== null }))
   const money = new Map(sql.exec<{ id: number; paid: number; credited: number }>(`SELECT l.id, ${PAID_SQL} AS paid, ${CREDITED_SQL} AS credited FROM bimbel_invoice_lines l WHERE l.invoice_id = ?`, id).toArray().map(({ id, ...line }) => [id, line]))
@@ -242,7 +244,7 @@ export function overdue(sql: SqlStorage, userId: number, branchId: number | null
   const students = new Map<number, ArrearsRow>()
   for (const invoice of withLines(sql, rows)) {
     const row = students.get(invoice.studentId) ?? { studentId: invoice.studentId, studentName: invoice.studentName, branchName: invoice.branchName, parentName: invoice.parentName, parentPhone: invoice.parentPhone, invoices: [], owed: 0, oldestDue: invoice.dueOn }
-    row.invoices.push({ id: invoice.id, number: invoice.number, dueOn: invoice.dueOn, owed: invoice.owed, lines: invoice.lines })
+    row.invoices.push({ id: invoice.id, number: invoice.number, dueOn: invoice.dueOn, owed: invoice.owed, lines: invoice.lines, waiting: invoice.waiting })
     row.owed += invoice.owed
     students.set(invoice.studentId, row)
   }

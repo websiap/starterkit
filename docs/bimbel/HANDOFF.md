@@ -3,28 +3,30 @@
 ## Where the work stands (2026-12-24)
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1` and **`bimbel/v0.3.0` (2026-12-23, phase A)**; the installer catalog offers v0.3.0. PLAN phases 0–9 and A are done.
-- **Phase B is being built.** The user approved the prototype and questions 12–15 (decisions 19–22) on 2026-12-24. Steps 1 to 4 are done, one local commit each. **The work stops here**: the orchestrator reviews the migration and the money rules before steps 5 to 8.
+- **Phase B is being built.** The user approved the prototype and questions 12–15 (decisions 19–22) on 2026-12-24. Steps 1 to 5 are done, one local commit each; the orchestrator accepted 1 to 4. Steps 6 to 8 follow, then the work stops for a review.
 - Committed locally, **not pushed**: everything since `bimbel/v0.3.0`. Nothing is half-done.
-- `bun run check` and `bun run test` pass (92 test files). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
-- The user says nobody uses bimbel in production yet, only tests. Released migrations (0001 to 0004) still stay append only; 0005 is not released.
+- `bun run check` and `bun run test` pass (93 test files, 889 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
+- The user says nobody uses bimbel in production yet, only tests. Released migrations (0001 to 0004) still stay append only; 0005 is not released, but the orchestrator called it final: leave it unchanged, and ask before adding another.
 
 ## Next
 
-Wait for the orchestrator's review. Then PLAN phase B, step 5: the dialog `Transfer & denda`, waiting payments and the page `/app/transfer`. Start in `payments.ts`: `record` does everything at the moment money counts, so a waiting transfer stores its amounts in `payments.plan` and calls it on `Verifikasi`. `RECEIPT_SQL` already takes `verified_at` as the moment a receipt counts.
+PLAN phase B, step 6: transfer requests with the unique code (`bimbel_transfer_requests`, `bimbel_transfer_request_invoices`), `Kirim tagihan`, `Cari transfer`, and the options `Kode unik` and `Uang dari kode unik` in the dialog `Transfer & denda`. `payments.request_id` already exists; verification lives in `transfers.ts`, and `settle` in `payments.ts` is the one place where money of a payment counts. An open request must be cancelled wherever the owed amount of its invoices changes.
+
+Waiting for the user (through the orchestrator): what happens to months before a leave that were never billed. The current behaviour stays until then (SPEC §6.10).
 
 Not done, each needs its own request: pushing, a GitHub Release, release notes in the installer catalog, a deployment.
 
 ## What exists
 
 - `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`, `bimbel_0004_programs`: released, never edit; `bimbel_0005_balance`: phase B, not released), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code.
-- Money: `programs.ts` (fee items, prices), `periods.ts` (pure: what a fee asks for in a month, with its discount), `discounts.ts`, `pauses.ts` (leave), `enrollments.ts`, `invoices.ts` (issue, void, overdue, report), `allocations.ts` (the only place that puts money on invoice lines or takes it off), `payments.ts` (payment = receipt), `balance.ts` (ledger, credit notes, refunds), `autobilling.ts` (alarm), `preview.ts` (the browser's preview of an enrollment, same functions as the server), `wa.ts` (message texts).
+- Money: `programs.ts` (fee items, prices), `periods.ts` (pure: what a fee asks for in a month, with its discount), `discounts.ts`, `pauses.ts` (leave), `enrollments.ts`, `invoices.ts` (issue, void, overdue, report), `allocations.ts` (the only place that puts money on invoice lines or takes it off), `payments.ts` (payment = receipt; `hold` writes a waiting transfer, `settle` makes a payment count), `transfers.ts` (waiting transfers: list, verify, reject), `rules.ts` (the options of the dialog `Transfer & denda`), `balance.ts` (ledger, credit notes, refunds), `autobilling.ts` (alarm), `preview.ts` (the browser's preview of an enrollment, same functions as the server), `wa.ts` (message texts).
 - `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, `mobileNav`. `src/project/installer.json`: catalog title and description.
 - The pieces to copy from other branches are named per step in PLAN; the old-to-new data mapping and the measured row counts are in SPEC §6.18 and §6.19.
 
 ## Good to know
 
 - **After any change to money, use `moneyProblems()`** from `test-support.ts` in the test: it checks the whole database. Whoever issues invoices calls `applyBalance` after `issue`.
-- `bimbel.autoApplyBalance` is on and hidden; the dialog of step 5 makes it changeable.
+- The options of `Transfer & denda` are hidden settings, written only by `PUT /api/bimbel/payment-rules`. `loadMe` carries whether the menu shows `Transfer`; after a change that can alter it, call `useOutletContext<Workspace>().refresh()`.
 - **Traps for phase A.** `bimbel_attendance` is the teachers' attendance and `bimbel_sessions` the weekly schedule. Fees without a price must stay reported, not billed. A voided invoice keeps its period unless the admin released it. An older Worker refuses a database with a newer migration, so an upgrade has no way back except a backup.
 - **The first `bun run dev` applies 0004 and 0005 to the local `.wrangler/state`**, which still has the v0.2.1 data; there is no way back except a copy. For a browser check without touching local data, copy the project without `.git`, `.wrangler`, `.dev.vars` and `node_modules` to a temporary folder, link `node_modules`, start it on another port (5181), register `admin` and run `bun run seed -- --url http://localhost:5181`. For an upgrade check, do the same with `git archive bimbel/v0.2.1`, then give its `.wrangler` to a copy of the current code.
 - The invoice page is at `/app/spp`, although the menu says `Tagihan`.
