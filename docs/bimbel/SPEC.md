@@ -1,6 +1,6 @@
 # Bimbel on the starter: requirements and design
 
-Status: approved by the user on 2026-12-23. Phase A of the new payment model is built and released (`bimbel/v0.3.0`), like everything before it. The parts marked (B) and (C) are not built; what they still need answered is in section 11. Approval covers the document; release and deployment each need the user's go-ahead.
+Status: approved by the user on 2026-12-23. Phase A of the new payment model is built and released (`bimbel/v0.3.0`), like everything before it. Phase B, the parts marked (B), was approved by the user on 2026-12-24 (decisions 16–18) and is not built: its prototype waits for the user's review. Phase C, marked (C), is not built; what it still needs answered is in section 11. Approval covers the document; release and deployment each need the user's go-ahead.
 
 The bimbel app manages a tutoring business (bimbel) with several branches: students, teachers and their quota of students, weekly sessions, teacher attendance by rotating QR code, programs with their fees (monthly tuition, instalments, session packages, visits), invoices and receipts, branch cash books, and a central view across branches. The reference is [imismaindra/SIMANLES](https://github.com/imismaindra/SIMANLES) (Laravel 13, Livewire, MySQL; an ITATS capstone project, cached by `opensrc path imismaindra/SIMANLES`). Its license is "Academic" and unclear: **read it for behaviour and rules only; never copy its code, views, strings or data.** Everything here is written from our own understanding, in the starter's structure.
 
@@ -19,14 +19,14 @@ In scope (reference requirement ids in brackets):
 - Schedule: weekly sessions per teacher on the business's lesson days (a setting), with no overlap for the same teacher across branches, nor for the same student; teachers read their week on a phone [KF-14 to KF-16].
 - Attendance: a branch screen (kiosk, no login: paired once with a code that a branch admin enters) shows a QR code that changes every 30 seconds; teachers scan it with their phone to check in, then again to check out; branch admins can record attendance by hand (present, permission, sick, absent); daily, 7-day and monthly summaries; teachers see their own history and monthly totals [KF-17 to KF-19, KF-31, KF-33].
 - Programs and fees: programs with fee items (one-time, recurring, instalments; later session packages and per visit), enrollments that keep the price they started with, invoices with several lines issued once per period (by hand and automatically), payment in full or in part with one unique sequential receipt number per payment, a printable receipt, a private receipt link sent to the parent through a `wa.me` link, overdue invoices [KF-20 to KF-25, KNF-07].
-- Discounts, leave, a money balance per student, credit notes and refunds, and an optional check of incoming transfers with a unique code [KF-29].
+- Discounts, leave, a money balance per student, credit notes and refunds, an optional check of incoming transfers with a unique code, and an optional late fee [KF-29].
 - Student attendance, feeding session packages and per-visit billing.
 - Cash book: income and expenses per branch and category; payments and refunds are entered automatically; monthly profit and loss per branch and for all branches [KF-26, KF-27].
 - Dashboards for the central admin and the branch admin [KF-04, KF-05].
 - Audit log of sensitive changes, read by the central admin [KF-30].
 - Backup: the starter's backup, unchanged [KNF-10].
 
-Out of scope unless the user asks: native apps, a payment gateway (payments are recorded by staff), report cards and grades, a WhatsApp or email gateway (messages go through `wa.me` links typed by staff), a portal for parents, photos of transfer proofs, blocking access for late payers, spreading revenue over months, moving a student to another branch, migrating data from a running database of the reference app, server-generated PDF files.
+Out of scope unless the user asks: native apps, a payment gateway (payments are recorded by staff), report cards and grades, a WhatsApp or email gateway (messages go through `wa.me` links typed by staff), a portal for parents, photos of transfer proofs, blocking access for late payers (decision 17), spreading revenue over months, moving a student to another branch, migrating data from a running database of the reference app, server-generated PDF files.
 
 ### Where we deliberately differ from the reference
 
@@ -78,10 +78,10 @@ A `member` that is neither (an account not yet linked) sees only "Akun Anda belu
 | Kiosk devices (pair, list, revoke) | any branch | own branch | none |
 | Scan | none | none | yes |
 | Attendance summaries | all | own branch | own history |
-| Enrollments, invoices, payments, verifying transfers (B), cash book | all | own branch | **none** (403 from the server, entries hidden) |
-| Voiding a receipt; credit notes, undoing a use of balance, refunds (B) | yes | none (403) | none |
+| Enrollments, invoices, payments, cash book; verifying or rejecting transfers, using a balance, leave, attaching a discount, waiving a late fee (B) | all | own branch | **none** (403 from the server, entries hidden) |
+| Voiding a receipt; credit notes, undoing a use of balance, refunds, and voiding either (B) | yes | none (403) | none |
 | Student attendance (C) | all | own branch | own students, no amounts |
-| Programs and prices, discounts (B), branches, settings, audit log, users, backup | yes | none (branch admins read the programs of their branch to enroll) | none |
+| Programs and prices, the list of discounts (B), branches, settings, audit log, users, backup | yes | none (branch admins read the programs of their branch to enroll) | none |
 
 A teacher who teaches at several branches belongs to each through `bimbel_teacher_branches`; a branch admin manages a teacher's profile only if the teacher teaches at the admin's branch, and assigns them only students of that branch.
 
@@ -117,11 +117,12 @@ All tables start with `bimbel_`. Ids are `INTEGER PRIMARY KEY`. Money is an inte
 | `allocations` | `id`, `line_id`, `amount` > 0, `payment_id`, `voided_at`; (B) `balance_id`. Exactly one of the two sources is set. |
 | `receipt_counters` | `(branch_id, year, month)` PK, `last` integer. |
 | `cash` | `id`, `branch_id`, `date`, `type` in `masuk`, `keluar`, `category`, `amount` > 0, `note`, `source` in `manual`, `pembayaran`, `pengembalian`, `pendaftaran` (only entries from before phase A), `source_id` nullable, `voided_at` nullable, `recorded_by`. Index `(branch_id, date)`, `(source, source_id)`. |
-| `discounts`, `enrollment_fee_discounts` (B) | Name, `percent` or `fixed`, value, `active`; and per enrollment fee the copied kind and value with `valid_from`, `valid_to` nullable. |
-| `enrollment_pauses` (B) | `id`, `enrollment_id`, `from_on`, `to_on` nullable. At most one open per enrollment. |
-| `balance` (B) | `id`, `student_id`, `branch_id`, `delta` <> 0, `kind`, `payment_id` or `credit_note_id` nullable, `note`, `recorded_by`, `at`. Append only: undoing adds the opposite row. Index `(student_id)`. |
-| `credit_notes` (B) | `id`, `line_id` not null, `amount` > 0, `to_balance` (0 to `amount`), `reason`, `recorded_by`, `at`, `voided_at`. |
-| `transfer_requests`, `transfer_request_invoices` (B) | `id`, `branch_id`, `student_id`, `amount`, `code` 1–999 nullable, `payable`, `status` in `terbuka`, `terpakai`, `batal`, `kedaluwarsa`, `expires_on`; and the invoices with the amount asked. Unique `(payable)` while `terbuka` and with a code. |
+| `discounts` (B) | `id`, `name` unique, `kind` in `percent`, `fixed`, `value` (1–100 for a percent, else > 0), `active`. |
+| `enrollment_fee_discounts` (B) | `id`, `enrollment_fee_id`, `discount_id`, the copied `name`, `kind` and `value`, `valid_from` and `valid_to` (months; the last one nullable). |
+| `enrollment_pauses` (B) | `id`, `enrollment_id`, `from_on`, `to_on` nullable (the last day of the leave). At most one open per enrollment. |
+| `balance` (B) | `id`, `student_id`, `branch_id`, `delta` <> 0, `kind` in `lebih`, `nota`, `pakai`, `kembali`, `batal`, `payment_id` or `credit_note_id` nullable, `undoes` nullable and unique (the row a `batal` row reverses), `note`, `recorded_by` (null for the automatic use), `at`. Append only: undoing adds the opposite row. Index `(student_id)`. |
+| `credit_notes` (B) | `id`, `line_id` not null, `amount` > 0, `to_balance` (0 to `amount`), `reason`, `recorded_by`, `at`, `voided_at`, `void_reason`. |
+| `transfer_requests`, `transfer_request_invoices` (B) | `id`, `branch_id`, `student_id`, `amount`, `code` 1–999 nullable, `payable`, `status` in `terbuka`, `terpakai`, `batal`, `kedaluwarsa`, `sent_on`, `expires_on`; and the invoices with the amount asked. Unique `(payable)` while `terbuka` and with a code. |
 | `student_attendance` (C) | `id`, `enrollment_id`, `date`, `start_min`, `status` in `hadir`, `izin`, `alpa`, `teacher_id` nullable, `note`, `recorded_by`, `billed_line_id` nullable. Unique `(enrollment_id, date, start_min)`. Partial index on unbilled rows. Not `attendance`, which is the teachers'. |
 | `session_lots` (C) | `id`, `line_id` unique, `enrollment_id`, `sessions`, `cancelled`, `granted_on`, `expires_on` nullable. |
 | `session_uses` (C) | `attendance_id` PK, `lot_id`. |
@@ -129,7 +130,7 @@ All tables start with `bimbel_`. Ids are `INTEGER PRIMARY KEY`. Money is an inte
 | `kiosk_pairings` | `token_hash` PK, `code` unique (8 characters), `agent` (browser and system, from the User-Agent, at most 120 characters), `created_at`, `expires_at` (10 minutes after `created_at`). Short-lived: **rowless** (left out of backups). |
 | `audit` | `id`, `at`, `user_id`, `username` (snapshot), `branch_id` nullable, `action`, `detail` (JSON). Append only. |
 
-Settings (`src/features/bimbel/settings.ts`, starter settings engine): `bimbel.businessName` ("Lembaga Bimbingan Belajar"), `bimbel.receiptFooter` (text), `bimbel.teacherQuota` (6, 1–20), `bimbel.qrWindowSeconds` (30, 15–120), `bimbel.timezone` (`Asia/Jakarta`), `bimbel.autoBilling` (on/off, default on), `bimbel.billingDay` (day of the month for automatic bills, 1–28, default 1), `bimbel.weekdays` (lesson days, a set of 1–7, Monday = 1; default Monday to Saturday). `bimbel.rounding` (1, 100, 500 or 1000; default 1000). Phase B adds `bimbel.verifyTransfers` (off), `bimbel.transferInfo` (text), `bimbel.uniqueCode` (on), `bimbel.uniqueCodePolicy` (`pendapatan` or `saldo`; default `pendapatan`), `bimbel.autoApplyBalance` (on), `bimbel.lateFee` (0) and `bimbel.graceDays` (7). `bimbel.registrationFee` is replaced by a price of the fee item `Pendaftaran`. None of them is a secret. Some (`weekdays`, `autoBilling`, `billingDay`, and in phase B `lateFee`, `graceDays`) are hidden from the starter's settings form and API, because changing them needs a check against other data (a lesson day with sessions cannot be turned off; saving the billing setting reschedules the alarm): the Jadwal page (`PUT /api/bimbel/lesson-days`) and the SPP page (`PUT /api/bimbel/billing`) write them.
+Settings (`src/features/bimbel/settings.ts`, starter settings engine): `bimbel.businessName` ("Lembaga Bimbingan Belajar"), `bimbel.receiptFooter` (text), `bimbel.teacherQuota` (6, 1–20), `bimbel.qrWindowSeconds` (30, 15–120), `bimbel.timezone` (`Asia/Jakarta`), `bimbel.autoBilling` (on/off, default on), `bimbel.billingDay` (day of the month for automatic bills, 1–28, default 1), `bimbel.weekdays` (lesson days, a set of 1–7, Monday = 1; default Monday to Saturday). `bimbel.rounding` (1, 100, 500 or 1000; default 1000). Phase B adds `bimbel.verifyTransfers` (off), `bimbel.transferInfo` (text), `bimbel.uniqueCode` (on), `bimbel.uniqueCodePolicy` (`pendapatan` or `saldo`; default `pendapatan`), `bimbel.autoApplyBalance` (on), `bimbel.lateFee` (0), `bimbel.graceDays` (7, 0–60) and `bimbel.lateFeeSince` (the day the late fee was turned on; empty while it is off). `bimbel.registrationFee` is replaced by a price of the fee item `Pendaftaran`. None of them is a secret. Some (`weekdays`, `autoBilling`, `billingDay`, and all those of phase B) are hidden from the starter's settings form and API, because changing them needs a check against other data (a lesson day with sessions cannot be turned off; saving the billing setting or the late fee reschedules the alarm; a unique code needs an account to transfer to): the Jadwal page (`PUT /api/bimbel/lesson-days`) and the Tagihan page (`PUT /api/bimbel/billing`, and for phase B `PUT /api/bimbel/payment-rules`, the dialog `Transfer & denda`) write them. In the prototype these dialogs are tabs of `Cabang & pengaturan`.
 
 `rowlessTables`: `kiosk_pairings` only (pending requests live for minutes; after a restore a screen simply asks for a new code). Every other table belongs in backups. QR tokens are not stored.
 
@@ -141,7 +142,7 @@ Settings (`src/features/bimbel/settings.ts`, starter settings engine): `bimbel.b
 
 ### 4.2 Status, archive, edit
 
-- `cuti` keeps the teacher; `keluar` removes the teacher (frees the slot), removes the student's sessions and stops the enrollments (section 6.2). Back from `keluar`, the student is enrolled again; old invoices stay as they are.
+- `cuti` keeps the teacher; `keluar` removes the teacher (frees the slot), removes the student's sessions and stops the enrollments (section 6.2). Back from `keluar`, the student is enrolled again; old invoices stay as they are. (B) The dialog names a balance that is left; it is not paid out by itself.
 - Back to `aktif` from `cuti` keeps the teacher only if the quota still allows it; otherwise the teacher is removed and the answer says so.
 - Archive (`Arsipkan`) sets `archived_at`; archived students leave lists, counts and billing, but their enrollments, invoices, receipts and cash entries stay. Restore is possible. There is no hard delete.
 - Changing the grade re-checks the teacher's levels; a teacher who does not teach the new level is removed, with a notice.
@@ -230,7 +231,7 @@ A line is identified by its enrollment fee and a **period key**. The key comes f
 
 ### 6.4 Issuing invoices
 
-`bimbelGenerateInvoices(userId, branchId | all, year, month)` issues what month *m* asks for: for each enrollment fee of a non-archived student in an active branch, it works out the month's key (section 6.3) and inserts the line only if no line holds that key. Recurring fees need an `aktif` enrollment and a student not on leave; instalments follow section 6.2. Lines of one student with the same due date go in **one invoice**; an issued invoice never gains lines. It returns `{ created, existing, noPrice: [names] }`. Current or past months only.
+`bimbelGenerateInvoices(userId, branchId | all, year, month)` issues what month *m* asks for: for each enrollment fee of a non-archived student in an active branch, it works out the month's key (section 6.3) and inserts the line only if no line holds that key. Recurring fees need an `aktif` enrollment and a student not on leave (B: a period whose first day is in no leave, section 6.10); instalments follow section 6.2. Lines of one student with the same due date go in **one invoice**; an issued invoice never gains lines. It returns `{ created, existing, noPrice: [names] }`. Current or past months only.
 
 - **Idempotent**: the unique index on `(enrollment_fee_id, period_key)` refuses a second line, whoever calls and however often.
 - Enrolling issues the one-time fees, the DP, and every period from the start month up to the current month (the start month even when it is ahead). What was due before that day is due on it, so it lands on one invoice.
@@ -265,40 +266,76 @@ Voiding (`Batalkan tagihan`, with a reason, central admin or branch admin) is al
 
 The central admin voids a receipt with a reason, in one write: `voided_at` on the payment and its allocations, each amount goes back to its invoice's `owed`, its cash entries are voided (kept, struck through, left out of totals), one audit row. The number is never reused. Phases B and C add two refusals, checked in the same write:
 
-- **(B)** money from this payment that went to the balance and is spent: "Kelebihan bayar dari kwitansi ini sudah dipakai. Batalkan pemakaian saldonya dulu."
+- **(B)** money from this payment that went to the balance and is spent: "Kelebihan bayar dari kwitansi ini sudah dipakai. Batalkan pemakaian saldonya dulu." Also a credit note on a line it paid that moved money to the balance (section 6.11).
 - **(C)** a session package this payment settled, with sessions already used: "Paket sesi dari kwitansi ini sudah dipakai 3 sesi. Batalkan kehadirannya dulu, atau buat nota kredit untuk sisa sesinya." Unused sessions are cancelled with the payment; settling the invoice again grants them again, with a new expiry.
 
 ### 6.9 Discounts (B)
 
-The central admin defines discounts (name, percent or fixed amount). An admin attaches them to an enrollment fee with a first and an optional last month; the value is copied, like the price. For a period the ones valid on its first day apply: percents first (added together, rounded down to a rupiah), then fixed amounts, never below 0. The line stores the full price and the discount. A discount on one fee item never touches another. The one-off registration discount (section 4.1) stays: it exists since v0.1.0 and needs no definition.
+The central admin defines discounts (name, percent or fixed amount) in the tab `Diskon` of the program page ("Nama diskon sudah dipakai."). Either admin attaches one to an enrollment fee with a first and an optional last month, on the student card or while enrolling; name, kind and value are copied, like the price. For a period the ones valid in its month apply: percents first (added together, at most 100, rounded down to a rupiah), then fixed amounts, never below 0. The line stores the full price and the discount.
+
+- A discount on one fee item never touches another. It applies to recurring fees and to every instalment and the DP that fall in its months (a fixed amount is cut from each of them), not to one-time fees: those have the one-off registration discount (section 4.1), which exists since v0.1.0 and needs no definition.
+- The same discount twice on a fee in the same month is refused: "Diskon ini sudah terpasang di bulan yang sama." So is one that was deactivated: "Diskon ini sudah nonaktif."
+- `Akhiri` makes the current month its last one; a discount that had not started is removed. Issued invoices never change. The dialog shows the next invoices with the discount before it is saved, from the same functions as the server (`periods.ts`).
 
 ### 6.10 Leave (B)
 
-A leave (`Cuti`) belongs to an enrollment: a first day, and a last day set on return. Setting a student to `cuti` opens one on each active enrollment and `aktif` closes them; one program can also be paused alone, the student staying `aktif`. A recurring period whose first day falls in a leave is skipped, also when a past month is generated later. It does not prolong a plan with a fixed number of periods (proposed, open question 7). Instalments go on. An invoice issued before the leave was recorded is voided by hand. In phase A, as in v0.2.1, a student who is `cuti` at the moment of the run gets no recurring line; the phase B migration opens a leave from the first day of the current month for each of them.
+A leave (`Cuti`) belongs to an enrollment: a first day, and a last day set on return. Setting a student to `cuti` opens one on each active enrollment that has none, and `aktif` closes them all; one program can also be paused alone, the student staying `aktif`. **A recurring period whose first day falls in a leave is skipped**, also when a past month is generated later. It does not prolong a plan with a fixed number of periods (decision 18). Instalments go on.
+
+- The first day of a leave of the whole student is at most today; a leave of one program may start later. A first day before the enrollment's start becomes the start.
+- An invoice issued before the leave was recorded is voided by hand; the dialog names the unpaid ones the leave would cover.
+- On return the admin gives the first day back, from the leave's first day ("Tanggal kembali tidak boleh sebelum hari pertama cuti.") to today ("Tanggal kembali paling lambat hari ini."). The day before it is the last day of the leave; back on the first day means there was no leave. In the same write the current month is issued if its first day is no longer in a leave, as when enrolling: back on 1 December bills December at once, back on 2 December starts with January.
+- Ending an enrollment closes its leave.
+- In phase A, as in v0.2.1, a student who is `cuti` at the moment of the run gets no recurring line; the phase B migration opens a leave from the first day of the current month for each of them.
 
 ### 6.11 Balance, credit notes and refunds (B)
 
-**Balance** (`Saldo`) is a ledger per student, in rupiah; the balance is the sum of its rows and no write may take it below 0. Money comes in from what a payment leaves over after its invoices (`Simpan kelebihan ke saldo` in the pay sheet, which now also asks for the amount received; a deposit may have no invoice at all), from a credit note on a paid line, and from the unique code when so set. It goes out to invoices (`Pakai saldo`; also by itself on each new invoice when `bimbel.autoApplyBalance` is on, oldest due first) and as a refund. Using it writes allocations but no cash entry: the cash came in with the payment, under category `Saldo siswa`. The central admin can undo a use, with a reason.
+For every invoice that is not voided, and for each of its lines, **total = paid + owed + credited**, after every write.
 
-**Credit note** (`Nota kredit`): the central admin lowers an issued line, with a reason. It always names an invoice line; `1 <= amount <= line amount − credited before`: "Nominal melebihi nilai tagihan ini." It first lowers what is owed on that line, so an unpaid invoice becomes smaller or `lunas` and leaves the overdue list; only the rest, already paid, goes to the balance. Issued receipts do not change. A credit note is voided with a reason while its balance part is unspent.
+**Balance** (`Saldo`) is a ledger per student, in rupiah; the balance is the sum of its rows and no write may take it below 0 ("Saldo tidak cukup."). Money comes in:
 
-**Refund** (`Kembalikan saldo`): the central admin pays out part of the balance: a negative ledger row and a cash entry `keluar`, category `Pengembalian`, source `pengembalian`. Giving back a paid invoice is a credit note, then a refund.
+- from what a payment leaves over after its invoices. The pay sheet now asks for the amount received (`Uang diterima`). More than the chosen invoices needs `Simpan kelebihan ke saldo`, else "Ada kelebihan Rp 50.000. Centang "Simpan kelebihan ke saldo" atau ubah nominalnya."; less is refused. A deposit (`Setor`) may have no invoice at all;
+- from a credit note on a paid line;
+- from the unique code when so set, and from a verified transfer whose invoice needs it no more (section 6.12).
+
+It goes out to invoices with `Pakai saldo`, and by itself on each new invoice at the moment it is issued, oldest due first, while `bimbel.autoApplyBalance` is on. Using it writes one ledger row and its allocations per invoice, so each use can be undone alone, but no cash entry: the cash came in with the payment, under category `Saldo siswa`. The central admin undoes a use (`Batalkan pemakaian`), with a reason. The receipt lists money kept as balance as its own row, `Disimpan sebagai saldo siswa`.
+
+**Credit note** (`Nota kredit`): the central admin lowers an issued line, with a reason. It always names an invoice line; `1 <= amount <= line amount − credited before`: "Nominal melebihi nilai tagihan ini." It first lowers what is owed on that line, so an unpaid invoice becomes smaller or `lunas` and leaves the overdue list; only the rest, already paid, goes to the balance. Issued receipts do not change. It is voided with a reason, which puts the line back as it was, while its balance part is unspent: "Saldo dari nota kredit ini sudah dipakai. Batalkan pemakaian saldonya dulu."
+
+While a line has a credit note that moved money to the balance, what paid that line cannot be taken back: voiding the receipt, or undoing the use of balance, is refused with "Tagihan ini punya nota kredit yang sudah masuk saldo. Batalkan nota kreditnya dulu." Otherwise the same money would be returned twice.
+
+**Refund** (`Kembalikan saldo`): the central admin pays out part of the balance ("Nominal melebihi saldo siswa."): a negative ledger row and a cash entry `keluar`, category `Pengembalian`, source `pengembalian`. Giving back a paid invoice is a credit note, then a refund. A wrong refund is cancelled by the central admin with a reason: the opposite ledger row, and the cash entry struck through.
 
 ### 6.12 Verifying transfers and the unique code (B)
 
-**`bimbel.verifyTransfers`** (decision 11), off by default and off after an upgrade: a transfer is received at once, as in section 6.6. When on, `transfer` payments start as `menunggu`: no receipt number, no allocation, no cash entry, the invoices stay open, and the chosen amounts are kept with the payment. `Verifikasi` re-checks them in one write: what still fits is allocated, the rest goes to the balance, and only now come the number, token and cash entry. `Tolak` needs a reason and changes nothing else. Turning the setting off leaves waiting payments waiting; they can still be verified. Cash is never verified.
+**`bimbel.verifyTransfers`** (decision 11), off by default and off after an upgrade: a transfer is received at once, as in section 6.6. When on, `transfer` payments start as `menunggu`: no receipt number, no allocation, no cash entry, the invoices stay open, and the chosen amounts are kept with the payment. Cash is never verified.
 
-**Unique code.** The code is sent with the bill, before any payment exists, so it lives on a **transfer request**. With verification and `bimbel.uniqueCode` on, `Kirim tagihan` on one or more open invoices of a student creates the request: the sum owed, a code of 1–999, and the exact amount to transfer, shown in the `wa.me` text with `bimbel.transferInfo` (bank and account).
+Both admins verify and reject (decision 16), on the page `Transfer` (`/app/transfer`). The menu shows it while verification is on or a transfer waits; Beranda says how many wait.
+
+- `Verifikasi` re-checks the kept amounts in one write: what still fits is allocated, the rest goes to the balance (the page says so before), and only now come the number, token and cash entries. Number and cash entries follow the date of the transfer, not of the check.
+- `Tolak` needs a reason and changes nothing else.
+- Either on a transfer that no longer waits is refused: "Transfer ini sudah diproses."
+- Turning the setting off leaves waiting payments waiting; they can still be verified.
+- An invoice with a waiting transfer carries the mark `Transfer menunggu` in every list, and the pay sheet warns, so the money is not recorded twice.
+
+**Unique code.** The code is sent with the bill, before any payment exists, so it lives on a **transfer request**. With verification and `bimbel.uniqueCode` on, `Kirim tagihan` on one or more open invoices of a student creates the request: the sum owed, a code of 1–999, and the exact amount to transfer, shown in the `wa.me` text with `bimbel.transferInfo` (bank and account; required when codes are on: "Isi rekening tujuan dulu."). Otherwise the reminder text of section 6.7 stays as it is.
 
 - The exact amount is unique among open requests of **all branches** (branches may share a bank account); the code starts at a random number and walks up. When all 999 are taken the request has no code and says so: "Kode unik habis. Cocokkan transfer ini secara manual."
 - Sending the same invoices again, with the same sums, reuses the open request and its code. Any change to what is owed on them, or a new request for one of them, cancels it.
-- A request lapses after 30 days (proposed). There is no job for it: whoever looks for a code first closes the lapsed ones in the same write.
-- `Cari transfer` takes the amount from the bank statement and finds the one open request; recording it fills in the student, invoices and amount. The request stays reserved while the payment waits, is used up on verification and reopens on rejection. An unknown amount is recorded by hand.
-- The code's rupiah are income (`Pendapatan lain`) or go to the balance: `bimbel.uniqueCodePolicy`.
+- A request lapses after 30 days (proposed), unless a transfer for it waits. There is no job for it: whoever looks for a code or an amount first closes the lapsed ones in the same write.
+- `Cari transfer` takes the amount from the bank statement and finds the one open request in the admin's reach; another branch's is not found. It fills in the student, invoices and amount. `Catat dan verifikasi` receives it in one step, because the statement is in view; `Catat dulu` leaves it waiting. The request stays reserved while the payment waits ("Permintaan ini sudah diproses."), is used up on verification and reopens on rejection. An unknown amount is recorded by hand.
+- The code's rupiah are income (`Pendapatan lain`) or go to the balance: `bimbel.uniqueCodePolicy`. The receipt lists them as `Kode unik transfer`.
 
 ### 6.13 Late fee (B)
 
-`bimbel.lateFee` (0 = off, the default) and `bimbel.graceDays` (7). When on, the single alarm wakes daily (its next time is the earlier of the billing run and tomorrow 00:10) and issues, for each invoice still owed more than `graceDays` after its due date, **one separate invoice** with the fee, linked by `late_of`. `late_of` is unique, so an invoice gets one late fee ever, however many days pass; voiding it is how a fee is waived, and it does not come back. Late fee invoices get no late fee themselves. Only invoices due on or after the day the fee was turned on count, so turning it on never fines old arrears. Voiding an invoice voids its unpaid late fee.
+Built, and off by default (decision 17): `bimbel.lateFee` (0 = off) and `bimbel.graceDays` (7). When on, the single alarm wakes daily (its next time is the earlier of the billing run and tomorrow 00:10) and issues, for each invoice still owed more than `graceDays` after its due date, **one separate invoice** with the fee, linked by `late_of`: one line `Denda keterlambatan <invoice number>`, category `Denda`, due on the day it is issued. Due 30 November with 7 days of grace: the fee comes on 8 December.
+
+- `late_of` is unique, so an invoice gets one late fee ever, however many days pass. Voiding it is how a fee is waived (`Hapus denda`, both admins, with a reason, no question about billing again), and it does not come back.
+- Late fee invoices get no late fee themselves. Nor do invoices of archived students.
+- Only invoices due on or after the day the fee was turned on (`bimbel.lateFeeSince`) count, so turning it on never fines old arrears; off and on again starts from the new day.
+- **No late fee while a transfer for that invoice waits**: the parent has paid and the office has not looked yet. If it is rejected, the next night issues the fee.
+- Voiding an invoice voids its unpaid late fee.
+
+Nothing is ever blocked for a late payer (decision 17): the design's `block_after_days` is dropped.
 
 ### 6.14 Student attendance (C)
 
@@ -326,7 +363,7 @@ Each `credit` line, once nothing is owed on it, grants one **lot**: its number o
 ### 6.17 Reports
 
 - Phase A: `Tunggakan`; `Kartu siswa` (`/app/siswa/:id`, opened from the student's name: enrollments, invoices and payments, newest first; also where a student is enrolled in another program, a program is ended, and the open invoices are paid); invoiced and paid per program and category for a month.
-- Phase B: `Umur piutang` (owed by days late: 0–30, 31–60, 61–90, over 90), `Menunggu verifikasi`, `Saldo siswa` (what the business owes students).
+- Phase B: `Umur piutang` (what is overdue, per student, by days late: 1–30, 31–60, 61–90, over 90; its total is that of `Tunggakan`), `Menunggu verifikasi` (number and sum, above the list on the page `Transfer`), `Saldo siswa` (what the business owes students, those who left or are archived included). The report per program shows invoiced, credited, paid (from the balance too) and left. The student card gains the balance, its ledger (`Buku saldo`), leave and discounts.
 - Phase C: remaining sessions per enrollment, with the next expiry.
 
 Branch admins see their branch; the central admin all. Each total equals the sum of the rows it lists.
@@ -442,6 +479,14 @@ By the user on 2026-12-23:
 14. **Invoice numbers run per branch per year** (section 6.4).
 15. **Moving a student to another branch** comes later, as its own small phase.
 
+By the user on 2026-12-24, for phase B:
+
+16. **Who does what with money**: both admins verify or reject transfers; credit notes, refunds and voiding a receipt only the central admin (sections 2, 6.11, 6.12).
+17. **Late fee**: built, off by default. Access is never blocked for late payers; `block_after_days` of the design is dropped (section 6.13).
+18. **A leave does not prolong** a program with a fixed number of periods; it keeps its end month (section 6.10).
+
+Recommended, followed unless the user objects (told on 2026-12-24, no objection): questions 10 and 11 of section 11.
+
 ## 10. Acceptance
 
 The reference's test cases, adapted, are acceptance tests (Vitest in workerd, through `call()` and RPC):
@@ -474,14 +519,14 @@ The reference's test cases, adapted, are acceptance tests (Vitest in workerd, th
 | TC-27 | Another branch's enrollment, invoice or payment answers 404; a program of another branch cannot be chosen; a branch admin changing a program gets 403. |
 | TC-28 | Rows: for 100 students, a first run, a repeated run and a payment stay within twice the numbers of section 6.19; the overdue query uses the partial index (`EXPLAIN QUERY PLAN`). |
 | **Phase B** | |
-| TC-29 | Discounts: percent before fixed, never below 0, only within their months and only on their fee item; 100% gives a `lunas` invoice of Rp 0; changing a discount later changes no enrollment. |
-| TC-30 | **Leave.** A period whose first day is in a leave is skipped, also when generated afterwards; the next ones keep their keys, and `periods` is not prolonged; instalments go on. Pausing one program leaves the other billed. The migration opens a leave for each `cuti` student. |
-| TC-31 | **Credit note.** On an unpaid invoice for its full amount: nothing owed, gone from the overdue list, no balance. On a part-paid one: first what is owed, the rest to the balance. More than the line, or without a line, is refused. Old receipts read the same. |
-| TC-32 | Balance: an overpayment and a deposit land in it; a new invoice uses it, with no second cash entry; it never goes below 0; voiding a payment whose excess is spent is refused and writes nothing; a refund lowers it and writes a `keluar` entry; the sum of the ledger equals the report. |
-| TC-33 | Verification off: a transfer is received at once. On: it waits with no number, allocation or cash entry; verifying does all in one write, and what an invoice no longer needs goes to the balance; verifying twice is refused; rejecting leaves the invoices open. |
-| TC-34 | **Unique code.** Sending a bill stores the code before any payment exists; the amount from the statement finds that request; sending again keeps the code; two open requests never share an amount, across branches too; with all 999 taken the request is made without a code; a lapsed, cancelled or used code can be given out again. |
-| TC-35 | **Late fee.** Running the job on 10 days in a row gives one late fee per invoice; a voided one does not return; none within the grace days, on a late fee invoice, or for invoices due before it was turned on; the database itself refuses a second late fee for the same invoice. |
-| TC-36 | Ageing, waiting transfers and balances add up to their rows and stay within the branch. |
+| TC-29 | Discounts: percent before fixed, never below 0, only within their months and only on their fee item; 100% gives a `lunas` invoice of Rp 0; changing a discount later changes no enrollment, ending one no issued invoice; the same one twice in a month is refused; a branch admin attaches one but gets 403 on the list of discounts. |
+| TC-30 | **Leave.** A period whose first day is in a leave is skipped, also when generated afterwards; the next ones keep their keys, and `periods` is not prolonged; instalments go on. Pausing one program leaves the other billed. Back on the 1st issues the current month at once, back on the 2nd does not; a return before the leave or after today is refused. The migration opens a leave for each `cuti` student. |
+| TC-31 | **Credit note.** On an unpaid invoice for its full amount: nothing owed, gone from the overdue list, no balance. On a part-paid one: first what is owed, the rest to the balance. More than the line, or without a line, is refused. Old receipts read the same. Voiding it puts the line back, and is refused once its balance is spent; voiding the receipt under it is refused first. After each step total = paid + owed + credited. A branch admin gets 403. |
+| TC-32 | Balance: an overpayment and a deposit land in it; a new invoice uses it, with no second cash entry; it never goes below 0; voiding a payment whose excess is spent is refused and writes nothing; a refund lowers it and writes a `keluar` entry, and cancelling it reverses both; money above the invoices without `Simpan kelebihan ke saldo` is refused; undoing a use, a refund or its cancelling by a branch admin gets 403; the sum of the ledger equals the report. |
+| TC-33 | Verification off: a transfer is received at once. On: it waits with no number, allocation or cash entry; verifying does all in one write, and what an invoice no longer needs goes to the balance; verifying twice is refused; rejecting leaves the invoices open; a branch admin does both for the own branch, and another branch's transfer answers 404; turned off, a waiting one can still be verified. |
+| TC-34 | **Unique code.** Sending a bill stores the code before any payment exists; the amount from the statement finds that request; sending again keeps the code; two open requests never share an amount, across branches too; with all 999 taken the request is made without a code; a lapsed, cancelled or used code can be given out again; a branch admin does not find another branch's amount; a request with a waiting transfer does not lapse, and reopens on rejection; the code's rupiah land where `uniqueCodePolicy` says. |
+| TC-35 | **Late fee.** Running the job on 10 days in a row gives one late fee per invoice; a voided one does not return; none within the grace days, on a late fee invoice, for invoices due before it was turned on, or while a transfer for the invoice waits; voiding an invoice voids its unpaid late fee; the database itself refuses a second late fee for the same invoice. |
+| TC-36 | Ageing, waiting transfers and balances add up to their rows and stay within the branch; ageing equals the overdue total; balances of students who left are counted; invoiced = credited + paid + left per program. |
 | **Phase C** | |
 | TC-37 | A teacher records attendance only for own students and within 7 days, sees no amounts, and gets 404 for others; the same lesson twice is refused; the teachers' QR attendance is unchanged. |
 | TC-38 | **Sessions expire per lot.** With 2 left in a lot that expired and 8 in a new one, 8 remain, not 10; use goes to the lot that expires first; attendance dated before the expiry but entered later uses the old lot; a leave moves the expiry; undoing gives the session back; without sessions the attendance is saved uncovered and the next lot covers it. |
@@ -494,12 +539,19 @@ Plus: the alarm generates on the configured day and not when automatic billing i
 
 ## 11. Open questions
 
-For the user. Section 6 is written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 were answered on 2026-12-23 (decisions 12–15); the others keep their numbers and are needed before the phase they are marked with.
+For the user. Section 6 is written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 were answered on 2026-12-23 (decisions 12–15) and 5–7 on 2026-12-24 (decisions 16–18); the others keep their numbers.
 
-5. (B) **Who verifies transfers, and who makes credit notes and refunds?** Recommended: both admins verify (small branches have one admin); credit notes, refunds and voiding a receipt only the central admin.
-6. (B) **Late fee**: wanted at all? Recommended: build it, off by default (section 6.13). **Blocking access** for late payers (`block_after_days`): recommended no, there is nothing here to block.
-7. (B) **Does a leave prolong a program with a fixed number of periods?** Recommended: no, the program keeps its end month.
 8. (C) **A student attends with no sessions left**: recommended: save it with a warning, and let the next package cover it.
 9. (C) **Who records student attendance?** Recommended: the teacher for the own students, up to 7 days back, and the branch admin for all.
-10. **Photos of transfer proofs and a portal for parents.** Recommended: neither now. Photos need R2, which this app does not use and which asks every installer for a payment method on Cloudflare; parents send the proof over WhatsApp.
-11. **Spreading the revenue** of a package over its months: recommended no; the cash book stays cash-based. **WhatsApp reminders**: recommended to stay `wa.me` links opened by staff.
+
+Recommended, followed unless the user objects (the user was told on 2026-12-24 and did not object):
+
+10. **Photos of transfer proofs and a portal for parents**: neither now. Photos need R2, which this app does not use and which asks every installer for a payment method on Cloudflare; parents send the proof over WhatsApp.
+11. **Spreading the revenue** of a package over its months: no; package money stays in the cash book on the day it is received. **WhatsApp reminders** stay `wa.me` links opened by staff.
+
+Rules that came up while building the phase B prototype, to confirm with its review:
+
+12. (B) **Who may waive a late fee** (section 6.13)? Recommended: both admins, like voiding any invoice nothing was paid on.
+13. (B) **No late fee while a transfer waits** (section 6.13). Recommended: yes.
+14. (B) **A transfer request lapses after 30 days** (section 6.12). Recommended: yes.
+15. (B) **Back from leave on or before the 1st issues that month at once** (section 6.10). Recommended: yes; otherwise the month would wait for `Buat tagihan`.

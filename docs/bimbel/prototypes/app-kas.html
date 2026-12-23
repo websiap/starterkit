@@ -14,16 +14,16 @@
 <script>
 // Cash book (SPEC §7): entries, manual vs automatic (one entry per fee category of a payment), monthly profit and loss, branches side by side.
 const db = S.db
-let tab = 'transaksi', month = 11, fType = '', editId = null
-const mm = () => `2026-${String(month).padStart(2, '0')}`
-const rowsOf = (branchIds) => db.cash.filter((c) => branchIds.includes(c.branchId) && c.date.startsWith(mm()))
+const NOW = S.TODAY.slice(0, 7)
+let tab = 'transaksi', month = NOW, fType = '', editId = null
+const rowsOf = (branchIds) => db.cash.filter((c) => branchIds.includes(c.branchId) && c.date.startsWith(month))
 const sum = (rows, type) => rows.filter((c) => !c.voided && c.type === type).reduce((a, c) => a + c.amount, 0)
 function render() {
   const ids = S.branch ? [S.branch] : db.branches.map((b) => b.id)
   const rows = rowsOf(ids)
-  const head = UI.head('Buku kas', `${S.branch ? S.branchName(S.branch) : 'Semua cabang'} · ${S.MONTHS[month]} 2026`, S.branch ? `<button class="btn btn-primary" onclick="openForm()"><i data-lucide="plus"></i>Catat transaksi</button>` : '')
+  const head = UI.head('Buku kas', `${S.branch ? S.branchName(S.branch) : 'Semua cabang'} · ${S.mLabel(month)}`, S.branch ? `<button class="btn btn-primary" onclick="openForm()"><i data-lucide="plus"></i>Catat transaksi</button>` : '')
   const bar = `<div class="flex flex-wrap items-center gap-2"><div class="tabs-list"><button class="tabs-trigger" aria-selected="${tab === 'transaksi'}" onclick="tab='transaksi';render()">Transaksi</button><button class="tabs-trigger" aria-selected="${tab === 'labarugi'}" onclick="tab='labarugi';render()">Laba rugi</button></div>
-    <select class="input h-8 w-auto py-0" onchange="month=+this.value;render()">${[10, 11].map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>${S.MONTHS[m]} 2026</option>`).join('')}</select>
+    <select class="input h-8 w-auto py-0" onchange="month=this.value;render()">${S.months().map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>${S.mLabel(m)}</option>`).join('')}</select>
     ${tab === 'transaksi' ? `<select class="input h-8 w-auto py-0" onchange="fType=this.value;render()"><option value="">Masuk & keluar</option><option value="masuk" ${fType === 'masuk' ? 'selected' : ''}>Masuk</option><option value="keluar" ${fType === 'keluar' ? 'selected' : ''}>Keluar</option></select>` : ''}
     <button class="btn btn-ghost btn-sm ml-auto" onclick="P.toast('CSV transaksi bulan ini diunduh.')"><i data-lucide="download"></i>CSV</button></div>`
   const stats = `<div class="grid gap-4 sm:grid-cols-3"><div class="stat"><div class="text-sm text-muted-foreground">Pemasukan</div><div class="text-2xl font-semibold tabular-nums text-success">${P.rp(sum(rows, 'masuk'))}</div></div>

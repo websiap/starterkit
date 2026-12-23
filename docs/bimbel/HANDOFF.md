@@ -1,19 +1,19 @@
 # Handoff: bimbel
 
-## Where the work stands (2026-12-23)
+## Where the work stands (2026-12-24)
 
-- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0` (2026-11-25), `bimbel/v0.2.0` (2026-12-01), `bimbel/v0.2.1` (2026-12-13) and **`bimbel/v0.3.0` (2026-12-23, phase A)**, tagged on the commit that holds this file. If `git ls-remote --tags origin 'bimbel/*'` does not list v0.3.0, the release stopped after the commit: see PLAN's last log line.
-- The installer catalog follows the latest package by itself, so a tag puts a version in front of members once the Release workflow is green.
-- PLAN phases 0–9 are done, and so is **phase A of the new payment model** (steps 1–9): programs, enrollments, invoices, payments, the upgrade from v0.2.1, and the warning for a student who is enrolled again (TC-42). The app runs on the new tables. The old tables stay, unread, until phase B.
-- The user approved the SPEC on 2026-12-23, with open questions 1–4 answered (SPEC §9, decisions 12–15). Questions 5–11 stay open until phases B and C.
-- Everything is pushed. Nothing is uncommitted.
+- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1` and **`bimbel/v0.3.0` (2026-12-23, phase A)**; the installer catalog offers v0.3.0. PLAN phases 0–9 and A are done.
+- **Phase B is approved; step 0 is waiting for the user's review.** The answers to questions 5–7 are decisions 16–18 (SPEC §9). SPEC §6.9–6.13 and 6.17 hold the final rules, and the prototype shows every flow of TC-29 to TC-36.
+- Committed locally, **not pushed**: the phase B documents and prototype, in the commit that holds this file. Nothing is half-done. No file in `src/` changed since v0.3.0 and no migration exists for phase B.
 - `bun run check` and `bun run test` pass (89 test files). On a busy computer a test can pass its 5-second limit; use `--maxWorkers=2`, or rerun it alone before looking for a bug.
+- The user says nobody uses bimbel in production yet, only tests. Released migrations still stay append only.
 
 ## Next
 
-Phase B in PLAN (discounts, leave, balance, transfer verification), step 1, **after the user says so**. First settle the open questions of SPEC §11 that belong to it.
+1. The user reviews the prototype, starting at `fase-b.html`, and answers SPEC §11, questions 12–15 (each has a recommendation, and SPEC is written with it). Change SPEC and prototype together if something differs, then tick step 0.
+2. Only then PLAN phase B, step 1: migration `bimbel_0005_balance` with its old-data test.
 
-Not done, each needs its own request: a GitHub Release, release notes in the installer catalog, a deployment.
+Not done, each needs its own request: pushing, a GitHub Release, release notes in the installer catalog, a deployment.
 
 ## What exists
 
@@ -31,5 +31,6 @@ Not done, each needs its own request: a GitHub Release, release notes in the ins
 - Not checked: whether GitHub Releases or deployments exist for v0.2.x, and how many bills real installs have.
 - Dev server: `bun run dev -- --port 5180`. New Tailwind classes in a new file need a restart; stop the server by its PID. Local demo data exists; do not reset `.wrangler/state`.
 - Browser checks used Playwright (`playwright-core` from another project's `node_modules`, Chromium in `~/.cache/ms-playwright`).
-- Prototypes: `python3 -m http.server -d docs/bimbel/prototypes 8080`, start at `index.html`. They show phase A; the storage key is `bimbel-proto-v3` (`assets/data.js` and `kiosk.html`). They are the project's own older kit: the menu is in `assets/shell.js`.
+- Prototypes: `python3 -m http.server -d docs/bimbel/prototypes 8080`, start at `fase-b.html` (phase B, step by step per role) or `index.html`. They are the project's own older kit: the menu is in `assets/shell.js`, the rules in `assets/data.js`, the money sheets and dialogs in `assets/billing.js`; the storage key is `bimbel-proto-v4` (`data.js` and `kiosk.html`). They have their own date (from 24 November 2026), moved on in the bar at the top; doing so runs the nightly bills and late fees. Verification is on there, off in the app.
+- The starter's sidebar entries cannot show a number, so the waiting transfers are counted on Beranda and on the page `Transfer`, not in the menu.
 - Known, not ours: on `/admin/settings` at 360 px a starter select overflows by a few pixels.

@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase A done and released** (`bimbel/v0.3.0`). Next: phase B, step 1, after the user says so. Phases 0–9 were released up to `bimbel/v0.2.1`; the user approved SPEC on 2026-12-23. Release and deployment need their own request.
+Status: **Phase B, step 0**: questions answered and prototype built; the user's review of the prototype is open, and step 1 waits for it. Phase A is released (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`; the user approved SPEC on 2026-12-23 and phase B on 2026-12-24. Release and deployment need their own request.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -133,15 +133,18 @@ Tests: TC-09, TC-10, TC-11 (rewritten for invoices), TC-17 to TC-28, TC-42. TC-0
 
 SPEC §6.9–6.13, 6.17.
 
-- [ ] 0. The user answers open questions 5–7; prototype of the new screens.
+- [ ] 0. The user reviews the prototype and SPEC §11, questions 12–15.
+  - [x] Open questions 5–7 answered (2026-12-24: SPEC §9, decisions 16–18).
+  - [x] Prototype of the new screens in `docs/bimbel/prototypes/`, start at `fase-b.html`: every flow of TC-29 to TC-36, per role, at desktop width and 360 px.
+  - [ ] The user approved it. No migration and no code in `src/` before that.
 - [ ] 1. Migration `bimbel_0005_balance`: new tables, added columns, a leave for each `cuti` student; drops the old `tariffs`, `bills` and `receipts`. Old-data test from both v0.2.1 and phase A.
-- [ ] 2. Discounts on enrollment fees. Look first at school-payment `scholarships.ts` (value copied, valid months).
-- [ ] 3. Leave: `cuti` and `aktif` open and close it, pause of one program, the generator skips by date.
-- [ ] 4. `balance.ts`: ledger, use on invoices, undo, credit notes, refund, the refusal in `voidReceipt`. Reuse: school-payment `savings.ts` (`balanceOf`, a void refused when the balance would go below 0).
-- [ ] 5. Verification setting, waiting payments, `Verifikasi` and `Tolak`. Reuse: school-payment `portal.ts` (request states, lines checked again on approval), without its parent login and uploads.
+- [ ] 2. Discounts: the list (tab `Diskon` of `Program`, central admin) and attaching them to enrollment fees, on the card and while enrolling, with the preview from `periods.ts`. Look first at school-payment `scholarships.ts` (value copied, valid months).
+- [ ] 3. Leave: `cuti` and `aktif` open and close it, pause of one program, the generator skips by date, the first day back and what it issues at once.
+- [ ] 4. `balance.ts`: ledger, use on invoices, undo, credit notes, refund and its cancelling, the refusals between them and in `voidReceipt` (SPEC §6.11), `Uang diterima` in the pay sheet. Reuse: school-payment `savings.ts` (`balanceOf`, a void refused when the balance would go below 0).
+- [ ] 5. The dialog `Transfer & denda` (`PUT /api/bimbel/payment-rules`), waiting payments, the page `/app/transfer` with `Verifikasi` and `Tolak`, the mark `Transfer menunggu`, the notice on Beranda. Reuse: school-payment `portal.ts` (request states, lines checked again on approval), without its parent login and uploads.
 - [ ] 6. Transfer requests with the unique code, `Kirim tagihan`, `Cari transfer`. Reuse: shopkit `payment.ts` (`pickUniqueCode(taken, max, random)` and its cases in `payments.test.ts`) and the idea of donations `checkout.ts` (`allocateCode`, table `donations_unique_allocations`: the exact amount is reserved until released).
-- [ ] 7. Late fee: setting with its start date, daily alarm time inside the one `alarm` hook, waive.
-- [ ] 8. Reports: ageing, waiting transfers, balances. Phone check.
+- [ ] 7. Late fee: setting with its start date, daily alarm time inside the one `alarm` hook, none while a transfer waits, waive.
+- [ ] 8. Reports: ageing, waiting transfers, balances, credited amounts per program; `seed.ts` with a discount, a leave and a balance. Phone check.
 
 Exit: a wrong invoice is corrected with a credit note and leaves the overdue list; money left over pays the next invoice; with verification on, an amount read from the bank statement finds its student; with everything at its default, daily work is the same as in phase A.
 
@@ -208,3 +211,5 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-23 (user): the review of steps 3 to 8 found that a student enrolled again in the same program is billed twice for the month and the one-time fees. Confirmed with a test. The enroll form now warns and names each line (SPEC §6.2, TC-42); saving stays possible. Checked in Chromium at 1280 and 360 px on the separate copy. The user also allowed step 9.
 - 2026-12-23: step 9 done, phase A complete. `rows.test.ts` proves TC-28 on 100 students with a year of invoices: per student 26 rows read and 11 written in a first run, 8 and 0 in a repeated run; 46 and 16 for a payment; 8 per invoice for the overdue list, which uses the partial index. The SPEC had said 1 per invoice, counting only the index; the table in §6.19 now has the measured numbers. The backup test voids a receipt and an invoice first and checks that every new table holds rows, that links hold and that kept totals agree after the restore. A v0.2.1 database made by its own `seed` (40 students, 64 receipts), with a voided receipt, a cancelled bill, a student who left, one on leave and one archived, was upgraded in a copy: arrears, cash reports of three months per branch, students, the billing schedule and all 64 receipts with their public links were the same before and after; running December again created nothing. Pages checked at 1280 and 360 px, and paying three old bills with one receipt and enrolling the student who had left. Migration 0004 needed no change. The label on the program card now says `siswa terdaftar`: it counts students on leave too.
 - 2026-12-23 (user: "oke setuju. lanjutkan itu"): phase A released as `bimbel/v0.3.0`, on the commit that adds this line: the catalog description names programs, instalments and receipts. Tag only: no GitHub Release and no deployment. The catalog follows the latest package, so it offers v0.3.0 once the Release workflow has uploaded it.
+- 2026-12-24 (user): phase B approved. Questions 5–7 answered (decisions 16–18): both admins verify transfers, credit notes, refunds and voiding a receipt only the central admin; late fee built but off, no blocking of access; a leave does not prolong a program. Questions 10 and 11 follow the recommendation unless the user objects.
+- 2026-12-24: phase B prototype built (step 0): `app-transfer` and the walkthrough `fase-b` new, `assets/billing.js` shared by the money pages, student card, invoices, program, settings, receipt and dashboard extended; the prototype has its own date that can be moved on, running the nightly bills and late fees. Every flow of TC-29 to TC-36 was clicked through in Chromium at 1280 and 360 px. Building it settled what SPEC §6.9–6.13 left open: refusals between credit notes, balance uses and voided receipts, cancelling a wrong refund, the first day back from a leave, no late fee while a transfer waits, ageing from day 1. Four of them wait for the user's word (SPEC §11, 12–15). No code, no migration.

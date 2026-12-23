@@ -13,6 +13,7 @@ const NAV = [
   ] },
   { label: 'Keuangan', items: [
     { id: 'tagihan', label: 'Tagihan', icon: 'receipt-text', href: 'app-tagihan.html' },
+    { id: 'transfer', label: 'Transfer', icon: 'arrow-down-to-line', href: 'app-transfer.html', only: () => S.db.settings.verifyTransfers || S.waiting().length },
     { id: 'kas', label: 'Buku kas', icon: 'wallet', href: 'app-kas.html' },
   ] },
   { label: 'Pengelolaan', pusat: true, items: [
@@ -44,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
     <nav class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">${groups.map((g) => `<div class="relative flex w-full min-w-0 flex-col p-2">
       ${g.label ? `<div class="flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-sidebar-foreground/70">${g.label}</div>` : ''}
-      <div class="flex flex-col gap-1">${g.items.map(item).join('')}</div></div>`).join('')}
+      <div class="flex flex-col gap-1">${g.items.filter((i) => i.only?.() !== 0 && i.only?.() !== false).map(item).join('')}</div></div>`).join('')}
     </nav>
     <div class="flex flex-col gap-2 p-2">
       <button class="flex h-12 w-full items-center gap-2 rounded-md p-2 text-left text-sm hover:bg-sidebar-accent">
@@ -63,7 +64,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const header = `<div class="no-print flex flex-wrap items-center gap-2 border-b border-dashed border-primary/40 bg-primary/5 px-4 py-1.5 text-xs text-muted-foreground">
       <span class="font-medium text-foreground">Prototype</span> · lihat sebagai
       <span class="tabs-list h-7" role="tablist">${[['pusat', 'Admin Pusat'], ['cabang', 'Admin Cabang'], ['guru', 'Guru (HP)']].map(([r, l]) => `<button class="tabs-trigger px-2 py-0 text-xs" data-role="${r}" aria-selected="${r === role}">${l}</button>`).join('')}</span>
-      <a href="index.html" class="ml-auto underline underline-offset-2">Daftar halaman</a>
+      <span class="flex items-center gap-1" title="Setiap malam yang dilewati menjalankan tagihan otomatis dan denda"><span class="font-medium text-foreground" id="protoDate">${UI.date(S.TODAY)}</span>
+        ${[[1, '+1 hari'], [7, '+7 hari']].map(([n, l]) => `<button class="rounded border bg-background px-1.5 py-0.5" data-advance="${n}">${l}</button>`).join('')}<button class="rounded border bg-background px-1.5 py-0.5" data-advance="month">Tgl 1 berikutnya</button></span>
+      <a href="fase-b.html" class="ml-auto underline underline-offset-2">Panduan fase B</a>
+      <a href="index.html" class="underline underline-offset-2">Daftar halaman</a>
       <button id="resetData" class="underline underline-offset-2">Reset data</button>
     </div>
     <header class="no-print sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
@@ -94,6 +98,11 @@ document.addEventListener('DOMContentLoaded', () => {
   })
   scrim.addEventListener('click', () => setOpen(false))
   document.querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', () => { S.role = b.dataset.role; location.reload() }))
+  document.querySelectorAll('[data-advance]').forEach((b) => b.addEventListener('click', () => {
+    const next = S.mAdd(S.TODAY.slice(0, 7), 1) + '-01', r = S.advance(b.dataset.advance === 'month' ? Math.round((Date.parse(next) - Date.parse(S.TODAY)) / 864e5) : +b.dataset.advance)
+    sessionStorage.setItem('proto-toast', `${UI.date(S.db.today)}. ${r.invoices} tagihan otomatis${r.late ? `, ${r.late} denda` : ''} terbit.`); location.reload()
+  }))
+  const said = sessionStorage.getItem('proto-toast'); if (said) { sessionStorage.removeItem('proto-toast'); setTimeout(() => P.toast(said), 50) }
   document.getElementById('resetData').addEventListener('click', () => S.reset())
   document.getElementById('branchPicker')?.addEventListener('change', (e) => { S.branch = Number(e.target.value); window.render?.(); P.icons() })
   if (page.dataset.pusatOnly && role !== 'pusat') {

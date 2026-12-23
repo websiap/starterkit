@@ -33,13 +33,13 @@ function words(n) {
 }
 const terbilang = (n) => { const w = words(n).replace(/\s+/g, ' ').trim(); return w[0].toUpperCase() + w.slice(1) + ' rupiah' }
 const params = new URLSearchParams(location.search)
-const r = S.db.payments.find((x) => x.id === +params.get('id')) || S.db.payments.find((x) => S.allocationsOf(x.id).length > 2)
+const r = S.db.payments.find((x) => x.id === +params.get('id') && x.number) || S.db.payments.find((x) => S.allocationsOf(x.id).length > 2) // a waiting transfer has no receipt
 const s = S.student(r.studentId), br = S.db.branches.find((b) => b.id === r.branchId)
 // Each row: what this payment covered, which part payment of the line it was, and what was left right after it.
 const rows = S.allocationsOf(r.id).map((a) => {
   const line = S.db.lines.find((l) => l.id === a.lineId), all = S.db.allocations.filter((x) => x.lineId === a.lineId && (!x.voided || x === a))
   return { text: line.text, amount: a.amount, after: a.after, nth: all.length > 1 || a.after ? all.indexOf(a) + 1 : 0 }
-})
+}).concat(S.extrasOf(r).map((x) => ({ ...x, after: 0, nth: 0 }))) // money kept as balance, and the code's rupiah
 let view = params.get('public') ? 'public' : 'internal'
 function draw() {
   const pub = view === 'public'

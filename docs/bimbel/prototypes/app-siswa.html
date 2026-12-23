@@ -8,6 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
 <script src="assets/data.js"></script>
 <script src="assets/shell.js"></script>
+<script src="assets/billing.js"></script>
 </head>
 <body>
 <main id="page" data-page="siswa" class="space-y-6"></main>
@@ -42,7 +43,7 @@ function render() {
         <td><span class="badge badge-secondary">${S.level(s.grade)}</span> <span class="text-muted-foreground">${S.gradeLabel(s.grade)}</span></td>
         <td>${s.teacherId ? UI.esc(S.teacher(s.teacherId).name) : '<span class="text-muted-foreground">—</span>'}</td>
         <td><span class="block">${UI.esc(s.parentName)}</span><span class="text-xs text-muted-foreground">+${s.parentPhone}</span></td>
-        <td>${UI.statusBadge(s.status)}</td><td class="text-right"><i data-lucide="chevron-right" class="inline size-4 text-muted-foreground"></i></td></tr>`).join('') || `<tr><td colspan="7" class="py-10 text-center text-muted-foreground">Tidak ada siswa yang cocok.</td></tr>`}
+        <td>${UI.statusBadge(s.status)}${s.status === 'aktif' && S.enrollmentsOf(s.id).some((e) => S.openPause(e.id)) ? ' <span class="badge badge-warning">1 program cuti</span>' : ''}</td><td class="text-right"><i data-lucide="chevron-right" class="inline size-4 text-muted-foreground"></i></td></tr>`).join('') || `<tr><td colspan="7" class="py-10 text-center text-muted-foreground">Tidak ada siswa yang cocok.</td></tr>`}
     </tbody></table></div>`
   P.icons()
 }
@@ -84,10 +85,10 @@ function enrollBox(optional, taken = []) {
 function pickProgram() {
   const id = +el('eProgram').value
   el('eBody').hidden = el('eStartRow').hidden = !id
-  el('eItems').innerHTML = S.itemsOf(id).map((i) => `<label class="flex items-start gap-2 text-sm"><input type="checkbox" class="eItem mt-0.5 size-4 accent-[var(--primary)]" value="${i.id}" checked ${i.required ? 'disabled' : ''} onchange="drawEnroll()"><span class="flex-1">${UI.esc(i.name)}${i.required ? '' : ' <span class="badge badge-outline">Pilihan</span>'}<span class="block text-xs text-muted-foreground">${S.planText(i.plan, i.params)}</span></span><span class="tabular-nums" data-price="${i.id}"></span></label>`).join('')
+  el('eItems').innerHTML = S.itemsOf(id).map((i) => `<label class="flex items-start gap-2 text-sm"><input type="checkbox" class="eItem mt-0.5 size-4 accent-[var(--primary)]" value="${i.id}" checked ${i.required ? 'disabled' : ''} onchange="drawEnroll()"><span class="flex-1">${UI.esc(i.name)}${i.required ? '' : ' <span class="badge badge-outline">Pilihan</span>'}<span class="block text-xs text-muted-foreground">${S.planText(i.plan, i.params)}</span>${i.plan === 'one_time' ? '' : `<select class="input mt-1 h-8 w-auto max-w-full py-0 text-xs" data-disc="${i.id}" aria-label="Diskon ${UI.esc(i.name)}" onchange="drawEnroll()"><option value="">Tanpa diskon</option>${db.discounts.filter((d) => d.active).map((d) => `<option value="${d.id}">${UI.esc(d.name)} (${S.discountText(d)})</option>`).join('')}</select>`}</span><span class="tabular-nums" data-price="${i.id}"></span></label>`).join('')
   drawEnroll()
 }
-const readEnroll = () => ({ programId: +el('eProgram').value, startOn: el('eStart').value, itemIds: [...document.querySelectorAll('.eItem:checked')].map((x) => +x.value), discount: P.digits(el('eDisc').value), payNow: el('ePay').checked, method: el('eMethod').value })
+const readEnroll = () => ({ programId: +el('eProgram').value, startOn: el('eStart').value, itemIds: [...document.querySelectorAll('.eItem:checked')].map((x) => +x.value), discount: P.digits(el('eDisc').value), discounts: Object.fromEntries([...document.querySelectorAll('[data-disc]')].filter((x) => x.value).map((x) => [x.dataset.disc, +x.value])), payNow: el('ePay').checked, method: el('eMethod').value })
 const onceTotal = (v) => S.itemsOf(v.programId).filter((i) => i.plan === 'one_time' && v.itemIds.includes(i.id)).reduce((a, i) => a + (S.priceFor(i.id, enrollGrade(), v.startOn.slice(0, 7)) || 0), 0)
 function enrollError(v) { return !v.programId ? '' : !v.startOn ? 'Tanggal mulai wajib diisi.' : v.discount > onceTotal(v) ? 'Diskon melebihi biaya pendaftaran.' : '' }
 function drawEnroll() {
@@ -95,11 +96,11 @@ function drawEnroll() {
   if (!el('enrollBox')) return
   const v = readEnroll()
   if (!v.programId || !v.startOn) return
-  const ym = v.startOn.slice(0, 7), r = S.previewEnroll(v.programId, v.itemIds, enrollGrade(), v.startOn, v.discount)
+  const ym = v.startOn.slice(0, 7), r = S.previewEnroll(v.programId, v.itemIds, enrollGrade(), v.startOn, v.discount, v.discounts)
   document.querySelectorAll('[data-price]').forEach((x) => { const n = S.priceFor(+x.dataset.price, enrollGrade(), ym); x.innerHTML = n == null ? '<span class="text-warning">belum ada harga</span>' : P.rp(n) })
   el('eOnce').hidden = !onceTotal(v); el('ePayRow').hidden = !r.invoices.some((i) => i.lines.some((l) => l.upfront)); el('eMethod').hidden = !v.payNow
   const paid = v.payNow ? r.invoices.reduce((a, i) => a + i.lines.filter((l) => l.upfront).reduce((b, l) => b + l.amount, 0), 0) : 0
-  const later = S.itemsOf(v.programId).filter((i) => i.plan === 'installment' && v.itemIds.includes(i.id)).flatMap((i) => { const n = S.priceFor(i.id, enrollGrade(), ym); return n == null ? [] : S.schedule(i, n, v.startOn, 24).filter((x) => !r.invoices.some((y) => y.lines.some((l) => l.text === x.text))) })
+  const later = S.itemsOf(v.programId).filter((i) => i.plan === 'installment' && v.itemIds.includes(i.id)).flatMap((i) => { const n = S.priceFor(i.id, enrollGrade(), ym); return n == null ? [] : S.schedule(i, n, v.startOn, 24).map((x) => { const d = db.discounts.find((y) => y.id === v.discounts[i.id]); return d ? { ...x, amount: x.amount - S.cutFor([d], x.amount) } : x }).filter((x) => !r.invoices.some((y) => y.lines.some((l) => l.text === x.text))) })
   el('ePreview').innerHTML = `<div class="text-sm font-medium">Terbit sekarang</div>${r.invoices.map((i) => `<div class="rounded-md bg-muted/60 p-3 text-sm"><div class="flex justify-between text-xs text-muted-foreground"><span>Jatuh tempo ${UI.date(i.due)}</span></div>${i.lines.map((l) => `<div class="kv"><span>${UI.esc(l.text)}${l.discount ? ` <span class="text-xs">(diskon ${P.rp(l.discount)})</span>` : ''}</span><span class="tabular-nums">${P.rp(l.amount)}</span></div>`).join('')}</div>`).join('') || '<p class="text-sm text-muted-foreground">Belum ada tagihan untuk tanggal mulai ini.</p>'}
     ${later.length ? `<details class="text-sm"><summary class="cursor-pointer text-muted-foreground">${later.length} cicilan berikutnya</summary>${later.map((x) => `<div class="kv"><span>${UI.esc(x.text)}, ${UI.date(x.due)}</span><span class="tabular-nums">${P.rp(x.amount)}</span></div>`).join('')}</details>` : ''}
     ${r.noPrice.length ? `<p class="text-sm text-warning">Belum ada harga untuk ${S.gradeLabel(enrollGrade())}: ${r.noPrice.join(', ')}. Tidak ditagih sampai Admin Pusat mengisinya.</p>` : ''}
@@ -142,7 +143,8 @@ function openEdit(id) {
       <button class="btn btn-sm btn-ghost ml-auto text-destructive" onclick="toggleArchive()"><i data-lucide="${s.archived ? 'archive-restore' : 'archive'}"></i>${s.archived ? 'Pulihkan' : 'Arsipkan'}</button></div>
       <p class="text-xs text-muted-foreground">Keluar melepas guru dan jadwal serta menghentikan programnya. Arsip menyembunyikan siswa dari daftar dan tagihan; riwayat tagihan dan kas tetap.</p></div>
     <div class="space-y-1 rounded-lg border p-4 text-sm"><div class="kv"><span>Guru</span><span>${s.teacherId ? S.teacher(s.teacherId).name : '—'} <a class="text-primary" href="app-guru.html">Atur</a></span></div>
-      <div class="kv"><span>Belum dibayar</span><span class="tabular-nums">${P.rp(S.openInvoices(s.id).reduce((a, v) => a + v.owed, 0))} <a class="text-primary" href="app-kartu.html?id=${s.id}">Kartu siswa</a></span></div></div>
+      <div class="kv"><span>Belum dibayar</span><span class="tabular-nums">${P.rp(S.openInvoices(s.id).reduce((a, v) => a + v.owed, 0))} <a class="text-primary" href="app-kartu.html?id=${s.id}">Kartu siswa</a></span></div>
+      ${S.balanceOf(s.id) ? `<div class="kv"><span>Saldo</span><span class="tabular-nums">${P.rp(S.balanceOf(s.id))}</span></div>` : ''}</div>
     <div class="space-y-2 rounded-lg border p-4"><div class="flex items-center justify-between"><span class="text-sm font-medium">Program</span><button class="btn btn-outline btn-sm" onclick="openEnroll()"><i data-lucide="plus"></i>Daftarkan ke program</button></div>
       ${S.enrollmentsOf(s.id).map((e) => `<div class="flex items-center gap-2 text-sm"><span class="flex-1">${UI.esc(S.program(e.programId).name)}<span class="block text-xs text-muted-foreground">mulai ${UI.date(e.startOn)} · ${S.feesOf(e.id).map((f) => `${f.name} ${f.amount == null ? 'belum ada harga' : P.rp(f.amount)}`).join(', ')}</span></span>${e.status === 'aktif' ? `<button class="btn btn-ghost btn-sm" onclick="openStop(${e.id})">Akhiri</button>` : `<span class="badge badge-outline">${e.status}</span>`}</div>`).join('') || '<p class="text-sm text-muted-foreground">Belum ikut program.</p>'}</div>` + form(s)
   P.icons()
@@ -166,11 +168,14 @@ function saveStudent() {
   const r = v.programId ? S.enroll(s.id, v.programId, v) : null
   P.close('studentSheet'); render(); P.toast(`${name} terdaftar.${r ? enrolled(r) : ' Belum ikut program.'}`)
 }
+B.afterLeave = (s) => { if (!el('studentSheet').hidden) openEdit(s.id) }
 function setStatus(v) {
   const s = editing
+  if (v === s.status) return
+  if (v === 'cuti' && s.status === 'aktif') return B.openLeave(s.id)
+  if (v === 'aktif' && s.status === 'cuti') return B.openReturn(s.id)
   if (v === 'keluar') { s.teacherId = null; db.sessions = db.sessions.filter((x) => x.studentId !== s.id); S.enrollmentsOf(s.id).filter((e) => e.status === 'aktif').forEach((e) => S.stop(e.id, 'berhenti', false)) }
-  let note = ''
-  if (v === 'aktif' && s.status === 'cuti' && s.teacherId) { s.status = 'cuti'; const e = S.canAssign(s.teacherId, s.id); if (e) { s.teacherId = null; note = ' Guru dilepas: kuota penuh.' } }
+  const note = v === 'keluar' && S.balanceOf(s.id) ? ` Masih ada saldo ${P.rp(S.balanceOf(s.id))}.` : ''
   s.status = v; S.save(); S.log('Status siswa diubah', `${s.name}: ${v}`, s.branchId); openEdit(s.id); render(); P.toast(`Status ${s.name}: ${v}.${note}`)
 }
 function toggleArchive() { editing.archived = !editing.archived; if (editing.archived) editing.teacherId = null; S.save(); P.close('studentSheet'); render(); P.toast(editing.archived ? 'Siswa diarsipkan.' : 'Siswa dipulihkan.') }

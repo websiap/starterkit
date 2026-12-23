@@ -8,23 +8,24 @@
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
 <script src="assets/data.js"></script>
 <script src="assets/shell.js"></script>
+<script src="assets/billing.js"></script>
 </head>
 <body>
 <main id="page" data-page="tagihan" class="space-y-6"></main>
 <script>
-// Invoices (SPEC §6.4–§6.8): list by due month, arrears, report per program, issue, pay, void.
+// Invoices (SPEC §6.4–§6.13, §6.17): list by due month, arrears, reports, issue. The sheets live in assets/billing.js.
 const db = S.db, $ = (id) => document.getElementById(id), NOW = S.TODAY.slice(0, 7)
-const MONTHS = ['2026-10', '2026-11']
-let tab = 'tagihan', month = NOW, fState = '', q = '', payFor = null, vMode = null, genMonth = NOW
-const texts = (v) => S.linesOf(v.id).map((l) => UI.esc(l.text))
-const dueText = (v) => `<span class="${S.isOverdue(v) ? 'font-medium text-destructive' : ''}">${UI.date(v.dueOn)}</span>${S.isOverdue(v) ? '<span class="block text-xs text-destructive">lewat jatuh tempo</span>' : ''}`
+const MONTHS = S.months()
+let tab = new URLSearchParams(location.search).get('tab') || 'tagihan', report = 'program', month = NOW, fState = '', q = '', genMonth = NOW
+const texts = B.texts, dueText = B.dueText
 const sum = (list, f) => list.reduce((a, x) => a + f(x), 0)
 
 function render() {
   const head = UI.head('Tagihan', S.branch ? S.branchName(S.branch) : 'Semua cabang', `<button class="btn btn-outline" onclick="openGen()"><i data-lucide="file-plus-2"></i>Buat tagihan</button>`)
-  const tabs = `<div class="tabs-list">${[['tagihan', 'Tagihan'], ['tunggakan', 'Tunggakan'], ['laporan', 'Per program']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
+  const tabs = `<div class="tabs-list">${[['tagihan', 'Tagihan'], ['tunggakan', 'Tunggakan'], ['laporan', 'Laporan']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
   const monthPick = `<select class="input h-8 w-auto py-0" aria-label="Jatuh tempo" onchange="month=this.value;render()">${MONTHS.map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>Jatuh tempo ${S.mLabel(m)}</option>`).join('')}</select>`
-  $('page').innerHTML = head + `<div class="flex flex-wrap items-center gap-2">${tabs}${tab === 'tunggakan' ? '' : monthPick}${tab === 'tagihan' ? filters() : ''}</div>` + (tab === 'tagihan' ? list() : tab === 'tunggakan' ? arrears() : report())
+  const reportPick = `<select class="input h-8 w-auto py-0" aria-label="Laporan" onchange="report=this.value;render()">${[['program', 'Per program'], ['umur', 'Umur piutang'], ['saldo', 'Saldo siswa']].map(([k, l]) => `<option value="${k}" ${report === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+  $('page').innerHTML = head + `<div class="flex flex-wrap items-center gap-2">${tabs}${tab === 'laporan' ? reportPick : ''}${tab === 'tagihan' || (tab === 'laporan' && report === 'program') ? monthPick : ''}${tab === 'tagihan' ? filters() : ''}</div>` + (tab === 'tagihan' ? list() : tab === 'tunggakan' ? arrears() : { program: perProgram, umur: ageing, saldo: balances }[report]())
   P.icons()
 }
 const filters = () => `<select class="input h-8 w-auto py-0" aria-label="Status" onchange="fState=this.value;render()"><option value="">Semua status</option>${[['belum_bayar', 'Belum bayar'], ['sebagian', 'Sebagian'], ['lunas', 'Lunas'], ['batal', 'Batal']].map(([v, l]) => `<option value="${v}" ${fState === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -37,9 +38,9 @@ function list() {
   return `<div class="grid gap-3 sm:grid-cols-3">${stat('Ditagih', sum(all, (v) => v.total), `${all.length} tagihan`)}${stat('Dibayar', sum(all, (v) => v.paid), `${all.filter((v) => !v.owed).length} lunas`)}${stat('Belum dibayar', sum(all, (v) => v.owed), `${all.filter((v) => v.owed).length} tagihan`)}</div>
     <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Siswa</th><th>Isi tagihan</th><th>Jatuh tempo</th><th class="text-right">Total</th><th class="text-right">Sisa</th><th>Status</th><th></th></tr></thead><tbody>
     ${rows.map((v) => { const s = S.student(v.studentId); return `<tr><td><a class="block font-medium hover:underline" href="app-kartu.html?id=${s.id}">${UI.esc(s.name)}</a><span class="text-xs text-muted-foreground">${S.gradeLabel(s.grade)}${S.branch ? '' : ` · ${S.branchName(v.branchId)}`}</span></td>
-      <td><button class="text-left hover:underline" onclick="openDetail(${v.id})">${texts(v).join('<br>')}<span class="block font-mono text-xs text-muted-foreground">${v.number}</span></button></td>
-      <td class="whitespace-nowrap">${dueText(v)}</td><td class="text-right tabular-nums">${P.rp(v.total)}</td><td class="text-right font-medium tabular-nums">${v.owed ? P.rp(v.owed) : '—'}</td><td>${UI.billBadge(S.state(v))}</td>
-      <td class="text-right whitespace-nowrap">${v.owed ? `<button class="btn btn-primary btn-sm" onclick="openPay(${s.id},${v.id})">Bayar</button> <a class="btn btn-ghost btn-sm" target="_blank" href="${S.waReminder([v])}" title="Ingatkan lewat WhatsApp" aria-label="Ingatkan lewat WhatsApp"><i data-lucide="message-circle"></i></a>` : ''}<button class="btn btn-ghost btn-sm" onclick="openDetail(${v.id})" title="Rincian" aria-label="Rincian"><i data-lucide="chevron-right"></i></button></td></tr>` }).join('') || '<tr><td colspan="7" class="py-10 text-center text-muted-foreground">Tidak ada tagihan yang cocok.</td></tr>'}
+      <td><button class="text-left hover:underline" onclick="B.openDetail(${v.id})">${texts(v).join('<br>')}<span class="block font-mono text-xs text-muted-foreground">${v.number}</span></button></td>
+      <td class="whitespace-nowrap">${dueText(v)}</td><td class="text-right tabular-nums">${P.rp(v.total)}</td><td class="text-right font-medium tabular-nums">${v.owed ? P.rp(v.owed) : '—'}</td><td>${B.stateBadge(v)}</td>
+      <td class="text-right whitespace-nowrap">${v.owed ? `<button class="btn btn-primary btn-sm" onclick="B.openPay(${s.id},${v.id})">Bayar</button> ${B.sendButton(s, [v], 'btn btn-ghost btn-sm')}` : ''}<button class="btn btn-ghost btn-sm" onclick="B.openDetail(${v.id})" title="Rincian" aria-label="Rincian"><i data-lucide="chevron-right"></i></button></td></tr>` }).join('') || '<tr><td colspan="7" class="py-10 text-center text-muted-foreground">Tidak ada tagihan yang cocok.</td></tr>'}
     </tbody></table></div>`
 }
 function arrears() {
@@ -47,13 +48,33 @@ function arrears() {
   const rows = Object.values(by).sort((a, b) => a[0].dueOn.localeCompare(b[0].dueOn))
   return `<p class="text-sm text-muted-foreground">${rows.length} siswa, total ${P.rp(sum(rows.flat(), (v) => v.owed))}. Dihitung sejak sehari setelah jatuh tempo.</p>
     <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Siswa</th><th>Tagihan</th><th>Paling lama</th><th class="text-right">Sisa</th><th></th></tr></thead><tbody>
-    ${rows.map((vs) => { const s = S.student(vs[0].studentId); return `<tr><td><a class="block font-medium hover:underline" href="app-kartu.html?id=${s.id}">${UI.esc(s.name)}</a><span class="text-xs text-muted-foreground">${S.branchName(s.branchId)}</span></td><td>${vs.flatMap((v) => texts(v)).join('<br>')}</td><td class="whitespace-nowrap">${UI.date(vs[0].dueOn)}</td>
-      <td class="text-right font-medium tabular-nums">${P.rp(sum(vs, (v) => v.owed))}</td><td><div class="flex justify-end gap-1"><a class="btn btn-outline btn-sm" target="_blank" href="${S.waReminder(vs)}"><i data-lucide="message-circle"></i>Ingatkan</a> <button class="btn btn-primary btn-sm" onclick="openPay(${s.id})">Bayar</button></div></td></tr>` }).join('') || '<tr><td colspan="5" class="py-10 text-center text-muted-foreground">Tidak ada tunggakan.</td></tr>'}</tbody></table></div>`
+    ${rows.map((vs) => { const s = S.student(vs[0].studentId); return `<tr><td><a class="block font-medium hover:underline" href="app-kartu.html?id=${s.id}">${UI.esc(s.name)}</a><span class="text-xs text-muted-foreground">${S.branchName(s.branchId)}</span></td><td>${vs.flatMap((v) => texts(v)).join('<br>')}</td><td class="whitespace-nowrap">${dueText(vs[0])}${vs.some((v) => S.waitingFor(v.id)) ? '<span class="badge badge-warning">Transfer menunggu</span>' : ''}</td>
+      <td class="text-right font-medium tabular-nums">${P.rp(sum(vs, (v) => v.owed))}</td><td><div class="flex justify-end gap-1">${B.sendButton(s, vs, 'btn btn-outline btn-sm', true)} <button class="btn btn-primary btn-sm" onclick="B.openPay(${s.id})">Bayar</button></div></td></tr>` }).join('') || '<tr><td colspan="5" class="py-10 text-center text-muted-foreground">Tidak ada tunggakan.</td></tr>'}</tbody></table></div>`
 }
-function report() {
-  const g = {}; inMonth().filter((v) => !v.voided).forEach((v) => S.linesOf(v.id).forEach((l) => { const x = g[`${l.programId}|${l.category}`] ||= { p: S.program(l.programId).name, c: l.category, total: 0, paid: 0 }; x.total += l.amount; x.paid += sum(db.allocations.filter((a) => a.lineId === l.id && !a.voided), (a) => a.amount) }))
-  const rows = Object.values(g), tr = (a, b, t, p, cls = '') => `<tr class="${cls}"><td>${a}</td><td>${b}</td><td class="text-right tabular-nums">${P.rp(t)}</td><td class="text-right tabular-nums">${P.rp(p)}</td><td class="text-right tabular-nums">${P.rp(t - p)}</td></tr>`
-  return `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Program</th><th>Kategori</th><th class="text-right">Ditagih</th><th class="text-right">Dibayar</th><th class="text-right">Sisa</th></tr></thead><tbody>${rows.map((x) => tr(x.p, x.c, x.total, x.paid)).join('')}${tr('Total', '', sum(rows, (x) => x.total), sum(rows, (x) => x.paid), 'font-medium')}</tbody></table></div>`
+const money = (n, cls = '') => `<td class="text-right tabular-nums ${cls}">${n ? P.rp(n) : '—'}</td>`
+const table = (heads, rows) => `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr>${heads.map((h, i) => `<th class="${i ? 'text-right' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`
+const who = (s) => `<td><a class="block font-medium hover:underline" href="app-kartu.html?id=${s.id}">${UI.esc(s.name)}</a><span class="text-xs text-muted-foreground">${S.gradeLabel(s.grade)}${S.branch ? '' : ` · ${S.branchName(s.branchId)}`}</span></td>`
+/** Invoiced = credited + paid + left, per program and category. */
+function perProgram() {
+  const g = {}
+  inMonth().filter((v) => !v.voided).forEach((v) => S.linesOf(v.id).forEach((l) => { const x = g[`${l.programId}|${l.category}`] ||= { p: S.program(l.programId)?.name || 'Lainnya', c: l.category, total: 0, credit: 0, paid: 0, owed: 0 }; x.total += l.amount; x.credit += S.creditedOn(l.id); x.paid += S.paidOnLine(l.id); x.owed += S.openOn(l) }))
+  const rows = Object.values(g), tr = (a, x, cls = '') => `<tr class="${cls}"><td>${a}</td>${money(x.total)}${money(x.credit)}${money(x.paid)}${money(x.owed)}</tr>`, tot = (k) => sum(rows, (x) => x[k])
+  return table(['Program, kategori', 'Ditagih', 'Nota kredit', 'Dibayar', 'Sisa'], rows.map((x) => tr(`${UI.esc(x.p)}<span class="block text-xs text-muted-foreground">${UI.esc(x.c)}</span>`, x)).join('') + tr('Total', { total: tot('total'), credit: tot('credit'), paid: tot('paid'), owed: tot('owed') }, 'font-medium'))
+    + '<p class="text-xs text-muted-foreground">Dibayar termasuk yang dibayar dari saldo.</p>'
+}
+/** What is overdue by days late; the total equals the Tunggakan tab. */
+function ageing() {
+  const BUCKETS = [[1, 30], [31, 60], [61, 90], [91, Infinity]], by = {}
+  db.invoices.filter((v) => S.inScope(v.branchId) && S.isOverdue(v)).forEach((v) => { const r = by[v.studentId] ||= [0, 0, 0, 0]; r[BUCKETS.findIndex(([a, b]) => S.daysLate(v) >= a && S.daysLate(v) <= b)] += v.owed })
+  const rows = Object.entries(by).map(([id, r]) => ({ s: S.student(+id), r, t: sum(r, (n) => n) })).sort((a, b) => b.t - a.t), all = [0, 1, 2, 3].map((i) => sum(rows, (x) => x.r[i]))
+  return table(['Siswa', '1–30 hari', '31–60 hari', '61–90 hari', 'Lebih dari 90', 'Total'], rows.map((x) => `<tr>${who(x.s)}${x.r.map((n) => money(n)).join('')}${money(x.t, 'font-medium')}</tr>`).join('') + `<tr class="font-medium"><td>Total, ${rows.length} siswa</td>${all.map((n) => money(n)).join('')}${money(sum(all, (n) => n))}</tr>`)
+    + '<p class="text-xs text-muted-foreground">Dihitung dari hari setelah jatuh tempo sampai hari ini. Totalnya sama dengan tab Tunggakan.</p>'
+}
+/** What the business owes students: the sum of every ledger, archived students and those who left included. */
+function balances() {
+  const rows = db.students.filter((s) => S.inScope(s.branchId) && S.balanceOf(s.id)).map((s) => ({ s, n: S.balanceOf(s.id), last: S.ledgerOf(s.id).at(-1) })).sort((a, b) => b.n - a.n)
+  return table(['Siswa', 'Terakhir berubah', 'Saldo'], rows.map((x) => `<tr>${who(x.s)}<td class="text-right">${UI.date(x.last.at)}</td>${money(x.n, 'font-medium')}</tr>`).join('') + `<tr class="font-medium"><td>Total, ${rows.length} siswa</td><td></td>${money(sum(rows, (x) => x.n))}</tr>`)
+    + '<p class="text-xs text-muted-foreground">Uang siswa yang dipegang bimbel. Siswa yang sudah keluar atau diarsipkan tetap dihitung.</p>'
 }
 
 // ---- issue the invoices of a month
@@ -69,78 +90,12 @@ function runGen() {
   openGen(`<div class="rounded-lg border p-4 text-sm"><div class="kv"><span>Tagihan baru</span><span class="font-medium">${r.created}</span></div><div class="kv"><span>Biaya yang sudah ditagih</span><span>${r.existing}</span></div><div class="kv"><span>Harga belum diatur</span><span class="${r.noPrice.length ? 'text-warning' : ''}">${r.noPrice.map(UI.esc).join(', ') || 0}</span></div></div>`); render()
 }
 
-// ---- pay: one payment, one receipt, any number of invoices
-document.body.insertAdjacentHTML('beforeend', UI.sheet('pay', 'Catat pembayaran', '<div id="payBody" class="space-y-4"></div>', `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="doPay()">Simpan pembayaran</button>`))
-function openPay(studentId, invoiceId) {
-  const s = payFor = S.student(studentId), open = S.openInvoices(studentId)
-  $('payBody').innerHTML = `<div><div class="font-medium">${UI.esc(s.name)}</div><div class="text-sm text-muted-foreground">${S.gradeLabel(s.grade)} · ${S.branchName(s.branchId)}</div></div>
-    <ul class="divide-y rounded-lg border">${open.map((v) => `<li class="space-y-2 p-3" data-row="${v.id}"><label class="flex items-start gap-3 text-sm"><input type="checkbox" class="mt-0.5 size-4 accent-[var(--primary)]" ${!invoiceId || v.id === invoiceId ? 'checked' : ''} onchange="payTotal()">
-        <span class="flex-1">${texts(v).join('<br>')}<span class="block text-xs text-muted-foreground">jatuh tempo ${dueText(v).replace(/<span class="block.*$/, '')}</span></span><span class="text-right tabular-nums">${P.rp(v.owed)}${v.paid ? `<span class="block text-xs text-muted-foreground">sisa dari ${P.rp(v.total)}</span>` : ''}</span></label>
-        <div class="flex items-center gap-2 pl-7"><span class="text-xs text-muted-foreground">Dibayar</span><input class="input h-8 w-32 text-right tabular-nums" aria-label="Nominal dibayar" inputmode="numeric" value="${v.owed.toLocaleString('id-ID')}" oninput="payTotal()"><span class="text-xs" data-note></span></div></li>`).join('')}
-      <li class="flex justify-between p-3 font-medium"><span>Total diterima</span><span id="payTotal" class="tabular-nums"></span></li></ul>
-    ${UI.field('Nama pembayar', `<input id="payer" class="input" value="${UI.esc(s.parentName)}">`)}
-    <div class="grid grid-cols-2 gap-3">${UI.field('Tanggal bayar', `<input id="paidOn" type="date" class="input" value="${S.TODAY}">`)}${UI.field('Metode', `<select id="method" class="input"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select>`)}</div>
-    <p class="text-xs text-muted-foreground">Semua yang dicentang masuk satu kwitansi. Isi nominal lebih kecil untuk membayar sebagian.</p><p id="payErr" class="text-sm text-destructive" hidden></p>`
-  document.querySelector('#pay [data-foot]').hidden = false; payTotal(); P.open('pay'); P.icons()
-}
-const payRows = () => [...document.querySelectorAll('#payBody [data-row]')].map((el) => ({ el, inv: db.invoices.find((v) => v.id === +el.dataset.row), on: el.querySelector('input[type=checkbox]').checked, amount: P.digits(el.querySelector('input.input').value) }))
-function payTotal() {
-  const rows = payRows()
-  rows.forEach(({ el, inv, on, amount }) => {
-    const note = el.querySelector('[data-note]'), bad = amount > inv.owed || amount < 1
-    el.querySelector('input.input').disabled = !on
-    note.textContent = !on ? '' : amount > inv.owed ? 'melebihi sisa' : amount < 1 ? 'isi nominal' : amount < inv.owed ? `sisa ${P.rp(inv.owed - amount)}` : 'lunas'
-    note.className = 'text-xs ' + (bad ? 'text-destructive' : amount < inv.owed ? 'text-warning' : 'text-success')
-  })
-  $('payTotal').textContent = P.rp(sum(rows.filter((r) => r.on), (r) => r.amount))
-}
-function doPay() {
-  let p
-  try { p = S.pay(payFor.id, { payer: $('payer').value.trim() || payFor.parentName, paidOn: $('paidOn').value, method: $('method').value, items: payRows().filter((r) => r.on).map((r) => ({ invoiceId: r.inv.id, amount: r.amount })) }) }
-  catch (e) { $('payErr').textContent = e.message; $('payErr').hidden = false; return }
-  S.log('Pembayaran dicatat', `${payFor.name}: ${p.number} ${P.rp(p.amount)}`, payFor.branchId)
-  $('payBody').innerHTML = `<div class="space-y-3 rounded-lg border border-success/40 bg-success/10 p-4 text-sm"><div class="flex items-center gap-2 font-medium text-success"><i data-lucide="circle-check" class="size-4"></i>Pembayaran tercatat</div>
-    <div class="kv"><span>Kwitansi</span><a class="font-mono text-primary" href="kwitansi.html?id=${p.id}">${p.number}</a></div>${receiptLines(p)}<div class="kv border-t pt-2 font-medium"><span>Diterima</span><span>${P.rp(p.amount)}</span></div>
-    <div class="flex flex-wrap gap-2"><a class="btn btn-primary btn-sm" target="_blank" href="${S.waReceipt(p)}" onclick="markSent(${p.id})"><i data-lucide="send"></i>Kirim kwitansi</a><a class="btn btn-outline btn-sm" href="kwitansi.html?id=${p.id}"><i data-lucide="printer"></i>Cetak</a></div></div>`
-  document.querySelector('#pay [data-foot]').hidden = true; render()
-}
-const receiptLines = (p) => S.allocationsOf(p.id).map((a) => `<div class="kv"><span>${UI.esc(db.lines.find((l) => l.id === a.lineId).text)}${a.after ? `<span class="block text-xs">sisa ${P.rp(a.after)}</span>` : ''}</span><span class="tabular-nums">${P.rp(a.amount)}</span></div>`).join('')
-function markSent(id) { db.payments.find((p) => p.id === id).sentAt ||= S.TODAY; S.save() }
-
-// ---- invoice detail: lines, receipts, voiding
-document.body.insertAdjacentHTML('beforeend', UI.sheet('detail', 'Rincian tagihan', '<div id="detailBody" class="space-y-4"></div>'))
-function openDetail(id) {
-  const v = db.invoices.find((x) => x.id === id), s = S.student(v.studentId), pays = S.paymentsOf(id)
-  $('detailBody').innerHTML = `<div class="flex items-start justify-between gap-3"><div><div class="font-medium">${UI.esc(s.name)}</div><div class="font-mono text-xs text-muted-foreground">${v.number}</div><div class="text-sm text-muted-foreground">terbit ${UI.date(v.issuedOn)}, jatuh tempo ${UI.date(v.dueOn)}</div></div>${UI.billBadge(S.state(v))}</div>
-    ${v.voided ? `<p class="text-sm text-muted-foreground">Alasan: ${UI.esc(v.reason)}. ${S.linesOf(id).some((l) => l.holds) ? 'Periode ini tidak ditagih lagi.' : 'Boleh ditagih ulang.'}</p>` : ''}
-    <div class="rounded-lg border p-4 text-sm">${S.linesOf(id).map((l) => `<div class="kv"><span>${UI.esc(l.text)}${l.discount ? `<span class="block text-xs">harga ${P.rp(l.price)}, diskon ${P.rp(l.discount)}</span>` : ''}</span><span class="tabular-nums">${P.rp(l.amount)}</span></div>`).join('')}
-      <div class="kv border-t pt-2 font-medium"><span>Total</span><span>${P.rp(v.total)}</span></div><div class="kv"><span>Dibayar</span><span>${P.rp(v.paid)}</span></div><div class="kv font-medium"><span>Sisa</span><span>${P.rp(v.owed)}</span></div></div>
-    <div class="space-y-2"><h3 class="text-sm font-medium">Kwitansi</h3>${pays.length ? `<ul class="divide-y rounded-lg border">${pays.map((p) => `<li class="flex items-center gap-2 p-3 text-sm ${p.voided ? 'text-muted-foreground' : ''}"><span class="min-w-0 flex-1"><a class="font-mono text-primary ${p.voided ? 'line-through' : ''}" href="kwitansi.html?id=${p.id}">${p.number}</a><span class="block text-xs text-muted-foreground">${UI.date(p.paidOn)} · ${p.method}${p.voided ? ` · dibatalkan: ${UI.esc(p.voidReason)}` : p.sentAt ? ' · WA terkirim' : ''}</span></span>
-      <span class="text-right tabular-nums ${p.voided ? 'line-through' : ''}">${P.rp(sum(S.allocationsOf(p.id).filter((a) => a.invoiceId === id), (a) => a.amount))}<span class="block text-xs text-muted-foreground">dari ${P.rp(p.amount)}</span></span>
-      ${!p.voided && S.role === 'pusat' ? `<button class="btn btn-ghost btn-sm text-destructive" onclick="openVoid('payment',${p.id},${id})" title="Batalkan kwitansi" aria-label="Batalkan kwitansi"><i data-lucide="undo-2"></i></button>` : ''}</li>`).join('')}</ul>` : '<p class="text-sm text-muted-foreground">Belum ada pembayaran.</p>'}
-      ${pays.length && S.role !== 'pusat' ? '<p class="text-xs text-muted-foreground">Hanya Admin Pusat yang bisa membatalkan kwitansi.</p>' : ''}</div>
-    ${v.voided ? '' : `<div class="flex flex-wrap gap-2">${v.owed ? `<button class="btn btn-primary btn-sm" onclick="P.close('detail');openPay(${s.id},${id})">Bayar</button>` : ''}<button class="btn btn-outline btn-sm" onclick="openVoid('invoice',${id})">Batalkan tagihan</button></div>`}`
-  P.open('detail'); P.icons()
-}
-document.body.insertAdjacentHTML('beforeend', UI.dialog('void', '<span id="vTitle"></span>', `<p id="vDesc" class="text-sm text-muted-foreground"></p>${UI.field('Alasan *', '<input id="vReason" class="input">')}
-  <label id="vAgainRow" class="flex items-start gap-2 text-sm"><input id="vAgain" type="checkbox" class="mt-0.5 size-4 accent-[var(--primary)]"><span>Boleh ditagih ulang<span class="block text-xs text-muted-foreground">Centang bila tagihannya salah dan harus terbit lagi. Bila tidak, periode ini tidak akan ditagih lagi.</span></span></label><p id="vErr" class="text-sm text-destructive" hidden></p>`,
-  `<button class="btn btn-outline" data-close>Tutup</button><button id="vGo" class="btn btn-destructive" onclick="doVoid()"></button>`))
-function openVoid(kind, id, back) {
-  vMode = { kind, id, back: back ?? id }; $('vReason').value = ''; $('vAgain').checked = false; $('vErr').hidden = true; $('vAgainRow').hidden = kind !== 'invoice'
-  $('vTitle').textContent = $('vGo').textContent = kind === 'invoice' ? 'Batalkan tagihan' : 'Batalkan kwitansi'
-  const p = db.payments.find((x) => x.id === id), v = db.invoices.find((x) => x.id === id)
-  $('vDesc').textContent = kind === 'invoice' ? `${S.student(v.studentId).name}, ${S.linesOf(id).map((l) => l.text).join(', ')}.` : `${p.number}, ${P.rp(p.amount)} untuk ${new Set(S.allocationsOf(id).map((a) => a.invoiceId)).size} tagihan. Semuanya kembali belum dibayar dan entri kasnya dicoret. Nomor ini tidak dipakai lagi.`
-  P.open('void')
-}
-function doVoid() {
-  const reason = $('vReason').value.trim(), err = (m) => { $('vErr').textContent = m; $('vErr').hidden = false }
-  if (!reason) return err('Alasan wajib diisi.')
-  if (vMode.kind === 'invoice') { try { S.voidInvoice(vMode.id, reason, $('vAgain').checked) } catch (e) { return err(e.message) } }
-  else S.voidPayment(vMode.id, reason)
-  S.log(vMode.kind === 'invoice' ? 'Tagihan dibatalkan' : 'Kwitansi dibatalkan', `${(vMode.kind === 'invoice' ? db.invoices : db.payments).find((x) => x.id === vMode.id).number}: ${reason}`, S.branch || null)
-  P.close('void'); render(); openDetail(vMode.back); P.toast(vMode.kind === 'invoice' ? 'Tagihan dibatalkan.' : 'Kwitansi dibatalkan.')
-}
-addEventListener('load', () => { const id = +new URLSearchParams(location.search).get('bayar'); if (id && S.inScope(S.student(id).branchId) && S.openInvoices(id).length) openPay(id) })
+// Links from other pages: ?bayar=<student> opens the pay sheet, ?tagihan=<invoice> its detail, ?tab=<tab> a tab.
+addEventListener('load', () => {
+  const q = new URLSearchParams(location.search), id = +q.get('bayar'), invoice = db.invoices.find((v) => v.id === +q.get('tagihan'))
+  if (id && S.inScope(S.student(id).branchId) && S.openInvoices(id).length) B.openPay(id)
+  if (invoice && S.inScope(invoice.branchId)) B.openDetail(invoice.id)
+})
 </script>
 </body>
 </html>

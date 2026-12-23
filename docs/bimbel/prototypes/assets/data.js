@@ -2,8 +2,8 @@
 // others (pay a bill, then see it in the cash book). "Reset data" in the top bar restores the seed.
 // Prototype only: the real rules run in the Durable Object. Names and places are fictional.
 (() => {
-const KEY = 'bimbel-proto-v3'
-const TODAY = '2026-11-24' // a Tuesday
+const KEY = 'bimbel-proto-v4'
+const START = '2026-11-24' // a Tuesday; the prototype bar can move the date on (S.advance), one day at a time
 const NOW_MIN = 14 * 60 + 5 // 14:05, for "teaching now"
 const LEVELS = ['TK', 'SD', 'SMP', 'SMA']
 const DAYS = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
@@ -64,8 +64,13 @@ function seed() {
     [5, 10, 12, 4000000], [6, 0, 0, 75000], [7, 0, 0, 240000], [2, 4, 6, 190000, '2027-01'], [2, 7, 9, 220000, '2027-01'],
   ].map(([itemId, min, max, amount, from = '2026-07'], i) => ({ id: i + 1, itemId, min, max, amount, from }))
   const db = { branches, teachers, students, sessions, programs, items, prices, enrollments: [], fees: [], invoices: [], lines: [], payments: [], allocations: [], counters: {}, cash: [], attendance: [], audit: [], promotions: [], next: {},
-    settings: { weekdays: [1, 2, 3, 4, 5, 6], autoBilling: true, billingDay: 1, rounding: 1000 } }
-  db.next = { student: 33, teacher: 9, session: 16, program: 4, item: 8, price: 13, enrollment: 1, fee: 1, invoice: 1, line: 1, payment: 1, allocation: 1, cash: 1, attendance: 1, audit: 1, branch: 4 }
+    // Phase B (SPEC §6.9–§6.13)
+    today: START, allCodesTaken: false, discounts: [], feeDiscounts: [], pauses: [], balance: [], notes: [], requests: [],
+    settings: { weekdays: [1, 2, 3, 4, 5, 6], autoBilling: true, billingDay: 1, rounding: 1000,
+      // The app starts with verification off; the prototype starts with it on, so its screens have something to show.
+      verifyTransfers: true, uniqueCode: true, uniqueCodePolicy: 'pendapatan', autoApplyBalance: true, lateFee: 0, graceDays: 7, lateFeeSince: null,
+      transferInfo: 'BCA 123 456 7890 a.n. Bimbel Cahaya Ilmu' } }
+  db.next = { student: 33, teacher: 9, session: 16, program: 4, item: 8, price: 13, enrollment: 1, fee: 1, invoice: 1, line: 1, payment: 1, allocation: 1, cash: 1, attendance: 1, audit: 1, branch: 4, discount: 5, feeDiscount: 1, pause: 1, balance: 1, note: 1, request: 1 }
   // Registration fees and some expenses in October and November.
   const add = (branchId, date, type, category, amount, note, source = 'manual') => db.cash.push({ id: db.next.cash++, branchId, date, type, category, amount, note, source, voided: false })
   add(1, '2026-10-03', 'keluar', 'Sewa tempat', 1500000, 'Sewa ruko Oktober'); add(1, '2026-10-10', 'keluar', 'Honor guru', 2400000, 'Honor minggu 1–2')
@@ -82,9 +87,15 @@ function seed() {
   enroll(db, 11, 2, { startOn: '2026-10-05', itemIds: [3, 4, 5], issuedOn: '2026-10-05' })
   enroll(db, 12, 2, { startOn: '2026-10-12', itemIds: [3, 5], issuedOn: '2026-10-12' })
   enroll(db, 21, 3, { startOn: '2026-10-15', itemIds: [6, 7], issuedOn: '2026-10-15' })
+  db.discounts = [ { id: 1, name: 'Diskon saudara', kind: 'percent', value: 10, active: true }, { id: 2, name: 'Beasiswa prestasi', kind: 'percent', value: 50, active: true },
+    { id: 3, name: 'Potongan keluarga guru', kind: 'fixed', value: 25000, active: true }, { id: 4, name: 'Beasiswa penuh', kind: 'percent', value: 100, active: true } ]
+  const feeOf = (studentId, itemId) => db.fees.find((f) => f.itemId === itemId && db.enrollments.some((e) => e.id === f.enrollmentId && e.studentId === studentId))
+  attachDiscount(db, feeOf(2, 2).id, 1, '2026-11', null)
+  // On leave since October, as the migration opens one for each `cuti` student (SPEC §6.10).
+  db.enrollments.filter((e) => e.studentId === 16).forEach((e) => db.pauses.push({ id: db.next.pause++, enrollmentId: e.id, fromOn: '2026-10-01', toOn: null }))
   generate(db, 0, '2026-11', '2026-11-01')
   // October mostly paid (some in two parts), November partly; one receipt for two months, one for three fees.
-  const payAll = (invoices, paidOn, method, part) => pay(db, invoices[0].studentId, { payer: db.students.find((s) => s.id === invoices[0].studentId).parentName, paidOn, method, by: 'kasir.pnk', items: invoices.map((v) => ({ invoiceId: v.id, amount: part ?? v.owed })) })
+  const payAll = (invoices, paidOn, method, part) => pay(db, invoices[0].studentId, { payer: db.students.find((s) => s.id === invoices[0].studentId).parentName, paidOn, method, verified: true, by: 'kasir.pnk', items: invoices.map((v) => ({ invoiceId: v.id, amount: part ?? v.owed })) })
   const of = (studentId) => db.invoices.filter((v) => v.studentId === studentId && v.owed > 0).sort(byDue)
   payAll(of(1), '2026-11-05', 'transfer'); payAll(of(11).filter((v) => v.total === 1400000), '2026-10-05', 'transfer'); payAll(of(12).filter((v) => v.total === 1150000), '2026-10-12', 'tunai', 650000)
   db.invoices.filter((v) => v.owed > 0 && db.lines.some((l) => l.invoiceId === v.id && l.programId === 1)).forEach((v, i) => {
@@ -94,15 +105,16 @@ function seed() {
     else if (!oct && i % 3 === 0) payAll([v], `2026-11-${String(3 + (i % 18)).padStart(2, '0')}`, method)
   })
   db.payments.slice(0, 12).forEach((x) => { x.sentAt = x.paidOn })
+  seedPhaseB(db, of)
   // Attendance: last 7 days for active teachers; today partial.
-  const days = ['2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-23', TODAY]
+  const days = ['2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-23', START]
   days.forEach((d, di) => db.teachers.filter((t) => t.active).forEach((t) => {
     const k = (t.id * 7 + di) % 11
-    if (d === TODAY && t.id > 4) return
+    if (d === START && t.id > 4) return
     if (k === 0) return db.attendance.push({ id: db.next.attendance++, teacherId: t.id, branchId: t.branches[0], date: d, in: null, out: null, status: 'izin', note: 'Acara keluarga', method: 'manual' })
-    if (k === 5 && d !== TODAY) return db.attendance.push({ id: db.next.attendance++, teacherId: t.id, branchId: t.branches[0], date: d, in: null, out: null, status: 'sakit', note: 'Surat dokter', method: 'manual' })
+    if (k === 5 && d !== START) return db.attendance.push({ id: db.next.attendance++, teacherId: t.id, branchId: t.branches[0], date: d, in: null, out: null, status: 'sakit', note: 'Surat dokter', method: 'manual' })
     const inMin = 13 * 60 + 20 + ((t.id * 13 + di * 7) % 40)
-    const out = d === TODAY && t.id !== 3 ? null : inMin + 150 + ((t.id + di) % 4) * 15
+    const out = d === START && t.id !== 3 ? null : inMin + 150 + ((t.id + di) % 4) * 15
     db.attendance.push({ id: db.next.attendance++, teacherId: t.id, branchId: t.branches[0], date: d, in: inMin, out, status: 'hadir', note: '', method: 'qr' })
   }))
   const log = (at, username, branchId, action, detail) => db.audit.push({ id: db.next.audit++, at, username, branchId, action, detail })
@@ -113,6 +125,27 @@ function seed() {
   log('2026-11-19T08:40:00Z', 'kasir.pnk', 1, 'Absensi manual', 'Nur Aini, 19 Nov: izin (Acara keluarga)')
   log('2026-11-20T06:05:00Z', 'admin', 3, 'Cabang dinonaktifkan', 'Cabang Gedangan')
   return db
+}
+/** Balances, a credit note, transfer requests and waiting transfers, one of each state a screen shows. */
+function seedPhaseB(db, of) {
+  const nov = (id) => of(id).filter((v) => v.dueOn >= '2026-11-01'), parent = (id) => db.students.find((s) => s.id === id).parentName
+  const cash = (id, items, received, on = '2026-11-20') => pay(db, id, { payer: parent(id), paidOn: on, method: 'tunai', by: 'kasir.pnk', items, received, toBalance: true })
+  const all = (id) => of(id).map((v) => ({ invoiceId: v.id, amount: v.owed })), owing = (id) => of(id).reduce((a, v) => a + v.owed, 0)
+  cash(3, all(3), owing(3) + 100000) // paid with a round sum: the rest is balance
+  cash(8, [], 300000, '2026-11-18') // a deposit without an invoice
+  cash(7, all(7), owing(7) + 50000); // its excess is spent below, so this receipt cannot be voided
+  const next = of(6)[0] || of(4)[0]
+  creditNote(db, db.lines.find((l) => l.invoiceId === next.id).id, 25000, 'Dua pertemuan libur', 'admin', '2026-11-21')
+  issue(db, db.students.find((s) => s.id === 7), [{ due: '2026-11-30', amount: 50000, text: 'Try out November', category: 'Try out', programId: 1 }], '2026-11-21') // paid from the balance at once
+  // Requests: one open in each branch, one lapsed, one with a waiting transfer.
+  const ask = (id, on, code) => sendBill(db, id, nov(id).map((v) => v.id), on, code)
+  const free = db.students.filter((s) => s.branchId === 1 && s.status === 'aktif' && ![11, 12, 3, 7, 8].includes(s.id) && nov(s.id).length && nov(s.id).every((v) => !v.paid && v.owed === v.total)).map((s) => s.id)
+  const waru = db.students.filter((s) => s.branchId === 2 && s.status === 'aktif' && nov(s.id).length && nov(s.id).every((v) => !v.paid)).map((s) => s.id)
+  ask(free[0], '2026-11-22', 217); const w = ask(free[1], '2026-11-21', 484); ask(waru[0], '2026-11-22', 351); ask(waru[1], '2026-10-20', 88)
+  pay(db, w.studentId, { payer: parent(w.studentId), paidOn: '2026-11-23', method: 'transfer', by: 'kasir.pnk', requestId: w.id, items: w.invoices, received: w.payable })
+  // Transferred by one parent, then paid in cash by the other: verifying sends the money to the balance.
+  const twice = free[2], items = nov(twice).map((v) => ({ invoiceId: v.id, amount: v.owed }))
+  if (twice) { pay(db, twice, { payer: parent(twice), paidOn: '2026-11-22', method: 'transfer', by: 'kasir.pnk', items, received: items.reduce((a, i) => a + i.amount, 0) }); cash(twice, items, undefined, '2026-11-23') }
 }
 
 // ---- programs, invoices and payments (SPEC §6). Months are 'YYYY-MM'.
@@ -148,7 +181,24 @@ function periodsIn(db, fee, startOn, ym) {
   return out
 }
 
-/** Writes one invoice per due date for a student (SPEC §6.4). */
+/** Discount of a fee in month `ym`: percents first (added, rounded down), then fixed amounts, never more than the price (SPEC §6.9). */
+function cutFor(list, amount) {
+  const pct = Math.min(100, list.filter((d) => d.kind === 'percent').reduce((a, d) => a + d.value, 0)), fixed = list.filter((d) => d.kind === 'fixed').reduce((a, d) => a + d.value, 0)
+  return Math.min(amount, Math.floor(amount * pct / 100) + fixed)
+}
+const discountsIn = (db, feeId, ym) => db.feeDiscounts.filter((d) => d.feeId === feeId && d.from <= ym && (!d.to || d.to >= ym))
+function attachDiscount(db, feeId, discountId, from, to) {
+  const d = db.discounts.find((x) => x.id === discountId)
+  if (!d?.active) fail('Diskon ini sudah nonaktif.')
+  if (!from) fail('Bulan pertama wajib diisi.')
+  if (to && to < from) fail('Bulan terakhir tidak boleh sebelum bulan pertama.')
+  if (db.feeDiscounts.some((x) => x.feeId === feeId && x.discountId === discountId && (!x.to || x.to >= from) && (!to || x.from <= to))) fail('Diskon ini sudah terpasang di bulan yang sama.')
+  db.feeDiscounts.push({ id: db.next.feeDiscount++, feeId, discountId, name: d.name, kind: d.kind, value: d.value, from, to: to || null }) // kind and value are copies
+}
+/** A recurring period is skipped when its first day is in a leave, whenever it is generated (SPEC §6.10). */
+const onLeave = (db, enrollmentId, day) => db.pauses.some((p) => p.enrollmentId === enrollmentId && p.fromOn <= day && (!p.toOn || p.toOn >= day))
+
+/** Writes one invoice per due date for a student (SPEC §6.4). New invoices use the balance at once when so set (SPEC §6.11). */
 function issue(db, student, drafts, issuedOn) {
   const branch = db.branches.find((b) => b.id === student.branchId), made = []
   for (const due of [...new Set(drafts.map((d) => d.due))].sort()) {
@@ -157,20 +207,23 @@ function issue(db, student, drafts, issuedOn) {
     const total = lines.reduce((a, l) => a + l.amount - (l.discount || 0), 0)
     const inv = { id: db.next.invoice++, number: `INV/${branch.code}/${y}/${String(db.counters[ck]).padStart(6, '0')}`, branchId: branch.id, studentId: student.id, issuedOn, dueOn: due, total, paid: 0, owed: total, voided: false, reason: '' }
     db.invoices.push(inv); made.push(inv)
-    lines.forEach((l) => db.lines.push({ id: db.next.line++, invoiceId: inv.id, feeId: l.fee.id, programId: l.fee.programId, key: l.key, category: l.fee.category, plan: l.fee.plan, text: l.text, price: l.amount, discount: l.discount || 0, amount: l.amount - (l.discount || 0), holds: true }))
+    // A late fee has no enrollment fee and no key (SPEC §6.13).
+    lines.forEach((l) => db.lines.push({ id: db.next.line++, invoiceId: inv.id, feeId: l.fee?.id ?? null, programId: l.fee?.programId ?? l.programId ?? null, key: l.key ?? null, category: l.fee?.category ?? l.category, plan: l.fee?.plan ?? null, text: l.text, price: l.amount, discount: l.discount || 0, amount: l.amount - (l.discount || 0), holds: true }))
+    if (lines[0].lateOf) inv.lateOf = lines[0].lateOf
   }
+  if (db.settings.autoApplyBalance) for (const inv of made) { const n = Math.min(balanceOf(db, student.id), inv.owed); if (n > 0) useBalance(db, student.id, [{ invoiceId: inv.id, amount: n }], 'sistem', issuedOn) }
   return made
 }
 /** Lines of the month that no live line holds yet; reports fees without a price. */
 function pending(db, enrollment, ym, issuedOn, res) {
   const s = db.students.find((x) => x.id === enrollment.studentId), out = []
   db.fees.filter((f) => f.enrollmentId === enrollment.id).forEach((fee) => {
-    if (fee.plan === 'installment' ? fee.waived : fee.plan === 'recurring' && (enrollment.status !== 'aktif' || s.status !== 'aktif')) return
+    if (fee.plan === 'installment' ? fee.waived : fee.plan === 'recurring' && (enrollment.status !== 'aktif' || onLeave(db, enrollment.id, `${ym}-01`))) return
     if (fee.amount == null) fee.amount = priceFor(db, fee.itemId, s.grade, ym) // takes the list price at the first run that finds one
     periodsIn(db, fee, enrollment.startOn, ym).forEach((d) => {
       if (db.lines.some((l) => l.feeId === fee.id && l.key === d.key && l.holds)) return res.existing++
       if (d.amount == null) return res.noPrice.push(s.name)
-      out.push({ ...d, due: d.due < issuedOn ? issuedOn : d.due, fee })
+      out.push({ ...d, due: d.due < issuedOn ? issuedOn : d.due, fee, discount: fee.plan === 'one_time' ? 0 : cutFor(discountsIn(db, fee.id, ym), d.amount) })
     })
   })
   return out
@@ -185,7 +238,7 @@ function generate(db, branchId, ym, issuedOn) {
   return res
 }
 /** Copies the plan and the price, then issues what is due from the start (SPEC §6.2). `discount` lowers the one-time fees. */
-function enroll(db, studentId, programId, { startOn, itemIds, issuedOn, discount = 0, issue: now = true }) {
+function enroll(db, studentId, programId, { startOn, itemIds, issuedOn, discount = 0, discounts = {}, issue: now = true }) {
   const s = db.students.find((x) => x.id === studentId)
   if (db.enrollments.some((e) => e.studentId === studentId && e.programId === programId && e.status === 'aktif')) fail('Siswa sudah terdaftar di program ini.')
   const chosen = db.items.filter((i) => i.programId === programId && itemIds.includes(i.id)), ym = startOn.slice(0, 7)
@@ -194,6 +247,7 @@ function enroll(db, studentId, programId, { startOn, itemIds, issuedOn, discount
   const e = { id: db.next.enrollment++, studentId, programId, branchId: s.branchId, startOn, endOn: null, status: 'aktif' }
   db.enrollments.push(e)
   chosen.forEach((i) => db.fees.push({ id: db.next.fee++, enrollmentId: e.id, itemId: i.id, programId, name: i.name, category: i.category, plan: i.plan, params: i.params, amount: priceFor(db, i.id, s.grade, ym), nextAmount: null, nextFrom: null, waived: false }))
+  Object.entries(discounts).forEach(([itemId, id]) => { const fee = db.fees.find((f) => f.enrollmentId === e.id && f.itemId === +itemId); if (fee) attachDiscount(db, fee.id, id, ym, null) })
   if (!now) return { enrollment: e, invoices: [], noPrice: [] }
   const res = { existing: 0, noPrice: [] }, drafts = pending(db, e, ym, issuedOn, res)
   drafts.filter((d) => d.fee.plan === 'one_time').forEach((d) => { d.discount = Math.min(discount, d.amount); discount -= d.discount })
@@ -201,37 +255,129 @@ function enroll(db, studentId, programId, { startOn, itemIds, issuedOn, discount
 }
 /** What is paid at registration: one-time fees, then the DP (SPEC §4.1). A payment fills an invoice in the same order. */
 const payRank = (l) => l.key === 'once' ? 0 : l.key === 'dp' ? 1 : 2, upfront = (l) => payRank(l) < 2
-/** One payment is one receipt, whatever it covers; one cash entry per fee category (SPEC §6.6). */
-function pay(db, studentId, { payer, paidOn, method, by, items }) {
-  if (!items.length) fail('Pilih minimal satu tagihan.')
+/** Money allocated to a line, less what a credit note sent back to the balance. */
+const paidOnLine = (db, lineId) => db.allocations.filter((a) => a.lineId === lineId && !a.voided).reduce((a, x) => a + x.amount, 0) - liveNotes(db, lineId).reduce((a, n) => a + n.toBalance, 0)
+const liveNotes = (db, lineId) => db.notes.filter((n) => n.lineId === lineId && !n.voided)
+const creditedOn = (db, lineId) => liveNotes(db, lineId).reduce((a, n) => a + n.amount, 0)
+const openOn = (db, l) => l.amount - creditedOn(db, l.id) - paidOnLine(db, l.id)
+/** Fills an invoice's lines in order and returns the amounts per fee category. `from` is { paymentId } or { balanceId }. */
+function allocate(db, inv, amount, from, cats = {}) {
+  let left = amount
+  db.lines.filter((l) => l.invoiceId === inv.id).sort((a, b) => payRank(a) - payRank(b) || a.id - b.id).forEach((l) => {
+    const open = openOn(db, l), take = Math.min(open, left)
+    if (take <= 0) return
+    left -= take; cats[l.category] = (cats[l.category] || 0) + take
+    db.allocations.push({ id: db.next.allocation++, ...from, lineId: l.id, invoiceId: inv.id, amount: take, after: open - take, voided: false })
+  })
+  inv.paid += amount; inv.owed -= amount
+  touch(db, inv.id)
+  return cats
+}
+/**
+ * One payment is one receipt, whatever it covers; one cash entry per fee category (SPEC §6.6). `received` above the chosen
+ * amounts goes to the balance. With verification on a transfer only waits: its amounts are kept in `plan` (SPEC §6.12).
+ */
+function pay(db, studentId, { payer, paidOn, method, by, items, received, toBalance, requestId = null, verified }) {
+  const request = requestId && db.requests.find((q) => q.id === requestId), chosen = items.reduce((a, i) => a + i.amount, 0), amount = received ?? chosen
+  if (!items.length && !(amount > 0 && toBalance)) fail('Pilih minimal satu tagihan, atau simpan uangnya ke saldo.')
   const picked = items.map((i) => ({ ...i, inv: db.invoices.find((v) => v.id === i.invoiceId && v.studentId === studentId) }))
-  picked.forEach(({ inv, amount }) => {
+  picked.forEach(({ inv, amount: n }) => {
     if (inv.voided) fail('Tagihan dibatalkan.')
     if (!inv.owed) fail('Tagihan ini sudah lunas.')
-    if (!(amount >= 1) || amount > inv.owed) fail('Nominal harus antara Rp 1 dan sisa tagihan.')
+    if (!(n >= 1) || n > inv.owed) fail('Nominal harus antara Rp 1 dan sisa tagihan.')
   })
-  const branch = db.branches.find((b) => b.id === picked[0].inv.branchId), [y, m] = paidOn.split('-'), ck = `${branch.id}-${y}-${m}`, id = db.next.payment++
-  db.counters[ck] = (db.counters[ck] || 0) + 1
-  const p = { id, studentId, branchId: branch.id, number: `KW/${branch.code}/${y}/${m}/${String(db.counters[ck]).padStart(4, '0')}`,
-    token: Array.from({ length: 22 }, (_, i) => 'abcdefghijkmnpqrstuvwxyz23456789'[(id * 31 + i * 17 + db.counters[ck] * 7) % 32]).join(''),
-    payer, paidOn, method, by, amount: picked.reduce((a, x) => a + x.amount, 0), sentAt: null, voided: false, voidReason: '' }
+  if (amount < chosen) fail(`Uang yang diterima kurang ${rupiah(chosen - amount)} dari nominal yang dibagi ke tagihan.`)
+  if (amount > chosen && !toBalance && !request) fail(`Ada kelebihan ${rupiah(amount - chosen)}. Centang "Simpan kelebihan ke saldo" atau ubah nominalnya.`)
+  const s = db.students.find((x) => x.id === studentId)
+  const p = { id: db.next.payment++, studentId, branchId: s.branchId, number: null, token: null, payer, paidOn, method, by, amount, status: 'menunggu', plan: items.map(({ invoiceId, amount: n }) => ({ invoiceId, amount: n })), requestId,
+    codeIncome: 0, verifiedBy: null, verifiedAt: null, rejectReason: '', sentAt: null, voided: false, voidReason: '' }
   db.payments.push(p)
-  const cats = {}
-  picked.forEach(({ inv, amount }) => {
-    let left = amount
-    db.lines.filter((l) => l.invoiceId === inv.id).sort((a, b) => payRank(a) - payRank(b) || a.id - b.id).forEach((l) => {
-      const open = l.amount - paidOnLine(db, l.id), take = Math.min(open, left)
-      if (take <= 0) return
-      left -= take; cats[l.category] = (cats[l.category] || 0) + take
-      db.allocations.push({ id: db.next.allocation++, paymentId: id, lineId: l.id, invoiceId: inv.id, amount: take, after: open - take, voided: false })
-    })
-    inv.paid += amount; inv.owed -= amount
-  })
-  const name = db.students.find((x) => x.id === studentId).name
-  Object.entries(cats).forEach(([category, amount]) => db.cash.push({ id: db.next.cash++, branchId: branch.id, date: paidOn, type: 'masuk', category, amount, note: `${category}, ${name} (${p.number})`, source: 'pembayaran', sourceId: id, voided: false }))
+  return method === 'transfer' && db.settings.verifyTransfers && !verified ? p : receive(db, p)
+}
+/** The moment money counts: allocations, balance, number, token and cash entries, all at once. What no longer fits goes to the balance. */
+function receive(db, p) {
+  const branch = db.branches.find((b) => b.id === p.branchId), [y, m] = p.paidOn.split('-'), ck = `${branch.id}-${y}-${m}`, cats = {}
+  db.counters[ck] = (db.counters[ck] || 0) + 1
+  Object.assign(p, { status: 'diterima', number: `KW/${branch.code}/${y}/${m}/${String(db.counters[ck]).padStart(4, '0')}`,
+    token: Array.from({ length: 22 }, (_, i) => 'abcdefghijkmnpqrstuvwxyz23456789'[(p.id * 31 + i * 17 + db.counters[ck] * 7) % 32]).join('') })
+  const request = p.requestId && db.requests.find((q) => q.id === p.requestId)
+  if (request) request.status = 'terpakai'
+  let left = p.amount
+  p.plan.forEach(({ invoiceId, amount }) => { const inv = db.invoices.find((v) => v.id === invoiceId), n = Math.min(amount, inv.voided ? 0 : inv.owed, left); if (n > 0) { allocate(db, inv, n, { paymentId: p.id }, cats); left -= n } })
+  if (request?.code && db.settings.uniqueCodePolicy === 'pendapatan') { p.codeIncome = Math.min(left, request.code); left -= p.codeIncome; if (p.codeIncome) cats['Pendapatan lain'] = p.codeIncome }
+  if (left > 0) { cats['Saldo siswa'] = left; ledger(db, p.studentId, left, 'lebih', { paymentId: p.id, by: p.by, at: p.paidOn, note: p.plan.length ? 'Kelebihan bayar' : 'Setoran' }) }
+  const name = db.students.find((x) => x.id === p.studentId).name
+  Object.entries(cats).forEach(([category, amount]) => db.cash.push({ id: db.next.cash++, branchId: branch.id, date: p.paidOn, type: 'masuk', category, amount, note: `${category}, ${name} (${p.number})`, source: 'pembayaran', sourceId: p.id, voided: false }))
   return p
 }
-const paidOnLine = (db, lineId) => db.allocations.filter((a) => a.lineId === lineId && !a.voided).reduce((a, x) => a + x.amount, 0)
+
+// ---- balance, credit notes and refunds (SPEC §6.11)
+const balanceOf = (db, studentId) => db.balance.filter((b) => b.studentId === studentId).reduce((a, b) => a + b.delta, 0)
+/** Append only: an undo adds the opposite row. */
+function ledger(db, studentId, delta, kind, extra) {
+  if (balanceOf(db, studentId) + delta < 0) fail('Saldo tidak cukup.')
+  const row = { id: db.next.balance++, studentId, branchId: db.students.find((s) => s.id === studentId).branchId, delta, kind, ...extra }
+  db.balance.push(row)
+  return row
+}
+/** One ledger row per invoice, so each use can be undone alone. No cash entry: the cash came in with the payment. */
+function useBalance(db, studentId, items, by, at) {
+  if (!items.length) fail('Pilih minimal satu tagihan.')
+  if (items.reduce((a, i) => a + i.amount, 0) > balanceOf(db, studentId)) fail('Saldo tidak cukup.')
+  const picked = items.map((i) => ({ ...i, inv: db.invoices.find((v) => v.id === i.invoiceId && v.studentId === studentId) }))
+  picked.forEach(({ inv, amount }) => { if (!(amount >= 1) || amount > inv.owed) fail('Nominal harus antara Rp 1 dan sisa tagihan.') })
+  picked.forEach(({ inv, amount }) => allocate(db, inv, amount, { balanceId: ledger(db, studentId, -amount, 'pakai', { invoiceId: inv.id, by, at, note: inv.number }).id }))
+}
+/** Takes allocations back: the amounts are owed again. Refused while a credit note moved part of that money to the balance. */
+function release(db, allocations) {
+  if (allocations.some((a) => liveNotes(db, a.lineId).some((n) => n.toBalance))) fail('Tagihan ini punya nota kredit yang sudah masuk saldo. Batalkan nota kreditnya dulu.')
+  allocations.forEach((a) => { a.voided = true; const v = db.invoices.find((x) => x.id === a.invoiceId); v.paid -= a.amount; v.owed += a.amount; touch(db, v.id) })
+}
+/** Lowers what is owed first; only the part already paid goes to the balance. total = paid + owed + credited, always. */
+function creditNote(db, lineId, amount, reason, by, at) {
+  const l = db.lines.find((x) => x.id === lineId), v = db.invoices.find((x) => x.id === l.invoiceId)
+  if (v.voided) fail('Tagihan dibatalkan.')
+  if (!(amount >= 1)) fail('Nominal minimal Rp 1.')
+  if (amount > l.amount - creditedOn(db, l.id)) fail('Nominal melebihi nilai tagihan ini.')
+  const toBalance = amount - Math.min(amount, openOn(db, l)), n = { id: db.next.note++, lineId, invoiceId: v.id, studentId: v.studentId, amount, toBalance, reason, by, at, voided: false, voidReason: '' }
+  db.notes.push(n); v.owed -= amount - toBalance; v.paid -= toBalance; touch(db, v.id)
+  if (toBalance) ledger(db, v.studentId, toBalance, 'nota', { noteId: n.id, by, at, note: `Nota kredit ${v.number}` })
+  return n
+}
+
+// ---- transfer requests with a unique code (SPEC §6.12)
+const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
+const waitingFor = (db, invoiceId) => db.payments.find((p) => p.status === 'menunggu' && p.plan.some((i) => i.invoiceId === invoiceId))
+const reservedBy = (db, requestId) => db.payments.find((p) => p.requestId === requestId && p.status === 'menunggu')
+/** What is owed on this invoice changed: an open request that names it no longer asks for the right sum. */
+function touch(db, invoiceId) { db.requests.filter((q) => q.status === 'terbuka' && q.invoices.some((i) => i.invoiceId === invoiceId && i.amount !== db.invoices.find((v) => v.id === invoiceId).owed)).forEach((q) => { q.status = 'batal' }) }
+/** No job for lapsed requests: whoever looks for a code closes them first. One with a waiting transfer stays. */
+const lapse = (db, today) => db.requests.filter((q) => q.status === 'terbuka' && q.expiresOn < today && !reservedBy(db, q.id)).forEach((q) => { q.status = 'kedaluwarsa' })
+/** Same invoices and sums: the same request and code. Otherwise a new one, which cancels older requests for any of them. */
+function sendBill(db, studentId, invoiceIds, today, start = 1 + Math.floor(Math.random() * 999)) {
+  if (!invoiceIds.length) fail('Pilih minimal satu tagihan.')
+  lapse(db, today)
+  const invoices = invoiceIds.map((id) => ({ invoiceId: id, amount: db.invoices.find((v) => v.id === id).owed })).sort((a, b) => a.invoiceId - b.invoiceId), key = JSON.stringify(invoices)
+  const same = db.requests.find((q) => q.status === 'terbuka' && JSON.stringify(q.invoices) === key)
+  if (same) return Object.assign(same, { reused: true })
+  db.requests.filter((q) => q.status === 'terbuka' && q.invoices.some((i) => invoiceIds.includes(i.invoiceId))).forEach((q) => { q.status = 'batal' })
+  const amount = invoices.reduce((a, i) => a + i.amount, 0), taken = new Set(db.requests.filter((q) => q.status === 'terbuka' && q.code).map((q) => q.payable)) // every branch: they may share an account
+  let code = null
+  if (!db.allCodesTaken) for (let i = 0; i < 999 && !code; i++) { const c = (start - 1 + i) % 999 + 1; if (!taken.has(amount + c)) code = c }
+  const q = { id: db.next.request++, branchId: db.students.find((s) => s.id === studentId).branchId, studentId, invoices, amount, code, payable: amount + (code || 0), status: 'terbuka', sentOn: today, expiresOn: addDays(today, 30) }
+  db.requests.push(q)
+  return q
+}
+
+// ---- late fee (SPEC §6.13): one per invoice, ever; not while a transfer for it waits to be verified
+function runLateFees(db, today) {
+  const { lateFee, graceDays, lateFeeSince } = db.settings
+  if (!lateFee) return 0
+  const due = db.invoices.filter((v) => !v.voided && v.owed > 0 && !v.lateOf && v.dueOn >= lateFeeSince && addDays(v.dueOn, graceDays) < today
+    && !db.invoices.some((x) => x.lateOf === v.id) && !waitingFor(db, v.id) && !db.students.find((s) => s.id === v.studentId).archived)
+  due.forEach((v) => issue(db, db.students.find((s) => s.id === v.studentId), [{ due: today, amount: lateFee, text: `Denda keterlambatan ${v.number}`, category: 'Denda', lateOf: v.id }], today))
+  return due.length
+}
 
 // QR token: a stand-in for HMAC(branch secret, window) so the kiosk tab and the teacher tab agree (SPEC §8.1).
 const WINDOW = 30
@@ -241,7 +387,7 @@ const token = (branchId, w) => (hash(`secret-${branchId}:${w}`).toString(32) + h
 const code = (branchId, w) => String(hash(`code-${branchId}:${w}`) % 1000000).padStart(6, '0')
 
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.students) return v } catch {} return seed() }
-const db = load()
+const db = load(), TODAY = db.today
 const save = () => localStorage.setItem(KEY, JSON.stringify(db))
 save()
 
@@ -265,7 +411,7 @@ const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 if (!localStorage.getItem(KK)) saveKk()
 
 window.S = {
-  db, save, TODAY, NOW_MIN, LEVELS, DAYS, MONTHS, WINDOW, level, gradeLabel, hm, parseHm,
+  db, save, TODAY, START, NOW_MIN, LEVELS, DAYS, MONTHS, WINDOW, level, gradeLabel, hm, parseHm,
   reset() { [KEY, KK, KC].forEach((k) => localStorage.removeItem(k)); location.reload() },
   /** The prototype's viewer: 'pusat' sees every branch (branch 0 = all), 'cabang' is the admin of branch 1. */
   get role() { return ui.role }, set role(r) { ui.role = r; if (r === 'cabang') ui.branch = 1; saveUi() },
@@ -323,21 +469,21 @@ window.S = {
     return out
   },
   /** Invoices an enrollment would issue today, grouped by due date as the server does (SPEC §6.4). */
-  previewEnroll(programId, itemIds, grade, startOn, discount) {
+  previewEnroll(programId, itemIds, grade, startOn, discount, discounts = {}) {
     const ym = startOn.slice(0, 7), groups = {}, noPrice = []
     let left = discount
     db.items.filter((i) => i.programId === programId && itemIds.includes(i.id)).forEach((i) => periodsIn(db, { ...i, amount: priceFor(db, i.id, grade, ym) }, startOn, ym).forEach((d) => {
       if (d.amount == null) return noPrice.push(i.name)
-      const cut = i.plan === 'one_time' ? Math.min(left, d.amount) : 0; left -= cut
+      const steady = db.discounts.find((x) => x.id === discounts[i.id]), cut = i.plan === 'one_time' ? Math.min(left, d.amount) : steady ? cutFor([steady], d.amount) : 0; if (i.plan === 'one_time') left -= cut
       const due = d.due < TODAY ? TODAY : d.due
       ;(groups[due] ||= []).push({ text: d.text, amount: d.amount - cut, discount: cut, upfront: upfront(d) })
     }))
     return { invoices: Object.entries(groups).sort().map(([due, lines]) => ({ due, lines, total: lines.reduce((a, l) => a + l.amount, 0) })), noPrice }
   },
-  enroll(studentId, programId, { startOn, itemIds, discount, payNow, method }) {
-    const r = enroll(db, studentId, programId, { startOn, itemIds, discount, issuedOn: TODAY }), s = this.student(studentId)
+  enroll(studentId, programId, { startOn, itemIds, discount, discounts, payNow, method }) {
+    const r = enroll(db, studentId, programId, { startOn, itemIds, discount, discounts, issuedOn: TODAY }), s = this.student(studentId)
     if (payNow) {
-      const items = r.invoices.map((v) => ({ invoiceId: v.id, amount: db.lines.filter((l) => l.invoiceId === v.id && upfront(l)).reduce((a, l) => a + l.amount, 0) })).filter((x) => x.amount > 0)
+      const items = r.invoices.map((v) => ({ invoiceId: v.id, amount: db.lines.filter((l) => l.invoiceId === v.id && upfront(l)).reduce((a, l) => a + openOn(db, l), 0) })).filter((x) => x.amount > 0)
       if (items.length) r.payment = pay(db, studentId, { payer: s.parentName, paidOn: TODAY, method, by: this.me[this.role], items })
     }
     save(); this.log('Siswa masuk program', `${s.name}: ${this.program(programId).name}, mulai ${startOn}`, s.branchId)
@@ -351,6 +497,7 @@ window.S = {
   stop(enrollmentId, status, waive) {
     const e = db.enrollments.find((x) => x.id === enrollmentId), feeIds = this.feesOf(e.id).map((f) => f.id)
     Object.assign(e, { status, endOn: TODAY })
+    db.pauses.filter((p) => p.enrollmentId === e.id && !p.toOn).forEach((p) => { p.toOn = TODAY })
     if (waive) this.feesOf(e.id).filter((f) => f.plan === 'installment').forEach((f) => { f.waived = true })
     db.invoices.filter((v) => !v.voided && !v.paid && v.owed > 0).forEach((v) => {
       const lines = this.linesOf(v.id)
@@ -379,27 +526,142 @@ window.S = {
   generate(branchId, ym) { const r = generate(db, branchId, ym, TODAY); save(); return r },
   linesOf: (invoiceId) => db.lines.filter((l) => l.invoiceId === invoiceId),
   /** Derived, not stored (SPEC §6.5). */
-  state: (v) => v.voided ? 'batal' : !v.owed ? 'lunas' : v.paid ? 'sebagian' : 'belum_bayar',
+  state: (v) => v.voided ? 'batal' : !v.owed ? 'lunas' : v.owed < v.total ? 'sebagian' : 'belum_bayar',
   isOverdue(v) { return v.owed > 0 && v.dueOn < TODAY && !this.student(v.studentId).archived },
   openInvoices: (studentId) => db.invoices.filter((v) => v.studentId === studentId && v.owed > 0).sort(byDue),
   pay(studentId, input) { const p = pay(db, studentId, { ...input, by: this.me[this.role] }); save(); return p },
   allocationsOf: (paymentId) => db.allocations.filter((a) => a.paymentId === paymentId),
-  paymentsOf: (invoiceId) => db.payments.filter((p) => db.allocations.some((a) => a.paymentId === p.id && a.invoiceId === invoiceId)),
+  paymentsOf: (invoiceId) => db.payments.filter((p) => p.number && db.allocations.some((a) => a.paymentId === p.id && a.invoiceId === invoiceId)),
   /** Voids an invoice nothing was paid on. The period stays taken unless `again` (SPEC §6.5). */
   voidInvoice(id, reason, again) {
     const v = db.invoices.find((x) => x.id === id)
-    if (v.paid) fail('Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.')
+    if (v.owed < v.total) fail('Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.')
     Object.assign(v, { voided: true, owed: 0, reason })
     if (again) this.linesOf(id).forEach((l) => { l.holds = false })
+    touch(db, id)
+    db.invoices.filter((x) => x.lateOf === id && !x.voided && x.owed === x.total).forEach((x) => { Object.assign(x, { voided: true, owed: 0, reason: 'Tagihan asalnya dibatalkan' }); touch(db, x.id) })
     save()
   },
   /** Central admin: every amount goes back to its invoice, the cash entries are voided (SPEC §6.8). */
   voidPayment(id, reason) {
-    const p = db.payments.find((x) => x.id === id)
+    const p = db.payments.find((x) => x.id === id), excess = db.balance.filter((b) => b.paymentId === id).reduce((a, b) => a + b.delta, 0)
+    if (excess > balanceOf(db, p.studentId)) fail('Kelebihan bayar dari kwitansi ini sudah dipakai. Batalkan pemakaian saldonya dulu.')
+    release(db, this.allocationsOf(id))
+    if (excess) ledger(db, p.studentId, -excess, 'batal', { paymentId: id, by: this.me[this.role], at: TODAY, note: `Kwitansi ${p.number} dibatalkan` })
     Object.assign(p, { voided: true, voidReason: reason })
-    this.allocationsOf(id).forEach((a) => { a.voided = true; const v = db.invoices.find((x) => x.id === a.invoiceId); v.paid -= a.amount; v.owed += a.amount })
     db.cash.filter((c) => c.source === 'pembayaran' && c.sourceId === id).forEach((c) => { c.voided = true }); save()
   },
+
+  // ---- phase B
+  central() { if (ui.role !== 'pusat') fail('Khusus Admin Pusat.') }, // the server answers 403
+  addDays,
+  /** Moves the prototype's date on, running each night what the alarm would: the monthly run and the late fees. */
+  advance(days) {
+    const out = { invoices: 0, late: 0 }
+    for (let i = 0; i < days; i++) {
+      db.today = addDays(db.today, 1)
+      if (db.settings.autoBilling && +db.today.slice(8) === db.settings.billingDay) out.invoices += generate(db, 0, db.today.slice(0, 7), db.today).created
+      out.late += runLateFees(db, db.today)
+    }
+    save(); return out
+  },
+  months: () => Array.from({ length: 24 }, (_, i) => mAdd('2026-10', i)).filter((m) => m <= TODAY.slice(0, 7)),
+  // discounts
+  discountText: (d) => d.kind === 'percent' ? `${d.value}%` : rupiah(d.value),
+  discountsOf: (feeId) => db.feeDiscounts.filter((d) => d.feeId === feeId),
+  cutFor,
+  attachDiscount(feeId, discountId, from, to) { attachDiscount(db, feeId, discountId, from, to); save() },
+  /** The next periods of a copied fee with a discount added, without writing anything. */
+  discountPreview(fee, startOn, extra, n = 6) {
+    const out = []
+    for (let k = 0, ym = TODAY.slice(0, 7); k < 30 && out.length < n; k++, ym = mAdd(ym, 1)) periodsIn(db, fee, startOn, ym).forEach((d) => {
+      if (d.amount == null || db.lines.some((l) => l.feeId === fee.id && l.key === d.key && l.holds)) return
+      const list = [...discountsIn(db, fee.id, ym), ...(extra && extra.from <= ym && (!extra.to || extra.to >= ym) ? [extra] : [])]
+      out.push({ text: d.text, price: d.amount, amount: d.amount - cutFor(list, d.amount) })
+    })
+    return out
+  },
+  endDiscount(id, to) { const d = db.feeDiscounts.find((x) => x.id === id); if (to < d.from) db.feeDiscounts.splice(db.feeDiscounts.indexOf(d), 1); else d.to = to; save() },
+  // leave
+  pausesOf: (enrollmentId) => db.pauses.filter((p) => p.enrollmentId === enrollmentId),
+  openPause: (enrollmentId) => db.pauses.find((p) => p.enrollmentId === enrollmentId && !p.toOn),
+  /** Invoices already issued for a period that would now fall in the leave: the admin voids them by hand. */
+  issuedInLeave(enrollmentIds, from) { return db.invoices.filter((v) => !v.voided && v.owed > 0 && this.linesOf(v.id).some((l) => l.plan === 'recurring' && `${l.key}-01` >= from && enrollmentIds.includes(db.fees.find((f) => f.id === l.feeId).enrollmentId))) },
+  startLeave(enrollmentIds, from) {
+    if (!from) fail('Hari pertama cuti wajib diisi.')
+    enrollmentIds.forEach((id) => { const e = db.enrollments.find((x) => x.id === id); if (!this.openPause(id)) db.pauses.push({ id: db.next.pause++, enrollmentId: id, fromOn: from < e.startOn ? e.startOn : from, toOn: null }) })
+    save()
+  },
+  /** `back` is the first day back. Issues what the current month now asks for, as enrolling does. */
+  endLeave(enrollmentIds, back) {
+    const open = db.pauses.filter((p) => enrollmentIds.includes(p.enrollmentId) && !p.toOn)
+    if (!back) fail('Tanggal kembali wajib diisi.')
+    if (open.some((p) => back < p.fromOn)) fail('Tanggal kembali tidak boleh sebelum hari pertama cuti.')
+    if (back > TODAY) fail('Tanggal kembali paling lambat hari ini.')
+    open.forEach((p) => { if (back === p.fromOn) db.pauses.splice(db.pauses.indexOf(p), 1); else p.toOn = addDays(back, -1) })
+    const res = { existing: 0, noPrice: [] }, made = []
+    open.forEach((p) => { const e = db.enrollments.find((x) => x.id === p.enrollmentId); made.push(...issue(db, this.student(e.studentId), pending(db, e, TODAY.slice(0, 7), TODAY, res), TODAY)) })
+    save(); return made
+  },
+  // balance
+  balanceOf: (studentId) => balanceOf(db, studentId),
+  ledgerOf: (studentId) => db.balance.filter((b) => b.studentId === studentId),
+  useBalance(studentId, items) { useBalance(db, studentId, items, this.me[this.role], TODAY); save() },
+  useUndone: (row) => !db.allocations.some((a) => a.balanceId === row.id && !a.voided),
+  undoUse(rowId, reason) {
+    this.central(); const row = db.balance.find((b) => b.id === rowId)
+    release(db, db.allocations.filter((a) => a.balanceId === rowId && !a.voided))
+    ledger(db, row.studentId, -row.delta, 'batal', { invoiceId: row.invoiceId, by: 'admin', at: TODAY, note: `Pemakaian dibatalkan: ${reason}` }); save()
+  },
+  creditedOn: (lineId) => creditedOn(db, lineId), openOn: (l) => openOn(db, l), paidOnLine: (id) => paidOnLine(db, id),
+  notesOf: (invoiceId) => db.notes.filter((n) => n.invoiceId === invoiceId),
+  creditNote(lineId, amount, reason) { this.central(); const n = creditNote(db, lineId, amount, reason, 'admin', TODAY); save(); return n },
+  voidNote(id, reason) {
+    this.central(); const n = db.notes.find((x) => x.id === id), v = db.invoices.find((x) => x.id === n.invoiceId)
+    if (n.toBalance > balanceOf(db, n.studentId)) fail('Saldo dari nota kredit ini sudah dipakai. Batalkan pemakaian saldonya dulu.')
+    if (n.toBalance) ledger(db, n.studentId, -n.toBalance, 'batal', { noteId: id, by: 'admin', at: TODAY, note: `Nota kredit ${v.number} dibatalkan` })
+    Object.assign(n, { voided: true, voidReason: reason }); v.owed += n.amount - n.toBalance; v.paid += n.toBalance; touch(db, v.id); save()
+  },
+  refund(studentId, amount, on, note) {
+    this.central()
+    if (!(amount >= 1)) fail('Nominal minimal Rp 1.')
+    if (amount > balanceOf(db, studentId)) fail('Nominal melebihi saldo siswa.')
+    const row = ledger(db, studentId, -amount, 'kembali', { by: 'admin', at: on, note: note || 'Dikembalikan ke orang tua' }), s = this.student(studentId)
+    db.cash.push({ id: db.next.cash++, branchId: s.branchId, date: on, type: 'keluar', category: 'Pengembalian', amount, note: `Pengembalian saldo, ${s.name}`, source: 'pengembalian', sourceId: row.id, voided: false }); save()
+  },
+  refundVoided: (row) => db.cash.find((c) => c.source === 'pengembalian' && c.sourceId === row.id)?.voided,
+  voidRefund(rowId, reason) {
+    this.central(); const row = db.balance.find((b) => b.id === rowId)
+    db.cash.find((c) => c.source === 'pengembalian' && c.sourceId === rowId).voided = true
+    ledger(db, row.studentId, -row.delta, 'batal', { by: 'admin', at: TODAY, note: `Pengembalian dibatalkan: ${reason}` }); save()
+  },
+  // transfers
+  waiting() { return db.payments.filter((p) => p.status === 'menunggu' && this.inScope(p.branchId)).sort((a, b) => a.paidOn.localeCompare(b.paidOn) || a.id - b.id) },
+  waitingFor: (invoiceId) => waitingFor(db, invoiceId), reservedBy: (requestId) => reservedBy(db, requestId),
+  verify(id) {
+    const p = db.payments.find((x) => x.id === id)
+    if (p.status !== 'menunggu') fail('Transfer ini sudah diproses.')
+    receive(db, p); Object.assign(p, { verifiedBy: this.me[this.role], verifiedAt: TODAY }); save(); return p
+  },
+  reject(id, reason) { const p = db.payments.find((x) => x.id === id); if (p.status !== 'menunggu') fail('Transfer ini sudah diproses.'); Object.assign(p, { status: 'ditolak', rejectReason: reason, verifiedBy: this.me[this.role], verifiedAt: TODAY }); save() },
+  /** A request exists only with verification and codes on; else the message has no code (SPEC §6.12). */
+  codesOn: () => db.settings.verifyTransfers && db.settings.uniqueCode,
+  sendBill(studentId, invoiceIds) { const q = sendBill(db, studentId, invoiceIds, TODAY); const reused = !!q.reused; delete q.reused; save(); return { ...q, reused } },
+  requests() { return db.requests.filter((q) => this.inScope(q.branchId)).sort((a, b) => b.id - a.id) },
+  /** Another branch's request answers like a missing one. */
+  findTransfer(amount) { lapse(db, TODAY); save(); return db.requests.find((q) => q.status === 'terbuka' && q.code && q.payable === amount && this.inScope(q.branchId)) || null },
+  /** `verified` records and verifies in one step: the staff has the bank statement in front of them. */
+  recordRequest(id, paidOn, verified) {
+    const q = db.requests.find((x) => x.id === id)
+    if (q.status !== 'terbuka' || reservedBy(db, id)) fail('Permintaan ini sudah diproses.')
+    const p = pay(db, q.studentId, { payer: this.student(q.studentId).parentName, paidOn, method: 'transfer', by: this.me[this.role], items: q.invoices, received: q.payable, requestId: id, verified })
+    if (verified) Object.assign(p, { verifiedBy: this.me[this.role], verifiedAt: TODAY })
+    save(); return p
+  },
+  // late fee
+  lateFeeOf: (invoiceId) => db.invoices.find((v) => v.lateOf === invoiceId),
+  setLateFee(amount, grace) { const s = db.settings; if (amount && !s.lateFee) s.lateFeeSince = TODAY; if (!amount) s.lateFeeSince = null; s.lateFee = amount; s.graceDays = grace; save() },
+  daysLate: (v) => Math.round((Date.parse(TODAY) - Date.parse(v.dueOn)) / 864e5),
   /** Weekdays the business holds lessons on (setting bimbel.weekdays). */
   get weekdays() { return db.settings.weekdays },
   log(action, detail, branchId = null) { db.audit.push({ id: db.next.audit++, at: new Date().toISOString(), username: this.me[this.role], branchId, action, detail }); save() },
@@ -484,13 +746,19 @@ window.S = {
   /** wa.me links (SPEC §6.7): a receipt after a payment, or a reminder that names what is left. */
   waTo(s, body) { return `https://wa.me/${s.parentPhone}?text=${encodeURIComponent(`Assalamu'alaikum, Bapak/Ibu wali ${s.name}.\n\n${body}\n\nBimbel Cahaya Ilmu, ${this.branchName(s.branchId)}`)}` },
   waReceipt(p) {
-    const list = this.allocationsOf(p.id).map((a) => `- ${db.lines.find((l) => l.id === a.lineId).text}: ${rupiah(a.amount)}${a.after ? ` (sisa ${rupiah(a.after)})` : ''}`).join('\n')
+    const list = this.allocationsOf(p.id).map((a) => `- ${db.lines.find((l) => l.id === a.lineId).text}: ${rupiah(a.amount)}${a.after ? ` (sisa ${rupiah(a.after)})` : ''}`).concat(this.extrasOf(p).map((x) => `- ${x.text}: ${rupiah(x.amount)}`)).join('\n')
     return this.waTo(this.student(p.studentId), `Terima kasih, pembayaran ${rupiah(p.amount)} sudah kami terima:\n${list}\n\nNo. kwitansi: ${p.number}\nKwitansi: https://bimbel.example/k/${p.token}`)
   },
-  waReminder(invoices) {
+  /** What a receipt covers besides invoice lines: money kept as balance, and the code's rupiah. */
+  extrasOf(p) {
+    const kept = db.balance.filter((b) => b.paymentId === p.id && b.kind === 'lebih').reduce((a, b) => a + b.delta, 0)
+    return [...(kept ? [{ text: 'Disimpan sebagai saldo siswa', amount: kept }] : []), ...(p.codeIncome ? [{ text: 'Kode unik transfer', amount: p.codeIncome }] : [])]
+  },
+  waReminder(invoices, request) {
     const s = this.student(invoices[0].studentId)
     const list = invoices.map((v) => `- ${this.linesOf(v.id).map((l) => l.text).join(', ')}: ${v.paid ? 'sisa ' : ''}${rupiah(v.owed)}, jatuh tempo ${new Date(v.dueOn + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`).join('\n')
-    return this.waTo(s, `Mengingatkan tagihan yang belum kami terima:\n${list}\n\nMohon abaikan pesan ini bila sudah membayar.`)
+    const how = !db.settings.transferInfo ? '' : request?.code ? `\n\nTransfer TEPAT ${rupiah(request.payable)} (sudah termasuk kode unik ${request.code}) ke:\n${db.settings.transferInfo}\nNominal yang tepat membantu kami mengenali pembayaran Bapak/Ibu.` : db.settings.verifyTransfers ? `\n\nTransfer ke:\n${db.settings.transferInfo}` : ''
+    return this.waTo(s, `Mengingatkan tagihan yang belum kami terima:\n${list}${how}\n\nMohon abaikan pesan ini bila sudah membayar.`)
   },
 }
 })()

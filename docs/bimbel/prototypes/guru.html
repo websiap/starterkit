@@ -30,6 +30,8 @@
 const ME = 1
 const db = S.db
 const TABS = [['beranda', 'Beranda', 'house'], ['jadwal', 'Jadwal', 'calendar-days'], ['siswa', 'Siswa', 'graduation-cap'], ['absen', 'Absen', 'scan-qr-code']]
+const WEEKDAY = new Date(S.TODAY + 'T00:00:00Z').getUTCDay() || 7
+const UI_DATE = new Date(S.TODAY + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
 const today = () => db.attendance.find((a) => a.teacherId === ME && a.date === S.TODAY)
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() }
 function statusCard() {
@@ -37,20 +39,20 @@ function statusCard() {
   const [label, sub, tone] = !a || a.in == null ? (a && a.status !== 'hadir' ? [`Tercatat ${a.status}`, UI_esc(a.note), 'warning'] : ['Belum absen datang', 'Pindai QR di layar cabang saat tiba.', 'muted'])
     : a.out == null ? [`Mengajar sejak ${S.hm(a.in)}`, 'Pindai lagi saat selesai untuk absen pulang.', 'primary'] : [`Selesai ${S.hm(a.in)}–${S.hm(a.out)}`, 'Absensi hari ini lengkap.', 'success']
   return `<div class="rounded-xl border p-4 ${tone === 'primary' ? 'border-primary/40 bg-primary/5' : tone === 'success' ? 'border-success/40 bg-success/10' : tone === 'warning' ? 'border-warning/40 bg-warning/10' : 'bg-card'}">
-    <div class="text-xs text-muted-foreground">Selasa, 24 November 2026</div><div class="mt-1 text-lg font-semibold">${label}</div><div class="text-sm text-muted-foreground">${sub}</div>
+    <div class="text-xs text-muted-foreground">${S.DAYS[new Date(S.TODAY + 'T00:00:00Z').getUTCDay() || 7]}, ${UI_DATE}</div><div class="mt-1 text-lg font-semibold">${label}</div><div class="text-sm text-muted-foreground">${sub}</div>
     ${!a || a.out == null ? `<button class="btn btn-primary mt-3 w-full" onclick="go('absen')"><i data-lucide="scan-qr-code"></i>${!a || a.in == null ? 'Absen datang' : 'Absen pulang'}</button>` : ''}</div>`
 }
 const sessionRow = (x) => `<li class="flex items-center gap-3 py-2.5"><span class="w-24 shrink-0 text-sm tabular-nums text-muted-foreground">${S.hm(x.start)}–${S.hm(x.end)}</span><span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">${x.studentId ? S.student(x.studentId).name : 'Sesi kelompok'}</span><span class="block truncate text-xs text-muted-foreground">${S.branchName(x.branchId)}</span></span></li>`
 const VIEWS = {
-  beranda: () => { const ss = db.sessions.filter((x) => x.teacherId === ME && x.weekday === 2).sort((a, b) => a.start - b.start)
+  beranda: () => { const ss = db.sessions.filter((x) => x.teacherId === ME && x.weekday === WEEKDAY).sort((a, b) => a.start - b.start)
     return `${statusCard()}<div class="rounded-xl border bg-card p-4"><h2 class="font-medium">Jadwal hari ini</h2><ul class="divide-y">${ss.map(sessionRow).join('') || '<li class="py-2 text-sm text-muted-foreground">Tidak ada sesi.</li>'}</ul></div>
       <div class="grid grid-cols-2 gap-3"><div class="stat"><div class="text-xs text-muted-foreground">Siswa bimbingan</div><div class="text-2xl font-semibold">${S.load(ME)}<span class="text-sm font-normal text-muted-foreground">/${S.quota}</span></div></div>
-      <div class="stat"><div class="text-xs text-muted-foreground">Hadir bulan ini</div><div class="text-2xl font-semibold">${db.attendance.filter((a) => a.teacherId === ME && a.date.startsWith('2026-11') && a.status === 'hadir').length} <span class="text-sm font-normal text-muted-foreground">hari</span></div></div></div>` },
+      <div class="stat"><div class="text-xs text-muted-foreground">Hadir bulan ini</div><div class="text-2xl font-semibold">${db.attendance.filter((a) => a.teacherId === ME && a.date.startsWith(S.TODAY.slice(0, 7)) && a.status === 'hadir').length} <span class="text-sm font-normal text-muted-foreground">hari</span></div></div></div>` },
   jadwal: () => [2, 3, 4, 5, 6, 7, 1].filter((d) => S.weekdays.includes(d)).map((d) => { const ss = db.sessions.filter((x) => x.teacherId === ME && x.weekday === d).sort((a, b) => a.start - b.start)
-    return `<div class="rounded-xl border bg-card p-4 ${d === 2 ? 'border-primary/40' : ''}"><div class="flex items-center justify-between"><h2 class="font-medium">${S.DAYS[d]}</h2>${d === 2 ? '<span class="badge badge-default">Hari ini</span>' : ''}</div><ul class="divide-y">${ss.map(sessionRow).join('') || '<li class="py-2 text-sm text-muted-foreground">Libur</li>'}</ul></div>` }).join(''),
+    return `<div class="rounded-xl border bg-card p-4 ${d === WEEKDAY ? 'border-primary/40' : ''}"><div class="flex items-center justify-between"><h2 class="font-medium">${S.DAYS[d]}</h2>${d === WEEKDAY ? '<span class="badge badge-default">Hari ini</span>' : ''}</div><ul class="divide-y">${ss.map(sessionRow).join('') || '<li class="py-2 text-sm text-muted-foreground">Libur</li>'}</ul></div>` }).join(''),
   siswa: () => `<p class="text-sm text-muted-foreground">Siswa bimbingan Anda. Kontak orang tua tidak ditampilkan; hubungi admin cabang.</p>
     <ul class="divide-y rounded-xl border bg-card px-4">${db.students.filter((s) => s.teacherId === ME && !s.archived).map((s) => `<li class="flex items-center justify-between py-3"><span><span class="block font-medium">${s.name}</span><span class="text-xs text-muted-foreground">${S.level(s.grade)} · ${S.gradeLabel(s.grade)}</span></span>${s.status !== 'aktif' ? `<span class="badge badge-warning">${s.status}</span>` : ''}</li>`).join('')}</ul>`,
-  absen: () => { const rs = db.attendance.filter((a) => a.teacherId === ME && a.date.startsWith('2026-11')).sort((a, b) => b.date.localeCompare(a.date))
+  absen: () => { const rs = db.attendance.filter((a) => a.teacherId === ME && a.date.startsWith(S.TODAY.slice(0, 7))).sort((a, b) => b.date.localeCompare(a.date))
     return `${statusCard()}
     <div class="space-y-3 rounded-xl border bg-card p-4"><div class="relative aspect-square overflow-hidden rounded-lg bg-neutral-900"><div class="absolute inset-10 rounded-xl border-2 border-white/70"></div>
       <div class="absolute inset-x-0 bottom-3 text-center text-xs text-white/80">Arahkan kamera ke QR di layar cabang</div><i data-lucide="camera" class="absolute top-1/2 left-1/2 size-10 -translate-1/2 text-white/30"></i></div>
@@ -58,7 +60,7 @@ const VIEWS = {
       <button class="btn btn-outline w-full" onclick="doScan(S.code(1, S.windowNow()))"><i data-lucide="scan-line"></i>Simulasikan pindai QR Cabang Ponokawan</button>
       <button class="btn btn-ghost btn-sm w-full" onclick="doScan(S.code(1, S.windowNow() - 3))">Simulasikan QR kedaluwarsa (TC-14)</button>
       <div id="result"></div></div>
-    <div class="rounded-xl border bg-card p-4"><h2 class="font-medium">Riwayat November</h2>
+    <div class="rounded-xl border bg-card p-4"><h2 class="font-medium">Riwayat ${S.mLabel(S.TODAY.slice(0, 7))}</h2>
       <div class="my-3 grid grid-cols-4 gap-2 text-center">${['hadir', 'izin', 'sakit', 'alpa'].map((s) => `<div class="rounded-lg bg-muted p-2"><div class="text-lg font-semibold">${rs.filter((a) => a.status === s).length}</div><div class="text-xs capitalize text-muted-foreground">${s}</div></div>`).join('')}</div>
       <ul class="divide-y text-sm">${rs.map((a) => `<li class="flex justify-between py-2"><span>${new Date(a.date + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' })}</span><span class="tabular-nums text-muted-foreground">${a.status !== 'hadir' ? a.status : `${S.hm(a.in)} – ${a.out != null ? S.hm(a.out) : '…'}`}</span></li>`).join('')}</ul></div>` },
 }

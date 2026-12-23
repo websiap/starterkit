@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panduan fase B · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+</head>
+<body class="bg-muted/40">
+<main class="mx-auto max-w-4xl space-y-8 px-5 py-10">
+  <div class="space-y-3">
+    <a class="text-sm text-primary underline" href="index.html">Semua halaman</a>
+    <h1 class="text-3xl font-semibold tracking-tight">Mencoba fase B</h1>
+    <p class="text-muted-foreground">Diskon, cuti, saldo, verifikasi transfer, kode unik, denda, dan laporannya. Setiap alur bisa dicoba dari data awal. Kalau langkahnya tidak cocok lagi karena sudah mencoba alur lain, tekan Reset data.</p>
+    <div class="flex flex-wrap items-center gap-2 text-sm"><span class="text-muted-foreground">Lihat sebagai:</span><span class="tabs-list" id="roles"></span><button class="btn btn-outline btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button></div>
+    <p class="proto-note">Tanggal contoh ada di bilah atas tiap halaman. Memajukannya menjalankan tagihan otomatis dan denda setiap malam, seperti di aplikasi. Verifikasi transfer sengaja menyala di sini; di aplikasi awalnya mati, sehingga transfer langsung diterima seperti sekarang.</p>
+  </div>
+  <div class="space-y-4" id="flows"></div>
+  <section class="space-y-3"><h2 class="text-xl font-semibold">Siapa boleh apa</h2>
+    <div class="overflow-x-auto rounded-lg border bg-card"><table class="tbl [&_td]:whitespace-normal"><thead><tr><th>Tindakan</th><th class="text-center">Admin Pusat</th><th class="text-center">Admin Cabang</th><th class="text-center">Guru</th></tr></thead><tbody id="access"></tbody></table></div>
+    <p class="text-xs text-muted-foreground">Admin Cabang hanya untuk cabangnya sendiri. Tombol yang tidak boleh dipakai tidak tampil, dan server tetap menolaknya.</p></section>
+</main>
+<script>
+// Walkthrough of the phase B flows, one card per acceptance check (SPEC §10, TC-29 to TC-36).
+const card = (id) => `app-kartu.html?id=${id}`
+const FLOWS = [
+  ['TC-29', 'Diskon', 'pusat', [
+    ['Buka daftar diskon', 'app-program.html#diskon', 'Persen atau nominal tetap. Hanya Admin Pusat yang membuatnya.'],
+    ['Beri Intan Permata diskon saudara', card(9), 'Di program Reguler tekan Beri diskon. Pilih bulan; contoh tagihan berikutnya langsung terlihat. Coba tambah diskon kedua: persen dihitung dulu, lalu potongan tetap.'],
+    ['Coba Beasiswa penuh untuk Alya Putri', card(1), 'Majukan ke tanggal 1 berikutnya: tagihannya Rp 0 dan langsung lunas.'],
+    ['Diskon sejak pendaftaran', 'app-siswa.html#baru', 'Pilihan diskon ada di setiap biaya berkala dan cicilan, dan pratinjau tagihannya ikut berubah.']]],
+  ['TC-30', 'Cuti', 'cabang', [
+    ['Cutikan satu program Kevin Sanjaya', card(11), 'Tekan Cutikan program ini di Reguler, lalu majukan ke tanggal 1 berikutnya: SPP tidak terbit, cicilan UTBK tetap terbit.'],
+    ['Lanjutkan programnya', card(11), 'Pilih hari pertama masuk lagi. Tanggal 1 atau sebelumnya: SPP bulan ini terbit sekarang. Setelah tanggal 1: bulan ini dilewati.'],
+    ['Putri Maharani, cuti penuh', card(16), 'Sudah cuti sejak Oktober. Tekan Aktifkan lagi. Untuk siswa lain, tombol Cuti mencutikan semua programnya.']]],
+  ['TC-31', 'Nota kredit', 'pusat', [
+    ['Daffa Ramadhan, tagihan yang sudah dibayar sebagian', card(4), 'Buka tagihan November, tekan Nota kredit, isi Rp 100.000: sisa Rp 75.000 habis dulu, Rp 25.000 yang sudah dibayar masuk saldo.'],
+    ['Batalkan lagi', card(4), 'Di rincian tagihan yang sama. Kwitansi lama tidak berubah.'],
+    ['Farel Pratama, tagihan belum dibayar', card(6), 'Tagihan Novembernya sudah dikurangi Rp 25.000 dan saldonya tetap Rp 0.']]],
+  ['TC-32', 'Saldo dan pengembalian', 'pusat', [
+    ['Terima uang lebih dari Umi Kalsum', card(21), 'Pilih Semua cabang atau Waru di bilah atas. Di Bayar, isi Uang diterima lebih besar dari tagihannya dan centang Simpan kelebihan ke saldo.'],
+    ['Hafiz Akbar punya saldo Rp 300.000', card(8), 'Majukan ke tanggal 1 berikutnya: tagihan barunya dibayar dari saldo tanpa entri kas baru. Sisanya bisa dikembalikan.'],
+    ['Gita Savitri, saldo yang sudah dipakai', card(7), 'Batalkan kwitansi 20 November di rincian SPP November: ditolak. Batalkan pemakaian saldonya dulu, lalu coba lagi.'],
+    ['Lihat kas keluar', 'app-kas.html', 'Pengembalian tercatat sebagai kas keluar.']]],
+  ['TC-33', 'Verifikasi transfer', 'cabang', [
+    ['Buka Transfer', 'app-transfer.html', 'Jihan Aulia: cocok, tekan Verifikasi. Nadia Salsabila: tagihannya sudah dibayar tunai, jadi uangnya masuk saldo.'],
+    ['Tolak satu transfer', 'app-transfer.html', 'Wajib beralasan; tagihannya tetap terbuka.'],
+    ['Catat transfer sendiri', 'app-tagihan.html', 'Bayar dengan metode Transfer: belum ada kwitansi sampai diverifikasi.'],
+    ['Matikan verifikasi', 'app-pengaturan.html#pembayaran', 'Sebagai Admin Pusat. Setelah itu transfer langsung diterima.', 'pusat']]],
+  ['TC-34', 'Kode unik', 'cabang', [
+    ['Cari nominal 200.217', 'app-transfer.html', 'Menemukan Intan Permata. Catat dan verifikasi, atau Catat dulu bila baru melihat foto buktinya.'],
+    ['Cari nominal 150.351', 'app-transfer.html', 'Milik Cabang Waru: Admin Cabang tidak menemukannya, Admin Pusat menemukannya.'],
+    ['Kirim tagihan Laila Zahra', card(12), 'Tekan Kirim tagihan, lalu Buat pesan. Kirim lagi: kodenya sama. Ubah pilihan tagihannya: kode baru, yang lama batal.'],
+    ['Kode habis', 'app-transfer.html', 'Di tab Tagihan terkirim ada kotak khusus prototype untuk mencobanya.']]],
+  ['TC-35', 'Denda', 'pusat', [
+    ['Nyalakan denda', 'app-pengaturan.html#pembayaran', 'Awalnya mati. Isi besar denda dan masa tenggangnya.'],
+    ['Majukan ke 8 Desember', 'app-tagihan.html?tab=tunggakan', 'Tekan Tgl 1 berikutnya, lalu +7 hari. Tagihan yang jatuh tempo 30 November kena satu denda; tunggakan yang lebih lama tidak, begitu juga yang transfernya menunggu.'],
+    ['Hapus satu denda', 'app-tagihan.html', 'Pilih jatuh tempo Desember, buka baris Denda, tekan Hapus denda. Majukan lagi: tidak terbit ulang.']]],
+  ['TC-36', 'Laporan', 'pusat', [
+    ['Umur piutang dan Saldo siswa', 'app-tagihan.html?tab=laporan', 'Pilih laporannya di sebelah tab. Total umur piutang sama dengan total Tunggakan.'],
+    ['Menunggu verifikasi', 'app-transfer.html', 'Jumlah dan totalnya di atas daftar, dan di Beranda.']]],
+]
+const ACCESS = [
+  ['Mencatat pembayaran, setoran, dan memakai saldo', 1, 1], ['Memverifikasi atau menolak transfer', 1, 1], ['Mengirim tagihan dengan kode unik', 1, 1], ['Mencutikan siswa atau satu program', 1, 1],
+  ['Memasang dan mengakhiri diskon siswa', 1, 1], ['Membatalkan tagihan yang belum dibayar, menghapus denda', 1, 1], ['Membuat atau mengubah daftar diskon', 1, 0], ['Nota kredit dan pembatalannya', 1, 0],
+  ['Mengembalikan saldo', 1, 0], ['Membatalkan kwitansi atau pemakaian saldo', 1, 0], ['Mengatur verifikasi, kode unik, saldo otomatis, dan denda', 1, 0]]
+const NAMES = { pusat: 'Admin Pusat', cabang: 'Admin Cabang' }
+function draw() {
+  document.getElementById('roles').innerHTML = Object.entries(NAMES).map(([r, l]) => `<button class="tabs-trigger" aria-selected="${S.role === r}" onclick="S.role='${r}';draw()">${l}</button>`).join('')
+  document.getElementById('flows').innerHTML = FLOWS.map(([tc, title, role, steps]) => `<section class="space-y-3 rounded-xl border bg-card p-5"><div class="flex flex-wrap items-center gap-2"><h2 class="font-semibold">${title}</h2><span class="badge badge-outline">${tc}</span><span class="badge badge-secondary">${NAMES[role]}</span></div>
+    <ol class="space-y-3 text-sm">${steps.map(([label, href, text, as], i) => `<li class="flex gap-3"><span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">${i + 1}</span><span><a class="font-medium text-primary underline" href="${href}" onclick="S.role='${as || role}'">${label}</a><span class="block text-muted-foreground">${text}</span></span></li>`).join('')}</ol></section>`).join('')
+  document.getElementById('access').innerHTML = ACCESS.map(([a, ...who]) => `<tr><td>${a}</td>${[...who, 0].map((x) => `<td class="text-center">${x ? '<span class="text-success">Ya</span>' : '<span class="text-muted-foreground">Tidak</span>'}</td>`).join('')}</tr>`).join('')
+  P.icons()
+}
+draw()
+</script>
+</body>
+</html>

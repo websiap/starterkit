@@ -17,12 +17,13 @@ const db = S.db, $ = (id) => document.getElementById(id)
 const THIS = S.TODAY.slice(0, 7)
 const range = (x) => x.min === x.max ? S.gradeLabel(x.min) : x.min === 0 && x.max === 12 ? 'Semua kelas' : `${x.min === 0 ? 'TK' : 'Kelas ' + x.min}–${x.max}`
 const used = (itemId) => db.fees.filter((f) => f.itemId === itemId).length
-let itemFor = null, priceItem = null
+let itemFor = null, priceItem = null, tab = location.hash === '#diskon' ? 'diskon' : 'program', discountId = null
 
 function render() {
   const list = db.programs.filter((p) => !S.branch || !p.branchId || p.branchId === S.branch), missing = S.noPrice()
   $('page').innerHTML = `${UI.head('Program & harga', 'Yang bisa diikuti siswa dan biayanya. Harga disalin saat siswa didaftarkan, lalu tetap.',
-      `<a class="btn btn-outline" href="app-harga.html"><i data-lucide="tags"></i>Terapkan harga baru</a><button class="btn btn-primary" onclick="openProgram()"><i data-lucide="plus"></i>Program baru</button>`)}
+      tab === 'diskon' ? `<button class="btn btn-primary" onclick="openDiscount()"><i data-lucide="plus"></i>Diskon baru</button>` : `<a class="btn btn-outline" href="app-harga.html"><i data-lucide="tags"></i>Terapkan harga baru</a><button class="btn btn-primary" onclick="openProgram()"><i data-lucide="plus"></i>Program baru</button>`)}
+    <div class="tabs-list">${[['program', 'Program'], ['diskon', 'Diskon']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>${tab === 'diskon' ? discounts() : `
     ${missing.length ? `<div class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm"><i data-lucide="triangle-alert" class="mt-0.5 size-4 shrink-0 text-warning"></i><span><b>Harga belum diatur.</b> Belum ditagih: ${missing.map((m) => `${UI.esc(m.student.name)} (${m.fee.name}, ${S.gradeLabel(m.student.grade)})`).join(', ')}. Tambahkan harga untuk kelasnya, lalu jalankan Buat tagihan.</span></div>` : ''}
     <div class="grid gap-4 xl:grid-cols-2">${list.map((p) => {
       const n = db.enrollments.filter((e) => e.programId === p.id && e.status === 'aktif').length
@@ -31,8 +32,15 @@ function render() {
           <button class="btn btn-ghost btn-sm" onclick="toggleProgram(${p.id})">${p.active ? 'Nonaktifkan' : 'Aktifkan'}</button></div>
         <ul class="divide-y rounded-lg border">${S.itemsOf(p.id).map((i) => itemRow(i)).join('') || '<li class="p-4 text-sm text-muted-foreground">Belum ada komponen biaya.</li>'}</ul>
         <div><button class="btn btn-outline btn-sm" onclick="openItem(${p.id})"><i data-lucide="plus"></i>Komponen biaya</button></div></section>` }).join('')}</div>
-    <p class="text-xs text-muted-foreground">Program dan komponen tidak pernah dihapus. Yang nonaktif tidak menerima pendaftaran baru; siswa yang sudah terdaftar tetap berjalan.</p>`
+    <p class="text-xs text-muted-foreground">Program dan komponen tidak pernah dihapus. Yang nonaktif tidak menerima pendaftaran baru; siswa yang sudah terdaftar tetap berjalan.</p>`}`
   P.icons()
+}
+/** Discount definitions (SPEC §6.9): kind and value are copied to the student, so changing one here changes no student. */
+function discounts() {
+  const using = (d) => new Set(db.feeDiscounts.filter((x) => x.discountId === d.id && (!x.to || x.to >= THIS)).map((x) => x.feeId)).size
+  return `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Diskon</th><th class="text-right">Potongan</th><th class="hidden text-right sm:table-cell">Dipakai</th><th></th></tr></thead><tbody>${db.discounts.map((d) => `<tr class="${d.active ? '' : 'opacity-60'}"><td class="font-medium">${UI.esc(d.name)} ${d.active ? '' : '<span class="badge badge-outline">Nonaktif</span>'}<span class="block text-xs font-normal text-muted-foreground sm:hidden">${using(d)} siswa</span></td><td class="text-right tabular-nums">${S.discountText(d)}</td><td class="hidden text-right sm:table-cell">${using(d)} siswa</td>
+      <td class="text-right"><button class="btn btn-ghost btn-sm" onclick="openDiscount(${d.id})">Ubah</button><button class="btn btn-ghost btn-sm" onclick="toggleDiscount(${d.id})">${d.active ? 'Nonaktifkan' : 'Aktifkan'}</button></td></tr>`).join('')}</tbody></table></div>
+    <p class="text-xs text-muted-foreground">Admin memasang diskon di Kartu siswa atau saat mendaftarkan ke program. Potongannya disalin ke siswa, jadi mengubahnya di sini tidak mengubah siswa yang sudah memakainya. Persen dihitung dulu, lalu potongan tetap; tagihan tidak pernah di bawah Rp 0.</p>`
 }
 function itemRow(i) {
   const rows = db.prices.filter((x) => x.itemId === i.id), now = rows.filter((x) => x.from <= THIS && !rows.some((y) => y.from > x.from && y.from <= THIS && y.min <= x.min && x.max <= y.max)), later = rows.filter((x) => x.from > THIS), old = rows.filter((x) => !now.includes(x) && !later.includes(x))
@@ -57,6 +65,20 @@ function saveProgram() {
   db.programs.push({ id: db.next.program++, name, branchId: +$('pBranch').value || null, active: true }); S.save(); S.log('Program dibuat', name); P.close('program'); render(); P.toast('Program dibuat. Tambahkan komponen biayanya.')
 }
 function toggleProgram(id) { const p = S.program(id); p.active = !p.active; S.save(); S.log(p.active ? 'Program diaktifkan' : 'Program dinonaktifkan', p.name); render(); P.toast(`${p.name} ${p.active ? 'aktif' : 'nonaktif'}.`) }
+
+// ---- discount
+document.body.insertAdjacentHTML('beforeend', UI.dialog('discount', '<span id="dTitle"></span>', `${UI.field('Nama *', '<input id="dName" class="input" placeholder="Diskon saudara">')}
+  <div class="grid grid-cols-2 gap-3">${UI.field('Jenis', '<select id="dKind" class="input"><option value="percent">Persen</option><option value="fixed">Nominal tetap</option></select>')}${UI.field('Besarnya *', '<input id="dValue" class="input" inputmode="numeric">')}</div>
+  <p class="text-xs text-muted-foreground">Nominal tetap dipotong di setiap tagihan biaya itu, juga di setiap cicilan.</p><p id="dErr" class="text-sm text-destructive" hidden></p>`,
+  `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveDiscount()">Simpan diskon</button>`))
+function openDiscount(id) { const d = db.discounts.find((x) => x.id === id); discountId = id || null; $('dTitle').textContent = d ? 'Ubah diskon' : 'Diskon baru'; $('dName').value = d?.name || ''; $('dKind').value = d?.kind || 'percent'; $('dValue').value = d?.value || ''; show('dErr', ''); P.open('discount') }
+function saveDiscount() {
+  const v = { name: $('dName').value.trim(), kind: $('dKind').value, value: P.digits($('dValue').value) }
+  if (show('dErr', !v.name ? 'Nama wajib diisi.' : db.discounts.some((d) => d.id !== discountId && d.name.toLowerCase() === v.name.toLowerCase()) ? 'Nama diskon sudah dipakai.' : v.kind === 'percent' && !(v.value >= 1 && v.value <= 100) ? 'Persen harus 1 sampai 100.' : !v.value ? 'Nominal minimal Rp 1.' : '')) return
+  if (discountId) Object.assign(db.discounts.find((d) => d.id === discountId), v); else db.discounts.push({ id: db.next.discount++, ...v, active: true })
+  S.save(); S.log(discountId ? 'Diskon diubah' : 'Diskon dibuat', `${v.name}: ${S.discountText(v)}`); P.close('discount'); render(); P.toast(discountId ? 'Tersimpan. Siswa yang sudah memakainya tidak berubah.' : 'Diskon dibuat.')
+}
+function toggleDiscount(id) { const d = db.discounts.find((x) => x.id === id); d.active = !d.active; S.save(); S.log(d.active ? 'Diskon diaktifkan' : 'Diskon dinonaktifkan', d.name); render(); P.toast(`${d.name} ${d.active ? 'aktif' : 'nonaktif; siswa yang memakainya tetap mendapatkannya'}.`) }
 
 // ---- fee item, with a live example of its schedule
 document.body.insertAdjacentHTML('beforeend', UI.sheet('item', '<span id="iTitle"></span>', `

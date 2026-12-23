@@ -8,16 +8,18 @@
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
 <script src="assets/data.js"></script>
 <script src="assets/shell.js"></script>
+<script src="assets/billing.js"></script>
 </head>
 <body>
 <main id="page" data-page="pengaturan" data-pusat-only="1" class="space-y-6"></main>
 <script>
 // Central admin only (SPEC §2, §3, §6.4): branches with their admin accounts, general settings. Prices live in app-program.html.
 const db = S.db
-let tab = 'cabang'
+let tab = location.hash === '#pembayaran' ? 'pembayaran' : 'cabang'
+const $ = (id) => document.getElementById(id)
 const ADMINS = { 1: ['kasir.pnk'], 2: ['admin.wru'], 3: [] }
 function render() {
-  const tabs = `<div class="tabs-list">${[['cabang', 'Cabang'], ['umum', 'Umum']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
+  const tabs = `<div class="tabs-list">${[['cabang', 'Cabang'], ['umum', 'Umum'], ['pembayaran', 'Transfer & denda']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
   let body = ''
   if (tab === 'cabang') body = `<div class="flex justify-end"><button class="btn btn-primary" onclick="openBranch()"><i data-lucide="plus"></i>Tambah cabang</button></div>
     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">${db.branches.map((b) => `<div class="card gap-3 px-6 ${b.active ? '' : 'opacity-70'}">
@@ -39,8 +41,28 @@ function render() {
         <div id="dayRow" class="flex flex-wrap items-center gap-2 text-sm" ${db.settings.autoBilling ? '' : 'hidden'}>Setiap tanggal <select id="billDay" class="input h-8 w-20 py-0">${Array.from({ length: 28 }, (_, i) => `<option ${i + 1 === db.settings.billingDay ? 'selected' : ''}>${i + 1}</option>`).join('')}</select> pukul 00.10, untuk semua cabang aktif.</div>
         <p class="text-xs text-muted-foreground">Tanggal 1–28 supaya ada di setiap bulan. Bila dimatikan, tagihan dibuat lewat tombol "Buat tagihan" di halaman Tagihan. Siswa baru tetap langsung mendapat tagihan pertamanya.</p></div>
       <p id="uErr" class="text-sm text-destructive" hidden></p><div><button class="btn btn-primary" onclick="saveGeneral()">Simpan</button></div></div>`
+  if (tab === 'pembayaran') { const s = db.settings, box = (id, on, label, hint) => `<label class="flex items-start gap-3 text-sm"><input id="${id}" type="checkbox" ${on ? 'checked' : ''} class="mt-0.5 size-4 accent-[var(--primary)]" onchange="payShow()"><span><span class="font-medium">${label}</span><span class="block text-xs text-muted-foreground">${hint}</span></span></label>`
+    body = `<div class="card max-w-2xl gap-4 px-6">
+      <div class="space-y-4 rounded-lg border p-4">${box('sVerify', s.verifyTransfers, 'Verifikasi transfer', 'Transfer menunggu sampai dicocokkan dengan mutasi rekening; baru setelah itu kwitansi terbit dan kas tercatat. Bila mati, transfer langsung diterima. Tunai tidak pernah menunggu.')}
+        <div id="verifyRows" class="space-y-4 border-t pt-4">${UI.field('Rekening tujuan', `<textarea id="sInfo" class="textarea">${UI.esc(s.transferInfo)}</textarea>`, 'Ikut di pesan tagihan WhatsApp.')}
+          ${box('sCode', s.uniqueCode, 'Kode unik', 'Nominal di pesan ditambah Rp 1–999 supaya transfernya mudah dikenali.')}
+          <div id="codeRow">${UI.field('Uang dari kode unik', `<select id="sPolicy" class="input"><option value="pendapatan">Masuk kas, Pendapatan lain</option><option value="saldo" ${s.uniqueCodePolicy === 'saldo' ? 'selected' : ''}>Masuk saldo siswa</option></select>`)}</div></div></div>
+      <div class="rounded-lg border p-4">${box('sAuto', s.autoApplyBalance, 'Pakai saldo otomatis', 'Tagihan baru langsung dibayar dari saldo siswa, bila ada.')}</div>
+      <div class="space-y-4 rounded-lg border p-4">${box('sLate', !!s.lateFee, 'Denda keterlambatan', 'Terbit sendiri sebagai satu tagihan terpisah, paling banyak satu kali untuk setiap tagihan. Admin bisa menghapusnya.')}
+        <div id="lateRows" class="grid gap-4 border-t pt-4 sm:grid-cols-2">${UI.field('Besar denda', `<input id="sFee" class="input" inputmode="numeric" value="${(s.lateFee || 10000).toLocaleString('id-ID')}">`)}${UI.field('Masa tenggang (hari)', `<input id="sGrace" class="input" type="number" min="0" max="60" value="${s.graceDays}">`, 'Dihitung setelah jatuh tempo.')}
+          <p class="text-xs text-muted-foreground sm:col-span-2">${s.lateFeeSince ? `Aktif sejak ${UI.date(s.lateFeeSince)}. Tagihan yang jatuh tempo sebelum tanggal itu tidak kena denda.` : 'Hanya untuk tagihan yang jatuh tempo mulai hari ini. Tunggakan lama tidak kena denda.'} Tagihan yang transfernya sedang menunggu verifikasi juga tidak.</p></div></div>
+      <p id="sErr" class="text-sm text-destructive" hidden></p><div><button class="btn btn-primary" onclick="savePayments()">Simpan</button></div></div>` }
   document.getElementById('page').innerHTML = `${UI.head('Cabang & pengaturan', 'Khusus Admin Pusat. Setiap perubahan dicatat di audit log.')}${tabs}${body}`
+  if (tab === 'pembayaran') payShow()
   P.icons()
+}
+function payShow() { $('verifyRows').hidden = !$('sVerify').checked; $('codeRow').hidden = !$('sCode').checked; $('lateRows').hidden = !$('sLate').checked }
+function savePayments() {
+  const s = db.settings, late = $('sLate').checked ? P.digits($('sFee').value) : 0, grace = +$('sGrace').value, msg = $('sLate').checked && !late ? 'Besar denda minimal Rp 1.' : !(grace >= 0 && grace <= 60) ? 'Masa tenggang 0 sampai 60 hari.' : $('sVerify').checked && $('sCode').checked && !$('sInfo').value.trim() ? 'Isi rekening tujuan dulu.' : ''
+  $('sErr').textContent = msg; $('sErr').hidden = !msg; if (msg) return
+  const waiting = s.verifyTransfers && !$('sVerify').checked ? db.payments.filter((p) => p.status === 'menunggu').length : 0
+  Object.assign(s, { verifyTransfers: $('sVerify').checked, uniqueCode: $('sCode').checked, uniqueCodePolicy: $('sPolicy').value, transferInfo: $('sInfo').value.trim(), autoApplyBalance: $('sAuto').checked }); S.setLateFee(late, grace)
+  S.log('Pengaturan diubah', `Verifikasi transfer ${s.verifyTransfers ? 'aktif' : 'mati'}, denda ${late ? `${P.rp(late)} setelah ${grace} hari` : 'mati'}`); render(); P.toast(waiting ? `Tersimpan. ${waiting} transfer yang sudah menunggu tetap harus diverifikasi.` : 'Tersimpan.')
 }
 function saveGeneral() {
   const days = [...document.querySelectorAll('#days input:checked')].map((c) => +c.value), err = document.getElementById('uErr')
@@ -50,7 +72,7 @@ function saveGeneral() {
   err.hidden = true; db.settings.weekdays = days
   db.settings.autoBilling = document.getElementById('autoB').checked; db.settings.billingDay = +document.getElementById('billDay').value; db.settings.rounding = +document.getElementById('round').value
   S.save(); S.log('Pengaturan diubah', `Hari les: ${days.map((d) => S.DAYS[d]).join(', ')}; tagihan otomatis: ${db.settings.autoBilling ? 'tanggal ' + db.settings.billingDay : 'nonaktif'}`)
-  P.toast(db.settings.autoBilling ? `Tersimpan. Tagihan November sudah dibuat, jadi berikutnya ${db.settings.billingDay} Desember 2026 pukul 00.10.` : 'Tersimpan. Tagihan otomatis dimatikan.')
+  P.toast(db.settings.autoBilling ? `Tersimpan. Tagihan ${S.mLabel(S.TODAY.slice(0, 7))} sudah dibuat, jadi berikutnya ${db.settings.billingDay} ${S.mLabel(S.mAdd(S.TODAY.slice(0, 7), 1))} pukul 00.10.` : 'Tersimpan. Tagihan otomatis dimatikan.')
 }
 function toggle(id) { const b = db.branches.find((x) => x.id === id); b.active = !b.active; S.save(); S.log(b.active ? 'Cabang diaktifkan' : 'Cabang dinonaktifkan', b.name, id); render(); P.toast(`${b.name} ${b.active ? 'aktif' : 'nonaktif'}.`) }
 function rotate(id) { S.log('Rahasia QR diganti', S.branchName(id), id); P.toast('Rahasia QR diganti; layar kiosk memakai kode baru mulai jendela berikutnya.') }

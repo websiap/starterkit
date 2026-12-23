@@ -36,10 +36,14 @@ Terms of the payment model (SPEC §6). v0.2.1 and older said `tariff` (Tarif) an
 | invoice, line | Tagihan, baris tagihan | What is owed by one due date; number `INV/<code>/<yyyy>/<nnnnnn>`. |
 | period key | (not shown) | What a line bills (`2026-12`, `cicil-2`); unique per enrollment fee, so nothing is billed twice. |
 | payment, allocation | Pembayaran | Money received, split over invoice lines. The receipt is the payment itself. |
-| leave | Cuti | Days on which recurring fees are not billed (phase B). |
-| balance | Saldo | Money of the student held by the business (phase B). |
+| discount | Diskon | Percent or fixed amount, copied onto one enrollment fee for a range of months (phase B). Not the one-off registration discount. |
+| leave | Cuti | A pause of one enrollment: recurring periods whose first day falls in it are not billed (phase B). The student status `cuti` pauses all of them. |
+| balance | Saldo | Money of the student held by the business, a ledger that only grows (phase B). |
+| refund | Pengembalian | Money paid out of the balance; a cash entry `keluar` (phase B). |
 | credit note | Nota kredit | Lowers an issued line; what was already paid goes to the balance (phase B). |
-| transfer request | Permintaan transfer | An open amount with its unique code, sent with the bill (phase B). |
+| waiting transfer | Transfer menunggu | A payment that is recorded but not yet verified: no receipt, invoice still open (phase B). |
+| transfer request | Tagihan terkirim | An open amount with its unique code, sent with the bill (phase B). |
+| late fee | Denda | One separate invoice per overdue invoice, ever; off by default (phase B). |
 | student attendance | Kehadiran siswa | Present, permission or absent per lesson (phase C). |
 | session lot | Paket sesi | Sessions from one paid package, with their own expiry (phase C). |
 

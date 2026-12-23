@@ -15,7 +15,8 @@
 // Attendance summaries and manual entry (SPEC §8.3).
 const db = S.db
 let tab = location.hash === '#kiosk' ? 'kiosk' : 'hari'
-const DATES = ['2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-23', S.TODAY]
+const WEEKDAY = new Date(S.TODAY + 'T00:00:00Z').getUTCDay() || 7
+const DATES = [7, 6, 5, 4, 3, 1, 0].map((n) => S.addDays(S.TODAY, -n))
 const teachersInScope = () => db.teachers.filter((t) => t.active && (!S.branch || t.branches.includes(S.branch)))
 const cell = (a) => !a ? '<span class="text-muted-foreground">—</span>' : a.status !== 'hadir' ? `<span class="badge badge-warning">${a.status}</span>` : `<span class="tabular-nums">${S.hm(a.in)}${a.out != null ? '–' + S.hm(a.out) : ''}</span>`
 function render() {
@@ -26,8 +27,8 @@ function render() {
   const tabs = `<div class="tabs-list">${[['hari', 'Hari ini'], ['minggu', '7 hari'], ['bulan', 'Bulan ini'], ['kiosk', 'Perangkat kiosk']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
   let body = ''
   if (tab === 'hari') {
-    // Scheduled today = teachers with a session on Tuesday; all active teachers when none.
-    const sched = new Set(db.sessions.filter((x) => S.inScope(x.branchId) && x.weekday === 2).map((x) => x.teacherId))
+    // Scheduled today = teachers with a session today; all active teachers when none.
+    const sched = new Set(db.sessions.filter((x) => S.inScope(x.branchId) && x.weekday === WEEKDAY).map((x) => x.teacherId))
     const duty = sched.size ? ts.filter((t) => sched.has(t.id)) : ts
     const rows = duty.map((t) => ({ t, a: at(t, S.TODAY) }))
     const n = (f) => rows.filter(f).length
@@ -54,7 +55,7 @@ function render() {
       <p class="text-xs text-muted-foreground">Perangkat yang dicabut berhenti menampilkan QR pada permintaan berikutnya (paling lama satu jendela, 30 detik) dan meminta kode baru. Memasang atau mencabut masuk audit log.</p>`
   } else {
     body = `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Guru</th><th class="text-right">Hadir</th><th class="text-right">Izin</th><th class="text-right">Sakit</th><th class="text-right">Alpa</th><th class="text-right">Rata-rata jam</th></tr></thead><tbody>
-      ${ts.map((t) => { const rs = db.attendance.filter((a) => a.teacherId === t.id && a.date.startsWith('2026-11')); const done = rs.filter((a) => a.in != null && a.out != null); const avg = done.length ? done.reduce((x, a) => x + a.out - a.in, 0) / done.length : 0
+      ${ts.map((t) => { const rs = db.attendance.filter((a) => a.teacherId === t.id && a.date.startsWith(S.TODAY.slice(0, 7))); const done = rs.filter((a) => a.in != null && a.out != null); const avg = done.length ? done.reduce((x, a) => x + a.out - a.in, 0) / done.length : 0
         return `<tr><td class="font-medium">${t.name}</td>${['hadir', 'izin', 'sakit', 'alpa'].map((s) => `<td class="text-right tabular-nums">${rs.filter((a) => a.status === s).length}</td>`).join('')}<td class="text-right tabular-nums">${done.length ? `${Math.floor(avg / 60)} j ${Math.round(avg % 60)} m` : '—'}</td></tr>` }).join('')}</tbody></table></div>`
   }
   document.getElementById('page').innerHTML = `${head}<div class="flex flex-wrap items-center gap-2">${tabs}</div>${body}`
