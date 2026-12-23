@@ -1,4 +1,4 @@
-import { forbidden, isError, notFound, type BimbelError, type BimbelRole, type Me } from './contract'
+import { forbidden, isError, notFound, type BimbelError, type BimbelRole, type Me, type StudentStatus } from './contract'
 
 // Runs inside the Durable Object. The browser's session hint only hides menu entries: every RPC method resolves the
 // actor again from the user id, and a record outside the actor's reach answers like a missing one (404).
@@ -45,6 +45,20 @@ export function meOf(sql: SqlStorage, userId: number): Me {
 /** Only these roles pass; anything else gets 403. */
 export function allow(actor: Actor, ...roles: BimbelRole[]): BimbelError | null {
   return actor.role && roles.includes(actor.role) ? null : forbidden
+}
+
+/** The actor of a page of the central admin and the branch admins; a teacher or stranger gets 403. */
+export function manager(sql: SqlStorage, userId: number): Actor | BimbelError {
+  const actor = actorOf(sql, userId)
+  return allow(actor, 'pusat', 'cabang') ?? actor
+}
+
+export type StudentRow = { id: number; branch_id: number; name: string; grade: number; status: StudentStatus; archived_at: string | null; parent_name: string }
+
+/** A student within the actor's reach, or null (answer 404). */
+export function studentOf(sql: SqlStorage, actor: Actor, id: number): StudentRow | null {
+  const row = sql.exec<StudentRow>('SELECT id, branch_id, name, grade, status, archived_at, parent_name FROM bimbel_students WHERE id = ?', id).toArray()[0]
+  return row && reaches(actor, row.branch_id) ? row : null
 }
 
 export function branchOf(sql: SqlStorage, branchId: number): BranchRow | null {

@@ -12,6 +12,8 @@ import * as cash from './cash'
 import * as branches from './branches'
 import { defaultsOf } from './defaults'
 import { migrations } from './migrations'
+import * as enrollments from './enrollments'
+import * as invoices from './invoices'
 import * as kiosk from './kiosk'
 import * as payments from './payments'
 import * as programs from './programs'
@@ -83,6 +85,19 @@ const plugin = definePlugin({
     bimbelFeePriceCreate: write(({ sql }: RpcContext, userId: number, itemId: number, input: unknown) => programs.createPrice(sql, userId, itemId, input)),
     bimbelFeePriceUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => programs.updatePrice(sql, userId, id, input)),
     bimbelFeePriceDelete: write(({ sql }: RpcContext, userId: number, id: number) => programs.deletePrice(sql, userId, id)),
+
+    bimbelEnroll: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => enrollments.enroll(sql, userId, studentId, input)),
+    bimbelEnrollmentStop: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => enrollments.stopEnrollment(sql, userId, id, input)),
+    bimbelPriceOffers: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => enrollments.listOffers(sql, userId, branchId, bulan)),
+    bimbelPriceOffersApply: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => enrollments.applyOffers(sql, userId, branchId, input)),
+
+    bimbelInvoiceList: read(({ sql }: RpcContext, userId: number, search: string) => invoices.listInvoices(sql, userId, search)),
+    bimbelInvoiceGet: read(({ sql }: RpcContext, userId: number, id: number) => invoices.getInvoice(sql, userId, id)),
+    bimbelGenerateInvoices: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => invoices.generateInvoices(sql, userId, branchId, input)),
+    bimbelInvoiceVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => invoices.voidInvoice(sql, userId, id, input)),
+    bimbelInvoicesOpen: read(({ sql }: RpcContext, userId: number, studentId: number) => invoices.openInvoices(sql, userId, studentId)),
+    bimbelArrears: read(({ sql }: RpcContext, userId: number, branchId: number | null) => invoices.overdue(sql, userId, branchId)),
+    bimbelProgramReport: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => invoices.programReport(sql, userId, branchId, bulan)),
 
     bimbelTariffList: read(({ sql }: RpcContext, userId: number) => tariffs.listTariffs(sql, userId)),
     bimbelTariffCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => tariffs.createTariff(sql, userId, input)),

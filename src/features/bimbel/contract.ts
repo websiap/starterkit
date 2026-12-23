@@ -406,6 +406,74 @@ export function gradeRange(min: number, max: number): string {
   return min === max ? gradeLabel(min) : min === 0 && max === 12 ? 'Semua kelas' : `${gradeLabel(min)}–${max}`
 }
 
+// ---------- Enrollments ----------
+
+export type EnrollmentStatus = 'aktif' | 'selesai' | 'berhenti'
+export const ENROLLMENT_LABEL: Record<EnrollmentStatus, string> = { aktif: 'Aktif', selesai: 'Selesai', berhenti: 'Berhenti' }
+
+/** A fee with the plan and price copied at enrollment. From month `nextFrom` on, it costs `nextAmount`. */
+export type EnrollmentFee = Plan & { id: number; feeItemId: number; name: string; amount: number | null; nextAmount: number | null; nextFrom: string | null; waived: boolean }
+export type Enrollment = { id: number; programId: number; programName: string; startOn: string; endOn: string | null; status: EnrollmentStatus; fees: EnrollmentFee[] }
+
+export type PayMethod = 'tunai' | 'transfer'
+/** `items`: the optional fee items chosen; required ones always come along. */
+export type EnrollInput = { programId: number; startOn: string; items: number[]; discount: number; payNow: boolean; method: PayMethod }
+
+/** Whole months from month `a` to month `b` (`YYYY-MM…`). */
+const monthsBetween = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7))
+
+export function parseEnroll(value: unknown, today: string): EnrollInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const fail = (field: string, message: string) => invalid(message, { [field]: message })
+  const programId = parseId(input.programId)
+  if (programId === null) return fail('programId', 'Pilih program.')
+  const startOn = input.startOn === undefined || input.startOn === '' ? today : dateValue(input.startOn)
+  if (!startOn) return fail('startOn', 'Tanggal mulai tidak valid.')
+  if (Math.abs(monthsBetween(today, startOn)) > 12) return fail('startOn', 'Tanggal mulai paling jauh 12 bulan dari hari ini.')
+  const items = input.items === undefined ? [] : Array.isArray(input.items) ? input.items.map(parseId) : [null]
+  if (items.includes(null)) return fail('items', 'Komponen biaya tidak valid.')
+  const discount = input.discount === undefined || input.discount === null || input.discount === '' ? 0 : intValue(input.discount, 0, MAX_MONEY)
+  if (discount === null) return fail('discount', 'Diskon harus Rp 0 atau lebih.')
+  const payNow = flag(input.payNow, false)
+  const method = input.method === undefined ? 'tunai' : input.method === 'tunai' || input.method === 'transfer' ? input.method : null
+  if (payNow === null || method === null) return fail('method', 'Pilih tunai atau transfer.')
+  return { programId, startOn, items: items as number[], discount, payNow, method }
+}
+
+/** `voided`: invoices voided with the end. `kept`: numbers of invoices that stay, because something was paid or they hold other fees too. */
+export type StopResult = { voided: number; kept: string[] }
+
+/** An enrollment whose copied price differs from the price list for the student's grade, in the month asked for. */
+export type PriceOffer = { feeId: number; studentId: number; studentName: string; grade: number; branchName: string; programName: string; feeName: string; oldAmount: number; newAmount: number }
+export type PriceOffers = { month: string; items: PriceOffer[] }
+
+export const monthValue = (value: unknown): string | null => typeof value === 'string' && /^2\d{3}-(0[1-9]|1[0-2])$/.test(value) ? value : null
+
+// ---------- Invoices ----------
+
+export type InvoiceStatus = 'belum_bayar' | 'sebagian' | 'lunas' | 'batal'
+export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = { belum_bayar: 'Belum bayar', sebagian: 'Sebagian', lunas: 'Lunas', batal: 'Batal' }
+
+/** `amount` is what the line asks for, after `discount`. */
+export type InvoiceLine = { description: string; category: string; amount: number; discount: number }
+export type Invoice = {
+  id: number; number: string; branchId: number; branchName: string
+  studentId: number; studentName: string; parentName: string; parentPhone: string
+  issuedOn: string; dueOn: string; total: number; paid: number; owed: number; status: InvoiceStatus; voidReason: string | null; lines: InvoiceLine[]
+}
+/** `amount`: the part of the payment that went to this invoice. */
+export type InvoicePayment = { id: number; number: string; token: string; amount: number; paidOn: string; method: PayMethod; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
+export type InvoiceDetail = Invoice & { payments: InvoicePayment[] }
+/** `totals` cover the whole month, whatever the filter; voided invoices are left out. */
+export type InvoiceList = { items: Invoice[]; total: number; totals: { billed: number; paid: number; owed: number } }
+export type InvoiceRun = { created: number; existing: number; /** Students with a fee nobody priced yet. */ noPrice: string[] }
+export type ArrearsRow = {
+  studentId: number; studentName: string; branchName: string; parentName: string; parentPhone: string
+  invoices: { id: number; number: string; dueOn: string; owed: number; lines: InvoiceLine[] }[]; owed: number; oldestDue: string
+}
+export type ProgramReport = { month: string; items: { program: string; category: string; billed: number; paid: number }[] }
+
 // ---------- Tariffs, bills, receipts (phase 5) ----------
 
 export type Tariff = { id: number; level: Level; gradeMin: number; gradeMax: number; amount: number; validFrom: string; used: boolean }

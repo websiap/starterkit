@@ -1,6 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { database } from '@/server/db'
+import { generateFor } from './invoices'
 import { PASSWORD, accountSession, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 // Helpers for the plugin's tests only (never imported by the Worker).
@@ -130,3 +131,37 @@ export async function currentMonth(a: Api) {
 
 export const pay = (a: Api, studentId: number, lines: { billId: number; amount: number }[], over: Record<string, unknown> = {}, cookie = a.admin) =>
   a.post(`/api/bimbel/students/${studentId}/pay`, { payerName: 'Ibu Santoso', method: 'tunai', lines, ...over }, cookie)
+
+export type ItemSpec = { name: string; planType: 'one_time' | 'recurring' | 'installment'; params?: Record<string, unknown>; amount: number; category?: string; required?: boolean; validFrom?: string }
+
+/** A program with fee items priced for all grades since 2020, through the API. Returns its id and the item ids by name. */
+export async function newProgram(a: Api, name: string, items: ItemSpec[], branchId: number | null = null) {
+  const created = async (path: string, body: unknown) => {
+    const response = await a.post(path, body)
+    if (response.status !== 201) throw new Error(`${path} failed: ${response.status} ${await response.text()}`)
+    return (await response.json<{ id: number }>()).id
+  }
+  const id = await created('/api/bimbel/programs', { name, branchId })
+  const itemIds: Record<string, number> = {}
+  for (const item of items) itemIds[item.name] = await created(`/api/bimbel/programs/${id}/items`, { category: item.name, validFrom: '2020-01-01', ...item })
+  return { id, items: itemIds }
+}
+
+/** A price for all grades from a month (`YYYY-MM`). */
+export const newPrice = (a: Api, itemId: number, amount: number, month: string, grades: [number, number] = [0, 12]) =>
+  a.post(`/api/bimbel/fee-items/${itemId}/prices`, { gradeMin: grades[0], gradeMax: grades[1], amount, validFrom: `${month}-01` })
+
+/** Enrolls a student through the API. Returns the enrollment id. */
+export async function enrollIn(a: Api, studentId: number, programId: number, over: Record<string, unknown> = {}) {
+  const response = await a.post(`/api/bimbel/students/${studentId}/enrollments`, { programId, ...over })
+  if (response.status !== 201) throw new Error(`enroll failed: ${response.status} ${await response.text()}`)
+  return (await response.json<{ id: number }>()).id
+}
+
+/** Issues a month (`YYYY-MM`, also one ahead, which the API refuses) for all branches. */
+export const run = (month: string) => withSql(sql => generateFor(sql, null, Number(month.slice(0, 4)), Number(month.slice(5, 7))))
+
+export type LineRow = { invoice: number; number: string; key: string; dueOn: string; amount: number; paid: number; owed: number; voided: number; description: string }
+/** Every invoice line of a student with its invoice, in due order. */
+export const linesOf = (studentId: number) => withSql(sql => sql.exec<LineRow>(`SELECT x.id AS invoice, x.number, l.period_key AS key, x.due_on AS dueOn, l.amount, x.paid, x.owed, x.voided_at IS NOT NULL AS voided, l.description
+  FROM bimbel_invoices x JOIN bimbel_invoice_lines l ON l.invoice_id = x.id WHERE x.student_id = ? ORDER BY x.due_on, x.id, l.id`, studentId).toArray())

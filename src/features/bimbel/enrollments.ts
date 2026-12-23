@@ -1,0 +1,206 @@
+import { activeBranch, manager, reaches, scopeBranch, studentOf, type Actor } from './access'
+import { writeAudit } from './audit'
+import {
+  asRecord, conflict, dateValue, invalid, isError, monthValue, notFound, parseEnroll, parseId,
+  type BimbelError, type Enrollment, type EnrollInput, type EnrollmentStatus, type PriceOffer, type PriceOffers, type StopResult,
+} from './contract'
+import { businessToday, roundingOf } from './defaults'
+import { issue, voidUnpaid, type Branch, type NewLine } from './invoices'
+import { draft, firstMonths, monthKey, periodsIn, priceIn, spreadDiscount, type Draft, type Plan } from './periods'
+import { planOf, priceFor } from './programs'
+
+// Enrollments (SPEC 6.2): a student in a program, with the plan and the price of each fee copied. The price then stays,
+// until an admin applies a new one (`Terapkan harga baru`).
+
+// ---------- Enrolling ----------
+
+/** An enrollment that passed every check and only has to be written. */
+export type ReadyEnrollment = {
+  programId: number; programName: string; startOn: string; today: string; notices: string[]
+  fees: { itemId: number; category: string; plan: Plan; amount: number | null; drafts: Draft[] }[]
+}
+
+/**
+ * Checks an enrollment and works out its fees and first invoices, without writing: registering a student and enrolling
+ * them is all or nothing. Import passes `existing`: students who already attend owe no one-time fee and get their first
+ * invoice from the next run.
+ */
+export function checkEnrollment(sql: SqlStorage, branch: Branch, grade: number, input: EnrollInput, existing = false): ReadyEnrollment | BimbelError {
+  const program = sql.exec<{ id: number; name: string; branch_id: number | null; active: number }>('SELECT id, name, branch_id, active FROM bimbel_programs WHERE id = ?', input.programId).toArray()[0]
+  if (!program || (program.branch_id !== null && program.branch_id !== branch.id)) return notFound('Program')
+  if (program.active !== 1) return conflict('Program ini tidak menerima pendaftaran baru.')
+  const items = sql.exec<{ id: number; name: string; category: string; plan_type: string; params: string; required: number }>(
+    `SELECT id, name, category, plan_type, params, required FROM bimbel_fee_items WHERE program_id = ? AND active = 1 ORDER BY sort, id`, program.id).toArray()
+  if (input.items.some(id => !items.some(item => item.id === id))) return invalid('Komponen biaya tidak valid.', { items: 'Komponen biaya tidak valid.' })
+  const chosen = items.filter(item => (item.required === 1 || input.items.includes(item.id)) && !(existing && item.plan_type === 'one_time'))
+  if (!chosen.length) return conflict('Program ini belum punya komponen biaya untuk siswa ini.')
+  const today = businessToday(sql)
+  const rounding = roundingOf(sql)
+  const months = existing ? [] : firstMonths(input.startOn, today)
+  const fees = chosen.map((item) => {
+    const plan = planOf(item)
+    const amount = priceFor(sql, item.id, grade, monthKey(input.startOn))
+    const drafts = amount === null ? [] : months.flatMap(month => periodsIn({ ...plan, name: item.name, amount }, input.startOn, month, rounding)).map(period => draft({ ...period, amount: period.amount! }, today))
+    return { itemId: item.id, name: item.name, category: item.category, plan, amount, drafts }
+  })
+  if (spreadDiscount(fees.flatMap(fee => fee.drafts), input.discount) > 0) return invalid('Diskon melebihi biaya pendaftaran.', { discount: 'Diskon melebihi biaya pendaftaran.' })
+  const unpriced = fees.filter(fee => fee.amount === null).map(fee => fee.name)
+  return {
+    programId: program.id, programName: program.name, startOn: input.startOn, today, fees,
+    notices: unpriced.length ? [`Harga belum diatur untuk ${unpriced.join(', ')}, jadi belum ditagih.`] : [],
+  }
+}
+
+/** Writes a checked enrollment: the row, its fees and its first invoices. Returns the new ids. */
+export function applyEnrollment(sql: SqlStorage, branch: Branch, studentId: number, ready: ReadyEnrollment): { id: number; invoiceIds: number[] } {
+  const { id } = sql.exec<{ id: number }>('INSERT INTO bimbel_enrollments (student_id, program_id, branch_id, start_on) VALUES (?, ?, ?, ?) RETURNING id', studentId, ready.programId, branch.id, ready.startOn).one()
+  const lines = ready.fees.flatMap((fee): NewLine[] => {
+    const feeId = sql.exec<{ id: number }>('INSERT INTO bimbel_enrollment_fees (enrollment_id, fee_item_id, amount, plan_type, params) VALUES (?, ?, ?, ?, ?) RETURNING id',
+      id, fee.itemId, fee.amount, fee.plan.planType, JSON.stringify(fee.plan.params)).one().id
+    return fee.drafts.map(line => ({ ...line, feeId, category: fee.category }))
+  })
+  return { id, invoiceIds: issue(sql, branch, studentId, ready.today, lines) }
+}
+
+export type EnrollResult = { id: number; invoices: number; notices: string[] }
+
+/** `{ programId, startOn, items, discount }`: enrolls a student who is already registered. */
+export function enroll(sql: SqlStorage, userId: number, studentId: number, value: unknown): EnrollResult | BimbelError {
+  const actor = manager(sql, userId)
+  if (isError(actor)) return actor
+  const student = studentOf(sql, actor, studentId)
+  if (!student) return notFound('Siswa')
+  const scope = activeBranch(sql, actor, student.branch_id)
+  if (isError(scope)) return scope
+  const input = parseEnroll(value, businessToday(sql))
+  if (isError(input)) return input
+  if (student.status !== 'aktif' || student.archived_at) return conflict('Hanya siswa aktif yang bisa didaftarkan ke program.')
+  if (sql.exec("SELECT 1 FROM bimbel_enrollments WHERE student_id = ? AND program_id = ? AND status = 'aktif'", studentId, input.programId).toArray().length) return conflict('Siswa sudah terdaftar di program ini.')
+  const ready = checkEnrollment(sql, scope.branch, student.grade, input)
+  if (isError(ready)) return ready
+  const { id, invoiceIds } = applyEnrollment(sql, scope.branch, studentId, ready)
+  writeAudit(sql, actor, { action: 'Siswa ikut program', branchId: student.branch_id, detail: { enrollmentId: id, studentId, name: student.name, program: ready.programName, startOn: ready.startOn, discount: input.discount } })
+  return { id, invoices: invoiceIds.length, notices: ready.notices }
+}
+
+// ---------- Reading ----------
+
+type EnrollmentRow = { id: number; student_id: number; program_id: number; program_name: string; branch_id: number; start_on: string; end_on: string | null; status: EnrollmentStatus }
+const ENROLLMENT = 'SELECT e.id, e.student_id, e.program_id, p.name AS program_name, e.branch_id, e.start_on, e.end_on, e.status FROM bimbel_enrollments e JOIN bimbel_programs p ON p.id = e.program_id'
+
+/** A student's enrollments with their fees, active ones first. */
+export function enrollmentsOf(sql: SqlStorage, studentId: number): Enrollment[] {
+  const fees = sql.exec<{ id: number; enrollment_id: number; fee_item_id: number; name: string; amount: number | null; next_amount: number | null; next_from: string | null; plan_type: string; params: string; waived: number }>(
+    `SELECT f.id, f.enrollment_id, f.fee_item_id, i.name, f.amount, f.next_amount, f.next_from, f.plan_type, f.params, f.waived
+     FROM bimbel_enrollments e JOIN bimbel_enrollment_fees f ON f.enrollment_id = e.id JOIN bimbel_fee_items i ON i.id = f.fee_item_id WHERE e.student_id = ? ORDER BY i.sort, i.id`, studentId).toArray()
+  return sql.exec<EnrollmentRow>(`${ENROLLMENT} WHERE e.student_id = ? ORDER BY e.status <> 'aktif', e.start_on DESC, e.id DESC`, studentId).toArray().map(row => ({
+    id: row.id, programId: row.program_id, programName: row.program_name, startOn: row.start_on, endOn: row.end_on, status: row.status,
+    fees: fees.filter(fee => fee.enrollment_id === row.id).map(fee => ({ ...planOf(fee), id: fee.id, feeItemId: fee.fee_item_id, name: fee.name, amount: fee.amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, waived: fee.waived === 1 })),
+  }))
+}
+
+// ---------- Ending ----------
+
+/**
+ * Voids the unpaid invoices an ended enrollment no longer owes: recurring periods that start after the end and, with
+ * `waive`, instalments. An invoice that was part paid, or that also holds something else, stays and is named.
+ */
+function releaseInvoices(sql: SqlStorage, enrollment: EnrollmentRow, endOn: string, waive: boolean): StopResult {
+  const rows = sql.exec<{ id: number; number: string; paid: number; owed: number; matched: number; lines: number }>(`SELECT x.id, x.number, x.paid, x.owed, count(*) AS matched, (SELECT count(*) FROM bimbel_invoice_lines o WHERE o.invoice_id = x.id) AS lines
+    FROM bimbel_enrollment_fees f JOIN bimbel_invoice_lines l ON l.enrollment_fee_id = f.id AND l.holds_period = 1 JOIN bimbel_invoices x ON x.id = l.invoice_id
+    WHERE f.enrollment_id = ? AND x.voided_at IS NULL AND ((f.plan_type = 'recurring' AND max(l.period_key || '-01', ?) > ?) OR (? = 1 AND f.plan_type = 'installment'))
+    GROUP BY x.id ORDER BY x.id`, enrollment.id, enrollment.start_on, endOn, waive ? 1 : 0).toArray()
+  const free = rows.filter(row => row.paid === 0 && row.matched === row.lines)
+  voidUnpaid(sql, free.map(row => row.id), `Program ${enrollment.program_name} berakhir`)
+  return { voided: free.length, kept: rows.filter(row => row.owed > 0 && !free.includes(row)).map(row => row.number) }
+}
+
+/** Ends an active enrollment. Instalments stay owed, and go on, unless `waive`. */
+function end(sql: SqlStorage, actor: Pick<Actor, 'userId' | 'username'>, row: EnrollmentRow, status: 'berhenti' | 'selesai', endOn: string, waive: boolean): StopResult {
+  sql.exec('UPDATE bimbel_enrollments SET status = ?, end_on = ? WHERE id = ?', status, endOn, row.id)
+  if (waive) sql.exec("UPDATE bimbel_enrollment_fees SET waived = 1 WHERE enrollment_id = ? AND plan_type = 'installment'", row.id)
+  const result = releaseInvoices(sql, row, endOn, waive)
+  writeAudit(sql, actor, { action: status === 'selesai' ? 'Program selesai' : 'Program dihentikan', branchId: row.branch_id, detail: { enrollmentId: row.id, studentId: row.student_id, program: row.program_name, endOn, waive, voided: result.voided } })
+  return result
+}
+
+/** Ends every active enrollment of a student who leaves (`berhenti`) or graduates (`selesai`), as of today. */
+export function endAll(sql: SqlStorage, actor: Pick<Actor, 'userId' | 'username'>, studentId: number, status: 'berhenti' | 'selesai', waive: boolean): StopResult {
+  const today = businessToday(sql)
+  const results = sql.exec<EnrollmentRow>(`${ENROLLMENT} WHERE e.student_id = ? AND e.status = 'aktif' ORDER BY e.id`, studentId).toArray().map(row => end(sql, actor, row, status, today, waive))
+  return { voided: results.reduce((sum, result) => sum + result.voided, 0), kept: [...new Set(results.flatMap(result => result.kept))] }
+}
+
+/** `{ status, endOn, waive }`: `Akhiri`. On an enrollment that already ended, only `waive` is left to do. */
+export function stopEnrollment(sql: SqlStorage, userId: number, id: number, value: unknown): StopResult | BimbelError {
+  const actor = manager(sql, userId)
+  if (isError(actor)) return actor
+  const row = sql.exec<EnrollmentRow>(`${ENROLLMENT} WHERE e.id = ?`, id).toArray()[0]
+  if (!row || !reaches(actor, row.branch_id)) return notFound('Pendaftaran program')
+  const input = asRecord(value)
+  const waive = input?.waive === true
+  if (row.status !== 'aktif') {
+    const left = sql.exec("SELECT 1 FROM bimbel_enrollment_fees WHERE enrollment_id = ? AND plan_type = 'installment' AND waived = 0", id).toArray().length > 0
+    return waive && left ? end(sql, actor, row, row.status, row.end_on ?? businessToday(sql), true) : conflict('Program ini sudah berakhir.')
+  }
+  const status = input?.status
+  if (status !== 'berhenti' && status !== 'selesai') return invalid('Pilih berhenti atau selesai.', { status: 'Pilih berhenti atau selesai.' })
+  const today = businessToday(sql)
+  const endOn = input?.endOn === undefined || input.endOn === '' ? today : dateValue(input.endOn)
+  // An enrollment that has not started yet may end before its start.
+  if (!endOn || endOn > today || (endOn < row.start_on && row.start_on <= today)) return invalid('Tanggal berakhir harus antara tanggal mulai dan hari ini.', { endOn: 'Tanggal berakhir harus antara tanggal mulai dan hari ini.' })
+  return end(sql, actor, row, status, endOn, waive)
+}
+
+// ---------- Applying a new price ----------
+
+type OfferRow = { id: number; fee_item_id: number; amount: number; next_amount: number | null; next_from: string | null; student_id: number; student_name: string; grade: number; branch_id: number; branch_name: string; program_name: string; fee_name: string }
+
+/** Recurring fees of active enrollments whose price in `month` differs from the price list for the student's grade. */
+function offers(sql: SqlStorage, branchId: number | null, month: string): (PriceOffer & { row: OfferRow })[] {
+  const listed = new Map<string, number | null>()
+  return sql.exec<OfferRow>(`SELECT f.id, f.fee_item_id, f.amount, f.next_amount, f.next_from, s.id AS student_id, s.name AS student_name, s.grade, e.branch_id, b.name AS branch_name, p.name AS program_name, i.name AS fee_name
+    FROM bimbel_enrollments e JOIN bimbel_enrollment_fees f ON f.enrollment_id = e.id JOIN bimbel_students s ON s.id = e.student_id JOIN bimbel_branches b ON b.id = e.branch_id
+      JOIN bimbel_programs p ON p.id = e.program_id JOIN bimbel_fee_items i ON i.id = f.fee_item_id
+    WHERE e.status = 'aktif' AND s.archived_at IS NULL AND f.plan_type = 'recurring' AND f.amount IS NOT NULL ${branchId ? 'AND e.branch_id = ?' : ''}
+    ORDER BY s.name COLLATE NOCASE, s.id, i.sort`, ...(branchId ? [branchId] : [])).toArray().flatMap((row) => {
+    const key = `${row.fee_item_id}:${row.grade}`
+    if (!listed.has(key)) listed.set(key, priceFor(sql, row.fee_item_id, row.grade, month))
+    const newAmount = listed.get(key)!
+    const oldAmount = priceIn({ amount: row.amount, nextAmount: row.next_amount, nextFrom: row.next_from }, month)!
+    return newAmount === null || newAmount === oldAmount ? [] : [{ feeId: row.id, studentId: row.student_id, studentName: row.student_name, grade: row.grade, branchName: row.branch_name, programName: row.program_name, feeName: row.fee_name, oldAmount, newAmount, row }]
+  })
+}
+
+export function listOffers(sql: SqlStorage, userId: number, branchId: number | null, bulan: string | null): PriceOffers | BimbelError {
+  const actor = manager(sql, userId)
+  if (isError(actor)) return actor
+  const scope = scopeBranch(sql, actor, branchId, true)
+  if (isError(scope)) return scope
+  const month = monthValue(bulan) ?? monthKey(businessToday(sql))
+  return { month, items: offers(sql, scope.branch?.id ?? null, month).map(({ row: _, ...offer }) => offer) }
+}
+
+/**
+ * `{ month, feeIds }`: the picked fees take the list price from `month` on; earlier months, issued late or not, keep
+ * theirs. One change is kept beside the base price, so a later one first makes the earlier change the base.
+ */
+export function applyOffers(sql: SqlStorage, userId: number, branchId: number | null, value: unknown): { applied: number; skipped: number } | BimbelError {
+  const actor = manager(sql, userId)
+  if (isError(actor)) return actor
+  const scope = scopeBranch(sql, actor, branchId, true)
+  if (isError(scope)) return scope
+  const input = asRecord(value)
+  const month = monthValue(input?.month)
+  if (!month) return invalid('Pilih bulan mulai harga baru.', { month: 'Pilih bulan mulai harga baru.' })
+  const ids = Array.isArray(input?.feeIds) ? input.feeIds.map(parseId) : []
+  if (!ids.length || ids.length > 1000 || ids.includes(null)) return invalid('Pilih minimal satu siswa.')
+  const picked = new Set(ids as number[])
+  const chosen = offers(sql, scope.branch?.id ?? null, month).filter(offer => picked.has(offer.feeId))
+  for (const { row, ...offer } of chosen) {
+    const base = row.next_from !== null && row.next_from < month ? row.next_amount! : row.amount
+    sql.exec('UPDATE bimbel_enrollment_fees SET amount = ?, next_amount = ?, next_from = ? WHERE id = ?', base, offer.newAmount, month, row.id)
+    writeAudit(sql, actor, { action: 'Harga baru diterapkan', branchId: row.branch_id, detail: { feeId: row.id, student: offer.studentName, program: offer.programName, fee: offer.feeName, from: month, old: offer.oldAmount, new: offer.newAmount } })
+  }
+  return { applied: chosen.length, skipped: picked.size - chosen.length }
+}
