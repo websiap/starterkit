@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; step 8.3 is done and not released. **Next: step 8.4 when the user says go.** Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 and 8.4 are done and not released. **Next: step 8.5 when the user says go.** Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -101,10 +101,11 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
   Exit: the same webhook twice stores one message; a ticket puts an email in the outbox. Tests: TC-17 (one stored message), TC-20 (`source: "api"`), TC-25; the email half of TC-15.
 - [x] **8.3 Data and decision code.** Migration `sapabot_0006_auto_replies`. `auto/contract.ts` (validation, normalizing), `auto/server.ts` (list, save, move, delete, use count, memory cache), `auto/decide.ts` (pure: entries, conversation state, message, time in; what to send and the next state out). Routes under `/api/sapabot/auto-replies`.
   Exit: entries can be managed through the API, and `decide` covers 7.3 to 7.5 in unit tests. Tests: TC-01, TC-02, TC-09, TC-26, TC-27 (entries).
-- [ ] **8.4 Single replies, live.** `sapabotReceive` runs `decide` and stores the reply in the same call; the agent sends it as text. First-message entry, repeat and loop limits, cached reads.
-  From 8.3: close the open menu (`state.menu = null`) once an AI answer is sent; pass `decide` the state that the agent keeps; count each `sends[].ref` and `choice.ref` with `countUse`. The limits of 7.7 are not in `decide` yet.
+- [x] **8.4 Single replies, live.** `sapabotReceive` runs `decide` and stores the reply in the same call; the agent sends it as text. First-message entry, repeat and loop limits, cached reads.
+  Built in `auto/limits.ts` (`answerWithin`: `decide` plus the limits of 7.7) and `receiveMessage` in `conversations.ts`. Menus are left out there by one filter on `kind`, which 8.5 removes; `hasAi: true` waits for 8.6.
   Exit: a keyword is answered during the webhook call on all three channels. Tests: TC-03, TC-04 (keywords), TC-05, TC-10, TC-24 (limits), TC-31.
-- [ ] **8.5 Menus with numbers.** Open menu in the agent's state, numbered text on every channel, back and main menu, expiry, edits and deletions under an open menu.
+- [ ] **8.5 Menus with numbers.** Open menu in the agent's state, numbered text on every channel, back and main menu, expiry, edits and deletions under an open menu. Remove the filter on `kind` in `receiveMessage`; close the open menu (`state.auto.menu = null`) once an AI answer is sent.
+  To decide first: by the 30-second rule of 7.7 a customer who types "menu", picks an option, and types "menu" again within 30 seconds gets nothing. Proposal: the rule holds only while no other fixed reply went out in between.
   Exit: a menu with a submenu works by typing alone, GOWA included. Tests: TC-04 (choices), TC-07 (menus), TC-11 to TC-14, TC-20, TC-24 (choices).
 - [ ] **8.6 Human, AI, and no AI.** The options "Hubungi tim" and "Tanya AI", the fallback, escalation keywords without AI, the two settings, Ringkasan's banner.
   Exit: a deploy without an AI key serves customers. Tests: TC-15, TC-16, TC-22, TC-23, TC-27 (settings).
@@ -118,6 +119,8 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
   Exit: staff see what was sent and why. Tests: TC-29, TC-30.
 - [ ] **8.11 Examples.** One set per niche pack.
   Exit: a new shop has a menu to fill in after one click. Tests: TC-32.
+- [ ] **8.11a WhatsApp customers with a hidden number.** SPEC section 5, "WhatsApp customers without a phone number": proposed, needs the user's yes first. Not part of auto replies, and it can be built and released earlier. Migration (the next free number) with `wa_user_id` on `sb_conversations` and a partial unique index. `channels/whatsapp.ts`: read `from_user_id`, the username, and `system` messages; send with `recipient`. The webhook asks `Db` which conversation a customer belongs to before it picks the agent, because the agent is named after `channel_user_id`. Pages and CSV as in rule 4. Check before building: Meta's page names no lowest Graph API version for `recipient`, and `channels/whatsapp.ts` is pinned to v21.0.
+  Exit: a customer with a username is answered, and stays in one conversation when the number appears or disappears. Tests: TC-35 to TC-38; the real send belongs to 8.12.
 - [ ] **8.12 Real channels.** TC-34 with the user's accounts; update `installer.json` and the handoff. Before this step, check until when Meta serves the Graph API version pinned in `channels/whatsapp.ts` (v21.0; the documentation shows v27.0).
 
 ## Later
@@ -134,6 +137,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-23**: Step 8.4 built: replies found by keyword and the first-message reply go out during the webhook call, with the limits of 7.7. Without entries nothing changed: the same scripted conversation gives the same result on the code of v0.1.1, on three channels. An answered message writes 11 rows and reads 6. Step 8.11a (hidden WhatsApp numbers) planned from Meta's documentation. The user confirmed the four choices of step 8.3 (decisions 14 to 17).
 - **2026-12-23**: Step 8.3 built: migration `sapabot_0006_auto_replies`, `auto/` (validation, storage with the active entries in memory, `decide`), and the routes under `/api/sapabot/auto-replies`. Nothing uses it for real messages yet. 25 tests; five faults put in on purpose were each caught.
 - **2026-12-23**: Released `sapabot/v0.1.1` (steps 8.1 and 8.2) at `d3aeb1ab87`.
 - **2026-12-23**: Step 8.2 built: a delivery is handled once on all three channels, GOWA's `source: "api"` no longer pauses, late WhatsApp messages are not answered, and the owner's email alert is sent for the first time. 12 of its tests fail on the code before it. Checked in the browser on fake local data: a paused conversation shows a new message at once, at 1280 and 375 px.

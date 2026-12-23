@@ -1,4 +1,5 @@
 // Shared types and input validation for SapaBot (safe on client and server).
+import type { AutoMemory } from './auto/limits'
 
 export type LlmProvider = 'anthropic' | 'openai' | 'xai'
 export type LlmProviderSetting = 'auto' | LlmProvider
@@ -247,6 +248,8 @@ export interface MessageRow {
   image_count: number | null
   cost_usd: number | null
   created_at: number
+  auto_ref: string | null
+  send_error: string | null
 }
 
 export interface AppendMessageInput {
@@ -265,6 +268,8 @@ export interface AppendMessageInput {
   id?: string
   /** When it was written (ms). Default: now. */
   createdAt?: number
+  /** The auto reply that handled or sent it (SPEC 7.2). */
+  autoRef?: string | null
 }
 
 export interface ReceiveInput {
@@ -276,6 +281,8 @@ export interface ReceiveInput {
   typed: boolean
   deliveryId?: string
   sentAt?: number
+  /** What the agent remembers of the conversation's auto replies. */
+  auto: AutoMemory
 }
 
 export interface ReceivedMessage {
@@ -283,11 +290,16 @@ export interface ReceivedMessage {
   messageId: string
   createdAt: number
   /**
-   * What the agent does next: answer after the buffer, stay silent because the bot is paused here, leave a message that
-   * came too late to be answered (`late`), or nothing at all because this delivery was handled before (`duplicate`).
+   * What the agent does next, besides sending `replies`: answer with the AI after the buffer, nothing more (`done`),
+   * stay silent because the bot is paused here, leave a message that came too late to be answered (`late`), or nothing at
+   * all because this delivery was handled before (`duplicate`).
    */
-  next: 'answer' | 'paused' | 'late' | 'duplicate'
+  next: 'answer' | 'done' | 'paused' | 'late' | 'duplicate'
   bufferSeconds: number
+  /** Fixed replies to send now, each in one message. They are stored already, under these ids. */
+  replies: { id: string; text: string }[]
+  /** What the agent remembers from now on. */
+  auto: AutoMemory
 }
 
 export type LeadStatus = 'new' | 'contacted' | 'sold' | 'lost'

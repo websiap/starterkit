@@ -7,18 +7,23 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 - **Branch and worktree**: `usecase/sapabot` at `../websiap-starterkit-sapabot`.
 - **Released**: `sapabot/v0.1.1`, tagged on 2026-12-23 (`d3aeb1ab87`): the bug fixes of steps 8.1 and 8.2. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.0` (`32d0cea164`), which runs on live installs. Neither has a GitHub Release.
 - **Current goal**: "Balasan otomatis", fixed replies and menus without AI (SPEC section 7, approved by the user on 2026-12-23 with decisions 11 to 13; PLAN Phase 8).
-- **Done, not pushed, not released**: step 8.3, one commit: the tables, the API, and the decision code of auto replies. Real messages do not use them yet, and there is no page. Do not release this step alone.
+- **Done, not pushed, not released**: steps 8.3 and 8.4, one commit each. Replies found by keyword and the first-message reply work on all three channels. Menus can be saved but are not sent, and there is no page: entries are made through the API only. Do not release this alone.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass.
 
 ## Next
 
-When the user says go: PLAN step 8.4 (single replies, live). First action: keep an `AutoState` in the agent's state, pass it to `sapabotReceive`, and call `decide` there with `activeEntries(sql)`. The step lists what 8.3 leaves to it.
+When the user says go: PLAN step 8.5 (menus with numbers). First action: remove the filter on `kind` in `receive` (`conversations.ts`) and let the tests of 8.5 show what is missing.
+
+Waiting for the user:
+
+- The 30-second rule and the word "menu" (PLAN step 8.5, "To decide first").
+- The proposal for WhatsApp customers with a hidden number (SPEC section 5, PLAN step 8.11a). Their messages are dropped today, on live installs too.
 
 ## What exists
 
 - One plugin, `src/features/sapabot/`: `agent/` (the `SapabotAgent` Durable Object, AI client, tools), `channels/` (Telegram, WhatsApp Cloud API, GOWA), `conversations.ts`, `kb/`, `catalog.ts`, `automation/` with `jobs.ts`, `campaigns.ts`, `costs.ts`, `app/` and `admin/` pages. Migrations `sapabot_0001` to `sapabot_0006`; those up to `0005` are released: never edit them.
-- **Auto replies**, `auto/`: `contract.ts` (limits, messages, `parseAutoReply`, `normalizeText`), `server.ts` (save, move, switch, delete, `activeEntries` from memory, `countUse`), `decide.ts` (pure: a message, the conversation's `AutoState`, and the entries in; what to send and the next state out). Tests in `auto-replies.test.ts`; its `customer()` walks a conversation without a database.
-- **The way of a message**: webhook route, `ingest` in `agent/agent.ts` (one at a time), `sapabotReceive` (stores it and decides), the buffer and its alarm, `sapabotStartTurn`, the AI, `sapabotFinishTurn`, the send. `inbound.test.ts` walks all of it with a stubbed `fetch`: extend that file for steps 8.4 and 8.5.
+- **Auto replies**, `auto/`: `contract.ts` (limits, messages, `parseAutoReply`, `normalizeText`), `server.ts` (save, move, switch, delete, `activeEntries` from memory, `countUse`), `decide.ts` (pure: a message, the conversation's `AutoState`, and the entries in; what to send and the next state out), `limits.ts` (`answerWithin`: `decide` plus the limits; its `AutoMemory` is what the agent keeps as `auto`). Tests in `auto-replies.test.ts`; its `customer()` walks a conversation without a database.
+- **The way of a message**: webhook route, `ingest` in `agent/agent.ts` (one at a time), `sapabotReceive` (stores it, and stores the fixed reply it gets), the send of that reply, or the buffer and its alarm, `sapabotStartTurn`, the AI, `sapabotFinishTurn`, the send. `inbound.test.ts` walks all of it with a stubbed `fetch`: extend that file for step 8.5. Its test "changes nothing … the same as v0.1.1" is the proof for installs without entries: do not change what it expects.
 - Project choices in `src/project/`. The roles are `admin` (Pemilik) and `member` (Tim CS); everything outside `/api/admin/` is open to both.
 
 ## Good to know
@@ -27,8 +32,9 @@ When the user says go: PLAN step 8.4 (single replies, live). First action: keep 
 - **First email alerts**: an install with a mail server and an owner email gets alert emails from v0.1.1 on. v0.1.0 never sent any.
 - **Agent state**: change it only through `updateState`, whose callback must not wait. Saving a copy read before an `await` is the bug that erased messages.
 - **Seen, not fixed**:
-  - Meta leaves out `from` for WhatsApp users with a username and a hidden number ([documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids)); `channels/whatsapp.ts` drops their messages. In no plan step.
+  - Meta leaves out `from` for WhatsApp users with a username and a hidden number ([documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids)); `channels/whatsapp.ts` drops their messages. PLAN step 8.11a.
   - The Inbox scrolls sideways on a phone (in step 8.10).
+  - A failed send of an AI answer is only logged, as in v0.1.1. Only fixed replies keep the reason in `send_error`; no page shows it before step 8.10.
   - An AI answer that a pause holds back is not stored, so its cost is missing from the cost report.
 - **Tests**: `runDurableObjectAlarm` on the agent ends the buffer at once. The agents' storage is not wiped between tests, so each test uses its own user id.
 - **Channels**: Telegram, WhatsApp Cloud API, and GOWA are built. Instagram and Messenger are the optional Phase 5.

@@ -68,6 +68,8 @@ export interface Decision {
   callHuman: boolean
   /** The choice the customer made, by button, number, or label. */
   choice: { ref: string; label: string } | null
+  /** The entry that a keyword of the message found: `reply:12` or `menu:4`. */
+  matched: string | null
   state: AutoState
 }
 
@@ -94,7 +96,7 @@ export function decide(message: AutoMessage, state: AutoState, context: AutoCont
   const isOpen = !!saved && saved.expiresAt > now
 
   const decision = (change: Partial<Decision>): Decision => ({
-    sends: [], toBuffer: false, callHuman: false, choice: null, state, ...change,
+    sends: [], toBuffer: false, callHuman: false, choice: null, matched: null, state, ...change,
   })
 
   /** Opening a menu that is in the path already goes back to it, so a cycle does not make the path grow. */
@@ -196,7 +198,7 @@ export function decide(message: AutoMessage, state: AutoState, context: AutoCont
   const escalations = context.escalationKeywords.map(normalizeText).filter(word => word && hasWords(text, word))
   if (text) {
     const found = findByKeyword(context.entries, text, { escalations, onlyExact: state.aiUntil > now })
-    if (found) return decision(showEntry(found))
+    if (found) return decision({ ...showEntry(found), matched: `${found.kind}:${found.id}` })
     if (escalations.length > 0 && !hasAi) return human('human', DEFAULT_HUMAN_TEXT)
   }
 

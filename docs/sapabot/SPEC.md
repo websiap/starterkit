@@ -121,7 +121,7 @@ All channels implement a shared `ChannelAdapter` contract (`parseIncoming`, `sen
 *(Deferred/out of initial scope: Twilio WhatsApp, ManyChat, Universal Webhook Learn Mode.)*
 
 ### Agent Pipeline (`SapabotAgent`)
-Section 7.3 will put auto replies before the buffer. Storing on arrival, below, is its first part.
+Auto replies (section 7.3) come before the buffer: a fixed reply goes out during the webhook call.
 
 Messages of one conversation are taken in one at a time, in order of arrival. A running AI turn does not hold them up. A delivery that was handled before is dropped, and a WhatsApp message older than 23 hours is stored but not answered (both in 7.7).
 
@@ -193,6 +193,33 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
 
 ---
 
+### WhatsApp customers without a phone number
+
+Status: **proposed on 2026-12-23, not confirmed by the user, not built** (PLAN step 8.11a). Until then `channels/whatsapp.ts` drops their messages.
+
+What Meta does ([business-scoped user ids](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids), as updated on 2026-11-05):
+
+- A customer who turns on a username hides their number. Meta then leaves out `messages[].from` and `contacts[].wa_id`, unless this business number and the customer exchanged a message or call in the last 30 days, or the customer is in Meta's contact book. The same customer can therefore arrive with a number one month and without it the next.
+- Every incoming message carries `from_user_id` (also `contacts[].user_id`), username or not: the BSUID, such as `ID.13491208655302741918`. It belongs to one business portfolio, and must be sent back unchanged. `contacts[].profile.username` holds the username.
+- A message to a BSUID puts it in `recipient` and leaves out `to`; with both, `to` wins. Every type of message works except authentication templates (error 131062).
+- A changed phone number also changes the BSUID. It comes as a message of `type: "system"`, with `system.type` `user_changed_number` or `user_changed_user_id`, `system.user_id` (new), `system.previous_user_id` (old), and `system.wa_id` when the number may be shown.
+
+What SapaBot does:
+
+1. **Finding the conversation**: by BSUID, then by number, then a new one, under the number when there is one and under the BSUID when not. A conversation found by its number remembers the BSUID, so it is found again once the number is hidden.
+2. **Sending** to a customer who is known only by BSUID uses `recipient`: replies of the bot, the team, follow-ups, and broadcasts alike.
+3. **A changed number**: the conversation takes the new number or BSUID. Nothing is stored in the thread, and the bot does not answer.
+4. **On the pages** the BSUID is never shown as if it were a contact. The Inbox and Leads show the name, else `@username`, and `Nomor disembunyikan` in place of the number; the export leaves the contact empty.
+
+Out of scope: asking the customer for the number (`REQUEST_CONTACT_INFO`), and the parent BSUID of businesses with several portfolios.
+
+| | Check |
+|---|---|
+| TC-35 | A WhatsApp message without `from` is stored and answered with `recipient` and no `to`; one with `from` still uses `to` |
+| TC-36 | The same customer with a number, then without, then with it again: one conversation. A conversation of before the update gets the BSUID with its next message |
+| TC-37 | Both kinds of `system` message move the conversation to the new identity, store nothing, and send nothing |
+| TC-38 | The Inbox, Leads, and the CSV export show no BSUID as a contact |
+
 ## 7. Balasan otomatis (auto replies)
 
 Status: **approved by the user on 2026-12-23**, with the recommendation on all three open questions (decisions 11 to 13). Built in PLAN Phase 8; its status line says how far. The app's language is Indonesian.
@@ -225,17 +252,23 @@ Confirmed by the user on 2026-12-23:
 12. **The budget cap** gets a setting, `Pakai model hemat` (default, as before: the cap only switches to the cheaper model) or `Hentikan AI` (7.6).
 13. **An unanswered message without AI** opens a ticket and alerts the owner, one per conversation while the ticket is open (7.6).
 
+Confirmed by the user on 2026-12-23, after step 8.3:
+
+14. **One first-message entry**: marking an entry as "Sapaan pertama" takes the mark from the one that had it.
+15. **A first message with a question** (decision 11): the menu stays open until the AI's answer is sent, then it closes.
+16. **A reply found by keyword inside an open menu** carries no `0. Kembali`; "Kembali" then shows that menu.
+17. **An option without a target** is refused with `Pilih balasan atau menu untuk "{label}".`
+
 ### 7.2 Data
 
 - `sb_auto_replies`: `id` INTEGER AUTOINCREMENT (never reused: old buttons carry it), `kind` `'reply'|'menu'`, `name`, `body`, `match_mode` `'word'|'exact'|'contains'`, `keywords_json`, `is_welcome` (at most one row, partial unique index), `position`, `enabled`, `hits`, `last_hit_at`, `updated_at`, `updated_by_user_id` (FK `users`, `ON DELETE SET NULL`).
 - `sb_auto_options`: `id` INTEGER AUTOINCREMENT, `menu_id` (FK, cascade), `position`, `label`, `action` `'open'|'ai'|'human'`, `target_id` (FK `sb_auto_replies`, for `open`: a reply or a menu), `body` (for `ai` and `human`), `hits`.
-- `sb_messages` gets two nullable columns: `auto_ref` (what handled or sent the message: `reply:12`, `menu:4`, `option:31`, `back:4` and `home:1` for "Kembali" and "Menu utama", `notice`, `human`, `fallback`) and `send_error` (why the channel refused it).
+- `sb_messages` gets two nullable columns: `auto_ref` (what handled or sent the message: `reply:12`, `menu:4`, `option:31`, `back:4` and `home:1` for "Kembali" and "Menu utama", `notice`, `human`, `limit`, `fallback`) and `send_error` (why the channel refused it).
 - Partial index on `sb_messages(created_at, cost_usd) WHERE cost_usd > 0`: the month's AI cost is summed on every AI turn and in v0.1.0 read every message of the month, so fixed replies would make each AI turn dearer.
 - `SapabotAgent` storage, per conversation: the open menu (menu id, path, the option ids in the order they were shown, expiry), the "AI chosen" time, the last automatic answer, counters for the limits, and the last 50 delivery ids.
 
-Saving, settled while building step 8.3:
+Saving:
 
-- Marking an entry as "Sapaan pertama" takes the mark from the one that had it.
 - An option keeps its id while its label and action stay the same; its place, target, and text may change.
 - Keywords are stored normalized, each once. An empty option text gets the default of 7.5.
 
@@ -303,8 +336,8 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 - `Kembali` (`0`) and `Menu utama` (`00`) are added by the bot, and the words work too. A submenu, and a reply sent from a menu, show `0. Kembali`; from the second submenu on also `00. Menu utama`. "Kembali" after a reply shows the menu it came from. On the first menu both show it again.
 - The path is remembered as a list of menus. Opening one that is already in the path goes back to it, so a cycle does not make the path grow.
 - After a reply the menu stays open. The 30 minutes start again with each choice. The bot sends nothing when a menu expires.
-- The menu **closes** when a text goes on to the AI (a "2" may then answer the AI's question), when a human is called, and when the conversation is paused. "Tanya AI" closes it at once. The first-message menu that goes out together with an AI answer (decision 11) stays open until that answer is sent, so a customer who picks from it straight away gets the choice. Without AI a text that matches nothing leaves the menu open.
-- A keyword works inside an open menu. A reply found that way carries no `0. Kembali`; "Kembali" then shows the open menu. A menu found by keyword starts a new path.
+- The menu **closes** when a text goes on to the AI (a "2" may then answer the AI's question), when a human is called, and when the conversation is paused. "Tanya AI" closes it at once. For the first-message menu see decision 15. Without AI a text that matches nothing leaves the menu open.
+- A keyword works inside an open menu. A menu found that way starts a new path; for a reply see decision 16.
 
 **Options**
 
@@ -340,12 +373,13 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 
 ### 7.7 Duplicates, limits, and the WhatsApp window
 
-- **Duplicate webhook deliveries**: Telegram repeats an [`update_id`](https://core.telegram.org/bots/api#update), Meta retries [for up to 7 days](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview), GOWA keeps `X-Webhook-Request-Id` across retries. The agent remembers the last 50 ids of the conversation (Telegram `update_id`, WhatsApp message `id`, GOWA request id). An id counts as done once the message is stored: a failure before that lets the retry through, a failure after it (a refused send) is not retried, so nothing is sent twice. The stored message carries the delivery id in its own id, so it is not stored again even when the agent stopped before it could remember the delivery. GOWA's device alerts keep their claim in `sb_rate`.
+- **Duplicate webhook deliveries**: Telegram repeats an [`update_id`](https://core.telegram.org/bots/api#update), Meta retries [for up to 7 days](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview), GOWA keeps `X-Webhook-Request-Id` across retries. The agent remembers the last 50 ids of the conversation (Telegram `update_id`, WhatsApp message `id`, GOWA request id). An id counts as done once the message is stored: a failure before that lets the retry through, a failure after it (a refused send) is not retried, so nothing is sent twice. The stored message carries the delivery id in its own id, so it is not stored again even when the agent stopped before it could remember the delivery. In that case nothing was sent, so a retry within 10 minutes gets the stored fixed reply, without counting it again; a later one gets nothing. GOWA's device alerts keep their claim in `sb_rate`.
 - **Several quick messages**: the same text or button again within 5 seconds of its answer, and a second message that matches the same keyword entry within 30 seconds, are stored and not answered.
-- **Anti-spam**: messages answered by steps 5 to 8 do not count for the "3 identical messages" rule (choosing "1" three times is normal). They have their own limits: more than 10 fixed replies in 60 seconds pauses the conversation for 1 hour (two bots answering each other), and the 100th in 24 hours sends the existing daily-limit text and pauses for 12 hours.
+- **Anti-spam**: messages answered by steps 5 to 8 do not count for the "3 identical messages" rule (choosing "1" three times is normal). They have their own limits: the 11th fixed reply in 60 seconds is not sent and pauses the conversation for 1 hour (two bots answering each other), and in place of the 100th in 24 hours the existing daily-limit text goes out, with a pause of 12 hours.
 - **The daily limit of 60** counts AI answers instead of stored customer messages. In v0.1.0 these were the same number; with messages stored on arrival they no longer are.
 - **WhatsApp's 24 hours**: free-form messages, buttons and lists included, are allowed [for 24 hours after the customer's last message](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages#customer-service-windows). A fixed reply always answers a message, so the window is open, except for a delivery that Meta retried late: hence the 23-hour rule in 7.3. Such a message keeps the time it was sent in the thread, and the conversation still moves to the top of the Inbox. The bot never starts a conversation with a menu.
-- **A refused send**: when WhatsApp or Telegram refuses the buttons with a 4xx, the same message goes once more as text with numbered lines. When that fails too, or the first try timed out (it may have arrived), it is not repeated and the Inbox shows the reason.
+- **A failed send**: a fixed reply waits at most 15 seconds for the channel. One that is refused or times out is not repeated, and its reason is kept with the message (`send_error`).
+- **Refused buttons**: when WhatsApp or Telegram refuses the buttons with a 4xx, the same message goes once more as text with numbered lines. When that fails too, or the first try timed out (it may have arrived), it is not repeated and the Inbox shows the reason.
 
 ### 7.8 Page, settings, access
 
@@ -369,7 +403,7 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 
 - The active entries and options are kept in the memory of `Db` (`WeakMap<SqlStorage, ...>`) and dropped on every save, so matching reads 0 rows. Loading them after a restart or a save reads at most 900 rows.
 - One RPC (`sapabotReceive`) stores the message, decides, stores the fixed reply, and counts the use.
-- Measured on local workerd (2026-12-23): storing a message writes 4 rows (indexes included), updating the conversation 2, a use count 1. An answered message therefore writes **11 rows** in `Db`, plus at most 2 in the agent; the 100,000 rows a day allow about 7,500 answered messages. Reads stay under 20 rows, besides the channel's settings, which the webhook reads today as well.
+- Measured on local workerd (2026-12-23): storing a message writes 4 rows (indexes included), updating the conversation 2, a use count 1. An answered message therefore writes **11 rows** in `Db`, plus at most 2 in the agent; the 100,000 rows a day allow about 7,500 answered messages. It reads 6 rows (measured in step 8.4), besides the channel's settings, which the webhook reads today as well.
 - The daily AI limit reads a conversation's whole last 24 hours, so it is checked before an AI turn, not for every message.
 
 ### 7.11 Acceptance

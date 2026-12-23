@@ -4,6 +4,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import type { ChannelConfig, ChannelId, IncomingMessage, ModelTier } from '../contract'
+import { NEW_MEMORY, type AutoMemory } from '../auto/limits'
 import { DAILY_CAP_MESSAGE, SPAM_SNOOZE_MS } from '../conversations'
 import { sendChannelReply } from '../channels/sender'
 import { maskTelegramToken } from '../channels/shared'
@@ -25,6 +26,9 @@ const HISTORY_MESSAGES = 20
 /** How many handled deliveries the agent remembers. An older one is still known by its message row. */
 const DELIVERIES_KEPT = 50
 
+/** A channel that hangs must not hold up the conversation's next messages. */
+const FIXED_REPLY_TIMEOUT_MS = 15_000
+
 /** A stored customer message that waits for the AI. Without `id` it comes from v0.1.0, which stored it only when answering. */
 type PendingMessage = { id?: string; text: string; receivedAt: number }
 
@@ -38,6 +42,8 @@ export interface AgentBufferState {
   imageRetryCount: number
   /** The channel's ids of the last deliveries handled, newest last. Missing in the state of v0.1.0. */
   deliveries: string[]
+  /** What the auto replies remember of the conversation. Missing in the state of v0.1.1. */
+  auto: AutoMemory
 }
 
 const DEFAULT_STATE: AgentBufferState = {
@@ -49,6 +55,7 @@ const DEFAULT_STATE: AgentBufferState = {
   lastSearchKbScore: 1,
   imageRetryCount: 0,
   deliveries: [],
+  auto: NEW_MEMORY,
 }
 
 type IngestResult = { acknowledged: true; ignored?: true; paused?: true; duplicate?: true }
@@ -107,7 +114,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const content = await this.readContent(payload)
     if (!content) return { acknowledged: true, ignored: true }
 
-    await this.storeOldPending()
+    const { auto } = await this.storeOldPending()
     const message = await db.sapabotReceive({
       channel: payload.channel,
       channelUserId: payload.channelUserId,
@@ -116,6 +123,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       typed: !payload.audioUrl && !payload.imageUrl,
       deliveryId,
       sentAt: payload.sentAt,
+      auto,
     })
 
     const state = await this.updateState(state => {
@@ -124,24 +132,52 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       state.conversationId = message.conversationId
       state.channel = payload.channel
       state.channelUserId = payload.channelUserId
+      state.auto = message.auto
       // In a pause the team answers: nothing waits for the AI any more. Everything is in the history when it returns.
       if (message.next === 'paused') state.pendingMessages = []
-      else if (state.pendingMessages.every(m => m.id !== message.messageId)) {
+      else if (message.next === 'answer' && state.pendingMessages.every(m => m.id !== message.messageId)) {
         state.pendingMessages = [...state.pendingMessages, { id: message.messageId, text: content, receivedAt: message.createdAt }]
       }
       if (payload.imageUrl) state.imageRetryCount = 0
     })
     if (message.next === 'duplicate') return { acknowledged: true, duplicate: true }
     if (message.next === 'late') return { acknowledged: true }
-    if (message.next === 'paused') return { acknowledged: true, paused: true }
 
+    // The alarm first: it must be set even when a send hangs.
+    if (message.next === 'answer') await this.setBufferAlarm(state, message.bufferSeconds)
+    await this.sendFixed(payload, message.replies)
+    return message.next === 'paused' ? { acknowledged: true, paused: true } : { acknowledged: true }
+  }
+
+  private async setBufferAlarm(state: AgentBufferState, bufferSeconds: number): Promise<void> {
     const now = Date.now()
-    const bufferMs = Math.max(1, message.bufferSeconds) * 1000
+    const bufferMs = Math.max(1, bufferSeconds) * 1000
     const oldestAt = state.pendingMessages.find(m => !this.#answering.has(m.id ?? ''))?.receivedAt ?? now
     // Stranded-message rescue: if oldest buffered message waited > 2x buffer window, fire almost immediately
     const delayMs = now - oldestAt > bufferMs * 2 ? 500 : bufferMs
     await this.ctx.storage.setAlarm(now + delayMs)
-    return { acknowledged: true }
+  }
+
+  /**
+   * Sends fixed replies, each in one message. They are stored and the delivery counts as handled, so a refused send is not
+   * tried again: the reason is kept with the message.
+   */
+  private async sendFixed(
+    { channel, channelUserId }: Pick<IncomingMessage, 'channel' | 'channelUserId'>, replies: { id: string; text: string }[],
+  ): Promise<void> {
+    if (replies.length === 0) return
+    const db = database(this.env)
+    const channelCfg = await db.sapabotChannelConfig()
+    const fetchInTime: typeof fetch = (request, init) => fetch(request, { ...init, signal: AbortSignal.timeout(FIXED_REPLY_TIMEOUT_MS) })
+    for (const { id, text } of replies) {
+      try {
+        await sendChannelReply({ channel, channelUserId, chunks: [text] }, channelCfg, fetchInTime)
+      } catch (err) {
+        console.error('[SapabotAgent] fixed reply not sent:', err)
+        const timedOut = err instanceof Error && err.name === 'TimeoutError'
+        await db.sapabotSetSendError(id, timedOut ? 'Kanal tidak menjawab dalam 15 detik.' : String(err instanceof Error ? err.message : err).slice(0, 300))
+      }
+    }
   }
 
   /** The text of a message: typed, transcribed from a voice note, or a marker for an image. */
@@ -273,9 +309,10 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       )
     }
 
-    // The turn's messages come last, once. Customer messages written since are answered in the next turn.
+    // The turn's messages come last, once. Customer messages written since are answered in the next turn, unless a fixed
+    // reply answered them already: then both are history.
     const since = turn[0]!.receivedAt
-    const earlier = rows.filter(m => !ids.has(m.id) && !(m.role === 'user' && m.created_at >= since))
+    const earlier = rows.filter(m => !ids.has(m.id) && !(m.role === 'user' && m.created_at >= since && !m.auto_ref))
     const chatMessages: ChatMessage[] = chatHistory([...earlier, { role: 'user', content: combined }]).slice(-HISTORY_MESSAGES)
 
     let assistantText = ''

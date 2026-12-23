@@ -6,7 +6,10 @@ import { applyMigrations, migrations } from '@/server/migrations'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { analyzePendingConversations } from './automation/insights'
 import { hmacSha256Hex } from './channels/shared'
+import type { AgentBufferState } from './agent/agent'
+import { NEW_MEMORY, type AutoMemory } from './auto/limits'
 import type { ChannelId } from './contract'
+import { receiveMessage } from './conversations'
 
 type AiRequest = { messages: { role: string; content: string }[] }
 type AiReply = string | { tool: string; args: unknown }
@@ -519,5 +522,309 @@ describe('update of a v0.1.0 install', () => {
       cursor.toArray()
       expect(cursor.rowsRead).toBeLessThan(5)
     })
+  })
+})
+
+/** Delivers a message as each channel does. */
+const deliverOn: Record<ChannelId, (user: string, text: string, id: number) => Promise<Response>> = {
+  telegram: say,
+  whatsapp: (user, text, id) => sayWhatsApp(user, text, `wamid.${id}`),
+  gowa: (user, text, id) => gowa({ chat_id: user, body: text }, `request-${id}`),
+}
+const inDatabase = <T>(run: (storage: DurableObjectStorage) => T) =>
+  runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, { storage }) => run(storage))
+
+/** The whole of a conversation without auto replies: greetings, words that could be keywords, a burst, and spam. */
+async function talkWithoutAutoReplies(channel: ChannelId, user: string) {
+  const bursts = [['/start'], ['Halo'], ['mau refund, jam buka?'], ['harga', 'harga kopi berapa?', '1'], ['0'], ['menu'], ['menu'], ['menu']]
+  let id = updateId += 100
+  for (const burst of bursts) {
+    for (const text of burst) expect((await deliverOn[channel](user, text, id++)).status).toBe(200)
+    // Nothing is sent before the buffer ends.
+    const before = sent.length
+    await answer(user, channel)
+    expect(sent.length - before).toBeLessThanOrEqual(1)
+  }
+  const conv = await conversation(user, channel)
+  return {
+    thread: await thread(user, channel),
+    sent: sent.map(m => m.text),
+    asked: aiRequests.map(request => customerTexts(request)!.at(-1)),
+    marks: await inDatabase(({ sql }) => sql.exec('SELECT count(auto_ref) AS refs, count(send_error) AS errors FROM sb_messages').one()),
+    paused: await database(env).sapabotIsConvPaused(conv.id),
+  }
+}
+const AS_IN_V0_1_1 = {
+  thread: [
+    'user: /start', 'assistant: Baik, Kak.', 'user: Halo', 'assistant: Baik, Kak.', 'user: mau refund, jam buka?', 'assistant: Baik, Kak.',
+    'user: harga', 'user: harga kopi berapa?', 'user: 1', 'assistant: Baik, Kak.', 'user: 0', 'assistant: Baik, Kak.',
+    'user: menu', 'assistant: Baik, Kak.', 'user: menu', 'assistant: Baik, Kak.', 'user: menu',
+  ],
+  sent: Array.from({ length: 7 }, () => 'Baik, Kak.'),
+  asked: ['/start', 'Halo', 'mau refund, jam buka?', 'harga\nharga kopi berapa?\n1', '0', 'menu', 'menu'],
+  marks: { refs: 0, errors: 0 },
+  paused: true,
+}
+
+describe('auto replies', () => {
+  const channels = Object.keys(deliverOn) as ChannelId[]
+  /** Saves an entry through the API. */
+  async function entry(over: Record<string, unknown> = {}) {
+    const body = { kind: 'reply', name: 'Harga', body: 'Mulai Rp15.000.', keywords: ['harga'], ...over }
+    const response = await call('/api/sapabot/auto-replies', { method: 'POST', cookie, body })
+    expect(response.status).toBe(201)
+    return (await response.json<{ item: { id: number } }>()).item
+  }
+  /** Role, `auto_ref`, and `send_error` of every stored message. */
+  const marks = () => inDatabase(({ sql }) => [...sql.exec('SELECT role, auto_ref, send_error FROM sb_messages ORDER BY created_at, rowid').raw()])
+  const uses = (id: number) => inDatabase(({ sql }) => sql.exec<{ hits: number }>('SELECT hits FROM sb_auto_replies WHERE id = ?', id).one().hits)
+  /** Changes what the agent remembers of the conversation. */
+  const remember = (user: string, change: (auto: AutoMemory) => AutoMemory) => runInDurableObject(agentOf(user), async (_, { storage }) => {
+    const state = await storage.get<AgentBufferState>('agent_state')
+    await storage.put('agent_state', { ...state, auto: change(state!.auto) })
+  })
+  /** As if this time passed since the last fixed reply. */
+  const later = (user: string, ms: number) => remember(user, auto => ({
+    ...auto, last: auto.last && { ...auto.last, at: auto.last.at - ms },
+    found: auto.found.map(f => ({ ...f, at: f.at - ms })), sentAt: auto.sentAt.map(at => at - ms),
+  }))
+
+  it.each(channels)('changes nothing on %s without entries: the same as v0.1.1', async channel => {
+    expect(await talkWithoutAutoReplies(channel, `plain-${channel}`)).toEqual(AS_IN_V0_1_1)
+  })
+
+  it('changes nothing for texts that match no entry, and for entries that are switched off or menus (until step 8.5)', async () => {
+    await entry({ keywords: ['alamat'] })
+    await entry({ keywords: ['harga', 'menu'], isWelcome: true, enabled: false })
+    await entry({ kind: 'menu', keywords: ['menu', 'halo'], matchMode: 'exact', options: [{ label: 'Tim', action: 'human' }] })
+    expect(await talkWithoutAutoReplies('telegram', 'plain-off')).toEqual(AS_IN_V0_1_1)
+  })
+
+  it.each(channels)('sends a fixed reply on %s during the webhook call, as saved, in one message, and without AI (TC-03)', async channel => {
+    const body = `*Harga* kopi_susu <b>Rp15.000</b>\n\n${'Paragraf panjang. '.repeat(120)}\n\n  - akhir`
+    const { id } = await entry({ body })
+    await deliverOn[channel](`fixed-${channel}`, 'Berapa HARGA-nya? harga kopi', 601)
+    expect(sent).toEqual([{ chat_id: `fixed-${channel}`, text: body }])
+    expect(await answer(`fixed-${channel}`, channel)).toBe(false)
+    expect(aiRequests).toEqual([])
+    expect(await marks()).toEqual([['user', `reply:${id}`, null], ['assistant', `reply:${id}`, null]])
+    expect(await uses(id)).toBe(1)
+  })
+
+  it.each(channels)('sends and counts one reply for a %s message that is delivered twice (TC-17)', async channel => {
+    const { id } = await entry()
+    const user = `fixed-twice-${channel}`
+    const once = () => deliverOn[channel](user, 'harga?', 611)
+    expect((await Promise.all([once(), once()])).map(r => r.status)).toEqual([200, 200])
+    expect((await once()).status).toBe(200)
+    expect(sent.map(m => m.text)).toEqual(['Mulai Rp15.000.'])
+    expect(await thread(user, channel)).toEqual(['user: harga?', 'assistant: Mulai Rp15.000.'])
+    expect(await uses(id)).toBe(1)
+  })
+
+  it('sends the reply on the retry when the agent stopped after storing it, and counts it once', async () => {
+    const { id } = await entry({ isWelcome: true })
+    for (const [user, text] of [['fixed-stop', 'harga?'], ['fixed-stop-first', 'Halo, ada kopi?']] as const) {
+      sent = []
+      await runInDurableObject(agentOf(user), (_, { storage }) => { vi.spyOn(storage, 'put').mockRejectedValueOnce(new Error('restarted')) })
+      expect((await say(user, text, 621)).status).toBe(500)
+      expect(sent).toEqual([])
+      expect((await say(user, text, 621)).status).toBe(200)
+      expect(sent.map(m => m.text)).toEqual(['Mulai Rp15.000.'])
+      expect(await thread(user)).toEqual([`user: ${text}`, 'assistant: Mulai Rp15.000.'])
+    }
+    expect(await uses(id)).toBe(2)
+    // The question in the first message still reaches the AI.
+    expect(await answer('fixed-stop-first')).toBe(true)
+    expect(aiRequests).toHaveLength(1)
+
+    // Much later the agent has forgotten the delivery: that reply was sent long ago.
+    await runInDurableObject(agentOf('fixed-stop'), (_, { storage }) => storage.deleteAll())
+    await inDatabase(({ sql }) => sql.exec('UPDATE sb_messages SET created_at = created_at - 660000'))
+    sent = []
+    await say('fixed-stop', 'harga?', 621)
+    expect(sent).toEqual([])
+    expect(await answer('fixed-stop')).toBe(false)
+  })
+
+  it('stores nothing at all when storing the reply fails, so the retry is a first message again', async () => {
+    await entry({ isWelcome: true, keywords: [] })
+    await inDatabase(({ sql }) => sql.exec("CREATE TRIGGER broken BEFORE INSERT ON sb_messages WHEN NEW.role = 'assistant' BEGIN SELECT RAISE(ABORT, 'down'); END"))
+    expect((await say('fixed-down', 'Halo', 631)).status).toBe(500)
+    expect(await inDatabase(({ sql }) => sql.exec('SELECT (SELECT count(*) FROM sb_messages) + (SELECT count(*) FROM sb_conversations) AS n').one().n)).toBe(0)
+    await inDatabase(({ sql }) => sql.exec('DROP TRIGGER broken'))
+    expect((await say('fixed-down', 'Halo', 631)).status).toBe(200)
+    expect(await thread('fixed-down')).toEqual(['user: Halo', 'assistant: Mulai Rp15.000.'])
+    expect(sent).toHaveLength(1)
+  })
+
+  it.each(['conversation', 'global'])('sends nothing under a %s pause, and counts nothing (TC-07)', async kind => {
+    const { id } = await entry({ isWelcome: true })
+    const user = `fixed-paused-${kind}`
+    if (kind === 'global') await settings('sapabot', { 'sapabot.botPaused': true })
+    else await database(env).sapabotSetConvPaused((await conversation(user)).id, Date.now() + 60_000)
+    await say(user, 'harga?')
+    expect(await answer(user)).toBe(false)
+    expect(sent).toEqual([])
+    expect(await thread(user)).toEqual(['user: harga?'])
+    expect(await uses(id)).toBe(0)
+  })
+
+  it('keeps the reason of a refused send, does not try again, and goes on with the next message', async () => {
+    await entry()
+    refusedChat = 'fixed-refused'
+    expect((await say('fixed-refused', 'harga?', 641)).status).toBe(200)
+    await say('fixed-refused', 'harga?', 641)
+    const rows = (await marks()).map(([role, , error]) => [role, error])
+    expect(rows).toEqual([['user', null], ['assistant', expect.stringContaining('chat not found')]])
+    expect(JSON.stringify(rows)).not.toContain('123:ABC')
+    refusedChat = null
+    await say('fixed-refused', 'ada kopi?')
+    await answer('fixed-refused')
+    expect(sent.map(m => m.text)).toEqual(['Baik, Kak.'])
+  })
+
+  it('says so when the channel does not answer in time', async () => {
+    await entry()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort(new DOMException('late', 'TimeoutError')))
+    vi.stubGlobal('fetch', async (_: unknown, init?: RequestInit) => { init?.signal?.throwIfAborted(); return Response.json({}) })
+    await sayWhatsApp('fixed-slow', 'harga?', 'wamid.slow')
+    expect(timeout).toHaveBeenCalledWith(15_000)
+    timeout.mockRestore()
+    expect((await marks()).at(-1)![2]).toBe('Kanal tidak menjawab dalam 15 detik.')
+  })
+
+  it('answers a repeated question once: the same entry within 30 seconds, the same text within 5 (TC-04)', async () => {
+    const { id } = await entry({ isWelcome: true })
+    for (const text of ['harga', 'harga berapa', 'harga']) await say('fixed-again', text)
+    expect(await thread('fixed-again')).toEqual(['user: harga', 'assistant: Mulai Rp15.000.', 'user: harga berapa', 'user: harga'])
+    expect(await uses(id)).toBe(1)
+    expect(await answer('fixed-again')).toBe(false)
+
+    // "Halo" twice is one greeting, not a second message for the AI.
+    for (const text of ['Halo', 'halo!']) await say('fixed-hello', text)
+    expect(await answer('fixed-hello')).toBe(false)
+    expect(sent).toHaveLength(2)
+    expect(aiRequests).toEqual([])
+  })
+
+  it('answers a keyword at once, and lets the AI answer the text that was waiting (TC-05)', async () => {
+    await entry()
+    await say('fixed-wait', 'Bisa kirim ke Bali?')
+    await say('fixed-wait', 'harga?')
+    expect(sent.map(m => m.text)).toEqual(['Mulai Rp15.000.'])
+    expect(await answer('fixed-wait')).toBe(true)
+    expect(sent.map(m => m.text)).toEqual(['Mulai Rp15.000.', 'Baik, Kak.'])
+    // The AI answers the open question last, and knows what was said meanwhile.
+    expect(aiRequests[0]!.messages.filter(m => m.role !== 'system').map(m => m.content)).toEqual(['harga?', 'Mulai Rp15.000.', 'Bisa kirim ke Bali?'])
+  })
+
+  it('welcomes a new customer once, and leaves a question in that message to the AI (TC-10)', async () => {
+    const welcome = await entry({ isWelcome: true, keywords: [], body: 'Selamat datang!' })
+    await entry({ name: 'Harga' })
+    const first = async (user: string, text: string) => {
+      sent = []
+      await say(user, text)
+      const now = sent.map(m => m.text)
+      return { now, ai: await answer(user) }
+    }
+    expect(await first('new-1', 'Halo')).toEqual({ now: ['Selamat datang!'], ai: false })
+    expect(await first('new-1', 'Halo kak, mau tanya')).toEqual({ now: [], ai: true })
+    expect(await first('new-2', 'Halo, ada stok kopi?')).toEqual({ now: ['Selamat datang!'], ai: true })
+    expect(await thread('new-2')).toEqual(['user: Halo, ada stok kopi?', 'assistant: Selamat datang!', 'assistant: Baik, Kak.'])
+    expect(customerTexts(aiRequests.at(-1))).toEqual(['Halo, ada stok kopi?'])
+    expect(await first('new-3', 'harga?')).toEqual({ now: ['Mulai Rp15.000.'], ai: false })
+    expect(await first('new-1', '/start')).toEqual({ now: ['Selamat datang!'], ai: false })
+    await conversation('known')
+    expect(await first('known', 'Halo')).toEqual({ now: [], ai: true })
+    expect(await uses(welcome.id)).toBe(3)
+  })
+
+  it('sends a message with an escalation keyword to the AI (TC-09)', async () => {
+    await entry({ keywords: ['jam buka'], isWelcome: true })
+    await say('fixed-refund', 'mau refund, jam buka?')
+    expect(sent).toEqual([])
+    expect(await answer('fixed-refund')).toBe(true)
+  })
+
+  it('does not take repeated questions with a fixed reply for spam', async () => {
+    await entry()
+    for (let i = 0; i < 4; i++) {
+      await say('fixed-spam', 'harga')
+      await later('fixed-spam', 31_000)
+    }
+    expect(sent).toHaveLength(4)
+    // A fixed reply does not answer the text that waits for the AI: three times is still one burst.
+    for (let i = 0; i < 3; i++) {
+      await say('fixed-burst', 'ada diskon?')
+      await say('fixed-burst', 'harga')
+      await later('fixed-burst', 31_000)
+    }
+    expect(await database(env).sapabotIsConvPaused((await conversation('fixed-burst')).id)).toBe(false)
+    // For the AI the rule holds as before, whatever fixed replies came between.
+    for (const paused of [false, false, true]) {
+      await say('fixed-spam', 'ada promo?')
+      await say('fixed-spam', 'harga')
+      await answer('fixed-spam')
+      await later('fixed-spam', 31_000)
+      expect(await database(env).sapabotIsConvPaused((await conversation('fixed-spam')).id)).toBe(paused)
+    }
+  })
+
+  it('pauses for an hour at the 11th fixed reply in a minute, without sending it (TC-24)', async () => {
+    for (let i = 0; i < 11; i++) await entry({ name: `E${i}`, keywords: [`kata${i}`], body: `isi ${i}` })
+    for (let i = 0; i < 11; i++) await say('fixed-loop', `kata${i}`)
+    expect(sent).toHaveLength(10)
+    const { paused_until } = await conversation('fixed-loop')
+    expect(paused_until! - Date.now()).toBeGreaterThan(59 * 60_000)
+    expect(paused_until! - Date.now()).toBeLessThanOrEqual(60 * 60_000)
+    expect((await thread('fixed-loop')).at(-1)).toBe('user: kata10')
+  })
+
+  it('sends the daily-limit text as the 100th fixed reply of a day, and pauses for 12 hours (TC-24)', async () => {
+    const { id } = await entry()
+    await say('fixed-day', 'harga')
+    await remember('fixed-day', auto => ({ ...auto, last: null, found: [], sentAt: Array.from({ length: 98 }, (_, i) => Date.now() - 3_600_000 + i) }))
+    await say('fixed-day', 'harga')
+    await later('fixed-day', 61_000)
+    await say('fixed-day', 'harga')
+    expect(sent.map(m => m.text)).toEqual(['Mulai Rp15.000.', 'Mulai Rp15.000.', expect.stringContaining('Batas percakapan harian sudah tercapai')])
+    expect((await conversation('fixed-day')).paused_until! - Date.now()).toBeGreaterThan(11 * 3_600_000)
+    expect(await uses(id)).toBe(2)
+    expect((await marks()).at(-1)![1]).toBe('limit')
+  })
+
+  it('reads no entry from the tables for the second message, uses an edit at once, and writes at most 13 rows (TC-31)', async () => {
+    const { id } = await entry({ keywords: ['harga'] })
+    await inDatabase(({ sql }) => sql.exec(`WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < 100)
+      INSERT INTO sb_auto_replies (kind, name, body, match_mode, keywords_json, is_welcome, position, enabled, updated_at)
+      SELECT 'reply', 'R' || i, 'x', 'word', '["kata' || i || '"]', 0, i, 1, 0 FROM n`))
+    await conversation('fixed-cost')
+    /** Runs one message in the database, and counts the rows of every statement. */
+    const receive = (text: string) => inDatabase(storage => {
+      const { sql } = storage
+      const statements: { query: string; cursor: { rowsRead: number; rowsWritten: number } }[] = []
+      const exec = sql.exec.bind(sql)
+      const spy = vi.spyOn(sql, 'exec').mockImplementation(((query: string, ...values: unknown[]) => {
+        const cursor = exec(query, ...values)
+        statements.push({ query, cursor })
+        return cursor
+      }) as typeof sql.exec)
+      const { replies } = receiveMessage(storage, { channel: 'telegram', channelUserId: 'fixed-cost', content: text, typed: true, auto: NEW_MEMORY })
+      spy.mockRestore()
+      const sum = (key: 'rowsRead' | 'rowsWritten', of = statements) => of.reduce((total, { cursor }) => total + cursor[key], 0)
+      return {
+        replies: replies.map(r => r.text), read: sum('rowsRead'), written: sum('rowsWritten'),
+        entriesRead: sum('rowsRead', statements.filter(s => /SELECT.*sb_auto_/s.test(s.query))),
+      }
+    })
+    expect((await receive('harga')).entriesRead).toBeGreaterThanOrEqual(100)
+    const second = await receive('kata99')
+    expect(second).toMatchObject({ replies: ['x'], entriesRead: 0 })
+    expect(second.written).toBeGreaterThan(5)
+    expect(second.written).toBeLessThanOrEqual(13)
+    expect(second.read).toBeLessThan(20)
+    await call(`/api/sapabot/auto-replies/${id}`, { method: 'PUT', cookie, body: { kind: 'reply', name: 'Harga', body: 'Baru.', keywords: ['harga'] } })
+    expect((await receive('harga')).replies).toEqual(['Baru.'])
   })
 })

@@ -1,6 +1,9 @@
 // Conversations, messages, leads, tickets, anti-spam, and webhook dedupe DB operations.
 // Runs inside Durable Object `Db` (synchronous SQLite).
 import { getSetting } from '@/features/settings/read'
+import { numberedText } from './auto/decide'
+import { answerWithin } from './auto/limits'
+import { activeEntries, countUse } from './auto/server'
 import type {
   AppendMessageInput,
   ChannelId,
@@ -20,6 +23,8 @@ import type {
 export const SPAM_SNOOZE_MS = 60 * 60 * 1000 // 1 hour
 /** WhatsApp takes answers for 24 hours after a message; Meta may deliver one days late. An hour is kept in hand. */
 const TOO_LATE_MS = 23 * 60 * 60 * 1000
+/** A channel tries again within minutes. A fixed reply that is older was sent, even when the agent does not know it. */
+const RETRY_MS = 10 * 60 * 1000
 export const DAILY_CAP_SNOOZE_MS = 12 * 60 * 60 * 1000 // 12 hours
 export const DAILY_TURN_CAP = 60
 export const DAILY_CAP_MESSAGE =
@@ -41,19 +46,20 @@ function toConv(r: RawConv): ConversationRow {
   return { ...r, channel: r.channel as ChannelId }
 }
 
+function findConversation(sql: SqlStorage, channel: ChannelId, channelUserId: string): RawConv | undefined {
+  return sql
+    .exec<RawConv>('SELECT * FROM sb_conversations WHERE channel = ? AND channel_user_id = ?', channel, channelUserId)
+    .toArray()[0]
+}
+
 export function getOrCreateConversation(
   sql: SqlStorage,
   channel: ChannelId,
   channelUserId: string,
   displayName?: string,
+  now = Date.now(),
 ): ConversationRow {
-  const existing = sql
-    .exec<RawConv>(
-      'SELECT * FROM sb_conversations WHERE channel = ? AND channel_user_id = ?',
-      channel,
-      channelUserId,
-    )
-    .toArray()[0]
+  const existing = findConversation(sql, channel, channelUserId)
   if (existing) {
     if (displayName && displayName !== existing.display_name) {
       sql.exec('UPDATE sb_conversations SET display_name = ? WHERE id = ?', displayName, existing.id)
@@ -63,7 +69,6 @@ export function getOrCreateConversation(
   }
 
   const id = crypto.randomUUID()
-  const now = Date.now()
   sql.exec(
     `INSERT INTO sb_conversations (id, channel, channel_user_id, display_name, started_at, last_message_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
@@ -110,11 +115,16 @@ export function setOpenTicket(sql: SqlStorage, id: string, ticketId: string | nu
 export function appendMessage(sql: SqlStorage, input: AppendMessageInput): string {
   const id = input.id ?? crypto.randomUUID()
   const createdAt = input.createdAt ?? Date.now()
+  if (insertMessage(sql, { ...input, id, createdAt })) touchConversation(sql, input.conversationId, createdAt)
+  return id
+}
+
+function insertMessage(sql: SqlStorage, input: AppendMessageInput & { id: string; createdAt: number }): boolean {
   const { rowsWritten } = sql.exec(
     `INSERT OR IGNORE INTO sb_messages
-       (id, conversation_id, role, content, tool_calls_json, model_used, input_tokens, output_tokens, cached_input_tokens, audio_seconds, image_count, cost_usd, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    id,
+       (id, conversation_id, role, content, tool_calls_json, model_used, input_tokens, output_tokens, cached_input_tokens, audio_seconds, image_count, cost_usd, created_at, auto_ref)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    input.id,
     input.conversationId,
     input.role,
     input.content,
@@ -126,52 +136,96 @@ export function appendMessage(sql: SqlStorage, input: AppendMessageInput): strin
     input.audioSeconds ?? null,
     input.imageCount ?? null,
     input.costUsd ?? 0,
-    createdAt,
+    input.createdAt,
+    input.autoRef ?? null,
   )
-  if (rowsWritten > 0) touchConversation(sql, input.conversationId, createdAt)
-  return id
+  return rowsWritten > 0
+}
+
+/** Why the channel refused a stored message, for the Inbox. */
+export function setSendError(sql: SqlStorage, id: string, error: string) {
+  sql.exec('UPDATE sb_messages SET send_error = ? WHERE id = ?', error, id)
 }
 
 /**
- * Handles one incoming customer message in one write: finds or creates the conversation, stores the message (also in a
- * paused conversation, so staff see it), and says whether the bot answers it.
+ * Handles one incoming customer message in one step, all or nothing: finds or creates the conversation, stores the message
+ * (also in a paused conversation, so staff see it), stores the fixed reply it gets (SPEC 7.3), and says what is left to do.
  */
-export function receiveMessage(sql: SqlStorage, input: ReceiveInput, now = Date.now()): ReceivedMessage {
-  const conv = getOrCreateConversation(sql, input.channel, input.channelUserId, input.displayName)
+export function receiveMessage(storage: DurableObjectStorage, input: ReceiveInput, now = Date.now()): ReceivedMessage {
+  return storage.transactionSync(() => receive(storage.sql, input, now))
+}
+
+function receive(sql: SqlStorage, input: ReceiveInput, now: number): ReceivedMessage {
+  const isNew = !findConversation(sql, input.channel, input.channelUserId)
+  const conv = getOrCreateConversation(sql, input.channel, input.channelUserId, input.displayName, now)
   const late = input.sentAt !== undefined && now - input.sentAt >= TOO_LATE_MS
+  const messageId = input.deliveryId ? `${conv.id}:${input.deliveryId}` : crypto.randomUUID()
+  const before = storedMessage(sql, messageId)
+  const createdAt = before?.created_at ?? (late ? input.sentAt! : now)
   const received = {
-    conversationId: conv.id,
-    messageId: input.deliveryId ? `${conv.id}:${input.deliveryId}` : crypto.randomUUID(),
-    createdAt: late ? input.sentAt! : now,
-    bufferSeconds: getSetting(sql, 'sapabot.bufferSeconds'),
+    conversationId: conv.id, messageId, createdAt, bufferSeconds: getSetting(sql, 'sapabot.bufferSeconds'), replies: [], auto: input.auto,
   }
-  let paused = isBotPaused(sql, conv.id, now)
-
-  // Stored before, but the agent does not know it: it stopped right after storing (answer it now), or long ago.
-  const storedAt = messageTime(sql, received.messageId)
-  if (storedAt !== null) {
-    const next = late || isAnswered(sql, conv.id, storedAt) ? 'duplicate' : paused ? 'paused' : 'answer'
-    return { ...received, createdAt: storedAt, next }
+  const store = (autoRef: string | null) => {
+    if (before) return
+    insertMessage(sql, { id: messageId, conversationId: conv.id, role: 'user', content: input.content, createdAt, autoRef })
+    // A late message keeps its own time in the thread, and still brings the conversation to the top of the Inbox.
+    touchConversation(sql, conv.id, now)
   }
 
-  if (!paused && !late && input.typed && isRepeatSpam(sql, conv.id, input.content)) {
+  // Stored before, but the agent does not know it. Long ago, or it stopped right after storing: then nothing was sent,
+  // and with the same memory as then it gets the same answer now.
+  if (before && (late || isAnswered(sql, conv.id, before.created_at) || (before.auto_ref && now - before.created_at >= RETRY_MS))) {
+    return { ...received, next: 'duplicate' }
+  }
+  if (late) {
+    store(null)
+    return { ...received, next: 'late' }
+  }
+
+  const answer = answerWithin(
+    { channel: input.channel, text: input.content, typed: input.typed, first: isNew || before?.created_at === conv.started_at },
+    input.auto,
+    {
+      // Menus come with PLAN step 8.5, and what happens without AI with step 8.6.
+      entries: activeEntries(sql).filter(entry => entry.kind === 'reply'),
+      hasAi: true,
+      escalationKeywords: getSetting(sql, 'sapabot.escalationKeywords').split(','),
+      paused: isBotPaused(sql, conv.id, now),
+      now,
+    },
+  )
+  const next = (): ReceivedMessage['next'] => {
+    if (answer.limit) {
+      setConversationPausedUntil(sql, conv.id, now + (answer.limit === 'day' ? DAILY_CAP_SNOOZE_MS : SPAM_SNOOZE_MS))
+      return 'paused'
+    }
+    if (answer.handledBy) return answer.toBuffer ? 'answer' : 'done'
+    if (!answer.toBuffer) return 'paused'
+    if (before || !input.typed || !isRepeatSpam(sql, conv.id, input.content)) return 'answer'
     setConversationPausedUntil(sql, conv.id, now + SPAM_SNOOZE_MS)
-    paused = true
+    return 'paused'
   }
-  appendMessage(sql, { id: received.messageId, conversationId: conv.id, role: 'user', content: input.content, createdAt: received.createdAt })
-  // A late message keeps its own time in the thread, and still brings the conversation to the top of the Inbox.
-  if (late) touchConversation(sql, conv.id, now)
-  return { ...received, next: late ? 'late' : paused ? 'paused' : 'answer' }
+  const result = { ...received, next: next(), auto: answer.state }
+  store(answer.handledBy)
+
+  const sends = answer.limit === 'day' ? [{ ref: 'limit', text: DAILY_CAP_MESSAGE, rows: [] }] : answer.sends
+  const replies = sends.map((send, index) => ({ id: `${messageId}:reply${index}`, text: numberedText(send), autoRef: send.ref }))
+  for (const { id, text, autoRef } of replies) {
+    insertMessage(sql, { id, conversationId: conv.id, role: 'assistant', content: text, createdAt: now, autoRef })
+    if (!before) countUse(sql, autoRef, now)
+  }
+  if (answer.choice && !before) countUse(sql, answer.choice.ref, now)
+  return { ...result, replies: replies.map(({ id, text }) => ({ id, text })) }
 }
 
-function messageTime(sql: SqlStorage, id: string): number | null {
-  return sql.exec<{ created_at: number }>('SELECT created_at FROM sb_messages WHERE id = ?', id).toArray()[0]?.created_at ?? null
+function storedMessage(sql: SqlStorage, id: string) {
+  return sql.exec<{ created_at: number; auto_ref: string | null }>('SELECT created_at, auto_ref FROM sb_messages WHERE id = ?', id).toArray()[0]
 }
 
-/** Whether the bot or the team wrote in the conversation at or after this time. */
+/** Whether the AI or the team wrote in the conversation at or after this time. A fixed reply answers only its own message. */
 function isAnswered(sql: SqlStorage, conversationId: string, since: number): boolean {
   return sql.exec(
-    "SELECT 1 FROM sb_messages WHERE conversation_id = ? AND created_at >= ? AND role != 'user' LIMIT 1", conversationId, since,
+    "SELECT 1 FROM sb_messages WHERE conversation_id = ? AND created_at >= ? AND role != 'user' AND auto_ref IS NULL LIMIT 1", conversationId, since,
   ).toArray().length > 0
 }
 
@@ -209,6 +263,8 @@ type RawMessage = {
   image_count: number | null
   cost_usd: number | null
   created_at: number
+  auto_ref: string | null
+  send_error: string | null
 }
 
 export function lastMessages(sql: SqlStorage, conversationId: string, limit = 20): MessageRow[] {
@@ -228,13 +284,14 @@ const normalized = (text: string) => text.trim().toLowerCase().replace(/\s+/g, '
 /**
  * True when the customer already sent this same text in two of the last five exchanges, so this is the third time.
  * An exchange is all they wrote before an answer: "halo" three times in one burst is one exchange, still unanswered.
+ * What fixed replies answered does not count: choosing "1" three times is normal, and they have limits of their own.
  */
 export function isRepeatSpam(sql: SqlStorage, conversationId: string, incomingText: string): boolean {
   const text = normalized(incomingText)
   if (!text) return false
   const recent = sql
-    .exec<{ role: string; content: string }>(
-      'SELECT role, content FROM sb_messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 20',
+    .exec<{ role: string; content: string; auto_ref: string | null }>(
+      'SELECT role, content, auto_ref FROM sb_messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 20',
       conversationId,
     )
     .toArray()
@@ -242,6 +299,7 @@ export function isRepeatSpam(sql: SqlStorage, conversationId: string, incomingTe
   let answered = false
   let open = false
   for (const message of recent) {
+    if (message.auto_ref) continue
     if (message.role !== 'user') {
       answered = true
       open = false
