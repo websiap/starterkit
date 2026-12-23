@@ -128,13 +128,15 @@ describe('alurkerja tools: registry and consent', () => {
 
 describe('alurkerja tools: work of a permitted account (TC-13)', () => {
   it('reads the library, SOP pages, and Data Sets', async () => {
-    const { maya, page, dataSet, workflow } = await office()
+    const { nadia, maya, page, dataSet, workflow } = await office()
 
     expect(await data(maya, 'workflowList', { q: 'onboard' })).toMatchObject({ workflows: [{ id: workflow.id, title: 'Onboarding', publishedVersionNo: 1 }] })
     expect(await data(maya, 'workflowList', { q: 'tidak ada' })).toMatchObject({ workflows: [] })
     const template = await data<{ source: string; tasks: { key: string; fields: { key: string }[]; content: { text: string }[] }[]; roleSlots: unknown[] }>(maya, 'workflowGet', { id: workflow.id })
     expect(template).toMatchObject({ source: 'published', roleSlots: [{ key: 'pic', defaultAssignee: null }] })
-    expect(template.tasks.map(task => task.key)).toEqual(['t_isi', 't_setuju', 't_tamu', 't_rahasia'])
+    expect(template.tasks.map(task => task.key)).toEqual(['t_isi', 't_setuju', 't_tamu'])
+    const full = await data<{ tasks: { key: string }[] }>(nadia, 'workflowGet', { id: workflow.id })
+    expect(full.tasks.map(task => task.key)).toEqual(['t_isi', 't_setuju', 't_tamu', 't_rahasia'])
     expect(template.tasks[0]!.content[0]!.text).toBe('Isi sesuai KTP.')
     expect(template.tasks[0]!.fields.map(field => field.key)).toEqual(['nama', 'kota', 'catatan_vip'])
 

@@ -6,10 +6,9 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
 - Current goal: Phase 4 (MCP) is complete and accepted, and the leak of restricted tasks in the browser API is closed. Phase 5 has not been started.
-- Not pushed: the Phase 4 commit `f68d39ad38`, the restricted-task fix `54af05e98e`, and the commit that carries this handoff (sidebar groups). The orchestrator says when to push. Everything before them is on `origin/usecase/alurkerja` (`7f7b50743b`).
+- Not pushed: the Phase 4 commit `f68d39ad38`, the restricted-task fix `54af05e98e`, the sidebar groups `bae5268a40`, and the commit that carries this handoff (restricted tasks in templates). The orchestrator says when to push. Everything before them is on `origin/usecase/alurkerja` (`7f7b50743b`).
 - Uncommitted or half-done: none.
-- Checks: `bun run check` OK, `bun run test` passed (74 files, 735 passed, 8 skipped), `bun run init-project --check` OK, `bun run build` OK (Worker 328 KB gzipped). The run page and the reports page were checked in a browser as a restricted user at 1280 and 360 px.
-- Open question for the user: a workflow template (`GET /api/alurkerja/workflows/:id`, `alurkerja.workflowGet`) still shows the definition of a restricted task (title, fields, approvers; never values) to every member who may open the workflow. See "Restricted tasks" below.
+- Checks: `bun run check` OK, `bun run test` passed (74 files, 736 passed, 8 skipped), `bun run init-project --check` OK, `bun run build` OK (Worker 328 KB gzipped). The run page and the reports page were checked in a browser as a restricted user at 1280 and 360 px.
 
 ## Next
 
@@ -33,8 +32,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Dev: `bun run dev`; local account `admin` / `Password123!@#`. Local data (`.wrangler/state`) belongs to each computer; on a new one, create the account on `/setup`. Do not reset it.
 - MCP tools (`tools.ts`): make every tool with the local `tool(...)` helper, which refuses `guest` before the tool runs, and add its arguments to `validArgs` in `tools.test.ts` (the guest test fails on a tool that is missing there). Times go out as ISO 8601.
 - An org `admin` may decide any approval step, in the browser and through MCP (SPEC 4.7; confirmed by the user on 2026-12-23). Everyone else must be an approver of the waiting step.
-- Restricted tasks (SPEC 4.7): code that sends task data, or a notification that names a task, goes through `access.ts` (`canViewTask`, `restrictedParts`, `loadRestricted` for lists, `taskViewers` for recipients). Build a run answer only with `buildRunDetail`. In the browser use `evaluateRunLogic(run, values)`, not `evaluateLogic`: rules on a restricted field are missing from `run.schema`, and their targets keep the server's state until the next save.
-- What a restricted caller can still infer: a snippet names the field key it uses (`[gaji]`), an org Saved View names its columns, a template shows the task's definition, a due date counted from a restricted date is shown, and writing a restricted field answers 403 where an unknown one answers 400.
+- Restricted tasks (SPEC 4.7): code that sends task data, or a notification that names a task, goes through `access.ts` (`canViewTask`, `restrictedParts`, `loadRestricted` for lists, `taskViewers` for recipients). Build a run answer only with `buildRunDetail` and a template answer with `readableSchema` (`workflows.ts`), which gives editors the whole schema: saving a reduced draft would delete tasks. In the browser use `evaluateRunLogic(run, values)`, not `evaluateLogic`: rules on a restricted field are missing from `run.schema`, and their targets keep the server's state until the next save.
+- What a restricted caller can still infer: a snippet names the field key it uses (`[gaji]`), an org Saved View names its columns, a template lists the role slots of its restricted tasks, a due date counted from a restricted date is shown, and writing a restricted field answers 403 where an unknown one answers 400.
 - A query takes at most 100 bound parameters: pass a list of IDs as JSON (`IN (SELECT value FROM json_each(?))`), as `loadProgress` does.
 - A guest who makes an MCP connection by URL still sees the names of the `alurkerja.*` tools; every call is refused. Accepted by the user on 2026-12-23, no change on `main`.
 - UI language: Indonesian (`id-ID`). Single-org architecture. TipTap stays client-only. Inbound email is deferred to Later.

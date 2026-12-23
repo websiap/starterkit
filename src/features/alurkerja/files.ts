@@ -237,28 +237,33 @@ export function getFileAccess(
   }
 
   if (row.workflow_id !== null) {
-    const wf = sql.exec<{ id: number; scope: LibraryScope; owner_id: number; published_version_id: number | null }>(
-      'SELECT id, scope, owner_id, published_version_id FROM ak_workflows WHERE id = ?',
+    const wf = sql.exec<{ id: number; scope: LibraryScope; owner_id: number; published_version_id: number | null; draft_json: string }>(
+      'SELECT id, scope, owner_id, published_version_id, draft_json FROM ak_workflows WHERE id = ?',
       row.workflow_id,
     ).toArray()[0]
     if (!wf) return { ok: false, status: 404, error: 'File tidak ditemukan.' }
+    const granted = { ok: true as const, data: { file: mapFileMeta(row), r2Key: row.r2_key } }
+    if (canManageScope(actor, wf.scope, wf.owner_id)) return granted
+
+    // Anyone else reads the `file` content widgets of the tasks they see, in the template or in a run of this workflow.
+    const shownIn = (raw: string) => parseStoredSchema(raw).tasks.some(
+      (t) => canViewTask(actor, t) && t.widgets.some((w) => w.kind === 'content' && w.type === 'file' && w.fileId === row.id),
+    )
+    const versionIds = new Set<number>()
     if (canViewWorkflow(actor, wf)) {
-      return { ok: true, data: { file: mapFileMeta(row), r2Key: row.r2_key } }
+      if (shownIn(wf.draft_json)) return granted
+      if (wf.published_version_id !== null) versionIds.add(wf.published_version_id)
     }
-    // A guest may download the `file` content widgets of the tasks they see in a run of this workflow.
-    if (actor.orgRole === 'guest') {
-      const runs = sql.exec<{ id: number; started_by: number; version_id: number }>(
-        'SELECT id, started_by, version_id FROM ak_workflow_runs WHERE workflow_id = ?',
-        wf.id,
-      ).toArray()
-      const versionIds = new Set(runs.filter((r) => canAccessRun(sql, actor, r)).map((r) => r.version_id))
-      for (const versionId of versionIds) {
-        const version = sql.exec<{ schema_json: string }>('SELECT schema_json FROM ak_workflow_versions WHERE id = ?', versionId).one()
-        const shown = parseStoredSchema(version.schema_json).tasks.some(
-          (t) => canViewTask(actor, t) && t.widgets.some((w) => w.kind === 'content' && w.type === 'file' && w.fileId === row.id),
-        )
-        if (shown) return { ok: true, data: { file: mapFileMeta(row), r2Key: row.r2_key } }
-      }
+    const runs = sql.exec<{ id: number; started_by: number; version_id: number }>(
+      'SELECT id, started_by, version_id FROM ak_workflow_runs WHERE workflow_id = ?',
+      wf.id,
+    )
+    for (const run of runs.toArray()) {
+      if (!versionIds.has(run.version_id) && canAccessRun(sql, actor, run)) versionIds.add(run.version_id)
+    }
+    for (const versionId of versionIds) {
+      const version = sql.exec<{ schema_json: string }>('SELECT schema_json FROM ak_workflow_versions WHERE id = ?', versionId).one()
+      if (shownIn(version.schema_json)) return granted
     }
     return { ok: false, status: 404, error: 'File tidak ditemukan.' }
   }

@@ -6,6 +6,7 @@ import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/hel
 import type {
   CommentItem,
   FileMeta,
+  LibraryPayload,
   MyWorkPayload,
   NotificationsPayload,
   OrgMembership,
@@ -240,6 +241,41 @@ describe('a run with tasks restricted to others', () => {
   })
 })
 
+describe('a workflow template with tasks restricted to others', () => {
+  it('leaves them out for a member who may not see them nor edit the workflow, and keeps the role slots to start a run', async () => {
+    const world = await office()
+    const { boss, nadia, sinta, workflowId } = world
+    const full = payroll(world)
+    const builder = await member(boss.cookie, 'bima', 'builder')
+    const summary = async (who: Account) => (await json<LibraryPayload>(who, 'GET', '/library')).workflows[0]!
+
+    const text = await raw(sinta, 'GET', `/workflows/${workflowId}`)
+    const { draft, publishedSchema, taskCount } = JSON.parse(text) as WorkflowDetail
+    for (const schema of [draft, publishedSchema!]) {
+      expect(schema.roleSlots.map((s) => s.key)).toEqual(['pic', 'zqx_slot'])
+      expect(JSON.stringify({ ...schema, roleSlots: [] })).not.toMatch(SECRET)
+      expect(schema.tasks.map((t) => t.key)).toEqual(['t_isi', 't_setuju', 't_lanjut', 't_umum'])
+    }
+    expect([taskCount, (await summary(sinta)).taskCount]).toEqual([4, 4])
+
+    // On the list; an editor who is not; an admin.
+    for (const who of [nadia, builder, boss]) {
+      const detail = await json<WorkflowDetail>(who, 'GET', `/workflows/${workflowId}`)
+      for (const schema of [detail.draft, detail.publishedSchema!]) {
+        expect(schema.tasks.map((t) => t.key)).toEqual(full.tasks.map((t) => t.key))
+        expect(schema.rules).toEqual(full.rules)
+      }
+      expect((await summary(who)).taskCount).toBe(6)
+    }
+
+    // The editor saves what they got: the restricted tasks are still there.
+    const { title, emoji, description, scope, folderId, draft: edited } = await json<WorkflowDetail>(builder, 'GET', `/workflows/${workflowId}`)
+    await raw(builder, 'PUT', `/workflows/${workflowId}`, { title, emoji, description, scope, folderId, draft: edited })
+    expect((await json<WorkflowDetail>(nadia, 'GET', `/workflows/${workflowId}`)).draft.tasks).toHaveLength(6)
+    expect(await refused(sinta, 'PUT', `/workflows/${workflowId}`, { title, emoji, description, scope, folderId, draft })).toBe(403)
+  })
+})
+
 describe('reports, lists, and My Work', () => {
   const FIELDS = 'fields=nama,zqx_gaji,upah'
 
@@ -390,7 +426,10 @@ describe('comments, notifications, live events, search, and files', () => {
     schema.tasks[1]!.widgets.push({ kind: 'content', type: 'file', key: 'zqx_w_file', fileId: restricted.id })
     await publish(boss, schema, world.workflowId)
     await raw(boss, 'POST', '/runs', { workflowId: world.workflowId, title: 'Tamu', roleMap: { pic: user(guest) } })
-    expect((await call(`/api/alurkerja/files/${visible.id}`, { cookie: guest.cookie })).status).toBe(200)
-    expect(await refused(guest, 'GET', `/files/${restricted.id}`)).toBe(404)
+    // A plain user reads the template by the same rule; who is on the list, or may edit the workflow, reads both.
+    const builder = await member(boss.cookie, 'bima', 'builder')
+    const status = async (who: Account, fileId: number) => (await call(`/api/alurkerja/files/${fileId}`, { cookie: who.cookie })).status
+    for (const who of [guest, sinta]) expect([await status(who, visible.id), await status(who, restricted.id)]).toEqual([200, 404])
+    for (const who of [nadia, builder, boss]) expect([await status(who, visible.id), await status(who, restricted.id)]).toEqual([200, 200])
   })
 })

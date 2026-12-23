@@ -11,8 +11,10 @@ import {
   type OrgMembership,
   type WorkflowDetail,
   type WorkflowSaveInput,
+  type WorkflowSchemaV1,
   type WorkflowSummary,
 } from './contract'
+import { restrictedParts, withoutRestricted } from './access'
 import { logActivity } from './activity'
 import { emitChange } from './realtime'
 import { getMembership } from './server'
@@ -63,8 +65,18 @@ function mapFolder(row: FolderRow): Folder {
   }
 }
 
-function mapWorkflowSummary(row: WorkflowRow): WorkflowSummary {
-  const draft = parseStoredSchema(row.draft_json)
+/**
+ * A template as `actor` may read it. Who may edit the workflow gets all of it: they set the permissions, and saving a
+ * reduced draft would delete tasks. Anyone else gets it without the tasks restricted to others, but with every role slot:
+ * whoever starts a run fills them.
+ */
+function readableSchema(actor: OrgMembership, row: WorkflowRow, raw: string): WorkflowSchemaV1 {
+  const schema = parseStoredSchema(raw)
+  if (canManageScope(actor, row.scope, row.owner_id)) return schema
+  return { ...withoutRestricted(schema, restrictedParts(actor, schema)), roleSlots: schema.roleSlots }
+}
+
+function mapWorkflowSummary(actor: OrgMembership, row: WorkflowRow): WorkflowSummary {
   const hasDraftChanges = row.published_schema_json === null || row.published_schema_json !== row.draft_json
   return {
     id: row.id,
@@ -77,18 +89,18 @@ function mapWorkflowSummary(row: WorkflowRow): WorkflowSummary {
     publishedVersionId: row.published_version_id,
     publishedVersionNo: row.published_version_no,
     hasDraftChanges,
-    taskCount: draft.tasks.length,
+    taskCount: readableSchema(actor, row, row.draft_json).tasks.length,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
 }
 
-function mapWorkflowDetail(row: WorkflowRow): WorkflowDetail {
+function mapWorkflowDetail(actor: OrgMembership, row: WorkflowRow): WorkflowDetail {
   return {
-    ...mapWorkflowSummary(row),
-    draft: parseStoredSchema(row.draft_json),
-    publishedSchema: row.published_schema_json ? parseStoredSchema(row.published_schema_json) : null,
+    ...mapWorkflowSummary(actor, row),
+    draft: readableSchema(actor, row, row.draft_json),
+    publishedSchema: row.published_schema_json ? readableSchema(actor, row, row.published_schema_json) : null,
     publishedAt: row.published_at,
   }
 }
@@ -183,7 +195,7 @@ export function listLibrary(
       if (search && !w.title.toLowerCase().includes(search) && !w.description.toLowerCase().includes(search)) return false
       return true
     })
-    .map(mapWorkflowSummary)
+    .map((w) => mapWorkflowSummary(actor, w))
 
   return {
     ok: true,
@@ -311,7 +323,7 @@ export function getWorkflow(sql: SqlStorage, actorId: number, id: number): Resul
   if (!row || !canViewWorkflow(actor, row)) {
     return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
   }
-  return { ok: true, data: mapWorkflowDetail(row) }
+  return { ok: true, data: mapWorkflowDetail(actor, row) }
 }
 
 export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSaveInput, id?: number): Result<WorkflowDetail> {
@@ -375,7 +387,7 @@ export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSa
     const created = queryWorkflowRow(sql, inserted.id)!
     logActivity(sql, actorId, 'workflow.created', 'workflow', inserted.id, `Membuat alur kerja "${input.title}"`, undefined, now)
     emitChange(sql, { t: 'library' })
-    return { ok: true, data: mapWorkflowDetail(created) }
+    return { ok: true, data: mapWorkflowDetail(actor, created) }
   }
 
   sql.exec(
@@ -392,7 +404,7 @@ export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSa
     id,
   )
   emitChange(sql, { t: 'library' })
-  return { ok: true, data: mapWorkflowDetail(queryWorkflowRow(sql, id)!) }
+  return { ok: true, data: mapWorkflowDetail(actor, queryWorkflowRow(sql, id)!) }
 }
 
 export function archiveWorkflow(sql: SqlStorage, actorId: number, id: number, archived: boolean): Result<WorkflowSummary> {
@@ -427,7 +439,7 @@ export function archiveWorkflow(sql: SqlStorage, actorId: number, id: number, ar
     now,
   )
   emitChange(sql, { t: 'library' })
-  return { ok: true, data: mapWorkflowSummary(queryWorkflowRow(sql, id)!) }
+  return { ok: true, data: mapWorkflowSummary(actor, queryWorkflowRow(sql, id)!) }
 }
 
 export function publishWorkflow(sql: SqlStorage, actorId: number, id: number): Result<WorkflowDetail> {
@@ -493,5 +505,5 @@ export function publishWorkflow(sql: SqlStorage, actorId: number, id: number): R
   )
   emitChange(sql, { t: 'library' })
 
-  return { ok: true, data: mapWorkflowDetail(queryWorkflowRow(sql, id)!) }
+  return { ok: true, data: mapWorkflowDetail(actor, queryWorkflowRow(sql, id)!) }
 }
