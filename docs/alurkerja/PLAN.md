@@ -1,6 +1,6 @@
 # AlurKerja: build plan
 
-Status: Phase 3 complete (`TC-09`–`TC-12` passing, browser verified at 1280px & 360px); ready for Phase 4 (MCP AI Agent integration), 2026-12-21. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 4 complete (`TC-13` passing); ready for Phase 5 (Scheduling, Public Forms, Outbound Email & Automations), 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); interactive summary: [`spec-interactive.html`](spec-interactive.html); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -68,12 +68,12 @@ Exit: full operational suite with files, Data Sets, live comments, search, saved
 
 Plugin: `src/features/alurkerja/tools.ts` (reuses starter `mcp` plugin; starter `/app/mcp` handles connection UI, hidden from `guest` via `navVisible`).
 
-- [ ] Export Indonesian `consent: ToolConsent` sentences (`read`, `write`) for OAuth consent page.
-- [ ] Register read tools (`workflowList`, `workflowGet`, `pageSearch`, `pageGet`, `dataSetList`, `dataSetQuery`, `runList`, `runGet`, `myWork`) under `mcp:read`.
-- [ ] Register write tools (`runStart`, `taskComplete`, `taskUpdateFields`, `approvalDecide`, `commentAdd`, `taskCreate`) under `mcp:write`.
-- [ ] Enforce `orgRole` ownership/isolation in `server.ts`, explicitly denying `guest` on every `alurkerja.*` tool, and verify against `tests/tools.test.ts` patterns.
+- [x] Export Indonesian `consent: ToolConsent` sentences (`read`, `write`) for OAuth consent page.
+- [x] Register read tools (`workflowList`, `workflowGet`, `pageSearch`, `pageGet`, `dataSetList`, `dataSetQuery`, `runList`, `runGet`, `myWork`) under `mcp:read`.
+- [x] Register write tools (`runStart`, `taskComplete`, `taskUpdateFields`, `approvalDecide`, `commentAdd`, `taskCreate`) under `mcp:write`.
+- [x] Enforce `orgRole` ownership/isolation in `server.ts`, explicitly denying `guest` on every `alurkerja.*` tool, and verify against `tests/tools.test.ts` patterns.
 
-Exit: Claude/ChatGPT/Gemini/coding agents can inspect SOPs, query Data Sets, start runs, update/complete tasks, and record approvals as the approving user (`admin`/`builder`/`user`; never `guest`). Tests: `TC-13`.
+Exit: Claude/ChatGPT/Gemini/coding agents can inspect SOPs, query Data Sets, start runs, update/complete tasks, and record approvals as the approving user (`admin`/`builder`/`user`; never `guest`). Tests: `TC-13` (passing).
 
 ### 5. Scheduling, Public Forms, Outbound Email & Automations
 
@@ -118,3 +118,4 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 - 2026-12-20: completed Phase 1 (`alurkerja_0002_workflows`, pure-TS TipTap JSON validator, timezone dynamic due dates, Library/Folder CRUD, Workflow Builder v1, Draft→Publish, Runner + Stop Task + Reopen + `ak_task_assignees`, `/app` = `Tugas Saya`; `TC-02`–`TC-05` passing, Worker 291 KB gzipped, desktop 1280px & mobile 360px verified) (`b16d867596`).
 - 2026-12-20: completed Phase 2 (`alurkerja_0003_phase2`, pure-TS Conditional Logic JSON AST + visual `Logika` tab, Compare with published diff, `table` field via `LineEditor`, `snippet` widget, `page` widget, task permissions, `single`/`sequential`/`parallel` approvals with append-only `ak_approvals`, and versioned SOP Pages `/app/pages`; `TC-06`–`TC-08` passing, Worker 299 KB gzipped, desktop 1280px & mobile 360px verified).
 - 2026-12-21: completed Phase 3 (`alurkerja_0004_phase3`, private R2 `FILES` uploads/downloads/`backupNote`/`userDeleted`, Data Sets with `PasteImport`/`CopyTsv` & DO-cached Dropdown lookup, Comments + Notifications + WebSocket Hibernation `tag: 'alurkerja'` + `NotificationBell`, Global Search `⌘+K`, Reports `ListSpec` + `DataTable` + Saved Views + CSV export, append-only Activity Log `/admin/activity`; `TC-09`–`TC-12` passing, Worker 319 KB gzipped, desktop 1280px & mobile 360px verified).
+- 2026-12-23: completed Phase 4 (`tools.ts`: 9 read and 6 write tools over the existing RPC methods; every tool passes `checkMcpAccess` in `server.ts`, which refuses `guest`; run output is built from the caller's visible tasks only, so fields, values, and decisions of tasks restricted to others are left out; `runList` uses the Reports query for paging; `TC-13` passing in `tools.test.ts`, also over the real `/mcp` endpoint; no migration and no screen change; Worker 327 KB gzipped).

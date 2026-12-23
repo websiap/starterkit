@@ -420,6 +420,9 @@ const plugin = definePlugin({
       reports.deleteSavedView(sql, actorId, id, now)),
     alurkerjaListActivityLog: read(({ sql }: RpcContext, state: ListState) =>
       activity.listActivityLog(sql, state)),
+
+    // Phase 4: MCP (tools.ts)
+    alurkerjaMcpAccess: read(({ sql }: RpcContext, actorId: number) => alurkerja.checkMcpAccess(sql, actorId)),
   },
   // WebSocket Hibernation hooks: auto-respond to 'ping' and never write inside socket handlers.
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),

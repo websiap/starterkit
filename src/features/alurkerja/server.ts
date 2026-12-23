@@ -56,6 +56,14 @@ export function getMembership(sql: SqlStorage, userId: number): OrgMembership | 
   return { userId: membership.userId, orgRole: membership.orgRole, groupIds: [...membership.groupIds] }
 }
 
+/** Gate of every `alurkerja.*` MCP tool: a guest may work on assigned runs in the browser, never through MCP (SPEC decision 10). */
+export function checkMcpAccess(sql: SqlStorage, actorId: number): Result<{ orgRole: OrgRole }> {
+  const actor = getMembership(sql, actorId)
+  if (!actor) return { ok: false, status: 404, error: 'Pengguna tidak ditemukan.' }
+  if (actor.orgRole === 'guest') return { ok: false, status: 403, error: 'Akses MCP tidak tersedia untuk peran Guest.' }
+  return { ok: true, data: { orgRole: actor.orgRole } }
+}
+
 /** Keeps `ak_memberships` and the DO membership cache in sync after starter auth writes. Runs inside WriteLock. */
 export function syncAfterWrite(sql: SqlStorage, method: string, result: unknown): void {
   if (method === 'updateUser' && result && typeof result === 'object' && (result as { success?: unknown }).success === true) {
