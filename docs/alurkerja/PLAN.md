@@ -92,7 +92,8 @@ Exit: recurring runs, public forms, email triggers/actions, REST API, and webhoo
 - [x] Built-in starter templates (New Hire Onboarding, Client Onboarding, General SOP, Internal Audit). Tests: `TC-17` (passing, `templates.test.ts`).
 - [ ] Analytics tab in Reports backed by rollup counters (no full-table scan on read).
 - [ ] BYO-key AI workflow generator (encrypted setting, `steps(...)` call outside lock).
-- [ ] 2–3 priority native connectors (Slack/Telegram notification, Google Sheets append row).
+- [x] Telegram notifications: one bot, own chat per member, sent by the alarm (`alurkerja_0006_telegram`). Tests: `TC-18` (passing, `telegram.test.ts`).
+- [ ] More native connectors, when needed (Slack notification, Google Sheets append row).
 - [ ] Mobile UX & optional Web Push (`mobileNav`).
 
 Exit: polished product exceeding baseline Process Street needs on Cloudflare Free Plan. Tests: `TC-16`.
@@ -124,3 +125,4 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 - 2026-12-23: restricted tasks are left out of workflow templates and their files too, for members who may not edit the workflow; role slots stay (user).
 - 2026-12-23: completed Phase 5 (`alurkerja_0005_phase5`; one alarm for schedules, reminders, bulk starts, webhooks, and the `mail` outbox; snooze; `/f/:token` for public forms and shared tasks; incoming triggers; `Send Email` widget; `/api/v1` with keys; signed webhooks; pages `/app/automations` and `/admin/integrations`, `Jalankan banyak` in the library; `alurkerja.timezone` is now a public setting; `TC-14` and `TC-15` passing, Worker 355 KB gzipped, checked in a browser at 1280 and 360 px).
 - 2026-12-23: Phase 6, built-in templates only (user): `templates.ts` and the picker in "Alur kerja baru"; no migration, no route. `TC-17` passing, checked in a browser at 1280 and 360 px.
+- 2026-12-24: Phase 6, Telegram notifications (user). Defaults chosen without asking: a linked member gets every notice of the bell, guests may link too, one bot per organization. The alarm now sends at most 25 webhooks and 15 Telegram messages per run, because the Free Plan allows 50 outside requests. `TC-18` passing; checked in a browser at 1280 and 360 px against a local stand-in for Telegram, not with a real bot.

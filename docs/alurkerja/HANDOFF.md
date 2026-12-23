@@ -2,29 +2,30 @@
 
 Rewrite this file (replace, do not append) at the end of every session and whenever work stops mid-step, in the same commit as the work. History belongs in `PLAN.md`'s log and in git.
 
-## Where the work stands (2026-12-23)
+## Where the work stands (2026-12-24)
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
-- Current goal: Phase 5 is complete, and so is the one item of Phase 6 the user picked: built-in templates. Nothing else has been started.
-- Not pushed: the templates commit that carries this handoff. Everything before it, Phase 5 included, is on `origin/usecase/alurkerja` (`37824d12a2`). Push only when the user says so.
+- Current goal: Phases 0–5 are complete, and so are the two items of Phase 6 the user picked: built-in templates and Telegram notifications. Nothing else has been started.
+- Not pushed: the Telegram commit that carries this handoff. Everything before it is on `origin/usecase/alurkerja` (`0745de2f36`). Push only when the user says so.
 - Uncommitted or half-done: none.
-- Checks: `bun run check` OK, `bun run test` passed (76 files, 766 passed, 8 skipped), `bun run init-project --check` OK, `bun run build` OK (Worker 355 KB gzipped). Every new screen was used in a browser at 1280 and 360 px.
-- Not tried for real: sending mail through an SMTP server (tests use a fake transport), and a webhook to a server that answers (in the browser check only a failing delivery).
+- Checks: `bun run check` OK, `bun run test` passed (77 files, 777 passed, 8 skipped), `bun run init-project --check` OK, `bun run build` OK (Worker 361 KB gzipped). Every new screen was used in a browser at 1280 and 360 px.
+- Not tried for real: a real Telegram bot (it needs a deployed https address; the browser check used a local stand-in), sending mail through an SMTP server, and a webhook to a server that answers.
 
 ## Next
 
-1. The user chooses: another item of **Phase 6 — Optional polish** (`docs/alurkerja/PLAN.md`; suggested next: Telegram notifications, so that reminders reach people outside the app) or **Last. Release** (first step: `src/project/installer.json`).
+1. The user chooses: another item of **Phase 6 — Optional polish** (`docs/alurkerja/PLAN.md`) or **Last. Release** (first step: `src/project/installer.json`).
+2. After the first deploy: set up a real bot in `/admin/integrations`, link a chat, and check that a reminder arrives.
 
 ## What exists
 
 - `wrangler.jsonc`: Durable Object `AlurkerjaDb` + R2 bucket binding `FILES` (`alurkerja-files`).
 - `src/project/config.ts`: `appName: 'AlurKerja'`, `areas: 'combined'`, `disabled: ['notes', 'home']`, `nav.group` (sidebar headings of the starter's entries; those of AlurKerja are the `group` of each entry in its `client.ts`: Pekerjaan, SOP & Referensi, Integrasi, Organisasi, Sistem). `src/project/env.d.ts` declares `FILES: R2Bucket`. `src/durable-objects.ts` exports `Db as AlurkerjaDb`.
 - `src/features/alurkerja/`:
-  - `plugin.ts`: migrations `alurkerja_0001_org`..`alurkerja_0005_phase5`; the RPCs of Phases 0–5; `alarm` (`runAlarm`); `serverApi` `/api/v1`; WebSocket Hibernation (`init`, `fetch`, `webSocketMessage`/`Close`/`Error`); `afterWrite` (`syncAfterWrite`, `realtime.flush`, `scheduleAlarm`); `userDeleted` (`deleteUserR2Files`).
-  - Durable Object modules: `server.ts` (roles, groups, `checkMcpAccess`), `workflows.ts`, `access.ts` (task permissions, `withoutRestricted`), `runs.ts`, `pages.ts`, `files.ts`, `datasets.ts`, `collab.ts`, `reports.ts`, `activity.ts`, `realtime.ts`; Phase 5: `jobs.ts` (queue, alarm time), `scheduler.ts` (what the alarm does), `schedules.ts`, `reminders.ts`, `links.ts` (public forms, triggers, rate limits), `batch.ts`, `emails.ts`, `webhooks.ts`, `apikeys.ts`.
-  - Worker and shared modules: `tools.ts` (MCP), `api.ts` (REST: key, scope, answers), `views.ts` (what MCP and REST show of a run or workflow), `contract-automation.ts`, `templates.ts` (built-in templates, pure data), `crypto.ts`, `uploads.ts`, `csv.ts`, `contract.ts`, `richtext.ts`, `dates.ts`, `logic.ts`, `diff.ts`, `settings.ts` (`timezone`, `dateFormat`, `maxUploadMb`, `reminderHours`).
+  - `plugin.ts`: migrations `alurkerja_0001_org`..`alurkerja_0006_telegram`; the RPCs of all phases; `alarm` (`runAlarm`); `serverApi` `/api/v1`; WebSocket Hibernation (`init`, `fetch`, `webSocketMessage`/`Close`/`Error`); `afterWrite` (`syncAfterWrite`, `realtime.flush`, `scheduleAlarm`); `userDeleted` (`deleteUserR2Files`).
+  - Durable Object modules: `server.ts` (roles, groups, `checkMcpAccess`), `workflows.ts`, `access.ts` (task permissions, `withoutRestricted`), `runs.ts`, `pages.ts`, `files.ts`, `datasets.ts`, `collab.ts`, `reports.ts`, `activity.ts`, `realtime.ts`; Phase 5: `jobs.ts` (queue, alarm time), `scheduler.ts` (what the alarm does), `schedules.ts`, `reminders.ts`, `links.ts` (public forms, triggers, rate limits), `batch.ts`, `emails.ts`, `webhooks.ts`, `apikeys.ts`; Phase 6: `telegram.ts` (bot, linked chats, messages).
+  - Worker and shared modules: `tools.ts` (MCP), `api.ts` (REST: key, scope, answers), `views.ts` (what MCP and REST show of a run or workflow), `contract-automation.ts`, `templates.ts` (built-in templates, pure data), `crypto.ts`, `telegram-api.ts` (calls to the Bot API), `uploads.ts`, `csv.ts`, `contract.ts`, `richtext.ts`, `dates.ts`, `logic.ts`, `diff.ts`, `settings.ts` (`timezone`, `dateFormat`, `maxUploadMb`, `reminderHours`).
   - `client.ts`: sidebar, notification bell, `backupNote`, `⌘+K` commands and search, `session`, `roleLabel`, `navVisible` (hides Library, Pages, Data Sets, Reports, and `/app/mcp` from `guest`, and `/app/automations` from everyone but `admin` and `builder`), `logout`. SPA pages are in `app/` and `admin/`.
-  - Tests: `alurkerja.test.ts` (`TC-01`), `phase1.test.ts` (`TC-02`–`TC-05`), `phase2.test.ts` (`TC-06`–`TC-08`), `phase3.test.ts` (`TC-09`–`TC-12`), `tools.test.ts` (`TC-13`), `phase5.test.ts` (`TC-14`, `TC-15`), `templates.test.ts` (`TC-17`), `restricted.test.ts` (restricted tasks, `TC-07`).
+  - Tests: `alurkerja.test.ts` (`TC-01`), `phase1.test.ts` (`TC-02`–`TC-05`), `phase2.test.ts` (`TC-06`–`TC-08`), `phase3.test.ts` (`TC-09`–`TC-12`), `tools.test.ts` (`TC-13`), `phase5.test.ts` (`TC-14`, `TC-15`), `templates.test.ts` (`TC-17`), `telegram.test.ts` (`TC-18`), `restricted.test.ts` (restricted tasks, `TC-07`).
 - `docs/alurkerja/`: approved `SPEC.md`, `PLAN.md`, `phases/F1`–`F3`, `F5`, `spec-interactive.html`, `prototypes/`.
 
 ## Good to know
@@ -36,6 +37,9 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - What a restricted caller can still infer: a snippet names the field key it uses (`[gaji]`), an org Saved View names its columns, a template lists the role slots of its restricted tasks, a due date counted from a restricted date is shown, and writing a restricted field answers 403 where an unknown one answers 400.
 - A new built-in template is one entry in `WORKFLOW_TEMPLATES`; `templates.test.ts` runs it to the end by itself. No required `file_upload` field: the test cannot fill one, and it blocks people without a file at hand.
 - Alarm: a write adds its job with `setJob`/`addJob` (`jobs.ts`); `afterWrite` moves the alarm. Never call `setAlarm` elsewhere. In tests, call `runAlarm(ctx, { fetcher, transport, clock })` instead of waiting.
+- A notification goes through `notifyUsers` (`activity.ts`): it also queues the Telegram message. The title leaves the app, so keep field values out of it.
+- Telegram needs a public https address for messages to the bot. To try it locally, point the address in `telegram-api.ts` at a local server for the moment, and put it back.
+- The alarm may make 50 outside requests per run on the Free Plan: `DELIVERIES` and `CHATS` in `scheduler.ts` share them with the mail outbox.
 - A new way to start or finish a run goes through `startRun`/`completeTask` (`runs.ts`): they send the webhook events and the automatic mails.
 - Tokens, API keys, and webhook secrets are shown once (`app/CopyOnce.tsx`); the database holds a hash, or the secret encrypted with `SETTINGS_KEY`.
 - Defaults of Phase 5 chosen without asking the user: the limits (rate, 200 rows, 10 recipients, 24 hours, 08:00), no approvals through the REST API, schedules and forms for `builder` too, and webhook bodies without field values.

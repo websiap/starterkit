@@ -4,7 +4,7 @@
 import { nextMailDue } from '@/features/mail/server'
 import { nextReminderAt } from './reminders'
 
-export type JobKind = 'schedule' | 'run_batch' | 'webhook'
+export type JobKind = 'schedule' | 'run_batch' | 'webhook' | 'telegram'
 export type JobRow = { id: number; kind: JobKind; ref_id: number; payload_json: string; run_at: number; attempts: number }
 
 const MINUTE = 60_000
@@ -37,12 +37,13 @@ export function addJob(sql: SqlStorage, kind: JobKind, payload: unknown, runAt: 
 export const jobById = (sql: SqlStorage, id: number): JobRow | null =>
   sql.exec<JobRow>('SELECT id, kind, ref_id, payload_json, run_at, attempts FROM ak_jobs WHERE id = ?', id).toArray()[0] ?? null
 
-/** Due jobs, longest due first: the webhook deliveries, or all others. */
-export const dueJobs = (sql: SqlStorage, now: number, webhooks: boolean, limit: number): JobRow[] =>
+/** Due jobs of these kinds, longest due first. */
+export const dueJobs = (sql: SqlStorage, now: number, kinds: JobKind[], limit: number): JobRow[] =>
   sql.exec<JobRow>(
     `SELECT id, kind, ref_id, payload_json, run_at, attempts FROM ak_jobs
-     WHERE run_at <= ? AND kind ${webhooks ? '=' : '!='} 'webhook' ORDER BY run_at, id LIMIT ?`,
+     WHERE run_at <= ? AND kind IN (${kinds.map(() => '?').join(', ')}) ORDER BY run_at, id LIMIT ?`,
     now,
+    ...kinds,
     limit,
   ).toArray()
 

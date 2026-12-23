@@ -291,3 +291,32 @@ export function parseWebhookInput(body: unknown): Parsed<WebhookInput> {
   if (!events.length) return { ok: false, error: 'Pilih minimal satu kejadian.' }
   return { ok: true, data: { name, url, events, active: body.active !== false } }
 }
+
+// --- Telegram ---
+
+export type TelegramBot = {
+  botId: string
+  username: string
+  /** Address of this app when the bot was set up: links in messages start with it. */
+  origin: string
+  linked: number
+  lastError: string | null
+  lastErrorAt: number | null
+}
+
+/** The bot, and the name of the linked chat (null: not linked). */
+export type TelegramLink = { bot: string; chat: string | null }
+
+/** How long a link to connect a chat works. */
+export const TELEGRAM_CODE_MINUTES = 15
+
+/** What @BotFather gives: the bot's number, a colon, and a secret part. */
+const BOT_TOKEN = /^(\d{1,20}):[A-Za-z0-9_-]{30,100}$/
+
+export function parseBotToken(body: unknown): Parsed<{ token: string; botId: string }> {
+  const token = isObject(body) && typeof body.token === 'string' ? body.token.trim() : ''
+  const match = BOT_TOKEN.exec(token)
+  return match
+    ? { ok: true, data: { token, botId: match[1]! } }
+    : { ok: false, error: 'Token bot berbentuk 123456:ABC-DEF... dari @BotFather.' }
+}

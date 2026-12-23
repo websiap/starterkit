@@ -57,7 +57,7 @@ The starter's `users.role` (`admin` / `member`) stays intact: `admin` maps to or
 
 ## 3. Data model (prefix `ak_`)
 
-All timestamps are UTC milliseconds (`INTEGER`). JSON columns are validated strictly on write in `contract.ts` / `server.ts`. Short-lived operational tables (`ak_rate_limits` in Phase 5) are registered in `rowlessTables` so `.sql` backups stay lean.
+All timestamps are UTC milliseconds (`INTEGER`). JSON columns are validated strictly on write in `contract.ts` / `server.ts`. Short-lived operational tables (`ak_rate_limits`, `ak_telegram_codes`) are registered in `rowlessTables` so `.sql` backups stay lean.
 
 ### 3.1 Foundation (Phase 0)
 - `ak_memberships`: `user_id` (PK, FK `users(id) ON DELETE CASCADE`), `org_role` (`admin`|`builder`|`user`|`guest`), `updated_at`. Cached in DO memory (`WeakMap<SqlStorage, Map<number, OrgMembership>>`) and invalidated on org/user writes.
@@ -83,13 +83,18 @@ All timestamps are UTC milliseconds (`INTEGER`). JSON columns are validated stri
 - `ak_activity_log`: append-only audit trail (`id`, `actor_id`, `actor_label`, `action`, `entity_type`, `entity_id`, `summary`, `meta_json`, `created_at`).
 
 ### 3.4 Jobs, Public Links, API Keys & Webhooks (Phase 5)
-- `ak_jobs`: single queue table for `alarm` (`id`, `kind` (`schedule`|`run_batch`|`webhook`), `ref_id`, `payload_json`, `run_at`, `attempts`, `last_error`, `created_at`; one row per schedule and per delivery). A finished job is deleted, so the table holds only work still to do.
+- `ak_jobs`: single queue table for `alarm` (`id`, `kind` (`schedule`|`run_batch`|`webhook`|`telegram`), `ref_id`, `payload_json`, `run_at`, `attempts`, `last_error`, `created_at`; one row per schedule and per delivery). A finished job is deleted, so the table holds only work still to do.
 - `ak_schedules`: recurring start of one workflow (`workflow_id`, `owner_id`, `title`, `role_map_json`, `rule_json` (`unit` day/week/month, `every`, `weekdays`, `monthDay`, `time`, `startDate`), `active`, `last_run_at`, `last_run_id`, `last_error`). Its next time is only in `ak_jobs`.
 - `ak_share_links`: SHA-256 of the token of a public form (`form`), an incoming trigger (`hook`), or one task of one run (`task`); `label`, `workflow_id`, `run_id`, `task_key`, `created_by`, `expires_at`, `revoked_at`, `use_count`, `last_used_at`.
 - `ak_rate_limits` (`rowlessTables`): fixed window counters for public links and incoming triggers (`key`, `count`, `reset_at`).
 - `ak_api_keys`: `id`, `name`, `key_hash` (SHA-256), `prefix`, `scopes` (`read`|`write`), `created_by`, `revoked_at`, `last_used_at`.
 - `ak_webhooks` & `ak_webhook_deliveries`: outbound endpoint URL, encrypted HMAC secret, event filter, retry status (`max 3` retries). Delivery log rows are pruned after 30 days.
 - Reminder marks: `soon_notified_due` and `overdue_notified_due` (`ak_task_runs`, `ak_standalone_tasks`) and `review_notified_for` (`ak_pages`) hold the date a notice was sent for, so a changed date is told again.
+
+### 3.5 Telegram (Phase 6)
+- `ak_telegram_bot`: at most one row: `bot_id`, `username`, `token_enc` (encrypted with `SETTINGS_KEY`), `origin` (address links in messages start with), `last_error`, `last_error_at`.
+- `ak_telegram_links`: the chat of a member (`user_id` PK, `chat_id`, `name`).
+- `ak_telegram_codes` (`rowlessTables`): SHA-256 of a member's one-time link code, valid 15 minutes.
 
 ## 4. Features & key error messages (Indonesian)
 
@@ -121,7 +126,13 @@ All timestamps are UTC milliseconds (`INTEGER`). JSON columns are validated stri
     - **Outgoing webhooks:** https to public hosts only, no redirects. `X-AlurKerja-Signature: sha256=<hex>` is HMAC-SHA256 of `<X-AlurKerja-Timestamp>.<body>`; at most 3 retries (1, 5, 30 minutes) outside the `WriteLock`. The body names the run, the task, and the actor, never field values.
     - Inbound *Run/Task via Email* is deferred.
 15. **Built-in templates (Phase 6):** "Alur kerja baru" starts blank or from one of four templates (`templates.ts`): Onboarding Karyawan Baru, Onboarding Klien Baru, SOP Umum, Audit Internal. A template makes an ordinary draft, not linked to it afterwards, with role slots without a default assignee. Its approvals name the person who creates the workflow until someone changes them, because an approval needs an approver.
-16. **Optional Polish (Phase 6, not started):** Rollup analytics charts (zero full-table scans on read), BYO-key AI workflow generator (calling LLM outside `WriteLock`), Slack/Telegram/Google Sheets connectors, PWA/Web Push.
+16. **Telegram notifications (Phase 6):**
+    - An admin sets up one bot for the organization with its token from @BotFather (`/admin/integrations`, tab Telegram). The token is checked with Telegram, stored encrypted, and never shown again. Another bot needs a disconnect first (409), which removes all linked chats; a new token of the same bot keeps them.
+    - Each member, `guest` too, links an own chat from the notification bell: a one-time link opens the bot, and Start connects the chat. Private chats only. `/stop`, or `Putuskan` in the app, ends it.
+    - A linked member gets everything the bell gets, with the same title and a link, no field values. Recipients are chosen by the bell's rules, so restricted tasks stay unnamed. Several notices due at once go out as one message.
+    - Messages are sent by the `alarm` outside the `WriteLock`, with at most 3 retries (1, 5, 30 minutes). A failure shows on the admin's tab. A chat that blocked the bot is unlinked, and the member is told in the app. An account that is turned off gets nothing.
+    - `POST /api/v1/telegram` takes Telegram's updates and checks a secret derived from `SETTINGS_KEY`. Only link codes and `/stop` reach the database.
+17. **Optional Polish (Phase 6, not started):** Rollup analytics charts (zero full-table scans on read), BYO-key AI workflow generator (calling LLM outside `WriteLock`), Slack/Google Sheets connectors, PWA/Web Push.
 
 ## 5. Decisions (user, 2026-12-20)
 
@@ -161,5 +172,6 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-15 | Public run link (`access = 'public'`) starts a run from an anonymous request with valid token, rejects invalid/revoked tokens, and enforces rate limit (`ak_rate_limits`). |
 | TC-16 | Browser check: key flows (Tugas Saya at `/app`, Library, Builder, Run, Reports, Data Sets) work at desktop width and at 360 px. |
 | TC-17 | Every built-in template is accepted as a draft, publishes, and runs to completion for the first and the last answer of its dropdowns; no task of it is unreachable, and its rules, due dates, and snippets only name tasks and fields it has. |
+| TC-18 | Telegram: an admin sets up the bot (a refused token keeps nothing); a code links one private chat once, and an expired code, a group, or a call without the secret does not; reminders reach linked members only; a failure is retried at most 3 times; a chat that blocked the bot is unlinked. |
 
 Plus: `bun run init-project --check`, `bun run check`, and `bun run test` pass.

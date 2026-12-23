@@ -20,6 +20,7 @@ import { canViewPage } from './pages'
 import { emitChange } from './realtime'
 import { canAccessRun } from './runs'
 import { getMembership } from './server'
+import { telegramOf } from './telegram'
 import { canViewWorkflow } from './workflows'
 
 type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
@@ -288,6 +289,7 @@ export function listNotifications(sql: SqlStorage, actorId: number): Result<Noti
         readAt: r.read_at,
         createdAt: r.created_at,
       })),
+      telegram: telegramOf(sql, actorId),
     },
   }
 }

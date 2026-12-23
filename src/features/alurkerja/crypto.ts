@@ -5,6 +5,8 @@ const toHex = (bytes: ArrayBuffer | Uint8Array) => [...new Uint8Array(bytes)].ma
 
 /** Name the webhook secrets are encrypted under (`encryptSecret`). */
 export const WEBHOOK_SECRET = 'alurkerja.webhook'
+/** Name the token of the Telegram bot is encrypted under. */
+export const TELEGRAM_SECRET = 'alurkerja.telegram'
 
 /** 256 random bits as hex, too many to guess. */
 export const newToken = () => toHex(crypto.getRandomValues(new Uint8Array(32)))
@@ -16,3 +18,6 @@ export async function hmacHex(secret: string, text: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   return toHex(await crypto.subtle.sign('HMAC', key, encoder.encode(text)))
 }
+
+/** What Telegram sends along with each update, so the route knows the caller without asking the database. */
+export const telegramWebhookSecret = (settingsKey: string) => hmacHex(settingsKey, 'alurkerja.telegram-webhook')

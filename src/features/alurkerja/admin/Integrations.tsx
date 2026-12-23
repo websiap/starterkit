@@ -11,6 +11,7 @@ import {
   type WebhookDelivery,
   type WebhookEvent,
 } from '@/features/alurkerja/contract-automation'
+import { Telegram } from '@/features/alurkerja/admin/Telegram'
 import { CopyOnce } from '@/features/alurkerja/app/CopyOnce'
 import { formatMoment } from '@/features/alurkerja/app/time'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -33,14 +34,16 @@ const WEBHOOKS = '/api/admin/alurkerja/webhooks'
 export default function Integrations() {
   return (
     <div className="space-y-6">
-      <PageHeader title="API & Webhook" description="Hubungkan AlurKerja dengan sistem lain: kunci untuk REST API, dan webhook yang memberi tahu saat pekerjaan bergerak." />
+      <PageHeader title="API, Webhook & Telegram" description="Hubungkan AlurKerja dengan sistem lain: kunci untuk REST API, webhook yang memberi tahu saat pekerjaan bergerak, dan bot Telegram untuk notifikasi anggota." />
       <Tabs defaultValue="keys" className="space-y-4">
         <TabsList>
           <TabsTrigger value="keys">Kunci API</TabsTrigger>
           <TabsTrigger value="webhooks">Webhook</TabsTrigger>
+          <TabsTrigger value="telegram">Telegram</TabsTrigger>
         </TabsList>
         <TabsContent value="keys"><ApiKeys /></TabsContent>
         <TabsContent value="webhooks"><Webhooks /></TabsContent>
+        <TabsContent value="telegram"><Telegram /></TabsContent>
       </Tabs>
     </div>
   )

@@ -3,6 +3,7 @@
 import type { ListPage, ListState } from '@/features/list/contract'
 import { listPage, type ListSpec } from '@/server/list'
 import type { ActivityLogItem, PrincipalRef } from './contract'
+import { addJob } from './jobs'
 import { emitChange } from './realtime'
 
 export const ACTIVITY_LIST_SPEC: ListSpec = {
@@ -94,7 +95,7 @@ export function expandPrincipalUserIds(sql: SqlStorage, principals: PrincipalRef
   return [...userIds]
 }
 
-/** Inserts in-app notifications for each recipient (excluding `excludeActorId`) and emits realtime badge updates. */
+/** Inserts in-app notifications for each recipient (excluding `excludeActorId`), queues them for a linked Telegram chat, and emits realtime badge updates. */
 export function notifyUsers(
   sql: SqlStorage,
   recipientIds: number[],
@@ -119,6 +120,9 @@ export function notifyUsers(
       cleanHref,
       now,
     )
+    if (sql.exec('SELECT 1 FROM ak_telegram_links WHERE user_id = ?', userId).toArray().length) {
+      addJob(sql, 'telegram', { userId, title: cleanTitle, href: cleanHref }, now)
+    }
     emitChange(sql, { t: 'notifications', userId })
   }
 }

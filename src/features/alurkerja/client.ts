@@ -58,7 +58,7 @@ export default defineClient({
     { area: 'admin', path: '/admin', label: 'Ringkasan', icon: LayoutDashboard, order: 0, group: 'Organisasi' },
     { area: 'admin', path: '/admin/org', label: 'Peran & Grup', icon: ShieldCheck, order: 15, group: 'Organisasi' },
     { area: 'admin', path: '/admin/activity', label: 'Log Aktivitas', icon: History, order: 20, group: 'Organisasi' },
-    { area: 'admin', path: '/admin/integrations', label: 'API & Webhook', icon: Webhook, order: 35, group: 'Integrasi' },
+    { area: 'admin', path: '/admin/integrations', label: 'API & Telegram', icon: Webhook, order: 35, group: 'Integrasi' },
   ],
   header: {
     app: NotificationBell,
@@ -70,7 +70,7 @@ export default defineClient({
     { id: 'alurkerja.pages', area: 'app', label: 'Buka Halaman SOP', keywords: ['dokumen', 'kebijakan', 'page'], icon: FileText, href: '/app/pages' },
     { id: 'alurkerja.datasets', area: 'app', label: 'Buka Data Set', keywords: ['tabel', 'csv', 'lookup'], icon: Database, href: '/app/datasets' },
     { id: 'alurkerja.reports', area: 'app', label: 'Buka Laporan & Ekspor CSV', keywords: ['laporan', 'report', 'csv'], icon: BarChart3, href: '/app/reports' },
-    { id: 'alurkerja.integrations', area: 'admin', label: 'Buka API & Webhook', keywords: ['api', 'webhook', 'kunci', 'integrasi'], icon: Webhook, href: '/admin/integrations', role: 'admin' },
+    { id: 'alurkerja.integrations', area: 'admin', label: 'Buka API, Webhook & Telegram', keywords: ['api', 'webhook', 'telegram', 'bot', 'kunci', 'integrasi'], icon: Webhook, href: '/admin/integrations', role: 'admin' },
     { id: 'alurkerja.activity', area: 'admin', label: 'Buka Log Aktivitas', keywords: ['audit', 'log'], icon: History, href: '/admin/activity', role: 'admin' },
   ],
   search: async (query) => {

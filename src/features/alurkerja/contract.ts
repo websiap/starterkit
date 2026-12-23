@@ -1,6 +1,7 @@
 import type { DueBucket, DueDateAnchor, DueDateRule, DueDateUnit } from './dates'
 import { LOGIC_OPS, type LogicAction, type LogicCondition, type LogicOp, type LogicRuleV1 } from './logic'
 import { parseRichDoc, type RichDoc } from './richtext'
+import type { TelegramLink } from './contract-automation'
 
 // --- Phase 0: Org roles & groups ---
 
@@ -1630,6 +1631,8 @@ export type NotificationItem = {
 export type NotificationsPayload = {
   unread: number
   items: NotificationItem[]
+  /** Null when no bot is set up. */
+  telegram: TelegramLink | null
 }
 
 // --- Global Search ---

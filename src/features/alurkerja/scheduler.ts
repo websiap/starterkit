@@ -1,4 +1,5 @@
-// The Durable Object's one alarm: due jobs (schedules, bulk starts, webhook deliveries), reminders, and the mail outbox.
+// The Durable Object's one alarm: due jobs (schedules, bulk starts, webhook deliveries, Telegram messages), reminders,
+// and the mail outbox.
 // It takes the write lock per step and never holds it across the network. jobs.ts says when it fires next.
 
 import { deliverDue, nextMailDue, type Transport } from '@/features/mail/server'
@@ -8,11 +9,16 @@ import { alarmFired, dueJobs, jobById, retryLater, scheduleAlarm, type JobRow } 
 import { flush } from './realtime'
 import { nextReminderAt, sendReminders } from './reminders'
 import { runSchedule, skipSchedule } from './schedules'
+import { sendTelegrams } from './telegram'
 import { pruneDeliveries, sendDeliveries, type Fetcher } from './webhooks'
 
-/** Steps and deliveries of one alarm; it comes back at once when more is due. */
+/** Steps, webhook deliveries, and Telegram messages of one alarm; it comes back at once when more is due. The Free Plan
+ * allows 50 outside requests per run, and the mail outbox needs some too. */
 const STEPS = 40
-const DELIVERIES = 60
+const DELIVERIES = 25
+const CHATS = 15
+/** Notices read for those messages: several for one person go out as one message. */
+const NOTICES = 200
 const PAUSE = 60_000
 
 /** One step under the lock, in one transaction; open pages hear what it changed. */
@@ -61,12 +67,14 @@ export async function runAlarm(ctx: RpcContext, via: { fetcher?: Fetcher; transp
   let earliest = 0
   try {
     for (let i = 0; i < STEPS; i++) {
-      const job = dueJobs(ctx.sql, clock(), false, 1)[0]
+      const job = dueJobs(ctx.sql, clock(), ['schedule', 'run_batch'], 1)[0]
       if (!job) break
       await runJob(ctx, job.id, clock())
     }
     if ((nextReminderAt(ctx.sql) ?? Infinity) <= clock()) await step(ctx, () => sendReminders(ctx.sql, clock()))
-    await sendDeliveries(ctx, dueJobs(ctx.sql, clock(), true, DELIVERIES), fetcher, clock)
+    await sendDeliveries(ctx, dueJobs(ctx.sql, clock(), ['webhook'], DELIVERIES), fetcher, clock)
+    await sendTelegrams(ctx, dueJobs(ctx.sql, clock(), ['telegram'], NOTICES), CHATS, fetcher, clock)
+    // This step also tells open pages about a chat that was unlinked above.
     await step(ctx, () => pruneDeliveries(ctx.sql, clock()))
     if ((nextMailDue(ctx.sql) ?? Infinity) <= clock()) await deliverDue(ctx, via.transport, clock)
   } catch (error) {

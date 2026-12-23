@@ -67,6 +67,7 @@
             <li>Halaman SOP (TipTap JSON), File R2, Data Set, Komentar realtime WS, Laporan, Audit</li>
             <li>Tools MCP (Fase 4), Jadwal, Pengingat &amp; Tunda, Formulir publik + Rate Limit, Jalankan banyak, Kirim email, REST API &amp; Webhook (Fase 5)</li>
             <li>Templat bawaan: Onboarding Karyawan, Onboarding Klien, SOP Umum, Audit Internal (Fase 6)</li>
+            <li>Notifikasi Telegram: satu bot organisasi, tiap anggota menghubungkan chat sendiri (Fase 6)</li>
           </ul>
         </div>
         <div class="card p-5 space-y-2">
@@ -173,6 +174,7 @@
               <tr><td><code>ak_comments</code>, <code>ak_notifications</code>, <code>ak_saved_views</code>, <code>ak_activity_log</code></td><td>Fase 3</td><td>Komentar realtime WS Hibernation, Laporan tersimpan, audit append-only</td></tr>
               <tr><td><code>ak_jobs</code>, <code>ak_schedules</code>, <code>ak_share_links</code>, <code>ak_rate_limits</code></td><td>Fase 5</td><td>Satu antrean <code>alarm</code>; <code>ak_rate_limits</code> masuk <code>rowlessTables</code></td></tr>
               <tr><td><code>ak_api_keys</code>, <code>ak_webhooks</code>, <code>ak_webhook_deliveries</code></td><td>Fase 5</td><td>SHA-256 API key, HMAC-SHA256 webhook max 3 retry (prune 30 hari)</td></tr>
+              <tr><td><code>ak_telegram_bot</code>, <code>ak_telegram_links</code>, <code>ak_telegram_codes</code></td><td>Fase 6</td><td>Token bot terenkripsi, chat per anggota, kode sekali pakai (15 menit, <code>rowlessTables</code>)</td></tr>
             </tbody>
           </table>
         </details>
@@ -287,8 +289,8 @@ const PHASES = [
   ['F2', 'Logika Kondisional AST, Diff versi, Persetujuan & Halaman SOP', 6, 6],
   ['F3', 'File R2, Data Set, Komentar Realtime, Pencarian, Laporan & Audit', 6, 6],
   ['F4', 'Integrasi MCP (AI Agent, diblokir untuk Guest)', 4, 4],
-  ['F5', 'Penjadwalan (alarm), Public Form, Outbound Email, REST API & Webhook', 0, 5],
-  ['F6', 'Polish opsional (Template, Analitik Rollup, AI Generator, Konektor)', 0, 5],
+  ['F5', 'Penjadwalan (alarm), Public Form, Outbound Email, REST API & Webhook', 5, 5],
+  ['F6', 'Polish opsional (Template, Analitik Rollup, Telegram, AI Generator, Konektor)', 2, 6],
 ]
 document.getElementById('phases').innerHTML = PHASES.map(([id, title, done, total]) => `<div class="space-y-1">
   <div class="flex justify-between gap-2 text-sm"><span><b>${id}</b> ${title}</span><span class="shrink-0 text-muted-foreground">${done}/${total}</span></div>

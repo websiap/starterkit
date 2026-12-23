@@ -34,6 +34,7 @@ import * as schedules from './schedules'
 import * as links from './links'
 import * as batch from './batch'
 import * as apiKeys from './apikeys'
+import * as telegram from './telegram'
 import * as webhooks from './webhooks'
 import { scheduleAlarm } from './jobs'
 import { runAlarm } from './scheduler'
@@ -418,9 +419,34 @@ const plugin = definePlugin({
   CREATE INDEX ak_pages_review ON ak_pages(next_review_at)
     WHERE status = 'published' AND next_review_at IS NOT NULL AND review_notified_for IS NOT next_review_at;`,
     },
+    {
+      name: 'alurkerja_0006_telegram',
+      sql: `CREATE TABLE ak_telegram_bot (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    bot_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    token_enc TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    last_error TEXT,
+    last_error_at INTEGER,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE ak_telegram_links (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    chat_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE ak_telegram_codes (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL UNIQUE CHECK(length(code_hash) = 64),
+    expires_at INTEGER NOT NULL
+  );`,
+    },
   ],
-  rowlessTables: ['ak_rate_limits'],
-  // The REST API: routes/api/v1 check an API key, or the token of an incoming trigger, instead of a session.
+  rowlessTables: ['ak_rate_limits', 'ak_telegram_codes'],
+  // The REST API: routes/api/v1 check an API key, the token of an incoming trigger, or Telegram's secret
+  // instead of a session.
   serverApi: { prefix: '/api/v1', error: (c) => c.json({ error: 'Terjadi kesalahan di server.' }, 500) },
   rpc: {
     // Phase 0: Org roles & groups
@@ -590,6 +616,16 @@ const plugin = definePlugin({
     alurkerjaDeleteWebhook: write(({ sql }: RpcContext, actorId: number, id: number, now = Date.now()) => webhooks.deleteWebhook(sql, actorId, id, now)),
     alurkerjaPingWebhook: write(({ sql }: RpcContext, id: number, now = Date.now()) => webhooks.pingWebhook(sql, id, now)),
     alurkerjaListDeliveries: read(({ sql }: RpcContext, webhookId: number) => webhooks.listDeliveries(sql, webhookId)),
+
+    // Phase 6: Telegram
+    alurkerjaGetTelegramBot: read(({ sql }: RpcContext) => telegram.getBot(sql)),
+    alurkerjaSaveTelegramBot: write(({ sql }: RpcContext, actorId: number, input: telegram.BotInput, now = Date.now()) => telegram.saveBot(sql, actorId, input, now)),
+    alurkerjaDeleteTelegramBot: write(({ sql }: RpcContext, actorId: number, now = Date.now()) => telegram.deleteBot(sql, actorId, now)),
+    alurkerjaStartTelegramLink: write(({ sql }: RpcContext, actorId: number, codeHash: string, now = Date.now()) => telegram.startLink(sql, actorId, codeHash, now)),
+    alurkerjaFinishTelegramLink: write(({ sql }: RpcContext, codeHash: string, chat: { id: string; name: string }, now = Date.now()) =>
+      telegram.finishLink(sql, codeHash, chat, now)),
+    alurkerjaUnlinkTelegram: write(({ sql }: RpcContext, actorId: number) => telegram.unlinkUser(sql, actorId)),
+    alurkerjaUnlinkTelegramChat: write(({ sql }: RpcContext, chatId: string) => telegram.unlinkChat(sql, chatId)),
   },
   // WebSocket Hibernation hooks: auto-respond to 'ping' and never write inside socket handlers.
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
