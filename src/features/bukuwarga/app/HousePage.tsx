@@ -12,6 +12,7 @@ import { request } from '@/ui/shared'
 import { longDate, monthName, type HouseDetail } from '../contract'
 import { Line, Lines, Load, Section } from './bits'
 import { HouseForm } from './HouseForm'
+import { HouseMoney } from './HouseMoney'
 import { useMe } from './me'
 
 export default function HousePage() {
@@ -56,6 +57,7 @@ function View({ house }: { house: HouseDetail }) {
         <Lines count={house.residents.length} empty="Belum ada penghuni yang dicatat.">{house.residents.map((r, i) => <Line key={i} title={r.name} note={[r.relation, r.phone && `+${r.phone}`].filter(Boolean).join(' · ')} />)}</Lines>
       </Section>
     </div>
+    <HouseMoney house={house.id} />
     {editing && <HouseForm house={house} today={today} onClose={() => setEditing(false)} />}
     <ConfirmDialog open={question !== null} onOpenChange={open => { if (!open) setAsking(null) }} title={question?.title} description={question?.description} confirmLabel={question?.confirm} destructive={asking === 'delete'} onConfirm={() => question?.run()} />
   </div>

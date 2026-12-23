@@ -51,4 +51,119 @@ export const migrations = [
   ) WITHOUT ROWID;
   CREATE INDEX bukuwarga_house_sessions_house ON bukuwarga_house_sessions(house_id);`,
   },
+  {
+    name: 'bukuwarga_0002_money',
+    sql: `CREATE TABLE bukuwarga_dues_types (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK(length(name) BETWEEN 1 AND 60),
+    kind TEXT NOT NULL CHECK(kind IN ('monthly', 'once')),
+    start_month TEXT NOT NULL,
+    end_month TEXT,
+    due_date TEXT CHECK((kind = 'once') = (due_date IS NOT NULL)),
+    archived_at TEXT
+  );
+  CREATE TABLE bukuwarga_dues_rates (
+    type_id INTEGER NOT NULL REFERENCES bukuwarga_dues_types(id) ON DELETE CASCADE,
+    from_month TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK(amount >= 0),
+    vacant_amount INTEGER NOT NULL CHECK(vacant_amount >= 0),
+    PRIMARY KEY (type_id, from_month)
+  ) WITHOUT ROWID;
+  CREATE TABLE bukuwarga_exemptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    house_id INTEGER NOT NULL REFERENCES bukuwarga_houses(id) ON DELETE CASCADE,
+    type_id INTEGER NOT NULL REFERENCES bukuwarga_dues_types(id) ON DELETE CASCADE,
+    from_month TEXT NOT NULL,
+    to_month TEXT CHECK(to_month IS NULL OR to_month >= from_month),
+    amount INTEGER NOT NULL CHECK(amount >= 0),
+    reason TEXT NOT NULL
+  );
+  CREATE INDEX bukuwarga_exemptions_house ON bukuwarga_exemptions(house_id, type_id);
+  CREATE TABLE bukuwarga_opening_arrears (
+    house_id INTEGER PRIMARY KEY REFERENCES bukuwarga_houses(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    note TEXT NOT NULL DEFAULT ''
+  );
+  -- What a house has paid, as JSON {"<type>:<month>": [paid, owed]}: rewritten from its payment lines in every write that
+  -- changes them, so the arrears of all houses are read from the houses alone.
+  ALTER TABLE bukuwarga_houses ADD COLUMN paid TEXT NOT NULL DEFAULT '{}';
+  CREATE TABLE bukuwarga_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE,
+    token TEXT NOT NULL UNIQUE,
+    house_id INTEGER NOT NULL REFERENCES bukuwarga_houses(id),
+    date TEXT NOT NULL,
+    method TEXT NOT NULL CHECK(method IN ('tunai', 'transfer')),
+    total INTEGER NOT NULL CHECK(total > 0),
+    note TEXT NOT NULL DEFAULT '',
+    proof_id INTEGER,
+    transfer_date TEXT,
+    recorded_by INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    voided_at TEXT,
+    voided_by INTEGER REFERENCES users(id),
+    void_reason TEXT
+  );
+  CREATE INDEX bukuwarga_payments_house ON bukuwarga_payments(house_id);
+  CREATE TABLE bukuwarga_payment_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    payment_id INTEGER NOT NULL REFERENCES bukuwarga_payments(id),
+    type_id INTEGER REFERENCES bukuwarga_dues_types(id),
+    month TEXT,
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    owed INTEGER NOT NULL
+  );
+  CREATE INDEX bukuwarga_payment_lines_payment ON bukuwarga_payment_lines(payment_id);
+  CREATE TABLE bukuwarga_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE,
+    direction TEXT NOT NULL CHECK(direction IN ('in', 'out')),
+    fixed INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT,
+    UNIQUE (name, direction)
+  );
+  INSERT INTO bukuwarga_categories (id, name, direction, fixed) VALUES (1, 'Iuran', 'in', 1), (2, 'Saldo awal', 'in', 1),
+    (3, 'Donasi', 'in', 0), (4, 'Pemasukan lain', 'in', 0), (5, 'Kebersihan', 'out', 0), (6, 'Keamanan', 'out', 0),
+    (7, 'Perbaikan', 'out', 0), (8, 'Sosial', 'out', 0), (9, 'Pengeluaran lain', 'out', 0);
+  CREATE TABLE bukuwarga_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK(direction IN ('in', 'out')),
+    category_id INTEGER NOT NULL REFERENCES bukuwarga_categories(id),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    method TEXT NOT NULL CHECK(method IN ('tunai', 'transfer')),
+    note TEXT NOT NULL DEFAULT '',
+    file_id INTEGER,
+    payment_id INTEGER UNIQUE REFERENCES bukuwarga_payments(id),
+    recorded_by INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    voided_at TEXT,
+    voided_by INTEGER REFERENCES users(id),
+    void_reason TEXT
+  );
+  CREATE INDEX bukuwarga_entries_date ON bukuwarga_entries(date, id);
+  CREATE UNIQUE INDEX bukuwarga_entries_opening ON bukuwarga_entries(category_id) WHERE category_id = 2 AND voided_at IS NULL;
+  -- The cash book's totals per month and category (voided entries left out), changed in the same write as the entry: a
+  -- balance or a report reads a few rows instead of every entry.
+  CREATE TABLE bukuwarga_cash_months (
+    month TEXT NOT NULL,
+    category_id INTEGER NOT NULL REFERENCES bukuwarga_categories(id),
+    total INTEGER NOT NULL,
+    PRIMARY KEY (month, category_id)
+  ) WITHOUT ROWID;
+  CREATE TABLE bukuwarga_closings (
+    month TEXT PRIMARY KEY,
+    balance INTEGER NOT NULL,
+    houses_paid INTEGER NOT NULL,
+    houses_charged INTEGER NOT NULL,
+    closed_by INTEGER NOT NULL REFERENCES users(id),
+    closed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE bukuwarga_counters (
+    scope TEXT NOT NULL,
+    period TEXT NOT NULL,
+    last INTEGER NOT NULL,
+    PRIMARY KEY (scope, period)
+  ) WITHOUT ROWID;`,
+  },
 ]

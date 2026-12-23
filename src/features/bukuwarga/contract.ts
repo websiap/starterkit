@@ -105,7 +105,7 @@ export type HouseRow = {
 }
 export type Resident = { name: string; relation: string; phone: string }
 export type HouseDetail = HouseRow & { residents: Resident[] }
-export type HouseInput = { number: string; rt: string; headName: string; phone: string; status: HouseStatus; billedFrom: string | null }
+export type HouseInput = { number: string; rt: string; headName: string; phone: string; status: HouseStatus; billedFrom: string | null; /** Only in an import. */ opening: number }
 
 export const HOUSE_NUMBER_TAKEN = 'Nomor rumah sudah dipakai.'
 export const BAD_PHONE = 'Nomor WhatsApp tidak valid.'
@@ -124,7 +124,10 @@ export function parseHouse(value: unknown): HouseInput | { errors: Record<string
   if (status !== 'dihuni' && status !== 'kosong') errors.status = 'Status harus dihuni atau kosong.'
   const from = input.billedFrom === undefined || input.billedFrom === null || input.billedFrom === '' ? null : monthValue(typeof input.billedFrom === 'string' ? input.billedFrom.trim() : '')
   if (from === null && input.billedFrom) errors.billedFrom = 'Tulis bulan seperti 2026-07.'
-  return Object.keys(errors).length ? { errors } : { number: number!, rt: rt!.toUpperCase(), headName: headName!, phone: phone!, status: status as HouseStatus, billedFrom: from }
+  const typedOpening = typeof input.openingArrears === 'string' ? input.openingArrears.trim().replace(/^rp\.?\s*/i, '') : ''
+  const opening = /^(\d+|\d{1,3}([.,]\d{3})+)$/.test(typedOpening) ? amountValue(Number(typedOpening.replace(/[.,]/g, ''))) : typedOpening ? null : 0
+  if (opening === null) errors.openingArrears = 'Tulis rupiah bulat, misalnya 150000.'
+  return Object.keys(errors).length ? { errors } : { opening: opening!, number: number!, rt: rt!.toUpperCase(), headName: headName!, phone: phone!, status: status as HouseStatus, billedFrom: from }
 }
 
 export function parseResidents(value: unknown): Resident[] | AppError {
@@ -146,3 +149,64 @@ export type StaffRow = { userId: number; username: string; name: string; active:
 /** Decides who may read a history row: an area of `SEES`, or `general` for everyone with the history. */
 export type AuditArea = 'dues' | 'cash' | 'proofs' | 'letters' | 'codes' | 'general'
 export type AuditRow = { id: number; at: string; by: string; action: string; subject: string; before: string; after: string }
+
+// ---------- Dues and payments (SPEC 5) ----------
+
+export type DuesKind = 'monthly' | 'once'
+export type Rate = { from: string; amount: number; vacantAmount: number }
+export type DuesType = { id: number; name: string; kind: DuesKind; startMonth: string; endMonth: string | null; dueDate: string | null; archived: boolean; rates: Rate[] }
+export type Exemption = { id: number; houseId: number; typeId: number; from: string; to: string | null; amount: number; reason: string }
+export type CellState = 'belum' | 'sebagian' | 'lunas' | 'bebas'
+export const STATE_LABEL: Record<CellState, string> = { belum: 'Belum', sebagian: 'Sebagian', lunas: 'Lunas', bebas: 'Bebas' }
+/** A month of one kind of dues for one house. `left` is what can still be paid for it. */
+export type Cell = { state: CellState; cost: number; paid: number; left: number }
+/** Something a house can pay: opening arrears (`typeId` null), a month, or a one-time type (`month` null). */
+export type Item = { typeId: number | null; month: string | null; label: string; left: number }
+export type LineInput = { typeId: number | null; month: string | null; amount: number }
+export type Method = 'tunai' | 'transfer'
+export const METHOD_LABEL: Record<Method, string> = { tunai: 'Tunai', transfer: 'Transfer' }
+/** How far a month may be paid ahead (SPEC 5.3). */
+export const MAX_AHEAD = 12
+
+export type Grid = {
+  types: DuesType[]; typeId: number | null; months: string[]; rts: string[]
+  rows: { id: number; number: string; rt: string; headName: string; cells: (Cell | null)[] }[]
+  /** Per month: houses settled, out of houses charged. */
+  totals: { paid: number; charged: number }[]
+}
+export type HouseDues = {
+  id: number; number: string; headName: string; /** Only for a role that may see houses. */ phone?: string; arrears: number; arrearsItems: Item[]
+  opening: { amount: number; paid: number; note: string }; billedFrom: string
+  types: { id: number; name: string; cells: { month: string | null; label: string; cell: Cell }[] }[]
+  /** In the order money fills them: opening arrears, then the oldest months. */
+  payable: Item[]
+  /** The months after the current one, per monthly type. */
+  ahead: { typeId: number; name: string; items: Item[] }[]
+  exemptions: (Exemption & { typeName: string })[]
+}
+export type PaymentRow = { id: number; number: string; token: string; date: string; houseId: number; houseNumber: string; headName: string; method: Method; total: number; voided: boolean; summary: string; /** Only for a role that may see houses. */ phone?: string }
+export type Receipt = {
+  number: string; date: string; transferDate: string | null; method: Method; total: number; note: string
+  house: { number: string; headName: string }; lines: { label: string; amount: number }[]; recordedBy: string
+  voided: boolean; voidReason: string; community: Community
+}
+
+/** Shares `amount` over `items` in order; `rest` is what found no place. */
+export function fill(amount: number, items: readonly Item[]): { lines: LineInput[]; rest: number } {
+  const lines: LineInput[] = []
+  let rest = amount
+  for (const item of items) {
+    if (rest <= 0) break
+    const part = Math.min(rest, item.left)
+    if (part > 0) { lines.push({ typeId: item.typeId, month: item.month, amount: part }); rest -= part }
+  }
+  return { lines, rest }
+}
+
+export const FUTURE_DATE = 'Tanggal tidak boleh di masa depan.'
+export const REASON_REQUIRED = 'Alasan wajib diisi.'
+export const closedMessage = (month: string) => `Bulan ${monthName(month)} sudah ditutup.`
+
+export function receiptMessage(r: { number: string; houseNumber: string; total: number }, url: string, community: string) {
+  return `Terima kasih. Pembayaran iuran rumah ${r.houseNumber} sebesar ${rupiah(r.total)} sudah kami terima.\nNo. kuitansi: ${r.number}\n${url}\n${community}`
+}

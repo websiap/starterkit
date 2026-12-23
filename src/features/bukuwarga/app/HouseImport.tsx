@@ -17,8 +17,9 @@ const FIELDS: ImportField[] = [
   { id: 'phone', label: 'WhatsApp', aliases: ['no wa', 'nomor wa', 'wa', 'hp', 'no hp', 'nomor hp', 'telepon'] },
   { id: 'status', label: 'Status', hint: 'dihuni atau kosong. Kosongkan untuk dihuni.' },
   { id: 'billedFrom', label: 'Mulai ditagih', aliases: ['ditagih sejak'], hint: 'Bulan seperti 2026-07. Kosongkan untuk bulan ini.' },
+  { id: 'openingArrears', label: 'Tunggakan awal', aliases: ['tunggakan', 'sisa tunggakan'], hint: 'Utang sebelum memakai aplikasi. Hanya admin yang bisa mengisinya.' },
 ]
-const EXAMPLE = [['Nomor rumah', 'RT', 'Kepala rumah', 'WhatsApp', 'Status', 'Mulai ditagih'], ['A-01', '07', 'Hendra Wijaya', '0812 3456 7890', 'dihuni', ''], ['A-02', '07', 'Rumah kosong', '', 'kosong', '']]
+const EXAMPLE = [['Nomor rumah', 'RT', 'Kepala rumah', 'WhatsApp', 'Status', 'Mulai ditagih', 'Tunggakan awal'], ['A-01', '07', 'Hendra Wijaya', '0812 3456 7890', 'dihuni', '', '150000'], ['A-02', '07', 'Rumah kosong', '', 'kosong', '', '']]
 
 const preview = async (records: ImportRecord[]) => (await request<{ issues: ImportIssue[] }>('/api/bukuwarga/houses/import', 'POST', { records })).issues
 const commit = async (records: ImportRecord[]) => `${(await request<{ created: number }>('/api/bukuwarga/houses/import', 'POST', { records, commit: true })).created} rumah ditambahkan.`

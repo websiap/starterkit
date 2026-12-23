@@ -9,6 +9,7 @@ const every: Role[] = ['admin', ...STAFF_ROLES]
 const not = (...roles: Role[]) => every.filter(role => !roles.includes(role))
 const HOUSES = { allow: ['admin', 'ketua', 'sekretaris'] as Role[], see: ['bendahara'] as Role[] }
 const ADMIN = { allow: ['admin'] as Role[], see: [...STAFF_ROLES] as Role[] }
+const DUES = { allow: ['admin', 'bendahara'] as Role[], see: ['ketua', 'sekretaris', 'pengawas'] as Role[] }
 const MISSING = 9999
 
 const RULES: Record<string, Rule> = {
@@ -24,9 +25,23 @@ const RULES: Record<string, Rule> = {
   bukuwargaHouseCode: { args: [MISSING], allow: ['admin', 'bendahara'] },
   bukuwargaHouseImportPreview: { args: [[]], ...HOUSES },
   bukuwargaHouseImport: { args: [[]], ...HOUSES },
+  bukuwargaDuesTypeList: { args: [], allow: every },
+  bukuwargaDuesTypeCreate: { args: [{}], ...DUES },
+  bukuwargaDuesTypeUpdate: { args: [MISSING, {}], ...DUES },
+  bukuwargaDuesTypeDelete: { args: [MISSING], ...DUES },
+  bukuwargaDuesRateSet: { args: [MISSING, {}], ...DUES },
+  bukuwargaDuesRateDelete: { args: [MISSING, '2030-01'], ...DUES },
+  bukuwargaExemptionSave: { args: [MISSING, {}], ...DUES },
+  bukuwargaExemptionDelete: { args: [MISSING, MISSING], ...DUES },
+  bukuwargaHouseBilling: { args: [MISSING, {}], ...DUES },
+  bukuwargaHouseDues: { args: [MISSING], allow: every },
+  bukuwargaDuesGrid: { args: [''], allow: every },
+  bukuwargaPay: { args: [{}], ...DUES },
+  bukuwargaPaymentVoid: { args: [MISSING, {}], ...DUES },
+  bukuwargaPaymentList: { args: [''], allow: every },
 }
 /** Methods without a signed-in officer, tested where they are used. */
-const OPEN = ['bukuwargaMe']
+const OPEN = ['bukuwargaMe', 'bukuwargaReceipt']
 
 it('TC-01: every method lets in the roles of SPEC 2 and nobody else', async () => {
   const { adminId } = await world()

@@ -4,9 +4,10 @@ import type { ImportIssue } from '@/ui/paste/mapping'
 import { changing, seeing, type Actor } from './access'
 import { writeAudit } from './audit'
 import {
-  HOUSE_ARCHIVED, HOUSE_NUMBER_TAKEN, SEES, conflict, invalid, isError, monthName, notFound, parseHouse, parseResidents,
+  CHANGES, HOUSE_ARCHIVED, HOUSE_NUMBER_TAKEN, SEES, conflict, invalid, isError, monthName, notFound, parseHouse, parseResidents,
   type AppError, type HouseDetail, type HouseInput, type HouseRow, type HouseStatus, type Resident,
 } from './contract'
+import { setOpening } from './dues'
 import { today } from './time'
 
 // Houses and residents (SPEC 4). A house's status is a history by month: the latest row on or before a month counts.
@@ -67,6 +68,7 @@ function insert(sql: SqlStorage, input: HouseInput): number {
     input.number, sortKey(input.number), input.rt, input.headName, input.phone, from, newCode(sql)).one()
   // The first status holds for every month the house is charged.
   sql.exec("INSERT INTO bukuwarga_house_statuses (house_id, from_month, status) VALUES (?, '2000-01', ?)", id, input.status)
+  if (input.opening) setOpening(sql, id, input.opening)
   return id
 }
 
@@ -149,7 +151,7 @@ export function replaceCode(sql: SqlStorage, userId: number, id: number): HouseD
 export const IMPORT_MAX = 1000
 type Checked = { input: HouseInput; row: number }
 
-function check(sql: SqlStorage, records: unknown): { rows: Checked[]; issues: ImportIssue[] } | AppError {
+function check(sql: SqlStorage, actor: Actor, records: unknown): { rows: Checked[]; issues: ImportIssue[] } | AppError {
   if (!Array.isArray(records) || !records.length) return invalid('Tidak ada baris untuk diimpor.')
   if (records.length > IMPORT_MAX) return invalid(`Maksimal ${IMPORT_MAX} baris sekali impor.`)
   const existing = new Set(sql.exec<{ number: string }>('SELECT number FROM bukuwarga_houses').toArray().map(row => row.number.toLowerCase()))
@@ -161,6 +163,7 @@ function check(sql: SqlStorage, records: unknown): { rows: Checked[]; issues: Im
     if (existing.has(key)) issues.push({ row, field: 'number', message: HOUSE_NUMBER_TAKEN })
     else if (seen.has(key)) issues.push({ row, field: 'number', message: 'Nomor rumah ini muncul dua kali.' })
     seen.add(key)
+    if (input.opening && !CHANGES[actor.role].includes('dues')) issues.push({ row, field: 'openingArrears', message: 'Tunggakan awal hanya bisa diisi admin.' })
     rows.push({ input, row })
   })
   return { rows, issues }
@@ -169,7 +172,7 @@ function check(sql: SqlStorage, records: unknown): { rows: Checked[]; issues: Im
 export function previewImport(sql: SqlStorage, userId: number, records: unknown): { issues: ImportIssue[] } | AppError {
   const actor = changing(sql, userId, 'houses', 'houses')
   if (isError(actor)) return actor
-  const checked = check(sql, records)
+  const checked = check(sql, actor, records)
   return isError(checked) ? checked : { issues: checked.issues }
 }
 
@@ -177,7 +180,7 @@ export function previewImport(sql: SqlStorage, userId: number, records: unknown)
 export function importHouses(sql: SqlStorage, userId: number, records: unknown): { created: number } | AppError {
   const actor = changing(sql, userId, 'houses', 'houses')
   if (isError(actor)) return actor
-  const checked = check(sql, records)
+  const checked = check(sql, actor, records)
   if (isError(checked)) return checked
   if (checked.issues.length) return invalid(`Baris ${checked.issues[0]!.row + 1}: ${checked.issues[0]!.message}`)
   for (const { input } of checked.rows) insert(sql, input)

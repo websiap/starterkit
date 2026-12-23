@@ -1,6 +1,6 @@
 # BukuWarga: build plan
 
-Status: phase 2, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 3, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -38,13 +38,13 @@ Exit: the admin gives roles, and a list of houses comes in from a spreadsheet. T
 
 ### 2. Dues and payments
 
-- [ ] Kinds of dues, rates, exemptions, and opening arrears (also in the import): migration, methods, settings page.
-- [ ] `costOf(house, type, month)` as a pure function with its own tests, then arrears and month states read in bulk for 500 houses without one query per house, kept in the Durable Object's memory by date and cleared on write.
-- [ ] A test fixture of 500 houses with 36 months of payments; measure the rows read by arrears, the grid, and one payment, and write the numbers in the log before building the screens.
-- [ ] Cash tables (`categories`, `entries`), because each payment makes an entry; the `counters` table and payment numbers (from `school-payment` `numbers.ts`).
-- [ ] Recording and voiding a payment in one `write(...)`, opening arrears and oldest months first, surplus ahead.
-- [ ] The dues grid, with one-tap payment and "Urungkan".
-- [ ] The payment form and the receipt at `/kuitansi/:token`, with print styles (from `school-payment` `print.tsx`).
+- [x] Kinds of dues, rates, exemptions, and opening arrears (also in the import): migration, methods, settings page.
+- [x] `costOf(house, type, month)` as a pure function with its own tests, then arrears and month states read in bulk for 500 houses without one query per house, kept in the Durable Object's memory by date and cleared on write.
+- [x] A test fixture of 500 houses with 36 months of payments; measure the rows read by arrears, the grid, and one payment, and write the numbers in the log before building the screens.
+- [x] Cash tables (`categories`, `entries`), because each payment makes an entry; the `counters` table and payment numbers (from `school-payment` `numbers.ts`).
+- [x] Recording and voiding a payment in one `write(...)`, opening arrears and oldest months first, surplus ahead.
+- [x] The dues grid, with one-tap payment and "Urungkan".
+- [x] The payment form and the receipt at `/kuitansi/:token`, with print styles (from `school-payment` `print.tsx`).
 
 Exit: the treasurer records, undoes, and prints payments. Tests: TC-04, TC-05, TC-06, TC-07 (without locked dates), TC-08, TC-24, TC-26, TC-27, TC-28, TC-30.
 
@@ -114,3 +114,4 @@ Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (co
 - 2026-12-23: project created; SPEC written, then approved with 14 decisions (user) (a23a6b6653); plan written (b5426d52c2).
 - 2026-12-23: review of SPEC and PLAN; decisions 15 to 26 and TC-26 to TC-30 added; the 500-house check moved to phase 2 and backup to phase 4.
 - 2026-12-23: Phases 0 and 1 are done: the plugin, officer roles, history, houses, residents, and both imports.
+- 2026-12-23: Phase 2 is done: kinds of dues, rates, exemptions, opening arrears, payments, voids, receipts, and the grid. Measured with 500 houses and 36 months: 2,004 rows for the first arrears read, 0 for the next one and after a payment. The starter's Combobox opens without focus in its search box inside a sheet; HousePicker (app/pay.tsx) works around it.

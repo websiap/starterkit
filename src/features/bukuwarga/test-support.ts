@@ -2,14 +2,19 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
-import { STAFF_ROLES, addMonths, type HouseDetail, type Role, type StaffRole } from './contract'
+import { STAFF_ROLES, addMonths, type DuesType, type HouseDetail, type HouseDues, type Role, type StaffRole } from './contract'
+import { forgetLedger } from './ledger'
 import { todayIn } from '@/ui/period'
 
 // Helpers for the plugin's tests only (never imported by the Worker).
 
 export const db = () => database(env)
 /** Runs `fn` against the Durable Object's SQLite, to arrange or check rows the API does not expose. */
-export const withSql = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(db(), (_, state) => fn(state.storage.sql))
+export const withSql = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(db(), (_, state) => {
+  const result = fn(state.storage.sql)
+  forgetLedger(state.storage.sql)
+  return result
+})
 export const TODAY = todayIn('Asia/Jakarta')
 export const MONTH = TODAY.slice(0, 7)
 export const month = (by: number) => addMonths(MONTH, by)
@@ -35,7 +40,15 @@ export async function world() {
     return { cookie, id }
   }
   const house = (number: string, more: Record<string, unknown> = {}) => ok<HouseDetail>('POST', '/houses', { number, headName: `Warga ${number}`, phone: '0812 3456 7890', ...more })
-  return { admin, adminId: user.id, api, ok, officer, house }
+  /** Monthly dues of Rp50.000 (vacant Rp20.000), moved back to `start` by a direct row: the API only starts dues now or later. */
+  const dues = async (name = 'Iuran bulanan', start = month(-5)) => {
+    const type = await ok<DuesType>('POST', '/dues/types', { name, kind: 'monthly', startMonth: MONTH, amount: 50_000, vacantAmount: 20_000 })
+    await withSql(sql => { sql.exec('UPDATE bukuwarga_dues_types SET start_month = ? WHERE id = ?', start, type.id); sql.exec('UPDATE bukuwarga_dues_rates SET from_month = ? WHERE type_id = ?', start, type.id) })
+    return type.id
+  }
+  const owes = (id: number) => ok<HouseDues>('GET', `/houses/${id}/dues`)
+  const pay = (houseId: number, total: number, more: Record<string, unknown> = {}) => api<{ id: number; number: string; token: string }>('POST', '/payments', { houseId, total, date: TODAY, method: 'tunai', ...more })
+  return { dues, owes, pay, admin, adminId: user.id, api, ok, officer, house }
 }
 export type World = Awaited<ReturnType<typeof world>>
 

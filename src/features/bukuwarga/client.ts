@@ -1,4 +1,4 @@
-import { History, Home, House, UserCog } from 'lucide-react'
+import { History, Home, House, UserCog, Wallet } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { ROLE_LABEL, type Area } from './contract'
 import { loadMe, roleNow, seesNow } from './app/me'
@@ -8,6 +8,7 @@ const sees = (area: Area) => () => seesNow(area)
 export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
+    { area: 'app', path: '/app/iuran', label: 'Iuran', icon: Wallet, order: 10, visible: sees('dues') },
     { area: 'app', path: '/app/rumah', label: 'Rumah', icon: House, order: 30, visible: sees('houses') },
     { area: 'app', path: '/app/riwayat', label: 'Riwayat', icon: History, order: 90, group: 'Pengelolaan', visible: sees('history') },
     { area: 'admin', path: '/admin/pengurus', label: 'Pengurus', icon: UserCog, order: 1 },
