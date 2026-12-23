@@ -130,7 +130,7 @@ const plugin = definePlugin({
     bimbelCreditNoteCreate: write(({ sql }: RpcContext, userId: number, lineId: number, input: unknown) => balance.creditNote(sql, userId, lineId, input)),
     bimbelCreditNoteVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => balance.voidCreditNote(sql, userId, id, input)),
     bimbelPaymentRules: read(({ sql }: RpcContext, userId: number) => rules.paymentRules(sql, userId)),
-    bimbelPaymentRulesSave: write(({ sql }: RpcContext, userId: number, input: unknown) => rules.saveRules(sql, userId, input)),
+    bimbelPaymentRulesSave: write((ctx: RpcContext, userId: number, input: unknown) => rules.saveRules(ctx, userId, input)),
     bimbelBillingGet: read((ctx: RpcContext, userId: number) => autobilling.billingSettings(ctx, userId)),
     bimbelBillingSave: write((ctx: RpcContext, userId: number, input: unknown) => autobilling.saveBillingSettings(ctx, userId, input)),
 
@@ -160,7 +160,7 @@ const plugin = definePlugin({
     bimbelAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     bimbelAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),
   },
-  // The only alarm of the Worker: automatic monthly bills. The first bimbel write after a deploy or a restore arms it.
+  // The only alarm of the Worker: automatic monthly bills and late fees. The first bimbel write after a deploy or a restore arms it.
   alarm: autobilling.alarm,
   afterWrite: (ctx: RpcContext, method: string) => { if (method.startsWith('bimbel')) void autobilling.ensureAlarm(ctx) },
   // Pending kiosk pairing requests live for minutes; after a restore a screen simply asks for a new code.

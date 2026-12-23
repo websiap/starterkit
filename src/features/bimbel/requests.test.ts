@@ -208,7 +208,7 @@ describe('TC-34: the unique code', () => {
 
   it('needs verification, codes and an account; and at least one open invoice', async () => {
     const { a, student, invoice } = await billed()
-    const rules = { verifyTransfers: true, transferInfo: '', uniqueCode: true, uniqueCodePolicy: 'pendapatan', autoApplyBalance: true }
+    const rules = { verifyTransfers: true, transferInfo: '', uniqueCode: true, uniqueCodePolicy: 'pendapatan', autoApplyBalance: true, lateFee: 0, graceDays: 7 }
     await refused(() => sendPost(a, student.id, [invoice]), 409, 'Kode unik sedang dimatikan.')
     await refused(() => a.put('/api/bimbel/payment-rules', rules), 400, 'Isi rekening tujuan dulu.')
     await refused(() => a.put('/api/bimbel/payment-rules', { ...rules, transferInfo: 'BCA', uniqueCodePolicy: 'lain' }), 400, 'Pilih ke mana uang dari kode unik masuk.')

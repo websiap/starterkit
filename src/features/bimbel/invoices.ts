@@ -25,7 +25,7 @@ export type Branch = { id: number; code: string }
 export type NewLine = Draft & { feeId: number; category: string }
 
 /** `INV/<CODE>/<yyyy>/<nnnnnn>`: a counter per branch and year of issue. */
-function nextNumber(sql: SqlStorage, branch: Branch, issuedOn: string): string {
+export function nextNumber(sql: SqlStorage, branch: Branch, issuedOn: string): string {
   const year = Number(issuedOn.slice(0, 4))
   const { last } = sql.exec<{ last: number }>(`INSERT INTO bimbel_invoice_counters (branch_id, year, last) VALUES (?, ?, 1)
     ON CONFLICT(branch_id, year) DO UPDATE SET last = last + 1 RETURNING last`, branch.id, year).one()
@@ -203,34 +203,42 @@ export function getInvoice(sql: SqlStorage, userId: number, id: number): Invoice
     WHERE l.invoice_id = ? GROUP BY p.id ORDER BY p.paid_on, p.id`, id).toArray().map(({ voidedAt, ...payment }) => ({ ...payment, voided: voidedAt !== null }))
   const money = new Map(sql.exec<{ id: number; paid: number; credited: number }>(`SELECT l.id, ${PAID_SQL} AS paid, ${CREDITED_SQL} AS credited FROM bimbel_invoice_lines l WHERE l.invoice_id = ?`, id).toArray().map(({ id, ...line }) => [id, line]))
   const [invoice] = withLines(sql, [row])
-  return { ...invoice!, lines: invoice!.lines.map(line => ({ ...line, ...money.get(line.id)! })), payments, uses: usesOf(sql, id), creditNotes: creditNotesOf(sql, 'x.id', id) }
+  const related = sql.exec<{ id: number; number: string; voided: number; base: number }>(`SELECT o.id, o.number, o.voided_at IS NOT NULL AS voided, o.id = x.late_of AS base FROM bimbel_invoices x JOIN bimbel_invoices o ON o.id = x.late_of OR o.late_of = x.id WHERE x.id = ?`, id).toArray()
+    .map(({ voided, base, ...other }) => ({ ...other, voided: voided === 1, base: base === 1 }))
+  return { ...invoice!, lateOf: related.find(other => other.base) ?? null, lateFee: related.find(other => !other.base) ?? null, lines: invoice!.lines.map(line => ({ ...line, ...money.get(line.id)! })), payments, uses: usesOf(sql, id), creditNotes: creditNotesOf(sql, 'x.id', id) }
 }
 
 // ---------- Voiding ----------
 
-/** Voids invoices nothing was paid on or credited. The lines keep their periods, so they are never billed again. */
+/**
+ * Voids invoices nothing was paid on or credited. The lines keep their periods, so they are never billed again. An unpaid
+ * late fee goes with the invoice it is for.
+ */
 export function voidUnpaid(sql: SqlStorage, ids: number[], reason: string) {
   for (const id of ids) {
     sql.exec("UPDATE bimbel_invoices SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), void_reason = ?, owed = 0 WHERE id = ? AND owed = total AND voided_at IS NULL", reason, id)
     cancelRequests(sql, id)
+    const fee = sql.exec<{ id: number }>('SELECT f.id FROM bimbel_invoices f JOIN bimbel_invoices x ON x.id = f.late_of WHERE f.late_of = ? AND f.voided_at IS NULL AND x.voided_at IS NOT NULL', id).toArray()
+    if (fee.length) voidUnpaid(sql, fee.map(row => row.id), 'Tagihan asalnya dibatalkan')
   }
 }
 
-/** `{ reason, again }`: only while nothing was paid or credited. `again` releases the periods, so the next run for that month bills them once more. */
+/** `{ reason, again }`: only while nothing was paid or credited. `again` releases the periods, so the next run for that month bills them once more. Voiding a late fee is `Hapus denda`: it never comes back. */
 export function voidInvoice(sql: SqlStorage, userId: number, id: number, value: unknown): { ok: true } | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
-  const row = sql.exec<{ branch_id: number; number: string; total: number; paid: number; owed: number; voided_at: string | null }>('SELECT branch_id, number, total, paid, owed, voided_at FROM bimbel_invoices WHERE id = ?', id).toArray()[0]
+  const row = sql.exec<{ branch_id: number; number: string; total: number; paid: number; owed: number; voided_at: string | null; late_of: number | null }>('SELECT branch_id, number, total, paid, owed, voided_at, late_of FROM bimbel_invoices WHERE id = ?', id).toArray()[0]
   if (!row || !reaches(actor, row.branch_id)) return notFound('Tagihan')
   const input = asRecord(value)
   const reason = text(input?.reason, 300)
   if (!reason) return invalid('Alasan pembatalan wajib diisi.', { reason: 'Alasan pembatalan wajib diisi.' })
   if (row.voided_at) return conflict('Tagihan ini sudah dibatalkan.')
   if (row.owed < row.total) return conflict(row.paid ? 'Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.' : 'Tagihan ini punya nota kredit. Batalkan nota kreditnya dulu.')
-  const again = input?.again === true
+  const again = input?.again === true && row.late_of === null
   voidUnpaid(sql, [id], reason)
   if (again) sql.exec('UPDATE bimbel_invoice_lines SET holds_period = 0 WHERE invoice_id = ?', id)
-  writeAudit(sql, actor, { action: 'Tagihan dibatalkan', branchId: row.branch_id, detail: { invoiceId: id, number: row.number, total: row.total, reason, again } })
+  writeAudit(sql, actor, row.late_of === null ? { action: 'Tagihan dibatalkan', branchId: row.branch_id, detail: { invoiceId: id, number: row.number, total: row.total, reason, again } }
+    : { action: 'Denda dihapus', branchId: row.branch_id, detail: { invoiceId: id, number: row.number, total: row.total, reason } })
   return { ok: true }
 }
 

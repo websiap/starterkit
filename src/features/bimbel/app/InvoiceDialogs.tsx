@@ -62,8 +62,14 @@ export function GenerateDialog({ branchId, month, onClose }: { branchId: number 
   )
 }
 
-export function VoidInvoiceDialog({ invoice, onClose }: { invoice: Pick<Invoice, 'id' | 'studentName' | 'total' | 'lines'>; onClose: () => void }) {
+export function VoidInvoiceDialog({ invoice, onClose }: { invoice: Pick<InvoiceDetail, 'id' | 'studentName' | 'total' | 'lines' | 'lateOf'>; onClose: () => void }) {
   const [again, setAgain] = useState(false)
+  if (invoice.lateOf) return (
+    <FormDialog title="Hapus denda" description={`${invoice.studentName}: ${invoiceText(invoice)}, ${rupiah(invoice.total)}. Denda ini tidak akan terbit lagi.`} submit="Hapus denda" busyLabel="Menghapus…" destructive onClose={onClose}
+      onSubmit={async (data) => { await request(`/api/bimbel/invoices/${invoice.id}/void`, 'POST', { reason: data.get('reason') }); toast.success('Denda dihapus dan tidak akan terbit lagi.'); onClose() }}>
+      <Field label="Alasan" htmlFor="cancel-reason"><Input id="cancel-reason" name="reason" required maxLength={300} /></Field>
+    </FormDialog>
+  )
   return (
     <FormDialog title="Batalkan tagihan" description={`${invoice.studentName}: ${invoiceText(invoice)}, ${rupiah(invoice.total)}.`} submit="Batalkan tagihan" busyLabel="Membatalkan…" destructive onClose={onClose}
       onSubmit={async (data) => { await request(`/api/bimbel/invoices/${invoice.id}/void`, 'POST', { reason: data.get('reason'), again }); toast.success('Tagihan dibatalkan.'); onClose() }}>
@@ -96,10 +102,12 @@ function Records({ title, undoLabel, rows }: { title: string; undoLabel: string;
   )
 }
 
+const InvoiceLink = ({ to, onOpen }: { to: { id: number; number: string }; onOpen: (id: number) => void }) => <button type="button" className="font-mono text-xs text-primary underline" onClick={() => onOpen(to.id)}>{to.number}</button>
+
 type Asking = { invoice: InvoiceDetail } | { receipt: InvoicePayment } | { credit: InvoiceDetail['lines'][number] } | { note: CreditNote } | { use: { id: number; amount: number } }
 
 /** One invoice: its lines, what paid it (receipts, balance), its credit notes, and voiding any of them. */
-export function InvoiceDrawer({ id, onClose, onPay }: { id: string | null; onClose: () => void; onPay: (target: PayTarget) => void }) {
+export function InvoiceDrawer({ id, onOpen, onClose, onPay }: { id: string | null; onOpen: (id: number) => void; onClose: () => void; onPay: (target: PayTarget) => void }) {
   const { pusat } = useBranch()
   const query = useQuery<InvoiceDetail>({ queryKey: [`/api/bimbel/invoices/${id}`], enabled: id !== null })
   const [asking, setAsking] = useState<Asking | null>(null)
@@ -112,11 +120,13 @@ export function InvoiceDrawer({ id, onClose, onPay }: { id: string | null; onClo
       subtitle={invoice && <><span className="font-mono text-xs">{invoice.number}</span><br />Terbit {fullDate(invoice.issuedOn)}, jatuh tempo {fullDate(invoice.dueOn)}</>}
       actions={invoice && invoice.status !== 'batal' && <>
         {invoice.owed > 0 && <Button size="sm" onClick={() => onPay({ studentId: invoice.studentId, studentName: invoice.studentName, parentName: invoice.parentName, invoiceId: invoice.id })}><Banknote />Bayar</Button>}
-        {invoice.owed === invoice.total && <Button size="sm" variant="outline" onClick={() => setAsking({ invoice })}><Undo2 />Batalkan tagihan</Button>}
+        {invoice.owed === invoice.total && <Button size="sm" variant="outline" onClick={() => setAsking({ invoice })}><Undo2 />{invoice.lateOf ? 'Hapus denda' : 'Batalkan tagihan'}</Button>}
       </>}>
       {invoice && (
         <div className="space-y-5 text-sm">
-          {invoice.status === 'batal' && <p className="text-muted-foreground">Dibatalkan: {invoice.voidReason}</p>}
+          {invoice.status === 'batal' && <p className="text-muted-foreground">Dibatalkan: {invoice.voidReason}{invoice.lateOf && '. Denda ini tidak akan terbit lagi.'}</p>}
+          {invoice.lateOf && <p className="text-muted-foreground">Denda untuk <InvoiceLink to={invoice.lateOf} onOpen={onOpen} />. Satu tagihan hanya kena denda satu kali.</p>}
+          {invoice.lateFee && <p className="text-muted-foreground">Dendanya: <InvoiceLink to={invoice.lateFee} onOpen={onOpen} />{invoice.lateFee.voided && ' (dihapus)'}.</p>}
           <div className="space-y-2 rounded-lg border p-4">
             {invoice.lines.map(line => (
               <div key={line.id}>

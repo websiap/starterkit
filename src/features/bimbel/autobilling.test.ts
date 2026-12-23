@@ -1,6 +1,8 @@
 import { runDurableObjectAlarm } from 'cloudflare:test'
-import { describe, expect, it } from 'vitest'
-import { api, currentMonth, db, json, newBranch, newProgram, newStaff, studentBody, withSql, type Api } from './test-support'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { alarmAt, alarmTime, api, currentMonth, db, json, newBranch, newProgram, newStaff, studentBody, withSql, type Api } from './test-support'
+
+afterEach(() => { vi.useRealTimers() })
 
 describe('automatic billing', () => {
   const settings = (a: Api, body: unknown, cookie = a.admin) => a.put('/api/bimbel/billing', body, cookie)
@@ -40,7 +42,8 @@ describe('automatic billing', () => {
     await settings(a, { autoBilling: false, billingDay: 1 })
     expect(await runDurableObjectAlarm(db())).toBe(false)
     await settings(a, { autoBilling: true, billingDay: 1 })
-    expect(await runDurableObjectAlarm(db())).toBe(true)
+    // Time moves to the first of next month, when it is due.
+    await alarmAt((await alarmTime())!)
     const invoices = (sql: SqlStorage) => sql.exec('SELECT 1 FROM bimbel_invoices').toArray().length
     const after = await withSql(sql => ({ invoices: invoices(sql), runs: sql.exec<{ source: string; branch_id: number | null }>('SELECT source, branch_id FROM bimbel_billing_runs').toArray(), audit: sql.exec<{ username: string }>("SELECT username FROM bimbel_audit WHERE action = 'Tagihan otomatis'").toArray() }))
     expect(after.invoices).toBe(2)

@@ -159,7 +159,7 @@ export default function StudentCard() {
       {card.ledger.length > 0 && <section className="space-y-3"><h2 className="font-semibold">Buku saldo</h2><Ledger entries={card.ledger} onUndo={pusat ? entry => setDialog({ undo: entry }) : undefined} /></section>}
       <section className="space-y-3"><h2 className="font-semibold">Riwayat tagihan dan pembayaran</h2><History card={card} view={drawer.open} /></section>
 
-      <InvoiceDrawer id={drawer.id} onClose={drawer.close} onPay={setPaying} />
+      <InvoiceDrawer id={drawer.id} onOpen={drawer.open} onClose={drawer.close} onPay={setPaying} />
       {sending.dialog}
       {paying && <PaySheet {...paying} onClose={() => setPaying(null)} />}
       {stopping && <StopDialog enrollment={stopping} onClose={() => setStopping(null)} />}

@@ -525,7 +525,8 @@ export type Invoice = {
 /** `amount`: on an invoice, the part of the payment that went to it. */
 export type InvoicePayment = { id: number; number: string; amount: number; paidOn: string; method: PayMethod; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
 /** What was paid on a line, from the balance too, and what credit notes took off it. The rest is owed. */
-export type InvoiceDetail = Omit<Invoice, 'lines'> & { lines: (InvoiceLine & { paid: number; credited: number })[]; payments: InvoicePayment[]; uses: BalanceUse[]; creditNotes: CreditNote[] }
+export type InvoiceDetail = Omit<Invoice, 'lines'> & { lines: (InvoiceLine & { paid: number; credited: number })[]; payments: InvoicePayment[]; uses: BalanceUse[]; creditNotes: CreditNote[]; /** The invoice this late fee is for. */ lateOf: InvoiceRef | null; /** The late fee this invoice got; at most one, ever. */ lateFee: InvoiceRef | null }
+type InvoiceRef = { id: number; number: string; voided: boolean }
 /** `totals` cover the whole month, whatever the filter; voided invoices are left out. */
 export type InvoiceList = { items: Invoice[]; total: number; totals: { billed: number; paid: number; owed: number } }
 export type InvoiceRun = { created: number; existing: number; /** Students with a fee nobody priced yet. */ noPrice: string[] }
@@ -614,7 +615,7 @@ export type Transfer = {
 /** Where the rupiah of a unique code go when the transfer is received. */
 export type CodePolicy = 'pendapatan' | 'saldo'
 /** The options of the dialog `Transfer & denda`. */
-export type PaymentRules = { verifyTransfers: boolean; transferInfo: string; uniqueCode: boolean; uniqueCodePolicy: CodePolicy; autoApplyBalance: boolean }
+export type PaymentRules = { verifyTransfers: boolean; transferInfo: string; uniqueCode: boolean; uniqueCodePolicy: CodePolicy; autoApplyBalance: boolean; /** Rupiah per late invoice; 0 is off. */ lateFee: number; /** Days after the due date before it comes. */ graceDays: number }
 /** `waiting`: transfers that still have to be verified, whatever the options say now. */
 export type SavedRules = PaymentRules & { waiting: number }
 

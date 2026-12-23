@@ -16,6 +16,7 @@ import { RowActions } from '@/ui/RowActions'
 import { StatCard } from '@/ui/StatCard'
 import { INVOICE_STATUS_LABEL, invoiceText, rupiah, type ArrearsRow, type Invoice, type InvoiceList, type InvoiceStatus, type ProgramReport } from '../contract'
 import { monthLabel } from '../periods'
+import { daysBetween } from '../time'
 import { branchParam, useBranch } from './branch'
 import { AutoBillingDialog, GenerateDialog, InvoiceBadge, InvoiceDrawer, WaitingBadge } from './InvoiceDialogs'
 import { BigMoney } from './fields'
@@ -50,7 +51,7 @@ function List({ pay, view, month }: TabProps) {
   const columns: Column<Invoice>[] = [
     { id: 'name', header: 'Siswa', sortable: true, className: 'min-w-32', cell: v => <div><Link className="font-medium hover:text-primary hover:underline" to={`/app/siswa/${v.studentId}`}>{v.studentName}</Link>{!branchId && <div className="text-xs text-muted-foreground">{v.branchName}</div>}</div> },
     { id: 'lines', header: 'Isi tagihan', className: 'min-w-48', cell: v => <button type="button" className="text-left hover:text-primary hover:underline" onClick={() => view(v.id)}>{v.lines.map((line, i) => <span key={i} className="block">{line.description}</span>)}<span className="font-mono text-xs text-muted-foreground">{v.number}</span></button> },
-    { id: 'due', header: 'Jatuh tempo', sortable: true, className: 'whitespace-nowrap', cell: v => v.owed > 0 && v.dueOn < today ? <span className="text-destructive">{fullDate(v.dueOn)}<span className="block text-xs">lewat jatuh tempo</span></span> : fullDate(v.dueOn) },
+    { id: 'due', header: 'Jatuh tempo', sortable: true, className: 'whitespace-nowrap', cell: v => v.owed > 0 && v.dueOn < today ? <span className="text-destructive">{fullDate(v.dueOn)}<span className="block text-xs">lewat {daysBetween(v.dueOn, today)} hari</span></span> : fullDate(v.dueOn) },
     { id: 'total', header: 'Total', sortable: true, cell: v => <span className="tabular-nums whitespace-nowrap">{rupiah(v.total)}</span> },
     { id: 'left', header: 'Sisa', cell: v => <span className="font-medium tabular-nums whitespace-nowrap">{v.owed ? rupiah(v.owed) : '—'}</span> },
     { id: 'status', header: 'Status', sortable: true, cell: v => <div className="flex flex-wrap gap-1"><InvoiceBadge status={v.status} />{v.waiting && <WaitingBadge />}</div> },
@@ -161,7 +162,7 @@ export default function Invoices() {
         {tab !== 'tunggakan' && <MonthInput month={month} />}
       </div>
       <Tab pay={setPaying} view={drawer.open} month={month} />
-      <InvoiceDrawer id={drawer.id} onClose={drawer.close} onPay={setPaying} />
+      <InvoiceDrawer id={drawer.id} onOpen={drawer.open} onClose={drawer.close} onPay={setPaying} />
       {paying && <PaySheet {...paying} onClose={() => setPaying(null)} />}
       {dialog === 'generate' && <GenerateDialog branchId={branchId} month={month} onClose={() => setDialog(null)} />}
       {dialog === 'auto' && <AutoBillingDialog onClose={() => setDialog(null)} />}

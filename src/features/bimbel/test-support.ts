@@ -1,6 +1,6 @@
-import { runInDurableObject } from 'cloudflare:test'
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import { database } from '@/server/db'
 import { generateFor } from './invoices'
 import { PASSWORD, accountSession, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
@@ -127,6 +127,20 @@ export async function currentMonth(a: Api) {
 /** Pays invoices, `[invoiceId, amount]` each, with one receipt. */
 export const pay = (a: Api, studentId: number, invoices: [number, number][], over: Record<string, unknown> = {}, cookie = a.admin) =>
   a.post(`/api/bimbel/students/${studentId}/pay`, { payerName: 'Ibu Santoso', method: 'tunai', invoices: invoices.map(([invoiceId, amount]) => ({ invoiceId, amount })), ...over }, cookie)
+
+/** Stands still at a moment (`2026-12-24T00:10`, in the business timezone, UTC+7) until `vi.useRealTimers()`. Sessions stay signed in. */
+export async function travel(at: string) {
+  const now = new Date(`${at}:00+07:00`)
+  vi.useFakeTimers({ toFake: ['Date'], now })
+  await withSql(sql => sql.exec('UPDATE auth_sessions SET expires_at = ?', now.getTime() + 86_400_000).toArray())
+}
+/** The alarm of the plugin, at such a moment. */
+export async function alarmAt(at: string) {
+  await travel(at)
+  if (!await runDurableObjectAlarm(db())) throw new Error('no alarm is set')
+}
+/** When the alarm is set for, in the business timezone, or null. */
+export const alarmTime = () => runInDurableObject(db(), async (_, state) => { const at = await state.storage.getAlarm(); return at === null ? null : new Date(at + 7 * 3_600_000).toISOString().slice(0, 16) })
 
 /** The same, for a payment that must succeed. */
 export async function paid(a: Api, studentId: number, invoices: [number, number][], over: Record<string, unknown> = {}) {

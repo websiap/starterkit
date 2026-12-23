@@ -6,6 +6,7 @@ import { pay as payIn, voidReceipt } from './payments'
 import { addMonths } from './periods'
 import { findRequest, recordRequest, sendBill } from './requests'
 import { saveSetting } from './defaults'
+import { issueLateFees } from './latefees'
 import { rejectTransfer, verifyTransfer } from './transfers'
 import { billed, currentMonth, done, enrollIn, json, linesOf, moneyProblems, moneyProblemsIn, newProgram, newStaff, newBranch, newStudent, paid, pay, refused, run, setRules, snapshot, teacherSession, newTeacher, withSql, type Api } from './test-support'
 
@@ -260,7 +261,7 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
   await enrollIn(a, student.id, (await newProgram(a, 'Paket', [{ name: 'Modul', planType: 'one_time', amount: 90000 }, { name: 'Kelas', planType: 'installment', params: { count: 3, interval: 1, dp: 50000, dueDay: 10 }, amount: 350000 }])).id)
   const other = await newStudent(a, student.branchId, { name: 'Sari', programId: program.id })
   const { today } = await currentMonth(a)
-  await setRules(a, { verifyTransfers: true })
+  await setRules(a, { verifyTransfers: true, lateFee: 25000, graceDays: 0 })
   const counts = await withSql((sql) => {
     const admin = sql.exec<{ id: number }>("SELECT id FROM users WHERE role = 'admin'").one().id
     // A fixed sequence (mulberry32), so a failure can be repeated.
@@ -273,6 +274,7 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
     const who = () => random() < 0.7 ? student.id : other.id
     const share = (id: number) => { const invoiceId = oneOf('invoices', `student_id = ${id} AND ${random() < 0.9 ? 'owed > 0' : '1 = 1'}`); const { owed } = sql.exec<{ owed: number }>('SELECT coalesce(max(owed), 0) AS owed FROM bimbel_invoices WHERE id = ?', invoiceId).one(); return { invoiceId, amount: random() < 0.8 ? 1 + below(Math.max(1, owed)) : amount() } }
     const reason = { reason: 'Uji' }
+    sql.exec("UPDATE settings SET value = '\"2026-01-01\"' WHERE key = 'bimbel.lateFeeSince'")
     let month = today.slice(0, 7), done = 0, refusals = 0
     const steps: (() => unknown)[] = [
       () => { const id = who(), item = share(id); return payIn(sql, admin, id, { method: 'tunai', payerName: '', invoices: [item], received: item.amount + below(3) * 40000, toBalance: random() < 0.8 }) },
@@ -285,6 +287,8 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
       () => { const id = who(); return sendBill(sql, admin, id, { invoices: [share(id).invoiceId, share(id).invoiceId].slice(0, 1 + below(2)) }) },
       () => { const id = oneOf('transfer_requests', random() < 0.9 ? "status = 'terbuka'" : '1 = 1'); const { payable } = sql.exec<{ payable: number }>('SELECT coalesce(max(payable), 0) AS payable FROM bimbel_transfer_requests WHERE id = ?', id).one(); const hit = findRequest(sql, admin, { amount: payable }); return isError(hit) ? hit : recordRequest(sql, admin, hit.found?.id ?? id, { verify: random() < 0.6 }) },
       () => { if (random() < 0.8) return conflict('-'); saveSetting(sql, admin, 'bimbel.uniqueCodePolicy', random() < 0.5 ? 'saldo' : 'pendapatan'); return { ok: true } },
+      // A night with one more late invoice: its fee is paid, credited, waived or voided along by the other steps.
+      () => { sql.exec("UPDATE bimbel_invoices SET due_on = '2026-01-31' WHERE id = ?", oneOf('invoices', 'owed > 0')); return issueLateFees(sql) },
       () => { const id = who(); return useBalance(sql, admin, id, { invoices: [share(id)] }) },
       () => creditNote(sql, admin, oneOf('invoice_lines'), { amount: amount(), ...reason }),
       () => voidCreditNote(sql, admin, oneOf('credit_notes'), reason),
@@ -294,7 +298,7 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
       () => voidInvoice(sql, admin, oneOf('invoices'), { ...reason, again: random() < 0.5 }),
       () => { if (random() < 0.3) month = addMonths(month, 1); return generateFor(sql, null, Number(month.slice(0, 4)), Number(month.slice(5))) },
     ]
-    for (let i = 0; i < 500; i++) {
+    for (let i = 0; i < 600; i++) {
       const before = JSON.stringify(snapshot(sql))
       const at = below(steps.length)
       const result = steps[at]!()
@@ -302,9 +306,10 @@ it('whatever the order of payments, uses, credit notes, refunds and undoings, no
       if (problems.length) throw new Error(`step ${i} (${at}) ${JSON.stringify(result)}: ${problems.join('; ')}`)
       if (isError(result)) { refusals++; if (JSON.stringify(snapshot(sql)) !== before) throw new Error(`step ${i} (${at}) was refused (${result.error}) and wrote`) } else done++
     }
-    return { done, refusals, received: sql.exec<{ n: number }>("SELECT count(*) AS n FROM bimbel_payments WHERE status = 'diterima' AND request_id IS NOT NULL").one().n }
+    return { done, refusals, received: sql.exec<{ n: number }>("SELECT count(*) AS n FROM bimbel_payments WHERE status = 'diterima' AND request_id IS NOT NULL").one().n, fees: sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_invoices WHERE late_of IS NOT NULL').one().n }
   })
   expect(counts.done).toBeGreaterThan(100)
   expect(counts.refusals).toBeGreaterThan(30)
   expect(counts.received).toBeGreaterThan(5)
+  expect(counts.fees).toBeGreaterThan(5)
 }, 30_000)

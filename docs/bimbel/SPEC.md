@@ -328,13 +328,16 @@ Both admins verify and reject (decision 16), on the page `Transfer` (`/app/trans
 
 ### 6.13 Late fee (B)
 
-Built, and off by default (decision 17): `bimbel.lateFee` (0 = off) and `bimbel.graceDays` (7). When on, the single alarm wakes daily (its next time is the earlier of the billing run and tomorrow 00:10) and issues, for each invoice still owed more than `graceDays` after its due date, **one separate invoice** with the fee, linked by `late_of`: one line `Denda keterlambatan <invoice number>`, category `Denda`, due on the day it is issued. Due 30 November with 7 days of grace: the fee comes on 8 December.
+Built, and off by default (decision 17): `bimbel.lateFee` (0 = off) and `bimbel.graceDays` (7). When on, the single alarm wakes daily (its next time is the earlier of the billing run and the next 00:10) and issues, for each invoice still owed more than `graceDays` after its due date, **one separate invoice** with the fee, linked by `late_of`: one line `Denda keterlambatan <invoice number>`, category `Denda`, due on the day it is issued. Due 30 November with 7 days of grace: the fee comes on 8 December.
 
 - `late_of` is unique, so an invoice gets one late fee ever, however many days pass. Voiding it is how a fee is waived (`Hapus denda`, both admins (decision 19), with a reason, no question about billing again), and it does not come back.
 - Late fee invoices get no late fee themselves. Nor do invoices of archived students.
 - Only invoices due on or after the day the fee was turned on (`bimbel.lateFeeSince`) count, so turning it on never fines old arrears; off and on again starts from the new day.
 - **No late fee while a transfer for that invoice waits** (decision 20): the parent has paid and the office has not looked yet. If it is rejected, the next night issues the fee.
-- Voiding an invoice voids its unpaid late fee.
+- Voiding an invoice voids its unpaid late fee (reason `Tagihan asalnya dibatalkan`).
+- A late fee is an invoice like any other: with `Pakai saldo otomatis` the student's balance pays it when it is issued. Each invoice of the pair names the other, with a link.
+- The options are in `Transfer & denda`: `Besar denda` (at least Rp 1, "Besar denda minimal Rp 1.") and `Masa tenggang` ("Masa tenggang 0 sampai 60 hari."). Changing the amount or the grace while it is on keeps the start date. A night that issues fees leaves one audit row `Denda terbit` with their number.
+- **One alarm for two jobs.** The time of the next billing run is kept beside the alarm in the object's storage (`bimbel:billingAt`), because the late fee wakes the alarm every night. The alarm bills only when that time has passed, issues late fees while they are on, and then sets the earlier of the two next times; so saving one never moves the other. Like the alarm itself this time is not in a backup and is worked out again after a restore. A database from before it (v0.3.0) has an alarm and no such time: that alarm counts as the billing run. A night missed is caught up by the next one, and each fee is issued once.
 
 Nothing is ever blocked for a late payer (decision 17): the design's `block_after_days` is dropped.
 
@@ -394,7 +397,7 @@ Proof: **TC-17** and **TC-18** build a v0.2.1 database (migrations 0001–0003 a
 
 ### 6.19 Rows per day on the Free Plan
 
-Limits: 5,000,000 rows read and 100,000 written per day. Rows written include indexes. The upgrade was measured with the migration itself on 400 students and 4,800 bills, the rest by `rows.test.ts` (TC-28) on 100 students with a year of invoices.
+Limits: 5,000,000 rows read and 100,000 written per day. Rows written include indexes. The upgrade was measured with the migration itself on 400 students and 4,800 bills, the late fee and the unique code by `rows.test.ts` on 1,000 students with 12,000 paid and 1,000 open invoices, 300 of them late, and the rest by the same file (TC-28) on 100 students with a year of invoices.
 
 | Work | Read | Written |
 |---|---|---|
@@ -402,11 +405,16 @@ Limits: 5,000,000 rows read and 100,000 written per day. Rows written include in
 | One payment on one invoice | about 46 | 16 |
 | A month's run again, 400 students, nothing to do | about 3,200 (8 per student) | 0 |
 | Overdue list, 1,200 overdue invoices | about 9,600 (8 per invoice, with its student, branch and lines) | 0 |
+| A night that issues 300 late fees | 6,905 (about 23 per fee) | 3,601 (12 per fee) |
+| A night with 300 invoices still late and nothing to issue | 605 (2 per late invoice) | 0 |
+| Sending a bill with a unique code | 47; 2,042 when 998 other open requests ask for the same sum | 10 |
+| Finding a transfer by its amount | 14 | 0 |
 | The upgrade | about 39 per old bill | about 18 per old bill with one receipt |
 
 - 1,000 students: the billing day writes about 11,000 rows, and all of them paying on one day about 16,000 more. The run is a small part of the daily limit.
 - Lists of open invoices read a partial index on `owed > 0`, so years of paid invoices cost nothing. Balance, lots and unbilled attendance are read per student or enrollment through their indexes, never by a scan of the table.
 - The upgrade fits a day up to roughly 5,000 old bills. The first release was on 2026-11-25, so no install should be near that; the release notes say that a larger one needs the Workers Paid plan on that day.
+- Picking a code reads the codes given out for the same sum, twice at most, so sending 999 bills of one same sum reads about a million rows in total: a fifth of a day, and only then. Finding a transfer reads one index entry however many bills were sent.
 - Nothing here polls, and the only public page is the receipt, read by its unique token.
 
 ## 7. Cash book

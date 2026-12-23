@@ -81,6 +81,21 @@ const declaration = defineSettings({
       description: 'Masuk kas sebagai Pendapatan lain, atau masuk saldo siswa.',
       default: 'pendapatan', options: [{ value: 'pendapatan', label: 'Masuk kas, Pendapatan lain' }, { value: 'saldo', label: 'Masuk saldo siswa' }], hidden: true,
     },
+    'bimbel.lateFee': {
+      section: 'bimbel', type: 'number', label: 'Denda keterlambatan',
+      description: 'Nominal denda untuk satu tagihan yang terlambat, dalam rupiah. 0 berarti tanpa denda.',
+      default: 0, min: 0, integer: true, hidden: true,
+    },
+    'bimbel.graceDays': {
+      section: 'bimbel', type: 'number', label: 'Masa tenggang denda (hari)',
+      description: 'Dihitung setelah jatuh tempo.',
+      default: 7, min: 0, max: 60, integer: true, hidden: true,
+    },
+    'bimbel.lateFeeSince': {
+      section: 'bimbel', type: 'text', label: 'Denda aktif sejak',
+      description: 'Tanggal denda dinyalakan. Tagihan yang jatuh tempo sebelumnya tidak kena denda.',
+      default: '', maxLength: 10, hidden: true,
+    },
     'bimbel.autoApplyBalance': {
       section: 'bimbel', type: 'boolean', label: 'Pakai saldo otomatis',
       description: 'Bila aktif, saldo siswa langsung dipakai untuk tagihan baru saat terbit.',
