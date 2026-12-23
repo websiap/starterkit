@@ -1,6 +1,6 @@
 import type { RpcContext } from '@/server/plugin'
 import {
-  ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, manageAction, manageApplied, manageRefusal, markUpdates, parseSnapshot, RETENTION_DAYS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf, updateTarget, withPrevious,
+  ACTIVITY_PAGE, CONNECTOR, homeBrokeAfter, manageAction, manageApplied, manageRefusal, markUpdates, parseSnapshot, postsSupported, RETENTION_DAYS, SITE_LIMITS, SITE_MESSAGES, updateAction, updateApplied, updateKey, updatesOf, updateTarget, withPrevious,
   type ActivityAction, type ActivityEntry, type ActivityFilter, type ActivityPage, type ActivityRecord, type Actor, type AvailableUpdate, type Batch, type BatchItem, type BatchResult, type BatchSite, type BatchSummary, type EnrollInput,
   type Ignore, type IgnoreItem, type IgnoreResult, type LoginResult, type ManageItem, type RemoveResult, type Site, type SiteStatus, type Snapshot, type SyncResult, type Update, type UpdateItem,
 } from './contract'
@@ -692,23 +692,27 @@ export async function removeSite(ctx: RpcContext, actor: Actor, id: number): Pro
 /**
  * WP Admin (SPEC section 6): asks the connector for a one-time token for the site's login user and returns the link
  * that uses it. Not a job: the person waits for the link, as for a removal. The link is returned once and never stored;
- * the activity log gets the user only (TC-04).
+ * the activity log gets the user only (TC-04). With `post`, the link lands on that post's editor (SPEC section 14): the connector
+ * gets the id, checks it, and builds the address itself.
  */
-export async function loginSite(ctx: RpcContext, actor: Actor, id: number): Promise<LoginResult | { error: string } | null> {
-  const row = await ctx.write(() => keyRow(ctx.sql, actor, id))
+export async function loginSite(ctx: RpcContext, actor: Actor, id: number, post: number | null = null): Promise<LoginResult | { error: string } | null> {
+  const { row, snapshot } = await ctx.write(() => ({ row: keyRow(ctx.sql, actor, id), snapshot: post === null ? null : storedSnapshot(ctx.sql, id)?.snapshot }))
   if (!row) return null
   if (row.status === 'paused') return { error: SITE_MESSAGES.paused }
   const { ajax_url: ajaxUrl, login_user: user } = row
   if (row.status !== 'connected' || !ajaxUrl) return { error: SITE_MESSAGES.notConnected }
   if (!user) return { error: SITE_MESSAGES.noLoginUser }
+  // An older connector would ignore the post and open the dashboard of WP Admin.
+  if (post !== null && (!snapshot || !postsSupported(snapshot))) return { error: SITE_MESSAGES.postsOld }
   const key = await signingKey(ctx.env.SETTINGS_KEY, row.public_key, row.private_key_enc)
-  const result = await callSite(ajaxUrl, id, key, 'login', { user }, LOGIN_TIMEOUT_MS)
+  const result = await callSite(ajaxUrl, id, key, 'login', post === null ? { user } : { user, post }, LOGIN_TIMEOUT_MS)
   const token = result.ok && typeof result.body.token === 'string' && /^[a-f0-9]{64}$/.test(result.body.token) ? result.body.token : null
   const error = !result.ok ? result.error : token ? null : SITE_MESSAGES.badState
+  const title = result.ok && post !== null && typeof result.body.title === 'string' ? result.body.title.slice(0, SITE_LIMITS.component) || `#${post}` : ''
   return ctx.write(() => {
     const site = ctx.sql.exec<{ id: number; name: string }>('SELECT id, name FROM sit_sites WHERE id = ?', id).toArray()[0]
     if (!site) return null
-    logActivity(ctx.sql, actor, site, 'Login WP Admin', token ? 'berhasil' : 'gagal', user, error ?? '')
+    logActivity(ctx.sql, actor, site, 'Login WP Admin', token ? 'berhasil' : 'gagal', user, error ?? (title && `Editor: ${title}`))
     if (!token) return { error: error ?? SITE_MESSAGES.badState }
     const url = new URL(ajaxUrl)
     url.searchParams.set('action', 'jagawp_login')

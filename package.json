@@ -29,7 +29,7 @@
     "wp:reset": "bash wordpress/dev/wp.sh reset",
     "wp:down": "bash wordpress/dev/wp.sh down",
     "connector:build": "bun wordpress/jagawp-connector/build.ts",
-    "connector:test": "bash wordpress/dev/wp.sh sync && bash wordpress/dev/wp.sh cli eval-file wp-content/plugins/jagawp-connector/tests/vectors.php && bun wordpress/jagawp-connector/tests/e2e.ts && bun wordpress/jagawp-connector/tests/care.ts && bun wordpress/jagawp-connector/tests/backup.ts && bun wordpress/jagawp-connector/tests/restore.ts",
+    "connector:test": "bash wordpress/dev/wp.sh sync && bash wordpress/dev/wp.sh cli eval-file wp-content/plugins/jagawp-connector/tests/vectors.php && bun wordpress/jagawp-connector/tests/e2e.ts && bun wordpress/jagawp-connector/tests/care.ts && bun wordpress/jagawp-connector/tests/posts.ts && bun wordpress/jagawp-connector/tests/backup.ts && bun wordpress/jagawp-connector/tests/restore.ts",
     "connector:test-updates": "bash wordpress/dev/wp.sh sync && bun wordpress/jagawp-connector/tests/updates.ts"
   },
   "dependencies": {

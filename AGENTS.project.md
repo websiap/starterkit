@@ -28,7 +28,7 @@ ManageWP (Orion) and its Worker plugin: behaviour only, never code, text, or ima
 | `activity` | Aktivitas | The log of who did what |
 | `incident` | Gangguan | A period in which a site was down |
 | `client` | Klien | The person or organisation a site belongs to |
-| `post` | Pos, Halaman | A post or page on a WordPress site, read from the site (SPEC section 14, planned) |
+| `post` | Pos, Halaman | A post or page on a WordPress site, read from the site while the page is open, never stored (SPEC section 14) |
 | `article` | Tulisan | A text written in Jagawp, before and after it is sent (SPEC section 15, planned) |
 | `publication` | Kiriman | One article on one site, with its result (SPEC section 15, planned) |
 

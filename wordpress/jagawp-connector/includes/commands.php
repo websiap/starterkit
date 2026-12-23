@@ -26,6 +26,9 @@ function jagawp_actions(): array
 		'user_add' => 'jagawp_action_user_add',
 		'user_role' => 'jagawp_action_user_role',
 		'user_delete' => 'jagawp_action_user_delete',
+		'posts' => 'jagawp_action_posts',
+		'post_terms' => 'jagawp_action_post_terms',
+		'post_change' => 'jagawp_action_post_change',
 		'backup_step' => 'jagawp_action_backup_step',
 		'restore_step' => 'jagawp_action_restore_step',
 	];

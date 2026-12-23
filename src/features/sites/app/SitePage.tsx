@@ -6,7 +6,7 @@ import { CircleAlert, CircleArrowUp, Construction, KeyRound, LogIn, PauseCircle,
 import { toast } from 'sonner'
 import {
   CONNECTOR, connectorUpdate, manageSupported, markUpdates, SITE_LIMITS, UPDATE_KIND_LABEL,
-  type ActivityEntry, type Client, type Ignore, type LoginResult, type RemoveResult, type Site, type Snapshot,
+  type ActivityEntry, type Client, type Ignore, type RemoveResult, type Site, type Snapshot,
 } from '@/features/sites/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -23,9 +23,11 @@ import { request, RequestError } from '@/ui/shared'
 import { ago, CONNECTOR_ZIP, formatDateTime, resultVariant, selectClass } from './format'
 import { MonitorTab } from '@/features/monitor/app/MonitorTab'
 import { BackupTab } from '@/features/sitebackup/app/BackupTab'
+import { PostsTab } from '@/features/siteposts/app/PostsTab'
 import { CareTab } from './CareTab'
 import { ComponentsTab, useManageResults } from './ComponentsTab'
 import { unignore } from './IgnoreDialog'
+import { openAdmin } from './openAdmin'
 import { ReconnectDialog } from './SiteDialogs'
 import { syncSites } from './SiteList'
 import { SiteStatus } from './SiteStatus'
@@ -33,9 +35,10 @@ import { UsersTab } from './UsersTab'
 
 // SPEC section 5: one site, from stored data. Ringkasan, Pembaruan, Aktivitas, notes, and tags. Section 6: WP Admin.
 // Section 9: Pemantauan (the monitor plugin). Section 10: Plugin & tema, Pengguna, Perawatan.
+// Section 14: Pos & halaman (the siteposts plugin).
 
 type SnapshotAnswer = { snapshot: Snapshot | null; synced_at: string | null; ignores: Ignore[] }
-const TABS = ['overview', 'updates', 'plugins-themes', 'users', 'maintenance', 'monitoring', 'backups', 'activity'] as const
+const TABS = ['overview', 'updates', 'plugins-themes', 'posts', 'users', 'maintenance', 'monitoring', 'backups', 'activity'] as const
 
 export default function SitePage() {
   const { id } = useParams()
@@ -97,6 +100,7 @@ export default function SitePage() {
         <TabsTrigger value="overview">Ringkasan</TabsTrigger>
         <TabsTrigger value="updates">Pembaruan{updates.length ? ` (${updates.length})` : ''}</TabsTrigger>
         <TabsTrigger value="plugins-themes">Plugin &amp; tema</TabsTrigger>
+        <TabsTrigger value="posts">Pos &amp; halaman</TabsTrigger>
         <TabsTrigger value="users">Pengguna WP</TabsTrigger>
         <TabsTrigger value="maintenance">Perawatan</TabsTrigger>
         <TabsTrigger value="monitoring">Pemantauan</TabsTrigger>
@@ -164,6 +168,10 @@ export default function SitePage() {
         <ComponentsTab site={site} snapshot={snapshot} ignores={ignores} />
       </TabsContent>
 
+      <TabsContent value="posts">
+        <PostsTab site={site} snapshot={snapshot} />
+      </TabsContent>
+
       <TabsContent value="users">
         <UsersTab site={site} snapshot={snapshot} />
       </TabsContent>
@@ -219,27 +227,6 @@ function MaintenanceNotice() {
     <span className="min-w-0 flex-1"><b>Mode pemeliharaan menyala.</b> Pengunjung melihat halaman pemeliharaan, bukan situs.</span>
     <Button size="sm" variant="outline" asChild><Link to="#maintenance">Kelola</Link></Button>
   </div>
-}
-
-/**
- * WP Admin opens a tab at once, while the click still allows it, and points it at the one-time link when the
- * dashboard has it (valid 60 seconds). A browser that blocks the tab gets the link in the toast.
- */
-async function openAdmin(site: Site) {
-  const tab = window.open('', '_blank')
-  if (tab) {
-    tab.opener = null
-    tab.document.title = 'WP Admin'
-    tab.document.body.textContent = `Membuka WP Admin ${site.name}…`
-  }
-  try {
-    const { url } = await request<LoginResult>(`/api/sites/${site.id}/login`, 'POST')
-    if (tab) tab.location.replace(url)
-    else toast.info('Browser memblokir tab baru.', { duration: 60_000, action: { label: 'Buka WP Admin', onClick: () => window.open(url, '_blank', 'noopener') } })
-  } catch (error) {
-    tab?.close()
-    toast.error(error instanceof Error ? error.message : 'Gagal. Coba lagi.')
-  }
 }
 
 /** The administrator WP Admin signs in as, chosen from the last sync; saved when changed. */

@@ -102,6 +102,12 @@ export const SITE_MESSAGES = {
   badRole: 'Peran ini tidak ada di situs.',
   noUser: 'Pengguna ini sudah tidak ada di situs. Muat ulang daftar.',
   noReassign: 'Pengguna tujuan sudah tidak ada di situs. Pilih pengguna lain.',
+  noPost: 'Pos ini sudah tidak ada di situs. Muat ulang daftar.',
+  postsOld: 'Connector Jagawp di situs ini belum bisa mengelola pos dan halaman. Perbarui connector dulu.',
+  noCategory: 'Kategori ini sudah tidak ada di situs.',
+  badSlug: 'Slug tidak valid. Pakai huruf atau angka.',
+  badPostTime: 'Waktu itu tidak ada di jam situs ini. Pilih waktu lain.',
+  pastPostTime: 'Waktu itu sudah lewat di situs ini. Pilih waktu lain, atau terbitkan sekarang.',
 } as const
 
 /** Why the rest of a site's items were cancelled (SPEC section 7). */
@@ -594,6 +600,9 @@ export const isReleaseVersion = (version: string) => /^[0-9A-Za-z][0-9A-Za-z._+-
 /** The first connector that answers `manage`, and the maintenance, cleanup, and users commands: all of them are new in 0.3.0. */
 export const MANAGE_MIN = '0.3.0'
 export const manageSupported = (snapshot: Pick<Snapshot, 'connector'>) => compareVersions(snapshot.connector, MANAGE_MIN) >= 0
+/** The first connector that answers the post commands (SPEC section 14) and a login that lands on a post's editor. */
+export const POSTS_MIN = '0.5.0'
+export const postsSupported = (snapshot: Pick<Snapshot, 'connector'>) => compareVersions(snapshot.connector, POSTS_MIN) >= 0
 
 export function parseManageItem(value: unknown): ManageItem | null {
   if (!value || typeof value !== 'object') return null
@@ -688,7 +697,8 @@ export const ACTIVITY_ACTIONS = [
   'Kembalikan versi plugin', 'Kembalikan versi tema', 'Abaikan pembaruan', 'Batal abaikan pembaruan',
   'Tambah jadwal', 'Ubah jadwal', 'Hapus jadwal', 'Jalankan jadwal', 'Lewati jadwal',
   'Tambah klien', 'Ubah klien', 'Hapus klien', 'Ubah klien situs', 'Buat laporan', 'Kirim laporan', 'Cabut link laporan', 'Hapus laporan',
-  'Nyalakan mode pemeliharaan', 'Matikan mode pemeliharaan', 'Bersihkan situs', 'Tambah pengguna WP', 'Ubah peran pengguna WP', 'Hapus pengguna WP', 'Hapus situs',
+  'Nyalakan mode pemeliharaan', 'Matikan mode pemeliharaan', 'Bersihkan situs', 'Tambah pengguna WP', 'Ubah peran pengguna WP', 'Hapus pengguna WP',
+  'Ubah pos', 'Jadwalkan pos', 'Pindahkan pos ke sampah', 'Kembalikan pos', 'Hapus pos permanen', 'Hapus situs',
   'Backup situs', 'Hapus backup', 'Ubah jadwal backup', 'Pulihkan situs',
 ] as const
 export type ActivityAction = typeof ACTIVITY_ACTIONS[number]

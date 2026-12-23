@@ -49,6 +49,11 @@ const FAILURES: Record<string, string> = {
   bad_role: SITE_MESSAGES.badRole,
   no_user: SITE_MESSAGES.noUser,
   no_reassign: SITE_MESSAGES.noReassign,
+  no_post: SITE_MESSAGES.noPost,
+  no_category: SITE_MESSAGES.noCategory,
+  bad_slug: SITE_MESSAGES.badSlug,
+  bad_time: SITE_MESSAGES.badPostTime,
+  past_time: SITE_MESSAGES.pastPostTime,
   restore_not_allowed: 'Situs menolak backup yang tidak ditandatanganinya. Kalau situs ini dipasang ulang dari nol, minta administrator WordPress menekan "Izinkan pemulihan selama 1 jam" di Pengaturan > Jagawp, lalu ulangi.',
 }
 

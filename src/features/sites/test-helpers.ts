@@ -110,6 +110,8 @@ type UpdateArgs = { kind: string; file?: string; version?: string; sha256?: stri
 type ManageArgs = { op: string; kind: string; file?: string; slug?: string; activate?: boolean; version?: string }
 type FakeSite = {
   key: string | null; id: number; mode: Mode; actions: string[]; logins: string[]; state: FakeState
+  /** The posts a `login` was asked to open (SPEC section 14); post 404 does not exist. */
+  posts: number[]
   /** Answers `update`; the default applies it to `state` (see `applyUpdate`). May throw, as a timeout does. */
   update: (args: UpdateArgs) => Response | Promise<Response>
   updates: UpdateArgs[]
@@ -201,7 +203,7 @@ export function mockFetch() {
  * key; `login` gives a token to a user in `state.admins` (recorded in `logins`). Several hosts share one `fetch` spy (restored by `vi.restoreAllMocks()`).
  */
 export function fakeSite(host = 'wp.example.com') {
-  const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], logins: [], state: structuredClone(STATE), updates: [],
+  const site: FakeSite = { key: null, id: 0, mode: 'ok', actions: [], logins: [], posts: [], state: structuredClone(STATE), updates: [],
     update: args => applyUpdate(site, args), manage: args => applyManage(site, args), manages: [],
     handle: {
       // What the connector does: it keeps the switch and answers it.
@@ -249,8 +251,11 @@ async function answer(site: FakeSite, url: URL, init?: RequestInit) {
   if (command.action === 'login') {
     const user = String(command.args.user)
     if (!(site.state.admins as string[]).includes(user)) return Response.json({ ok: false, error: 'failed', code: 'not_admin' }, { status: 422 })
+    const { post } = command.args
+    if (post === 404) return Response.json({ ok: false, error: 'failed', code: 'no_post' }, { status: 422 })
+    if (post !== undefined) site.posts.push(post as number)
     site.logins.push(user)
-    return Response.json({ ok: true, token: 'f'.repeat(64) })
+    return Response.json({ ok: true, token: 'f'.repeat(64), title: post === undefined ? null : `Pos ${post}` })
   }
   if (command.action !== 'ping' && command.action !== 'forget') site.commands.push({ action: command.action, args: command.args })
   const handler = site.handle[command.action]

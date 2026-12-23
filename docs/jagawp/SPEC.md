@@ -1,6 +1,6 @@
 # Jagawp: requirements and design
 
-Status: approved by the user on 2026-12-17. Sections 14 and 15 (posts and pages), with decisions 10 to 16 and TC-41 to TC-70: draft (2026-12-23), waiting for the user's approval.
+Status: approved by the user on 2026-12-17. Section 14 (posts and pages: manage), with decision 14 and TC-41 to TC-56: approved by the user on 2026-12-23. Section 15 (write and send), with decisions 15 and 16 and TC-57 to TC-70: draft (2026-12-23), waiting for the user's approval.
 
 Jagawp manages many WordPress sites from one dashboard, self-hosted on Cloudflare Workers. It is for one owner who maintains sites for themselves and their clients. The reference product is ManageWP (Orion): behaviour only, never its code, text, or images. Its Worker plugin (GPL) was read to learn the problems, not to be copied.
 
@@ -236,13 +236,13 @@ The site page gets the tab **Pos & halaman**: the site's posts and pages, read f
 
 - For a draft, a post waiting for review, or a scheduled one. The time is typed on the site's clock (its WordPress time zone, a named zone or an offset), which the dialog shows with the site's current time. The connector converts it.
 - WordPress publishes at once when a scheduled time has passed, so the connector refuses a time less than a minute ahead: "Waktu itu sudah lewat di situs ini. Pilih waktu lain, atau terbitkan sekarang."
-- WordPress publishes scheduled posts with WP-Cron, which runs on visits or a server job. A scheduled post more than 5 minutes late gets **Jadwal terlewat** with **Terbitkan sekarang**, which keeps the planned time. When the site has late WP-Cron tasks, the dialog warns: "WP-Cron situs ini tampaknya tidak berjalan, jadi pos terjadwal bisa terlambat terbit." The dashboard never publishes a late post by itself.
+- WordPress publishes scheduled posts with WP-Cron, which runs on visits or a server job. A scheduled post more than 5 minutes late gets **Jadwal terlewat** with **Terbitkan sekarang**, which keeps the planned time. When the site has a WP-Cron task more than 15 minutes late, the dialog warns: "WP-Cron situs ini tampaknya tidak berjalan, jadi pos terjadwal bisa terlambat terbit." The dashboard never publishes a late post by itself.
 
 ### Trash and deleting
 
 - **Pindahkan ke sampah** and **Kembalikan**, as in WordPress: a restored post comes back as a draft with its slug and comments, whatever it was before, and the message says so.
 - On a site with the trash turned off (`EMPTY_TRASH_DAYS` 0), WordPress deletes at once instead. The connector refuses: "Situs ini tidak memakai tempat sampah, jadi pos akan terhapus permanen. Hapus dari WordPress."
-- **Hapus permanen** works only on chosen posts that are already in the trash, and asks first. There is no "Kosongkan sampah": it would delete posts nobody looked at, and WordPress empties its trash itself after the number of days the Sampah filter shows. (Proposed, not confirmed: open question 1.)
+- **Hapus permanen** works only on chosen posts that are already in the trash, and asks first. There is no "Kosongkan sampah": it would delete posts nobody looked at, and WordPress empties its trash itself after the number of days the Sampah filter shows. (Decision 17.)
 
 ### Several at once
 
@@ -325,19 +325,20 @@ The page **Tulisan** (`/app/articles`, admin only): write an article once, give 
 11. **Posts and pages only; other post types later.** (user, 2026-12-23)
 12. **The content of an existing post is edited in WordPress, through the one-click login that lands on its editor.** A simple editor here would break Gutenberg or Elementor layouts. (user, 2026-12-23)
 13. **Posts are read from the site while the page is open and not kept in the dashboard**, as WordPress users are. No need to store them was found. (user, 2026-12-23)
-14. **Changes are made as the site's login user, with WordPress's own permission checks asked first, and the stored content is put back into every save.** Proposed with the draft (2026-12-23).
+14. **Changes are made as the site's login user, with WordPress's own permission checks asked first, and the stored content is put back into every save.** (approved with section 14, user, 2026-12-23)
 15. **A new post is stored in WordPress as a small set of core blocks, and its image travels through the dashboard, not through S3.** Proposed with the draft (2026-12-23).
 16. **A sent post belongs to its site: the dashboard never overwrites it.** Proposed with the draft (2026-12-23).
+17. **Deleting for good works only on chosen posts already in the trash, up to 20 at once; there is no "Kosongkan sampah".** (user, 2026-12-23)
+18. **0.6 is built without a prototype**; its screen follows Pengguna WP and Plugin & tema. (user, 2026-12-23)
 
 ## Open questions
 
-Each has a recommendation; the text above follows it until the user answers.
+All for 0.7. Each has a recommendation; the text above follows it until the user answers.
 
-1. **Deleting for good (0.6).** Recommended: only chosen posts that are already in the trash, up to 20, and no "Kosongkan sampah". The other choice is no permanent deletion in Jagawp at all.
-2. **Images inside the text (0.7).** Recommended: later; the featured image only, as agreed. Each extra image is one more file to send to every site.
-3. **SEO plugin fields (0.7)**, such as Yoast's or Rank Math's title, description, and focus keyword. Recommended: later; they are filled in through Edit di WordPress. Each plugin stores them its own way.
-4. **The same article on several sites (0.7).** Recommended: the note only. The other choice is a "main site" whose address the copies name as canonical, which needs support per SEO plugin.
-5. **Prototypes.** Recommended: none for 0.6, whose screen follows Pengguna WP and Plugin & tema, and one for 0.7's editor and send dialog, reviewed before that phase is built.
+1. **Images inside the text.** Recommended: later; the featured image only, as agreed. Each extra image is one more file to send to every site.
+2. **SEO plugin fields**, such as Yoast's or Rank Math's title, description, and focus keyword. Recommended: later; they are filled in through Edit di WordPress. Each plugin stores them its own way.
+3. **The same article on several sites.** Recommended: the note only. The other choice is a "main site" whose address the copies name as canonical, which needs support per SEO plugin.
+4. **A prototype** of the editor and the send dialog. Recommended: yes, reviewed before phase 7 is built.
 
 ## Acceptance
 

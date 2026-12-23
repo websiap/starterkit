@@ -1,7 +1,8 @@
 <?php
 // One-click login (SPEC section 6). The signed `login` command makes a one-time token for an administrator; the
 // dashboard opens admin-ajax.php?action=jagawp_login&token=... in the browser within 60 seconds. The token is kept
-// only as its hash, works once, and the browser lands on the clean wp-admin address.
+// only as its hash, works once, and the browser lands on the clean wp-admin address, or on the editor of the post the
+// command named (SPEC section 14). The post is kept with the token: nothing in the link chooses where it leads.
 
 if (!defined('ABSPATH')) {
 	exit;
@@ -22,16 +23,28 @@ function jagawp_login_admin(string $login): ?WP_User
 	return in_array('administrator', (array) $user->roles, true) ? $user : null;
 }
 
-/** Signed `login` command: `{user}` → `{token}`, or the failure `not_admin`. */
+/** The post, when it is a post or page outside the trash that this user may edit. */
+function jagawp_login_post(int $id, WP_User $user): ?WP_Post
+{
+	$post = get_post($id);
+	return $post instanceof WP_Post && in_array($post->post_type, JAGAWP_POST_TYPES, true) && in_array($post->post_status, JAGAWP_POST_STATUSES, true)
+		&& user_can($user, 'edit_post', $post->ID) ? $post : null;
+}
+
+/** Signed `login` command: `{user}`, and `{post}` to land on its editor → `{token, title}`, or the failure `not_admin` or `no_post`. */
 function jagawp_action_login(array $args): array
 {
 	$user = jagawp_login_admin(is_string($args['user'] ?? null) ? $args['user'] : '');
 	if ($user === null) {
 		jagawp_fail('not_admin');
 	}
+	$post = isset($args['post']) ? jagawp_login_post(jagawp_int_arg($args, 'post', 1, PHP_INT_MAX), $user) : null;
+	if (isset($args['post']) && $post === null) {
+		jagawp_fail('no_post');
+	}
 	$token = bin2hex(random_bytes(32));
-	set_transient('jagawp_login_' . hash('sha256', $token), ['user' => $user->ID, 'exp' => time() + JAGAWP_LOGIN_TTL], JAGAWP_LOGIN_TTL);
-	return ['token' => $token];
+	set_transient('jagawp_login_' . hash('sha256', $token), ['user' => $user->ID, 'exp' => time() + JAGAWP_LOGIN_TTL, 'post' => $post->ID ?? 0], JAGAWP_LOGIN_TTL);
+	return ['token' => $token, 'title' => $post ? mb_substr(jagawp_plain($post->post_title), 0, 300) : null];
 }
 
 function jagawp_login_refused(): void
@@ -73,6 +86,8 @@ function jagawp_handle_login(): void
 	wp_set_current_user($user->ID);
 	wp_set_auth_cookie($user->ID, false, is_ssl());
 	do_action('wp_login', $user->user_login, $user);
-	wp_safe_redirect(admin_url());
+	// Checked again: the post may have gone since the link was made. The address is built here, from the id kept with the token.
+	$post = empty($entry['post']) ? null : jagawp_login_post((int) $entry['post'], $user);
+	wp_safe_redirect($post ? admin_url('post.php?post=' . $post->ID . '&action=edit') : admin_url());
 	exit;
 }
