@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 to 8.6 and 8.11a are done and not released. The user asked for steps 8.5 to 8.11 in one go. **Next: step 8.7.** Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 to 8.7 and 8.11a are done and not released. The user asked for steps 8.5 to 8.11 in one go. **Next: step 8.8.** Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -111,7 +111,8 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 - [x] **8.6 Human, AI, and no AI.** The options "Hubungi tim" and "Tanya AI", the fallback, escalation keywords without AI, the two settings, Ringkasan's banner.
   `sapabotReceive` pauses and opens the ticket in the same transaction as the reply; the agent alerts the owner after the send. `sapabotNoAnswer` holds the fallback of 7.6. With `Hentikan AI` and the budget used up, `resolvePrimaryEndpoint` gives nothing, so follow-ups, insights, Uji bot, and suggestions stop too.
   Exit: a deploy without an AI key serves customers. Tests: TC-15, TC-16, TC-22, TC-23, TC-27 (settings).
-- [ ] **8.7 Telegram buttons.** Inline keyboard, `callback_query` parsing, acknowledgement, the `getWebhookInfo` check on Koneksi Kanal, numbered text after a refusal.
+- [x] **8.7 Telegram buttons.** Inline keyboard, `callback_query` parsing, acknowledgement, the `getWebhookInfo` check on Koneksi Kanal, numbered text after a refusal.
+  An adapter with `sendMenu` sends options to press; `sendFixedReply` in `channels/sender.ts` goes on with numbered text after a `ChannelRefusal` with a 4xx. The agent acknowledges a press after storing it, the route one that it does not take in (a group).
   Exit: every kind of press is acknowledged. Tests: TC-17 (presses), TC-18, TC-21 (Telegram).
 - [ ] **8.8 WhatsApp buttons and lists.** Reply buttons or list by the rule in 7.5; read the reply's `id`, not only its title.
   Exit: each shape stays within Meta's limits. Tests: TC-19, TC-21 (WhatsApp).
@@ -140,6 +141,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-23**: Step 8.7 built: menus have buttons on Telegram, and every press is acknowledged.
 - **2026-12-23**: Step 8.6 built: "Hubungi tim", "Tanya AI", and customers served without an AI key.
 - **2026-12-23**: Step 8.5 built: menus with submenus, back, and main menu work by typing on all three channels.
 - **2026-12-23**: Step 8.11a built: WhatsApp customers who hide their number are answered and keep one conversation (TC-35 to TC-38; seven faults put in on purpose were each caught). Inbox and Leads checked in the browser at 1280 and 375 px on a copy of the local data. No real account used. The 30-second rule of 7.7 relaxed (decision 18, `a4e43b31f7`).

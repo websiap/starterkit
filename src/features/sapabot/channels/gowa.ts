@@ -2,7 +2,7 @@
 // Supports X-Webhook-Signature-256 anti-replay HMAC, X-Webhook-Request-Id dedupe,
 // group filtering (@g.us), owner takeover detection (is_from_me), and device disconnect alerts.
 import type { ChannelConfig, IncomingMessage } from '../contract'
-import { sleepMs, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
+import { sleepMs, throwIfRefused, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
 
 export const GOWA_ALERT_EVENTS = new Set([
   'device.disconnected',
@@ -162,10 +162,7 @@ export const gowaAdapter: ChannelAdapter = {
         headers,
         body: JSON.stringify({ phone: input.channelUserId, message: chunk }),
       })
-      if (!res.ok) {
-        const detail = (await res.text().catch(() => '')).slice(0, 200)
-        throw new Error(`GOWA send/message HTTP ${res.status}: ${detail}`)
-      }
+      await throwIfRefused(res, 'GOWA send/message')
       if (i < input.chunks.length - 1 && input.interChunkDelayMs) {
         await sleepMs(input.interChunkDelayMs)
       }

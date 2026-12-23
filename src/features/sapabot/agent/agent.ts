@@ -6,8 +6,9 @@ import { database } from '@/server/db'
 import type { ChannelConfig, ChannelId, IncomingMessage, ModelTier, ReceivedMessage } from '../contract'
 import { NEW_MEMORY, type AutoMemory } from '../auto/limits'
 import { DAILY_CAP_MESSAGE, SPAM_SNOOZE_MS } from '../conversations'
-import { notifyTicket, sendChannelReply } from '../channels/sender'
+import { notifyTicket, sendChannelReply, sendFixedReply } from '../channels/sender'
 import { maskTelegramToken } from '../channels/shared'
+import { acknowledgeTelegramPress } from '../channels/telegram'
 import { transcribeAudio } from '../media/transcribe'
 import { applyBudgetGuard, costOfUsage } from '../pricing'
 import { chunkReply } from '../replies/chunker'
@@ -107,7 +108,10 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const handled = (state: AgentBufferState) => {
       if (deliveryId) state.deliveries = [...state.deliveries, deliveryId].slice(-DELIVERIES_KEPT)
     }
-    if (deliveryId && (await this.loadState()).deliveries.includes(deliveryId)) return { acknowledged: true, duplicate: true }
+    if (deliveryId && (await this.loadState()).deliveries.includes(deliveryId)) {
+      await this.acknowledgePress(payload)
+      return { acknowledged: true, duplicate: true }
+    }
 
     // Owner replied directly (e.g. GOWA is_from_me) → pause bot for 1 hour
     if (payload.isOwnerMessage) {
@@ -128,6 +132,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       displayName: payload.displayName,
       content,
       typed: !payload.audioUrl && !payload.imageUrl,
+      press: payload.press,
       deliveryId,
       sentAt: payload.sentAt,
       auto,
@@ -147,6 +152,8 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       }
       if (payload.imageUrl) state.imageRetryCount = 0
     })
+    const silent = message.next === 'paused' && message.replies.length === 0
+    await this.acknowledgePress(payload, silent ? 'Tim kami sedang menangani percakapan ini.' : undefined)
     if (message.next === 'duplicate') return { acknowledged: true, duplicate: true }
     if (message.next === 'late') return { acknowledged: true }
 
@@ -154,6 +161,12 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     if (message.next === 'answer') await this.setBufferAlarm(state, message.bufferSeconds)
     await this.sendFixed(payload, message)
     return message.next === 'paused' ? { acknowledged: true, paused: true } : { acknowledged: true }
+  }
+
+  private async acknowledgePress({ pressId }: IncomingMessage, notice?: string): Promise<void> {
+    if (!pressId) return
+    const { telegramBotToken } = await database(this.env).sapabotChannelConfig()
+    await acknowledgeTelegramPress(pressId, telegramBotToken, notice)
   }
 
   private async setBufferAlarm(state: AgentBufferState, bufferSeconds: number): Promise<void> {
@@ -177,13 +190,13 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const db = database(this.env)
     const channelCfg = await db.sapabotChannelConfig()
     const fetchInTime: typeof fetch = (request, init) => fetch(request, { ...init, signal: AbortSignal.timeout(FIXED_REPLY_TIMEOUT_MS) })
-    for (const { id, text } of replies) {
+    for (const reply of replies) {
       try {
-        await sendChannelReply({ channel, channelUserId, chunks: [text] }, channelCfg, fetchInTime)
+        await sendFixedReply(channel, channelUserId, reply, channelCfg, fetchInTime)
       } catch (err) {
         console.error('[SapabotAgent] fixed reply not sent:', err)
         const timedOut = err instanceof Error && err.name === 'TimeoutError'
-        await db.sapabotSetSendError(id, timedOut ? 'Kanal tidak menjawab dalam 15 detik.' : String(err instanceof Error ? err.message : err).slice(0, 300))
+        await db.sapabotSetSendError(reply.id, timedOut ? 'Kanal tidak menjawab dalam 15 detik.' : String(err instanceof Error ? err.message : err).slice(0, 300))
       }
     }
     if (alert) await notifyTicket(this.env, channelCfg, alert, conversationId)

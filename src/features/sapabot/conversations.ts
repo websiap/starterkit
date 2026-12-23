@@ -196,9 +196,9 @@ function receive(sql: SqlStorage, input: ReceiveInput, hasAi: boolean, now: numb
     conversationId: conv.id, messageId, createdAt, bufferSeconds: getSetting(sql, 'sapabot.bufferSeconds'),
     replies: [], dropWaiting: false, alert: null, auto: input.auto,
   }
-  const store = (autoRef: string | null) => {
+  const store = (autoRef: string | null, content = input.content) => {
     if (before) return
-    insertMessage(sql, { id: messageId, conversationId: conv.id, role: 'user', content: input.content, createdAt, autoRef })
+    insertMessage(sql, { id: messageId, conversationId: conv.id, role: 'user', content, createdAt, autoRef })
     // A late message keeps its own time in the thread, and still brings the conversation to the top of the Inbox.
     touchConversation(sql, conv.id, now)
   }
@@ -216,7 +216,7 @@ function receive(sql: SqlStorage, input: ReceiveInput, hasAi: boolean, now: numb
   // The pause that this message itself began, before the agent stopped: its answer is still to be sent.
   const ownPause = !!before?.auto_ref && [SPAM_SNOOZE_MS, DAILY_CAP_SNOOZE_MS].some(ms => conv.paused_until === before.created_at + ms)
   const answer = answerWithin(
-    { channel: input.channel, text: input.content, typed: input.typed, first: isNew || before?.created_at === conv.started_at },
+    { channel: input.channel, text: input.content, typed: input.typed, press: input.press, first: isNew || before?.created_at === conv.started_at },
     withMenuOnScreen(sql, conv.id, input.auto),
     {
       entries: activeEntries(sql),
@@ -242,7 +242,7 @@ function receive(sql: SqlStorage, input: ReceiveInput, hasAi: boolean, now: numb
     return 'paused'
   }
   const result = { ...received, next: next(), auto: answer.state }
-  store(answer.handledBy)
+  store(answer.handledBy, input.press === undefined ? input.content : answer.choice?.label)
 
   const sends = answer.limit === 'day' ? [{ ref: 'limit', text: DAILY_CAP_MESSAGE, rows: [] }] : answer.sends
   const replies = storeReplies(sql, conv.id, messageId, sends, now, !before)
@@ -259,8 +259,8 @@ function receive(sql: SqlStorage, input: ReceiveInput, hasAi: boolean, now: numb
 /** Stores fixed replies to a message. Their ids come from it, so a retry stores nothing twice. */
 function storeReplies(sql: SqlStorage, conversationId: string, messageId: string, sends: AutoSend[], now: number, count: boolean): FixedReply[] {
   return sends.map((send, index) => {
-    const reply = { id: `${messageId}:reply${index}`, text: numberedText(send) }
-    insertMessage(sql, { ...reply, conversationId, role: 'assistant', content: reply.text, createdAt: now, autoRef: send.ref })
+    const reply = { id: `${messageId}:reply${index}`, text: numberedText(send), body: send.text, rows: send.rows }
+    insertMessage(sql, { id: reply.id, conversationId, role: 'assistant', content: reply.text, createdAt: now, autoRef: send.ref })
     if (count) countUse(sql, send.ref, now)
     return reply
   })

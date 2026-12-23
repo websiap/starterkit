@@ -1,6 +1,6 @@
 // WhatsApp Cloud API (Meta) channel adapter + signed media proxy.
 import { isWaUserId, type ChannelConfig, type IncomingMessage, type WaIdentityChange } from '../contract'
-import { hmacSha256Hex, sleepMs, timingSafeEqualStr, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
+import { hmacSha256Hex, sleepMs, throwIfRefused, timingSafeEqualStr, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
 
 const MEDIA_TTL_MS = 10 * 60 * 1000 // 10 minutes
 
@@ -167,10 +167,7 @@ export const whatsappAdapter: ChannelAdapter = {
           text: { body: chunk },
         }),
       })
-      if (!res.ok) {
-        const detail = (await res.text().catch(() => '')).slice(0, 200)
-        throw new Error(`WhatsApp Cloud API HTTP ${res.status}: ${detail}`)
-      }
+      await throwIfRefused(res, 'WhatsApp Cloud API')
       if (i < input.chunks.length - 1 && input.interChunkDelayMs) {
         await sleepMs(input.interChunkDelayMs)
       }

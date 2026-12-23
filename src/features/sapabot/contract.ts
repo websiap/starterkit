@@ -1,4 +1,5 @@
 // Shared types and input validation for SapaBot (safe on client and server).
+import type { AutoRow } from './auto/decide'
 import type { AutoMemory } from './auto/limits'
 
 export type LlmProvider = 'anthropic' | 'openai' | 'xai'
@@ -236,6 +237,10 @@ export interface IncomingMessage {
   audioUrl?: string
   imageUrl?: string
   isOwnerMessage?: boolean
+  /** What a pressed menu button stands for, as the bot sent it: `option:31`, `back:4`, `home:1`. `text` is its label. */
+  press?: string
+  /** Telegram: the press to acknowledge. */
+  pressId?: string
   /** The channel's id of this delivery, the same when it delivers it again. */
   deliveryId?: string
   /** When the customer sent it, where the channel says so (WhatsApp Cloud API). */
@@ -310,6 +315,7 @@ export interface ReceiveInput {
   content: string
   /** Typed text only, no voice note or image: the rule against repeated messages applies. */
   typed: boolean
+  press?: string
   deliveryId?: string
   sentAt?: number
   /** What the agent remembers of the conversation's auto replies. */
@@ -349,10 +355,12 @@ export interface ReceivedMessage {
   auto: AutoMemory
 }
 
-/** A fixed reply as it is stored, under this id. */
+/** A fixed reply as it is stored, under this id: `text` holds the body and the options as numbered lines. */
 export interface FixedReply {
   id: string
   text: string
+  body: string
+  rows: AutoRow[]
 }
 
 export interface TicketAlert {

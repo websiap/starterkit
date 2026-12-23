@@ -14,10 +14,17 @@ import { receiveMessage } from './conversations'
 type AiRequest = { messages: { role: string; content: string }[] }
 type AiReply = string | { tool: string; args: unknown }
 
-/** What the bot sent, per channel in one shape: to whom, and the text. */
-let sent: { chat_id: string; text: string }[]
+type Button = { text: string; callback_data: string }
+/** What the bot sent, per channel in one shape: to whom, and the text as the customer reads it, options included. */
+let sent: { chat_id: string; text: string; buttons?: Button[] }[]
 /** The Telegram chat that refuses messages. */
 let refusedChat: string | null
+/** What Telegram does with a message that has buttons, in place of taking it. */
+let onButtons: (() => Response) | null
+/** The acknowledged Telegram presses: the id, the text shown, and how many messages were sent before it. */
+let presses: { id: string; text?: string; sentBefore: number }[]
+/** What Telegram says about the webhook. */
+let webhookInfo: Record<string, unknown>
 let aiRequests: AiRequest[]
 /** Answers one AI request. A test replaces it to do something while the AI "works". */
 let ai: (request: AiRequest) => AiReply | Promise<AiReply>
@@ -28,14 +35,30 @@ let cookie: string
 beforeEach(async () => {
   sent = []
   refusedChat = null
+  onButtons = null
+  presses = []
+  webhookInfo = { url: 'https://example.com/api/webhooks/telegram' }
   aiRequests = []
   ai = () => 'Baik, Kak.'
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url.startsWith('https://api.telegram.org/')) {
-      const message = JSON.parse(String(init?.body)) as { chat_id: string; text: string }
+      if (url.endsWith('/getWebhookInfo')) return Response.json({ ok: true, result: webhookInfo })
+      if (url.endsWith('/answerCallbackQuery')) {
+        const press = JSON.parse(String(init?.body)) as { callback_query_id: string; text?: string }
+        presses.push({ id: press.callback_query_id, text: press.text, sentBefore: sent.length })
+        // Telegram refuses presses that are too old.
+        return Response.json({ ok: false, description: 'query is too old' }, { status: 400 })
+      }
+      const message = JSON.parse(String(init?.body)) as { chat_id: string; text: string; reply_markup?: { inline_keyboard: Button[][] } }
       if (message.chat_id === refusedChat) return Response.json({ ok: false, description: 'chat not found' }, { status: 400 })
-      sent.push(message)
+      const rows = message.reply_markup?.inline_keyboard
+      if (rows && onButtons) return onButtons()
+      sent.push({
+        chat_id: message.chat_id,
+        text: rows ? `${message.text}\n\n${rows.map(row => row.map(button => button.text).join(' | ')).join('\n')}` : message.text,
+        ...(rows && { buttons: rows.flat() }),
+      })
       return Response.json({ ok: true })
     }
     if (url.startsWith('https://graph.facebook.com/')) {
@@ -961,6 +984,139 @@ describe('menus', () => {
     expect(sent.map(m => m.text)).toEqual([MAIN, PRODUCTS])
     expect(await tell('menu-retry', '0')).toEqual([MAIN])
     expect(await thread('menu-retry', 'gowa')).toHaveLength(6)
+  })
+})
+
+describe('buttons on Telegram', () => {
+  let pressId = 1
+  /** Presses a button of a message of the bot. `label` is what the button says; a message that is too old has no buttons. */
+  const press = async (user: string, data: string | undefined, { label, chat = 'private', update = updateId++ }: { label?: string; chat?: string; update?: number } = {}) => {
+    const id = `press-${pressId++}`
+    const before = sent.length
+    const response = await call('/api/webhooks/telegram', {
+      method: 'POST',
+      body: {
+        update_id: update,
+        callback_query: {
+          id, data, from: { id: user, first_name: 'Rani' },
+          message: { chat: { id: user, type: chat }, reply_markup: label && { inline_keyboard: [[{ text: label, callback_data: data }]] } },
+        },
+      },
+    })
+    expect(response.status).toBe(200)
+    // Always acknowledged, and before anything is sent.
+    expect(presses.at(-1)).toMatchObject({ id, sentBefore: before })
+    return sent.slice(before).map(m => m.text)
+  }
+  /** Presses the button that says this on the last message. */
+  const pressLabel = (user: string, label: string) => {
+    const button = sent.at(-1)!.buttons!.find(b => b.text === label)!
+    return press(user, button.callback_data, { label })
+  }
+  const stored = () => inDatabase(({ sql }) => [...sql.exec("SELECT content, auto_ref FROM sb_messages WHERE role = 'user' ORDER BY created_at, rowid").raw()])
+
+  it('sends one button per row, and takes presses like typed choices (TC-12, TC-18)', async () => {
+    const { main } = await shop()
+    await say('press-shop', 'menu')
+    expect(sent.at(-1)!.text).toBe(MAIN)
+    expect(sent.at(-1)!.buttons!.map(b => b.callback_data)).toEqual(Array.from({ length: 4 }, () => expect.stringMatching(/^option:\d+$/)))
+    expect(await pressLabel('press-shop', '1. Produk')).toEqual([PRODUCTS])
+    expect(await pressLabel('press-shop', '1. Kopi')).toEqual([COFFEE])
+    expect(await pressLabel('press-shop', '0. Kembali')).toEqual([PRODUCTS])
+    expect(await pressLabel('press-shop', '0. Kembali')).toEqual([MAIN])
+    // A number still works between presses.
+    await say('press-shop', '2')
+    expect(sent.at(-1)!.text).toBe(HOURS)
+    expect((await stored()).slice(1)).toEqual([
+      ['Produk', expect.stringMatching(/^option:/)], ['Kopi', expect.stringMatching(/^option:/)],
+      ['Kembali', expect.stringMatching(/^back:/)], ['Kembali', `back:${main.id}`], ['2', expect.stringMatching(/^option:/)],
+    ])
+    expect(await thread('press-shop')).toContain(`assistant: ${PRODUCTS}`)
+    expect(presses.every(p => p.text === undefined)).toBe(true)
+    expect(aiRequests).toEqual([])
+  })
+
+  it('acknowledges a press that is delivered twice, without a second answer (TC-17, TC-18)', async () => {
+    await shop()
+    await say('press-twice', 'menu')
+    const { callback_data } = sent.at(-1)!.buttons![0]!
+    expect(await press('press-twice', callback_data, { label: '1. Produk', update: 90_001 })).toEqual([PRODUCTS])
+    expect(await press('press-twice', callback_data, { label: '1. Produk', update: 90_001 })).toEqual([])
+    // An impatient second tap is a press of its own.
+    expect(await press('press-twice', callback_data, { label: '1. Produk' })).toEqual([])
+    expect(await stored()).toHaveLength(3)
+  })
+
+  it('takes a button of any age, and says when its option is gone (TC-14, TC-18)', async () => {
+    const { main, hours } = await shop()
+    await say('press-old', 'menu')
+    const [products, hoursButton] = sent.at(-1)!.buttons!
+    // The agent remembers nothing of this menu.
+    await remember('press-old', () => NEW_MEMORY)
+    expect(await press('press-old', products!.callback_data)).toEqual([PRODUCTS])
+    await call(`/api/sapabot/auto-replies/${hours.id}`, { method: 'PATCH', cookie, body: { enabled: false } })
+    const gone = ['Pilihan ini sudah tidak tersedia.', MAIN.replace('2. Jam buka\n3. Tanya AI\n4.', '2. Tanya AI\n3.')]
+    await later('press-old', 6_000)
+    await remember('press-old', auto => ({ ...auto, menu: null }))
+    expect(await press('press-old', hoursButton!.callback_data, { label: '2. Jam buka' })).toEqual(gone)
+    expect(await press('press-old', 'option:999', { label: '7. Sudah dihapus' })).toEqual(gone)
+    expect(await press('press-old', 'other-bot')).toEqual(gone)
+    expect(await press('press-old', undefined)).toEqual(gone)
+    expect((await stored()).slice(1).map(row => row[0])).toEqual(['Produk', 'Jam buka', 'Sudah dihapus', '(tombol menu)', '(tombol menu)'])
+    expect(await uses(main.id)).toBe(5)
+  })
+
+  it('tells the customer that the team has the conversation (TC-07, TC-18)', async () => {
+    await shop()
+    await say('press-paused', 'menu')
+    const [products, , , team] = sent.at(-1)!.buttons!
+    // The press that calls the team gets its text, not this notice.
+    expect(await press('press-paused', team!.callback_data, { label: '4. Hubungi tim' })).toEqual(['Baik, tim kami akan membalas di sini.'])
+    expect(presses.at(-1)!.text).toBeUndefined()
+    expect(await press('press-paused', products!.callback_data, { label: '1. Produk' })).toEqual([])
+    expect(presses.at(-1)!.text).toBe('Tim kami sedang menangani percakapan ini.')
+    expect((await stored()).at(-1)).toEqual(['Produk', null])
+  })
+
+  it('only acknowledges a press in a group (TC-18)', async () => {
+    await shop()
+    expect(await press('-100123', 'option:1', { chat: 'supergroup' })).toEqual([])
+    expect(await stored()).toEqual([])
+  })
+
+  it('sends numbered text once when the buttons are refused, and repeats nothing after a timeout (TC-21)', async () => {
+    await shop()
+    onButtons = () => Response.json({ ok: false, description: 'BUTTON_DATA_INVALID' }, { status: 400 })
+    await say('press-refused', 'menu')
+    expect(sent).toEqual([{ chat_id: 'press-refused', text: MAIN }])
+    expect((await marks()).at(-1)![2]).toBeNull()
+
+    refusedChat = 'press-refused-2'
+    await say('press-refused-2', 'menu')
+    expect((await marks()).at(-1)![2]).toContain('chat not found')
+
+    for (const [user, failure, reason] of [
+      ['press-timeout', () => { throw new DOMException('late', 'TimeoutError') }, 'Kanal tidak menjawab dalam 15 detik.'],
+      ['press-down', () => new Response('down', { status: 502 }), 'Telegram sendMessage HTTP 502: down'],
+    ] as const) {
+      onButtons = failure
+      await say(user, 'menu')
+      expect((await marks()).at(-1)![2]).toBe(reason)
+    }
+    expect(sent).toHaveLength(1)
+  })
+
+  it('warns when the webhook leaves out presses (TC-18)', async () => {
+    const missesPresses = async () =>
+      (await (await call('/api/admin/sapabot/channels/telegram-webhook', { cookie })).json<{ missesPresses: boolean | null }>()).missesPresses
+    expect(await missesPresses()).toBe(false)
+    webhookInfo = { ...webhookInfo, allowed_updates: ['message'] }
+    expect(await missesPresses()).toBe(true)
+    webhookInfo = { ...webhookInfo, allowed_updates: ['message', 'callback_query'] }
+    expect(await missesPresses()).toBe(false)
+    webhookInfo = { url: '' }
+    expect(await missesPresses()).toBeNull()
+    expect((await call('/api/admin/sapabot/channels/telegram-webhook', { cookie: await accountSession(cookie, 'staf-cs') })).status).toBe(403)
   })
 })
 

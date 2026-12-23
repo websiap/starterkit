@@ -1,8 +1,8 @@
 // Channel reply dispatcher and multi-channel owner notifications (Telegram + starter SMTP mail).
 import { database } from '@/server/db'
-import type { ChannelConfig, ChannelId, TicketAlert } from '../contract'
+import type { ChannelConfig, ChannelId, FixedReply, TicketAlert } from '../contract'
 import { gowaAdapter } from './gowa'
-import type { ChannelAdapter, SendReplyInput } from './shared'
+import { ChannelRefusal, type ChannelAdapter, type SendReplyInput } from './shared'
 import { telegramAdapter, notifyOwnerTelegram } from './telegram'
 import { whatsappAdapter } from './whatsapp'
 
@@ -22,6 +22,25 @@ export async function sendChannelReply(
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   await pickAdapter(input.channel).sendReply(input, cfg, fetchImpl)
+}
+
+/**
+ * Sends a fixed reply in one message, with buttons where the channel has them. A channel that refuses the buttons gets the
+ * same as numbered text, once. After a timeout nothing is sent again: the first may have arrived.
+ */
+export async function sendFixedReply(
+  channel: ChannelId, channelUserId: string, { text, body, rows }: FixedReply, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const adapter = pickAdapter(channel)
+  if (rows.length > 0 && adapter.sendMenu) {
+    try {
+      return await adapter.sendMenu(channelUserId, { body, rows }, cfg, fetchImpl)
+    } catch (err) {
+      if (!(err instanceof ChannelRefusal && err.status >= 400 && err.status < 500)) throw err
+      console.warn('[sapabot] buttons refused, sending numbered text:', err)
+    }
+  }
+  await adapter.sendReply({ channel, channelUserId, chunks: [text] }, cfg, fetchImpl)
 }
 
 export interface OwnerAlert {

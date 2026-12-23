@@ -43,6 +43,12 @@ export default function ChannelsPage() {
     queryFn: () => request<ChannelsSummary>('/api/admin/sapabot/channels'),
   })
 
+  const { data: webhook } = useQuery({
+    queryKey: ['sapabot', 'channels', 'telegram-webhook'],
+    queryFn: () => request<{ missesPresses: boolean | null }>('/api/admin/sapabot/channels/telegram-webhook'),
+    enabled: data?.telegram.configured === true,
+  })
+
   const [drawer, setDrawer] = useState<DrawerKind>(null)
   const [saving, setSaving] = useState(false)
   const [testingTg, setTestingTg] = useState(false)
@@ -212,6 +218,12 @@ export default function ChannelsPage() {
               Ideal untuk uji coba cepat, dukungan pelanggan Telegram, dan notifikasi handoff/watchdog ke pemilik.
             </p>
             <WebhookCopyRow label="Webhook URL (setWebhook)" path="/api/webhooks/telegram" />
+            {webhook?.missesPresses && (
+              <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs">
+                Webhook Telegram ini tidak mengirim tekanan tombol menu ke SapaBot. Panggil <code>setWebhook</code> lagi
+                dengan <code className="break-all">allowed_updates=["message","callback_query"]</code>.
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant={data?.telegram.configured ? 'outline' : 'default'} onClick={() => openDrawer('telegram')}>

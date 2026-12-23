@@ -1,4 +1,5 @@
 // Shared channel utilities: WebCrypto HMAC-SHA256 verification, Telegram token masking, and reply dispatcher.
+import type { AutoRow } from '../auto/decide'
 import type { ChannelConfig, ChannelId } from '../contract'
 
 const encoder = new TextEncoder()
@@ -51,7 +52,22 @@ export interface SendReplyInput {
   interChunkDelayMs?: number
 }
 
+/** The channel answered, and refused the message. */
+export class ChannelRefusal extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+export async function throwIfRefused(response: Response, what: string): Promise<void> {
+  if (response.ok) return
+  const detail = (await response.text().catch(() => '')).slice(0, 200)
+  throw new ChannelRefusal(`${what} HTTP ${response.status}: ${detail}`, response.status)
+}
+
 export interface ChannelAdapter {
   id: ChannelId
   sendReply(input: SendReplyInput, cfg: ChannelConfig, fetchImpl?: typeof fetch): Promise<void>
+  /** Sends a text with options to press, in one message. A channel without it gets numbered lines. */
+  sendMenu?(channelUserId: string, menu: { body: string; rows: AutoRow[] }, cfg: ChannelConfig, fetchImpl?: typeof fetch): Promise<void>
 }

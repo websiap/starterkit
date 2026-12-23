@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { timingSafeEqualStr } from '@/features/sapabot/channels/shared'
-import { parseTelegramUpdate } from '@/features/sapabot/channels/telegram'
+import { acknowledgeTelegramPress, parseTelegramUpdate, telegramPressId } from '@/features/sapabot/channels/telegram'
 
 export const POST: Handler<Env> = async (c) => {
   const cfg = await database(c.env).sapabotChannelConfig()
@@ -17,7 +17,11 @@ export const POST: Handler<Env> = async (c) => {
   if (!body) return c.text('bad json', 400)
 
   const msg = await parseTelegramUpdate(body, cfg)
-  if (!msg) return c.text('ok', 200)
+  if (!msg) {
+    const pressId = telegramPressId(body)
+    if (pressId) await acknowledgeTelegramPress(pressId, cfg.telegramBotToken)
+    return c.text('ok', 200)
+  }
 
   const agent = c.env.AGENT.get(c.env.AGENT.idFromName(`${msg.channel}:${msg.channelUserId}`))
   await agent.ingest(msg)
