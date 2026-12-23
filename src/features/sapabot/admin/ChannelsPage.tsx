@@ -201,7 +201,7 @@ export default function ChannelsPage() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* Telegram */}
         <div className="flex flex-col justify-between gap-4 rounded-lg border bg-card p-5">
           <div className="space-y-3">
@@ -219,7 +219,7 @@ export default function ChannelsPage() {
             </p>
             <WebhookCopyRow label="Webhook URL (setWebhook)" path="/api/webhooks/telegram" />
             {webhook?.missesPresses && (
-              <p className="rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs">
+              <p className="rounded border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs">
                 Webhook Telegram ini tidak mengirim tekanan tombol menu ke SapaBot. Panggil <code>setWebhook</code> lagi
                 dengan <code className="break-all">allowed_updates=["message","callback_query"]</code>.
               </p>

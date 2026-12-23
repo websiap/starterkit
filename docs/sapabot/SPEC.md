@@ -389,7 +389,7 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 
 - **Balasan Otomatis** (`/app/replies`, group "Agen AI", after Agen Saya): the list in checking order (name, kind, keywords or "Hanya dari menu", "Sapaan pertama", times used, on/off, move, edit, delete), a form in a `FormSheet`, and the preview beside it (below it on a phone).
 - The menu form edits all options in one place: label, action, target. "Tulis balasan baru" makes a new reply without leaving the form. A menu is saved whole.
-- **Preview** (`Pratinjau`): type or press as a customer on Telegram, WhatsApp, or GOWA. It runs the same decision code as real messages on what is saved, with a switch `Sertakan yang nonaktif`. It writes nothing, sends nothing, and calls no AI: it shows `Diteruskan ke AI`, `Memanggil tim`, or the text of 7.6. A button starts over as a new customer.
+- **Preview** (`Pratinjau`): type or press as a customer on Telegram, WhatsApp, or GOWA. It runs the same decision code as real messages on what is saved, with a switch `Sertakan yang nonaktif`. It writes nothing, sends nothing, and calls no AI: it shows `Diteruskan ke AI`, `Memanggil tim`, or the text of 7.6. After `Memanggil tim` it stays silent, as the bot does. A button (`Mulai lagi`) starts over as a new customer. The limits of 7.7 (repeats, 10 a minute) and the 10 minutes of 7.6 are left out, so staff can press as fast as they like.
 - **Uji bot** (Playground) keeps testing the AI only and says so, with a link to the preview.
 - **Settings** (section SapaBot, `admin`): `Pesan saat tidak ada jawaban` (at most 500 characters), and `Saat batas biaya AI tercapai` in the AI section.
 - Both roles read, write, and preview through `/api/sapabot/auto-replies/*`. Without a session: 401.

@@ -1,8 +1,10 @@
 // Auto replies and menus in the database (SPEC 7.2). Runs inside the Durable Object `Db`.
+import { getSetting } from '@/features/settings/read'
 import {
   FULL_MESSAGE, GAP_MESSAGE, MAX_ENTRIES, NOT_FOUND_MESSAGE, hasGap, keywordWarnings,
   type AutoKind, type AutoOption, type AutoReply, type AutoReplyInput, type AutoReplyItem, type MatchMode, type OptionAction,
 } from './contract'
+import { preview, type PreviewInput, type PreviewResult } from './preview'
 
 /** A refused change: the message for staff, and the HTTP status. */
 export type Refusal = { error: string; status: 400 | 404 | 409 }
@@ -166,6 +168,16 @@ export function deleteAutoReply(sql: SqlStorage, id: number): { ok: true } | Ref
   sql.exec('DELETE FROM sb_auto_replies WHERE id = ?', id)
   activeCache.delete(sql)
   return { ok: true }
+}
+
+export function previewAutoReply(sql: SqlStorage, input: PreviewInput, hasAi: boolean, now = Date.now()): PreviewResult {
+  return preview(input, {
+    entries: input.includeOff ? readEntries(sql) : activeEntries(sql),
+    escalationKeywords: getSetting(sql, 'sapabot.escalationKeywords').split(','),
+    hasAi,
+    fallbackMessage: getSetting(sql, 'sapabot.fallbackMessage'),
+    now,
+  })
 }
 
 /** Counts one use of an entry or option, named as in `sb_messages.auto_ref` (`reply:12`, `menu:4`, `option:31`). */

@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -428,7 +429,8 @@ export default function AgentPage() {
           <div>
             <h2 className="text-sm font-semibold">Uji Bot (Playground)</h2>
             <p className="text-xs text-muted-foreground">
-              Simulasikan chat pelanggan menggunakan profil bisnis, gaya bahasa, dan model AI yang aktif.
+              Simulasikan chat pelanggan menggunakan profil bisnis, gaya bahasa, dan model AI yang aktif. Hanya menguji AI:
+              coba balasan otomatis dan menu di <Link to="/app/replies" className="underline underline-offset-2">Pratinjau Balasan Otomatis</Link>.
             </p>
           </div>
           {turns.length > 0 && (

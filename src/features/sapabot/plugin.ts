@@ -7,6 +7,7 @@ import * as catalog from './catalog'
 import * as convs from './conversations'
 import * as autoReplies from './auto/server'
 import type { AutoReplyInput } from './auto/contract'
+import type { PreviewInput } from './auto/preview'
 import * as live from './live'
 import * as autoDb from './automation/db'
 import { runAlarm } from './automation/runner'
@@ -148,6 +149,7 @@ const plugin = definePlugin({
       autoReplies.moveAutoReply(storage, id, direction),
     ),
     sapabotDeleteAutoReply: write(({ sql }, id: number) => autoReplies.deleteAutoReply(sql, id)),
+    sapabotPreviewAutoReply: read(async (ctx, input: PreviewInput) => autoReplies.previewAutoReply(ctx.sql, input, await sapabot.hasAi(ctx))),
 
     // Automation: Insights, Customer Facts, Flywheel, Follow-up, Watchdog, Purge, Jobs
     sapabotEnsureJobs: write(({ storage, sql }) =>

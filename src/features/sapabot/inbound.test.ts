@@ -8,7 +8,9 @@ import { analyzePendingConversations } from './automation/insights'
 import { hmacSha256Hex } from './channels/shared'
 import { whatsAppMenu, type WhatsAppMenu } from './channels/whatsapp-menu'
 import type { AgentBufferState } from './agent/agent'
+import { numberedText } from './auto/decide'
 import { NEW_MEMORY, type AutoMemory } from './auto/limits'
+import type { PreviewResult, PreviewState } from './auto/preview'
 import { customerNumber, type ChannelId } from './contract'
 import { receiveMessage } from './conversations'
 
@@ -1398,6 +1400,73 @@ describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
     const change = (section: string, changes: unknown) => call(`/api/admin/settings/${section}`, { method: 'PUT', cookie: member, body: { changes } })
     expect((await change('sapabot', { 'sapabot.fallbackMessage': 'x' })).status).toBe(403)
     expect((await change('sapabot-ai', { 'sapabot.aiOverBudget': 'stop' })).status).toBe(403)
+  })
+})
+
+describe('the preview (SPEC 7.8)', () => {
+  const ask = (body: unknown, as = cookie) => call('/api/sapabot/auto-replies/preview', { method: 'POST', cookie: as, body })
+  const all = () => inDatabase(({ sql }) => ['sb_conversations', 'sb_messages', 'sb_tickets', 'sb_auto_replies', 'sb_auto_options'].map(table =>
+    sql.exec(`SELECT * FROM ${table} ORDER BY rowid`).toArray()))
+
+  it.each([
+    ['with', ['Halo, ada diskon?', '1', '1', '0', 'kapan kirim?', '2', 'Jam buka?', 'menu', '3', 'jam buka hari Senin?', 'menu', '4', 'menu']],
+    ['without', ['Halo, ada diskon?', '2', '0', '1', 'saya mau refund', 'menu']],
+  ])('gives what a real message gives, and changes nothing, %s AI (TC-28)', async (ai, says) => {
+    await shop()
+    if (ai === 'without') await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+    let state: PreviewState | null = null
+    const previewed: string[][] = []
+    const before = await all()
+    for (const text of says) {
+      const response = await ask({ channel: 'gowa', text, includeOff: false, state })
+      expect(response.status).toBe(200)
+      const result: PreviewResult = await response.json<PreviewResult>()
+      state = result.state
+      previewed.push([...result.sends.map(numberedText), ...(result.next === 'ai' ? ['Baik, Kak.'] : [])])
+    }
+    expect(state!.paused).toBe(true)
+    expect(await all()).toEqual(before)
+    expect([sent, aiRequests]).toEqual([[], []])
+
+    const real: string[][] = []
+    for (const text of says) {
+      const from = sent.length
+      await deliverOn.gowa('previewed', text, updateId++)
+      await answer('previewed', 'gowa')
+      real.push(sent.slice(from).map(m => m.text))
+      await later('previewed', 31_000, 'gowa')
+    }
+    expect(previewed).toEqual(real)
+    expect(previewed.flat().length).toBeGreaterThan(5)
+  })
+
+  it('takes a press, says what happens besides, and shows entries that are off only when asked', async () => {
+    const { main, products } = await shop()
+    const send = async (over: Record<string, unknown>) => (await ask({ channel: 'telegram', text: 'menu', includeOff: false, state: null, ...over })).json<PreviewResult>()
+    const { sends: [menu] } = await send({})
+    expect(menu!.rows.map(row => row.label)).toEqual(['Produk', 'Jam buka', 'Tanya AI', 'Hubungi tim'])
+    expect((await send({ text: 'Produk', press: menu!.rows[0]!.ref })).sends).toEqual([expect.objectContaining({ ref: `menu:${products.id}` })])
+    const human = await send({ text: 'Hubungi tim', press: menu!.rows[3]!.ref })
+    expect(human).toMatchObject({ next: 'human', state: { paused: true, menu: null } })
+    expect(await send({ state: human.state })).toMatchObject({ sends: [], next: 'paused' })
+    expect((await send({ text: 'ada diskon?', state: { ...human.state, paused: false } })).next).toBe('ai')
+
+    await call(`/api/sapabot/auto-replies/${main.id}`, { method: 'PATCH', cookie, body: { enabled: false } })
+    expect(await send({})).toMatchObject({ sends: [], next: 'ai' })
+    expect((await send({ includeOff: true })).sends[0]!.ref).toBe(`menu:${main.id}`)
+  })
+
+  it('refuses a request that is not one of the page', async () => {
+    const good = { channel: 'gowa', text: 'halo', includeOff: false, state: { menu: { path: [1], optionIds: [2], replied: false, expiresAt: 1 }, aiUntil: 0, paused: false } }
+    const { state } = good
+    expect((await ask(good, await accountSession(cookie, 'staf-cs'))).status).toBe(200)
+    expect((await call('/api/sapabot/auto-replies/preview', { method: 'POST', body: good })).status).toBe(401)
+    for (const bad of [
+      null, { ...good, channel: 'sms' }, { ...good, text: ' ' }, { ...good, text: 'x'.repeat(4097) }, { ...good, press: 1 }, { ...good, includeOff: 1 },
+      { ...good, state: undefined }, { ...good, state: { ...state, paused: 1 } }, { ...good, state: { ...state, aiUntil: null } },
+      { ...good, state: { ...state, menu: { ...state.menu, path: ['1'] } } }, { ...good, state: { ...state, menu: { ...state.menu, optionIds: Array(101).fill(1) } } },
+      { ...good, state: { ...state, menu: { ...state.menu, expiresAt: 'x' } } }, { ...good, state: { ...state, menu: undefined } },
+    ]) expect((await ask(bad)).status).toBe(400)
   })
 })
 

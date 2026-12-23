@@ -8,20 +8,20 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 - **Released**: `sapabot/v0.1.1`, tagged on 2026-12-23 (`d3aeb1ab87`): the bug fixes of steps 8.1 and 8.2. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.0` (`32d0cea164`), which runs on live installs. Neither has a GitHub Release.
 - **Current goal**: "Balasan otomatis", fixed replies and menus without AI (SPEC section 7, approved by the user on 2026-12-23 with decisions 11 to 13; PLAN Phase 8).
 - **Done, not pushed, not released** (one commit per step):
-  - Steps 8.3 to 8.8: replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. There is no page yet: entries are made through the API only.
+  - Steps 8.3 to 8.9: replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox does not mark them yet.
   - Step 8.11a: WhatsApp customers who hide their number (SPEC section 5). v0.1.1 drops their messages, on live installs too. Commit `880969eb42` holds it without the menus, so it can be tagged on its own as `sapabot/v0.1.2`: the user has not decided.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass.
 
 ## Next
 
-The user approved a plan to build steps 8.5 to 8.11 in one go, one local commit per step; 8.12 needs their channel accounts. Next: PLAN step 8.9.
+The user approved a plan to build steps 8.5 to 8.11 in one go, one local commit per step; 8.12 needs their channel accounts. Next: PLAN step 8.10.
 
 Waiting for the user: whether to release step 8.11a before the menus are done.
 
 ## What exists
 
 - One plugin, `src/features/sapabot/`: `agent/` (the `SapabotAgent` Durable Object, AI client, tools), `channels/` (Telegram, WhatsApp Cloud API, GOWA), `conversations.ts`, `kb/`, `catalog.ts`, `automation/` with `jobs.ts`, `campaigns.ts`, `costs.ts`, `app/` and `admin/` pages. Migrations `sapabot_0001` to `sapabot_0007`; those up to `0005` are released: never edit them.
-- **Auto replies**, `auto/`: `contract.ts` (limits, messages, `parseAutoReply`, `normalizeText`), `server.ts` (save, move, switch, delete, `activeEntries` from memory, `countUse`), `decide.ts` (pure: a message, the conversation's `AutoState`, and the entries in; what to send and the next state out), `limits.ts` (`answerWithin`: `decide` plus the limits; its `AutoMemory` is what the agent keeps as `auto`). Tests in `auto-replies.test.ts`; its `customer()` walks a conversation without a database.
+- **Auto replies**, `auto/`: `contract.ts` (limits, messages, `parseAutoReply`, `normalizeText`), `server.ts` (save, move, switch, delete, `activeEntries` from memory, `countUse`), `decide.ts` (pure: a message, the conversation's `AutoState`, and the entries in; what to send and the next state out), `limits.ts` (`answerWithin`: `decide` plus the limits; its `AutoMemory` is what the agent keeps as `auto`). `preview.ts` is the same for a customer who exists only on the page. Tests in `auto-replies.test.ts`; its `customer()` walks a conversation without a database.
 - **The way of a message**: webhook route (for WhatsApp it first looks up the customer by `wa_user_id`), `ingest` in `agent/agent.ts` (one at a time), `sapabotReceive` (stores it, and stores the fixed reply it gets), the send of that reply, or the buffer and its alarm, `sapabotStartTurn`, the AI, `sapabotFinishTurn`, the send. Without AI: `sapabotNoAnswer` in place of the last three. A pressed button comes in as `press` (`option:31`), and `text` is its label. `inbound.test.ts` walks all of it with a stubbed `fetch`: extend that file. Its test "changes nothing … the same as v0.1.1" is the proof for installs without entries: do not change what it expects.
 - Project choices in `src/project/`. The roles are `admin` (Pemilik) and `member` (Tim CS); everything outside `/api/admin/` is open to both.
 
