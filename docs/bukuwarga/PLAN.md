@@ -1,6 +1,6 @@
 # BukuWarga: build plan
 
-Status: phase 3, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 4, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -50,10 +50,10 @@ Exit: the treasurer records, undoes, and prints payments. Tests: TC-04, TC-05, T
 
 ### 3. Cash book and reports
 
-- [ ] Entries: list, form, void, categories, opening balance, the negative balance warning (compare `bimbel` `cash.ts`).
-- [ ] Closing and reopening a month; entries, payments, and voids are refused for every date up to the last closed month; the counts are stored.
-- [ ] Monthly report: page, WhatsApp text, print, XLSX (from `donations` `xlsx.ts`).
-- [ ] History page, filtered by the areas a role may see.
+- [x] Entries: list, form, void, categories, opening balance, the negative balance warning (compare `bimbel` `cash.ts`).
+- [x] Closing and reopening a month; entries, payments, and voids are refused for every date up to the last closed month; the counts are stored.
+- [x] Monthly report: page, WhatsApp text, print, XLSX (from `donations` `xlsx.ts`).
+- [x] History page, filtered by the areas a role may see.
 
 Exit: a month can be reported and closed. Tests: TC-07 (locked dates), TC-09, TC-10, TC-11.
 
@@ -115,3 +115,4 @@ Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (co
 - 2026-12-23: review of SPEC and PLAN; decisions 15 to 26 and TC-26 to TC-30 added; the 500-house check moved to phase 2 and backup to phase 4.
 - 2026-12-23: Phases 0 and 1 are done: the plugin, officer roles, history, houses, residents, and both imports.
 - 2026-12-23: Phase 2 is done: kinds of dues, rates, exemptions, opening arrears, payments, voids, receipts, and the grid. Measured with 500 houses and 36 months: 2,004 rows for the first arrears read, 0 for the next one and after a payment. The starter's Combobox opens without focus in its search box inside a sheet; HousePicker (app/pay.tsx) works around it.
+- 2026-12-23: Phase 3 is done: cash entries, categories, opening balance, monthly report (page, WhatsApp text, print, XLSX), closing and reopening. The nine findings of the review of phase 2 are fixed. The XLSX writer is our own (app/xlsx-write.ts, on fflate) instead of the one donations loads from esm.sh. Lists of payments and entries show one month at a time to save rows.

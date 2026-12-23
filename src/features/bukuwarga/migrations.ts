@@ -166,4 +166,8 @@ export const migrations = [
     PRIMARY KEY (scope, period)
   ) WITHOUT ROWID;`,
   },
+  {
+    name: 'bukuwarga_0003_payments_by_date',
+    sql: 'CREATE INDEX bukuwarga_payments_date ON bukuwarga_payments(date, id);',
+  },
 ]

@@ -90,7 +90,7 @@ export function PaymentForm({ house, onClose }: { house?: { id: number; number: 
   const { data: dues, error: loadError } = useQuery<HouseDues>({ queryKey: [`/api/bukuwarga/houses/${chosen?.value}/dues`], enabled: chosen !== null })
 
   const ahead = dues?.ahead.find(type => String(type.typeId) === aheadType) ?? dues?.ahead[0]
-  const items = useMemo(() => [...dues?.payable ?? [], ...ahead?.items ?? []], [dues, ahead])
+  const items = useMemo(() => [...dues?.payable ?? [], ...ahead?.items ?? [], ...dues?.later ?? []], [dues, ahead])
   const automatic = fill(amount ?? 0, items)
   const lines: LineInput[] = split ? items.flatMap(item => split[keyOf(item)] ? [{ typeId: item.typeId, month: item.month, amount: split[keyOf(item)]! }] : []) : automatic.lines
   const rest = (amount ?? 0) - lines.reduce((sum, line) => sum + line.amount, 0)

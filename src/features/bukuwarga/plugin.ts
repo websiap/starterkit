@@ -1,6 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as access from './access'
 import * as audit from './audit'
+import * as book from './book'
 import * as dues from './dues'
 import * as houses from './houses'
 import { forgetLedger } from './ledger'
@@ -14,7 +15,8 @@ const change = <A extends unknown[], R>(run: (sql: SqlStorage, ...args: A) => R)
     try { return storage.transactionSync(() => run(sql, ...args)) } catch (error) { forgetLedger(sql); throw error }
   })
 /** Writes that leave the ledger (ledger.ts) right: they do not change dues or houses, or they refresh it themselves. Every other write drops it. */
-const KEEPS_LEDGER = new Set(['bukuwargaPay', 'bukuwargaPaymentVoid', 'bukuwargaStaffSet', 'bukuwargaHouseCode'])
+const KEEPS_LEDGER = new Set(['bukuwargaPay', 'bukuwargaPaymentVoid', 'bukuwargaStaffSet', 'bukuwargaHouseCode',
+  'bukuwargaEntryCreate', 'bukuwargaEntryVoid', 'bukuwargaOpeningSet', 'bukuwargaCategorySave', 'bukuwargaMonthClose', 'bukuwargaMonthReopen'])
 
 const plugin = definePlugin({
   name: 'bukuwarga',
@@ -53,6 +55,17 @@ const plugin = definePlugin({
     bukuwargaPaymentVoid: change(payments.voidPayment),
     bukuwargaPaymentList: read(({ sql }: RpcContext, userId: number, search: string) => payments.listPayments(sql, userId, search)),
     bukuwargaReceipt: read(({ sql }: RpcContext, token: string) => payments.receipt(sql, token)),
+
+    bukuwargaCash: read(({ sql }: RpcContext, userId: number) => book.summary(sql, userId)),
+    bukuwargaEntryList: read(({ sql }: RpcContext, userId: number, search: string) => book.listEntries(sql, userId, search)),
+    bukuwargaEntryCreate: change(book.createEntry),
+    bukuwargaEntryVoid: change(book.voidEntry),
+    bukuwargaOpeningSet: change(book.setOpeningBalance),
+    bukuwargaCategoryList: read(({ sql }: RpcContext, userId: number) => book.listCategories(sql, userId)),
+    bukuwargaCategorySave: change(book.saveCategory),
+    bukuwargaReport: read(({ sql }: RpcContext, userId: number, month: string) => book.report(sql, userId, month)),
+    bukuwargaMonthClose: change(book.closeMonth),
+    bukuwargaMonthReopen: change(book.reopenMonth),
   },
   afterWrite: ({ sql }, method) => { if (method.startsWith('bukuwarga') && !KEEPS_LEDGER.has(method)) forgetLedger(sql) },
 })

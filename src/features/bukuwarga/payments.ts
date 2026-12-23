@@ -2,12 +2,12 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { changing, communityOf, seeing, type Actor } from './access'
 import { writeAudit } from './audit'
-import { DUES_CATEGORY, addEntry, dateProblem, lockProblem, voidRow } from './cash'
+import { DUES_CATEGORY, addEntry, dateProblem, inMonth, lockProblem, voidRow } from './cash'
 import {
   MAX_AHEAD, SEES, REASON_REQUIRED, addMonths, amountValue, asRecord, conflict, dateValue, fill, invalid, isError, longDate, monthName, monthValue, notFound, parseId, rupiah, text,
   type AppError, type LineInput, type Method, type PaymentRow, type Receipt,
 } from './contract'
-import { cellOf, itemKey, itemLabel, openingLeft, unpaid } from './cost'
+import { cellOf, itemKey, itemLabel, laterItems, openingLeft, unpaid } from './cost'
 import { newToken, nextNumber } from './counter'
 import { aheadItems } from './dues'
 import { ledger, refreshPaid } from './ledger'
@@ -69,7 +69,7 @@ export function pay(sql: SqlStorage, userId: number, value: unknown): { id: numb
   let given = input.lines
   if (given === undefined) {
     const now = today(sql), ahead = types.find(type => type.id === input.aheadTypeId && type.kind === 'monthly')
-    given = fill(total, [...unpaid(house, types, now), ...(ahead ? aheadItems(house, ahead, now.slice(0, 7)) : [])]).lines
+    given = fill(total, [...unpaid(house, types, now), ...(ahead ? aheadItems(house, ahead, now.slice(0, 7)) : []), ...laterItems(house, types, now.slice(0, 7))]).lines
   }
   const lines = checkLines(sql, house.id, total, given)
   if (isError(lines)) return lines
@@ -99,7 +99,7 @@ const linesOf = (sql: SqlStorage, ids: number[]) => !ids.length ? [] : sql.exec<
 
 const SPEC: ListSpec = { search: "(p.number || ' ' || h.number || ' ' || h.head_name)", sort: { date: 'p.date', total: 'p.total' }, defaultSort: '-date', facets: { metode: { column: 'p.method', values: { tunai: 'tunai', transfer: 'transfer' } } }, tieBreaker: 'p.id' }
 
-/** Newest first; `house` keeps one house's, with `type` and `month` one cell's. */
+/** Newest first, one month (`bulan`) at a time; `house` keeps one house's, with `type` and `month` one cell's. */
 export function listPayments(sql: SqlStorage, userId: number, search: string): ListPage<PaymentRow> | AppError {
   const actor = seeing(sql, userId, 'dues')
   if (isError(actor)) return actor
@@ -112,6 +112,7 @@ export function paymentsPage(sql: SqlStorage, search: string, onlyHouse?: number
   const params = new URLSearchParams(search), where = ['1 = 1'], values: SqlStorageValue[] = []
   const house = onlyHouse ?? parseId(params.get('house')), type = params.get('type')
   if (house) { where.push('p.house_id = ?'); values.push(house) }
+  else inMonth(sql, params, 'p.date', where, values)
   if (type !== null) { where.push("p.id IN (SELECT l.payment_id FROM bukuwarga_payments q JOIN bukuwarga_payment_lines l ON l.payment_id = q.id WHERE q.house_id = ? AND l.type_id = ? AND coalesce(l.month, '') = ?)"); values.push(house, parseId(type), monthValue(params.get('month')) ?? '') }
   const page = listPage<{ id: number; number: string; token: string; date: string; house_id: number; house: string; head_name: string; method: Method; total: number; voided: number }>(
     sql, 'bukuwarga_payments p JOIN bukuwarga_houses h ON h.id = p.house_id', 'p.id, p.number, p.token, p.date, p.house_id, h.number AS house, h.head_name, p.method, p.total, p.voided_at IS NOT NULL AS voided',

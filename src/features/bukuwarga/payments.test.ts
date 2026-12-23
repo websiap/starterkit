@@ -30,6 +30,7 @@ describe('kinds of dues', () => {
     await w.pay(id, 50_000)
     expect((await w.api('DELETE', `/dues/types/${type}`)).status).toBe(409)
     expect(await w.ok<DuesType>('PUT', `/dues/types/${type}`, { name: 'Iuran', endMonth: MONTH, archived: true })).toMatchObject({ endMonth: MONTH, archived: true })
+    expect((await w.api('PUT', `/dues/types/${type}`, { name: 'Iuran', endMonth: null, archived: true })).status).toBe(400)
     const other = await w.ok<DuesType>('POST', '/dues/types', { name: 'Salah', kind: 'once', dueDate: TODAY, amount: 10, vacantAmount: 0 })
     expect(await w.ok('DELETE', `/dues/types/${other.id}`)).toEqual({ deleted: true })
   })
@@ -46,6 +47,27 @@ describe('kinds of dues', () => {
     expect((await w.owes(id)).arrears).toBe(150_000)
     expect((await actions(w)).slice(0, 3).map(row => row.action)).toEqual(['Keringanan dihapus', 'Keringanan diubah', 'Keringanan diberikan'])
   })
+})
+
+describe('one-time dues', () => {
+  it('keeps an exemption when the due date moves, and can be paid before the due month', async () => {
+    const w = await world(), a = await w.house('A-01'), b = await w.house('A-02')
+    const type = await w.ok<DuesType>('POST', '/dues/types', { name: 'HUT RI', kind: 'once', dueDate: TODAY, amount: 50_000, vacantAmount: 0 })
+    await w.ok('POST', `/houses/${a.id}/exemptions`, { typeId: type.id, amount: 0, reason: 'Janda' })
+    await w.ok('PUT', `/dues/types/${type.id}`, { name: 'HUT RI', dueDate: `${month(2)}-17` })
+    expect((await w.owes(a.id)).types[0]!.cells[0]!.cell.state).toBe('bebas')
+    expect((await w.owes(b.id)).later).toEqual([{ typeId: type.id, month: null, label: 'HUT RI', left: 50_000 }])
+    expect((await w.pay(b.id, 50_000)).status).toBe(201)
+    expect((await w.owes(b.id)).later).toEqual([])
+  })
+})
+
+it('only the treasurer and the admin set or drop opening arrears and exemptions', async () => {
+  const w = await world(), clerk = await w.officer('sekretaris')
+  const made = await w.ok<{ id: number }>('POST', '/houses', { number: 'Z-1', headName: 'X', openingArrears: '500000' }, clerk.cookie)
+  expect((await w.owes(made.id)).arrears).toBe(0)
+  await w.ok('PUT', `/houses/${made.id}/dues`, { billedFrom: MONTH, opening: 10_000, note: '' })
+  expect((await w.api('DELETE', `/houses/${made.id}`, undefined, clerk.cookie)).status).toBe(409)
 })
 
 describe('payments', () => {

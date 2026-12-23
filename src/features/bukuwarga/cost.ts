@@ -58,10 +58,17 @@ export function unpaid(house: LedgerHouse, types: DuesType[], today: string): (I
       if (cell?.left) items.push({ typeId: type.id, month, label: itemLabel(type, month), left: cell.left, arrears: true, at: month })
     }
   }
-  items.sort((a, b) => a.at.localeCompare(b.at) || a.typeId! - b.typeId!)
+  // Late ones first: a one-time type due later this month does not take the money of this month's dues.
+  items.sort((a, b) => Number(b.arrears) - Number(a.arrears) || a.at.localeCompare(b.at) || a.typeId! - b.typeId!)
   const opening = openingLeft(house)
   return [...(opening ? [{ typeId: null, month: null, label: itemLabel(undefined, null), left: opening, arrears: true }] : []), ...items.map(({ at: _, ...item }) => item)]
 }
+
+/** One-time dues of a month after the current one: nothing asks for them yet, but they can be paid. */
+export const laterItems = (house: LedgerHouse, types: DuesType[], current: string): Item[] => types.filter(type => type.kind === 'once' && !type.archived && type.dueDate!.slice(0, 7) > current).flatMap(type => {
+  const cell = cellOf(house, type, null)
+  return cell?.left ? [{ typeId: type.id, month: null, label: itemLabel(type, null), left: cell.left }] : []
+})
 
 /** Whether the house's monthly dues of `month` are all settled; null when none costs anything. */
 export function monthSettled(house: LedgerHouse, types: DuesType[], month: string): boolean | null {

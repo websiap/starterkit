@@ -78,7 +78,7 @@ export function createHouse(sql: SqlStorage, userId: number, value: unknown): Ho
   const input = parseHouse(value)
   if ('errors' in input) return invalid(Object.values(input.errors)[0]!, input.errors)
   if (taken(sql, input.number)) return conflict(HOUSE_NUMBER_TAKEN)
-  return getHouse(sql, userId, insert(sql, input))
+  return getHouse(sql, userId, insert(sql, { ...input, opening: 0 }))
 }
 
 /** Number, RT, head, phone, status (from this month on), and residents. `billedFrom` belongs to the dues (`setHouseBilling`). */
@@ -121,13 +121,16 @@ export function archiveHouse(sql: SqlStorage, userId: number, id: number, archiv
   return getHouse(sql, userId, id)
 }
 
+const HOUSE_HAS_HISTORY = 'Rumah ini sudah punya riwayat. Arsipkan saja.'
 /** Only a house nothing refers to (a typing mistake); one with payments, proofs, letters, or ronda is archived. */
 export function deleteHouse(sql: SqlStorage, userId: number, id: number): { deleted: true } | AppError {
   const actor = changing(sql, userId, 'houses', 'houses')
   if (isError(actor)) return actor
   if (!find(sql, id)) return notFound('Rumah')
+  // These go with the house, but they are the treasurer's: only a house without them is a typing mistake.
+  if (sql.exec('SELECT 1 FROM bukuwarga_opening_arrears WHERE house_id = ?1 UNION ALL SELECT 1 FROM bukuwarga_exemptions WHERE house_id = ?1 LIMIT 1', id).toArray().length) return conflict(HOUSE_HAS_HISTORY)
   try { sql.exec('DELETE FROM bukuwarga_houses WHERE id = ?', id) } catch (error) {
-    if (error instanceof Error && /FOREIGN KEY constraint/i.test(error.message)) return conflict('Rumah ini sudah punya riwayat. Arsipkan saja.')
+    if (error instanceof Error && /FOREIGN KEY constraint/i.test(error.message)) return conflict(HOUSE_HAS_HISTORY)
     throw error
   }
   return { deleted: true }

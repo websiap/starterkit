@@ -57,7 +57,7 @@ export function text(value: unknown, max: number, optional = false): string | nu
 }
 /** A calendar date `YYYY-MM-DD` that exists, else null. */
 export function dateValue(value: unknown): string | null {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  if (typeof value !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return null
   const parsed = new Date(`${value}T00:00:00Z`)
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null
 }
@@ -180,6 +180,8 @@ export type HouseDues = {
   types: { id: number; name: string; cells: { month: string | null; label: string; cell: Cell }[] }[]
   /** In the order money fills them: opening arrears, then the oldest months. */
   payable: Item[]
+  /** One-time dues of a later month: filled last, or by hand. */
+  later: Item[]
   /** The months after the current one, per monthly type. */
   ahead: { typeId: number; name: string; items: Item[] }[]
   exemptions: (Exemption & { typeName: string })[]
@@ -209,4 +211,34 @@ export const closedMessage = (month: string) => `Bulan ${monthName(month)} sudah
 
 export function receiptMessage(r: { number: string; houseNumber: string; total: number }, url: string, community: string) {
   return `Terima kasih. Pembayaran iuran rumah ${r.houseNumber} sebesar ${rupiah(r.total)} sudah kami terima.\nNo. kuitansi: ${r.number}\n${url}\n${community}`
+}
+
+// ---------- Cash book and reports (SPEC 6) ----------
+
+export type Direction = 'in' | 'out'
+export const DIRECTION_LABEL: Record<Direction, string> = { in: 'Pemasukan', out: 'Pengeluaran' }
+export type Category = { id: number; name: string; direction: Direction; /** `Iuran` and `Saldo awal`, which the app fills itself. */ fixed: boolean; archived: boolean }
+export type EntryRow = { id: number; date: string; direction: Direction; category: string; amount: number; method: Method; note: string; fromPayment: boolean; voided: boolean; voidReason: string; by: string }
+export type CashSummary = {
+  balance: number; monthIn: number; monthOut: number
+  opening: { id: number; date: string; amount: number } | null
+  lastClosed: string | null
+  /** The month to close next, or null while there is nothing in the book. */
+  nextClose: string | null
+}
+export type Report = {
+  month: string; community: Community; opening: number
+  income: { name: string; amount: number }[]; expense: { name: string; amount: number }[]
+  totalIn: number; totalOut: number; closing: number
+  houses: { paid: number; charged: number }
+  closed: { at: string; by: string } | null
+}
+
+export function reportMessage(r: Report) {
+  const lines = (title: string, rows: Report['income'], total: number) => [`*${title}*`, ...rows.map(row => `- ${row.name}: ${rupiah(row.amount)}`), `Jumlah: ${rupiah(total)}`]
+  return [
+    `*Laporan kas ${monthName(r.month)}*`, r.community.name, '', `Saldo awal: ${rupiah(r.opening)}`, '',
+    ...lines('Pemasukan', r.income, r.totalIn), '', ...lines('Pengeluaran', r.expense, r.totalOut), '',
+    `*Saldo akhir: ${rupiah(r.closing)}*`, ...(r.houses.charged ? ['', `Iuran bulan ini: ${r.houses.paid} dari ${r.houses.charged} rumah sudah lunas.`] : []),
+  ].join('\n')
 }

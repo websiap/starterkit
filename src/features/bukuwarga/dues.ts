@@ -4,7 +4,7 @@ import {
   MAX_AHEAD, SEES, REASON_REQUIRED, addMonths, amountValue, asRecord, conflict, dateValue, invalid, isError, longDate, monthName, monthValue, notFound, parseId, rupiah, text,
   type AppError, type DuesType, type Exemption, type Grid, type HouseDues, type Item,
 } from './contract'
-import { cellOf, itemLabel, monthSettled, openingLeft, unpaid, type LedgerHouse } from './cost'
+import { cellOf, itemLabel, laterItems, monthSettled, openingLeft, unpaid, type LedgerHouse } from './cost'
 import { arrears, forgetLedger, ledger, sumLeft } from './ledger'
 import { today } from './time'
 
@@ -58,8 +58,10 @@ export function updateType(sql: SqlStorage, userId: number, id: number, value: u
   const due = type.kind === 'once' ? dateValue(input.dueDate) : null
   if (type.kind === 'once' && (!due || (due !== type.dueDate && due < date))) return invalid('Jatuh tempo tidak boleh sebelum hari ini.')
   const archived = input.archived === true
-  if (archived && !type.archived && type.kind === 'monthly' && !(end && end <= current)) return invalid('Isi bulan akhir dulu. Iuran yang masih berjalan tidak bisa diarsipkan.')
+  if (archived && type.kind === 'monthly' && !(end && end <= current)) return invalid('Isi bulan akhir dulu. Iuran yang masih berjalan tidak bisa diarsipkan.')
   sql.exec('UPDATE bukuwarga_dues_types SET name = ?, end_month = ?, due_date = ?, archived_at = ? WHERE id = ?', name, end, due, archived ? date : null, id)
+  // An exemption from a one-time type belongs to the month it is due.
+  if (due && due !== type.dueDate) sql.exec('UPDATE bukuwarga_exemptions SET from_month = ?, to_month = ? WHERE type_id = ?', due.slice(0, 7), due.slice(0, 7), id)
   forgetLedger(sql)
   const describe = (n: string, e: string | null, d: string | null, a: boolean) => [n, e && `sampai ${monthName(e)}`, d && `jatuh tempo ${longDate(d)}`, a && 'diarsipkan'].filter(Boolean).join(', ')
   writeAudit(sql, actor, 'dues', 'Iuran diubah', type.name, describe(type.name, type.endMonth, type.dueDate, type.archived), describe(name, end, due, archived))
@@ -222,6 +224,7 @@ export function duesOf(sql: SqlStorage, houseId: number): HouseDues | null {
       }),
     })).filter(type => type.cells.length > 0),
     payable: unpaid(house, types, date).map(({ arrears: _, ...item }) => item),
+    later: laterItems(house, types, current),
     ahead: types.filter(type => type.kind === 'monthly' && !type.archived).map(type => ({ typeId: type.id, name: type.name, items: aheadItems(house, type, current) })).filter(type => type.items.length > 0),
     exemptions: house.exemptions.map(row => ({ ...row, houseId, typeName: types.find(type => type.id === row.typeId)!.name })),
   }

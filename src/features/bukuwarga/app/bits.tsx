@@ -5,7 +5,7 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
 import { cn } from '@/ui/utils'
-import { rupiah } from '../contract'
+import { addMonths, monthName, rupiah } from '../contract'
 
 // Small pieces shared by the plugin's pages.
 
@@ -55,3 +55,12 @@ export const Lines = ({ children, empty, count }: { children: ReactNode; empty: 
 
 export const waLink = (phone: string, message: string) => `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
 export const openWa = (phone: string, message: string) => window.open(waLink(phone, message), '_blank', 'noopener')
+
+/** Picks one of the last three years' months. With `all`, also every month at once (`semua`). */
+export function MonthSelect({ value, onChange, today, all = false, className }: { value: string; onChange: (value: string) => void; today: string; all?: boolean; className?: string }) {
+  const months = Array.from({ length: 36 }, (_, i) => addMonths(today.slice(0, 7), -i))
+  return <NativeSelect aria-label="Bulan" className={cn('w-44', className)} value={value || months[0]} onChange={event => onChange(event.target.value === months[0] ? '' : event.target.value)}>
+    {(months.includes(value) || !value || value === 'semua' ? months : [value, ...months]).map(month => <option key={month} value={month}>{monthName(month)}</option>)}
+    {all && <option value="semua">Semua bulan</option>}
+  </NativeSelect>
+}

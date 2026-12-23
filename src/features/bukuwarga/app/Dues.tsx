@@ -34,7 +34,7 @@ export default function Dues() {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<Open | null>(null)
   const [paying, setPaying] = useState<House | true | null>(null)
-  const [busy, setBusy] = useState('')
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const typed = params.get('type') ?? '', rt = params.get('rt') ?? '', current = today.slice(0, 7), from = params.get('from') ?? addMonths(current, -5)
   const { data: grid, error } = useQuery<Grid>({ queryKey: [`/api/bukuwarga/dues?type=${typed}&from=${from}`], placeholderData: keepPreviousData, enabled: !!today })
   const set = (patch: Record<string, string>) => setParams(now => { const next = new URLSearchParams(now); for (const [key, value] of Object.entries(patch)) if (value) next.set(key, value); else next.delete(key); return next }, { replace: true })
@@ -48,8 +48,8 @@ export default function Dues() {
 
   async function payNow(house: House, month: string, cell: Cell) {
     const key = `${house.id}:${month}`
-    if (busy) return
-    setBusy(key)
+    if (busy.has(key)) return
+    setBusy(now => new Set(now).add(key))
     try {
       const paid = await request<{ id: number; number: string }>('/api/bukuwarga/payments', 'POST', { houseId: house.id, date: today, method: 'tunai', total: cell.left, lines: [{ typeId: type!.id, month: once ? null : month, amount: cell.left }] })
       toast.success(`Rumah ${house.number}: ${rupiah(cell.left)} tunai tercatat.`, {
@@ -57,7 +57,7 @@ export default function Dues() {
         action: { label: 'Urungkan', onClick: () => void request(`/api/bukuwarga/payments/${paid.id}/void`, 'POST', { reason: 'Diurungkan dari papan iuran' }).then(() => toast.success('Pembayaran diurungkan.'), (problem: Error) => toast.error(problem.message)) },
       })
     } catch (problem) { toast.error((problem as Error).message) }
-    finally { setBusy('') }
+    finally { setBusy(now => new Set([...now].filter(other => other !== key))) }
   }
 
   const header = <PageHeader title="Iuran" description={type && can('dues') ? 'Ketuk bulan yang belum dibayar untuk mencatat tunai hari ini. Ketuk bulan lain untuk melihat rinciannya.' : undefined}
@@ -94,7 +94,7 @@ export default function Dues() {
             if (!cell) return <td key={month} className="px-1 py-1.5 text-center text-muted-foreground" aria-label="Tidak ditagih">–</td>
             const key = `${house.id}:${month}`, tap = cell.state === 'belum' && can('dues')
             return <td key={month} className="px-1 py-1.5 text-center">
-              <button type="button" disabled={busy === key} aria-label={`${house.number}, ${monthName(month)}: ${STATE_LABEL[cell.state]}${tap ? `, catat ${rupiah(cell.left)}` : ''}`}
+              <button type="button" disabled={busy.has(key)} aria-label={`${house.number}, ${monthName(month)}: ${STATE_LABEL[cell.state]}${tap ? `, catat ${rupiah(cell.left)}` : ''}`}
                 onClick={() => tap ? void payNow(house, month, cell) : setOpen({ house, month, label: monthLabel(month), index: first + i })}
                 className={cn('inline-flex h-9 w-full max-w-28 items-center justify-center gap-1 rounded-md border text-xs font-medium transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50', STATE_CLASS[cell.state])}>
                 {cell.state === 'lunas' && <Check className="size-3.5" />}{STATE_LABEL[cell.state]}

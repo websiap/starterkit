@@ -1,6 +1,6 @@
 import type { Context, Handler } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
-import { jsonInput } from '@/features/auth/http'
+import { jsonInput, sessionToken } from '@/features/auth/http'
 import { database } from '@/server/db'
 import type { Env } from '@/server/types'
 import { isError, parseId } from './contract'
@@ -25,4 +25,10 @@ export const route = (run: (call: Call) => unknown, ok: 200 | 201 = 200): Handle
     input = body
   }
   return reply(c, await run({ c, db: database(c.env), user: c.get('user')?.id ?? 0, input, search: new URL(c.req.url).search, param: name => c.req.param(name) ?? '', id }), ok)
+}
+
+/** The signed-in user of a page outside the SPA (a print page), or 0. The RPC method then decides what they may see. */
+export const officerId = async (c: Context<Env>) => {
+  const token = sessionToken(c)
+  return token ? (await database(c.env).authStatus(token)).user?.id ?? 0 : 0
 }

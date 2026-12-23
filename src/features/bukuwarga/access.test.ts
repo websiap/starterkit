@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import plugin from './plugin'
 import { FORBIDDEN, HIDDEN, NO_ROLE, STAFF_ROLES, isError, type Role } from './contract'
-import { db, everyRole, world } from './test-support'
+import { MONTH, db, everyRole, world } from './test-support'
 
 // TC-01: every RPC method, who may call it, and what the others get. A method missing here fails the test.
 type Rule = { args: unknown[]; allow: Role[]; /** Roles that see the area but may not change it: 403 instead of 404. */ see?: Role[] }
@@ -39,6 +39,16 @@ const RULES: Record<string, Rule> = {
   bukuwargaPay: { args: [{}], ...DUES },
   bukuwargaPaymentVoid: { args: [MISSING, {}], ...DUES },
   bukuwargaPaymentList: { args: [''], allow: every },
+  bukuwargaCash: { args: [], allow: every },
+  bukuwargaEntryList: { args: [''], allow: every },
+  bukuwargaEntryCreate: { args: [{}], ...DUES },
+  bukuwargaEntryVoid: { args: [MISSING, {}], ...DUES },
+  bukuwargaOpeningSet: { args: [{}], ...DUES },
+  bukuwargaCategoryList: { args: [], allow: every },
+  bukuwargaCategorySave: { args: [{}], ...DUES },
+  bukuwargaReport: { args: [MONTH], allow: every },
+  bukuwargaMonthClose: { args: [MONTH], ...DUES },
+  bukuwargaMonthReopen: { args: [MONTH, {}], ...ADMIN },
 }
 /** Methods without a signed-in officer, tested where they are used. */
 const OPEN = ['bukuwargaMe', 'bukuwargaReceipt']

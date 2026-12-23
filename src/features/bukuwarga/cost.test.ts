@@ -35,6 +35,7 @@ it('lists what is unpaid in the order money fills it, and tells late from due', 
   const items = unpaid(h, [type, once], '2026-08-10')
   expect(items.map(i => [i.label, i.left, i.arrears])).toEqual([['Tunggakan awal', 50, true], ['Iuran Juli 2026', 60, true], ['Iuran Agustus 2026', 60, true], ['17 Agustus', 100, false]])
   expect(unpaid(h, [once], '2026-08-11').at(-1)!.arrears).toBe(true)
+  expect(unpaid(h, [{ ...once, id: 0 }, type], '2026-08-10').at(-1)!.typeId).toBe(0)
   expect(unpaid(h, [once], '2026-07-31')).toHaveLength(1)
   expect(fill(120, items)).toEqual({ lines: [{ typeId: null, month: null, amount: 50 }, { typeId: 1, month: '2026-07', amount: 60 }, { typeId: 1, month: '2026-08', amount: 10 }], rest: 0 })
   expect(fill(1000, items).rest).toBe(730)

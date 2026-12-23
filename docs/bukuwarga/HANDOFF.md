@@ -5,12 +5,12 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-23)
 
 - Repository and branch: `usecase/bukuwarga`, worktree `../websiap-starterkit-bukuwarga`. One local commit per phase, not pushed: the user asks for the push.
-- Phase 2 is done: kinds of dues, rates, exemptions, opening arrears, payments, voids, receipts, and the grid. Measured with 500 houses and 36 months: 2,004 rows for the first arrears read, 0 for the next one and after a payment. The starter's Combobox opens without focus in its search box inside a sheet; HousePicker (app/pay.tsx) works around it.
+- Phase 3 is done: cash entries, categories, opening balance, monthly report (page, WhatsApp text, print, XLSX), closing and reopening. The nine findings of the review of phase 2 are fixed. The XLSX writer is our own (app/xlsx-write.ts, on fflate) instead of the one donations loads from esm.sh. Lists of payments and entries show one month at a time to save rows.
 - Checks: `bun run check`, `bun run test`, and `init-project --check` pass at this commit.
 
 ## Next
 
-1. Phase 3, step 1 of `PLAN.md`.
+1. Phase 4, step 1 of `PLAN.md`.
 
 ## What exists
 

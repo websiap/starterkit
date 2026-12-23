@@ -1,5 +1,5 @@
+import { monthValue, FUTURE_DATE, closedMessage, type Method } from './contract'
 import type { Actor } from './access'
-import { FUTURE_DATE, closedMessage, type Method } from './contract'
 import { today } from './time'
 
 // The cash book (SPEC 6). Every entry goes through `addEntry` and `voidRow`, which keep the monthly totals in step.
@@ -37,4 +37,11 @@ export function voidRow(sql: SqlStorage, actor: Actor, id: number, reason: strin
   const row = sql.exec<{ date: string; category_id: number; amount: number }>(`UPDATE bukuwarga_entries SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), voided_by = ?, void_reason = ?
     WHERE id = ? AND voided_at IS NULL RETURNING date, category_id, amount`, actor.userId, reason, id).toArray()[0]
   if (row) addTotal(sql, row.date.slice(0, 7), row.category_id, -row.amount)
+}
+
+/** Keeps the rows of one month: `bulan`, or the current one; `semua` keeps all. Lists show a month at a time, so a page never counts years of rows. */
+export function inMonth(sql: SqlStorage, params: URLSearchParams, column: string, where: string[], values: SqlStorageValue[]) {
+  if (params.get('bulan') === 'semua') return
+  const month = monthValue(params.get('bulan')) ?? today(sql).slice(0, 7)
+  where.push(`${column} BETWEEN ? AND ?`); values.push(`${month}-01`, `${month}-31`)
 }
