@@ -2,8 +2,8 @@
 
 ## Status
 
-- Worktree: `../websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.3.0`** on 2026-12-23 (commit `ae00e3f684`, phases 1–9 and 11).
-- **After v0.3.0, not released:** KEMENAG prayer times corrected against the official tables, with the setting "Dataran tinggi" (PLAN Log, 2026-12-23). v0.3.0 and older show Maghrib too early, so this should be released (v0.3.1) before Ramadhan (about 8 February 2027). Release note to include: check old Dzuhur and Maghrib corrections, and choose the area type on Waktu sholat.
+- Worktree: `../websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.3.1`** on 2026-12-23 (commit `d8bb263ec6`; phases 1–9 and 11).
+- **New in v0.3.1:** KEMENAG prayer times corrected against the official tables, with the setting "Dataran tinggi" (PLAN Log, 2026-12-23). v0.3.0 and older show Maghrib too early: installed mosques should update before Ramadhan (about 8 February 2027), check old Dzuhur and Maghrib corrections, and choose the area type on Waktu sholat.
 - **New in v0.3.0:** the imam's name on the iqomah screen, and phase 11, display templates, checked in a browser only: the real-TV check (TC-10) is open. Existing mosques keep their look through migration `mizwala_0008_templates`; new ones start with Mozaik and Pelangi.
 - Phases 2–9 are done and checked in a browser (PLAN.md), except phase 9's open decision on media export (spec question 3). **The real-TV check is still open** (phase 1 gate; phase 7's autoplay and offline audio; phase 8's sleep and tarawih screens).
 - On the Mac, the user sometimes runs `dev` on port 5176 in this worktree: check before starting another server, and never start `preview` at the same time.

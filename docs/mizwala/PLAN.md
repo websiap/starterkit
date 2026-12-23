@@ -132,6 +132,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 
 ## Log
 
+- 2026-12-23: Released `mizwala/v0.3.1` (commit `d8bb263ec6`): the corrected KEMENAG times. Check, all tests, and the installer package (301 KiB compressed) passed before the tag was pushed alone. No GitHub Release, no deploy.
+
 - 2026-12-23: KEMENAG times corrected after comparing with the official tables (SIHAT, behind bimasislam.kemenag.go.id/jadwal-sholat: 69 cities, 4 months of 2027, 8,418 days). Up to v0.3.0 Dzuhur was 1 minute early almost every day, Maghrib 1 minute early on about 70% of days and 4–6 minutes early in highland areas, Terbit 1–7 minutes late. Now every time is within 1 minute and 96–99% are equal. "Dataran tinggi" is a choice, not a bundled list: 56 of 514 regencies are highland, but districts differ inside a regency (Boyolali is not, its district Selo is), so the page shows today's Maghrib both ways to compare with the official table of the district. The page warns when a Dzuhur or Maghrib correction is set, since an old one may now count double. The Muhammadiyah and MABIMS methods are unchanged and not compared with a table.
 
 - 2026-12-23: Released `mizwala/v0.3.0` (commit `ae00e3f684`): the imam's name on the iqomah screen and phase 11. Check, all tests, and the installer package (300 KiB compressed) passed before the tag was pushed alone. No GitHub Release, no deploy; not yet seen on a real TV.
