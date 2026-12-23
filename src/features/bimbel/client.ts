@@ -16,7 +16,7 @@ export default defineClient({
     { area: 'app', path: '/app/siswa-saya', label: 'Siswa saya', icon: UserRound, order: 10, visible: teacher },
     { area: 'app', path: '/app/jadwal', label: 'Jadwal', icon: CalendarDays, order: 30, visible: manager },
     { area: 'app', path: '/app/jadwal-saya', label: 'Jadwal saya', icon: CalendarDays, order: 5, visible: teacher },
-    { area: 'app', path: '/app/spp', label: 'SPP', icon: Banknote, order: 40, visible: manager },
+    { area: 'app', path: '/app/spp', label: 'Tagihan', icon: Banknote, order: 40, visible: manager },
     { area: 'app', path: '/app/kas', label: 'Kas', icon: Wallet, order: 50, visible: manager },
     { area: 'app', path: '/app/presensi', label: 'Presensi guru', icon: UserCheck, order: 35, visible: manager },
     { area: 'app', path: '/app/presensi/scan', label: 'Absen', icon: QrCode, order: 3, visible: teacher },

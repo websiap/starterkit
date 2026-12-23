@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Archive, ClipboardPaste, GraduationCap, Pause, Pencil, Play, Plus, RotateCcw, UserCheck, UserMinus, Users, UserX } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Archive, ClipboardPaste, GraduationCap, IdCard, Pause, Pencil, Play, Plus, RotateCcw, Tags, UserCheck, UserMinus, Users, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -15,7 +16,8 @@ import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { gradeLabel, type Student, type StudentChange, type StudentStatus } from '../contract'
 import { AssignDialog } from './AssignDialog'
-import { branchParam, useBranch } from './branch'
+import { useBranch } from './branch'
+import { LeaveDialog } from './EndDialogs'
 import { ImportStudents } from './ImportStudents'
 import { GRADE_OPTIONS, STATUS_LABEL, STATUS_VARIANT, notify } from './labels'
 import { PromotionDialog } from './PromotionDialog'
@@ -43,7 +45,6 @@ export default function Students() {
   if (me.role !== 'pusat' && me.role !== 'cabang') return <EmptyState icon={Users} title="Halaman ini bukan untuk Anda" description="Guru melihat siswanya di Siswa saya." />
   const archived = table.extra.arsip === '1'
   const writable = branchId !== null
-  const branchQuery = branchParam(branchId)
 
   async function change(student: Student, path: string, body: unknown, done: string) {
     const result = await request<StudentChange>(`/api/bimbel/students/${student.id}/${path}`, 'POST', body)
@@ -51,7 +52,7 @@ export default function Students() {
     notify(result.notices, toast)
   }
   const columns: Column<Student>[] = [
-    { id: 'name', header: 'Nama', sortable: true, className: 'min-w-40', cell: s => <button type="button" className="text-left font-medium hover:text-primary hover:underline" onClick={() => setForm({ student: s })}>{s.name}</button> },
+    { id: 'name', header: 'Nama', sortable: true, className: 'min-w-40', cell: s => <Link className="font-medium hover:text-primary hover:underline" to={`/app/siswa/${s.id}`}>{s.name}</Link> },
     { id: 'grade', header: 'Kelas', sortable: true, cell: s => <span className="whitespace-nowrap">{gradeLabel(s.grade)} <Badge variant="outline" className="ml-1">{s.level}</Badge></span> },
     { id: 'teacher', header: 'Guru', cell: s => s.teacherName ?? <span className="text-muted-foreground">Belum ada</span> },
     { id: 'parent', header: 'Orang tua', cell: s => <div><div>{s.parentName}</div><div className="text-xs text-muted-foreground">{s.parentPhone}</div></div> },
@@ -63,6 +64,7 @@ export default function Students() {
     <div className="space-y-6">
       <PageHeader title="Siswa" description={branchId ? 'Siswa cabang ini.' : 'Siswa semua cabang. Pilih satu cabang untuk menambah atau mengimpor.'}
         actions={<>
+          {!pusat && <Button asChild variant="outline"><Link to="/app/program/harga"><Tags />Harga baru</Link></Button>}
           <Button variant="outline" onClick={() => setPromotion(true)} disabled={!writable}><GraduationCap />Kenaikan kelas</Button>
           <Button variant="outline" onClick={() => setImporting(true)} disabled={!writable}><ClipboardPaste />Impor</Button>
           <Button onClick={() => setForm({})} disabled={!writable}><Plus />Siswa baru</Button>
@@ -86,11 +88,12 @@ export default function Students() {
         empty={archived ? 'Belum ada siswa yang diarsipkan.' : 'Belum ada siswa. Daftarkan yang pertama atau impor dari spreadsheet.'}
         actions={s => <RowActions label={`Aksi untuk ${s.name}`}
           actions={[
+            { label: 'Kartu siswa', icon: IdCard, to: `/app/siswa/${s.id}` },
             { label: 'Ubah data', icon: Pencil, onSelect: () => setForm({ student: s }) },
             { label: s.teacherId ? 'Ganti guru' : 'Tugaskan guru', icon: UserCheck, onSelect: () => setAssigning(s), hidden: s.status === 'keluar' || s.archived },
             { label: 'Lepas guru', icon: UserX, onSelect: () => void request(`/api/bimbel/students/${s.id}/teacher`, 'DELETE').then(() => toast.success('Guru dilepas.')), hidden: s.teacherId === null || s.archived },
             { label: 'Jadikan cuti', icon: Pause, onSelect: () => void change(s, 'status', { status: 'cuti' }, `${s.name} cuti.`), hidden: s.status !== 'aktif' || s.archived },
-            { label: 'Aktifkan kembali', icon: Play, onSelect: () => void change(s, 'status', { status: 'aktif' }, `${s.name} aktif kembali.`), hidden: s.status === 'aktif' || s.archived },
+            { label: 'Aktifkan kembali', icon: Play, onSelect: () => void change(s, 'status', { status: 'aktif' }, s.status === 'keluar' ? `${s.name} aktif kembali. Daftarkan lagi ke programnya di Kartu siswa.` : `${s.name} aktif kembali.`), hidden: s.status === 'aktif' || s.archived },
             { label: 'Pulihkan dari arsip', icon: RotateCcw, onSelect: () => void change(s, 'archive', { archived: false }, `${s.name} dipulihkan.`), hidden: !s.archived },
           ]}
           danger={[
@@ -101,13 +104,12 @@ export default function Students() {
       {assigning && <AssignDialog student={assigning} onClose={() => setAssigning(null)} />}
       {form && <StudentForm student={form.student} branchId={branchId} onClose={() => setForm(null)} />}
 
-      <ConfirmDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null) }} destructive
-        confirmLabel={pending?.kind === 'keluar' ? 'Tandai keluar' : 'Arsipkan'}
-        title={pending?.kind === 'keluar' ? `Tandai ${pending.student.name} keluar?` : `Arsipkan ${pending?.student.name ?? ''}?`}
-        description={pending?.kind === 'keluar' ? 'Guru dilepas dari siswa ini dan sesinya dihapus. Tagihan dan kwitansinya tetap tersimpan.' : 'Siswa hilang dari daftar, hitungan, dan tagihan baru. Tagihan, kwitansi, dan kas tetap tersimpan, dan siswa bisa dipulihkan.'}
-        onConfirm={() => pending && (pending.kind === 'keluar' ? change(pending.student, 'status', { status: 'keluar' }, `${pending.student.name} ditandai keluar.`) : change(pending.student, 'archive', { archived: true }, `${pending.student.name} diarsipkan.`))} />
+      {pending?.kind === 'keluar' && <LeaveDialog student={pending.student} onClose={() => setPending(null)} />}
+      <ConfirmDialog open={pending?.kind === 'archive'} onOpenChange={(open) => { if (!open) setPending(null) }} destructive confirmLabel="Arsipkan" title={`Arsipkan ${pending?.student.name ?? ''}?`}
+        description="Siswa hilang dari daftar, hitungan, dan tagihan baru. Tagihan, kwitansi, dan kas tetap tersimpan, dan siswa bisa dipulihkan."
+        onConfirm={() => pending && change(pending.student, 'archive', { archived: true }, `${pending.student.name} diarsipkan.`)} />
 
-      {promotion && <PromotionDialog branchQuery={branchQuery} onClose={() => setPromotion(false)} />}
+      {promotion && <PromotionDialog branchId={branchId} onClose={() => setPromotion(false)} />}
 
       {importing && <ImportStudents branchId={branchId} onClose={() => setImporting(false)} />}
     </div>

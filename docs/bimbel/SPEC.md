@@ -324,7 +324,7 @@ Each `credit` line, once nothing is owed on it, grants one **lot**: its number o
 
 ### 6.17 Reports
 
-- Phase A: `Tunggakan`; `Kartu siswa` (one student's enrollments, invoices and payments in time order); invoiced and paid per program and category for a month.
+- Phase A: `Tunggakan`; `Kartu siswa` (`/app/siswa/:id`, opened from the student's name: enrollments, invoices and payments, newest first; also where a student is enrolled in another program, a program is ended, and the open invoices are paid); invoiced and paid per program and category for a month.
 - Phase B: `Umur piutang` (owed by days late: 0–30, 31–60, 61–90, over 90), `Menunggu verifikasi`, `Saldo siswa` (what the business owes students).
 - Phase C: remaining sessions per enrollment, with the next expiry.
 

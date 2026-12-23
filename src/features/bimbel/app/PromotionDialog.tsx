@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -8,18 +9,24 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
-import { gradeLabel, type PromotionPreview, type PromotionResult } from '../contract'
+import { gradeLabel, type PriceOffers, type PromotionPreview, type PromotionResult } from '../contract'
+import { addMonths } from '../periods'
+import { branchParam } from './branch'
+import { useDefaults } from './me'
+import { offersPage, offersUrl } from './PriceOffers'
 
 /**
  * `Kenaikan kelas`: the admin picks the students first, nothing is selected at the start. Each picked student moves up one
  * grade (grade 12 graduates) and loses the teacher when the new level is not taught; a student moves once per school year.
  */
-export function PromotionDialog({ branchQuery, onClose }: { branchQuery: string; onClose: () => void }) {
-  const url = `/api/bimbel/students/promotion${branchQuery}`
+export function PromotionDialog({ branchId, onClose }: { branchId: number | null; onClose: () => void }) {
+  const url = `/api/bimbel/students/promotion${branchParam(branchId)}`
+  const today = useDefaults()?.today
   const query = useQuery<PromotionPreview>({ queryKey: [url], gcTime: 0, staleTime: 0 })
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
+  const [offered, setOffered] = useState<number[] | null>(null)
   const preview = query.data
   const shown = useMemo(() => (preview?.students ?? []).filter(student => student.name.toLowerCase().includes(search.trim().toLowerCase())), [preview, search])
   const chosen = (preview?.students ?? []).filter(student => picked.has(student.id))
@@ -34,9 +41,24 @@ export function PromotionDialog({ branchQuery, onClose }: { branchQuery: string;
       const result = await request<PromotionResult>(url, 'POST', { studentIds: [...picked] })
       toast.success(`${result.promoted} siswa naik kelas, ${result.graduated} lulus.`)
       for (const skipped of result.skipped) toast.error(`${skipped.name}: ${skipped.message}`)
-      onClose()
+      // Prices stay as they are. The admin is only told who has another price in the new class, and picks there.
+      const month = addMonths(today!.slice(0, 7), 1)
+      const offers = await request<PriceOffers>(offersUrl(branchId, month)).catch(() => null)
+      const ids = [...new Set(offers?.items.map(offer => offer.studentId))].filter(id => picked.has(id))
+      if (ids.length) setOffered(ids); else onClose()
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menaikkan kelas.') }
     finally { setBusy(false) }
+  }
+
+  if (offered) {
+    return (
+      <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Terapkan harga baru?</DialogTitle><DialogDescription>{offered.length} dari siswa yang naik kelas punya harga berbeda di kelas barunya. Tidak ada yang berubah sampai Anda memilih siswanya.</DialogDescription></DialogHeader>
+          <DialogFooter><Button variant="outline" onClick={onClose}>Tetap harga lama</Button><Button asChild><Link to={offersPage(offered)}>Pilih siswa</Link></Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
   }
 
   return (
@@ -72,7 +94,7 @@ export function PromotionDialog({ branchQuery, onClose }: { branchQuery: string;
         )}
         <DialogFooter className="items-center sm:justify-between">
           <p className="text-sm" aria-live="polite">{picked.size === 0 ? 'Belum ada yang dipilih.' : `${picked.size} dipilih${graduates ? `, ${graduates} lulus` : ''}${losing ? `, ${losing} guru dilepas` : ''}.`}</p>
-          <div className="flex gap-2"><Button type="button" variant="outline" onClick={onClose} disabled={busy}>Batal</Button><Button type="button" onClick={() => void submit()} disabled={busy || picked.size === 0}>{busy ? 'Menaikkan…' : `Naikkan ${picked.size || ''} siswa`.replace('  ', ' ')}</Button></div>
+          <div className="flex gap-2"><Button type="button" variant="outline" onClick={onClose} disabled={busy}>Batal</Button><Button type="button" onClick={() => void submit()} disabled={busy || picked.size === 0 || !today}>{busy ? 'Menaikkan…' : `Naikkan ${picked.size || ''} siswa`.replace('  ', ' ')}</Button></div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

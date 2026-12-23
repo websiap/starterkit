@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, BookOpen, Lock, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, BookOpen, Lock, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -82,7 +83,7 @@ export default function Programs() {
   return (
     <div className="space-y-6">
       <PageHeader title="Program" description="Yang bisa diikuti siswa dan biayanya. Harga disalin saat siswa didaftarkan, lalu tetap."
-        actions={<Button onClick={() => setDialog({})}><Plus />Program baru</Button>} />
+        actions={<><Button asChild variant="outline"><Link to="/app/program/harga"><Tags />Terapkan harga baru</Link></Button><Button onClick={() => setDialog({})}><Plus />Program baru</Button></>} />
       {unpriced.length > 0 && (
         <Alert><AlertTriangle className="size-4" /><AlertDescription>
           <span><strong>Harga belum diatur.</strong> Belum ditagih: {unpriced.slice(0, 10).map(row => `${row.studentName} (${row.feeName}, ${gradeLabel(row.grade)})`).join(', ')}{unpriced.length > 10 && ` dan ${unpriced.length - 10} lagi`}. Tambahkan harga untuk kelasnya, lalu jalankan Buat tagihan.</span>

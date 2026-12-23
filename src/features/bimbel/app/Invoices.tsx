@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Banknote, BellRing, CalendarClock, FileText, ReceiptText } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
@@ -16,9 +16,9 @@ import { RowActions } from '@/ui/RowActions'
 import { StatCard } from '@/ui/StatCard'
 import { INVOICE_STATUS_LABEL, rupiah, type ArrearsRow, type Invoice, type InvoiceList, type InvoiceStatus, type ProgramReport } from '../contract'
 import { monthLabel } from '../periods'
-import { reminderMessage, waLink } from '../wa'
 import { branchParam, useBranch } from './branch'
-import { AutoBillingDialog, GenerateDialog, InvoiceBadge, InvoiceDrawer } from './InvoiceDialogs'
+import { AutoBillingDialog, GenerateDialog, InvoiceBadge, InvoiceDrawer, useRemind } from './InvoiceDialogs'
+import { BigMoney } from './fields'
 import { fullDate } from './labels'
 import { useDefaults } from './me'
 import { PaySheet, type PayTarget } from './PaySheet'
@@ -28,13 +28,6 @@ const FACET_IDS = ['status']
 const EXTRA = ['cabang', 'bulan'] as const
 
 type TabProps = { pay: (target: PayTarget) => void; view: (id: number) => void; month: string }
-
-/** Opens WhatsApp with a reminder for these open invoices of one student. */
-export function useRemind() {
-  const businessName = useDefaults()?.businessName ?? ''
-  return (student: { studentName: string; parentPhone: string }, invoices: Parameters<typeof reminderMessage>[2]) =>
-    void window.open(waLink(student.parentPhone, reminderMessage(businessName, student.studentName, invoices)), '_blank', 'noopener')
-}
 
 /** `Buat tagihan` asks for a month; the list shows what is due in one. */
 function MonthInput({ month }: { month: string }) {
@@ -49,10 +42,10 @@ function List({ pay, view, month }: TabProps) {
   const remind = useRemind()
   const table = useDataTable<Invoice>({ endpoint: '/api/bimbel/invoices', facets: FACET_IDS, defaultSort: 'name', extra: EXTRA })
   const totals = (table.data as InvoiceList | undefined)?.totals
-  const stat = (key: 'billed' | 'paid' | 'owed') => totals && rupiah(totals[key])
+  const stat = (key: 'billed' | 'paid' | 'owed') => totals && <BigMoney value={totals[key]} />
 
   const columns: Column<Invoice>[] = [
-    { id: 'name', header: 'Siswa', sortable: true, className: 'min-w-32', cell: v => <div><div className="font-medium">{v.studentName}</div>{!branchId && <div className="text-xs text-muted-foreground">{v.branchName}</div>}</div> },
+    { id: 'name', header: 'Siswa', sortable: true, className: 'min-w-32', cell: v => <div><Link className="font-medium hover:text-primary hover:underline" to={`/app/siswa/${v.studentId}`}>{v.studentName}</Link>{!branchId && <div className="text-xs text-muted-foreground">{v.branchName}</div>}</div> },
     { id: 'lines', header: 'Isi tagihan', className: 'min-w-48', cell: v => <button type="button" className="text-left hover:text-primary hover:underline" onClick={() => view(v.id)}>{v.lines.map((line, i) => <span key={i} className="block">{line.description}</span>)}<span className="font-mono text-xs text-muted-foreground">{v.number}</span></button> },
     { id: 'due', header: 'Jatuh tempo', sortable: true, className: 'whitespace-nowrap', cell: v => v.owed > 0 && v.dueOn < today ? <span className="text-destructive">{fullDate(v.dueOn)}<span className="block text-xs">lewat jatuh tempo</span></span> : fullDate(v.dueOn) },
     { id: 'total', header: 'Total', sortable: true, cell: v => <span className="tabular-nums whitespace-nowrap">{rupiah(v.total)}</span> },
@@ -92,7 +85,7 @@ function Arrears({ pay, view }: TabProps) {
         {items.map(row => (
           <li key={row.studentId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0 flex-1 basis-56">
-              <div className="font-medium">{row.studentName} <span className="text-xs font-normal text-muted-foreground">{row.branchName}</span></div>
+              <div className="font-medium"><Link className="hover:text-primary hover:underline" to={`/app/siswa/${row.studentId}`}>{row.studentName}</Link> <span className="text-xs font-normal text-muted-foreground">{row.branchName}</span></div>
               <ul className="text-sm text-muted-foreground">{row.invoices.map(invoice => <li key={invoice.id}><button type="button" className="text-left hover:text-primary hover:underline" onClick={() => view(invoice.id)}>{invoice.lines.map(line => line.description).join(', ')}</button></li>)}</ul>
               <div className="text-xs text-destructive">sejak {fullDate(row.oldestDue)}</div>
             </div>

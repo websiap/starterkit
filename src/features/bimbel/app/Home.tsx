@@ -11,6 +11,7 @@ import { StatCard } from '@/ui/StatCard'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { ATTENDANCE_LABEL, MONTH_NAMES, clock, gradeLabel, rupiah, type BranchCard, type BranchDashboard, type CentralDashboard, type Dashboard, type TeacherDashboard, type Unpriced } from '../contract'
 import { branchParam, useBranch } from './branch'
+import { BigMoney } from './fields'
 import { IncomeChart } from './IncomeChart'
 import { Quota } from './Quota'
 
@@ -52,8 +53,8 @@ function Central({ data }: { data: CentralDashboard }) {
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Siswa aktif" value={data.cards.reduce((sum, card) => sum + card.students, 0)} icon={Users} />
         <StatCard label="Guru aktif" value={data.cards.reduce((sum, card) => sum + card.teachers, 0)} icon={UserCheck} />
-        <StatCard label={`Pemasukan ${MONTH_NAMES[data.month.month]}`} value={rupiah(income)} icon={Banknote} />
-        <StatCard label="Tunggakan" value={rupiah(data.cards.reduce((sum, card) => sum + card.overdueAmount, 0))} icon={AlertTriangle} />
+        <StatCard label={`Pemasukan ${MONTH_NAMES[data.month.month]}`} value={<BigMoney value={income} />} icon={Banknote} />
+        <StatCard label="Tunggakan" value={<BigMoney value={data.cards.reduce((sum, card) => sum + card.overdueAmount, 0)} />} icon={AlertTriangle} />
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{data.cards.map(card => <BranchTile key={card.branchId} card={card} />)}</div>
       <Card><CardHeader><CardTitle className="text-base">Pemasukan dan pengeluaran, 6 bulan terakhir</CardTitle></CardHeader><CardContent><IncomeChart points={data.chart} /></CardContent></Card>
@@ -69,10 +70,10 @@ function BranchHome({ data }: { data: BranchDashboard }) {
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Siswa aktif" value={data.card.students} hint={data.card.unassigned > 0 ? `${data.card.unassigned} belum punya guru` : 'Semua sudah punya guru'} icon={Users} />
         <StatCard label="Guru" value={data.card.teachers} hint={`${data.card.slotsUsed} dari ${data.card.slotsTotal} tempat terisi`} icon={UserCheck} />
-        <StatCard label={`Pemasukan ${MONTH_NAMES[data.month.month]}`} value={rupiah(data.card.income)} hint={`Pengeluaran ${rupiah(data.card.expense)}`} icon={Banknote} />
-        <StatCard label="Tunggakan" value={rupiah(data.card.overdueAmount)} hint={`${data.card.overdueStudents} siswa`} icon={AlertTriangle} />
+        <StatCard label={`Pemasukan ${MONTH_NAMES[data.month.month]}`} value={<BigMoney value={data.card.income} />} hint={`Pengeluaran ${rupiah(data.card.expense)}`} icon={Banknote} />
+        <StatCard label="Tunggakan" value={<BigMoney value={data.card.overdueAmount} />} hint={`${data.card.overdueStudents} siswa`} icon={AlertTriangle} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 *:min-w-0 lg:grid-cols-2">
         <Card><CardHeader className="flex-row items-center justify-between space-y-0"><CardTitle className="text-base">Siswa belum punya guru</CardTitle><Button asChild size="sm" variant="outline"><Link to="/app/guru">Bagi guru</Link></Button></CardHeader><CardContent>
           {data.unassignedStudents.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada.</p> : <ul className="divide-y text-sm">{data.unassignedStudents.map(student => <li key={student.id} className="flex justify-between py-1.5"><span>{student.name}</span><span className="text-muted-foreground">{gradeLabel(student.grade)} · {student.level}</span></li>)}</ul>}</CardContent></Card>
         <Card><CardHeader><CardTitle className="text-base">Guru yang masih punya tempat</CardTitle></CardHeader><CardContent>

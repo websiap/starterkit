@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { cn } from '@/ui/utils'
-import type { PayMethod } from '../contract'
+import { rupiah, type PayMethod } from '../contract'
 
 /** A label above a control, with an optional hint below. */
 export function Field({ label, htmlFor, hint, className, children }: { label: ReactNode; htmlFor: string; hint?: ReactNode; className?: string; children: ReactNode }) {
@@ -24,3 +24,6 @@ export function MethodSelect({ id, value, onChange }: { id: string; value: PayMe
     </Select>
   )
 }
+
+/** An amount in a StatCard: on one line, smaller on a phone. */
+export const BigMoney = ({ value, className }: { value: number; className?: string }) => <span className={cn('text-lg whitespace-nowrap sm:text-2xl', className)}>{rupiah(value)}</span>

@@ -1,6 +1,6 @@
 // Fills an empty bimbel database with fictional demo data through the Worker's HTTP API (local or deployed), signed in
-// as the central admin: two branches with a branch admin each, tariffs, eight teachers, about forty students, a weekly
-// schedule, bills for three months with some paid in full and some in installments, cash entries and a fortnight of
+// as the central admin: two branches with a branch admin each, two programs, eight teachers, about forty students, a weekly
+// schedule, invoices for three months with some paid in full and some in part, cash entries and a fortnight of
 // attendance. It refuses to run when a branch already exists, so it cannot run twice. The data is made in
 // src/features/bimbel/seed.ts; this file only signs in and sends the requests.
 //
