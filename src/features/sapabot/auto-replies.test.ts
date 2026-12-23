@@ -10,6 +10,8 @@ import {
 } from './auto/decide'
 import { NEW_MEMORY, answerWithin } from './auto/limits'
 import { activeEntries, countUse } from './auto/server'
+import { NICHE_EXAMPLES } from './niche-examples'
+import { NICHE_PACKS, type NicheId } from './niches'
 
 const API = '/api/sapabot/auto-replies'
 const reply = (over: Record<string, unknown> = {}) => ({ kind: 'reply', name: 'Harga', body: 'Mulai Rp15.000.', keywords: ['harga'], ...over })
@@ -27,6 +29,35 @@ const create = async (cookie: string, body: unknown) => {
 }
 const list = async (cookie: string) => (await send(cookie, 'GET', '')).json.items
 const inDb = <T>(run: (sql: SqlStorage) => T) => runInDurableObject(database(env), (_, state) => run(state.storage.sql))
+
+describe('examples per kind of business (TC-32)', () => {
+  it.each(Object.keys(NICHE_PACKS))('adds a menu for %s, switched off until its gaps are filled', async (niche) => {
+    const { cookie } = await bootstrapAdmin()
+    expect((await call('/api/admin/settings/sapabot', { method: 'PUT', cookie, body: { changes: { 'sapabot.niche': niche } } })).status).toBe(200)
+    expect((await send(cookie, 'GET', '')).json).toEqual({ items: [], exampleFor: NICHE_PACKS[niche as NicheId].label })
+    const staff = await accountSession(cookie, 'staf-cs')
+    // A double click adds one set.
+    expect((await Promise.all([send(staff, 'POST', '/examples', {}), send(staff, 'POST', '/examples', {})])).map(r => r.status)).toEqual([201, 409])
+
+    const items = await list(cookie)
+    const main = items.at(-1)!
+    expect(main).toMatchObject({ kind: 'menu', isWelcome: true, keywords: ['menu'], body: NICHE_EXAMPLES[niche as NicheId].menu })
+    expect(main.options.length).toBeGreaterThanOrEqual(3)
+    expect(main.options.length).toBeLessThanOrEqual(4)
+    expect(main.options.flatMap(o => o.targetId ?? [])).toEqual(items.slice(0, -1).map(item => item.id))
+    const escalations = ['refund', 'komplain', 'bicara admin', 'hubungi manusia']
+    for (const item of items) {
+      expect(item).toMatchObject({ enabled: false, warnings: [] })
+      expect(item.keywords.filter(keyword => escalations.some(word => keyword.includes(word)))).toEqual([])
+      const { status, json } = await send(cookie, 'PATCH', `/${item.id}`, { enabled: true })
+      expect([status, json.error]).toEqual([400, 'Lengkapi dulu bagian [LENGKAPI DI SINI] sebelum mengaktifkan.'])
+      // Valid as it is, and once filled in it can be switched on.
+      const filled = JSON.parse(JSON.stringify(item).replaceAll('[LENGKAPI DI SINI]', 'x'))
+      expect((await send(cookie, 'PUT', `/${item.id}`, { ...filled, enabled: true })).status).toBe(200)
+    }
+    expect((await send(cookie, 'GET', '')).json).toMatchObject({ exampleFor: null })
+  })
+})
 
 describe('managing auto replies through the API', () => {
   it('TC-26: refuses each broken limit with its message', async () => {

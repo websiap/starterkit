@@ -18,16 +18,16 @@ import { ReplyPreview } from './ReplyPreview'
 const API = '/api/sapabot/auto-replies'
 
 export default function RepliesPage() {
-  const { data, error } = useQuery({ queryKey: [API], queryFn: () => request<{ items: AutoReplyItem[] }>(API) })
+  const { data, error } = useQuery({ queryKey: [API], queryFn: () => request<{ items: AutoReplyItem[]; exampleFor: string | null }>(API) })
   const [form, setForm] = useState<{ kind: AutoKind; item: AutoReplyItem | null } | null>(null)
   const [deleting, setDeleting] = useState<AutoReplyItem | null>(null)
   const [busy, setBusy] = useState(false)
   const items = data?.items ?? []
 
-  /** A change to one entry from the list. The list loads again by itself. */
-  async function change(path: string, method: string, body: unknown) {
+  /** A change from the list, which loads again by itself. */
+  async function change(path: string, method: string, body: unknown, done?: string) {
     setBusy(true)
-    try { await request(`${API}/${path}`, method, body) }
+    try { await request(`${API}/${path}`, method, body); if (done) toast.success(done) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan. Coba lagi.') }
     finally { setBusy(false) }
   }
@@ -62,6 +62,10 @@ export default function RepliesPage() {
             description="Jawab pertanyaan yang sering datang, atau sapa pelanggan baru dengan menu."
             action={
               <div className="flex flex-wrap justify-center gap-2">
+                <Button size="sm" className="h-auto min-h-8 max-w-full shrink whitespace-normal" disabled={busy}
+                  onClick={() => void change('examples', 'POST', {}, 'Contoh ditambahkan, semuanya nonaktif. Lengkapi teksnya, lalu aktifkan.')}>
+                  Pakai contoh untuk {data.exampleFor}
+                </Button>
                 <Button size="sm" variant="outline" onClick={() => add('reply')}><Plus />Tambah balasan</Button>
                 <Button size="sm" variant="outline" onClick={() => add('menu')}><Plus />Tambah menu</Button>
               </div>

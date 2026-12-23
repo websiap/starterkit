@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 to 8.10 and 8.11a are done and not released. The user asked for steps 8.5 to 8.11 in one go. **Next: step 8.11.** Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3 to 8.11a are done and not released. **Next: step 8.12**, which needs the user's channel accounts. Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -123,7 +123,8 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 - [x] **8.10 Inbox, AI history, automation.** The Inbox scrolls 84 px sideways at 375 px (already in v0.1.0): fix it here. Badges and send errors in the thread, the extra prompt line, the insights and follow-up queries.
   `sapabotThread` adds the names (`auto_name`) to the messages; `fixedRepliesNote` in `agent/prompt.ts` is the extra line, also for \"Sarankan\". Koneksi Kanal scrolled sideways on a phone too: fixed in 8.9.
   Exit: staff see what was sent and why. Tests: TC-29, TC-30.
-- [ ] **8.11 Examples.** One set per niche pack.
+- [x] **8.11 Examples.** One set per niche pack.
+  The texts are in `niche-examples.ts`; the user may still correct them. Only an empty list takes them, so a second click adds nothing.
   Exit: a new shop has a menu to fill in after one click. Tests: TC-32.
 - [x] **8.11a WhatsApp customers with a hidden number.** SPEC section 5, "WhatsApp customers without a phone number", approved by the user on 2026-12-23 and built before the menus. Not part of auto replies.
   Migration `sapabot_0007_wa_user_id`. The webhook asks `sapabotWaChannelUserId` which conversation a customer belongs to before it picks the agent, because the agent is named after `channel_user_id`; `sapabotChangeWaIdentity` follows a changed number. `isWaUserId` in `contract.ts` tells a BSUID from a number, for sending and for the pages.
@@ -144,6 +145,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-23**: Step 8.11 built: an empty page offers a menu with replies for the kind of business, switched off until the gaps are filled. Checked in the browser at 1280 and 375 px on a copy of the local data. Steps 8.5 to 8.11 are done; no real account was used.
 - **2026-12-23**: Step 8.10 built: the Inbox names the fixed reply behind a message, shows the label of a typed number and why a send failed; the AI knows which answers were not its own; menus start no analysis and no follow-up. Checked in the browser at 1280, 768, and 375 px on a copy of the local data, with a stand-in for GOWA: no sideways scroll any more.
 - **2026-12-23**: Step 8.9 built: the page Balasan Otomatis with its form and preview. Checked in the browser at 1280, 768, and 375 px on a copy of the local data: a menu with a submenu and a new reply written from the form, all three channels in the preview.
 - **2026-12-23**: Step 8.8 built: menus have reply buttons or a list on WhatsApp Cloud API. No real account used.

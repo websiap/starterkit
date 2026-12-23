@@ -2,8 +2,14 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { parseAutoReply } from '@/features/sapabot/auto/contract'
+import { getNichePack } from '@/features/sapabot/niches'
 
-export const GET: Handler<Env> = async c => c.json({ items: await database(c.env).sapabotListAutoReplies() })
+export const GET: Handler<Env> = async (c) => {
+  const db = database(c.env)
+  const items = await db.sapabotListAutoReplies()
+  // An empty page offers an example for this kind of business.
+  return c.json({ items, exampleFor: items.length > 0 ? null : getNichePack((await db.sapabotAgentBehavior()).niche).label })
+}
 
 export const POST: Handler<Env> = async (c) => {
   const parsed = parseAutoReply(await c.req.json().catch(() => null))

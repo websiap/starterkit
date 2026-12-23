@@ -8,15 +8,15 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 - **Released**: `sapabot/v0.1.1`, tagged on 2026-12-23 (`d3aeb1ab87`): the bug fixes of steps 8.1 and 8.2. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.0` (`32d0cea164`), which runs on live installs. Neither has a GitHub Release.
 - **Current goal**: "Balasan otomatis", fixed replies and menus without AI (SPEC section 7, approved by the user on 2026-12-23 with decisions 11 to 13; PLAN Phase 8).
 - **Done, not pushed, not released** (one commit per step):
-  - Steps 8.3 to 8.10: replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox names them.
+  - Steps 8.3 to 8.11: replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox names them. An empty page offers an example per kind of business.
   - Step 8.11a: WhatsApp customers who hide their number (SPEC section 5). v0.1.1 drops their messages, on live installs too. Commit `880969eb42` holds it without the menus, so it can be tagged on its own as `sapabot/v0.1.2`: the user has not decided.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass.
 
 ## Next
 
-The user approved a plan to build steps 8.5 to 8.11 in one go, one local commit per step; 8.12 needs their channel accounts. Next: PLAN step 8.11.
+PLAN step 8.12: try everything with the user's own Telegram, WhatsApp Cloud API, and GOWA accounts (TC-34), raise the Graph API version, and update `installer.json`. It cannot start without those accounts, and sends real messages: ask first.
 
-Waiting for the user: whether to release step 8.11a before the menus are done.
+Waiting for the user: whether to release step 8.11a before 8.12 is done; corrections to the example texts in `niche-examples.ts`.
 
 ## What exists
 
@@ -40,5 +40,6 @@ Waiting for the user: whether to release step 8.11a before the menus are done.
   - An AI answer that a pause holds back is not stored, so its cost is missing from the cost report.
 - **Tests**: `runDurableObjectAlarm` on the agent ends the buffer at once. The agents' storage is not wiped between tests, so each test uses its own user id.
 - **Channels**: Telegram, WhatsApp Cloud API, and GOWA are built. Instagram and Messenger are the optional Phase 5.
+- **Browser checks** ran on a copy of the worktree with its `.wrangler/state`, on another port, so the local data here has no entries from them.
 - **Local data** is new since 2026-12-23: the dev account, two fake conversations, no channel tokens, no AI key.
 - **Local bindings**: Workers AI (`env.AI`) and Vectorize (`env.VECTORS`) need `CLOUDFLARE_REMOTE_BINDINGS=1 bun run dev`; without them, dev and tests use SQLite FTS5 and `setVectorStoreDouble`.

@@ -143,6 +143,7 @@ const plugin = definePlugin({
     sapabotSaveAutoReply: write(({ storage }, id: number | null, input: AutoReplyInput, userId: number | null) =>
       autoReplies.saveAutoReply(storage, id, input, userId),
     ),
+    sapabotAddAutoExamples: write(({ storage }, userId: number | null) => autoReplies.addAutoExamples(storage, userId)),
     sapabotSetAutoReplyEnabled: write(({ sql }, id: number, enabled: boolean, userId: number | null) =>
       autoReplies.setAutoReplyEnabled(sql, id, enabled, userId),
     ),

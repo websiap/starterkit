@@ -4,6 +4,8 @@ import {
   BACK_LABEL, FULL_MESSAGE, GAP_MESSAGE, HOME_LABEL, MAX_ENTRIES, NOT_FOUND_MESSAGE, hasGap, keywordWarnings,
   type AutoKind, type AutoOption, type AutoReply, type AutoReplyInput, type AutoReplyItem, type MatchMode, type OptionAction,
 } from './contract'
+import { exampleMenu, exampleReplies, NICHE_EXAMPLES } from '../niche-examples'
+import { getNichePack } from '../niches'
 import { preview, type PreviewInput, type PreviewResult } from './preview'
 
 /** A refused change: the message for staff, and the HTTP status. */
@@ -99,6 +101,22 @@ export function saveAutoReply(
   })
   activeCache.delete(sql)
   return { item: listAutoReplies(sql).find(item => item.id === savedId)! }
+}
+
+/** Adds the example of the niche pack: its replies, and the menu that opens them. Only to an empty list, so a second click adds nothing. */
+export function addAutoExamples(storage: DurableObjectStorage, userId: number | null): { ok: true } | Refusal {
+  const { sql } = storage
+  if (sql.exec('SELECT 1 FROM sb_auto_replies LIMIT 1').toArray().length > 0) {
+    return { error: 'Contoh hanya bisa dipakai selama belum ada balasan.', status: 409 }
+  }
+  const example = NICHE_EXAMPLES[getNichePack(getSetting(sql, 'sapabot.niche')).id]
+  const save = (input: AutoReplyInput) => {
+    const result = saveAutoReply(storage, null, input, userId)
+    if ('error' in result) throw new Error(result.error)
+    return result.item.id
+  }
+  storage.transactionSync(() => { save(exampleMenu(example, exampleReplies(example).map(save))) })
+  return { ok: true }
 }
 
 /**
