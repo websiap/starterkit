@@ -2,11 +2,11 @@ import { activeBranch, manager, reaches, scopeBranch, studentOf, type Actor } fr
 import { writeAudit } from './audit'
 import {
   asRecord, conflict, dateValue, invalid, isError, monthValue, notFound, parseEnroll, parseId,
-  type BimbelError, type Enrollment, type EnrollInput, type EnrollmentStatus, type EnrollResult, type PriceOffer, type PriceOffers, type StopResult,
+  type BilledBefore, type BimbelError, type Enrollment, type EnrollInput, type EnrollmentStatus, type EnrollResult, type PriceOffer, type PriceOffers, type StopResult,
 } from './contract'
 import { businessToday, roundingOf } from './defaults'
 import { issue, voidUnpaid, type Branch, type NewLine } from './invoices'
-import { draft, firstMonths, monthKey, periodsIn, priceIn, spreadDiscount, type Draft, type Plan } from './periods'
+import { addMonths, draft, firstMonths, monthKey, periodsIn, priceIn, spreadDiscount, type Draft, type Plan } from './periods'
 import { payUpfront } from './payments'
 import { planOf, priceFor } from './programs'
 
@@ -102,6 +102,23 @@ export function enrollmentsOf(sql: SqlStorage, studentId: number): Enrollment[] 
     id: row.id, programId: row.program_id, programName: row.program_name, startOn: row.start_on, endOn: row.end_on, status: row.status,
     fees: fees.filter(fee => fee.enrollment_id === row.id).map(fee => ({ ...planOf(fee), id: fee.id, feeItemId: fee.fee_item_id, name: fee.name, amount: fee.amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, waived: fee.waived === 1 })),
   }))
+}
+
+/** What the student's ended enrollments were billed for, by fee item: the enroll form warns before it is billed again. */
+export function billedBefore(sql: SqlStorage, studentId: number): BilledBefore[] {
+  const lines = sql.exec<{ fee_item_id: number; key: string; description: string; number: string; plan_type: string; params: string }>(
+    `SELECT f.fee_item_id, l.period_key AS key, l.description, x.number, f.plan_type, f.params
+     FROM bimbel_invoices x JOIN bimbel_invoice_lines l ON l.invoice_id = x.id JOIN bimbel_enrollment_fees f ON f.id = l.enrollment_fee_id JOIN bimbel_enrollments e ON e.id = f.enrollment_id
+     WHERE x.student_id = ? AND x.voided_at IS NULL AND e.status <> 'aktif' ORDER BY x.due_on, l.id`, studentId).toArray()
+  // Before programs a registration fee was only a cash entry; the upgrade made fee item 2 of it (bimbel_0004_programs).
+  const registration = sql.exec("SELECT 1 FROM bimbel_cash WHERE source = 'pendaftaran' AND source_id = ? AND voided_at IS NULL LIMIT 1", studentId).toArray().length > 0
+  return [
+    ...registration ? [{ feeItemId: 2, description: 'Pendaftaran', through: null, number: null }] : [],
+    ...lines.map((line) => {
+      const plan = planOf(line)
+      return { feeItemId: line.fee_item_id, description: line.description, through: plan.planType === 'recurring' ? addMonths(line.key, plan.params.interval - 1) : null, number: line.number }
+    }),
+  ]
 }
 
 // ---------- Ending ----------

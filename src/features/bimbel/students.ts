@@ -8,7 +8,7 @@ import {
   asRecord, conflict, invalid, isError, levelOf, notFound, parseEnroll, parseId, parseStudent, parseStudentRows, stopNotices, STUDENT_STATUSES,
   type BimbelError, type EnrollInput, type ImportIssueRow, type InvoicePayment, type PromotionPreview, type PromotionResult, type Registered, type Student, type StudentCard, type StudentChange, type StudentInput, type StudentStatus,
 } from './contract'
-import { applyEnrollment, checkEnrollment, completeEnrollment, endAll, enrollmentsOf, type ReadyEnrollment } from './enrollments'
+import { applyEnrollment, billedBefore, checkEnrollment, completeEnrollment, endAll, enrollmentsOf, type ReadyEnrollment } from './enrollments'
 import { invoicesOf } from './invoices'
 import { localDate, schoolYearOf } from './time'
 
@@ -93,7 +93,7 @@ export function studentCard(sql: SqlStorage, userId: number, studentId: number):
   if (isError(student)) return student
   const payments = sql.exec<Omit<InvoicePayment, 'voided'> & { voidedAt: string | null }>(`SELECT p.id, p.number, p.token, p.amount, p.paid_on AS paidOn, p.method, p.voided_at AS voidedAt, p.void_reason AS voidReason, p.sent_at AS sentAt, u.username AS recordedBy
     FROM bimbel_payments p LEFT JOIN users u ON u.id = p.recorded_by WHERE p.student_id = ? AND p.number IS NOT NULL ORDER BY p.paid_on, p.id`, studentId).toArray().map(({ voidedAt, ...payment }) => ({ ...payment, voided: voidedAt !== null }))
-  return { student, enrollments: enrollmentsOf(sql, studentId), invoices: invoicesOf(sql, studentId, false), payments }
+  return { student, enrollments: enrollmentsOf(sql, studentId), invoices: invoicesOf(sql, studentId, false), payments, billed: billedBefore(sql, studentId) }
 }
 
 const INSERT = `INSERT INTO bimbel_students (branch_id, name, birth_place, birth_date, address, parent_name, parent_phone, grade, status, registered_on)

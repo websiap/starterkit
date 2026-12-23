@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Invoice, PriceOffers } from './contract'
+import type { Invoice, PriceOffers, ProgramList, StudentCard } from './contract'
 import { addMonths, dueIn, monthLabel } from './periods'
+import { billedAgain } from './preview'
 import { api, currentMonth, enrollIn, json, linesOf, newBranch, newPrice, newProgram, newStaff, newStudent, run, withSql, type Api } from './test-support'
 
 /** A branch, its student in grade 3, and this month. */
@@ -156,6 +157,55 @@ describe('plans over the months', () => {
     expect(await json(await a.post(`/api/bimbel/enrollments/${id}/stop`, { status: 'berhenti' }))).toEqual({ voided: 2, kept: [paid.number] })
     expect((await linesOf(student)).map(line => [line.voided, line.owed])).toEqual([[1, 0], [0, 150000], [1, 0]])
     expect(await run(addMonths(ym, 4))).toEqual({ created: 0, existing: 0, noPrice: [] })
+  })
+})
+
+describe('TC-42: a student who comes back', () => {
+  const billedOf = async (a: Api, id: number, cookie = a.admin) => (await json<StudentCard>(await a.get(`/api/bimbel/students/${id}/card`, cookie))).billed
+
+  it('is warned about what is billed a second time, and may still be enrolled', async () => {
+    const { a, branch, student, ym } = await setup()
+    const program = await newProgram(a, 'Bulanan', [{ name: 'Pendaftaran', planType: 'one_time', amount: 100000 }, spp, { name: 'Modul', planType: 'one_time', amount: 50000, required: false }])
+    const items = (await json<ProgramList>(await a.get(`/api/bimbel/programs?cabang=${branch}`))).items.find(item => item.id === program.id)!.items
+    const chosen = items.filter(item => item.required)
+    const first = await enrollIn(a, student, program.id, { startOn: `${ym}-01`, items: [program.items.Modul] })
+    expect(await billedOf(a, student)).toEqual([]) // an active enrollment cannot be doubled
+    expect((await a.post(`/api/bimbel/enrollments/${first}/stop`, { status: 'berhenti' })).status).toBe(200)
+
+    const billed = await billedOf(a, student)
+    const names = (list: typeof items, startOn: string) => billedAgain(list, startOn, billed).map(line => line.description).sort()
+    expect(names(chosen, `${ym}-15`)).toEqual(['Pendaftaran', `SPP ${monthLabel(ym)}`])
+    expect(names(items, `${ym}-15`)).toEqual(['Modul', 'Pendaftaran', `SPP ${monthLabel(ym)}`])
+    // From next month on only the one-time fee is billed again.
+    expect(names(chosen, `${addMonths(ym, 1)}-01`)).toEqual(['Pendaftaran'])
+    expect(billed.every(line => line.number?.startsWith('INV/SBY/'))).toBe(true)
+    // Another program shares no fee item.
+    const other = await newProgram(a, 'Lain', [spp])
+    expect(billedAgain([{ id: other.items.SPP! }], `${ym}-01`, billed)).toEqual([])
+    // Another branch sees nothing of it.
+    const staff = await newStaff(a, 'admin-mlg', await newBranch(a, 'MLG'))
+    expect((await a.get(`/api/bimbel/students/${student}/card`, staff)).status).toBe(404)
+
+    // The warning is right, and only a warning: saving bills both a second time.
+    expect((await enroll(a, student, { programId: program.id, startOn: `${ym}-01` })).status).toBe(201)
+    expect((await linesOf(student)).filter(line => !line.voided).map(line => line.key).sort()).toEqual([ym, ym, 'once', 'once', 'once'])
+  })
+
+  it('is not warned about voided invoices, and is about every month a longer period covers and an instalment plan', async () => {
+    const { a, student, ym } = await setup()
+    const program = await newProgram(a, 'Semester', [
+      { name: 'Semester', planType: 'recurring', params: { interval: 6, dueDay: 20 }, amount: 900000 }, { name: 'Paket', planType: 'installment', params: { dp: 100000, count: 3, dueDay: 25 }, amount: 700000 },
+    ])
+    const first = await enrollIn(a, student, program.id, { startOn: `${ym}-01` })
+    await a.post(`/api/bimbel/enrollments/${first}/stop`, { status: 'selesai' })
+    const items = Object.values(program.items).map(id => ({ id: id! }))
+    const warned = async (month: string) => billedAgain(items, `${month}-01`, await billedOf(a, student)).map(line => line.description.split(/[ ,]/)[0])
+    expect(await warned(addMonths(ym, 5))).toEqual(expect.arrayContaining(['Semester', 'Paket']))
+    expect(await warned(addMonths(ym, 6))).toEqual(['Paket'])
+    for (const invoice of new Set((await linesOf(student)).map(line => line.invoice))) {
+      expect((await a.post(`/api/bimbel/invoices/${invoice}/void`, { reason: 'Salah' })).status).toBe(200)
+    }
+    expect(await warned(ym)).toEqual([])
   })
 })
 

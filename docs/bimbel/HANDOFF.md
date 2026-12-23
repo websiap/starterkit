@@ -3,14 +3,14 @@
 ## Where the work stands (2026-12-23)
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0` (2026-11-25), `bimbel/v0.2.0` (2026-12-01), `bimbel/v0.2.1` (2026-12-13, the version in the public installer catalog). Nothing of phase A is released.
-- PLAN phases 0–9 are done. **The current goal is the new payment model, phases A–C.** Phase A, steps 1–8 are done: migration `bimbel_0004_programs`, schedule functions, programs and prices, enrollments, invoices, payments, every caller switched, and all pages. The whole app now runs on the new tables; the old tariff, bill and receipt code and routes are gone. The old tables stay, unread, until phase B.
+- PLAN phases 0–9 are done. **The current goal is the new payment model, phases A–C.** Phase A, steps 1–8 are done, with the warning for a student who is enrolled again (TC-42): migration `bimbel_0004_programs`, schedule functions, programs and prices, enrollments, invoices, payments, every caller switched, and all pages. The whole app now runs on the new tables; the old tariff, bill and receipt code and routes are gone. The old tables stay, unread, until phase B.
 - The user approved the SPEC on 2026-12-23, with open questions 1–4 answered (SPEC §9, decisions 12–15). Questions 5–11 stay open until phases B and C.
 - The commits of phase A so far are local, **not pushed**. Nothing is uncommitted.
 - `bun run check` and `bun run test` pass (88 test files). On a busy computer a test can pass its 5-second limit; rerun it alone before looking for a bug.
 
 ## Next
 
-PLAN phase A, step 9, **after the user says so**: row counts (TC-28), the backup round trip with the new tables, and a v0.2.1 database made by its own `seed` (check out tag `bimbel/v0.2.1` in a copy outside the repository), upgraded and looked at in the browser. Pushing, tagging and releasing each need their own request; the release notes must ask for a backup first (SPEC §6.18).
+PLAN phase A, step 9 (the user allowed it on 2026-12-23): row counts (TC-28), the backup round trip with the new tables, and a v0.2.1 database made by its own `seed` (check out tag `bimbel/v0.2.1` in a copy outside the repository), upgraded and looked at in the browser. Pushing, tagging and releasing each need their own request; the release notes must ask for a backup first (SPEC §6.18).
 
 ## What exists
 

@@ -110,7 +110,7 @@ export default function StudentCard() {
       {paying && <PaySheet {...paying} onClose={() => setPaying(null)} />}
       {stopping && <StopDialog enrollment={stopping} onClose={() => setStopping(null)} />}
       {dialog === 'edit' && <StudentForm student={student} branchId={student.branchId} onClose={close} />}
-      {dialog === 'enroll' && <EnrollSheet student={student} taken={active.map(enrollment => enrollment.programId)} onClose={close} />}
+      {dialog === 'enroll' && <EnrollSheet student={student} taken={active.map(enrollment => enrollment.programId)} billed={card.billed} onClose={close} />}
     </div>
   )
 }

@@ -519,7 +519,13 @@ export type ReceiptView = {
 }
 export type ReceiptDetail = ReceiptView & { id: number; token: string; sentAt: string | null; parentPhone: string }
 /** `Kartu siswa`: what a student takes part in, owes and paid. */
-export type StudentCard = { student: Student; enrollments: Enrollment[]; invoices: Invoice[]; payments: InvoicePayment[] }
+/**
+ * Something an ended enrollment was already billed for, in an invoice that stands. `through` is the last month it covers,
+ * null for a one-time fee or an instalment. `number` is null for a registration fee from before invoices existed.
+ */
+export type BilledBefore = { feeItemId: number; description: string; through: string | null; number: string | null }
+/** `billed`: what enrolling the student again could bill a second time (SPEC 6.2). */
+export type StudentCard = { student: Student; enrollments: Enrollment[]; invoices: Invoice[]; payments: InvoicePayment[]; billed: BilledBefore[] }
 export type AutoBillingSettings = { autoBilling: boolean; billingDay: number; nextRun: string | null }
 
 // ---------- Cash book (phase 6) ----------

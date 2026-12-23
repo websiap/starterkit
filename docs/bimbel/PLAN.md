@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase A, step 9** (last checks before a release; needs the user's go-ahead). Phases 0–9 are built and released (`bimbel/v0.2.1`); the user approved SPEC on 2026-12-23. Release and deployment need their own request.
+Status: **Phase A, step 9** (last checks before a release; the user gave the go-ahead on 2026-12-23). Phases 0–9 are built and released (`bimbel/v0.2.1`); the user approved SPEC on 2026-12-23. Release and deployment need their own request.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -127,7 +127,7 @@ Changes the plugin `src/features/bimbel/`. SPEC §4.1–4.3, 4.6, 6.1–6.8, 6.1
 
 Exit: a v0.2.1 database starts on the new version with the same arrears, cash report and working receipt links; a student enrolled in a program with a registration fee, a monthly fee and an instalment plan gets the right invoices, pays several with one receipt, and running the month twice adds nothing.
 
-Tests: TC-09, TC-10, TC-11 (rewritten for invoices), TC-17 to TC-28. TC-03, TC-13 and TC-15 are extended to the new routes.
+Tests: TC-09, TC-10, TC-11 (rewritten for invoices), TC-17 to TC-28, TC-42. TC-03, TC-13 and TC-15 are extended to the new routes.
 
 ### B. Discounts, leave, balance and transfer verification
 
@@ -204,3 +204,4 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-23: step 5 done: enrolling, ending, `Terapkan harga baru` (`enrollments.ts`), issuing, voiding, overdue and the report per program (`invoices.ts`), with their routes and TC-09, TC-20 to TC-23, TC-26, TC-27 and TC-19 without `payNow`. Nothing in the pages calls them yet.
 - 2026-12-23: steps 6 and 7 done in one commit: paying several invoices with one receipt, voiding, `/k/:token` with lines, registration with `payNow`, status, promotion, import, dashboards, alarm, branch code lock and seed on the new tables; `tariffs.ts`, `billing.ts` and their routes removed. The pages that called them switched too. `preview.ts` shows in the registration form what the server will issue; a test compares the two.
 - 2026-12-23: step 8 done: `Kartu siswa` at `/app/siswa/:id`, enrolling and ending a program there, `Siswa keluar` with `Hapus sisa cicilan`, `Terapkan harga baru` at `/app/program/harga` and its offer after the promotion, the menu entry `Tagihan`. Different from the prototype: the programs of a student are on the card, not in the edit sheet. Checked in Chromium on a separate copy with seeded data: every page at 1280 and 360 px as central admin, at 360 px as branch admin and teacher, and the flows register, second program, part payment, end, leave, void invoice and receipt, generate, promotion, new price and import at 360 px. Two layout faults on the phone fixed (dashboard cards wider than the screen, amounts broken over two lines).
+- 2026-12-23 (user): the review of steps 3 to 8 found that a student enrolled again in the same program is billed twice for the month and the one-time fees. Confirmed with a test. The enroll form now warns and names each line (SPEC §6.2, TC-42); saving stays possible. Checked in Chromium at 1280 and 360 px on the separate copy. The user also allowed step 9.

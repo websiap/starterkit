@@ -1,4 +1,4 @@
-import type { FeeItem, FeePrice } from './contract'
+import type { BilledBefore, FeeItem, FeePrice } from './contract'
 import { draft, firstMonths, groupByDue, isUpfront, monthKey, periodsIn, schedule, spreadDiscount, type Draft, type Period } from './periods'
 
 // What registering or enrolling a student will do, computed in the browser before it is saved. It runs the same schedule
@@ -36,3 +36,7 @@ export function previewEnroll(items: FeeItem[], grade: number, startOn: string, 
     unpriced: fees.filter(fee => fee.amount === null).map(fee => fee.name),
   }
 }
+
+/** What enrolling again would bill a second time: a month from the start on, a one-time fee, or an instalment plan. */
+export const billedAgain = (items: Pick<FeeItem, 'id'>[], startOn: string, billed: BilledBefore[]): BilledBefore[] => billed
+  .filter(line => items.some(item => item.id === line.feeItemId) && (line.through === null || line.through >= monthKey(startOn)))

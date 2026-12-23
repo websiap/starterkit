@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
+import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
@@ -10,9 +12,9 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { FormSheet } from '@/ui/FormSheet'
 import { NumberInput } from '@/ui/NumberInput'
 import { RequestError, request } from '@/ui/shared'
-import { gradeLabel, rupiah, type EnrollResult, type PayMethod, type Program, type ProgramList, type Student } from '../contract'
+import { gradeLabel, rupiah, type BilledBefore, type EnrollResult, type PayMethod, type Program, type ProgramList, type Student } from '../contract'
 import { planText } from '../periods'
-import { listPrice, previewEnroll } from '../preview'
+import { billedAgain, listPrice, previewEnroll } from '../preview'
 import { branchParam } from './branch'
 import { Field, MethodSelect } from './fields'
 import { fullDate, notify } from './labels'
@@ -64,11 +66,12 @@ export function useEnrollment(programs: Program[] | null) {
 }
 export type EnrollmentForm = ReturnType<typeof useEnrollment>
 
-export function EnrollFields({ form, programs, grade, optional = false, errors }: { form: EnrollmentForm; programs: Program[] | null; /** Null until the class is chosen. */ grade: number | null; optional?: boolean; errors: Record<string, string> }) {
+export function EnrollFields({ form, programs, grade, optional = false, billed = [], errors }: { form: EnrollmentForm; programs: Program[] | null; /** Null until the class is chosen. */ grade: number | null; optional?: boolean; /** What earlier enrollments were billed for. */ billed?: BilledBefore[]; errors: Record<string, string> }) {
   const defaults = useDefaults()
   if (!programs || !defaults) return <Skeleton className="h-40 w-full" />
   const error = (key: string) => errors[key] && <p className="text-xs text-destructive" role="alert">{errors[key]}</p>
   const month = form.startOn.slice(0, 7)
+  const again = billedAgain(form.items, form.startOn, billed)
   return (
     <div className="grid gap-4 rounded-lg border bg-muted/40 p-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -89,6 +92,16 @@ export function EnrollFields({ form, programs, grade, optional = false, errors }
           })}
         </ul>
         {error('items')}
+        {again.length > 0 && (
+          <Alert className="border-amber-300 bg-amber-50 text-amber-900">
+            <TriangleAlert />
+            <AlertTitle className="line-clamp-none">Sudah pernah ditagih, akan ditagih lagi</AlertTitle>
+            <AlertDescription className="text-amber-900">
+              <ul className="list-disc pl-4">{again.map((line, i) => <li key={i} className="break-words">{line.description}{line.number && ` (${line.number})`}</li>)}</ul>
+              <p>Pendaftaran tetap bisa disimpan. Supaya tidak ditagih dua kali, ubah tanggal mulai, isi diskon biaya awal, atau batalkan tagihan lama yang belum dibayar.</p>
+            </AlertDescription>
+          </Alert>
+        )}
         {grade === null ? <p className="text-sm text-muted-foreground">Pilih kelas untuk melihat harga dan tagihannya.</p> : <Preview form={form} grade={grade} error={error('discount')} />}
       </>}
     </div>
@@ -126,7 +139,7 @@ function Preview({ form, grade, error }: { form: EnrollmentForm; grade: number; 
 export const issuedText = (result: Pick<EnrollResult, 'invoices' | 'receipt'>) => result.receipt ? ` Kwitansi ${result.receipt.number}.` : result.invoices ? ` ${result.invoices} tagihan terbit.` : ''
 
 /** `Daftarkan ke program`: another program for a student who is already registered. */
-export function EnrollSheet({ student, taken, onClose }: { student: Student; /** Programs the student is active in. */ taken: number[]; onClose: () => void }) {
+export function EnrollSheet({ student, taken, billed, onClose }: { student: Student; /** Programs the student is active in. */ taken: number[]; billed: BilledBefore[]; onClose: () => void }) {
   const programs = useOpenPrograms(student.branchId)?.filter(program => !taken.includes(program.id)) ?? null
   const form = useEnrollment(programs)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -150,7 +163,7 @@ export function EnrollSheet({ student, taken, onClose }: { student: Student; /**
   if (receipt) return <PaidDialog receiptId={receipt} onClose={onClose} />
   return (
     <FormSheet open onOpenChange={(open) => { if (!open) onClose() }} title={`Daftarkan ${student.name} ke program`} description="Harga disalin sekarang dan tetap, sampai Anda menerapkan harga baru." dirty={form.dirty} busy={busy} onSubmit={() => void submit()} submitLabel="Daftarkan">
-      {programs?.length === 0 ? <p className="text-sm text-muted-foreground">Siswa sudah ikut semua program di cabangnya.</p> : <EnrollFields form={form} programs={programs} grade={student.grade} errors={errors} />}
+      {programs?.length === 0 ? <p className="text-sm text-muted-foreground">Siswa sudah ikut semua program di cabangnya.</p> : <EnrollFields form={form} programs={programs} grade={student.grade} billed={billed} errors={errors} />}
     </FormSheet>
   )
 }

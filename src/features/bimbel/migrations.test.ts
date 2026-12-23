@@ -2,6 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { applyMigrations, migrations } from '@/server/migrations'
+import { billedBefore } from './enrollments'
 import { generateFor } from './invoices'
 import { getReceipt, pay, publicReceipt, voidReceipt } from './payments'
 import { localDate, monthOf, yearOf } from './time'
@@ -79,7 +80,7 @@ describe('bimbel_0004_programs (upgrade from v0.2.1)', () => {
     bill(sql, 7, 4, -4, 250000)
     bill(sql, 8, 5, -4, 250000)
     sql.exec(`INSERT INTO bimbel_cash (branch_id, date, type, category, amount, note, source, source_id, voided_at) VALUES
-      (1, '2026-05-02', 'keluar', 'Listrik', 90000, 'Token', 'manual', NULL, NULL), (2, '2026-05-02', 'masuk', 'Pendaftaran', 100000, '', 'pendaftaran', 2, NULL), (1, '2026-05-03', 'keluar', 'ATK', 5000, '', 'manual', NULL, '2026-05-04T00:00:00.000Z')`)
+      (1, '2026-05-02', 'keluar', 'Listrik', 90000, 'Token', 'manual', NULL, NULL), (2, '2026-05-02', 'masuk', 'Pendaftaran', 100000, '', 'pendaftaran', 2, NULL), (1, '2026-05-02', 'masuk', 'Pendaftaran', 100000, '', 'pendaftaran', 4, NULL), (1, '2026-05-03', 'keluar', 'ATK', 5000, '', 'manual', NULL, '2026-05-04T00:00:00.000Z')`)
     sql.exec("INSERT INTO bimbel_receipt_counters (branch_id, year, month, last) VALUES (1, 2026, 6, 5)")
     sql.exec("INSERT INTO bimbel_billing_runs (year, month, source, created) VALUES (2026, 6, 'auto', 4)")
 
@@ -120,6 +121,11 @@ describe('bimbel_0004_programs (upgrade from v0.2.1)', () => {
     expect(all(sql, 'SELECT grade_min, grade_max, amount, valid_from FROM bimbel_fee_prices WHERE fee_item_id = 1 ORDER BY id')).toEqual(
       all(sql, 'SELECT grade_min, grade_max, amount, valid_from FROM bimbel_tariffs ORDER BY id'))
     expect(all(sql, 'SELECT grade_min, grade_max, amount FROM bimbel_fee_prices WHERE fee_item_id = 2')).toEqual([{ grade_min: 0, grade_max: 12, amount: 150000 }])
+
+    // TC-42: a student who had left is known to have paid the registration, which was only a cash entry, and the old bill.
+    expect(billedBefore(sql, 4)).toEqual([
+      { feeItemId: 2, description: 'Pendaftaran', through: null, number: null }, { feeItemId: 1, description: expect.stringMatching(/^SPP /), through: month(-4).first.slice(0, 7), number: expect.stringMatching(/^INV\/SBY\//) },
+    ])
 
     // A billed month stays taken, a cancelled one included; new rows do not reuse an old id.
     for (const key of ['bill 1', 'bill 5']) {
