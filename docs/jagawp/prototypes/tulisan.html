@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tulis · Prototype Jagawp</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="tulisan" data-title="Tulis" data-roles="admin" class="space-y-6"></main>
+<script>
+// SPEC §15: one article. A draft shows the editor; once sent it is locked and shows the results per site.
+const id = Number(new URLSearchParams(location.search).get('id'))
+let version = 0, draft = null, dirty = false, timer = null
+let send = null // the open send dialog: { step, retry, picked: Set, choices: Map, at }
+const $ = (x) => document.getElementById(x)
+const title = (a) => a.title || 'Tanpa judul'
+const kb = (n) => n >= 1048576 ? `${(n / 1048576).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB` : `${Math.round(n / 1024)} KB`
+const PROSE = 'text-base leading-relaxed [&_p]:my-3 [&_h2]:mt-6 [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:mt-4 [&_h4]:mb-1 [&_h4]:font-semibold [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-4 [&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground [&_a]:text-primary [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-sm [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-sm [&_hr]:my-6'
+
+/* ---------- the editor's text: only what SPEC §15 allows ---------- */
+const KEEP = { P: 1, BR: 1, H2: 1, H3: 1, H4: 1, STRONG: 1, EM: 1, S: 1, CODE: 1, PRE: 1, A: 1, UL: 1, OL: 1, LI: 1, BLOCKQUOTE: 1, HR: 1 }
+const SAME = { B: 'STRONG', I: 'EM', STRIKE: 'S', DEL: 'S', DIV: 'P', H1: 'H2', H5: 'H4', H6: 'H4' }
+const LINK = /^(https?:\/\/|mailto:)/i
+function clean(html) {
+  const from = new DOMParser().parseFromString(html, 'text/html').body, to = document.createElement('div')
+  const walk = (node, out) => node.childNodes.forEach((n) => {
+    if (n.nodeType === 3) return out.append(n.textContent)
+    if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE)$/.test(n.tagName)) return
+    const tag = SAME[n.tagName] ?? n.tagName
+    if (!KEEP[tag] || (tag === 'A' && !LINK.test(n.getAttribute('href') ?? ''))) return walk(n, out)
+    const el = document.createElement(tag)
+    if (tag === 'A') el.setAttribute('href', n.getAttribute('href'))
+    walk(n, el); out.append(el)
+  })
+  walk(from, to)
+  return to.innerHTML
+}
+const TOOLS = [
+  ['pilcrow', 'Paragraf', () => block('P')], ['heading-2', 'Judul bagian 2', () => block('H2')], ['heading-3', 'Judul bagian 3', () => block('H3')], ['heading-4', 'Judul bagian 4', () => block('H4')], null,
+  ['bold', 'Tebal', () => cmd('bold')], ['italic', 'Miring', () => cmd('italic')], ['strikethrough', 'Coret', () => cmd('strikeThrough')], ['code', 'Kode', code], ['link', 'Tautan', link], null,
+  ['list', 'Daftar poin', () => cmd('insertUnorderedList')], ['list-ordered', 'Daftar bernomor', () => cmd('insertOrderedList')], ['quote', 'Kutipan', () => block('BLOCKQUOTE')], ['square-code', 'Blok kode', () => block('PRE')], ['minus', 'Garis', () => cmd('insertHorizontalRule')],
+]
+function cmd(name, value) { $('body').focus(); document.execCommand('styleWithCSS', false, false); document.execCommand(name, false, value); typed() }
+function block(tag) { const on = document.queryCommandValue('formatBlock').toUpperCase() === tag; cmd('formatBlock', on ? 'P' : tag) }
+function code() { const t = getSelection().toString(); if (!t) return P.toast('Pilih teksnya dulu.', 'error'); cmd('insertHTML', `<code>${UI.esc(t)}</code>`) }
+let range = null
+function link() {
+  const sel = getSelection()
+  if (!sel.rangeCount || sel.isCollapsed || !$('body').contains(sel.anchorNode)) return P.toast('Pilih teks yang mau ditautkan dulu.', 'error')
+  range = sel.getRangeAt(0).cloneRange()
+  $('linkUrl').value = sel.anchorNode.parentElement.closest('a')?.getAttribute('href') ?? ''
+  P.open('linkDialog'); $('linkUrl').focus()
+}
+function setLink(url) {
+  url = url.trim()
+  if (url && !LINK.test(url)) return P.toast('Tautan harus diawali https://, http://, atau mailto:.', 'error')
+  P.close('linkDialog'); $('body').focus()
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range)
+  url ? cmd('createLink', url) : cmd('unlink')
+}
+
+/* ---------- the draft ---------- */
+function typed() { dirty = true; count() }
+function read() {
+  if (!draft) return null
+  return { title: $('title').value.replace(/\s+/g, ' '), html: clean($('body').innerHTML), excerpt: $('excerpt').value, tags: draft.tags, image: draft.image ? { ...draft.image, alt: $('alt').value.trim() } : null }
+}
+function count() {
+  const html = clean($('body').innerHTML), size = S.bytes(html), words = S.plain(html).split(/\s+/).filter(Boolean).length
+  const near = size > S.LIMITS.bytes * 0.8
+  $('count').innerHTML = `${words.toLocaleString('id-ID')} kata${near ? ` · <span class="${size > S.LIMITS.bytes ? 'font-medium text-destructive' : 'text-warning'}">${size.toLocaleString('id-ID')} dari 40.000 byte</span>` : ''}`
+  $('excerptCount').textContent = `${[...$('excerpt').value].length}/500`
+  $('state').textContent = dirty ? 'Belum disimpan' : `Disimpan ${S.ago(S.article(id).updatedAt)}`
+  $('state').className = `w-full text-sm sm:order-first sm:ml-auto sm:w-auto ${dirty ? 'text-warning' : 'text-muted-foreground'}`
+  $('body').dataset.empty = String(!S.plain(html) && !/<(li|hr|pre|blockquote|h\d)/.test(html))
+}
+function saveDraft(quiet = false) {
+  try { version = S.saveArticle(id, version, read()).version; dirty = false; count(); if (!quiet) P.toast('Draf disimpan.'); return true }
+  catch (e) { P.toast(e.message, 'error'); return false }
+}
+function drawTags() {
+  $('tags').innerHTML = draft.tags.map((t, i) => `<span class="badge badge-secondary max-w-full"><span class="truncate">${UI.esc(t)}</span><button type="button" aria-label="Hapus tag ${UI.esc(t)}" onclick="draft.tags.splice(${i},1);drawTags();typed()"><i data-lucide="x" class="size-3"></i></button></span>`).join('')
+  P.icons()
+}
+function addTags(text) {
+  const next = text.split(',').map((t) => t.trim()).filter(Boolean)
+  if (next.some((t) => [...t].length > S.LIMITS.tag)) return P.toast('Satu tag maksimal 200 karakter.', 'error')
+  const all = [...draft.tags]
+  for (const t of next) if (!all.some((x) => x.toLowerCase() === t.toLowerCase())) all.push(t)
+  if (all.length > S.LIMITS.tags) return P.toast('Maksimal 20 tag.', 'error')
+  draft.tags = all; $('tag').value = ''; drawTags(); typed()
+}
+function drawImage() {
+  const m = draft.image
+  $('image').innerHTML = m ? `<img src="${m.src}" alt="" class="aspect-video w-full rounded-md border object-cover">
+      <p class="truncate text-xs text-muted-foreground">${UI.esc(m.name)} · ${m.width}×${m.height} · ${kb(m.bytes)}</p>
+      ${UI.field('Deskripsi gambar', `<input id="alt" class="input" maxlength="300" value="${UI.esc(m.alt)}" oninput="typed()">`, 'Dibacakan untuk pengunjung yang tidak bisa melihat gambar.')}
+      <div class="flex gap-2"><button type="button" class="btn btn-outline btn-sm" onclick="$('file').click()">Ganti</button><button type="button" class="btn btn-ghost btn-sm" onclick="draft.image=null;drawImage();typed()">Hapus gambar</button></div>`
+    : `<button type="button" class="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed text-sm text-muted-foreground hover:bg-accent" onclick="$('file').click()"><i data-lucide="image-plus" class="size-5"></i>Pilih gambar</button><p class="text-xs text-muted-foreground">JPG, PNG, atau WebP. Otomatis diperkecil sampai 2.000 piksel dan 1,5 MB.</p>`
+  P.icons()
+}
+/** Shrinks in the browser, as the app will: a JPEG of at most 2,000 px. The prototype keeps only a small copy. */
+async function pickImage(file) {
+  $('file').value = ''
+  if (!file) return
+  const bad = 'Gambar harus JPG, PNG, atau WebP dan tidak lebih dari 1,5 MB setelah diperkecil.'
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return P.toast(bad, 'error')
+  let bitmap; try { bitmap = await createImageBitmap(file) } catch { return P.toast(bad, 'error') }
+  const scaled = (max) => { const k = Math.min(1, max / Math.max(bitmap.width, bitmap.height)), c = document.createElement('canvas'); c.width = Math.round(bitmap.width * k); c.height = Math.round(bitmap.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bitmap, 0, 0, c.width, c.height); return c }
+  const full = scaled(2000), blob = await new Promise((r) => full.toBlob(r, 'image/jpeg', 0.85))
+  if (!blob || blob.size > S.LIMITS.image) return P.toast(bad, 'error')
+  draft.image = { src: scaled(800).toDataURL('image/jpeg', 0.7), name: file.name.replace(/\.\w+$/, '') + '.jpg', width: full.width, height: full.height, bytes: blob.size, alt: $('alt')?.value ?? '' }
+  drawImage(); typed()
+}
+
+function drawDraft(a) {
+  version = a.version
+  draft = { tags: [...a.tags], image: a.image }
+  const failed = a.publications.length > 0
+  $('page').innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <a class="btn btn-ghost btn-sm -ml-2 sm:order-first" href="app-tulisan.html"><i data-lucide="arrow-left"></i>Tulisan</a>
+      <div class="flex items-center gap-2"><button class="btn btn-outline" onclick="saveDraft()"><i data-lucide="save"></i>Simpan</button>
+        <button class="btn btn-primary" onclick="openSend()"><i data-lucide="send"></i>Kirim</button></div>
+      <span id="state"></span></div>
+    ${failed ? `<div class="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"><i data-lucide="triangle-alert" class="mt-0.5 size-4 shrink-0 text-warning"></i><span>Semua pengiriman gagal, jadi tulisan ini masih bisa diubah sebelum dikirim ulang.</span></div>${results(a)}` : ''}
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div class="min-w-0 space-y-3">
+        <textarea id="title" rows="1" maxlength="300" aria-label="Judul" placeholder="Judul" class="field-sizing-content w-full resize-none bg-transparent text-2xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground/60 sm:text-3xl" oninput="typed()" onkeydown="if(event.key==='Enter'){event.preventDefault();$('body').focus()}">${UI.esc(a.title)}</textarea>
+        <div class="rounded-xl border bg-card">
+          <div class="sticky top-14 z-10 flex gap-0.5 overflow-x-auto rounded-t-xl border-b bg-card p-1" role="toolbar" aria-label="Format teks">${TOOLS.map((t, i) => t ? `<button type="button" class="btn btn-ghost btn-icon size-8" aria-label="${t[1]}" title="${t[1]}" onmousedown="event.preventDefault()" onclick="TOOLS[${i}][2]()"><i data-lucide="${t[0]}"></i></button>` : '<span class="mx-1 my-1.5 w-px shrink-0 bg-border"></span>').join('')}</div>
+          <div id="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Isi tulisan" class="min-h-80 px-4 py-1 outline-none sm:px-6 ${PROSE} data-[empty=true]:before:float-left data-[empty=true]:before:h-0 data-[empty=true]:before:py-3 data-[empty=true]:before:text-muted-foreground data-[empty=true]:before:content-['Tulis_di_sini…']" oninput="typed()">${a.html}</div>
+          <div class="border-t px-4 py-2 text-xs text-muted-foreground" id="count"></div></div>
+        <p class="text-xs text-muted-foreground">Gambar di dalam teks, tabel, dan kolom SEO ditambahkan di situsnya lewat Edit di WordPress setelah tulisan terkirim.</p>
+      </div>
+      <div class="space-y-6">
+        <section class="space-y-3 rounded-xl border bg-card p-4"><h2 class="text-sm font-medium">Gambar unggulan</h2><div id="image" class="space-y-3"></div><input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="pickImage(this.files[0])"></section>
+        <section class="space-y-2 rounded-xl border bg-card p-4"><div class="flex justify-between text-sm"><label class="font-medium" for="excerpt">Ringkasan</label><span id="excerptCount" class="text-xs text-muted-foreground"></span></div>
+          <textarea id="excerpt" class="textarea min-h-24" maxlength="500" placeholder="Boleh dikosongkan" oninput="typed()">${UI.esc(a.excerpt)}</textarea></section>
+        <section class="space-y-2 rounded-xl border bg-card p-4"><label class="text-sm font-medium" for="tag">Tag</label><div id="tags" class="flex flex-wrap gap-1.5"></div>
+          <input id="tag" class="input" placeholder="Ketik lalu Enter" onkeydown="if(event.key==='Enter'){event.preventDefault();addTags(this.value)}" onblur="if(this.value.trim())addTags(this.value)">
+          <p class="text-xs text-muted-foreground">Tag yang belum ada di situs dibuat otomatis. Kategori dipilih per situs saat mengirim.</p></section>
+      </div></div>
+    <p class="proto-note">Untuk ditinjau: draf disimpan dengan tombol Simpan (dan otomatis saat menekan Kirim), bukan setiap kali mengetik. Coba buka tulisan ini di dua tab lalu simpan keduanya: tab kedua ditolak supaya tidak menimpa.</p>
+    ${UI.dialog('linkDialog', 'Tautan', UI.field('Alamat', '<input id="linkUrl" class="input" placeholder="https://" onkeydown="if(event.key===\'Enter\')setLink(this.value)">', 'Kosongkan untuk menghapus tautan.'), '<button class="btn btn-outline" data-close="linkDialog">Batal</button><button class="btn btn-primary" onclick="setLink($(\'linkUrl\').value)">Pakai</button>')}
+    <div id="sendBox"></div>`
+  $('body').addEventListener('paste', (e) => {
+    e.preventDefault()
+    const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain')
+    document.execCommand('insertHTML', false, html ? clean(html) : UI.esc(text).split(/\n{2,}/).map((t) => `<p>${t.replace(/\n/g, '<br>')}</p>`).join(''))
+  })
+  document.execCommand('defaultParagraphSeparator', false, 'p')
+  drawImage(); drawTags(); count()
+}
+
+/* ---------- after sending ---------- */
+const STATUS = { queued: ['Menunggu', 'badge-secondary', 'circle-dashed'], running: ['Berjalan', 'badge-secondary', 'loader'], sent: ['Terkirim', 'badge-success', 'circle-check'], failed: ['Gagal', 'badge-destructive', 'circle-x'], unknown: ['Belum pasti', 'badge-warning', 'circle-help'] }
+function results(a) {
+  return `<section class="rounded-xl border bg-card"><div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3"><h2 class="font-medium">Hasil kirim</h2>
+      ${a.publications.filter((p) => p.status === 'failed').length ? `<button class="btn btn-outline btn-sm" onclick="openSend(true)"><i data-lucide="rotate-cw"></i>Kirim ulang (${a.publications.filter((p) => p.status === 'failed').length})</button>` : ''}</div>
+    <div class="divide-y">${a.publications.map((p) => {
+      const [label, tone, icon] = STATUS[p.status], s = S.db.sites.find((x) => x.id === p.siteId)
+      const as = p.as === 'future' ? `Terjadwal ${S.siteTime(p.at, s)}` : p.as === 'draft' ? 'Draf' : 'Terbit'
+      const author = s?.wpData.authors.find(([l]) => l === p.author)?.[1] ?? p.author
+      return `<div class="space-y-2 px-4 py-3 text-sm sm:flex sm:items-start sm:gap-3 sm:space-y-0">
+        <div class="min-w-0 flex-1 space-y-1"><div class="flex flex-wrap items-center gap-2"><a class="font-medium hover:text-primary" href="site.html?id=${p.siteId}">${UI.esc(p.siteName)}</a>
+            <span class="badge ${tone}"><i data-lucide="${icon}" class="${p.status === 'running' ? 'animate-spin' : ''}"></i>${label}</span></div>
+          <p class="text-xs text-muted-foreground">${as} · ${UI.esc(p.categories.join(', '))} · ${UI.esc(author)}</p>
+          ${p.message ? `<p class="text-xs ${p.status === 'failed' ? 'text-destructive' : 'text-warning'}">${UI.esc(p.message)}</p>` : ''}</div>
+        ${p.status === 'sent' && s ? `<div class="flex flex-wrap gap-2">${p.as === 'publish' && !p.message ? `<button class="btn btn-ghost btn-sm" onclick="P.toast('Di aplikasi: membuka pos di ${UI.esc(new URL(s.url).host)}.')"><i data-lucide="external-link"></i>Lihat pos</button>` : ''}${p.message ? '' : `<button class="btn btn-outline btn-sm" onclick="edit(${s.id})"><i data-lucide="pencil"></i>Edit di WordPress</button>`}</div>` : ''}
+        ${p.status === 'unknown' ? `<button class="btn btn-outline btn-sm" data-check="${p.siteId}" onclick="recheck(${p.siteId}, this)"><i data-lucide="search-check"></i>Periksa lagi</button>` : ''}</div>`
+    }).join('')}</div></section>`
+}
+function edit(siteId) { try { S.login(siteId); P.toast('Di aplikasi: tab baru terbuka langsung di editor pos ini.') } catch (e) { P.toast(e.message, 'error') } }
+function recheck(siteId, button) {
+  button.disabled = true; button.innerHTML = '<i data-lucide="loader" class="animate-spin"></i>Memeriksa…'; P.icons()
+  setTimeout(() => { S.checkPublication(id, siteId); render(); P.toast('Pos ditemukan di situs. Pengiriman berhasil.') }, 1200)
+}
+function drawSent(a) {
+  draft = null; dirty = false
+  const state = S.articleState(a), n = (st) => a.publications.filter((p) => p.status === st).length
+  const summary = state === 'sending' ? 'Sedang dikirim. Halaman ini boleh ditutup.' : [[n('sent'), 'situs terkirim'], [n('failed'), 'gagal'], [n('unknown'), 'belum pasti']].filter(([k]) => k).map(([k, l]) => `${k} ${l}`).join(', ') + '.'
+  $('page').innerHTML = `
+    <a class="btn btn-ghost btn-sm -ml-2" href="app-tulisan.html"><i data-lucide="arrow-left"></i>Tulisan</a>
+    ${UI.head(UI.esc(title(a)), summary, `<button class="btn btn-outline" onclick="copy()"><i data-lucide="copy"></i>Duplikat</button><button class="btn btn-primary" onclick="openSend()" ${state === 'sending' ? 'disabled' : ''}><i data-lucide="send"></i>Kirim ke situs lain</button>`)}
+    ${results(a)}
+    <div class="flex gap-2 rounded-lg border bg-muted/50 p-3 text-sm"><i data-lucide="lock" class="mt-0.5 size-4 shrink-0 text-muted-foreground"></i><span>Tulisan ini terkunci karena sudah dikirim. Untuk mengubah posnya, pakai <b>Edit di WordPress</b> di situs yang bersangkutan. Untuk menulis versi lain, pakai <b>Duplikat</b>.</span></div>
+    <article class="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
+      ${a.image ? `<img src="${a.image.src}" alt="${UI.esc(a.image.alt)}" class="aspect-video w-full max-w-2xl rounded-md border object-cover">` : ''}
+      <div class="max-w-2xl break-words ${PROSE}">${a.html}</div>
+      ${a.excerpt ? `<p class="text-sm text-muted-foreground"><b>Ringkasan:</b> ${UI.esc(a.excerpt)}</p>` : ''}
+      ${a.tags.length ? `<div class="flex flex-wrap gap-1.5">${a.tags.map((t) => `<span class="badge badge-secondary">${UI.esc(t)}</span>`).join('')}</div>` : ''}</article>
+    <p class="proto-note">Simulasi: Klinik Gigi Senyum gagal mengambil gambar pada percobaan pertama (kalau tulisannya bergambar), dan Pesantren Al-Hikmah tidak menjawab, jadi hasilnya belum pasti. Kirim ulang dan Periksa lagi berhasil setelahnya.</p>
+    <div id="sendBox"></div>`
+}
+function copy() { const a = S.duplicateArticle(id); sessionStorage.setItem('toast', 'Salinan dibuat sebagai draf baru.'); location.href = `tulisan.html?id=${a.id}` }
+
+/* ---------- the send dialog: choose sites, then set each one ---------- */
+function openSend(retry = false) {
+  if (draft && !saveDraft(true)) return
+  const a = S.article(id)
+  try { S.checkSend(a) } catch (e) { return P.toast(e.message, 'error') }
+  send = { step: 1, retry, picked: new Set(), choices: new Map(), at: '' }
+  if (retry) {
+    const failed = a.publications.filter((p) => p.status === 'failed')
+    failed.forEach((p) => { const s = S.db.sites.find((x) => x.id === p.siteId); if (s && !S.whyNot(a, s, true)) send.picked.add(s.id) })
+    if (!send.picked.size) return P.toast('Situs yang gagal belum bisa dihubungi. Cek halaman situsnya dulu.', 'error')
+    const at = failed.find((p) => p.at && new Date(p.at) > new Date())?.at
+    if (at) send.at = local(new Date(at))
+    return askSites()
+  }
+  drawSend()
+}
+const local = (d) => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+/** The categories and authors are read from each chosen site when the second step opens. */
+function askSites() {
+  if (!send.picked.size) return P.toast('Pilih minimal satu situs.', 'error')
+  if (send.picked.size > S.LIMITS.sites) return P.toast('Maksimal 20 situs sekali kirim.', 'error')
+  send.step = 'loading'; drawSend()
+  setTimeout(() => {
+    if (send?.step !== 'loading') return
+    const a = S.article(id)
+    for (const sid of [...send.choices.keys()]) if (!send.picked.has(sid)) send.choices.delete(sid)
+    for (const sid of send.picked) if (!send.choices.has(sid)) send.choices.set(sid, S.sendDefaults(a, S.site(sid)))
+    send.step = 2; drawSend()
+  }, 700)
+}
+function closeSend() { send = null; $('sendBox').innerHTML = ''; document.body.style.overflow = '' }
+function drawSend() {
+  const a = S.article(id), n = send.picked.size
+  const scroll = $('sendBody')?.scrollTop ?? 0, opened = new Set([...document.querySelectorAll('#sendBox details[open]')].map((d) => d.id))
+  const choices = [...send.choices.values()], scheduled = choices.some((c) => c.as === 'future')
+  let body, foot
+  if (send.step === 1) {
+    const rows = S.sites().map((s) => ({ s, why: S.whyNot(a, s) })).sort((x, y) => !!x.why - !!y.why)
+    const free = rows.filter((r) => !r.why)
+    body = `<div class="flex items-center justify-between gap-2 text-sm"><span class="text-muted-foreground">${n} situs dipilih</span><button class="btn btn-ghost btn-sm" onclick="send.picked=new Set(${n === free.length ? '[]' : JSON.stringify(free.map((r) => r.s.id))});drawSend()" ${free.length ? '' : 'disabled'}>${n && n === free.length ? 'Batal pilih semua' : 'Pilih semua'}</button></div>
+      <div class="divide-y rounded-lg border">${rows.map(({ s, why }) => `<label class="flex items-start gap-3 p-3 text-sm ${why ? 'opacity-70' : 'cursor-pointer hover:bg-accent/50'}">
+        <input type="checkbox" class="mt-0.5 size-4 shrink-0 accent-[var(--primary)]" ${send.picked.has(s.id) ? 'checked' : ''} ${why ? 'disabled' : ''} onchange="this.checked?send.picked.add(${s.id}):send.picked.delete(${s.id});drawSend()">
+        <span class="min-w-0"><span class="block font-medium">${UI.esc(s.name)}</span><span class="block text-xs text-muted-foreground">${why ? UI.esc(why) : UI.esc(s.url.replace('https://', ''))}</span></span></label>`).join('')}</div>`
+    foot = `<button class="btn btn-outline" onclick="closeSend()">Batal</button><button class="btn btn-primary" onclick="askSites()" ${n ? '' : 'disabled'}>Lanjut<i data-lucide="arrow-right"></i></button>`
+  } else if (send.step === 'loading') {
+    body = '<div class="flex items-center gap-3 py-10 text-sm text-muted-foreground sm:justify-center"><i data-lucide="loader" class="size-4 animate-spin"></i>Mengambil kategori dan penulis dari situs…</div>'
+    foot = '<button class="btn btn-outline" onclick="closeSend()">Batal</button>'
+  } else {
+    const same = choices.every((c) => c.as === choices[0].as) ? choices[0].as : ''
+    const AS = [['publish', 'Terbit'], ['draft', 'Draf'], ['future', 'Terjadwal']]
+    body = `${choices.length > 1 ? `<div class="space-y-2"><span class="label">Status di semua situs</span><span class="tabs-list w-full sm:w-fit">${AS.map(([k, l]) => `<button class="tabs-trigger" aria-selected="${same === k}" onclick="send.choices.forEach(c=>c.as='${k}');drawSend()">${l}</button>`).join('')}</span></div>` : ''}
+      ${scheduled ? `<div class="space-y-2"><label class="label" for="at">Tanggal dan jam terbit</label><input id="at" type="datetime-local" class="input sm:w-64" value="${send.at}" onchange="send.at=this.value;drawSend()"><p class="text-xs text-muted-foreground">Menurut jam komputer ini. Satu waktu untuk semua situs yang dijadwalkan.</p></div>` : ''}
+      ${choices.map((c) => { const s = S.site(c.siteId), d = s.wpData
+        return `<div class="space-y-3 rounded-lg border p-3 text-sm" data-site="${s.id}"><p class="font-medium">${UI.esc(s.name)}</p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="space-y-1.5"><span class="text-xs text-muted-foreground">Status</span><select class="input" onchange="send.choices.get(${s.id}).as=this.value;drawSend()">${AS.map(([k, l]) => `<option value="${k}" ${c.as === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+            <label class="space-y-1.5"><span class="text-xs text-muted-foreground">Penulis</span><select class="input" onchange="send.choices.get(${s.id}).author=this.value">${d.authors.map(([l, name]) => `<option value="${l}" ${c.author === l ? 'selected' : ''}>${UI.esc(name)}</option>`).join('')}</select></label></div>
+          <details id="cat${s.id}" class="rounded-md border"><summary class="cursor-pointer px-3 py-2"><span class="text-xs text-muted-foreground">Kategori:</span> ${c.categories.length ? UI.esc(c.categories.join(', ')) : '<span class="text-destructive">pilih minimal satu</span>'}</summary>
+            <div class="grid gap-1 border-t p-3 sm:grid-cols-2">${d.categories.map((name, i) => `<label class="flex items-center gap-2 py-1"><input type="checkbox" class="size-4 accent-[var(--primary)]" ${c.categories.includes(name) ? 'checked' : ''} onchange="category(${s.id},${i},this.checked)">${UI.esc(name)}</label>`).join('')}</div></details>
+          ${c.as === 'future' && send.at ? `<p class="text-xs text-muted-foreground">Jam situs: ${S.siteTime(new Date(send.at), s)}</p>` : ''}
+          ${c.as === 'future' && d.cronLate ? '<p class="text-xs text-warning">WP-Cron situs ini tampaknya tidak berjalan, jadi pos terjadwal bisa terlambat terbit.</p>' : ''}</div>` }).join('')}
+      ${choices.length > 1 ? '<div class="flex gap-2 rounded-lg border bg-muted/50 p-3 text-sm"><i data-lucide="info" class="mt-0.5 size-4 shrink-0 text-muted-foreground"></i><span>Artikel yang sama di beberapa situs: mesin pencari biasanya hanya menampilkan salah satunya. Ubah tulisannya per situs kalau semuanya perlu ditemukan.</span></div>' : ''}
+      ${choices.some((c) => c.as === 'publish') ? '<p class="text-xs text-muted-foreground">Terbit berarti langsung terlihat pengunjung. Plugin di situs bisa ikut mengirim email atau membagikannya ke media sosial.</p>' : ''}`
+    foot = `${send.retry ? '<button class="btn btn-outline" onclick="closeSend()">Batal</button>' : '<button class="btn btn-outline" onclick="send.step=1;drawSend()"><i data-lucide="arrow-left"></i>Kembali</button>'}<button class="btn btn-primary" onclick="doSend()"><i data-lucide="send"></i>Kirim ke ${choices.length} situs</button>`
+  }
+  $('sendBox').innerHTML = `<div class="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Kirim tulisan">
+    <div class="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-xl border bg-background shadow-lg sm:rounded-xl">
+      <div class="flex items-start justify-between gap-4 border-b p-4"><div class="min-w-0"><h2 class="font-semibold">${send.retry ? 'Kirim ulang ke situs yang gagal' : send.step === 1 ? 'Kirim ke situs mana?' : 'Atur untuk tiap situs'}</h2><p class="truncate text-sm text-muted-foreground">${UI.esc(title(a))}</p></div><button class="btn btn-ghost btn-icon size-8" onclick="closeSend()" aria-label="Tutup"><i data-lucide="x"></i></button></div>
+      <div id="sendBody" class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">${body}</div>
+      <div class="space-y-3 border-t p-4"><p id="sendError" role="alert" class="text-sm text-destructive" hidden></p><div class="flex justify-end gap-2">${foot}</div></div></div></div>`
+  opened.forEach((d) => $(d)?.setAttribute('open', ''))
+  $('sendBody').scrollTop = scroll
+  document.body.style.overflow = 'hidden'
+  P.icons()
+}
+function category(siteId, index, on) {
+  const c = send.choices.get(siteId), name = S.site(siteId).wpData.categories[index]
+  c.categories = on ? [...c.categories, name] : c.categories.filter((x) => x !== name); drawSend()
+}
+function doSend() {
+  try { S.sendArticle(id, [...send.choices.values()].map((c) => ({ ...c })), send.at ? new Date(send.at) : null) }
+  catch (e) { $('sendError').textContent = e.message; $('sendError').hidden = false; return }
+  dirty = false; closeSend(); render(); poll()
+}
+
+function render() {
+  let a
+  try { a = S.article(id) } catch (e) { $('page').innerHTML = `<p class="py-16 text-center">${e.message} <a class="underline" href="app-tulisan.html">Kembali</a></p>`; return }
+  S.locked(a) ? drawSent(a) : drawDraft(a)
+  P.icons()
+}
+/** The app reads the results every 3 seconds, only while a send is open and the tab is visible. */
+function poll() {
+  if (timer) return
+  timer = setInterval(() => {
+    if (document.hidden) return
+    const done = S.tickArticle(id)
+    if (send) return
+    render()
+    if (!done) return
+    clearInterval(timer); timer = null
+    const bad = S.article(id).publications.filter((p) => p.status !== 'sent').length
+    P.toast(bad ? `${bad} situs belum berhasil. Lihat Hasil kirim.` : 'Tulisan terkirim ke semua situs.', bad ? 'error' : 'success')
+  }, 1000)
+}
+window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault() })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && send) closeSend() })
+document.addEventListener('DOMContentLoaded', () => { try { if (S.articleState(S.article(id)) === 'sending') poll() } catch {} })
+</script>
+</body>
+</html>

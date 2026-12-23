@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tulisan · Prototype Jagawp</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="tulisan" data-title="Tulisan" data-roles="admin" class="space-y-6"></main>
+<script>
+// SPEC §15: every article written here, with where it was sent.
+const F = { q: '', state: '' }
+const STATES = { draft: ['Draf', 'badge-secondary'], sending: ['Sedang dikirim', 'badge-secondary'], attention: ['Perlu dicek', 'badge-warning'], sent: ['Terkirim', 'badge-success'] }
+let removing = null
+const title = (a) => a.title || 'Tanpa judul'
+const mb = (n) => (n / 1048576).toLocaleString('id-ID', { maximumFractionDigits: 1 })
+
+function where(a) {
+  if (!a.publications.length) return 'Belum dikirim'
+  const n = (st) => a.publications.filter((p) => p.status === st).length
+  const parts = [[n('sent'), 'terkirim'], [n('failed'), 'gagal'], [n('unknown'), 'belum pasti'], [n('queued') + n('running'), 'menunggu']].filter(([k]) => k)
+  const names = a.publications.map((p) => p.siteName)
+  return `${parts.map(([k, l]) => `${k} ${l}`).join(', ')} · ${names.length > 2 ? `${names.slice(0, 2).join(', ')}, dan ${names.length - 2} lainnya` : names.join(', ')}`
+}
+
+function render() {
+  const all = S.articles(), q = F.q.trim().toLowerCase()
+  const rows = all.filter((a) => (!F.state || S.articleState(a) === F.state) && (!q || title(a).toLowerCase().includes(q)))
+  document.getElementById('page').innerHTML = `
+    ${UI.head('Tulisan', 'Tulis sekali, lalu kirim sebagai pos baru ke satu atau beberapa situs.', '<button class="btn btn-primary" onclick="create()"><i data-lucide="plus"></i>Tulis baru</button>')}
+    <div class="flex flex-wrap gap-2">
+      <input id="q" class="input sm:w-64" type="search" placeholder="Cari judul" aria-label="Cari judul" value="${UI.esc(F.q)}" oninput="F.q=this.value;render();const e=document.getElementById('q');e.focus();e.setSelectionRange(e.value.length,e.value.length)">
+      <select class="input w-auto" aria-label="Status" onchange="F.state=this.value;render()"><option value="">Semua status</option>${Object.entries(STATES).map(([k, [l]]) => `<option value="${k}" ${F.state === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    </div>
+    ${rows.length ? `<div class="divide-y rounded-xl border bg-card">${rows.map((a) => {
+      const [label, tone] = STATES[S.articleState(a)]
+      return `<div class="flex items-center gap-3 p-3">
+        <a href="tulisan.html?id=${a.id}" class="group flex min-w-0 flex-1 items-center gap-3">
+          <span class="hidden h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground sm:flex">${a.image ? `<img src="${a.image.src}" alt="" class="size-full object-cover">` : '<i data-lucide="file-text" class="size-4"></i>'}</span>
+          <span class="min-w-0 flex-1 space-y-1">
+            <span class="line-clamp-2 text-sm font-medium group-hover:text-primary sm:line-clamp-1 ${a.title ? '' : 'text-muted-foreground italic'}">${UI.esc(title(a))}</span>
+            <span class="block truncate text-xs text-muted-foreground">${UI.esc(where(a))}</span>
+            <span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span class="badge ${tone}">${label}</span>Diubah ${S.ago(a.updatedAt)}</span></span></a>
+        <button class="btn btn-ghost btn-icon size-8" aria-label="Duplikat ${UI.esc(title(a))}" title="Duplikat" onclick="copy(${a.id})"><i data-lucide="copy"></i></button>
+        <button class="btn btn-ghost btn-icon size-8" aria-label="Hapus ${UI.esc(title(a))}" title="Hapus" onclick="askRemove(${a.id})"><i data-lucide="trash-2"></i></button></div>`
+    }).join('')}</div>` : `<div class="space-y-3 rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground"><p>${all.length ? 'Tidak ada tulisan yang cocok.' : 'Belum ada tulisan.'}</p></div>`}
+    <p class="text-xs text-muted-foreground">Ruang gambar terpakai ${mb(S.imageBytes())} dari 200 MB.</p>
+    <p class="proto-note">Untuk ditinjau: letak menu Tulisan di grup Situs &amp; klien, dan empat status di daftar ini. Pos yang sudah ada di situs tetap dikelola di tab Pos &amp; halaman situs itu, bukan di sini.</p>
+    ${UI.dialog('remove', 'Hapus tulisan ini?', `<p class="text-sm"><b>${UI.esc(removing ? title(removing) : '')}</b></p><p class="text-sm text-muted-foreground">Teks, gambar, dan hasil kirimnya dihapus dari Jagawp.${removing?.publications.some((p) => p.status !== 'failed') ? ' Pos yang sudah terkirim tetap ada di situsnya.' : ''}</p>`,
+      '<button class="btn btn-outline" data-close="remove">Batal</button><button class="btn btn-destructive" onclick="remove()">Hapus</button>')}`
+  P.icons()
+}
+function create() { location.href = `tulisan.html?id=${S.addArticle().id}` }
+function copy(id) { try { const a = S.duplicateArticle(id); sessionStorage.setItem('toast', 'Salinan dibuat sebagai draf baru.'); location.href = `tulisan.html?id=${a.id}` } catch (e) { P.toast(e.message, 'error') } }
+function askRemove(id) { removing = S.article(id); render(); P.open('remove') }
+function remove() { try { S.removeArticle(removing.id); P.close('remove'); removing = null; render(); P.toast('Tulisan dihapus.') } catch (e) { P.close('remove'); P.toast(e.message, 'error') } }
+</script>
+</body>
+</html>

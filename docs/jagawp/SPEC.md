@@ -262,7 +262,7 @@ The site page gets the tab **Pos & halaman**: the site's posts and pages, read f
 
 ## 15. Posts: write and send (0.7)
 
-The page **Tulisan** (`/app/articles`, admin only): write an article once, give it a featured image, and send it to one site or several as a new post. Pages are not made here.
+The page **Tulisan** (`/app/articles`, admin only, in the sidebar group Situs & klien): write an article once, give it a featured image, and send it to one site or several as a new post. Pages are not made here.
 
 ### The article and its format
 
@@ -272,7 +272,7 @@ The page **Tulisan** (`/app/articles`, admin only): write an article once, give 
 - **Stored in WordPress as blocks** (paragraph, heading, list, quote, code, separator), which the block editor opens as normal blocks. A site with the classic editor shows the same post, since the blocks hold plain HTML.
 - Allowed HTML: `p`, `br`, `h2` to `h4`, `strong`, `em`, `s`, `code`, `pre`, `a` with `href`, `ul`, `ol` with `start`, `li`, `blockquote`, `hr`, and the classes WordPress's own blocks need. The connector checks this again, whatever its user may write in WordPress, and refuses content with anything else in it. Text in square brackets is stored so that it shows as text: an article cannot run a shortcode.
 - At most 40,000 bytes of blocks, about 6,000 words, so a signed command stays under the connector's 64 KB limit: "Tulisan terlalu panjang untuk dikirim (maksimal 40.000 byte)." The content travels base64-encoded, so a site's firewall does not take its HTML for an attack.
-- Saving a draft that another tab changed meanwhile: "Tulisan ini sudah diubah di tab lain. Muat ulang dulu."
+- A draft is saved with **Simpan**, and by itself when **Kirim** is pressed; not on every key. Leaving the page with unsaved text asks first. Saving a draft that another tab changed meanwhile: "Tulisan ini sudah diubah di tab lain. Muat ulang dulu."
 
 ### The image
 
@@ -283,7 +283,7 @@ The page **Tulisan** (`/app/articles`, admin only): write an article once, give 
 
 ### Sending
 
-- **Kirim** chooses up to 20 connected sites with connector 0.6.0 or newer; others are shown with the reason. For each site: **categories** from that site (at least one), the **author**, and what it becomes: Terbit, Draf, or Terjadwal. The choices start from what the last article sent to that site used, else the site's default category and its login user.
+- **Kirim** chooses up to 20 connected sites with connector 0.6.0 or newer; others are shown with the reason. For each site: **categories** from that site (at least one), the **author**, and what it becomes: Terbit, Draf, or Terjadwal. The choices start from what the last article sent to that site used, else the site's default category and its login user. Sites are chosen first; the categories and authors are read from the chosen sites after that, and a site that does not answer is shown with the reason and can be left out. When a site publishes at once, the dialog says that visitors see it immediately and that plugins may send email.
 - The author must be a user of that site who may write posts: "Penulis ini tidak boleh menulis pos di situs itu." The post is made as `login_user` (section 14), with the author set.
 - Categories are never created. Tags that a site does not have are created there, as WordPress does.
 - One moment for all sites when scheduled, typed on the browser's clock; the dialog shows each site's own time next to it. The rules of section 14 for a past time, WP-Cron, and a site being restored apply.
@@ -291,11 +291,11 @@ The page **Tulisan** (`/app/articles`, admin only): write an article once, give 
 
 ### Results
 
-- Each site is its own job on the queue and has its own result (Menunggu, Berjalan, Terkirim, Gagal, Belum pasti), so one failure stops nothing. The article's page shows them, with the post's link and **Edit di WordPress**. **Kirim ulang** covers the sites that failed.
+- Each site is its own job on the queue and has its own result (Menunggu, Berjalan, Terkirim, Gagal, Belum pasti), so one failure stops nothing. The article's page shows them, with the post's link and **Edit di WordPress**. **Kirim ulang** covers the sites that failed; it opens the dialog with their earlier choices, which can be changed (another author, a new time).
 - **No double post.** Each article and site pair has one random key, which stays the same for every try. The connector keeps it with the post and looks for it first: found means it answers with that post. It takes a database lock on the key, so two tries at the same time make one post.
 - The connector makes the post as a draft, adds image, categories, and tags, and gives it its final status last. A send that stops halfway leaves an unpublished draft, which the next try finishes. An image that cannot be fetched fails the send; nothing is published without it.
 - A lost answer gives "Belum pasti". The send is not repeated by itself: a minute later the dashboard asks the site, by the key, whether the post exists (reading only, three times at most), and that decides Terkirim or Gagal. Otherwise **Periksa lagi**.
-- A post found in the site's trash is reported so and not made again. One deleted for good is made again only by **Kirim ulang**.
+- A post found in the site's trash counts as Terkirim, with a note that says where it is, and is not made again. One deleted for good is made again only by **Kirim ulang**.
 
 ### After sending
 
