@@ -58,7 +58,7 @@ describe('TC-31: credit notes', () => {
     await refused(() => note(a, line.id, 1, '  '), 400, 'Alasan wajib diisi.')
     await refused(() => note(a, 999, 1), 404, 'Baris tagihan tidak ditemukan.')
     // A credited invoice is not voided: its note is.
-    await refused(() => a.post(`/api/bimbel/invoices/${invoice}/void`, { reason: 'Salah' }), 409, 'Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.')
+    await refused(() => a.post(`/api/bimbel/invoices/${invoice}/void`, { reason: 'Salah' }), 409, 'Tagihan ini punya nota kredit. Batalkan nota kreditnya dulu.')
 
     const rest = await done<{ id: number }>(note(a, line.id, 200000))
     expect(await invoiceOf(a, invoice)).toMatchObject({ paid: 0, owed: 0, status: 'lunas' })

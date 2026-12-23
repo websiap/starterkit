@@ -245,7 +245,7 @@ Invoice number: `INV/<CODE>/<yyyy>/<nnnnnn>`, a counter per branch and year of i
 
 The state is derived, not stored: voided → `batal`; nothing owed → `lunas`; something paid or credited → `sebagian`; else `belum_bayar`. `owed` is kept in the same write as every change. **Overdue** is `owed > 0` and a due date before today; `Tunggakan` groups it by student with the total and the oldest due date, and a reminder `wa.me` button that names what is left. Archived students are left out, as before.
 
-Voiding (`Batalkan tagihan`, with a reason, central admin or branch admin) is allowed while nothing was paid or credited on the invoice; else "Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit." The dialog asks `Boleh ditagih ulang?`, **no** by default: the lines keep their keys and the periods are never billed again (as in v0.2.1). With yes, the keys are released and the next `Buat tagihan` for that month bills them once more.
+Voiding (`Batalkan tagihan`, with a reason, central admin or branch admin) is allowed while nothing was paid or credited on the invoice; else "Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.", or, when a credit note is all that stands, "Tagihan ini punya nota kredit. Batalkan nota kreditnya dulu." The dialog asks `Boleh ditagih ulang?`, **no** by default: the lines keep their keys and the periods are never billed again (as in v0.2.1). With yes, the keys are released and the next `Buat tagihan` for that month bills them once more.
 
 ### 6.6 Payment and receipt
 

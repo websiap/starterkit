@@ -535,7 +535,7 @@ window.S = {
   /** Voids an invoice nothing was paid on. The period stays taken unless `again` (SPEC §6.5). */
   voidInvoice(id, reason, again) {
     const v = db.invoices.find((x) => x.id === id)
-    if (v.owed < v.total) fail('Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.')
+    if (v.owed < v.total) fail(v.paid ? 'Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.' : 'Tagihan ini punya nota kredit. Batalkan nota kreditnya dulu.')
     Object.assign(v, { voided: true, owed: 0, reason })
     if (again) this.linesOf(id).forEach((l) => { l.holds = false })
     touch(db, id)

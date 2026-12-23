@@ -215,13 +215,13 @@ export function voidUnpaid(sql: SqlStorage, ids: number[], reason: string) {
 export function voidInvoice(sql: SqlStorage, userId: number, id: number, value: unknown): { ok: true } | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
-  const row = sql.exec<{ branch_id: number; number: string; total: number; owed: number; voided_at: string | null }>('SELECT branch_id, number, total, owed, voided_at FROM bimbel_invoices WHERE id = ?', id).toArray()[0]
+  const row = sql.exec<{ branch_id: number; number: string; total: number; paid: number; owed: number; voided_at: string | null }>('SELECT branch_id, number, total, paid, owed, voided_at FROM bimbel_invoices WHERE id = ?', id).toArray()[0]
   if (!row || !reaches(actor, row.branch_id)) return notFound('Tagihan')
   const input = asRecord(value)
   const reason = text(input?.reason, 300)
   if (!reason) return invalid('Alasan pembatalan wajib diisi.', { reason: 'Alasan pembatalan wajib diisi.' })
   if (row.voided_at) return conflict('Tagihan ini sudah dibatalkan.')
-  if (row.owed < row.total) return conflict('Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.')
+  if (row.owed < row.total) return conflict(row.paid ? 'Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.' : 'Tagihan ini punya nota kredit. Batalkan nota kreditnya dulu.')
   const again = input?.again === true
   voidUnpaid(sql, [id], reason)
   if (again) sql.exec('UPDATE bimbel_invoice_lines SET holds_period = 0 WHERE invoice_id = ?', id)
