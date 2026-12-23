@@ -43,15 +43,15 @@ export function getSessionMembership(): OrgMembership | null {
 
 export default defineClient({
   nav: [
-    { area: 'app', path: '/app', label: 'Tugas Saya', icon: CheckSquare, order: 0 },
-    { area: 'app', path: '/app/library', label: 'Pustaka', icon: FolderKanban, order: 10 },
-    { area: 'app', path: '/app/pages', label: 'Halaman SOP', icon: FileText, order: 15 },
-    { area: 'app', path: '/app/runs', label: 'Eksekusi', icon: PlayCircle, order: 20 },
-    { area: 'app', path: '/app/datasets', label: 'Data Set', icon: Database, order: 25 },
-    { area: 'app', path: '/app/reports', label: 'Laporan', icon: BarChart3, order: 30 },
-    { area: 'admin', path: '/admin', label: 'Ringkasan', icon: LayoutDashboard, order: 0 },
-    { area: 'admin', path: '/admin/org', label: 'Peran & Grup', icon: ShieldCheck, order: 15 },
-    { area: 'admin', path: '/admin/activity', label: 'Log Aktivitas', icon: History, order: 20 },
+    { area: 'app', path: '/app', label: 'Tugas Saya', icon: CheckSquare, order: 0, group: 'Pekerjaan' },
+    { area: 'app', path: '/app/runs', label: 'Eksekusi', icon: PlayCircle, order: 5, group: 'Pekerjaan' },
+    { area: 'app', path: '/app/reports', label: 'Laporan', icon: BarChart3, order: 10, group: 'Pekerjaan' },
+    { area: 'app', path: '/app/library', label: 'Pustaka', icon: FolderKanban, order: 20, group: 'SOP & Referensi' },
+    { area: 'app', path: '/app/pages', label: 'Halaman SOP', icon: FileText, order: 25, group: 'SOP & Referensi' },
+    { area: 'app', path: '/app/datasets', label: 'Data Set', icon: Database, order: 30, group: 'SOP & Referensi' },
+    { area: 'admin', path: '/admin', label: 'Ringkasan', icon: LayoutDashboard, order: 0, group: 'Organisasi' },
+    { area: 'admin', path: '/admin/org', label: 'Peran & Grup', icon: ShieldCheck, order: 15, group: 'Organisasi' },
+    { area: 'admin', path: '/admin/activity', label: 'Log Aktivitas', icon: History, order: 20, group: 'Organisasi' },
   ],
   header: {
     app: NotificationBell,

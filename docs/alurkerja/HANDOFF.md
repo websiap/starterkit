@@ -6,7 +6,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
 - Current goal: Phase 4 (MCP) is complete and accepted, and the leak of restricted tasks in the browser API is closed. Phase 5 has not been started.
-- Not pushed: the Phase 4 commit `f68d39ad38` and the commit that carries this handoff. The orchestrator says when to push. Everything before them is on `origin/usecase/alurkerja` (`7f7b50743b`).
+- Not pushed: the Phase 4 commit `f68d39ad38`, the restricted-task fix `54af05e98e`, and the commit that carries this handoff (sidebar groups). The orchestrator says when to push. Everything before them is on `origin/usecase/alurkerja` (`7f7b50743b`).
 - Uncommitted or half-done: none.
 - Checks: `bun run check` OK, `bun run test` passed (74 files, 735 passed, 8 skipped), `bun run init-project --check` OK, `bun run build` OK (Worker 328 KB gzipped). The run page and the reports page were checked in a browser as a restricted user at 1280 and 360 px.
 - Open question for the user: a workflow template (`GET /api/alurkerja/workflows/:id`, `alurkerja.workflowGet`) still shows the definition of a restricted task (title, fields, approvers; never values) to every member who may open the workflow. See "Restricted tasks" below.
@@ -19,7 +19,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## What exists
 
 - `wrangler.jsonc`: Durable Object `AlurkerjaDb` + R2 bucket binding `FILES` (`alurkerja-files`).
-- `src/project/config.ts`: `appName: 'AlurKerja'`, `areas: 'combined'`, `disabled: ['notes', 'home']`. `src/project/env.d.ts` declares `FILES: R2Bucket`. `src/durable-objects.ts` exports `Db as AlurkerjaDb`.
+- `src/project/config.ts`: `appName: 'AlurKerja'`, `areas: 'combined'`, `disabled: ['notes', 'home']`, `nav.group` (sidebar headings of the starter's entries; those of AlurKerja are the `group` of each entry in its `client.ts`: Pekerjaan, SOP & Referensi, Integrasi, Organisasi, Sistem). `src/project/env.d.ts` declares `FILES: R2Bucket`. `src/durable-objects.ts` exports `Db as AlurkerjaDb`.
 - `src/features/alurkerja/`:
   - `plugin.ts`: migrations `alurkerja_0001_org`..`alurkerja_0004_phase3`; the RPCs of Phases 0–4; WebSocket Hibernation (`init`, `fetch`, `webSocketMessage`/`Close`/`Error`); `afterWrite` (`syncAfterWrite` + `realtime.flush`); `userDeleted` (`deleteUserR2Files`).
   - Durable Object modules: `server.ts` (roles, groups, `checkMcpAccess`), `workflows.ts`, `access.ts` (task permissions, `withoutRestricted`), `runs.ts`, `pages.ts`, `files.ts`, `datasets.ts`, `collab.ts`, `reports.ts`, `activity.ts`, `realtime.ts`.

@@ -5,4 +5,14 @@ export default {
   appName: 'AlurKerja',
   areas: 'combined',
   disabled: ['notes', 'home'],
+  // Sidebar headings of the starter's own entries; those of AlurKerja are in its client.ts.
+  nav: {
+    group: {
+      '/app/mcp': 'Integrasi',
+      '/admin/users': 'Organisasi',
+      '/admin/settings': 'Sistem',
+      '/admin/brand': 'Sistem',
+      '/admin/backup': 'Sistem',
+    },
+  },
 } satisfies ProjectConfig
