@@ -13,7 +13,7 @@ Rules for coding agents working in this repository. `README.md` is the full refe
 
 ## Skills
 
-The workflow of a project is in agent skills, `.agents/skills/websiap-*/SKILL.md` (Claude Code reads them through the `.claude/skills` link). In order: `websiap-new-project`, `websiap-spec`, `websiap-prototype`, `websiap-plan`, `websiap-add-plugin`, `websiap-handoff`, `websiap-sync-upstream`, `websiap-release`. Use the matching one; if your agent does not load skills, read its `SKILL.md`. A skill describes scripts and rules found elsewhere: when you change one of those, change the skill in the same commit (`tests/skills.test.ts` catches only renamed scripts and paths).
+The workflow of a project is in agent skills, `.agents/skills/websiap-*/SKILL.md` (Claude Code reads them through the `.claude/skills` link). In order: `websiap-new-project`, `websiap-spec`, `websiap-prototype`, `websiap-plan`, `websiap-add-plugin`, `websiap-handoff`, `websiap-sync-upstream`, `websiap-release`. Across projects: `websiap-orchestrator`, only when the user asks for it. Use the matching one; if your agent does not load skills, read its `SKILL.md`. A skill describes scripts and rules found elsewhere: when you change one of those, change the skill in the same commit (`tests/skills.test.ts` catches only renamed scripts and paths).
 
 ## Language
 
