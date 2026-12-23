@@ -2,6 +2,8 @@
 
 Self-hosted, open-source AI customer support & sales chatbot for Indonesian SMBs on Cloudflare Workers, built as a plugin on `websiap-starterkit`. Inspired by [Forja](https://github.com/santmun/forja) (MIT).
 
+Status: sections 1 to 6 are built and released as `sapabot/v0.1.0`, except the optional Meta channel and control API. Section 7 is a **draft (2026-12-23)**; the lines marked "section 7" below change with it.
+
 ## 1. Goals & Non-Goals
 
 ### Goals
@@ -56,7 +58,7 @@ flowchart LR
 ### Key Architectural Decisions
 1. **Two Durable Objects** (exported in `src/durable-objects.ts`):
    - `SapabotDb` (`Db` alias): single source of truth for all relational data, FTS5 search, WebSocket connections for the Live Inbox, and the durable job scheduler (`sb_jobs` + `alarm`).
-   - `SapabotAgent`: one DO per `channel:channelUserId` (`idFromName(...)`). Holds only ephemeral per-user buffer state (`pendingMessages`, debounce alarm, turn counters). Calls `database(env).sapabot*()` for persistence and config.
+   - `SapabotAgent`: one DO per `channel:channelUserId` (`idFromName(...)`). Holds only ephemeral per-user buffer state (`pendingMessages`, debounce alarm, turn counters; with section 7 also the open menu and recent delivery ids). Calls `database(env).sapabot*()` for persistence and config.
 2. **LLM Layer**:
    - Supports **Anthropic** (with ephemeral system-prompt caching), **OpenAI / OpenAI-compatible** (including custom `baseUrl` & Cloudflare AI Gateway), and **xAI (Grok)**.
    - Two tiers (`fast` and `smart`) with automatic escalation (high tool count, image retry, low KB match score, customer frustration keywords in Indonesian/English) and cross-provider failover with jittered retry.
@@ -95,6 +97,7 @@ All tables live in `SapabotDb` via `sapabot_NNNN_*` migrations:
   - `sb_keyword_hits` (`id`, `keyword`, `conversation_id`, `phase`, `created_at`)
   - `sb_conv_labels` (`conversation_id` PK, `variant`, `interest`, `objection`, `summary`, `labeled_at`)
   - `sb_template_sends` (`id`, `campaign_key`, `conversation_id`, `kind` `'freeform'|'template'`, `template_sid`, `sent_at`, `UNIQUE(campaign_key, conversation_id)`)
+- **Auto replies** (section 7): `sb_auto_replies`, `sb_auto_options`, and the columns `auto_ref` and `send_error` on `sb_messages`.
 - **Operations**:
   - `sb_jobs` (`id`, `kind`, `entity`, `payload_json`, `state`, `run_at`, `lease_until`, `attempts`, `max_attempts`, `last_error`, `created_at`, `updated_at`)
   - `sb_ai_prices` (`model_id` PK, `input_per_1m`, `cached_per_1m`, `output_per_1m`, `updated_at`)
@@ -118,6 +121,8 @@ All channels implement a shared `ChannelAdapter` contract (`parseIncoming`, `sen
 *(Deferred/out of initial scope: Twilio WhatsApp, ManyChat, Universal Webhook Learn Mode.)*
 
 ### Agent Pipeline (`SapabotAgent`)
+Section 7.3 puts auto replies before the buffer, stores each message on arrival (also when paused), and changes what the anti-spam rules count.
+
 1. **Owner intervention check**: if `isOwnerMessage`, pause conversation for 1 hour and stop.
 2. **Pause & Anti-Spam check**: ignore if conversation paused; 3 identical messages in last 5 → 1h cooldown; daily turn cap → polite Indonesian farewell + 12h cooldown.
 3. **Media preprocessing**:
@@ -169,6 +174,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
   - `Wawasan` (`/app/insights`): sentiment/resolution breakdown, bot score, missed KB questions, sales opportunities, "Analisis sekarang" button.
   - `Perbaikan` (`/app/improvements`): Flywheel queue (Terapkan / Abaikan), active learned lessons list, Manual vs Copilot toggle.
   - `Kampanye` (`/app/campaigns`): segment preview, free-form (in-window / Telegram / rate-limited GOWA) + Meta WA Cloud template (out-of-window) sender, daily quota indicator, send log.
+  - `Balasan Otomatis` (`/app/replies`): fixed replies and menus with a preview (section 7).
 - **Pengelolaan (Admin)**:
   - `Koneksi Kanal` (`/admin/channels`): setup & status cards for Telegram, WhatsApp Cloud API, GOWA, Cal.com, and (Phase 5) Meta IG/Messenger.
   - `Statistik & Biaya` (`/admin/costs`): token usage, model pricing table, monthly USD budget cap.
@@ -180,3 +186,219 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
 
 ### Niche Packs (`src/features/sapabot/niches/`)
 - Configurable via settings (`sapabot.niche`): `umum` (default), plus starter Indonesian SMB packs (`kuliner`, `klinik`, `properti`, `jasa`) that customize lead labels, pipeline statuses, extra metadata columns, playbook prompt, and default tone without forking code.
+
+---
+
+## 7. Balasan otomatis (auto replies)
+
+Status: **draft (2026-12-23), waiting for the user's approval.** Built in PLAN Phase 8. The app's language is Indonesian.
+
+Staff write fixed texts that the bot sends word for word, without AI: a **balasan** (one reply, sent when a message matches a keyword) or a **menu** (a text with options that open a reply or a submenu). They work with no AI key and never look at the AI budget.
+
+**Out of scope for now**: images and files; variables in a text (`{nama}`); a flow-diagram editor; opening hours or schedules; templates that staff pick by hand in the Inbox (later, from the same table); any starter change (none is needed).
+
+### 7.1 Decisions
+
+Agreed with the user on 2026-12-23:
+
+1. **Order**: the menu that is open in the conversation, then keywords, then the AI. Text inside a menu that matches nothing goes on to the AI.
+2. **An option does one of four things**: sends a reply, opens a submenu, hands over to the AI, or calls a human.
+3. **A menu opens** by keyword or on the first message of a new customer.
+4. **Buttons** on Telegram and WhatsApp Cloud API, a **numbered list** on GOWA. A typed number works on every channel. (GOWA has `/send/interactive`, but [its own API description](https://github.com/aldinokemal/go-whatsapp-web-multidevice/blob/main/docs/openapi.yaml) calls it experimental and unofficial, with rendering not guaranteed.)
+5. **An open menu expires** after 30 minutes without a choice.
+6. **One page** with a conversation preview.
+7. **Works without AI.** Text and links only.
+
+Settled in this draft:
+
+8. **Staff edit auto replies** (`admin` and `member`), like the knowledge base and the catalog. The settings in 7.8 stay with `admin`.
+9. **Every incoming message is stored when it arrives**, also in a paused conversation. Today it is stored when the buffer is processed, and never in a paused conversation, although the setting "Jeda bot secara global" promises it.
+10. **Submenus may form a cycle.** Every step waits for the customer, so a cycle cannot run by itself.
+
+Proposed, not confirmed (see 7.12): **11** first message with a question, **12** what the budget cap does, **13** a ticket for an unanswered message.
+
+### 7.2 Data
+
+- `sb_auto_replies`: `id` INTEGER AUTOINCREMENT (never reused: old buttons carry it), `kind` `'reply'|'menu'`, `name`, `body`, `match_mode` `'word'|'exact'|'contains'`, `keywords_json`, `is_welcome` (at most one row, partial unique index), `position`, `enabled`, `hits`, `last_hit_at`, `updated_at`, `updated_by_user_id` (FK `users`, `ON DELETE SET NULL`).
+- `sb_auto_options`: `id` INTEGER AUTOINCREMENT, `menu_id` (FK, cascade), `position`, `label`, `action` `'open'|'ai'|'human'`, `target_id` (FK `sb_auto_replies`, for `open`: a reply or a menu), `body` (for `ai` and `human`), `hits`.
+- `sb_messages` gets two nullable columns: `auto_ref` (what handled or sent the message: `reply:12`, `menu:4`, `option:31`, `fallback`) and `send_error` (why the channel refused it).
+- Partial index on `sb_messages(created_at, cost_usd) WHERE cost_usd > 0`: the month's AI cost is summed on every AI turn and today reads every message of the month, so fixed replies would make each AI turn dearer.
+- `SapabotAgent` storage, per conversation: the open menu (menu id, path, the option ids in the order they were shown, expiry), the "AI chosen" time, the last automatic answer, counters for the limits, and the last 50 delivery ids.
+
+**Limits and messages** (checked on save, in the server):
+
+| Rule | Message |
+|---|---|
+| Name required, at most 60 characters | `Nama wajib diisi, maksimal 60 karakter.` |
+| Body required, at most 3,500 characters (body and options then fit in one message on every channel) | `Isi pesan wajib diisi, maksimal 3.500 karakter.` |
+| At most 20 keywords, each 1 to 60 characters after normalizing | `Kata kunci maksimal 20, masing-masing 1 sampai 60 karakter.` |
+| A menu has 1 to 8 options (8, "Kembali", and "Menu utama" make WhatsApp's 10 rows) | `Menu perlu 1 sampai 8 pilihan.` |
+| Label required, at most 20 characters (UTF-16 units) | `Label pilihan wajib diisi, maksimal 20 karakter.` |
+| Labels differ after normalizing, are not only digits, and are not "Kembali" or "Menu utama" | `Label "{label}" sudah dipakai atau tidak boleh dipakai.` |
+| At most 100 replies and menus | `Maksimal 100 balasan dan menu.` (409) |
+| Deleting one that an option opens is refused | `Masih dipakai di menu "{nama}". Hapus pilihannya dulu.` (409) |
+| A text that still holds `[LENGKAPI DI SINI]` cannot be switched on | `Lengkapi dulu bagian [LENGKAPI DI SINI] sebelum mengaktifkan.` |
+| Unknown id | `Balasan tidak ditemukan.` (404) |
+
+### 7.3 What happens to an incoming message
+
+Messages of one conversation are handled one at a time, in order of arrival. An AI turn that is still running does not hold them up. The first step that applies decides:
+
+1. **Duplicate delivery** (7.7): dropped.
+2. **The team wrote from its own phone** (GOWA): 1 hour pause, as today. A GOWA event with `"source": "api"` is the bot's own message and is ignored.
+3. The message is **stored** and appears in the Inbox.
+4. **Global pause or paused conversation**: the bot sends nothing, fixed replies included. An open menu closes.
+5. **A button press**: 7.5.
+6. **A menu is open** and the text is one of its numbers or labels: 7.5.
+7. **Keywords**: 7.4.
+8. **First message of a new customer**: the reply or menu marked "Sapaan pertama". New means that this message created the conversation. On Telegram, `/start` always counts as a first message.
+9. **Otherwise** the message waits in the buffer and goes to the AI, as today, or to 7.6 when there is no AI.
+
+- Steps 5 to 8 answer at once; only step 9 waits for the buffer (`bufferSeconds`).
+- Only typed text takes steps 6 to 8. A message with audio or an image goes to step 9.
+- Text already waiting in the buffer when a fixed reply goes out is still answered by the AI (it may hold another question). Without AI it is dropped from the buffer: the customer has just had an answer.
+- Before an AI turn starts and again before its answer is sent, the pauses are checked. In a paused conversation the answer is neither sent nor stored.
+- A WhatsApp message that is older than 23 hours on arrival is stored and not answered (7.7).
+
+### 7.4 Keywords
+
+- **Normalizing**, for messages, keywords, and labels alike: Unicode NFKC, lower case, everything that is not a letter or a digit becomes a space, repeated spaces become one. So `MENU!`, `/menu`, and `menu` are the same.
+- **Mode**, one per reply or menu: `Mengandung kata` (default: the keyword appears as whole words, so "harga" matches "berapa harga kopi" and not "seharga" or "harganya"), `Sama persis` (the whole message is the keyword), `Mengandung` (anywhere, also inside a word).
+- **Several keywords**: any one is enough.
+- **Two that match**: the list is checked from top to bottom and the first match is the only one sent. Staff change the order with up and down buttons. The page warns, without refusing, when a keyword is also in an entry above: `Kata kunci "{kata}" juga ada di "{nama}", yang dicek lebih dulu.`
+- **Escalation keywords** (`sapabot.escalationKeywords`) go first: a message that contains one as whole words skips steps 7 and 8, unless the keyword that would match itself contains the escalation keyword (staff then answered it on purpose). With AI it goes on as today; without AI it calls a human (7.5).
+- **After "hand over to the AI"**: for 30 minutes only `Sama persis` entries match, so the customer's question reaches the AI and "menu" still works.
+
+### 7.5 Menus
+
+**What the customer sees**: the body word for word, then the options in order, numbered from 1. Options that open a switched-off entry are left out; a menu with none left is sent as its body alone. Nothing else is added. One message, never split by `chunkReply`.
+
+| | Telegram | WhatsApp Cloud API | GOWA |
+|---|---|---|---|
+| Options as | [Inline keyboard](https://core.telegram.org/bots/api#inlinekeyboardmarkup), one button per row | Up to 3 rows: [reply buttons](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-reply-buttons-messages). Otherwise a [list](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-list-messages) | Lines under the body |
+| Official limits | `callback_data` 1-64 bytes; text 1-4096 characters; no maximum given for the label or the number of buttons | Buttons: 3, title 20, body 1024. List: 10 rows, title 24, section title 24, button 20, body 4096 | None given for `/send/message` |
+| Label shown | `1. Harga` | `1. Harga` (at most 23 characters) | `1. Harga` |
+| Above the options | The body, plain text | The body; no header or footer. The list's button says `Lihat pilihan`, its section `Pilihan` | The body and an empty line |
+
+Reply buttons need at most 3 rows, every shown label within 20 characters, and a body within 1,024; if one fails, the list is used. Limits read on 2026-12-23.
+
+**Choosing**
+
+- By button, by number (`2`, `2.`, `2)`), or by the label. A number counts against the options **as they were shown**, also when the menu was edited since.
+- `Kembali` (`0`) and `Menu utama` (`00`) are added by the bot, and the words work too. A submenu, and a reply sent from a menu, show `0. Kembali`; from the second submenu on also `00. Menu utama`. "Kembali" after a reply shows the menu it came from. On the first menu both show it again.
+- The path is remembered as a list of menus. Opening one that is already in the path goes back to it, so a cycle does not make the path grow.
+- After a reply the menu stays open. The 30 minutes start again with each choice. The bot sends nothing when a menu expires.
+- The menu **closes** when a text goes on to the AI (a "2" may then answer the AI's question), when a human is called, and when the conversation is paused.
+
+**Options**
+
+- *Reply or submenu*: sends the current text of the target.
+- *Hand over to the AI* (`Tanya AI`): sends the option's text (default `Silakan tulis pertanyaan Anda.`); the next text goes to the AI. When there is no AI (7.6) it works as "call a human".
+- *Call a human* (`Hubungi tim`): sends the option's text (default `Baik, tim kami akan membalas di sini.`), opens a ticket like the `handoffHuman` tool (or keeps the one that is open), pauses the conversation for 1 hour, and alerts the owner by Telegram and email. After the hour the bot answers again, as today. A failed alert never stops the reply or the pause.
+
+**Edited, switched off, or deleted while a customer is in it**
+
+- Edited: the choice counts as shown, and the current text is sent. Changing an option's label or action gives it a new id, so an old button never does something its label did not say.
+- The chosen option no longer exists, or its target is off: `Pilihan ini sudah tidak tersedia.`, then the current menu, or the first-message menu when that one is off or gone.
+- The open menu itself is off or deleted: it counts as closed. A number then gets the line above and the first-message menu, when there is one.
+
+**Old choices**
+
+- A **button** says exactly what was meant, so it works at any age, by the same rules.
+- A **number** without an open menu is not a choice. When the last thing sent to the customer was a menu, the bot sends `Menu tadi sudah tidak aktif. Silakan pilih lagi.` and that menu. Otherwise the message goes on to step 7.
+
+**Telegram presses** (`callback_query`): always acknowledged with [`answerCallbackQuery`](https://core.telegram.org/bots/api#answercallbackquery), before anything is sent and also for a duplicate, unknown, or old press or a paused conversation (`Tim kami sedang menangani percakapan ini.`); otherwise the app keeps showing a progress bar. A failed acknowledgement is ignored. Only presses in a private chat count. A webhook set with an `allowed_updates` that lacks `callback_query` never delivers presses: the Telegram card on Koneksi Kanal checks `getWebhookInfo` and says so.
+
+### 7.6 Nothing matches and there is no AI
+
+"No AI" means: no key is saved, or the budget cap stops the AI (decision 12). When the buffer ends the customer gets, once for the whole burst:
+
+1. The text of the setting **Pesan saat tidak ada jawaban**: `Maaf, kami belum bisa menjawab pesan ini secara otomatis. Tim kami akan membalas secepatnya.`
+2. Then the menu that is open, otherwise the first-message menu, when there is one.
+
+- Not again within 10 minutes in the same conversation; the messages are still stored.
+- **Decision 13 (proposed)**: it opens a ticket and alerts the owner, unless the conversation already has an open ticket. The conversation is not paused, so menus keep working.
+- An AI call that fails after the failover (a provider out of credit, for instance) sends today's apology, which the watchdog counts, then the same menu.
+- **Decision 12 (proposed)**: a setting **Saat batas biaya AI tercapai**: `Pakai model hemat` (default, as today) or `Hentikan AI`. Fixed replies work in both.
+- Ringkasan calls the bot ready when a channel is connected and either an AI key is saved or an auto reply is on. The banner without a key: `AI belum diatur. Bot hanya mengirim balasan otomatis.`
+
+### 7.7 Duplicates, limits, and the WhatsApp window
+
+- **Duplicate webhook deliveries**: Telegram repeats an [`update_id`](https://core.telegram.org/bots/api#update), Meta retries [for up to 7 days](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview), GOWA keeps `X-Webhook-Request-Id` across retries. The agent remembers the last 50 ids of the conversation (Telegram `update_id`, WhatsApp message `id`, GOWA request id). An id counts as done once the message is stored: a failure before that lets the retry through, a failure after it (a refused send) is not retried, so nothing is sent twice.
+- **Several quick messages**: the same text or button again within 5 seconds of its answer, and a second message that matches the same keyword entry within 30 seconds, are stored and not answered.
+- **Anti-spam**: messages answered by steps 5 to 8 do not count for the "3 identical messages" rule (choosing "1" three times is normal). They have their own limits: more than 10 fixed replies in 60 seconds pauses the conversation for 1 hour (two bots answering each other), and the 100th in 24 hours sends the existing daily-limit text and pauses for 12 hours.
+- **The daily limit of 60** counts AI answers instead of stored customer messages. Today these are the same number; with messages stored on arrival they no longer are.
+- **WhatsApp's 24 hours**: free-form messages, buttons and lists included, are allowed [for 24 hours after the customer's last message](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages#customer-service-windows). A fixed reply always answers a message, so the window is open, except for a delivery that Meta retried late: hence the 23-hour rule in 7.3. The bot never starts a conversation with a menu.
+- **A refused send**: when WhatsApp or Telegram refuses the buttons with a 4xx, the same message goes once more as text with numbered lines. When that fails too, or the first try timed out (it may have arrived), it is not repeated and the Inbox shows the reason.
+
+### 7.8 Page, settings, access
+
+- **Balasan Otomatis** (`/app/replies`, group "Agen AI", after Agen Saya): the list in checking order (name, kind, keywords or "Hanya dari menu", "Sapaan pertama", times used, on/off, move, edit, delete), a form in a `FormSheet`, and the preview beside it (below it on a phone).
+- The menu form edits all options in one place: label, action, target. "Tulis balasan baru" makes a new reply without leaving the form. A menu is saved whole.
+- **Preview** (`Pratinjau`): type or press as a customer on Telegram, WhatsApp, or GOWA. It runs the same decision code as real messages on what is saved, with a switch `Sertakan yang nonaktif`. It writes nothing, sends nothing, and calls no AI: it shows `Diteruskan ke AI`, `Memanggil tim`, or the text of 7.6. A button starts over as a new customer.
+- **Uji bot** (Playground) keeps testing the AI only and says so, with a link to the preview.
+- **Settings** (section SapaBot, `admin`): `Pesan saat tidak ada jawaban` (at most 500 characters), and `Saat batas biaya AI tercapai` in the AI section.
+- Both roles read, write, and preview through `/api/sapabot/auto-replies/*`. Without a session: 401.
+
+**Examples**: on an empty page, `Pakai contoh untuk {jenis usaha}` adds one menu with 3 or 4 options and their replies for the current niche pack, all switched off, with `[LENGKAPI DI SINI]` where the business must fill something in. They are constants next to `niches.ts`.
+
+### 7.9 Inbox, AI history, statistics
+
+- **Inbox**: a fixed reply appears as a SapaBot message with a badge `Balasan otomatis: {nama}`; a menu is stored as the customer read it, with its numbered lines. A press is stored as the option's label. A typed number stays as typed, with the label beside it. A refused message shows `Gagal terkirim: {alasan}`.
+- **What the AI reads**: the same rows, as ordinary history. When the history holds fixed replies, the system prompt gets one more line: they were sent automatically, do not repeat them, and do not write numbered menus.
+- **Costs**: no model, no tokens, cost 0. They appear in neither Biaya AI nor the budget. Each entry and option counts its own uses.
+- **Automation**: a choice from a menu does not count as a customer message for the follow-up ("at least 4 messages"), and a conversation with fixed replies only is not sent to the Insights Analyzer, which would cost AI tokens.
+
+### 7.10 Free Plan
+
+- The active entries and options are kept in the memory of `Db` (`WeakMap<SqlStorage, ...>`) and dropped on every save, so matching reads 0 rows. Loading them after a restart or a save reads at most 900 rows.
+- One RPC (`sapabotReceive`) stores the message, decides, stores the fixed reply, and counts the use.
+- Measured on local workerd (2026-12-23): storing a message writes 4 rows (indexes included), updating the conversation 2, a use count 1. An answered message therefore writes **11 rows** in `Db`, plus at most 2 in the agent; the 100,000 rows a day allow about 7,500 answered messages. Reads stay under 20 rows, besides the channel's settings, which the webhook reads today as well.
+- The daily AI limit reads a conversation's whole last 24 hours, so it is checked before an AI turn, not for every message.
+
+### 7.11 Acceptance
+
+Proved by Vitest through `call()` or RPC with a stubbed `fetch`, unless marked (browser) or (channel: a real account).
+
+| | Check |
+|---|---|
+| TC-01 | "BERAPA harga, kak?" matches the word "harga"; "seharga" and "harganya" do not; `Mengandung` matches both; `Sama persis` only "harga" and "Harga!" |
+| TC-02 | Any of several keywords is enough. With two matching entries only the upper one is sent; after moving the other one up, that one |
+| TC-03 | A fixed reply is sent during the webhook call, byte for byte as saved, in one message, with no AI call |
+| TC-04 | "harga" and "harga berapa" within 30 seconds: both stored, one reply. "1" twice within 5 seconds: one choice |
+| TC-05 | A text in the buffer followed by a keyword: the reply goes at once, and the AI later answers the first text |
+| TC-06 | A message that arrives during an AI turn is stored and answered, not lost |
+| TC-07 | Global pause and conversation pause: the message is stored, nothing is sent, the open menu is closed |
+| TC-08 | A pause set while the AI is working stops its answer |
+| TC-09 | "mau refund, jam buka?" skips the entry "jam buka"; an entry with the keyword "refund" answers it |
+| TC-10 | First message of a new customer gets the first-message entry; the second message and an existing customer do not; `/start` does; a keyword match wins over it |
+| TC-11 | In an open menu a number, a number with a dot, and the label each choose. Text that matches nothing reaches the AI and closes the menu |
+| TC-12 | "0" and "00" and their buttons work after a submenu and after a reply; in a cycle A, B, A, "0" does not walk an endless path |
+| TC-13 | After 31 minutes "1" is not a choice: the menu is sent again with the notice. "1" after an AI answer goes to the AI |
+| TC-14 | Menu edited, option removed, target off, menu off, menu deleted: each gives the result in 7.5; the number counts as shown. After a label is changed, its old button gives the notice |
+| TC-15 | "Call a human": text sent, one ticket, 1 hour pause, owner alerted by Telegram and by email; a failing alert changes nothing else |
+| TC-16 | "Hand over to the AI": the next text goes to the AI even when it holds a keyword; "menu" as `Sama persis` still opens the menu |
+| TC-17 | The same Telegram update, WhatsApp message, and GOWA request delivered twice: one stored message, one reply. A delivery that failed before storing succeeds on retry |
+| TC-18 | Every callback query is acknowledged: valid, duplicate, unknown data, deleted option, paused conversation. One from a group does nothing else. The Telegram card warns when `allowed_updates` lacks `callback_query` |
+| TC-19 | WhatsApp: 3 short options give reply buttons; 4 options, a label that shows as 21 characters, or a body of 1,025 give a list; 8 options with both navigation rows give 10 rows |
+| TC-20 | GOWA gets the body and numbered lines. A GOWA event with `source: "api"` does not pause the conversation |
+| TC-21 | A 4xx on the buttons sends the numbered text once; a second refusal is stored and shown; a timeout is not repeated |
+| TC-22 | Without an AI key: keywords and menus work; an unmatched burst gets the fallback and the menu once in 10 minutes and one ticket. Ringkasan calls the bot ready |
+| TC-23 | Without an AI key an escalation keyword and the option "Tanya AI" call a human. With `Hentikan AI` and the budget used up, TC-22 holds too |
+| TC-24 | Choosing "1" three times does not pause; the 11th fixed reply in a minute pauses for 1 hour; the 100th in a day sends the daily-limit text |
+| TC-25 | A WhatsApp message with a timestamp 23 hours old is stored and not answered |
+| TC-26 | Every limit in 7.2 answers with its message; deleting an entry in use is refused; a keyword that an upper entry has gives the warning |
+| TC-27 | `member` can create, edit, and preview, and cannot change the settings (403); without a session 401 |
+| TC-28 | The preview gives the same result as a real message, and leaves no row, no send, and no AI call |
+| TC-29 | The Inbox thread carries the entry's name, the label for a typed number, and the send error. The AI request holds the fixed replies and the extra prompt line |
+| TC-30 | Fixed replies leave the cost report and the budget unchanged; a menu-only conversation is not picked for insights or follow-up |
+| TC-31 | 100 entries: the second matching message reads no row of the two tables; an edit is used by the next message. An answered message writes at most 13 rows |
+| TC-32 | The examples of each niche are valid, arrive switched off, and cannot be switched on before the gaps are filled |
+| TC-33 | (browser) Build a menu with a submenu, try it in the preview, and see it in the Inbox, on a desktop and on a phone |
+| TC-34 | (channel) Buttons, list, and numbers on a real Telegram bot, WhatsApp Cloud number, and GOWA device |
+
+### 7.12 Open questions
+
+1. **First message with a question** ("Halo, ada stok kopi?"). Decision 11, proposed: the menu goes out at once; when the message is only a greeting (a fixed list: halo, hai, permisi, selamat pagi, assalamualaikum, and the like) that is all, otherwise the AI answers the question as well. The alternative is the menu alone, which is quieter but makes the customer ask again.
+2. **The budget cap.** Decision 12, proposed: a setting with today's behaviour as the default. Today the cap never stops the AI, it only switches to the cheaper model.
+3. **A ticket for an unanswered message without AI.** Decision 13, proposed: yes, one per conversation while it is open. The fallback promises that the team will answer, so someone must hear about it; a busy shop without AI does get more alerts.

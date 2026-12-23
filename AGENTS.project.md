@@ -26,3 +26,13 @@ Rules for this project branch (`usecase/sapabot`). `AGENTS.md` (from `main`) sti
 - **WebSockets**: `fetch` and `webSocket*` hooks never write. Every mutation goes through an HTTP route + `write(...)`; `afterWrite` broadcasts lightweight change notifications (conversation/ticket/lead IDs and sequence), never raw secret/message payloads.
 - **Foreign keys to `users`**: always `ON DELETE SET NULL` so deleting a staff account never fails.
 - **Privacy defaults**: audio notes and inbound images are transcribed/described and not stored permanently; messages older than 90 days are purged by the nightly job (leads and tickets remain until deleted).
+
+## Terms (auto replies, SPEC section 7)
+
+| In the UI | In code | Meaning |
+|---|---|---|
+| Balasan otomatis | auto reply (`auto/`, `sb_auto_*`) | The feature: fixed texts sent without AI |
+| Balasan | `kind: 'reply'` | One fixed text |
+| Menu, Pilihan | `kind: 'menu'`, option | A fixed text with options; an option opens a reply or a menu, hands over to the AI, or calls a human |
+| Sapaan pertama | `is_welcome` | The reply or menu for the first message of a new customer |
+| Pesan saat tidak ada jawaban | fallback | What a customer gets when nothing matches and there is no AI |
