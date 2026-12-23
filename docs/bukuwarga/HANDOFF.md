@@ -5,12 +5,12 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-23)
 
 - Repository and branch: `usecase/bukuwarga`, worktree `../websiap-starterkit-bukuwarga`. One local commit per phase, not pushed: the user asks for the push.
-- Phase 5 is done: private photos in R2 (binding PRIVATE_FILES), transfer proofs from the house page to a payment, photos of cash entries, and the backup's note about photos. Photos nothing refers to are removed at once, or by a daily look at the days before when the Worker stopped halfway. The five small findings of the review of phases 3 and 4 are fixed.
+- Phase 6 is done: announcements from eight own templates (WhatsApp, copy, link) and events with weekly and monthly repeats. The link lists the five nearest events, a repeating one once, without the person in charge.
 - Checks: `bun run check`, `bun run test`, and `init-project --check` pass at this commit.
 
 ## Next
 
-1. Phase 6, step 1 of `PLAN.md`.
+1. Phase 7, step 1 of `PLAN.md`.
 
 ## What exists
 

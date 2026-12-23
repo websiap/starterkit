@@ -1,6 +1,6 @@
 # BukuWarga: build plan
 
-Status: phase 6, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 7, step 1 (2026-12-23). The user reviewed the plan and agreed to its changes on 2026-12-23. Requirements: [`SPEC.md`](SPEC.md); screens: the mockups in [`spec-interactive.html`](spec-interactive.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -78,8 +78,8 @@ Exit: a proof sent from a phone becomes a payment. Tests: TC-12, TC-13, TC-14.
 
 ### 6. Announcements and events
 
-- [ ] Announcements: our own eight templates, greeting, edit, copy, open WhatsApp, show on the link.
-- [ ] Events with weekly and monthly repeats; the next five on the link.
+- [x] Announcements: our own eight templates, greeting, edit, copy, open WhatsApp, show on the link.
+- [x] Events with weekly and monthly repeats; the next five on the link.
 
 Exit: an announcement goes from template to WhatsApp and the link. Tests: TC-18, TC-21.
 
@@ -118,3 +118,4 @@ Exit: a new RT reaches its first recorded payment without help. Tests: TC-22 (co
 - 2026-12-23: Phase 3 is done: cash entries, categories, opening balance, monthly report (page, WhatsApp text, print, XLSX), closing and reopening. The nine findings of the review of phase 2 are fixed. The XLSX writer is our own (app/xlsx-write.ts, on fflate) instead of the one donations loads from esm.sh. Lists of payments and entries show one month at a time to save rows.
 - 2026-12-23: Phase 4 is done: billing by WhatsApp, the resident link with the cash, house codes and the house's own page, and a backup that restores to the same balance and arrears. Estimate for 10,000 link visits a day: at most about 10,000 rows for the visits (one setting per request that misses the Worker's 60-second copy), 1,300 rows for each rebuild after an officer's write (260,000 for 200 writes), and about 150 rows per opened house page (75,000 for 500 houses): under 7% of the Free Plan's 5M.
 - 2026-12-23: Phase 5 is done: private photos in R2 (binding PRIVATE_FILES), transfer proofs from the house page to a payment, photos of cash entries, and the backup's note about photos. Photos nothing refers to are removed at once, or by a daily look at the days before when the Worker stopped halfway. The five small findings of the review of phases 3 and 4 are fixed.
+- 2026-12-23: Phase 6 is done: announcements from eight own templates (WhatsApp, copy, link) and events with weekly and monthly repeats. The link lists the five nearest events, a repeating one once, without the person in charge.

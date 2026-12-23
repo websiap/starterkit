@@ -35,6 +35,9 @@ try{const r=await fetch(f.dataset.api,{method:'POST',headers:{'Content-Type':'ap
 const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Gagal. Coba lagi.');if(f.dataset.next)location.href=f.dataset.next;else location.reload()}
 catch(x){if(m)m.textContent=x instanceof TypeError?'Tidak ada sambungan internet. Coba lagi.':x.message;b.disabled=false}});`
 
+/** Text with the *bold* of WhatsApp. */
+export const Rich = ({ text }: { text: string }) => <p class="lines" style="margin:0">{text.split(/\*([^*\n]+)\*/).map((part, i) => i % 2 ? <b>{part}</b> : part)}</p>
+
 export const Resident = ({ community, title, children }: { community: Community; title?: string; children: Child }) => <>
   <style dangerouslySetInnerHTML={{ __html: STYLE }} />
   <main class="w">

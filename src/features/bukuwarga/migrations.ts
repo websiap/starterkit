@@ -214,4 +214,25 @@ export const migrations = [
   CREATE INDEX bukuwarga_proofs_house ON bukuwarga_proofs(house_id);
   CREATE INDEX bukuwarga_proofs_status ON bukuwarga_proofs(status, id);`,
   },
+  {
+    name: 'bukuwarga_0006_news',
+    sql: `CREATE TABLE bukuwarga_announcements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0, 1)),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE bukuwarga_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    date TEXT NOT NULL,
+    time TEXT NOT NULL DEFAULT '',
+    place TEXT NOT NULL DEFAULT '',
+    person TEXT NOT NULL DEFAULT '',
+    repeat TEXT NOT NULL DEFAULT 'none' CHECK(repeat IN ('none', 'weekly', 'monthly')),
+    until TEXT
+  );`,
+  },
 ]

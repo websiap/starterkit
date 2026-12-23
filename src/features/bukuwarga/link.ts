@@ -9,6 +9,7 @@ import {
 import { newToken } from './counter'
 import { duesOf } from './dues'
 import { arrears, ledger, markBilled, sumLeft } from './ledger'
+import { published, upcoming } from './news'
 import { paymentsPage } from './payments'
 import { houseProofs } from './proofs'
 import { houseOf, linkToken } from './session'
@@ -82,6 +83,8 @@ export function linkPage(sql: SqlStorage, token: string): LinkPage | null {
   const page: LinkPage = {
     community: communityOf(sql),
     cash: link.show_cash === 1 ? { current: cash(month), last: before.closing || before.totalIn || before.totalOut ? before : null } : null,
+    events: upcoming(sql, date).map(({ title, time, place, repeat, next }) => ({ title, time, place, repeat, next })),
+    announcements: published(sql),
   }
   pages.set(sql, { token: link.token, today: date, page })
   return link.token === token ? page : null

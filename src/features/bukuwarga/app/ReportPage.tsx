@@ -13,7 +13,7 @@ import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { DIRECTION_LABEL, METHOD_LABEL, longDate, monthName, reportMessage, rupiah, type EntryRow, type Report } from '../contract'
-import { Field, Load, Money, MonthSelect, Section } from './bits'
+import { Field, Load, Money, MonthSelect, Section, copyText, shareWa } from './bits'
 import { useCash } from './Cash'
 import { useMe } from './me'
 
@@ -56,9 +56,9 @@ function View({ report, picker }: { report: Report; picker: React.ReactNode }) {
     <PageHeader title={<span className="flex flex-wrap items-center gap-2">Laporan {month}{report.closed && <Badge variant="secondary"><Lock />Ditutup</Badge>}</span>}
       description={report.closed ? `Ditutup oleh ${report.closed.by} pada ${longDate(report.closed.at)}. Catatan sampai akhir bulan ini tidak bisa berubah.` : 'Laporan tidak pernah menyebut rumah yang menunggak.'}
       actions={<>{picker}
-        <Button variant="outline" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener')}><Send />Kirim ke WA</Button>
+        <Button variant="outline" onClick={() => shareWa(message)}><Send />Kirim ke WA</Button>
         <RowActions label="Aksi laporan" actions={[
-          { label: 'Salin teks', icon: Copy, onSelect: () => void navigator.clipboard.writeText(message).then(() => toast.success('Teks laporan disalin.'), () => toast.error('Teks tidak bisa disalin.')) },
+          { label: 'Salin teks', icon: Copy, onSelect: () => copyText(message, 'Teks laporan disalin.') },
           { label: 'Cetak atau PDF', icon: Printer, to: `/cetak/laporan/${report.month}`, external: true },
           { label: 'Unduh Excel', icon: FileSpreadsheet, onSelect: () => void download(report).catch((error: Error) => toast.error(error.message)) },
         ]} /></>} />

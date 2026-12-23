@@ -58,6 +58,12 @@ const RULES: Record<string, Rule> = {
   bukuwargaProofList: { args: ['', false], allow: ['admin', 'ketua', 'bendahara'] },
   bukuwargaProofApprove: { args: [MISSING, {}], allow: ['admin', 'bendahara'], see: ['ketua'] },
   bukuwargaProofReject: { args: [MISSING, {}], allow: ['admin', 'bendahara'], see: ['ketua'] },
+  bukuwargaAnnouncementList: { args: [], allow: not('pengawas') },
+  bukuwargaAnnouncementSave: { args: [{}], ...HOUSES },
+  bukuwargaAnnouncementDelete: { args: [MISSING], ...HOUSES },
+  bukuwargaEventList: { args: [], allow: not('pengawas') },
+  bukuwargaEventSave: { args: [{}], ...HOUSES },
+  bukuwargaEventDelete: { args: [MISSING], ...HOUSES },
 }
 /** Methods without a signed-in officer, tested where they are used. */
 const OPEN = ['bukuwargaMe', 'bukuwargaReceipt', 'bukuwargaLinkPage', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaHouseView', 'bukuwargaFile', 'bukuwargaHouseFile', 'bukuwargaFilesUnknown', 'bukuwargaProofSend']

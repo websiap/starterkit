@@ -10,7 +10,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import type { LinkSettings } from '../contract'
-import { Load, Section, linkUrl } from './bits'
+import { Load, Section, copyText, linkUrl } from './bits'
 
 const URL_LINK = '/api/bukuwarga/link'
 
@@ -23,7 +23,7 @@ export default function LinkPage() {
       <Section title="Alamat">
         <div className="flex flex-wrap gap-2">
           <Input readOnly aria-label="Link warga" className="min-w-0 flex-1 basis-60" value={linkUrl(link.token)} onFocus={e => e.target.select()} />
-          <Button variant="outline" onClick={() => void navigator.clipboard.writeText(linkUrl(link.token)).then(() => toast.success('Link disalin.'), () => toast.error('Link tidak bisa disalin.'))}><Copy />Salin</Button>
+          <Button variant="outline" onClick={() => copyText(linkUrl(link.token), 'Link disalin.')}><Copy />Salin</Button>
           <Button asChild variant="outline"><a href={`/w/${link.token}`} target="_blank" rel="noreferrer"><ExternalLink />Buka</a></Button>
         </div>
       </Section>

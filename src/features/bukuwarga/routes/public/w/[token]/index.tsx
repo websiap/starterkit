@@ -1,7 +1,7 @@
 import type { Handler } from 'hono'
-import { LINK_GONE, monthName, rupiah, type CashMonth } from '@/features/bukuwarga/contract'
+import { LINK_GONE, REPEAT_LABEL, dayDate, longDate, monthName, rupiah, type CashMonth } from '@/features/bukuwarga/contract'
 import { PRIVATE_PAGE } from '@/features/bukuwarga/paper'
-import { Resident } from '@/features/bukuwarga/resident'
+import { Resident, Rich } from '@/features/bukuwarga/resident'
 import { houseSession, linkPageOf } from '@/features/bukuwarga/resident-http'
 import type { Env } from '@/server/types'
 
@@ -17,7 +17,7 @@ export const GET: Handler<Env> = async (c) => {
   const token = c.req.param('token')!, page = await linkPageOf(c, token)
   for (const [name, value] of Object.entries(PRIVATE_PAGE)) c.header(name, value)
   if (!page) { c.status(404); return c.render(<main style="max-width:32rem;margin:20vh auto;padding:1rem;text-align:center;font:16px/1.5 system-ui,sans-serif"><p>{LINK_GONE}</p></main>) }
-  const { community, cash } = page
+  const { community, cash, events, announcements } = page
   const ended = c.req.query('kode') === 'lagi'
   return c.render(<Resident community={community}>
     {cash && <section class="card">
@@ -28,6 +28,12 @@ export const GET: Handler<Env> = async (c) => {
       <div class="row"><span>Keluar</span><b>{rupiah(cash.current.totalOut)}</b></div>
       <details><summary>Rincian bulan ini</summary>{rows(cash.current)}</details>
       {cash.last && <details><summary>Rincian {monthName(cash.last.month)}</summary>{rows(cash.last)}</details>}
+    </section>}
+    {announcements.length > 0 && <section class="card"><h2>Pengumuman</h2>
+      {announcements.map((row, i) => <details open={i === 0}><summary>{row.title} <span class="muted" style="font-weight:400">{longDate(row.at)}</span></summary><div style="padding:.4rem 0 .8rem"><Rich text={row.body} /></div></details>)}
+    </section>}
+    {events.length > 0 && <section class="card"><h2>Kegiatan</h2>
+      {events.map(row => <div class="row"><span><b style="white-space:normal">{row.title}</b><br />{dayDate(row.next)}{row.time && `, pukul ${row.time.replace(':', '.')}`}{(row.place || row.repeat !== 'none') && <><br /><span class="muted">{[row.place, row.repeat !== 'none' && REPEAT_LABEL[row.repeat]].filter(Boolean).join(' · ')}</span></>}</span></div>)}
     </section>}
     <section class="card">
       <h2>Iuran rumah Anda</h2>

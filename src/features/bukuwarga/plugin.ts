@@ -8,6 +8,7 @@ import * as houses from './houses'
 import * as link from './link'
 import { forgetLedger } from './ledger'
 import { migrations } from './migrations'
+import * as news from './news'
 import * as payments from './payments'
 import * as proofs from './proofs'
 import * as staff from './staff'
@@ -21,7 +22,8 @@ const change = <A extends unknown[], R>(run: (sql: SqlStorage, ...args: A) => R)
 const KEEPS_LEDGER = new Set(['bukuwargaPay', 'bukuwargaPaymentVoid', 'bukuwargaStaffSet', 'bukuwargaHouseCode',
   'bukuwargaEntryCreate', 'bukuwargaEntryVoid', 'bukuwargaOpeningSet', 'bukuwargaCategorySave', 'bukuwargaMonthClose', 'bukuwargaMonthReopen',
   'bukuwargaHouseBilled', 'bukuwargaLinkSave', 'bukuwargaLinkReplace', 'bukuwargaHouseLogin', 'bukuwargaHouseLogout',
-  'bukuwargaEntryPhoto', 'bukuwargaProofSend', 'bukuwargaProofApprove', 'bukuwargaProofReject'])
+  'bukuwargaEntryPhoto', 'bukuwargaProofSend', 'bukuwargaProofApprove', 'bukuwargaProofReject',
+  'bukuwargaAnnouncementSave', 'bukuwargaAnnouncementDelete', 'bukuwargaEventSave', 'bukuwargaEventDelete'])
 /** Writes of a visitor, which change nothing the link shows. */
 const KEEPS_LINK = new Set(['bukuwargaHouseLogin', 'bukuwargaHouseLogout', 'bukuwargaProofSend'])
 
@@ -92,6 +94,13 @@ const plugin = definePlugin({
     bukuwargaProofList: read(({ sql }: RpcContext, userId: number, search: string, done: boolean) => proofs.listProofs(sql, userId, search, done)),
     bukuwargaProofApprove: change(proofs.approveProof),
     bukuwargaProofReject: change(proofs.rejectProof),
+
+    bukuwargaAnnouncementList: read(({ sql }: RpcContext, userId: number) => news.listAnnouncements(sql, userId)),
+    bukuwargaAnnouncementSave: change(news.saveAnnouncement),
+    bukuwargaAnnouncementDelete: change(news.deleteAnnouncement),
+    bukuwargaEventList: read(({ sql }: RpcContext, userId: number) => news.listEvents(sql, userId)),
+    bukuwargaEventSave: change(news.saveEvent),
+    bukuwargaEventDelete: change(news.deleteEvent),
   },
   afterWrite: ({ sql }, method) => {
     // Any other write may change what the link shows, the settings too.

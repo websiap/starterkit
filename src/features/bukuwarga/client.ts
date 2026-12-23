@@ -1,4 +1,4 @@
-import { BookOpen, FileCheck, FileText, History, Home, House, Link2, Send, UserCog, Wallet } from 'lucide-react'
+import { BookOpen, CalendarDays, FileCheck, FileText, History, Home, House, Link2, Megaphone, Send, UserCog, Wallet } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { ROLE_LABEL, type Area } from './contract'
 import { BackupNote } from './app/BackupNote'
@@ -15,6 +15,8 @@ export default defineClient({
     { area: 'app', path: '/app/kas', label: 'Kas', icon: BookOpen, order: 13, visible: sees('cash') },
     { area: 'app', path: '/app/laporan', label: 'Laporan', icon: FileText, order: 14, visible: sees('cash') },
     { area: 'app', path: '/app/rumah', label: 'Rumah', icon: House, order: 30, visible: sees('houses') },
+    { area: 'app', path: '/app/pengumuman', label: 'Pengumuman', icon: Megaphone, order: 31, visible: sees('news') },
+    { area: 'app', path: '/app/kegiatan', label: 'Kegiatan', icon: CalendarDays, order: 32, visible: sees('news') },
     { area: 'app', path: '/app/riwayat', label: 'Riwayat', icon: History, order: 90, group: 'Pengelolaan', visible: sees('history') },
     { area: 'admin', path: '/admin/pengurus', label: 'Pengurus', icon: UserCog, order: 1 },
     { area: 'admin', path: '/admin/link', label: 'Link warga', icon: Link2, order: 2 },

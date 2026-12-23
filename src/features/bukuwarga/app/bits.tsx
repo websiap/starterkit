@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -65,3 +66,7 @@ export function MonthSelect({ value, onChange, today, all = false, className }: 
     {all && <option value="semua">Semua bulan</option>}
   </NativeSelect>
 }
+
+/** Opens WhatsApp to pick a chat or a group. */
+export const shareWa = (message: string) => window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener')
+export const copyText = (value: string, done: string) => void navigator.clipboard.writeText(value).then(() => toast.success(done), () => toast.error('Teks tidak bisa disalin.'))

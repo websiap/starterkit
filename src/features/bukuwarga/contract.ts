@@ -251,7 +251,7 @@ export type LinkSettings = { token: string; showCash: boolean }
 /** The part of a report the link shows. */
 export type CashMonth = Pick<Report, 'month' | 'opening' | 'income' | 'expense' | 'totalIn' | 'totalOut' | 'closing'>
 /** What anyone with the link sees: never a name, a phone number, or who owes. */
-export type LinkPage = { community: Community; cash: { current: CashMonth; last: CashMonth | null } | null }
+export type LinkPage = { community: Community; cash: { current: CashMonth; last: CashMonth | null } | null; events: LinkEvent[]; announcements: Pick<Announcement, 'id' | 'title' | 'body' | 'at'>[] }
 export type HouseView = { community: Community; account: string; today: string; dues: HouseDues; payments: PaymentRow[]; proofs: ProofRow[] }
 
 export const HOUSE_COOKIE = 'bukuwarga_rumah'
@@ -293,3 +293,35 @@ export const SESSION_ENDED: AppError = { error: 'Sesi sudah berakhir. Masukkan k
 export const DUES_CHANGED = 'Tagihan sudah berubah. Periksa lagi rinciannya.'
 /** A file already in the bucket, about to be recorded. */
 export type StoredFile = { key: string; type: string; size: number }
+
+// ---------- Announcements and events (SPEC 8.1, 8.2) ----------
+
+export type Announcement = { id: number; title: string; body: string; published: boolean; by: string; at: string }
+export type Repeat = 'none' | 'weekly' | 'monthly'
+export const REPEAT_LABEL: Record<Repeat, string> = { none: 'Sekali', weekly: 'Setiap minggu', monthly: 'Setiap bulan' }
+export type EventInput = { title: string; /** The first or only date. */ date: string; time: string; place: string; person: string; repeat: Repeat; until: string | null }
+/** `next` is the first date from today on, or null when it is over. */
+export type EventRow = EventInput & { id: number; next: string | null }
+/** What the link shows of an event: no names. */
+export type LinkEvent = Pick<EventRow, 'title' | 'time' | 'place' | 'repeat'> & { next: string }
+
+/** The first `count` dates of an event from `from` on. A monthly one on a day the month does not have falls on its last day. */
+export function nextDates({ date, repeat, until }: Pick<EventInput, 'date' | 'repeat' | 'until'>, from: string, count = 1): string[] {
+  const dates: string[] = []
+  if (repeat === 'none') return date >= from ? [date] : []
+  const behind = from > date ? from : date, day = Number(date.slice(8, 10))
+  const at = (step: number) => {
+    if (repeat === 'weekly') return addDays(date, step * 7)
+    const month = addMonths(date.slice(0, 7), step), last = Number(addDays(`${addMonths(month, 1)}-01`, -1).slice(8, 10))
+    return `${month}-${String(Math.min(day, last)).padStart(2, '0')}`
+  }
+  // The step at or just before `from`; earlier ones are skipped without walking through them.
+  let step = repeat === 'weekly' ? Math.floor((Date.parse(behind) - Date.parse(date)) / (7 * 86_400_000))
+    : (Number(behind.slice(0, 4)) - Number(date.slice(0, 4))) * 12 + Number(behind.slice(5, 7)) - Number(date.slice(5, 7))
+  for (; dates.length < count; step++) {
+    const next = at(step)
+    if (until && next > until) break
+    if (next >= from) dates.push(next)
+  }
+  return dates
+}
