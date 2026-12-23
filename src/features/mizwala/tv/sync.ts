@@ -4,7 +4,7 @@
 import type { ScreenState, Snapshot } from '../contract'
 import { buildTag, runningEntry } from './update'
 
-export const APP_VERSION = 'tv-6'
+export const APP_VERSION = 'tv-7'
 const SNAPSHOT_KEY = 'mizwala.snapshot'
 
 export type Stored = { etag: string; data: Snapshot }

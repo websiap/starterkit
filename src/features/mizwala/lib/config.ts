@@ -33,7 +33,7 @@ export function prayerConfig(values: Record<string, unknown> | undefined): Praye
   const corrections = Object.fromEntries(Object.entries(CORRECTION_KEYS).map(([prayer, key]) => [prayer, num(v[key], 0, -30, 30)])) as Record<Obligatory, number>
   return {
     place: { latitude: num(v['mizwala.latitude'], -6.1754, -90, 90), longitude: num(v['mizwala.longitude'], 106.8272, -180, 180), utcOffsetMin },
-    options: { method, ihtiyatMin: num(v['mizwala.ihtiyat'], DEFAULT_OPTIONS.ihtiyatMin, 0, 10), corrections },
+    options: { method, highland: v['mizwala.highland'] === true, ihtiyatMin: num(v['mizwala.ihtiyat'], DEFAULT_OPTIONS.ihtiyatMin, 0, 10), corrections },
     showImsak: v['mizwala.showImsak'] !== false,
     showTerbit: v['mizwala.showTerbit'] !== false,
     hijriCorrection: num(v['mizwala.hijriCorrection'], 0, -2, 2),

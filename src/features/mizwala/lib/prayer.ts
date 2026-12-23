@@ -20,8 +20,9 @@ export const PRAYER_ORDER: PrayerKey[] = ['imsak', 'subuh', 'terbit', 'dzuhur', 
 export const OBLIGATORY: Obligatory[] = ['subuh', 'dzuhur', 'ashar', 'maghrib', 'isya']
 
 
-export type TimesOptions = { method: MethodId; ihtiyatMin: number; corrections: Record<Obligatory, number> }
-export const DEFAULT_OPTIONS: TimesOptions = { method: 'kemenag', ihtiyatMin: 2, corrections: { subuh: 0, dzuhur: 0, ashar: 0, maghrib: 0, isya: 0 } }
+/** `highland`: Kemenag's rule for a high district (KEMENAG method only); see `kemenagTimes`. */
+export type TimesOptions = { method: MethodId; highland: boolean; ihtiyatMin: number; corrections: Record<Obligatory, number> }
+export const DEFAULT_OPTIONS: TimesOptions = { method: 'kemenag', highland: false, ihtiyatMin: 2, corrections: { subuh: 0, dzuhur: 0, ashar: 0, maghrib: 0, isya: 0 } }
 
 const IMSAK_BEFORE_SUBUH_MIN = 10
 
@@ -51,6 +52,28 @@ function parameters({ method, ihtiyatMin, corrections }: TimesOptions) {
     isha: ihtiyatMin + corrections.isya,
   }
   return params
+}
+
+/**
+ * The rules behind Kemenag's own tables (SIHAT), found by comparing them with 69 cities over 2027: Dzuhur has one minute
+ * more ihtiyat than the other prayers; Maghrib and Terbit are when the sun is 1° below the horizon, 2° in the districts
+ * Kemenag counts as highland (about 4 minutes); prayers round up, Terbit rounds down. Which districts are highland does
+ * not follow from the coordinates, so the mosque says so.
+ */
+function kemenagTimes(coordinates: Coordinates, date: Date, options: TimesOptions) {
+  const params = parameters(options)
+  params.rounding = Rounding.None
+  params.maghribAngle = options.highland ? 2 : 1
+  params.adjustments.dhuhr += 1
+  const times = new PrayerTimes(coordinates, date, params)
+  // adhan cuts its times to whole seconds: the added second keeps a prayer from rounding to a minute too early.
+  const up = (d: Date) => new Date(Math.ceil((d.getTime() + 1000) / 60_000) * 60_000)
+  // How long the sun takes from adhan's sunset to that angle; before sunrise it takes as long. (`sunset` has no adjustment.)
+  const belowHorizonMs = times.maghrib.getTime() - params.adjustments.maghrib * 60_000 - times.sunset.getTime()
+  return {
+    fajr: up(times.fajr), sunrise: new Date(times.sunrise.getTime() - belowHorizonMs), dhuhr: up(times.dhuhr),
+    asr: up(times.asr), maghrib: up(times.maghrib), isha: up(times.isha),
+  }
 }
 
 /** Minutes after the mosque's midnight for an instant, in the mosque's time zone. */
@@ -85,7 +108,9 @@ export function addDays({ year, month, day }: MosqueDate, days: number): MosqueD
 
 export function dayTimes(date: MosqueDate, place: Place, options: TimesOptions = DEFAULT_OPTIONS, manual?: ManualDay | null): DayTimes {
   // adhan reads the date's local year, month and day; a local-midnight Date carries exactly those in any time zone.
-  const times = new PrayerTimes(new Coordinates(place.latitude, place.longitude), new Date(date.year, date.month - 1, date.day), parameters(options))
+  const coordinates = new Coordinates(place.latitude, place.longitude)
+  const day = new Date(date.year, date.month - 1, date.day)
+  const times = options.method === 'kemenag' ? kemenagTimes(coordinates, day, options) : new PrayerTimes(coordinates, day, parameters(options))
   const wall = (d: Date) => wallMinutes(d, place.utcOffsetMin)
   const { imsak, ...manualRest } = manual ?? {}
   const merged = {

@@ -41,8 +41,11 @@ const declaration = defineSettings({
     'mizwala.method': {
       section: 'sholat', type: 'select', label: 'Metode hisab', default: 'kemenag', public: true, options: METHODS.map(({ value, label }) => ({ value, label })),
     },
+    'mizwala.highland': {
+      section: 'sholat', type: 'boolean', label: 'Dataran tinggi', description: 'Hanya untuk metode KEMENAG. Di kecamatan yang dihitung Kemenag sebagai dataran tinggi, Maghrib sekitar 4 menit lebih lambat dan Terbit lebih awal. Cocokkan di halaman Waktu sholat.', default: false, public: true,
+    },
     'mizwala.ihtiyat': {
-      section: 'sholat', type: 'number', label: 'Ihtiyat (menit)', description: 'Menit pengaman: ditambahkan ke tiap waktu sholat, dikurangkan dari Terbit.', default: 2, min: 0, max: 10, integer: true, public: true,
+      section: 'sholat', type: 'number', label: 'Ihtiyat (menit)', description: 'Menit pengaman: ditambahkan ke tiap waktu sholat, dikurangkan dari Terbit. Pada metode KEMENAG, Dzuhur mendapat 1 menit lagi seperti tabel resminya.', default: 2, min: 0, max: 10, integer: true, public: true,
     },
     'mizwala.correctSubuh': correction('Subuh'),
     'mizwala.correctDzuhur': correction('Dzuhur'),

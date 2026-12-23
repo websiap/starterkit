@@ -42,7 +42,7 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [x] TV reads the settings (place, method, corrections, display toggles, Hijri correction, address). Declared month starts and the manual schedule reach the TV with the phase 3 snapshot.
 - [x] Tests: methods, corrections, manual override; Hijri (epoch, correction, declared starts, pending start); CSV parsing; admin API (admin only, month starts, agenda, schedule import/clear); settings validation and embedding in `/tv`.
 - [x] Checked in a browser on a fresh build (`preview` on 4317, restarted with the user's OK): the page renders under **Waktu sholat** in the sidebar; changing the method updates the preview before saving (KEMENAG Subuh 04:09 → Muhammadiyah 04:18) and marks the form unsaved; ihtiyat 2 → 3 saved and `/tv` showed every time a minute later (Dzuhur 11:50), then restored to 2; a month start added and listed, one 59 days off refused with the server's message, then removed. GPS and CSV upload were not clicked in the browser (no location in the test browser; CSV covered by API tests).
-- [ ] Compare with an official Kemenag table (waiting for one from the user).
+- [x] Compare with an official Kemenag table: done 2026-12-23 against SIHAT for 69 cities; the KEMENAG method was corrected (Log).
 
 ### 3. Screens and sync
 - [x] Migration `mizwala_0002_screens`: `mizwala_screens`, `mizwala_pairings` (rowless).
@@ -131,6 +131,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [ ] The real TV from 5 to 10 m (TC-10).
 
 ## Log
+
+- 2026-12-23: KEMENAG times corrected after comparing with the official tables (SIHAT, behind bimasislam.kemenag.go.id/jadwal-sholat: 69 cities, 4 months of 2027, 8,418 days). Up to v0.3.0 Dzuhur was 1 minute early almost every day, Maghrib 1 minute early on about 70% of days and 4–6 minutes early in highland areas, Terbit 1–7 minutes late. Now every time is within 1 minute and 96–99% are equal. "Dataran tinggi" is a choice, not a bundled list: 56 of 514 regencies are highland, but districts differ inside a regency (Boyolali is not, its district Selo is), so the page shows today's Maghrib both ways to compare with the official table of the district. The page warns when a Dzuhur or Maghrib correction is set, since an old one may now count double. The Muhammadiyah and MABIMS methods are unchanged and not compared with a table.
 
 - 2026-12-23: Released `mizwala/v0.3.0` (commit `ae00e3f684`): the imam's name on the iqomah screen and phase 11. Check, all tests, and the installer package (300 KiB compressed) passed before the tag was pushed alone. No GitHub Release, no deploy; not yet seen on a real TV.
 

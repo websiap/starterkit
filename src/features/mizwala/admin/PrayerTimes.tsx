@@ -22,10 +22,11 @@ import HijriCard from './HijriCard'
 import ScheduleCard from './ScheduleCard'
 
 const SETTINGS = '/api/admin/settings'
-const KEYS = ['mizwala.latitude', 'mizwala.longitude', 'mizwala.utcOffset', 'mizwala.method', 'mizwala.ihtiyat', 'mizwala.correctSubuh', 'mizwala.correctDzuhur',
+const KEYS = ['mizwala.latitude', 'mizwala.longitude', 'mizwala.utcOffset', 'mizwala.method', 'mizwala.highland', 'mizwala.ihtiyat', 'mizwala.correctSubuh', 'mizwala.correctDzuhur',
   'mizwala.correctAshar', 'mizwala.correctMaghrib', 'mizwala.correctIsya', 'mizwala.showImsak', 'mizwala.showTerbit', 'mizwala.hijriCorrection'] as const
 type Form = Record<(typeof KEYS)[number], unknown>
 const CORRECTIONS = [['mizwala.correctSubuh', 'Subuh'], ['mizwala.correctDzuhur', 'Dzuhur'], ['mizwala.correctAshar', 'Ashar'], ['mizwala.correctMaghrib', 'Maghrib'], ['mizwala.correctIsya', 'Isya']] as const
+const KEMENAG_TABLE = 'https://bimasislam.kemenag.go.id/jadwal-sholat'
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm'
 
 const formOf = (settings: SettingsMap) => Object.fromEntries(KEYS.map(key => [key, (settings[key] as SettingState | undefined)?.value])) as Form
@@ -113,9 +114,12 @@ function LocationCard({ initial, calendar, schedule }: { initial: Form; calendar
           <div className="space-y-2"><Label htmlFor="mizwala.ihtiyat">Ihtiyat (menit)</Label><Input {...number('mizwala.ihtiyat')} min={0} max={10} step={1} />{fieldError('mizwala.ihtiyat')}</div>
           <div className="space-y-2"><Label htmlFor="mizwala.hijriCorrection">Koreksi tanggal Hijriah (hari)</Label><Input {...number('mizwala.hijriCorrection')} min={-2} max={2} step={1} />{fieldError('mizwala.hijriCorrection')}</div>
         </div>
+        {config.options.method === 'kemenag' && <Highland config={config} onChange={value => set('mizwala.highland', value)} />}
         <fieldset className="space-y-3"><legend className="text-sm font-medium">Koreksi per sholat (menit, boleh negatif)</legend>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">{CORRECTIONS.map(([key, label]) =>
             <div key={key} className="space-y-2"><Label htmlFor={key}>{label}</Label><Input {...number(key)} min={-30} max={30} step={1} />{fieldError(key)}</div>)}</div>
+          {config.options.method === 'kemenag' && (config.options.corrections.dzuhur !== 0 || config.options.corrections.maghrib !== 0) &&
+            <p role="status" className="text-xs text-amber-700">Koreksi Dzuhur atau Maghrib terisi. Hitungan KEMENAG sekarang sudah mengikuti tabel resmi, jadi koreksi lama mungkin membuatnya dobel. Cocokkan lagi dengan jadwal kecamatan Anda.</p>}
         </fieldset>
         <div className="flex flex-wrap gap-6">
           {([['mizwala.showImsak', 'Tampilkan Imsak'], ['mizwala.showTerbit', 'Tampilkan Terbit']] as const).map(([key, label]) =>
@@ -129,6 +133,20 @@ function LocationCard({ initial, calendar, schedule }: { initial: Form; calendar
       <Preview config={config} calendar={calendar} schedule={schedule} />
     </CardContent>
   </Card>
+}
+
+/** Highland or not, decided by comparing today's Maghrib with Kemenag's table for the mosque's own district. */
+function Highland({ config, onChange }: { config: PrayerConfig; onChange: (value: boolean) => void }) {
+  const today = mosqueDate(Date.now(), config.place.utcOffsetMin)
+  const maghrib = (highland: boolean) => hhmm(dayTimes(today, config.place, { ...config.options, highland }).maghrib)
+  return <fieldset className="space-y-3"><legend className="text-sm font-medium">Jenis daerah</legend>
+    <p id="highland-help" className="text-sm text-muted-foreground">Kemenag memundurkan Maghrib di sebagian kecamatan dataran tinggi. Isi koordinat masjid dulu, buka <a className="underline" href={KEMENAG_TABLE} target="_blank" rel="noreferrer">jadwal Kemenag ↗</a> untuk <strong>kecamatan</strong> Anda, lalu pilih yang Maghrib hari ininya sama atau paling dekat.</p>
+    <div className="grid gap-3 sm:grid-cols-2">{([[false, 'Biasa'], [true, 'Dataran tinggi']] as const).map(([value, label]) =>
+      <label key={label} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-input px-3 py-2 text-sm has-checked:border-primary">
+        <input type="radio" name="mizwala.highland" className="size-5" aria-describedby="highland-help" checked={config.options.highland === value} onChange={() => onChange(value)} />
+        <span>{label}<span className="block text-xs text-muted-foreground">Maghrib hari ini <strong className="tabular-nums">{maghrib(value)}</strong></span></span>
+      </label>)}</div>
+  </fieldset>
 }
 
 function Preview({ config, calendar, schedule }: { config: PrayerConfig; calendar?: Calendar; schedule?: Schedule }) {

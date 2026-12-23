@@ -1,23 +1,46 @@
 import { describe, expect, it } from 'vitest'
+import { KEMENAG_TABLE } from './kemenag-table.testdata'
+import { prayerConfig } from './lib/config'
 import { DEFAULT_OPTIONS, dayTimes, hhmm, hhmmss, mosqueDate, mosqueSeconds, nextPrayer, parseHhmm, PRAYER_ORDER, type Place, type TimesOptions } from './lib/prayer'
 
 const JAKARTA: Place = { latitude: -6.1754, longitude: 106.8272, utcOffsetMin: 420 }
 const MAKASSAR: Place = { latitude: -5.1477, longitude: 119.4327, utcOffsetMin: 480 }
 const JAYAPURA: Place = { latitude: -2.5337, longitude: 140.7181, utcOffsetMin: 540 }
 const DEC_12 = { year: 2026, month: 12, day: 12 }
-const show = (place: Place, date = DEC_12) => {
-  const times = dayTimes(date, place)
-  return Object.fromEntries(PRAYER_ORDER.map(key => [key, hhmm(times[key])]))
-}
 
 describe('prayer times (KEMENAG RI, ihtiyat 2 minutes)', () => {
-  // Regression values from this implementation, checked by hand to be plausible against published December schedules.
-  // TODO(phase 2): compare with an official Kemenag (Bimas Islam) table once the user provides one.
-  it('gives the same times as when they were checked', () => {
-    expect(show(JAKARTA)).toEqual({ imsak: '03:59', subuh: '04:09', terbit: '05:30', dzuhur: '11:49', ashar: '15:16', maghrib: '18:03', isya: '19:19' })
-    expect(show(MAKASSAR)).toEqual({ imsak: '04:11', subuh: '04:21', terbit: '05:42', dzuhur: '11:58', ashar: '15:25', maghrib: '18:11', isya: '19:27' })
-    expect(show(JAYAPURA)).toEqual({ imsak: '03:51', subuh: '04:01', terbit: '05:21', dzuhur: '11:33', ashar: '15:00', maghrib: '17:41', isya: '18:56' })
-    expect(show(JAKARTA, { year: 2026, month: 6, day: 15 })).toEqual({ imsak: '04:29', subuh: '04:39', terbit: '05:59', dzuhur: '11:56', ashar: '15:18', maghrib: '17:49', isya: '19:04' })
+  it("matches Kemenag's official tables, lowland and highland", () => {
+    const keys = ['subuh', 'terbit', 'dzuhur', 'ashar', 'maghrib', 'isya'] as const
+    const equal = Object.fromEntries(keys.map(key => [key, 0])) as Record<(typeof keys)[number], number>
+    let days = 0
+    for (const { name, highland, days: rows, ...place } of KEMENAG_TABLE) for (const row of rows) {
+      const [date, ...official] = row.split(' ')
+      const [month, day] = date.split('-').map(Number)
+      const times = dayTimes({ year: 2027, month, day }, place, { ...DEFAULT_OPTIONS, highland })
+      days++
+      keys.forEach((key, i) => {
+        const difference = times[key] - parseHhmm(official[i])!
+        expect(Math.abs(difference), `${name} 2027-${date} ${key}`).toBeLessThanOrEqual(1)
+        if (difference === 0) equal[key]++
+      })
+    }
+    expect(days).toBe(192)
+    for (const key of keys) expect(equal[key] / days, key).toBeGreaterThanOrEqual(0.9)
+  })
+
+  it('changes only Maghrib and Terbit in a highland district, and only for the KEMENAG method', () => {
+    const low = dayTimes(DEC_12, JAKARTA)
+    const high = dayTimes(DEC_12, JAKARTA, { ...DEFAULT_OPTIONS, highland: true })
+    expect(high.maghrib - low.maghrib).toBeGreaterThanOrEqual(4)
+    expect(low.terbit - high.terbit).toBeGreaterThanOrEqual(4)
+    expect({ ...high, maghrib: 0, terbit: 0 }).toEqual({ ...low, maghrib: 0, terbit: 0 })
+    const mwl = { ...DEFAULT_OPTIONS, method: 'mwl' as const }
+    expect(dayTimes(DEC_12, JAKARTA, { ...mwl, highland: true })).toEqual(dayTimes(DEC_12, JAKARTA, mwl))
+  })
+
+  it('reads the highland setting, off when it is missing', () => {
+    expect(prayerConfig({}).options.highland).toBe(false)
+    expect(prayerConfig({ 'mizwala.highland': true }).options.highland).toBe(true)
   })
 
   it('keeps the times in order and Imsak 10 minutes before Subuh', () => {
@@ -44,7 +67,7 @@ describe('methods, corrections, and the manual schedule', () => {
     const muhammadiyah = dayTimes(DEC_12, JAKARTA, options({ method: 'muhammadiyah' }))
     expect(muhammadiyah.subuh).toBeGreaterThan(kemenag.subuh)
     expect(muhammadiyah.isya).toBe(kemenag.isya)
-    expect(muhammadiyah.dzuhur).toBe(kemenag.dzuhur)
+    expect(muhammadiyah.ashar).toBe(kemenag.ashar)
   })
   it('computes every method without failing', () => {
     for (const method of ['kemenag', 'muhammadiyah', 'mabims', 'ummalqura', 'mwl', 'isna', 'egypt', 'karachi'] as const) {

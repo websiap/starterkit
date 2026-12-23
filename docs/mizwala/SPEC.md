@@ -59,10 +59,11 @@ The TV can only be as right as its clock. Many Android STBs have no battery RTC:
 ## Prayer times
 
 - Computed in the browser with the `adhan` package (MIT). Methods: KEMENAG RI (Subuh 20°, Isya 18°), Muhammadiyah, MABIMS, Umm al-Qura, MWL, ISNA, Egypt, Karachi. Ihtiyat (default 2 minutes) and a per-prayer minute correction.
+- **KEMENAG RI follows Kemenag's own tables** (SIHAT, shown on bimasislam.kemenag.go.id/jadwal-sholat): Dzuhur gets one minute more than the ihtiyat; Maghrib and Terbit are taken with the sun 1° below the horizon; prayers round up and Terbit rounds down. In districts Kemenag counts as **highland** the angle is 2° (Maghrib about 4 minutes later). The setting "Dataran tinggi" (`mizwala.highland`, off by default) is the mosque's to choose: the status is per district (kecamatan), not per regency, and does not follow from the coordinates. The page shows today's Maghrib both ways to compare with the official table.
 - Inputs: latitude, longitude, time zone (WIB, WITA, or WIT; an explicit offset is **not built**), method. Imsak (10 minutes before Subuh) and Terbit shown optionally; a Dhuha time is **not built**.
 - **Manual schedule (CSV)**: an uploaded table of dates and times overrides the computed times on the dates it lists; other dates use the method.
 - **Hijri date**: tabular calculation on the TV with a global correction (−2…+2 days), and **declared month starts** for the government's isbat decision ("1 Ramadhan 1448 = 2027-02-09", within 3 days of the estimate): a declared start wins for 30 days or until the next one, and the days before it stay in the previous month. Islamic holidays built in; custom agenda days from a list.
-- Tests compare the computed times with a fixed table for a few cities and dates.
+- Tests compare the KEMENAG times with official tables of 16 places (`kemenag-table.testdata.ts`): never more than 1 minute apart, and at least 90% of the sampled days equal (96–99% over 69 cities when the rule was found).
 
 ## Worship phases
 
