@@ -48,7 +48,7 @@ export default function Receipt() {
           <dt className="text-zinc-500">Cara bayar</dt><dd>{r.method === 'tunai' ? 'Tunai' : 'Transfer'}</dd>
           <dt className="text-zinc-500">Petugas</dt><dd>{r.recordedBy ?? '–'}</dd>
         </dl>
-        <ul className="divide-y border-y text-sm"><ReceiptLines lines={r.lines} muted="text-zinc-500" /></ul>
+        <ul className="divide-y border-y text-sm"><ReceiptLines receipt={r} muted="text-zinc-500" /></ul>
         <div className="text-sm"><div className="flex justify-between gap-4 text-xl font-bold"><span>Jumlah</span><span className="whitespace-nowrap">{rupiah(r.amount)}</span></div><div className="text-xs text-zinc-500">{rupiahInWords(r.amount)}</div></div>
         {!r.voided && r.leftAfter > 0 && <p className="text-sm">Sisa tagihan setelah pembayaran ini: {rupiah(r.leftAfter)}</p>}
         <div className="border-t border-dashed" />

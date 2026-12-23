@@ -73,7 +73,7 @@ export function dashboard(sql: SqlStorage, userId: number, branchId: number | nu
   const branch = scope.branch
   const summary = todaySummary(sql, userId, branch.id)
   if (isError(summary)) return summary
-  const invoices = sql.exec<{ status: InvoiceStatus; n: number; billed: number; paid: number }>(`SELECT ${STATUS_SQL} AS status, count(*) AS n, sum(x.total) AS billed, sum(x.paid) AS paid FROM bimbel_invoices x
+  const invoices = sql.exec<{ status: InvoiceStatus; n: number; billed: number; paid: number }>(`SELECT ${STATUS_SQL} AS status, count(*) AS n, sum(x.paid + x.owed) AS billed, sum(x.paid) AS paid FROM bimbel_invoices x
     WHERE x.branch_id = ? AND x.due_on >= ? AND x.due_on < ? GROUP BY 1`, branch.id, monthStart(year, month), nextMonthStart(year, month)).toArray()
   const withStatus = (status: InvoiceStatus) => invoices.find(row => row.status === status)?.n ?? 0
   const teachers = sql.exec<{ id: number; name: string }>(`SELECT t.id, t.name FROM bimbel_teachers t JOIN bimbel_teacher_branches tb ON tb.teacher_id = t.id AND tb.branch_id = ? WHERE t.active = 1 ORDER BY t.name COLLATE NOCASE`, branch.id).toArray()

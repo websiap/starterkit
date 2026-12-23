@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
-import { partText, rupiah, type ReceiptDetail, type ReceiptLine } from '../contract'
+import { receiptRows, rupiah, type ReceiptDetail } from '../contract'
 import { receiptMessage, waLink } from '../wa'
 import { Field } from './fields'
 
@@ -26,11 +26,11 @@ export async function sendReceipt(receipt: ReceiptDetail) {
   } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menandai kwitansi.') }
 }
 
-export function ReceiptLines({ lines, muted }: { lines: ReceiptLine[]; muted: string }) {
-  return lines.map((line, i) => (
+export function ReceiptLines({ receipt, muted }: { receipt: ReceiptDetail; muted: string }) {
+  return receiptRows(receipt).map((row, i) => (
     <li key={i} className="flex justify-between gap-4 py-2">
-      <span>{line.description}{partText(line) && <span className={`block text-xs ${muted}`}>{partText(line)}</span>}</span>
-      <span className="whitespace-nowrap tabular-nums">{rupiah(line.amount)}</span>
+      <span>{row.description}{row.detail && <span className={`block text-xs ${muted}`}>{row.detail}</span>}</span>
+      <span className="whitespace-nowrap tabular-nums">{rupiah(row.amount)}</span>
     </li>
   ))
 }
@@ -47,7 +47,7 @@ export function PaidDialog({ receiptId, onClose }: { receiptId: number; onClose:
         </DialogHeader>
         {!receipt ? <Skeleton className="h-24 w-full" /> : (
           <ul className="divide-y rounded-md border px-3 text-sm">
-            <ReceiptLines lines={receipt.lines} muted="text-muted-foreground" />
+            <ReceiptLines receipt={receipt} muted="text-muted-foreground" />
             <li className="flex justify-between gap-4 py-2 font-medium"><span>Diterima</span><span className="tabular-nums">{rupiah(receipt.amount)}</span></li>
           </ul>
         )}
@@ -62,9 +62,9 @@ export function PaidDialog({ receiptId, onClose }: { receiptId: number; onClose:
 }
 
 /** Central admin only. */
-export function VoidReceiptDialog({ receipt, onClose }: { receipt: { id: number; number: string }; onClose: () => void }) {
+export function VoidReceiptDialog({ receipt, onClose }: { receipt: { id: number; number: string; saved?: number }; onClose: () => void }) {
   return (
-    <FormDialog title="Batalkan kwitansi" description={`${receipt.number}. Semua tagihan di kwitansi ini kembali belum dibayar, catatan kasnya dicoret, dan nomornya tidak dipakai lagi. Riwayatnya tetap tersimpan.`} submit="Batalkan kwitansi" busyLabel="Membatalkan…" destructive onClose={onClose}
+    <FormDialog title="Batalkan kwitansi" description={`${receipt.number}. Semua tagihan di kwitansi ini kembali belum dibayar, catatan kasnya dicoret, dan nomornya tidak dipakai lagi.${receipt.saved ? ' Kelebihan bayarnya diambil lagi dari saldo.' : ''} Riwayatnya tetap tersimpan.`} submit="Batalkan kwitansi" busyLabel="Membatalkan…" destructive onClose={onClose}
       onSubmit={async (data) => { await request(`/api/bimbel/receipts/${receipt.id}/void`, 'POST', { reason: data.get('reason') }); toast.success('Kwitansi dibatalkan.'); onClose() }}>
       <Field label="Alasan" htmlFor="void-reason"><Input id="void-reason" name="reason" required maxLength={300} /></Field>
     </FormDialog>

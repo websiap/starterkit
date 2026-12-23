@@ -95,7 +95,7 @@ describe('invoices', () => {
     const extra = await newProgram(a, 'Komputer', [{ ...spp, name: 'Kursus', amount: 90000 }], sby)
     await enrollIn(a, budi, extra.id, { startOn: `${ym}-01` })
     const report = await json<ProgramReport>(await a.get(`/api/bimbel/reports/programs?bulan=${ym}`))
-    expect(report.items).toEqual([{ program: 'Intensif', category: 'SPP', billed: 400000, paid: 0 }, { program: 'Komputer', category: 'Kursus', billed: 90000, paid: 0 }])
+    expect(report.items).toEqual([{ program: 'Intensif', category: 'SPP', billed: 400000, credited: 0, paid: 0 }, { program: 'Komputer', category: 'Kursus', billed: 90000, credited: 0, paid: 0 }])
     const { totals } = await json<InvoiceList>(await a.get(`/api/bimbel/invoices?bulan=${ym}`))
     expect(report.items.reduce((sum, row) => sum + row.billed, 0)).toBe(totals.billed)
   })

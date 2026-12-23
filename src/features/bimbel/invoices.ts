@@ -1,9 +1,11 @@
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { manager, reaches, scopeBranch, studentOf } from './access'
+import { CREDITED_SQL, PAID_SQL } from './allocations'
 import { writeAudit } from './audit'
+import { applyBalance, balanceOf, creditNotesOf, usesOf } from './balance'
 import {
   asRecord, conflict, invalid, isError, monthValue, notFound, parseId, text,
-  type ArrearsRow, type BimbelError, type Invoice, type InvoiceDetail, type InvoiceLine, type InvoiceList, type InvoicePayment, type InvoiceRun, type InvoiceStatus, type ProgramReport,
+  type ArrearsRow, type BimbelError, type Invoice, type InvoiceDetail, type InvoiceLine, type InvoiceList, type InvoicePayment, type InvoiceRun, type InvoiceStatus, type OpenInvoices, type ProgramReport,
 } from './contract'
 import { businessToday, roundingOf } from './defaults'
 import { discountsIn } from './discounts'
@@ -12,7 +14,8 @@ import { planOf, priceFor } from './programs'
 import { firstOfMonth } from './time'
 
 // Invoices (SPEC 6.4, 6.5): issuing what a month asks for, listing, voiding, overdue. An issued invoice never gains a
-// line. The unique index on (enrollment_fee_id, period_key) is what makes issuing idempotent. Paying is in payments.ts.
+// line. The unique index on (enrollment_fee_id, period_key) is what makes issuing idempotent. Paying is in payments.ts,
+// the balance and credit notes in balance.ts.
 
 // ---------- Issuing ----------
 
@@ -28,7 +31,7 @@ function nextNumber(sql: SqlStorage, branch: Branch, issuedOn: string): string {
   return `INV/${branch.code}/${year}/${String(last).padStart(6, '0')}`
 }
 
-/** One invoice per due date for these lines of one student. Returns the new ids. The caller checked everything. */
+/** One invoice per due date for these lines of one student, oldest due first. Returns the new ids. The caller checked everything, and calls `applyBalance` next. */
 export function issue(sql: SqlStorage, branch: Branch, studentId: number, issuedOn: string, lines: NewLine[]): number[] {
   return groupByDue(lines).map((group) => {
     const total = group.lines.reduce((sum, line) => sum + line.amount - line.discount, 0)
@@ -91,7 +94,11 @@ export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: n
     }
   }
   let created = 0
-  for (const [studentId, { branch, lines }] of students) created += issue(sql, branch, studentId, today, lines).length
+  for (const [studentId, { branch, lines }] of students) {
+    const ids = issue(sql, branch, studentId, today, lines)
+    applyBalance(sql, { id: studentId, branch_id: branch.id }, ids)
+    created += ids.length
+  }
   return { created, existing: existing.size, noPrice: [...noPrice.values()] }
 }
 
@@ -124,8 +131,8 @@ type Row = {
   issued_on: string; due_on: string; total: number; paid: number; owed: number; voided_at: string | null; void_reason: string | null; status: InvoiceStatus
 }
 
-/** Derived, never stored (SPEC 6.5). */
-export const STATUS_SQL = "CASE WHEN x.voided_at IS NOT NULL THEN 'batal' WHEN x.owed = 0 THEN 'lunas' WHEN x.paid > 0 THEN 'sebagian' ELSE 'belum_bayar' END"
+/** Derived, never stored (SPEC 6.5). Part of an invoice is settled when something was paid on it or credited. */
+export const STATUS_SQL = "CASE WHEN x.voided_at IS NOT NULL THEN 'batal' WHEN x.owed = 0 THEN 'lunas' WHEN x.owed < x.total THEN 'sebagian' ELSE 'belum_bayar' END"
 const FROM = 'bimbel_invoices x JOIN bimbel_students s ON s.id = x.student_id JOIN bimbel_branches b ON b.id = x.branch_id'
 const COLUMNS = `x.id, x.number, x.branch_id, b.name AS branch_name, x.student_id, s.name AS student_name, s.parent_name, s.parent_phone, x.issued_on, x.due_on, x.total, x.paid, x.owed, x.voided_at, x.void_reason, ${STATUS_SQL} AS status`
 
@@ -177,11 +184,11 @@ export function listInvoices(sql: SqlStorage, userId: number, search: string): I
 export const invoicesOf = (sql: SqlStorage, studentId: number, open: boolean) =>
   withLines(sql, sql.exec<Row>(`SELECT ${COLUMNS} FROM ${FROM} WHERE x.student_id = ? ${open ? 'AND x.owed > 0' : ''} ORDER BY x.due_on, x.id`, studentId).toArray())
 
-/** The open invoices of one student: the pay sheet's list. */
-export function openInvoices(sql: SqlStorage, userId: number, studentId: number): { items: Invoice[] } | BimbelError {
+/** What the pay sheet needs: a student's open invoices and balance. */
+export function openInvoices(sql: SqlStorage, userId: number, studentId: number): OpenInvoices | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
-  return studentOf(sql, actor, studentId) ? { items: invoicesOf(sql, studentId, true) } : notFound('Siswa')
+  return studentOf(sql, actor, studentId) ? { items: invoicesOf(sql, studentId, true), balance: balanceOf(sql, studentId) } : notFound('Siswa')
 }
 
 export function getInvoice(sql: SqlStorage, userId: number, id: number): InvoiceDetail | BimbelError {
@@ -192,27 +199,29 @@ export function getInvoice(sql: SqlStorage, userId: number, id: number): Invoice
   const payments = sql.exec<Omit<InvoicePayment, 'voided'> & { voidedAt: string | null }>(`SELECT p.id, p.number, p.token, sum(a.amount) AS amount, p.paid_on AS paidOn, p.method, p.voided_at AS voidedAt, p.void_reason AS voidReason, p.sent_at AS sentAt, u.username AS recordedBy
     FROM bimbel_invoice_lines l JOIN bimbel_allocations a ON a.line_id = l.id JOIN bimbel_payments p ON p.id = a.payment_id LEFT JOIN users u ON u.id = p.recorded_by
     WHERE l.invoice_id = ? GROUP BY p.id ORDER BY p.paid_on, p.id`, id).toArray().map(({ voidedAt, ...payment }) => ({ ...payment, voided: voidedAt !== null }))
-  return { ...withLines(sql, [row])[0]!, payments }
+  const money = new Map(sql.exec<{ id: number; paid: number; credited: number }>(`SELECT l.id, ${PAID_SQL} AS paid, ${CREDITED_SQL} AS credited FROM bimbel_invoice_lines l WHERE l.invoice_id = ?`, id).toArray().map(({ id, ...line }) => [id, line]))
+  const [invoice] = withLines(sql, [row])
+  return { ...invoice!, lines: invoice!.lines.map(line => ({ ...line, ...money.get(line.id)! })), payments, uses: usesOf(sql, id), creditNotes: creditNotesOf(sql, 'x.id', id) }
 }
 
 // ---------- Voiding ----------
 
-/** Voids invoices nothing was paid on. The lines keep their periods, so they are never billed again. */
+/** Voids invoices nothing was paid on or credited. The lines keep their periods, so they are never billed again. */
 export function voidUnpaid(sql: SqlStorage, ids: number[], reason: string) {
-  for (const id of ids) sql.exec("UPDATE bimbel_invoices SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), void_reason = ?, owed = 0 WHERE id = ? AND paid = 0 AND voided_at IS NULL", reason, id)
+  for (const id of ids) sql.exec("UPDATE bimbel_invoices SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), void_reason = ?, owed = 0 WHERE id = ? AND owed = total AND voided_at IS NULL", reason, id)
 }
 
-/** `{ reason, again }`: only while nothing was paid. `again` releases the periods, so the next run for that month bills them once more. */
+/** `{ reason, again }`: only while nothing was paid or credited. `again` releases the periods, so the next run for that month bills them once more. */
 export function voidInvoice(sql: SqlStorage, userId: number, id: number, value: unknown): { ok: true } | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
-  const row = sql.exec<{ branch_id: number; number: string; total: number; paid: number; voided_at: string | null }>('SELECT branch_id, number, total, paid, voided_at FROM bimbel_invoices WHERE id = ?', id).toArray()[0]
+  const row = sql.exec<{ branch_id: number; number: string; total: number; owed: number; voided_at: string | null }>('SELECT branch_id, number, total, owed, voided_at FROM bimbel_invoices WHERE id = ?', id).toArray()[0]
   if (!row || !reaches(actor, row.branch_id)) return notFound('Tagihan')
   const input = asRecord(value)
   const reason = text(input?.reason, 300)
   if (!reason) return invalid('Alasan pembatalan wajib diisi.', { reason: 'Alasan pembatalan wajib diisi.' })
   if (row.voided_at) return conflict('Tagihan ini sudah dibatalkan.')
-  if (row.paid > 0) return conflict('Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.')
+  if (row.owed < row.total) return conflict('Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.')
   const again = input?.again === true
   voidUnpaid(sql, [id], reason)
   if (again) sql.exec('UPDATE bimbel_invoice_lines SET holds_period = 0 WHERE invoice_id = ?', id)
@@ -240,7 +249,7 @@ export function overdue(sql: SqlStorage, userId: number, branchId: number | null
   return { items: [...students.values()] }
 }
 
-/** What the invoices due in a month ask for and what was paid on them, per program and category. */
+/** What the invoices due in a month ask for, what was credited, and what was paid (from the balance too), per program and category. */
 export function programReport(sql: SqlStorage, userId: number, branchId: number | null, bulan: string | null): ProgramReport | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
@@ -249,7 +258,7 @@ export function programReport(sql: SqlStorage, userId: number, branchId: number 
   const branch = scope.branch?.id ?? null
   const month = monthValue(bulan) ?? monthKey(businessToday(sql))
   const items = sql.exec<ProgramReport['items'][number]>(`SELECT coalesce(p.name, 'Lainnya') AS program, l.category, sum(l.amount) AS billed,
-      sum(coalesce((SELECT sum(a.amount) FROM bimbel_allocations a WHERE a.line_id = l.id AND a.voided_at IS NULL), 0)) AS paid
+      sum(${CREDITED_SQL}) AS credited, sum(${PAID_SQL}) AS paid
     FROM bimbel_invoices x JOIN bimbel_invoice_lines l ON l.invoice_id = x.id LEFT JOIN bimbel_enrollment_fees f ON f.id = l.enrollment_fee_id
       LEFT JOIN bimbel_enrollments e ON e.id = f.enrollment_id LEFT JOIN bimbel_programs p ON p.id = e.program_id
     WHERE ${inMonth(branch)} AND x.voided_at IS NULL GROUP BY e.program_id, l.category ORDER BY e.program_id IS NULL, e.program_id, billed DESC, l.category`, ...monthArgs(branch, month)).toArray()

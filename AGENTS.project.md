@@ -38,9 +38,9 @@ Terms of the payment model (SPEC §6). v0.2.1 and older said `tariff` (Tarif) an
 | payment, allocation | Pembayaran | Money received, split over invoice lines. The receipt is the payment itself. |
 | discount | Diskon | Percent or fixed amount, copied onto one enrollment fee for a range of months. Not the one-off registration discount. |
 | leave | Cuti | A pause of one enrollment: recurring periods whose first day falls in it are not billed. The student status `cuti` pauses all of them. |
-| balance | Saldo | Money of the student held by the business, a ledger that only grows (phase B). |
-| refund | Pengembalian | Money paid out of the balance; a cash entry `keluar` (phase B). |
-| credit note | Nota kredit | Lowers an issued line; what was already paid goes to the balance (phase B). |
+| balance | Saldo | Money of the student held by the business, a ledger that only grows; no write may take it below 0. |
+| refund | Pengembalian | Money paid out of the balance; a cash entry `keluar`. |
+| credit note | Nota kredit | Lowers an issued line; what was already paid goes to the balance. |
 | waiting transfer | Transfer menunggu | A payment that is recorded but not yet verified: no receipt, invoice still open (phase B). |
 | transfer request | Tagihan terkirim | An open amount with its unique code, sent with the bill (phase B). |
 | late fee | Denda | One separate invoice per overdue invoice, ever; off by default (phase B). |

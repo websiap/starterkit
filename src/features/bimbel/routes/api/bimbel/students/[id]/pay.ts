@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { badId, body, ids, reply, userId } from '@/features/bimbel/http'
 
-/** `{ payerName, paidOn, method, invoices: [{ invoiceId, amount }] }`: one receipt for all of them, or nothing. */
+/** `{ payerName, paidOn, method, invoices: [{ invoiceId, amount }], received, toBalance }`: one receipt for all of them, or nothing. */
 export const POST: Handler<Env> = async (c) => {
   const param = ids(c, 'id')
   if (!param) return badId(c)

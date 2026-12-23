@@ -1,14 +1,14 @@
 import { fullDate } from './app/labels'
-import { invoiceText, partText, rupiah, type ReceiptView } from './contract'
+import { invoiceText, receiptRows, rupiah, type ReceiptView } from './contract'
 
 // WhatsApp messages go through `wa.me` links that staff open and send themselves; the server sends nothing.
 
 export const waLink = (phone: string, message: string) => `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
 
-export function receiptMessage(r: Pick<ReceiptView, 'businessName' | 'studentName' | 'amount' | 'lines' | 'leftAfter' | 'number'>, url: string): string {
+export function receiptMessage(r: Pick<ReceiptView, 'businessName' | 'studentName' | 'amount' | 'lines' | 'saved' | 'leftAfter' | 'number'>, url: string): string {
   return [
     `Terima kasih. Pembayaran ${r.studentName} sebesar ${rupiah(r.amount)} sudah kami terima:`,
-    ...r.lines.map(line => `- ${line.description}: ${rupiah(line.amount)}${partText(line) && ` (${partText(line)})`}`),
+    ...receiptRows(r).map(row => `- ${row.description}: ${rupiah(row.amount)}${row.detail && ` (${row.detail})`}`),
     ...(r.leftAfter > 0 ? [`Sisa tagihan: ${rupiah(r.leftAfter)}.`] : []),
     `No. kwitansi: ${r.number}`, url, `— ${r.businessName}`,
   ].join('\n')

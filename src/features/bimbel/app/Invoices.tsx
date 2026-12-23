@@ -42,6 +42,7 @@ function List({ pay, view, month }: TabProps) {
   const remind = useRemind()
   const table = useDataTable<Invoice>({ endpoint: '/api/bimbel/invoices', facets: FACET_IDS, defaultSort: 'name', extra: EXTRA })
   const totals = (table.data as InvoiceList | undefined)?.totals
+  const credited = totals ? totals.billed - totals.paid - totals.owed : 0
   const stat = (key: 'billed' | 'paid' | 'owed') => totals && <BigMoney value={totals[key]} />
 
   const columns: Column<Invoice>[] = [
@@ -56,7 +57,7 @@ function List({ pay, view, month }: TabProps) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <StatCard className="col-span-2 sm:col-span-1" label="Ditagih" value={stat('billed')} loading={!totals} />
+        <StatCard className="col-span-2 sm:col-span-1" label="Ditagih" value={stat('billed')} hint={credited > 0 ? `termasuk nota kredit ${rupiah(credited)}` : undefined} loading={!totals} />
         <StatCard label="Dibayar" value={stat('paid')} loading={!totals} />
         <StatCard label="Belum dibayar" value={stat('owed')} loading={!totals} />
       </div>
@@ -101,7 +102,8 @@ function Arrears({ pay, view }: TabProps) {
   )
 }
 
-const REPORT: ReportColumn[] = [{ id: 'billed', header: 'Ditagih' }, { id: 'paid', header: 'Dibayar' }, { id: 'owed', header: 'Sisa' }]
+/** `Nota kredit` is shown once there is one. */
+const REPORT: ReportColumn[] = [{ id: 'billed', header: 'Ditagih' }, { id: 'credited', header: 'Nota kredit' }, { id: 'paid', header: 'Dibayar' }, { id: 'owed', header: 'Sisa' }]
 
 function Report({ month }: TabProps) {
   const { branchId } = useBranch()
@@ -109,15 +111,20 @@ function Report({ month }: TabProps) {
   if (!query.data) return <Skeleton className="h-40 w-full" />
   const items = query.data.items
   const sum = (rows: ProgramReport['items']) => {
-    const billed = rows.reduce((total, row) => total + row.billed, 0), paid = rows.reduce((total, row) => total + row.paid, 0)
-    return { billed, paid, owed: billed - paid }
+    const add = (key: 'billed' | 'credited' | 'paid') => rows.reduce((total, row) => total + row[key], 0)
+    return { billed: add('billed'), credited: add('credited'), paid: add('paid'), owed: add('billed') - add('credited') - add('paid') }
   }
   const rows: ReportRow[] = [...new Set(items.map(item => item.program))].map((program) => {
     const own = items.filter(item => item.program === program)
     return { id: program, label: program, kind: 'group', values: sum(own), children: own.map(item => ({ id: `${program}/${item.category}`, label: item.category, values: sum([item]) })) }
   })
   if (rows.length) rows.push({ id: 'total', label: 'Total', kind: 'total', values: sum(items) })
-  return <ReportTable columns={REPORT} rows={rows} format={rupiah} labelHeader="Program" empty={`Belum ada tagihan yang jatuh tempo ${monthLabel(month)}.`} />
+  return (
+    <div className="space-y-2">
+      <ReportTable columns={REPORT.filter(column => column.id !== 'credited' || items.some(item => item.credited))} rows={rows} format={rupiah} labelHeader="Program" empty={`Belum ada tagihan yang jatuh tempo ${monthLabel(month)}.`} />
+      {rows.length > 0 && <p className="text-xs text-muted-foreground">Dibayar termasuk yang dibayar dari saldo.</p>}
+    </div>
+  )
 }
 
 const TABS = { tagihan: List, tunggakan: Arrears, program: Report }

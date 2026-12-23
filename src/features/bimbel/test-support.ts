@@ -167,3 +167,36 @@ export type LineRow = { invoice: number; number: string; key: string; dueOn: str
 /** Every invoice line of a student with its invoice, in due order. */
 export const linesOf = (studentId: number) => withSql(sql => sql.exec<LineRow>(`SELECT x.id AS invoice, x.number, l.period_key AS key, x.due_on AS dueOn, l.amount, x.paid, x.owed, x.voided_at IS NOT NULL AS voided, l.description
   FROM bimbel_invoices x JOIN bimbel_invoice_lines l ON l.invoice_id = x.id WHERE x.student_id = ? ORDER BY x.due_on, x.id, l.id`, studentId).toArray())
+
+/**
+ * What is wrong with the money of the whole database, or nothing (SPEC 6.11). For each line and each invoice that stands
+ * total = paid + owed + credited; the ledger never went below 0; and what is in the cash book is what was paid plus what
+ * students still have. Call it after every write.
+ */
+export const moneyProblems = () => withSql(moneyProblemsIn)
+export function moneyProblemsIn(sql: SqlStorage): string[] {
+  const problems: string[] = []
+  const lines = sql.exec<{ id: number; invoice: number; amount: number; allocated: number; credited: number; returned: number }>(`SELECT l.id, l.invoice_id AS invoice, l.amount,
+      (SELECT coalesce(sum(a.amount), 0) FROM bimbel_allocations a WHERE a.line_id = l.id AND a.voided_at IS NULL) AS allocated,
+      (SELECT coalesce(sum(n.amount), 0) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL) AS credited,
+      (SELECT coalesce(sum(n.to_balance), 0) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL) AS returned FROM bimbel_invoice_lines l`).toArray()
+    .map(line => ({ ...line, paid: line.allocated - line.returned, owed: line.amount - line.credited - line.allocated + line.returned }))
+  for (const line of lines) if (line.paid < 0 || line.owed < 0) problems.push(`line ${line.id}: paid ${line.paid}, owed ${line.owed}`)
+  for (const invoice of sql.exec<{ id: number; total: number; paid: number; owed: number; voided: number }>('SELECT id, total, paid, owed, voided_at IS NOT NULL AS voided FROM bimbel_invoices')) {
+    const own = lines.filter(line => line.invoice === invoice.id)
+    const sum = (key: 'amount' | 'paid' | 'owed' | 'credited') => own.reduce((total, line) => total + line[key], 0)
+    if (invoice.voided ? invoice.paid || invoice.owed || sum('paid') || sum('credited') : invoice.total !== sum('amount') || invoice.paid !== sum('paid') || invoice.owed !== sum('owed') || invoice.total !== invoice.paid + invoice.owed + sum('credited')) {
+      problems.push(`invoice ${invoice.id}: ${JSON.stringify(invoice)}, lines ${JSON.stringify(own)}`)
+    }
+  }
+  const balances = new Map<number, number>()
+  for (const row of sql.exec<{ id: number; student_id: number; delta: number }>('SELECT id, student_id, delta FROM bimbel_balance ORDER BY id')) {
+    const balance = (balances.get(row.student_id) ?? 0) + row.delta
+    balances.set(row.student_id, balance)
+    if (balance < 0) problems.push(`student ${row.student_id}: balance ${balance} after ledger row ${row.id}`)
+  }
+  const { cash } = sql.exec<{ cash: number }>("SELECT coalesce(sum(CASE type WHEN 'masuk' THEN amount ELSE -amount END), 0) AS cash FROM bimbel_cash WHERE source IN ('pembayaran', 'pengembalian') AND voided_at IS NULL").one()
+  const held = lines.reduce((total, line) => total + line.paid, 0) + [...balances.values()].reduce((total, balance) => total + balance, 0)
+  if (cash !== held) problems.push(`cash ${cash}, paid and balances ${held}`)
+  return problems
+}

@@ -6,6 +6,7 @@ import * as assign from './assign'
 import * as attendance from './attendance'
 import * as audit from './audit'
 import * as autobilling from './autobilling'
+import * as balance from './balance'
 import * as dashboard from './dashboard'
 import * as cash from './cash'
 import * as branches from './branches'
@@ -112,6 +113,11 @@ const plugin = definePlugin({
     bimbelReceiptPublic: read(({ sql }: RpcContext, token: string) => payments.publicReceipt(sql, token)),
     bimbelReceiptSent: write(({ sql }: RpcContext, userId: number, id: number) => payments.markSent(sql, userId, id)),
     bimbelReceiptVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => payments.voidReceipt(sql, userId, id, input)),
+    bimbelBalanceUse: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => balance.useBalance(sql, userId, studentId, input)),
+    bimbelBalanceRefund: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => balance.refund(sql, userId, studentId, input)),
+    bimbelBalanceUndo: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => balance.undoEntry(sql, userId, id, input)),
+    bimbelCreditNoteCreate: write(({ sql }: RpcContext, userId: number, lineId: number, input: unknown) => balance.creditNote(sql, userId, lineId, input)),
+    bimbelCreditNoteVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => balance.voidCreditNote(sql, userId, id, input)),
     bimbelBillingGet: read((ctx: RpcContext, userId: number) => autobilling.billingSettings(ctx, userId)),
     bimbelBillingSave: write((ctx: RpcContext, userId: number, input: unknown) => autobilling.saveBillingSettings(ctx, userId, input)),
 

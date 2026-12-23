@@ -60,6 +60,11 @@ const declaration = defineSettings({
       description: 'Tanggal 1 sampai 28, agar setiap bulan punya tanggal itu.',
       default: 1, min: 1, max: 28, integer: true, hidden: true,
     },
+    'bimbel.autoApplyBalance': {
+      section: 'bimbel', type: 'boolean', label: 'Pakai saldo otomatis',
+      description: 'Bila aktif, saldo siswa langsung dipakai untuk tagihan baru saat terbit.',
+      default: true, hidden: true,
+    },
   },
 })
 export default declaration

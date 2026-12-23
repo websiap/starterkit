@@ -520,7 +520,8 @@ export type Invoice = {
 }
 /** `amount`: on an invoice, the part of the payment that went to it. */
 export type InvoicePayment = { id: number; number: string; token: string; amount: number; paidOn: string; method: PayMethod; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
-export type InvoiceDetail = Invoice & { payments: InvoicePayment[] }
+/** What was paid on a line, from the balance too, and what credit notes took off it. The rest is owed. */
+export type InvoiceDetail = Omit<Invoice, 'lines'> & { lines: (InvoiceLine & { paid: number; credited: number })[]; payments: InvoicePayment[]; uses: BalanceUse[]; creditNotes: CreditNote[] }
 /** `totals` cover the whole month, whatever the filter; voided invoices are left out. */
 export type InvoiceList = { items: Invoice[]; total: number; totals: { billed: number; paid: number; owed: number } }
 export type InvoiceRun = { created: number; existing: number; /** Students with a fee nobody priced yet. */ noPrice: string[] }
@@ -528,11 +529,40 @@ export type ArrearsRow = {
   studentId: number; studentName: string; branchName: string; parentName: string; parentPhone: string
   invoices: { id: number; number: string; dueOn: string; owed: number; lines: InvoiceLine[] }[]; owed: number; oldestDue: string
 }
-export type ProgramReport = { month: string; items: { program: string; category: string; billed: number; paid: number }[] }
+/** `billed` = `credited` + `paid` + what is left. */
+export type ProgramReport = { month: string; items: { program: string; category: string; billed: number; credited: number; paid: number }[] }
 
 // ---------- Payments and receipts ----------
 
-export type PayInput = { payerName: string; paidOn: string; method: PayMethod; invoices: { invoiceId: number; amount: number }[] }
+/** An amount for one invoice. */
+export type InvoiceShare = { invoiceId: number; amount: number }
+/** `excess`: what was received above the invoices, for the balance. */
+export type PayInput = { payerName: string; paidOn: string; method: PayMethod; invoices: InvoiceShare[]; excess: number }
+
+/** An amount of at least Rp 1, else null. */
+export const moneyValue = (value: unknown) => intValue(value, 1, MAX_MONEY)
+
+/** `[{ invoiceId, amount }]`, at most 24 and each invoice once. May be empty. */
+export function parseShares(value: unknown): InvoiceShare[] | BimbelError {
+  const raw = Array.isArray(value) ? value : []
+  if (raw.length > 24) return invalid('Paling banyak 24 tagihan sekali simpan.')
+  const shares: InvoiceShare[] = []
+  for (const item of raw) {
+    const row = asRecord(item)
+    const invoiceId = parseId(row?.invoiceId)
+    const amount = moneyValue(row?.amount)
+    if (invoiceId === null || amount === null) return invalid('Nominal harus antara Rp 1 dan sisa tagihan.')
+    if (shares.some(other => other.invoiceId === invoiceId)) return invalid('Satu tagihan hanya boleh muncul sekali dalam satu pembayaran.')
+    shares.push({ invoiceId, amount })
+  }
+  return shares
+}
+
+/** Why the money received does not fit what is chosen, or null. The pay sheet and the server both ask. */
+export function receivedProblem(chosen: number, received: number, toBalance: boolean): string | null {
+  if (received < chosen) return `Uang yang diterima kurang ${rupiah(chosen - received)} dari nominal yang dibagi ke tagihan.`
+  return received > chosen && !toBalance ? `Ada kelebihan ${rupiah(received - chosen)}. Centang "Simpan kelebihan ke saldo" atau ubah nominalnya.` : null
+}
 
 export function parsePayment(value: unknown, today: string): PayInput | BimbelError {
   const input = asRecord(value)
@@ -543,18 +573,16 @@ export function parsePayment(value: unknown, today: string): PayInput | BimbelEr
   if (!paidOn || paidOn > today) return invalid('Tanggal bayar tidak valid (tidak boleh di masa depan).')
   const method = input.method === 'transfer' || input.method === 'tunai' ? input.method : null
   if (!method) return invalid('Pilih tunai atau transfer.')
-  const raw = Array.isArray(input.invoices) ? input.invoices : []
-  if (!raw.length || raw.length > 24) return invalid('Pilih minimal satu tagihan (paling banyak 24).')
-  const invoices: PayInput['invoices'] = []
-  for (const item of raw) {
-    const row = asRecord(item)
-    const invoiceId = parseId(row?.invoiceId)
-    const amount = intValue(row?.amount, 1, MAX_MONEY)
-    if (invoiceId === null || amount === null) return invalid('Nominal harus antara Rp 1 dan sisa tagihan.')
-    if (invoices.some(other => other.invoiceId === invoiceId)) return invalid('Satu tagihan hanya boleh muncul sekali dalam satu pembayaran.')
-    invoices.push({ invoiceId, amount })
-  }
-  return { payerName, paidOn, method, invoices }
+  const invoices = parseShares(input.invoices)
+  if (isError(invoices)) return invoices
+  const chosen = invoices.reduce((sum, { amount }) => sum + amount, 0)
+  const received = input.received === undefined ? chosen : moneyValue(input.received)
+  if (received === null) return invalid('Uang yang diterima harus lebih dari Rp 0.')
+  const toBalance = input.toBalance === true
+  if (!invoices.length && !(received > 0 && toBalance)) return invalid('Pilih minimal satu tagihan, atau simpan uangnya ke saldo.')
+  const problem = receivedProblem(chosen, received, toBalance)
+  if (problem) return invalid(problem)
+  return { payerName, paidOn, method, invoices, excess: received - chosen }
 }
 
 /** What the browser needs right after a payment: the receipt's id, number and amount. */
@@ -564,13 +592,21 @@ export type ReceiptSummary = { id: number; number: string; amount: number }
 export type ReceiptLine = { description: string; amount: number; leftAfter: number; installment: number | null }
 
 /** `cicilan ke-2, sisa Rp 50.000`; empty for a line paid at once. */
-export const partText = (line: ReceiptLine) => line.installment === null ? '' : `cicilan ke-${line.installment}, ${line.leftAfter ? `sisa ${rupiah(line.leftAfter)}` : 'lunas'}`
+const partText = (line: ReceiptLine) => line.installment === null ? '' : `cicilan ke-${line.installment}, ${line.leftAfter ? `sisa ${rupiah(line.leftAfter)}` : 'lunas'}`
+
+/** What a receipt covers, for every place that lists it: its lines, then money kept as balance. */
+export const receiptRows = ({ lines, saved }: Pick<ReceiptView, 'lines' | 'saved'>): { description: string; detail: string; amount: number }[] => [
+  ...lines.map(line => ({ description: line.description, detail: partText(line), amount: line.amount })),
+  ...(saved ? [{ description: 'Disimpan sebagai saldo siswa', detail: '', amount: saved }] : []),
+]
 
 /** A receipt as the printable page and the public link show it. Internal ids are left out of the public one. */
 export type ReceiptView = {
   number: string; businessName: string; footer: string; branchName: string; studentName: string
   amount: number; paidOn: string; method: PayMethod; payerName: string; recordedBy: string | null
   lines: ReceiptLine[]
+  /** The part kept as the student's balance. */
+  saved: number
   /** What the invoices it paid still asked for right after it, lines it did not reach included. */
   leftAfter: number
   voided: boolean; voidReason: string | null
@@ -583,8 +619,29 @@ export type ReceiptDetail = ReceiptView & { id: number; token: string; sentAt: s
  */
 export type BilledBefore = { feeItemId: number; description: string; through: string | null; number: string | null }
 /** `billed`: what enrolling the student again could bill a second time (SPEC 6.2). */
-export type StudentCard = { student: Student; enrollments: Enrollment[]; invoices: Invoice[]; payments: InvoicePayment[]; billed: BilledBefore[]; /** The active ones, to give to a fee. */ discounts: Discount[] }
+export type StudentCard = {
+  student: Student; enrollments: Enrollment[]; invoices: Invoice[]; payments: InvoicePayment[]; billed: BilledBefore[]
+  /** The active ones, to give to a fee. */
+  discounts: Discount[]
+  ledger: BalanceEntry[]; creditNotes: CreditNote[]
+}
 export type AutoBillingSettings = { autoBilling: boolean; billingDay: number; nextRun: string | null }
+
+// ---------- Balance and credit notes ----------
+
+export type BalanceKind = 'lebih' | 'nota' | 'pakai' | 'kembali' | 'batal'
+export const BALANCE_LABEL: Record<BalanceKind, string> = { lebih: 'Uang masuk', nota: 'Nota kredit', pakai: 'Dipakai', kembali: 'Dikembalikan', batal: 'Koreksi' }
+/** A ledger row, with the balance after it. `undoable`: a use or a refund that still stands. */
+export type BalanceEntry = { id: number; date: string; kind: BalanceKind; delta: number; balance: number; note: string; undoable: boolean }
+/** The newest row holds what is left. */
+export const balanceIn = (ledger: BalanceEntry[]) => ledger[0]?.balance ?? 0
+/** Balance used on an invoice. `automatic`: when the invoice was issued. */
+export type BalanceUse = { id: number; date: string; amount: number; automatic: boolean; recordedBy: string | null; voided: boolean }
+/** `toBalance`: the part that was paid already and went to the balance; the rest lowered what is owed. */
+export type CreditNote = { id: number; invoiceId: number; number: string; description: string; amount: number; toBalance: number; reason: string; date: string; voided: boolean; voidReason: string | null }
+export type CreditResult = { id: number; toBalance: number }
+/** What the pay sheet asks for. */
+export type OpenInvoices = { items: Invoice[]; balance: number }
 
 // ---------- Cash book (phase 6) ----------
 

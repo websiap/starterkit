@@ -1,5 +1,6 @@
 import { activeBranch, manager, reaches, scopeBranch, studentOf, type Actor } from './access'
 import { writeAudit } from './audit'
+import { applyBalance } from './balance'
 import {
   asRecord, conflict, dateValue, invalid, isError, monthValue, notFound, parseEnroll, parseId,
   type AttachedDiscount, type BilledBefore, type BimbelError, type Discount, type Enrollment, type EnrollmentPause, type EnrollInput, type EnrollmentStatus, type EnrollResult, type PriceOffer, type PriceOffers, type StopResult,
@@ -79,6 +80,8 @@ export function applyEnrollment(sql: SqlStorage, branch: Branch, studentId: numb
 export function completeEnrollment(sql: SqlStorage, actor: Actor, branch: Branch, student: { id: number; name: string; parent_name: string }, input: EnrollInput, ready: ReadyEnrollment): EnrollResult {
   const { id, invoiceIds } = applyEnrollment(sql, branch, student.id, ready)
   const receipt = input.payNow ? payUpfront(sql, actor.userId, branch, student, invoiceIds, input.method) : null
+  // After the payment, so the receipt is for the amount the form showed.
+  applyBalance(sql, { id: student.id, branch_id: branch.id }, invoiceIds)
   writeAudit(sql, actor, { action: 'Siswa ikut program', branchId: branch.id, detail: { enrollmentId: id, studentId: student.id, name: student.name, program: ready.programName, startOn: ready.startOn, discount: input.discount, discounts: ready.fees.flatMap(fee => fee.discounts.map(discount => discount.name)), receipt: receipt?.number } })
   return { id, invoices: invoiceIds.length, receipt, notices: ready.notices }
 }
@@ -145,14 +148,14 @@ export function billedBefore(sql: SqlStorage, studentId: number): BilledBefore[]
 
 /**
  * Voids the unpaid invoices an ended enrollment no longer owes: recurring periods that start after the end and, with
- * `waive`, instalments. An invoice that was part paid, or that also holds something else, stays and is named.
+ * `waive`, instalments. An invoice that was part paid or credited, or that also holds something else, stays and is named.
  */
 function releaseInvoices(sql: SqlStorage, enrollment: EnrollmentRow, endOn: string, waive: boolean): StopResult {
-  const rows = sql.exec<{ id: number; number: string; paid: number; owed: number; matched: number; lines: number }>(`SELECT x.id, x.number, x.paid, x.owed, count(*) AS matched, (SELECT count(*) FROM bimbel_invoice_lines o WHERE o.invoice_id = x.id) AS lines
+  const rows = sql.exec<{ id: number; number: string; total: number; owed: number; matched: number; lines: number }>(`SELECT x.id, x.number, x.total, x.owed, count(*) AS matched, (SELECT count(*) FROM bimbel_invoice_lines o WHERE o.invoice_id = x.id) AS lines
     FROM bimbel_enrollment_fees f JOIN bimbel_invoice_lines l ON l.enrollment_fee_id = f.id AND l.holds_period = 1 JOIN bimbel_invoices x ON x.id = l.invoice_id
     WHERE f.enrollment_id = ? AND x.voided_at IS NULL AND ((f.plan_type = 'recurring' AND max(l.period_key || '-01', ?) > ?) OR (? = 1 AND f.plan_type = 'installment'))
     GROUP BY x.id ORDER BY x.id`, enrollment.id, enrollment.start_on, endOn, waive ? 1 : 0).toArray()
-  const free = rows.filter(row => row.paid === 0 && row.matched === row.lines)
+  const free = rows.filter(row => row.owed === row.total && row.matched === row.lines)
   voidUnpaid(sql, free.map(row => row.id), `Program ${enrollment.program_name} berakhir`)
   return { voided: free.length, kept: rows.filter(row => row.owed > 0 && !free.includes(row)).map(row => row.number) }
 }

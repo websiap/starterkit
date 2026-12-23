@@ -32,7 +32,7 @@ it('the preview of an enrollment shows the invoices the server then issues', asy
 
 it('WhatsApp texts name every line, what is left and the total', () => {
   const lines = [{ description: 'SPP Desember 2026', amount: 200000, leftAfter: 50000, installment: 2 }, { description: 'Pendaftaran', amount: 100000, leftAfter: 0, installment: null }]
-  expect(receiptMessage({ businessName: 'Bimbel Cerdas', studentName: 'Budi', amount: 300000, lines, leftAfter: 50000, number: 'KW/SBY/2026/12/0001' }, 'https://x/k/abc')).toBe(
+  expect(receiptMessage({ businessName: 'Bimbel Cerdas', studentName: 'Budi', amount: 300000, lines, saved: 0, leftAfter: 50000, number: 'KW/SBY/2026/12/0001' }, 'https://x/k/abc')).toBe(
     'Terima kasih. Pembayaran Budi sebesar Rp 300.000 sudah kami terima:\n- SPP Desember 2026: Rp 200.000 (cicilan ke-2, sisa Rp 50.000)\n- Pendaftaran: Rp 100.000\nSisa tagihan: Rp 50.000.\nNo. kwitansi: KW/SBY/2026/12/0001\nhttps://x/k/abc\n— Bimbel Cerdas')
   expect(reminderMessage('Bimbel Cerdas', 'Budi', [{ dueOn: '2026-12-10', owed: 50000, lines: [{ description: 'SPP Desember 2026' }, { description: 'Modul' }] }, { dueOn: '2027-01-10', owed: 200000, lines: [{ description: 'SPP Januari 2027' }] }])).toBe(
     'Yth. orang tua/wali Budi, kami mengingatkan tagihan berikut belum lunas:\n- SPP Desember 2026, Modul: Rp 50.000, jatuh tempo 10 Desember 2026\n- SPP Januari 2027: Rp 200.000, jatuh tempo 10 Januari 2027\nTotal: Rp 250.000.\nTerima kasih. — Bimbel Cerdas')

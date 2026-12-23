@@ -7,6 +7,7 @@ import { Input } from '@/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { request } from '@/ui/shared'
 import { stopNotices, type Enrollment, type StopResult, type Student, type StudentChange } from '../contract'
+import { BalanceLeft } from './Balance'
 import { Field } from './fields'
 import { notify } from './labels'
 import { useDefaults } from './me'
@@ -64,6 +65,7 @@ export function ExitDialog({ student, onClose }: { student: Student; onClose: ()
         notify(result.notices, toast)
         onClose()
       }}>
+      <BalanceLeft studentId={student.id} />
       <Waive checked={waive} onChange={setWaive} />
     </FormDialog>
   )

@@ -1,7 +1,7 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { partText, rupiah } from '@/features/bimbel/contract'
+import { receiptRows, rupiah } from '@/features/bimbel/contract'
 import { rupiahInWords } from '@/features/bimbel/words'
 
 // The private link of a receipt (`/k/:token`): read-only, without internal ids, not indexed, not cached.
@@ -31,7 +31,7 @@ export const GET: Handler<Env> = async (c) => {
         <dt>Cara bayar</dt><dd>{receipt.method === 'tunai' ? 'Tunai' : 'Transfer'}</dd>
       </dl>
       <ul>
-        {receipt.lines.map(line => <li><span>{line.description}{!receipt.voided && partText(line) && <><br /><span class="muted">{partText(line)}</span></>}</span><b>{rupiah(line.amount)}</b></li>)}
+        {receiptRows(receipt).map(row => <li><span>{row.description}{!receipt.voided && row.detail && <><br /><span class="muted">{row.detail}</span></>}</span><b>{rupiah(row.amount)}</b></li>)}
       </ul>
       <p><span class="total">{rupiah(receipt.amount)}</span><br /><span class="muted">{rupiahInWords(receipt.amount)}</span></p>
       {!receipt.voided && receipt.leftAfter > 0 && <p class="muted">Sisa tagihan setelah pembayaran ini: {rupiah(receipt.leftAfter)}</p>}
