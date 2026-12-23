@@ -2,7 +2,7 @@
 // Runs inside the Durable Object (AlurkerjaDb); access is enforced here.
 
 import {
-  EMPTY_WORKFLOW_SCHEMA,
+  parseStoredSchema,
   parseWorkflowSchema,
   type Folder,
   type FolderInput,
@@ -11,7 +11,6 @@ import {
   type OrgMembership,
   type WorkflowDetail,
   type WorkflowSaveInput,
-  type WorkflowSchemaV1,
   type WorkflowSummary,
 } from './contract'
 import { logActivity } from './activity'
@@ -61,15 +60,6 @@ function mapFolder(row: FolderRow): Folder {
     archivedAt: row.archived_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  }
-}
-
-function parseStoredSchema(raw: string): WorkflowSchemaV1 {
-  try {
-    const parsed = parseWorkflowSchema(JSON.parse(raw))
-    return parsed.ok ? parsed.schema : EMPTY_WORKFLOW_SCHEMA
-  } catch {
-    return EMPTY_WORKFLOW_SCHEMA
   }
 }
 

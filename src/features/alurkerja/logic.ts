@@ -1,7 +1,7 @@
 // Pure-TypeScript Conditional Logic JSON AST engine and snippet interpolator.
 // Zero `eval()` / `new Function()`. Shared by browser live preview and Durable Object server validation.
 
-import type { RunValues, WorkflowSchemaV1 } from './contract'
+import type { RunDetail, RunValues, WorkflowSchemaV1 } from './contract'
 
 export const LOGIC_OPS = [
   'is',
@@ -179,6 +179,20 @@ export function evaluateLogic(schema: WorkflowSchemaV1, values: RunValues): Logi
   }
 
   return { hiddenTasks, hiddenFields }
+}
+
+/**
+ * `evaluateLogic` for a run as its caller got it. Rules that depend on a task the caller may not see are not in the
+ * schema; their targets, which no rule in it mentions, stay as the Durable Object last computed them.
+ */
+export function evaluateRunLogic(run: Pick<RunDetail, 'schema' | 'taskRuns' | 'hiddenFields'>, values: RunValues): LogicEvaluation {
+  const live = evaluateLogic(run.schema, values)
+  const ruled = new Set(run.schema.rules.flatMap((r) => r.actions.map((a) => `${a.targetType}:${a.targetKey}`)))
+  for (const task of run.taskRuns) {
+    if (task.isHidden && !ruled.has(`task:${task.taskKey}`)) live.hiddenTasks.add(task.taskKey)
+  }
+  for (const key of run.hiddenFields) if (!ruled.has(`field:${key}`)) live.hiddenFields.add(key)
+  return live
 }
 
 /** Safely interpolates `{{field_key}}` placeholders in a snippet template into plain text (never HTML). */

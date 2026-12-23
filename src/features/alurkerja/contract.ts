@@ -1017,6 +1017,16 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
   }
 }
 
+/** A schema as stored in the database; empty when it cannot be read. */
+export function parseStoredSchema(raw: string): WorkflowSchemaV1 {
+  try {
+    const parsed = parseWorkflowSchema(JSON.parse(raw))
+    return parsed.ok ? parsed.schema : EMPTY_WORKFLOW_SCHEMA
+  } catch {
+    return EMPTY_WORKFLOW_SCHEMA
+  }
+}
+
 export function parseWorkflowSaveInput(body: unknown): { ok: true; data: WorkflowSaveInput } | { ok: false; error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { ok: false, error: 'Input alur kerja tidak valid.' }

@@ -35,7 +35,7 @@ import type {
   TableColumnDef,
   TableRowValue,
 } from '@/features/alurkerja/contract'
-import { evaluateLogic, interpolateSnippet } from '@/features/alurkerja/logic'
+import { evaluateRunLogic, interpolateSnippet } from '@/features/alurkerja/logic'
 import { CommentsPanel } from './CommentsPanel'
 import { RichView } from './RichText'
 import { LineEditor, type LineColumn, type LineRow } from '@/ui/line-editor/LineEditor'
@@ -180,7 +180,7 @@ export default function RunDetailPage() {
 
   // Live AST evaluation in browser so fields & tasks react immediately while typing
   const liveLogic = useMemo(
-    () => (run ? evaluateLogic(run.schema, draftValues) : { hiddenTasks: new Set<string>(), hiddenFields: new Set<string>() }),
+    () => (run ? evaluateRunLogic(run, draftValues) : { hiddenTasks: new Set<string>(), hiddenFields: new Set<string>() }),
     [run, draftValues],
   )
 

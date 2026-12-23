@@ -1,10 +1,10 @@
 // Comments (`ak_comments`), in-app notifications (`ak_notifications`), and Global Search (`⌘+K`).
 // Runs inside the Durable Object (`AlurkerjaDb`); access is enforced here.
 
+import { canViewTask, taskViewers } from './access'
 import { expandPrincipalUserIds, logActivity, notifyUsers } from './activity'
 import {
-  EMPTY_WORKFLOW_SCHEMA,
-  parseWorkflowSchema,
+  parseStoredSchema,
   type CommentEntityType,
   type CommentInput,
   type CommentItem,
@@ -18,7 +18,7 @@ import {
 } from './contract'
 import { canViewPage } from './pages'
 import { emitChange } from './realtime'
-import { canAccessRun, canViewTask } from './runs'
+import { canAccessRun } from './runs'
 import { getMembership } from './server'
 import { canViewWorkflow } from './workflows'
 
@@ -80,20 +80,13 @@ function resolveCommentEntity(
       entityId,
     ).toArray()[0]
     if (!task || !canAccessRun(sql, actor, { id: task.run_id, started_by: task.started_by })) return null
-    let schema = EMPTY_WORKFLOW_SCHEMA
-    try {
-      const parsed = parseWorkflowSchema(JSON.parse(task.schema_json))
-      if (parsed.ok) schema = parsed.schema
-    } catch {
-      // keep empty
-    }
-    const taskDef = schema.tasks.find((t) => t.key === task.task_key)
+    const taskDef = parseStoredSchema(task.schema_json).tasks.find((t) => t.key === task.task_key)
     if (!canViewTask(actor, taskDef)) return null
     const assignees = sql.exec<{ principal_type: 'user' | 'group'; principal_id: number }>(
       'SELECT principal_type, principal_id FROM ak_task_assignees WHERE task_run_id = ?',
       task.id,
     ).toArray().map((r): PrincipalRef => ({ type: r.principal_type, id: r.principal_id }))
-    const notifyUserIds = [task.started_by, ...expandPrincipalUserIds(sql, assignees)]
+    const notifyUserIds = taskViewers(sql, [task.started_by, ...expandPrincipalUserIds(sql, assignees)], taskDef)
     return {
       allowed: true,
       title: `${task.title} (${task.run_title})`,

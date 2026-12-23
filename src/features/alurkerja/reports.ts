@@ -3,10 +3,10 @@
 
 import type { ListPage, ListState } from '@/features/list/contract'
 import { listPage, type ListSpec } from '@/server/list'
+import { canViewTask, loadProgress, loadRestricted } from './access'
 import { logActivity } from './activity'
 import {
-  EMPTY_WORKFLOW_SCHEMA,
-  parseWorkflowSchema,
+  parseStoredSchema,
   type LibraryScope,
   type OrgMembership,
   type ReportFieldOption,
@@ -16,6 +16,7 @@ import {
   type SavedViewInput,
 } from './contract'
 import { getMembership } from './server'
+import { canViewWorkflow } from './workflows'
 
 type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
 
@@ -54,6 +55,7 @@ type RawReportRow = {
   workflow_id: number
   workflow_title: string
   workflow_emoji: string
+  version_id: number
   version_no: number
   title: string
   status: RunStatus
@@ -72,7 +74,7 @@ const REPORT_TABLE = `ak_workflow_runs r
   JOIN users u ON u.id = r.started_by`
 
 const REPORT_COLUMNS = `r.id, r.workflow_id, w.title AS workflow_title, w.emoji AS workflow_emoji,
-  v.version_no, r.title, r.status, r.started_by,
+  r.version_id, v.version_no, r.title, r.status, r.started_by,
   COALESCE(NULLIF(u.display_name, ''), u.username) AS started_by_name,
   r.due_at, r.completed_at, r.values_json, r.created_at, r.updated_at`
 
@@ -149,20 +151,9 @@ function formatFieldDisplay(val: unknown): string {
   return ''
 }
 
-function hydrateReportRows(sql: SqlStorage, rows: RawReportRow[], fieldKeys: string[]): ReportRunRow[] {
-  if (!rows.length) return []
-  const runIds = rows.map((r) => r.id)
-  const ph = runIds.map(() => '?').join(', ')
-  const counts = sql.exec<{ run_id: number; total: number; done: number }>(
-    `SELECT run_id,
-            SUM(CASE WHEN is_hidden = 0 THEN 1 ELSE 0 END) AS total,
-            SUM(CASE WHEN is_hidden = 0 AND status IN ('completed', 'approved') THEN 1 ELSE 0 END) AS done
-     FROM ak_task_runs
-     WHERE run_id IN (${ph})
-     GROUP BY run_id`,
-    ...runIds,
-  ).toArray()
-  const countMap = new Map(counts.map((c) => [c.run_id, c]))
+function hydrateReportRows(sql: SqlStorage, actor: OrgMembership, rows: RawReportRow[], fieldKeys: string[]): ReportRunRow[] {
+  const restricted = loadRestricted(sql, actor, rows.map((r) => r.version_id))
+  const progress = loadProgress(sql, rows, restricted)
 
   return rows.map((r) => {
     const fields: Record<string, string> = {}
@@ -174,11 +165,12 @@ function hydrateReportRows(sql: SqlStorage, rows: RawReportRow[], fieldKeys: str
       } catch {
         values = {}
       }
+      const left = restricted.get(r.version_id)?.fields
       for (const k of fieldKeys) {
-        fields[k] = formatFieldDisplay(values[k])
+        fields[k] = left?.has(k) ? '' : formatFieldDisplay(values[k])
       }
     }
-    const c = countMap.get(r.id)
+    const c = progress.get(r.id)
     return {
       id: r.id,
       workflowId: r.workflow_id,
@@ -219,7 +211,7 @@ export function listReportRuns(
     ok: true,
     data: {
       total: page.total,
-      items: hydrateReportRows(sql, page.items, fieldKeys),
+      items: hydrateReportRows(sql, actor, page.items, fieldKeys),
     },
   }
 }
@@ -242,7 +234,7 @@ export function exportReportRuns(
   return {
     ok: true,
     data: {
-      items: hydrateReportRows(sql, page.items, fieldKeys),
+      items: hydrateReportRows(sql, actor, page.items, fieldKeys),
       fieldKeys,
     },
   }
@@ -268,20 +260,11 @@ export function getWorkflowReportFields(sql: SqlStorage, actorId: number, workfl
     workflowId,
   ).toArray()[0]
   if (!wf) return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
-  if (wf.scope === 'private' && wf.owner_id !== actor.userId && actor.orgRole !== 'admin') {
-    return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
-  }
-
-  let schema = EMPTY_WORKFLOW_SCHEMA
-  try {
-    const parsed = parseWorkflowSchema(JSON.parse(wf.published_schema_json ?? wf.draft_json))
-    if (parsed.ok) schema = parsed.schema
-  } catch {
-    // keep empty
-  }
+  if (!canViewWorkflow(actor, wf)) return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
 
   const options: ReportFieldOption[] = []
-  for (const task of schema.tasks) {
+  for (const task of parseStoredSchema(wf.published_schema_json ?? wf.draft_json).tasks) {
+    if (!canViewTask(actor, task)) continue
     for (const w of task.widgets) {
       if (w.kind === 'field') {
         options.push({ key: w.key, label: w.label, type: w.type })

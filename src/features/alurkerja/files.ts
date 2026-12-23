@@ -2,19 +2,18 @@
 // Actual bytes live in Cloudflare R2 (`FILES`, handled in `uploads.ts`).
 
 import { getSetting } from '@/features/settings/read'
+import { canEditOrCompleteTask, canViewTask } from './access'
 import { logActivity } from './activity'
 import {
-  EMPTY_WORKFLOW_SCHEMA,
-  parseWorkflowSchema,
+  parseStoredSchema,
   type FileFieldValue,
   type FileMeta,
   type FileUploadTarget,
   type LibraryScope,
   type RunValues,
-  type WorkflowSchemaV1,
 } from './contract'
 import { emitChange } from './realtime'
-import { canAccessRun, canEditOrCompleteTask, canViewTask, loadTaskRunsForFileCheck, syncVisibilityAndRunStatus } from './runs'
+import { canAccessRun, loadTaskRunsForFileCheck, syncVisibilityAndRunStatus } from './runs'
 import { getMembership } from './server'
 import { canManageScope, canViewWorkflow } from './workflows'
 
@@ -46,15 +45,6 @@ function maxUploadBytes(sql: SqlStorage): number {
   const configured = Number(getSetting(sql, 'alurkerja.maxUploadMb') ?? 25)
   const clamped = Number.isFinite(configured) ? Math.min(Math.max(Math.round(configured), 1), 95) : 25
   return clamped * 1024 * 1024
-}
-
-function parseSchema(raw: string): WorkflowSchemaV1 {
-  try {
-    const res = parseWorkflowSchema(JSON.parse(raw))
-    return res.ok ? res.schema : EMPTY_WORKFLOW_SCHEMA
-  } catch {
-    return EMPTY_WORKFLOW_SCHEMA
-  }
 }
 
 function mapFileMeta(row: FileRow): FileMeta {
@@ -115,7 +105,7 @@ export function prepareFileUpload(sql: SqlStorage, actorId: number, target: File
     return { ok: false, status: 404, error: 'Eksekusi tidak ditemukan.' }
   }
 
-  const schema = parseSchema(run.schema_json)
+  const schema = parseStoredSchema(run.schema_json)
   const taskDef = schema.tasks.find((t) => t.key === target.taskKey)
   const taskRun = loadTaskRunsForFileCheck(sql, run.id).find((t) => t.taskKey === target.taskKey)
   if (!taskDef || !taskRun || !canViewTask(actor, taskDef)) {
@@ -184,7 +174,7 @@ export function recordUploadedFile(
       }
       values[target.widgetKey] = fieldVal
       sql.exec('UPDATE ak_workflow_runs SET values_json = ?, updated_at = ? WHERE id = ?', JSON.stringify(values), now, run.id)
-      syncVisibilityAndRunStatus(sql, run.id, run.status, parseSchema(run.schema_json), values, now)
+      syncVisibilityAndRunStatus(sql, run.id, run.status, parseStoredSchema(run.schema_json), values, now)
       emitChange(sql, { t: 'run', runId: run.id })
     }
   } else {
@@ -237,7 +227,7 @@ export function getFileAccess(
       return { ok: false, status: 404, error: 'File tidak ditemukan.' }
     }
     if (row.task_key) {
-      const schema = parseSchema(run.schema_json)
+      const schema = parseStoredSchema(run.schema_json)
       const taskDef = schema.tasks.find((t) => t.key === row.task_key)
       if (!canViewTask(actor, taskDef)) {
         return { ok: false, status: 404, error: 'File tidak ditemukan.' }
@@ -255,14 +245,19 @@ export function getFileAccess(
     if (canViewWorkflow(actor, wf)) {
       return { ok: true, data: { file: mapFileMeta(row), r2Key: row.r2_key } }
     }
-    // A guest assigned to any run of this workflow may download its template `file` content widgets.
+    // A guest may download the `file` content widgets of the tasks they see in a run of this workflow.
     if (actor.orgRole === 'guest') {
-      const runs = sql.exec<{ id: number; started_by: number }>(
-        'SELECT id, started_by FROM ak_workflow_runs WHERE workflow_id = ?',
+      const runs = sql.exec<{ id: number; started_by: number; version_id: number }>(
+        'SELECT id, started_by, version_id FROM ak_workflow_runs WHERE workflow_id = ?',
         wf.id,
       ).toArray()
-      if (runs.some((r) => canAccessRun(sql, actor, r))) {
-        return { ok: true, data: { file: mapFileMeta(row), r2Key: row.r2_key } }
+      const versionIds = new Set(runs.filter((r) => canAccessRun(sql, actor, r)).map((r) => r.version_id))
+      for (const versionId of versionIds) {
+        const version = sql.exec<{ schema_json: string }>('SELECT schema_json FROM ak_workflow_versions WHERE id = ?', versionId).one()
+        const shown = parseStoredSchema(version.schema_json).tasks.some(
+          (t) => canViewTask(actor, t) && t.widgets.some((w) => w.kind === 'content' && w.type === 'file' && w.fileId === row.id),
+        )
+        if (shown) return { ok: true, data: { file: mapFileMeta(row), r2Key: row.r2_key } }
       }
     }
     return { ok: false, status: 404, error: 'File tidak ditemukan.' }
@@ -304,8 +299,9 @@ export function deleteFile(
     if (!run || !canAccessRun(sql, actor, run)) {
       return { ok: false, status: 404, error: 'File tidak ditemukan.' }
     }
-    const schema = parseSchema(run.schema_json)
+    const schema = parseStoredSchema(run.schema_json)
     const taskDef = schema.tasks.find((t) => t.key === row.task_key)
+    if (!canViewTask(actor, taskDef)) return { ok: false, status: 404, error: 'File tidak ditemukan.' }
     const taskRun = loadTaskRunsForFileCheck(sql, run.id).find((t) => t.taskKey === row.task_key)
     if (taskDef && taskRun && canEditOrCompleteTask(actor, taskDef, taskRun)) allowed = true
   } else if (!allowed && row.workflow_id !== null) {
@@ -348,7 +344,7 @@ export function deleteFile(
       if (current && typeof current === 'object' && !Array.isArray(current) && 'fileId' in current && current.fileId === row.id) {
         values[row.widget_key] = null
         sql.exec('UPDATE ak_workflow_runs SET values_json = ?, updated_at = ? WHERE id = ?', JSON.stringify(values), now, run.id)
-        syncVisibilityAndRunStatus(sql, run.id, run.status, parseSchema(run.schema_json), values, now)
+        syncVisibilityAndRunStatus(sql, run.id, run.status, parseStoredSchema(run.schema_json), values, now)
       }
       emitChange(sql, { t: 'run', runId: run.id })
     }

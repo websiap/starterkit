@@ -3,7 +3,8 @@
 // Sockets receive short invalidation descriptors only — NEVER content (comment bodies, titles, field values).
 // Socket handlers (`connect`, `receive`, `disconnect`) NEVER write to SQLite.
 
-import type { CommentEntityType, OrgMembership } from './contract'
+import { canViewTask } from './access'
+import { parseStoredSchema, type CommentEntityType, type OrgMembership, type WorkflowTaskV1 } from './contract'
 import { getMembership } from './server'
 
 export const SOCKET_TAG = 'alurkerja'
@@ -165,14 +166,23 @@ export function flush(state: DurableObjectState, sql: SqlStorage, recheckSession
 
   const sessions = new Map<string, number | null>()
   const unreadCache = new Map<number, number>()
-  const taskRunToRun = new Map<number, number | null>()
+  const taskRuns = new Map<number, { runId: number; def: WorkflowTaskV1 | undefined } | null>()
 
-  const getRunIdForTaskRun = (taskRunId: number): number | null => {
-    if (!taskRunToRun.has(taskRunId)) {
-      const row = sql.exec<{ run_id: number }>('SELECT run_id FROM ak_task_runs WHERE id = ?', taskRunId).toArray()[0]
-      taskRunToRun.set(taskRunId, row?.run_id ?? null)
+  const getTaskRun = (taskRunId: number) => {
+    if (!taskRuns.has(taskRunId)) {
+      const row = sql.exec<{ run_id: number; task_key: string; schema_json: string }>(
+        `SELECT tr.run_id, tr.task_key, v.schema_json
+         FROM ak_task_runs tr
+         JOIN ak_workflow_runs r ON r.id = tr.run_id
+         JOIN ak_workflow_versions v ON v.id = r.version_id
+         WHERE tr.id = ?`,
+        taskRunId,
+      ).toArray()[0]
+      taskRuns.set(taskRunId, row
+        ? { runId: row.run_id, def: parseStoredSchema(row.schema_json).tasks.find((t) => t.key === row.task_key) }
+        : null)
     }
-    return taskRunToRun.get(taskRunId)!
+    return taskRuns.get(taskRunId) ?? null
   }
 
   for (const socket of sockets) {
@@ -210,8 +220,8 @@ export function flush(state: DurableObjectState, sql: SqlStorage, recheckSession
           if (change.entityType === 'run') {
             allowed = canSocketSeeRun(sql, actor, change.entityId)
           } else if (change.entityType === 'task_run') {
-            const runId = getRunIdForTaskRun(change.entityId)
-            allowed = runId !== null && canSocketSeeRun(sql, actor, runId)
+            const taskRun = getTaskRun(change.entityId)
+            allowed = taskRun !== null && canViewTask(actor, taskRun.def) && canSocketSeeRun(sql, actor, taskRun.runId)
           } else if (change.entityType === 'page') {
             allowed = canSocketSeePage(sql, actor, change.entityId)
           }

@@ -183,23 +183,14 @@ const runSummary = (run: RunHead) => ({
   totalTasks: run.totalTasks, completedTasks: run.completedTasks, createdAt: iso(run.createdAt), updatedAt: iso(run.updatedAt),
 })
 
-/**
- * A run as its caller may see it. `RunDetail` carries the whole schema, every value, and every decision; `taskRuns` alone
- * leaves out the tasks restricted to others. So everything here starts from the visible `taskRuns`, and a restricted
- * task's fields, values, and decisions never leave the Worker, not even through a snippet of another task.
- */
+/** A run as an agent reads it. The Durable Object already left out everything of a task restricted to others. */
 function runView(run: RunDetail) {
   const definitions = new Map(run.schema.tasks.map(task => [task.key, task]))
-  const permitted = run.taskRuns.flatMap(task => definitions.get(task.taskKey) ?? [])
-  const values: RunValues = {}
-  for (const task of permitted) {
-    for (const widget of task.widgets) if (widget.kind === 'field') values[widget.key] = run.values[widget.key] ?? null
-  }
   return {
     ...runSummary(run),
     timezone: run.timezone,
     tasks: run.taskRuns.filter(task => !task.isHidden && definitions.has(task.taskKey)).map(task => {
-      const { content, subtasks, fields } = describeTask(definitions.get(task.taskKey)!, { values, linkedPages: run.linkedPages })
+      const { content, subtasks, fields } = describeTask(definitions.get(task.taskKey)!, run)
       const approval = task.approvalState
       return {
         id: task.id,
@@ -214,7 +205,7 @@ function runView(run: RunDetail) {
         assignees: task.assignees,
         content,
         subtasks: subtasks.map(subtask => ({ ...subtask, done: task.subtasksDone.includes(subtask.id) })),
-        fields: fields.filter(field => !run.hiddenFields.includes(field.key)).map(field => ({ ...describeField(field, run.lookupOptions[field.key]), value: values[field.key] ?? null })),
+        fields: fields.filter(field => !run.hiddenFields.includes(field.key)).map(field => ({ ...describeField(field, run.lookupOptions[field.key]), value: run.values[field.key] ?? null })),
         approval: approval && {
           mode: approval.mode,
           steps: approval.steps.map((step, index) => ({

@@ -2,11 +2,20 @@
 // Runs inside the Durable Object (AlurkerjaDb); access is enforced here.
 
 import { getSetting } from '@/features/settings/read'
+import {
+  canEditOrCompleteTask,
+  canViewTask,
+  loadProgress,
+  loadRestricted,
+  principalMatchesActor,
+  restrictedParts,
+  taskViewers,
+  withoutRestricted,
+} from './access'
 import { expandPrincipalUserIds, logActivity, notifyUsers } from './activity'
 import {
-  EMPTY_WORKFLOW_SCHEMA,
   isFieldEmpty,
-  parseWorkflowSchema,
+  parseStoredSchema,
   validateFieldValue,
   type ApprovalDecisionInput,
   type ApprovalRecord,
@@ -90,15 +99,6 @@ function orgTimezone(sql: SqlStorage): string {
   return getSetting(sql, 'alurkerja.timezone') || 'Asia/Jakarta'
 }
 
-function parseSchema(raw: string): WorkflowSchemaV1 {
-  try {
-    const res = parseWorkflowSchema(JSON.parse(raw))
-    return res.ok ? res.schema : EMPTY_WORKFLOW_SCHEMA
-  } catch {
-    return EMPTY_WORKFLOW_SCHEMA
-  }
-}
-
 function parseJsonObject<T>(raw: string | null, fallback: T): T {
   if (!raw) return fallback
   try {
@@ -147,33 +147,6 @@ function filterValidPrincipals(sql: SqlStorage, refs: PrincipalRef[]): Principal
     }
   }
   return out
-}
-
-function principalMatchesActor(actor: OrgMembership, refs: PrincipalRef[]): boolean {
-  return refs.some(
-    (a) =>
-      (a.type === 'user' && a.id === actor.userId)
-      || (a.type === 'group' && actor.groupIds.includes(a.id)),
-  )
-}
-
-export function canViewTask(actor: OrgMembership, taskDef: WorkflowTaskV1 | undefined): boolean {
-  if (actor.orgRole === 'admin') return true
-  if (taskDef?.permissions?.mode === 'restricted') {
-    return principalMatchesActor(actor, taskDef.permissions.allow ?? [])
-  }
-  return true
-}
-
-export function canEditOrCompleteTask(actor: OrgMembership, taskDef: WorkflowTaskV1, taskRun: TaskRunView): boolean {
-  if (actor.orgRole === 'admin') return true
-  if (taskDef.permissions?.mode === 'restricted') {
-    return principalMatchesActor(actor, taskDef.permissions.allow ?? [])
-  }
-  if (actor.orgRole === 'guest' || taskDef.permissions?.mode === 'assignees_only') {
-    return principalMatchesActor(actor, taskRun.assignees)
-  }
-  return true
 }
 
 function isAssignedToRun(sql: SqlStorage, actor: OrgMembership, runId: number): boolean {
@@ -396,20 +369,28 @@ export function syncVisibilityAndRunStatus(
   }
 }
 
+/** A run as `actor` may see it: nothing of a task restricted to others is in the result. Every answer that carries a run is made here. */
 function buildRunDetail(sql: SqlStorage, actor: OrgMembership, row: RunRow): RunDetail {
-  const schema = parseSchema(row.schema_json)
-  const values = parseJsonObject<RunValues>(row.values_json, {})
-  const { hiddenFields } = evaluateLogic(schema, values)
-  const taskDefByKey = new Map(schema.tasks.map((t) => [t.key, t]))
-  const allTaskRuns = loadTaskRunsWithAssignees(sql, row.id)
-  const permittedTaskRuns = allTaskRuns.filter((t) => canViewTask(actor, taskDefByKey.get(t.taskKey)))
-  const visible = permittedTaskRuns.filter((t) => !t.isHidden)
+  const fullSchema = parseStoredSchema(row.schema_json)
+  const allValues = parseJsonObject<RunValues>(row.values_json, {})
+  // Rules are evaluated on everything, also for a caller who sees only part of it.
+  const { hiddenFields } = evaluateLogic(fullSchema, allValues)
+  const restricted = restrictedParts(actor, fullSchema)
+  const schema = withoutRestricted(fullSchema, restricted)
+  const slotKeys = new Set(schema.roleSlots.map((s) => s.key))
+  const taskRuns = loadTaskRunsWithAssignees(sql, row.id)
+    .filter((t) => !restricted.tasks.has(t.taskKey))
+    .map((t) =>
+      t.approvalState?.reopenTaskKey && restricted.tasks.has(t.approvalState.reopenTaskKey)
+        ? { ...t, approvalState: { ...t.approvalState, reopenTaskKey: null } }
+        : t,
+    )
+  const visible = taskRuns.filter((t) => !t.isHidden)
   const completedTasks = visible.filter((t) => t.status === 'completed' || t.status === 'approved').length
 
   const referencedPageIds: number[] = []
   const lookupOptions: Record<string, string[]> = {}
   for (const t of schema.tasks) {
-    if (!canViewTask(actor, t)) continue
     for (const w of t.widgets) {
       if (w.kind === 'content' && w.type === 'page') referencedPageIds.push(w.pageId)
       if (w.kind === 'field' && w.type === 'dropdown' && w.dataSetLookup) {
@@ -436,11 +417,13 @@ function buildRunDetail(sql: SqlStorage, actor: OrgMembership, row: RunRow): Run
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     schema,
-    values,
-    roleMap: parseJsonObject<Record<string, PrincipalRef>>(row.role_map_json, {}),
-    taskRuns: permittedTaskRuns,
-    approvals: loadApprovalHistory(sql, row.id),
-    hiddenFields: [...hiddenFields],
+    values: Object.fromEntries(Object.entries(allValues).filter(([key]) => !restricted.fields.has(key))),
+    roleMap: Object.fromEntries(
+      Object.entries(parseJsonObject<Record<string, PrincipalRef>>(row.role_map_json, {})).filter(([key]) => slotKeys.has(key)),
+    ),
+    taskRuns,
+    approvals: loadApprovalHistory(sql, row.id).filter((a) => !restricted.tasks.has(a.taskKey)),
+    hiddenFields: [...hiddenFields].filter((key) => !restricted.fields.has(key)),
     linkedPages: loadLinkedPages(sql, actor, referencedPageIds),
     lookupOptions,
     timezone: orgTimezone(sql),
@@ -548,7 +531,7 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
     return { ok: false, status: 400, error: 'Terbitkan alur kerja terlebih dahulu sebelum dijalankan.' }
   }
 
-  const schema = parseSchema(version.schema_json)
+  const schema = parseStoredSchema(version.schema_json)
   const timezone = orgTimezone(sql)
 
   // Build role map (template defaults + caller overrides, filtered to existing users/groups)
@@ -571,9 +554,13 @@ export function startRun(sql: SqlStorage, actorId: number, input: StartRunInput,
     }
   }
   if (input.initialValues) {
+    const restricted = restrictedParts(actor, schema)
     for (const [key, raw] of Object.entries(input.initialValues)) {
       const entry = fieldIndex.get(key)
       if (!entry) continue
+      if (restricted.fields.has(key)) {
+        return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengubah field pada tugas ini.' }
+      }
       const checked = validateFieldWithLookup(sql, entry.field, raw)
       if (!checked.ok) return { ok: false, status: 400, error: checked.error }
       values[key] = checked.value
@@ -696,25 +683,12 @@ export function listRuns(
     return canAccessRun(sql, actor, r)
   })
 
-  if (!visibleRows.length) return { ok: true, data: [] }
-
-  const runIds = visibleRows.map((r) => r.id)
-  const ph = runIds.map(() => '?').join(', ')
-  const counts = sql.exec<{ run_id: number; total: number; done: number }>(
-    `SELECT run_id,
-            SUM(CASE WHEN is_hidden = 0 THEN 1 ELSE 0 END) AS total,
-            SUM(CASE WHEN is_hidden = 0 AND status IN ('completed', 'approved') THEN 1 ELSE 0 END) AS done
-     FROM ak_task_runs
-     WHERE run_id IN (${ph})
-     GROUP BY run_id`,
-    ...runIds,
-  ).toArray()
-  const countMap = new Map(counts.map((c) => [c.run_id, c]))
+  const progress = loadProgress(sql, visibleRows, loadRestricted(sql, actor, visibleRows.map((r) => r.version_id)))
 
   return {
     ok: true,
     data: visibleRows.map((r) => {
-      const c = countMap.get(r.id)
+      const c = progress.get(r.id)
       return {
         id: r.id,
         workflowId: r.workflow_id,
@@ -761,7 +735,7 @@ export function updateRunValues(
     return { ok: false, status: 404, error: 'Eksekusi tidak ditemukan.' }
   }
 
-  const schema = parseSchema(row.schema_json)
+  const schema = parseStoredSchema(row.schema_json)
   const taskRuns = loadTaskRunsWithAssignees(sql, runId)
   const taskRunByKey = new Map(taskRuns.map((t) => [t.taskKey, t]))
   const taskDefByKey = new Map(schema.tasks.map((t) => [t.key, t]))
@@ -789,7 +763,7 @@ export function updateRunValues(
   if (input.subtasks) {
     const targetTask = taskRunByKey.get(input.subtasks.taskKey)
     const taskDef = taskDefByKey.get(input.subtasks.taskKey)
-    if (!targetTask || !taskDef) return { ok: false, status: 404, error: 'Tugas tidak ditemukan.' }
+    if (!targetTask || !taskDef || !canViewTask(actor, taskDef)) return { ok: false, status: 404, error: 'Tugas tidak ditemukan.' }
     if (!canEditOrCompleteTask(actor, taskDef, targetTask)) {
       return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengubah sub-tugas ini.' }
     }
@@ -853,7 +827,7 @@ export function completeTask(
     return { ok: false, status: 404, error: 'Eksekusi tidak ditemukan.' }
   }
 
-  const schema = parseSchema(row.schema_json)
+  const schema = parseStoredSchema(row.schema_json)
   const values = parseJsonObject<RunValues>(row.values_json, {})
   const { hiddenFields, hiddenTasks } = evaluateLogic(schema, values)
   const taskRuns = loadTaskRunsWithAssignees(sql, runId).map((t) => ({ ...t, isHidden: hiddenTasks.has(t.taskKey) }))
@@ -924,7 +898,7 @@ export function decideApproval(
     return { ok: false, status: 404, error: 'Eksekusi tidak ditemukan.' }
   }
 
-  const schema = parseSchema(row.schema_json)
+  const schema = parseStoredSchema(row.schema_json)
   const values = parseJsonObject<RunValues>(row.values_json, {})
   const { hiddenTasks } = evaluateLogic(schema, values)
   const taskRuns = loadTaskRunsWithAssignees(sql, runId).map((t) => ({ ...t, isHidden: hiddenTasks.has(t.taskKey) }))
@@ -1040,7 +1014,7 @@ export function decideApproval(
 
   notifyUsers(
     sql,
-    [row.started_by],
+    taskViewers(sql, [row.started_by], taskDef),
     input.decision === 'approved' ? 'approval_approved' : 'approval_rejected',
     `${actorName} ${input.decision === 'approved' ? 'menyetujui' : 'menolak'} "${target.title}" pada "${row.title}"`,
     `/app/runs/${runId}?task=${encodeURIComponent(taskKey)}`,
@@ -1079,14 +1053,14 @@ export function resetApproval(
     return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengajukan ulang persetujuan ini.' }
   }
 
-  const schema = parseSchema(row.schema_json)
+  const schema = parseStoredSchema(row.schema_json)
   const taskDef = schema.tasks.find((t) => t.key === taskKey)
   const target = sql.exec<{ id: number; kind: string }>(
     'SELECT id, kind FROM ak_task_runs WHERE run_id = ? AND task_key = ?',
     runId,
     taskKey,
   ).toArray()[0]
-  if (!target || !taskDef || target.kind !== 'approval') {
+  if (!target || !taskDef || target.kind !== 'approval' || !canViewTask(actor, taskDef)) {
     return { ok: false, status: 404, error: 'Tugas persetujuan tidak ditemukan.' }
   }
 
@@ -1121,11 +1095,11 @@ export function reopenTask(
     return { ok: false, status: 404, error: 'Eksekusi tidak ditemukan.' }
   }
 
-  const schema = parseSchema(row.schema_json)
+  const schema = parseStoredSchema(row.schema_json)
   const taskRuns = loadTaskRunsWithAssignees(sql, runId)
   const target = taskRuns.find((t) => t.taskKey === taskKey)
   const taskDef = schema.tasks.find((t) => t.key === taskKey)
-  if (!target || !taskDef) return { ok: false, status: 404, error: 'Tugas tidak ditemukan.' }
+  if (!target || !taskDef || !canViewTask(actor, taskDef)) return { ok: false, status: 404, error: 'Tugas tidak ditemukan.' }
 
   if (!canEditOrCompleteTask(actor, taskDef, target)) {
     return { ok: false, status: 403, error: 'Anda tidak memiliki izin untuk mengubah tugas ini.' }
@@ -1174,7 +1148,8 @@ export function reassignTask(
     runId,
     taskKey,
   ).toArray()[0]
-  if (!target) return { ok: false, status: 404, error: 'Tugas tidak ditemukan.' }
+  const taskDef = parseStoredSchema(row.schema_json).tasks.find((t) => t.key === taskKey)
+  if (!target || !canViewTask(actor, taskDef)) return { ok: false, status: 404, error: 'Tugas tidak ditemukan.' }
 
   const valid = filterValidPrincipals(sql, assignees)
   sql.exec('DELETE FROM ak_task_assignees WHERE task_run_id = ?', target.id)
@@ -1189,7 +1164,7 @@ export function reassignTask(
   sql.exec('UPDATE ak_workflow_runs SET updated_at = ? WHERE id = ?', now, runId)
   notifyUsers(
     sql,
-    expandPrincipalUserIds(sql, valid),
+    taskViewers(sql, expandPrincipalUserIds(sql, valid), taskDef),
     'task_assigned',
     `Anda ditugaskan pada tugas di eksekusi "${row.title}"`,
     `/app/runs/${runId}?task=${encodeURIComponent(taskKey)}`,
@@ -1219,6 +1194,7 @@ export function myWork(
     workflow_id: number
     workflow_title: string
     workflow_emoji: string
+    version_id: number
     task_key: string
     title: string
     kind: 'task' | 'approval'
@@ -1232,7 +1208,7 @@ export function myWork(
     taskRunRows = sql.exec<AssignedRow>(
       `SELECT DISTINCT tr.id, tr.run_id, r.title AS run_title,
               r.workflow_id, w.title AS workflow_title, w.emoji AS workflow_emoji,
-              tr.task_key, tr.title, tr.kind, tr.is_stop, tr.status, tr.due_at
+              r.version_id, tr.task_key, tr.title, tr.kind, tr.is_stop, tr.status, tr.due_at
        FROM ak_task_assignees a
        JOIN ak_task_runs tr ON tr.id = a.task_run_id
        JOIN ak_workflow_runs r ON r.id = tr.run_id
@@ -1253,7 +1229,7 @@ export function myWork(
     taskRunRows = sql.exec<AssignedRow>(
       `SELECT DISTINCT tr.id, tr.run_id, r.title AS run_title,
               r.workflow_id, w.title AS workflow_title, w.emoji AS workflow_emoji,
-              tr.task_key, tr.title, tr.kind, tr.is_stop, tr.status, tr.due_at
+              r.version_id, tr.task_key, tr.title, tr.kind, tr.is_stop, tr.status, tr.due_at
        FROM ak_task_assignees a
        JOIN ak_task_runs tr ON tr.id = a.task_run_id
        JOIN ak_workflow_runs r ON r.id = tr.run_id
@@ -1275,6 +1251,10 @@ export function myWork(
     ).toArray()
   }
 
+  // Someone may be assigned to a task they may not see (it is restricted to others): it is no work of theirs.
+  const restricted = loadRestricted(sql, actor, taskRunRows.map((r) => r.version_id))
+  const visibleRows = taskRunRows.filter((r) => !restricted.get(r.version_id)?.tasks.has(r.task_key))
+
   const standaloneRows = sql.exec<StandaloneRow>(
     `SELECT id, owner_id, title, due_at, snoozed_until, status, created_at, completed_at
      FROM ak_standalone_tasks
@@ -1289,7 +1269,7 @@ export function myWork(
     data: {
       timezone,
       orgRole: actor.orgRole,
-      taskRuns: taskRunRows.map((r) => ({
+      taskRuns: visibleRows.map((r) => ({
         id: r.id,
         runId: r.run_id,
         runTitle: r.run_title,
