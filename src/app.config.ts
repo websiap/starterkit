@@ -38,6 +38,9 @@ export const PASSWORD_MIN = PROJECT.passwordMinLength ?? 12
 /** How many digits the PIN of an account with `role` has (ProjectConfig `memberPin`), or undefined: it has a password. A function, so tests can set the option. */
 export const pinOf = (role: 'admin' | 'member' | undefined) => role === 'member' ? PROJECT.memberPin : undefined
 
+/** How many days a session lasts (ProjectConfig `sessionDays`). A function, so tests can set the option. */
+export const sessionDays = () => PROJECT.sessionDays ?? 7
+
 /** What an account with `role` signs in with, inside a sentence: "kata sandi", or "PIN" (ProjectConfig `memberPin`). */
 export const secretWord = (role: 'admin' | 'member' | undefined) => pinOf(role) ? 'PIN' : t('kata sandi')
 
