@@ -19,7 +19,7 @@ const memberCookie = (admin: string) => accountSession(admin, 'member')
 
 describe('account screens', () => {
   it('shows only setup before the first admin exists', async () => {
-    for (const path of ['/login', '/signup', '/password', '/app', '/admin/users']) expect(await location(path)).toBe('/setup')
+    for (const path of ['/login', '/signup', '/password', '/app/notes', '/admin/users']) expect(await location(path)).toBe('/setup')
     expect((await call('/setup')).status).toBe(200)
   })
 
@@ -62,12 +62,12 @@ describe('SPA areas', () => {
 
   it('loads the matching bundle and stylesheet', async () => {
     const { cookie } = await bootstrapAdmin()
-    const app = await (await call('/app', { cookie })).text()
+    const app = await (await call('/app/notes', { cookie })).text()
     expect(app).toContain('/src/app.tsx')
     expect(app).not.toContain('/src/admin.tsx')
     expect(app).toContain('viewport-fit=cover, interactive-widget=resizes-content')
     // A project's head.tsx may leave the starter's stylesheet out of /app (an area with its own layout and look).
-    if (projectHead?.starterStylesheet?.('/app') ?? true) expect(app).toContain('/src/ui/style.css')
+    if (projectHead?.starterStylesheet?.('/app/notes') ?? true) expect(app).toContain('/src/ui/style.css')
     else expect(app).not.toContain('/src/ui/style.css')
     // A public page the starter renders: the home page may belong to a project plugin with its own document.
     const page = await (await call('/tidak-ada')).text()
