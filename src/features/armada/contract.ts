@@ -121,3 +121,21 @@ export function parseNote(value: unknown): { note: string | null } | Failure {
   const note = text(record(value)?.note)
   return note.length > BOOKING_LIMITS.note ? invalid(`Catatan paling panjang ${BOOKING_LIMITS.note} karakter.`) : { note: note || null }
 }
+
+// Calendar and home (SPEC 10, 11)
+
+/** All that anybody learns of a booking from the calendar. `held_until` is when it ended, or will end. */
+export type CalendarEntry = {
+  id: number; car: { id: number; name: string }; booker: string; own: boolean
+  starts_at: string; held_until: string; purpose: Purpose; shown: Shown
+}
+export type Calendar = { entries: CalendarEntry[]; cars: { id: number; name: string }[] }
+
+/** For everyone, without names. The average and the most booked cars count the last 30 days. */
+export type Figures = {
+  cars: number; in_use: number; free: number; upcoming: number
+  average_minutes: number | null
+  popular: { name: string; plate: string; bookings: number }[]
+}
+/** `waiting`: how many requests wait for an admin; null for employees. */
+export type Home = { own: Booking[]; waiting: number | null; figures: Figures }

@@ -1,5 +1,6 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as bookings from './bookings'
+import * as calendar from './calendar'
 import * as cars from './cars'
 import type { BookingChange, BookingInput, CarInput } from './contract'
 
@@ -78,6 +79,8 @@ const plugin = definePlugin({
     armadaCreateBooking: write(({ storage }: RpcContext, userId: number, input: BookingInput) => bookings.createBooking(storage, userId, input)),
     armadaCancelBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.cancelBooking(storage, userId, id, note)),
     armadaFinishBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.finishBooking(storage, userId, id, note)),
+    armadaCalendar: read(({ sql }: RpcContext, userId: number, range: { from: string; to: string; car: number | null }) => calendar.calendar(sql, userId, range)),
+    armadaHome: read(({ sql }: RpcContext, userId: number) => calendar.home(sql, userId)),
     armadaListAllBookings: read(({ sql }: RpcContext, userId: number, search: string) => bookings.listAllBookings(sql, userId, search)),
     armadaOpenBookings: read(({ sql }: RpcContext, userId: number, carId: number) => bookings.openBookings(sql, userId, carId)),
     armadaApproveBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.approveBooking(storage, userId, id, note)),
@@ -86,7 +89,10 @@ const plugin = definePlugin({
     armadaChangeBooking: write(({ storage }: RpcContext, userId: number, id: number, input: BookingChange) => bookings.changeBooking(storage, userId, id, input)),
   },
   // The starter switches accounts on and off; what a switched-off one had booked is freed in the same call (SPEC 8).
-  afterWrite: ({ storage }, method) => { if (method === 'updateUser') bookings.dropInactive(storage) },
+  afterWrite: ({ sql, storage }, method) => {
+    if (method === 'updateUser') bookings.dropInactive(storage)
+    if (method === 'updateUser' || method.startsWith('armada')) calendar.forgetFigures(sql)
+  },
 })
 export default plugin
 

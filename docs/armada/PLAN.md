@@ -1,6 +1,6 @@
 # Armada: build plan
 
-Status: phase 4, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 5, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -15,8 +15,8 @@ Status: phase 4, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screen
 ## Files of the plugin
 
 - `contract.ts`: types, limits, input checks with their messages; `status.ts`: the shown status and who may do what (both pure, shared with the browser).
-- `time.ts`: office-zone days and instants (pure). `phone.ts`: the login's digits (pure).
-- `overlap.ts`: the one collision fragment. `cars.ts`, `bookings.ts`, `calendar.ts`, `figures.ts`, `report.ts`, `notifications.ts`: rules and SQL, inside the Durable Object.
+- `time.ts`: office-zone days and instants (pure). `schedule.ts`: the days of the calendar's views (pure). `phone.ts`: the login's digits (pure).
+- `overlap.ts`: the one collision fragment. `cars.ts`, `bookings.ts`, `calendar.ts` (with the home figures), `report.ts`, `notifications.ts`: rules and SQL, inside the Durable Object.
 - `plugin.ts`: migrations, RPC entries, the `afterWrite` hook. `settings.ts`, `client.ts`, `routes/`, `app/`, `admin/`.
 
 ## Phases
@@ -58,8 +58,8 @@ Exit: the whole path from request to finished works with two accounts, and an ea
 
 ### 4. Calendar and home
 
-- [ ] `armadaCalendar` with its narrow answer; month, week, and list from `usecase/ruangtim`, by office-zone day; filter by car.
-- [ ] `/app`: own bookings, the admin's waiting number, figures, two charts, the one-minute memory.
+- [x] `armadaCalendar` with its narrow answer; month, week, and list from `usecase/ruangtim`, by office-zone day; filter by car.
+- [x] `/app`: own bookings, the admin's waiting number, figures, two charts, the one-minute memory.
 
 Exit: every employee sees who has which car and when, without destinations. Tests: TC-24, TC-25, TC-26.
 
@@ -101,3 +101,4 @@ Email and reminders, car photos, drivers, a log of real kilometres, maintenance 
 - 2026-12-25: phase 1 built. The starter's "Pengguna" page writes "Member", not the project's "Pegawai": its text is fixed there (reported, not worked around).
 - 2026-12-25: a plate is unique without its spaces (review of phase 1): `armada_0002_plate_unspaced`. Phase 2 built.
 - 2026-12-25: phase 3 built. Proved: the plugin's `afterWrite` runs after the starter's `updateUser`, in the same call (TC-22, through the API); that the hook runs inside the write lock is the starter's own test (`tests/plugins.test.ts`).
+- 2026-12-25: phase 4 built. The home page's two charts are the plugin's own bars: names on the axis of the starter's `BarChart` overlap at 360 px.

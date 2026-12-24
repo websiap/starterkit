@@ -70,6 +70,18 @@ export function listAllBookings(sql: SqlStorage, userId: number, search: string,
   return bookingPage(sql, viewerOf(sql, userId), params, spec, iso(at), { where: '1', params: [] })
 }
 
+/** The caller's running and next bookings, for the home page. */
+export function ownOpenBookings(sql: SqlStorage, userId: number, at: number): Booking[] {
+  const now = iso(at)
+  return sql.exec<Row>(`SELECT ${COLUMNS} FROM ${TABLES} WHERE b.user_id = ? AND b.status IN ('pending', 'approved') AND b.ends_at > ? ORDER BY b.starts_at, b.id LIMIT 5`, userId, now)
+    .toArray().map((row) => toBooking(row, viewerOf(sql, userId), now))
+}
+
+export function waitingCount(sql: SqlStorage, at: number): number {
+  const { where, params } = shownWhere('pending', iso(at))
+  return sql.exec<{ total: number }>(`SELECT count(*) AS total FROM armada_bookings b WHERE ${where}`, ...params).one().total
+}
+
 /** A car's bookings that have not ended, for the admin who is about to switch it off (SPEC 8). */
 export function openBookings(sql: SqlStorage, userId: number, carId: number, at = Date.now()): Booking[] {
   const now = iso(at)

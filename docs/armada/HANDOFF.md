@@ -5,18 +5,18 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-25)
 
 - Repository and branch: `usecase/armada` in its own worktree. Nothing is pushed yet: the branch exists on this computer only.
-- Done: phases 1 to 3 of `PLAN.md` (accounts by phone number, time zone, cars; booking a car; approval, changing, finishing, switching off).
-- Current goal: phase 4, calendar and home.
+- Done: phases 1 to 4 of `PLAN.md` (accounts by phone number, time zone, cars; booking a car; approval, changing, finishing, switching off; calendar and home).
+- Current goal: phase 5, notifications.
 - Uncommitted or half-done: none.
 - Checks: `bun run check`, `bun run test`, and `bun run init-project --check` pass; every page so far checked in the browser at desktop width and 360 px.
 
 ## Next
 
-1. Phase 4, step 1 of `PLAN.md`. The user asked for phases 1 to 6 in order; stop after phase 6, or earlier when something needs the user or the starter.
+1. Phase 5, step 1 of `PLAN.md`. The user asked for phases 1 to 6 in order; stop after phase 6, or earlier when something needs the user or the starter.
 
 ## What exists
 
-- `src/project/config.ts`: combined areas, phone login, role names. The plugin `src/features/armada/`: all four tables (`armada_0001_core`), `cars.ts`, `bookings.ts`, `overlap.ts` (the one collision rule), `status.ts` (the shown status, who may do what), `time.ts`, `phone.ts`, the setting `armada.timezone`, and the tests' helpers (`test-kit.ts`: `office()`, `newCar`, `newBooking`, `travel`).
+- `src/project/config.ts`: combined areas, phone login, role names. The plugin `src/features/armada/`: all four tables (`armada_0001_core`), `cars.ts`, `bookings.ts`, `overlap.ts` (the one collision rule), `status.ts` (the shown status, who may do what), `calendar.ts`, `schedule.ts`, `time.ts`, `phone.ts`, the setting `armada.timezone`, and the tests' helpers (`test-kit.ts`: `office()`, `newCar`, `newBooking`, `travel`).
 - `docs/armada/`: `SPEC.md`, `PLAN.md`, `spec-interactive.html` (overview and simulator, in Indonesian). `AGENTS.project.md` has the domain terms and project rules.
 
 ## Good to know

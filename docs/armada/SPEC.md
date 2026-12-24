@@ -244,7 +244,7 @@ List with search and a filter on availability; add and change in a side sheet; a
 - A button "Pesan Mobil", and the person's running and next bookings.
 - Admins: the number waiting for approval, linked to the queue.
 - Figures for everyone, without names: Total mobil, Sedang dipakai (approved and under way), Pesanan mendatang (Menunggu and Disetujui not yet started), Rata-rata durasi.
-- Two charts: Mobil terpopuler (the five most booked) and Status mobil (Dipakai, Tersedia, Tidak tersedia, right now).
+- Two charts, with a bar per name: Mobil terpopuler (the five most booked) and Status mobil (Dipakai, Tersedia, Tidak tersedia, right now).
 - Average and most booked count approved and finished bookings that started in the last 30 days. The figures are kept in the Durable Object's memory for at most one minute and dropped at every write of the plugin.
 
 `/` and `/admin` lead to `/app`.
@@ -298,7 +298,7 @@ Decided with the approval of this document (user, 2026-12-25); these were propos
 
 ## 15. Reuse and limits
 
-- **Starter**: accounts, settings, lists, `mobileNav`, install on a phone, `StatCard`, `BarChart`, `DataTable`, `FormSheet`, `CopyTsv`, `src/ui/period.ts`, backup.
+- **Starter**: accounts, settings, lists, `mobileNav`, install on a phone, `StatCard`, `DataTable`, `FormSheet`, `CopyTsv`, `src/ui/period.ts`, backup.
 - **Copied with their tests, never imported**: `usecase/bimbel` `time.ts` (`zonedInstant`, `addDays`) and the test clock `travel`; `usecase/donations` `whatsapp.ts` (phone login); `usecase/ruangtim` `app/events/Calendar.tsx` and `monthGrid`; `usecase/urunjawab` `notifications.ts` and its bell; `usecase/absensi` `reports/csv.ts` (`csvCell`, `toCsv`).
 - **No starter change is needed.** No R2, no alarm, no new secret or binding.
 - **Free plan**, for an office of 100 people, 20 cars, and 40 bookings a day: a booking's whole life writes some 30 rows with indexes, so about 1,200 of 100,000 a day. A calendar month reads at most about 3,000 rows and a free-car list about 1,200; 300 of each a day are about 1.3 of 5 million.
