@@ -2,8 +2,8 @@
 // matches only terms of 3 characters or more; shorter ones are looked for in titles with LIKE.
 
 export const wordsOf = (input: string) => [...new Set(input.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 8)
-/** Each word quoted, so FTS5 operators typed by people mean nothing. `any`: one word is enough. */
-export const ftsQuery = (words: string[], any = false) => words.map(word => `"${word}"`).join(any ? ' OR ' : ' ')
+/** Every word is needed. Each is quoted, so FTS5 operators typed by people mean nothing. */
+export const ftsQuery = (words: string[]) => words.map(word => `"${word}"`).join(' ')
 /** A `LIKE` pattern (with `ESCAPE '\'`) that finds `input` anywhere. */
 export const likePattern = (input: string) => `%${input.replace(/[\\%_]/g, char => `\\${char}`)}%`
 

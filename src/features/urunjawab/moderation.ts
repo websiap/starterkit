@@ -5,6 +5,7 @@ import {
   type AdminSummary, type Counts, type Fail, type Moderator, type ReportItem, type ReportReason, type ReviewItem, type Tag,
 } from './contract'
 import { getSetting } from '@/features/settings/read'
+import { keptBySize } from './cache'
 import { notify } from './notifications'
 import { announceAnswer, attempt, postRow, publicPost, remove, setStatus, tagsOf, type PostRow, type Storage } from './posts'
 import { removeComment } from './reactions'
@@ -182,8 +183,9 @@ export function setModerator(storage: Storage, target: number, on: boolean, now 
 
 export function adminSummary(sql: SqlStorage, turnstile: boolean): AdminSummary {
   const count = (query: string) => sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${query}`).one().n
+  const total = (query: string) => keptBySize(sql, query, () => count(query), rows => rows)
   return {
-    members: count('users WHERE active = 1'), questions: count('uj_questions WHERE listed = 1'),
+    members: total('users WHERE active = 1'), questions: total('uj_questions WHERE listed = 1'),
     waiting: count("uj_posts WHERE status = 'pending'"), reports: count("uj_reports WHERE status = 'open'"),
     google: getSetting(sql, 'auth.googleEnabled') && getSetting(sql, 'auth.publicSignup'), turnstile,
   }

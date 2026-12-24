@@ -223,7 +223,9 @@ Sidebar in `/app`: `Notifikasi` (the landing page), `Tulisan saya` (own posts by
 ## 11. Quota and scale
 
 - Visitors: question data and lists come from a cache in the Worker (30 seconds), then from the Durable Object's memory, which is cleared on writes. Signed-in requests skip the Worker's cache, so people always see their own writes.
-- Estimate for 50,000 page views a day: 50,000 of 100,000 requests, and at about 30 rows per uncached page at most 1.5M of 5M rows read. A view writes nothing.
+- Rows read by an uncached page, measured with 50,000 questions (`rows.test.ts` holds these limits): a list about 200, a question about 25, a tag at most 550, or 1,800 for `Ramai` and `Belum terjawab` of a tag with more than 500 questions, a search at most 1,600, similar questions at most 100 for each word typed. A view writes nothing.
+- Estimate for 50,000 page views a day: 50,000 of 100,000 requests, and, with half of the views from a cache and most of the others questions, about 2M of 5M rows read.
+- What would read a whole table is bounded. Of the posts that match a search only the newest 500 are ranked. A tag with more than 500 questions lists them in the order they were asked, and sorts only its newest 500 by `Ramai` and `Belum terjawab`. The sitemap and the totals on `/admin` are kept an hour for every 5,000 questions, through writes.
 - One database serves one community. The target is up to 50,000 questions.
 
 ## 12. Decisions

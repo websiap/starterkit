@@ -4,7 +4,7 @@ import {
   LIMITS, missing,
   type CommentView, type Fail, type PostView, type QuestionList, type QuestionPage, type QuestionRef, type QuestionSummary, type Revision, type RevisionPage, type Sort, type Tag, type TagRef,
 } from './contract'
-import { cached } from './cache'
+import { cached, keptBySize } from './cache'
 import { plainText } from './markdown'
 import { canEdit, canRemove, canSee, ownAnswer, postRow, questionIdOf, questionRow, tagsOf, type PostRow } from './posts'
 import { mentionedHandles } from './reactions'
@@ -41,24 +41,32 @@ function summaries(sql: SqlStorage, rows: SummaryRow[]): QuestionSummary[] {
   }))
 }
 
-/** Above this many questions a tag's list follows the sorted index and keeps the questions with the tag. */
+/**
+ * A tag with more questions than this is not sorted as a whole: `terbaru` follows the order in which they were asked
+ * (not published, which differs only by the time a review took), and the other sorts look at this many of the newest.
+ */
 const SMALL_TAG = 500
 
 /** One page of listed questions. `cursor` is the `next` of the page before; one that is not valid starts at the top. */
 export function listQuestions(sql: SqlStorage, sort: Sort, tag: Tag | null, cursor: string | null): QuestionList {
   return cached(sql, `list:${sort}:${tag?.id ?? ''}:${cursor ?? ''}`, () => {
     const column = sort === 'ramai' ? 'hot' : 'created_at'
+    const large = tag !== null && tag.question_count > SMALL_TAG, asAsked = large && sort === 'terbaru'
     const where = ['q.listed = 1'], params: unknown[] = []
     if (sort === 'belum') where.push('q.answer_count = 0 AND q.closed_reason IS NULL')
-    const at = cursor?.match(/^([-\d.e+:TZ]{1,40})_(\d{1,16})$/)
-    const value = at && (column === 'hot' ? Number(at[1]) : at[1])
-    if (at && !Number.isNaN(value)) { where.push(`(q.${column}, q.post_id) < (?, ?)`); params.push(value, Number(at[2])) }
     // CROSS JOIN keeps SQLite to the order written here.
     let from = 'uj_questions q'
-    if (tag && tag.question_count <= SMALL_TAG) { from = 'uj_question_tags l CROSS JOIN uj_questions q ON q.post_id = l.question_id'; where.unshift('l.tag_id = ?'); params.unshift(tag.id) }
-    else if (tag) { where.push('EXISTS (SELECT 1 FROM uj_question_tags l WHERE l.question_id = q.post_id AND l.tag_id = ?)'); params.push(tag.id) }
+    if (tag) {
+      const tagged = 'SELECT question_id FROM uj_question_tags WHERE tag_id = ?'
+      from = `(${tagged}${large && !asAsked ? ` ORDER BY question_id DESC LIMIT ${SMALL_TAG}` : ''}) l CROSS JOIN uj_questions q ON q.post_id = l.question_id`
+      params.push(tag.id)
+    }
+    const at = cursor?.match(/^([-\d.e+:TZ]{1,40})_(\d{1,16})$/)
+    const value = at && (column === 'hot' ? Number(at[1]) : at[1])
+    if (at && asAsked) { where.push('l.question_id < ?'); params.push(Number(at[2])) }
+    else if (at && !Number.isNaN(value)) { where.push(`(q.${column}, q.post_id) < (?, ?)`); params.push(value, Number(at[2])) }
     const ids = sql.exec<{ post_id: number }>(`SELECT q.post_id FROM ${from} WHERE ${where.join(' AND ')}
-      ORDER BY q.${column} DESC, q.post_id DESC LIMIT ?`, ...params, LIMITS.page + 1).toArray().map(row => row.post_id)
+      ORDER BY ${asAsked ? 'l.question_id DESC' : `q.${column} DESC, q.post_id DESC`} LIMIT ?`, ...params, LIMITS.page + 1).toArray().map(row => row.post_id)
     const rows = summaryRows(sql, ids.slice(0, LIMITS.page))
     const last = rows.at(-1)
     return { items: summaries(sql, rows), next: ids.length > LIMITS.page && last ? `${last[column]}_${last.post_id}` : null }
@@ -149,10 +157,12 @@ export function history(sql: SqlStorage, userId: number, id: number): RevisionPa
 
 // ---- Search ----
 
-/** Posts looked at for one query, best first; enough for several pages, and the rows read stay bounded. */
+/** Of the posts that match, only this many of the newest are ranked, so a word that is everywhere does not read them all. */
+const RANKED = 500
+/** Posts kept from the ranking, best first; enough for several pages. */
 const CANDIDATES = 200
 /** Words under 3 characters have no trigram: they are looked for in the titles of the newest questions. */
-const SHORT_WORD_TITLES = 2000
+const SHORT_WORD_TITLES = 1000
 
 /** Listed questions whose title, body, or an answer has every word; the best match first, each question once. */
 export function search(sql: SqlStorage, query: string, page: number): QuestionList {
@@ -163,8 +173,8 @@ export function search(sql: SqlStorage, query: string, page: number): QuestionLi
     const inTitle = short.map(() => "q.title LIKE ? ESCAPE '\\'").join(' AND ') || '1'
     const patterns = short.map(likePattern)
     const found = long.length
-      ? sql.exec<{ id: number }>(`SELECT q.post_id AS id FROM (SELECT rowid, bm25(uj_search, 5, 1) AS rank FROM uj_search WHERE uj_search MATCH ? ORDER BY rank LIMIT ${CANDIDATES}) s
-          CROSS JOIN uj_posts p ON p.id = s.rowid CROSS JOIN uj_questions q ON q.post_id = COALESCE(p.question_id, p.id)
+      ? sql.exec<{ id: number }>(`SELECT q.post_id AS id FROM (SELECT id, rank FROM (SELECT rowid AS id, bm25(uj_search, 5, 1) AS rank FROM uj_search WHERE uj_search MATCH ? ORDER BY rowid DESC LIMIT ${RANKED}) ORDER BY rank LIMIT ${CANDIDATES}) s
+          CROSS JOIN uj_posts p ON p.id = s.id CROSS JOIN uj_questions q ON q.post_id = COALESCE(p.question_id, p.id)
           WHERE q.listed = 1 AND ${inTitle} ORDER BY s.rank`, ftsQuery(long), ...patterns)
       : sql.exec<{ id: number }>(`SELECT q.post_id AS id FROM (SELECT post_id, title FROM uj_questions WHERE listed = 1 ORDER BY created_at DESC, post_id DESC LIMIT ${SHORT_WORD_TITLES}) q
           WHERE ${inTitle} LIMIT ${CANDIDATES}`, ...patterns)
@@ -175,14 +185,21 @@ export function search(sql: SqlStorage, query: string, page: number): QuestionLi
 }
 
 export type Similar = QuestionRef & { answer_count: number; accepted: boolean }
-/** Up to 5 questions whose title shares words with `title`, shown while someone types one. */
+/** Titles looked at for one word: a word with more says little about the subject. */
+const TITLES_PER_WORD = 100
+/** Up to 5 questions whose title shares words with `title`, shown while someone types one. A rare word counts for more. */
 export function similar(sql: SqlStorage, title: string): Similar[] {
-  const words = subjectWords(title)
-  if (!words.length) return []
-  return sql.exec<{ id: number; title: string; slug: string; answer_count: number; accepted_answer_id: number | null }>(`SELECT q.post_id AS id, q.title, q.slug, q.answer_count, q.accepted_answer_id
-    FROM (SELECT rowid, bm25(uj_search, 5, 1) AS rank FROM uj_search WHERE uj_search MATCH ? ORDER BY rank LIMIT ${LIMITS.similar}) s
-    CROSS JOIN uj_questions q ON q.post_id = s.rowid WHERE q.listed = 1 ORDER BY s.rank`, `title : (${ftsQuery(words, true)})`)
-    .toArray().map(({ accepted_answer_id, ...row }) => ({ ...row, accepted: accepted_answer_id !== null }))
+  const scores = new Map<number, number>()
+  for (const word of subjectWords(title)) {
+    const ids = sql.exec<{ id: number }>(`SELECT rowid AS id FROM uj_search WHERE uj_search MATCH ? ORDER BY rowid DESC LIMIT ${TITLES_PER_WORD}`, `title : ${ftsQuery([word])}`).toArray()
+    for (const { id } of ids) scores.set(id, (scores.get(id) ?? 0) + 1 / Math.sqrt(ids.length))
+  }
+  const best = [...scores].sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, LIMITS.similar).map(([id]) => id)
+  if (!best.length) return []
+  type Row = QuestionRef & { answer_count: number; accepted_answer_id: number | null }
+  const rows = new Map(sql.exec<Row>(`SELECT post_id AS id, title, slug, answer_count, accepted_answer_id FROM uj_questions WHERE listed = 1 AND post_id IN (${marks(best)})`, ...best)
+    .toArray().map(({ accepted_answer_id, ...row }) => [row.id, { ...row, accepted: accepted_answer_id !== null }]))
+  return best.flatMap(id => rows.get(id) ?? [])
 }
 
 // ---- Sitemap ----
@@ -190,16 +207,9 @@ export function similar(sql: SqlStorage, title: string): Similar[] {
 export type Sitemap = { questions: { id: number; slug: string; updated_at: string }[]; tags: string[] }
 /** One sitemap file may hold 50,000 addresses. */
 const SITEMAP = 49_000
-const HOUR = 60 * 60 * 1000
-const sitemaps = new WeakMap<SqlStorage, { at: number; value: Sitemap }>()
-/** Every question and tag in use. It reads the whole table, so one result serves for an hour whatever is written. */
-export function sitemap(sql: SqlStorage, now = Date.now()): Sitemap {
-  const kept = sitemaps.get(sql)
-  if (kept && now - kept.at < HOUR) return kept.value
-  const questions = sql.exec<Sitemap['questions'][number]>(`SELECT q.post_id AS id, q.slug, p.updated_at FROM uj_questions q JOIN uj_posts p ON p.id = q.post_id
-    WHERE q.listed = 1 ORDER BY q.created_at DESC, q.post_id DESC LIMIT ${SITEMAP}`).toArray()
-  const value = { questions, tags: listTags(sql).filter(tag => tag.question_count > 0).slice(0, 900).map(tag => tag.slug) }
-  sitemaps.set(sql, { at: now, value })
-  return value
-}
-
+/** Every question and tag in use. It reads the whole table, so a large one is kept for hours whatever is written. */
+export const sitemap = (sql: SqlStorage): Sitemap => keptBySize(sql, 'sitemap', () => ({
+  questions: sql.exec<Sitemap['questions'][number]>(`SELECT q.post_id AS id, q.slug, p.updated_at FROM uj_questions q JOIN uj_posts p ON p.id = q.post_id
+    WHERE q.listed = 1 ORDER BY q.created_at DESC, q.post_id DESC LIMIT ${SITEMAP}`).toArray(),
+  tags: listTags(sql).filter(tag => tag.question_count > 0).slice(0, 900).map(tag => tag.slug),
+}), value => value.questions.length)

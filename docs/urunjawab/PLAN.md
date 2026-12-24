@@ -1,6 +1,6 @@
 # UrunJawab: build plan
 
-Status: every screen is built (phases 0–8); next phase 9, quota and the final check (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: done through phase 9; only "Last. Release" is left, when the user asks (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -111,10 +111,10 @@ Exit: moderators keep the community clean without an admin's help. Tests: TC-19,
 
 ### 9. Quota and final check
 
-- [ ] Memory cache in the Durable Object and the Worker's 30-second cache for visitors (`usecase/feedback`, `cache.ts`); signed-in requests skip the Worker's.
-- [ ] Measure the rows read by `/`, a question, a tag, and search with 50,000 seeded questions; compare with SPEC section 11 and fix what is over.
-- [ ] The whole path in the browser with every role, at desktop width and at 360 px.
-- [ ] Install steps for an admin in `README.md`: Google login, public signup, Turnstile, first moderator.
+- [x] Memory cache in the Durable Object and the Worker's 30-second cache for visitors (`usecase/feedback`, `cache.ts`); signed-in requests skip the Worker's.
+- [x] Measure the rows read by `/`, a question, a tag, and search with 50,000 seeded questions; compare with SPEC section 11 and fix what is over.
+- [x] The whole path in the browser with every role, at desktop width and at 360 px.
+- [x] Install steps for an admin in `README.md`: Google login, public signup, Turnstile, first moderator.
 
 Exit: ready for a first deploy. Tests: TC-27, TC-28.
 
@@ -136,3 +136,4 @@ Exit: ready for a first deploy. Tests: TC-27, TC-28.
 - 2026-12-24: data, rules, API routes, and tests of phases 1 and 4–8 (TC-03 to TC-16, TC-18 to TC-23, TC-25).
 - 2026-12-24: the public site: lists, questions, tags, search, profiles, history, asking and editing, SEO (TC-01, TC-02, TC-17, TC-24, TC-26, TC-27); demo data.
 - 2026-12-24: the app's pages: notifications, own posts, profile, moderation, tags, admin summary, moderators; every action tried in the browser at 1280 and 360 px. MCP connections turned off: no tool here needs them.
+- 2026-12-24: phase 9: rows read measured with 50,000 questions. Search and similar questions read 100,000 rows for common words, the admin totals and the sitemap the whole table; all are bounded now (`rows.test.ts`). Every page visited as every role at 1280 and 360 px (TC-28); install steps in `README.md`.

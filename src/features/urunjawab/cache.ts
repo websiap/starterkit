@@ -22,3 +22,19 @@ const PRIVATE_WRITES = new Set([
 export function clearCache(sql: SqlStorage, method: string): void {
   if (!PRIVATE_WRITES.has(method)) caches.delete(sql)
 }
+
+const HOUR = 60 * 60 * 1000
+const kept = new WeakMap<SqlStorage, Map<string, { until: number; value: unknown }>>()
+/**
+ * A result that reads a whole table, kept through writes: an hour for every 5,000 rows, so its cost per day stays the
+ * same however large the community grows. Under 1,000 rows it is read every time.
+ */
+export function keptBySize<T>(sql: SqlStorage, key: string, load: () => T, rowsOf: (value: T) => number): T {
+  let entries = kept.get(sql)
+  if (!entries) kept.set(sql, entries = new Map())
+  const entry = entries.get(key)
+  if (entry && Date.now() < entry.until) return entry.value as T
+  const value = load(), rows = rowsOf(value)
+  if (rows >= 1000) entries.set(key, { until: Date.now() + rows / 5000 * HOUR, value })
+  return value
+}
