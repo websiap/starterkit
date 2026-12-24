@@ -68,7 +68,7 @@ export default function ScheduleCard({ schedule, config }: { schedule?: Schedule
         ? <>Tersimpan <strong>{rows.length}</strong> hari, {rows[0].date} sampai {rows[rows.length - 1].date}. Hari ini {coversToday ? 'memakai jadwal manual' : 'tidak ada di jadwal manual'}.</>
         : 'Belum ada jadwal manual. Semua hari dihitung otomatis.'}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" onClick={template}>Unduh template ({TEMPLATE_DAYS} hari, sudah terisi hitungan)</Button>
+        <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" onClick={template}>Unduh template ({TEMPLATE_DAYS} hari, sudah terisi hitungan)</Button>
         <Label htmlFor="schedule-file" className="inline-flex h-9 cursor-pointer items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground has-[:disabled]:opacity-50">
           {busy ? 'Memproses…' : 'Unggah CSV'}
           <input id="schedule-file" type="file" accept=".csv,text/csv" className="sr-only" disabled={busy} onChange={upload} />

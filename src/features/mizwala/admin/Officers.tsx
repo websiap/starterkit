@@ -46,7 +46,7 @@ function WeeklyCard({ daily }: { daily: DailyOfficer[] }) {
 
   return <Card><CardHeader><CardTitle>Petugas harian</CardTitle>
     <CardDescription>Imam dan muadzin tiap sholat, per hari dalam sepekan. Tampil di slide "Petugas sholat hari ini" dan kode <code>{'{imam}'}</code>, <code>{'{muadzin}'}</code>.</CardDescription></CardHeader>
-    <CardContent><form onSubmit={save}><fieldset disabled={busy} className="space-y-4">
+    <CardContent><form onSubmit={save}><fieldset disabled={busy} className="min-w-0 space-y-4">
       <div className="flex flex-wrap gap-1" role="group" aria-label="Hari">{WEEKDAYS.map((name, d) =>
         <Button key={name} type="button" size="sm" variant={d === day ? 'default' : 'outline'} aria-pressed={d === day} onClick={() => setDay(d)}>{name}</Button>)}</div>
       <div className="overflow-x-auto"><table className="w-full text-sm">
@@ -79,8 +79,8 @@ function FridayCard({ friday }: { friday: Officers['friday'] }) {
 
   return <Card><CardHeader><CardTitle>Petugas Jumat</CardTitle>
     <CardDescription>Khatib, imam, dan muadzin per tanggal. Tanggal yang sudah ada akan ditimpa. Slide otomatis tampil dari Maghrib hari Kamis (bisa dimatikan di Tampilan layar).</CardDescription></CardHeader>
-    <CardContent className="space-y-4">
-      <form onSubmit={submit}><fieldset disabled={busy} className="grid gap-3 sm:grid-cols-[10rem_1fr_1fr_1fr_auto] sm:items-end">
+    <CardContent className="@container space-y-4">
+      <form onSubmit={submit}><fieldset disabled={busy} className="grid gap-3 @2xl:grid-cols-[10rem_1fr_1fr_1fr_auto] @2xl:items-end">
         <div className="space-y-1"><Label htmlFor="friday-date">Tanggal (Jumat)</Label><Input id="friday-date" type="date" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></div>
         {(['khatib', 'imam', 'muadzin'] as const).map(field => <div key={field} className="space-y-1"><Label htmlFor={`friday-${field}`} className="capitalize">{field}</Label>
           <Input id={`friday-${field}`} maxLength={OFFICER_NAME_MAX} value={form[field]} onChange={e => setForm({ ...form, [field]: e.target.value })} /></div>)}

@@ -42,15 +42,15 @@ function TickerCard() {
   return <Card>
     <CardHeader><CardTitle>Teks berjalan</CardTitle>
       <CardDescription>Baris tampil bergantian di bagian bawah layar. Kode di dalam kurung kurawal diisi otomatis di TV: {SHORTCODES.map(code => <span key={code}><code>{`{${code}}`}</code> {SHORTCODE_HELP[code]}; </span>)}baris yang datanya belum ada tidak ditampilkan. Datanya diisi di <Link className="underline" to="/admin/mizwala/info">Info masjid</Link>.</CardDescription></CardHeader>
-    <CardContent className="space-y-4">
-      <form onSubmit={add}><fieldset disabled={busy} className="grid gap-3 sm:grid-cols-[180px_1fr_auto] sm:items-end">
+    <CardContent className="@container space-y-4">
+      <form onSubmit={add}><fieldset disabled={busy} className="grid gap-3 @lg:grid-cols-[180px_1fr_auto] @lg:items-end">
         <div className="space-y-2"><Label htmlFor="ticker-label">Label (boleh kosong)</Label><Input id="ticker-label" maxLength={TICKER_LABEL_MAX} placeholder="Info" value={label} onChange={event => setLabel(event.target.value)} /></div>
         <div className="space-y-2"><Label htmlFor="ticker-text">Teks</Label><Input id="ticker-text" required maxLength={TICKER_TEXT_MAX} placeholder="Kajian rutin setiap Ahad ba'da Subuh" value={text} onChange={event => setText(event.target.value)} /></div>
         <Button type="submit">Tambah</Button>
       </fieldset></form>
       <ul className="divide-y rounded-md border">{rows.length ? rows.map((row, index) => <li key={row.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
         {editing?.id === row.id
-          ? <form onSubmit={save} className="grid flex-1 gap-2 sm:grid-cols-[160px_1fr_auto_auto] sm:items-center">
+          ? <form onSubmit={save} className="grid flex-1 gap-2 @lg:grid-cols-[160px_1fr_auto_auto] @lg:items-center">
               <Label htmlFor={`edit-label-${row.id}`} className="sr-only">Label</Label><Input id={`edit-label-${row.id}`} maxLength={TICKER_LABEL_MAX} value={editing.label} onChange={event => setEditing({ ...editing, label: event.target.value })} />
               <Label htmlFor={`edit-text-${row.id}`} className="sr-only">Teks</Label><Input id={`edit-text-${row.id}`} required maxLength={TICKER_TEXT_MAX} value={editing.text} onChange={event => setEditing({ ...editing, text: event.target.value })} />
               <Button type="submit" size="sm" disabled={busy}>Simpan</Button><Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>Batal</Button>

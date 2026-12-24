@@ -87,7 +87,8 @@ export default function SectionForm({ sectionId, footer, fields, onValues }: { s
 
   return <Card>
     <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
-    <CardContent className="grid gap-6 md:grid-cols-2">
+    {/* Two columns by the width of the card, not of the screen: beside a preview the card is half the page. */}
+    <CardContent className="@container"><div className="grid gap-6 @2xl:grid-cols-2">
       {keys.map(key => {
         const definition = registry.settings[key as Key]!
         const state = settings[key]!
@@ -98,12 +99,12 @@ export default function SectionForm({ sectionId, footer, fields, onValues }: { s
         const isDefault = edited ? pendingReset || same(edits[key], definition.default) : state.isDefault
         const onChange = (next: unknown) => setEdit(key, same(next, state.value) ? undefined : next)
         const custom = fields?.[key]
-        if (custom) return <div key={key} className="md:col-span-2">{custom({ value, error: errorOf(key), onChange })}</div>
+        if (custom) return <div key={key} className="@2xl:col-span-2">{custom({ value, error: errorOf(key), onChange })}</div>
         return <SettingField key={key} id={`setting-${key.replace('.', '-')}`} definition={definition} state={state as SettingState} value={value} isDefault={isDefault} edited={edited} error={errorOf(key)}
           onChange={onChange}
           onReset={() => setEdit(key, state.isDefault ? undefined : null)} />
       })}
-    </CardContent>
+    </div></CardContent>
     <CardFooter className="flex-wrap justify-between gap-2">
       <div>{footer}</div>
       <div className="flex gap-2">
