@@ -1,6 +1,6 @@
 # Public website plan
 
-**Status:** all five steps done and reviewed up to step 4. Left before launch: `TC-15` and `TC-22`, and the list in the handoff. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
+**Status:** all five steps done and reviewed up to step 4. Live since 2026-12-24. Left: `TC-15` and `TC-22`, and the list in the handoff. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
 
 The user allowed the build on 2026-12-24: local commits only, one per step. No push, tag, release, or deploy. Everything is in the plugin `src/features/installer/` and `src/project/`. Demos (SPEC §6) and serving the apps' font ourselves (question 11) need their own approval and are not here.
 
