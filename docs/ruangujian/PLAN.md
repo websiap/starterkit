@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 2, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 3, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -54,10 +54,10 @@ Exit: the script runs a whole session of 300 with no failed save, inside the bud
 
 ### 2. First usable app
 
-- [ ] Settings (`ujian.kind`, city, timezone), the words of SPEC 4 from one function, the wizard on `/app`, the waiting note for other staff. Copy the shape of `usecase/resto` `app/SetupWizard.tsx`.
-- [ ] The sample (one bank with every type, one exam, one open session) and deleting it in one click.
-- [ ] `QuestionView` and `RichText` (Markdown without HTML, KaTeX loaded on demand), shared by the exam page and, later, the editor.
-- [ ] `/`, `/u/<code>`, `/kerjakan`: enter, sessions, confirm, work, submit, done; answers on the device at once and on the server once a minute.
+- [x] Settings (`ujian.kind`, city, timezone), the words of SPEC 4 from one function, the wizard on `/app`, the waiting note for other staff. Copy the shape of `usecase/resto` `app/SetupWizard.tsx`.
+- [x] The sample (one bank with every type, one exam, one open session) and deleting it in one click.
+- [x] `QuestionView` and `RichText` (Markdown without HTML, KaTeX loaded on demand), shared by the exam page and, later, the editor.
+- [x] `/`, `/u/<code>`, `/kerjakan`: enter, sessions, confirm, work, submit, done; answers on the device at once and on the server once a minute.
 
 Exit: an admin finishes the wizard, loads the sample, opens its link on a phone, and submits, also after losing the connection. Tests: TC-01, TC-05, TC-35 (browser).
 
@@ -144,9 +144,12 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - **An empty essay scores 0 at once**; only one with text waits for a teacher.
 - **Saves are accepted while a session is paused** (the page sends its last changes when it hears of the pause); submitting is not.
 - **The device's cookie and the login are both needed** to go on with a registered attempt.
+- **The sample's session stays open for a week and allows 10 tries**, so an admin can try it again.
+- **The result page after submitting comes with phase 6**; until then the last page says that the committee announces the score, also for the sample.
 
 ## Progress log
 
 - 2026-12-25: project created; SPEC approved and prototypes reviewed (user).
 - 2026-12-25: this plan written.
 - 2026-12-25: phase 1. Engine, 47 tests, and `scripts/ujian-load.ts`. 300 registered participants, all started within 15 seconds and saving every 10 seconds (harder than SPEC 14), against `bun run dev`: 2,100 requests besides 900 saves, none failed, every answer came back the same. Rows written per participant: login 1, start 5, submit 2, one per save, 3 with a violation.
+- 2026-12-25: phase 2. Wizard, sample, and the participant's pages. TC-35 in Chromium at 360 px: 40 questions, two minutes offline from question 16, a reload, and submitting; all 40 answers were stored.

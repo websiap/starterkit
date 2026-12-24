@@ -5,18 +5,20 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-25)
 
 - Repository and branch: `usecase/ruangujian`, in the worktree `../websiap-starterkit-ruangujian`. Pushed to `origin` (public) with the user's consent on 2026-12-25.
-- Current goal: phase 2 of the plan (the first usable app). Phase 1 (the exam engine, server only) is done; nothing of the build is pushed.
+- Current goal: the whole app, phase after phase (user). Phases 1 and 2 are done; nothing of the build is pushed.
 - Uncommitted or half-done: none. The user is away; decisions taken for them are listed in `PLAN.md` ("Decisions while the user was away") and in SPEC 15.
 - Checks: `init-project --check`, `check`, and `test` pass (2026-12-25).
 
 ## Next
 
-1. `PLAN.md`, phase 2, step 1: settings, the wizard on `/app`, then the sample and the participant's pages.
+1. `PLAN.md`, phase 3, step 1: files in R2, then banks, the editor, and the audio player.
 
 ## What exists
 
-- `src/features/ujian/`: pure rules (`contract`, `kinds`, `question`, `grade`, `paper`, `clock`), the database side (`schema`, `access`, `participants`, `banks`, `exams`, `sessions`, `attempts`, `jobs` for the alarm), `http.ts` for the thin routes, `testing.ts` (sample questions and a participant's browser for tests).
-- API: participants under `/api/ujian/p/` (public, own cookies), staff under `/api/ujian/` (only creating so far). No screen yet.
+- `src/features/ujian/`: pure rules (`contract`, `kinds`, `question`, `grade`, `paper`, `clock`), the database side (`schema`, `access`, `participants`, `banks`, `exams`, `sessions`, `attempts`, `setup` with `sample`, `jobs` for the alarm), `http.ts` for the thin routes, `testing.ts` (sample questions and a participant's browser for tests).
+- Staff pages in `app/`: `Home` (sessions) and `Wizard`; `words.ts` gives the institution's words and clock.
+- Participant's pages in `app/exam/`: one small bundle (`entry.tsx`) for `/`, `/u/<code>`, and `/kerjakan`; `use-attempt.ts` holds saving, `kept.ts` the copy on the device. `app/question/` draws a question for them and for the editor.
+- API: participants under `/api/ujian/p/` (public, own cookies), staff under `/api/ujian/`.
 - `scripts/ujian-load.ts`: 300 participants against `bun run dev` (TC-37). It leaves its bank, exam, and participants ("Uji beban …") in the local data.
 - `prototypes/`: `ujian.html` (participant; `?tautan` for the open link), `app-pengawasan.html`, `app-ujian.html` (exams; `?ujian=1` for one, with questions, settings, sessions), `app-soal.html` (banks; `?bank=2` for one, with tags, the on/off switch, the editor in a sheet, and text import), `awal.html` (first run). `assets/data.js` holds the seed and the rules, `assets/soal.js` draws a question for the exam and for the editor's preview.
 - Not in the prototypes: reading `.docx`/`.xlsx`, the refusal of a second device, full screen, shuffling, the countdown before a session, the lists of participants and groups, results, item analysis, printing, AI.

@@ -9,6 +9,7 @@ const declaration = defineSettings({
     'ujian.city': { section: 'ujian', type: 'text', label: 'Kota', description: 'Tampil di halaman ujian dan kepala dokumen cetak.', default: '', maxLength: 60, public: true },
     'ujian.timezone': { section: 'ujian', type: 'select', label: 'Zona waktu', description: 'Jadwal sesi ditulis dan ditampilkan dalam waktu ini.', default: 'WIB', public: true, options: Object.entries(ZONES).map(([value, zone]) => ({ value, label: `${value} (${zone.where})` })) },
     'ujian.ready': { section: 'ujian', type: 'boolean', label: 'Pengaturan awal selesai', default: false, public: true, hidden: true },
+    'ujian.sample': { section: 'ujian', type: 'text', label: 'Contoh', description: 'Bank dan ujian contoh (JSON).', default: '', maxLength: 100, hidden: true },
   },
 })
 export default declaration

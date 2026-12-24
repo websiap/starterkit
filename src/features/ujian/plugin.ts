@@ -7,6 +7,7 @@ import { alarm, plan } from './jobs'
 import * as participants from './participants'
 import { migrations } from './schema'
 import * as sessions from './sessions'
+import * as setup from './setup'
 
 /** A method that writes: all of it is saved, or (when it throws) none. */
 const change = <A extends unknown[], R>(run: (sql: SqlStorage, ...args: A) => R) =>
@@ -20,6 +21,11 @@ const plugin = definePlugin({
   rowlessTables: ['ujian_logins', 'ujian_login_failures'],
   alarm,
   rpc: {
+    ujianHome: look(setup.home),
+    ujianSetup: change(setup.saveSetup),
+    ujianSampleCreate: change(setup.createSample),
+    ujianSampleDelete: change(setup.deleteSample),
+
     ujianGroupCreate: change(participants.createGroup),
     ujianParticipantCreate: change(participants.createParticipant),
 
