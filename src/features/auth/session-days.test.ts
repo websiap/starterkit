@@ -34,7 +34,7 @@ describe('without ProjectConfig sessionDays', () => {
     expect(cookieDays(await login())).toBe(7)
     await sql(sql => { sql.exec('DELETE FROM auth_sessions WHERE rowid = (SELECT max(rowid) FROM auth_sessions)') })
     await setDaysLeft(0.5)
-    for (const path of ['/app', '/api/auth/me', '/api/admin/settings']) {
+    for (const path of ['/app/notes', '/api/auth/me', '/api/admin/settings']) {
       const response = await call(path, { cookie })
       expect(response.status, path).toBe(200)
       expect(cookieDays(response), path).toBeNull()
@@ -54,7 +54,7 @@ describe('with ProjectConfig sessionDays', () => {
     expect(cookieDays(await login())).toBe(30)
   })
 
-  it.each(['/app', '/api/auth/me', '/api/admin/settings'])('renews the row and the cookie together once a tenth has passed (%s)', async (path) => {
+  it.each(['/app/notes', '/api/auth/me', '/api/admin/settings'])('renews the row and the cookie together once a tenth has passed (%s)', async (path) => {
     const { cookie } = await bootstrapAdmin()
     await setDaysLeft(27.1)
     expect(cookieDays(await call(path, { cookie }))).toBeNull()
