@@ -65,6 +65,7 @@ function owes(saved: LessonSaved, startMin: number, teacher: boolean): boolean {
 function Effect({ lesson, pack, teacher }: { lesson: Lesson; pack: Pack | null; teacher: boolean }) {
   const line = (Icon: typeof Lock, text: string, tone = '') => <div className={cn('mt-1 flex items-start gap-1 text-xs text-muted-foreground [&>svg]:mt-0.5 [&>svg]:size-3.5 [&>svg]:shrink-0', tone)}><Icon />{text}</div>
   if (lesson.effect === 'ditagih') return line(Lock, 'Sudah ditagih, tidak bisa diubah')
+  if (lesson.effect === 'kunjungan') return line(CircleCheck, 'Dihitung 1 kunjungan', '[&>svg]:text-success')
   if (lesson.effect === 'paket') return line(CircleCheck, 'Memakai 1 sesi', '[&>svg]:text-success')
   if (lesson.effect === 'hutang') return line(CircleAlert, `Hutang sesi, belum tertutup. ${teacher ? 'Tetap tercatat.' : pack?.unpaid ? 'Paket berikutnya belum dibayar.' : 'Tawarkan isi ulang.'}`, 'text-destructive')
   return pack && line(Minus, 'Tidak memakai sesi')

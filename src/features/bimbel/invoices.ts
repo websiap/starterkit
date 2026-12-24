@@ -11,10 +11,11 @@ import { businessToday, roundingOf } from './defaults'
 import { discountsIn } from './discounts'
 import { CREDITED_SQL, PAID_SQL } from './line-money'
 import { UNUSED_SQL } from './packages'
-import { addMonths, draft, groupByDue, monthKey, periodsIn, type Draft } from './periods'
+import { addMonths, draft, groupByDue, monthKey, periodsIn, type Draft, type Period } from './periods'
 import { planOf, priceFor } from './programs'
 import { firstOfMonth } from './time'
 import { waitingInvoices, waitingOf } from './transfers'
+import { OPEN_VISITS, releaseVisits, visitsDue } from './visits'
 
 // Invoices (SPEC 6.4, 6.5): issuing what a month asks for, listing, voiding, overdue. An issued invoice never gains a
 // line. The unique index on (enrollment_fee_id, period_key) is what makes issuing idempotent. Paying is in payments.ts,
@@ -24,7 +25,7 @@ import { waitingInvoices, waitingOf } from './transfers'
 
 export type Branch = { id: number; code: string }
 /** A line to be: what a fee asks for, tied to the fee of the enrollment. */
-export type NewLine = Draft & { feeId: number; category: string }
+export type NewLine = Draft & { feeId: number; category: string; /** The lessons it bills (visits.ts). */ visits?: number[] }
 
 /** `INV/<CODE>/<yyyy>/<nnnnnn>`: a counter per branch and year of issue. */
 export function nextNumber(sql: SqlStorage, branch: Branch, issuedOn: string): string {
@@ -41,8 +42,9 @@ export function issue(sql: SqlStorage, branch: Branch, studentId: number, issued
     const { id } = sql.exec<{ id: number }>('INSERT INTO bimbel_invoices (number, branch_id, student_id, issued_on, due_on, total, owed) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
       nextNumber(sql, branch, issuedOn), branch.id, studentId, issuedOn, group.dueOn, total, total).one()
     for (const line of group.lines) {
-      sql.exec('INSERT INTO bimbel_invoice_lines (invoice_id, enrollment_fee_id, period_key, category, description, qty, unit_price, discount, amount, sessions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        id, line.feeId, line.key, line.category, line.description, line.qty ?? 1, line.amount / (line.qty ?? 1), line.discount, line.amount - line.discount, line.sessions ?? null)
+      const { id: lineId } = sql.exec<{ id: number }>('INSERT INTO bimbel_invoice_lines (invoice_id, enrollment_fee_id, period_key, category, description, qty, unit_price, discount, amount, sessions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+        id, line.feeId, line.key, line.category, line.description, line.qty ?? 1, line.amount / (line.qty ?? 1), line.discount, line.amount - line.discount, line.sessions ?? null).one()
+      if (line.visits) sql.exec('UPDATE bimbel_student_attendance SET billed_line_id = ? WHERE id IN (SELECT value FROM json_each(?))', lineId, JSON.stringify(line.visits))
     }
     // A package of Rp 0 after its discount is settled at once.
     if (group.lines.some(line => line.sessions)) owedChanged(sql, id)
@@ -58,12 +60,15 @@ type DueFee = {
 /**
  * Issues what `year`-`month` asks for in the active branches in scope (null: all), or only for `enrollmentIds`: recurring
  * fees of active enrollments unless their period starts in a leave (`onLeave` in periods.ts), instalments unless they were waived, one-time fees that are not issued yet because they had no price
- * or were released for billing again, and a first session package that had no price (the next ones are ordered). A period some line already holds is skipped. Does not check who may do it.
+ * or were released for billing again, and a first session package that had no price (the next ones are ordered). Visits are
+ * billed once their month is over, also after the enrollment ended: all that no line bills yet, up to `year`-`month` or, in the
+ * running month, up to the one before; not when only `enrollmentIds` are asked for. A period some line already holds is skipped. Does not check who may do it.
  */
 export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: number, month: number, enrollmentIds: number[] | null = null): InvoiceRun {
   const ym = monthKey(firstOfMonth(year, month))
   const today = businessToday(sql)
   const rounding = roundingOf(sql)
+  const closed = ym < monthKey(today) ? ym : addMonths(monthKey(today), -1)
   const fees = sql.exec<DueFee>(`SELECT f.id, f.fee_item_id, f.amount, f.next_amount, f.next_from, f.plan_type, f.params, i.name, i.category, e.start_on,
       s.id AS student_id, s.name AS student_name, s.grade, e.branch_id, b.code
     FROM bimbel_enrollments e JOIN bimbel_enrollment_fees f ON f.enrollment_id = e.id JOIN bimbel_fee_items i ON i.id = f.fee_item_id
@@ -73,17 +78,32 @@ export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: n
           AND max(?, e.start_on) BETWEEN u.from_on AND coalesce(u.to_on, '9999-12-31'))
         WHEN 'installment' THEN f.waived = 0
         WHEN 'credit' THEN e.status = 'aktif' AND f.amount IS NULL
+        WHEN 'usage' THEN ${enrollmentIds ? '0' : `EXISTS (SELECT 1 FROM ${OPEN_VISITS})`}
         ELSE e.status = 'aktif' AND (f.amount IS NULL OR substr(e.start_on, 1, 7) = ?) END
       ${branchIds ? `AND e.branch_id IN (${branchIds.map(() => '?').join(', ')})` : ''} ${enrollmentIds ? `AND e.id IN (${enrollmentIds.map(() => '?').join(', ')})` : ''}
-    ORDER BY s.name COLLATE NOCASE, s.id, e.id, i.sort, i.id`, `${ym}-01`, ym, ...(branchIds ?? []), ...(enrollmentIds ?? [])).toArray()
+    ORDER BY s.name COLLATE NOCASE, s.id, e.id, i.sort, i.id`, `${ym}-01`, ...(enrollmentIds ? [] : [`${addMonths(closed, 1)}-01`]), ym, ...(branchIds ?? []), ...(enrollmentIds ?? [])).toArray()
   const discounts = discountsIn(sql, ym)
+  const visited = fees.some(fee => fee.plan_type === 'usage') ? discountsIn(sql, closed) : null
   const existing = new Set<number>()
   const noPrice = new Map<number, string>()
   const students = new Map<number, { branch: Branch; lines: NewLine[] }>()
+  const add = (fee: DueFee, line: Period & { amount: number }, visits?: number[]) => {
+    const student = students.get(fee.student_id) ?? { branch: { id: fee.branch_id, code: fee.code }, lines: [] }
+    student.lines.push({ ...draft(line, today), feeId: fee.id, category: fee.category, visits })
+    students.set(fee.student_id, student)
+  }
   for (const fee of fees) {
     const start = monthKey(fee.start_on)
     if (start > ym) continue
     const plan = planOf(fee)
+    if (plan.planType === 'usage') {
+      const amount = fee.amount ?? priceFor(sql, fee.fee_item_id, fee.grade, closed)
+      if (amount === null) { noPrice.set(fee.student_id, fee.student_name); continue }
+      if (fee.amount === null) sql.exec('UPDATE bimbel_enrollment_fees SET amount = ? WHERE id = ?', amount, fee.id)
+      const { period, visits } = visitsDue(sql, fee.id, { ...plan, name: fee.name, amount, discounts: visited!.get(fee.id) }, closed, today)!
+      add(fee, { ...period, amount: period.amount! }, visits)
+      continue
+    }
     // A one-time fee or package that waited for its price is due in the first run that finds one, not only in its start month.
     const at = plan.planType === 'one_time' || plan.planType === 'credit' ? start : ym
     const due = (amount: number | null) => periodsIn({ ...plan, name: fee.name, amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, discounts: discounts.get(fee.id) }, fee.start_on, at, rounding)
@@ -94,9 +114,7 @@ export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: n
     for (const period of due(amount)) {
       const held = sql.exec<{ invoice_id: number }>('SELECT invoice_id FROM bimbel_invoice_lines WHERE enrollment_fee_id = ? AND period_key = ? AND holds_period = 1', fee.id, period.key).toArray()[0]
       if (held) { existing.add(held.invoice_id); continue }
-      const student = students.get(fee.student_id) ?? { branch: { id: fee.branch_id, code: fee.code }, lines: [] }
-      student.lines.push({ ...draft({ ...period, amount: period.amount! }, today), feeId: fee.id, category: fee.category })
-      students.set(fee.student_id, student)
+      add(fee, { ...period, amount: period.amount! })
     }
   }
   let created = 0
@@ -230,7 +248,7 @@ export function voidUnpaid(sql: SqlStorage, ids: number[], reason: string) {
   }
 }
 
-/** `{ reason, again }`: only while nothing was paid or credited. `again` releases the periods, so the next run for that month bills them once more. Voiding a late fee is `Hapus denda`: it never comes back. */
+/** `{ reason, again }`: only while nothing was paid or credited. `again` releases the periods and visits, so the next run for that month bills them once more. Voiding a late fee is `Hapus denda`: it never comes back. */
 export function voidInvoice(sql: SqlStorage, userId: number, id: number, value: unknown): { ok: true } | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
@@ -243,7 +261,10 @@ export function voidInvoice(sql: SqlStorage, userId: number, id: number, value: 
   if (row.owed < row.total) return conflict(row.paid ? 'Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.' : 'Tagihan ini punya nota kredit. Batalkan nota kreditnya dulu.')
   const again = input?.again === true && row.late_of === null
   voidUnpaid(sql, [id], reason)
-  if (again) sql.exec('UPDATE bimbel_invoice_lines SET holds_period = 0 WHERE invoice_id = ?', id)
+  if (again) {
+    sql.exec('UPDATE bimbel_invoice_lines SET holds_period = 0 WHERE invoice_id = ?', id)
+    releaseVisits(sql, id)
+  }
   writeAudit(sql, actor, row.late_of === null ? { action: 'Tagihan dibatalkan', branchId: row.branch_id, detail: { invoiceId: id, number: row.number, total: row.total, reason, again } }
     : { action: 'Denda dihapus', branchId: row.branch_id, detail: { invoiceId: id, number: row.number, total: row.total, reason } })
   return { ok: true }

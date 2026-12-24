@@ -52,7 +52,7 @@ export function GenerateDialog({ branchId, month, onClose }: { branchId: number 
     )
   }
   return (
-    <FormDialog title="Buat tagihan" description={`${branchId ? 'Untuk cabang yang dipilih' : 'Untuk semua cabang aktif'}. Menerbitkan biaya berkala dan cicilan bulan itu yang belum ada. Menjalankannya dua kali tidak membuat tagihan ganda.`}
+    <FormDialog title="Buat tagihan" description={`${branchId ? 'Untuk cabang yang dipilih' : 'Untuk semua cabang aktif'}. Menerbitkan biaya berkala dan cicilan bulan itu yang belum ada, dan kunjungan yang belum ditagih dari bulan yang sudah selesai. Menjalankannya dua kali tidak membuat tagihan ganda.`}
       submit="Buat tagihan" busyLabel="Membuat…" onClose={onClose}
       onSubmit={async () => {
         const [year, month] = value.split('-').map(Number)
@@ -184,7 +184,7 @@ function AutoBillingForm({ initial, onClose }: { initial: AutoBillingSettings; o
   const [on, setOn] = useState(initial.autoBilling)
   const [day, setDay] = useState(String(initial.billingDay))
   return (
-    <FormDialog title="Tagihan otomatis" description="Pada tanggal ini, pukul 00.10 waktu lembaga, biaya berkala dan cicilan bulan berjalan ditagih untuk semua cabang aktif. Siswa yang mendaftar di tengah bulan tetap langsung mendapat tagihannya."
+    <FormDialog title="Tagihan otomatis" description="Pada tanggal ini, pukul 00.10 waktu lembaga, biaya berkala dan cicilan bulan berjalan, dan kunjungan sampai akhir bulan sebelumnya, ditagih untuk semua cabang aktif. Siswa yang mendaftar di tengah bulan tetap langsung mendapat tagihannya."
       submit="Simpan" busyLabel="Menyimpan…" onClose={onClose}
       onSubmit={async () => {
         const saved = await request<AutoBillingSettings>('/api/bimbel/billing', 'PUT', { autoBilling: on, billingDay: Number(day) })

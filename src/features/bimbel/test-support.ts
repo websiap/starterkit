@@ -157,7 +157,7 @@ export async function setRules(a: Api, over: Partial<import('./contract').Paymen
   return response.json<import('./contract').SavedRules>()
 }
 
-export type ItemSpec = { name: string; planType: 'one_time' | 'recurring' | 'installment' | 'credit'; params?: Record<string, unknown>; amount: number; category?: string; required?: boolean; validFrom?: string }
+export type ItemSpec = { name: string; planType: 'one_time' | 'recurring' | 'installment' | 'credit' | 'usage'; params?: Record<string, unknown>; amount: number; category?: string; required?: boolean; validFrom?: string }
 
 /** A program with fee items priced for all grades since 2020, through the API. Returns its id and the item ids by name. */
 export async function newProgram(a: Api, name: string, items: ItemSpec[], branchId: number | null = null) {
@@ -195,7 +195,7 @@ export const linesOf = (studentId: number) => withSql(sql => sql.exec<LineRow>(`
  * What is wrong with the money of the whole database, or nothing (SPEC 6.11). For each line and each invoice that stands
  * total = paid + owed + credited; the ledger never went below 0; what is in the cash book is what was paid plus what
  * students still have plus the rupiah of unique codes, never more than the code; and a transfer that waits or was rejected moved nothing.
- * And of the session packages (SPEC 6.15), see `sessionProblems`. Call it after every write.
+ * And of the session packages (SPEC 6.15) and visits (6.16), see `sessionProblems` and `visitProblems`. Call it after every write.
  */
 export const moneyProblems = () => withSql(moneyProblemsIn)
 export function moneyProblemsIn(sql: SqlStorage): string[] {
@@ -232,8 +232,16 @@ export function moneyProblemsIn(sql: SqlStorage): string[] {
   if (cash !== held) problems.push(`cash ${cash}, paid, balances and codes ${held}`)
   for (const row of sql.exec<{ id: number; status: string }>(`SELECT id, status FROM bimbel_payments p WHERE status <> 'diterima' AND (number IS NOT NULL OR token IS NOT NULL
       OR EXISTS(SELECT 1 FROM bimbel_allocations WHERE payment_id = p.id) OR EXISTS(SELECT 1 FROM bimbel_balance WHERE payment_id = p.id) OR EXISTS(SELECT 1 FROM bimbel_cash WHERE source = 'pembayaran' AND source_id = p.id))`)) problems.push(`payment ${row.id} is ${row.status} and has moved money`)
-  return [...problems, ...sessionProblems(sql, new Set(lines.filter(line => line.owed === 0).map(line => line.id)))]
+  return [...problems, ...sessionProblems(sql, new Set(lines.filter(line => line.owed === 0).map(line => line.id))), ...visitProblems(sql)]
 }
+
+/** What is wrong with the visits: a line asks for as many as it marked, or, released to be billed again, marks none; and a marked lesson is one that its enrollment's fee counts. */
+const visitProblems = (sql: SqlStorage): string[] => [
+  ...sql.exec<{ id: number; qty: number; held: number; marked: number }>(`SELECT l.id, l.qty, l.holds_period AS held, (SELECT count(*) FROM bimbel_student_attendance a WHERE a.billed_line_id = l.id) AS marked
+    FROM bimbel_invoice_lines l JOIN bimbel_enrollment_fees f ON f.id = l.enrollment_fee_id WHERE f.plan_type = 'usage'`).toArray().filter(line => line.marked !== (line.held ? line.qty : 0)).map(line => `line ${line.id} asks for ${line.qty} visits and marked ${line.marked}${line.held ? '' : ' although it was released'}`),
+  ...sql.exec<{ id: number }>(`SELECT a.id FROM bimbel_student_attendance a WHERE a.billed_line_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bimbel_invoice_lines l JOIN bimbel_enrollment_fees f ON f.id = l.enrollment_fee_id
+    WHERE l.id = a.billed_line_id AND f.plan_type = 'usage' AND f.enrollment_id = a.enrollment_id AND (a.status = 'hadir' OR (a.status = 'alpa' AND json_extract(f.params, '$.absentCounts'))))`).toArray().map(row => `lesson ${row.id} is billed on a line that does not count it`),
+]
 
 /**
  * What is wrong with the session packages, worked out from the rows and not with `recount`: a lot stands on a line that is

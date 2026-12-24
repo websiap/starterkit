@@ -8,6 +8,7 @@ import {
 import { businessToday } from './defaults'
 import { packsOf, recount } from './packages'
 import { addDays, weekdayOf } from './time'
+import { VISIT_SQL } from './visits'
 
 // Who was at a lesson (SPEC 6.14): one record per enrollment, date and start time. The teachers' own attendance
 // (attendance.ts, by QR) is something else. Nothing here holds an amount for a teacher. What a record does to the
@@ -88,11 +89,11 @@ function lastAt(sql: SqlStorage, programs: LessonProgram[], date: string, startM
 type SlotRow = { start_min: number; end_min: number; teacher_id: number; teacher_name: string; student_id: number | null; student_name: string | null }
 type LessonRecord = {
   id: number; enrollment_id: number; program: string; student_id: number; student_name: string; start_min: number; end_min: number | null; status: LessonStatus
-  teacher_id: number | null; teacher_name: string | null; note: string; lot_id: number | null; owed: number; billed_line_id: number | null
+  teacher_id: number | null; teacher_name: string | null; note: string; lot_id: number | null; owed: number; billed_line_id: number | null; visit: number
 }
 
 const lessonOf = (row: LessonRecord): Lesson => ({
-  id: row.id, status: row.status, note: row.note, effect: row.billed_line_id !== null ? 'ditagih' : row.lot_id !== null ? 'paket' : row.owed ? 'hutang' : null,
+  id: row.id, status: row.status, note: row.note, effect: row.billed_line_id !== null ? 'ditagih' : row.lot_id !== null ? 'paket' : row.owed ? 'hutang' : row.visit ? 'kunjungan' : null,
 })
 
 /**
@@ -111,7 +112,7 @@ function rowsOf(sql: SqlStorage, reach: Reach, date: string, studentId: number |
   const whose = studentId !== null ? { sql: 'a.enrollment_id IN (SELECT id FROM bimbel_enrollments WHERE student_id = ?)', values: [studentId] }
     : reach.teacherId !== null ? { sql: `a.enrollment_id IN (SELECT id FROM bimbel_enrollments WHERE student_id IN (${OWN_STUDENTS}))`, values: [reach.teacherId, reach.teacherId] } : day
   const records = sql.exec<LessonRecord>(`SELECT a.id, a.enrollment_id, p.name AS program, s.id AS student_id, s.name AS student_name, a.start_min, a.status, a.teacher_id, t.name AS teacher_name,
-      a.note, a.lot_id, a.owed, a.billed_line_id, (SELECT x.end_min FROM bimbel_sessions x WHERE x.student_id = s.id AND x.weekday = ? AND x.start_min = a.start_min) AS end_min
+      a.note, a.lot_id, a.owed, a.billed_line_id, EXISTS (SELECT 1 FROM bimbel_enrollment_fees f WHERE f.enrollment_id = a.enrollment_id AND f.plan_type = 'usage' AND ${VISIT_SQL}) AS visit, (SELECT x.end_min FROM bimbel_sessions x WHERE x.student_id = s.id AND x.weekday = ? AND x.start_min = a.start_min) AS end_min
     FROM bimbel_student_attendance a CROSS JOIN bimbel_enrollments e ON e.id = a.enrollment_id JOIN bimbel_programs p ON p.id = e.program_id
       JOIN bimbel_students s ON s.id = e.student_id LEFT JOIN bimbel_teachers t ON t.id = a.teacher_id
     WHERE ${whose.sql} AND a.date = ? AND s.archived_at IS NULL`, weekday, ...whose.values, date).toArray()

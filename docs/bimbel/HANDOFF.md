@@ -3,14 +3,14 @@
 ## Where the work stands (2026-12-24)
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A) and **`bimbel/v0.4.0` (2026-12-24, phase B, commit `00eb2a10c1`)**. PLAN phases 0–9, A and B are done. The installer catalog was not touched: whether it offers v0.4.0 depends on its own setting.
-- **Phase C, steps 0 to 4** are done: the approved prototype (SPEC §9, decisions 25–28), migration `bimbel_0006_student_attendance` (reviewed and accepted: final, never edit), student attendance (`student-attendance.ts`, `app/StudentAttendance.tsx`), session packages (`packages.ts`, `refills.ts`, `app/Packages.tsx`), credit notes that cancel sessions, and settling the debt of an enrollment that ends. Committed on this computer, **not pushed**.
+- **Phase C, steps 0 to 5** are done: the approved prototype (SPEC §9, decisions 25–28), migration `bimbel_0006_student_attendance` (reviewed and accepted: final, never edit), student attendance (`student-attendance.ts`, `app/StudentAttendance.tsx`), session packages (`packages.ts`, `refills.ts`, `app/Packages.tsx`), credit notes that cancel sessions, settling the debt of an enrollment that ends, and fees per visit (`visits.ts`). Committed on this computer, **not pushed**.
 - Nothing is half-done.
-- `bun run check` and `bun run test` pass (98 test files, 963 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
+- `bun run check` and `bun run test` pass (99 test files, 976 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
 - The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0006 are final and append only; ask before adding another.
 
 ## Next
 
-PLAN phase C, **step 5** (fees per visit), then step 6 (report, card, seed data), then report to the orchestrator. One local commit per step, no push, tag, release or deploy. If a step turns out to need another column or table, stop and ask first.
+PLAN phase C, **step 6** (report, card, seed data, row counts in SPEC §6.19), then report to the orchestrator. One local commit per step, no push, tag, release or deploy. If a step turns out to need another column or table, stop and ask first.
 
 Settled: months before a leave that were never billed can still be billed with `Buat tagihan` (SPEC §6.10). The user was told twice and did not object.
 
@@ -25,7 +25,7 @@ Not done, each needs its own request: a GitHub Release, release notes in the ins
 
 ## Good to know
 
-- **After any change to money, use `moneyProblems()`** from `test-support.ts` in the test: it checks the whole database. Whoever issues invoices calls `applyBalance` after `issue`; whoever changes what an invoice owes calls `owedChanged` in `allocations.ts`, which cancels its transfer requests and recounts its session packages. Only `recount` in `packages.ts` writes `free`, `lot_id` and `owed`; call it after any change to a lesson, a lot or a leave.
+- **After any change to money, use `moneyProblems()`** from `test-support.ts` in the test: it checks the whole database. Whoever issues invoices calls `applyBalance` after `issue`; whoever changes what an invoice owes calls `owedChanged` in `allocations.ts`, which cancels its transfer requests and recounts its session packages. Only `recount` in `packages.ts` writes `free`, `lot_id` and `owed`; call it after any change to a lesson, a lot or a leave. Only `issue` and `releaseVisits` write `billed_line_id`.
 - The options of `Transfer & denda` are hidden settings, written only by `PUT /api/bimbel/payment-rules`. `loadMe` carries whether the menu shows `Transfer`; after a change that can alter it, call `useOutletContext<Workspace>().refresh()`.
 - **Traps for phase A.** `bimbel_attendance` is the teachers' attendance and `bimbel_sessions` the weekly schedule. Fees without a price must stay reported, not billed. A voided invoice keeps its period unless the admin released it. An older Worker refuses a database with a newer migration, so an upgrade has no way back except a backup.
 - **The first `bun run dev` applies 0004 to 0006 to the local `.wrangler/state`**, which still has the v0.2.1 data; there is no way back except a copy. For a browser check without touching local data, copy the project without `.git`, `.wrangler`, `.dev.vars` and `node_modules` to a temporary folder, link `node_modules`, start it on another port (5181), register `admin` and run `bun run seed -- --url http://localhost:5181`. For an upgrade check, do the same with `git archive bimbel/v0.2.1`, then give its `.wrangler` to a copy of the current code.

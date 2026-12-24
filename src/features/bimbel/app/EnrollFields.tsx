@@ -45,12 +45,15 @@ export function ProgramSelect({ id, programs, value, onChange, optional }: { id:
   )
 }
 
+/** A session package or a fee per visit: an enrollment takes one. */
+const countsLessons = (item: FeeItem) => item.planType === 'credit' || item.planType === 'usage'
+
 export function useEnrollment(programs: Program[] | null, options: Discount[] = []) {
   const today = useDefaults()?.today ?? ''
   const [picked, setPicked] = useState<string | null>(null)
   const [start, setStart] = useState('')
   const [skipped, setSkipped] = useState<number[]>([])
-  /** The session package picked: at most one. Undefined until it is touched. */
+  /** The session package or fee per visit picked: at most one. Undefined until it is touched. */
   const [pack, setPack] = useState<number | null | undefined>(undefined)
   const [discount, setDiscount] = useState<number | null>(0)
   const [picks, setPicks] = useState<Record<number, number>>({})
@@ -59,16 +62,16 @@ export function useEnrollment(programs: Program[] | null, options: Discount[] = 
   const choice = picked ?? (programs?.length ? String(programs[0]!.id) : NONE)
   const program = programs?.find(item => String(item.id) === choice) ?? null
   const startOn = start || today
-  const packs = program?.items.filter(item => item.planType === 'credit') ?? []
+  const packs = program?.items.filter(countsLessons) ?? []
   const packId = packs.find(item => item.required)?.id ?? (pack === undefined ? packs[0]?.id : pack)
-  const items = program?.items.filter(item => item.planType === 'credit' ? item.id === packId : item.required || !skipped.includes(item.id)) ?? []
+  const items = program?.items.filter(item => countsLessons(item) ? item.id === packId : item.required || !skipped.includes(item.id)) ?? []
   const discounts = items.flatMap((item) => { const found = options.find(option => option.id === picks[item.id]); return found ? [{ itemId: item.id, discount: found }] : [] })
   return {
     choice, program, startOn, items, skipped, discount, options, discounts, payNow, method,
     setProgram: (value: string) => { setPicked(value); setSkipped([]); setPack(undefined); setDiscount(0); setPicks({}) }, pickDiscount: (itemId: number, id: number) => setPicks(current => ({ ...current, [itemId]: id })), setStart, setDiscount, setPayNow, setMethod,
     /** Whether an item is always taken, or, a package, ruled out by one that is. */
-    fixed: (item: FeeItem) => item.required || (item.planType === 'credit' && packs.some(other => other.required)),
-    toggle: ({ id, planType }: FeeItem) => planType === 'credit' ? setPack(packId === id ? null : id) : setSkipped(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id]),
+    fixed: (item: FeeItem) => item.required || (countsLessons(item) && packs.some(other => other.required)),
+    toggle: (item: FeeItem) => countsLessons(item) ? setPack(packId === item.id ? null : item.id) : setSkipped(current => current.includes(item.id) ? current.filter(other => other !== item.id) : [...current, item.id]),
     /** True once the person changed something. */
     dirty: picked !== null || start !== '' || skipped.length > 0 || pack !== undefined || discount !== 0 || discounts.length > 0 || !payNow || method !== 'tunai',
     /** What the server takes. `programId: null` registers without a program. */
@@ -145,6 +148,7 @@ function Preview({ form, grade, error }: { form: EnrollmentForm; grade: number; 
           {invoice.lines.map((line, i) => <div key={i} className="flex justify-between gap-4"><span>{line.description}{line.discount > 0 && <span className="text-xs text-muted-foreground"> (diskon {rupiah(line.discount)})</span>}</span><span className="whitespace-nowrap tabular-nums">{rupiah(line.amount - line.discount)}</span></div>)}
         </div>
       ))}
+      {form.items.some(item => item.planType === 'usage') && <p className="text-muted-foreground">Kunjungan dihitung dari kehadiran dan ditagih awal bulan berikutnya.</p>}
       {preview.later.length > 0 && <details><summary className="cursor-pointer text-muted-foreground">{preview.later.length} cicilan berikutnya</summary>{preview.later.map(period => <div key={period.description} className="flex justify-between gap-4 py-0.5"><span>{period.description}, {fullDate(period.dueOn)}</span><span className="whitespace-nowrap tabular-nums">{rupiah(period.amount! - period.discount)}</span></div>)}</details>}
       {preview.unpriced.length > 0 && <p className="text-amber-700">Belum ada harga untuk {gradeLabel(grade)}: {preview.unpriced.join(', ')}. Tidak ditagih sampai Admin Pusat mengisinya.</p>}
       {form.payNow && preview.upfront > 0 && <div className="flex justify-between gap-4 font-medium"><span>{form.method === 'transfer' && defaults.verifyTransfers ? 'Ditransfer, menunggu verifikasi' : 'Dibayar sekarang, dengan kwitansi'}</span><span className="whitespace-nowrap tabular-nums">{rupiah(preview.upfront)}</span></div>}

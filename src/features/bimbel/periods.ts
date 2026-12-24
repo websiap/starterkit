@@ -1,4 +1,5 @@
 import { MONTH_NAMES, rupiah } from './contract'
+import { addDays } from './time'
 
 // What a fee asks for in a month (SPEC 6.3): keys, due dates, amounts. Pure: the server issues from it and the browser
 // previews the same schedule. A key comes from the calendar and the plan, never from counting lines that exist, so a
@@ -9,11 +10,14 @@ export type RecurringParams = { interval: number; periods: number | null; dueDay
 export type InstallmentParams = { dp: number; count: number; interval: number; dueDay: number | null }
 /** A session package. `expiresDays` counts from the day it is settled, null: it never expires. `absentUses`: `alpa` takes a session too. */
 export type CreditParams = { sessions: number; expiresDays: number | null; absentUses: boolean }
+/** Per visit, billed after the month. `absentCounts`: `alpa` is billed too. */
+export type UsageParams = { absentCounts: boolean; dueAfterDays: number }
 export type Plan =
   | { planType: 'one_time'; params: Record<string, never> }
   | { planType: 'recurring'; params: RecurringParams }
   | { planType: 'installment'; params: InstallmentParams }
   | { planType: 'credit'; params: CreditParams }
+  | { planType: 'usage'; params: UsageParams }
 export type PlanType = Plan['planType']
 
 /** A discount copied onto a fee, for the months `validFrom` to `validTo` (null: no end). */
@@ -80,6 +84,8 @@ export function periodsIn(fee: Fee, startOn: string, month: string, rounding: nu
   if (fee.planType === 'one_time') return month === monthKey(startOn) ? [{ key: 'once', dueOn: startOn, amount: fee.amount, discount: 0, description: fee.name }] : []
   // Only the first package comes by itself; the next ones are ordered (`Isi ulang paket`).
   if (fee.planType === 'credit') return month === monthKey(startOn) ? [packPeriod(fee, 1, startOn)] : []
+  // Visits are billed from what was recorded (`visitPeriod`).
+  if (fee.planType === 'usage') return []
   const periods = fee.planType === 'recurring' ? recurring(fee, fee.params, startOn, month, rounding) : installments(fee, fee.params, startOn, month, rounding)
   return periods.map(period => ({ ...period, discount: discountIn(fee.discounts ?? [], month, period.amount ?? 0) }))
 }
@@ -89,6 +95,23 @@ export const packPeriod = (fee: Extract<Fee, { planType: 'credit' }>, number: nu
   key: `topup-${number}`, dueOn: on, amount: fee.amount, discount: discountIn(fee.discounts ?? [], monthKey(on), fee.amount ?? 0),
   description: number === 1 ? fee.name : `${fee.name}, ke-${number}`, sessions: fee.params.sessions,
 })
+
+/**
+ * One line for visits not billed yet: `visits` counts them by month, newest first, none after month `closed`. When that
+ * month was billed before, this is its `number`th line, and only percents come off: a fixed discount is once a month.
+ */
+export function visitPeriod(fee: Extract<Fee, { planType: 'usage' }>, closed: string, visits: [month: string, count: number][], number: number, issuedOn: string): Period {
+  const qty = visits.reduce((sum, [, count]) => sum + count, 0)
+  const amount = fee.amount === null ? null : fee.amount * qty
+  const name = (month: string) => month.slice(0, 4) === closed.slice(0, 4) ? MONTH_NAMES[Number(month.slice(5))]! : monthLabel(month)
+  // A description holds 200 characters: beyond two months the rest is one number.
+  const older = visits.slice(2).reduce((sum, [, count]) => sum + count, 0)
+  return {
+    key: number === 1 ? closed : `${closed}#${number}`, dueOn: addDays(issuedOn, fee.params.dueAfterDays), amount, qty,
+    discount: discountIn((fee.discounts ?? []).filter(item => number === 1 || item.kind === 'percent'), closed, amount ?? 0),
+    description: `${fee.name}: ${[...visits.slice(0, 2).map(([month, count]) => `${count} kunjungan ${name(month)}`), ...(older ? [`${older} kunjungan sebelum ${name(visits[1]![0])}`] : [])].join(', ')}`,
+  }
+}
 
 /** What the discounts valid in `month` take off `amount` (SPEC 6.9): percents added and rounded down, then the fixed ones. */
 export function discountIn(discounts: FeeDiscount[], month: string, amount: number): number {
@@ -114,6 +137,8 @@ export const onLeave = (pauses: { fromOn: string; toOn: string | null }[], month
 export function upcoming(fee: Fee, startOn: string, month: string, rounding: number, count: number, held: string[], pauses: { fromOn: string; toOn: string | null }[] = []): Period[] {
   const from = month < monthKey(startOn) ? monthKey(startOn) : month
   if (fee.planType === 'credit') return [packPeriod(fee, 1 + Math.max(0, ...held.map(key => Number(key.slice(6)))), `${from}-01`)]
+  // An example: how many visits there will be is not known.
+  if (fee.planType === 'usage') return [visitPeriod(fee, from, [[from, 8]], 1, `${addMonths(from, 1)}-01`)]
   const result: Period[] = []
   for (let passed = 0; passed <= count * 12 && result.length < count; passed++) result.push(...periodsIn(fee, startOn, addMonths(from, passed), rounding).filter(period => !held.includes(period.key) && !(fee.planType === 'recurring' && onLeave(pauses, period.key, startOn))))
   return result.slice(0, count)
@@ -156,6 +181,7 @@ const everyText = (interval: number) => interval === 1 ? 'tiap bulan' : `tiap ${
 export function planText(plan: Plan): string {
   if (plan.planType === 'one_time') return 'Sekali, saat mulai'
   if (plan.planType === 'credit') return `Paket ${plan.params.sessions} sesi, ${plan.params.expiresDays ? `berlaku ${plan.params.expiresDays} hari sejak lunas` : 'tanpa batas waktu'}${plan.params.absentUses ? ', alpa memakai sesi' : ''}`
+  if (plan.planType === 'usage') return `Per kedatangan, ditagih awal bulan berikutnya, jatuh tempo ${plan.params.dueAfterDays} hari${plan.params.absentCounts ? ', alpa ikut dihitung' : ''}`
   const { interval, dueDay } = plan.params
   if (plan.planType === 'recurring') return `Berkala ${everyText(interval)}${plan.params.periods ? `, ${plan.params.periods} kali` : ''}, jatuh tempo ${dueText(dueDay)}${plan.params.prorate ? ', prorata di awal' : ''}`
   return `Cicilan: ${plan.params.dp ? `DP ${rupiah(plan.params.dp)} + ` : ''}${plan.params.count} kali ${everyText(interval)}, jatuh tempo ${dueText(dueDay)}`

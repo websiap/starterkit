@@ -10,7 +10,7 @@ import { FormSheet } from '@/ui/FormSheet'
 import { NumberInput } from '@/ui/NumberInput'
 import { RequestError, request } from '@/ui/shared'
 import { isError, parsePlan, rupiah, type FeeItem, type FeePrice, type Program } from '../contract'
-import { schedule, type PlanType } from '../periods'
+import { addMonths, schedule, visitPeriod, type PlanType } from '../periods'
 import { Field } from './fields'
 import { GRADE_OPTIONS, fullDate } from './labels'
 import { useBranch } from './branch'
@@ -41,13 +41,14 @@ export function ProgramDialog({ program, onClose }: { program?: Program; onClose
   )
 }
 
-const PLANS: { value: PlanType; label: string }[] = [{ value: 'one_time', label: 'Sekali' }, { value: 'recurring', label: 'Berkala' }, { value: 'installment', label: 'Cicilan' }, { value: 'credit', label: 'Paket sesi' }]
+const PLANS: { value: PlanType; label: string }[] = [{ value: 'one_time', label: 'Sekali' }, { value: 'recurring', label: 'Berkala' }, { value: 'installment', label: 'Cicilan' }, { value: 'credit', label: 'Paket sesi' }, { value: 'usage', label: 'Per kedatangan' }]
 
 /** A fee item with its plan. The preview comes from the same function the server issues with. */
 export function ItemSheet({ program, item, categories, onClose }: { program: Program; item?: FeeItem; categories: string[]; onClose: () => void }) {
   const defaults = useDefaults()
   const saved = item && (item.planType === 'recurring' || item.planType === 'installment') ? item.params : null
   const pack = item?.planType === 'credit' ? item.params : null
+  const usage = item?.planType === 'usage' ? item.params : null
   const [name, setName] = useState(item?.name ?? '')
   const [category, setCategory] = useState(item?.category ?? '')
   const [planType, setPlanType] = useState<PlanType>(item?.planType ?? 'recurring')
@@ -60,6 +61,8 @@ export function ItemSheet({ program, item, categories, onClose }: { program: Pro
   const [sessions, setSessions] = useState<number | null>(pack?.sessions ?? 8)
   const [expiresDays, setExpiresDays] = useState<number | null>(pack ? pack.expiresDays : 60)
   const [absentUses, setAbsentUses] = useState(pack?.absentUses ?? false)
+  const [absentCounts, setAbsentCounts] = useState(usage?.absentCounts ?? false)
+  const [dueAfterDays, setDueAfterDays] = useState<number | null>(usage?.dueAfterDays ?? 7)
   const [required, setRequired] = useState(item?.required ?? true)
   const [active, setActive] = useState(item?.active ?? true)
   const [amount, setAmount] = useState<number | null>(item?.prices[0]?.amount ?? null)
@@ -71,10 +74,11 @@ export function ItemSheet({ program, item, categories, onClose }: { program: Pro
 
   const raw = planType === 'recurring' ? { interval: Number(interval), periods, dueDay: dueDay === START ? null : Number(dueDay), prorate }
     : planType === 'installment' ? { dp: dp ?? 0, count, interval: Number(interval), dueDay: dueDay === START ? null : Number(dueDay) }
-    : planType === 'credit' ? { sessions, expiresDays, absentUses } : {}
+    : planType === 'credit' ? { sessions, expiresDays, absentUses } : planType === 'usage' ? { absentCounts, dueAfterDays } : {}
   const plan = parsePlan(planType, raw)
   const from = start || defaults?.today || ''
-  const rows = isError(plan) || amount === null || !from ? [] : schedule({ ...plan, name: name || 'Komponen', amount }, from, defaults?.rounding ?? 1000, 7)
+  const fee = isError(plan) || amount === null || !from ? null : { ...plan, name: name || 'Komponen', amount }, month = from.slice(0, 7)
+  const rows = !fee ? [] : fee.planType === 'usage' ? [visitPeriod(fee, month, [[month, 8]], 1, `${addMonths(month, 1)}-01`)] : schedule(fee, from, defaults?.rounding ?? 1000, 7)
 
   async function submit() {
     setBusy(true); setErrors({})
@@ -113,6 +117,12 @@ export function ItemSheet({ program, item, categories, onClose }: { program: Pro
             <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={absentUses} onCheckedChange={value => edit(setAbsentUses)(value === true)} disabled={locked} />Alpa memakai sesi. Izin tidak pernah.</label>
           </div>
         )}
+        {planType === 'usage' && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Jatuh tempo, hari setelah terbit" htmlFor="fi-after"><NumberInput id="fi-after" value={dueAfterDays} onChange={edit(setDueAfterDays)} min={0} max={60} disabled={locked} />{error('dueAfterDays')}</Field>
+            <label className="flex items-center gap-2 text-sm sm:pt-6"><Checkbox checked={absentCounts} onCheckedChange={value => edit(setAbsentCounts)(value === true)} disabled={locked} />Alpa ikut dihitung. Izin tidak pernah.</label>
+          </div>
+        )}
         {(planType === 'recurring' || planType === 'installment') && (
           <div className="grid gap-3 sm:grid-cols-2">
             {planType === 'installment' && <>
@@ -137,7 +147,7 @@ export function ItemSheet({ program, item, categories, onClose }: { program: Pro
             </>}
           </div>
         )}
-        {!item && <Field label={planType === 'installment' ? 'Harga total, semua kelas' : planType === 'credit' ? 'Harga satu paket, semua kelas' : 'Harga, semua kelas'} htmlFor="fi-amount" hint="Berlaku mulai bulan ini. Harga per kelas bisa diatur setelah disimpan."><NumberInput id="fi-amount" prefix="Rp" value={amount} onChange={edit(setAmount)} min={0} />{error('amount')}</Field>}
+        {!item && <Field label={planType === 'installment' ? 'Harga total, semua kelas' : planType === 'credit' ? 'Harga satu paket, semua kelas' : planType === 'usage' ? 'Harga per kunjungan, semua kelas' : 'Harga, semua kelas'} htmlFor="fi-amount" hint="Berlaku mulai bulan ini. Harga per kelas bisa diatur setelah disimpan."><NumberInput id="fi-amount" prefix="Rp" value={amount} onChange={edit(setAmount)} min={0} />{error('amount')}</Field>}
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={required} onCheckedChange={value => edit(setRequired)(value === true)} />Wajib untuk setiap siswa program ini</label>
         {item && <label className="flex items-center gap-3 text-sm"><Switch checked={active} onCheckedChange={edit(setActive)} />Dipakai untuk pendaftaran baru</label>}
         <section className="space-y-2 rounded-lg border p-4 text-sm">
@@ -145,6 +155,7 @@ export function ItemSheet({ program, item, categories, onClose }: { program: Pro
           {rows.length === 0 ? <p className="text-muted-foreground">{isError(plan) ? plan.error : 'Isi harga untuk melihat jadwalnya.'}</p> : <>
             <ul className="divide-y">{rows.slice(0, 6).map(row => <li key={row.key} className="flex justify-between gap-3 py-1.5"><span>{row.description}<span className="block text-xs text-muted-foreground">jatuh tempo {fullDate(row.dueOn)}</span></span><span className="whitespace-nowrap tabular-nums">{rupiah(row.amount ?? 0)}</span></li>)}</ul>
             {planType === 'credit' && <p className="text-xs text-muted-foreground">Paket berikutnya dipesan dengan Isi ulang paket.</p>}
+            {planType === 'usage' && <p className="text-xs text-muted-foreground">Dihitung dari kehadiran. Bulan tanpa kunjungan tidak ditagih.</p>}
             {rows.length > 6 && <p className="text-xs text-muted-foreground">dan seterusnya</p>}
           </>}
         </section>
@@ -175,7 +186,7 @@ export function PriceDialog({ item, price, grade, onClose }: { item: FeeItem; pr
         <Field label="Dari kelas" htmlFor="pr-min">{select('pr-min', min, setMin)}</Field>
         <Field label="Sampai kelas" htmlFor="pr-max">{select('pr-max', max, setMax)}</Field>
       </div>
-      <Field label={item.planType === 'installment' ? 'Harga total' : item.planType === 'credit' ? 'Harga satu paket' : 'Harga'} htmlFor="pr-amount"><NumberInput id="pr-amount" prefix="Rp" value={amount} onChange={setAmount} min={0} /></Field>
+      <Field label={item.planType === 'installment' ? 'Harga total' : item.planType === 'credit' ? 'Harga satu paket' : item.planType === 'usage' ? 'Harga per kunjungan' : 'Harga'} htmlFor="pr-amount"><NumberInput id="pr-amount" prefix="Rp" value={amount} onChange={setAmount} min={0} /></Field>
       <Field label="Berlaku mulai" htmlFor="pr-from"><Input id="pr-from" type="month" value={from} onChange={e => setMonth(e.target.value)} required /></Field>
     </FormDialog>
   )

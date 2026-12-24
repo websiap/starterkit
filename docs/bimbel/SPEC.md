@@ -198,7 +198,7 @@ The central admin manages programs at `/app/program`: name, branch (one, or all)
 - Rows of one fee item with the same `valid_from` may not overlap: "Rentang kelas tumpang tindih dengan harga lain."
 - Plan type and parameters are locked once an enrollment uses the item: "Komponen ini sudah dipakai siswa. Buat komponen baru." Prices can always gain a row; a row can be edited or deleted only until an enrollment has copied its amount: "Harga ini sudah dipakai siswa. Tambahkan harga baru dengan bulan berlaku yang lebih baru."
 - Program names are unique ("Nama program sudah dipakai."). A new fee item gets its first price at once, for all grades. The price of an instalment item is its total and must be above the DP: "DP harus lebih kecil dari harga total."
-- **(C)** A program may offer several session packages, of which a student takes one (section 6.15), so at most one active package can be required: "Program ini sudah punya paket sesi yang wajib. Jadikan salah satunya pilihan." The form starts a new package as optional.
+- **(C)** A program may offer several session packages, of which a student takes one (section 6.15), so at most one active package can be required: "Program ini sudah punya paket sesi yang wajib. Jadikan salah satunya pilihan." The form starts a new package as optional. A fee per visit counts lessons too, so it shares that place: "Program ini sudah punya biaya per kedatangan yang wajib. …" An enrollment has one of the two: "Pilih satu saja: paket sesi atau biaya per kedatangan."
 - A program or fee item is never deleted, only deactivated: no new enrollments, existing ones go on.
 - The dashboard warns while an active enrollment has a fee without a price.
 
@@ -237,6 +237,7 @@ A line is identified by its enrollment fee and a **period key**. The key comes f
 - Enrolling issues the one-time fees, the DP, and every period from the start month up to the current month (the start month even when it is ahead). What was due before that day is due on it, so it lands on one invoice.
 - A one-time fee that had no price is billed by the first run that finds one, whatever the month. A recurring period or instalment without a price is billed by running its own month again.
 - **(C)** A run never sells a package. Only the first one, when it had no price at enrollment, is billed by the first run that finds one, like a one-time fee; every other package is ordered with `Isi ulang paket`.
+- **(C)** Visits are not asked for by a month of the plan but by what was recorded: section 6.16.
 - A period whose price after discount is Rp 0 still gets an invoice, which is `lunas` at once.
 - Automatic run (decision 8), unchanged: `autoBilling` on or off, `billingDay` 1–28, the plugin's single `alarm` hook at 00:10 in the business timezone, one audit row, the next run scheduled; saving the setting reschedules; a late alarm in the same month catches up. Everything due in a month is issued on that day, so parents see it before its due date. A whole month missed is issued with `Buat tagihan` for that month.
 
@@ -274,7 +275,7 @@ The central admin voids a receipt with a reason, in one write: `voided_at` on th
 
 The central admin defines discounts (name, percent or fixed amount) in the tab `Diskon` of the program page ("Nama diskon sudah dipakai."). The list, with how many students use each one, is the central admin's (403 for others); a branch admin sees only the names and values to choose from. Until one is defined, no screen but that tab mentions discounts. Either admin attaches one to an enrollment fee with a first and an optional last month, on the student card or while enrolling; name, kind and value are copied, like the price. For a period the ones valid in its month apply: percents first (added together, at most 100, rounded down to a rupiah), then fixed amounts, never below 0. The line stores the full price and the discount.
 
-- A discount on one fee item never touches another. It applies to recurring fees and to every instalment and the DP that fall in its months (a fixed amount is cut from each of them), and (C) to each session package ordered in its months, not to one-time fees: those have the one-off registration discount (section 4.1), which exists since v0.1.0 and needs no definition ("Diskon tidak berlaku untuk biaya sekali bayar.", while enrolling "Diskon hanya untuk komponen yang dipilih, bukan biaya sekali bayar."). An enrollment that ended takes none ("Program ini sudah berakhir.").
+- A discount on one fee item never touches another. It applies to recurring fees and to every instalment and the DP that fall in its months (a fixed amount is cut from each of them), and (C) to each session package ordered in its months and to the visits billed for its months (section 6.16), not to one-time fees: those have the one-off registration discount (section 4.1), which exists since v0.1.0 and needs no definition ("Diskon tidak berlaku untuk biaya sekali bayar.", while enrolling "Diskon hanya untuk komponen yang dipilih, bukan biaya sekali bayar."). An enrollment that ended takes none ("Program ini sudah berakhir.").
 - The same discount twice on a fee in the same month is refused: "Diskon ini sudah terpasang di bulan yang sama." So is one that was deactivated: "Diskon ini sudah nonaktif."
 - `Akhiri` makes the current month its last one; a discount that had not started is removed. Issued invoices never change. The dialog shows the next invoices with the discount before it is saved, from the same functions as the server (`periods.ts`).
 
@@ -382,9 +383,12 @@ Each `credit` line, once nothing is owed on it, grants one **lot**: its number o
 
 `usage` fees are billed after the month ends: the run in month *m + 1* (or `Buat tagihan` for a closed month *m*) takes **every billable attendance not billed yet, dated up to the end of month *m***, writes one line (quantity × price) and marks each attendance with that line, in one write.
 
-- Attendance entered after its month was billed is therefore billed by the next run. If the same month is run again, the line gets the key `YYYY-MM#2`, then `#3`. The line's description counts visits per month ("8 kunjungan November, 1 kunjungan Oktober"). Nothing new, no line.
-- Billed attendance is locked: "Kehadiran ini sudah ditagih di INV/PST/2026/000123. Buat nota kredit untuk mengoreksinya." Voiding the invoice with `Boleh ditagih ulang` unmarks them.
-- Visits before the enrollment stopped are still billed after it stops.
+- Which visits are open is read from the lessons themselves (`billed_line_id`), never from the calendar, so nothing depends on when a lesson was entered or how often a run is repeated. While a month is running, a run for it closes the month before; a run for a past month closes that month.
+- Attendance entered after its month was billed is therefore billed by the next run. If the same month is run again, the line gets the key `YYYY-MM#2`, then `#3`. The line's description counts visits per month, newest first ("8 kunjungan November, 1 kunjungan Oktober"); beyond two months the rest is one number ("2 kunjungan sebelum Oktober"). Nothing new, no line.
+- `hadir` is a visit, `alpa` only with `absentCounts`, `izin` never. The line is due `dueAfterDays` (0–60: "Jatuh tempo harus 0 sampai 60 hari setelah terbit.") after its issue.
+- Discounts are those of the closed month, also for older visits on the line: percents on every line, a fixed amount only on the first line of that month, not on `#2`. Without a price the student is named in `noPrice` and the visits stay open.
+- Billed attendance is locked: "Kehadiran ini sudah ditagih di INV/PST/2026/000123. Buat nota kredit untuk mengoreksinya." A teacher reads "Kehadiran ini sudah ditagih. Hubungi Admin Cabang.", without the number. Voiding the invoice with `Boleh ditagih ulang` unmarks them; without it they stay marked and are never billed again.
+- Visits before the enrollment stopped are still billed after it stops, also when the student left; those of an archived student wait until it is taken out of the archive. Coming back from a leave (section 6.10) bills no visits: the run does.
 
 ### 6.17 Reports
 

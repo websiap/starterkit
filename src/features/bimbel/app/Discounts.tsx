@@ -88,11 +88,12 @@ export function FeeDiscountDialog({ studentName, enrollment, fee, options, onClo
   const [start, setStart] = useState<string | null>(null)
   const [to, setTo] = useState('')
   const [ending, setEnding] = useState(false)
-  // A package can be ordered today; other fees have this month's invoice already.
-  const from = start ?? (month && (fee.planType === 'credit' ? month : addMonths(month, 1)))
+  // A package can be ordered today, and this month's visits are billed later; other fees have this month's invoice already.
+  const now = fee.planType === 'credit' || fee.planType === 'usage'
+  const from = start ?? (month && (now ? month : addMonths(month, 1)))
   const chosen = options.find(item => String(item.id) === picked)
   const extra = chosen && from ? [{ kind: chosen.kind, value: chosen.value, validFrom: from, validTo: to || null }] : []
-  const rows = month ? upcoming({ ...fee, discounts: [...fee.discounts, ...extra] }, enrollment.startOn, fee.planType === 'credit' && from > month ? from : month, defaults!.rounding, 6, fee.held, enrollment.pauses) : []
+  const rows = month ? upcoming({ ...fee, discounts: [...fee.discounts, ...extra] }, enrollment.startOn, now && from > month ? from : month, defaults!.rounding, 6, fee.held, enrollment.pauses) : []
   const end = async (id: number, name: string) => {
     setEnding(true)
     try {
@@ -127,7 +128,7 @@ export function FeeDiscountDialog({ studentName, enrollment, fee, options, onClo
         </div>
       </>}
       <section className="rounded-lg bg-muted/60 p-3 text-sm" aria-live="polite">
-        <h3 className="text-xs text-muted-foreground">Tagihan berikutnya</h3>
+        <h3 className="text-xs text-muted-foreground">{fee.planType === 'usage' ? 'Contoh untuk 8 kunjungan' : 'Tagihan berikutnya'}</h3>
         {rows.length === 0 ? <p>{enrollment.pauses.some(pause => pause.toOn === null) ? 'Program sedang cuti, jadi tidak ada yang ditagih sampai siswa kembali.' : 'Tidak ada lagi yang akan ditagih.'}</p> : rows.map(row => (
           <div key={row.key} className="flex justify-between gap-4 py-0.5"><span>{row.description}</span><span className="whitespace-nowrap tabular-nums">{row.discount > 0 && <s className="text-xs text-muted-foreground">{rupiah(row.amount!)}</s>} {rupiah(row.amount! - row.discount)}</span></div>
         ))}

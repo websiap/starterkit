@@ -352,6 +352,11 @@ export function parsePlan(planType: unknown, value: unknown): Plan | BimbelError
     if (!endless && expiresDays === null) return fail('expiresDays', 'Masa berlaku harus 1 sampai 3650 hari, atau kosong untuk tanpa batas.')
     return { planType, params: { sessions, expiresDays, absentUses: params.absentUses === true } }
   }
+  if (planType === 'usage') {
+    const dueAfterDays = intValue(params.dueAfterDays, 0, 60)
+    if (dueAfterDays === null) return fail('dueAfterDays', 'Jatuh tempo harus 0 sampai 60 hari setelah terbit.')
+    return { planType, params: { absentCounts: params.absentCounts === true, dueAfterDays } }
+  }
   if (planType !== 'recurring' && planType !== 'installment') return fail('planType', 'Pilih jenis tagihan.')
   const interval = intValue(params.interval ?? 1, 1, 12)
   if (interval === null || ![1, 3, 6, 12].includes(interval)) return fail('interval', 'Jarak tagihan harus 1, 3, 6, atau 12 bulan.')
@@ -844,8 +849,8 @@ export const LESSON_LABEL: Record<LessonStatus, string> = { hadir: 'Hadir', izin
 /** How many days back a teacher may record; admins may always. */
 export const TEACHER_DAYS = 7
 
-/** What a record does to the student's sessions: taken from a package, owed, or billed (then it is locked). */
-export type LessonEffect = 'paket' | 'hutang' | 'ditagih'
+/** What a record does: a session taken from a package or owed, or a visit, which is locked once it is billed. */
+export type LessonEffect = 'paket' | 'hutang' | 'kunjungan' | 'ditagih'
 export type Lesson = { id: number; status: LessonStatus; note: string; effect: LessonEffect | null }
 export type LessonProgram = { enrollmentId: number; name: string; /** Null when the program has no session package. */ pack: Pack | null }
 export type LessonRow = {

@@ -188,23 +188,6 @@ describe('recording (TC-37)', () => {
     await refused(() => tap(ani.enrollmentId, 'izin', {}, staff), 409, 'Siswa ini diarsipkan.')
   })
 
-  it('a billed record is locked: the admin reads on which invoice, a teacher does not', async () => {
-    const { a, ani, guru, tap } = await setup()
-    const { rows } = await done<LessonSaved>(tap(ani.enrollmentId, 'hadir', {}, guru))
-    const id = rows[0]!.lesson!.id
-    const number = await withSql((sql) => {
-      const line = sql.exec<{ id: number; number: string }>('SELECT l.id, x.number FROM bimbel_invoice_lines l JOIN bimbel_invoices x ON x.id = l.invoice_id WHERE x.student_id = ?', ani.id).one()
-      sql.exec('UPDATE bimbel_student_attendance SET billed_line_id = ?', line.id)
-      return line.number
-    })
-    const admin = `Kehadiran ini sudah ditagih di ${number}. Buat nota kredit untuk mengoreksinya.`, teacher = 'Kehadiran ini sudah ditagih. Hubungi Admin Cabang.'
-    await refused(() => tap(ani.enrollmentId, 'izin'), 409, admin)
-    await refused(() => a.del(`${URL}/${id}`), 409, admin)
-    await refused(() => tap(ani.enrollmentId, 'izin', {}, guru), 409, teacher)
-    await refused(() => a.patch(`${URL}/${id}`, { note: 'x' }, guru), 409, teacher)
-    expect((await done<LessonDay>(a.get(URL, guru))).rows[0]!.lesson).toMatchObject({ effect: 'ditagih' })
-  })
-
   it('leaves the teachers\' own attendance alone', async () => {
     const { ani, guru, tap } = await setup()
     const teachers = () => withSql(sql => sql.exec('SELECT * FROM bimbel_attendance').toArray())

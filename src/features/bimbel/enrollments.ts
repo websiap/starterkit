@@ -40,7 +40,12 @@ export function checkEnrollment(sql: SqlStorage, branch: Branch, grade: number, 
   if (input.items.some(id => !items.some(item => item.id === id))) return invalid('Komponen biaya tidak valid.', { items: 'Komponen biaya tidak valid.' })
   const chosen = items.filter(item => (item.required === 1 || input.items.includes(item.id)) && !(existing && item.plan_type === 'one_time'))
   if (!chosen.length) return conflict('Program ini belum punya komponen biaya untuk siswa ini.')
-  if (chosen.filter(item => item.plan_type === 'credit').length > 1) return invalid('Pilih satu paket sesi saja.', { items: 'Pilih satu paket sesi saja.' })
+  // A lesson takes a session or is billed as a visit, and one line bills it.
+  const counting = chosen.filter(item => item.plan_type === 'credit' || item.plan_type === 'usage')
+  if (counting.length > 1) {
+    const message = counting.every(item => item.plan_type === 'credit') ? 'Pilih satu paket sesi saja.' : 'Pilih satu saja: paket sesi atau biaya per kedatangan.'
+    return invalid(message, { items: message })
+  }
   const discounts: { itemId: number; discount: Discount }[] = []
   for (const { itemId, discountId } of input.discounts) {
     if (!chosen.some(item => item.id === itemId && item.plan_type !== 'one_time')) return invalid('Diskon hanya untuk komponen yang dipilih, bukan biaya sekali bayar.', { discounts: 'Diskon hanya untuk komponen yang dipilih, bukan biaya sekali bayar.' })
@@ -133,12 +138,12 @@ export function enrollmentsOf(sql: SqlStorage, studentId: number): Enrollment[] 
   }))
 }
 
-/** What the student's ended enrollments were billed for, by fee item: the enroll form warns before it is billed again. A package is simply bought again. */
+/** What the student's ended enrollments were billed for, by fee item: the enroll form warns before it is billed again. A package is simply bought again, and a visit is billed once. */
 export function billedBefore(sql: SqlStorage, studentId: number): BilledBefore[] {
   const lines = sql.exec<{ fee_item_id: number; key: string; description: string; number: string; plan_type: string; params: string }>(
     `SELECT f.fee_item_id, l.period_key AS key, l.description, x.number, f.plan_type, f.params
      FROM bimbel_invoices x JOIN bimbel_invoice_lines l ON l.invoice_id = x.id JOIN bimbel_enrollment_fees f ON f.id = l.enrollment_fee_id JOIN bimbel_enrollments e ON e.id = f.enrollment_id
-     WHERE x.student_id = ? AND x.voided_at IS NULL AND e.status <> 'aktif' AND f.plan_type <> 'credit' ORDER BY x.due_on, l.id`, studentId).toArray()
+     WHERE x.student_id = ? AND x.voided_at IS NULL AND e.status <> 'aktif' AND f.plan_type NOT IN ('credit', 'usage') ORDER BY x.due_on, l.id`, studentId).toArray()
   // Before programs a registration fee was only a cash entry; the upgrade made fee item 2 of it (bimbel_0004_programs).
   const registration = sql.exec("SELECT 1 FROM bimbel_cash WHERE source = 'pendaftaran' AND source_id = ? AND voided_at IS NULL LIMIT 1", studentId).toArray().length > 0
   return [

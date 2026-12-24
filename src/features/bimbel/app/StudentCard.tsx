@@ -62,7 +62,7 @@ function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, on
           <li key={fee.id} className="space-y-1">
             <div className="flex justify-between gap-4">
             <span>{fee.name}<span className="block text-xs text-muted-foreground">{fee.waived ? 'Sisa cicilan dihapus' : planText(fee)}</span></span>
-            <span className="text-right whitespace-nowrap tabular-nums">{fee.amount === null ? <span className="text-amber-700">belum ada harga</span> : rupiah(fee.amount)}{fee.nextFrom && <span className="block text-xs text-muted-foreground">{rupiah(fee.nextAmount!)} mulai {monthLabel(fee.nextFrom)}</span>}</span>
+            <span className="text-right whitespace-nowrap tabular-nums">{fee.amount === null ? <span className="text-amber-700">belum ada harga</span> : rupiah(fee.amount)}{fee.planType === 'usage' && <span className="block text-xs text-muted-foreground">per kunjungan</span>}{fee.nextFrom && <span className="block text-xs text-muted-foreground">{rupiah(fee.nextAmount!)} mulai {monthLabel(fee.nextFrom)}</span>}</span>
             </div>
             {fee.planType !== 'one_time' && <FeeDiscounts fee={fee} month={today.slice(0, 7)} onDiscount={active && fee.amount !== null && (canDiscount || fee.discounts.length > 0) ? () => onDiscount(fee) : undefined} />}
           </li>

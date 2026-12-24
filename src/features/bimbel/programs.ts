@@ -116,10 +116,12 @@ export function updateProgram(sql: SqlStorage, userId: number, id: number, value
 const dpProblem = (plan: Plan, amounts: number[]): BimbelError | null =>
   plan.planType === 'installment' && plan.params.dp > 0 && amounts.some(amount => plan.params.dp >= amount) ? invalid('DP harus lebih kecil dari harga total.', { dp: 'DP harus lebih kecil dari harga total.' }) : null
 
-/** Nobody could enroll in a program with two packages that are both required: an enrollment has one. */
-const packProblem = (sql: SqlStorage, programId: number, input: FeeItemInput, exceptId: number): BimbelError | null =>
-  input.plan.planType === 'credit' && input.required && input.active && sql.exec("SELECT 1 FROM bimbel_fee_items WHERE program_id = ? AND plan_type = 'credit' AND required = 1 AND active = 1 AND id <> ?", programId, exceptId).toArray().length
-    ? conflict('Program ini sudah punya paket sesi yang wajib. Jadikan salah satunya pilihan.') : null
+/** Nobody could enroll in a program with two required fees that count lessons, packages or visits: an enrollment has one. */
+function packProblem(sql: SqlStorage, programId: number, input: FeeItemInput, exceptId: number): BimbelError | null {
+  if ((input.plan.planType !== 'credit' && input.plan.planType !== 'usage') || !input.required || !input.active) return null
+  const other = sql.exec<{ plan_type: string }>("SELECT plan_type FROM bimbel_fee_items WHERE program_id = ? AND plan_type IN ('credit', 'usage') AND required = 1 AND active = 1 AND id <> ?", programId, exceptId).toArray()[0]
+  return other ? conflict(`Program ini sudah punya ${other.plan_type === 'credit' ? 'paket sesi' : 'biaya per kedatangan'} yang wajib. Jadikan salah satunya pilihan.`) : null
+}
 
 const itemDetail = (input: FeeItemInput) => ({ name: input.name, category: input.category, planType: input.plan.planType, params: input.plan.params, required: input.required, active: input.active })
 
