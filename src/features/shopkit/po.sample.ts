@@ -6,11 +6,13 @@ import type { Customer, ResellerGroup } from './customer'
 import type { AdminOrder, OrderCreated } from './order'
 import { BUYER, productInput, readyStore } from './order.sample'
 import type { PoInput, PoListView, PoPeriod, PoRecap } from './po'
+import { dayIn } from './report'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 const API = '/api/admin/shopkit'
 export const DAY = 86_400_000
-export const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+/** The store's day of a moment, as the app counts days: UTC is a day behind it from 00.00 to 07.00 WIB. */
+export const dayOf = (ms: number) => dayIn(ms, 'Asia/Jakarta')
 export const main = () => env.DB.get(env.DB.idFromName('main'))
 export const inMain = <T>(fn: (sql: SqlStorage, storage: DurableObjectStorage) => T) => runInDurableObject(main(), (_i, state) => fn(state.storage.sql, state.storage))
 export const alarm = () => runDurableObjectAlarm(main())

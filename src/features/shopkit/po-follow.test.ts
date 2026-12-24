@@ -22,7 +22,7 @@ describe('unpaid partners', () => {
     expect(await po.partner('Siti')).toMatchObject({ status: 'partial', progress: { paid: 6, waiting: 0, left: 4 }, overdue: false })
     await po.passed(5)
     expect(await po.partner('Siti')).toMatchObject({ overdue: false })
-    await po.passed(7)
+    await po.passed(6)
     expect(await po.partner('Siti')).toMatchObject({ overdue: true, action: null })
     expect(await po.partner('Budi')).toMatchObject({ status: 'paid', overdue: false })
     const siti = async () => (await shop.send(`customers/${shop.siti.code}`)).json<Customer>()

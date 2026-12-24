@@ -6,12 +6,12 @@ import { applyTransaction } from './online'
 import type { AdminOrder, CheckoutPreview, OrderCreated } from './order'
 import { BUYER, readyStore } from './order.sample'
 import type { PoInput, PoListView, PoPeriod } from './po'
+import { dayOf } from './po.sample'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 const API = '/api/admin/shopkit'
 const DAY = 86_400_000
 let admin = '', cookie = '', code = '', store: Awaited<ReturnType<typeof readyStore>>
-const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const send = (path: string, method = 'GET', body?: unknown) => call(`${API}/${path}`, { method, cookie: admin, ...(body === undefined ? {} : { body }) })
 const main = () => env.DB.get(env.DB.idFromName('main'))
 const inMain = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(main(), (_i, state) => fn(state.storage.sql))

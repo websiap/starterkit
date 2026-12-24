@@ -6,12 +6,12 @@ import type { Customer, ResellerGroup } from './customer'
 import { productInput } from './order.sample'
 import type { Permission, StaffMember } from './permissions'
 import { entryKey, type PoInput, type PoListView, type PoPeriod, type PoRecap } from './po'
+import { dayOf } from './po.sample'
 import { accountSession, bootstrapAdmin, call, MULTIPLE_ADMINS } from '../../../tests/helpers'
 
 const API = '/api/admin/shopkit'
 const HOUR = 3_600_000, DAY = 24 * HOUR
 let admin = '', gold = 0, silver = 0, product: Product, base: PoInput
-const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const send = (path: string, method = 'GET', body?: unknown, cookie = admin) => call(`${API}/${path}`, { method, cookie, ...(body === undefined ? {} : { body }) })
 const main = () => env.DB.get(env.DB.idFromName('main'))
 const inMain = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(main(), (_i, state) => fn(state.storage.sql))

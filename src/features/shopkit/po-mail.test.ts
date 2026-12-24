@@ -83,11 +83,11 @@ describe('reminders', () => {
     expect(await next()).toBe(dayStart(until(), 'Asia/Jakarta') - 3 * DAY + 8 * 3_600_000)
     expect(await inMain((_sql, storage) => storage.getAlarm())).toBeLessThanOrEqual((await next())!)
     // Today is the last day: both times are past.
-    await po.act({ action: 'pay', payUntil: dayOf(Date.now() + 7 * 3_600_000) })
+    await po.act({ action: 'pay', payUntil: dayOf(Date.now()) })
     expect(await next()).toBeNull()
     // The alarm itself sends what is due, once.
     await inMain(async (sql, storage) => {
-      sql.exec('UPDATE shopkit_po_periods SET pay_until = ?, remind_at = 1', dayOf(Date.now() + 7 * 3_600_000))
+      sql.exec('UPDATE shopkit_po_periods SET pay_until = ?, remind_at = 1', dayOf(Date.now()))
       sql.exec('UPDATE shopkit_po_members SET reminded_3_for = NULL, reminded_1_for = NULL')
       await storage.setAlarm(Date.now())
     })
