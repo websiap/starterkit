@@ -6,12 +6,16 @@ Rewrite this file at the end of every session.
 
 - Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. `silsilah/v0.1.0` and `v0.1.1` are tagged and in the installer catalog (visible to all; the user keeps it visible). One install exists: the team's test install on v0.1.0.
 - A release review on 2026-12-24 found it fit only after fixes. The user decided SPEC decisions 6 to 9 the same day.
-- Doing, one local commit per part, nothing pushed: **A** (the five blockers W1-W5) done; **B** (the lesser faults, decisions 8 and 9) done; **C** photos into the database (`silsilah_0005_photos`), R2 removed, done; then decision 7 (masked names on the share link, `silsilah_0006`); **D** first use by an ordinary person at 360 px, and `src/project/installer.json`, done; **E** report on the installer (read only).
-- Last run for C: `check` and `init-project --check` pass; whole suite in two parallel shards passed.
+- Done, committed locally, not pushed: the five blockers (W1-W5), the lesser faults with the import limit and `mcp` off, photos in the database without R2, masked names on share links, and first use at 360 px with the new `installer.json` text.
+- Branch `backup-chunk-size` (worktree `~/Projects/websiap-starterkit-backup-chunk`, on `origin/main` d5f1554): the dump's size limit, committed locally (c0705ac), tests passed. It needs a push and a pull request to `main`.
+- Last run: `check`, `init-project --check`, and the whole suite in two shards passed (587 and 679 tests, 1 skipped).
 
 ## Next
 
-Branch `backup-chunk-size`.
+1. Get `backup-chunk-size` onto `main`, then pull this branch (GitHub merges `main` into it) and run `check` and the tests.
+2. Release decision and tag, only when the user asks.
+
+Not checked: nothing ran on real Cloudflare or a real phone; the import with a `.heritg` file of photos and the import warning were not tried in a browser; updating an install that still has R2 was only read in the installer's code.
 
 Proposed to the user, not built (bigger layout changes):
 - A "Bagikan" button on the tree page (the share link is now under Anggota).
