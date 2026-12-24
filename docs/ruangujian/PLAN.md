@@ -1,43 +1,145 @@
 # RuangUjian: build plan
 
-Status: not started (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 1, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
-- In the project's own repository, work on a branch and merge to `main` through a pull request; on a `usecase/*` branch of the starter, commit to that branch and never merge it into the starter's `main`. Take starter changes with `bun run sync-upstream`.
-- One plugin per area of the app; `Db` methods, migrations, and tables start with its name. Access is resolved in the Durable Object.
+- Work on the branch `usecase/ruangujian` in its own worktree; commit there, never merge it into the starter's `main`. Take starter changes with `bun run sync-upstream`.
+- One plugin, `src/features/ujian/`; `Db` methods, tables, and migrations start with `ujian`. Access is resolved in the Durable Object.
 - Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`.
-- Each step ends with `bun run check`, `bun run test`, and a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
-- A step that needs a starter change (a filter, a slot) is marked "needs main first": it is made in the starter, then synced.
+- A phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a browser check of each of its screens at desktop width and at 360 px (dev port 5320, local account `admin` / `Password123!@#`). Do not reset local data.
+- A TC belongs to one phase, the one that closes it. Rules of access (404 for somebody else's record) are tested in every phase that adds a route, not only where TC-02 is closed.
+- A decision taken without the user is marked "chosen while the user was away" with its date, here or in SPEC, and named in the handoff until the user has seen it.
 - Rewrite `HANDOFF.md` at the end of every session.
 
-## Phases
+## Why this order
 
-<!-- Phases follow SPEC's features in an order that gives a usable app early. For a large project, keep one file per phase in phases/ (see phases/F0-example.md) and list them here as a table: Phase | File | Status. -->
+The three things that could sink the design come first and are proved without a screen: a save that writes one row (TC-23), a paper that gives away no key (TC-18), and 300 participants at once (TC-37). The second phase already gives a usable app: the wizard loads a sample, and somebody can take that exam on a phone. After that, each phase replaces a part of the sample by something the teacher makes.
+
+| Phase | Gives | Closes |
+|---|---|---|
+| 1 Exam engine | The rules and the save path, proved by tests and a load script | TC-08, 16, 17, 18, 19, 20, 21, 22, 23, 24, 29, 37, 41 |
+| 2 First usable app | Wizard, sample, the participant's pages | TC-01, 05, 35 |
+| 3 Question banks and files | Banks, editor, tags, passages, images, audio | TC-10, 38, 39, 40, 42, 43, 44, 45 |
+| 4 Participants, exams, sessions | Everything a school needs to hold its own exam | TC-04, 06, 07, 11, 13, 14, 15, 46 |
+| 5 Monitoring | Live screen, violations, lock, proctor actions | TC-03, 25, 26, 27, 28 |
+| 6 Grading and results | Essays, release, ranking, key correction, Excel | TC-02, 12, 30, 31 |
+| 7 Question import | Word, Excel, pasted text | TC-09 |
+| 8 Item analysis and printing | Analysis, cards, attendance list, recap | TC-32, 36 |
+| 9 AI help | Questions from a text, suggested essay scores | TC-33 |
+| 10 Whole-app check | Backup, a full run in the browser, sizes | TC-34 |
+
+## Phases
 
 ### 0. Project setup
 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
 - [x] SPEC approved by the user (2026-12-25).
 - [x] Prototypes for the main screens reviewed by the user (2026-12-25).
-- [ ] Starter plugins the app does not need disabled in `src/project/config.ts` (from SPEC).
+- [ ] Starter plugins the app does not need disabled in `src/project/config.ts` (`home`, `notes`, `mcp`), with phase 1.
 
 Exit: SPEC approved, prototypes reviewed.
 
-### 1. <!-- first feature -->
+### 1. Exam engine
 
-- [ ] <!-- step: migration, Db methods, routes, page -->
+Server only. Starts with the whole schema, so later phases add no migration for what SPEC 3 already names.
 
-Exit: <!-- what the user can do -->. Tests: <!-- TC ids from SPEC -->.
+- [ ] Project config (disabled plugins, combined areas, `address: 'kamu'`), the R2 binding `FILES`, plugin `ujian` with `ujian_0001_schema`.
+- [ ] Pure rules, no database: question content per type (`question.ts`), grading (`grade.ts`), the order for one attempt, what a participant is sent, and turning their answers back (`paper.ts`), the clock (`clock.ts`).
+- [ ] Bank, exam, and session records with just enough rules to publish and open a session; participant login (number and PIN, wrong-PIN counter as `reserveAttemptKeys` in the starter's auth does it, open link).
+- [ ] Attempts: start, read, save, submit; the alarm that submits what nobody submitted.
+- [ ] `scripts/ujian-load.ts`: 300 participants against `bun run dev`, with its totals beside SPEC 14's numbers.
+
+Exit: the script runs a whole session of 300 with no failed save, inside the budget. Tests: TC-08, TC-16, TC-17, TC-18, TC-19, TC-20, TC-21, TC-22, TC-23, TC-24, TC-29, TC-37, TC-41.
+
+### 2. First usable app
+
+- [ ] Settings (`ujian.kind`, city, timezone), the words of SPEC 4 from one function, the wizard on `/app`, the waiting note for other staff. Copy the shape of `usecase/resto` `app/SetupWizard.tsx`.
+- [ ] The sample (one bank with every type, one exam, one open session) and deleting it in one click.
+- [ ] `QuestionView` and `RichText` (Markdown without HTML, KaTeX loaded on demand), shared by the exam page and, later, the editor.
+- [ ] `/`, `/u/<code>`, `/kerjakan`: enter, sessions, confirm, work, submit, done; answers on the device at once and on the server once a minute.
+
+Exit: an admin finishes the wizard, loads the sample, opens its link on a phone, and submits, also after losing the connection. Tests: TC-01, TC-05, TC-35 (browser).
+
+### 3. Question banks and files
+
+- [ ] Files in R2: type read from the bytes, removal when the record is refused (`usecase/bukuwarga` `file-store.ts`), access per attempt, ranges for audio (`usecase/mizwala` `media-http.ts`), the daily sweep in the plugin's alarm.
+- [ ] Banks: list by subject, share, copy, switch off, delete.
+- [ ] One bank: search, tags, order, several at once, passages.
+- [ ] The editor in a sheet with a live preview, for the nine types; images shrunk in the browser; audio with its limit.
+- [ ] The audio player and the passage panel on the exam page.
+
+Exit: a teacher builds a bank with every type, pictures, and a clip. Tests: TC-10, TC-38, TC-39, TC-40, TC-42 (browser), TC-43, TC-44, TC-45.
+
+### 4. Participants, exams, sessions
+
+- [ ] Participants and groups: list, form, new PIN, moving, deactivating, deleting; import from `.xlsx` or pasted cells with a preview (`usecase/bukuwarga` `app/xlsx-read.ts`, `app/HouseImport.tsx`).
+- [ ] Exams: list, questions with the picker and "Ambil acak", settings, publish and back to draft, archive, delete.
+- [ ] Sessions: the sheet with its notes, readiness, "Kenapa tidak muncul?", makeup, close; the warning for a day with more than 600 participants.
+
+Exit: a school holds an exam with its own participants, questions, and schedule. Tests: TC-04, TC-06, TC-07, TC-11, TC-13, TC-14, TC-15, TC-46.
+
+### 5. Monitoring
+
+- [ ] Sockets for staff and participants, changes sent from `afterWrite` (`usecase/ruangtim` `realtime.ts`).
+- [ ] The monitoring screen and the proctor's actions with the session's log.
+- [ ] Violations, full screen, lock, pause, message, and device reset on the exam page.
+
+Exit: a proctor follows a session and every action shows on the participant's phone at once. Tests: TC-03, TC-25, TC-26, TC-27, TC-28.
+
+### 6. Grading and results
+
+- [ ] Grading essays question by question, names hidden.
+- [ ] Results per exam and per participant, statistics, release and withdrawal, ranking, the participant's result page.
+- [ ] Correcting a key in a published exam.
+- [ ] Excel: recap, points, answers (`usecase/bukuwarga` `app/xlsx-write.ts`).
+
+Exit: from the last submit to announced results without leaving the app. Tests: TC-02, TC-12, TC-30, TC-31.
+
+### 7. Question import
+
+- [ ] The text parser, `.docx` (text, pictures, equation warning), the Excel template and reader.
+- [ ] The import page with its preview.
+
+Exit: a Word file of 40 questions becomes a bank after a look at the preview. Tests: TC-09.
+
+### 8. Item analysis and printing
+
+- [ ] Item analysis on the results page.
+- [ ] Print pages: cards with a QR code, attendance list, recap.
+
+Exit: a teacher sees which questions to repair, and a school prints what it needs in the room. Tests: TC-32, TC-36 (browser).
+
+### 9. AI help
+
+- [ ] Settings (provider, model, encrypted key) and the client (`usecase/sapabot` `agent/client.ts`, without tools and tiers).
+- [ ] Questions from a text into the import preview; suggested essay scores.
+
+Exit: with a key the buttons show and only suggest; without one nothing shows. Tests: TC-33.
+
+### 10. Whole-app check
+
+- [ ] Backup and restore with banks, files, and attempts; the note on the Backup page.
+- [ ] A run through the whole app in the browser as admin, teacher, proctor, and participant, desktop and 360 px; the load script again.
+- [ ] `src/project/installer.json` (title, description) and the project's part of `README.md`.
+
+Exit: every TC in SPEC 16 is proved or named in the handoff as not proven. Tests: TC-34.
 
 ### Last. Release
 
-- [ ] Tag a release only when the user asks (`websiap-release` skill).
+- [ ] Tag a release only when the user asks (`websiap-release` skill). Needs an R2 bucket, so a payment method at Cloudflare (SPEC decision 7).
 
 ## Later
 
-<!-- Ideas agreed as out of scope for now. -->
+- What SPEC 1 lists as out of scope.
+
+## Decisions while the user was away
+
+Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that touch what the app does are in SPEC 15.
+
+- Later phases add their own lines here.
 
 ## Progress log
 
-- 2026-12-25: project created. <!-- Dated entries; mark user-driven changes "(user)". -->
+- 2026-12-25: project created; SPEC approved and prototypes reviewed (user).
+- 2026-12-25: this plan written.
