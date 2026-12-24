@@ -1,5 +1,6 @@
 import { isId, isIsoDate, plainObject, text } from '@/features/common/contract'
 import type { ReportKind } from '@/features/attendance/contract'
+import type { LeaveType } from '@/features/leave/contract'
 import type { Timezone } from '@/features/common/time'
 
 // Shared by client and server: no React, Hono, or database imports.
@@ -44,6 +45,35 @@ export type ReportRow = {
   report_end: boolean
   corrected: boolean
 }
+
+/** One employee's month. Days are counted like on the employee's own history page. */
+export type RecapRow = {
+  user_id: number
+  username: string
+  name: string
+  position: string
+  active: boolean
+  /** Days up to today (from the employee's start) that are not a Sunday or holiday; today counts once it has attendance or leave. */
+  work_days: number
+  /** Days with attendance, on work days and days off. */
+  present: number
+  /** Subset of `present`. */
+  present_day_off: number
+  /** Days flagged late, and their minutes. Minutes within the tolerance are not counted. */
+  late: number
+  late_min: number
+  early_min: number
+  /** Check-ins that can no longer be checked out (older than the open window). */
+  no_check_out: number
+  /** Approved leave on work days without attendance. */
+  leave: Record<LeaveType, number>
+  /** Past work days with neither attendance nor leave. */
+  missing: number
+  overtime_min: number
+  /** Finished "lembur insidental" sessions; kept apart from `overtime_min`, which may overlap them. */
+  incidental_min: number
+}
+export type MonthRecap = { month: string; /** Today's local date. */ today: string; rows: RecapRow[] }
 
 export type AuditEntry = {
   id: number

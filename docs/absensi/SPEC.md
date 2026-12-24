@@ -86,7 +86,7 @@ Added 2026-11-08, from the old `zaduna-absen` app (`tb_libur`, `Penghitung`, `tb
   - The old "points" (`hitungPoin`) are not carried over, and neither is its rule that Security staff have no holidays: every employee is treated alike.
 - **Where it shows:** the home screen says when today is a day off; History cards, the admin report table and detail page, and the CSV (three extra columns at the end: Telat, Pulang cepat, Lembur, in minutes).
 - **Lembur insidental** (`/app/overtime`, `/admin/overtime`): overtime an employee starts and finishes on their own, as in the old app. Starting needs an **instruction** (who asked and for what, at most 500 characters), a selfie, and a GPS fix inside an assigned location; finishing needs a selfie and a fix. One session per employee per local date; a session started before midnight can be finished after it (the same 20-hour open window as attendance). Face verification applies when `require_face` is on. Photos are served only to the owner and admins, at `/api/overtime/:id/start` and `/end`. This overtime is separate from the minutes above and is not added to them.
-- Not built: approval of overtime, rates or payroll (no payroll), the old Saturday hours (`sabtu_in` / `sabtu_out`: a shift has one pair of times), and overtime totals per employee.
+- Not built: approval of overtime, rates or payroll (no payroll), and the old Saturday hours (`sabtu_in` / `sabtu_out`: a shift has one pair of times).
 
 ## Import from zaduna-absen
 
@@ -106,6 +106,11 @@ A one-time import from the old app's phpMyAdmin dump, run by an admin: `bun scri
 
 - **Dashboard** (`/admin`) replaces the starter's user statistics (they moved to the Users page). It shows today's local date: present (with how many are late and still in), on leave, and not here yet, plus the employees who have neither checked in nor an approved leave, and the number of pending leave requests. The four counts partition the active employees: someone on approved leave who also has attendance counts as present only. "Not here yet" is not "absent": a shift may not have started. Tiles link to the filtered report.
 - **Report** (`/admin/reports`, API `/api/admin/reports`) lists attendance per day for active and inactive employees, newest first, opened on the current month. Filters: date range (`from`, `to`), employee, shift, status (on time or late), and punch (still in or done). The shift filter uses the employee's **current** shift: rows do not remember the shift they were recorded under. The detail page shows both punches (time, coordinates with a map link, distance from the location's center, selfie), the work reports, and the audit trail.
+- **Monthly recap** (`/admin/recap`, API `/api/admin/recap?month=YYYY-MM`, CSV at `/export`; added 2026-12-24): one line per employee for payroll. Work days, days present (and how many on a day off), days and minutes late, minutes left early, check-ins never checked out, approved leave per type, work days without a record, overtime, and incidental overtime.
+  - Days are counted by `monthDays`, the function behind the employee's own History page, so both show the same numbers. A month still running is counted up to today.
+  - Late minutes come only from days flagged late (past the tolerance). Overtime and incidental overtime are separate columns, because their hours may overlap.
+  - Inactive employees are listed only in months with attendance or incidental overtime, and counted up to their last attendance: the day they left is not recorded.
+  - It holds no pay: `base_salary` is not shown and nothing is computed from it.
 - **CSV export** uses the same filters, oldest first, UTF-8 with a BOM, times as wall-clock in the app timezone, duration in minutes. Cells that start with `=`, `+`, `-`, `@`, a tab, or a carriage return get a leading apostrophe so a spreadsheet never runs them. It stops at 5,000 rows and says so in a response header; the page warns about the limit. The cap is a guess at what one Free-plan request can do: it has not been measured against the 10 ms CPU limit.
 - **Corrections** are admin-only and change **times only**: add a row for a day with no attendance, or change the check-in and check-out times of an existing row (clearing the check-out reopens it and drops that punch's fix and selfie reference). A correction has no GPS fix and no selfie. Times are wall-clock in the app timezone, may not be in the future, the check-out must be after the check-in, and the stay at most 24 hours. The late flag and the minutes are recomputed from the new times, with the hours the row was recorded under. A reason is required. Every correction appends an audit entry (admin, time, reason, old and new times); the row keeps `corrected_by` and `corrected_at` for the badge.
 - Corrections cannot delete a row. Clearing a check-out deletes its selfie from R2.
@@ -195,7 +200,7 @@ src/features/
   holidays/    contract.ts server.ts admin/
   overtime/    contract.ts server.ts http.ts app/ admin/   (lembur insidental)
   legacy/      contract.ts server.ts          (one-time import batches, no routes)
-  reports/     contract.ts server.ts admin/   (summary, detail, CSV)
+  reports/     contract.ts server.ts recap.ts admin/   (summary, detail, monthly recap, CSV)
   attendance/settings.ts config.ts   (the four attendance settings; edited in the starter's /admin/settings)
   files/       server.ts                      (R2 put/get, magic-byte checks)
 ```

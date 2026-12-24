@@ -14,6 +14,7 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 
 - **Dashboard**: today's present, late, on leave, and not here yet, with who has not checked in.
 - **Laporan**: attendance per day with filters (dates, employee, shift, status), a detail page (both punches, distance from the location, selfies, work reports, audit trail), a CSV export, and audited corrections (add a row, change times, with a required reason).
+- **Rekap bulanan**: one line per employee for a month (present, late, leave, days without a record, overtime), with a CSV export for payroll.
 - **Karyawan, Shift, Lokasi**: master data. A new employee gets a temporary password and a profile (shift, work locations) in one step; **Reset data wajah** lets them register again.
 - **Izin**: approve or reject once (a decision is final). **Pengguna**: accounts. Admins do **not** check in.
 - **Pengaturan**: late tolerance, timezone (WIB, WITA, WIT), **allow picking a photo** (off: the camera is the only way), and **require face verification** (off: a selfie is enough; on: check-in and check-out must match the registered face). They are declared in `src/features/attendance/settings.ts` and edited in the "Absensi" card of `/admin/settings`; code reads them through `getSettings(sql)` in `src/features/attendance/config.ts`.
@@ -49,7 +50,7 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 ## Working on this branch
 ## Working on this branch
 
-- Everything Absensi adds to the starter is one plugin, `src/features/absensi/` (migrations `absensi_*`, the 42 `Db` methods `absensi*`, routes, pages, the bottom-tab layout of `/app` in `app/BottomNavLayout.tsx`, and the tests). The code of each part stays in its own folder: `src/features/{attendance,common,employees,face,files,holidays,leave,legacy,locations,overtime,reports,shifts}`.
+- Everything Absensi adds to the starter is one plugin, `src/features/absensi/` (migrations `absensi_*`, the 43 `Db` methods `absensi*`, routes, pages, the bottom-tab layout of `/app` in `app/BottomNavLayout.tsx`, and the tests). The code of each part stays in its own folder: `src/features/{attendance,common,employees,face,files,holidays,leave,legacy,locations,overtime,reports,shifts}`.
 - `src/project/`: the app name, the starter plugins it turns off (`home`, `notes`: Absensi serves `/`, `/app`, and `/admin` itself, and `absensi_0007_drop_notes` drops the notes table), the blue theme (`head.tsx`, `theme.css`, `public.css`), the login filters for bcrypt hashes imported from the old app (`filters.ts`), and the `FILES` binding (`env.d.ts`).
 - To take starter updates: `bun run sync-main`. No file from `main` is edited, so the merge does not conflict outside the shared files.
 

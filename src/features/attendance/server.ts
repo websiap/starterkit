@@ -191,21 +191,32 @@ export function listMyAttendance(sql: SqlStorage, userId: number, search: string
     late_min: row.late_min, early_min: row.early_min, overtime_min: row.overtime_min })), total: page.total }
 }
 
+/**
+ * First date an employee is expected to have attendance. `joined_on` alone is not enough: someone who joined years before the app
+ * was introduced has no attendance for those years.
+ */
+export function startDate(employee: { first: string | null; created_at: string; joined_on: string | null }, timezone: string): string {
+  const created = localTime(new Date(employee.created_at), timezone).date
+  const start = employee.first !== null && employee.first < created ? employee.first : created
+  return employee.joined_on !== null && employee.joined_on > start ? employee.joined_on : start
+}
+
+/** Listed holidays of `month` (`YYYY-MM`). */
+export const monthHolidays = (sql: SqlStorage, month: string): MonthContext['holidays'] =>
+  sql.exec<{ date: string; name: string }>('SELECT date, name FROM holidays WHERE date BETWEEN ? AND ? ORDER BY date', `${month}-01`, `${month}-31`).toArray().map(({ date, name }) => ({ date, name }))
+
 /** Holidays, approved leave, and the start date the history page needs to fill in the days of `month` (`YYYY-MM`) without attendance. */
 export function monthContext(sql: SqlStorage, userId: number, month: string, now: Date): MonthContext {
   const { timezone } = getSettings(sql)
   const today = localTime(now, timezone).date
   const profile = sql.exec<{ joined_on: string | null; created_at: string }>('SELECT joined_on, created_at FROM employees WHERE user_id = ?', userId).toArray()[0]
   if (!profile) return { month, today, since: null, holidays: [], leave: [] }
-  // `joined_on` alone is not enough: an employee who joined years before the app was introduced has no attendance for those years.
   const first = sql.exec<{ date: string | null }>('SELECT min(date) AS date FROM attendance WHERE user_id = ?', userId).one().date
-  const created = localTime(new Date(profile.created_at), timezone).date
-  const start = first !== null && first < created ? first : created
-  const since = profile.joined_on !== null && profile.joined_on > start ? profile.joined_on : start
+  const since = startDate({ ...profile, first }, timezone)
   const from = `${month}-01`; const to = `${month}-31` // string comparison: every real date of the month sorts between these
   return {
     month, today, since,
-    holidays: sql.exec<{ date: string; name: string }>('SELECT date, name FROM holidays WHERE date BETWEEN ? AND ? ORDER BY date', from, to).toArray().map(({ date, name }) => ({ date, name })),
+    holidays: monthHolidays(sql, month),
     leave: sql.exec<MonthContext['leave'][number]>(`SELECT type, start_date, end_date FROM leave_requests WHERE user_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date`, userId, to, from)
       .toArray().map(({ type, start_date, end_date }) => ({ type, start_date, end_date })),
   }

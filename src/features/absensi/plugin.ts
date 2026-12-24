@@ -19,6 +19,7 @@ import * as leave from '@/features/leave/server'
 import * as overtime from '@/features/overtime/server'
 import type { OvertimePhotoKind, OvertimeStart } from '@/features/overtime/contract'
 import * as reports from '@/features/reports/server'
+import { monthRecap } from '@/features/reports/recap'
 import * as corrections from '@/features/reports/corrections'
 import type { CorrectionFields, NewCorrection } from '@/features/reports/contract'
 import type { LeaveInput } from '@/features/leave/contract'
@@ -295,6 +296,7 @@ const plugin = definePlugin({
     absensiListReports: read(({ sql }, search: string) => reports.listReports(sql, search)),
     absensiGetReport: read(({ sql }, id: number) => reports.getReport(sql, id)),
     absensiExportReport: read(({ sql }, search: string) => reports.exportCsv(sql, search)),
+    absensiMonthRecap: read(({ sql }, month?: string) => monthRecap(sql, month, new Date())),
     absensiCreateCorrection: write(({ storage }, adminId: number, input: NewCorrection) => corrections.createCorrection(storage, adminId, input, new Date())),
     absensiUpdateCorrection: write(({ storage }, adminId: number, id: number, fields: CorrectionFields) => corrections.updateCorrection(storage, adminId, id, fields, new Date())),
     absensiLeaveAttachmentKey: read(({ sql }, viewer: { id: number; admin: boolean }, id: number) => leave.attachmentKey(sql, viewer, id)),

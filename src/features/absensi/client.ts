@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarOff, ClipboardList, Clock, FileText, History, IdCard, LayoutDashboard, MapPin, MapPinCheck, Timer } from 'lucide-react'
+import { CalendarDays, CalendarOff, ClipboardList, Clock, FileText, History, IdCard, LayoutDashboard, MapPin, MapPinCheck, Sheet, Timer } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import BackupNote from './admin/BackupNote'
 import BottomNavLayout from './app/BottomNavLayout'
@@ -12,12 +12,13 @@ export default defineClient({
     { area: 'app', path: '/app/leave', label: 'Izin', icon: FileText, order: 3 },
     { area: 'admin', path: '/admin', label: 'Dashboard', icon: LayoutDashboard, order: 0 },
     { area: 'admin', path: '/admin/reports', label: 'Laporan', icon: ClipboardList, order: 1 },
-    { area: 'admin', path: '/admin/employees', label: 'Karyawan', icon: IdCard, order: 2 },
-    { area: 'admin', path: '/admin/shifts', label: 'Shift', icon: Clock, order: 3 },
-    { area: 'admin', path: '/admin/holidays', label: 'Hari libur', icon: CalendarDays, order: 4 },
-    { area: 'admin', path: '/admin/overtime', label: 'Lembur', icon: Timer, order: 5 },
-    { area: 'admin', path: '/admin/leave', label: 'Izin', icon: CalendarOff, order: 6 },
-    { area: 'admin', path: '/admin/locations', label: 'Lokasi', icon: MapPin, order: 7 },
+    { area: 'admin', path: '/admin/recap', label: 'Rekap bulanan', icon: Sheet, order: 2 },
+    { area: 'admin', path: '/admin/employees', label: 'Karyawan', icon: IdCard, order: 3 },
+    { area: 'admin', path: '/admin/shifts', label: 'Shift', icon: Clock, order: 4 },
+    { area: 'admin', path: '/admin/holidays', label: 'Hari libur', icon: CalendarDays, order: 5 },
+    { area: 'admin', path: '/admin/overtime', label: 'Lembur', icon: Timer, order: 6 },
+    { area: 'admin', path: '/admin/leave', label: 'Izin', icon: CalendarOff, order: 7 },
+    { area: 'admin', path: '/admin/locations', label: 'Lokasi', icon: MapPin, order: 8 },
   ],
   layout: { app: BottomNavLayout },
   backupNote: BackupNote,

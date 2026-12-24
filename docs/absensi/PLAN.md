@@ -119,6 +119,9 @@ Rules for every step:
 - [x] "Koneksi MCP" is no longer a tab for employees.
 - [ ] Not done: dependency updates (`bun audit` lists advisories for hono and react-router, which the starter pins), a test on real phones, a deploy with a real R2 bucket, CPU time on Workers.
 
+### 11. Monthly recap (2026-12-24)
+- [x] `/admin/recap` with month navigation, a total line, a link from each name to that employee's days in Laporan, and a CSV export. Tests: `src/features/absensi/recap.test.ts`, one of which compares it with the employee's History page.
+
 ## Log
 
 - 2026-11-08: The Durable Object class is renamed from the starter's generic `Db` to `AbsensiDb`, named after the project. Safe because nothing was deployed yet; after a first deploy the same rename needs `renamed_classes` in the Wrangler migrations. The change touches `wrangler.jsonc`, `src/server/db.ts`, `src/index.tsx`, `src/cloudflare-env.d.ts`, and the two bridge scripts, which now read the class name from `wrangler.jsonc`. Local dev data moves to `.wrangler/state/v3/do/absensi-AbsensiDb`; the old `absensi-Db` folder is left in place. `main` still says "do not rename"; changing that is a separate commit on `main`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { monthDays, summarize } from '@/features/attendance/app/month'
+import { monthDays, summarize } from '@/features/attendance/month'
 import type { AttendanceRow, MonthContext } from '@/features/attendance/contract'
 
 const row = (date: string, over: Partial<AttendanceRow> = {}): AttendanceRow => ({
