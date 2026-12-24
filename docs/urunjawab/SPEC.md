@@ -214,7 +214,7 @@ Over a limit (429): "Batas harian tercapai. Coba lagi besok." Turnstile is asked
 
 ## 10. The member's pages
 
-Sidebar in `/app`: `Notifikasi` (the landing page), `Tulisan saya` (own posts by status), `Profil publik` (bio, handle, and the levels with their rights; "Bio paling banyak 300 karakter."), then `Moderasi` and `Tag` for moderators. Admins also see the starter's admin pages.
+Sidebar in `/app`: `Notifikasi` (the landing page), `Tulisan saya` (own posts by status), `Profil publik` (bio, handle, and the levels with their rights; "Bio paling banyak 300 karakter."), then, under `Moderasi`, `Antrean & laporan` and `Tag` for moderators. Admins also see `Pengelolaan` (`Ringkasan`, `Moderator`, `Pengguna`) and `Sistem` (`Pengaturan`, `Logo & aplikasi`, `Backup`).
 
 - Opening `Notifikasi` marks what it lists as read. Nobody is notified of their own action.
 - The top bar shows the number of unread notifications and, for moderators, the number of waiting posts and open reports. These load with each page; nothing polls.

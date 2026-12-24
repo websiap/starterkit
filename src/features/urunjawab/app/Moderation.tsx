@@ -29,7 +29,7 @@ export default function Moderation() {
   const tab: Tab = Object.hasOwn(TABS, wanted) ? wanted as Tab : 'antrean'
   const { data, error } = useQuery<{ items: (ReviewItem | ReportItem)[] }>({ queryKey: [`${MOD}/${TABS[tab].url}`] })
   return <div className="space-y-6">
-    <PageHeader title="Moderasi" description="Tinjau tulisan akun baru dan laporan anggota. Yang paling lama menunggu di atas." />
+    <PageHeader title="Antrean & laporan" description="Tinjau tulisan akun baru dan laporan anggota. Yang paling lama menunggu di atas." />
     <Tabs value={tab} onValueChange={value => setParams(value === 'antrean' ? {} : { tab: value }, { replace: true })}><TabsList>{Object.entries(TABS).map(([id, { label }]) => <TabsTrigger key={id} value={id}>{label}{counts[id] !== undefined && <span className="text-muted-foreground tabular-nums">{counts[id]}</span>}</TabsTrigger>)}</TabsList></Tabs>
     {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
     {data && (data.items.length ? <div className="max-w-3xl space-y-4">{data.items.map(item => tab === 'laporan' ? <Report key={item.id} report={item as ReportItem} /> : tab === 'dihapus' ? <Deleted key={item.id} post={item as ReviewItem} /> : <Waiting key={item.id} post={item as ReviewItem} />)}

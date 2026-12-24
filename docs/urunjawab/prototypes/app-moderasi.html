@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moderasi · Prototype UrunJawab</title>
+<title>Antrean &amp; laporan · Prototype UrunJawab</title>
 <script src="assets/theme.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
@@ -11,7 +11,7 @@
 <script src="assets/situs.js"></script>
 </head>
 <body>
-<main id="page" data-page="moderasi" data-title="Moderasi" data-roles="moderator admin" class="space-y-6"></main>
+<main id="page" data-page="moderasi" data-title="Antrean &amp; laporan" data-roles="moderator admin" class="space-y-6"></main>
 <script>
 // SPEC section 9: the review queue, open reports, and deleted posts.
 let tab = 'antrean', target = null
@@ -31,7 +31,7 @@ const VIEWS = {
 const EMPTY = { antrean: 'Tidak ada tulisan yang menunggu.', laporan: 'Tidak ada laporan terbuka.', dihapus: 'Belum ada tulisan yang dihapus.' }
 function render() {
   const list = TABS.find((t) => t[0] === tab)[2]()
-  document.getElementById('page').innerHTML = `${UI.head('Moderasi', 'Tinjau tulisan akun baru dan laporan anggota. Yang paling lama menunggu di atas.')}
+  document.getElementById('page').innerHTML = `${UI.head('Antrean & laporan', 'Tinjau tulisan akun baru dan laporan anggota. Yang paling lama menunggu di atas.')}
     <div class="tabs-list" role="tablist">${TABS.map(([id, label, items]) => `<button class="tabs-trigger" role="tab" aria-selected="${tab === id}" onclick="tab = '${id}'; render()">${label} <span class="text-muted-foreground">${items().length}</span></button>`).join('')}</div>
     ${list.length ? `<div class="max-w-3xl space-y-4">${list.map((x) => `<article class="space-y-4 rounded-xl border bg-card p-4 sm:p-5">${VIEWS[tab](x)}</article>`).join('')}</div>` : `<p class="kosong max-w-3xl">${EMPTY[tab]}</p>`}
     ${UI.dialog('tolak', 'Tolak tulisan', UI.field('Alasan', '<textarea id="alasan" class="textarea" rows="3" maxlength="300" aria-label="Alasan"></textarea>', 'Penulis membaca alasan ini dan bisa menyunting lalu mengirimnya lagi.'), '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-destructive" onclick="reject()">Tolak</button>')}`

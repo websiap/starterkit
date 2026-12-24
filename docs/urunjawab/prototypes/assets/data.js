@@ -25,12 +25,14 @@ window.PROTO = {
       { id: 'profil', label: 'Profil publik', icon: 'circle-user', href: 'app-profil.html' },
     ] },
     { label: 'Moderasi', roles: ['moderator', 'admin'], items: [
-      { id: 'moderasi', label: 'Moderasi', icon: 'shield-check', href: 'app-moderasi.html', count: () => S.waiting().length + S.openReports().length },
+      { id: 'moderasi', label: 'Antrean & laporan', icon: 'shield-check', href: 'app-moderasi.html', count: () => S.waiting().length + S.openReports().length },
       { id: 'tag', label: 'Tag', icon: 'tags', href: 'app-tag.html' },
     ] },
     { label: 'Pengelolaan', roles: ['admin'], items: [
       { id: 'ringkasan', label: 'Ringkasan', icon: 'layout-dashboard', href: 'admin-ringkasan.html' },
       { id: 'moderator', label: 'Moderator', icon: 'user-cog', href: 'admin-moderator.html' },
+    ] },
+    { label: 'Sistem', roles: ['admin'], items: [
       { id: 'pengaturan', label: 'Pengaturan', icon: 'settings', href: 'admin-pengaturan.html' },
     ] },
   ],

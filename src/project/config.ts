@@ -7,5 +7,7 @@ export default {
   // community (docs/urunjawab/SPEC.md).
   disabled: ['home', 'notes', 'mcp'],
   areas: 'combined',
+  // The headings follow who uses them: everyone, moderators ("Moderasi"), and admins (the community, then the install).
+  nav: { group: { '/admin/settings': 'Sistem', '/admin/brand': 'Sistem', '/admin/backup': 'Sistem' } },
   address: 'kamu',
 } satisfies ProjectConfig

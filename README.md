@@ -38,7 +38,7 @@ This branch is **UrunJawab**, a public question-and-answer community in Indonesi
 5. Ask the first moderator to sign in once with Google, then add them in **Moderator** (`/admin/moderator`). An admin can moderate too.
 6. **Pengaturan → Reputasi** (optional): turn points off, or change where the levels start.
 
-Posts of a new account wait in **Moderasi** until the first one is approved. Demo data for local work: `bun scripts/seed-urunjawab-demo.ts http://localhost:<port>`, with the admin in `SEED_USER` and `SEED_PASSWORD`.
+Posts of a new account wait in **Antrean & laporan** (`/app/moderasi`) until the first one is approved. Demo data for local work: `bun scripts/seed-urunjawab-demo.ts http://localhost:<port>`, with the admin in `SEED_USER` and `SEED_PASSWORD`.
 
 ## Quick start
 

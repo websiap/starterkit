@@ -120,7 +120,7 @@ Exit: ready for a first deploy. Tests: TC-27, TC-28.
 
 ### Last. Release
 
-- [ ] `title` and `description` in `src/project/installer.json`, when the app goes to the installer catalog.
+- [x] `title` and `description` in `src/project/installer.json`, for the installer catalog; the package builds with `scripts/release.ts`.
 - [ ] Deploy and tag a release only when the user asks (`websiap-release` skill).
 
 ## Later
@@ -137,3 +137,4 @@ Exit: ready for a first deploy. Tests: TC-27, TC-28.
 - 2026-12-24: the public site: lists, questions, tags, search, profiles, history, asking and editing, SEO (TC-01, TC-02, TC-17, TC-24, TC-26, TC-27); demo data.
 - 2026-12-24: the app's pages: notifications, own posts, profile, moderation, tags, admin summary, moderators; every action tried in the browser at 1280 and 360 px. MCP connections turned off: no tool here needs them.
 - 2026-12-24: phase 9: rows read measured with 50,000 questions. Search and similar questions read 100,000 rows for common words, the admin totals and the sitemap the whole table; all are bounded now (`rows.test.ts`). Every page visited as every role at 1280 and 360 px (TC-28); install steps in `README.md`.
+- 2026-12-24: pushed; sidebar grouped as in the prototypes (`Moderasi`, `Pengelolaan`, `Sistem`); Turnstile tried with Cloudflare's test keys; a 0.1.0 package built locally, not tagged.
