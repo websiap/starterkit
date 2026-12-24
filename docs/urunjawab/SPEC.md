@@ -80,7 +80,7 @@ One table for both, so votes, comments, revisions, reports, review, and search e
 
 ### `uj_questions`
 
-`post_id` PK, `title`, `slug`, `listed` (1 only while the post is published), `answer_count` (published answers), `accepted_answer_id` NULL, `closed_reason` NULL (`duplicate`|`off_topic`|`unclear`), `duplicate_of` NULL, `hot`, `created_at`. Indexes start with `listed`, one per sort order.
+`post_id` PK, `title`, `slug`, `listed` (1 only while the post is published), `answer_count` (published answers), `accepted_answer_id` NULL, `closed_reason` NULL (`duplicate`|`off_topic`|`unclear`), `duplicate_of` NULL, `hot`, `created_at` (when it was first published). One partial index per sort order, on listed questions only.
 
 ### `uj_tags`, `uj_question_tags`
 
@@ -147,7 +147,7 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 - Authors edit their own posts. Each edit of a published post stores the replaced version as a revision, except the author's own edits within 5 minutes of the last change. Members see the history at `/t/<id>/riwayat`.
 - An edit based on an old version is refused (409): "Tulisan ini sudah diubah orang lain. Muat ulang lalu coba lagi."
 - An author deletes a question only while it has no published answers: "Pertanyaan yang sudah dijawab tidak bisa dihapus." An accepted answer cannot be deleted by its author: "Jawaban yang diterima tidak bisa dihapus."
-- Deleting only hides the post (`deleted`); a moderator can restore it. When a moderator deletes the accepted answer, the question has no accepted answer any more. Comments are deleted by their author or a moderator and cannot be edited.
+- Deleting only hides the post (`deleted`); a moderator can restore it. When a moderator deletes the accepted answer, the question has no accepted answer any more, also after the answer is restored: the asker accepts again. Comments are deleted by their author or a moderator and cannot be edited.
 
 ## 6. Votes and accepted answers
 
@@ -158,14 +158,14 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 
 ## 7. Search and SEO
 
-- Search covers the titles and bodies of published questions and answers, one result per question, 20 per page. Words shorter than 3 characters match titles only.
+- Search covers the titles and bodies of published questions and answers, one result per question, 20 per page. Words shorter than 3 characters match titles only; a search with nothing else looks at the newest 2,000 questions.
 - No match: "Tidak ada hasil untuk \"{q}\"." with a button "Tanyakan ini".
 - A question page has a canonical URL, a description from its body, and `QAPage` structured data once it has an answer. Search pages, edit history, and profiles without posts are `noindex`.
 - `/sitemap.xml` lists published questions and tags; `/robots.txt` points to it.
 
 ## 8. Reputation and levels
 
-Settings: `Reputasi` on or off (default on), and the points for levels 2, 3, and 4 (defaults 50, 250, 1,000; each must be higher than the one before: "Ambang tingkat harus berurutan naik.").
+Settings: `Reputasi` on or off (default on), and the points for levels 2, 3, and 4 in one field, `Ambang tingkat` (default "50, 250, 1000"; each must be higher than the one before: "Ambang tingkat harus berurutan naik.").
 
 | Event | Points for the author |
 |---|---|

@@ -1,0 +1,189 @@
+// Review of new accounts, reports, tags, and moderators (docs/urunjawab/SPEC.md, section 9). Runs only inside the
+// Durable Object. Someone who may not moderate gets the same answer as for something that does not exist.
+import {
+  LIMITS, REPORT_REASONS, fail, missing, parseTag, text,
+  type AdminSummary, type Fail, type Moderator, type ReportItem, type ReportReason, type ReviewItem, type Tag,
+} from './contract'
+import { getSetting } from '@/features/settings/read'
+import { notify } from './notifications'
+import { announceAnswer, attempt, postRow, publicPost, remove, setStatus, tagsOf, type PostRow, type Storage } from './posts'
+import { removeComment } from './reactions'
+import { spend } from './rate'
+import { ensureProfile, people, viewerOf } from './viewer'
+
+const moderates = (sql: SqlStorage, userId: number) => viewerOf(sql, userId)?.moderator === true
+
+type ReviewRow = PostRow & { ref_id: number; ref_title: string; ref_slug: string }
+function reviewItems(sql: SqlStorage, where: string, ...params: unknown[]): ReviewItem[] {
+  const rows = sql.exec<ReviewRow>(`SELECT p.*, q.post_id AS ref_id, q.title AS ref_title, q.slug AS ref_slug
+    FROM uj_posts p JOIN uj_questions q ON q.post_id = COALESCE(p.question_id, p.id) WHERE ${where}`, ...params).toArray()
+  const person = people(sql, rows.map(row => row.author_id))
+  return rows.map(row => ({
+    id: row.id, kind: row.kind, body: row.body, tags: row.kind === 'question' ? tagsOf(sql, row.id) : [], author: person(row.author_id),
+    created_at: row.created_at, question: { id: row.ref_id, title: row.ref_title, slug: row.ref_slug },
+  }))
+}
+
+/** Waiting posts, the longest waiting first. */
+export const queue = (sql: SqlStorage, userId: number): ReviewItem[] | Fail =>
+  moderates(sql, userId) ? reviewItems(sql, "p.status = 'pending' ORDER BY p.updated_at, p.id LIMIT 50") : missing
+export const deletedPosts = (sql: SqlStorage, userId: number): ReviewItem[] | Fail =>
+  moderates(sql, userId) ? reviewItems(sql, "p.status = 'deleted' ORDER BY p.updated_at DESC, p.id DESC LIMIT 50") : missing
+
+export function review(storage: Storage, userId: number, id: number, decision: { approve: true } | { approve: false; reason: unknown }, now = Date.now()): { status: string } | Fail {
+  const { sql } = storage, at = new Date(now).toISOString()
+  return attempt(storage, () => {
+    const post = postRow(sql, id)
+    if (!moderates(sql, userId) || post?.status !== 'pending') return missing
+    if (!decision.approve) {
+      const reason = text(decision.reason, LIMITS.reason)
+      if (!reason) return fail('Tulis alasan penolakan.')
+      setStatus(sql, id, 'rejected', at, userId, reason)
+      notify(sql, { userId: post.author_id, kind: 'rejected', postId: id, actorId: userId, at })
+      return { status: 'rejected' }
+    }
+    setStatus(sql, id, 'published', at)
+    if (post.author_id !== null) sql.exec('UPDATE uj_profiles SET approved_at = COALESCE(approved_at, ?) WHERE user_id = ?', at, post.author_id)
+    notify(sql, { userId: post.author_id, kind: 'approved', postId: id, actorId: userId, at })
+    if (post.kind === 'answer') announceAnswer(sql, id, at)
+    return { status: 'published' }
+  })
+}
+
+export function restore(storage: Storage, userId: number, id: number, now = Date.now()): { status: string } | Fail {
+  const { sql } = storage
+  return attempt(storage, () => {
+    if (!moderates(sql, userId) || postRow(sql, id)?.status !== 'deleted') return missing
+    setStatus(sql, id, 'published', new Date(now).toISOString())
+    return { status: 'published' }
+  })
+}
+
+/** Takes an account's approval back: its published posts stay, the next ones wait for review again. */
+export function withdraw(sql: SqlStorage, userId: number, target: number): { approved: false } | Fail {
+  if (!moderates(sql, userId) || !viewerOf(sql, target)) return fail('Pengguna tidak ditemukan.', 404)
+  if (moderates(sql, target)) return fail('Moderator selalu disetujui.')
+  sql.exec('UPDATE uj_profiles SET approved_at = NULL WHERE user_id = ?', target)
+  return { approved: false }
+}
+
+// ---- Reports ----
+
+export type ReportInput = { postId: number | null; commentId: number | null; reason: unknown; note: unknown }
+export function report(storage: Storage, userId: number, input: ReportInput, now = Date.now()): { reported: true } | Fail {
+  const { sql } = storage
+  return attempt(storage, () => {
+    if (!viewerOf(sql, userId)) return missing
+    const comment = input.commentId === null ? null
+      : sql.exec<{ post_id: number }>('SELECT post_id FROM uj_comments WHERE id = ? AND deleted_at IS NULL', input.commentId).toArray()[0]
+    const postId = comment ? comment.post_id : input.commentId === null ? input.postId : null
+    if (postId === null || !publicPost(sql, postId)) return missing
+    if (typeof input.reason !== 'string' || !Object.hasOwn(REPORT_REASONS, input.reason)) return fail('Pilih alasan laporan.')
+    const note = text(input.note ?? '', [0, LIMITS.reportNote])
+    if (note === null) return fail('Keterangan paling banyak 300 karakter.')
+    const [column, target] = comment ? ['comment_id', input.commentId] : ['post_id', postId]
+    if (sql.exec(`SELECT 1 FROM uj_reports WHERE ${column} = ? AND reporter_id = ? AND status = 'open'`, target, userId).toArray().length) return fail('Kamu sudah melaporkan ini.', 409)
+    const over = spend(sql, userId, 'report', now)
+    if (over) return over
+    const at = new Date(now).toISOString()
+    ensureProfile(sql, userId, at)
+    sql.exec(`INSERT INTO uj_reports (${column}, reporter_id, reason, note, created_at) VALUES (?, ?, ?, ?, ?)`, target, userId, input.reason, note, at)
+    return { reported: true }
+  })
+}
+
+export function reports(sql: SqlStorage, userId: number): ReportItem[] | Fail {
+  if (!moderates(sql, userId)) return missing
+  type Row = { id: number; post_id: number | null; comment_id: number | null; reporter_id: number | null; reason: ReportReason; note: string; created_at: string; comment_post: number | null; comment_body: string | null; comment_author: number | null }
+  const rows = sql.exec<Row>(`SELECT r.*, c.post_id AS comment_post, c.body AS comment_body, c.author_id AS comment_author
+    FROM uj_reports r LEFT JOIN uj_comments c ON c.id = r.comment_id WHERE r.status = 'open' ORDER BY r.id LIMIT 50`).toArray()
+  const person = people(sql, rows.flatMap(row => [row.reporter_id, row.comment_author]))
+  return rows.map(row => ({
+    id: row.id, reason: row.reason, note: row.note, reporter: person(row.reporter_id), created_at: row.created_at,
+    post: reviewItems(sql, 'p.id = ?', row.post_id ?? row.comment_post)[0]!,
+    comment: row.comment_id === null ? null : { id: row.comment_id, body: row.comment_body!, author: person(row.comment_author) },
+  }))
+}
+
+/** Settles a report and every other open one about the same thing: deletes the content, or dismisses them. */
+export function settle(storage: Storage, userId: number, id: number, removeContent: boolean, now = Date.now()): { settled: true } | Fail {
+  const { sql } = storage
+  const row = sql.exec<{ post_id: number | null; comment_id: number | null }>("SELECT post_id, comment_id FROM uj_reports WHERE id = ? AND status = 'open'", id).toArray()[0]
+  if (!moderates(sql, userId) || !row) return fail('Laporan tidak ditemukan.', 404)
+  if (removeContent) {
+    // Deleting the content marks its open reports as handled.
+    const result = row.comment_id !== null ? removeComment(storage, userId, row.comment_id, now) : remove(storage, userId, row.post_id!, now)
+    return 'error' in result ? result : { settled: true }
+  }
+  sql.exec("UPDATE uj_reports SET status = 'dismissed', handled_by = ?, handled_at = ? WHERE status = 'open' AND post_id IS ? AND comment_id IS ?", userId, new Date(now).toISOString(), row.post_id, row.comment_id)
+  return { settled: true }
+}
+
+/** Waiting posts and open reports, for the number in the top bar; null for someone who does not moderate. */
+export function moderationCount(sql: SqlStorage, userId: number): number | null {
+  if (!moderates(sql, userId)) return null
+  return sql.exec<{ n: number }>("SELECT (SELECT COUNT(*) FROM uj_posts WHERE status = 'pending') + (SELECT COUNT(*) FROM uj_reports WHERE status = 'open') AS n").one().n
+}
+
+// ---- Tags ----
+
+const tagMissing = fail('Tag tidak ditemukan.', 404)
+const tagRow = (sql: SqlStorage, id: number) => sql.exec<Tag>('SELECT * FROM uj_tags WHERE id = ?', id).toArray()[0] ?? null
+
+export function saveTag(sql: SqlStorage, userId: number, id: number, input: Record<string, unknown>): { saved: true } | Fail {
+  if (!moderates(sql, userId) || !tagRow(sql, id)) return tagMissing
+  const tag = parseTag(input.name)
+  if (!tag) return fail('Nama tag harus 2–35 karakter.')
+  const description = text(input.description ?? '', [0, LIMITS.tagDescription])
+  if (description === null) return fail('Keterangan paling banyak 500 karakter.')
+  if (sql.exec('SELECT 1 FROM uj_tags WHERE slug = ? AND id != ?', tag.slug, id).toArray().length) return fail('Nama tag sudah dipakai. Gabungkan kalau maksudnya sama.', 409)
+  sql.exec('UPDATE uj_tags SET slug = ?, name = ?, description = ? WHERE id = ?', tag.slug, tag.name, description, id)
+  return { saved: true }
+}
+
+/** Moves every question of one tag to another and deletes the first. */
+export function mergeTag(storage: Storage, userId: number, id: number, into: number | null): { merged: true } | Fail {
+  const { sql } = storage
+  return attempt(storage, () => {
+    if (!moderates(sql, userId) || !tagRow(sql, id)) return tagMissing
+    if (into === null || into === id || !tagRow(sql, into)) return fail('Pilih tag tujuan.')
+    sql.exec('INSERT OR IGNORE INTO uj_question_tags (question_id, tag_id) SELECT question_id, ? FROM uj_question_tags WHERE tag_id = ?', into, id)
+    sql.exec('DELETE FROM uj_question_tags WHERE tag_id = ?', id)
+    sql.exec('DELETE FROM uj_tags WHERE id = ?', id)
+    sql.exec(`UPDATE uj_tags SET question_count = (SELECT COUNT(*) FROM uj_question_tags l JOIN uj_questions q ON q.post_id = l.question_id
+      WHERE l.tag_id = uj_tags.id AND q.listed = 1) WHERE id = ?`, into)
+    return { merged: true }
+  })
+}
+/** A tag that only a waiting or deleted question uses is still used: that question may come back. */
+export function removeTag(sql: SqlStorage, userId: number, id: number): { deleted: true } | Fail {
+  if (!moderates(sql, userId) || !tagRow(sql, id)) return tagMissing
+  if (sql.exec('SELECT 1 FROM uj_question_tags WHERE tag_id = ? LIMIT 1', id).toArray().length) return fail('Tag masih dipakai pertanyaan.', 409)
+  sql.exec('DELETE FROM uj_tags WHERE id = ?', id)
+  return { deleted: true }
+}
+
+// ---- Moderators and the admin's summary (routes under /api/admin, so only admins get here) ----
+
+export const moderators = (sql: SqlStorage) => sql.exec<Moderator>(`SELECT p.user_id, p.handle, COALESCE(NULLIF(u.display_name, ''), p.handle) AS name
+  FROM uj_profiles p JOIN users u ON u.id = p.user_id WHERE p.is_moderator = 1 ORDER BY name COLLATE NOCASE`).toArray()
+
+export function setModerator(storage: Storage, target: number, on: boolean, now = Date.now()): { moderator: boolean } | Fail {
+  const { sql } = storage
+  return attempt(storage, () => {
+    if (!viewerOf(sql, target)) return fail('Pengguna tidak ditemukan.', 404)
+    ensureProfile(sql, target, new Date(now).toISOString())
+    sql.exec('UPDATE uj_profiles SET is_moderator = ? WHERE user_id = ?', on ? 1 : 0, target)
+    return { moderator: on }
+  })
+}
+
+export function adminSummary(sql: SqlStorage, turnstile: boolean): AdminSummary {
+  const count = (query: string) => sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${query}`).one().n
+  return {
+    members: count('users WHERE active = 1'), questions: count('uj_questions WHERE listed = 1'),
+    waiting: count("uj_posts WHERE status = 'pending'"), reports: count("uj_reports WHERE status = 'open'"),
+    google: getSetting(sql, 'auth.googleEnabled') && getSetting(sql, 'auth.publicSignup'), turnstile,
+  }
+}
+

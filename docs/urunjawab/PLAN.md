@@ -1,6 +1,6 @@
 # UrunJawab: build plan
 
-Status: phase 0, last step (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: the server rules of phases 1 and 4–8 are built; next the public site, phase 2 (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -14,10 +14,11 @@ Status: phase 0, last step (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); scr
 
 ## Decisions for the build
 
-- **One function changes a post's status** (`setStatus` in `posts.ts`). Publishing, rejecting, deleting, and restoring all go through it, in one transaction: `listed`, `answer_count`, tag counts, `hot`, the author's points, and (from phase 6) the search row. Later phases extend it; nothing else writes `uj_posts.status`.
+- **The server comes first, for every phase together** (changed 2026-12-24, was: phase by phase). The rules of phases 1 and 4–8 touch the same few functions (`setStatus`, the rights of `viewer.ts`), so their data, rules, API routes, and tests were written in one go, all migrations included. The phases below still order the screens.
+- **One function changes a post's status** (`setStatus` in `posts.ts`). Publishing, rejecting, deleting, and restoring all go through it, in one transaction: `listed`, `answer_count`, tag counts, `hot`, the author's points, and the search row. Nothing else writes `uj_posts.status`.
 - **Points are changed by the difference**, together with the vote, acceptance, or status that causes it. A test recounts them from the votes and compares.
 - **Public pages are rendered by the server**, with one React client entry for what needs the browser: votes, comments, the editor, dialogs. The session user comes from the starter's `authStatus`.
-- **The server's files follow the subject**: `posts.ts`, `votes.ts`, `comments.ts`, `review.ts`, `tags.ts`, `profiles.ts`, `notifications.ts`, `reports.ts`, each running inside the Durable Object. `plugin.ts` only delegates.
+- **The server's files follow the subject**: `viewer.ts` (rights), `posts.ts`, `reactions.ts` (votes, accepting, comments), `moderation.ts` (review, reports, tags, moderators), `queries.ts` (what pages read, search), `profiles.ts`, `notifications.ts`, `rate.ts`, `cache.ts`, each running inside the Durable Object. `plugin.ts` only delegates.
 
 ## Phases
 
@@ -26,17 +27,17 @@ Status: phase 0, last step (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); scr
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
 - [x] SPEC approved by the user (2026-12-24).
 - [x] Prototypes for the main screens reviewed by the user (2026-12-24).
-- [ ] `src/project/config.ts`: `disabled: ['home', 'notes']`, `areas: 'combined'`, `address: 'kamu'`.
+- [x] `src/project/config.ts`: `disabled: ['home', 'notes']`, `areas: 'combined'`, `address: 'kamu'`.
 
 Exit: SPEC approved, prototypes reviewed, the starter's own tests pass with those plugins off.
 
 ### 1. Questions, answers, and review: data and rules
 
-- [ ] Migration `urunjawab_0001_core`: `uj_profiles`, `uj_posts`, `uj_questions`, `uj_tags`, `uj_question_tags`. `contract.ts`: types, limits, slugs, and the input checks with SPEC section 5's messages.
-- [ ] Profiles: handle from the display name, made at the first write; who is a moderator and who is approved.
-- [ ] Ask and answer, `pending` or `published`; at most 3 waiting; `setStatus`; tags chosen from the existing ones or created.
-- [ ] Approve and reject; an edit of one's own waiting or rejected post.
-- [ ] API routes for all of these, thin.
+- [x] Migration `urunjawab_0001_core`: `uj_profiles`, `uj_posts`, `uj_questions`, `uj_tags`, `uj_question_tags`. `contract.ts`: types, limits, slugs, and the input checks with SPEC section 5's messages.
+- [x] Profiles: handle from the display name, made at the first write; who is a moderator and who is approved.
+- [x] Ask and answer, `pending` or `published`; at most 3 waiting; `setStatus`; tags chosen from the existing ones or created.
+- [x] Approve and reject; an edit of one's own waiting or rejected post.
+- [x] API routes for all of these, thin.
 
 Exit: through the API a new account asks, a moderator approves, and the question and its answers can be read. Tests: TC-03, TC-04, TC-06.
 
@@ -61,18 +62,18 @@ Exit: the whole path of a new account works in the browser, from the first quest
 
 ### 4. Comments, votes, and accepted answers
 
-- [ ] Migration `urunjawab_0002_votes_comments`: `uj_votes`, `uj_comments`.
-- [ ] Votes: up, down, change, withdraw; `vote_count`, `hot`, and points in the same transaction. The level needed for a downvote comes in phase 5.
-- [ ] Accepted answer: accept, change, withdraw, with points.
-- [ ] Comments: write and delete.
+- [x] Migration `urunjawab_0002_votes_comments`: `uj_votes`, `uj_comments`.
+- [x] Votes: up, down, change, withdraw; `vote_count`, `hot`, and points in the same transaction. The level needed for a downvote comes in phase 5.
+- [x] Accepted answer: accept, change, withdraw, with points.
+- [x] Comments: write and delete.
 - [ ] The vote control, comments, and "Terima jawaban ini" on the question page.
 
 Exit: members vote, comment, and mark the answer that solved it. Tests: TC-05, TC-08, TC-09.
 
 ### 5. Levels, editing, deleting, and closing
 
-- [ ] Settings: `Reputasi` and the three thresholds; one function that says which rights an account has, with reputation on and off, used by every rule.
-- [ ] Downvotes and new tags by level.
+- [x] Settings: `Reputasi` and the three thresholds; one function that says which rights an account has, with reputation on and off, used by every rule.
+- [x] Downvotes and new tags by level.
 - [ ] Migration `urunjawab_0003_revisions`: editing one's own and other people's posts, the 5-minute rule, the 409, `/t/<id>/riwayat`.
 - [ ] Deleting and restoring, with the tab `Dihapus`.
 - [ ] Closing and reopening, with the duplicate's link.
@@ -82,7 +83,7 @@ Exit: rights follow points, and an admin can turn that off. Tests: TC-07, TC-10,
 
 ### 6. Search, similar questions, and SEO
 
-- [ ] Migration `urunjawab_0004_search`: `uj_search` (FTS5, trigram), filled from the published posts; `setStatus` and edits keep it current. Query helpers from `usecase/feedback` (`search.ts`).
+- [x] Migration `urunjawab_0004_search`: `uj_search` (FTS5, trigram), filled from the published posts; `setStatus` and edits keep it current. Query helpers from `usecase/feedback` (`search.ts`).
 - [ ] `/cari`, and "Tanyakan ini" when nothing is found.
 - [ ] Similar questions on `/tanya`.
 - [ ] Canonical URLs, descriptions, `QAPage` data, `noindex`; `/sitemap.xml` and `/robots.txt` from `usecase/blog`.
@@ -103,7 +104,7 @@ Exit: members hear about answers and have a public page that never shows their e
 - [ ] Migration `urunjawab_0006_reports`: reporting posts and comments; the tab `Laporan`.
 - [ ] `/app/moderasi/tag`: rename, describe, merge, delete.
 - [ ] "Cabut persetujuan" on the public profile.
-- [ ] Migration `urunjawab_0007_rate`: daily limits (`usecase/feedback`, `rate.ts`); `uj_rate` in `rowlessTables`.
+- [x] Migration `urunjawab_0007_rate`: daily limits (`usecase/feedback`, `rate.ts`); `uj_rate` in `rowlessTables`.
 - [ ] Turnstile for accounts not yet approved: settings and check from `usecase/shopkit`; `/admin` says when it is not set.
 
 Exit: moderators keep the community clean without an admin's help. Tests: TC-19, TC-21, TC-22, TC-25.
@@ -132,3 +133,4 @@ Exit: ready for a first deploy. Tests: TC-27, TC-28.
 ## Progress log
 
 - 2026-12-24: project created; SPEC approved (user); prototypes of every screen approved (user); this plan written.
+- 2026-12-24: data, rules, API routes, and tests of phases 1 and 4–8 (TC-03 to TC-16, TC-18 to TC-23, TC-25).
