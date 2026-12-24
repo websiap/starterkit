@@ -16,6 +16,19 @@ export const isDayOff = (date: string, holiday: boolean) => holiday || new Date(
 export const minutesSince = (date: string, atDate: string, atMinutes: number) =>
   Math.round((Date.parse(`${atDate}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 60_000) + atMinutes
 
+/** Whether the shift ends the next day (end before start). */
+const isOvernight = (shift: ShiftTimes) => toMinutes(shift.end_time) < toMinutes(shift.start_time)
+
+/**
+ * The date a check-in at the local moment (`date`, `minutes`) belongs to. After midnight but before an overnight shift ends,
+ * that is the day before, when the shift began: someone 2 hours late for a 22:00 shift is late for yesterday's, and must be able
+ * to check in again tonight.
+ */
+export function shiftDate(date: string, minutes: number, shift: ShiftTimes | null): string {
+  if (!shift || !isOvernight(shift) || minutes >= toMinutes(shift.end_time)) return date
+  return new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+}
+
 /**
  * `inMinutes` and `outMinutes` count from local midnight of the attendance date (the check-out may pass 1440).
  * On a day off nothing is late or early and the whole stay is overtime. Otherwise late is the time after the shift start (without
@@ -28,7 +41,7 @@ export function workHours(input: { shift: ShiftTimes | null; dayOff: boolean; in
   if (!shift) return NO_HOURS
   const start = toMinutes(shift.start_time)
   const endClock = toMinutes(shift.end_time)
-  const overnight = endClock < start
+  const overnight = isOvernight(shift)
   // Day shift: compared on the same day. Overnight shift: start-of-shift lateness on a 24-hour circle (01:00 against 22:00 is 3 hours late).
   const delta = overnight ? (((inMinutes - start + 720) % 1440) + 1440) % 1440 - 720 : inMinutes - start
   // An overnight shift ends the next morning, unless the check-in itself already came after midnight (before the end clock).

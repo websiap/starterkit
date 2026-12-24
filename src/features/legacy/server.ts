@@ -92,10 +92,12 @@ function attendance(sql: SqlStorage, batch: Row): ImportResult | Failure {
     if (id === null) { tally.bad(`${label}: pengguna belum diimpor`); continue }
     if (!isIsoDate(row.date) || !isInstant(row.check_in_at) || (outAt !== null && (!isInstant(outAt) || outAt <= row.check_in_at))) { tally.bad(`${label}: tanggal atau waktu tidak valid`); continue }
     if (inLat === undefined || inLng === undefined || outLat === undefined || outLng === undefined || lateMin === null || earlyMin === null || overtimeMin === null || typeof row.late !== 'boolean') { tally.bad(`${label}: koordinat atau menit tidak valid`); continue }
+    const hours = [row.shift_start ?? null, row.shift_end ?? null]
+    if (!hours.every((time) => time === null) && !hours.every((time) => typeof time === 'string' && CLOCK.test(time))) { tally.bad(`${label}: jam shift tidak valid`); continue }
     const locationId = typeof row.location === 'string' ? idOf(sql, 'SELECT id FROM locations WHERE name = ?', row.location) : null
-    const inserted = sql.exec(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, late, late_min, early_min, overtime_min, check_out_at, check_out_lat, check_out_lng)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, date) DO NOTHING RETURNING id`,
-      id, row.date, locationId, row.check_in_at, inLat, inLng, row.late ? 1 : 0, lateMin, earlyMin, overtimeMin, outAt, outAt === null ? null : outLat, outAt === null ? null : outLng).toArray()
+    const inserted = sql.exec(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, late, late_min, early_min, overtime_min, check_out_at, check_out_lat, check_out_lng, shift_start, shift_end)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, date) DO NOTHING RETURNING id`,
+      id, row.date, locationId, row.check_in_at, inLat, inLng, row.late ? 1 : 0, lateMin, earlyMin, overtimeMin, outAt, outAt === null ? null : outLat, outAt === null ? null : outLng, hours[0] as string | null, hours[1] as string | null).toArray()
     if (inserted.length) tally.created++; else tally.skipped++
   }
   return tally.result('attendance')

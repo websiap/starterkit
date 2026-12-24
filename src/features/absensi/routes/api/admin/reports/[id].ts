@@ -3,6 +3,8 @@ import type { Env } from '@/server/types'
 import { idParam, invalidId, respond } from '@/features/common/http'
 import { jsonInput } from '@/features/auth/http'
 import { CORRECTION_NOTE_MAX, parseCorrection } from '@/features/reports/contract'
+import { isFailure } from '@/features/common/contract'
+import { emptyPhotoTrash } from '@/features/files/server'
 import { database } from '@/server/db'
 
 export const GET: Handler<Env> = async (c) => {
@@ -16,5 +18,7 @@ export const PUT: Handler<Env> = async (c) => {
   if (id === null) return invalidId(c)
   const fields = parseCorrection(await jsonInput(c))
   if (!fields) return c.json({ error: `Isi waktu masuk (dan waktu pulang bila ada) yang valid, dan alasan koreksi (maks. ${CORRECTION_NOTE_MAX} karakter).` }, 400)
-  return respond(c, await database(c.env).absensiUpdateCorrection(c.get('user').id, id, fields))
+  const result = await database(c.env).absensiUpdateCorrection(c.get('user').id, id, fields)
+  if (!isFailure(result) && fields.check_out === null) await emptyPhotoTrash(c.env) // the dropped check-out selfie
+  return respond(c, result)
 }

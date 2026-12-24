@@ -154,6 +154,7 @@ export function buildPlan(dump: Dump, { offsetMin = 420, until = new Date().toIS
       check_out_at: outMinutes === null ? null : instant(addDays(date, Math.floor(outMinutes / 1440)), `${String(Math.floor((outMinutes % 1440) / 60)).padStart(2, '0')}:${String(outMinutes % 60).padStart(2, '0')}`, offsetMin),
       check_out_lat: hasOut ? fix(row.lat_out, 90) : null, check_out_lng: hasOut ? fix(row.long_out, 180) : null,
       late: !dayOff && hours.late_min > LATE_TOLERANCE_MIN, ...hours,
+      shift_start: shift?.start_time ?? null, shift_end: shift?.end_time ?? null,
     }
     // The old app allowed a second row for the same day; keep the one with a check-out, otherwise the first.
     const key = `${username} ${date}`

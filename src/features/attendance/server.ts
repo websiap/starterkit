@@ -5,7 +5,7 @@ import { activeLeave, leaveBlockMessage } from '@/features/leave/server'
 import { holidayName } from '@/features/holidays/server'
 import { getSettings } from '@/features/attendance/config'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { isDayOff, minutesSince, workHours, type Hours } from './hours'
+import { isDayOff, minutesSince, shiftDate, workHours, type Hours, type ShiftTimes } from './hours'
 import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type MonthContext, type AttendanceRow, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
 
 // Runs inside the Db Durable Object. Every function takes the current time so tests can control it.
@@ -62,6 +62,18 @@ export function profileOf(sql: SqlStorage, userId: number): Profile | null {
     FROM employees LEFT JOIN shifts ON shifts.id = employees.shift_id WHERE employees.user_id = ?`, userId).toArray()[0] ?? null
 }
 
+/** The hours of the employee's current shift, or null without one. */
+export const shiftOf = (profile: Profile | null): ShiftTimes | null => profile?.start_time ? { start_time: profile.start_time, end_time: profile.end_time! } : null
+
+/**
+ * The hours a row was recorded under, so a later change of the shift (or of the employee's shift) does not rewrite it. Rows from
+ * before migration absensi_0009 do not know them and use the employee's current shift.
+ */
+export function recordedShift(sql: SqlStorage, attendanceId: number, userId: number): ShiftTimes | null {
+  const row = sql.exec<{ shift_start: string | null; shift_end: string | null }>('SELECT shift_start, shift_end FROM attendance WHERE id = ?', attendanceId).one()
+  return row.shift_start && row.shift_end ? { start_time: row.shift_start, end_time: row.shift_end } : shiftOf(profileOf(sql, userId))
+}
+
 export function locationsOf(sql: SqlStorage, employeeId: number): WorkLocation[] {
   return sql.exec<WorkLocation>(`SELECT locations.id, locations.name, locations.latitude, locations.longitude, locations.radius_m
     FROM employee_locations JOIN locations ON locations.id = employee_locations.location_id WHERE employee_locations.employee_id = ? ORDER BY locations.name`, employeeId).toArray()
@@ -90,9 +102,11 @@ function currentRecord(sql: SqlStorage, userId: number, date: string, now: Date)
 
 export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatus {
   const settings = getSettings(sql)
-  const { date } = localTime(now, settings.timezone)
+  const { date, minutes } = localTime(now, settings.timezone)
   const profile = profileOf(sql, userId)
-  const dayOff = holidayName(sql, date) ?? (isDayOff(date, false) ? 'Hari Minggu' : null)
+  // After midnight an overnight shift still belongs to yesterday: its record, leave, and day off are the ones that count.
+  const workDate = shiftDate(date, minutes, shiftOf(profile))
+  const dayOff = holidayName(sql, workDate) ?? (isDayOff(workDate, false) ? 'Hari Minggu' : null)
   const base = { date, day_off: dayOff, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
   if (!profile) return { ...base, employee: null, record: null, leave: null, face: { required: settings.require_face, enrolled: false } }
   return {
@@ -102,8 +116,8 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
       shift: profile.shift_name ? { name: profile.shift_name, start_time: profile.start_time!, end_time: profile.end_time! } : null,
       locations: locationsOf(sql, profile.id),
     },
-    record: currentRecord(sql, userId, date, now),
-    leave: activeLeave(sql, userId, date),
+    record: currentRecord(sql, userId, workDate, now),
+    leave: activeLeave(sql, userId, workDate),
     face: { required: settings.require_face, enrolled: isEnrolled(sql, userId) },
   }
 }
@@ -111,13 +125,11 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
 export const isHoliday = (sql: SqlStorage, date: string): boolean => sql.exec('SELECT 1 FROM holidays WHERE date = ?', date).toArray().length > 0
 
 /**
- * The late flag and work-time minutes of a row dated `date` for the employee's current shift. `outAt` is null while the check-in is open.
+ * The late flag and work-time minutes of a row dated `date` for the hours in `shift`. `outAt` is null while the check-in is open.
  * A Sunday or listed holiday is never late, and the whole stay counts as overtime.
  */
-export function evaluate(sql: SqlStorage, userId: number, date: string, inAt: Date, outAt: Date | null): Hours & { late: boolean } {
-  const profile = profileOf(sql, userId)
+export function evaluate(sql: SqlStorage, shift: ShiftTimes | null, date: string, inAt: Date, outAt: Date | null): Hours & { late: boolean } {
   const settings = getSettings(sql)
-  const shift = profile?.start_time ? { start_time: profile.start_time, end_time: profile.end_time! } : null
   const dayOff = isDayOff(date, isHoliday(sql, date))
   const minutesOf = (at: Date) => { const local = localTime(at, settings.timezone); return minutesSince(date, local.date, local.minutes) }
   const inMinutes = minutesOf(inAt)
@@ -130,23 +142,25 @@ export function evaluate(sql: SqlStorage, userId: number, date: string, inAt: Da
 export function checkIn(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown): AttendanceRecord | Failure {
   const profile = profileOf(sql, userId)
   if (!profile) return notEmployee
-  if (!profile.start_time) return noShift
+  const shift = shiftOf(profile)
+  if (!shift) return noShift
   const locations = locationsOf(sql, profile.id)
   if (!locations.length) return noLocation
   const settings = getSettings(sql)
   const local = localTime(now, settings.timezone)
-  const leave = activeLeave(sql, userId, local.date)
+  const date = shiftDate(local.date, local.minutes, shift)
+  const leave = activeLeave(sql, userId, date)
   if (leave) return { error: leaveBlockMessage(leave), status: 409 }
-  const existing = currentRecord(sql, userId, local.date, now)
+  const existing = currentRecord(sql, userId, date, now)
   if (existing) return existing.check_out_at ? { error: 'Anda sudah check-in dan check-out hari ini.', status: 409 } : { error: 'Anda sudah check-in. Lakukan check-out terlebih dahulu.', status: 409 }
   const fence = geofence(locations, position)
   if ('error' in fence) return fence
   const verified = settings.require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  const hours = evaluate(sql, userId, local.date, now, null)
-  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, check_in_face, late, late_min)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null,
-    hours.late ? 1 : 0, hours.late_min).one().id
+  const hours = evaluate(sql, shift, date, now, null)
+  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, check_in_face, late, late_min, shift_start, shift_end)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null,
+    hours.late ? 1 : 0, hours.late_min, shift.start_time, shift.end_time).one().id
   return recordById(sql, id)
 }
 
@@ -163,7 +177,7 @@ export function checkOut(sql: SqlStorage, userId: number, position: Position, ph
   if ('error' in fence) return fence
   const verified = getSettings(sql).require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  const hours = evaluate(sql, userId, current.date, new Date(current.check_in_at), now)
+  const hours = evaluate(sql, recordedShift(sql, current.id, userId), current.date, new Date(current.check_in_at), now)
   sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ?, check_out_face = ?, early_min = ?, overtime_min = ? WHERE id = ?',
     now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null, hours.early_min, hours.overtime_min, current.id)
   return recordById(sql, current.id)

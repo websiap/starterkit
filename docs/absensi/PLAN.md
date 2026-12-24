@@ -74,7 +74,7 @@ Rules for every step:
 - [x] Admin corrections (add a row, change times) with a required reason, recomputed late flag, and audit entries.
 - [x] Tests: `tests/csv.test.ts`, `tests/attendance-migration.test.ts`, `tests/admin-reports.test.ts`, `tests/corrections.test.ts`.
 - [x] Checked in a browser against the existing dev database (the migration ran in place and kept its rows): dashboard, report with the default month, adding and editing a correction through the real dialogs, detail with the audit trail, the CSV download, and the Users page tiles.
-- [ ] Not measured: the CSV export and the report queries against the Free plan's CPU limit on a realistic data size.
+- [ ] Not measured: the CSV export and the report queries against the Free plan's CPU limit on a realistic data size (rows read were measured in phase 10).
 
 ### 6. Face verification
 - [x] Decided: employees register their own face (once); an admin can reset it; an admin setting `require_face` (off by default) makes verification mandatory for check-in and check-out.
@@ -110,6 +110,14 @@ Rules for every step:
 - [x] Tests: `tests/hours.test.ts`, `tests/overtime.test.ts`, `tests/legacy-password.test.ts`, `tests/legacy-import.test.ts`; `tests/admin-reports.test.ts` updated for the CSV columns.
 - [x] Checked against the real backup: a dry run (6 shifts, 2 locations, 16 holidays, 61 accounts, 29,255 attendance rows, 641 overtime rows) and a full import into an **isolated scratch state directory** through the real bridge (nothing was written to the dev database or to production).
 - [ ] Not done: the import has not been run on the dev database or on Cloudflare; the new screens (holidays, overtime, minutes in the report) were not opened in a browser; bcrypt's CPU cost on Workers is unmeasured; the imported `late` flag uses the new default tolerance (15 min), not the old app's none.
+
+### 10. Fixes before selling (2026-12-24)
+- [x] CSV export reads the rows with one query instead of one per 100 lines (8.1 million rows read became 175,000 for the largest export, see SPEC "Known gaps and limits").
+- [x] A check-in after midnight belongs to the day an overnight shift began, so it no longer blocks the next evening's check-in.
+- [x] Rows store the shift hours they were recorded under (`absensi_0009`); check-outs, corrections, and the import use them.
+- [x] Photos of a deleted account and of a cleared check-out are deleted from R2 (`photo_trash`, `userDeleted`); the Backup page says photos are not in the file.
+- [x] "Koneksi MCP" is no longer a tab for employees.
+- [ ] Not done: dependency updates (`bun audit` lists advisories for hono and react-router, which the starter pins), a test on real phones, a deploy with a real R2 bucket, CPU time on Workers.
 
 ## Log
 

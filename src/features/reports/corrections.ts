@@ -1,4 +1,5 @@
-import { evaluate, localTime } from '@/features/attendance/server'
+import { shiftDate } from '@/features/attendance/hours'
+import { evaluate, localTime, profileOf, recordedShift, shiftOf } from '@/features/attendance/server'
 import type { Failure } from '@/features/common/contract'
 import { localInputToUtc, type Timezone } from '@/features/common/time'
 import { getSettings } from '@/features/attendance/config'
@@ -33,12 +34,14 @@ export function createCorrection(storage: Storage, adminId: number, input: NewCo
   if (!sql.exec('SELECT 1 FROM employees WHERE user_id = ?', input.user_id).toArray().length) return { error: 'Karyawan tidak ditemukan.', status: 404 }
   const times = resolveTimes(getSettings(sql).timezone, input, now)
   if ('error' in times) return times
-  const date = localTime(times.inAt, getSettings(sql).timezone).date
+  const shift = shiftOf(profileOf(sql, input.user_id))
+  const local = localTime(times.inAt, getSettings(sql).timezone)
+  const date = shiftDate(local.date, local.minutes, shift)
   if (sql.exec('SELECT 1 FROM attendance WHERE user_id = ? AND date = ?', input.user_id, date).toArray().length) return taken
   const id = storage.transactionSync(() => {
-    const hours = evaluate(sql, input.user_id, date, times.inAt, times.outAt)
-    const created = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, check_in_at, late, late_min, early_min, overtime_min, check_out_at, corrected_by, corrected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      input.user_id, date, times.inAt.toISOString(), hours.late ? 1 : 0, hours.late_min, hours.early_min, hours.overtime_min, times.outAt?.toISOString() ?? null, adminId, now.toISOString()).one().id
+    const hours = evaluate(sql, shift, date, times.inAt, times.outAt)
+    const created = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, check_in_at, late, late_min, early_min, overtime_min, check_out_at, corrected_by, corrected_at, shift_start, shift_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      input.user_id, date, times.inAt.toISOString(), hours.late ? 1 : 0, hours.late_min, hours.early_min, hours.overtime_min, times.outAt?.toISOString() ?? null, adminId, now.toISOString(), shift?.start_time ?? null, shift?.end_time ?? null).one().id
     sql.exec('INSERT INTO attendance_audit (attendance_id, admin_id, note, before_in, before_out, after_in, after_out) VALUES (?, ?, ?, NULL, NULL, ?, ?)',
       created, adminId, input.note, times.inAt.toISOString(), times.outAt?.toISOString() ?? null)
     return created
@@ -46,7 +49,7 @@ export function createCorrection(storage: Storage, adminId: number, input: NewCo
   return getReport(sql, id)
 }
 
-/** Changes the check-in and check-out times of an existing row. The late flag is recomputed from the new check-in time. */
+/** Changes the check-in and check-out times of an existing row. Lateness and minutes are recomputed with the hours the row was recorded under. */
 export function updateCorrection(storage: Storage, adminId: number, id: number, fields: CorrectionFields, now: Date): ReportDetail | Failure {
   const { sql } = storage
   const row = sql.exec<{ user_id: number; date: string; check_in_at: string; check_out_at: string | null }>('SELECT user_id, date, check_in_at, check_out_at FROM attendance WHERE id = ?', id).toArray()[0]
@@ -57,14 +60,17 @@ export function updateCorrection(storage: Storage, adminId: number, id: number, 
   const inIso = times.inAt.toISOString()
   const outIso = times.outAt?.toISOString() ?? null
   if (inIso === row.check_in_at && outIso === row.check_out_at) return { error: 'Tidak ada perubahan waktu.', status: 422 }
-  const date = localTime(times.inAt, timezone).date
+  const shift = recordedShift(sql, id, row.user_id)
+  const local = localTime(times.inAt, timezone)
+  // A check-in that stays on its calendar day keeps the row's date, whatever rule dated it; one moved to another day is dated anew.
+  const date = local.date === localTime(new Date(row.check_in_at), timezone).date ? row.date : shiftDate(local.date, local.minutes, shift)
   if (date !== row.date && sql.exec('SELECT 1 FROM attendance WHERE user_id = ? AND date = ? AND id <> ?', row.user_id, date, id).toArray().length) return taken
   storage.transactionSync(() => {
-    const hours = evaluate(sql, row.user_id, date, times.inAt, times.outAt)
-    sql.exec('UPDATE attendance SET date = ?, check_in_at = ?, late = ?, late_min = ?, early_min = ?, overtime_min = ?, check_out_at = ?, corrected_by = ?, corrected_at = ? WHERE id = ?',
-      date, inIso, hours.late ? 1 : 0, hours.late_min, hours.early_min, hours.overtime_min, outIso, adminId, now.toISOString(), id)
-    // Without a check-out there is no punch left to describe: drop its fix and selfie reference (the old times stay in the audit trail).
-    if (outIso === null) sql.exec('UPDATE attendance SET check_out_lat = NULL, check_out_lng = NULL, check_out_photo = NULL WHERE id = ?', id)
+    const hours = evaluate(sql, shift, date, times.inAt, times.outAt)
+    sql.exec('UPDATE attendance SET date = ?, check_in_at = ?, late = ?, late_min = ?, early_min = ?, overtime_min = ?, check_out_at = ?, corrected_by = ?, corrected_at = ?, shift_start = ?, shift_end = ? WHERE id = ?',
+      date, inIso, hours.late ? 1 : 0, hours.late_min, hours.early_min, hours.overtime_min, outIso, adminId, now.toISOString(), shift?.start_time ?? null, shift?.end_time ?? null, id)
+    // Without a check-out there is no punch left to describe: drop its fix, selfie, and face distance (the old times stay in the audit trail).
+    if (outIso === null) sql.exec('UPDATE attendance SET check_out_lat = NULL, check_out_lng = NULL, check_out_photo = NULL, check_out_face = NULL WHERE id = ?', id)
     sql.exec('INSERT INTO attendance_audit (attendance_id, admin_id, note, before_in, before_out, after_in, after_out) VALUES (?, ?, ?, ?, ?, ?, ?)', id, adminId, fields.note, row.check_in_at, row.check_out_at, inIso, outIso)
   })
   return getReport(sql, id)

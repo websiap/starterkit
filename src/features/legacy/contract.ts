@@ -27,6 +27,8 @@ export type ImportAttendance = {
   check_in_at: string; check_in_lat: number | null; check_in_lng: number | null
   check_out_at: string | null; check_out_lat: number | null; check_out_lng: number | null
   late: boolean; late_min: number; early_min: number; overtime_min: number
+  /** The hours the minutes were computed with (`HH:MM`); null when the old row had none. */
+  shift_start: string | null; shift_end: string | null
 }
 export type ImportOvertime = {
   username: string; date: string; instruction: string; detail: string

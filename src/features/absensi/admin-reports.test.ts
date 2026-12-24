@@ -173,6 +173,13 @@ describe('CSV export', () => {
     const response = await call('/api/admin/reports/export', { cookie: admin })
     expect(response.headers.get('x-export-truncated')).toBe('true')
     expect((await response.text()).trimEnd().split('\r\n')).toHaveLength(EXPORT_MAX_ROWS + 1)
+    // Reading the whole report once costs a few rows per line, not a scan per 100 lines (the Free plan allows 5 million rows a day).
+    const read = await run((sql) => {
+      const cursors: { rowsRead: number }[] = []
+      exportCsv({ exec: (query: string, ...params: SqlStorageValue[]) => { const cursor = sql.exec(query, ...params); cursors.push(cursor); return cursor } } as SqlStorage, '')
+      return cursors.reduce((sum, cursor) => sum + cursor.rowsRead, 0)
+    })
+    expect(read).toBeLessThan(EXPORT_MAX_ROWS * 15)
     const small = await run((sql) => exportCsv(sql, '?employee=999'))
     expect(small.truncated).toBe(false)
     expect(PASSWORD).toBeTruthy()

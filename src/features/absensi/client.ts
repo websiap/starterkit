@@ -1,5 +1,6 @@
 import { CalendarDays, CalendarOff, ClipboardList, Clock, FileText, History, IdCard, LayoutDashboard, MapPin, MapPinCheck, Timer } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import BackupNote from './admin/BackupNote'
 import BottomNavLayout from './app/BottomNavLayout'
 
 // /app is the employees' phone app: tabs at the bottom (BottomNavLayout) instead of the sidebar. /admin keeps the sidebar.
@@ -19,4 +20,5 @@ export default defineClient({
     { area: 'admin', path: '/admin/locations', label: 'Lokasi', icon: MapPin, order: 7 },
   ],
   layout: { app: BottomNavLayout },
+  backupNote: BackupNote,
 })

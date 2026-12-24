@@ -1,3 +1,4 @@
+import { database } from '@/server/db'
 import { JPEG_DATA_URL_PREFIX } from './contract'
 
 // Runs in the Worker, not inside Db: R2 is asynchronous, and Durable Object SQL transactions must not await.
@@ -25,6 +26,22 @@ export async function storeJpeg(bucket: R2Bucket, folder: string, bytes: Uint8Ar
   const key = `${folder}/${crypto.randomUUID()}.jpg`
   await bucket.put(key, bytes, { httpMetadata: { contentType: 'image/jpeg' } })
   return key
+}
+
+/**
+ * Deletes the R2 objects whose rows are gone (the `photo_trash` queue, filled by triggers). It never throws: what could not be
+ * deleted stays queued for the next call, and the change that queued it has already succeeded.
+ */
+export async function emptyPhotoTrash(env: Cloudflare.Env): Promise<void> {
+  const db = database(env)
+  try {
+    for (;;) {
+      const batch = await db.absensiPhotoTrash()
+      if (!batch.length) return
+      await env.FILES.delete(batch.map((photo) => photo.key))
+      await db.absensiForgetPhotoTrash(batch.at(-1)!.id)
+    }
+  } catch (error) { console.error('Photo cleanup failed; it is retried after the next deletion.', error) }
 }
 
 /** Streams a stored image, or 404 if the object is gone. Inline, never sniffed, private to the logged-in browser. */

@@ -13,6 +13,8 @@ import * as employees from '@/features/employees/server'
 import * as attendance from '@/features/attendance/server'
 import type { PhotoKind, Position, ReportKind } from '@/features/attendance/contract'
 import * as face from '@/features/face/server'
+import { emptyPhotoTrash } from '@/features/files/server'
+import * as trash from '@/features/files/trash'
 import * as leave from '@/features/leave/server'
 import * as overtime from '@/features/overtime/server'
 import type { OvertimePhotoKind, OvertimeStart } from '@/features/overtime/contract'
@@ -231,6 +233,36 @@ const plugin = definePlugin({
   );
   CREATE INDEX incidental_work_date ON incidental_work(date);`,
     },
+    {
+      // `shift_start` and `shift_end` are the hours a row was recorded under, so a correction after a shift change does not recompute
+      // it with today's shift. Older rows keep null (they use the current shift): filling them would write every row at once, and
+      // the Free plan allows 100,000 rows written a day.
+      // `photo_trash` queues the R2 keys of photos that lost their row; see features/files/trash.ts.
+      name: 'absensi_0009_recorded_shift_and_photo_trash',
+      sql: `ALTER TABLE attendance ADD COLUMN shift_start TEXT;
+  ALTER TABLE attendance ADD COLUMN shift_end TEXT;
+  CREATE TABLE photo_trash (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL
+  );
+  CREATE TRIGGER attendance_photos_deleted AFTER DELETE ON attendance BEGIN
+    INSERT INTO photo_trash (key) SELECT OLD.check_in_photo WHERE OLD.check_in_photo IS NOT NULL;
+    INSERT INTO photo_trash (key) SELECT OLD.check_out_photo WHERE OLD.check_out_photo IS NOT NULL;
+  END;
+  CREATE TRIGGER attendance_check_out_photo_dropped AFTER UPDATE OF check_out_photo ON attendance WHEN OLD.check_out_photo IS NOT NULL AND NEW.check_out_photo IS NOT OLD.check_out_photo BEGIN
+    INSERT INTO photo_trash (key) VALUES (OLD.check_out_photo);
+  END;
+  CREATE TRIGGER work_reports_photo_deleted AFTER DELETE ON work_reports BEGIN
+    INSERT INTO photo_trash (key) VALUES (OLD.photo);
+  END;
+  CREATE TRIGGER leave_requests_attachment_deleted AFTER DELETE ON leave_requests WHEN OLD.attachment IS NOT NULL BEGIN
+    INSERT INTO photo_trash (key) VALUES (OLD.attachment);
+  END;
+  CREATE TRIGGER incidental_work_photos_deleted AFTER DELETE ON incidental_work BEGIN
+    INSERT INTO photo_trash (key) SELECT OLD.start_photo WHERE OLD.start_photo IS NOT NULL;
+    INSERT INTO photo_trash (key) SELECT OLD.end_photo WHERE OLD.end_photo IS NOT NULL;
+  END;`,
+    },
   ],
   rpc: {
     absensiListShifts: read(({ sql }, search: string) => shifts.listShifts(sql, search)),
@@ -273,8 +305,12 @@ const plugin = definePlugin({
     absensiListAllOvertime: read(({ sql }, search: string) => overtime.listAllOvertime(sql, search)),
     absensiOvertimePhotoKey: read(({ sql }, viewer: { id: number; admin: boolean }, id: number, kind: OvertimePhotoKind) => overtime.overtimePhotoKey(sql, viewer, id, kind)),
     absensiListMyAttendance: read(({ sql }, userId: number, search: string) => attendance.listMyAttendance(sql, userId, search)),
+    absensiPhotoTrash: read(({ sql }) => trash.photoTrash(sql)),
+    absensiForgetPhotoTrash: write(({ sql }, lastId: number) => trash.forgetPhotoTrash(sql, lastId)),
     absensiAttendanceMonth: read(({ sql }, userId: number, month: string) => attendance.monthContext(sql, userId, month, new Date())),
   },
+  // The account's rows are gone and the triggers queued their photos.
+  userDeleted: (env) => emptyPhotoTrash(env),
 })
 export default plugin
 

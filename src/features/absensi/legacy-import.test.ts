@@ -82,7 +82,7 @@ describe('plan', () => {
   it('converts times to UTC, handles days off, overnight stays, duplicates, and the future', () => {
     const rows = batch('attendance').rows
     const byDate = (user: string, date: string) => rows.find((r) => r.username === user && r.date === date)!
-    expect(byDate('ivo-01', '2023-08-07')).toMatchObject({ check_in_at: SIXTEEN, check_out_at: '2023-08-07T09:00:00.000Z', late: false, late_min: 5, early_min: 15, overtime_min: 0, location: 'Ivorie' })
+    expect(byDate('ivo-01', '2023-08-07')).toMatchObject({ check_in_at: SIXTEEN, check_out_at: '2023-08-07T09:00:00.000Z', late: false, late_min: 5, early_min: 15, overtime_min: 0, location: 'Ivorie', shift_start: '07:45', shift_end: '16:15' })
     // No check-out and no GPS fix: both stay empty.
     expect(byDate('ivo-01', '2023-08-08')).toMatchObject({ check_out_at: null, check_in_lat: null, check_in_lng: null, check_out_lat: null, overtime_min: 0 })
     // A listed holiday: never late, the whole stay is overtime.
@@ -127,6 +127,7 @@ describe('import into the app', () => {
     expect(await run((storage) => storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM employee_locations').one().n)).toBe(1)
 
     const second = await send(plan().batches)
+    expect(await count("attendance WHERE shift_start = '07:45' AND shift_end = '16:15'")).toBeGreaterThan(0) // the hours each row was recorded under
     expect(second.map((r) => [r.kind, r.created])).toEqual([['master', 0], ['users', 0], ['attendance', 0], ['overtime', 0]])
     expect([await count('users'), await count('attendance'), await count('incidental_work')]).toEqual([4, 6, 1])
 
@@ -153,14 +154,15 @@ describe('import into the app', () => {
   it('skips bad rows and reports them instead of failing the batch', async () => {
     await send([{ kind: 'master', shifts: [], locations: [], holidays: [] }, plan().batches[1]!])
     const [result] = await send([{ kind: 'attendance', rows: [
-      { username: 'nobody', date: '2023-08-07', location: null, check_in_at: SIXTEEN, check_in_lat: null, check_in_lng: null, check_out_at: null, check_out_lat: null, check_out_lng: null, late: false, late_min: 0, early_min: 0, overtime_min: 0 },
-      { username: 'ivo-01', date: '2023-02-31', location: null, check_in_at: SIXTEEN, check_in_lat: null, check_in_lng: null, check_out_at: null, check_out_lat: null, check_out_lng: null, late: false, late_min: 0, early_min: 0, overtime_min: 0 },
-      { username: 'ivo-01', date: '2023-08-07', location: null, check_in_at: SIXTEEN, check_in_lat: 200, check_in_lng: null, check_out_at: null, check_out_lat: null, check_out_lng: null, late: false, late_min: 0, early_min: 0, overtime_min: 0 },
-      { username: 'ivo-01', date: '2023-08-07', location: null, check_in_at: SIXTEEN, check_in_lat: null, check_in_lng: null, check_out_at: '2023-08-06T00:00:00.000Z', check_out_lat: null, check_out_lng: null, late: false, late_min: 0, early_min: 0, overtime_min: 0 },
-      { username: 'ivo-01', date: '2023-08-07', location: null, check_in_at: SIXTEEN, check_in_lat: null, check_in_lng: null, check_out_at: null, check_out_lat: null, check_out_lng: null, late: false, late_min: -1, early_min: 0, overtime_min: 0 },
+      { username: 'nobody', date: '2023-08-07', location: null, check_in_at: SIXTEEN, check_in_lat: null, check_in_lng: null, check_out_at: null, check_out_lat: null, check_out_lng: null, late: false, late_min: 0, early_min: 0, overtime_min: 0, shift_start: null, shift_end: null },
+      { username: 'ivo-01', date: '2023-02-31', location: null, check_in_at: SIXTEEN, check_in_lat: null, check_in_lng: null, check_out_at: null, check_out_lat: null, check_out_lng: null, late: false, late_min: 0, early_min: 0, overtime_min: 0, shift_start: null, shift_end: null },
+      { username: 'ivo-01', date: '2023-08-07', location: null, check_in_at: SIXTEEN, check_in_lat: 200, check_in_lng: null, check_out_at: null, check_out_lat: null, check_out_lng: null, late: false, late_min: 0, early_min: 0, overtime_min: 0, shift_start: null, shift_end: null },
+      { username: 'ivo-01', date: '2023-08-07', location: null, check_in_at: SIXTEEN, check_in_lat: null, check_in_lng: null, check_out_at: '2023-08-06T00:00:00.000Z', check_out_lat: null, check_out_lng: null, late: false, late_min: 0, early_min: 0, overtime_min: 0, shift_start: null, shift_end: null },
+      { username: 'ivo-01', date: '2023-08-07', location: null, check_in_at: SIXTEEN, check_in_lat: null, check_in_lng: null, check_out_at: null, check_out_lat: null, check_out_lng: null, late: false, late_min: -1, early_min: 0, overtime_min: 0, shift_start: null, shift_end: null },
+      { username: 'ivo-01', date: '2023-08-07', location: null, check_in_at: SIXTEEN, check_in_lat: null, check_in_lng: null, check_out_at: null, check_out_lat: null, check_out_lng: null, late: false, late_min: 0, early_min: 0, overtime_min: 0, shift_start: '07:45', shift_end: null },
     ] }])
-    expect(result).toMatchObject({ created: 0, skipped: 5 })
-    expect(result!.problems).toHaveLength(5)
+    expect(result).toMatchObject({ created: 0, skipped: 6 })
+    expect(result!.problems).toHaveLength(6)
     expect(await count('attendance')).toBe(0)
   })
 

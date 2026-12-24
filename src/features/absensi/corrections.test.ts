@@ -120,12 +120,36 @@ describe('correcting an existing row', () => {
     expect((await call(`/api/attendance/${record.id}/in`, { cookie: admin })).status).toBe(200)
   })
 
+  /** Changes every shift's hours, as an admin editing the shift would. */
+  const reshift = (start: string, end: string) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => { state.storage.sql.exec('UPDATE shifts SET start_time = ?, end_time = ?', start, end) })
+
+  it('recomputes with the hours the row was recorded under, not the employee’s shift of today', async () => {
+    const { admin, aliceId } = await setupTeam()
+    await reshift('08:00', '17:00')
+    const date = workday(2)
+    const row = await (await create(admin, { user_id: aliceId, check_in: `${date}T08:00`, check_out: `${date}T17:00`, note: 'Lupa absen' })).json<ReportDetail>()
+    await reshift('06:00', '14:00')
+    const fixed = await (await correct(admin, row.id, { check_in: `${date}T08:00`, check_out: `${date}T17:05`, note: 'Pulang 17:05' })).json<ReportDetail>()
+    expect(fixed).toMatchObject({ late: false, late_min: 0, early_min: 0, overtime_min: 5 })
+  })
+
+  it('files a row after midnight under the evening an overnight shift began, and keeps it there', async () => {
+    const { admin, aliceId } = await setupTeam()
+    await reshift('22:00', '06:00')
+    const evening = day(3); const morning = day(2)
+    const row = await (await create(admin, { user_id: aliceId, check_in: `${morning}T00:20`, check_out: `${morning}T06:00`, note: 'Lupa absen' })).json<ReportDetail>()
+    expect(row.date).toBe(evening)
+    expect((await (await correct(admin, row.id, { check_in: `${morning}T00:10`, check_out: `${morning}T06:00`, note: 'Jam masuk' })).json<ReportDetail>()).date).toBe(evening)
+    expect((await (await correct(admin, row.id, { check_in: `${evening}T22:00`, check_out: `${morning}T06:00`, note: 'Jam masuk' })).json<ReportDetail>()).date).toBe(evening)
+  })
+
   it('reopens a row when the check-out is removed, dropping that punch’s fix and selfie', async () => {
     const { admin, alice, record } = await punched()
     const reopened = await (await correct(admin, record.id, { check_in: utcToLocalInput(record.check_in_at, 'Asia/Jakarta'), check_out: null, note: 'Check-out keliru' })).json<ReportDetail>()
     expect(reopened).toMatchObject({ check_out_at: null, check_out_lat: null, check_out_lng: null, check_out_photo: false, check_in_photo: true })
     expect(reopened.audit[0]).toMatchObject({ before_out: record.check_out_at, after_out: null })
     expect((await call(`/api/attendance/${record.id}/out`, { cookie: admin })).status).toBe(404)
+    expect((await env.FILES.list()).objects).toHaveLength(1) // the check-in selfie; the dropped one is deleted from R2
     const today = await (await call('/api/attendance/today', { cookie: alice })).json<TodayStatus>()
     expect(today.record).toMatchObject({ id: record.id, check_out_at: null }) // the employee can check out again
   })

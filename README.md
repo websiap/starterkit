@@ -36,19 +36,20 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 - **R2 bucket.** Photos live in the bucket bound as `FILES` (`absensi-files` in `wrangler.jsonc`). `bun run deploy` lists your buckets and creates the missing one before it builds, so there is nothing to do by hand; R2 itself must be enabled on the account (dashboard → R2 Object Storage, free tier), otherwise the deploy stops with a message saying so. Local dev and tests use a simulated bucket under `.wrangler/state`.
 - **Static files.** `public/models/` holds the three face models (about 6.4 MB). They are served as assets and downloaded only when a face is needed.
 - **Nothing else.** One Durable Object (`AbsensiDb`), the R2 bucket, and the `AUTH_PEPPER` secret. There is no cron, queue, or email.
-- **Free plan.** Nothing here has been measured against the Free plan's 10 ms CPU limit with realistic data. The CSV export stops at 5,000 rows, and the date and employee filters use indexes, but treat both as untested at scale.
+- **Free plan.** Nothing here has been measured against the Free plan's 10 ms CPU limit with realistic data. Rows read are fine at 30,000 attendance rows (the largest CSV export, 5,000 lines, reads 175,000 of the 5 million a day), but CPU time is untested at scale.
 
 ## Know before you rely on it
 
 - **Location and face checks are deterrents, not proof.** Coordinates come from the browser and can be spoofed. The face match is computed on the employee's device and the server compares the numbers it receives; there is no liveness check, so a photo of a photo may pass. The setting's help text says the same.
 - **Photos and face data are personal data.** A face is stored as 128 numbers (never an image), only in its own table, never returned by any API, and deleted with a reset or the account. Selfies and attachments are served only to their owner and admins.
-- **Deleting an account deletes its history** (attendance, leave, reports, face data). Prefer **Nonaktifkan**. The deleted account's photos stay in R2 (a cleanup job does not exist yet).
+- **Deleting an account deletes its history** (attendance, leave, reports, face data). Prefer **Nonaktifkan**. The account's photos are deleted from R2 with it, for good.
+- **The backup file holds no photos.** They stay in the R2 bucket; copy it separately if you need them (the Backup page says so).
 - **Not built:** push notifications, scheduled location tracking, a live map, a PWA, cancelling a pending leave request, leave balances, PDF attachments (images only), logging in with a face (login stays username and password), and any import of taskora's data. Data from the older `zaduna-absen` app can be imported once (see below).
 
 ## Working on this branch
 ## Working on this branch
 
-- Everything Absensi adds to the starter is one plugin, `src/features/absensi/` (migrations `absensi_*`, the 40 `Db` methods `absensi*`, routes, pages, the bottom-tab layout of `/app` in `app/BottomNavLayout.tsx`, and the tests). The code of each part stays in its own folder: `src/features/{attendance,common,employees,face,files,holidays,leave,legacy,locations,overtime,reports,shifts}`.
+- Everything Absensi adds to the starter is one plugin, `src/features/absensi/` (migrations `absensi_*`, the 42 `Db` methods `absensi*`, routes, pages, the bottom-tab layout of `/app` in `app/BottomNavLayout.tsx`, and the tests). The code of each part stays in its own folder: `src/features/{attendance,common,employees,face,files,holidays,leave,legacy,locations,overtime,reports,shifts}`.
 - `src/project/`: the app name, the starter plugins it turns off (`home`, `notes`: Absensi serves `/`, `/app`, and `/admin` itself, and `absensi_0007_drop_notes` drops the notes table), the blue theme (`head.tsx`, `theme.css`, `public.css`), the login filters for bcrypt hashes imported from the old app (`filters.ts`), and the `FILES` binding (`env.d.ts`).
 - To take starter updates: `bun run sync-main`. No file from `main` is edited, so the merge does not conflict outside the shared files.
 

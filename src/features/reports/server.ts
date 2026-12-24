@@ -119,20 +119,15 @@ export function exportCsv(sql: SqlStorage, search: string): { csv: string; trunc
   const wall = (iso: string | null) => { if (!iso) return ''; const t = localTime(new Date(iso), timezone); return `${t.date} ${String(Math.floor(t.minutes / 60)).padStart(2, '0')}:${String(t.minutes % 60).padStart(2, '0')}` }
   const minutes = (from: string, to: string | null) => to ? Math.round((Date.parse(to) - Date.parse(from)) / 60_000) : ''
   const rows: (string | number | null)[][] = [['Tanggal', 'Username', 'Nama', 'Shift', 'Lokasi', 'Masuk', 'Pulang', 'Durasi (menit)', 'Status', 'Dikoreksi', 'Laporan awal', 'Laporan akhir', 'Telat (menit)', 'Pulang cepat (menit)', 'Lembur (menit)']]
-  const base = new URLSearchParams(search)
-  base.set('sort', 'date'); base.set('size', '100')
-  let total = 0
-  for (let page = 1; rows.length - 1 < EXPORT_MAX_ROWS; page++) {
-    base.set('page', String(page))
-    const result = listPage<Row>(sql, FROM, `${COLUMNS}, (SELECT note FROM work_reports WHERE attendance_id = attendance.id AND kind = 'start') AS note_start, (SELECT note FROM work_reports WHERE attendance_id = attendance.id AND kind = 'end') AS note_end`,
-      REPORT_LIST, parseListQuery(base, REPORT_LIST), extraFilters(base)) as ListPage<Row & { note_start: string | null; note_end: string | null }>
-    total = result.total
-    for (const row of result.items) {
-      rows.push([row.date, row.username, row.name, row.shift_name, row.location_name, wall(row.check_in_at), wall(row.check_out_at), minutes(row.check_in_at, row.check_out_at),
-        row.late ? 'Terlambat' : 'Tepat waktu', row.corrected ? 'Ya' : '', row.note_start, row.note_end, row.late_min, row.early_min, row.overtime_min])
-    }
-    if (result.items.length < 100) break
+  const params = new URLSearchParams(search)
+  // One query for all rows: paging would count and skip the earlier rows again for every page (8 million rows read for 5,000 lines).
+  const { items, total } = listPage<Row & { note_start: string | null; note_end: string | null }>(sql, FROM,
+    `${COLUMNS}, (SELECT note FROM work_reports WHERE attendance_id = attendance.id AND kind = 'start') AS note_start, (SELECT note FROM work_reports WHERE attendance_id = attendance.id AND kind = 'end') AS note_end`,
+    REPORT_LIST, { ...parseListQuery(params, REPORT_LIST), sort: 'date', page: 1, size: EXPORT_MAX_ROWS }, extraFilters(params))
+  for (const row of items) {
+    rows.push([row.date, row.username, row.name, row.shift_name, row.location_name, wall(row.check_in_at), wall(row.check_out_at), minutes(row.check_in_at, row.check_out_at),
+      row.late ? 'Terlambat' : 'Tepat waktu', row.corrected ? 'Ya' : '', row.note_start, row.note_end, row.late_min, row.early_min, row.overtime_min])
   }
-  const from = base.get('from'); const to = base.get('to')
-  return { csv: toCsv(rows.slice(0, EXPORT_MAX_ROWS + 1)), truncated: total > EXPORT_MAX_ROWS, from: isIsoDate(from) ? from : null, to: isIsoDate(to) ? to : null }
+  const from = params.get('from'); const to = params.get('to')
+  return { csv: toCsv(rows), truncated: total > EXPORT_MAX_ROWS, from: isIsoDate(from) ? from : null, to: isIsoDate(to) ? to : null }
 }

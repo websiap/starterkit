@@ -8,6 +8,8 @@ import type { AreaLayoutProps } from '@/ui/pages'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
 
 const tab = 'flex w-full flex-col items-center justify-center gap-1 pt-3 pb-2 text-xs font-medium text-muted-foreground transition-colors'
+/** The bottom bar holds the employees' own pages. What the starter adds to `/app` (Koneksi MCP) is a tool for admins, in their account menu. */
+const TABS = new Set(['/app', '/app/attendance', '/app/overtime', '/app/leave'])
 /** Pages that are not worth a tab: in the account menu, above "change password". */
 const MENU = [{ path: '/app/face', label: 'Wajah saya', icon: ScanFace }]
 
@@ -17,7 +19,9 @@ const MENU = [{ path: '/app/face', label: 'Wajah saya', icon: ScanFace }]
  */
 export default function BottomNavLayout({ user, groups, logout, outlet }: AreaLayoutProps) {
   const [busy, setBusy] = useState(false)
-  const nav = groups.flatMap((group) => group.items)
+  const items = groups.flatMap((group) => group.items)
+  const nav = items.filter((item) => TABS.has(item.path))
+  const menu = [...MENU, ...(user.role === 'admin' ? items.filter((item) => !TABS.has(item.path)) : [])]
   const cross = user.role === 'admin' ? { href: '/admin', label: 'Buka admin' } : null
   async function signOut() {
     if (busy) return
@@ -42,7 +46,7 @@ export default function BottomNavLayout({ user, groups, logout, outlet }: AreaLa
               <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{user.role === 'admin' ? 'Admin' : 'Karyawan'}</span></DropdownMenuLabel>
               <DropdownMenuSeparator />
               {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
-              {MENU.map((item) => <DropdownMenuItem key={item.path} asChild><Link to={item.path}><item.icon />{item.label}</Link></DropdownMenuItem>)}
+              {menu.map((item) => <DropdownMenuItem key={item.path} asChild><Link to={item.path}><item.icon />{item.label}</Link></DropdownMenuItem>)}
               <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
