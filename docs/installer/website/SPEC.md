@@ -76,7 +76,7 @@ Facts, read from Cloudflare's documentation on 2026-12-24; check again before pu
 - **Panduan:** steps with pictures for the Cloudflare account, connecting, installing, enabling file storage, first admin, backup, update, moving to an own domain; what to do when a step fails.
 - **Biaya:** what WebSIAP charges (nothing now); the free allowance in everyday words; when it stops and when it bills; how to watch use (`Pemakaian & kuota`); links to official prices.
 - **Tentang & Kontak:** who makes WebSIAP and why, contact, hours, relation to Cloudflare (none).
-- **Privasi** is the formal policy; Data Anda explains the same in everyday words, and the two must agree. It says what WebSIAP stores (the account data below, installations with account, name, version and address, encrypted synced tokens), what passes through but is not stored, who processes it, how long, how to delete it, and what happens to a WhatsApp chat. The account data follows `auth.loginMode`. `google-only`: the Google account ID, email address, name and profile picture address that Google sends at sign-in, the username made from the email address, and no member password. `password`: username and hashed password, plus the Google data for whoever signs in with Google while that is on. If the mode ever changed, the page names both, because older accounts keep their data.
+- **Privasi** is the formal policy; Data Anda explains the same in everyday words, and the two must agree. It also covers what someone who took over our site could do, including offering a false update, which installs only when the member starts it. It says what WebSIAP stores (the account data below, installations with account, name, version and address, encrypted synced tokens), what passes through but is not stored, who processes it, how long, how to delete it, and what happens to a WhatsApp chat. The account data follows `auth.loginMode`. `google-only`: the Google account ID, email address, name and profile picture address that Google sends at sign-in, the username made from the email address, and no member password. `password`: username and hashed password, plus the Google data for whoever signs in with Google while that is on. If the mode ever changed, the page names both, because older accounts keep their data.
 - **Ketentuan:** what each side is responsible for, limits of the free help, no uptime promise, each app's license, changes to the terms.
 
 ### 3.5 Signing in
@@ -94,6 +94,8 @@ Production signs members in with Google only (checked 2026-12-24); the prototype
 ### 3.6 Data Anda
 
 What is stored where; who can see it; what a leak at WebSIAP would and would not expose; `Kenapa saya harus percaya WebSIAP?`; withdrawing the permission; deleting everything. The Google wording and the list of stored account data follow `auth.loginMode` (§3.5).
+
+The leak section says in one plain sentence that whoever takes over our site could misuse a permission that is still active, also to read an app's contents, and links to withdrawing it. The risk of a false update is explained on Privasi, not here: a warning here would make people avoid updates that close holes (user, 2026-12-24).
 
 Every claim and where it comes from (read 2026-12-24). Check again when one of these files changes:
 
