@@ -4,7 +4,7 @@ Status: approved by the user on 2026-12-25 (this document, not the build).
 
 RuangUjian is an online exam app for one institution per deploy: a school, a course (bimbel), or any organization that tests people. Teachers keep question banks, build exams from them, schedule sessions, watch them live, grade, and export the results. Participants need only a browser on a phone or a computer. The feature ideas follow Extraordinary CBT by shellrean (behaviour only: never its code, text, images, or name in the product).
 
-Companions: [`spec-interactive.html`](spec-interactive.html) (overview and rule simulator) and [`prototypes/`](prototypes/index.html) (screens, not made yet). This file wins on any disagreement. Build order: [`PLAN.md`](PLAN.md).
+Companions: [`spec-interactive.html`](spec-interactive.html) (overview and rule simulator) and [`prototypes/`](prototypes/index.html) (screens). This file wins on any disagreement. Build order: [`PLAN.md`](PLAN.md).
 
 ## 1. Scope
 

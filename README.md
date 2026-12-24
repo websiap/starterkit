@@ -1,3 +1,12 @@
+# RuangUjian
+
+An online exam app for one institution per deploy (a school, a course, or any organization that tests people), built on the starter described below. Everything it adds is the plugin `src/features/ujian/`; its choices are in `src/project/`.
+
+- Requirements: [docs/ruangujian/SPEC.md](docs/ruangujian/SPEC.md). Build order and decisions: [PLAN.md](docs/ruangujian/PLAN.md). Where the work stands: [HANDOFF.md](docs/ruangujian/HANDOFF.md).
+- Guide for an institution's admin, in Indonesian: [PASANG.md](docs/ruangujian/PASANG.md).
+- Images and audio need the R2 bucket `ruangujian-files` (binding `FILES`). Without the binding the app works without them.
+- Load check against a local dev server: `bun scripts/ujian-load.ts` (300 participants).
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:

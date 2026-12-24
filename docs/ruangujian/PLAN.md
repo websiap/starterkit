@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 10, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: all phases built, not released (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -119,9 +119,9 @@ Exit: with a key the buttons show and only suggest; without one nothing shows. T
 
 ### 10. Whole-app check
 
-- [ ] Backup and restore with banks, files, and attempts; the note on the Backup page.
-- [ ] A run through the whole app in the browser as admin, teacher, proctor, and participant, desktop and 360 px; the load script again.
-- [ ] `src/project/installer.json` (title, description) and the project's part of `README.md`.
+- [x] Backup and restore with banks, files, and attempts; the note on the Backup page.
+- [x] A run through the whole app in the browser as admin, teacher, proctor, and participant, desktop and 360 px; the load script again.
+- [x] `src/project/installer.json` (title, description) and the project's part of `README.md`.
 
 Exit: every TC in SPEC 16 is proved or named in the handoff as not proven. Tests: TC-34.
 
@@ -189,6 +189,7 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - **A refused key, an unknown model, and an empty quota have messages of their own**, because an admin can do something about them; everything else says "AI tidak menjawab".
 - **A suggested score is only saved with "Pakai", Enter, or an own number**; leaving the field does not save it. It is rounded to quarters.
 - **There is no limit on how often staff ask AI**; the provider's own spending limit is the place for that.
+- **The guide says that the web installer needs R2**, although the app works without it: installing without R2 is only possible by hand for now.
 
 ## Progress log
 
@@ -203,3 +204,4 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - 2026-12-25: phase 7. Import from text, `.docx`, and `.xlsx` with a preview, and a template with an example of every type. In Chromium: a Word file of 40 questions with automatic numbering, a picture, a power, and an equation; one line corrected, all 40 saved with the picture uploaded; then the template itself, one question changed in the editor. The Word file was made by a script after Word's format, not by Word itself.
 - 2026-12-25: phase 8. Item analysis in the tab Hasil, and the print pages. TC-36 in Chromium, printed to PDF: 45 cards on 6 pages, an attendance list of 70 on 3, and a recap of two groups, no row cut and the table heading repeated on every page. The import of phase 7 now also saves nothing when a later passage has no title.
 - 2026-12-25: phase 9. AI help: settings with an encrypted key, questions from a text into the import box, and suggested essay scores. Tests replace the provider; in Chromium at 1280 and 360 px this app's AI answers were replaced, so no real provider has been asked yet.
+- 2026-12-25: phase 10. TC-34: a backup of an app in use loads into an empty database with the same records and no logins, and the pages read the same from it. All staff pages at 1280 and 360 px as admin, and at 360 px as teacher and proctor, without overflow or errors; a proctor gets 404 or 403 for everything but the session. TC-35 again with full screen: 40 answers, two minutes offline, a reload, score 100. The load script at the pace of SPEC 14 and at a harder one: no failed request, no lost answer. The Worker is 326 KiB compressed. `PASANG.md`, `installer.json`, and the note on the Backup page.
