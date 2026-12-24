@@ -2,8 +2,9 @@ import { getSetting } from '@/features/settings/read'
 import { getSecret } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { applyFilter } from '@/server/filters'
-import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, pinOf, secretLabel, secretWord } from '@/app.config'
-import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
+import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, pinOf, secretLabel, secretWord, sessionDays } from '@/app.config'
+import { DELETE_WORD } from './contract'
+import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, DeleteAccountResult, SessionStatus, UpdateUserInput, UserStats } from './contract'
 import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -11,8 +12,14 @@ type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type UserRow = Omit<AuthUser, 'must_change_password' | 'active' | 'email' | 'has_password'> & { must_change_password: number; active: number; display_name_custom: number; profile_email: string; email?: string | null; password_hash?: string }
 type Credentials = UserRow & { password_hash: string }
 
+/**
+ * The `password_hash` of an account without a password: no password matches it, and the account's screens offer none.
+ * For Google accounts, and for plugins that sign people in without a password (`insertAccount`).
+ */
+export const NO_PASSWORD = '!google-oauth-only'
+
 const encoder = new TextEncoder()
-const SESSION_LIFETIME = 7 * 24 * 60 * 60 * 1000
+const sessionLifetime = () => sessionDays() * 24 * 60 * 60 * 1000
 const ATTEMPT_WINDOW = 15 * 60 * 1000
 const MAX_ATTEMPTS = 5
 /**
@@ -46,7 +53,7 @@ export function accountName(user: { username: string; email?: string | null }): 
 
 function publicUser(user: UserRow, passwordEnabled = true): AuthUser {
   const email = user.profile_email || user.email
-  return { id: user.id, username: accountName(user), ...(user.password_hash !== undefined ? { has_password: user.password_hash !== '!google-oauth-only' } : {}), ...(user.display_name ? { display_name: user.display_name } : {}), ...(user.avatar_url ? { avatar_url: user.avatar_url } : {}), ...(email ? { email } : {}), role: user.role, must_change_password: passwordEnabled && user.must_change_password === 1, active: user.active === 1, created_at: user.created_at }
+  return { id: user.id, username: accountName(user), ...(user.password_hash !== undefined ? { has_password: user.password_hash !== NO_PASSWORD } : {}), ...(user.display_name ? { display_name: user.display_name } : {}), ...(user.avatar_url ? { avatar_url: user.avatar_url } : {}), ...(email ? { email } : {}), role: user.role, must_change_password: passwordEnabled && user.must_change_password === 1, active: user.active === 1, created_at: user.created_at }
 }
 
 /** A valid username, lowercased, or null. For plugins that create accounts. */
@@ -229,16 +236,36 @@ export function clearAttemptKeys(sql: SqlStorage, keys: string[]) {
 export function addSession(sql: SqlStorage, userId: number, hash: string) {
   const now = Date.now()
   sql.exec('DELETE FROM auth_sessions WHERE expires_at <= ?', now)
-  sql.exec('INSERT INTO auth_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', hash, userId, now + SESSION_LIFETIME)
+  sql.exec('INSERT INTO auth_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', hash, userId, now + sessionLifetime())
+}
+
+/**
+ * Whether a session in use should start its length again: only with ProjectConfig `sessionDays`, and only once a tenth
+ * of the length has passed, so a session costs about ten writes per length however often it is used.
+ */
+function sessionDue(sql: SqlStorage, hash: string): boolean {
+  if (PROJECT.sessionDays === undefined) return false
+  const row = sql.exec<{ expires_at: number }>('SELECT expires_at FROM auth_sessions WHERE token_hash = ?', hash).toArray()[0]
+  return !!row && row.expires_at - Date.now() < sessionLifetime() * 0.9
+}
+
+/** Starts the length of a due session again. Checks again whether it is due: requests sent together all ask. */
+export async function renewSession(storage: Storage, token: string | null): Promise<void> {
+  const hash = await sessionHash(token)
+  storage.transactionSync(() => {
+    if (hash && sessionUser(storage.sql, hash) && sessionDue(storage.sql, hash)) {
+      storage.sql.exec('UPDATE auth_sessions SET expires_at = ? WHERE token_hash = ?', Date.now() + sessionLifetime(), hash)
+    }
+  })
 }
 
 /** `setupCode`: the Worker has a `SETUP_CODE` secret, so creating the first admin asks for it (only reported during setup). */
-export async function authStatus(storage: Storage, token: string | null, setupCode = false): Promise<AuthStatus> {
+export async function authStatus(storage: Storage, token: string | null, setupCode = false): Promise<SessionStatus> {
   const hash = await sessionHash(token)
   return storage.transactionSync(() => {
     const user = sessionUser(storage.sql, hash)
     const setup = !hasUsers(storage.sql)
-    return { setup, user: user ? publicUser(user, passwordAllowed(storage.sql, user.role)) : null, ...(setup && setupCode ? { setupCode: true } : {}) }
+    return { setup, user: user ? publicUser(user, passwordAllowed(storage.sql, user.role)) : null, ...(setup && setupCode ? { setupCode: true } : {}), ...(user && sessionDue(storage.sql, hash!) ? { renew: true } : {}) }
   })
 }
 
@@ -385,8 +412,69 @@ function googleUsername(sql: SqlStorage, address: string): string {
   return `google_${randomHex(16)}`
 }
 
-/** The Worker has already checked Google userinfo and email_verified; never link an account by email. */
-export async function googleLogin(storage: Storage, sub: unknown, email: unknown, name?: unknown, picture?: unknown): Promise<AuthSessionResult> {
+/**
+ * Whether Google is the authority for an address it reports as verified: its own @gmail.com, or an account of a Google
+ * Workspace organization (`hd`). For any other address Google only checked it when the Google account was made; the
+ * mailbox may have a new owner since, whom a code by email would then let into the old owner's account, or the other
+ * way round. So such an address is neither recorded nor joined: that Google account keeps an account of its own.
+ * https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+ */
+const googleOwns = (address: string, hd: unknown) => address.endsWith('@gmail.com') || (typeof hd === 'string' && hd !== '')
+
+/** The accounts that proved `address`, those that did it with a code first. */
+const verifiedAccounts = (sql: SqlStorage, address: string) => sql.exec<Credentials & { google: number }>(`SELECT users.*, auth_verified_emails.google
+  FROM auth_verified_emails JOIN users ON users.id = auth_verified_emails.user_id
+  WHERE auth_verified_emails.email = ? ORDER BY auth_verified_emails.google, users.id`, address).toArray()
+
+/** The one member account in `found` somebody may be signed in to by its email, null when there is none, or why not. */
+function joinable<T extends Credentials>(found: T[]): T | AuthError | null {
+  const [user, other] = found
+  if (!user) return null
+  if (other) return { error: t('Email ini dipakai lebih dari satu akun. Hubungi admin.'), status: 409 }
+  if (user.active !== 1) return { error: t('Akun dinonaktifkan.'), status: 403 }
+  if (user.role === 'admin') return { error: t('Email ini dipakai akun admin. Masuk dengan cara yang biasa dipakai akun itu.'), status: 403 }
+  return user
+}
+
+/**
+ * The member account that proved `email` is its own, for a plugin that has just proved the same address another way (a
+ * code sent to `emailValue(typed)`). Null: no account has it, so create one and `recordVerifiedEmail`. An error: an
+ * account has it that may not be opened this way (an admin's, a deactivated one, or more than one); show it, and do
+ * not create another account. When a code and Google proved the address for two accounts, the code's is the answer.
+ * Google logins take part only with ProjectConfig `accountPerEmail`. Call inside the transaction that signs in.
+ */
+export function accountByVerifiedEmail(sql: SqlStorage, email: unknown): AuthUserResult | null {
+  const address = emailValue(email)
+  const found = address ? verifiedAccounts(sql, address) : []
+  const byCode = found.filter(account => !account.google)
+  const user = joinable(byCode.length ? byCode : found)
+  return !user || 'error' in user ? user : { user: publicUser(user, passwordAllowed(sql, user.role)) }
+}
+
+/**
+ * Records that account `userId` proved `email` is its own: only after its owner entered a code sent there, never for an
+ * address that was only typed. Look with `accountByVerifiedEmail` first: an address two accounts proved opens neither.
+ * It also becomes the account's contact email when it has none. Call inside the transaction that checked the code.
+ */
+export function recordVerifiedEmail(sql: SqlStorage, userId: number, email: unknown): void {
+  const address = emailValue(email)
+  if (!address) throw new Error('recordVerifiedEmail: not an email address.')
+  sql.exec(`INSERT INTO auth_verified_emails (email, user_id, google) VALUES (?, ?, 0)
+    ON CONFLICT (email, user_id) DO UPDATE SET google = 0 WHERE google = 1`, address, userId)
+  sql.exec("UPDATE users SET profile_email = ? WHERE id = ? AND profile_email = ''", address, userId)
+}
+
+/** Keeps what Google proved for an account in step with its last login: an address it no longer reports may be somebody else's. */
+function recordGoogleEmail(sql: SqlStorage, userId: number, address: string, owned: boolean) {
+  sql.exec('DELETE FROM auth_verified_emails WHERE user_id = ? AND google = 1 AND (email <> ? OR ? = 0)', userId, address, Number(owned))
+  if (owned) sql.exec('INSERT INTO auth_verified_emails (email, user_id, google) VALUES (?, ?, 1) ON CONFLICT DO NOTHING', address, userId)
+}
+
+/**
+ * The Worker has already checked Google userinfo and email_verified. The account is the one Google's `sub` belongs to.
+ * A new `sub` gets its own account, never one found by email, unless ProjectConfig `accountPerEmail` lets it join.
+ */
+export async function googleLogin(storage: Storage, sub: unknown, email: unknown, name?: unknown, picture?: unknown, hd?: unknown): Promise<AuthSessionResult> {
   const address = emailValue(email)
   const displayName = typeof name === 'string' ? name.trim() : ''
   if (displayName.length > 200 || /[\x00-\x1f\x7f]/.test(displayName)) return { error: t('Nama profil Google tidak valid.'), status: 400 }
@@ -404,19 +492,23 @@ export async function googleLogin(storage: Storage, sub: unknown, email: unknown
   }
   const token = randomHex(32)
   const tokenHash = await digest(token)
+  const owned = googleOwns(address, hd)
   return storage.transactionSync(() => {
     let user = storage.sql.exec<Credentials>(`SELECT users.* FROM auth_google_identities
       JOIN users ON users.id = auth_google_identities.user_id WHERE auth_google_identities.sub = ?`, sub).toArray()[0]
+    const joined = !user && PROJECT.accountPerEmail && owned ? joinable(verifiedAccounts(storage.sql, address)) : null
+    if (joined && 'error' in joined) return joined
+    if (joined) user = joined
     if (user) {
       if (user.active !== 1) return { error: t('Akun dinonaktifkan.'), status: 403 }
       if (user.must_change_password && passwordAllowed(storage.sql, user.role)) return { error: t('Ganti kata sandi terlebih dahulu.'), status: 403 }
+      if (joined) storage.sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', sub, user.id)
     } else {
       if (!storage.sql.exec("SELECT id FROM users WHERE role = 'admin' LIMIT 1").toArray().length) {
         return { error: t('Selesaikan setup admin terlebih dahulu.'), status: 403 }
       }
       if (!getSetting(storage.sql, 'auth.publicSignup')) return registrationClosed
-      // Not a password hash: password authentication cannot verify a Google-only account.
-      const created = insertUser(storage.sql, BY_EMAIL ? address : googleUsername(storage.sql, address), '!google-oauth-only', 'member', false)
+      const created = insertUser(storage.sql, BY_EMAIL ? address : googleUsername(storage.sql, address), NO_PASSWORD, 'member', false)
       if ('error' in created) return created
       user = created
       storage.sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', sub, user.id)
@@ -433,6 +525,7 @@ export async function googleLogin(storage: Storage, sub: unknown, email: unknown
       storage.sql.exec('UPDATE users SET profile_email = ? WHERE id = ?', address, user.id)
       user.profile_email = address
     }
+    if (PROJECT.accountPerEmail) recordGoogleEmail(storage.sql, user.id, address, owned)
     addSession(storage.sql, user.id, tokenHash)
     return { user: publicUser(user, passwordAllowed(storage.sql, user.role)), token }
   })
@@ -546,9 +639,12 @@ export async function createUser(storage: Storage, pepper: string, token: string
  * chose the password: a project's own signup). Shared by the admin screen and by plugins that add accounts (a company
  * admin adding staff). `username` is the name it signs in with (`loginValue`): an email
  * when the project signs in by email. Call inside `transactionSync`, after checking who may do this.
+ *
+ * In Google-only mode a member with a password is refused. One with `NO_PASSWORD` is not: a plugin signs it in another
+ * way (a code by email), and that mode only closes passwords.
  */
 export function insertAccount(sql: SqlStorage, username: string, passwordHash: string, role: CreateUserInput['role'], mustChangePassword = true): AuthUserResult {
-  if (!passwordAllowed(sql, role)) return passwordDisabled
+  if (passwordHash !== NO_PASSWORD && !passwordAllowed(sql, role)) return passwordDisabled
   const user = insertUser(sql, username, passwordHash, role, mustChangePassword)
   return 'error' in user ? user : { user: publicUser(user) }
 }
@@ -588,6 +684,11 @@ function updateInput(value: unknown): UpdateUserInput | null {
   return result
 }
 
+function isLastAdmin(sql: SqlStorage, user: UserRow): boolean {
+  return user.role === 'admin' && user.active === 1
+    && sql.exec<{ count: number }>("SELECT count(*) AS count FROM users WHERE role = 'admin' AND active = 1").one().count <= 1
+}
+
 export async function updateUser(storage: Storage, pepper: string, token: string | null, id: unknown, value: unknown): Promise<AuthMutationResult> {
   const input = updateInput(value)
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !input) return { error: t('ID pengguna atau perubahan tidak valid.'), status: 400 }
@@ -603,13 +704,10 @@ export async function updateUser(storage: Storage, pepper: string, token: string
     const role = input.role ?? user.role
     if (hash && !passwordAllowed(storage.sql, role)) return passwordDisabled
     // With member PINs, a role change needs the other kind: a PIN must not open an admin account. An account without a password (Google) has nothing to replace.
-    const replaces = role !== user.role && !!pinOf('member') && user.password_hash !== '!google-oauth-only'
+    const replaces = role !== user.role && !!pinOf('member') && user.password_hash !== NO_PASSWORD
     if (input.password !== undefined ? !validSecret(input.password, role) : replaces) return { error: replaces ? t('Isi {rule} baru untuk peran ini.', { rule: secretRule(role) }) : t('Isi {rule}.', { rule: secretRule(role) }), status: 400 }
     const active = input.active === undefined ? user.active : Number(input.active)
-    if (user.role === 'admin' && user.active === 1 && (role !== 'admin' || active !== 1)) {
-      const admins = storage.sql.exec<{ count: number }>("SELECT count(*) AS count FROM users WHERE role = 'admin' AND active = 1").one().count
-      if (admins <= 1) return { error: t('Admin aktif terakhir tidak dapat dinonaktifkan atau diturunkan.'), status: 409 }
-    }
+    if ((role !== 'admin' || active !== 1) && isLastAdmin(storage.sql, user)) return { error: t('Admin aktif terakhir tidak dapat dinonaktifkan atau diturunkan.'), status: 409 }
     storage.sql.exec(`UPDATE users SET role = ?, active = ?, password_hash = ?, must_change_password = ? WHERE id = ?`,
       role, active, hash ?? user.password_hash, hash ? 1 : user.must_change_password, id)
     // An empty name clears it: the username shows again, and a later Google login may set one.
@@ -620,9 +718,19 @@ export async function updateUser(storage: Storage, pepper: string, token: string
 }
 
 /**
- * Deleting an account also removes what features tie to it with ON DELETE CASCADE (sessions, notes). A row that points
- * at the account without it (history a feature must keep) refuses the delete: 409, nothing deleted. Admins cannot delete themselves.
+ * Deletes an account and what features tie to it with ON DELETE CASCADE (sessions, notes). `in_use`: a row points at
+ * the account without it (history a feature must keep), and nothing was deleted.
  */
+function removeAccount(sql: SqlStorage, id: number): 'removed' | 'missing' | 'in_use' {
+  try {
+    return sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length ? 'removed' : 'missing'
+  } catch (error) {
+    if (error instanceof Error && /FOREIGN KEY constraint/i.test(error.message)) return 'in_use'
+    throw error
+  }
+}
+
+/** An admin deletes another account. Never their own: that is `deleteOwnAccount`. */
 export async function deleteUser(storage: Storage, token: string | null, id: unknown): Promise<AuthMutationResult> {
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return { error: t('ID pengguna tidak valid.'), status: 400 }
   const tokenHash = await sessionHash(token)
@@ -630,13 +738,49 @@ export async function deleteUser(storage: Storage, token: string | null, id: unk
     const actor = administrator(storage.sql, tokenHash)
     if ('error' in actor) return actor
     if (actor.id === id) return { error: t('Akun sendiri tidak dapat dihapus.'), status: 409 }
-    try {
-      if (storage.sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length === 0) return { error: t('Pengguna tidak ditemukan.'), status: 404 }
-    } catch (error) {
-      if (error instanceof Error && /FOREIGN KEY constraint/i.test(error.message)) return { error: t('Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja.'), status: 409 }
-      throw error
-    }
+    const outcome = removeAccount(storage.sql, id)
+    if (outcome === 'missing') return { error: t('Pengguna tidak ditemukan.'), status: 404 }
+    if (outcome === 'in_use') return { error: t('Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja.'), status: 409 }
     return { success: true }
+  })
+}
+
+/**
+ * Somebody deletes the account they are signed in to (ProjectConfig `deleteOwnAccount`): `input` is a
+ * `DeleteAccountInput`. An account with a password it can sign in with also gives that; the others (Google, a code)
+ * confirm with the word alone. Everything is checked again in the transaction that deletes.
+ */
+export async function deleteOwnAccount(storage: Storage, pepper: string, token: string | null, input: unknown): Promise<DeleteAccountResult> {
+  if (!PROJECT.deleteOwnAccount) return { error: t('Tidak ditemukan.'), status: 404 }
+  const { sql } = storage
+  const fields = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {}
+  const hash = await sessionHash(token)
+  const check = (): { user: Credentials; asksPassword: boolean } | AuthError => {
+    const user = sessionUser(sql, hash)
+    if (!user) return unauthorized
+    const passwords = passwordAllowed(sql, user.role)
+    if (user.must_change_password && passwords) return { error: t('Ganti kata sandi terlebih dahulu.'), status: 403 }
+    if (fields.id !== user.id) return { error: t('Sesi ini sudah memakai akun lain. Muat ulang halaman ini.'), status: 409 }
+    if (fields.confirm !== DELETE_WORD) return { error: t('Ketik {word} untuk menghapus akun.', { word: DELETE_WORD }), status: 400 }
+    if (isLastAdmin(sql, user)) return { error: t('Admin aktif terakhir tidak dapat menghapus akunnya. Jadikan akun lain admin dulu.'), status: 409 }
+    return { user, asksPassword: passwords && user.password_hash !== NO_PASSWORD }
+  }
+  const started = storage.transactionSync(() => {
+    const checked = check()
+    if ('error' in checked || !checked.asksPassword) return checked
+    return reserveAttemptKeys(sql, [`delete:${checked.user.id}`]) ?? checked
+  })
+  if ('error' in started) return started
+  const { user, asksPassword } = started
+  if (asksPassword && !(plausiblePassword(fields.password) && (await verifyPassword(fields.password, user.password_hash, pepper)).ok)) {
+    return { error: t('{label} salah.', { label: secretLabel(user.role) }), status: 400 }
+  }
+  return storage.transactionSync(() => {
+    const current = check()
+    if ('error' in current) return current
+    if (current.asksPassword !== asksPassword || current.user.password_hash !== user.password_hash) return unauthorized
+    if (removeAccount(sql, user.id) === 'in_use') return { error: t('Akun masih dipakai data lain dan tidak dapat dihapus. Hubungi admin.'), status: 409 }
+    return { success: true, id: user.id }
   })
 }
 
