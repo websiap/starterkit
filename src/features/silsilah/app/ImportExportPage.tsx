@@ -12,7 +12,7 @@ import { PageHeader } from '@/ui/page'
 import { Skeleton } from '@/ui/components/skeleton'
 import { RequestError, queryClient, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
-import { IMPORT_LIMITS, importTooLarge, type ExportData, type ImportDone, type ImportStaged } from '../contract'
+import { IMPORT_LIMITS, IMPORT_ROWS_WARN, importRows, importTooLarge, type ExportData, type ImportDone, type ImportStaged } from '../contract'
 import type { FamilyRelationship, Person, RelationshipLanguage } from '../shared/types'
 import { photoDataUrls, uploadPhoto } from './api'
 import { Field } from './edit/common'
@@ -191,6 +191,10 @@ function ImportCard({ data }: { data: ExportData }) {
   }
 
   const mustType = filled && confirmTitle.trim() !== data.title.trim()
+  const heavy = parsed && importRows(
+    { people: parsed.people.length, relationships: parsed.relationships.length, photos: parsed.people.filter((person) => person.photoUrl).length },
+    filled ? data.people.length + data.relationships.length : 0,
+  ) > IMPORT_ROWS_WARN
   return <Card>
     <CardHeader>
       <CardTitle>Impor</CardTitle>
@@ -215,6 +219,7 @@ function ImportCard({ data }: { data: ExportData }) {
           <Field htmlFor="ie-confirm" label={`Ketik judul silsilah untuk melanjutkan: ${data.title}`}><Input autoComplete="off" id="ie-confirm" onChange={(event) => setConfirmTitle(event.target.value)} value={confirmTitle} /></Field>
         </div> : <p className="text-sm text-muted-foreground">Silsilah ini masih kosong; isinya akan diisi dari berkas.</p>}
         {progress ? <div aria-live="polite" className="space-y-1"><p className="text-sm">{progress.label} {progress.done}/{progress.total}</p><div className="h-2 overflow-hidden rounded bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${Math.round((progress.done / Math.max(progress.total, 1)) * 100)}%` }} /></div></div> : null}
+        {heavy ? <p className="text-sm font-medium text-destructive">Impor sebesar ini bisa menghabiskan jatah harian paket gratis, sehingga sampai pukul 07.00 WIB tidak ada yang bisa masuk atau menyimpan apa pun.</p> : null}
         <Button disabled={Boolean(progress) || mustType} onClick={() => void run()}>{filled ? 'Ganti silsilah' : 'Impor'}</Button>
       </div> : null}
     </CardContent>

@@ -185,7 +185,7 @@ Admin-only, in `/admin/settings`.
 | GET | `/live` | WebSocket | all |
 | GET | `/export` | every person with notes, and every relationship, for `.heritg` and GEDCOM files written in the browser | all |
 
-Large imports are sent in chunks of 500 records. The first chunk opens an import (`importId`), the last one commits; chunks are written into staging tables (`rowlessTables`) and moved into the tree in one `write(...)`, so a cut-off import changes nothing. Limits: 3,000 people and 6,000 relationships, shown before a file is chosen; the first chunk carries the size of the whole file, so a larger one is refused before anything is written. Measured rows written at the limit: 72,025 into an empty tree, 81,025 replacing one of the same size, of 100,000 a day on the Free plan. Photos are uploaded one by one after the records.
+Large imports are sent in chunks of 500 records. The first chunk opens an import (`importId`), the last one commits; chunks are written into staging tables (`rowlessTables`) and moved into the tree in one `write(...)`, so a cut-off import changes nothing. Limits: 3,000 people and 6,000 relationships, shown before a file is chosen; the first chunk carries the size of the whole file, so a larger one is refused before anything is written. Measured rows written at the limit: 72,025 into an empty tree, 81,025 replacing one of the same size, of 100,000 a day on the Free plan. Photos are uploaded one by one after the records. When the estimated rows pass 80,000 (`importRows`), the confirmation says in one sentence that the day's writes may run out, which also stops sign-in until 07.00 WIB.
 
 ## Limits on the Free plan
 

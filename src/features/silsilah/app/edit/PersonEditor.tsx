@@ -62,6 +62,7 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
 
   const dirty = photo.kind !== 'keep' || JSON.stringify(values) !== JSON.stringify(base)
   const person = detail?.person
+  const [hadDetails] = useState(() => [base.birthOrder, base.city, base.province, base.country, base.postalCode, base.addressLine, base.notes].some(Boolean))
   const preview = photo.kind === 'new' ? photo.dataUrl : photo.kind === 'remove' ? undefined : person?.photoKey ? photoUrl(person.photoKey) : undefined
 
   async function save() {
@@ -133,7 +134,7 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
           </select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field htmlFor="pe-precision" label="Ketelitian tanggal lahir">
+          <Field htmlFor="pe-precision" label="Tanggal lahir yang diketahui">
             <select className={selectClass} id="pe-precision" onChange={(event) => { set('precision', event.target.value as Precision); set('birthDate', '') }} value={values.precision}>
               <option value="exact">Tanggal lengkap</option><option value="month">Bulan dan tahun</option><option value="year">Tahun saja</option>
             </select>
@@ -145,17 +146,23 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
           <Switch aria-label="Sudah wafat" checked={values.isDeceased || Boolean(values.deathDate)} disabled={Boolean(values.deathDate)} onCheckedChange={(checked) => set('isDeceased', checked)} />
         </div>
         {values.isDeceased || values.deathDate ? <Field htmlFor="pe-death" label="Tanggal wafat"><Input id="pe-death" onChange={(event) => set('deathDate', event.target.value)} type="date" value={values.deathDate} /></Field> : null}
-        <Field hint="Isi bila urutan anak tidak bisa dihitung dari tanggal lahir." htmlFor="pe-order" label="Anak ke-">
-          <Input id="pe-order" min={1} onChange={(event) => set('birthOrder', event.target.value)} type="number" value={values.birthOrder} />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field htmlFor="pe-city" label="Kota"><Input id="pe-city" maxLength={LIMITS.address} onChange={(event) => set('city', event.target.value)} value={values.city} /></Field>
-          <Field htmlFor="pe-province" label="Provinsi"><Input id="pe-province" maxLength={LIMITS.address} onChange={(event) => set('province', event.target.value)} value={values.province} /></Field>
-          <Field htmlFor="pe-country" label="Negara"><Input id="pe-country" maxLength={LIMITS.address} onChange={(event) => set('country', event.target.value)} value={values.country} /></Field>
-          <Field htmlFor="pe-postal" label="Kode pos"><Input id="pe-postal" maxLength={LIMITS.address} onChange={(event) => set('postalCode', event.target.value)} value={values.postalCode} /></Field>
-        </div>
-        <Field htmlFor="pe-address" label="Alamat"><Input id="pe-address" maxLength={LIMITS.address} onChange={(event) => set('addressLine', event.target.value)} value={values.addressLine} /></Field>
-        <Field htmlFor="pe-notes" label="Catatan"><Textarea id="pe-notes" maxLength={LIMITS.notes} onChange={(event) => set('notes', event.target.value)} rows={4} value={values.notes} /></Field>
+        {/* Rarely known at first: closed, so a new person is a short form. Open when something is filled in. */}
+        <details className="rounded-lg border p-3" open={hadDetails}>
+          <summary className="cursor-pointer text-sm font-medium">Alamat, catatan, dan urutan anak (boleh dikosongkan)</summary>
+          <div className="mt-3 space-y-4">
+          <Field hint="Isi bila urutan anak tidak bisa dihitung dari tanggal lahir." htmlFor="pe-order" label="Anak ke-">
+            <Input id="pe-order" min={1} onChange={(event) => set('birthOrder', event.target.value)} type="number" value={values.birthOrder} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field htmlFor="pe-city" label="Kota"><Input id="pe-city" maxLength={LIMITS.address} onChange={(event) => set('city', event.target.value)} value={values.city} /></Field>
+            <Field htmlFor="pe-province" label="Provinsi"><Input id="pe-province" maxLength={LIMITS.address} onChange={(event) => set('province', event.target.value)} value={values.province} /></Field>
+            <Field htmlFor="pe-country" label="Negara"><Input id="pe-country" maxLength={LIMITS.address} onChange={(event) => set('country', event.target.value)} value={values.country} /></Field>
+            <Field htmlFor="pe-postal" label="Kode pos"><Input id="pe-postal" maxLength={LIMITS.address} onChange={(event) => set('postalCode', event.target.value)} value={values.postalCode} /></Field>
+          </div>
+          <Field htmlFor="pe-address" label="Alamat"><Input id="pe-address" maxLength={LIMITS.address} onChange={(event) => set('addressLine', event.target.value)} value={values.addressLine} /></Field>
+          <Field htmlFor="pe-notes" label="Catatan"><Textarea id="pe-notes" maxLength={LIMITS.notes} onChange={(event) => set('notes', event.target.value)} rows={4} value={values.notes} /></Field>
+          </div>
+        </details>
       </div>
     </FormSheet>
     {cropping ? <PhotoCropDialog file={cropping} onCancel={() => setCropping(undefined)} onConfirm={(dataUrl) => { setPhoto({ kind: 'new', dataUrl }); setCropping(undefined) }} onError={(message) => { toast.error(message); setCropping(undefined) }} /> : null}

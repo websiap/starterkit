@@ -6,12 +6,17 @@ Rewrite this file at the end of every session.
 
 - Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. `silsilah/v0.1.0` and `v0.1.1` are tagged and in the installer catalog (visible to all; the user keeps it visible). One install exists: the team's test install on v0.1.0.
 - A release review on 2026-12-24 found it fit only after fixes. The user decided SPEC decisions 6 to 9 the same day.
-- Doing, one local commit per part, nothing pushed: **A** (the five blockers W1-W5) done; **B** (the lesser faults, decisions 8 and 9) done; **C** photos into the database (`silsilah_0005_photos`), R2 removed, done; then decision 7 (masked names on the share link, `silsilah_0006`); **D** first use by an ordinary person at 360 px, and `src/project/installer.json`; **E** report on the installer (read only).
+- Doing, one local commit per part, nothing pushed: **A** (the five blockers W1-W5) done; **B** (the lesser faults, decisions 8 and 9) done; **C** photos into the database (`silsilah_0005_photos`), R2 removed, done; then decision 7 (masked names on the share link, `silsilah_0006`); **D** first use by an ordinary person at 360 px, and `src/project/installer.json`, done; **E** report on the installer (read only).
 - Last run for C: `check` and `init-project --check` pass; whole suite in two parallel shards passed.
 
 ## Next
 
-Decision 7 (masked names, `silsilah_0006_share_names`) is done. Part D, which also adds one sentence to the import confirmation when the estimated rows written pass about 80,000 (past the day's limit, sign-in and every write stop until 07.00 WIB). `src/project/installer.json` is rewritten in D. Then branch `backup-chunk-size`.
+Branch `backup-chunk-size`.
+
+Proposed to the user, not built (bigger layout changes):
+- A "Bagikan" button on the tree page (the share link is now under Anggota).
+- Invite from Anggota itself, instead of the starter's Pengguna page.
+- On an empty tree, a first form that asks only for a name, then offers father, mother, and siblings one after another.
 
 ## Release condition
 

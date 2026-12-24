@@ -54,7 +54,7 @@ export function payload(values: Values, base: Values | undefined): Payload {
 export const FIELD_GROUPS: (keyof Values)[][] = [['birthDate', 'precision'], ['deathDate', 'isDeceased']]
 
 export const FIELD_LABELS: Record<keyof Values, string> = {
-  displayName: 'Nama', gender: 'Jenis kelamin', precision: 'Ketelitian tanggal lahir', birthDate: 'Tanggal lahir', deathDate: 'Tanggal wafat', isDeceased: 'Sudah wafat',
+  displayName: 'Nama', gender: 'Jenis kelamin', precision: 'Tanggal lahir yang diketahui', birthDate: 'Tanggal lahir', deathDate: 'Tanggal wafat', isDeceased: 'Sudah wafat',
   birthOrder: 'Anak ke-', notes: 'Catatan', addressLine: 'Alamat', city: 'Kota', province: 'Provinsi', country: 'Negara', postalCode: 'Kode pos',
 }
 

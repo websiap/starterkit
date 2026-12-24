@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { toast } from 'sonner'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Maximize2, RotateCcw, SlidersHorizontal, UsersRound, ZoomIn, ZoomOut, SlidersVertical, UserRoundPlus } from 'lucide-react'
@@ -6,7 +7,7 @@ import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { getPublicSettings } from '@/ui/site'
 import { PageHeader } from '@/ui/page'
-import type { Workspace } from '@/ui/shared'
+import { RequestError, request, type Workspace } from '@/ui/shared'
 import { createTranslator } from '../shared/i18n'
 import type { RelationshipLanguage } from '../shared/types'
 import type { GenerationLimits } from '../shared/types'
@@ -61,6 +62,16 @@ export default function TreePage() {
   const online = useOnline()
   const canEdit = (access.data?.me.canEdit ?? false) && online
   const language = terminology as RelationshipLanguage
+
+  async function claimMe(personId: string) {
+    try {
+      await request(`/api/silsilah/access/${user.id}`, 'PATCH', { personId })
+      setMePersonId(personId)
+      toast.success('Ditandai sebagai Anda.')
+    } catch (error) {
+      toast.error(error instanceof RequestError ? error.message : 'Gagal menyimpan. Coba lagi.')
+    }
+  }
 
   // The selected person lives in the URL (`?orang=`), so a link, the palette, and a profile can open the tree on someone.
   const requested = params.get('orang')
@@ -153,7 +164,7 @@ export default function TreePage() {
       {mode === 'fan' && !empty ? <FamilyExplorer actionsVisible initialPersonId={focusId} language="id" mode="fan" onAdd={addRelative} onBackToTree={() => setMode('focus')}
         onEdit={edit} onInteract={() => setDepthOpen(false)} onSelect={(id) => select(selected?.id === id ? undefined : id)} people={people} relationships={relationships} selectedPersonId={selected?.id} t={t} /> : null}
 
-      {mode !== 'fan' ? <div className="canvas-controls" aria-label={t('canvasControls')} role="toolbar">
+      {mode !== 'fan' && !empty ? <div className="canvas-controls" aria-label={t('canvasControls')} role="toolbar">
         {mode === 'full' ? <div className="tree-menu-wrap">
           <button aria-expanded={depthOpen && Boolean(selected)} aria-label={t('branchDepth')} className="icon-button" disabled={!selected} onClick={() => setDepthOpen((open) => !open)} type="button"><SlidersHorizontal aria-hidden="true" size={18} /></button>
           {depthOpen && selected ? <div className="generation-popover">
@@ -194,7 +205,8 @@ export default function TreePage() {
       </div>
 
       {selected && mode !== 'fan' ? <SelectionPanel canEdit={canEdit} language={language} onAddRelative={addRelative} onClose={() => select(undefined)} onEdit={edit} onSelect={choose}
-        people={people} person={selected} relationships={relationships} t={t} viewerId={me ?? undefined} /> : null}
+        people={people} person={selected} relationships={relationships} t={t} viewerId={me ?? undefined}
+        onClaimMe={me || !access.data || !online ? undefined : () => void claimMe(selected.id)} /> : null}
     </div>
 
     <PersonEditor onDeleted={() => select(undefined)} onOpenChange={(open) => { if (!open) setEditing(undefined) }} onSaved={(id) => { select(id); setTimeout(() => canvas.current?.focusPerson(id), 300) }} open={Boolean(editing)} personId={editing === 'new' ? undefined : editing} />

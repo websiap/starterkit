@@ -1,5 +1,6 @@
 // Faults an ordinary family would meet, kept from coming back.
 import { describe, expect, it } from 'vitest'
+import { IMPORT_ROWS_WARN, importRows } from '../contract'
 import { mergeForm } from '../shared/mergeForm'
 import { ROLE_GROUPS } from '../shared/relationshipRoles'
 import type { Person } from '../shared/types'
@@ -129,5 +130,13 @@ describe('what people read', () => {
 
   it('gives no age to someone who died on an unknown date', () => {
     expect(personLifeSummary({ birthDate: '1920-01-01', birthDatePrecision: 'year', isDeceased: true }, 'id')).toBe('Lahir 1920 · wafat')
+  })
+})
+
+describe('an import near the day\u2019s free writes', () => {
+  it('is warned about, and an everyday one is not', () => {
+    expect(importRows({ people: 3_000, relationships: 6_000, photos: 0 })).toBe(72_000)
+    expect(importRows({ people: 3_000, relationships: 6_000, photos: 0 }, 9_000)).toBeGreaterThan(IMPORT_ROWS_WARN)
+    expect(importRows({ people: 300, relationships: 700, photos: 300 })).toBeLessThan(IMPORT_ROWS_WARN)
   })
 })

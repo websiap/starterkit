@@ -61,8 +61,8 @@ function SharesCard() {
             <option value="7">7 hari</option><option value="30">30 hari</option><option value="90">90 hari</option>
           </select>
         </Field>
-        <Button disabled={busy} type="submit">Buat tautan</Button>
         <label className="flex w-full items-center gap-2 text-sm"><Checkbox checked={showLiving} onCheckedChange={(checked) => setShowLiving(checked === true)} />Tampilkan juga nama orang yang masih hidup, termasuk anak-anak</label>
+        <Button disabled={busy} type="submit">Buat tautan</Button>
       </form>
       {fresh ? <div className="space-y-2 rounded-lg border bg-muted p-3">
         <p className="text-sm font-medium">Salin tautan ini sekarang; tidak akan ditampilkan lagi.</p>
@@ -103,8 +103,8 @@ export default function MembersPage() {
   }
 
   return <div className="space-y-6">
-    <PageHeader title="Anggota" description="Anggota baru hanya bisa melihat. Beri hak menyunting satu per satu, dan tautkan akun ke orangnya di silsilah."
-      actions={<Button asChild variant="outline"><a href="/admin/users">Kelola akun</a></Button>} />
+    <PageHeader title="Anggota" description="Untuk mengundang keluarga, buat akun untuknya lalu berikan nama pengguna dan kata sandinya. Akun baru hanya bisa melihat, sampai Anda mengizinkannya menyunting."
+      actions={<Button asChild variant="outline"><a href="/admin/users">Undang keluarga (buat akun)</a></Button>} />
     <div className="rounded-lg border">
       <Table>
         <TableHeader className="max-md:sr-only"><TableRow><TableHead>Akun</TableHead><TableHead>Peran</TableHead><TableHead>Boleh menyunting</TableHead><TableHead>Orang di silsilah</TableHead></TableRow></TableHeader>

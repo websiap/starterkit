@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Link } from 'react-router-dom'
-import { ExternalLink, Pencil, UserRoundPlus, X } from 'lucide-react'
+import { ExternalLink, Pencil, UserRoundCheck, UserRoundPlus, X } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import type { Translator } from '../shared/i18n'
@@ -24,7 +24,7 @@ function relativesOf(person: Person, people: Person[], relationships: FamilyRela
   })
 }
 
-export function SelectionPanel({ person, people, relationships, viewerId, language, t, canEdit, onSelect, onClose, onEdit, onAddRelative }: {
+export function SelectionPanel({ person, people, relationships, viewerId, language, t, canEdit, onSelect, onClose, onEdit, onAddRelative, onClaimMe }: {
   person: Person
   people: Person[]
   relationships: FamilyRelationship[]
@@ -37,6 +37,8 @@ export function SelectionPanel({ person, people, relationships, viewerId, langua
   onClose: () => void
   onEdit: (id: string) => void
   onAddRelative: (id: string) => void
+  /** Set while this account is nobody in the tree yet. */
+  onClaimMe?: () => void
 }) {
   const term = viewerId && viewerId !== person.id ? kinshipLabel(person.id, viewerId, people, relationships, language) : undefined
   const life = personLifeSummary(person, 'id')
@@ -51,6 +53,14 @@ export function SelectionPanel({ person, people, relationships, viewerId, langua
       </div>
       <Button aria-label="Tutup" onClick={onClose} size="icon" variant="ghost"><X /></Button>
     </div>
+    <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
+      {onClaimMe ? <Button onClick={onClaimMe} size="sm" variant="outline"><UserRoundCheck />Ini saya</Button> : null}
+      <Button asChild size="sm" variant="outline"><Link to={`/app/orang/${person.id}`}><ExternalLink />Profil</Link></Button>
+      {canEdit ? <>
+        <Button onClick={() => onEdit(person.id)} size="sm" variant="outline"><Pencil />Ubah</Button>
+        <Button onClick={() => onAddRelative(person.id)} size="sm"><UserRoundPlus />Tambah kerabat</Button>
+      </> : null}
+    </div>
     {relatives.length ? <ul className="mt-3 space-y-1 border-t pt-3">
       {relatives.map(({ person: other, label }) => <li key={other.id}>
         <button className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => onSelect(other.id)} type="button">
@@ -59,12 +69,5 @@ export function SelectionPanel({ person, people, relationships, viewerId, langua
         </button>
       </li>)}
     </ul> : null}
-    <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
-      <Button asChild size="sm" variant="outline"><Link to={`/app/orang/${person.id}`}><ExternalLink />Profil</Link></Button>
-      {canEdit ? <>
-        <Button onClick={() => onEdit(person.id)} size="sm" variant="outline"><Pencil />Ubah</Button>
-        <Button onClick={() => onAddRelative(person.id)} size="sm"><UserRoundPlus />Tambah kerabat</Button>
-      </> : null}
-    </div>
   </aside>
 }

@@ -822,8 +822,9 @@ export function mergePeople(sql: SqlStorage, actor: Actor, body: unknown): Merge
 }
 
 // ---- Read-only share links -------------------------------------------------------------------------------------
-// An admin makes a link that expires. Anyone with it reads a plain, server-rendered view: names of everyone, but
-// dates only for people who have died, and no notes, addresses, or photos. The token is random and only its hash is kept.
+// An admin makes a link that expires. Anyone with it reads a plain, server-rendered view: relationships, names and
+// years of people who have died, the living by name only when the link says so, and no notes, addresses, or photos.
+// The token is random and only its hash is kept.
 
 type ShareDbRow = { id: string; label: string; created_at: string; expires_at: string; created_by: string; revoked: number; show_living: number }
 const SHARE_COLUMNS = 'id, label, created_at, expires_at, created_by, revoked, show_living'

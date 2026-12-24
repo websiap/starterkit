@@ -44,6 +44,14 @@ export type PersonListRow = { id: string; name: string; gender: 'female' | 'male
  */
 export const IMPORT_LIMITS = { people: 3_000, relationships: 6_000, chunk: 500 } as const
 
+/**
+ * About how many rows an import writes (measured: 6 a person, 9 a relationship, 9 a photo, 1 for each record it
+ * replaces). Past the day's 100,000, the whole account stops writing, sign-in included, until 00:00 UTC.
+ */
+export const importRows = (file: { people: number; relationships: number; photos: number }, replaced = 0) =>
+  6 * file.people + 9 * (file.relationships + file.photos) + replaced
+export const IMPORT_ROWS_WARN = 80_000
+
 /** Why a file of this size is not imported, or null. */
 export function importTooLarge(people: number, relationships: number): string | null {
   if (people <= IMPORT_LIMITS.people && relationships <= IMPORT_LIMITS.relationships) return null
