@@ -1,8 +1,9 @@
 // Everybody's calendar and the figures of the home page (docs/armada/SPEC.md 10, 11). Runs only inside the Durable Object.
 import { getSetting } from '@/features/settings/read'
-import { nameOf, ownOpenBookings, viewerOf, waitingCount } from './bookings'
+import { ownOpenBookings, waitingCount } from './bookings'
 import { invalid, type Calendar, type CalendarEntry, type Failure, type Figures, type Home } from './contract'
 import { MAX_DAYS } from './overlap'
+import { nameOf, viewerOf } from './people'
 import { shownStatus, type Status } from './status'
 import { addDays, DAY, dayStart, isDay, iso, MINUTE } from './time'
 

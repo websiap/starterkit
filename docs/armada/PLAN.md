@@ -1,6 +1,6 @@
 # Armada: build plan
 
-Status: phase 5, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 6, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -16,7 +16,7 @@ Status: phase 5, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screen
 
 - `contract.ts`: types, limits, input checks with their messages; `status.ts`: the shown status and who may do what (both pure, shared with the browser).
 - `time.ts`: office-zone days and instants (pure). `schedule.ts`: the days of the calendar's views (pure). `phone.ts`: the login's digits (pure).
-- `overlap.ts`: the one collision fragment. `cars.ts`, `bookings.ts`, `calendar.ts` (with the home figures), `report.ts`, `notifications.ts`: rules and SQL, inside the Durable Object.
+- `overlap.ts`: the one collision fragment. `cars.ts`, `bookings.ts`, `calendar.ts` (with the home figures), `report.ts`, `notifications.ts`, `people.ts` (roles and names): rules and SQL, inside the Durable Object.
 - `plugin.ts`: migrations, RPC entries, the `afterWrite` hook. `settings.ts`, `client.ts`, `routes/`, `app/`, `admin/`.
 
 ## Phases
@@ -65,8 +65,8 @@ Exit: every employee sees who has which car and when, without destinations. Test
 
 ### 5. Notifications
 
-- [ ] Writing them in the transaction of each change; list, read, read all, newest 100 (approach of `usecase/urunjawab`).
-- [ ] The bell in the top bar.
+- [x] Writing them in the transaction of each change; list, read, read all, newest 100 (approach of `usecase/urunjawab`).
+- [x] The bell in the top bar.
 
 Exit: an admin learns of a new request and the booker of the answer. Tests: TC-27.
 
@@ -102,3 +102,4 @@ Email and reminders, car photos, drivers, a log of real kilometres, maintenance 
 - 2026-12-25: a plate is unique without its spaces (review of phase 1): `armada_0002_plate_unspaced`. Phase 2 built.
 - 2026-12-25: phase 3 built. Proved: the plugin's `afterWrite` runs after the starter's `updateUser`, in the same call (TC-22, through the API); that the hook runs inside the write lock is the starter's own test (`tests/plugins.test.ts`).
 - 2026-12-25: phase 4 built. The home page's two charts are the plugin's own bars: names on the axis of the starter's `BarChart` overlap at 360 px.
+- 2026-12-25: phase 5 built.

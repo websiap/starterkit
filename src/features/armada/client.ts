@@ -1,7 +1,10 @@
 import { CalendarDays, CalendarPlus, Car, ClipboardCheck, ClipboardList, Home } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { Bell } from './app/Bell'
 
 export default defineClient({
+  // Areas are combined, so this shows on the admin pages too.
+  header: { app: Bell },
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
     { area: 'app', path: '/app/pesan', label: 'Pesan Mobil', shortLabel: 'Pesan', icon: CalendarPlus, order: 1 },

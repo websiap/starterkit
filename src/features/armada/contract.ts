@@ -139,3 +139,23 @@ export type Figures = {
 }
 /** `waiting`: how many requests wait for an admin; null for employees. */
 export type Home = { own: Booking[]; waiting: number | null; figures: Figures }
+
+// Notifications (SPEC 12)
+
+/** `waiting` and `withdrawn` go to admins, the others to the booker. */
+export type NotificationKind = 'waiting' | 'withdrawn' | 'approved' | 'rejected' | 'reopened' | 'changed' | 'finished' | 'cancelled' | 'booked'
+export const NOTIFICATION_LIMIT = 100
+export type NotificationItem = {
+  id: number; kind: NotificationKind; at: string; unread: boolean
+  actor: string
+  /** Why it was rejected or cancelled. */
+  reason: string | null
+  booking: { id: number; car: string; starts_at: string; ends_at: string; booker: string }
+}
+
+/** `{ id }` for one, `{ until }` for everything up to that one. */
+export function parseRead(value: unknown): { id: number } | { until: number } | Failure {
+  const input = record(value)
+  if (isId(input?.id)) return { id: input.id }
+  return isId(input?.until) ? { until: input.until } : invalid('Notifikasi tidak valid.')
+}

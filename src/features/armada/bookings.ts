@@ -4,11 +4,12 @@ import { getSetting } from '@/features/settings/read'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { CAR_COLUMNS, getCar, toCar, type CarRow } from './cars'
 import { conflict, invalid, isFailure, missing, purposeLabel, type Booking, type BookingChange, type BookingDetail, type BookingInput, type BookingPage, type Car, type Failure, type LogAction, type LogLine } from './contract'
+import { tellAdmins, tellPerson } from './notifications'
 import { heldDuring, isTaken, MAX_DAYS } from './overlap'
+import { isActive, nameOf, viewerOf, type Viewer } from './people'
 import { actionsFor, isShown, shownStatus, shownWhere, type Action, type Status } from './status'
 import { DAY, floorMinute, instantOf, iso, rangeText } from './time'
 
-type Viewer = { id: number; admin: boolean }
 type Row = {
   id: number; user_id: number; car_id: number; starts_at: string; ends_at: string; held_until: string
   purpose: Booking['purpose']; destination: string; distance_km: number | null; status: Status; created_at: string
@@ -19,15 +20,6 @@ const COLUMNS = `b.id, b.user_id, b.car_id, b.starts_at, b.ends_at, b.held_until
   u.username, u.display_name, c.name AS car_name, c.plate AS car_plate, c.available AS car_available`
 
 const noBooking = () => missing('Pesanan tidak ditemukan.')
-
-/** The caller's role, read here so that access never depends on what the Worker passed. */
-export const viewerOf = (sql: SqlStorage, userId: number): Viewer => ({
-  id: userId, admin: sql.exec("SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND active = 1", userId).toArray().length > 0,
-})
-
-/** A login is a phone number: only admins, and the person themselves, ever see it in place of a missing name (SPEC 2). */
-export const nameOf = (person: { id: number; username: string; display_name: string | null }, viewer: Viewer) =>
-  person.display_name || (viewer.admin || person.id === viewer.id ? person.username : 'Tanpa nama')
 
 function toBooking(row: Row, viewer: Viewer, now: string): Booking {
   const shown = shownStatus(row, now), started = row.starts_at <= now
@@ -163,8 +155,6 @@ export function freeCars(sql: SqlStorage, input: { start: string; end: string },
   }
 }
 
-const isActive = (sql: SqlStorage, userId: number) => sql.exec('SELECT 1 FROM users WHERE id = ? AND active = 1', userId).toArray().length > 0
-
 function addLog(sql: SqlStorage, bookingId: number, actorId: number | null, action: LogAction, note: string | null, now: number) {
   sql.exec('INSERT INTO armada_booking_logs (booking_id, actor_id, action, note, created_at) VALUES (?, ?, ?, ?, ?)', bookingId, actorId, action, note, iso(now))
 }
@@ -184,6 +174,9 @@ export function createBooking(storage: DurableObjectStorage, userId: number, inp
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?) RETURNING id`,
       booker, input.car_id, iso(times.start), iso(times.end), iso(times.end), input.purpose, input.destination, input.distance_km, iso(now)).one()
     addLog(sql, id, userId, 'created', null, now)
+    tellAdmins(sql, { kind: 'waiting', bookingId: id, actorId: userId, now })
+    // An admin who booked for another admin: that one is told both that it waits and that it is theirs.
+    if (booker !== userId) tellPerson(sql, booker, { kind: 'booked', bookingId: id, actorId: userId, now })
     return getBooking(sql, userId, id, now)
   })
 }
@@ -209,6 +202,8 @@ export function cancelBooking(storage: DurableObjectStorage, userId: number, id:
     if (row.user_id !== userId && !note) return NO_REASON()
     setStatus(storage.sql, id, 'cancelled')
     addLog(storage.sql, id, userId, 'cancelled', note, now)
+    if (row.user_id !== userId) tellPerson(storage.sql, row.user_id, { kind: 'cancelled', bookingId: id, actorId: userId, now })
+    else if (row.status === 'approved') tellAdmins(storage.sql, { kind: 'withdrawn', bookingId: id, actorId: userId, now })
     return null
   })
 }
@@ -225,15 +220,17 @@ export function approveBooking(storage: DurableObjectStorage, userId: number, id
     if (refusal) return refusal
     setStatus(storage.sql, id, 'approved')
     addLog(storage.sql, id, userId, 'approved', note, now)
+    tellPerson(storage.sql, row.user_id, { kind: 'approved', bookingId: id, actorId: userId, now })
     return null
   })
 }
 
 export function rejectBooking(storage: DurableObjectStorage, userId: number, id: number, note: string | null, now = Date.now()): BookingDetail | Failure {
-  return act(storage, userId, id, 'reject', now, () => {
+  return act(storage, userId, id, 'reject', now, (row) => {
     if (!note) return NO_REASON()
     setStatus(storage.sql, id, 'rejected')
     addLog(storage.sql, id, userId, 'rejected', note, now)
+    tellPerson(storage.sql, row.user_id, { kind: 'rejected', bookingId: id, actorId: userId, now })
     return null
   })
 }
@@ -248,6 +245,7 @@ export function reopenBooking(storage: DurableObjectStorage, userId: number, id:
     if (refusal) return refusal
     setStatus(sql, id, 'pending')
     addLog(sql, id, userId, 'reopened', note, now)
+    tellPerson(sql, row.user_id, { kind: 'reopened', bookingId: id, actorId: userId, now })
     return null
   }, ended)
 }
@@ -255,10 +253,11 @@ export function reopenBooking(storage: DurableObjectStorage, userId: number, id:
 /** Ends a booking under way at the current minute; the rest of its time is free at once. */
 export function finishBooking(storage: DurableObjectStorage, userId: number, id: number, note: string | null, now = Date.now()): BookingDetail | Failure {
   const early = (row: Row) => row.status === 'approved' && row.starts_at > iso(now) ? conflict('Pesanan belum dimulai. Gunakan Batalkan.') : null
-  return act(storage, userId, id, 'finish', now, () => {
+  return act(storage, userId, id, 'finish', now, (row) => {
     setStatus(storage.sql, id, 'finished')
     setHold(storage.sql, id, floorMinute(now))
     addLog(storage.sql, id, userId, 'finished', note, now)
+    tellPerson(storage.sql, row.user_id, { kind: 'finished', bookingId: id, actorId: userId, now })
     return null
   }, early)
 }
@@ -289,6 +288,7 @@ export function changeBooking(storage: DurableObjectStorage, userId: number, id:
     sql.exec('UPDATE armada_bookings SET car_id = ?, starts_at = ?, ends_at = ?, held_until = ?, purpose = ?, destination = ?, distance_km = ? WHERE id = ?',
       input.car_id, iso(times.start), iso(times.end), iso(times.end), input.purpose, input.destination, input.distance_km, id)
     addLog(sql, id, userId, 'changed', note, now)
+    tellPerson(sql, row.user_id, { kind: 'changed', bookingId: id, actorId: userId, now })
     return null
   })
 }

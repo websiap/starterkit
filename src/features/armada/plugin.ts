@@ -3,6 +3,7 @@ import * as bookings from './bookings'
 import * as calendar from './calendar'
 import * as cars from './cars'
 import type { BookingChange, BookingInput, CarInput } from './contract'
+import * as notifications from './notifications'
 
 // Shared office cars: cars, bookings, approval, calendar, report (docs/armada/SPEC.md).
 const plugin = definePlugin({
@@ -81,6 +82,9 @@ const plugin = definePlugin({
     armadaFinishBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.finishBooking(storage, userId, id, note)),
     armadaCalendar: read(({ sql }: RpcContext, userId: number, range: { from: string; to: string; car: number | null }) => calendar.calendar(sql, userId, range)),
     armadaHome: read(({ sql }: RpcContext, userId: number) => calendar.home(sql, userId)),
+    armadaNotifications: read(({ sql }: RpcContext, userId: number) => notifications.listNotifications(sql, userId)),
+    armadaUnread: read(({ sql }: RpcContext, userId: number) => notifications.unreadCount(sql, userId)),
+    armadaReadNotifications: write(({ sql }: RpcContext, userId: number, which: { id: number } | { until: number }) => notifications.readNotifications(sql, userId, which)),
     armadaListAllBookings: read(({ sql }: RpcContext, userId: number, search: string) => bookings.listAllBookings(sql, userId, search)),
     armadaOpenBookings: read(({ sql }: RpcContext, userId: number, carId: number) => bookings.openBookings(sql, userId, carId)),
     armadaApproveBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.approveBooking(storage, userId, id, note)),
