@@ -1,9 +1,9 @@
 # Shopkit handoff
 
-## Status (2026-12-22)
+## Status (2026-12-25)
 
-Branch `usecase/shopkit`, synced with `origin/main` at `19f3718`. All of it is on `origin/usecase/shopkit`; step 14f comes in the
-same commit as this file.
+Branch `usecase/shopkit`, complete up to step 14f. Not pushed: branch `fix/shopkit-overdue-test`, made from it, holds a fix of the PO
+tests (they counted days in UTC and failed from 00.00 to 07.00 WIB; the app was right) and the merge of `origin/main` at `c3ff13b`.
 
 **PO List (Phase 14)** is complete (SPEC.md, "PO List (optional)"; PLAN.md 14 and its log): periods, List Komitmen, checkout in
 several orders, following up unpaid partners, emails, and reports. All 14 acceptance checks have tests. Seen in the browser on
@@ -13,7 +13,7 @@ Phases 0 to 10, Phase 12, and step 13 (Pre Order, paid in full) of [PLAN.md](PLA
 step built and where. Phase 11 (Import from Berdu) is put off by the user. The first release is
 `shopkit/v0.1.0` (catalog text in `src/project/installer.json`). Bundle pages and a real iPhone are not in the mobile check.
 
-`check` and `init-project --check` are green; full test run (three shards): 986 passed, 8 skipped.
+`check` and `init-project --check` are green; full test run: 1028 passed, 8 skipped.
 
 ## Next
 
