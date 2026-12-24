@@ -107,7 +107,7 @@ An account is a global identity. Company membership and outlet assignment determ
 - Bill is the transaction root; a table is optional. Support `DINE_IN` and `TAKEAWAY`, with `PREPAID` or `POSTPAID` service mode.
 - Create a bill when the first item is accepted, or via an explicit new-bill action. Record company, outlet, creator, number, timestamps, optional customer name, and notes.
 - Financial status is `OPEN`, `PAID`, or `CANCELED`. Operational closure has its own timestamp and actor; `PAID` does not mean delivered, closed, or table-free.
-- Add/edit items only while `OPEN`, before the affected items enter production. Canceling or voiding an item before settlement preserves an audit record and excludes its amount from the bill total.
+- Add/edit items only while `OPEN`, before the affected items enter production. Canceling or voiding an item before settlement preserves an audit record and excludes its amount from the bill total. A new quantity, or removing a line with the minus button, carries the quantity the device showed; when it has changed since, nothing is written (409).
 - Ordering again after settlement creates a new bill. The settled bill's items, quantities, prices, table assignment, and payments cannot be financially rewritten. Fulfillment status changes, voids after payment (see Kitchen and waiter workflow), and operational closure remain allowed; none of them change the settled total.
 - Cancel a bill only while `OPEN` with no settlement and no active production/fulfilled items. Resolve eligible items through their cancellation/void rules first; retain financial and audit history.
 

@@ -243,13 +243,27 @@ describe('changing and canceling items', () => {
     const w = await world()
     const b = await bill(w)
     const item = (await addItem(w, b.id, tea(w, { modifierIds: [w.gula, w.boba] }))).body.bill.items[0]
-    const edited = await api<{ bill: Bill }>(itemUrl(w, b.id, item.id), w.staff.cashier.cookie, 'PUT', { qty: 3, note: 'less ice' })
+    const edited = await api<{ bill: Bill }>(itemUrl(w, b.id, item.id), w.staff.cashier.cookie, 'PUT', { fromQty: 1, qty: 3, note: 'less ice' })
     expect(edited.status).toBe(200)
     expect(edited.body.bill.items[0]).toMatchObject({ qty: 3, note: 'less ice', lineTotal: 33000 })
     expect(edited.body.bill.total).toBe(33000)
     await api(`${base(w.a)}/menu/${w.tea}`, w.boss.cookie, 'PUT', { price: 99000 })
-    expect((await api<{ bill: Bill }>(itemUrl(w, b.id, item.id), w.staff.cashier.cookie, 'PUT', { qty: 1 })).body.bill.total).toBe(11000) // still the snapshot
-    for (const bad of [{}, { qty: 0 }, { qty: 1001 }, { note: 'x'.repeat(201) }, { price: 1 }, { unitPrice: 1 }]) expect((await api(itemUrl(w, b.id, item.id), w.staff.cashier.cookie, 'PUT', bad)).status).toBe(400)
+    expect((await api<{ bill: Bill }>(itemUrl(w, b.id, item.id), w.staff.cashier.cookie, 'PUT', { fromQty: 3, qty: 1 })).body.bill.total).toBe(11000) // still the snapshot
+    for (const bad of [{}, { qty: 0 }, { qty: 1001 }, { note: 'x'.repeat(201) }, { price: 1 }, { unitPrice: 1 }, { qty: 2 }, { qty: 2, fromQty: 0 }, { fromQty: 1 }]) expect((await api(itemUrl(w, b.id, item.id), w.staff.cashier.cookie, 'PUT', bad)).status).toBe(400)
+  })
+
+  it('does not overwrite a quantity that another device changed', async () => {
+    const w = await world()
+    const b = await bill(w)
+    const item = (await addItem(w, b.id, tea(w))).body.bill.items[0]
+    const put = (body: unknown) => api<{ error: string }>(itemUrl(w, b.id, item.id), w.staff.cashier.cookie, 'PUT', body)
+    expect((await put({ fromQty: 1, qty: 2 })).status).toBe(200)
+    // A second device still shows 1: neither its new quantity nor its removal of the "last" portion goes through.
+    expect((await put({ fromQty: 1, qty: 3 })).status).toBe(409)
+    expect((await api(itemUrl(w, b.id, item.id, '/cancel'), w.staff.cashier.cookie, 'POST', { fromQty: 1 })).status).toBe(409)
+    expect((await getBill(w, b.id)).items[0]).toMatchObject({ qty: 2, status: 'ADDED' })
+    expect((await put({ note: 'tanpa es' })).status).toBe(200) // a note alone says nothing about the quantity
+    expect((await api(itemUrl(w, b.id, item.id, '/cancel'), w.staff.cashier.cookie, 'POST', { fromQty: 2 })).status).toBe(200)
   })
 
   it('rejects stale edits with 409 and the current state: item already past ADDED, canceled, or the bill settled or canceled', async () => {
@@ -258,16 +272,16 @@ describe('changing and canceling items', () => {
     const items = (await addItem(w, b.id, tea(w))).body.bill.items
     const second = (await addItem(w, b.id, { productId: w.rice, qty: 1 })).body.bill.items[1]
     await setStatus('resto_bill_items', items[0].id, 'SENT')
-    const sent = await api<{ error: string; current: { status: string } }>(itemUrl(w, b.id, items[0].id), w.staff.cashier.cookie, 'PUT', { qty: 2 })
+    const sent = await api<{ error: string; current: { status: string } }>(itemUrl(w, b.id, items[0].id), w.staff.cashier.cookie, 'PUT', { fromQty: 1, qty: 2 })
     expect(sent.status).toBe(409)
     expect(sent.body.current).toMatchObject({ status: 'SENT' })
     expect((await api(itemUrl(w, b.id, second.id, '/cancel'), w.staff.cashier.cookie, 'POST', {})).status).toBe(200)
     const again = await api<{ current: { status: string } }>(itemUrl(w, b.id, second.id, '/cancel'), w.staff.cashier.cookie, 'POST', {})
     expect(again.status).toBe(409)
     expect(again.body.current).toMatchObject({ status: 'CANCELED' })
-    expect((await api(itemUrl(w, b.id, second.id), w.staff.cashier.cookie, 'PUT', { qty: 5 })).status).toBe(409)
+    expect((await api(itemUrl(w, b.id, second.id), w.staff.cashier.cookie, 'PUT', { fromQty: 1, qty: 5 })).status).toBe(409)
     await setStatus('resto_bills', b.id, 'PAID')
-    expect((await api(itemUrl(w, b.id, items[0].id), w.staff.cashier.cookie, 'PUT', { qty: 5 })).status).toBe(409)
+    expect((await api(itemUrl(w, b.id, items[0].id), w.staff.cashier.cookie, 'PUT', { fromQty: 1, qty: 5 })).status).toBe(409)
     expect((await api(itemUrl(w, b.id, items[0].id, '/cancel'), w.staff.cashier.cookie, 'POST', {})).status).toBe(409)
     const final = await getBill(w, b.id)
     expect(final.items.map(i => [i.qty, i.status])).toEqual([[1, 'SENT'], [1, 'CANCELED']])
@@ -291,10 +305,10 @@ describe('changing and canceling items', () => {
     const w = await world()
     const b1 = await bill(w), b2 = await bill(w)
     const item = (await addItem(w, b1.id, tea(w))).body.bill.items[0]
-    expect((await api(itemUrl(w, b2.id, item.id), w.staff.cashier.cookie, 'PUT', { qty: 2 })).status).toBe(404) // item of another bill
+    expect((await api(itemUrl(w, b2.id, item.id), w.staff.cashier.cookie, 'PUT', { fromQty: 1, qty: 2 })).status).toBe(404) // item of another bill
     expect((await api(itemUrl(w, b2.id, item.id, '/cancel'), w.staff.cashier.cookie, 'POST', {})).status).toBe(404)
-    expect((await api(`${base(w.b)}/bills/${b1.id}/items/${item.id}`, w.boss.cookie, 'PUT', { qty: 2 })).status).toBe(404)
-    for (const who of [w.staff.waiter, w.staff.kitchen]) expect((await api(itemUrl(w, b1.id, item.id), who.cookie, 'PUT', { qty: 2 })).status).toBe(403)
+    expect((await api(`${base(w.b)}/bills/${b1.id}/items/${item.id}`, w.boss.cookie, 'PUT', { fromQty: 1, qty: 2 })).status).toBe(404)
+    for (const who of [w.staff.waiter, w.staff.kitchen]) expect((await api(itemUrl(w, b1.id, item.id), who.cookie, 'PUT', { fromQty: 1, qty: 2 })).status).toBe(403)
     expect((await getBill(w, b1.id)).items[0].qty).toBe(1)
   })
 })

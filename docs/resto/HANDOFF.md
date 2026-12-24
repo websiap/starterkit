@@ -32,7 +32,7 @@ Open findings:
 - Kiosk actions are audited under the manager who paired the screen, with nothing that names the screen.
 - The shift recap's paid voids are not limited in time.
 - Report date presets use the device's timezone, not the outlet's.
-- Pairing allows 30 pending codes; `readScreenSlideImage` does not check that the outlet is active; a quantity set from a second device can overwrite the first.
+- Pairing allows 30 pending codes; `readScreenSlideImage` does not check that the outlet is active.
 - `SPEC.md` does not cover the kiosk screens, and `spec.html` predates revision 2.
 - Free Plan: about 1,200 three-line orders a day by rows written (PLAN step 18). Requests and rows read per order were not estimated.
 

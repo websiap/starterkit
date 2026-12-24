@@ -175,7 +175,7 @@ describe('settling a bill', () => {
     const first = (await getBill(w, b.id)).items[0]
     await settle(w, b.id, { payments: [pay('CASH', 26000)] })
     expect((await addItem(w, b.id, { productId: w.rice, qty: 1 })).status).toBe(409)
-    expect((await api(`${base(w.a)}/bills/${b.id}/items/${first.id}`, w.staff.cashier.cookie, 'PUT', { qty: 5 })).status).toBe(409)
+    expect((await api(`${base(w.a)}/bills/${b.id}/items/${first.id}`, w.staff.cashier.cookie, 'PUT', { fromQty: 1, qty: 5 })).status).toBe(409)
     expect((await api(`${base(w.a)}/bills/${b.id}/items/${first.id}/cancel`, w.staff.cashier.cookie, 'POST', {})).status).toBe(409)
     expect((await api(`${base(w.a)}/bills/${b.id}`, w.staff.cashier.cookie, 'PUT', { tableId: null })).status).toBe(409)
     expect((await api(`${base(w.a)}/bills/${b.id}/cancel`, w.staff.cashier.cookie, 'POST', { reason: 'x' })).status).toBe(409)

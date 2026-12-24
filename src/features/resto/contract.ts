@@ -407,10 +407,18 @@ export function parseNewItem(value: unknown): NewItem | null {
   return { productId, qty, note, modifierIds }
 }
 
-export function parseItemEdit(value: unknown): { qty?: number; note?: string } | null {
-  if (!isRecord(value) || !onlyKeys(value, ['qty', 'note']) || !Object.keys(value).length) return null
-  const result: { qty?: number; note?: string } = {}
-  if ('qty' in value) { const qty = parseQty(value.qty); if (qty === null) return null; result.qty = qty }
+/** `fromQty` is the quantity the device showed: a new quantity goes with it, so a stale screen cannot overwrite another's. */
+export function parseItemEdit(value: unknown): { qty?: number; fromQty?: number; note?: string } | null {
+  if (!isRecord(value) || !onlyKeys(value, ['qty', 'fromQty', 'note']) || !Object.keys(value).length) return null
+  if (('qty' in value) !== ('fromQty' in value)) return null
+  const result: { qty?: number; fromQty?: number; note?: string } = {}
+  if ('qty' in value) {
+    const qty = parseQty(value.qty)
+    const fromQty = parseQty(value.fromQty)
+    if (qty === null || fromQty === null) return null
+    result.qty = qty
+    result.fromQty = fromQty
+  }
   if ('note' in value) { const note = text(value.note, 0, 200); if (note === null) return null; result.note = note }
   return result
 }

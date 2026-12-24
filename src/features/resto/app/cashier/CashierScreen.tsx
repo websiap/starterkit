@@ -110,7 +110,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   }
   const add = (line: LineInput) => run(async () => {
     const same = sameLine(line)
-    if (current && same) { keep(await request(`${base}/bills/${current.id}/items/${same.id}`, 'PUT', { qty: same.qty + line.qty })); return }
+    if (current && same) { keep(await request(`${base}/bills/${current.id}/items/${same.id}`, 'PUT', { fromQty: same.qty, qty: same.qty + line.qty })); return }
     if (current) { keep(await request(`${base}/bills/${current.id}/items`, 'POST', line)); return }
     const order = { serviceType: draft.serviceType, tableId: draft.serviceType === 'DINE_IN' ? draft.tableId : null, customerName: draft.customerName.trim(), item: line }
     const result = await request<{ bill: Bill }>(`${base}/orders`, 'POST', { key: startKeys.for(order), ...order })
@@ -125,8 +125,8 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   }
   const step = (item: BillItem, delta: number) => run(async () => {
     keep(item.qty + delta <= 0
-      ? await request(`${base}/bills/${current!.id}/items/${item.id}/cancel`, 'POST', {})
-      : await request(`${base}/bills/${current!.id}/items/${item.id}`, 'PUT', { qty: item.qty + delta }))
+      ? await request(`${base}/bills/${current!.id}/items/${item.id}/cancel`, 'POST', { fromQty: item.qty })
+      : await request(`${base}/bills/${current!.id}/items/${item.id}`, 'PUT', { fromQty: item.qty, qty: item.qty + delta }))
   }, 'Gagal mengubah jumlah.')
   const edit = (patch: Partial<Draft>) => {
     if (!current) { setDraft((d) => ({ ...d, ...patch, ...(patch.serviceType === 'TAKEAWAY' ? { tableId: null } : {}) })); return }
@@ -275,7 +275,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
     {choosing && mods.data && <ChoiceDialog product={choosing} modifiers={mods.data.modifiers} onClose={() => setChoosing(null)} onAdd={async (line) => { await add(line); setChoosing(null) }} />}
     {editingNote && current && <FormDialog title={`Catatan ${editingNote.name}`} description="Tambahkan catatan dapur atau ubah jumlah item sebelum dikirim." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setEditingNote(null)}
       onSubmit={async (data) => {
-        keep(await request(`${base}/bills/${current.id}/items/${editingNote.id}`, 'PUT', { qty: Number(data.get('qty')), note: String(data.get('note') ?? '').trim() }))
+        keep(await request(`${base}/bills/${current.id}/items/${editingNote.id}`, 'PUT', { fromQty: editingNote.qty, qty: Number(data.get('qty')), note: String(data.get('note') ?? '').trim() }))
         toast.success('Catatan disimpan.')
         setEditingNote(null)
       }}>

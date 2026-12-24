@@ -141,7 +141,7 @@ function Detail({ outletId, billId, role, onCanceled }: { outletId: number; bill
     </section>
 
     {dialog?.kind === 'edit-item' && <FormDialog title={`Ubah ${dialog.item.name}`} description="Jumlah dan catatan. Harga mengikuti harga saat item dipesan." submit="Simpan" busyLabel="Menyimpan…" onClose={close}
-      onSubmit={async (data) => { await request(itemUrl(dialog.item), 'PUT', { qty: Number(data.get('qty')), note: data.get('note') }); toast.success('Item disimpan.'); close() }}>
+      onSubmit={async (data) => { await request(itemUrl(dialog.item), 'PUT', { fromQty: dialog.item.qty, qty: Number(data.get('qty')), note: data.get('note') }); toast.success('Item disimpan.'); close() }}>
       <div className="space-y-2"><Label htmlFor="ei-qty">Jumlah</Label><Input id="ei-qty" name="qty" type="number" inputMode="numeric" required min={1} max={1000} step={1} defaultValue={dialog.item.qty} /></div>
       <div className="space-y-2"><Label htmlFor="ei-note">Catatan</Label><Input id="ei-note" name="note" maxLength={200} defaultValue={dialog.item.note} autoComplete="off" /></div>
     </FormDialog>}

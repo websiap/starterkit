@@ -72,6 +72,9 @@ function editable(sql: SqlStorage, outletId: number, billId: number, itemId: num
   return { bill, item }
 }
 
+const staleQty = ({ bill, item }: Target) =>
+  conflict('Jumlah item ini sudah diubah dari perangkat lain. Periksa lagi lalu ulangi.', { billStatus: bill.status, status: item.status })
+
 /** Quantity and note of a line that is still ADDED. The unit price stays the snapshot. */
 export function editItem(storage: Storage, userId: number, outletId: number, billId: number, itemId: number, value: unknown): { bill: Bill } | RestoError {
   const input = parseItemEdit(value)
@@ -82,6 +85,7 @@ export function editItem(storage: Storage, userId: number, outletId: number, bil
     if ('error' in scope) return scope
     const target = editable(sql, outletId, billId, itemId)
     if ('error' in target) return target
+    if (input.fromQty !== undefined && input.fromQty !== target.item.qty) return staleQty(target)
     if (input.qty !== undefined) {
       const unit = sql.exec<{ unit: number }>('SELECT i.unit_price + COALESCE((SELECT SUM(m.price) FROM resto_bill_item_modifiers m WHERE m.item_id = i.id), 0) AS unit FROM resto_bill_items i WHERE i.id = ?', itemId).one().unit
       if (billSubtotal(sql, billId) - unit * target.item.qty + unit * input.qty > MAX_MONEY) return conflict(TOTAL_LIMIT)
@@ -97,8 +101,18 @@ export function editItem(storage: Storage, userId: number, outletId: number, bil
  * The rules live in fulfillment.ts; this keeps the bill screen's route and its `{ bill }` answer.
  */
 export function cancelItem(storage: Storage, userId: number, outletId: number, billId: number, itemId: number, value: unknown, now = new Date()): { bill: Bill } | RestoError {
-  const input = parseReason(value, false)
+  // `fromQty` comes with a removal by the minus button: the line must still hold what the device showed.
+  const { fromQty, ...rest } = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>
+  const input = parseReason(value && typeof value === 'object' && !Array.isArray(value) ? rest : value, false)
   if (!input) return { error: 'Alasan tidak valid (maksimal 300 karakter).', status: 400 }
+  if (fromQty !== undefined) {
+    const sql = storage.sql
+    const scope = authorize(sql, userId, { outletId }, 'cashier')
+    if ('error' in scope) return scope
+    const target = editable(sql, outletId, billId, itemId)
+    if ('error' in target) return target
+    if (fromQty !== target.item.qty) return staleQty(target)
+  }
   const result = transition(storage, userId, outletId, itemId, { to: 'CANCELED', reason: input.reason }, billId, now)
   return 'error' in result ? result : { bill: loadBill(storage.sql, outletId, billId)! }
 }

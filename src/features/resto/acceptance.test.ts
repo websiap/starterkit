@@ -87,7 +87,7 @@ describe('a user of outlet A reaches nothing of outlet B (AC-02)', () => {
     const probes: [string, string, unknown?][] = [
       ['GET', `${base(w.b)}`], ['GET', `${base(w.b)}/bills`], ['POST', `${base(w.b)}/bills`, { key: 'accept-key-0002', serviceType: 'TAKEAWAY', serviceMode: 'POSTPAID' }],
       ['GET', `${base(w.b)}/bills/${b1.id}`], ['PUT', `${base(w.b)}/bills/${b1.id}`, { notes: 'x' }], ['POST', `${base(w.b)}/bills/${b1.id}/cancel`, {}],
-      ['POST', `${base(w.b)}/bills/${b1.id}/items`, { productId: w.rice, qty: 1 }], ['PUT', `${base(w.b)}/bills/${b1.id}/items/${item}`, { qty: 2 }],
+      ['POST', `${base(w.b)}/bills/${b1.id}/items`, { productId: w.rice, qty: 1 }], ['PUT', `${base(w.b)}/bills/${b1.id}/items/${item}`, { fromQty: 1, qty: 2 }],
       ['POST', `${base(w.b)}/bills/${b1.id}/items/${item}/cancel`, {}], ['POST', `${base(w.b)}/bills/${b1.id}/submit`, {}],
       ['POST', `${base(w.b)}/bills/${b1.id}/split`, { key: 'accept-key-0003', itemIds: [item] }], ['POST', `${base(w.b)}/bills/${b1.id}/settle`, { key: 'accept-key-0004', payments: [] }],
       ['GET', `${base(w.b)}/bills/${b1.id}/receipt`], ['POST', `${base(w.b)}/bills/${b1.id}/close`, {}], ['POST', `${base(w.b)}/items/${item}/status`, { from: 'READY', to: 'DELIVERED' }],
