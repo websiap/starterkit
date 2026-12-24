@@ -3,22 +3,22 @@
 ## Where the work stands (2026-12-24)
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1` and **`bimbel/v0.3.0` (2026-12-23, phase A)**; the installer catalog offers v0.3.0. PLAN phases 0–9 and A are done.
-- **Phase B is built and waits for a review.** The user approved the prototype and questions 12–15 (decisions 19–22) on 2026-12-24. Steps 1 to 8 are done, one local commit each; the orchestrator accepted 1 to 4.
-- Committed locally, **not pushed**: everything since `bimbel/v0.3.0`. Nothing is half-done.
+- **Phase B is done**: steps 1 to 8 are reviewed and accepted by the orchestrator (2026-12-24). Its release as `bimbel/v0.4.0` comes before phase C starts. Whether it was pushed and tagged: `git fetch origin`, `git status -sb` and `git ls-remote --tags origin 'bimbel/*'`.
+- Nothing is half-done.
 - `bun run check` and `bun run test` pass (96 test files, 913 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
-- The user says nobody uses bimbel in production yet, only tests. Released migrations (0001 to 0004) still stay append only; 0005 is not released, but the orchestrator called it final: leave it unchanged, and ask before adding another.
+- The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0005 are final and append only; ask before adding another.
 
 ## Next
 
-The review of phase B steps 5 to 8. Then, each only when asked: a release of phase B (skill `websiap-release`), or phase C, which starts with its step 0 (the user answers open questions 8 and 9, and a prototype of `Kehadiran siswa`).
+Release `bimbel/v0.4.0` (skill `websiap-release`): push, CI green, package checked, tag. Then phase C step 0: the user's answers to open questions 8 and 9 go into SPEC, and a prototype of `Kehadiran siswa`. No app code before the user has reviewed it.
 
-Waiting for the user (through the orchestrator): what happens to months before a leave that were never billed. The current behaviour stays until then (SPEC §6.10).
+Settled: months before a leave that were never billed can still be billed with `Buat tagihan` (SPEC §6.10). The user was told twice and did not object.
 
-Not done, each needs its own request: pushing, a GitHub Release, release notes in the installer catalog, a deployment.
+Not done, each needs its own request: a GitHub Release, release notes in the installer catalog, a deployment.
 
 ## What exists
 
-- `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`, `bimbel_0004_programs`: released, never edit; `bimbel_0005_balance`: phase B, not released), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code.
+- `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`, `bimbel_0004_programs`: released, never edit; `bimbel_0005_balance`: phase B, final), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code.
 - Money: `programs.ts` (fee items, prices), `periods.ts` (pure: what a fee asks for in a month, with its discount), `discounts.ts`, `pauses.ts` (leave), `enrollments.ts`, `invoices.ts` (issue, void, overdue, report), `allocations.ts` (the only place that puts money on invoice lines or takes it off), `payments.ts` (payment = receipt; `hold` writes a waiting transfer, `settle` makes a payment count), `transfers.ts` (waiting transfers: list, verify, reject), `requests.ts` (bills sent with a unique code, and finding their transfer), `rules.ts` (the options of the dialog `Transfer & denda`), `balance.ts` (ledger, credit notes, refunds, the report `Saldo siswa`), `ageing.ts` (pure: `Umur piutang` from the rows of `Tunggakan`), `latefees.ts` (one fee per late invoice), `autobilling.ts` (the one alarm for both: the next billing run is kept beside it as `bimbel:billingAt`), `preview.ts` (the browser's preview of an enrollment, same functions as the server), `wa.ts` (message texts).
 - `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, `mobileNav`. `src/project/installer.json`: catalog title and description.
 - The pieces to copy from other branches are named per step in PLAN; the old-to-new data mapping and the measured row counts are in SPEC §6.18 and §6.19.
