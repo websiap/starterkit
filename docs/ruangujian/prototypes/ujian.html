@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ujian · Prototype RuangUjian</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/soal.js"></script>
+</head>
+<body>
+<!-- Notices at the top: the buttons and dialogs of this page are at the bottom. -->
+<style>#toasts { inset: 4.5rem 1rem auto auto }</style>
+<div id="bar"></div>
+<div id="app"></div>
+<div id="dialogs"></div>
+<script>
+// The participant's pages (SPEC 8): `/` (enter, my sessions), `/u/<code>` (a link, `?tautan` here), and `/kerjakan`.
+// One file, one stage at a time. The proctor's actions arrive through localStorage, from app-pengawasan.html in another tab.
+const { esc } = Q, $ = (id) => document.getElementById(id)
+const MIN = 60_000, SAVE_AFTER = 3_000 // the real page saves at most once every 60 seconds
+const open = new URLSearchParams(location.search).has('tautan')
+const local = (k, v) => { if (v === undefined) return JSON.parse(sessionStorage.getItem('ujian-' + k) ?? 'null'); sessionStorage.setItem('ujian-' + k, JSON.stringify(v)) }
+let pid = S.db.people.some((p) => p.id === S.pid) ? S.pid : null
+let stage = 'enter', at = local('at') ?? 0, size = local('size') ?? 1, folded = false
+let offline = false, dirty = false, saveTimer = null, detect = false, known = {}
+const scrolls = {}, SIZES = ['0.9375rem', '1.0625rem', '1.25rem']
+const me = () => S.db.people.find((p) => p.id === pid)
+const attempt = () => S.db.attempts[pid]
+const time = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), p = (n) => String(n).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) }
+const clock = (ms) => new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+const countAnswered = () => S.db.questions.filter((q) => Q.answered(q, attempt().answers[q.id])).length
+const attemptStage = () => !attempt() ? 'home' : attempt().status === 'submitted' ? 'done' : 'work'
+
+function go(next) { stage = next; draw(); scrollTo(0, 0) }
+function draw() {
+  $('bar').innerHTML = protoBar(stage === 'work'
+    ? `<button class="underline underline-offset-2" onclick="leave()">Pindah aplikasi (pelanggaran)</button><button class="underline underline-offset-2" onclick="connection()">${offline ? 'Sambungkan lagi' : 'Putus koneksi'}</button><button class="underline underline-offset-2" onclick="shorten()">Sisa waktu 10 detik</button><label class="flex items-center gap-1"><input type="checkbox" ${detect ? 'checked' : ''} onchange="detect=this.checked">Deteksi pindah tab sungguhan</label>`
+    : stage === 'enter' && !open ? '<span>Nomor <b class="text-foreground">XI1-01</b>, PIN <b class="text-foreground">482915</b></span><a class="underline underline-offset-2" href="ujian.html?tautan">Lewat tautan</a>'
+    : stage === 'confirm' ? `<span>Token <b class="text-foreground">${S.db.session.token}</b></span>`
+    : open ? '<a class="underline underline-offset-2" href="ujian.html">Dengan nomor dan PIN</a>' : '')
+  ;({ enter, home, confirm, work, done })[stage]()
+  P.icons()
+}
+const sheet = (body) => `<main class="mx-auto flex min-h-[calc(100svh-2rem)] w-full max-w-md flex-col gap-5 px-4 py-8 sm:py-12">${body}</main>`
+const org = () => `<div class="flex items-center gap-3"><span class="flex size-10 items-center justify-center rounded-lg bg-primary text-lg font-bold text-primary-foreground">${esc(S.db.org.name[0])}</span><span class="leading-tight"><b class="block">${esc(S.db.org.name)}</b><span class="text-sm text-muted-foreground">${esc(S.db.org.city)}</span></span></div>`
+const errorLine = '<p id="error" role="alert" class="text-sm text-destructive" hidden></p>'
+const showError = (message) => { $('error').textContent = message; $('error').hidden = false }
+
+function enter() {
+  $('app').innerHTML = sheet(`${org()}
+    <form id="form" class="space-y-4 rounded-xl border bg-card p-5" novalidate>
+      <h1 class="text-xl font-semibold">${open ? esc(S.db.exam.title) : 'Masuk untuk ujian'}</h1>
+      ${open ? `<div class="space-y-2"><label class="label" for="name">Nama lengkap</label><input id="name" class="input h-11" autocomplete="name"></div>
+        <div class="space-y-2"><label class="label" for="group">${S.word('group')}</label><input id="group" class="input h-11" autocomplete="off"></div>`
+      : `<div class="space-y-2"><label class="label" for="number">Nomor peserta</label><input id="number" class="input h-11" autocomplete="username" autocapitalize="characters" spellcheck="false"></div>
+        <div class="space-y-2"><label class="label" for="pin">PIN</label><input id="pin" class="input h-11 tracking-widest" inputmode="numeric" maxlength="6" autocomplete="off"><p class="text-xs text-muted-foreground">6 angka di kartu ujian kamu.</p></div>`}
+      ${errorLine}
+      <button class="btn btn-primary h-11 w-full">${open ? 'Lanjut' : 'Masuk'}</button>
+    </form>`)
+  $('form').onsubmit = (e) => {
+    e.preventDefault()
+    try {
+      if (open) pid = S.enterOpen($('name').value, $('group').value)
+      else { const r = S.login($('number').value, $('pin').value); if (r.error) throw new Error(r.error); pid = r.pid }
+      S.pid = pid; remember(); go(open ? 'confirm' : attemptStage() === 'work' ? 'work' : 'home')
+    } catch (error) { showError(error.message) }
+  }
+}
+
+function home() {
+  const s = S.db.session, a = attempt(), ended = s.closed || Date.now() > s.endsAt + s.pausedMs
+  $('app').innerHTML = sheet(`${org()}
+    <div class="flex items-end justify-between gap-3"><div><h1 class="text-xl font-semibold">Halo, ${esc(me().name)}</h1><p class="text-sm text-muted-foreground">${esc(me().number)} · ${esc(me().group)}</p></div><button class="btn btn-ghost btn-sm" onclick="out()">Keluar</button></div>
+    <section class="space-y-2"><h2 class="text-sm font-medium text-muted-foreground">Ujian kamu</h2>
+      <article class="space-y-3 rounded-xl border bg-card p-4"><div><h3 class="font-semibold">${esc(S.db.exam.title)}</h3><p class="text-sm text-muted-foreground">${esc(s.name)} · ${esc(s.room)} · ${clock(s.startsAt)}–${clock(s.endsAt + s.pausedMs)}</p></div>
+        ${a?.status === 'submitted' ? '<p class="text-sm">Sudah dikumpulkan.</p><button class="btn btn-outline h-11 w-full" onclick="go(\'done\')">Lihat status</button>' : ended ? '<p class="text-sm text-muted-foreground">Sesi ini sudah berakhir.</p>' : `<button class="btn btn-primary h-11 w-full" onclick="go(attempt() ? 'work' : 'confirm')">${a ? 'Lanjutkan' : 'Mulai'}</button>`}</article>
+      <article class="flex items-center justify-between gap-3 rounded-xl border bg-card p-4"><div><h3 class="font-medium">Bahasa Indonesia: Teks Eksposisi</h3><p class="text-sm text-muted-foreground">Besok, 07.30–09.00</p></div><span class="badge badge-secondary">Belum dibuka</span></article>
+    </section>
+    <section class="space-y-2"><h2 class="text-sm font-medium text-muted-foreground">Nilai yang sudah diumumkan</h2>
+      <article class="flex items-center justify-between rounded-xl border bg-card p-4"><div><h3 class="font-medium">Biologi: Sistem Gerak</h3><p class="text-sm text-muted-foreground">11 Desember 2026</p></div><b class="text-2xl">86,5</b></article>
+    </section>`)
+}
+
+function confirm() {
+  const e = S.db.exam, s = S.db.session, left = Math.min(e.minutes * MIN, s.endsAt + s.pausedMs - Date.now())
+  $('app').innerHTML = sheet(`${org()}
+    <form id="form" class="space-y-5 rounded-xl border bg-card p-5" novalidate>
+      <div><p class="text-sm text-muted-foreground">${esc(me().name)} · ${esc(me().group)}</p><h1 class="text-xl font-semibold">${esc(e.title)}</h1></div>
+      <dl class="grid grid-cols-2 gap-3 text-sm"><div class="rounded-lg bg-muted p-3"><dt class="text-muted-foreground">Waktu kamu</dt><dd class="text-lg font-semibold">${Math.floor(left / MIN)} menit</dd></div><div class="rounded-lg bg-muted p-3"><dt class="text-muted-foreground">Jumlah soal</dt><dd class="text-lg font-semibold">${S.db.questions.length}</dd></div></dl>
+      ${left < e.minutes * MIN ? `<p class="text-sm text-warning">Durasi ujian ${e.minutes} menit, tetapi sesi berakhir pukul ${clock(s.endsAt + s.pausedMs)}.</p>` : ''}
+      <div class="space-y-2 text-sm"><h2 class="font-medium">Sebelum mulai</h2><ul class="list-disc space-y-1.5 pl-5 text-muted-foreground">
+        <li>Tetap di halaman ini. Membuka aplikasi atau tab lain dan keluar dari layar penuh dicatat sebagai pelanggaran.</li>
+        ${e.lock ? `<li>Setelah ${e.lock} pelanggaran, ujian terkunci dan waktu tetap berjalan sampai pengawas membukanya.</li>` : ''}
+        <li>Jawaban disimpan otomatis. Kalau koneksi putus, terus kerjakan saja.</li></ul></div>
+      <div class="space-y-2"><label class="label" for="token">Token</label><input id="token" class="input h-11 uppercase tracking-widest" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="text-xs text-muted-foreground">Dibacakan oleh pengawas.</p></div>
+      ${errorLine}
+      <button class="btn btn-primary h-11 w-full">Mulai kerjakan</button>
+      ${open ? '' : '<button type="button" class="btn btn-ghost h-11 w-full" onclick="go(\'home\')">Kembali</button>'}
+    </form>`)
+  $('form').onsubmit = (ev) => {
+    ev.preventDefault()
+    try { S.start(pid, $('token').value); remember(); at = 0; local('at', 0); go('work') } catch (error) { showError(error.message) }
+  }
+}
+
+/** The state the page knows: while offline, what it knew before. */
+function remember() {
+  const a = attempt(); if (!a) return
+  known = { status: a.status, paused: !!S.db.session.pausedAt, extraMs: a.extraMs, device: a.device ?? 0, message: a.message?.at ?? 0 }
+}
+
+function work() {
+  const a = attempt(), q = S.db.questions[at] ?? S.db.questions[at = 0], total = S.db.questions.length
+  const passage = S.db.passages.find((p) => p.id === q.passage)
+  const old = $('passage'); if (old) scrolls[old.dataset.id] = old.scrollTop
+  const top = `<header class="sticky top-0 z-20 border-b bg-background/95 backdrop-blur"><div class="mx-auto flex h-14 max-w-6xl items-center gap-2 px-3">
+      <span class="flex items-center gap-1.5 text-lg font-semibold tabular-nums" id="time" role="timer" aria-label="Sisa waktu"></span>
+      <span id="saved" class="ml-1 min-w-0 flex-1 text-xs leading-tight" aria-live="polite"></span>
+      <button class="btn btn-ghost btn-icon size-10" onclick="P.open('text')" aria-label="Ukuran teks"><i data-lucide="a-large-small" class="size-5"></i></button>
+      <button class="btn btn-outline h-10" onclick="P.open('numbers')" aria-label="Daftar soal"><i data-lucide="layout-grid"></i><span class="tabular-nums">${at + 1}/${total}</span></button>
+    </div></header>`
+  const stop = (icon, title, body, tone) => `<main class="mx-auto flex max-w-md flex-col items-center gap-3 px-6 py-24 text-center"><span class="flex size-16 items-center justify-center rounded-full ${tone}"><i data-lucide="${icon}" class="size-8"></i></span><h1 class="text-xl font-semibold">${title}</h1><p class="text-muted-foreground">${body}</p></main>`
+  if (known.paused) $('app').innerHTML = top + stop('pause', 'Ujian dijeda oleh pengawas.', 'Waktumu berhenti dan akan dikembalikan utuh. Jawabanmu tetap tersimpan.', 'bg-secondary text-secondary-foreground')
+  else if (known.status === 'locked') $('app').innerHTML = top + stop('lock', 'Ujian terkunci', `Ujian kamu dikunci karena ${a.violations} kali meninggalkan halaman ujian. Hubungi pengawas.<br><br>Waktu tetap berjalan.`, 'bg-destructive/12 text-destructive')
+  else {
+    const clip = S.db.clips.find((c) => c.id === q.audio), last = at === total - 1
+    $('app').innerHTML = `${top}
+      <main class="mx-auto max-w-6xl gap-6 px-3 pt-4 pb-28 sm:px-5 ${passage ? 'lg:grid lg:grid-cols-2 lg:items-start' : ''}" style="font-size:${SIZES[size]}">
+        ${passage ? `<section class="mb-4 rounded-xl border bg-card lg:sticky lg:top-18 lg:mb-0"><button class="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left font-medium lg:pointer-events-none" onclick="fold()" aria-expanded="${!folded}"><i data-lucide="book-open" class="size-4 shrink-0"></i>Bacaan<span class="flex-1"></span><i data-lucide="chevron-${folded ? 'down' : 'up'}" class="size-4 lg:hidden"></i></button>
+          <div id="passage" data-id="${passage.id}" tabindex="0" class="${folded ? 'hidden lg:block' : ''} max-h-[38svh] overflow-y-auto border-t px-4 py-3 leading-relaxed lg:max-h-[calc(100svh-13rem)]">${Q.text(passage.body)}</div></section>` : ''}
+        <section class="${passage ? '' : 'mx-auto max-w-2xl'}">
+          <div class="mb-3 flex items-center justify-between text-sm text-muted-foreground"><span>Soal ${at + 1} dari ${total}</span><span>${q.points} poin</span></div>
+          ${clip ? '<div id="audio" class="mb-4 rounded-xl border bg-card p-3 text-sm"></div>' : ''}
+          <div id="question"></div>
+        </section>
+      </main>
+      <nav class="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur" aria-label="Pindah soal"><div class="mx-auto flex max-w-2xl items-center gap-2 p-2">
+        <button class="btn btn-outline h-12 flex-1 px-2" onclick="move(${at - 1})" ${at ? '' : 'disabled'} aria-label="Soal sebelumnya"><i data-lucide="chevron-left"></i><span class="hidden sm:inline">Sebelumnya</span></button>
+        <button class="btn h-12 flex-[1.4] px-2 ${a.flags[q.id] ? 'bg-warning text-warning-foreground' : 'btn-outline'}" onclick="flag(${q.id})" aria-pressed="${!!a.flags[q.id]}"><i data-lucide="flag"></i>Ragu-ragu</button>
+        ${last ? '<button class="btn btn-primary h-12 flex-[1.4] px-2" onclick="summary()"><i data-lucide="send"></i>Kumpulkan</button>' : `<button class="btn btn-primary h-12 flex-[1.4] px-2" onclick="move(${at + 1})">Berikutnya<i data-lucide="chevron-right"></i></button>`}
+      </div></nav>`
+    Q.mount($('question'), q, a.answers[q.id], (value) => { S.keep(pid, { answers: { ...attempt().answers, [q.id]: value } }); changed(); numbers() })
+    if (clip) audio(clip, q)
+    if ($('passage')) $('passage').scrollTop = scrolls[passage.id] ?? 0
+  }
+  numbers(); tick()
+}
+
+function numbers() {
+  const a = attempt(), cell = (q, i) => { const done = Q.answered(q, a.answers[q.id]), doubt = a.flags[q.id]; return `<button onclick="P.close('numbers');move(${i})" aria-label="Soal ${i + 1}, ${doubt ? 'ragu-ragu' : done ? 'dijawab' : 'kosong'}" class="relative flex h-11 items-center justify-center rounded-lg border text-sm font-medium tabular-nums ${done ? 'border-primary bg-primary text-primary-foreground' : 'bg-card'} ${i === at ? 'ring-2 ring-ring ring-offset-2 ring-offset-background' : ''}">${i + 1}${doubt ? '<span class="absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-background bg-warning"></span>' : ''}</button>` }
+  $('grid').innerHTML = S.db.questions.map(cell).join('')
+}
+const move = (to) => { clearInterval(playing?.timer); playing = null; window.speechSynthesis?.cancel(); at = to; local('at', at); draw(); scrollTo(0, 0) }
+const flag = (id) => { S.keep(pid, { flags: { ...attempt().flags, [id]: !attempt().flags[id] } }); changed(); draw() }
+const fold = () => { folded = !folded; draw() }
+const setSize = (n) => { size = n; local('size', n); draw(); sizes() }
+const sizes = () => document.querySelectorAll('[data-size]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.size) === size)))
+
+// Audio: downloaded whole before it can play; a play counts when it starts; no pause and no seeking.
+let playing = null
+const loaded = new Set()
+function audio(clip, q) {
+  const box = $('audio'); if (!box) return
+  const used = attempt().plays[clip.id] ?? 0, left = q.plays ? q.plays - used : null, on = playing?.id === clip.id
+  if (!loaded.has(clip.id)) {
+    box.innerHTML = '<div class="flex h-11 items-center gap-2 text-muted-foreground"><i data-lucide="download" class="size-4"></i>Mengunduh audio…</div>'; P.icons()
+    return setTimeout(() => { loaded.add(clip.id); audio(clip, q) }, 900)
+  }
+  box.innerHTML = left === 0 && !on ? '<div class="flex h-11 items-center gap-2 text-muted-foreground"><i data-lucide="volume-x" class="size-4"></i>Audio ini sudah tidak bisa diputar lagi.</div>'
+    : `<div class="flex items-center gap-3"><button class="btn btn-primary h-11" ${on ? 'disabled' : ''} id="play"><i data-lucide="${on ? 'volume-2' : 'play'}"></i>${on ? 'Diputar…' : 'Putar'}</button><div class="min-w-0 flex-1"><div class="h-1.5 overflow-hidden rounded-full bg-muted"><div class="h-full bg-primary" style="width:${on ? playing.part * 100 : 0}%"></div></div><p class="mt-1.5 text-xs text-muted-foreground">${left === null ? 'Boleh diputar berulang kali' : `Sisa putar: ${left}`}</p></div></div>`
+  P.icons()
+  if ($('play')) $('play').onclick = () => {
+    S.keep(pid, { plays: { ...attempt().plays, [clip.id]: used + 1 } }); changed()
+    try { const say = new SpeechSynthesisUtterance(clip.text); say.lang = 'en-US'; speechSynthesis.speak(say) } catch { /* no voice: the bar still runs */ }
+    const began = Date.now()
+    playing = { id: clip.id, part: 0, timer: setInterval(() => {
+      playing.part = (Date.now() - began) / (clip.seconds * 1000)
+      if (playing.part >= 1) { clearInterval(playing.timer); playing = null }
+      audio(clip, q)
+    }, 250) }
+    audio(clip, q)
+  }
+}
+
+// Saving: on the device at once, to the server a moment later.
+function changed() { dirty = true; tick(); saveTimer ??= setTimeout(send, SAVE_AFTER) }
+function send() { saveTimer = null; if (!dirty || offline || attempt()?.status !== 'active') return; S.send(pid, countAnswered()); dirty = false; tick() }
+function connection() { offline = !offline; S.setOnline(pid, !offline); if (!offline) { arrived(); send() } draw() }
+function leave() {
+  if (known.paused || known.status !== 'active') return
+  send(); S.violate(pid); remember(); draw()
+  if (known.status === 'active') { $('warned').innerHTML = `Kamu baru saja meninggalkan halaman ujian. Ini pelanggaran ke-<b>${attempt().violations}</b>${S.db.exam.lock ? ` dari ${S.db.exam.lock}. Pada pelanggaran ke-${S.db.exam.lock}, ujian terkunci.` : ' dan terlihat oleh pengawas.'}`; P.open('warning') }
+}
+function shorten() { S.keep(pid, { extraMs: attempt().extraMs - S.remaining(attempt()) + 10_000 }); remember(); tick() }
+
+function summary() {
+  const a = attempt(), empty = S.db.questions.map((q, i) => [q, i + 1]).filter(([q]) => !Q.answered(q, a.answers[q.id])).map(([, n]) => n), doubt = S.db.questions.map((q, i) => [q, i + 1]).filter(([q]) => a.flags[q.id]).map(([, n]) => n)
+  const list = (title, ns) => ns.length ? `<div class="space-y-2"><p class="text-sm font-medium">${ns.length} soal ${title}</p><div class="flex flex-wrap gap-1.5">${ns.map((n) => `<button class="btn btn-outline size-10 px-0" onclick="P.close('submit');move(${n - 1})">${n}</button>`).join('')}</div></div>` : ''
+  $('summary').innerHTML = (list('belum dijawab', empty) + list('ditandai ragu-ragu', doubt) || '<p>Semua soal sudah dijawab.</p>') + `<p class="text-sm text-muted-foreground">Setelah dikumpulkan, jawaban tidak bisa diubah. ${offline ? '<b class="text-destructive">Kamu sedang tidak terhubung. Tunggu koneksi kembali untuk mengumpulkan.</b>' : ''}</p>`
+  $('send').disabled = offline; P.open('submit')
+}
+function finish(by) { send(); S.submit(pid, by); document.querySelectorAll('[data-overlay]:not([hidden])').forEach((el) => P.close(el.id)); remember(); go('done') }
+
+function done() {
+  const a = attempt(), late = a.by === 'time', { score, waiting } = S.score(a), show = S.db.exam.release === 'submit'
+  $('app').innerHTML = sheet(`${org()}<div class="space-y-4 rounded-xl border bg-card p-6 text-center">
+    <span class="mx-auto flex size-14 items-center justify-center rounded-full ${late ? 'bg-warning/15 text-warning' : 'bg-success/15 text-success'}"><i data-lucide="${late ? 'timer-off' : 'check'}" class="size-7"></i></span>
+    <div class="space-y-1"><h1 class="text-xl font-semibold">${late ? 'Waktu habis' : 'Selesai'}</h1><p class="text-muted-foreground">${late ? 'Waktu habis. Jawaban terakhir yang tersimpan sudah dikumpulkan.' : a.by === 'proctor' ? 'Jawaban kamu dikumpulkan oleh pengawas.' : 'Jawaban kamu sudah terkirim.'}${show ? '' : ' Nilai diumumkan oleh panitia.'}</p></div>
+    ${show ? `<div class="rounded-lg bg-muted p-4"><p class="text-sm text-muted-foreground">Nilai kamu</p><p class="text-3xl font-semibold">${waiting ? 'Menunggu koreksi' : score.toLocaleString('id-ID')}</p></div>` : ''}
+    <p class="text-sm text-muted-foreground">Dikumpulkan pukul ${clock(a.submittedAt)}</p>
+    <button class="btn btn-outline h-11 w-full" onclick="${open ? 'out()' : "go('home')"}">${open ? 'Tutup' : 'Kembali ke daftar ujian'}</button></div>`)
+}
+function out() { S.pid = pid = null; go('enter') }
+
+/** What a proctor did, as it arrives over the socket. */
+function arrived() {
+  if (offline || !pid) return
+  const a = attempt()
+  if (!me()) { known = {}; return out() }
+  if (stage !== 'work' || !a) return remember()
+  const before = known; remember()
+  if (known.device !== before.device) { out(); return showError('Perangkat direset oleh pengawas. Masuk lagi untuk melanjutkan.') }
+  if (known.status === 'submitted') return finish(a.by)
+  if (known.extraMs > before.extraMs) P.toast(`Waktu kamu ditambah ${Math.round((known.extraMs - before.extraMs) / MIN)} menit.`)
+  if (known.message > (before.message ?? 0)) { $('message-text').textContent = a.message.text; P.open('message') }
+  if (known.status !== before.status || known.paused !== before.paused) draw()
+}
+
+function tick() {
+  if (stage !== 'work' || !attempt() || !$('time')) return
+  const left = S.remaining(attempt())
+  if (left <= 0) return finish('time')
+  $('time').textContent = time(left); $('time').classList.toggle('text-destructive', left < 5 * MIN)
+  $('saved').textContent = offline ? 'Belum tersimpan. Menunggu koneksi…' : dirty ? 'Tersimpan di perangkat' : 'Tersimpan'
+  $('saved').className = 'ml-1 min-w-0 flex-1 text-xs leading-tight ' + (offline ? 'text-warning font-medium' : 'text-muted-foreground')
+}
+
+const dialog = (id, title, body, foot) => `<div id="${id}" data-overlay role="dialog" aria-modal="true" aria-label="${title}" class="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" hidden><div class="max-h-[85svh] w-full max-w-md space-y-4 overflow-auto rounded-t-2xl border bg-background p-5 sm:rounded-2xl"><h2 class="text-lg font-semibold">${title}</h2>${body}<div class="flex gap-2">${foot}</div></div></div>`
+$('dialogs').innerHTML = dialog('numbers', 'Daftar soal', '<div id="grid" class="grid grid-cols-6 gap-2"></div><div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span class="flex items-center gap-1.5"><span class="size-3 rounded bg-primary"></span>Dijawab</span><span class="flex items-center gap-1.5"><span class="size-3 rounded-full bg-warning"></span>Ragu-ragu</span><span class="flex items-center gap-1.5"><span class="size-3 rounded border"></span>Kosong</span></div>', '<button class="btn btn-outline h-11 flex-1" data-close>Tutup</button><button class="btn btn-primary h-11 flex-1" onclick="P.close(\'numbers\');summary()">Kumpulkan</button>')
+  + dialog('text', 'Ukuran teks', `<div class="grid grid-cols-3 gap-2">${['Kecil', 'Sedang', 'Besar'].map((l, i) => `<button data-size="${i}" onclick="setSize(${i})" class="btn btn-outline h-14 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary" style="font-size:${SIZES[i]}">${l}</button>`).join('')}</div>`, '<button class="btn btn-primary h-11 flex-1" data-close>Selesai</button>')
+  + dialog('submit', 'Kumpulkan jawaban?', '<div id="summary" class="space-y-4"></div>', '<button class="btn btn-outline h-11 flex-1" data-close>Kembali</button><button id="send" class="btn btn-primary h-11 flex-1" onclick="finish(\'participant\')">Kumpulkan</button>')
+  + dialog('warning', 'Tetap di halaman ujian', '<p id="warned"></p>', '<button class="btn btn-primary h-11 flex-1" data-close>Lanjutkan ujian</button>')
+  + dialog('message', 'Pesan dari pengawas', '<p id="message-text" class="text-lg"></p>', '<button class="btn btn-primary h-11 flex-1" data-close>Mengerti</button>')
+sizes()
+
+for (const type of ['copy', 'cut', 'paste', 'contextmenu']) document.addEventListener(type, (e) => { if (stage === 'work') e.preventDefault() })
+document.addEventListener('visibilitychange', () => { if (detect && document.hidden && stage === 'work') leave() })
+S.watch(() => { arrived(); if (stage === 'home') draw() })
+setInterval(tick, 500)
+remember()
+if (pid && attempt()?.status === 'active' || pid && attempt()?.status === 'locked') { S.setOnline(pid, true); stage = 'work' } else if (pid) stage = open ? (attempt() ? 'done' : 'confirm') : 'home'
+draw()
+</script>
+</body>
+</html>

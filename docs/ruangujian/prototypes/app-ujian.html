@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ujian · Prototype RuangUjian</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<!-- Notices above the sheet's buttons, not on them. -->
+<style>#toasts { bottom: 5.5rem }</style>
+<main id="page" data-page="ujian" data-title="Ujian" data-roles="admin guru" class="space-y-6"></main>
+<script>
+// The sessions of one published exam (SPEC 7). The exam's own settings and questions are not in this prototype.
+const { esc } = UI, $ = (id) => document.getElementById(id), MIN = 60_000
+const low = (key) => S.word(key).toLowerCase(), pad = (n) => String(n).padStart(2, '0')
+const clock = (ms) => new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+const dayOf = (ms) => { const d = new Date(ms), t = new Date(), n = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86_400_000); return n === 0 ? 'Hari ini' : n === 1 ? 'Besok' : n === -1 ? 'Kemarin' : d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }) }
+const dateIn = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }, timeIn = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) }
+const at = (date, time) => date && time ? new Date(`${date}T${time}`).getTime() : null
+const link = (s) => 'ujian.smatunasharapan.sch.id/u/' + s.code
+const byId = (id) => S.sessions().find((s) => s.id === id)
+let draft = null, saved = '', shown = new Set(), current = null
+
+const PHASE = { open: ['Sedang berlangsung', 'badge-success'], coming: ['Akan datang', 'badge-secondary'], done: ['Selesai', 'badge-outline'] }
+function render() {
+  const e = S.db.exam, all = S.sessions(), of = (p) => all.filter((s) => S.phase(s) === p).sort((a, b) => p === 'done' ? b.startsAt - a.startsAt : a.startsAt - b.startsAt)
+  $('page').innerHTML = `
+    ${UI.head(esc(e.title), `${S.db.questions.length} soal · ${e.minutes} menit · sudah diterbitkan`, '<button class="btn btn-primary" onclick="openForm(null)"><i data-lucide="plus"></i>Buat sesi</button>')}
+    ${['open', 'coming', 'done'].map((p) => of(p).length ? `<section class="space-y-3"><h2 class="font-semibold">${PHASE[p][0]}</h2><div class="grid gap-3">${of(p).map(card).join('')}</div></section>` : '').join('')}
+    <p class="proto-note">Satu ujian bisa punya banyak sesi: soalnya sama, waktunya beda. Daftar ujian, soal ujian, dan pengaturannya belum ada di prototype ini.</p>
+    <div id="form" class="fixed inset-0 z-50 bg-black/50" onclick="if(event.target===this)guard(closeForm)" hidden><div role="dialog" aria-modal="true" aria-labelledby="form-title" class="absolute inset-y-0 right-0 flex w-full flex-col bg-background shadow-lg sm:max-w-lg"></div></div>
+    ${UI.dialog('discard', 'Buang perubahan?', '<p class="text-sm text-muted-foreground">Perubahan pada sesi ini belum disimpan.</p>', '<button class="btn btn-outline" data-close>Lanjut mengubah</button><button id="discard-yes" class="btn btn-destructive">Buang</button>')}
+    ${UI.dialog('why', 'Kenapa tidak muncul?', `<p class="text-sm text-muted-foreground">Tulis nomor ${low('participant')} yang tidak mendapat sesi ini.</p><form class="flex gap-2" onsubmit="event.preventDefault();why()"><input id="why-number" class="input" aria-label="Nomor ${low('participant')}" placeholder="Misalnya XI2-05" autocomplete="off"><button class="btn btn-primary">Cek</button></form><div id="why-answer" role="status"></div>`)}
+    ${UI.dialog('sure', '<span id="sure-title"></span>', '<p id="sure-text" class="text-sm text-muted-foreground"></p>', '<button class="btn btn-outline" data-close>Batal</button><button id="sure-yes" class="btn btn-destructive"></button>')}`
+  P.icons()
+}
+function card(s) {
+  const phase = S.phase(s), people = S.invited(s), problems = phase === 'done' ? [] : S.readiness(s), absent = S.absent(s)
+  const started = s.id === 1 ? Object.keys(S.db.attempts).length : phase === 'done' ? people.length - (s.missed?.length ?? 0) : 0
+  const fact = (icon, html) => `<span class="flex items-center gap-1.5"><i data-lucide="${icon}" class="size-4 shrink-0 text-muted-foreground"></i>${html}</span>`
+  const who = s.entry === 'open' ? `Lewat tautan, paling banyak ${s.max}` : [s.groups.join(', '), s.extra.length ? `${s.extra.length} ${low('participant')} dipilih` : ''].filter(Boolean).join(' + ') + (s.groups.length ? ` (${people.length})` : '')
+  return `<article class="space-y-3 rounded-xl border bg-card p-4" data-session="${s.id}">
+    <div class="flex flex-wrap items-start gap-x-3 gap-y-2"><div class="min-w-0 flex-1"><h3 class="font-medium">${esc(s.name)}</h3><p class="text-sm">${dayOf(s.startsAt)}, ${clock(s.startsAt)}–${dateIn(s.startsAt) === dateIn(s.endsAt) ? '' : dayOf(s.endsAt).toLowerCase() + ', '}${clock(s.endsAt + s.pausedMs)}</p></div>
+      ${phase === 'open' ? '<a class="btn btn-primary" href="app-pengawasan.html"><i data-lucide="monitor"></i>Awasi</a>' : ''}
+      <details class="relative" name="menu"><summary class="btn btn-ghost btn-icon cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="Pilihan lain untuk ${esc(s.name)}"><i data-lucide="ellipsis-vertical"></i></summary><div class="absolute right-0 z-10 mt-1 grid w-56 rounded-lg border bg-popover p-1 shadow-lg" onclick="this.parentElement.open=false">${menu(s, phase)}</div></details></div>
+    <div class="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">${fact('users', esc(who || 'Belum dipilih'))}${s.room ? fact('map-pin', esc(s.room)) : ''}${fact('user-check', esc(s.proctors.join(', ') || 'Tanpa pengawas'))}${phase === 'coming' ? '' : fact('pencil-line', `${started} mengerjakan`)}</div>
+    ${problems.length ? `<div class="flex flex-wrap items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm"><i data-lucide="triangle-alert" class="size-4 shrink-0 text-warning"></i><span class="flex-1">${problems.map(esc).join(' ')}</span><button class="btn btn-outline btn-sm" onclick="openForm(${s.id})">Lengkapi</button></div>` : phase === 'coming' ? '<p class="flex items-center gap-1.5 text-sm text-success"><i data-lucide="circle-check" class="size-4"></i>Siap dijalankan</p>' : ''}
+    ${absent.length ? `<div class="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm"><span class="min-w-40 flex-1">${absent.length} ${low('participant')} tidak ikut: ${names(absent)}</span><button class="btn btn-outline btn-sm" onclick="makeup(${s.id})"><i data-lucide="calendar-plus"></i>Buat susulan</button></div>` : ''}
+  </article>`
+}
+const names = (list) => esc(list.slice(0, 3).map((p) => p.name).join(', ')) + (list.length > 3 ? `, dan ${list.length - 3} lagi` : '')
+function menu(s, phase) {
+  const item = (icon, label, run, red) => `<button class="btn btn-ghost justify-start px-2 font-normal ${red ? 'text-destructive' : ''}" onclick="${run}"><i data-lucide="${icon}"></i>${label}</button>`
+  return (phase === 'done' ? '' : item('pencil', 'Ubah', `openForm(${s.id})`)) + (s.entry === 'open' ? item('link', 'Salin tautan', `copy(${s.id})`) : phase === 'done' ? '' : item('circle-question-mark', 'Kenapa tidak muncul?', `openWhy(${s.id})`))
+    + item('printer', 'Cetak daftar hadir', "P.toast('Belum ada di prototype.')") + (phase === 'open' ? item('square', 'Tutup sesi', `closing()`, true) : phase === 'coming' ? item('trash-2', 'Hapus', `removing(${s.id})`, true) : '')
+}
+const copy = (id) => { navigator.clipboard?.writeText('https://' + link(byId(id))).catch(() => {}); P.toast('Tautan disalin.') }
+function ask(title, text, yes, run) { $('sure-title').textContent = title; $('sure-text').textContent = text; $('sure-yes').textContent = yes; $('sure-yes').onclick = () => { P.close('sure'); run(); render() }; P.open('sure') }
+const removing = (id) => ask('Hapus sesi?', `${byId(id).name} dihapus dari jadwal. Belum ada yang mengerjakan.`, 'Hapus', () => S.deleteSession(id))
+const closing = () => ask('Tutup sesi?', 'Semua pengerjaan yang masih berjalan dikumpulkan sekarang. Ini tidak bisa dibatalkan.', 'Tutup sesi', () => S.close())
+function openWhy(id) { current = id; $('why-number').value = ''; $('why-answer').innerHTML = ''; P.open('why'); $('why-number').focus() }
+function why() {
+  try { const a = S.whyNot(byId(current), $('why-number').value); $('why-answer').innerHTML = `<div class="rounded-lg ${a.ok ? 'bg-success/10' : 'bg-warning/10'} p-3 text-sm">${a.name ? `<b class="block font-medium">${esc(a.name)}</b>` : ''}${esc(a.text)}</div>` } catch (e) { P.toast(e.message, 'error') }
+}
+
+// The form, in a sheet. Only what every session needs is open; the rest has a button.
+const guard = (run) => { if (JSON.stringify(draft) === saved) return run(); $('discard-yes').onclick = () => { P.close('discard'); run() }; P.open('discard') }
+function closeForm() { $('form').hidden = true; document.body.style.overflow = '' }
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('form') && !$('form').hidden && !document.querySelector('[data-overlay]:not([hidden])')) { e.stopPropagation(); guard(closeForm) } }, true)
+function blank() {
+  const day = new Date(); day.setDate(day.getDate() + 1); day.setHours(7, 30, 0, 0)
+  const start = day.getTime()
+  return { id: null, name: `Sesi ${S.sessions().length + 1}`, room: '', entry: S.KINDS[S.db.org.kind].defaults.entry, groups: [], extra: [], proctors: [], max: 300, askGroup: true, token: 'baru', startsAt: start, endsAt: start + (S.db.exam.minutes + 30) * MIN }
+}
+function openForm(id, start) {
+  draft = JSON.parse(JSON.stringify(start ?? (id ? byId(id) : blank()))); saved = start ? '' : JSON.stringify(draft)
+  shown = new Set([...(draft.extra.length ? ['extra'] : []), ...(dateIn(draft.startsAt) !== dateIn(draft.endsAt) ? ['until'] : [])])
+  $('form').hidden = false; document.body.style.overflow = 'hidden'; drawForm()
+}
+function makeup(id) { const s = byId(id); openForm(null, { ...blank(), name: 'Susulan ' + s.name, room: s.room, proctors: s.proctors, entry: 'registered', extra: S.absent(s).map((p) => p.id) }) }
+const running = () => draft.id && S.phase(draft) === 'open'
+const chip = (on, label, run) => `<button type="button" aria-pressed="${on}" onclick="${run}" class="btn btn-sm h-9 ${on ? 'border border-primary bg-primary/10 text-primary' : 'btn-outline font-normal'}">${on ? '<i data-lucide="check"></i>' : ''}${label}</button>`
+const toggle = (key, value) => { draft[key] = draft[key].includes(value) ? draft[key].filter((x) => x !== value) : [...draft[key], value]; drawForm() }
+/** Not named `form`: inside an inline handler that is the button's own `form` property. */
+function drawForm() {
+  const people = S.everyone(), body = $('form-body')?.scrollTop ?? 0
+  const more = (key, label) => shown.has(key) ? '' : `<button type="button" class="btn btn-ghost btn-sm -ml-2 text-muted-foreground" onclick="shown.add('${key}');drawForm()"><i data-lucide="plus"></i>${label}</button>`
+  $('form').firstElementChild.innerHTML = `
+    <header class="flex items-center border-b p-4"><div class="min-w-0 flex-1"><h2 id="form-title" class="font-semibold">${draft.id ? 'Ubah sesi' : 'Sesi baru'}</h2><p class="truncate text-sm text-muted-foreground">${esc(S.db.exam.title)}</p></div><button class="btn btn-ghost btn-icon" onclick="guard(closeForm)" aria-label="Tutup"><i data-lucide="x"></i></button></header>
+    <div id="form-body" class="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
+      <div class="grid grid-cols-2 gap-3"><div class="space-y-2"><label class="label" for="s-name">Nama sesi</label><input id="s-name" class="input bg-card" maxlength="60" value="${esc(draft.name)}" oninput="draft.name=this.value"></div><div class="space-y-2"><label class="label" for="s-room">Ruang</label><input id="s-room" class="input bg-card" maxlength="60" value="${esc(draft.room)}" oninput="draft.room=this.value"></div></div>
+      <div class="space-y-2"><div class="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]"><div class="col-span-2 space-y-2 sm:col-span-1"><label class="label" for="s-date">Tanggal</label><input id="s-date" type="date" class="input bg-card" value="${dateIn(draft.startsAt)}" ${running() ? 'disabled' : ''} onchange="times()"></div><div class="space-y-2"><label class="label" for="s-start">Mulai</label><input id="s-start" type="time" class="input bg-card" value="${timeIn(draft.startsAt)}" ${running() ? 'disabled' : ''} onchange="times()"></div><div class="space-y-2"><label class="label" for="s-end">Selesai</label><input id="s-end" type="time" class="input bg-card" value="${timeIn(draft.endsAt)}" onchange="times()"></div></div>
+        ${shown.has('until') ? `<div class="space-y-2"><label class="label" for="s-until">Tanggal selesai</label><input id="s-until" type="date" class="input w-44 bg-card" value="${dateIn(draft.endsAt)}" onchange="times()"></div>` : more('until', 'Selesai di hari lain')}<p id="time-note" class="text-sm"></p></div>
+      <div class="space-y-3"><div class="label">Siapa yang ikut</div>
+        <div class="tabs-list w-full" role="radiogroup" aria-label="Cara masuk">${[['registered', `${S.word('participant')} terdaftar`], ['open', 'Siapa saja lewat tautan']].map(([k, l]) => `<button type="button" class="tabs-trigger" role="radio" aria-checked="${draft.entry === k}" aria-selected="${draft.entry === k}" ${running() ? 'disabled' : ''} onclick="draft.entry='${k}';drawForm()">${l}</button>`).join('')}</div>
+        ${draft.entry === 'registered' ? `<div class="flex flex-wrap gap-2" role="group" aria-label="${S.word('group')}">${S.groups().map((g) => chip(draft.groups.includes(g.name), `${esc(g.name)} <span class="opacity-70">${g.count}</span>`, `toggle('groups','${g.name}')`)).join('')}</div>
+          ${shown.has('extra') ? `<div class="space-y-2"><div class="flex flex-wrap gap-1.5">${draft.extra.map((id) => { const p = people.find((x) => x.id === id); return `<span class="badge badge-secondary h-8 pr-1 text-sm">${esc(p.name)}<button type="button" class="btn btn-ghost size-6 px-0!" aria-label="Keluarkan ${esc(p.name)}" onclick="toggle('extra',${id})"><i data-lucide="x"></i></button></span>` }).join('')}</div><input id="s-person" class="input bg-card" list="s-people" placeholder="Cari nama atau nomor" aria-label="Tambah satu ${low('participant')}" autocomplete="off" onchange="addPerson(this)"><datalist id="s-people">${people.filter((p) => p.active && !draft.extra.includes(p.id) && !draft.groups.includes(p.group)).map((p) => `<option value="${esc(p.number)} ${esc(p.name)}">`).join('')}</datalist></div>` : more('extra', `Satu ${low('participant')}`)}`
+        : `<div class="space-y-3 rounded-lg border bg-card p-3 text-sm">${draft.code ? `<div class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-mono text-xs">${link(draft)}</span><button type="button" class="btn btn-outline btn-sm" onclick="copy(${draft.id})">Salin</button></div>` : '<p class="text-muted-foreground">Tautannya muncul setelah sesi disimpan.</p>'}
+          <label class="flex items-center gap-2">Paling banyak <input class="input h-8 w-20" type="number" min="1" max="1000" value="${draft.max}" oninput="draft.max=Number(this.value)"> ${low('participant')}</label><label class="flex items-center gap-2"><input type="checkbox" class="size-4 accent-primary" ${draft.askGroup ? 'checked' : ''} onchange="draft.askGroup=this.checked">Tanyakan ${low('group')}</label></div>`}
+        <p id="who-note" class="text-sm"></p></div>
+      <div class="space-y-3"><div class="label">Pengawas</div><div class="flex flex-wrap gap-2" role="group" aria-label="Pengawas">${S.STAFF.map((n) => chip(draft.proctors.includes(n), esc(n), `toggle('proctors','${n}')`)).join('')}</div></div>
+      <label class="flex items-start gap-3"><input type="checkbox" class="mt-0.5 size-4 accent-primary" ${draft.token ? 'checked' : ''} onchange="draft.token=this.checked?'baru':null"><span class="text-sm"><b class="block font-medium">Pakai token</b><span class="text-muted-foreground">Kode yang dibacakan pengawas di ruangan, supaya ujian tidak dikerjakan dari luar.</span></span></label>
+    </div>
+    <footer class="flex justify-end gap-2 border-t p-4"><button class="btn btn-outline" onclick="guard(closeForm)">Batal</button><button class="btn btn-primary" onclick="saveSession()">Simpan</button></footer>`
+  $('form-body').scrollTop = body; notes(); P.icons()
+}
+function times() {
+  draft.startsAt = at($('s-date').value, $('s-start').value) ?? draft.startsAt
+  draft.endsAt = at($('s-until')?.value || $('s-date').value, $('s-end').value); notes()
+}
+/** What the form can already say before it is saved. */
+function notes() {
+  const minutes = S.db.exam.minutes, span = Math.round((draft.endsAt - draft.startsAt) / MIN)
+  const [tone, text] = span <= 0 ? ['text-destructive', 'Waktu selesai harus setelah waktu mulai.'] : span < minutes ? ['text-warning', `Rentang sesi lebih pendek dari durasi ujian. Waktu mengerjakan paling lama ${span} menit, bukan ${minutes}.`] : ['text-muted-foreground', `Durasi ujian ${minutes} menit. Boleh terlambat masuk sampai ${span - minutes} menit tanpa kehilangan waktu.`]
+  $('time-note').className = 'text-sm ' + tone; $('time-note').textContent = text
+  if (draft.entry === 'open') return void ($('who-note').textContent = '')
+  const twice = S.clashes(draft), n = S.invited(draft).length
+  $('who-note').className = 'text-sm ' + (twice.length ? 'text-destructive' : 'text-muted-foreground')
+  $('who-note').innerHTML = twice.length ? `${twice.length} ${low('participant')} sudah ada di sesi lain ujian ini: ${names(twice)}.` : n ? `${n} ${low('participant')} ikut sesi ini.` : ''
+}
+function addPerson(input) { const p = S.everyone().find((x) => input.value === `${x.number} ${x.name}` || x.number.toLowerCase() === input.value.trim().toLowerCase()); if (!p) return P.toast(`Tidak ada ${low('participant')} dengan nomor ini.`, 'error'); if (!draft.extra.includes(p.id)) draft.extra.push(p.id); drawForm(); $('s-person').focus() }
+function saveSession() {
+  try { S.saveSession({ ...draft, token: draft.token === 'baru' ? 'DURIAN' : draft.token }); closeForm(); P.toast('Sesi disimpan.'); render() } catch (e) { P.toast(e.message, 'error') }
+}
+document.addEventListener('click', (e) => { document.querySelectorAll('details[name=menu][open]').forEach((d) => { if (!d.contains(e.target)) d.open = false }) })
+document.addEventListener('DOMContentLoaded', () => S.watch(() => { if ($('form')?.hidden && !document.querySelector('[data-overlay]:not([hidden]), details[open]')) render() }))
+</script>
+</body>
+</html>

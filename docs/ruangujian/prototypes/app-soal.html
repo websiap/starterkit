@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank soal · Prototype RuangUjian</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/soal.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<!-- Notices above the sheet's buttons, not on them. -->
+<style>#toasts { bottom: 5.5rem }</style>
+<main id="page" data-page="soal" data-title="Bank soal" data-roles="admin guru" class="space-y-5"></main>
+<script>
+// One question bank (SPEC 6): the list, the editor in a sheet with a live preview, shared passages, and the import with its preview.
+const { esc } = UI, $ = (id) => document.getElementById(id)
+let view = 'list', draft = null, preview = null, found = null, tab = 'edit'
+const plain = (s) => s.replace(/!\[\]\(file:[\w-]+\)/g, '🖼').replace(/\[\[\d+\]\]/g, '____').replace(/\s+/g, ' ')
+const attempt = (change, done) => { try { const r = change(); if (done) P.toast(done); return r ?? true } catch (e) { P.toast(e.message, 'error'); return false } }
+const EMPTY = {
+  single: () => ({ options: ['', '', '', ''].map((t) => ({ t })) }), multiple: () => ({ options: ['', '', '', ''].map((t) => ({ t })) }),
+  truefalse: () => ({ rows: [{ t: '', ok: true }, { t: '', ok: false }] }), match: () => ({ pairs: [{ l: '', r: '' }, { l: '', r: '' }], extra: [] }),
+  order: () => ({ items: ['', '', ''] }), category: () => ({ groups: ['', ''], items: [{ t: '', g: -1 }, { t: '', g: -1 }] }),
+  short: () => ({ answers: [''] }), blank: () => ({ blanks: [] }), essay: () => ({ rubric: '' }),
+}
+
+function render() { ({ list, importing })[view](); P.icons() }
+const go = (next) => { view = next; render(); scrollTo(0, 0) }
+
+function list() {
+  const { questions, passages, bank } = S.db
+  $('page').innerHTML = `
+    ${UI.head(esc(bank.name), `${questions.length} soal · ${esc(bank.subject)}`, `<button class="btn btn-outline" onclick="passageList()"><i data-lucide="book-open"></i>Bacaan (${passages.length})</button><button class="btn btn-outline" onclick="go('importing')"><i data-lucide="file-up"></i>Impor</button><button class="btn btn-primary" onclick="P.open('types')"><i data-lucide="plus"></i>Tambah soal</button>`)}
+    ${questions.length ? `<ol class="divide-y rounded-xl border bg-card">${questions.map((q, i) => `<li class="flex items-start gap-2 p-3 sm:gap-3 sm:p-4">
+      <span class="w-6 shrink-0 pt-0.5 text-right text-sm text-muted-foreground tabular-nums">${i + 1}</span>
+      <button class="min-w-0 flex-1 space-y-1.5 text-left" data-question="${q.id}" onclick="openEditor(${q.id})"><span class="line-clamp-2">${esc(plain(q.body))}</span>
+        <span class="flex flex-wrap gap-1.5"><span class="badge badge-secondary"><i data-lucide="${Q.icon(q.type)}"></i>${Q.label(q.type)}</span><span class="badge badge-outline">${q.points} poin</span>${q.passage ? `<span class="badge badge-outline"><i data-lucide="book-open"></i>${esc(passages.find((p) => p.id === q.passage)?.title)}</span>` : ''}${q.audio ? `<span class="badge badge-outline"><i data-lucide="volume-2"></i>${q.plays ? `${q.plays} kali putar` : 'Audio'}</span>` : ''}</span></button>
+      <span class="flex shrink-0 flex-col sm:flex-row"><button class="btn btn-ghost btn-icon" aria-label="Naikkan soal ${i + 1}" ${i ? '' : 'disabled'} onclick="S.moveQuestion(${q.id},-1);render()"><i data-lucide="arrow-up"></i></button><button class="btn btn-ghost btn-icon" aria-label="Turunkan soal ${i + 1}" ${i < questions.length - 1 ? '' : 'disabled'} onclick="S.moveQuestion(${q.id},1);render()"><i data-lucide="arrow-down"></i></button></span></li>`).join('')}</ol>`
+    : '<div class="space-y-3 rounded-xl border border-dashed p-10 text-center"><p class="font-medium">Bank ini belum punya soal</p><p class="text-sm text-muted-foreground">Punya soal di Word atau Excel? Impor saja, lalu periksa hasilnya.</p></div>'}
+    ${UI.dialog('types', 'Pilih tipe soal', `<div class="grid gap-2 sm:grid-cols-2">${Object.entries(Q.TYPES).map(([k, [label, icon]]) => `<button class="btn btn-outline h-11 justify-start" onclick="P.close('types');openEditor(null,'${k}')"><i data-lucide="${icon}"></i>${label}</button>`).join('')}</div>`)}
+    <div id="editor" class="fixed inset-0 z-50 bg-black/50" onclick="if(event.target===this)guard(closeEditor)" hidden><div role="dialog" aria-modal="true" aria-labelledby="editor-title" class="absolute inset-y-0 right-0 flex w-full flex-col bg-background shadow-lg lg:max-w-5xl"></div></div>
+    ${sheets()}
+    ${UI.dialog('discard', 'Buang perubahan?', '<p class="text-sm text-muted-foreground">Perubahan pada soal ini belum disimpan.</p>', '<button class="btn btn-outline" data-close>Lanjut mengubah</button><button id="discard-yes" class="btn btn-destructive">Buang</button>')}`
+}
+
+const sheets = () => `${UI.sheet('passages', 'Bacaan', '<div id="passage-list" class="space-y-3"></div>', '<button class="btn btn-primary" onclick="passageForm(null)">Tambah bacaan</button>')}
+  ${UI.sheet('passage', 'Bacaan', `<input type="hidden" id="p-id">${UI.field('Judul', '<input id="p-title" class="input" maxlength="100">', 'Untuk kamu dan guru lain. Peserta tidak melihatnya.')}${UI.field('Isi', '<textarea id="p-body" class="textarea min-h-72"></textarea>', 'Dipakai bersama oleh beberapa soal. Diubah sekali, berlaku untuk semuanya.')}`, '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="savePassage()">Simpan</button>')}`
+function passageList() {
+  $('passage-list').innerHTML = S.db.passages.map((p) => { const n = S.db.questions.filter((q) => q.passage === p.id).length; return `<div class="space-y-2 rounded-lg border p-3"><div class="font-medium">${esc(p.title)}</div><p class="line-clamp-2 text-sm text-muted-foreground">${esc(p.body)}</p><div class="flex items-center gap-2"><span class="flex-1 text-xs text-muted-foreground">Dipakai ${n} soal</span><button class="btn btn-ghost btn-sm" onclick="passageForm(${p.id})">Ubah</button><button class="btn btn-ghost btn-sm text-destructive" onclick="attempt(() => S.deletePassage(${p.id}),'Bacaan dihapus.') && (render(),passageList())">Hapus</button></div></div>` }).join('') || '<p class="text-sm text-muted-foreground">Belum ada bacaan.</p>'
+  P.open('passages')
+}
+function passageForm(id) { const p = S.db.passages.find((x) => x.id === id); if (!$('passages').hidden) P.close('passages'); $('p-id').value = id ?? ''; $('p-title').value = p?.title ?? ''; $('p-body').value = p?.body ?? ''; P.open('passage') }
+function savePassage() {
+  const id = attempt(() => S.savePassage({ id: Number($('p-id').value) || null, title: $('p-title').value, body: $('p-body').value }), 'Bacaan disimpan.')
+  if (!id) return
+  P.close('passage')
+  if ($('editor').hidden) render()
+  else { draft.passage = id; extras(); show() }
+}
+
+// Editor: a sheet over the list, so the place in the list is kept. Unsaved changes are never dropped without asking.
+let saved = ''
+const guard = (action) => { if (JSON.stringify(draft) === saved) return action(); $('discard-yes').onclick = () => { P.close('discard'); action() }; P.open('discard') }
+function closeEditor() { $('editor').hidden = true; document.body.style.overflow = ''; document.querySelector(`[data-question="${draft.id}"]`)?.focus() }
+/** Another question of the list, `by` places away. */
+const beside = (by) => S.db.questions[S.db.questions.findIndex((q) => q.id === draft.id) + by]
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('editor') && !$('editor').hidden && !document.querySelector('[data-overlay]:not([hidden])')) { e.stopPropagation(); guard(closeEditor) } }, true)
+function openEditor(id, type) {
+  const q = S.db.questions.find((x) => x.id === id)
+  draft = q ? JSON.parse(JSON.stringify(q)) : { id: null, type, points: 1, body: '', content: EMPTY[type](), explanation: '' }
+  shown = new Set(Object.keys(EXTRAS).filter((k) => draft[k]))
+  tab = 'edit'; edit(); saved = JSON.stringify(draft)
+}
+const remove = (path, i) => `<button class="btn btn-ghost btn-icon shrink-0" aria-label="Hapus baris ${i + 1}" onclick="drop('${path}',${i})"><i data-lucide="x"></i></button>`
+const add = (path, label, max, count) => count < max ? `<button class="btn btn-outline btn-sm" onclick="more('${path}')"><i data-lucide="plus"></i>${label}</button>` : ''
+const NEW = { options: () => ({ t: '' }), rows: () => ({ t: '', ok: true }), pairs: () => ({ l: '', r: '' }), extra: () => '', items: () => draft.type === 'category' ? { t: '', g: -1 } : '', groups: () => '', answers: () => '' }
+function more(path) { draft.content[path].push(NEW[path]()); fields() }
+function drop(path, i) { draft.content[path].splice(i, 1); if (path === 'groups') draft.content.items.forEach((x) => { if (x.g === i) x.g = -1; else if (x.g > i) x.g-- }); fields() }
+
+function edit() {
+  const n = S.db.questions.findIndex((q) => q.id === draft.id) + 1
+  const step = (by, icon, label) => `<button class="btn btn-ghost btn-icon" aria-label="${label}" ${beside(by) ? '' : 'disabled'} onclick="guard(()=>openEditor(beside(${by}).id))"><i data-lucide="${icon}"></i></button>`
+  $('editor').firstElementChild.innerHTML = `
+    <header class="flex items-center gap-1 border-b p-4"><div class="min-w-0 flex-1"><h2 id="editor-title" class="font-semibold">${n ? `Soal ${n}` : 'Soal baru'}</h2><p class="truncate text-sm text-muted-foreground">${Q.label(draft.type)}</p></div>${n ? step(-1, 'chevron-up', 'Soal sebelumnya') + step(1, 'chevron-down', 'Soal berikutnya') : ''}<button class="btn btn-ghost btn-icon" onclick="guard(closeEditor)" aria-label="Tutup"><i data-lucide="x"></i></button></header>
+    <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 lg:p-6">
+    <div class="tabs-list w-full lg:hidden" role="tablist">${[['edit', 'Tulis'], ['view', 'Lihat hasil']].map(([k, l]) => `<button class="tabs-trigger" role="tab" data-side="${k}" aria-selected="${tab === k}" onclick="side('${k}')">${l}</button>`).join('')}</div>
+    <div class="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <section id="write" class="space-y-5">
+        <div class="space-y-2"><label class="label" for="body">Pertanyaan</label>
+          <div class="rounded-md border border-input bg-card focus-within:ring-[3px] focus-within:ring-ring/50"><div class="flex flex-wrap gap-1 border-b p-1">
+            <button class="btn btn-ghost btn-sm" onclick="wrap('**','**')" aria-label="Tebal"><i data-lucide="bold"></i></button><button class="btn btn-ghost btn-sm" onclick="wrap('*','*')" aria-label="Miring"><i data-lucide="italic"></i></button><button class="btn btn-ghost btn-sm" onclick="wrap('$','$')"><i data-lucide="sigma"></i>Rumus</button><button class="btn btn-ghost btn-sm" onclick="$('image').click()"><i data-lucide="image"></i>Gambar</button>${draft.type === 'blank' ? '<button class="btn btn-ghost btn-sm" onclick="blank()"><i data-lucide="square-pen"></i>Bagian kosong</button>' : ''}</div>
+            <textarea id="body" class="min-h-32 w-full resize-y bg-transparent px-3 py-2 text-base outline-none md:text-sm" oninput="draft.body=this.value;if(draft.type==='blank')fields();show()">${esc(draft.body)}</textarea></div>
+          <input type="file" id="image" accept="image/jpeg,image/png,image/webp" hidden onchange="picture(this)"></div>
+        <div id="fields" class="space-y-3"></div>
+        <div id="extras" class="space-y-4 border-t pt-4"></div>
+      </section>
+      <section id="view" class="space-y-2 lg:sticky lg:top-0"><h2 class="text-sm font-medium text-muted-foreground">Yang dilihat peserta</h2><div class="rounded-xl border bg-card p-4"><div id="context"></div><div id="shown"></div></div><p class="text-xs text-muted-foreground">Boleh dicoba dijawab. Tidak ada yang disimpan.</p></section>
+    </div></div>
+    <footer class="flex items-center gap-2 border-t p-4">${n ? '<button class="btn btn-ghost text-destructive" onclick="S.deleteQuestion(draft.id);P.toast(\'Soal dihapus.\');closeEditor();render()"><i data-lucide="trash-2"></i>Hapus</button>' : ''}<span class="flex-1"></span><button class="btn btn-outline" onclick="guard(closeEditor)">Batal</button><button class="btn btn-primary" onclick="saveQuestion()">Simpan</button></footer>`
+  $('editor').hidden = false; document.body.style.overflow = 'hidden'
+  fields(); extras(); show(); side(tab)
+}
+function side(name) { tab = name; const wide = 'hidden lg:block'; $('write').className = 'space-y-5 ' + (name === 'edit' ? '' : wide); $('view').className = 'space-y-2 lg:sticky lg:top-0 ' + (name === 'view' ? '' : wide); document.querySelectorAll('[data-side]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.side === name))) }
+
+function fields() {
+  const c = draft.content, input = (set, value, label, more = '') => `<input class="input bg-card" aria-label="${label}" value="${esc(value)}" oninput="${set}=this.value;show()" ${more}>`
+  const row = (html) => `<div class="flex items-center gap-2">${html}</div>`
+  const block = (title, hint, html) => `<div class="space-y-2"><div class="label">${title}</div>${hint ? `<p class="text-xs text-muted-foreground">${hint}</p>` : ''}${html}</div>`
+  if (draft.type === 'blank') {
+    // Marks are numbered again in reading order when one is typed by hand or deleted.
+    const n = new Set([...draft.body.matchAll(/\[\[(\d+)\]\]/g)].map((m) => Number(m[1])))
+    c.blanks.length = Math.max(0, ...n); for (let i = 0; i < c.blanks.length; i++) c.blanks[i] ??= []
+  }
+  $('fields').innerHTML = {
+    single: () => block('Pilihan', 'Tandai satu jawaban yang benar.', c.options.map((o, i) => row(`<input type="radio" name="right" class="size-5 shrink-0 accent-primary" aria-label="Pilihan ${'ABCDEFGH'[i]} benar" ${o.ok ? 'checked' : ''} onchange="draft.content.options.forEach((o,n)=>o.ok=n===${i})"><b class="w-4 text-sm">${'ABCDEFGH'[i]}</b>${input(`draft.content.options[${i}].t`, o.t, 'Pilihan ' + 'ABCDEFGH'[i])}${remove('options', i)}`)).join('') + add('options', 'Tambah pilihan', 6, c.options.length)),
+    multiple: () => block('Pilihan', 'Tandai semua jawaban yang benar.', c.options.map((o, i) => row(`<input type="checkbox" class="size-5 shrink-0 accent-primary" aria-label="Pilihan ${i + 1} benar" ${o.ok ? 'checked' : ''} onchange="draft.content.options[${i}].ok=this.checked">${input(`draft.content.options[${i}].t`, o.t, 'Pilihan ' + (i + 1))}${remove('options', i)}`)).join('') + add('options', 'Tambah pilihan', 8, c.options.length)),
+    truefalse: () => block('Pernyataan', '', c.rows.map((r, i) => row(`${input(`draft.content.rows[${i}].t`, r.t, 'Pernyataan ' + (i + 1))}<select class="input w-28 shrink-0 bg-card" aria-label="Kunci pernyataan ${i + 1}" onchange="draft.content.rows[${i}].ok=this.value==='1'"><option value="1" ${r.ok ? 'selected' : ''}>Benar</option><option value="0" ${r.ok ? '' : 'selected'}>Salah</option></select>${remove('rows', i)}`)).join('') + add('rows', 'Tambah pernyataan', 8, c.rows.length)),
+    match: () => block('Pasangan', 'Sisi kanan diacak untuk peserta.', c.pairs.map((p, i) => row(`${input(`draft.content.pairs[${i}].l`, p.l, 'Kiri ' + (i + 1))}<i data-lucide="arrow-right" class="size-4 shrink-0 text-muted-foreground"></i>${input(`draft.content.pairs[${i}].r`, p.r, 'Kanan ' + (i + 1))}${remove('pairs', i)}`)).join('') + add('pairs', 'Tambah pasangan', 8, c.pairs.length)) + block('Pengecoh', 'Pilihan kanan tanpa pasangan. Boleh kosong.', c.extra.map((x, i) => row(input(`draft.content.extra[${i}]`, x, 'Pengecoh ' + (i + 1)) + remove('extra', i))).join('') + add('extra', 'Tambah pengecoh', 4, c.extra.length)),
+    order: () => block('Item', 'Tulis dalam urutan yang benar. Diacak untuk peserta.', c.items.map((x, i) => row(`<b class="w-4 text-sm">${i + 1}</b>${input(`draft.content.items[${i}]`, x, 'Item ' + (i + 1))}${remove('items', i)}`)).join('') + add('items', 'Tambah item', 8, c.items.length)),
+    category: () => block('Kelompok', '', c.groups.map((g, i) => row(`<input class="input bg-card" aria-label="Kelompok ${i + 1}" value="${esc(g)}" oninput="draft.content.groups[${i}]=this.value;document.querySelectorAll('[data-of] option:nth-child(${i + 2})').forEach((o)=>o.textContent=this.value||'Kelompok ${i + 1}');show()">${remove('groups', i)}`)).join('') + add('groups', 'Tambah kelompok', 5, c.groups.length)) + block('Item', 'Pilih kelompok yang benar untuk setiap item.', c.items.map((x, i) => row(`${input(`draft.content.items[${i}].t`, x.t, 'Item ' + (i + 1))}<select data-of class="input w-36 shrink-0 bg-card" aria-label="Kelompok item ${i + 1}" onchange="draft.content.items[${i}].g=Number(this.value)"><option value="-1">Kelompok…</option>${c.groups.map((g, n) => `<option value="${n}" ${x.g === n ? 'selected' : ''}>${esc(g || 'Kelompok ' + (n + 1))}</option>`).join('')}</select>${remove('items', i)}`)).join('') + add('items', 'Tambah item', 12, c.items.length)),
+    short: () => block('Jawaban yang diterima', 'Huruf besar dan spasi berlebih diabaikan. 1,5 sama dengan 1.5.', c.answers.map((x, i) => row(input(`draft.content.answers[${i}]`, x, 'Jawaban ' + (i + 1)) + remove('answers', i))).join('') + add('answers', 'Tambah jawaban lain', 10, c.answers.length)),
+    blank: () => block('Jawaban setiap bagian kosong', c.blanks.length ? 'Pisahkan beberapa jawaban yang diterima dengan garis miring, misalnya Soekarno/Sukarno.' : 'Taruh kursor di dalam pertanyaan, lalu tekan <b>Bagian kosong</b>.', c.blanks.map((b, i) => row(`<b class="w-4 text-sm">${i + 1}</b><input class="input bg-card" aria-label="Jawaban bagian ${i + 1}" value="${esc((b ?? []).join('/'))}" oninput="draft.content.blanks[${i}]=this.value.split('/').map(x=>x.trim()).filter(Boolean)">`)).join('')),
+    essay: () => block('Contoh jawaban atau rubrik', 'Hanya terlihat oleh pengoreksi.', `<textarea class="textarea bg-card" aria-label="Contoh jawaban atau rubrik" oninput="draft.content.rubric=this.value">${esc(c.rubric)}</textarea>`),
+  }[draft.type]()
+  P.icons(); show()
+}
+/** Points always show. The rest shows only when it is filled in, or after its button is pressed. */
+const EXTRAS = { passage: 'Bacaan', audio: 'Audio', explanation: 'Pembahasan' }
+let shown = new Set()
+function addExtra(name) { shown.add(name); extras(); $('e-' + name).focus() }
+function dropExtra(name) { shown.delete(name); if (name === 'explanation') draft.explanation = ''; else delete draft[name]; if (name === 'audio') delete draft.plays; extras(); show() }
+function extras() {
+  const part = (name, html) => shown.has(name) ? `<div class="space-y-2"><div class="flex items-center justify-between"><label class="label" for="e-${name}">${EXTRAS[name]}</label><button class="btn btn-ghost btn-icon size-7" aria-label="Hapus ${EXTRAS[name].toLowerCase()}" onclick="dropExtra('${name}')"><i data-lucide="x"></i></button></div>${html}</div>` : ''
+  $('extras').innerHTML = `
+    <div class="flex flex-wrap items-center gap-2"><label class="label" for="e-points">Poin</label><input id="e-points" class="input mr-2 w-18 bg-card" type="number" min="1" max="100" value="${draft.points}" oninput="draft.points=Number(this.value)">
+      ${Object.entries(EXTRAS).filter(([k]) => !shown.has(k)).map(([k, label]) => `<button class="btn btn-ghost btn-sm text-muted-foreground" onclick="addExtra('${k}')" aria-label="Tambah ${label.toLowerCase()}"><i data-lucide="plus"></i>${label}</button>`).join('')}</div>
+    ${part('passage', `<div class="flex gap-2"><select id="e-passage" class="input bg-card" onchange="draft.passage=Number(this.value)||undefined;show()"><option value="">Pilih bacaan…</option>${S.db.passages.map((p) => `<option value="${p.id}" ${draft.passage === p.id ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}</select><button class="btn btn-outline" onclick="passageForm(null)">Baru</button></div>`)}
+    ${part('audio', `<div class="flex flex-wrap gap-2"><select id="e-audio" class="input min-w-40 flex-1 bg-card" onchange="draft.audio=this.value||undefined;draft.plays??=2;extras();show()"><option value="">Pilih audio…</option>${S.db.clips.map((c) => `<option value="${c.id}" ${draft.audio === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>${draft.audio ? `<select class="input w-36 bg-card" aria-label="Boleh diputar" onchange="draft.plays=Number(this.value);show()">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${draft.plays === n ? 'selected' : ''}>${n ? `Putar ${n} kali` : 'Tanpa batas'}</option>`).join('')}</select>` : ''}<button class="btn btn-outline" onclick="$('clip').click()">Unggah</button><input type="file" id="clip" accept=".mp3,.m4a,audio/mpeg,audio/mp4" hidden onchange="sound(this)"></div>`)}
+    ${part('explanation', `<textarea id="e-explanation" class="textarea bg-card" oninput="draft.explanation=this.value">${esc(draft.explanation)}</textarea><p class="text-xs text-muted-foreground">Muncul bersama hasil, kalau ujiannya mengizinkan.</p>`)}`
+  P.icons()
+}
+function show() {
+  if (!$('shown')) return
+  const p = S.db.passages.find((x) => x.id === draft.passage), c = S.db.clips.find((x) => x.id === draft.audio)
+  $('context').innerHTML = `${p ? `<div class="mb-4 max-h-40 overflow-auto rounded-lg bg-muted p-3 text-sm leading-relaxed">${Q.text(p.body)}</div>` : ''}${c ? `<div class="mb-4 flex items-center gap-3 rounded-lg border p-3 text-sm"><span class="btn btn-primary btn-sm"><i data-lucide="play"></i>Putar</span><span class="text-muted-foreground">${draft.plays ? `Sisa putar: ${draft.plays}` : 'Boleh diputar berulang kali'}</span></div>` : ''}`
+  if (draft.body.trim() || draft.type !== 'blank') Q.mount($('shown'), { ...draft, body: draft.body || 'Pertanyaan muncul di sini.', content: draft.type === 'match' ? { ...draft.content, pairs: draft.content.pairs.filter((x) => x.l || x.r) } : draft.content }, undefined, () => {})
+  else $('shown').innerHTML = '<p class="text-muted-foreground">Pertanyaan muncul di sini.</p>'
+}
+function insert(text) { const el = $('body'); el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end'); draft.body = el.value; el.focus() }
+function wrap(a, b) { const el = $('body'), s = el.value.slice(el.selectionStart, el.selectionEnd); insert(a + (s || 'teks') + b); show() }
+/** Adds a blank at the cursor and numbers all marks in reading order, moving their answers along. */
+function blank() {
+  insert('[[0]]'); const old = draft.content.blanks, now = []
+  draft.body = draft.body.replace(/\[\[(\d+)\]\]/g, (_, n) => `[[${now.push(old[n - 1] ?? [])}]]`)
+  draft.content.blanks = now; $('body').value = draft.body; fields()
+}
+function picture(input) {
+  const file = input.files[0]; input.value = ''; if (!file) return
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return P.toast('Gambar harus berupa JPEG, PNG, atau WebP.', 'error')
+  const image = new Image(); image.onload = () => { // shrunk in the browser first (longest side 1,200 px)
+    const k = Math.min(1, 1200 / Math.max(image.width, image.height)), c = document.createElement('canvas'); c.width = image.width * k; c.height = image.height * k
+    c.getContext('2d').drawImage(image, 0, 0, c.width, c.height); const data = c.toDataURL('image/webp', 0.8)
+    if (data.length * 0.75 > 500_000) return P.toast('Gambar terlalu besar (maksimal 500 KB).', 'error')
+    const id = 'g' + Date.now(); S.db.files[id] = data; S.save(); insert(`\n![](file:${id})\n`); show()
+  }; image.onerror = () => P.toast('Gambar harus berupa JPEG, PNG, atau WebP.', 'error'); image.src = URL.createObjectURL(file)
+}
+function sound(input) {
+  const file = input.files[0]; input.value = ''; if (!file) return
+  if (!/\.(mp3|m4a)$/i.test(file.name)) return P.toast('Audio harus berupa MP3 atau M4A.', 'error')
+  if (file.size > 10_000_000) return P.toast('Audio terlalu besar (maksimal 10 MB). Potong atau kecilkan dulu.', 'error')
+  const id = 'a' + Date.now(); S.db.clips.push({ id, name: file.name, seconds: 9, size: '', text: '' }); S.save(); draft.audio = id; draft.plays ??= 2; extras(); show(); P.icons()
+}
+function saveQuestion() { if (attempt(() => S.saveQuestion(draft), 'Soal disimpan.')) { closeEditor(); render() } }
+
+// Import
+const SAMPLE = `Bacaan untuk soal 1-2:
+Kopi luwak berasal dari biji kopi yang dimakan luwak.
+Harganya mahal karena jumlahnya sedikit.
+
+1. Mengapa harga kopi luwak mahal?
+A. Rasanya pahit
+B. Jumlahnya sedikit
+C. Bijinya besar
+D. Warnanya gelap
+Kunci: B
+Pembahasan: Lihat kalimat kedua.
+
+2. Hewan apa yang disebut dalam bacaan?
+Kunci: luwak
+
+3. Manakah yang termasuk energi terbarukan?
+A. Matahari
+B. Batu bara
+C. Angin
+D. Minyak bumi
+Kunci: A, C
+Poin: 2
+
+4. Ibu kota Jepang adalah [[Tokyo/Tokio]].
+
+5. Hasil dari $3^2 + 4^2$ adalah …
+A. 7
+B. 25
+C. 49
+
+6. Lambang unsur besi adalah …
+A. Be
+B. Fe
+C. Bi
+Kunci: D
+
+7. Jelaskan mengapa hutan bakau penting bagi desa di pesisir.
+Poin: 5`
+function importing() {
+  $('page').innerHTML = `
+    ${UI.head('Impor soal', 'Berkas dibaca di perangkatmu. Kamu memeriksa hasilnya sebelum ada yang disimpan.', '<button class="btn btn-outline" onclick="go(\'list\')">Kembali</button>')}
+    <div class="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <section class="space-y-3"><button class="flex w-full flex-col items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-card p-6 text-center hover:bg-accent/50" onclick="P.toast('Di prototype ini berkas belum dibaca. Tempel teksnya di bawah.')"><i data-lucide="file-up" class="size-7 text-primary"></i><b class="font-medium">Pilih berkas Word atau Excel</b><span class="text-sm text-muted-foreground">.docx atau .xlsx, paling banyak 200 soal</span></button>
+        <button class="btn btn-ghost btn-sm" onclick="P.toast('Contoh berkas diunduh (tidak di prototype ini).')"><i data-lucide="download"></i>Unduh contoh Excel</button>
+        <div class="space-y-2"><div class="flex items-end justify-between"><label class="label" for="paste">Atau tempel teks</label><button class="btn btn-ghost btn-sm" onclick="$('paste').value=SAMPLE;parse()">Pakai contoh</button></div><textarea id="paste" class="textarea min-h-72 bg-card font-mono md:text-xs" oninput="parse()" placeholder="1. Pertanyaan&#10;A. Pilihan&#10;B. Pilihan&#10;Kunci: B"></textarea></div>
+        <details class="rounded-lg border bg-card text-sm"><summary class="cursor-pointer p-3 font-medium">Cara menulis soal</summary><ul class="list-disc space-y-1 border-t py-3 pr-3 pl-7 text-muted-foreground"><li>Beberapa jawaban benar: <code>Kunci: A, C</code></li><li>Isian singkat: tanpa pilihan, <code>Kunci: teks</code></li><li>Bagian kosong: <code>[[Tokyo/Tokio]]</code></li><li>Uraian: tanpa pilihan dan tanpa kunci</li><li>Rumus: <code>$x^2$</code></li><li>Bacaan: <code>Bacaan untuk soal 3-5:</code></li><li>Tipe lain: pakai contoh Excel</li></ul></details></section>
+      <section id="found" class="space-y-3"></section></div>`
+  parse()
+}
+function parse() {
+  found = S.parseText($('paste').value); const { questions, passages } = found, bad = questions.filter((q) => q.problem).length, good = questions.length - bad
+  $('found').innerHTML = !questions.length ? '<div class="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">Hasil bacaan muncul di sini.</div>' : `
+    <div class="flex flex-wrap items-center gap-2"><h2 class="font-semibold">${questions.length} soal terbaca</h2>${bad ? `<span class="badge badge-destructive">${bad} perlu diperbaiki</span>` : ''}<button class="btn btn-primary ml-auto" onclick="keep()" ${good ? '' : 'disabled'}>Simpan ${good} soal</button></div>
+    ${bad ? '<p class="text-sm text-muted-foreground">Soal yang bermasalah tidak ikut disimpan. Perbaiki teksnya, hasilnya langsung berubah.</p>' : ''}
+    <ol class="divide-y rounded-xl border bg-card">${questions.map((q) => `<li class="space-y-2 p-4 text-sm ${q.problem ? 'bg-destructive/5' : ''}"><div class="flex flex-wrap items-center gap-1.5"><b>${q.n}.</b><span class="badge badge-secondary">${Q.label(q.type)}</span><span class="badge badge-outline">${q.points} poin</span>${q.passageFrom ? '<span class="badge badge-outline"><i data-lucide="book-open"></i>Bacaan</span>' : ''}${q.problem ? `<span class="badge badge-destructive"><i data-lucide="circle-alert"></i>${esc(q.problem)}</span>` : ''}</div>
+      <div>${q.type === 'blank' ? Q.text(q.body).replace(/\[\[(\d+)\]\]/g, (_, n) => `<b class="text-success underline">${esc(q.content.blanks[n - 1].join(' / '))}</b>`) : Q.text(q.body)}</div>
+      ${q.content.options ? `<ul class="space-y-0.5">${q.content.options.map((o, i) => `<li class="${o.ok ? 'font-medium text-success' : ''}">${'ABCDEFGH'[i]}. ${Q.text(o.t)}${o.ok ? ' ✓' : ''}</li>`).join('')}</ul>` : q.content.answers ? `<p class="font-medium text-success">Kunci: ${esc(q.content.answers.join(', '))}</p>` : ''}</li>`).join('')}</ol>
+    ${passages.length ? `<p class="text-sm text-muted-foreground">${passages.length} bacaan ikut disimpan.</p>` : ''}`
+  P.icons()
+}
+function keep() { const n = attempt(() => S.importQuestions(found)); if (n) { P.toast(`${n} soal disimpan.`); go('list') } }
+</script>
+</body>
+</html>

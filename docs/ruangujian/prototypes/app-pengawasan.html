@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengawasan · Prototype RuangUjian</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pengawasan" data-title="Pengawasan" class="space-y-5"></main>
+<script>
+// The proctor's live screen (SPEC 9). Participants are simulated, except the one who uses ujian.html in another tab.
+const STATUS = { locked: ['Terkunci', 'badge-destructive', 'lock'], offline: ['Terputus', 'badge-warning', 'wifi-off'], active: ['Mengerjakan', 'badge-success', 'pencil-line'], absent: ['Belum masuk', 'badge-outline', 'circle-dashed'], submitted: ['Selesai', 'badge-secondary', 'check'] }
+const ORDER = Object.keys(STATUS), $ = (id) => document.getElementById(id), { esc } = UI
+let filter = null, query = '', target = null, tokenShown = false
+const time = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), p = (n) => String(n).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) }
+const clock = (ms) => new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+const person = () => S.db.people.find((p) => p.id === target)
+
+function render() {
+  const { exam, session: s } = S.db
+  $('page').innerHTML = `
+    ${UI.head(esc(exam.title), `${esc(s.name)} · ${esc(s.room)} · ${clock(s.startsAt)}–${clock(s.endsAt + s.pausedMs)}`, '<span id="actions" class="contents"></span>')}
+    <div id="paused"></div>
+    <div id="counts" class="flex flex-wrap gap-2" role="group" aria-label="Saring menurut status"></div>
+    <div class="flex flex-wrap items-center gap-2"><input id="search" class="input max-w-xs bg-card" placeholder="Cari nama atau nomor" aria-label="Cari nama atau nomor" value="${esc(query)}"><span class="ml-auto flex items-center gap-2 text-sm"><span class="text-muted-foreground">Token</span><span id="token" class="flex items-center gap-1"></span></span></div>
+    <div id="list" class="overflow-hidden rounded-xl border bg-card"></div>
+    <details class="rounded-xl border bg-card"><summary class="cursor-pointer p-4 font-medium">Catatan sesi</summary><div id="log" class="border-t"></div></details>
+    <p class="proto-note">Buka <a class="underline" href="ujian.html" target="_blank">halaman ujian</a> di tab lain dan masuk sebagai Dewi (XI1-01, PIN 482915): tindakan di sini langsung terlihat di sana, dan sebaliknya. Peserta lain bergerak sendiri. Pengawas tidak melihat soal, kunci, atau nilai.</p>
+    ${UI.sheet('person', 'Peserta', '<div id="person-body" class="space-y-5"></div>')}
+    ${UI.dialog('say', 'Kirim pesan', `<p id="say-to" class="text-sm text-muted-foreground"></p>${UI.field('Pesan', '<textarea id="say-text" class="textarea" maxlength="200"></textarea>', 'Paling panjang 200 karakter. Muncul di layar peserta sekarang juga.')}`, '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="say()">Kirim</button>')}
+    ${UI.dialog('sure', '<span id="sure-title"></span>', '<p id="sure-text" class="text-sm text-muted-foreground"></p>', '<button class="btn btn-outline" data-close>Batal</button><button id="sure-yes" class="btn btn-destructive"></button>')}`
+  $('search').oninput = (e) => { query = e.target.value; update() }
+  update()
+}
+
+/** Redraws the moving parts only, so typing and an open panel are not disturbed. */
+function update() {
+  const s = S.db.session, total = S.db.questions.length
+  const people = S.db.people.map((p) => ({ p, a: S.db.attempts[p.id], status: S.statusOf(p) }))
+  const actions = s.closed ? '<span class="badge badge-secondary">Sesi ditutup</span>' : `<button class="btn btn-outline" onclick="message(null)"><i data-lucide="megaphone"></i>Pesan ke semua</button>${s.pausedAt ? '<button class="btn btn-primary" onclick="S.resume();update()"><i data-lucide="play"></i>Lanjutkan sesi</button>' : '<button class="btn btn-outline" onclick="S.pause();update()"><i data-lucide="pause"></i>Jeda sesi</button>'}<button class="btn btn-outline" onclick="closing()"><i data-lucide="square"></i>Tutup sesi</button>`
+  put('actions', actions)
+  put('paused', s.pausedAt ? '<div class="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm"><i data-lucide="pause" class="size-4 text-warning"></i>Sesi dijeda. Semua waktu berhenti dan soal disembunyikan.</div>' : '')
+  put('counts', `<button class="btn btn-sm ${filter ? 'btn-outline' : 'btn-secondary'}" aria-pressed="${!filter}" onclick="filter=null;update()">Semua <b>${people.length}</b></button>` + ORDER.map((k) => { const n = people.filter((x) => x.status === k).length; return `<button class="btn btn-sm ${filter === k ? 'btn-secondary' : 'btn-outline'} ${k === 'locked' && n ? 'border-destructive text-destructive' : ''}" aria-pressed="${filter === k}" onclick="filter='${k}';update()"><i data-lucide="${STATUS[k][2]}"></i>${STATUS[k][0]} <b>${n}</b></button>` }).join(''))
+  put('token', tokenShown ? `<b class="rounded-md bg-muted px-2 py-1 font-mono text-base tracking-widest">${s.token}</b><button class="btn btn-ghost btn-sm" onclick="tokenShown=false;update()">Sembunyikan</button><button class="btn btn-ghost btn-sm" onclick="S.renewToken();update()"><i data-lucide="refresh-cw"></i>Ganti</button>` : '<button class="btn btn-outline btn-sm" onclick="tokenShown=true;update()"><i data-lucide="eye"></i>Tampilkan</button>')
+  const q = query.trim().toLowerCase()
+  const rows = people.filter((x) => (!filter || x.status === filter) && (!q || (x.p.name + ' ' + x.p.number).toLowerCase().includes(q))).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.p.name.localeCompare(b.p.name))
+  put('list', rows.length ? `<table class="tbl"><thead><tr><th class="pl-4!">${S.word('participant')}</th><th>Status</th><th class="hidden sm:table-cell">Dijawab</th><th class="hidden text-right sm:table-cell">Sisa waktu</th><th class="hidden text-right md:table-cell">Pelanggaran</th><th class="hidden sm:table-cell"></th></tr></thead><tbody>${rows.map(({ p, a, status }) => {
+    const [label, badge, icon] = STATUS[status], left = a && status !== 'submitted' ? time(S.remaining(a)) : '–'
+    const unlock = status === 'locked' ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();act(() => S.unlock(${p.id}), 'Kunci dibuka.')">Buka kunci</button>` : ''
+    return `<tr class="cursor-pointer" onclick="show(${p.id})"><td class="max-w-40 pl-4! whitespace-normal! sm:max-w-none"><button class="text-left font-medium">${esc(p.name)}</button><div class="text-xs text-muted-foreground">${esc(p.number)}<span class="sm:hidden">${a ? ` · ${a.answered}/${total} · ${left}` : ''}</span></div></td>
+      <td><span class="badge ${badge}"><i data-lucide="${icon}"></i>${label}</span>${a?.violations ? `<div class="mt-1 text-xs text-warning md:hidden">${a.violations} pelanggaran</div>` : ''}<div class="mt-1.5 empty:hidden sm:hidden">${unlock}</div></td>
+      <td class="hidden sm:table-cell">${a ? `<div class="flex items-center gap-2"><div class="h-1.5 w-20 overflow-hidden rounded-full bg-muted"><div class="h-full bg-primary" style="width:${a.answered / total * 100}%"></div></div><span class="tabular-nums">${a.answered}/${total}</span></div>` : '–'}</td>
+      <td class="hidden text-right tabular-nums sm:table-cell">${left}</td><td class="hidden text-right tabular-nums md:table-cell ${a?.violations ? 'font-medium text-warning' : ''}">${a ? a.violations : '–'}</td>
+      <td class="hidden pr-3! text-right sm:table-cell">${unlock}</td></tr>` }).join('')}</tbody></table>` : '<p class="p-8 text-center text-sm text-muted-foreground">Tidak ada peserta yang cocok.</p>')
+  put('log', `<ul class="divide-y">${S.db.log.slice(0, 20).map((l) => `<li class="flex gap-3 px-4 py-2 text-sm"><span class="text-muted-foreground tabular-nums">${clock(l.at)}</span><span><b class="font-medium">${esc(l.whom)}</b> · ${esc(l.what)}<span class="block text-xs text-muted-foreground">oleh ${esc(l.who)}</span></span></li>`).join('')}</ul>`)
+  if (target) panel()
+  P.icons()
+}
+const put = (id, html) => { const el = $(id); if (el.dataset.html !== html) { el.dataset.html = ''; el.innerHTML = html } }
+const act = (change, done) => { try { change(); if (done) P.toast(done); update() } catch (e) { P.toast(e.message, 'error') } }
+
+const show = (id) => { target = id; $('person-body').innerHTML = ''; panel(); P.open('person') }
+function panel() {
+  const p = person(), a = S.db.attempts[p.id], status = S.statusOf(p), [label, badge] = STATUS[status], live = a && status !== 'submitted'
+  if (!$('person-body').firstChild) $('person-body').innerHTML = `<div><h3 class="text-lg font-semibold">${esc(p.name)}</h3><p class="text-sm text-muted-foreground">${esc(p.number)} · ${esc(p.group)}</p></div><div id="facts"></div><div id="panel-actions" class="space-y-5"></div>`
+  $('facts').innerHTML = `<div class="kv"><span>Status</span><span class="badge ${badge}">${label}</span></div>${a ? `<div class="kv"><span>Mulai</span><span>${clock(a.startedAt)}</span></div><div class="kv"><span>Dijawab</span><span>${a.answered} dari ${S.db.questions.length}</span></div><div class="kv"><span>Sisa waktu</span><span class="tabular-nums">${live ? time(S.remaining(a)) : '–'}</span></div><div class="kv"><span>Pelanggaran</span><span>${a.violations}</span></div>` : ''}`
+  const box = $('panel-actions'); if (box.dataset.for === status) return
+  box.dataset.for = status
+  box.innerHTML = !live ? `<p class="text-sm text-muted-foreground">${a ? 'Jawaban sudah dikumpulkan.' : 'Belum masuk. Pastikan nomor, PIN, dan token sudah benar.'}</p>` : `
+    ${status === 'locked' ? '<button class="btn btn-primary w-full" onclick="act(() => S.unlock(target), \'Kunci dibuka.\')"><i data-lucide="lock-open"></i>Buka kunci</button><p class="text-xs text-muted-foreground">Hitungan pelanggaran mulai lagi dari 0.</p>' : ''}
+    <div class="space-y-2"><label class="label" for="minutes">Tambah waktu (menit)</label><div class="flex gap-2"><input id="minutes" class="input" type="number" min="1" max="60" value="5"><button class="btn btn-outline" onclick="act(() => S.addMinutes(target, Number($('minutes').value)), 'Waktu ditambah.')">Tambah</button></div></div>
+    <div class="grid gap-2"><button class="btn btn-outline" onclick="message(target)"><i data-lucide="message-square"></i>Kirim pesan</button>
+      <button class="btn btn-outline" onclick="reset()"><i data-lucide="smartphone"></i>Reset perangkat</button>
+      <button class="btn btn-outline text-destructive" onclick="submitFor()"><i data-lucide="send"></i>Kumpulkan jawabannya</button></div>`
+  P.icons()
+}
+function message(id) { target = id ?? target; $('say').dataset.to = id ?? ''; $('say-to').textContent = 'Kepada ' + (id ? person().name : 'semua yang sedang mengerjakan'); $('say-text').value = ''; P.open('say'); $('say-text').focus() }
+const say = () => { try { S.message(Number($('say').dataset.to) || null, $('say-text').value); P.close('say'); P.toast('Pesan terkirim.'); update() } catch (e) { P.toast(e.message, 'error') } }
+function ask(title, text, yes, change, done) { $('sure-title').textContent = title; $('sure-text').textContent = text; $('sure-yes').textContent = yes; $('sure-yes').onclick = () => { P.close('sure'); act(change, done) }; P.open('sure') }
+const reset = () => ask('Reset perangkat?', `${person().name} harus masuk lagi, dan boleh memakai perangkat lain. Jawaban yang belum terkirim dari perangkat lama hilang.`, 'Reset', () => S.resetDevice(target), 'Perangkat direset.')
+const submitFor = () => ask('Kumpulkan jawabannya?', `Jawaban ${person().name} yang sudah tersimpan dikumpulkan sekarang. Ini tidak bisa dibatalkan.`, 'Kumpulkan', () => S.finishFor(target), 'Jawaban dikumpulkan.')
+const closing = () => { const n = S.db.people.filter((p) => ['active', 'offline', 'locked'].includes(S.statusOf(p))).length; ask('Tutup sesi?', `${n} pengerjaan yang masih berjalan dikumpulkan sekarang. Ini tidak bisa dibatalkan.`, 'Tutup sesi', () => S.close(), 'Sesi ditutup.') }
+// After the shell has drawn the page.
+document.addEventListener('DOMContentLoaded', () => { S.watch(update); setInterval(() => { if ($('list')) update() }, 1000); setInterval(() => { if (!document.hidden && $('list')) S.simulate() }, 2500) })
+</script>
+</body>
+</html>

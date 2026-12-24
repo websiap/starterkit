@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengaturan awal · Prototype RuangUjian</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/soal.js"></script>
+</head>
+<body>
+<div id="bar"></div>
+<main id="page" class="mx-auto max-w-2xl space-y-6 px-4 py-8 sm:py-12"></main>
+<script>
+// The first run (SPEC 4): three steps for an admin; other staff wait.
+const { esc } = Q, $ = (id) => document.getElementById(id)
+const ZONES = [['WIB', 'Jakarta, Sumatra, Jawa'], ['WITA', 'Makassar, Bali, Kalimantan Timur'], ['WIT', 'Jayapura, Ambon']]
+const DATA = { kind: null, name: '', city: '', tz: 'WIB', logo: null }
+let step = 0
+const to = (n) => { step = n; draw(); scrollTo(0, 0) }
+const words = () => S.KINDS[DATA.kind].words
+const role = () => PROTO.roles.find((r) => r.id === S.role && !r.href) ?? PROTO.roles[0]
+
+function draw() {
+  $('bar').innerHTML = protoBar(`<span>lihat sebagai</span><span class="tabs-list h-7">${PROTO.roles.filter((r) => !r.href).map((r) => `<button class="tabs-trigger px-2 py-0 text-xs" aria-selected="${role().id === r.id}" onclick="S.role='${r.id}';draw()">${r.label}</button>`).join('')}</span>`)
+  if (role().id !== 'admin') {
+    $('page').innerHTML = '<div class="space-y-3 py-20 text-center"><i data-lucide="hourglass" class="mx-auto size-10 text-muted-foreground"></i><h1 class="text-xl font-semibold">RuangUjian belum disiapkan. Minta admin menyelesaikan pengaturan awal.</h1></div>'
+    return P.icons()
+  }
+  const steps = ['Jenis lembaga', 'Identitas', 'Mulai']
+  $('page').innerHTML = `<ol class="flex items-center gap-2 text-sm">${steps.map((s, i) => `<li class="flex items-center gap-2 ${i === step ? 'font-medium' : 'text-muted-foreground'}" ${i === step ? 'aria-current="step"' : ''}><span class="flex size-6 items-center justify-center rounded-full text-xs ${i <= step ? 'bg-primary text-primary-foreground' : 'bg-muted'}">${i < step ? '✓' : i + 1}</span><span class="${i === step ? '' : 'hidden sm:inline'}">${s}</span></li>${i < 2 ? '<li aria-hidden="true" class="h-px flex-1 bg-border"></li>' : ''}`).join('')}</ol>${[kind, identity, begin][step]()}`
+  P.icons()
+}
+const title = (h, p) => `<div class="space-y-1"><h1 class="text-2xl font-semibold tracking-tight">${h}</h1><p class="text-muted-foreground">${p}</p></div>`
+const foot = (label, next) => `<div class="flex justify-between gap-2 pt-2">${step ? '<button type="button" class="btn btn-outline h-11" onclick="to(step - 1)">Kembali</button>' : '<span></span>'}<button class="btn btn-primary h-11 px-6" ${next}>${label}</button></div>`
+
+function kind() {
+  const d = DATA.kind && S.KINDS[DATA.kind]
+  return `${title('Untuk apa RuangUjian dipakai?', 'Ini mengatur sebutan dan bawaan ujian baru. Semua fitur tetap ada, dan bisa diganti kapan saja.')}
+    <div class="grid gap-3" role="radiogroup" aria-label="Jenis lembaga">${Object.entries(S.KINDS).map(([k, v]) => `<button role="radio" aria-checked="${DATA.kind === k}" onclick="DATA.kind='${k}';draw()" class="flex items-center gap-4 rounded-xl border bg-card p-4 text-left hover:border-primary/50 aria-checked:border-primary aria-checked:ring-1 aria-checked:ring-primary"><span class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${v.icon}" class="size-5"></i></span><span><b class="block">${v.label}</b><span class="text-sm text-muted-foreground">${v.hint}</span></span></button>`).join('')}</div>
+    ${d ? `<div class="space-y-2 rounded-xl bg-muted p-4 text-sm"><p>Di aplikasi: <b>${d.words.participant}</b>, <b>${d.words.group}</b>, <b>${d.words.subject}</b>, <b>${d.words.teacher}</b>.</p><p>Ujian baru: ${d.defaults.tries === 1 ? 'satu kali mengerjakan' : `boleh ${d.defaults.tries} kali mengerjakan`}, ${d.defaults.release === 'submit' ? 'nilai dan pembahasan langsung muncul' : 'nilai diumumkan oleh kamu'}, ${d.defaults.lock ? `terkunci setelah ${d.defaults.lock} pelanggaran` : 'pelanggaran hanya dicatat'}${d.defaults.entry === 'open' ? ', masuk lewat tautan' : ''}.</p></div>` : ''}
+    ${foot('Lanjut', `onclick="to(1)" ${d ? '' : 'disabled'}`)}`
+}
+function identity() {
+  return `${title('Identitas lembaga', 'Muncul di halaman ujian dan kepala dokumen cetak.')}
+    <form class="space-y-5" onsubmit="event.preventDefault();toBegin()" novalidate>
+      <div class="space-y-2"><label class="label" for="name">Nama lembaga</label><input id="name" class="input h-11 bg-card" maxlength="100" value="${esc(DATA.name)}" oninput="DATA.name=this.value;$('error').hidden=true"><p id="error" role="alert" class="text-sm text-destructive" hidden></p></div>
+      <div class="space-y-2"><label class="label" for="city">Kota</label><input id="city" class="input h-11 bg-card" value="${esc(DATA.city)}" oninput="DATA.city=this.value"></div>
+      <fieldset class="space-y-2"><legend class="label mb-2">Zona waktu</legend><div class="grid gap-2 sm:grid-cols-3">${ZONES.map(([z, where]) => `<label class="flex cursor-pointer items-center gap-3 rounded-lg border bg-card p-3 has-checked:border-primary has-checked:ring-1 has-checked:ring-primary"><input type="radio" name="tz" class="size-4 accent-primary" ${DATA.tz === z ? 'checked' : ''} onchange="DATA.tz='${z}'"><span><b class="block text-sm">${z}</b><span class="text-xs text-muted-foreground">${where}</span></span></label>`).join('')}</div></fieldset>
+      <div class="space-y-2"><span class="label">Logo (boleh nanti)</span><div class="flex items-center gap-3"><span class="flex size-14 items-center justify-center overflow-hidden rounded-lg border bg-card">${DATA.logo ? `<img src="${DATA.logo}" alt="Logo" class="size-full object-contain">` : '<i data-lucide="image" class="size-5 text-muted-foreground"></i>'}</span><label class="btn btn-outline cursor-pointer">Pilih gambar<input type="file" accept="image/*" class="sr-only" onchange="DATA.logo=URL.createObjectURL(this.files[0]);draw()"></label></div></div>
+      ${foot('Lanjut', '')}</form>`
+}
+function toBegin() { if (!DATA.name.trim()) { $('error').textContent = 'Nama lembaga wajib diisi.'; $('error').hidden = false; return $('name').focus() } to(2) }
+function begin() {
+  const w = words(), low = w.participant.toLowerCase()
+  const card = (icon, t, d, href, main) => `<button onclick="finish('${href}')" class="flex w-full items-center gap-4 rounded-xl border bg-card p-4 text-left hover:border-primary/50 ${main ? 'border-primary' : ''}"><span class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${icon}" class="size-5"></i></span><span class="flex-1"><b class="block">${t}</b><span class="text-sm text-muted-foreground">${d}</span></span><i data-lucide="chevron-right" class="size-5 text-muted-foreground"></i></button>`
+  return `${title('Mau mulai dari mana?', `${esc(DATA.name)} sudah siap. Pilih satu; yang lain bisa menyusul.`)}
+    <div class="grid gap-3">${card('flask-conical', 'Coba dengan contoh', 'Satu bank soal, satu ujian, dan satu sesi yang sudah dibuka. Bisa dihapus sekali tekan.', 'app-pengawasan.html', true)}${card('library', 'Buat bank soal', 'Tulis soal, atau impor dari Word dan Excel.', 'app-soal.html')}${card('users', `Tambah ${low}`, `Impor daftar ${low} dari Excel, atau tulis satu per satu.`, '')}</div>
+    <div class="flex justify-between gap-2 pt-2"><button class="btn btn-outline h-11" onclick="to(step - 1)">Kembali</button><button class="btn btn-ghost h-11" onclick="finish('app-pengawasan.html')">Lewati</button></div>`
+}
+function finish(href) {
+  if (!href) return P.toast('Halaman ini belum ada di prototype.')
+  try { S.finishSetup(DATA); location.href = href } catch (error) { P.toast(error.message, 'error') }
+}
+draw()
+</script>
+</body>
+</html>

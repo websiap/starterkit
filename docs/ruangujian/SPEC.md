@@ -181,7 +181,7 @@ Screen **Siswa** (or its equivalent): search by name or number, filter by group,
 ## 6. Question banks
 
 - A bank belongs to its maker. **Bagikan** lets other staff read and copy it; only the owner and admins edit it.
-- The editor shows the question as participants will see it. Order is changed by dragging or with buttons.
+- The editor opens in a sheet over the list (the whole screen on a phone) and shows the question as participants will see it. Previous and next go through the bank. Leaving with unsaved changes asks first: "Perubahan pada soal ini belum disimpan." Points always show; passage, audio, and explanation show only when filled in or added with their button. (User, 2026-12-25.) Order is changed by dragging or with buttons.
 - **Audio** can be added to a question of any type, with a limit on plays (none, or 1–5). Several questions can use the same clip, chosen from those already in the bank.
 - **Bacaan**: a text, with images if needed, that several questions of the bank share. It is written once and edited in one place. Deleting one that questions use is refused: "Bacaan ini masih dipakai {n} soal."
 - **Import** from `.docx`, `.xlsx`, or pasted text, all read in the browser, always with a preview to correct before saving:
@@ -216,6 +216,8 @@ An exam takes questions from one or more banks: chosen one by one, or "ambil n s
 - Exams with attempts can be archived. Only an admin deletes one, after typing its title; its results go too.
 
 **Sessions** of a published exam: name, room, start and end, entry, groups and single participants (registered), proctors, and whether a token is needed.
+
+The exam's page lists its sessions as running, coming, and finished. A session is made and changed in a sheet over that list, which says at once how many take part, who is already in another session, and how late somebody may start without losing time. The start and the way of entering cannot change once a session runs.
 
 - "Waktu selesai harus setelah waktu mulai.", "Rentang sesi lebih pendek dari durasi ujian." (a warning, not a refusal: section 8 says what happens).
 - A participant may be in only one open or coming session of an exam: "{n} siswa sudah ada di sesi lain ujian ini." with their names.
