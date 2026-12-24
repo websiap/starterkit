@@ -100,6 +100,21 @@ export type EssayPage = { id: number; n: number; body: string; points: number; r
 /** For the spreadsheet: points and answers of the attempts that count. */
 export type Recap = { questions: ExamQuestion[]; rows: { id: number; scores: Record<string, number | null>; answers: Answers }[] }
 
+/** SPEC 12, over everybody's first try. `ease` and `gap` go from 0 to 1 (`gap` from -1), rounded to two decimals. */
+export type Analysis = { count: number; items: ItemFigures[] }
+export type ItemFigures = {
+  id: number; n: number; type: QuestionType; body: string
+  /** Tries whose points for this question are known; null figures have nothing to count yet. */
+  count: number; empty: number; ease: number | null
+  /** Tries with a complete score, and best minus worst 27% of them; null below 30. */
+  scored: number; gap: number | null
+  /** `single` only: `idle` is a wrong option that nearly nobody chose. */
+  options: { t: string; ok: boolean; chosen: number; idle: boolean }[] | null
+  check: 'gap' | 'hard' | null
+}
+/** What the cards show. Only admins get them (SPEC 13). */
+export type LoginCard = { id: number; number: string; name: string; group: string; pin: string }
+
 export const LIMITS = { body: 10_000, passage: 20_000, explanation: 5_000, rubric: 5_000, option: 2_000, answer: 200, essay: 20_000, examQuestions: 200, bankQuestions: 1_000, importRows: 200, importTotal: 2_000 } as const
 
 /** Drafts that would lose something: titles of one's own exams, and how many belong to others. */
@@ -141,7 +156,7 @@ export type LogRow = { id: number; action: string; detail: string; created_at: s
 export type WatchPage = {
   id: number; exam_id: number; title: string; name: string; room: string; entry: 'registered' | 'open'; code: string; token: string | null; starts_at: string; until: string; phase: Phase; paused: boolean
   /** May also close the session: the exam's owner or an admin. */
-  owner: boolean; total: number; lock: number; group: string
+  owner: boolean; total: number; lock: number; group: string; proctors: string[]
   people: { id: number; name: string; number: string; group: string }[]; rows: WatchRow[]; log: LogRow[]
 }
 export type WatchEvent = { t: 'row'; row: Omit<WatchRow, 'number'> } | { t: 'online'; id: number; on: boolean } | { t: 'who'; ids: number[] } | { t: 'refresh' }

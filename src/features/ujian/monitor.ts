@@ -8,7 +8,7 @@ import { conflict, integer, invalid, isError, missing, text, type AppError, type
 import { examOf, paperOf } from './exams'
 import { wordsOf } from './kinds'
 import { note, reached } from './live'
-import { invited, logAction } from './schedule'
+import { invited, logAction, linksOf } from './schedule'
 import { NO_SESSION, newToken, pick, sessionOf, type Session } from './sessions'
 
 type Watched = { me: Staff; session: Session; exam: Exam; owner: boolean }
@@ -35,6 +35,7 @@ export function watchPage(sql: SqlStorage, userId: number, id: number): WatchPag
     id, exam_id: exam.id, title: exam.title, name: session.name, room: session.room, entry: session.entry, code: session.code, token: session.token, owner: open.owner,
     starts_at: session.starts_at, until: session.closed_at ?? new Date(sessionEnd(session, now)).toISOString(), phase: phaseOf(session, now), paused: !!session.paused_at && !session.closed_at,
     total: source.questions.length, lock: exam.settings.watch ? exam.settings.lock : 0, group: wordsOf(getSetting(sql, 'ujian.kind')).group,
+    proctors: linksOf(sql, id).proctors.map(person => person.name),
     people: people.map(({ id, name, number, group_name }) => ({ id, name, number, group: group_name })),
     rows: attempts.map(attempt => ({ ...rowOf({ attempt, session, source }, now), number: numbers.get(attempt.participant_id ?? -1) ?? '' })),
     log: sql.exec<WatchPage['log'][number]>(`SELECT l.id, l.action, l.detail, l.created_at, coalesce(a.name, '') AS whom, coalesce(nullif(u.display_name, ''), u.username, '') AS who

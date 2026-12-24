@@ -117,11 +117,16 @@ const lostImage = (sql: SqlStorage, texts: string[]): AppError | null => {
     ? invalid('Ada gambar yang sudah tidak tersimpan. Hapus dari teks, lalu pasang lagi.') : null
 }
 
-export function savePassage(sql: SqlStorage, userId: number, bankId: number, input: Record<string, unknown>, id: number | null = null): { id: number } | AppError {
-  const bank = ownBank(sql, userId, bankId), title = text(input.title), body = text(input.body)
-  if (isError(bank)) return bank
+function checkPassage(input: Record<string, unknown> | undefined): { title: string; body: string } | AppError {
+  const title = text(input?.title), body = text(input?.body)
   if (!title || title.length > 100) return invalid('Isi judul bacaan, paling panjang 100 karakter.')
-  if (!body || body.length > LIMITS.passage) return invalid('Isi bacaan, paling panjang 20.000 karakter.')
+  return !body || body.length > LIMITS.passage ? invalid('Isi bacaan, paling panjang 20.000 karakter.') : { title, body }
+}
+export function savePassage(sql: SqlStorage, userId: number, bankId: number, input: Record<string, unknown>, id: number | null = null): { id: number } | AppError {
+  const bank = ownBank(sql, userId, bankId), checked = checkPassage(input)
+  if (isError(bank)) return bank
+  if (isError(checked)) return checked
+  const { title, body } = checked
   const lost = lostImage(sql, [body])
   if (lost) return lost
   const now = new Date().toISOString()
@@ -150,11 +155,12 @@ export function importQuestions(sql: SqlStorage, userId: number, bankId: number,
     if (wrong) return invalid(`Soal ke-${i + 1}: ${wrong.error}`)
     ready.push({ question: { ...question as QuestionCore, audio_id: null, audio_plays: 0 }, tags: tags as string[], passage: typeof raw.passage === 'number' && texts[raw.passage] ? raw.passage : null })
   }
-  if (ready.some(item => item.passage !== null && !(text(texts[item.passage]?.body).length <= LIMITS.passage && text(texts[item.passage]?.body)))) return invalid('Isi bacaan, paling panjang 20.000 karakter.')
+  const used = [...new Set(ready.flatMap(item => item.passage ?? []))], wrong = used.map(at => checkPassage(texts[at])).find(isError)
+  if (wrong) return wrong
   const lost = lostImage(sql, [...ready.flatMap(item => textsOf(item.question)), ...texts.map(item => text(item?.body))])
   if (lost) return lost
   const made = new Map<number, number>()
-  for (const at of new Set(ready.flatMap(item => item.passage ?? []))) {
+  for (const at of used) {
     const saved = savePassage(sql, userId, bankId, texts[at]!)
     if (isError(saved)) return saved
     made.set(at, saved.id)

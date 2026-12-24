@@ -2,13 +2,15 @@
 // The "Hasil" tab of an exam (SPEC 11): release, essays that wait, figures, everybody's score, and who never came.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarPlus, Eye, EyeOff, FileSpreadsheet, PencilLine, RefreshCw } from 'lucide-react'
+import { CalendarPlus, Eye, EyeOff, FileSpreadsheet, PencilLine, Printer, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState } from '@/ui/page'
 import { request } from '@/ui/shared'
@@ -19,6 +21,7 @@ import { NATIVE_SELECT } from '../bank/Fields'
 import { number } from '../question/Review'
 import { BriefText } from '../question/RichText'
 import { useClock, useWords } from '../words'
+import { Analysis } from './Analysis'
 import { Essays } from './Essays'
 import { Person } from './Person'
 
@@ -54,19 +57,19 @@ function Loaded({ page, data, path, reload, onMakeup }: { page: ExamPage; data: 
     <Release page={page} waiting={waiting} live={data.sessions.filter(item => item.phase !== 'done').length} working={data.working} path={path} />
     {data.working > 0 && <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{data.working} {who} masih mengerjakan.<Button variant="ghost" size="sm" onClick={reload}><RefreshCw />Muat ulang</Button></p>}
     {essays.length > 0 && <section className="space-y-2"><h2 className="font-semibold">Uraian yang perlu dikoreksi</h2><ul className="divide-y rounded-xl border bg-card">{essays.map(item => <li key={item.id} className="flex items-center gap-3 p-3 sm:px-4"><div className="min-w-0 flex-1"><div className="line-clamp-1 break-words">{item.n}. <BriefText text={item.body} /></div><p className="text-sm text-muted-foreground">{item.waiting} jawaban menunggu</p></div><Button size="sm" onClick={() => setEssay(item.id)}><PencilLine />Koreksi</Button></li>)}</ul></section>}
-    {!data.rows.length ? <EmptyState title="Belum ada yang mengumpulkan." description="Nilai muncul di sini begitu jawaban pertama dikumpulkan." /> : <section className="space-y-4">
+    {!data.rows.length ? <EmptyState title="Belum ada yang mengumpulkan." description="Nilai muncul di sini begitu jawaban pertama dikumpulkan." /> : <Tabs defaultValue="nilai" className="gap-4"><TabsList><TabsTrigger value="nilai" className="px-4">Nilai</TabsTrigger><TabsTrigger value="analisis" className="px-4">Analisis soal</TabsTrigger></TabsList><TabsContent value="analisis"><Analysis path={path} /></TabsContent><TabsContent value="nilai" className="space-y-4">
       {sums && <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3 lg:grid-cols-6">{([['Rata-rata', number(sums.average)], ['Tertinggi', number(sums.highest)], ['Terendah', number(sums.lowest)], ['Simpangan baku', number(sums.spread)], ['Lulus', sums.passed === null ? '–' : `${Math.round(sums.passed * 100)}%`], ['Sudah dinilai', `${sums.count} dari ${part.length}`]] as const).map(([label, value]) => <div key={label} className="bg-card p-3 sm:p-4"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-xl font-semibold tabular-nums">{value}</dd></div>)}</dl>}
       <div className="flex flex-wrap items-center gap-2"><Input className="w-full bg-card sm:w-56" placeholder={`Cari nama${data.rows.some(row => row.number) ? ' atau nomor' : ''}`} aria-label={`Cari ${who}`} value={query} onChange={event => narrow(setQuery)(event.target.value)} />
         {data.sessions.length > 1 && <select className={`${NATIVE_SELECT} max-w-44`} aria-label="Sesi" value={session} onChange={event => narrow(setSession)(event.target.value)}><option value="">Semua sesi</option>{data.sessions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}
         {groups.length > 1 && <select className={`${NATIVE_SELECT} max-w-44`} aria-label={words.group} value={group} onChange={event => narrow(setGroup)(event.target.value)}><option value="">Semua {words.group.toLowerCase()}</option>{groups.map(name => <option key={name} value={name}>{name}</option>)}</select>}
         <select className={NATIVE_SELECT} aria-label="Urutan" value={order} onChange={event => setOrder(event.target.value as 'score' | 'name')}><option value="score">Nilai tertinggi</option><option value="name">Nama A–Z</option></select>
-        <Button variant="outline" className="ml-auto" disabled={busy} onClick={() => void download()}><FileSpreadsheet />{busy ? 'Menyiapkan…' : 'Unduh Excel'}</Button></div>
+        <Button asChild variant="outline" className="ml-auto"><Link to={`/app/ujian/${exam.id}/rekap`}><Printer />Cetak</Link></Button><Button variant="outline" disabled={busy} onClick={() => void download()}><FileSpreadsheet />{busy ? 'Menyiapkan…' : 'Unduh Excel'}</Button></div>
       {!found.length ? <EmptyState title={`Tidak ada ${who} yang cocok.`} /> : <div className="rounded-xl border bg-card"><Table><TableHeader><TableRow><TableHead className="w-10 text-right">#</TableHead><TableHead>Nama</TableHead><TableHead className="text-right">Nilai</TableHead><TableHead className="hidden sm:table-cell">Waktu</TableHead><TableHead className="hidden md:table-cell">Pelanggaran</TableHead><TableHead className="hidden md:table-cell">Sesi</TableHead></TableRow></TableHeader>
         <TableBody>{found.slice(0, limit).map(row => <TableRow key={row.id} className="cursor-pointer" onClick={() => setPerson(row.id)}><TableCell className="text-right text-muted-foreground tabular-nums">{places.get(row.id) ?? '–'}</TableCell>
           <TableCell className="whitespace-normal"><button type="button" className="text-left font-medium break-words outline-none hover:underline focus-visible:underline" onClick={event => { event.stopPropagation(); setPerson(row.id) }}>{row.name}</button><span className="block text-xs text-muted-foreground">{[row.number, row.group, row.tries > 1 && `terbaik dari ${row.tries} percobaan`, row.submitted_by === 'time' && 'waktu habis', row.submitted_by === 'proctor' && 'dikumpulkan pengawas'].filter(Boolean).join(' · ')}</span></TableCell>
           <TableCell className="text-right"><Score row={row} pass={pass} /></TableCell><TableCell className="hidden sm:table-cell">{spent(row.seconds)}</TableCell><TableCell className="hidden tabular-nums md:table-cell">{row.violations || '–'}</TableCell><TableCell className="hidden whitespace-normal md:table-cell">{data.sessions.find(item => item.id === row.session)?.name}</TableCell></TableRow>)}</TableBody></Table>
         {found.length > limit && <div className="border-t p-2 text-center"><Button variant="ghost" onClick={() => setLimit(limit + PAGE)}>Tampilkan {Math.min(PAGE, found.length - limit)} lagi dari {found.length}</Button></div>}</div>}
-    </section>}
+    </TabsContent></Tabs>}
     {absent.map(item => <section key={item.id} className="space-y-2 rounded-xl border bg-card p-4"><div className="flex flex-wrap items-center gap-2"><h2 className="mr-auto font-semibold">{item.list.length} {who} tidak ikut {item.name}</h2>{exam.status === 'published' && <Button variant="outline" size="sm" onClick={() => onMakeup(item.id)}><CalendarPlus />Buat susulan</Button>}</div>
       <p className="text-sm text-muted-foreground">{item.list.map(row => row.group ? `${row.name} (${row.group})` : row.name).join(', ')}</p></section>)}
     {person !== null && <Person exam={exam} id={person} place={places.get(person) ?? null} onOpen={setPerson} onClose={() => setPerson(null)} />}

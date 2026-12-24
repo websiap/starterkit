@@ -150,6 +150,8 @@ describe('saving', () => {
     const bad = await send({ ...found, questions: [...found.questions, { ...found.questions[0], body: '' }] })
     expect([bad.status, await json(bad)]).toEqual([400, { error: 'Soal ke-4: Pertanyaan wajib diisi.' }])
     expect((await send({ ...found, passages: [{ title: 'x', body: '' }] })).status).toBe(400)
+    // The second passage is refused: the first must not stay behind.
+    for (const title of ['', 'x'.repeat(101)]) expect((await send({ questions: found.questions.map((question, i) => ({ ...question, passage: i % 2 })), passages: [{ title: 'x', body: 'Teks' }, { title, body: 'Teks' }] })).status).toBe(400)
     expect((await send({ questions: Array(201).fill(found.questions[0]), passages: [] })).status).toBe(400)
     expect((await send({ questions: [{ ...found.questions[0], body: '![](file:gambar-001)' }], passages: [] })).status).toBe(400)
     expect(await count()).toBe(0)

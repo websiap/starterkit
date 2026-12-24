@@ -3,7 +3,7 @@ import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/read'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { NO_STAFF, adminOnly, staff } from './access'
-import { LIMITS, conflict, forbidden, invalid, isError, missing, text, type AppError, type Group, type ImportedRow, type ParticipantRow } from './contract'
+import { LIMITS, conflict, forbidden, invalid, isError, missing, text, type AppError, type Group, type ImportedRow, type LoginCard, type ParticipantRow } from './contract'
 import { wordsOf } from './kinds'
 
 const LOGIN_MS = 12 * 3600_000
@@ -111,6 +111,15 @@ export function listParticipants(sql: SqlStorage, userId: number, search: string
   const page = listPage<Omit<ParticipantRow, 'active'> & { active: number }>(sql, `(SELECT p.id, p.number, p.name, coalesce(p.group_id, 0) AS group_id, p.active, p.pin, p.number || ' ' || p.name AS search, coalesce(g.name, '') AS group_name FROM ujian_participants p LEFT JOIN ujian_groups g ON g.id = p.group_id)`,
     `id, number, name, nullif(group_id, 0) AS group_id, group_name, active${me.admin ? ', pin' : ''}`, spec, parseListQuery(new URLSearchParams(search), spec))
   return { total: page.total, items: page.items.map(row => ({ ...row, active: !!row.active })) }
+}
+
+/** Everybody who can log in, of one group or picked by hand, for the printed cards. */
+export function loginCards(sql: SqlStorage, userId: number, { group, ids }: { group: number | null; ids: number[] | null }): { cards: LoginCard[] } | AppError {
+  const refused = adminOnly(sql, userId)
+  if (refused) return refused
+  const cards = sql.exec<LoginCard>(`SELECT p.id, p.number, p.name, coalesce(g.name, '') AS "group", p.pin FROM ujian_participants p LEFT JOIN ujian_groups g ON g.id = p.group_id
+    WHERE p.active = 1 AND (?1 IS NULL OR p.group_id = ?1) AND (?2 IS NULL OR p.id IN (SELECT value FROM json_each(?2)))`, group, ids && JSON.stringify(ids)).toArray()
+  return { cards: cards.sort((a, b) => a.group.localeCompare(b.group, 'id', { numeric: true }) || a.name.localeCompare(b.name, 'id')) }
 }
 
 /** What an import would do with each row, or, with `commit`, does. Known numbers keep their PIN. */

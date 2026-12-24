@@ -1,7 +1,8 @@
 // Results as the exam's owner sees and changes them (SPEC 10 and 11): everybody's score, release, essays, a corrected key.
+import { analyse } from './analysis'
 import type { Attempt } from './attempts'
 import { phaseOf } from './clock'
-import { conflict, integer, invalid, isError, missing, type Answers, type AppError, type AttemptReview, type EssayPage, type ExamQuestion, type Recap, type ResultRow, type ResultsPage, type Violation } from './contract'
+import { conflict, integer, invalid, isError, missing, type Analysis, type Answers, type AppError, type AttemptReview, type EssayPage, type ExamQuestion, type Recap, type ResultRow, type ResultsPage, type Violation } from './contract'
 import { NOW, forgetPaper, ownExam, paperOf, type PaperSource } from './exams'
 import { pointsOf, totalScore } from './grade'
 import { reviewQuestion } from './paper'
@@ -58,6 +59,14 @@ export function recap(sql: SqlStorage, userId: number, examId: number): Recap | 
   if (isError(source)) return source
   const rows = sql.exec<{ id: number; participant: number | null; score: number | null; seconds: number; scores: string; answers: string }>("SELECT a.id, a.participant_id AS participant, a.score, coalesce(a.seconds, 0) AS seconds, a.scores, a.answers FROM ujian_attempts a JOIN ujian_sessions s ON s.id = a.session_id WHERE s.exam_id = ? AND a.status = 'submitted' ORDER BY a.id", examId).toArray()
   return { questions: source.questions, rows: bestOf(rows).map(({ id, scores, answers }) => ({ id, scores: JSON.parse(scores), answers: JSON.parse(answers) })) }
+}
+
+/** How each question did (SPEC 12), read when somebody opens it. */
+export function analysis(sql: SqlStorage, userId: number, examId: number): Analysis | AppError {
+  const source = ownPaper(sql, userId, examId)
+  if (isError(source)) return source
+  const rows = sql.exec<Graded>("SELECT a.id, a.score, a.scores, a.answers FROM ujian_attempts a JOIN ujian_sessions s ON s.id = a.session_id WHERE s.exam_id = ? AND a.status = 'submitted' AND a.try = 1", examId).toArray()
+  return analyse(source.questions, rows.map(row => ({ id: row.id, score: row.score, scores: JSON.parse(row.scores), answers: JSON.parse(row.answers) })))
 }
 
 /** Shows the results to participants, or takes them back. Only for an exam whose owner decides when. */

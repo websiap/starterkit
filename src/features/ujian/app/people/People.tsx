@@ -2,8 +2,8 @@
 // `/app/peserta`: participants and their groups (SPEC 5). Only admins change them and see PINs.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FileSpreadsheet, FolderInput, KeyRound, Pencil, Plus, Trash2, UserCheck, UserX, Users } from 'lucide-react'
-import { useOutletContext } from 'react-router-dom'
+import { FileSpreadsheet, FolderInput, IdCard, KeyRound, Pencil, Plus, Trash2, UserCheck, UserX, Users } from 'lucide-react'
+import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -46,11 +46,11 @@ export default function People() {
   const remove = (row: ParticipantRow) => setAsking({ title: `Hapus ${row.name}?`, text: `${words.participant} ini keluar dari daftar dan dari semua sesi. Yang sudah punya hasil ujian tidak bisa dihapus.`, off: row.active ? () => switchTo([row.id], false) : undefined, remove: async () => { await request(`/api/ujian/participants/${row.id}`, 'DELETE'); tick([row.id], false); toast.success(`${words.participant} dihapus.`) } })
   const add = <><Button variant="outline" onClick={() => setOpen('import')}><FileSpreadsheet />Impor dari Excel</Button><Button onClick={() => setForm('new')}><Plus />Tambah {who}</Button></>
   return <div className="space-y-5">
-    <PageHeader title={words.participant} description={admin ? `Setiap ${who} masuk dengan nomor dan PIN-nya.` : `Daftar ${who}. PIN dan perubahan data diurus admin.`} actions={admin && !untouched ? <><Button variant="outline" onClick={() => setOpen('groups')}>Kelola {team}</Button>{add}</> : undefined} />
+    <PageHeader title={words.participant} description={admin ? `Setiap ${who} masuk dengan nomor dan PIN-nya.` : `Daftar ${who}. PIN dan perubahan data diurus admin.`} actions={admin && !untouched ? <><Button asChild variant="outline"><Link to="/app/peserta/kartu"><IdCard />Cetak kartu</Link></Button><Button variant="outline" onClick={() => setOpen('groups')}>Kelola {team}</Button>{add}</> : undefined} />
     {untouched ? <EmptyState icon={Users} title={`Belum ada ${who}.`} description={admin ? `Impor daftarnya dari Excel, atau tambahkan satu per satu. Untuk ujian lewat tautan, ${who} tidak perlu didaftarkan.` : 'Minta admin menambahkannya.'} action={admin && <div className="flex flex-wrap justify-center gap-2">{add}</div>} />
       : <DataTable table={table} columns={columns} rowKey={row => row.id} facets={facets} searchPlaceholder="Cari nama atau nomor" empty={`Belum ada ${who}.`} actions={admin ? row => <RowActions label={`Pilihan untuk ${row.name}`} actions={[{ label: 'Ubah', icon: Pencil, onSelect: () => setForm(row) }, { label: 'Buat PIN baru', icon: KeyRound, onSelect: () => setRenew(row) }, { label: row.active ? 'Nonaktifkan' : 'Aktifkan lagi', icon: row.active ? UserX : UserCheck, onSelect: () => void switchTo([row.id], !row.active).catch(failed) }]} danger={[{ label: 'Hapus', icon: Trash2, onSelect: () => remove(row) }]} /> : undefined} />}
     {picked.size > 0 && <div className="sticky bottom-3 flex flex-wrap items-center gap-2 rounded-xl border bg-popover p-3 shadow-lg"><span className="mr-auto text-sm font-medium">{picked.size} {who} dipilih</span><Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Batal</Button>
-      <Button variant="outline" size="sm" onClick={() => setOpen('move')}><FolderInput />Pindahkan</Button><Button variant="outline" size="sm" onClick={() => void switchTo([...picked], true).catch(failed)}>Aktifkan</Button><Button variant="outline" size="sm" onClick={() => void switchTo([...picked], false).catch(failed)}>Nonaktifkan</Button></div>}
+      <Button variant="outline" size="sm" onClick={() => setOpen('move')}><FolderInput />Pindahkan</Button><Button asChild variant="outline" size="sm"><Link to={`/app/peserta/kartu?pilih=${[...picked].join(',')}`}><IdCard />Cetak kartu</Link></Button><Button variant="outline" size="sm" onClick={() => void switchTo([...picked], true).catch(failed)}>Aktifkan</Button><Button variant="outline" size="sm" onClick={() => void switchTo([...picked], false).catch(failed)}>Nonaktifkan</Button></div>}
     {form && <PersonForm key={form === 'new' ? 'new' : form.id} person={form === 'new' ? null : form} groups={groups} onClose={() => setForm(null)} onMade={setPin} />}
     {open === 'move' && <Move count={picked.size} groups={groups} onClose={() => setOpen(null)} onMove={group => change([...picked], { group_id: group }, n => `${n} ${who} dipindahkan.`)} />}
     <Groups open={open === 'groups'} groups={groups} onClose={() => setOpen(null)} />

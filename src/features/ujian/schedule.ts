@@ -17,7 +17,7 @@ const time = (ms: number) => new Date(ms).toISOString()
 /** Everybody who may log in and belongs to these groups or is named alone. */
 const membersOf = (sql: SqlStorage, groups: number[], participants: number[]): Member[] =>
   sql.exec<Member>("SELECT p.id, p.number, p.name, p.active, coalesce(g.name, '') AS group_name FROM ujian_participants p LEFT JOIN ujian_groups g ON g.id = p.group_id WHERE p.active = 1 AND (p.group_id IN (SELECT value FROM json_each(?)) OR p.id IN (SELECT value FROM json_each(?))) ORDER BY p.name", JSON.stringify(groups), JSON.stringify(participants)).toArray()
-const linksOf = (sql: SqlStorage, id: number) => ({
+export const linksOf = (sql: SqlStorage, id: number) => ({
   groups: sql.exec<Person>('SELECT g.id, g.name FROM ujian_session_groups l JOIN ujian_groups g ON g.id = l.group_id WHERE l.session_id = ? ORDER BY g.name', id).toArray(),
   participants: sql.exec<Person & { number: string }>('SELECT p.id, p.name, p.number FROM ujian_session_participants l JOIN ujian_participants p ON p.id = l.participant_id WHERE l.session_id = ? ORDER BY p.name', id).toArray(),
   proctors: sql.exec<Person>("SELECT u.id, coalesce(nullif(u.display_name, ''), u.username) AS name FROM ujian_session_proctors l JOIN users u ON u.id = l.user_id WHERE l.session_id = ? ORDER BY name", id).toArray(),

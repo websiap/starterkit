@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 8, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 9, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -105,8 +105,8 @@ Exit: a Word file of 40 questions becomes a bank after a look at the preview. Te
 
 ### 8. Item analysis and printing
 
-- [ ] Item analysis on the results page.
-- [ ] Print pages: cards with a QR code, attendance list, recap.
+- [x] Item analysis on the results page.
+- [x] Print pages: cards with a QR code, attendance list, recap.
 
 Exit: a teacher sees which questions to repair, and a school prints what it needs in the room. Tests: TC-32, TC-36 (browser).
 
@@ -180,6 +180,10 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - **`Kunci jawaban:`, `Jawaban:`, `Skor:`, and `Bobot:` are understood too**, and a key may be the text of the option. A fraction such as 1/2 is one answer, not two.
 - **A picture or symbol of Word that cannot be read marks its question**, as an equation does, so nothing disappears silently.
 - **Without R2, questions with pictures are refused in the preview** until the mark is taken out; the others can be imported.
+- **Item analysis works with rounded figures**, so the label always fits the number beside it. Unused options are marked from 30 attempts, "answered right by under 10%" from 10, and right means full points; for an essay the average counts, because full points are rare.
+- **"Daya beda" uses attempts with a complete score**: with ungraded essays it says "Menunggu koreksi uraian".
+- **Cards are printed for everybody, one group, or people picked in the list**; the inactive get none. Whoever may watch a session may print its attendance list; for an open session nobody has entered yet, it has 25 empty rows.
+- **The recap starts a new page for each group**, sorted by name, with those who did not take part, the average, and a place for the exam owner's signature.
 
 ## Progress log
 
@@ -192,3 +196,4 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - 2026-12-25: phase 5. Sockets, the monitoring screen, violations, full screen, and every proctor's action. In Chromium with a proctor at 1280 px and a phone at 360 px: a pause shows on the phone after 0.15 seconds; message, lock, unlock, extra time, reload, reset, and going on with the code on a second device all work.
 - 2026-12-25: phase 6. The tab Hasil: release, essays, figures, everybody's best, one person's answers, who never came, and an Excel file with three sheets; the participant's result with ranking, key, and explanations; correcting a key. In Chromium: three participants handed in all nine types, two essays were graded with names hidden, the result was announced, and it was read on a phone at 360 px.
 - 2026-12-25: phase 7. Import from text, `.docx`, and `.xlsx` with a preview, and a template with an example of every type. In Chromium: a Word file of 40 questions with automatic numbering, a picture, a power, and an equation; one line corrected, all 40 saved with the picture uploaded; then the template itself, one question changed in the editor. The Word file was made by a script after Word's format, not by Word itself.
+- 2026-12-25: phase 8. Item analysis in the tab Hasil, and the print pages. TC-36 in Chromium, printed to PDF: 45 cards on 6 pages, an attendance list of 70 on 3, and a recap of two groups, no row cut and the table heading repeated on every page. The import of phase 7 now also saves nothing when a later passage has no title.

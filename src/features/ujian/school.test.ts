@@ -1,7 +1,7 @@
 // Participants, exams, and sessions as a school's staff manage them (SPEC 5 and 7).
 import { describe, expect, it } from 'vitest'
 import { accountSession } from '../../../tests/helpers'
-import type { ExamPage, ImportedRow, ParticipantRow, SessionNotes, SessionRow } from './contract'
+import type { ExamPage, ImportedRow, LoginCard, ParticipantRow, SessionNotes, SessionRow } from './contract'
 import { Browser, at, bootstrapAdmin, call, db, inDb, json, makeExam, makeSession, ok, setup } from './testing'
 
 const api = (cookie: string) => ({
@@ -25,6 +25,20 @@ describe('participants', () => {
     expect(seen).not.toContain(pin)
     for (const [method, path, body] of [['POST', 'participants', { number: '2', name: 'B' }], ['PUT', `participants/${id}`, { name: 'B' }], ['POST', `participants/${id}/pin`, {}], ['DELETE', `participants/${id}`, undefined], ['PATCH', 'participants', { ids: [id], active: false }], ['POST', 'participants/import', { rows: [{ number: '3', name: 'C' }] }], ['POST', 'groups', { name: 'X' }]] as const)
       expect((await api(teacher).send(method, path, body)).status, `${method} ${path}`).toBe(403)
+  })
+
+  it('gives login cards to admins only, of one group or some people, without the inactive (TC-04)', async () => {
+    const { cookie, user } = await bootstrapAdmin(), teacher = await accountSession(cookie, 'guru', 'member'), group = ok(await db().ujianGroupSave(user.id, { name: 'X IPA 1' })).id
+    const a = await add(user.id, '1', { name: 'Zaki' }), b = await add(user.id, '2', { name: 'Ani', group_id: group }), c = await add(user.id, '3', { name: 'Budi', group_id: group }), off = await add(user.id, '4', { group_id: group })
+    await db().ujianParticipantUpdate(user.id, off.id, { active: false })
+    const refused = await api(teacher).get('participants/cards'), text = await refused.text()
+    expect(refused.status).toBe(403)
+    for (const { pin } of [a, b, c]) expect(text).not.toContain(pin)
+    const cards = async (query = '') => (await json<{ cards: LoginCard[] }>(api(cookie).get(`participants/cards${query}`))).cards
+    expect(await cards()).toEqual([{ id: a.id, number: '1', name: 'Zaki', group: '', pin: a.pin }, { id: b.id, number: '2', name: 'Ani', group: 'X IPA 1', pin: b.pin }, { id: c.id, number: '3', name: 'Budi', group: 'X IPA 1', pin: c.pin }])
+    expect((await cards(`?kelas=${group}`)).map(card => card.name)).toEqual(['Ani', 'Budi'])
+    expect((await cards(`?pilih=${c.id},${off.id},x`)).map(card => card.name)).toEqual(['Budi'])
+    expect(await cards('?pilih=')).toEqual([])
   })
 
   it('searches, filters, moves, and renews', async () => {

@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // An exam's sessions: running, coming, and finished, with what would go wrong (SPEC 7).
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { CalendarClock, CalendarPlus, CircleCheck, CircleHelp, Link2, MapPin, MonitorPlay, Pencil, PencilLine, Plus, Square, Trash2, TriangleAlert, UserCheck, Users, type LucideIcon } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { CalendarClock, CalendarPlus, CircleCheck, CircleHelp, Link2, MapPin, MonitorPlay, Pencil, PencilLine, Plus, Printer, Square, Trash2, TriangleAlert, UserCheck, Users, type LucideIcon } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -39,13 +39,13 @@ export function Sessions({ page, creating, onCreate, makeup }: { page: ExamPage;
 
 const names = (list: string[]) => list.slice(0, 3).join(', ') + (list.length > 3 ? `, dan ${list.length - 3} lainnya` : '')
 function Card({ session: s, usable, onEdit, onMakeup, onClose, onDelete, onWhy }: { session: SessionRow; usable: boolean; onEdit: () => void; onMakeup: () => void; onClose: () => void; onDelete: () => void; onWhy: () => void }) {
-  const who = useWords().participant.toLowerCase(), { range } = useClock()
+  const who = useWords().participant.toLowerCase(), { range } = useClock(), navigate = useNavigate()
   const fact = (Icon: LucideIcon, text: ReactNode) => <span className="flex min-w-0 items-center gap-1.5"><Icon className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{text}</span></span>
   const people = s.entry === 'open' ? `Lewat tautan, paling banyak ${s.max_open}` : [s.groups.map(group => group.name).join(', '), s.participants.length > 0 && `${s.participants.length} ${who} dipilih`].filter(Boolean).join(' + ') + (s.groups.length ? ` (${s.expected})` : '')
   return <li className="space-y-3 rounded-xl border bg-card p-4">
     <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><h3 className="font-medium break-words">{s.name}{s.paused && <Badge variant="secondary" className="ml-2">Dijeda</Badge>}</h3><p className="text-sm">{range(s.starts_at, s.until)}</p>{s.token && s.phase !== 'done' && <p className="text-sm text-muted-foreground">Token <b className="font-mono tracking-wider text-foreground">{s.token}</b></p>}</div>
       {s.phase !== 'coming' && <Button asChild size="sm" variant={s.phase === 'open' ? 'default' : 'outline'}><Link to={`/app/pengawasan/${s.id}`}><MonitorPlay />{s.phase === 'open' ? 'Awasi' : 'Lihat'}</Link></Button>}
-      <RowActions label={`Pilihan untuk ${s.name}`} actions={[{ label: 'Ubah', icon: Pencil, hidden: s.phase === 'done' || !usable, onSelect: onEdit }, { label: 'Salin tautan', icon: Link2, hidden: s.phase === 'done', onSelect: () => void copyText(linkOf(s.code), 'Tautan disalin.') }, { label: 'Kenapa tidak muncul?', icon: CircleHelp, hidden: s.entry === 'open' || s.phase === 'done', onSelect: onWhy }]}
+      <RowActions label={`Pilihan untuk ${s.name}`} actions={[{ label: 'Ubah', icon: Pencil, hidden: s.phase === 'done' || !usable, onSelect: onEdit }, { label: 'Salin tautan', icon: Link2, hidden: s.phase === 'done', onSelect: () => void copyText(linkOf(s.code), 'Tautan disalin.') }, { label: 'Cetak daftar hadir', icon: Printer, onSelect: () => navigate(`/app/pengawasan/${s.id}/hadir`) }, { label: 'Kenapa tidak muncul?', icon: CircleHelp, hidden: s.entry === 'open' || s.phase === 'done', onSelect: onWhy }]}
         danger={[{ label: 'Tutup sesi', icon: Square, hidden: s.phase !== 'open', onSelect: onClose }, { label: 'Hapus', icon: Trash2, hidden: s.started > 0, onSelect: onDelete }]} /></div>
     <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">{fact(Users, people || 'Belum dipilih')}{s.room && fact(MapPin, s.room)}{fact(UserCheck, s.proctors.map(person => person.name).join(', ') || 'Tanpa pengawas')}{s.phase !== 'coming' && fact(PencilLine, `${s.started} mengerjakan, ${s.submitted} selesai`)}</div>
     {s.problems.length > 0 ? <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm"><TriangleAlert className="size-4 shrink-0 text-warning" /><span className="min-w-40 flex-1">{s.problems.join(' ')}</span>{usable && <Button variant="outline" size="sm" onClick={onEdit}>Lengkapi</Button>}</div>

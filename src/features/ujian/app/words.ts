@@ -13,6 +13,6 @@ export function useClock() {
   /** For date and time fields: an instant as `2026-01-05` and `08:30` on the institution's clock, and back. */
   const local = (iso: string | number) => { const text = new Date(new Date(iso).getTime() + offset * 3600_000).toISOString(); return { date: text.slice(0, 10), time: text.slice(11, 16) } }
   const instant = (date: string, clock: string) => { const ms = Date.parse(`${date}T${clock}:00Z`) - offset * 3600_000; return Number.isFinite(ms) ? new Date(ms).toISOString() : null }
-  return { day, time, range, zone: name, local, instant }
+  return { day, time, range, date: format({ day: 'numeric', month: 'long', year: 'numeric' }), zone: name, local, instant }
 }
 export { KINDS }

@@ -2,8 +2,8 @@
 // `/app/pengawasan/<session>`: the proctor's live screen (SPEC 9). The list is read once; after that the socket brings each change.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, CircleDashed, Eye, Lock, Megaphone, MonitorPlay, Pause, PencilLine, Play, RefreshCw, Square, WifiOff, type LucideIcon } from 'lucide-react'
-import { useParams } from 'react-router-dom'
+import { Check, CircleDashed, Eye, Lock, Megaphone, MonitorPlay, Pause, PencilLine, Play, Printer, RefreshCw, Square, WifiOff, type LucideIcon } from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -85,7 +85,7 @@ function Screen({ page, at, path, reload }: { page: WatchPage; at: number; path:
     {page.paused && <p className="flex items-center gap-2 rounded-lg bg-warning/10 px-4 py-3 text-sm"><Pause className="size-4 shrink-0 text-warning" />Sesi dijeda. Semua waktu berhenti dan soal disembunyikan.</p>}
     <div className="flex flex-wrap gap-2" role="group" aria-label="Saring menurut status"><Pick on={!filter} onClick={() => setFilter(null)}>Semua <b className="tabular-nums">{list.length}</b></Pick>
       {ORDER.map(status => { const { icon: Icon, label } = STATUS[status], n = count(status); return <Pick key={status} on={filter === status} alert={status === 'locked' && n > 0} onClick={() => setFilter(filter === status ? null : status)}><Icon />{label} <b className="tabular-nums">{n}</b></Pick> })}</div>
-    <div className="flex flex-wrap items-center gap-2"><Input className="max-w-xs bg-card" placeholder="Cari nama atau nomor" aria-label="Cari nama atau nomor" value={query} onChange={event => setQuery(event.target.value)} />
+    <div className="flex flex-wrap items-center gap-2"><Input className="max-w-xs bg-card" placeholder="Cari nama atau nomor" aria-label="Cari nama atau nomor" value={query} onChange={event => setQuery(event.target.value)} /><Button asChild variant="outline"><Link to={`/app/pengawasan/${page.id}/hadir`}><Printer />Daftar hadir</Link></Button>
       <span className="flex items-center gap-2 text-sm sm:ml-auto">{page.token === null ? page.entry === 'open' && !closed && <Button variant="outline" size="sm" onClick={() => void copyText(linkOf(page.code), 'Tautan disalin.')}>Salin tautan</Button> : !closed && <><span className="text-muted-foreground">Token</span>{token
         ? <><b className="rounded-md bg-muted px-2 py-1 font-mono text-base tracking-widest">{page.token}</b><Button variant="ghost" size="sm" onClick={() => setToken(false)}>Sembunyikan</Button><Button variant="ghost" size="sm" onClick={() => void act('token', {}, 'Token diganti. Yang sudah mulai tidak terganggu.')}><RefreshCw />Ganti</Button></>
         : <Button variant="outline" size="sm" onClick={() => setToken(true)}><Eye />Tampilkan</Button>}</>}</span></div>
