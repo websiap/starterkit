@@ -114,7 +114,7 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 
 | Path | Shows |
 |---|---|
-| `/` | Questions, 20 per page. Sorts: `Terbaru` (default), `Ramai`, `Belum terjawab` (no published answer). |
+| `/` | Questions, 20 per page. Sorts: `Terbaru` (default), `Ramai`, `Belum terjawab` (open questions without a published answer). |
 | `/t/<id>/<slug>` | A question with its comments, then answers, 20 per page: accepted first, then most votes, then oldest. An outdated slug redirects (301). |
 | `/tag`, `/tag/<slug>` | All tags by number of questions; one tag's questions with the same sorts. |
 | `/cari?q=` | Search results. |
@@ -147,7 +147,7 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 - Authors edit their own posts. Each edit of a published post stores the replaced version as a revision, except the author's own edits within 5 minutes of the last change. Members see the history at `/t/<id>/riwayat`.
 - An edit based on an old version is refused (409): "Tulisan ini sudah diubah orang lain. Muat ulang lalu coba lagi."
 - An author deletes a question only while it has no published answers: "Pertanyaan yang sudah dijawab tidak bisa dihapus." An accepted answer cannot be deleted by its author: "Jawaban yang diterima tidak bisa dihapus."
-- Deleting only hides the post (`deleted`); a moderator can restore it. Comments are deleted by their author or a moderator and cannot be edited.
+- Deleting only hides the post (`deleted`); a moderator can restore it. When a moderator deletes the accepted answer, the question has no accepted answer any more. Comments are deleted by their author or a moderator and cannot be edited.
 
 ## 6. Votes and accepted answers
 
@@ -189,12 +189,15 @@ Withdrawing a vote or acceptance takes its points back, and so does deleting the
 
 ## 9. Moderation
 
-- **Review queue** (`/app/moderasi`): waiting posts, oldest first. `Setujui` publishes the post and approves the account; the account's other waiting posts stay in the queue. `Tolak` needs a reason (5–300 characters: "Tulis alasan penolakan."), which the author sees; editing a rejected post sends it back to the queue.
+`/app/moderasi` has three tabs: `Antrean`, `Laporan`, and `Dihapus` (deleted posts, each with `Pulihkan`).
+
+- **Review queue**: waiting posts, oldest first. `Setujui` publishes the post and approves the account; the account's other waiting posts stay in the queue. `Tolak` needs a reason (5–300 characters: "Tulis alasan penolakan."), which the author sees; editing a rejected post sends it back to the queue.
 - A new account may have 3 posts waiting: "Tunggu tulisanmu yang lain ditinjau dulu."
+- **Withdrawing approval**: a button on the account's public profile, shown to moderators only.
 - After sending, the author reads "Tulisanmu menunggu ditinjau moderator." and finds it in `/app/tulisan`.
 - **Reports**: any signed-in member reports a post or comment, once while it is open: "Kamu sudah melaporkan ini." A moderator deletes the content, or dismisses the report. Reports never hide content by themselves.
-- **Closing**: a reason is required; `duplicate` also needs the other question, which must be published and not this one: "Pilih pertanyaan lain yang sama." The page shows the reason and the link.
-- **Tags** (`/app/moderasi/tag`): rename, describe, merge into another tag, delete one that no question uses.
+- **Closing**: a reason is required ("Pilih alasan menutup."); `duplicate` also needs the other question, which must be published and not this one: "Pilih pertanyaan lain yang sama." The page shows the reason and the link.
+- **Tags** (`/app/moderasi/tag`): rename, describe, merge into another tag ("Pilih tag tujuan."), delete one that no question uses ("Tag masih dipakai pertanyaan."). A name has 2–35 characters ("Nama tag harus 2–35 karakter.") and is unique ("Nama tag sudah dipakai. Gabungkan kalau maksudnya sama.").
 - **Moderators** (`/admin/moderator`): an admin adds or removes them.
 
 ### Limits against spam
@@ -211,7 +214,7 @@ Over a limit (429): "Batas harian tercapai. Coba lagi besok." Turnstile is asked
 
 ## 10. The member's pages
 
-Sidebar in `/app`: `Notifikasi` (the landing page), `Tulisan saya` (own posts by status), `Profil publik` (bio, handle), then `Moderasi` for moderators with the number waiting. Admins also see the starter's admin pages.
+Sidebar in `/app`: `Notifikasi` (the landing page), `Tulisan saya` (own posts by status), `Profil publik` (bio, handle, and the levels with their rights; "Bio paling banyak 300 karakter."), then `Moderasi` (with the number of waiting posts and open reports) and `Tag` for moderators. Admins also see the starter's admin pages.
 
 - Opening `Notifikasi` marks what it lists as read. Nobody is notified of their own action.
 - The number of unread notifications loads with each page; nothing polls.

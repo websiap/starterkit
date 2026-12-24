@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tulisan saya · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="page" data-page="tulisan" data-title="Tulisan saya" class="space-y-6"></main>
+<script>
+let show = 'semua'
+const TABS = [['semua', 'Semua'], ['published', 'Tayang'], ['pending', 'Menunggu'], ['rejected', 'Ditolak']]
+function render() {
+  const mine = S.db.posts.filter((p) => p.authorId === S.me().id && p.status !== 'deleted').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const list = mine.filter((p) => show === 'semua' || p.status === show)
+  document.getElementById('page').innerHTML = `${UI.head('Tulisan saya', 'Pertanyaan dan jawaban yang kamu kirim.', '<a class="btn btn-primary" href="situs-tanya.html">Bertanya</a>')}
+    ${S.approved() ? '' : '<p class="max-w-3xl rounded-lg bg-warning/10 px-3 py-2 text-sm">Tulisanmu ditinjau moderator sampai satu disetujui. Setelah itu tulisan berikutnya langsung tayang, dan kamu bisa berkomentar serta memberi suara.</p>'}
+    <div class="max-w-full overflow-x-auto"><div class="tabs-list" role="tablist">${TABS.map(([id, label]) => `<button class="tabs-trigger" role="tab" aria-selected="${show === id}" onclick="show = '${id}'; render()">${label} <span class="text-muted-foreground">${id === 'semua' ? mine.length : mine.filter((p) => p.status === id).length}</span></button>`).join('')}</div></div>
+    ${list.length ? `<ul class="max-w-3xl divide-y rounded-xl border bg-card">${list.map((p) => `<li class="space-y-1.5 px-4 py-3"><div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>${p.kind === 'question' ? 'Pertanyaan' : 'Jawaban'}</span>${SITE.state(p)}<span class="ml-auto">${S.ago(p.createdAt)}</span></div><a class="block font-medium hover:text-primary hover:underline" href="${SITE.url(p)}">${esc(S.questionOf(p).title)}</a><p class="line-clamp-2 text-sm text-muted-foreground">${esc(SITE.plain(p.body))}</p>${p.status === 'rejected' ? `<p class="text-sm"><b class="font-medium">Alasan:</b> ${esc(p.reason)}</p><a class="btn btn-outline btn-sm mt-1" href="situs-tanya.html?sunting=${p.id}">Sunting dan kirim lagi</a>` : ''}</li>`).join('')}</ul>` : '<p class="kosong max-w-3xl">Belum ada tulisan di sini.</p>'}`
+  P.icons()
+  if (S.db.pesan) { P.toast(S.db.pesan); delete S.db.pesan; S.save() }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pertanyaan · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="situs"></main>
+<script>
+// SPEC section 4: `/`, `/tag/<slug>` (?tag=), and `/cari` (?q=) share one list.
+const params = new URLSearchParams(location.search)
+const SORTS = [['terbaru', 'Terbaru'], ['ramai', 'Ramai'], ['belum', 'Belum terjawab']]
+const link = (change) => { const p = new URLSearchParams(params); for (const [k, v] of Object.entries(change)) v ? p.set(k, v) : p.delete(k); return `situs-beranda.html?${p}` }
+function render() {
+  const tag = params.get('tag'), q = params.get('q')?.trim(), sort = params.get('urut') ?? 'terbaru'
+  const list = S.questions({ sort, tag, q }), info = S.db.tags.find((t) => t.slug === tag)
+  const popular = S.db.tags.map((t) => [t.slug, S.tagCount(t.slug)]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 8)
+  document.getElementById('situs').innerHTML = `<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_220px]">
+    <section class="min-w-0">
+      <div class="space-y-1">
+        <h1 class="text-2xl font-semibold tracking-tight text-balance">${q ? `Hasil untuk "${esc(q)}"` : tag ? `Tag: ${esc(tag)}` : 'Tanya jawab pengembang web'}</h1>
+        <p class="text-sm text-muted-foreground">${q ? `${list.length} pertanyaan ditemukan di judul, isi, dan jawaban.` : tag ? esc(info?.description || 'Belum ada keterangan untuk tag ini.') : 'Cari dulu, siapa tahu sudah terjawab. Kalau belum, tanyakan di sini.'}</p>
+      </div>
+      <nav aria-label="Urutan" class="mt-5 flex gap-5 overflow-x-auto border-b text-sm">${SORTS.map(([id, label]) => `<a href="${link({ urut: id === 'terbaru' ? null : id })}" ${sort === id ? 'aria-current="page"' : ''} class="-mb-px border-b-2 border-transparent pb-2 whitespace-nowrap text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground">${label}</a>`).join('')}</nav>
+      ${list.length ? `<ul class="divide-y">${list.map(SITE.row).join('')}</ul>`
+        : q ? `<div class="kosong mt-6 space-y-4"><p>Tidak ada hasil untuk "${esc(q)}".</p><a class="btn btn-primary" href="situs-tanya.html?judul=${encodeURIComponent(q)}">Tanyakan ini</a></div>`
+        : `<p class="kosong mt-6">${sort === 'belum' ? 'Semua pertanyaan di sini sudah punya jawaban.' : 'Belum ada pertanyaan. Jadilah yang pertama bertanya.'}</p>`}
+    </section>
+    <aside class="space-y-3"><h2 class="text-sm font-semibold">Tag populer</h2>
+      <ul class="flex flex-wrap gap-2 lg:flex-col lg:gap-1">${popular.map(([slug, n]) => `<li class="flex items-center gap-2 text-xs text-muted-foreground lg:justify-between"><a class="tag hover:bg-accent" href="situs-beranda.html?tag=${slug}">${slug}</a>${n}</li>`).join('')}</ul>
+      <a class="text-sm text-primary underline underline-offset-2" href="situs-tag.html">Semua tag</a></aside></div>`
+  P.icons()
+}
+</script>
+</body>
+</html>

@@ -7,6 +7,7 @@
 
 document.addEventListener('DOMContentLoaded', () => {
   const page = document.getElementById('page')
+  if (!page) return // a page of the public site: assets/situs.js draws its frame
   const role = PROTO.roles.find((r) => r.id === S.role) ?? PROTO.roles[0]
   if (role.href) { location.href = role.href; return }
   const allowed = (x) => !x.roles || x.roles.includes(role.id)
@@ -15,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const user = role.user
   const item = (i) => `<a href="${i.href}" data-active="${i.id === page.dataset.page}"
       class="flex h-8 w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&>svg]:size-4 [&>svg]:shrink-0">
-      <i data-lucide="${i.icon}"></i><span class="truncate">${i.label}</span></a>`
+      <i data-lucide="${i.icon}"></i><span class="truncate">${i.label}</span>${i.count ? `<span data-count="${i.id}" class="ml-auto text-xs font-medium tabular-nums">${i.count() || ''}</span>` : ''}</a>`
   const sidebar = `<aside id="sidebar" class="no-print fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-transform md:translate-x-0">
     <div class="flex flex-col gap-2 p-2">
       <a href="${PROTO.app.home}" class="flex h-12 items-center gap-2 rounded-md p-2 hover:bg-sidebar-accent">
@@ -38,10 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <div id="scrim" class="no-print fixed inset-0 z-30 bg-black/50 md:hidden" hidden></div>`
 
   const header = `<div class="no-print flex flex-wrap items-center gap-2 border-b border-dashed border-primary/40 bg-primary/5 px-4 py-1.5 text-xs text-muted-foreground">
-      <span class="font-medium text-foreground">Prototype</span> · lihat sebagai
-      <span class="tabs-list h-7" role="tablist">${PROTO.roles.map((r) => `<button class="tabs-trigger px-2 py-0 text-xs" data-role="${r.id}" aria-selected="${r.id === role.id}">${r.label}</button>`).join('')}</span>
-      <a href="index.html" class="ml-auto underline underline-offset-2">Daftar halaman</a>
-      <button id="resetData" class="underline underline-offset-2">Reset data</button>
+      ${UI.viewer()}
     </div>
     <header class="no-print sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
     <button id="toggle" class="btn btn-ghost btn-icon -ml-1 size-7" aria-label="Buka menu"><i data-lucide="panel-left"></i></button>
@@ -51,6 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <span class="truncate font-normal text-foreground">${page.dataset.title || current?.label || ''}</span>
     </nav>
     <div class="ml-auto flex items-center gap-2">
+      <a class="btn btn-ghost btn-sm" href="situs-beranda.html"><i data-lucide="arrow-left"></i>Ke situs</a>
       <button class="btn btn-ghost btn-icon size-8" aria-label="Tema" onclick="document.documentElement.classList.toggle('dark')"><i data-lucide="sun-moon"></i></button>
     </div>
   </header>`
@@ -70,18 +69,22 @@ document.addEventListener('DOMContentLoaded', () => {
     else setOpen(aside.classList.contains('-translate-x-full'))
   })
   scrim.addEventListener('click', () => setOpen(false))
-  document.querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', () => { S.role = b.dataset.role; location.reload() }))
-  document.getElementById('resetData').addEventListener('click', () => S.reset())
   const pageRoles = page.dataset.roles?.split(/\s+/)
   if (pageRoles && !pageRoles.includes(role.id)) {
     page.innerHTML = `<div class="mx-auto max-w-md space-y-3 py-16 text-center"><i data-lucide="shield-x" class="mx-auto size-10 text-muted-foreground"></i>
-      <h1 class="text-xl font-semibold">Tidak punya akses</h1><p class="text-sm text-muted-foreground">Halaman ini bukan untuk ${role.label}. Server menjawab 403 untuk API-nya.</p></div>`
+      <h1 class="text-xl font-semibold">Tidak punya akses</h1><p class="text-sm text-muted-foreground">Halaman ini bukan untuk ${role.label}. Server menjawab seperti halaman yang tidak ada.</p></div>`
   } else window.render?.()
   P.icons()
 })
 
 /** Shared bits for pages. */
 window.UI = {
+  /** Draws the sidebar's numbers again after an action. */
+  counts() { for (const i of PROTO.nav.flatMap((g) => g.items)) { const el = document.querySelector(`[data-count="${i.id}"]`); if (el) el.textContent = i.count() || '' } },
+  /** The prototype bar's content: who looks, the page list, and the reset. */
+  viewer: () => `<label class="flex items-center gap-2"><span class="font-medium text-foreground">Prototipe</span> lihat sebagai
+      <select class="h-7 rounded-md border bg-background px-1.5 text-xs text-foreground" onchange="S.role = this.value; location.reload()">${PROTO.roles.map((r) => `<option value="${r.id}" ${r.id === S.role ? 'selected' : ''}>${r.label}</option>`).join('')}</select></label>
+      <span class="ml-auto flex gap-3"><a href="index.html" class="underline underline-offset-2">Daftar halaman</a><button onclick="S.reset()" class="underline underline-offset-2">Reset data</button></span>`,
   esc: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
   date: (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-',
   /** A right-side sheet; content filled by the page. */

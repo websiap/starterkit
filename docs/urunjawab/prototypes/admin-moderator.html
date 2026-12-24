@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moderator · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="page" data-page="moderator" data-title="Moderator" data-roles="admin" class="space-y-6"></main>
+<script>
+function render() {
+  const mods = S.db.users.filter((u) => u.moderator), rest = S.db.users.filter((u) => !u.moderator && !u.admin)
+  document.getElementById('page').innerHTML = `${UI.head('Moderator', 'Moderator meninjau tulisan, menangani laporan, dan merapikan tag. Admin selalu punya hak yang sama.')}
+    <form class="flex max-w-3xl flex-wrap gap-2" onsubmit="event.preventDefault(); const id = this.anggota.value; if (id) SITE.run(() => S.setModerator(id, true), 'Moderator ditambahkan.'); else P.toast('Pilih anggota dulu.', 'error')"><select name="anggota" class="input max-w-72" aria-label="Anggota"><option value="">Pilih anggota</option>${rest.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><button class="btn btn-primary">Jadikan moderator</button></form>
+    ${mods.length ? `<ul class="max-w-3xl divide-y rounded-xl border bg-card">${mods.map((u) => `<li class="flex items-center gap-3 px-4 py-3 text-sm">${SITE.avatar(u)}<span class="flex-1">${SITE.person(u.id)}<br><span class="text-xs text-muted-foreground">@${u.handle}</span></span><button class="btn btn-outline btn-sm" onclick="SITE.run(() => S.setModerator(${u.id}, false), 'Moderator dicabut.')">Cabut</button></li>`).join('')}</ul>` : '<p class="kosong max-w-3xl">Belum ada moderator. Admin meninjau semuanya sendiri.</p>'}`
+}
+</script>
+</body>
+</html>

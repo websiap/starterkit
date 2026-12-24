@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengaturan · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="page" data-page="pengaturan" data-title="Pengaturan" data-roles="admin" class="space-y-6"></main>
+<script>
+function render() {
+  const s = S.db.settings
+  document.getElementById('page').innerHTML = `${UI.head('Pengaturan', 'Bagian khusus UrunJawab. Login Google dan email ada di halaman pengaturan yang sama, bawaan starter.')}
+    <form id="form" class="max-w-xl space-y-8" onsubmit="event.preventDefault(); save(this)">
+      <section class="space-y-4"><h2 class="font-semibold">Reputasi</h2>
+        <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="reputation" class="mt-0.5 size-4 accent-primary" ${s.reputation ? 'checked' : ''} onchange="document.getElementById('ambang').hidden = !this.checked"><span><b class="font-medium">Poin dan tingkat</b><br><span class="text-muted-foreground">Saat mati, poin tidak tampil dan semua anggota yang disetujui boleh memberi suara turun dan membuat tag. Poin tetap dihitung.</span></span></label>
+        <div id="ambang" class="grid gap-4 sm:grid-cols-3" ${s.reputation ? '' : 'hidden'}>${[['l2', 'Aktif', 'suara turun, tag baru'], ['l3', 'Tepercaya', 'menyunting'], ['l4', 'Penjaga', 'menutup pertanyaan']].map(([id, name, right]) => UI.field(`${name} mulai`, `<input name="${id}" type="number" min="1" class="input" aria-label="Poin ${name}" value="${s[id]}">`, right)).join('')}</div></section>
+      <section class="space-y-4 border-t pt-6"><h2 class="font-semibold">Turnstile</h2><label class="flex items-start gap-3 text-sm"><input type="checkbox" name="turnstile" class="mt-0.5 size-4 accent-primary" ${s.turnstile ? 'checked' : ''}><span><b class="font-medium">Kunci sudah diisi</b><br><span class="text-muted-foreground">Verifikasi diminta dari akun yang belum disetujui.</span></span></label><p class="proto-note">Di aplikasi, bagian ini berisi site key dan secret key.</p></section>
+      <button class="btn btn-primary">Simpan</button></form>`
+}
+function save(form) { SITE.run(() => S.saveSettings({ reputation: form.reputation.checked, turnstile: form.turnstile.checked, l2: form.l2.value, l3: form.l3.value, l4: form.l4.value }), 'Pengaturan disimpan.') }
+</script>
+</body>
+</html>

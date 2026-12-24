@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profil publik · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="page" data-page="profil" data-title="Profil publik" class="space-y-6"></main>
+<script>
+function render() {
+  const me = S.me(), n = S.points(me), s = S.db.settings, level = S.level(me), next = [null, s.l2, s.l3, s.l4][level]
+  const RIGHTS = [['Warga', 0, 'Bertanya, menjawab, berkomentar, memberi suara naik, melaporkan'], ['Aktif', s.l2, 'Memberi suara turun dan membuat tag'], ['Tepercaya', s.l3, 'Menyunting tulisan orang lain'], ['Penjaga', s.l4, 'Menutup dan membuka pertanyaan']]
+  document.getElementById('page').innerHTML = `${UI.head('Profil publik', 'Yang dilihat orang lain di halaman profilmu.', `<a class="btn btn-outline" href="situs-profil.html?u=${me.handle}">Lihat profil</a>`)}
+    <form class="max-w-xl space-y-4" onsubmit="event.preventDefault(); SITE.run(() => S.saveBio(document.getElementById('bio').value), 'Profil disimpan.')">
+      ${UI.field('Nama tautan', `<input class="input" value="@${me.handle}" readonly>`, 'Dibuat dari namamu saat menulis pertama kali dan tidak berubah. Email dan username tidak pernah tampil.')}
+      ${UI.field('Bio', `<textarea id="bio" class="textarea" rows="3" aria-label="Bio">${esc(me.bio)}</textarea>`, 'Paling banyak 300 karakter.')}<button class="btn btn-primary">Simpan</button></form>
+    ${s.reputation ? `<section class="max-w-xl space-y-3 border-t pt-6"><h2 class="font-semibold">${S.nf(n)} poin, tingkat ${level} (${S.LEVELS[level]})</h2><p class="text-sm text-muted-foreground">${next ? `${S.nf(next - n)} poin lagi untuk naik tingkat.` : 'Ini tingkat tertinggi.'} Poin didapat saat orang lain memberi suara naik atau menerima jawabanmu.</p>
+      <ol class="divide-y rounded-xl border bg-card">${RIGHTS.map(([name, min, text], i) => `<li class="flex gap-3 px-4 py-3 text-sm ${i < level ? '' : 'text-muted-foreground'}"><i data-lucide="${i < level ? 'check' : 'lock'}" class="mt-0.5 size-4 shrink-0 ${i < level ? 'text-success' : ''}"></i><span class="flex-1"><b class="font-medium">${name}</b><br>${text}</span><span class="tabular-nums">${S.nf(min)}</span></li>`).join('')}</ol></section>` : ''}`
+  P.icons()
+}
+</script>
+</body>
+</html>

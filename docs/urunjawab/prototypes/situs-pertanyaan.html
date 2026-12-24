@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pertanyaan · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="situs"></main>
+<script>
+// SPEC sections 4 to 9: one question with its comments, answers, votes, and what each viewer may do.
+const id = Number(new URLSearchParams(location.search).get('id') ?? 1)
+let target = null // what the open dialog acts on
+let draft = ''
+
+const voteButton = (post, value, icon, label) => `<button class="flex size-9 items-center justify-center rounded-full border outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-label="${label}" title="${label}" aria-pressed="${post.votes[S.me()?.id] === value}" onclick="SITE.run(() => S.vote(${post.id}, ${value}))"><i data-lucide="${icon}" class="size-4"></i></button>`
+const votes = (post) => `<div class="flex shrink-0 flex-col items-center gap-1.5">${voteButton(post, 1, 'arrow-up', 'Beri suara naik')}<span class="text-lg font-semibold tabular-nums" aria-label="${S.score(post)} suara">${S.score(post)}</span>${voteButton(post, -1, 'arrow-down', 'Beri suara turun')}</div>`
+
+function actions(post) {
+  const own = S.me() && post.authorId === S.me().id, items = []
+  if (S.canEdit(post)) items.push(`<a class="aksi" href="situs-tanya.html?sunting=${post.id}"><i data-lucide="pencil"></i>Sunting</a>`)
+  if (post.status !== 'deleted' && (own || S.isMod())) items.push(`<button class="aksi" onclick="ask('hapus', ${post.id})"><i data-lucide="trash-2"></i>Hapus</button>`)
+  if (post.status === 'deleted' && S.isMod()) items.push(`<button class="aksi" onclick="SITE.run(() => S.restore(${post.id}), 'Tulisan dipulihkan.')"><i data-lucide="undo-2"></i>Pulihkan</button>`)
+  if (post.kind === 'question' && S.has(4) && post.status === 'published') items.push(post.closed ? `<button class="aksi" onclick="SITE.run(() => S.reopen(${post.id}), 'Pertanyaan dibuka lagi.')"><i data-lucide="lock-open"></i>Buka lagi</button>` : `<button class="aksi" onclick="ask('tutup', ${post.id})"><i data-lucide="lock"></i>Tutup</button>`)
+  if (!own && post.status === 'published') items.push(`<button class="aksi" onclick="report({ postId: ${post.id} })"><i data-lucide="flag"></i>Laporkan</button>`)
+  if (S.approved() && S.db.revisions.some((r) => r.postId === post.id)) items.push(`<a class="aksi" href="situs-riwayat.html?id=${post.id}"><i data-lucide="history"></i>Riwayat</a>`)
+  return items.join('')
+}
+const byline = (post, verb) => `<div class="flex items-center gap-2 text-xs text-muted-foreground">${SITE.avatar(post.authorId && S.user(post.authorId))}<span>${SITE.person(post.authorId)}<br>${verb} ${S.ago(post.createdAt)}${post.editedBy || S.db.revisions.some((r) => r.postId === post.id) ? ', disunting' : ''}</span></div>`
+
+function comments(post) {
+  const list = S.comments(post.id)
+  const text = (body) => esc(body).replace(/@([a-z0-9-]+)/g, (all, handle) => S.db.users.some((u) => u.handle === handle) ? `<a class="text-primary hover:underline" href="situs-profil.html?u=${handle}">${all}</a>` : all)
+  return `<div class="mt-3 border-t pt-1"><ul class="divide-y">${list.map((c) => `<li class="group flex items-start gap-2 py-2 text-sm"><p class="min-w-0 flex-1 break-words">${text(c.body)} <span class="text-xs text-muted-foreground">${SITE.person(c.authorId)}, ${S.ago(c.createdAt)}</span></p>
+      ${S.me() && (c.authorId === S.me().id || S.isMod()) ? `<button class="aksi size-7 px-0 justify-center" aria-label="Hapus komentar" title="Hapus komentar" onclick="SITE.run(() => S.removeComment(${c.id}), 'Komentar dihapus.')"><i data-lucide="x"></i></button>` : S.me() ? `<button class="aksi size-7 px-0 justify-center" aria-label="Laporkan komentar" title="Laporkan komentar" onclick="report({ commentId: ${c.id} })"><i data-lucide="flag"></i></button>` : ''}</li>`).join('')}</ul>
+    ${post.status !== 'published' ? '' : `<button class="aksi -ml-2 mt-1" onclick="openComment(${post.id}, this)"><i data-lucide="message-square"></i>Tulis komentar</button>
+    <form class="mt-2 space-y-2" id="k-${post.id}" hidden onsubmit="event.preventDefault(); SITE.run(() => S.comment(${post.id}, this.isi.value), 'Komentar terkirim.')"><textarea name="isi" rows="2" maxlength="600" class="textarea" aria-label="Komentar" placeholder="Minta penjelasan atau beri tambahan. Pakai @nama untuk menyebut seseorang."></textarea><button class="btn btn-secondary btn-sm">Kirim komentar</button></form>`}</div>`
+}
+function openComment(postId, button) {
+  if (!S.me()) return P.open('masuk')
+  if (!S.approved()) return P.toast('Kamu bisa berkomentar dan memberi suara setelah tulisan pertamamu disetujui.', 'error')
+  button.hidden = true; const form = document.getElementById(`k-${postId}`); form.hidden = false; form.isi.focus()
+}
+const notice = (post) => post.status === 'pending' ? '<p class="mb-3 rounded-lg bg-warning/10 px-3 py-2 text-sm">Menunggu ditinjau moderator. Baru kamu dan moderator yang bisa melihatnya.</p>'
+  : post.status === 'rejected' ? `<p class="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm"><b>Ditolak moderator.</b> ${esc(post.reason)} Sunting untuk mengirimnya lagi.</p>`
+  : post.status === 'deleted' ? '<p class="mb-3 rounded-lg bg-muted px-3 py-2 text-sm">Tulisan ini dihapus. Hanya moderator yang bisa melihatnya.</p>' : ''
+
+function answer(post, q) {
+  const accepted = q.acceptedId === post.id, asker = S.me() && q.authorId === S.me().id
+  return `<article id="j-${post.id}" class="flex gap-3 py-6 sm:gap-5 ${post.status === 'deleted' ? 'opacity-70' : ''}">${votes(post)}<div class="min-w-0 flex-1">
+    ${notice(post)}${accepted ? '<p class="mb-3 flex items-center gap-1.5 text-sm font-semibold text-success"><i data-lucide="circle-check-big" class="size-4"></i>Jawaban yang diterima penanya</p>' : ''}
+    <div class="tulisan">${SITE.md(post.body)}</div>
+    ${asker && post.status === 'published' ? `<button class="btn btn-outline btn-sm mt-4" onclick="SITE.run(() => S.accept(${post.id}), '${accepted ? 'Tanda diterima dicabut.' : 'Jawaban diterima.'}')"><i data-lucide="${accepted ? 'undo-2' : 'check'}"></i>${accepted ? 'Batalkan diterima' : 'Terima jawaban ini'}</button>` : ''}
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3"><div class="-ml-2 flex flex-wrap">${actions(post)}</div>${byline(post, 'menjawab')}</div>${comments(post)}</div></article>`
+}
+function form(q) {
+  if (q.status !== 'published') return ''
+  if (q.closed) return '<p class="kosong">Pertanyaan ini sudah ditutup.</p>'
+  if (!S.me()) return '<div class="kosong space-y-4"><p>Tahu jawabannya? Masuk untuk ikut menjawab.</p><button class="btn btn-primary" onclick="P.open(\'masuk\')">Masuk untuk menjawab</button></div>'
+  const mine = S.answersOf(q.id).find((a) => a.authorId === S.me().id && a.status !== 'deleted')
+  if (mine) return `<p class="kosong">Kamu sudah menjawab pertanyaan ini. <a class="text-primary underline" href="situs-tanya.html?sunting=${mine.id}">Sunting jawabanmu yang ada.</a></p>`
+  return `<form class="space-y-4" onsubmit="event.preventDefault(); send()"><h2 class="text-lg font-semibold">Jawabanmu</h2>${SITE.reviewNote()}${SITE.editor('jawaban', draft, 'Jelaskan jawabannya, dengan contoh kalau ada.')}<button class="btn btn-primary">Kirim jawaban</button></form>`
+}
+function send() {
+  draft = document.getElementById('jawaban').value
+  const post = SITE.run(() => { const a = S.answer(id, draft); draft = ''; return a })
+  if (post) P.toast(post.status === 'pending' ? 'Tulisanmu menunggu ditinjau moderator.' : 'Jawaban terkirim.')
+}
+
+const DIALOGS = {
+  hapus: ['Hapus tulisan ini?', () => '<p class="text-sm text-muted-foreground">Tulisan tidak akan terlihat lagi. Moderator masih bisa memulihkannya.</p>', 'Hapus', () => SITE.run(() => S.remove(target), 'Tulisan dihapus.')],
+  tutup: ['Tutup pertanyaan', () => UI.field('Alasan', `<select id="alasan" class="input" onchange="document.getElementById('lain').hidden = this.value !== 'duplicate'">${Object.entries(S.CLOSE_REASONS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`) + `<div id="lain">${UI.field('Pertanyaan yang sama', `<select id="asli" class="input"><option value="">Pilih pertanyaan</option>${S.questions().filter((x) => x.id !== id).map((x) => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select>`)}</div><p class="text-sm text-muted-foreground">Pertanyaan tetap bisa dibaca, tetapi tidak menerima jawaban baru.</p>`, 'Tutup pertanyaan', () => SITE.run(() => S.close(target, document.getElementById('alasan').value, document.getElementById('asli').value), 'Pertanyaan ditutup.')],
+  lapor: ['Laporkan ke moderator', () => UI.field('Alasan', `<select id="alasan" class="input">${Object.entries(S.REASONS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`) + UI.field('Keterangan (opsional)', '<textarea id="catatan" class="textarea" maxlength="300"></textarea>'), 'Kirim laporan', () => SITE.run(() => S.report(target, document.getElementById('alasan').value, document.getElementById('catatan').value), 'Laporan terkirim. Terima kasih.')],
+}
+function ask(kind, what) {
+  const [title, body, button, done] = DIALOGS[kind]
+  target = what
+  document.getElementById('aksi')?.remove()
+  document.body.insertAdjacentHTML('beforeend', UI.dialog('aksi', title, body(), `<button class="btn btn-outline" data-close>Batal</button><button class="btn ${kind === 'hapus' ? 'btn-destructive' : 'btn-primary'}" id="lanjut">${button}</button>`))
+  document.getElementById('lanjut').onclick = () => { if (done()) P.close('aksi') }
+  P.open('aksi')
+}
+const report = (what) => S.me() ? ask('lapor', what) : P.open('masuk')
+
+function render() {
+  const q = S.post(id), page = document.getElementById('situs')
+  if (!q || q.kind !== 'question' || !S.visible(q)) { page.innerHTML = '<div class="kosong space-y-4"><h1 class="text-lg font-semibold text-foreground">Pertanyaan tidak ditemukan</h1><p>Mungkin sudah dihapus atau alamatnya salah.</p><a class="btn btn-outline" href="situs-beranda.html">Lihat semua pertanyaan</a></div>'; return }
+  if (document.getElementById('jawaban')) draft = draft && document.getElementById('jawaban').value
+  document.title = `${q.title} · UrunJawab`
+  const answers = S.answers(q), count = S.published(q.id).length, original = q.duplicateOf && S.post(q.duplicateOf)
+  page.innerHTML = `<div class="mx-auto max-w-3xl">
+    <article><header class="space-y-3 border-b pb-5"><h1 class="text-2xl leading-tight font-semibold tracking-tight text-balance break-words">${esc(q.title)}</h1><div class="flex flex-wrap gap-1.5">${SITE.tags(q.tags)}</div></header>
+      ${q.closed ? `<p class="mt-5 rounded-lg bg-muted px-4 py-3 text-sm"><b>Ditutup: ${S.CLOSE_REASONS[q.closed].toLowerCase()}.</b> ${original ? `Lihat <a class="text-primary underline" href="${SITE.url(original)}">${esc(original.title)}</a>` : 'Pertanyaan ini tidak menerima jawaban baru.'}</p>` : ''}
+      <div class="flex gap-3 py-6 sm:gap-5">${votes(q)}<div class="min-w-0 flex-1">${notice(q)}<div class="tulisan">${SITE.md(q.body)}</div>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3"><div class="-ml-2 flex flex-wrap">${actions(q)}</div>${byline(q, 'bertanya')}</div>${comments(q)}</div></div></article>
+    <section class="border-t pt-6"><h2 class="text-lg font-semibold">${count ? `${count} jawaban` : 'Belum ada jawaban'}</h2><div class="divide-y">${answers.map((a) => answer(a, q)).join('')}</div></section>
+    <section class="mt-2 border-t pt-6">${form(q)}</section></div>`
+  P.icons()
+}
+</script>
+</body>
+</html>

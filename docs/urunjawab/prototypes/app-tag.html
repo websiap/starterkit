@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tag · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="page" data-page="tag" data-title="Tag" data-roles="moderator admin" class="space-y-6"></main>
+<script>
+let current = null
+function render() {
+  const tags = S.db.tags.map((t) => ({ ...t, n: S.db.posts.filter((p) => p.tags?.includes(t.slug)).length })).sort((a, b) => a.slug.localeCompare(b.slug))
+  document.getElementById('page').innerHTML = `${UI.head('Tag', 'Rapikan nama, keterangan, dan tag yang maksudnya sama.')}
+    <ul class="max-w-3xl divide-y rounded-xl border bg-card">${tags.map((t) => `<li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm"><span class="tag">${t.slug}</span><span class="min-w-0 flex-1 basis-40 text-muted-foreground">${esc(t.description || 'Belum ada keterangan.')}</span><span class="text-xs text-muted-foreground">${t.n} pertanyaan</span><span class="flex"><button class="aksi" onclick="edit('${t.slug}')">Ubah</button><button class="aksi" onclick="merge('${t.slug}')">Gabungkan</button><button class="aksi" onclick="SITE.run(() => S.removeTag('${t.slug}'), 'Tag dihapus.')">Hapus</button></span></li>`).join('')}</ul>
+    ${UI.dialog('ubah', 'Ubah tag', UI.field('Nama', '<input id="nama" class="input" maxlength="35" aria-label="Nama">') + UI.field('Keterangan', '<textarea id="ket" class="textarea" maxlength="500" aria-label="Keterangan"></textarea>'), '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="act(() => S.saveTag(current, document.getElementById(\'nama\').value, document.getElementById(\'ket\').value), \'ubah\', \'Tag disimpan.\')">Simpan</button>')}
+    ${UI.dialog('gabung', 'Gabungkan tag', '<p class="text-sm text-muted-foreground">Semua pertanyaan <b id="asal"></b> pindah ke tag tujuan, lalu tag ini dihapus. Tidak bisa dibatalkan.</p>' + UI.field('Tag tujuan', '<select id="tujuan" class="input" aria-label="Tag tujuan"></select>'), '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="act(() => S.mergeTag(current, document.getElementById(\'tujuan\').value), \'gabung\', \'Tag digabungkan.\')">Gabungkan</button>')}`
+  P.icons()
+}
+function edit(slug) { current = slug; document.getElementById('nama').value = slug; document.getElementById('ket').value = S.db.tags.find((t) => t.slug === slug).description; P.open('ubah') }
+function merge(slug) { current = slug; document.getElementById('asal').textContent = slug; document.getElementById('tujuan').innerHTML = '<option value="">Pilih tag</option>' + S.db.tags.filter((t) => t.slug !== slug).map((t) => `<option>${t.slug}</option>`).join(''); P.open('gabung') }
+function act(rule, dialog, message) { if (SITE.run(rule, message)) document.body.style.overflow = '' }
+</script>
+</body>
+</html>

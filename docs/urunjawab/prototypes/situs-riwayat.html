@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riwayat suntingan · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="situs"></main>
+<script>
+// SPEC section 5: the versions that edits replaced, for approved members.
+const id = Number(new URLSearchParams(location.search).get('id'))
+function render() {
+  const post = S.post(id), list = S.db.revisions.filter((r) => r.postId === id).reverse()
+  document.getElementById('situs').innerHTML = !S.visible(post) || !S.approved() ? '<p class="kosong">Riwayat tidak ditemukan.</p>' : `<div class="mx-auto max-w-3xl space-y-6">
+    <div class="space-y-2"><a class="text-sm text-primary underline" href="${SITE.url(post)}">Kembali ke ${post.kind === 'question' ? 'pertanyaan' : 'jawaban'}</a><h1 class="text-2xl font-semibold tracking-tight">Riwayat suntingan</h1></div>
+    ${list.map((r) => `<section class="space-y-3 border-t pt-5"><p class="text-sm text-muted-foreground">Diganti oleh ${SITE.person(r.editorId)}, ${S.ago(r.at)}. Versi sebelumnya:</p>${r.title ? `<h2 class="font-semibold">${esc(r.title)}</h2><div class="flex gap-1.5">${r.tags.map((t) => `<span class="tag">${t}</span>`).join('')}</div>` : ''}<div class="tulisan">${SITE.md(r.body)}</div></section>`).join('')}</div>`
+}
+</script>
+</body>
+</html>

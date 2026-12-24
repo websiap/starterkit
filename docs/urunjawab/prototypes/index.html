@@ -14,17 +14,28 @@
     <h1 class="text-3xl font-semibold tracking-tight">Prototype UrunJawab</h1>
     <p class="text-muted-foreground">Acuan tampilan sebelum implementasi, memakai tema dan komponen starter (Tailwind v4 dari CDN, resep kelas shadcn dari <code>src/ui</code>). Data contoh fiktif dan tersimpan di browser ini, jadi aksi di satu halaman terlihat di halaman lain. Yang berlaku tetap <a class="text-primary underline" href="../SPEC.md">SPEC.md</a> dan <a class="text-primary underline" href="../PLAN.md">PLAN.md</a>.</p>
     <div class="flex flex-wrap items-center gap-2 pt-2 text-sm"><span class="text-muted-foreground">Lihat sebagai:</span>
-      <span class="tabs-list" id="roles"></span><button class="btn btn-ghost btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button></div>
+      <select id="roles" class="input w-auto" aria-label="Lihat sebagai" onchange="S.role = this.value"></select><button class="btn btn-ghost btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button></div>
   </div>
   <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
 </main>
 <script>
 // One card per prototype page: [area, href, title, what it shows, lucide icon].
 const PAGES = [
-  ['Aplikasi', 'app-example.html', 'Contoh', 'Daftar dengan tambah data lewat panel samping; aturan nama unik dicek seperti di server.', 'list'],
+  ['Situs publik', 'situs-beranda.html', 'Daftar pertanyaan', 'Urutan Terbaru, Ramai, dan Belum terjawab; juga dipakai untuk tag dan hasil pencarian.', 'list'],
+  ['Situs publik', 'situs-pertanyaan.html?id=1', 'Halaman pertanyaan', 'Suara, komentar, jawaban diterima, laporan, dan penutupan. Tombol berubah menurut siapa yang melihat.', 'message-circle-question'],
+  ['Situs publik', 'situs-tanya.html', 'Ajukan pertanyaan', 'Pertanyaan serupa muncul saat judul diketik; juga dipakai untuk menyunting.', 'square-pen'],
+  ['Situs publik', 'situs-profil.html?u=budi-santoso', 'Profil publik', 'Poin, tingkat, pertanyaan, dan jawaban. Moderator bisa mencabut persetujuan akun.', 'circle-user'],
+  ['Halaman anggota', 'app-notifikasi.html', 'Notifikasi', 'Jawaban, komentar, sebutan, dan hasil tinjauan.', 'bell'],
+  ['Halaman anggota', 'app-tulisan.html', 'Tulisan saya', 'Status tiap tulisan dan alasan penolakan. Coba sebagai Dewi.', 'file-text'],
+  ['Halaman anggota', 'app-profil.html', 'Bio dan tingkat', 'Bio, nama tautan, dan hak yang sudah terbuka.', 'trophy'],
+  ['Moderasi', 'app-moderasi.html', 'Antrean dan laporan', 'Setujui atau tolak tulisan akun baru, tangani laporan, pulihkan tulisan. Coba sebagai Ratna.', 'shield-check'],
+  ['Moderasi', 'app-tag.html', 'Kelola tag', 'Ubah, gabungkan, dan hapus tag. Coba gabungkan js ke javascript.', 'tags'],
+  ['Pengelolaan', 'admin-ringkasan.html', 'Ringkasan', 'Angka komunitas dan pengaturan yang belum selesai.', 'layout-dashboard'],
+  ['Pengelolaan', 'admin-moderator.html', 'Moderator', 'Admin menunjuk dan mencabut moderator.', 'user-cog'],
+  ['Pengelolaan', 'admin-pengaturan.html', 'Pengaturan', 'Matikan reputasi atau ubah ambang tingkat, lalu lihat akibatnya di situs.', 'settings'],
 ]
 function draw() {
-  document.getElementById('roles').innerHTML = PROTO.roles.map((r) => `<button class="tabs-trigger" aria-selected="${S.role === r.id}" onclick="S.role='${r.id}';draw()">${r.label}</button>`).join('')
+  document.getElementById('roles').innerHTML = PROTO.roles.map((r) => `<option value="${r.id}" ${S.role === r.id ? 'selected' : ''}>${r.label}</option>`).join('')
   document.getElementById('cards').innerHTML = PAGES.map(([area, href, t, d, icon]) => `<a href="${href}" class="group flex gap-4 rounded-xl border bg-card p-5 hover:border-primary/50">
     <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${icon}" class="size-5"></i></span>
     <span class="space-y-1"><span class="block text-xs text-muted-foreground">${area}</span><span class="block font-medium group-hover:text-primary">${t}</span><span class="block text-sm text-muted-foreground">${d}</span></span></a>`).join('')

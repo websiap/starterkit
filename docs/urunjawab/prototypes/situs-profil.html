@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profil · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="situs"></main>
+<script>
+const handle = new URLSearchParams(location.search).get('u') ?? 'budi-santoso'
+function render() {
+  const user = S.db.users.find((u) => u.handle === handle), page = document.getElementById('situs')
+  if (!user) { page.innerHTML = '<p class="kosong">Pengguna tidak ditemukan.</p>'; return }
+  const posts = S.db.posts.filter((p) => p.authorId === user.id && p.status === 'published'), on = S.db.settings.reputation
+  const list = (title, items) => `<section><h2 class="border-b pb-2 font-semibold">${title} <span class="font-normal text-muted-foreground">${items.length}</span></h2>${items.length ? `<ul class="divide-y">${items.map((p) => { const q = S.questionOf(p); return `<li class="flex items-baseline gap-3 py-3 text-sm"><span class="w-8 shrink-0 text-right font-semibold tabular-nums">${S.score(p)}</span><a class="min-w-0 flex-1 hover:text-primary hover:underline" href="${SITE.url(p)}">${esc(q.title)}</a>${p.kind === 'answer' && q.acceptedId === p.id ? '<span class="badge badge-success">Diterima</span>' : ''}<span class="shrink-0 text-xs text-muted-foreground max-sm:hidden">${S.ago(p.createdAt)}</span></li>` }).join('')}</ul>` : '<p class="py-4 text-sm text-muted-foreground">Belum ada.</p>'}</section>`
+  page.innerHTML = `<div class="mx-auto max-w-3xl space-y-8"><header class="flex flex-wrap items-start gap-4">${SITE.avatar(user, 'size-14')}<div class="min-w-0 flex-1 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">${esc(user.name)}</h1><p class="text-sm text-muted-foreground">@${user.handle} · bergabung ${UI.date(user.joined.slice(0, 10))}${S.isMod(user) ? ' · Moderator' : ''}</p>${user.bio ? `<p class="pt-1 text-sm">${esc(user.bio)}</p>` : ''}</div>
+      ${on ? `<div class="text-right"><p class="text-2xl font-semibold tabular-nums">${S.nf(S.points(user))}</p><p class="text-sm text-muted-foreground">poin, tingkat ${S.level(user)} (${S.LEVELS[S.level(user)]})</p></div>` : ''}</header>
+    ${S.isMod() && !S.isMod(user) ? `<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm"><span>${user.approved ? 'Akun ini disetujui. Tulisannya langsung tayang.' : 'Akun ini belum disetujui. Tulisannya ditinjau dulu.'}</span>${user.approved ? `<button class="btn btn-outline btn-sm" onclick="SITE.run(() => S.withdraw(${user.id}), 'Persetujuan dicabut.')">Cabut persetujuan</button>` : ''}</div>` : ''}
+    ${list('Pertanyaan', posts.filter((p) => p.kind === 'question'))}${list('Jawaban', posts.filter((p) => p.kind === 'answer'))}</div>`
+}
+</script>
+</body>
+</html>

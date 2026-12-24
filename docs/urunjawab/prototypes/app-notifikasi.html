@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notifikasi · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="page" data-page="notifikasi" data-title="Notifikasi" class="space-y-6"></main>
+<script>
+// SPEC section 10: opening the page marks what it lists as read. `fresh` keeps what was new while it is open.
+const TEXT = { answer: 'menjawab pertanyaanmu', comment: 'mengomentari tulisanmu', mention: 'menyebutmu di komentar', accepted: 'menerima jawabanmu', edited: 'menyunting tulisanmu', approved: 'menyetujui tulisanmu', rejected: 'menolak tulisanmu' }
+const ICON = { answer: 'message-square-text', comment: 'message-square', mention: 'at-sign', accepted: 'circle-check-big', edited: 'pencil', approved: 'badge-check', rejected: 'circle-x' }
+const fresh = new Set(S.db.notifications.filter((n) => n.userId === S.me()?.id && !n.read))
+function render() {
+  const list = S.db.notifications.filter((n) => n.userId === S.me().id).sort((a, b) => b.at.localeCompare(a.at))
+  document.getElementById('page').innerHTML = `${UI.head('Notifikasi', 'Kabar tentang pertanyaan, jawaban, dan komentarmu.')}
+    ${list.length ? `<ul class="max-w-3xl divide-y rounded-xl border bg-card">${list.map((n) => { const post = S.post(n.postId), actor = S.user(n.actorId); return `<li><a href="${n.kind === 'rejected' ? 'app-tulisan.html' : SITE.url(post)}" class="flex items-start gap-3 px-4 py-3 text-sm hover:bg-muted/50 ${fresh.has(n) ? 'bg-primary/5' : ''}"><i data-lucide="${ICON[n.kind]}" class="mt-0.5 size-4 shrink-0 text-muted-foreground"></i><span class="min-w-0 flex-1"><b class="font-medium">${n.kind === 'approved' || n.kind === 'rejected' ? 'Moderator' : esc(actor?.name ?? 'Pengguna dihapus')}</b> ${TEXT[n.kind]}<span class="block truncate text-muted-foreground">${esc(S.questionOf(post).title)}</span></span><span class="shrink-0 text-xs text-muted-foreground">${fresh.has(n) ? '<span class="mr-1.5 font-medium text-primary">Baru</span>' : ''}${S.ago(n.at)}</span></a></li>` }).join('')}</ul>` : '<p class="kosong max-w-3xl">Belum ada notifikasi. Kabar muncul di sini saat ada yang menjawab atau mengomentari tulisanmu.</p>'}`
+  S.readAll()
+}
+</script>
+</body>
+</html>

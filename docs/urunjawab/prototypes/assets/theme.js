@@ -93,6 +93,10 @@ const THEME = String.raw`
 @media print { .no-print { display: none !important; } body { background: #fff; } }
 @utility proto-note { @apply rounded-lg border border-dashed border-primary/40 bg-primary/5 px-3 py-2 text-xs text-muted-foreground; }
 /* Project recipes below. */
+@utility tulisan { @apply space-y-3 text-[0.95rem] leading-relaxed break-words [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.85em] [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-sm [&_pre_code]:bg-transparent [&_pre_code]:p-0; }
+@utility tag { @apply inline-flex items-center rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground; }
+@utility aksi { @apply inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-3.5; }
+@utility kosong { @apply rounded-xl border border-dashed px-6 py-12 text-center text-sm text-muted-foreground; }
 `
 
 document.write('<link rel="preconnect" href="https://fonts.googleapis.com">')

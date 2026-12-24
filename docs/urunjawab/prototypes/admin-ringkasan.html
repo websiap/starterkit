@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ringkasan · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="page" data-page="ringkasan" data-title="Ringkasan" data-roles="admin" class="space-y-6"></main>
+<script>
+function render() {
+  const s = S.db.settings, todo = [!s.google && 'Login Google belum aktif, jadi anggota belum bisa mendaftar.', !s.turnstile && 'Turnstile belum diisi.'].filter(Boolean)
+  const stats = [['Anggota', S.db.users.length], ['Pertanyaan', S.questions().length], ['Menunggu ditinjau', S.waiting().length, 'app-moderasi.html'], ['Laporan terbuka', S.openReports().length, 'app-moderasi.html']]
+  document.getElementById('page').innerHTML = `${UI.head('Ringkasan', 'Keadaan komunitas dan yang perlu dikerjakan.')}
+    ${todo.length ? `<section class="max-w-3xl space-y-2 rounded-xl border border-warning/40 bg-warning/10 p-4"><h2 class="text-sm font-semibold">Pengaturan yang belum selesai</h2><ul class="list-disc space-y-1 pl-5 text-sm">${todo.map((x) => `<li>${x}</li>`).join('')}</ul><a class="text-sm text-primary underline" href="admin-pengaturan.html">Buka pengaturan</a></section>` : ''}
+    <dl class="grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">${stats.map(([label, n, href]) => `<div class="stat"><dt class="text-sm text-muted-foreground">${label}</dt><dd class="text-2xl font-semibold tabular-nums">${href ? `<a class="text-primary hover:underline" href="${href}">${n}</a>` : n}</dd></div>`).join('')}</dl>
+    <p class="proto-note max-w-3xl">Halaman Pengguna, Backup, Logo, dan Email memakai halaman bawaan starter, jadi tidak dibuat di prototipe ini.</p>`
+}
+</script>
+</body>
+</html>

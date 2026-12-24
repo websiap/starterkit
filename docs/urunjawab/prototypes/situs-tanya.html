@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bertanya · Prototype UrunJawab</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/situs.js"></script>
+</head>
+<body>
+<main id="situs" data-next="situs-tanya.html"></main>
+<script>
+// SPEC section 5: `/tanya`, and the same form to edit a question or an answer (?sunting=<id>).
+const params = new URLSearchParams(location.search), editId = Number(params.get('sunting')) || null
+let tags = [], timer
+function drawTags() {
+  document.getElementById('pilihan').innerHTML = tags.map((t) => `<span class="tag gap-1">${esc(t)}<button type="button" aria-label="Hapus tag ${esc(t)}" onclick="tags = tags.filter((x) => x !== '${esc(t)}'); drawTags()"><i data-lucide="x" class="size-3"></i></button></span>`).join('')
+  document.getElementById('usulan').innerHTML = S.db.tags.filter((t) => !tags.includes(t.slug)).map((t) => `<option value="${t.slug}">`).join('')
+  P.icons()
+}
+function addTag(input) {
+  const value = input.value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  if (value && !tags.includes(value)) tags.push(value)
+  input.value = ''; drawTags()
+}
+function similar(title) {
+  clearTimeout(timer)
+  timer = setTimeout(() => {
+    const list = S.similar(title)
+    document.getElementById('serupa').innerHTML = list.length ? `<div class="rounded-lg border bg-muted/50 p-4"><p class="text-sm font-medium">Mungkin sudah terjawab di sini:</p><ul class="mt-2 space-y-1.5 text-sm">${list.map((q) => `<li class="flex items-start justify-between gap-3"><a class="text-primary hover:underline" target="_blank" href="${SITE.url(q)}">${esc(q.title)}</a><span class="shrink-0 text-xs text-muted-foreground">${q.acceptedId ? 'terjawab' : `${S.published(q.id).length} jawaban`}</span></li>`).join('')}</ul></div>` : ''
+  }, 500)
+}
+function sendPost() {
+  try {
+    const pending = document.getElementById('tag'); if (pending?.value.trim()) addTag(pending)
+    const input = { title: document.getElementById('judul')?.value, body: document.getElementById('isi').value, tags }
+    const post = editId ? S.edit(editId, input) : S.ask(input)
+    if (post.status === 'pending') { S.db.pesan = 'Tulisanmu menunggu ditinjau moderator.'; S.save(); location.href = 'app-tulisan.html' } else location.href = SITE.url(post)
+  } catch (e) { P.toast(e.message, 'error') }
+}
+function render() {
+  const page = document.getElementById('situs'), post = editId && S.post(editId)
+  if (!S.me()) { page.dataset.next = location.href; page.innerHTML = '<div class="kosong space-y-4"><h1 class="text-lg font-semibold text-foreground">Masuk dulu untuk bertanya</h1><p>Setelah masuk, kamu kembali ke halaman ini.</p><button class="btn btn-primary" onclick="P.open(\'masuk\')">Masuk</button></div>'; return }
+  if (editId && !(post && S.visible(post) && S.canEdit(post))) { page.innerHTML = '<p class="kosong">Tulisan tidak ditemukan.</p>'; return }
+  const question = !post || post.kind === 'question', other = post && post.authorId !== S.me().id
+  tags = [...(post?.tags ?? [])]
+  page.innerHTML = `<form class="mx-auto max-w-3xl space-y-6" onsubmit="event.preventDefault(); sendPost()">
+    <h1 class="text-2xl font-semibold tracking-tight">${post ? (question ? 'Sunting pertanyaan' : 'Sunting jawaban') : 'Ajukan pertanyaan'}</h1>
+    ${other ? '<p class="rounded-lg bg-muted px-3 py-2 text-sm">Ini tulisan orang lain. Penulisnya diberi tahu, dan versi sebelumnya tersimpan di riwayat.</p>' : ''}${SITE.reviewNote()}
+    ${question ? `<div class="space-y-2"><label class="label" for="judul">Judul</label><input id="judul" class="input" maxlength="150" value="${esc(post?.title ?? params.get('judul') ?? '')}" oninput="${post ? '' : 'similar(this.value)'}" placeholder="Contoh: Kenapa tanggal mundur satu hari setelah disimpan?"><p class="text-xs text-muted-foreground">Tulis masalahnya dalam satu kalimat, 15–150 karakter.</p></div><div id="serupa" aria-live="polite"></div>` : ''}
+    <div class="space-y-2"><label class="label" for="isi">${question ? 'Isi pertanyaan' : 'Isi jawaban'}</label>${SITE.editor('isi', post?.body ?? '', question ? 'Apa yang kamu coba, apa hasilnya, dan apa yang kamu harapkan?' : '')}</div>
+    ${question ? `<div class="space-y-2"><label class="label" for="tag">Tag</label><div class="flex flex-wrap items-center gap-2"><span id="pilihan" class="flex flex-wrap gap-1.5 empty:hidden"></span><input id="tag" list="usulan" class="input w-48" placeholder="Tambah tag" onkeydown="if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); addTag(this) }" onchange="addTag(this)"><datalist id="usulan"></datalist></div><p class="text-xs text-muted-foreground">1 sampai 5 tag. Tekan Enter setelah tiap tag.${S.has(2) ? ' Tag baru dibuat saat pertanyaan dikirim.' : ' Pilih dari tag yang tersedia.'}</p></div>` : ''}
+    <div class="flex gap-2"><button class="btn btn-primary">${post ? 'Simpan perubahan' : 'Kirim pertanyaan'}</button><a class="btn btn-ghost" href="${post ? SITE.url(post) : 'situs-beranda.html'}">Batal</a></div></form>`
+  if (question) { drawTags(); if (!post) similar(document.getElementById('judul').value) }
+  P.icons()
+}
+</script>
+</body>
+</html>
