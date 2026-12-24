@@ -6,7 +6,7 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 - **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`.
 - **Current goal:** build the public website for ordinary people: [PLAN](./website/PLAN.md) (steps and status), [SPEC](./website/SPEC.md), [prototype](./prototypes/index.html). Allowed by the user on 2026-12-24 with **local commits only: no push, tag, release, or deploy**.
-- **Steps 1 to 4 are committed; step 4 (Hapus akun saya) waits for a review.** Migration `installer_0008_app_pages` is reviewed and frozen: another column needs a new migration. The public pages are new and right with nothing filled in: no picture, help, contact, or legal page until an admin adds it.
+- **All five steps are committed**, steps 1 to 4 reviewed. Not pushed or deployed. Migration `installer_0008_app_pages` is reviewed and frozen: another column needs a new migration. The public pages are new and right with nothing filled in: no picture, help, contact, or legal page until an admin adds it.
 - **Checked (2026-12-24):** `bun run check`, the whole test suite, `bun run init-project --check`, and every public page in a browser at 360 and 1280 px.
 - **Production (2026-12-22):** `websiap.my.id` runs `77f97720b0`: Browser Run support and the shared catalog cache.
 - **Browser Run binding:** releases with a `browser` binding (Keepit) can be installed (`browserBinding` in `deploy/script.ts`). Tested against the in-memory account only, not yet with a real install.
@@ -14,7 +14,10 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 ## Next
 
-1. The review of step 4, then step 5 of the plan (browser check). Facts only the user has are settings (SPEC §4.5), empty now.
+1. Before launch, only the user can do these; empty ones keep their part off the site:
+   - `/admin/settings`: **Bantuan WhatsApp** (number, hours, days chats are kept), **Tentang & Kontak** (name, city, email, story), **Privasi, Ketentuan, dan lisensi** (days backups are kept, publish both pages after a legal reading, license, address of the code).
+   - `/admin/rilis`: page texts, screenshots and **Dikirim ke mana** per app. `/admin/tag`: which groups are technical.
+   - Try with a test account on the real site: Google sign-in, `Hubungkan Cloudflare`, an API token, `Hapus akun saya` with a withdrawn permission (`TC-22`). Let somebody who does not know Cloudflare read Beranda (`TC-15`).
 2. Try **Hubungkan Cloudflare** once in production: it fails when the OAuth client lacks a scope (see below), and the website's step 3 depends on it.
 3. Check R2 operations and CPU P99 (the Free plan allows 10 ms per request) in the Cloudflare dashboard; due around now.
 4. Demos (SPEC §6) are a separate step with its own approval.

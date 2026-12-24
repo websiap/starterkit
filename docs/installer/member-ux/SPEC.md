@@ -26,7 +26,7 @@ This follows the [first UI/UX pass](../ui-ux/SPEC.md). Keep its mobile navigatio
 
 1. Browse, search, filter and read details without a Cloudflare connection or downloading a release ZIP. Preserve the published order, category filters and existing search behavior. Going back from details restores the list, filters and position.
 2. Use the existing `Offer`: screenshot with a stable icon fallback, title, description, category and relevant prerequisites. Put version, release notes and package/Worker sizes in details, not ahead of benefits. Omit missing optional content; do not invent features, audiences or prices.
-3. Show requirements on both public and member cards and repeat them in details **before authorization**. For R2, say that the app stores files, that Cloudflare wants a payment method, and that use above the free amount is billed (`R2_NOTICE`). Explain Vectorize when required. Do not turn a Worker size check into a guarantee that the whole app will be free.
+3. Show on public and member cards in a few words that an app needs a payment method or a paid plan, and all requirements in details **before authorization**. For R2, say that the app stores files, that Cloudflare wants a payment method, and that use above the free amount is billed (`R2_NOTICE`). Explain Vectorize when required. Do not turn a Worker size check into a guarantee that the whole app will be free.
 4. `Pasang` starts the connection or account selection for that app. With one eligible active account, show its name and `Ganti akun` without asking for another login. With multiple accounts and no explicit target, require a choice. Never silently substitute another account for a requested one.
 
 | State | Expected response |

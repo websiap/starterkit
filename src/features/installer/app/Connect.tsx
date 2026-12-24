@@ -178,7 +178,7 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
         }}>{busy ? <Loader2 className="animate-spin" /> : <LogIn />}Lanjutkan ke Cloudflare</Button>
       </>}
       {oauth && <button type="button" className="flex min-h-10 items-center gap-1 text-left text-sm font-medium" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
-        <ChevronRight className={advanced ? 'size-4 rotate-90' : 'size-4'} />Tombolnya gagal, atau mau memakai domain sendiri? Pakai API token
+        <ChevronRight className={advanced ? 'size-4 shrink-0 rotate-90' : 'size-4 shrink-0'} />Tombolnya gagal, atau mau memakai domain sendiri? Pakai API token
       </button>}
       {(!oauth || advanced) && <form className={card} onSubmit={submit}>
         <div className="space-y-1">

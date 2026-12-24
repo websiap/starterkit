@@ -1,6 +1,6 @@
 # Public website plan
 
-**Status:** steps 1 (reviewed) to 4 done. Step 4 waits for a review; then step 5. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
+**Status:** all five steps done and reviewed up to step 4. Left before launch: `TC-15` and `TC-22`, and the list in the handoff. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
 
 The user allowed the build on 2026-12-24: local commits only, one per step. No push, tag, release, or deploy. Everything is in the plugin `src/features/installer/` and `src/project/`. Demos (SPEC §6) and serving the apps' font ourselves (question 11) need their own approval and are not here.
 
@@ -43,8 +43,8 @@ Tests: `TC-24` to `TC-28`.
 
 ## 5. Browser check
 
-- [ ] 360 and 1280 px, keyboard, reduced motion, JavaScript off; compare with the prototype.
-- [ ] A database from before 0008 with members and installations still works.
+- [x] 360 and 1280 px, keyboard, reduced motion, JavaScript off; compare with the prototype.
+- [x] A database from before 0008 with members and installations still works.
 
 Tests: `TC-13`, `TC-14`. `TC-15` and `TC-22` need people and a real Cloudflare account: before launch, with the user.
 
@@ -55,3 +55,5 @@ Tests: `TC-13`, `TC-14`. `TC-15` and `TC-22` need people and a real Cloudflare a
 - 2026-12-24: step 2. Pages checked in a browser at 360 and 1280 px without pictures, settings, or demos. Every claim of SPEC §3.6 read again in the code; Cloudflare now documents where to revoke a permission.
 - 2026-12-24: step 3. Walked in a browser at 360 and 1280 px, from an app page through the login page to the form, with a password account. Not tried: a real Google sign-in and a real Cloudflare connection.
 - 2026-12-24: step 4. No migration. Walked in a browser at 360 and 1280 px with password accounts. Not tried: a real Google sign-in on the way, and a real withdrawal at Cloudflare; its address answers, and refuses an unknown client.
+- 2026-12-24: step 4 reviewed, no faults.
+- 2026-12-24: step 5. 12 public, 10 member and 4 admin pages at 360 and 1280 px, with no pictures or settings: no overflow, page errors, failed requests or running animations under reduced motion; on the public and member pages Tab reaches every control and shows where it is. Without JavaScript the catalog, its folded group and every page work up to the login page, which asks for JavaScript. Beranda is about 8,300 px high at 360 (`TC-14`). A database filled by the code before 0008 (members, a Google account, installations, a vault, tags, a hidden app) kept every row unchanged. A Google account whose ten minutes passed with the page open got the Google sign-in and was not deleted.

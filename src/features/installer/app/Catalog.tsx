@@ -104,7 +104,7 @@ export function AppCatalog({ onInstall }: { onInstall: (wanted: Wanted, offer: O
               {entryTags.length > 0 && <span className="mt-1 flex flex-wrap gap-1">{entryTags.map(tag => <Badge key={tag.slug} variant="secondary" className="font-normal">{tag.name}</Badge>)}</span>}
             </span></span>
             {entry.description && <span className="text-sm text-muted-foreground">{entry.description}</span>}
-            <Requirements app={entry} />
+            {(entry.r2Buckets.length > 0 || !entry.worker.freePlan) && <span className="text-sm">{entry.worker.freePlan ? 'Perlu metode pembayaran di Cloudflare' : 'Perlu paket berbayar Cloudflare'}</span>}
             <span className="mt-auto flex w-full items-center justify-between pt-1 text-sm font-medium text-primary">Lihat detail<ChevronRight className="size-4" /></span>
           </button>
         })}
