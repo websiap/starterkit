@@ -73,6 +73,9 @@ export type BookingInput = {
   user_id: number | null
 }
 
+/** What an admin may change: everything but the booker. */
+export type BookingChange = Omit<BookingInput, 'user_id'>
+
 /** A booking as its booker and admins see it. Instants are UTC ISO text. */
 export type Booking = {
   id: number

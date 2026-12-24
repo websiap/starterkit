@@ -1,7 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as bookings from './bookings'
 import * as cars from './cars'
-import type { BookingInput, CarInput } from './contract'
+import type { BookingChange, BookingInput, CarInput } from './contract'
 
 // Shared office cars: cars, bookings, approval, calendar, report (docs/armada/SPEC.md).
 const plugin = definePlugin({
@@ -77,7 +77,16 @@ const plugin = definePlugin({
     armadaGetBooking: read(({ sql }: RpcContext, userId: number, id: number) => bookings.getBooking(sql, userId, id)),
     armadaCreateBooking: write(({ storage }: RpcContext, userId: number, input: BookingInput) => bookings.createBooking(storage, userId, input)),
     armadaCancelBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.cancelBooking(storage, userId, id, note)),
+    armadaFinishBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.finishBooking(storage, userId, id, note)),
+    armadaListAllBookings: read(({ sql }: RpcContext, userId: number, search: string) => bookings.listAllBookings(sql, userId, search)),
+    armadaOpenBookings: read(({ sql }: RpcContext, userId: number, carId: number) => bookings.openBookings(sql, userId, carId)),
+    armadaApproveBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.approveBooking(storage, userId, id, note)),
+    armadaRejectBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.rejectBooking(storage, userId, id, note)),
+    armadaReopenBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.reopenBooking(storage, userId, id, note)),
+    armadaChangeBooking: write(({ storage }: RpcContext, userId: number, id: number, input: BookingChange) => bookings.changeBooking(storage, userId, id, input)),
   },
+  // The starter switches accounts on and off; what a switched-off one had booked is freed in the same call (SPEC 8).
+  afterWrite: ({ storage }, method) => { if (method === 'updateUser') bookings.dropInactive(storage) },
 })
 export default plugin
 

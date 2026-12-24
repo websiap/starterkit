@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CAR_LIMITS, FEATURES, FUELS, type Car, type CarInput, type Fuel } from '@/features/armada/contract'
+import { CAR_LIMITS, FEATURES, FUELS, type Booking, type Car, type CarInput, type Fuel } from '@/features/armada/contract'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
@@ -10,6 +12,8 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
+import { BookingStatus } from '../app/BookingStatus'
+import { useOffice } from '../app/office'
 
 type Form = Omit<CarInput, 'seats'> & { seats: string }
 const NONE = 'none'
@@ -60,5 +64,22 @@ export function CarSheet({ car, onClose }: { car: Car | null; onClose: () => voi
         <p className="text-sm text-muted-foreground">Matikan jika mobil tidak bisa dipesan, misalnya sedang di bengkel.</p></div>
       <Switch id="car-available" checked={form.available} onCheckedChange={(available) => set({ available })} />
     </div>
+    {car && !form.available && <OpenBookings carId={car.id} />}
+    {car && <Link to={`/admin/pesanan?tab=all&car=${car.id}`} className="inline-block text-sm text-primary hover:underline">Lihat semua pesanan mobil ini</Link>}
   </FormSheet>
+}
+
+/** What a car still has to do when it is marked unavailable: its bookings stay, the admin decides about each (SPEC 8). */
+function OpenBookings({ carId }: { carId: number }) {
+  const office = useOffice()
+  const { data } = useQuery<{ items: Booking[] }>({ queryKey: [`/api/admin/armada/cars/${carId}/bookings`] })
+  if (!data?.items.length) return null
+  return <div role="note" className="space-y-3 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">
+    <p className="font-medium">Mobil ini masih punya {data.items.length} pesanan</p>
+    <p>Pesanan itu tidak ikut batal. Buka satu per satu untuk membatalkan atau memindahkannya.</p>
+    <ul className="space-y-3">{data.items.map((booking) => <li key={booking.id} className="space-y-1">
+      <Link to={`/app/pesanan/${booking.id}`} className="font-medium text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</Link>
+      <p>{booking.booker.name}</p><BookingStatus booking={booking} />
+    </li>)}</ul>
+  </div>
 }

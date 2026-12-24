@@ -3,10 +3,10 @@
 import { getSetting } from '@/features/settings/read'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { CAR_COLUMNS, getCar, toCar, type CarRow } from './cars'
-import { conflict, invalid, isFailure, missing, type Booking, type BookingDetail, type BookingInput, type BookingPage, type Car, type Failure, type LogAction, type LogLine } from './contract'
+import { conflict, invalid, isFailure, missing, purposeLabel, type Booking, type BookingChange, type BookingDetail, type BookingInput, type BookingPage, type Car, type Failure, type LogAction, type LogLine } from './contract'
 import { heldDuring, isTaken, MAX_DAYS } from './overlap'
 import { actionsFor, isShown, shownStatus, shownWhere, type Action, type Status } from './status'
-import { DAY, floorMinute, instantOf, iso } from './time'
+import { DAY, floorMinute, instantOf, iso, rangeText } from './time'
 
 type Viewer = { id: number; admin: boolean }
 type Row = {
@@ -54,6 +54,29 @@ export function listOwnBookings(sql: SqlStorage, userId: number, search: string,
   return bookingPage(sql, viewerOf(sql, userId), new URLSearchParams(search), OWN_LIST, iso(at), { where: 'b.user_id = ?', params: [userId] })
 }
 
+/** Every booking, for admins. The queue shows the earliest start first; the other tabs the newest booking. */
+export function listAllBookings(sql: SqlStorage, userId: number, search: string, at = Date.now()): BookingPage {
+  const params = new URLSearchParams(search)
+  const cars = sql.exec<{ id: number }>('SELECT id FROM armada_cars').toArray()
+  const spec: ListSpec = {
+    // A phone number is found as typed in Indonesia too: 0812… beside 62812….
+    search: "(u.display_name || ' ' || u.username || ' 0' || substr(u.username, 3) || ' ' || c.name || ' ' || c.plate || ' ' || replace(c.plate, ' ', ''))",
+    sort: SORT, defaultSort: (params.get('tab') || 'pending') === 'pending' ? 'start' : '-created', tieBreaker: 'b.id',
+    facets: {
+      car: { column: 'b.car_id', values: Object.fromEntries(cars.map(({ id }) => [String(id), id])) },
+      purpose: { column: 'b.purpose', values: { dinas: 'dinas', pribadi: 'pribadi' } },
+    },
+  }
+  return bookingPage(sql, viewerOf(sql, userId), params, spec, iso(at), { where: '1', params: [] })
+}
+
+/** A car's bookings that have not ended, for the admin who is about to switch it off (SPEC 8). */
+export function openBookings(sql: SqlStorage, userId: number, carId: number, at = Date.now()): Booking[] {
+  const now = iso(at)
+  return sql.exec<Row>(`SELECT ${COLUMNS} FROM ${TABLES} WHERE b.car_id = ? AND b.status IN ('pending', 'approved') AND b.ends_at > ? ORDER BY b.starts_at, b.id`, carId, now)
+    .toArray().map((row) => toBooking(row, viewerOf(sql, userId), now))
+}
+
 function bookingPage(sql: SqlStorage, viewer: Viewer, params: URLSearchParams, spec: ListSpec, now: string, scope: { where: string; params: SqlStorageValue[] }): BookingPage {
   const tab = params.get('tab') || 'pending'
   const chosen = isShown(tab) ? shownWhere(tab, now) : { where: '1', params: [] }
@@ -87,14 +110,23 @@ function historyOf(sql: SqlStorage, row: Row, viewer: Viewer, now: string): LogL
 
 type Times = { start: number; end: number }
 
-/** The times of a new booking, in the office's zone, with every condition of SPEC 6 that needs no car. */
-function newTimes(sql: SqlStorage, input: { start: string; end: string }, now: number): Times | Failure {
+/** What was typed on the office's clock, as instants. */
+function parseTimes(sql: SqlStorage, input: { start: string; end: string }): Times | Failure {
   const zone = getSetting(sql, 'armada.timezone')
   const start = instantOf(input.start, zone), end = instantOf(input.end, zone)
   if (start === null) return invalid('Waktu mulai tidak valid.')
-  if (end === null) return invalid('Waktu selesai tidak valid.')
-  if (start < floorMinute(now)) return invalid('Waktu mulai sudah lewat.')
-  return checkLength({ start, end }) ?? (start > now + 365 * DAY ? invalid('Pesanan paling jauh 1 tahun ke depan.') : { start, end })
+  return end === null ? invalid('Waktu selesai tidak valid.') : { start, end }
+}
+
+/** The times of a new booking, with every condition of SPEC 6 that needs no car. */
+function newTimes(sql: SqlStorage, input: { start: string; end: string }, now: number): Times | Failure {
+  const times = parseTimes(sql, input)
+  return isFailure(times) ? times : checkNew(times, now) ?? times
+}
+
+function checkNew(times: Times, now: number): Failure | null {
+  if (times.start < floorMinute(now)) return invalid('Waktu mulai sudah lewat.')
+  return checkLength(times) ?? (times.start > now + 365 * DAY ? invalid('Pesanan paling jauh 1 tahun ke depan.') : null)
 }
 
 function checkLength({ start, end }: Times): Failure | null {
@@ -102,9 +134,9 @@ function checkLength({ start, end }: Times): Failure | null {
   return end - start > MAX_DAYS * DAY ? invalid(`Pesanan paling lama ${MAX_DAYS} hari.`) : null
 }
 
-/** Why the car cannot be held for that time, or null when it can. `except` is the booking that asks. */
-function carRefusal(sql: SqlStorage, carId: number, { start, end }: Times, except: number | null = null): Failure | null {
-  if (!getCar(sql, carId)?.available) return conflict('Mobil ini sedang tidak tersedia. Pilih mobil lain.')
+/** Why the car cannot be held for that time, or null when it can. `except` is the booking that asks; `keeps` when it has this car already and may keep it though it is unavailable now. */
+function carRefusal(sql: SqlStorage, carId: number, { start, end }: Times, except: number | null = null, keeps = false): Failure | null {
+  if (!keeps && !getCar(sql, carId)?.available) return conflict('Mobil ini sedang tidak tersedia. Pilih mobil lain.')
   return isTaken(sql, carId, start, end, except) ? conflict('Mobil ini sudah dipesan pada waktu itu. Pilih mobil atau waktu lain.') : null
 }
 
@@ -119,6 +151,8 @@ export function freeCars(sql: SqlStorage, input: { start: string; end: string },
   }
 }
 
+const isActive = (sql: SqlStorage, userId: number) => sql.exec('SELECT 1 FROM users WHERE id = ? AND active = 1', userId).toArray().length > 0
+
 function addLog(sql: SqlStorage, bookingId: number, actorId: number | null, action: LogAction, note: string | null, now: number) {
   sql.exec('INSERT INTO armada_booking_logs (booking_id, actor_id, action, note, created_at) VALUES (?, ?, ?, ?, ?)', bookingId, actorId, action, note, iso(now))
 }
@@ -131,7 +165,7 @@ export function createBooking(storage: DurableObjectStorage, userId: number, inp
     if (booker !== userId && !viewerOf(sql, userId).admin) return { error: 'Hanya admin yang bisa memesan untuk orang lain.', status: 403 }
     const times = newTimes(sql, input, now)
     if (isFailure(times)) return times
-    if (!sql.exec('SELECT 1 FROM users WHERE id = ? AND active = 1', booker).toArray().length) return conflict('Akun pemesan tidak aktif.')
+    if (!isActive(sql, booker)) return conflict('Akun pemesan tidak aktif.')
     const refusal = carRefusal(sql, input.car_id, times)
     if (refusal) return refusal
     const { id } = sql.exec<{ id: number }>(`INSERT INTO armada_bookings (user_id, car_id, starts_at, ends_at, held_until, purpose, destination, distance_km, status, created_at)
@@ -144,14 +178,14 @@ export function createBooking(storage: DurableObjectStorage, userId: number, inp
 
 // Moving on
 
-/** Runs `step` on a booking the caller may do `action` with now; `step` refuses, or writes. */
-function act(storage: DurableObjectStorage, userId: number, id: number, action: Action, now: number, step: (row: Row, viewer: Viewer) => Failure | null): BookingDetail | Failure {
+/** Runs `step` on a booking the caller may do `action` with now; `step` refuses, or writes. `why` may name the reason when the action is not allowed. */
+function act(storage: DurableObjectStorage, userId: number, id: number, action: Action, now: number, step: (row: Row) => Failure | null, why?: (row: Row) => Failure | null): BookingDetail | Failure {
   const { sql } = storage
   return storage.transactionSync(() => {
     const viewer = viewerOf(sql, userId), row = readRow(sql, id), at = iso(now)
     if (!row || !(viewer.admin || row.user_id === userId)) return noBooking()
-    if (!actionsFor(toBooking(row, viewer, at), { admin: viewer.admin, own: row.user_id === userId }, at).includes(action)) return conflict('Status pesanan sudah berubah. Muat ulang halaman ini.')
-    return step(row, viewer) ?? getBooking(sql, userId, id, now)
+    if (!actionsFor(toBooking(row, viewer, at), { admin: viewer.admin, own: row.user_id === userId }, at).includes(action)) return why?.(row) ?? conflict('Status pesanan sudah berubah. Muat ulang halaman ini.')
+    return step(row) ?? getBooking(sql, userId, id, now)
   })
 }
 
@@ -160,9 +194,105 @@ const setStatus = (sql: SqlStorage, id: number, status: Status) => { sql.exec('U
 /** The booker needs no reason; an admin who cancels somebody else's booking does. The car is free at once. */
 export function cancelBooking(storage: DurableObjectStorage, userId: number, id: number, note: string | null, now = Date.now()): BookingDetail | Failure {
   return act(storage, userId, id, 'cancel', now, (row) => {
-    if (row.user_id !== userId && !note) return invalid('Alasan wajib diisi.')
+    if (row.user_id !== userId && !note) return NO_REASON()
     setStatus(storage.sql, id, 'cancelled')
     addLog(storage.sql, id, userId, 'cancelled', note, now)
     return null
+  })
+}
+
+const setHold = (sql: SqlStorage, id: number, until: number) => { sql.exec('UPDATE armada_bookings SET held_until = ? WHERE id = ?', iso(until), id) }
+const NO_REASON = () => invalid('Alasan wajib diisi.')
+const timesOf = (row: Row): Times => ({ start: Date.parse(row.starts_at), end: Date.parse(row.ends_at) })
+
+/** Also after the start, until the end: trips at short notice often begin before the admin looks. */
+export function approveBooking(storage: DurableObjectStorage, userId: number, id: number, note: string | null, now = Date.now()): BookingDetail | Failure {
+  return act(storage, userId, id, 'approve', now, (row) => {
+    // It held the car all along, so a collision cannot exist; the check stays as a guard.
+    const refusal = carRefusal(storage.sql, row.car_id, timesOf(row), id)
+    if (refusal) return refusal
+    setStatus(storage.sql, id, 'approved')
+    addLog(storage.sql, id, userId, 'approved', note, now)
+    return null
+  })
+}
+
+export function rejectBooking(storage: DurableObjectStorage, userId: number, id: number, note: string | null, now = Date.now()): BookingDetail | Failure {
+  return act(storage, userId, id, 'reject', now, () => {
+    if (!note) return NO_REASON()
+    setStatus(storage.sql, id, 'rejected')
+    addLog(storage.sql, id, userId, 'rejected', note, now)
+    return null
+  })
+}
+
+/** A rejected or cancelled booking waits again, and holds its car again, under every condition of a new one. */
+export function reopenBooking(storage: DurableObjectStorage, userId: number, id: number, note: string | null, now = Date.now()): BookingDetail | Failure {
+  const ended = (row: Row) => row.status === 'rejected' || row.status === 'cancelled' ? conflict('Waktu mulai sudah lewat. Gunakan Pesan Ulang.') : null
+  return act(storage, userId, id, 'reopen', now, (row) => {
+    const { sql } = storage
+    if (!isActive(sql, row.user_id)) return conflict('Akun pemesan tidak aktif.')
+    const refusal = carRefusal(sql, row.car_id, timesOf(row), id)
+    if (refusal) return refusal
+    setStatus(sql, id, 'pending')
+    addLog(sql, id, userId, 'reopened', note, now)
+    return null
+  }, ended)
+}
+
+/** Ends a booking under way at the current minute; the rest of its time is free at once. */
+export function finishBooking(storage: DurableObjectStorage, userId: number, id: number, note: string | null, now = Date.now()): BookingDetail | Failure {
+  const early = (row: Row) => row.status === 'approved' && row.starts_at > iso(now) ? conflict('Pesanan belum dimulai. Gunakan Batalkan.') : null
+  return act(storage, userId, id, 'finish', now, () => {
+    setStatus(storage.sql, id, 'finished')
+    setHold(storage.sql, id, floorMinute(now))
+    addLog(storage.sql, id, userId, 'finished', note, now)
+    return null
+  }, early)
+}
+
+/** An admin moves a booking to another car or time, or corrects its details. It keeps its status. */
+export function changeBooking(storage: DurableObjectStorage, userId: number, id: number, input: BookingChange, now = Date.now()): BookingDetail | Failure {
+  return act(storage, userId, id, 'change', now, (row) => {
+    const { sql } = storage, zone = getSetting(sql, 'armada.timezone'), old = timesOf(row)
+    const times = parseTimes(sql, input)
+    if (isFailure(times)) return times
+    const sameStart = times.start === old.start, sameCar = input.car_id === row.car_id
+    if (row.status === 'approved' && old.start <= now && !(sameStart && sameCar)) return conflict('Pesanan sudah dimulai. Hanya waktu selesai dan rincian yang bisa diubah.')
+    // A start left as it was may lie in the past, but the end may not.
+    const wrong = sameStart ? checkLength(times) : checkNew(times, now)
+    if (wrong) return wrong
+    if (times.end <= now) return invalid('Waktu selesai sudah lewat.')
+    const refusal = carRefusal(sql, input.car_id, times, id, sameCar)
+    if (refusal) return refusal
+
+    const note = [
+      !sameCar && `Mobil: ${row.car_name} → ${getCar(sql, input.car_id)!.name}`,
+      (!sameStart || times.end !== old.end) && `Waktu: ${rangeText(old.start, old.end, zone)} → ${rangeText(times.start, times.end, zone)}`,
+      input.purpose !== row.purpose && `Keperluan: ${purposeLabel(input.purpose)}`,
+      input.destination !== row.destination && 'Tujuan diubah',
+      input.distance_km !== row.distance_km && 'Perkiraan jarak diubah',
+    ].filter(Boolean).join('\n')
+    if (!note) return null
+    sql.exec('UPDATE armada_bookings SET car_id = ?, starts_at = ?, ends_at = ?, held_until = ?, purpose = ?, destination = ?, distance_km = ? WHERE id = ?',
+      input.car_id, iso(times.start), iso(times.end), iso(times.end), input.purpose, input.destination, input.distance_km, id)
+    addLog(sql, id, userId, 'changed', note, now)
+    return null
+  })
+}
+
+/**
+ * Cancels what switched-off accounts still hold and have not begun (SPEC 8). It looks only at inactive bookers, so
+ * running it again changes nothing. A booking under way stays: the car is out.
+ */
+export function dropInactive(storage: DurableObjectStorage, at = Date.now()) {
+  const { sql } = storage, now = iso(at)
+  storage.transactionSync(() => {
+    const rows = sql.exec<{ id: number }>(`SELECT b.id FROM armada_bookings b JOIN users u ON u.id = b.user_id
+      WHERE b.status IN ('pending', 'approved') AND b.ends_at > ? AND u.active = 0 AND (b.status = 'pending' OR b.starts_at > ?)`, now, now).toArray()
+    for (const { id } of rows) {
+      setStatus(sql, id, 'cancelled')
+      addLog(sql, id, null, 'cancelled', 'Akun pemesan dinonaktifkan.', at)
+    }
   })
 }

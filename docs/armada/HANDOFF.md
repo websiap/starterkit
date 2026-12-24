@@ -5,15 +5,14 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-25)
 
 - Repository and branch: `usecase/armada` in its own worktree. Nothing is pushed yet: the branch exists on this computer only.
-- Done: phases 1 and 2 of `PLAN.md` (accounts by phone number, time zone, cars; booking a car, own bookings, cancelling one's own).
-- Current goal: phase 3, approval and the rest of a booking's life.
+- Done: phases 1 to 3 of `PLAN.md` (accounts by phone number, time zone, cars; booking a car; approval, changing, finishing, switching off).
+- Current goal: phase 4, calendar and home.
 - Uncommitted or half-done: none.
 - Checks: `bun run check`, `bun run test`, and `bun run init-project --check` pass; every page so far checked in the browser at desktop width and 360 px.
 
 ## Next
 
-1. Phase 3, step 1 of `PLAN.md`. The user asked for phases 1 to 6 in order; stop after phase 6, or earlier when something needs the user or the starter.
-2. In phase 3: prove with a test that the plugin's `afterWrite` runs after the starter's `updateUser`, inside the write lock. If it does not, stop and ask.
+1. Phase 4, step 1 of `PLAN.md`. The user asked for phases 1 to 6 in order; stop after phase 6, or earlier when something needs the user or the starter.
 
 ## What exists
 

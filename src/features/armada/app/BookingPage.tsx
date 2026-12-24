@@ -2,19 +2,18 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { Ban, RotateCcw } from 'lucide-react'
-import { toast } from 'sonner'
+import { Ban, Check, Flag, Pencil, RotateCcw, Undo2, X } from 'lucide-react'
 import { purposeLabel, type BookingDetail, type LogAction } from '@/features/armada/contract'
 import { durationText } from '@/features/armada/time'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
-import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { DetailItem, DetailList } from '@/ui/DetailDrawer'
 import { PageHeader } from '@/ui/page'
-import { request } from '@/ui/shared'
 import { BookingStatus } from './BookingStatus'
+import { ChangeSheet } from './ChangeSheet'
+import { approveAsk, NoteDialog, rejectAsk, type Ask } from './NoteDialog'
 import { useOffice } from './office'
 
 const LOG: Record<LogAction, string> = {
@@ -29,20 +28,30 @@ export default function BookingPage() {
   const back = { to: '/app/pesanan', label: 'Pesanan Saya' }
   if (error) return <div className="space-y-6"><PageHeader back={back} title="Pesanan" /><Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert></div>
   if (!booking) return <div className="space-y-6"><PageHeader back={back} title={<Skeleton className="h-8 w-48" />} /><Skeleton className="h-64 w-full" /></div>
-  return <Detail booking={booking} url={url} back={back} />
+  return <Detail booking={booking} url={url} back={booking.own ? back : { to: '/admin/pesanan', label: 'Semua Pesanan' }} />
 }
 
 function Detail({ booking, url, back }: { booking: BookingDetail; url: string; back: { to: string; label: string } }) {
   const office = useOffice()
-  const [cancelling, setCancelling] = useState(false)
+  const [ask, setAsk] = useState<Ask | null>(null)
+  const [changing, setChanging] = useState(false)
   const can = (action: BookingDetail['actions'][number]) => booking.actions.includes(action)
   const early = booking.held_until < booking.ends_at
+  const who = booking.booker.name
   const waiting = booking.shown === 'pending' || booking.shown === 'approved'
 
   return <div className="space-y-6">
     <PageHeader back={back} title={booking.car.name} description={booking.car.plate} actions={<>
+      {can('approve') && <Button onClick={() => setAsk(approveAsk(booking.id, who))}><Check />Setujui</Button>}
+      {can('reject') && <Button variant="outline" onClick={() => setAsk(rejectAsk(booking.id, who))}><X />Tolak</Button>}
+      {can('finish') && <Button onClick={() => setAsk({ title: 'Selesaikan pesanan ini sekarang?', description: 'Mobil langsung bisa dipesan orang lain untuk sisa waktunya.', confirm: 'Selesaikan', path: `${url}/finish`, done: 'Pesanan selesai.' })}><Flag />Selesaikan</Button>}
+      {can('change') && <Button variant="outline" onClick={() => setChanging(true)}><Pencil />Ubah</Button>}
+      {can('reopen') && <Button variant="outline" onClick={() => setAsk({ title: 'Buka lagi pesanan ini?', description: 'Pesanan kembali menunggu persetujuan dan memegang mobilnya, jika mobil masih kosong.', confirm: 'Buka lagi', path: `/api/admin/armada/bookings/${booking.id}/reopen`, done: 'Pesanan dibuka lagi.', note: 'optional' })}><Undo2 />Buka lagi</Button>}
       {can('again') && <Button asChild variant="outline"><Link to={`/app/pesan?ulang=${booking.id}`}><RotateCcw />Pesan Ulang</Link></Button>}
-      {can('cancel') && booking.own && <Button variant="outline" onClick={() => setCancelling(true)}><Ban />Batalkan</Button>}
+      {can('cancel') && <Button variant="outline" onClick={() => setAsk({
+        title: booking.own ? 'Batalkan pesanan ini?' : `Batalkan pesanan ${who}?`, confirm: 'Batalkan pesanan', path: `${url}/cancel`, done: 'Pesanan dibatalkan.', destructive: true,
+        ...(booking.own ? { description: 'Mobil langsung bisa dipesan orang lain pada waktu itu.' } : { description: 'Pemesan akan melihat alasannya. Mobil langsung bisa dipesan orang lain.', note: 'required' }),
+      })}><Ban />Batalkan</Button>}
     </>} />
     <BookingStatus booking={booking} />
     {waiting && !booking.car.available && <Alert role="note"><AlertDescription>Mobil sedang tidak tersedia.</AlertDescription></Alert>}
@@ -67,8 +76,7 @@ function Detail({ booking, url, back }: { booking: BookingDetail; url: string; b
         </li>)}</ol></CardContent>
       </Card>
     </div>
-    <ConfirmDialog open={cancelling} onOpenChange={setCancelling} destructive title="Batalkan pesanan ini?" confirmLabel="Batalkan pesanan" cancelLabel="Kembali"
-      description="Mobil langsung bisa dipesan orang lain pada waktu itu."
-      onConfirm={async () => { await request(`${url}/cancel`, 'POST', {}); toast.success('Pesanan dibatalkan.') }} />
+    {ask && <NoteDialog ask={ask} onClose={() => setAsk(null)} />}
+    {changing && <ChangeSheet booking={booking} onClose={() => setChanging(false)} />}
   </div>
 }

@@ -1,6 +1,6 @@
 # Armada: build plan
 
-Status: phase 3, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 4, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -49,10 +49,10 @@ Exit: an employee books a free car, sees it waiting, and cancels it; a second bo
 
 ### 3. Approval and the rest of a booking's life
 
-- [ ] Approve, reject, cancel with a reason, reopen; the full table of who may do what.
-- [ ] Finishing early, and changing a booking.
-- [ ] Switching off: the warning on a car, the `afterWrite` hook for an account.
-- [ ] `/admin/pesanan`: the queue, search, and filters; admin actions on the detail page.
+- [x] Approve, reject, cancel with a reason, reopen; the full table of who may do what.
+- [x] Finishing early, and changing a booking.
+- [x] Switching off: the warning on a car, the `afterWrite` hook for an account.
+- [x] `/admin/pesanan`: the queue, search, and filters; admin actions on the detail page.
 
 Exit: the whole path from request to finished works with two accounts, and an early finish frees the car. Tests: TC-02, TC-09, TC-14, TC-15, TC-16, TC-17, TC-18, TC-19, TC-20, TC-21, TC-22.
 
@@ -100,3 +100,4 @@ Email and reminders, car photos, drivers, a log of real kilometres, maintenance 
 - 2026-12-25: SPEC approved with its proposals as decisions; no prototypes (user).
 - 2026-12-25: phase 1 built. The starter's "Pengguna" page writes "Member", not the project's "Pegawai": its text is fixed there (reported, not worked around).
 - 2026-12-25: a plate is unique without its spaces (review of phase 1): `armada_0002_plate_unspaced`. Phase 2 built.
+- 2026-12-25: phase 3 built. Proved: the plugin's `afterWrite` runs after the starter's `updateUser`, in the same call (TC-22, through the API); that the hook runs inside the write lock is the starter's own test (`tests/plugins.test.ts`).

@@ -141,7 +141,7 @@ Five statuses are stored. Two more are worked out when read: **time never writes
 | Batalkan | the same | admin, someone else's booking | reason required, for Pribadi and Dinas alike |
 | Selesaikan | Disetujui, from its start to its end | booker or admin | section 7 |
 | Ubah | Menunggu, Disetujui | admin | section 6 |
-| Buka lagi | Ditolak, Dibatalkan | admin | section 6; becomes Menunggu |
+| Buka lagi | Ditolak, Dibatalkan, before the start | admin | section 6; becomes Menunggu |
 | Pesan Ulang | Selesai, Kedaluwarsa, Ditolak, Dibatalkan | booker or admin | opens the form, filled in; section 7 |
 
 - An approved booking that has started is finished, not cancelled: the car was held.
@@ -181,7 +181,7 @@ First come, first served: a waiting booking holds the car as much as an approved
 - The 30 days also bound the collision query: only bookings of that car starting at most 30 days before the new start can reach it.
 - **Approving** asks: not ended, car available, no collision. By the rule above a collision cannot exist then; the check stays as a guard.
 - **Reopening** asks all conditions again. A booking whose start has passed is refused with "Waktu mulai sudah lewat. Gunakan Pesan Ulang.".
-- **Changing** may touch the car, times, purpose, destination, and distance, not the booker. All conditions apply to the new values, with three allowances: a start left as it was may lie in the past; a car left as it was may be unavailable; once started, only the end, destination, purpose, and distance can change ("Pesanan sudah dimulai. Hanya waktu selesai dan rincian yang bisa diubah."), and the new end lies after now. A change keeps the status: an approved booking stays approved.
+- **Changing** may touch the car, times, purpose, destination, and distance, not the booker. All conditions apply to the new values, with three allowances: a start left as it was may lie in the past; a car left as it was may be unavailable; once an approved booking has started, only the end, destination, purpose, and distance can change ("Pesanan sudah dimulai. Hanya waktu selesai dan rincian yang bisa diubah."), and the new end lies after now ("Waktu selesai sudah lewat."). A change keeps the status: an approved booking stays approved. Its history line lists what changed, with the old and new car and time.
 - One person may hold two cars at the same time.
 
 ## 7. Booking screens
