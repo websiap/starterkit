@@ -1,4 +1,6 @@
 import { conflict, invalid, isError, notFound, type BimbelError, type InvoiceShare } from './contract'
+import { CREDITED_SQL, PAID_SQL } from './line-money'
+import { recountInvoice } from './packages'
 import { payRank } from './periods'
 
 // Money on invoice lines, whether it comes from a payment or from the balance (SPEC 6.6, 6.11). Together with credit notes
@@ -14,12 +16,7 @@ export type Source = { payment: number } | { balance: number }
 const column = (source: Source) => 'payment' in source ? 'payment_id' : 'balance_id'
 const idOf = (source: Source) => 'payment' in source ? source.payment : source.balance
 
-/** For a line `l`: what credit notes that stand took off it, and what was paid on it and is still there. */
-export const CREDITED_SQL = 'coalesce((SELECT sum(n.amount) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL), 0)'
-export const PAID_SQL = `(coalesce((SELECT sum(a.amount) FROM bimbel_allocations a WHERE a.line_id = l.id AND a.voided_at IS NULL), 0)
-  - coalesce((SELECT sum(n.to_balance) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL), 0))`
-
-/** What each line of an invoice that stands still asks for, in the order money fills them: one-time fees, then a DP, then the rest. */
+/** What each line of an invoice that stands still asks for, in the order money fills them: one-time fees, then a DP, then a package, then the rest. */
 export function openLines(sql: SqlStorage, invoiceId: number) {
   return sql.exec<{ id: number; period_key: string | null; category: string; left: number }>(`SELECT l.id, l.period_key, l.category, l.amount - ${CREDITED_SQL} - ${PAID_SQL} AS left
     FROM bimbel_invoice_lines l WHERE l.invoice_id = (SELECT id FROM bimbel_invoices WHERE id = ? AND voided_at IS NULL) ORDER BY l.id`, invoiceId).toArray()
@@ -65,12 +62,14 @@ export function sumBy<K>(shares: Share[], key: (share: Share) => K): Map<K, numb
 }
 
 /**
- * An open transfer request asks for what its invoices owed when it was sent. Call this after any change to what `invoiceId`
- * owes: the request then asks for the wrong sum, so it is cancelled and its amount can be given out again.
+ * Call this after any change to what an invoice owes, once all of it is written. An open transfer request that asks for
+ * the old sum is cancelled, so its amount can be given out again; and a session package on the invoice grants or loses its
+ * sessions.
  */
-export function cancelRequests(sql: SqlStorage, invoiceId: number) {
+export function owedChanged(sql: SqlStorage, invoiceId: number) {
   sql.exec(`UPDATE bimbel_transfer_requests SET status = 'batal' WHERE status = 'terbuka' AND id IN
     (SELECT i.request_id FROM bimbel_transfer_request_invoices i JOIN bimbel_invoices x ON x.id = i.invoice_id WHERE i.invoice_id = ? AND i.amount <> x.owed)`, invoiceId)
+  recountInvoice(sql, invoiceId)
 }
 
 /** Puts checked money on its lines. */
@@ -78,7 +77,7 @@ export function allocate(sql: SqlStorage, source: Source, shares: Share[]) {
   for (const share of shares) sql.exec(`INSERT INTO bimbel_allocations (line_id, amount, ${column(source)}) VALUES (?, ?, ?)`, share.lineId, share.amount, idOf(source))
   for (const [invoiceId, amount] of sumBy(shares, share => share.invoiceId)) {
     sql.exec('UPDATE bimbel_invoices SET paid = paid + ?, owed = owed - ? WHERE id = ?', amount, amount, invoiceId)
-    cancelRequests(sql, invoiceId)
+    owedChanged(sql, invoiceId)
   }
 }
 
@@ -93,9 +92,9 @@ export function frozen(sql: SqlStorage, source: Source): BimbelError | null {
 export function release(sql: SqlStorage, source: Source, now: string) {
   const back = sql.exec<{ invoice_id: number; amount: number }>(`SELECT l.invoice_id, sum(a.amount) AS amount FROM bimbel_allocations a JOIN bimbel_invoice_lines l ON l.id = a.line_id
     WHERE a.${column(source)} = ? AND a.voided_at IS NULL GROUP BY l.invoice_id`, idOf(source)).toArray()
+  sql.exec(`UPDATE bimbel_allocations SET voided_at = ? WHERE ${column(source)} = ? AND voided_at IS NULL`, now, idOf(source))
   for (const invoice of back) {
     sql.exec('UPDATE bimbel_invoices SET paid = paid - ?, owed = owed + ? WHERE id = ?', invoice.amount, invoice.amount, invoice.invoice_id)
-    cancelRequests(sql, invoice.invoice_id)
+    owedChanged(sql, invoice.invoice_id)
   }
-  sql.exec(`UPDATE bimbel_allocations SET voided_at = ? WHERE ${column(source)} = ? AND voided_at IS NULL`, now, idOf(source))
 }

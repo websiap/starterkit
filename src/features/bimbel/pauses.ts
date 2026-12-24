@@ -3,10 +3,11 @@ import { writeAudit } from './audit'
 import { asRecord, conflict, dateValue, invalid, isError, notFound, type BimbelError, type EnrollmentPause, type ResumeResult, type StudentStatus } from './contract'
 import { businessToday } from './defaults'
 import { generateFor } from './invoices'
+import { extendLots } from './packages'
 import { addDays, monthOf, yearOf } from './time'
 
 // Leave (SPEC 6.10): pauses of an enrollment, of one program or of all a student takes. A recurring period whose first
-// day falls in one is not billed (`generateFor`); nothing is prolonged. At most one pause of an enrollment has no last day.
+// day falls in one is not billed (`generateFor`), and that prolongs no plan; only session packages expire later. At most one pause of an enrollment has no last day.
 
 const required = (error: string) => invalid(error, { date: error })
 
@@ -22,11 +23,11 @@ export function openPause(sql: SqlStorage, enrollmentId: number, startOn: string
     ON CONFLICT(enrollment_id) WHERE to_on IS NULL DO UPDATE SET from_on = min(from_on, excluded.from_on)`, enrollmentId, from < startOn ? startOn : from)
 }
 
-/** Closes the open leaves with `last` as their last day; one that starts after it never was. */
+/** Closes the open leaves with `last` as their last day; one that starts after it never was. Session packages last as much longer. */
 export function closePauses(sql: SqlStorage, enrollmentIds: number[], last: string) {
   for (const id of enrollmentIds) {
     sql.exec('DELETE FROM bimbel_enrollment_pauses WHERE enrollment_id = ? AND to_on IS NULL AND from_on > ?', id, last)
-    sql.exec('UPDATE bimbel_enrollment_pauses SET to_on = ? WHERE enrollment_id = ? AND to_on IS NULL', last, id)
+    for (const { from_on } of sql.exec<{ from_on: string }>('UPDATE bimbel_enrollment_pauses SET to_on = ? WHERE enrollment_id = ? AND to_on IS NULL RETURNING from_on', last, id).toArray()) extendLots(sql, id, from_on, last)
   }
 }
 

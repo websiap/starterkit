@@ -88,10 +88,11 @@ export function FeeDiscountDialog({ studentName, enrollment, fee, options, onClo
   const [start, setStart] = useState<string | null>(null)
   const [to, setTo] = useState('')
   const [ending, setEnding] = useState(false)
-  const from = start ?? (month && addMonths(month, 1))
+  // A package can be ordered today; other fees have this month's invoice already.
+  const from = start ?? (month && (fee.planType === 'credit' ? month : addMonths(month, 1)))
   const chosen = options.find(item => String(item.id) === picked)
   const extra = chosen && from ? [{ kind: chosen.kind, value: chosen.value, validFrom: from, validTo: to || null }] : []
-  const rows = month ? upcoming({ ...fee, discounts: [...fee.discounts, ...extra] }, enrollment.startOn, month, defaults!.rounding, 6, fee.held, enrollment.pauses) : []
+  const rows = month ? upcoming({ ...fee, discounts: [...fee.discounts, ...extra] }, enrollment.startOn, fee.planType === 'credit' && from > month ? from : month, defaults!.rounding, 6, fee.held, enrollment.pauses) : []
   const end = async (id: number, name: string) => {
     setEnding(true)
     try {

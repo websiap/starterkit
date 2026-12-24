@@ -9,6 +9,7 @@ import { businessToday, roundingOf } from './defaults'
 import { attach, activeDiscount } from './discounts'
 import { issue, voidUnpaid, type Branch, type NewLine } from './invoices'
 import { addMonths, draft, firstMonths, monthKey, periodsIn, priceIn, spreadDiscount, type Draft, type Plan } from './periods'
+import { packsOf } from './packages'
 import { closePauses } from './pauses'
 import { payUpfront } from './payments'
 import { planOf, priceFor } from './programs'
@@ -26,8 +27,8 @@ export type ReadyEnrollment = {
 
 /**
  * Checks an enrollment and works out its fees and first invoices, without writing: registering a student and enrolling
- * them is all or nothing. Import passes `existing`: students who already attend owe no one-time fee and get their first
- * invoice from the next run.
+ * them is all or nothing. Import passes `existing`: students who already attend owe no one-time fee, get their first
+ * invoice from the next run and no first package.
  */
 export function checkEnrollment(sql: SqlStorage, branch: Branch, grade: number, input: EnrollInput, existing = false): ReadyEnrollment | BimbelError {
   const program = sql.exec<{ id: number; name: string; branch_id: number | null; active: number }>('SELECT id, name, branch_id, active FROM bimbel_programs WHERE id = ?', input.programId).toArray()[0]
@@ -38,9 +39,10 @@ export function checkEnrollment(sql: SqlStorage, branch: Branch, grade: number, 
   if (input.items.some(id => !items.some(item => item.id === id))) return invalid('Komponen biaya tidak valid.', { items: 'Komponen biaya tidak valid.' })
   const chosen = items.filter(item => (item.required === 1 || input.items.includes(item.id)) && !(existing && item.plan_type === 'one_time'))
   if (!chosen.length) return conflict('Program ini belum punya komponen biaya untuk siswa ini.')
+  if (chosen.filter(item => item.plan_type === 'credit').length > 1) return invalid('Pilih satu paket sesi saja.', { items: 'Pilih satu paket sesi saja.' })
   const discounts: { itemId: number; discount: Discount }[] = []
   for (const { itemId, discountId } of input.discounts) {
-    if (!chosen.some(item => item.id === itemId && item.plan_type !== 'one_time')) return invalid('Diskon hanya untuk biaya berkala dan cicilan yang dipilih.', { discounts: 'Diskon hanya untuk biaya berkala dan cicilan yang dipilih.' })
+    if (!chosen.some(item => item.id === itemId && item.plan_type !== 'one_time')) return invalid('Diskon hanya untuk komponen yang dipilih, bukan biaya sekali bayar.', { discounts: 'Diskon hanya untuk komponen yang dipilih, bukan biaya sekali bayar.' })
     const discount = activeDiscount(sql, discountId)
     if (isError(discount)) return discount
     discounts.push({ itemId, discount })
@@ -120,20 +122,22 @@ export function enrollmentsOf(sql: SqlStorage, studentId: number): Enrollment[] 
   const held = sql.exec<{ feeId: number; key: string }>(`SELECT l.enrollment_fee_id AS feeId, l.period_key AS key
     FROM bimbel_enrollments e ${ofStudent} JOIN bimbel_invoice_lines l ON l.enrollment_fee_id = f.id AND l.holds_period = 1 WHERE e.student_id = ?`, studentId).toArray()
   const pauses = sql.exec<EnrollmentPause & { enrollmentId: number }>('SELECT p.enrollment_id AS enrollmentId, p.from_on AS fromOn, p.to_on AS toOn FROM bimbel_enrollments e JOIN bimbel_enrollment_pauses p ON p.enrollment_id = e.id WHERE e.student_id = ? ORDER BY p.to_on IS NULL, p.from_on, p.id', studentId).toArray()
-  return sql.exec<EnrollmentRow>(`${ENROLLMENT} WHERE e.student_id = ? ORDER BY e.status <> 'aktif', e.start_on DESC, e.id DESC`, studentId).toArray().map(row => ({
-    id: row.id, programId: row.program_id, programName: row.program_name, startOn: row.start_on, endOn: row.end_on, status: row.status,
+  const rows = sql.exec<EnrollmentRow>(`${ENROLLMENT} WHERE e.student_id = ? ORDER BY e.status <> 'aktif', e.start_on DESC, e.id DESC`, studentId).toArray()
+  const packs = packsOf(sql, rows.map(row => row.id), false)
+  return rows.map(row => ({
+    id: row.id, programId: row.program_id, programName: row.program_name, startOn: row.start_on, endOn: row.end_on, status: row.status, pack: packs.get(row.id) ?? null,
     pauses: pauses.filter(pause => pause.enrollmentId === row.id).map(({ fromOn, toOn }) => ({ fromOn, toOn })),
     fees: fees.filter(fee => fee.enrollment_id === row.id).map(fee => ({ ...planOf(fee), id: fee.id, feeItemId: fee.fee_item_id, name: fee.name, amount: fee.amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, waived: fee.waived === 1,
       discounts: discounts.filter(row => row.feeId === fee.id).map(({ feeId: _, ...discount }) => discount), held: held.filter(row => row.feeId === fee.id).map(row => row.key) })),
   }))
 }
 
-/** What the student's ended enrollments were billed for, by fee item: the enroll form warns before it is billed again. */
+/** What the student's ended enrollments were billed for, by fee item: the enroll form warns before it is billed again. A package is simply bought again. */
 export function billedBefore(sql: SqlStorage, studentId: number): BilledBefore[] {
   const lines = sql.exec<{ fee_item_id: number; key: string; description: string; number: string; plan_type: string; params: string }>(
     `SELECT f.fee_item_id, l.period_key AS key, l.description, x.number, f.plan_type, f.params
      FROM bimbel_invoices x JOIN bimbel_invoice_lines l ON l.invoice_id = x.id JOIN bimbel_enrollment_fees f ON f.id = l.enrollment_fee_id JOIN bimbel_enrollments e ON e.id = f.enrollment_id
-     WHERE x.student_id = ? AND x.voided_at IS NULL AND e.status <> 'aktif' ORDER BY x.due_on, l.id`, studentId).toArray()
+     WHERE x.student_id = ? AND x.voided_at IS NULL AND e.status <> 'aktif' AND f.plan_type <> 'credit' ORDER BY x.due_on, l.id`, studentId).toArray()
   // Before programs a registration fee was only a cash entry; the upgrade made fee item 2 of it (bimbel_0004_programs).
   const registration = sql.exec("SELECT 1 FROM bimbel_cash WHERE source = 'pendaftaran' AND source_id = ? AND voided_at IS NULL LIMIT 1", studentId).toArray().length > 0
   return [

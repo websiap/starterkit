@@ -66,7 +66,7 @@ describe('programs, fee items and prices', () => {
     const path = `${URL}/1/items`
     const plan = (planType: string, params: object, amount: unknown = 1000000) => a.post(path, { name: 'Paket', category: 'Paket', planType, params, amount })
     for (const [response, error] of [
-      [await plan('credit', {}), 'Pilih jenis tagihan.'],
+      [await plan('usage', {}), 'Pilih jenis tagihan.'],
       [await plan('recurring', { interval: 2 }), 'Jarak tagihan harus 1, 3, 6, atau 12 bulan.'],
       [await plan('recurring', { dueDay: 32 }), 'Tanggal jatuh tempo harus 1 sampai 31.'],
       [await plan('installment', { count: 0 }), 'Jumlah cicilan harus 1 sampai 60.'],

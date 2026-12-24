@@ -46,7 +46,7 @@ Terms of the payment model (SPEC §6). v0.2.1 and older said `tariff` (Tarif) an
 | late fee | Denda | One separate invoice per overdue invoice, ever; off by default (phase B). |
 | student attendance | Kehadiran siswa | Present, permission or absent per lesson (phase C). |
 | session lot | Paket sesi | Sessions from one paid package, with their own expiry (phase C). |
-| session debt | Hutang sesi | Lessons attended with no session left: always saved, paid by the next package, oldest first. Not stored, but counted; never an amount in rupiah (phase C). |
+| session debt | Hutang sesi | Lessons attended with no session left: always saved, paid by the next package, oldest first. Marked on the lesson (`owed`) by `recount` in `packages.ts`, the only writer; never an amount in rupiah (phase C). |
 
 ## Rules specific to this project
 

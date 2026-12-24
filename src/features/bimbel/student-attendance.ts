@@ -6,10 +6,12 @@ import {
   type BimbelError, type Lesson, type LessonDay, type LessonProgram, type LessonRow, type LessonSaved, type LessonStatus, type LessonStudent, type LessonStrip,
 } from './contract'
 import { businessToday } from './defaults'
+import { packsOf, recount } from './packages'
 import { addDays, weekdayOf } from './time'
 
 // Who was at a lesson (SPEC 6.14): one record per enrollment, date and start time. The teachers' own attendance
-// (attendance.ts, by QR) is something else. Nothing here holds an amount for a teacher.
+// (attendance.ts, by QR) is something else. Nothing here holds an amount for a teacher. What a record does to the
+// student's sessions is worked out by `recount` in packages.ts after every write.
 
 // ---------- Reach ----------
 
@@ -62,14 +64,15 @@ const ON_LEAVE = 'EXISTS (SELECT 1 FROM bimbel_enrollment_pauses u WHERE u.enrol
 type ProgramRow = { id: number; student_id: number; name: string; counts: number; away: number }
 
 /** The programs of these students on a day, those that count sessions or visits first; and who is only on leave. */
-function programsOn(sql: SqlStorage, studentIds: number[], date: string): { of: (studentId: number) => LessonProgram[]; onLeave: (studentId: number) => boolean } {
+function programsOn(sql: SqlStorage, actor: Actor, studentIds: number[], date: string): { of: (studentId: number) => LessonProgram[]; onLeave: (studentId: number) => boolean } {
   const rows = studentIds.length === 0 ? [] : sql.exec<ProgramRow>(`SELECT e.id, e.student_id, p.name, ${ON_LEAVE} AS away,
       EXISTS (SELECT 1 FROM bimbel_enrollment_fees f WHERE f.enrollment_id = e.id AND f.plan_type IN ('credit', 'usage')) AS counts
     FROM bimbel_enrollments e JOIN bimbel_programs p ON p.id = e.program_id
     WHERE e.student_id IN (SELECT value FROM json_each(?)) AND ${RUNS_ON} ORDER BY counts DESC, e.id`, date, date, JSON.stringify([...new Set(studentIds)]), date, date).toArray()
   const byStudent = Map.groupBy(rows, row => row.student_id)
+  const packs = packsOf(sql, rows.filter(row => row.counts).map(row => row.id), actor.role === 'guru')
   return {
-    of: id => (byStudent.get(id) ?? []).filter(row => !row.away).map(row => ({ enrollmentId: row.id, name: row.name })),
+    of: id => (byStudent.get(id) ?? []).filter(row => !row.away).map(row => ({ enrollmentId: row.id, name: row.name, pack: packs.get(row.id) ?? null })),
     onLeave: id => (byStudent.get(id) ?? []).some(row => row.away),
   }
 }
@@ -113,11 +116,11 @@ function rowsOf(sql: SqlStorage, reach: Reach, date: string, studentId: number |
       JOIN bimbel_students s ON s.id = e.student_id LEFT JOIN bimbel_teachers t ON t.id = a.teacher_id
     WHERE ${whose.sql} AND a.date = ? AND s.archived_at IS NULL`, weekday, ...whose.values, date).toArray()
 
-  const programs = programsOn(sql, [...slots.flatMap(slot => slot.student_id ?? []), ...records.map(record => record.student_id)], date)
+  const programs = programsOn(sql, reach.actor, [...slots.flatMap(slot => slot.student_id ?? []), ...records.map(record => record.student_id)], date)
   const recorded = new Map(records.map(record => [`${record.student_id}|${record.start_min}`, record]))
   const row = (student: { id: number; name: string } | null, slot: Pick<LessonRow, 'startMin' | 'endMin' | 'teacherId' | 'teacherName'>, record?: LessonRecord): LessonRow => {
     const options = student ? programs.of(student.id) : []
-    if (record && !options.some(option => option.enrollmentId === record.enrollment_id)) options.unshift({ enrollmentId: record.enrollment_id, name: record.program })
+    if (record && !options.some(option => option.enrollmentId === record.enrollment_id)) options.unshift({ enrollmentId: record.enrollment_id, name: record.program, pack: packsOf(sql, [record.enrollment_id], reach.actor.role === 'guru').get(record.enrollment_id) ?? null })
     return {
       ...slot, extra: slot.endMin === null, student, programs: options, lesson: record ? lessonOf(record) : null,
       enrollmentId: record?.enrollment_id ?? (options.length > 1 ? lastAt(sql, options, date, slot.startMin) : undefined) ?? options[0]?.enrollmentId ?? null,
@@ -175,7 +178,7 @@ export function lessonStudents(sql: SqlStorage, userId: number, branchId: number
   const who = reach.teacherId !== null ? { sql: `id IN (${OWN_STUDENTS})`, values: [reach.teacherId, reach.teacherId] } : branch
   const rows = sql.exec<{ id: number; name: string; grade: number }>(`SELECT id, name, grade FROM bimbel_students WHERE ${who.sql} AND archived_at IS NULL AND instr(lower(name), lower(?)) > 0 ORDER BY name COLLATE NOCASE LIMIT 20`,
     ...who.values, q.trim().slice(0, 100)).toArray()
-  const programs = programsOn(sql, rows.map(row => row.id), date)
+  const programs = programsOn(sql, reach.actor, rows.map(row => row.id), date)
   return { items: rows.map(row => ({ ...row, programs: programs.of(row.id) })) }
 }
 
@@ -242,7 +245,10 @@ export function saveLesson(sql: SqlStorage, userId: number, value: unknown): Les
     const lock = locked(sql, actor, stored)
     if (lock) return lock
     sql.exec('UPDATE bimbel_student_attendance SET status = ?, note = coalesce(?, note), recorded_by = ? WHERE id = ?', status, input.note, userId, stored.id)
-    if (stored.status !== status) log(sql, actor, student, stored, 'Kehadiran diubah', { from: LESSON_LABEL[stored.status], to: LESSON_LABEL[status] })
+    if (stored.status !== status) {
+      recount(sql, enrollmentId)
+      log(sql, actor, student, stored, 'Kehadiran diubah', { from: LESSON_LABEL[stored.status], to: LESSON_LABEL[status] })
+    }
     return answer(sql, actor, student.id, date)
   }
   const refused = closed(sql, enrollmentId, student.id, date, startMin, null)
@@ -251,6 +257,7 @@ export function saveLesson(sql: SqlStorage, userId: number, value: unknown): Les
   if (isError(teacherId)) return teacherId
   sql.exec('INSERT INTO bimbel_student_attendance (branch_id, enrollment_id, date, start_min, status, teacher_id, note, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     enrollment.branch_id, enrollmentId, date, startMin, status, teacherId, input.note ?? '', userId)
+  recount(sql, enrollmentId)
   return answer(sql, actor, student.id, date)
 }
 
@@ -280,7 +287,13 @@ export function changeLesson(sql: SqlStorage, userId: number, id: number, value:
     if (refused) return refused
     log(sql, actor, student, stored, 'Kehadiran diubah', { enrollmentId })
   }
-  if (note !== stored.note || enrollmentId !== stored.enrollment_id) sql.exec('UPDATE bimbel_student_attendance SET note = ?, enrollment_id = ?, recorded_by = ? WHERE id = ?', note, enrollmentId, userId, id)
+  if (note !== stored.note) sql.exec('UPDATE bimbel_student_attendance SET note = ?, recorded_by = ? WHERE id = ?', note, userId, id)
+  if (enrollmentId !== null && enrollmentId !== stored.enrollment_id) {
+    // A session or a debt stays with the program it came from.
+    sql.exec('UPDATE bimbel_student_attendance SET enrollment_id = ?, lot_id = NULL, owed = 0, recorded_by = ? WHERE id = ?', enrollmentId, userId, id)
+    recount(sql, stored.enrollment_id)
+    recount(sql, enrollmentId)
+  }
   return answer(sql, actor, student.id, stored.date)
 }
 
@@ -289,6 +302,7 @@ export function deleteLesson(sql: SqlStorage, userId: number, id: number): Lesso
   if (isError(found)) return found
   const { actor, stored, student } = found
   sql.exec('DELETE FROM bimbel_student_attendance WHERE id = ?', id)
+  recount(sql, stored.enrollment_id)
   log(sql, actor, student, stored, 'Kehadiran dihapus', { status: LESSON_LABEL[stored.status] })
   return answer(sql, actor, student.id, stored.date)
 }

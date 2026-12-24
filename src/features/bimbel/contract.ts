@@ -344,6 +344,14 @@ export function parsePlan(planType: unknown, value: unknown): Plan | BimbelError
   const params = asRecord(value) ?? {}
   const fail = (field: string, message: string) => invalid(message, { [field]: message })
   if (planType === 'one_time') return { planType, params: {} }
+  if (planType === 'credit') {
+    const sessions = intValue(params.sessions, 1, 200)
+    if (sessions === null) return fail('sessions', 'Jumlah sesi harus 1 sampai 200.')
+    const endless = params.expiresDays === undefined || params.expiresDays === null
+    const expiresDays = endless ? null : intValue(params.expiresDays, 1, 3650)
+    if (!endless && expiresDays === null) return fail('expiresDays', 'Masa berlaku harus 1 sampai 3650 hari, atau kosong untuk tanpa batas.')
+    return { planType, params: { sessions, expiresDays, absentUses: params.absentUses === true } }
+  }
   if (planType !== 'recurring' && planType !== 'installment') return fail('planType', 'Pilih jenis tagihan.')
   const interval = intValue(params.interval ?? 1, 1, 12)
   if (interval === null || ![1, 3, 6, 12].includes(interval)) return fail('interval', 'Jarak tagihan harus 1, 3, 6, atau 12 bulan.')
@@ -451,7 +459,7 @@ export const ENROLLMENT_LABEL: Record<EnrollmentStatus, string> = { aktif: 'Akti
 
 /** A fee with the plan and price copied at enrollment. From month `nextFrom` on, it costs `nextAmount`. */
 export type EnrollmentFee = Plan & { id: number; feeItemId: number; name: string; amount: number | null; nextAmount: number | null; nextFrom: string | null; waived: boolean; discounts: AttachedDiscount[]; /** Keys of the periods an invoice line holds. */ held: string[] }
-export type Enrollment = { id: number; programId: number; programName: string; startOn: string; endOn: string | null; status: EnrollmentStatus; /** Oldest first; an open one is last. */ pauses: EnrollmentPause[]; fees: EnrollmentFee[] }
+export type Enrollment = { id: number; programId: number; programName: string; startOn: string; endOn: string | null; status: EnrollmentStatus; /** Oldest first; an open one is last. */ pauses: EnrollmentPause[]; fees: EnrollmentFee[]; pack: Pack | null }
 /** A leave: `toOn` is its last day, null while it lasts. */
 export type EnrollmentPause = { fromOn: string; toOn: string | null }
 export const openPauseOf = (enrollment: Pick<Enrollment, 'pauses'>) => enrollment.pauses.find(pause => pause.toOn === null) ?? null
@@ -791,6 +799,22 @@ export type KioskState =
 export type KioskDevice = { id: number; name: string; branchId: number; branchName: string; approvedBy: string | null; createdAt: string; lastSeenAt: string | null; revoked: boolean }
 export type KioskLookup = { agent: string; createdAt: string; expiresAt: string }
 
+// ---------- Session packages ----------
+
+/** What is left of the packages of an enrollment. */
+export type Pack = {
+  /** Sessions that may still be used today, and the nearest day some of them expire. */ left: number; until: string | null
+  /** Lessons no session covers. */ debt: number
+  /** The next package is ordered and not paid. Never told to a teacher. */ unpaid: boolean
+  /** The viewer may order the next package. */ refill: boolean
+}
+/** What `Isi ulang paket` orders: the `number`th package, `amount` after its discount. `unpaid`: the invoice to pay first. */
+export type RefillOffer = {
+  number: number; studentId: number; studentName: string; parentName: string; programName: string; description: string; amount: number
+  sessions: number; expiresDays: number | null; left: number; debt: number; unpaid: number | null
+}
+export type RefillResult = { invoiceId: number; number: string; owed: number }
+
 // ---------- Student attendance ----------
 
 export type LessonStatus = 'hadir' | 'izin' | 'alpa'
@@ -801,7 +825,7 @@ export const TEACHER_DAYS = 7
 /** What a record does to the student's sessions: taken from a package, owed, or billed (then it is locked). */
 export type LessonEffect = 'paket' | 'hutang' | 'ditagih'
 export type Lesson = { id: number; status: LessonStatus; note: string; effect: LessonEffect | null }
-export type LessonProgram = { enrollmentId: number; name: string }
+export type LessonProgram = { enrollmentId: number; name: string; /** Null when the program has no session package. */ pack: Pack | null }
 export type LessonRow = {
   startMin: number; /** Null for a lesson outside the schedule. */ endMin: number | null; extra: boolean; teacherId: number | null; teacherName: string | null
   /** Null for a group session: the schedule names nobody. */

@@ -2,8 +2,10 @@ import { expect, it } from 'vitest'
 import { listBalances } from './balance'
 import { generateFor, overdue } from './invoices'
 import { issueLateFees } from './latefees'
+import { recount } from './packages'
 import { pay } from './payments'
 import { addMonths } from './periods'
+import { refillOffer } from './refills'
 import { findRequest, sendBill } from './requests'
 import { deleteLesson, lessonDay, lessonStrip, lessonStudents, saveLesson } from './student-attendance'
 import { addDays, weekdayOf } from './time'
@@ -159,7 +161,22 @@ it('TC-37: 1,000 students with a year of attendance: a day, the days above it an
     const tap = counted(sql, s => saveLesson(s, teacher, body)), again = counted(sql, s => saveLesson(s, teacher, body))
     const saved = (tap.result as { rows: { lesson: { id: number } }[] }).rows[0]!.lesson.id
     const gone = counted(sql, s => deleteLesson(s, teacher, saved))
+    // The same with seven session packages on every enrollment, six of them used up.
+    sql.exec(`INSERT INTO bimbel_enrollment_fees (id, enrollment_id, fee_item_id, plan_type, params, amount) SELECT 10000 + id, id, ?, 'credit', '{"sessions":8,"expiresDays":60,"absentUses":false}', 480000 FROM bimbel_enrollments`, program.items.SPP!)
+    for (let n = 1; n <= 7; n++) {
+      sql.exec("INSERT INTO bimbel_invoices (id, number, branch_id, student_id, issued_on, due_on, total, owed) SELECT ? * 10000 + id, 'P' || ? || '-' || id, ?, id, ?, ?, 0, 0 FROM bimbel_students", n, n, branch, today, today)
+      sql.exec("INSERT INTO bimbel_invoice_lines (id, invoice_id, enrollment_fee_id, period_key, category, description, unit_price, amount, sessions) SELECT ? * 10000 + id, ? * 10000 + id, 10000 + id, 'topup-' || ?, 'Paket', 'Paket', 0, 0, 8 FROM bimbel_enrollments", n, n, n)
+    }
+    recount(sql, row.enrollmentId)
+    sql.exec(`INSERT INTO bimbel_session_lots (line_id, enrollment_id, granted_on, expires_on, free) SELECT l.id, l.enrollment_fee_id - 10000, ?, ?, CASE l.period_key WHEN 'topup-7' THEN 6 ELSE 0 END FROM bimbel_invoice_lines l WHERE l.sessions IS NOT NULL AND l.enrollment_fee_id <> ?`, today, addDays(today, 60), 10000 + row.enrollmentId)
+    sql.exec('ANALYZE').toArray()
+    const packDay = counted(sql, s => lessonDay(s, admin, branch, null)), packTap = counted(sql, s => saveLesson(s, teacher, body))
+    const packOffer = counted(sql, s => refillOffer(s, admin, row.enrollmentId))
+    expect([packTap.result, packOffer.result]).toMatchObject([{ rows: [{ lesson: { effect: 'paket' } }] }, { number: 8 }])
     within('the day of a branch, 200 lessons', day, 1_700, 0)
+    within('the same day, with packages', packDay, 5_000, 0)
+    within('a tap of a student with seven packages and 50 lessons', packTap, 153, 9)
+    within('an offer of the next package', packOffer, 53, 0)
     within('the same day in all branches', all, 2_900, 0)
     within('a day that is recorded', past, 2_900, 0)
     within('the eight days above it', strip, 3_000, 0)
@@ -167,7 +184,7 @@ it('TC-37: 1,000 students with a year of attendance: a day, the days above it an
     within('the eight days of a teacher', ownStrip, 100, 0)
     within('a tap', tap, 51, 5)
     within('the same tap again', again, 27, 0)
-    for (const count of [day, all, past, strip, own, ownStrip, tap, gone]) for (const query of count.queries.filter(query => /^\s*(SELECT|UPDATE|DELETE)/.test(query.text))) {
+    for (const count of [packDay, packTap, packOffer, day, all, past, strip, own, ownStrip, tap, gone]) for (const query of count.queries.filter(query => /^\s*(SELECT|UPDATE|DELETE)/.test(query.text))) {
       const plan = sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query.text}`, ...query.values).toArray().map(step => step.detail)
       expect(plan.filter(step => /^SCAN (x|a|s|e|t|u|f|bimbel_s|bimbel_e)/.test(step)), query.text).toEqual([])
     }

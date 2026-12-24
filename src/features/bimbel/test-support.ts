@@ -157,7 +157,7 @@ export async function setRules(a: Api, over: Partial<import('./contract').Paymen
   return response.json<import('./contract').SavedRules>()
 }
 
-export type ItemSpec = { name: string; planType: 'one_time' | 'recurring' | 'installment'; params?: Record<string, unknown>; amount: number; category?: string; required?: boolean; validFrom?: string }
+export type ItemSpec = { name: string; planType: 'one_time' | 'recurring' | 'installment' | 'credit'; params?: Record<string, unknown>; amount: number; category?: string; required?: boolean; validFrom?: string }
 
 /** A program with fee items priced for all grades since 2020, through the API. Returns its id and the item ids by name. */
 export async function newProgram(a: Api, name: string, items: ItemSpec[], branchId: number | null = null) {
@@ -194,7 +194,8 @@ export const linesOf = (studentId: number) => withSql(sql => sql.exec<LineRow>(`
 /**
  * What is wrong with the money of the whole database, or nothing (SPEC 6.11). For each line and each invoice that stands
  * total = paid + owed + credited; the ledger never went below 0; what is in the cash book is what was paid plus what
- * students still have plus the rupiah of unique codes, never more than the code; and a transfer that waits or was rejected moved nothing. Call it after every write.
+ * students still have plus the rupiah of unique codes, never more than the code; and a transfer that waits or was rejected moved nothing.
+ * And of the session packages (SPEC 6.15), see `sessionProblems`. Call it after every write.
  */
 export const moneyProblems = () => withSql(moneyProblemsIn)
 export function moneyProblemsIn(sql: SqlStorage): string[] {
@@ -231,6 +232,36 @@ export function moneyProblemsIn(sql: SqlStorage): string[] {
   if (cash !== held) problems.push(`cash ${cash}, paid, balances and codes ${held}`)
   for (const row of sql.exec<{ id: number; status: string }>(`SELECT id, status FROM bimbel_payments p WHERE status <> 'diterima' AND (number IS NOT NULL OR token IS NOT NULL
       OR EXISTS(SELECT 1 FROM bimbel_allocations WHERE payment_id = p.id) OR EXISTS(SELECT 1 FROM bimbel_balance WHERE payment_id = p.id) OR EXISTS(SELECT 1 FROM bimbel_cash WHERE source = 'pembayaran' AND source_id = p.id))`)) problems.push(`payment ${row.id} is ${row.status} and has moved money`)
+  return [...problems, ...sessionProblems(sql, new Set(lines.filter(line => line.owed === 0).map(line => line.id)))]
+}
+
+/**
+ * What is wrong with the session packages, worked out from the rows and not with `recount`: a lot stands on a line that is
+ * paid (one of `paid`) and not voided, and every such line has one; no lot is used beyond its sessions; a lesson that takes
+ * a session has a lot valid on its day or is owed, any other has neither; and nothing is owed while a session is free for it.
+ */
+function sessionProblems(sql: SqlStorage, paid: Set<number>): string[] {
+  const problems: string[] = []
+  const packages = sql.exec<{ line: number; enrollment: number; sessions: number; cancelled: number; voided: number; lot: number | null; owner: number | null; expires: string | null; free: number | null; used: number }>(`SELECT l.id AS line, f.enrollment_id AS enrollment, l.sessions,
+      (SELECT coalesce(sum(sessions), 0) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL) AS cancelled, x.voided_at IS NOT NULL AS voided, t.id AS lot, t.enrollment_id AS owner, t.expires_on AS expires, t.free,
+      (SELECT count(*) FROM bimbel_student_attendance a WHERE a.lot_id = t.id) AS used
+    FROM bimbel_invoice_lines l JOIN bimbel_invoices x ON x.id = l.invoice_id JOIN bimbel_enrollment_fees f ON f.id = l.enrollment_fee_id LEFT JOIN bimbel_session_lots t ON t.line_id = l.id
+    WHERE f.plan_type = 'credit'`).toArray()
+  for (const row of packages) {
+    const grants = !row.voided && paid.has(row.line)
+    if (grants !== (row.lot !== null)) problems.push(`package line ${row.line} is ${row.voided ? 'voided' : grants ? 'paid' : 'not paid'} and has ${row.lot === null ? 'no lot' : `lot ${row.lot}`}`)
+    if (row.lot !== null && (row.owner !== row.enrollment || row.free !== row.sessions - row.cancelled - row.used || row.free < 0)) problems.push(`lot ${row.lot}: ${JSON.stringify(row)}`)
+  }
+  const lots = new Map(packages.filter(row => row.lot !== null).map(row => [row.lot!, row]))
+  if (lots.size !== sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_session_lots').one().n) problems.push('a lot without a package line')
+  for (const lesson of sql.exec<{ id: number; enrollment: number; date: string; lot: number | null; owed: number; takes: number }>(`SELECT a.id, a.enrollment_id AS enrollment, a.date, a.lot_id AS lot, a.owed,
+      EXISTS(SELECT 1 FROM bimbel_enrollment_fees f WHERE f.enrollment_id = a.enrollment_id AND f.plan_type = 'credit' AND (a.status = 'hadir' OR (a.status = 'alpa' AND json_extract(f.params, '$.absentUses')))) AS takes
+    FROM bimbel_student_attendance a`)) {
+    const lot = lesson.lot === null ? null : lots.get(lesson.lot)
+    if ((lesson.lot !== null ? 1 : 0) + lesson.owed !== lesson.takes) problems.push(`lesson ${lesson.id} takes ${lesson.takes}: lot ${lesson.lot}, owed ${lesson.owed}`)
+    if (lot && (lot.enrollment !== lesson.enrollment || (lot.expires !== null && lot.expires < lesson.date))) problems.push(`lesson ${lesson.id} of ${lesson.date} is on lot ${JSON.stringify(lot)}`)
+    if (lesson.owed) for (const free of lots.values()) if (free.enrollment === lesson.enrollment && free.free! > 0 && (free.expires === null || free.expires >= lesson.date)) problems.push(`lesson ${lesson.id} is owed while lot ${free.lot} has ${free.free} free`)
+  }
   return problems
 }
 

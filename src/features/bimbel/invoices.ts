@@ -1,6 +1,6 @@
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { manager, reaches, scopeBranch, studentOf } from './access'
-import { CREDITED_SQL, PAID_SQL, cancelRequests } from './allocations'
+import { owedChanged } from './allocations'
 import { writeAudit } from './audit'
 import { applyBalance, balanceOf, creditNotesOf, usesOf } from './balance'
 import {
@@ -9,6 +9,7 @@ import {
 } from './contract'
 import { businessToday, roundingOf } from './defaults'
 import { discountsIn } from './discounts'
+import { CREDITED_SQL, PAID_SQL } from './line-money'
 import { addMonths, draft, groupByDue, monthKey, periodsIn, type Draft } from './periods'
 import { planOf, priceFor } from './programs'
 import { firstOfMonth } from './time'
@@ -39,9 +40,11 @@ export function issue(sql: SqlStorage, branch: Branch, studentId: number, issued
     const { id } = sql.exec<{ id: number }>('INSERT INTO bimbel_invoices (number, branch_id, student_id, issued_on, due_on, total, owed) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
       nextNumber(sql, branch, issuedOn), branch.id, studentId, issuedOn, group.dueOn, total, total).one()
     for (const line of group.lines) {
-      sql.exec('INSERT INTO bimbel_invoice_lines (invoice_id, enrollment_fee_id, period_key, category, description, unit_price, discount, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        id, line.feeId, line.key, line.category, line.description, line.amount, line.discount, line.amount - line.discount)
+      sql.exec('INSERT INTO bimbel_invoice_lines (invoice_id, enrollment_fee_id, period_key, category, description, unit_price, discount, amount, sessions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        id, line.feeId, line.key, line.category, line.description, line.amount, line.discount, line.amount - line.discount, line.sessions ?? null)
     }
+    // A package of Rp 0 after its discount is settled at once.
+    if (group.lines.some(line => line.sessions)) owedChanged(sql, id)
     return id
   })
 }
@@ -53,8 +56,8 @@ type DueFee = {
 
 /**
  * Issues what `year`-`month` asks for in the active branches in scope (null: all), or only for `enrollmentIds`: recurring
- * fees of active enrollments unless their period starts in a leave (`onLeave` in periods.ts), instalments unless they were waived, and one-time fees that are not issued yet because they had no price
- * or were released for billing again. A period some line already holds is skipped. Does not check who may do it.
+ * fees of active enrollments unless their period starts in a leave (`onLeave` in periods.ts), instalments unless they were waived, one-time fees that are not issued yet because they had no price
+ * or were released for billing again, and a first session package that had no price (the next ones are ordered). A period some line already holds is skipped. Does not check who may do it.
  */
 export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: number, month: number, enrollmentIds: number[] | null = null): InvoiceRun {
   const ym = monthKey(firstOfMonth(year, month))
@@ -68,6 +71,7 @@ export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: n
         WHEN 'recurring' THEN e.status = 'aktif' AND NOT EXISTS (SELECT 1 FROM bimbel_enrollment_pauses u WHERE u.enrollment_id = e.id
           AND max(?, e.start_on) BETWEEN u.from_on AND coalesce(u.to_on, '9999-12-31'))
         WHEN 'installment' THEN f.waived = 0
+        WHEN 'credit' THEN e.status = 'aktif' AND f.amount IS NULL
         ELSE e.status = 'aktif' AND (f.amount IS NULL OR substr(e.start_on, 1, 7) = ?) END
       ${branchIds ? `AND e.branch_id IN (${branchIds.map(() => '?').join(', ')})` : ''} ${enrollmentIds ? `AND e.id IN (${enrollmentIds.map(() => '?').join(', ')})` : ''}
     ORDER BY s.name COLLATE NOCASE, s.id, e.id, i.sort, i.id`, `${ym}-01`, ym, ...(branchIds ?? []), ...(enrollmentIds ?? [])).toArray()
@@ -79,8 +83,8 @@ export function generateFor(sql: SqlStorage, branchIds: number[] | null, year: n
     const start = monthKey(fee.start_on)
     if (start > ym) continue
     const plan = planOf(fee)
-    // A one-time fee that waited for its price is due in the first run that finds one, not only in its start month.
-    const at = plan.planType === 'one_time' ? start : ym
+    // A one-time fee or package that waited for its price is due in the first run that finds one, not only in its start month.
+    const at = plan.planType === 'one_time' || plan.planType === 'credit' ? start : ym
     const due = (amount: number | null) => periodsIn({ ...plan, name: fee.name, amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, discounts: discounts.get(fee.id) }, fee.start_on, at, rounding)
     if (!due(fee.amount).length) continue
     const amount = fee.amount ?? priceFor(sql, fee.fee_item_id, fee.grade, ym)
@@ -217,7 +221,7 @@ export function getInvoice(sql: SqlStorage, userId: number, id: number): Invoice
 export function voidUnpaid(sql: SqlStorage, ids: number[], reason: string) {
   for (const id of ids) {
     sql.exec("UPDATE bimbel_invoices SET voided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), void_reason = ?, owed = 0 WHERE id = ? AND owed = total AND voided_at IS NULL", reason, id)
-    cancelRequests(sql, id)
+    owedChanged(sql, id)
     const fee = sql.exec<{ id: number }>('SELECT f.id FROM bimbel_invoices f JOIN bimbel_invoices x ON x.id = f.late_of WHERE f.late_of = ? AND f.voided_at IS NULL AND x.voided_at IS NOT NULL', id).toArray()
     if (fee.length) voidUnpaid(sql, fee.map(row => row.id), 'Tagihan asalnya dibatalkan')
   }

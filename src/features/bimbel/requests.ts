@@ -9,7 +9,7 @@ import { LINES_SQL, verifyTransfer } from './transfers'
 
 // Transfer requests (SPEC 6.12): a bill sent with an exact amount, so that its transfer is recognised on the bank statement.
 // The amount is unique among the open requests of all branches, because branches may share an account. A request is
-// cancelled when what its invoices owe changes (`cancelRequests`), and lapses when somebody looks for its amount later.
+// cancelled when what its invoices owe changes (`owedChanged`), and lapses when somebody looks for its amount later.
 
 const MAX_CODE = 999
 /** Days a request can be found. */

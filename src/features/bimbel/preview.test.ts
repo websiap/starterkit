@@ -12,7 +12,7 @@ it('the preview of an enrollment shows the invoices the server then issues', asy
   const ym = today.slice(0, 7)
   const program = await newProgram(a, 'Intensif', [
     { name: 'Pendaftaran', planType: 'one_time', amount: 100000 }, { name: 'SPP', planType: 'recurring', params: { dueDay: 31, prorate: true }, amount: 250000 },
-    { name: 'Paket', planType: 'installment', params: { dp: 300000, count: 4, dueDay: 5 }, amount: 1000000 },
+    { name: 'Paket', planType: 'installment', params: { dp: 300000, count: 4, dueDay: 5 }, amount: 1000000 }, { name: 'Sesi', planType: 'credit', params: { sessions: 8 }, amount: 480000 },
   ])
   await newPrice(a, program.items.SPP!, 275000, addMonths(ym, -1), [1, 6]) // grade 3 pays this from last month on
   const { rounding } = await json<{ rounding: number }>(await a.get('/api/bimbel/defaults'))
@@ -23,11 +23,11 @@ it('the preview of an enrollment shows the invoices the server then issues', asy
     const issued = (await json<{ items: Invoice[] }>(await a.get(`/api/bimbel/students/${student.id}/invoices`))).items
     const preview = previewEnroll(items, 3, startOn, 25000, today, rounding)
     expect(preview.invoices.map(invoice => [invoice.dueOn, invoice.lines.map(line => [line.description, line.amount - line.discount])]), startOn).toEqual(issued.map(invoice => [invoice.dueOn, invoice.lines.map(line => [line.description, line.amount])]))
-    expect(preview).toMatchObject({ upfront: 375000, oneTime: 100000, unpriced: [] })
+    expect(preview).toMatchObject({ upfront: 855000, oneTime: 100000, unpriced: [] })
     // The DP and four instalments are either issued or announced for later.
     expect(preview.later.length + preview.invoices.flatMap(invoice => invoice.lines).filter(line => line.description.startsWith('Paket')).length).toBe(5)
   }
-  expect(previewEnroll(items, 3, '2019-12-01', 0, '2019-12-01', rounding)).toMatchObject({ invoices: [], unpriced: ['Pendaftaran', 'SPP', 'Paket'] })
+  expect(previewEnroll(items, 3, '2019-12-01', 0, '2019-12-01', rounding)).toMatchObject({ invoices: [], unpriced: ['Pendaftaran', 'SPP', 'Paket', 'Sesi'] })
 })
 
 it('WhatsApp texts name every line, what is left and the total', () => {

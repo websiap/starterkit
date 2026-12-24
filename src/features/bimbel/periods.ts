@@ -7,18 +7,21 @@ import { MONTH_NAMES, rupiah } from './contract'
 /** `dueDay` null: the day of the start date. `periods` null: no end. */
 export type RecurringParams = { interval: number; periods: number | null; dueDay: number | null; prorate: boolean }
 export type InstallmentParams = { dp: number; count: number; interval: number; dueDay: number | null }
+/** A session package. `expiresDays` counts from the day it is settled, null: it never expires. `absentUses`: `alpa` takes a session too. */
+export type CreditParams = { sessions: number; expiresDays: number | null; absentUses: boolean }
 export type Plan =
   | { planType: 'one_time'; params: Record<string, never> }
   | { planType: 'recurring'; params: RecurringParams }
   | { planType: 'installment'; params: InstallmentParams }
+  | { planType: 'credit'; params: CreditParams }
 export type PlanType = Plan['planType']
 
 /** A discount copied onto a fee, for the months `validFrom` to `validTo` (null: no end). */
 export type FeeDiscount = { kind: 'percent' | 'fixed'; value: number; validFrom: string; validTo: string | null }
 /** A fee with its copied price. From month `nextFrom` on, a recurring fee costs `nextAmount` (`Terapkan harga baru`). */
 export type Fee = Plan & { name: string; amount: number | null; nextAmount?: number | null; nextFrom?: string | null; discounts?: FeeDiscount[] }
-/** One thing a fee asks for: `amount` less `discount`. `amount` is null while the fee has no price. */
-export type Period = { key: string; dueOn: string; amount: number | null; discount: number; description: string }
+/** One thing a fee asks for: `amount` less `discount`. `amount` is null while the fee has no price. `sessions`: what a package grants. */
+export type Period = { key: string; dueOn: string; amount: number | null; discount: number; description: string; sessions?: number }
 type FullPeriod = Omit<Period, 'discount'>
 
 const index = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1
@@ -75,9 +78,17 @@ function installments(fee: Fee, params: InstallmentParams, startOn: string, mont
 export function periodsIn(fee: Fee, startOn: string, month: string, rounding: number): Period[] {
   if (month < monthKey(startOn)) return []
   if (fee.planType === 'one_time') return month === monthKey(startOn) ? [{ key: 'once', dueOn: startOn, amount: fee.amount, discount: 0, description: fee.name }] : []
+  // Only the first package comes by itself; the next ones are ordered (`Isi ulang paket`).
+  if (fee.planType === 'credit') return month === monthKey(startOn) ? [packPeriod(fee, 1, startOn)] : []
   const periods = fee.planType === 'recurring' ? recurring(fee, fee.params, startOn, month, rounding) : installments(fee, fee.params, startOn, month, rounding)
   return periods.map(period => ({ ...period, discount: discountIn(fee.discounts ?? [], month, period.amount ?? 0) }))
 }
+
+/** The `number`th package of a fee, ordered on a day. */
+export const packPeriod = (fee: Extract<Fee, { planType: 'credit' }>, number: number, on: string): Period => ({
+  key: `topup-${number}`, dueOn: on, amount: fee.amount, discount: discountIn(fee.discounts ?? [], monthKey(on), fee.amount ?? 0),
+  description: number === 1 ? fee.name : `${fee.name}, ke-${number}`, sessions: fee.params.sessions,
+})
 
 /** What the discounts valid in `month` take off `amount` (SPEC 6.9): percents added and rounded down, then the fixed ones. */
 export function discountIn(discounts: FeeDiscount[], month: string, amount: number): number {
@@ -102,6 +113,7 @@ export const onLeave = (pauses: { fromOn: string; toOn: string | null }[], month
 /** The next `count` periods of a fee from `month` on, without those an invoice line already holds or a leave skips: what a new discount changes. */
 export function upcoming(fee: Fee, startOn: string, month: string, rounding: number, count: number, held: string[], pauses: { fromOn: string; toOn: string | null }[] = []): Period[] {
   const from = month < monthKey(startOn) ? monthKey(startOn) : month
+  if (fee.planType === 'credit') return [packPeriod(fee, 1 + Math.max(0, ...held.map(key => Number(key.slice(6)))), `${from}-01`)]
   const result: Period[] = []
   for (let passed = 0; passed <= count * 12 && result.length < count; passed++) result.push(...periodsIn(fee, startOn, addMonths(from, passed), rounding).filter(period => !held.includes(period.key) && !(fee.planType === 'recurring' && onLeave(pauses, period.key, startOn))))
   return result.slice(0, count)
@@ -113,9 +125,9 @@ export function firstMonths(startOn: string, today: string): string[] {
   return Array.from({ length: Math.max(0, index(today) - index(start)) + 1 }, (_, i) => addMonths(start, i))
 }
 
-/** Paid at registration (SPEC 4.1), and the order a payment fills the lines of an invoice in: one-time fees, then the DP. */
-export const payRank = (key: string | null) => key === 'once' ? 0 : key === 'dp' ? 1 : 2
-export const isUpfront = (key: string | null) => payRank(key) < 2
+/** Paid at registration (SPEC 4.1), and the order a payment fills the lines of an invoice in: one-time fees, then the DP, then a package. */
+export const payRank = (key: string | null) => key === 'once' ? 0 : key === 'dp' ? 1 : key?.startsWith('topup-') ? 2 : 3
+export const isUpfront = (key: string | null) => payRank(key) < 3
 
 /** A period on its way to an invoice: a due date already passed becomes the issue date. */
 export type Draft = Period & { amount: number }
@@ -143,6 +155,7 @@ const everyText = (interval: number) => interval === 1 ? 'tiap bulan' : `tiap ${
 /** A plan in one line, for the pages. */
 export function planText(plan: Plan): string {
   if (plan.planType === 'one_time') return 'Sekali, saat mulai'
+  if (plan.planType === 'credit') return `Paket ${plan.params.sessions} sesi, ${plan.params.expiresDays ? `berlaku ${plan.params.expiresDays} hari sejak lunas` : 'tanpa batas waktu'}${plan.params.absentUses ? ', alpa memakai sesi' : ''}`
   const { interval, dueDay } = plan.params
   if (plan.planType === 'recurring') return `Berkala ${everyText(interval)}${plan.params.periods ? `, ${plan.params.periods} kali` : ''}, jatuh tempo ${dueText(dueDay)}${plan.params.prorate ? ', prorata di awal' : ''}`
   return `Cicilan: ${plan.params.dp ? `DP ${rupiah(plan.params.dp)} + ` : ''}${plan.params.count} kali ${everyText(interval)}, jatuh tempo ${dueText(dueDay)}`

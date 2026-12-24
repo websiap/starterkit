@@ -76,11 +76,11 @@ export function activeDiscount(sql: SqlStorage, id: number): Discount | BimbelEr
 export const attach = (sql: SqlStorage, feeId: number, discount: Discount, from: string, to: string | null) =>
   sql.exec<{ id: number }>('INSERT INTO bimbel_enrollment_fee_discounts (enrollment_fee_id, discount_id, name, kind, value, valid_from, valid_to) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id', feeId, discount.id, discount.name, discount.kind, discount.value, from, to).one().id
 
-/** The discounts valid in a month, by enrollment fee. */
-export function discountsIn(sql: SqlStorage, month: string): Map<number, FeeDiscount[]> {
+/** The discounts valid in a month, by enrollment fee; of one fee with `onlyFee`. */
+export function discountsIn(sql: SqlStorage, month: string, onlyFee?: number): Map<number, FeeDiscount[]> {
   const result = new Map<number, FeeDiscount[]>()
   for (const { feeId, ...discount } of sql.exec<FeeDiscount & { feeId: number }>(`SELECT enrollment_fee_id AS feeId, kind, value, valid_from AS validFrom, valid_to AS validTo
-    FROM bimbel_enrollment_fee_discounts WHERE valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)`, month, month)) result.set(feeId, [...result.get(feeId) ?? [], discount])
+    FROM bimbel_enrollment_fee_discounts WHERE valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?) ${onlyFee ? 'AND enrollment_fee_id = ?' : ''}`, month, month, ...(onlyFee ? [onlyFee] : []))) result.set(feeId, [...result.get(feeId) ?? [], discount])
   return result
 }
 
@@ -97,7 +97,7 @@ export function attachDiscount(sql: SqlStorage, userId: number, feeId: number, v
   const input = parseAttach(value)
   if (isError(input)) return input
   if (fee.status !== 'aktif') return conflict('Program ini sudah berakhir.')
-  if (fee.plan_type === 'one_time') return invalid('Diskon hanya untuk biaya berkala dan cicilan.')
+  if (fee.plan_type === 'one_time') return invalid('Diskon tidak berlaku untuk biaya sekali bayar.')
   const discount = activeDiscount(sql, input.discountId)
   if (isError(discount)) return discount
   if (sql.exec("SELECT 1 FROM bimbel_enrollment_fee_discounts WHERE enrollment_fee_id = ? AND discount_id = ? AND valid_from <= ? AND coalesce(valid_to, '9999-12') >= ?", feeId, discount.id, input.to ?? '9999-12', input.from).toArray().length) return conflict('Diskon ini sudah terpasang di bulan yang sama.')

@@ -116,6 +116,11 @@ export function updateProgram(sql: SqlStorage, userId: number, id: number, value
 const dpProblem = (plan: Plan, amounts: number[]): BimbelError | null =>
   plan.planType === 'installment' && plan.params.dp > 0 && amounts.some(amount => plan.params.dp >= amount) ? invalid('DP harus lebih kecil dari harga total.', { dp: 'DP harus lebih kecil dari harga total.' }) : null
 
+/** Nobody could enroll in a program with two packages that are both required: an enrollment has one. */
+const packProblem = (sql: SqlStorage, programId: number, input: FeeItemInput, exceptId: number): BimbelError | null =>
+  input.plan.planType === 'credit' && input.required && input.active && sql.exec("SELECT 1 FROM bimbel_fee_items WHERE program_id = ? AND plan_type = 'credit' AND required = 1 AND active = 1 AND id <> ?", programId, exceptId).toArray().length
+    ? conflict('Program ini sudah punya paket sesi yang wajib. Jadikan salah satunya pilihan.') : null
+
 const itemDetail = (input: FeeItemInput) => ({ name: input.name, category: input.category, planType: input.plan.planType, params: input.plan.params, required: input.required, active: input.active })
 
 /** A fee item with its first price, `{ …, amount, validFrom? }`: for all grades, from this month unless said otherwise. */
@@ -128,7 +133,7 @@ export function createItem(sql: SqlStorage, userId: number, programId: number, v
   const raw = asRecord(value)!
   const price = parsePrice({ gradeMin: 0, gradeMax: 12, amount: raw.amount, validFrom: raw.validFrom ?? `${monthKey(businessToday(sql))}-01` })
   if (isError(price)) return price
-  const problem = dpProblem(input.plan, [price.amount])
+  const problem = dpProblem(input.plan, [price.amount]) ?? packProblem(sql, programId, input, 0)
   if (problem) return problem
   const id = sql.exec<Saved>(`INSERT INTO bimbel_fee_items (program_id, name, category, plan_type, params, required, active, sort)
     VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(sort), -1) + 1 FROM bimbel_fee_items WHERE program_id = ?)) RETURNING id`,
@@ -151,6 +156,8 @@ export function updateItem(sql: SqlStorage, userId: number, id: number, value: u
     const problem = dpProblem(input.plan, sql.exec<PriceRow>(`${PRICE} WHERE fee_item_id = ?`, id).toArray().map(row => row.amount))
     if (problem) return problem
   }
+  const pack = packProblem(sql, current.program_id, input, id)
+  if (pack) return pack
   sql.exec('UPDATE bimbel_fee_items SET name = ?, category = ?, plan_type = ?, params = ?, required = ?, active = ? WHERE id = ?',
     input.name, input.category, input.plan.planType, JSON.stringify(input.plan.params), input.required ? 1 : 0, input.active ? 1 : 0, id)
   writeAudit(sql, actor, { action: 'Komponen biaya diubah', detail: { itemId: id, ...itemDetail(input) } })

@@ -12,7 +12,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { FormSheet } from '@/ui/FormSheet'
 import { NumberInput } from '@/ui/NumberInput'
 import { RequestError, request } from '@/ui/shared'
-import { discountText, gradeLabel, rupiah, type BilledBefore, type Discount, type EnrollResult, type PayMethod, type Program, type ProgramList, type ReceiptSummary, type Student } from '../contract'
+import { discountText, gradeLabel, rupiah, type BilledBefore, type Discount, type EnrollResult, type FeeItem, type PayMethod, type Program, type ProgramList, type ReceiptSummary, type Student } from '../contract'
 import { planText } from '../periods'
 import { billedAgain, listPrice, previewEnroll } from '../preview'
 import { branchParam } from './branch'
@@ -50,6 +50,8 @@ export function useEnrollment(programs: Program[] | null, options: Discount[] = 
   const [picked, setPicked] = useState<string | null>(null)
   const [start, setStart] = useState('')
   const [skipped, setSkipped] = useState<number[]>([])
+  /** The session package picked: at most one. Undefined until it is touched. */
+  const [pack, setPack] = useState<number | null | undefined>(undefined)
   const [discount, setDiscount] = useState<number | null>(0)
   const [picks, setPicks] = useState<Record<number, number>>({})
   const [payNow, setPayNow] = useState(true)
@@ -57,14 +59,18 @@ export function useEnrollment(programs: Program[] | null, options: Discount[] = 
   const choice = picked ?? (programs?.length ? String(programs[0]!.id) : NONE)
   const program = programs?.find(item => String(item.id) === choice) ?? null
   const startOn = start || today
-  const items = program?.items.filter(item => item.required || !skipped.includes(item.id)) ?? []
+  const packs = program?.items.filter(item => item.planType === 'credit') ?? []
+  const packId = packs.find(item => item.required)?.id ?? (pack === undefined ? packs[0]?.id : pack)
+  const items = program?.items.filter(item => item.planType === 'credit' ? item.id === packId : item.required || !skipped.includes(item.id)) ?? []
   const discounts = items.flatMap((item) => { const found = options.find(option => option.id === picks[item.id]); return found ? [{ itemId: item.id, discount: found }] : [] })
   return {
     choice, program, startOn, items, skipped, discount, options, discounts, payNow, method,
-    setProgram: (value: string) => { setPicked(value); setSkipped([]); setDiscount(0); setPicks({}) }, pickDiscount: (itemId: number, id: number) => setPicks(current => ({ ...current, [itemId]: id })), setStart, setDiscount, setPayNow, setMethod,
-    toggle: (id: number) => setSkipped(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id]),
+    setProgram: (value: string) => { setPicked(value); setSkipped([]); setPack(undefined); setDiscount(0); setPicks({}) }, pickDiscount: (itemId: number, id: number) => setPicks(current => ({ ...current, [itemId]: id })), setStart, setDiscount, setPayNow, setMethod,
+    /** Whether an item is always taken, or, a package, ruled out by one that is. */
+    fixed: (item: FeeItem) => item.required || (item.planType === 'credit' && packs.some(other => other.required)),
+    toggle: ({ id, planType }: FeeItem) => planType === 'credit' ? setPack(packId === id ? null : id) : setSkipped(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id]),
     /** True once the person changed something. */
-    dirty: picked !== null || start !== '' || skipped.length > 0 || discount !== 0 || discounts.length > 0 || !payNow || method !== 'tunai',
+    dirty: picked !== null || start !== '' || skipped.length > 0 || pack !== undefined || discount !== 0 || discounts.length > 0 || !payNow || method !== 'tunai',
     /** What the server takes. `programId: null` registers without a program. */
     body: program ? { programId: program.id, startOn, items: items.filter(item => !item.required).map(item => item.id), discount: discount ?? 0, discounts: discounts.map(({ itemId, discount: { id } }) => ({ itemId, discountId: id })), payNow, method } : { programId: null },
   }
@@ -89,7 +95,7 @@ export function EnrollFields({ form, programs, grade, optional = false, billed =
             const price = grade === null ? null : listPrice(item.prices, grade, month)
             return (
               <li key={item.id} className="space-y-1"><label className="flex items-start gap-2">
-                <Checkbox className="mt-0.5" checked={form.items.includes(item)} disabled={item.required} onCheckedChange={() => form.toggle(item.id)} />
+                <Checkbox className="mt-0.5" checked={form.items.includes(item)} disabled={form.fixed(item)} onCheckedChange={() => form.toggle(item)} />
                 <span className="min-w-0 flex-1">{item.name} {!item.required && <Badge variant="outline">Pilihan</Badge>}<span className="block text-xs text-muted-foreground">{planText(item)}</span></span>
                 {grade !== null && <span className={price === null ? 'text-right text-amber-700' : 'whitespace-nowrap tabular-nums'}>{price === null ? 'belum ada harga' : rupiah(price)}</span>}
               </label>
@@ -126,7 +132,7 @@ function Preview({ form, grade, error }: { form: EnrollmentForm; grade: number; 
     {(preview.oneTime > 0 || form.discount !== 0) && <Field label="Diskon biaya awal" htmlFor="en-discount" hint={(form.discount ?? 0) > preview.oneTime ? `Paling banyak ${rupiah(preview.oneTime)}.` : undefined}><NumberInput id="en-discount" prefix="Rp" value={form.discount} onChange={form.setDiscount} min={0} max={preview.oneTime} />{error}</Field>}
     {preview.upfront > 0 && (
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <label className="flex flex-1 basis-52 items-center gap-2"><Checkbox checked={form.payNow} onCheckedChange={(value) => form.setPayNow(value === true)} />Biaya awal langsung dibayar, termasuk DP</label>
+        <label className="flex flex-1 basis-52 items-center gap-2"><Checkbox checked={form.payNow} onCheckedChange={(value) => form.setPayNow(value === true)} />Biaya awal langsung dibayar, termasuk DP{form.items.some(item => item.planType === 'credit') && ' dan paket pertama'}</label>
         {form.payNow && <div className="w-32"><MethodSelect id="en-method" value={form.method} onChange={form.setMethod} /></div>}
       </div>
     )}

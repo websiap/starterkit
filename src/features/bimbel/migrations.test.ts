@@ -346,7 +346,6 @@ describe('bimbel_0006_student_attendance (upgrade from v0.4.0)', () => {
     const columns = new Map(names.map(name => [name, sql.exec<{ name: string }>(`PRAGMA table_info("${name}")`).toArray().map(row => row.name).join(', ')]))
     const rows = () => names.map(name => [name, all(sql, `SELECT ${columns.get(name)} FROM ${name} ORDER BY 1, 2`)])
     const old = rows()
-    expect(moneyOf(sql)).toEqual([])
     migrate()
 
     expect(rows()).toEqual(old)

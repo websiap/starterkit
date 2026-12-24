@@ -1,12 +1,13 @@
 import { getSetting } from '@/features/settings/read'
 import { actorOf, allow, manager, scopeBranch, studentOf } from './access'
-import { CREDITED_SQL, PAID_SQL, allocate, cancelRequests, fill, frozen, release, sharesFor, sumBy } from './allocations'
+import { allocate, fill, frozen, owedChanged, release, sharesFor, sumBy } from './allocations'
 import { writeAudit } from './audit'
 import {
   asRecord, conflict, dateValue, invalid, isError, moneyValue, notFound, parseShares, text,
   type BalanceEntry, type BalanceKind, type BalanceUse, type BimbelError, type CreditNote, type CreditResult, type StudentBalance,
 } from './contract'
 import { businessToday } from './defaults'
+import { CREDITED_SQL, PAID_SQL } from './line-money'
 import { dateOfInstant } from './time'
 
 // A student's money balance (SPEC 6.11): a ledger that only grows, credit notes, and refunds. The balance is the sum of the
@@ -153,7 +154,7 @@ export function creditNote(sql: SqlStorage, userId: number, lineId: number, valu
   const toBalance = amount - cut
   const { id } = sql.exec<{ id: number }>('INSERT INTO bimbel_credit_notes (line_id, amount, to_balance, reason, recorded_by) VALUES (?, ?, ?, ?, ?) RETURNING id', lineId, amount, toBalance, reason, userId).one()
   sql.exec('UPDATE bimbel_invoices SET owed = owed - ?, paid = paid - ? WHERE id = ?', cut, toBalance, line.invoice_id)
-  cancelRequests(sql, line.invoice_id)
+  owedChanged(sql, line.invoice_id)
   if (toBalance) post(sql, { id: line.student_id, branch_id: line.branch_id }, toBalance, { kind: 'nota', creditNote: id, note: `Nota kredit ${line.number}`, by: userId })
   writeAudit(sql, actor, { action: 'Nota kredit dibuat', branchId: line.branch_id, detail: { creditNoteId: id, studentId: line.student_id, name: line.student_name, number: line.number, amount, toBalance, reason } })
   return { id, toBalance }
@@ -173,7 +174,7 @@ export function voidCreditNote(sql: SqlStorage, userId: number, id: number, valu
   if (note.to_balance) reverse(sql, incomeRow(sql, 'credit_note_id', id)!, userId, `Nota kredit ${note.number} dibatalkan: ${reason}`)
   sql.exec('UPDATE bimbel_credit_notes SET voided_at = ?, void_reason = ? WHERE id = ?', new Date().toISOString(), reason, id)
   sql.exec('UPDATE bimbel_invoices SET owed = owed + ?, paid = paid + ? WHERE id = ?', note.amount - note.to_balance, note.to_balance, note.invoice_id)
-  cancelRequests(sql, note.invoice_id)
+  owedChanged(sql, note.invoice_id)
   writeAudit(sql, actor, { action: 'Nota kredit dibatalkan', branchId: note.branch_id, detail: { creditNoteId: id, studentId: note.student_id, number: note.number, amount: note.amount, reason } })
   return { ok: true }
 }

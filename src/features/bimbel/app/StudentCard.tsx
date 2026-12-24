@@ -23,6 +23,7 @@ import { STATUS_LABEL, STATUS_VARIANT, fullDate } from './labels'
 import { useDefaults } from './me'
 import { PauseDialog, ResumeDialog } from './Pauses'
 import { PaySheet, type PayTarget } from './PaySheet'
+import { PackBadge, Refill, packUntil, refillLabel } from './Packages'
 import { receiptUrl } from './receipts'
 import { StudentForm } from './StudentForm'
 
@@ -40,7 +41,7 @@ function FeeDiscounts({ fee, month, onDiscount }: { fee: EnrollmentFee; month: s
   )
 }
 
-function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, onPause, onResume }: { enrollment: Enrollment; today: string; /** The central admin defined one that is active. */ canDiscount: boolean; onDiscount: (fee: EnrollmentFee) => void; onStop: () => void; /** Not given while the student is not active. */ onPause?: () => void; onResume?: () => void }) {
+function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, onPause, onResume, onRefill }: { enrollment: Enrollment; today: string; /** The central admin defined one that is active. */ canDiscount: boolean; onDiscount: (fee: EnrollmentFee) => void; onStop: () => void; /** Not given while the student is not active. */ onPause?: () => void; onResume?: () => void; onRefill: () => void }) {
   const active = enrollment.status === 'aktif'
   const pause = openPauseOf(enrollment)
   const past = enrollment.pauses.filter(item => item.toOn !== null)
@@ -50,6 +51,11 @@ function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, on
         <div><h3 className="font-medium">{enrollment.programName}</h3><p className="text-xs text-muted-foreground">Mulai {fullDate(enrollment.startOn)}{enrollment.endOn && `, berakhir ${fullDate(enrollment.endOn)}`}{pause && `. Cuti ${pause.fromOn > today ? 'mulai' : 'sejak'} ${fullDate(pause.fromOn)}`}{past.length > 0 && `. Pernah cuti ${past.map(item => `${fullDate(item.fromOn)} – ${fullDate(item.toOn!)}`).join('; ')}`}</p></div>
         <Badge variant={pause ? 'secondary' : VARIANT[enrollment.status]}>{pause ? 'Cuti' : ENROLLMENT_LABEL[enrollment.status]}</Badge>
       </div>
+      {enrollment.pack && (
+        <div className="flex flex-wrap items-center gap-2"><PackBadge pack={enrollment.pack} /><span className="text-xs text-muted-foreground">{packUntil(enrollment.pack)}</span>
+          {enrollment.pack.refill && <Button size="sm" variant="outline" className="ml-auto" onClick={onRefill}><Plus />{refillLabel(enrollment.pack)}</Button>}
+        </div>
+      )}
       <ul className="space-y-2">
         {enrollment.fees.map(fee => (
           <li key={fee.id} className="space-y-1">
@@ -121,7 +127,7 @@ export default function StudentCard() {
   const [paying, setPaying] = useState<PayTarget | null>(null)
   const [stopping, setStopping] = useState<Enrollment | null>(null)
   const { pusat } = useBranch()
-  const [dialog, setDialog] = useState<'edit' | 'enroll' | 'use' | 'refund' | { undo: BalanceEntry } | { discount: number } | { pause: number | null } | { resume: number | null } | null>(null)
+  const [dialog, setDialog] = useState<'edit' | 'enroll' | 'use' | 'refund' | { undo: BalanceEntry } | { discount: number } | { pause: number | null } | { resume: number | null } | { refill: number } | null>(null)
   if (query.isLoading) return <Skeleton className="h-80 w-full" />
   const card = query.data
   if (!card) return <EmptyState icon={UserRound} title="Siswa tidak ditemukan" description={query.error?.message} />
@@ -154,7 +160,7 @@ export default function StudentCard() {
       </div>
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Program</h2>{present && <Button size="sm" variant="outline" onClick={() => setDialog('enroll')}><Plus />Daftarkan ke program</Button>}</div>
-        {card.enrollments.length === 0 ? <p className="text-sm text-muted-foreground">Belum ikut program, jadi belum ada yang ditagih.</p> : <div className="grid items-start gap-3 md:grid-cols-2">{card.enrollments.map(enrollment => <EnrollmentTile key={enrollment.id} enrollment={enrollment} today={today} canDiscount={card.discounts.length > 0} onDiscount={fee => setDialog({ discount: fee.id })} onStop={() => setStopping(enrollment)} onPause={present ? () => setDialog({ pause: enrollment.id }) : undefined} onResume={present ? () => setDialog({ resume: enrollment.id }) : undefined} />)}</div>}
+        {card.enrollments.length === 0 ? <p className="text-sm text-muted-foreground">Belum ikut program, jadi belum ada yang ditagih.</p> : <div className="grid items-start gap-3 md:grid-cols-2">{card.enrollments.map(enrollment => <EnrollmentTile key={enrollment.id} enrollment={enrollment} today={today} canDiscount={card.discounts.length > 0} onDiscount={fee => setDialog({ discount: fee.id })} onStop={() => setStopping(enrollment)} onRefill={() => setDialog({ refill: enrollment.id })} onPause={present ? () => setDialog({ pause: enrollment.id }) : undefined} onResume={present ? () => setDialog({ resume: enrollment.id }) : undefined} />)}</div>}
       </section>
       {card.ledger.length > 0 && <section className="space-y-3"><h2 className="font-semibold">Buku saldo</h2><Ledger entries={card.ledger} onUndo={pusat ? entry => setDialog({ undo: entry }) : undefined} /></section>}
       <section className="space-y-3"><h2 className="font-semibold">Riwayat tagihan dan pembayaran</h2><History card={card} view={drawer.open} /></section>
@@ -166,6 +172,7 @@ export default function StudentCard() {
       {discounted && <FeeDiscountDialog studentName={student.name} enrollment={discounted.enrollment} fee={discounted.fee} options={card.discounts} onClose={close} />}
       {dialog && typeof dialog === 'object' && 'pause' in dialog && <PauseDialog student={student} enrollmentId={dialog.pause ?? undefined} onClose={close} />}
       {dialog && typeof dialog === 'object' && 'resume' in dialog && <ResumeDialog student={student} enrollmentId={dialog.resume ?? undefined} onClose={close} />}
+      {dialog && typeof dialog === 'object' && 'refill' in dialog && <Refill enrollmentId={dialog.refill} onClose={close} />}
       {dialog === 'use' && <UseBalanceDialog student={student} onClose={close} />}
       {dialog === 'refund' && <RefundDialog student={student} balance={balance} onClose={close} />}
       {dialog && typeof dialog === 'object' && 'undo' in dialog && <UndoDialog entry={{ id: dialog.undo.id, kind: dialog.undo.kind as 'pakai' | 'kembali', amount: -dialog.undo.delta }} studentName={student.name} onClose={close} />}

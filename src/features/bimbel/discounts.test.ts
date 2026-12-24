@@ -86,7 +86,7 @@ it('TC-29: refuses the same discount twice in a month, an inactive one, wrong mo
   const [id, off] = [await define(a, 'Saudara', 'percent', 10), await define(a, 'Lama', 'percent', 5)]
   await a.put(`${URL}/${off}`, { name: 'Lama', kind: 'percent', value: 5, active: false })
   for (const [discounts, status, error] of [
-    [[{ itemId: program.items.Pendaftaran, discountId: id }], 400, 'Diskon hanya untuk biaya berkala dan cicilan yang dipilih.'],
+    [[{ itemId: program.items.Pendaftaran, discountId: id }], 400, 'Diskon hanya untuk komponen yang dipilih, bukan biaya sekali bayar.'],
     [[{ itemId: program.items.SPP, discountId: off }], 409, 'Diskon ini sudah nonaktif.'],
     [[{ itemId: program.items.SPP, discountId: 99 }], 404, 'Diskon tidak ditemukan.'],
     [[{ itemId: program.items.SPP, discountId: id }, { itemId: program.items.SPP, discountId: id }], 400, 'Diskon ini sudah terpasang di bulan yang sama.'],
@@ -105,7 +105,7 @@ it('TC-29: refuses the same discount twice in a month, an inactive one, wrong mo
     [{ discountId: id, from: second, to: next }, 400, 'Bulan terakhir tidak boleh sebelum bulan pertama.'], [{ from: next }, 400, 'Pilih diskon.'],
   ] as const) await refused(await attach(a, spp, body), status, error)
   expect((await attach(a, spp, { discountId: id, from: next, to: next })).status).toBe(201)
-  await refused(await attach(a, (await feeOf(a, student, 'Pendaftaran')).id, { discountId: id, from: next }), 400, 'Diskon hanya untuk biaya berkala dan cicilan.')
+  await refused(await attach(a, (await feeOf(a, student, 'Pendaftaran')).id, { discountId: id, from: next }), 400, 'Diskon tidak berlaku untuk biaya sekali bayar.')
   await a.post(`/api/bimbel/enrollments/${(await card(a, student)).enrollments[0]!.id}/stop`, { status: 'berhenti' })
   await refused(await attach(a, spp, { discountId: id, from: next }), 409, 'Program ini sudah berakhir.')
 })

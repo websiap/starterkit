@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ClipboardCheck, Lock, MessageSquarePlus, MessageSquareText, Plus, UserPlus } from 'lucide-react'
+import { CircleAlert, CircleCheck, ClipboardCheck, Lock, MessageSquarePlus, Minus, MessageSquareText, Plus, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -15,13 +15,14 @@ import { Combobox } from '@/ui/Combobox'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { RequestError, queryClient, request, send } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { LESSON_LABEL, TEACHER_DAYS, clock, dateValue, gradeLabel, type LessonDay, type LessonRow, type LessonSaved, type LessonStatus, type LessonStrip, type LessonStudent } from '../contract'
+import { LESSON_LABEL, TEACHER_DAYS, clock, dateValue, gradeLabel, type Lesson, type LessonDay, type LessonRow, type LessonSaved, type LessonStatus, type LessonStrip, type LessonStudent, type Pack } from '../contract'
 import { WEEKDAY_NAMES } from '../settings'
 import { addDays, weekdayOf } from '../time'
 import { branchParam, useBranch } from './branch'
 import { Field } from './fields'
 import { fullDate } from './labels'
 import { useDefaults } from './me'
+import { PackBadge, Refill, packText, packUntil, refillLabel } from './Packages'
 
 // `Kehadiran siswa` (SPEC 6.14), for the teacher's phone and for the admins. One tap saves. The answer of a write carries
 // the student's rows, which replace the ones shown: a class of thirty taps must not load the whole day thirty times.
@@ -53,12 +54,28 @@ function show(saved: LessonSaved, branchId: number | null) {
   if (day) queryClient.setQueryData<LessonStrip>([`${LESSONS_URL}/days${branchParam(branchId)}`], old => old && { ...old, days: old.days.map(item => item.date === saved.date ? { ...item, waiting: day.rows.some(row => waits(row) && !row.extra) } : item) })
 }
 
+/** Tells that the lesson just saved is owed. Returns whether it is. */
+function owes(saved: LessonSaved, startMin: number, teacher: boolean): boolean {
+  const row = saved.rows.find(item => item.startMin === startMin && item.lesson?.effect === 'hutang')
+  if (row) toast.message(teacher ? `Tersimpan. Sesi ${row.student!.name} habis, dicatat sebagai hutang sesi.` : `Tersimpan. Paket sesi ${row.student!.name} habis. Tawarkan isi ulang.`)
+  return !!row
+}
+
+/** What a record did to the student's sessions. */
+function Effect({ lesson, pack, teacher }: { lesson: Lesson; pack: Pack | null; teacher: boolean }) {
+  const line = (Icon: typeof Lock, text: string, tone = '') => <div className={cn('mt-1 flex items-start gap-1 text-xs text-muted-foreground [&>svg]:mt-0.5 [&>svg]:size-3.5 [&>svg]:shrink-0', tone)}><Icon />{text}</div>
+  if (lesson.effect === 'ditagih') return line(Lock, 'Sudah ditagih, tidak bisa diubah')
+  if (lesson.effect === 'paket') return line(CircleCheck, 'Memakai 1 sesi', '[&>svg]:text-success')
+  if (lesson.effect === 'hutang') return line(CircleAlert, `Hutang sesi, belum tertutup. ${teacher ? 'Tetap tercatat.' : pack?.unpaid ? 'Paket berikutnya belum dibayar.' : 'Tawarkan isi ulang.'}`, 'text-destructive')
+  return pack && line(Minus, 'Tidak memakai sesi')
+}
+
 function NoteDialog({ row, date, onSaved, onClose }: { row: LessonRow; date: string; onSaved: (saved: LessonSaved) => void; onClose: () => void }) {
   const lesson = row.lesson!
   const [busy, setBusy] = useState(false)
   async function remove() {
     setBusy(true)
-    try { onSaved(await write(`${LESSONS_URL}/${lesson.id}`, 'DELETE')); toast.success('Kehadiran dihapus.'); onClose() } catch (error) { toast.error((error as Error).message); setBusy(false) }
+    try { onSaved(await write(`${LESSONS_URL}/${lesson.id}`, 'DELETE')); toast.success(lesson.effect === 'paket' ? 'Kehadiran dihapus. Sesinya kembali.' : 'Kehadiran dihapus.'); onClose() } catch (error) { toast.error((error as Error).message); setBusy(false) }
   }
   return (
     <FormDialog title={row.student!.name} description={`${fullDate(date)}, ${clock(row.startMin)} · ${LESSON_LABEL[lesson.status]}`} submit="Simpan" busyLabel="Menyimpan…" canSubmit={!busy} onClose={onClose}
@@ -85,7 +102,8 @@ function ExtraDialog({ group, date: day, branchId, teacher, today, onSaved, onCl
       submit="Simpan" busyLabel="Menyimpan…" canSubmit={!!enrollmentId} onClose={onClose}
       onSubmit={async (data) => {
         const saved = await write(LESSONS_URL, 'POST', { enrollmentId: Number(enrollmentId), date, startMin: data.get('start') ? toMinutes(String(data.get('start'))) : null, status, note: data.get('note'), teacherId: group?.teacherId, fresh: true })
-        toast.success('Kehadiran tersimpan.'); onSaved(saved); onClose()
+        if (!owes(saved, toMinutes(String(data.get('start'))), teacher)) toast.success('Kehadiran tersimpan.')
+        onSaved(saved); onClose()
       }}>
       <Field label="Siswa" htmlFor="le-student">
         <Combobox id="le-student" aria-label="Siswa" value={student} placeholder="Cari nama siswa" onChange={option => setStudent(option as typeof student)}
@@ -94,7 +112,7 @@ function ExtraDialog({ group, date: day, branchId, teacher, today, onSaved, onCl
       {student && found.data && (programs.length === 0 ? <p className="text-sm text-warning">Siswa tidak ikut program di tanggal ini.</p> : (
         <Field label="Program" htmlFor="le-program">
           <Select value={enrollmentId} onValueChange={setProgram}><SelectTrigger id="le-program" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>{programs.map(item => <SelectItem key={item.enrollmentId} value={String(item.enrollmentId)}>{item.name}</SelectItem>)}</SelectContent></Select>
+            <SelectContent>{programs.map(item => <SelectItem key={item.enrollmentId} value={String(item.enrollmentId)}>{item.name}{item.pack && ` (${packText(item.pack).toLowerCase()})`}</SelectItem>)}</SelectContent></Select>
         </Field>
       ))}
       <div className="grid grid-cols-2 gap-3">
@@ -110,7 +128,7 @@ function ExtraDialog({ group, date: day, branchId, teacher, today, onSaved, onCl
   )
 }
 
-function Row({ row, teacher, busy, onTap, onProgram, onNote, onAdd }: { row: LessonRow; teacher: boolean; busy: LessonStatus | null; onTap: (status: LessonStatus) => void; onProgram: (enrollmentId: number) => void; onNote: () => void; onAdd: () => void }) {
+function Row({ row, teacher, busy, onTap, onProgram, onNote, onAdd, onRefill }: { row: LessonRow; teacher: boolean; busy: LessonStatus | null; onTap: (status: LessonStatus) => void; onProgram: (enrollmentId: number) => void; onNote: () => void; onAdd: () => void; onRefill: (enrollmentId: number) => void }) {
   const { student, lesson } = row, locked = lesson?.effect === 'ditagih'
   const who = teacher ? '' : row.teacherName ?? 'Tanpa guru'
   const time = <div className="shrink-0 text-xs text-muted-foreground tabular-nums md:w-28 md:text-sm md:text-foreground">{clock(row.startMin)}{row.endMin !== null && `–${clock(row.endMin)}`}{row.extra && <span className="ml-2 text-xs text-muted-foreground md:ml-0 md:block">Tambahan</span>}</div>
@@ -126,22 +144,24 @@ function Row({ row, teacher, busy, onTap, onProgram, onNote, onAdd }: { row: Les
     <li className={shell}><div className={head}>{time}<div className="min-w-0 flex-1">{name}<div className="text-xs text-muted-foreground">{row.onLeave ? 'Sedang cuti' : 'Tidak ikut program di tanggal ini'}</div></div></div></li>
   )
   const chosen = busy ?? lesson?.status
+  const program = row.programs.find(item => item.enrollmentId === row.enrollmentId), pack = program?.pack ?? null
   return (
     <li className={shell} aria-busy={busy !== null}>
       <div className={head}>{time}
         <div className="min-w-0 flex-1">
-          {name}
+          <div className="flex items-center justify-between gap-2 md:justify-start"><span className="min-w-0">{name}</span>{pack && <PackBadge pack={pack} />}</div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {row.programs.length > 1 && !locked ? (
               <Select value={String(row.enrollmentId)} onValueChange={value => onProgram(Number(value))} disabled={busy !== null}>
                 <SelectTrigger size="sm" className="max-w-full text-xs" aria-label={`Program ${student.name}`}><SelectValue /></SelectTrigger>
                 <SelectContent>{row.programs.map(item => <SelectItem key={item.enrollmentId} value={String(item.enrollmentId)}>{item.name}</SelectItem>)}</SelectContent>
               </Select>
-            ) : <span>{row.programs.find(item => item.enrollmentId === row.enrollmentId)?.name}</span>}
-            {who && <span>{who}</span>}
+            ) : <span>{program?.name}</span>}
+            {(who || pack?.until) && <span>{[who, pack && packUntil(pack)].filter(Boolean).join(' · ')}</span>}
           </div>
-          {locked && <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3.5 shrink-0" />Sudah ditagih, tidak bisa diubah</div>}
+          {lesson && <Effect lesson={lesson} pack={pack} teacher={teacher} />}
           {lesson?.note && <div className="mt-1 text-xs wrap-anywhere italic">“{lesson.note}”</div>}
+          {pack?.refill && pack.left === 0 && <Button size="sm" variant="outline" className="mt-2" onClick={() => onRefill(row.enrollmentId!)}><Plus />{refillLabel(pack)}</Button>}
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -162,6 +182,7 @@ export default function StudentAttendance() {
   const [busy, setBusy] = useState<Record<string, LessonStatus>>({})
   const [picked, setPicked] = useState<Record<string, number>>({})
   const [note, setNote] = useState<LessonRow | null>(null)
+  const [refilling, setRefilling] = useState<number | null>(null)
   const [extra, setExtra] = useState<{ group: LessonRow | null } | null>(null)
   const teacher = me?.role === 'guru', allowed = !!me?.role
   const date = dateValue(params.get('tanggal')) ?? defaults?.today
@@ -178,7 +199,11 @@ export default function StudentAttendance() {
   async function save(row: LessonRow, status: LessonStatus, work: () => Promise<LessonSaved>) {
     const key = keyOf(row)
     setBusy(old => ({ ...old, [key]: status }))
-    try { saved(await work()) } catch (error) {
+    try {
+      const answer = await work()
+      saved(answer)
+      if (row.lesson?.effect !== 'hutang') owes(answer, row.startMin, teacher)
+    } catch (error) {
       toast.error((error as Error).message)
       // Somebody else changed it, or it no longer may: show what is there. After a lost connection the tap can be repeated.
       if (error instanceof RequestError) void query.refetch()
@@ -213,10 +238,11 @@ export default function StudentAttendance() {
       </div>
       {query.isError ? <Alert variant="destructive"><AlertDescription>{query.error.message}</AlertDescription></Alert> : !query.data ? <Skeleton className="h-60 w-full" /> : rows.length > 0 && (
         <ul className="divide-y rounded-xl border bg-card">
-          {rows.map(row => <Row key={keyOf(row)} row={row} teacher={teacher} busy={busy[keyOf(row)] ?? null} onTap={status => tap(row, status)} onProgram={id => program(row, id)} onNote={() => setNote(row)} onAdd={() => setExtra({ group: row })} />)}
+          {rows.map(row => <Row key={keyOf(row)} row={row} teacher={teacher} busy={busy[keyOf(row)] ?? null} onTap={status => tap(row, status)} onProgram={id => program(row, id)} onNote={() => setNote(row)} onAdd={() => setExtra({ group: row })} onRefill={setRefilling} />)}
         </ul>
       )}
       {note && <NoteDialog row={note} date={date} onSaved={saved} onClose={() => setNote(null)} />}
+      {refilling !== null && <Refill enrollmentId={refilling} onClose={() => setRefilling(null)} />}
       {extra && <ExtraDialog group={extra.group} date={date} branchId={branchId} teacher={teacher} today={defaults.today} onSaved={(answer) => { saved(answer); if (answer.date !== date) go(answer.date) }} onClose={() => setExtra(null)} />}
     </div>
   )

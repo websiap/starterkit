@@ -110,6 +110,19 @@ describe('discounts (TC-29)', () => {
   })
 })
 
+describe('session packages', () => {
+  const pack: Fee = { planType: 'credit', params: { sessions: 8, expiresDays: 60, absentUses: true }, name: 'Paket 8 sesi', amount: 480_000 }
+  it('asks for the first one by itself, on the start date; the next is the one after the highest number', () => {
+    expect(['2026-09', '2026-10', '2026-11', '2027-10'].flatMap(month => periodsIn(pack, '2026-10-05', month, 1000))).toEqual([{ key: 'topup-1', dueOn: '2026-10-05', amount: 480_000, discount: 0, description: 'Paket 8 sesi', sessions: 8 }])
+    const discounts: FeeDiscount[] = [{ kind: 'percent', value: 10, validFrom: '2026-12', validTo: null }]
+    expect(['2026-11', '2026-12'].map(month => upcoming({ ...pack, discounts }, '2026-10-05', month, 1000, 6, ['topup-1', 'topup-3']).map(period => [period.description, period.discount]))).toEqual([[['Paket 8 sesi, ke-4', 0]], [['Paket 8 sesi, ke-4', 48_000]]])
+  })
+  it('says it in words', () => {
+    expect(planText(pack)).toBe('Paket 8 sesi, berlaku 60 hari sejak lunas, alpa memakai sesi')
+    expect(planText({ planType: 'credit', params: { sessions: 4, expiresDays: null, absentUses: false } })).toBe('Paket 4 sesi, tanpa batas waktu')
+  })
+})
+
 it('says a plan in words', () => {
   expect(planText(monthly({ periods: 6, prorate: true }))).toBe('Berkala tiap bulan, 6 kali, jatuh tempo tanggal 10, prorata di awal')
   expect(planText(plan({ dueDay: 31, interval: 2 }))).toBe('Cicilan: DP Rp 1.000.000 + 3 kali tiap 2 bulan, jatuh tempo akhir bulan')
