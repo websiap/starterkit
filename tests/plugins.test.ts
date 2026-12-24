@@ -49,6 +49,11 @@ describe('resolvePlugins', () => {
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a' })), { disabled: ['nope'] })).toThrow(/disabled.*"nope"/)
   })
 
+  it('refuses a session length a browser would not keep', () => {
+    for (const sessionDays of [1, 30, 400]) expect(() => resolvePlugins(modules(), { sessionDays }), String(sessionDays)).not.toThrow()
+    for (const sessionDays of [0, -1, 1.5, 401, NaN]) expect(() => resolvePlugins(modules(), { sessionDays }), String(sessionDays)).toThrow(/sessionDays/)
+  })
+
   it('accepts serverApi rootPaths of one or two segments, outside the starter\'s own paths, claimed by one plugin', () => {
     const api = (...list: Plugin[]) => () => resolvePlugins(modules(...list))
     const vault = (rootPaths: string[]) => definePlugin({ name: 'vault', serverApi: { prefix: '/api/vault', rootPaths } })
