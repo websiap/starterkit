@@ -1,4 +1,4 @@
 {
   "title": "Bimbel",
-  "description": "Aplikasi manajemen bimbingan belajar banyak cabang: siswa, guru, jadwal, dan presensi guru dengan QR. Tagihan pendaftaran, SPP, dan cicilan terbit sesuai jadwal; kwitansi dan pengingat dikirim lewat WhatsApp. Ada diskon, cuti, saldo siswa, dan nota kredit. Transfer bisa diverifikasi dulu dan dicari lewat kode unik, dan denda keterlambatan bisa dinyalakan. Lengkap dengan tunggakan, laporan umur piutang dan saldo siswa, buku kas, dan laba rugi per cabang."
+  "description": "Aplikasi untuk bimbel dengan satu atau banyak cabang: siswa, guru, jadwal, kehadiran siswa, dan presensi guru dengan QR. Biaya bisa SPP bulanan, cicilan, paket sesi, atau per kedatangan. Sisa sesi terhitung dari kehadiran, dan siswa yang sesinya habis tercatat sebagai hutang sesi. Tagihan bisa terbit otomatis; kwitansi dan pengingat dikirim lewat WhatsApp. Ada diskon, cuti, saldo siswa, cek transfer, dan denda. Lengkap dengan tunggakan, buku kas, dan laba rugi per cabang."
 }
