@@ -2,7 +2,7 @@ import { defineSettings, type ValuesOf } from '@/features/settings/define'
 import { isHttpsUrl, whatsappDigits } from './site'
 
 // None is `public`: public settings are sent to every visitor whatever they say, and a number whose help is off, or an
-// owner's half-filled details, must not be. Pages get what may be shown from `installerSiteInfo` (site.ts).
+// owner's half-filled details, must not be. Pages get what may be shown from `installerPublicState` (site.ts).
 const url = (value: string) => !value || isHttpsUrl(value) ? null : 'Alamat harus diawali https://.'
 
 const declaration = defineSettings({

@@ -8,7 +8,7 @@ Branch `usecase/installer`: the web installer of [docs/decisions/0002-web-instal
 
 Everything is one plugin, `src/features/installer/`:
 
-- `/`: the landing page (`landing/`), server-rendered, with the published apps.
+- `/`, `/aplikasi/<usecase>`, and the pages that explain (`landing/`): server-rendered, with the published apps.
 - `/app`: Aplikasi saya. Open a ready app directly, finish first setup, or use Kelola for management tasks (`?view=<id>&tab=`). Updates do not replace Open. `backup` and `kit` are separate tasks under Cadangan & pemulihan.
 - `/app/akun`: Cloudflare connections, usage (`?id=`) and optional API token sync.
 - `/app/pasang` (and `/oauth/callback`, which forwards there): the member catalog (`app/Catalog.tsx`) and installer (`app/Installer.tsx`). `?app=` opens details; only an explicit install choice starts account selection and package loading. The deploy itself runs in the browser (`deploy/`): unpack the release zip, keep the recovery kit in the account's Workers KV, upload static assets, upload the script with its bindings, Durable Object migrations, and generated secrets, enable workers.dev, wait for `GET /api/version`, and record the installation.

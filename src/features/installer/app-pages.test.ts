@@ -178,12 +178,12 @@ describe('what only the owner can say', () => {
   const saveSection = (section: string, changes: object) => call(`/api/admin/settings/${section}`, { method: 'PUT', cookie: admin, body: { changes } })
 
   it('is empty until filled in, and never sent to visitors as a public setting', async () => {
-    expect(await database(env).installerSiteInfo()).toEqual({ help: null, owner: null, about: null, privacy: null, terms: false, license: null, sourceUrl: 'https://github.com/websiap/starterkit' })
+    expect((await database(env).installerPublicState()).info).toEqual({ help: null, owner: null, about: null, privacy: null, terms: false, license: null, sourceUrl: 'https://github.com/websiap/starterkit' })
     expect((await saveSection('installer-whatsapp', { 'installer.whatsappNumber': '0812-3456-7890' })).status).toBe(200)
-    expect((await database(env).installerSiteInfo()).help).toBeNull() // a number, but switched off
+    expect((await database(env).installerPublicState()).info.help).toBeNull() // a number, but switched off
     for (const path of ['/', '/login', '/api/auth/settings']) expect(await (await call(path)).text(), path).not.toContain('0812-3456-7890')
     expect((await saveSection('installer-whatsapp', { 'installer.whatsappOn': true })).status).toBe(200)
-    expect((await database(env).installerSiteInfo()).help).toEqual({ number: '6281234567890', message: 'Halo WebSIAP, saya ingin bertanya tentang {aplikasi}.', hours: null })
+    expect((await database(env).installerPublicState()).info.help).toEqual({ number: '6281234567890', message: 'Halo WebSIAP, saya ingin bertanya tentang {aplikasi}.', hours: null })
   })
 
   it('refuses a bad number, an empty message, a bad email, and addresses that are not https', async () => {

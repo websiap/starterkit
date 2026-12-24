@@ -160,7 +160,7 @@ export function deleteScreenshot(sql: SqlStorage, usecase: string, id: number): 
 }
 
 /** What the public pages may say about help, contact, and the legal pages. One indexed read per setting. */
-export function siteInfo(sql: SqlStorage): SiteInfo {
+function siteInfo(sql: SqlStorage): SiteInfo {
   return siteInfoOf({
     whatsappOn: getSetting(sql, 'installer.whatsappOn'),
     whatsappNumber: getSetting(sql, 'installer.whatsappNumber'),
@@ -244,6 +244,12 @@ export function catalogState(sql: SqlStorage, includeNotes: boolean): { apps: Ap
   const apps = listApps(sql)
   const tags: PublicTag[] = listTags(sql).map(({ slug, name, icon, sort, pinned, technical }) => ({ slug, name, icon, sort, pinned, technical }))
   return includeNotes ? { apps, tags, notes: allNotes(sql) } : { apps, tags }
+}
+
+/** What the public pages may know: visible apps only, so a hidden one's page data never leaves the database object. */
+export function publicState(sql: SqlStorage): { apps: AppSettings[]; tags: PublicTag[]; info: SiteInfo } {
+  const { apps, tags } = catalogState(sql, false)
+  return { apps: apps.filter(app => app.visible), tags, info: siteInfo(sql) }
 }
 
 /** Every member's installations for the admin, newest first, with how many run each usecase and version. */

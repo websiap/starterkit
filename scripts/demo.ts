@@ -1,8 +1,10 @@
 // Standalone member preview. No Worker, database, Cloudflare credentials or upstream proxy.
-import { defineConfig } from 'vite'
+import { defineConfig, type ViteDevServer } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import { buildDefine } from './lib/build-info'
 import type { Installation, Offer, PublicTag, UsageReport } from '../src/features/installer/contract'
+import { EMPTY_PAGE } from '../src/features/installer/contract'
+import { NO_SITE_VALUES, siteInfoOf } from '../src/features/installer/site'
 import type { Connection } from '../src/features/installer/deploy/connections'
 
 const account = { id: 'a'.repeat(32), name: 'Usaha Sari (demo)' }
@@ -40,6 +42,21 @@ const installations: Installation[] = releases.slice(0, 4).map(({ usecase, versi
   id: i + 1, usecase, account_id: account.id, account_name: account.name, worker_name: usecase,
   version: usecase === 'absensi' ? '1.1.0' : version, host: `${usecase}.demo.invalid`, custom_domain: null, created_at: now, updated_at: now,
 }))
+/** A page of the public website with the sample apps, or null for another path. */
+async function page(server: ViteDevServer, path: string): Promise<string | null> {
+  const [{ Frame }, { Landing }, { AppPage }, reading] = await Promise.all(['ui', 'Landing', 'AppPage', 'Reading'].map(name => server.ssrLoadModule(`/src/features/installer/landing/${name}.tsx`)))
+  const site = { title: 'WebSIAP', signedIn: true, googleOnly: true, signupOpen: true, info: siteInfoOf(NO_SITE_VALUES) }
+  const apps = new Map(releases.map(({ usecase }) => [usecase, { usecase, page: EMPTY_PAGE, screenshots: [], screenshot_key: null }]))
+  const offer = releases.find(entry => path === `/aplikasi/${entry.usecase}`)
+  const children = path === '/' ? Landing({ site, offers: releases, apps, tags })
+    : offer ? AppPage({ site, offer, app: apps.get(offer.usecase) })
+      : path === '/kenapa-cloudflare' ? reading.WhyCloudflare({ site, demos: false })
+        : path === '/data-anda' ? reading.YourData({ site, shop: null })
+          : path === '/panduan' ? reading.Guide({ site })
+            : path === '/biaya' ? reading.Costs({ site }) : null
+  return children && String(Frame({ site, children }))
+}
+
 const workers = installations.map(({ worker_name: name }) => ({ name, requests: 3200, errors: 0, cpuP99Ms: 12, doRequests: 1900, doBytes: 4000000 }))
 const usage: UsageReport = {
   day: now.slice(0, 10), monthStart: `${now.slice(0, 7)}-01`, workers, indexes: [], gaps: [],
@@ -75,13 +92,14 @@ export default defineConfig({
           }
           return json({ error: 'Mode demo hanya untuk pratinjau. Tidak ada perubahan yang disimpan.' }, 403)
         }
-        if (pathname !== '/' && pathname !== '/app' && !pathname.startsWith('/app/')) return next()
-        const landing = pathname === '/'
+        const landing = !/^\/app(\/|$)/.test(pathname)
+        const website = landing ? await page(server, pathname) : null
+        if (landing && !website) return next()
         const state = searchParams.get('connection')
         const demo = connection()
         if (state === 'expired') demo.expiresAt = 0
         const content = landing
-          ? (await server.ssrLoadModule('/src/features/installer/landing/Landing.tsx')).Landing({ title: 'WebSIAP', apps: releases, tags, tag: searchParams.get('tag') ?? searchParams.get('kategori'), signedIn: true, signupOpen: false }).toString()
+          ? website
           : `<div id="spa-root"></div><script type="module">
               import { setTheme, storedTheme } from '/src/ui/theme.ts'
               setTheme(storedTheme())

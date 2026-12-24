@@ -1,5 +1,7 @@
 # WebSIAP flexible app grouping: tags and catalog filters
 
+**Changed 2026-12-24 by the [public website](../website/SPEC.md) §3.1:** on `/`, pinned tags are the groups of the list, and tags are no longer filter links; `/?tag=` opens the whole page. Filtering stays in `/app/pasang`. What this file says about `/` (§4.3, `TC-06`) no longer holds.
+
 **Status:** Approved by the user on 2026-12-16. [Plan](./PLAN.md) · [Handoff](../HANDOFF.md)
 
 ## 1. Scope

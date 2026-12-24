@@ -23,6 +23,13 @@ export type SiteValues = {
   licenseName: string; licenseUrl: string; sourceUrl: string
 }
 
+/** Nothing filled in. */
+export const NO_SITE_VALUES: SiteValues = {
+  whatsappOn: false, whatsappNumber: '', whatsappMessage: '', whatsappHours: '', whatsappRetentionDays: 0,
+  ownerName: '', ownerCity: '', contactEmail: '', aboutStory: '', privacyOn: false, termsOn: false, backupRetentionDays: 0,
+  licenseName: '', licenseUrl: '', sourceUrl: '',
+}
+
 export type SiteInfo = {
   /** The WhatsApp help, or null: then no page may show or name it. `number` is ready for wa.me. */
   help: { number: string; message: string; hours: string | null } | null

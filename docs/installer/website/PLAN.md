@@ -1,6 +1,6 @@
 # Public website plan
 
-**Status:** step 1 done, waiting for its review (migration `installer_0008_app_pages`). Next: step 2. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
+**Status:** steps 1 (reviewed) and 2 done. Next: step 3. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
 
 The user allowed the build on 2026-12-24: local commits only, one per step. No push, tag, release, or deploy. Everything is in the plugin `src/features/installer/` and `src/project/`. Demos (SPEC §6) and serving the apps' font ourselves (question 11) need their own approval and are not here.
 
@@ -9,7 +9,7 @@ The user allowed the build on 2026-12-24: local commits only, one per step. No p
 - [x] Migration `installer_0008_app_pages`: columns of the app page, `technical` on tags, `installer_screenshots`.
 - [x] `PUT /api/admin/releases/:usecase` takes `page`, one message per rule; left out, it keeps what is saved.
 - [x] Pictures: `/api/admin/releases/:usecase/screenshots`, served by name at `/api/media/:usecase/:file` from Cloudflare's cache.
-- [x] Settings (`settings.ts`) and what pages may show of them (`site.ts`, `installerSiteInfo`).
+- [x] Settings (`settings.ts`) and what pages may show of them (`site.ts`).
 - [x] Forms in `/admin/rilis` and `/admin/tag`; settings in `/admin/settings`.
 
 Exit: an admin fills everything in; nothing on the public pages changes yet. **Stop for the review of the migration.**
@@ -17,10 +17,10 @@ Tests: `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21`; the settings half of `TC-07`
 
 ## 2. Public pages
 
-- [ ] The catalog state and `installerSiteInfo` in one call, kept 60 seconds in the isolate; no session question without a cookie.
-- [ ] Shared header, footer, and stylesheet; Beranda, app pages, Kenapa Cloudflare, Data Anda, Panduan, Biaya; Tentang, Privasi, and Ketentuan only while their settings are filled in, their links too.
-- [ ] Title, description, canonical, Open Graph, sitemap, robots. Look at `usecase/donations` first.
-- [ ] Check every claim of SPEC §3.6 against the code again. Rows read and requests at 10,000 visits a day, in SPEC §5.
+- [x] The catalog state and site facts in one call (`installerPublicState`), kept 60 seconds in the isolate; no session question without a cookie.
+- [x] Shared header, footer, and stylesheet; Beranda, app pages, Kenapa Cloudflare, Data Anda, Panduan, Biaya; Tentang, Privasi, and Ketentuan only while their settings are filled in, their links too.
+- [x] Title, description, canonical, Open Graph, sitemap, robots. Look at `usecase/donations` first.
+- [x] Check every claim of SPEC §3.6 against the code again. Rows read and requests at 10,000 visits a day, in SPEC §5.
 
 Exit: every page is right with no picture and no setting filled in.
 Tests: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-17` to `TC-20`.
@@ -51,3 +51,5 @@ Tests: `TC-13`, `TC-14`. `TC-15` and `TC-22` need people and a real Cloudflare a
 ## Progress log
 
 - 2026-12-24: step 1. Checked with the test suite and in a browser at 360 and 1280 px, on a throwaway copy with its own data.
+- 2026-12-24: step 1 reviewed; migration 0008 is accepted and frozen. A later column needs a new migration.
+- 2026-12-24: step 2. Pages checked in a browser at 360 and 1280 px without pictures, settings, or demos. Every claim of SPEC §3.6 read again in the code; Cloudflare now documents where to revoke a permission.

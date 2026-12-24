@@ -6,15 +6,15 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 - **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`.
 - **Current goal:** build the public website for ordinary people: [PLAN](./website/PLAN.md) (steps and status), [SPEC](./website/SPEC.md), [prototype](./prototypes/index.html). Allowed by the user on 2026-12-24 with **local commits only: no push, tag, release, or deploy**.
-- **Step 1 (data and admin) is committed and waits for its review**: migration `installer_0008_app_pages` was only applied to test and throwaway databases, so it may still change. Do not run `bun run dev` here before that review: it would record the migration in the local data. The public pages are still the old landing page.
-- **Checked (2026-12-24):** `bun run check`, the whole test suite, `bun run init-project --check`, and the admin forms in a browser at 360 and 1280 px.
+- **Steps 1 and 2 are committed.** Migration `installer_0008_app_pages` is reviewed and frozen: another column needs a new migration. The public pages are new and right with nothing filled in: no picture, help, contact, or legal page until an admin adds it.
+- **Checked (2026-12-24):** `bun run check`, the whole test suite, `bun run init-project --check`, and every public page in a browser at 360 and 1280 px.
 - **Production (2026-12-22):** `websiap.my.id` runs `77f97720b0`: Browser Run support and the shared catalog cache.
 - **Browser Run binding:** releases with a `browser` binding (Keepit) can be installed (`browserBinding` in `deploy/script.ts`). Tested against the in-memory account only, not yet with a real install.
 - **Catalog cache:** `/` and `GET /api/releases` keep what they read from R2 (`catalogReads` in `releases.ts`) in the isolate and in Cloudflare's cache per data center, refreshed in the background after 5 minutes. Admin choices show at once. Installing always reads the bucket.
 
 ## Next
 
-1. After the review of step 1: step 2 of the plan (public pages). Stop again after step 4 (Hapus akun saya). Facts only the user has are settings (SPEC §4.5), empty now.
+1. Step 3 of the plan (signing in and the first steps), then step 4 (Hapus akun saya), and stop there for a review. Facts only the user has are settings (SPEC §4.5), empty now.
 2. Try **Hubungkan Cloudflare** once in production: it fails when the OAuth client lacks a scope (see below), and the website's step 3 depends on it.
 3. Check R2 operations and CPU P99 (the Free plan allows 10 ms per request) in the Cloudflare dashboard; due around now.
 4. Demos (SPEC §6) are a separate step with its own approval.
@@ -25,7 +25,8 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 - `src/features/installer/admin/Tags.tsx` (`/admin/tag`): manage tags, icons, sort order, and **Tampilkan sebagai filter** (`pinned`).
 - `src/features/installer/admin/Releases.tsx` (`/admin/rilis`): assign up to 10 tags per app and queue new tags inline.
 - `src/features/installer/tools.ts`: MCP tools (`installer.listInstallations`, `installer.listAdminInstallations`, `installer.listReleases`, `installer.saveRelease`, `installer.saveReleaseNotes`, `installer.removeReleaseScreenshot`, `installer.listTags`, `installer.createTag`, `installer.updateTag`, `installer.deleteTag`, `installer.listApps`, `installer.setAppTags`).
-- `src/features/installer/landing/Landing.tsx` (`/`) and `app/Catalog.tsx` (`/app/pasang`): pinned filter chips, `?tag=<slug>` (and legacy `?kategori=<slug>`) filtering, clickable tag pills, and tag search.
+- `src/features/installer/landing/`: the public website. `page.tsx` decides which pages exist, what they read, and their `<head>`; `Landing.tsx` (`/`), `AppPage.tsx`, `Reading.tsx` (explanations), `Legal.tsx` (pages only the owner can publish), `ui.tsx` (header, footer, help). Tests: `website.test.ts`.
+- `app/Catalog.tsx` (`/app/pasang`): pinned filter chips and tag search. `/?tag=` links open the whole page.
 - `docs/installer/prototypes/`: plain HTML, no build or CDN. `assets/landing.css` is a copy of the real landing stylesheet with a local font, `website.css` is what the new site adds, `site.js` draws the header, footer and WhatsApp links. Settings are kept in `localStorage` (`websiap-website-proto-v1`, `websiap-website-proto-kirim-v1`).
 - Spec & plan: [tags SPEC](./tags/SPEC.md) · [tags PLAN](./tags/PLAN.md).
 

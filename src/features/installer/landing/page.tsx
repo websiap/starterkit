@@ -1,0 +1,161 @@
+import type { Context } from 'hono'
+import type { Child } from 'hono/jsx'
+import { absoluteUrl, setPageHead, type PageHead } from '@/project/page-head'
+import { sessionToken } from '@/features/auth/http'
+import { brandOf } from '@/features/brand/brand'
+import { siteTitle } from '@/features/site/title'
+import { database } from '@/server/db'
+import type { Env } from '@/server/types'
+import { mediaUrl, type Offer } from '../contract'
+import { catalog } from '../releases'
+import type { SiteInfo } from '../site'
+import { AppPage } from './AppPage'
+import { brief, type PublicApp } from './apps'
+import { Landing } from './Landing'
+import { About, Missing, Privacy, Terms } from './Legal'
+import { Costs, Guide, WhyCloudflare, YourData } from './Reading'
+import { Frame, type Site } from './ui'
+
+// Serving the public website: what each page reads, its <head>, and which pages exist. Quotas: SPEC.md §5.
+
+type PublicState = Awaited<ReturnType<ReturnType<typeof database>['installerPublicState']>>
+
+export const STATE_TTL_MS = 60_000
+let kept: { value: PublicState; readAt: number } | null = null
+/** For tests, which start each one with an empty database. */
+export const forgetPublicState = () => { kept = null }
+
+/**
+ * The visible apps, tags, and site facts, kept in this isolate for a minute. Somebody with a session cookie (an admin
+ * looking at a change) always gets the live ones, which then replace what is kept.
+ */
+async function publicState(c: Context<Env>): Promise<PublicState> {
+  const now = Date.now()
+  if (kept && now < kept.readAt + STATE_TTL_MS && !sessionToken(c)) return kept.value
+  const value = await database(c.env).installerPublicState()
+  kept = { value, readAt: now }
+  return value
+}
+
+async function signedIn(c: Context<Env>) {
+  const token = sessionToken(c)
+  return token !== null && (await database(c.env).authStatus(token)).user !== null
+}
+
+const siteOf = (c: Context<Env>, info: SiteInfo, member: boolean): Site => {
+  const settings = c.get('publicSettings')
+  return {
+    title: siteTitle(settings), logo: brandOf(settings).logo?.light, signedIn: member, info,
+    googleOnly: settings?.['auth.loginMode'] === 'google-only', signupOpen: settings?.['auth.publicSignup'] === true,
+  }
+}
+
+const offersOf = (c: Context<Env>, state: PublicState) => catalog(c.env.RELEASES, state.apps, state.tags, work => c.executionCtx.waitUntil(work))
+
+function show(c: Context<Env>, site: Site, head: PageHead, content: Child) {
+  // The header differs for a member, so no shared cache may keep the page.
+  c.header('Cache-Control', 'private, no-cache')
+  setPageHead(c, head)
+  return c.render(<Frame site={site}>{content}</Frame>)
+}
+
+function missing(c: Context<Env>, site: Site) {
+  c.status(404)
+  return show(c, site, { title: `Halaman tidak ditemukan | ${site.title}`, description: 'Halaman ini tidak ada.' }, <Missing />)
+}
+
+export async function home(c: Context<Env>) {
+  const [state, member] = await Promise.all([publicState(c), signedIn(c)])
+  const { releases, tags } = await offersOf(c, state)
+  const site = siteOf(c, state.info, member)
+  return show(c, site, {
+    title: `${site.title}: aplikasi milik Anda sendiri, tanpa langganan bulanan`,
+    description: 'Aplikasi untuk usaha kecil, sekolah, masjid, dan keluarga. Dipasang sekali di akun Cloudflare gratis milik Anda, lalu dibuka dari HP atau laptop.',
+    path: '/',
+    jsonLd: { '@context': 'https://schema.org', '@type': 'WebSite', name: site.title, url: absoluteUrl(c, '/') },
+  }, <Landing site={site} offers={releases} apps={byUsecase(state.apps)} tags={tags} />)
+}
+const byUsecase = (apps: PublicApp[]) => new Map(apps.map(app => [app.usecase, app]))
+
+export async function appPage(c: Context<Env>) {
+  const usecase = c.req.param('usecase')
+  const [state, member] = await Promise.all([publicState(c), signedIn(c)])
+  const site = siteOf(c, state.info, member)
+  const app = state.apps.find(entry => entry.usecase === usecase)
+  const offer: Offer | undefined = app && (await offersOf(c, state)).releases.find(entry => entry.usecase === usecase)
+  if (!app || !offer) return missing(c, site)
+  const summary = (app.page.summary ?? brief(offer.description, 80))?.replace(/\.$/, '')
+  const path = `/aplikasi/${usecase}`
+  const picture = app.screenshot_key ?? app.screenshots[0]?.key
+  return show(c, site, {
+    title: `${offer.title}${summary ? `: ${summary}` : ''} | ${site.title}`,
+    description: app.page.tagline ?? brief(offer.description, 160) ?? `${offer.title}, dipasang di akun Cloudflare Anda sendiri.`,
+    path,
+    image: picture && mediaUrl(picture),
+    jsonLd: { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Aplikasi', item: absoluteUrl(c, '/') },
+      { '@type': 'ListItem', position: 2, name: offer.title, item: absoluteUrl(c, path) },
+    ] },
+  }, <AppPage site={site} offer={offer} app={app} />)
+}
+
+type Static = { title: string; description: string; /** Null: the page does not exist yet. */ content: (site: Site, state: PublicState) => Child | null }
+
+/** The pages without an app, by path. One whose settings are not filled in answers 404 and is in no link or sitemap. */
+export const STATIC_PAGES: Record<string, Static> = {
+  '/kenapa-cloudflare': {
+    title: 'Kenapa Cloudflare?',
+    description: 'Kenapa aplikasi WebSIAP dipasang di akun Cloudflare milik Anda, apa untungnya, apa tanggung jawabnya, dan kapan WebSIAP tidak cocok.',
+    content: (site, state) => <WhyCloudflare site={site} demos={state.apps.some(app => app.featured && app.page.demo_url !== null)} />,
+  },
+  '/data-anda': {
+    title: 'Data Anda: di mana disimpan dan siapa yang bisa melihat',
+    description: 'Di mana isi aplikasi Anda disimpan, apa yang dicatat WebSIAP, apa yang terbuka kalau WebSIAP bocor, dan cara mencabut izin atau menghapus semuanya.',
+    content: (site, state) => {
+      const shop = state.apps.find(app => app.usecase === 'shopkit')
+      return <YourData site={site} shop={shop ? shop.title ?? 'Shopkit' : null} />
+    },
+  },
+  '/panduan': {
+    title: 'Panduan memasang dan merawat aplikasi',
+    description: 'Langkah membuat akun Cloudflare, memasang aplikasi, membuat cadangan, memperbarui, dan yang perlu dilakukan kalau macet.',
+    content: site => <Guide site={site} />,
+  },
+  '/biaya': {
+    title: 'Biaya: apa yang gratis dan kapan bisa ditagih',
+    description: 'Apa yang gratis di WebSIAP dan Cloudflare, berapa jatahnya, kapan Cloudflare bisa menagih, dan cara memantau pemakaian.',
+    content: site => <Costs site={site} />,
+  },
+  '/tentang': {
+    title: 'Tentang & Kontak',
+    description: 'Siapa yang membuat WebSIAP dan cara menghubunginya.',
+    content: site => site.info.owner && site.info.about ? <About site={site} owner={site.info.owner} story={site.info.about} /> : null,
+  },
+  '/privasi': {
+    title: 'Privasi',
+    description: 'Data pribadi yang disimpan WebSIAP, untuk apa, berapa lama, dan cara menghapusnya.',
+    content: site => site.info.owner && site.info.privacy ? <Privacy site={site} owner={site.info.owner} privacy={site.info.privacy} /> : null,
+  },
+  '/ketentuan': {
+    title: 'Ketentuan',
+    description: 'Tanggung jawab WebSIAP dan tanggung jawab Anda, serta batas bantuan pemasangan.',
+    content: site => site.info.owner && site.info.terms ? <Terms site={site} owner={site.info.owner} /> : null,
+  },
+}
+
+export async function staticPage(c: Context<Env>) {
+  const [state, member] = await Promise.all([publicState(c), signedIn(c)])
+  const site = siteOf(c, state.info, member)
+  const page = STATIC_PAGES[c.req.path]
+  const content = page?.content(site, state)
+  if (!page || !content) return missing(c, site)
+  return show(c, site, { title: `${page.title} | ${site.title}`, description: page.description, path: c.req.path }, content)
+}
+
+/** The path of every public page that exists now: the static ones and each app in the catalog. */
+export async function publicPaths(c: Context<Env>): Promise<string[]> {
+  const state = await publicState(c)
+  const site = siteOf(c, state.info, false)
+  const { releases } = await offersOf(c, state)
+  return ['/', ...Object.entries(STATIC_PAGES).filter(([, page]) => page.content(site, state)).map(([path]) => path), ...releases.map(offer => `/aplikasi/${offer.usecase}`)]
+}

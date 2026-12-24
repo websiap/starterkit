@@ -49,14 +49,14 @@ All pages are server-rendered and work without JavaScript. They share one header
 
 In order:
 1. **Hero.** `Aplikasi milik Anda sendiri, tanpa langganan bulanan.` / `Untuk usaha kecil, sekolah, masjid, dan keluarga. Dipasang sekali di akun Cloudflare gratis milik Anda, lalu dibuka dari HP atau laptop.` The main action is the demos; the second is the steps. A line under them links to Kenapa Cloudflare.
-2. **Demos.** Featured apps with a demo address, in the admin's order; those without R2 first. On phones a row to swipe. While no app has a demo, this section shows the featured apps with `Lihat <app>` only, and the texts that say `coba demo` are left out.
+2. **Demos.** Featured apps with a demo address, in the admin's order; those without R2 first. On phones a row to swipe. While no app has a demo, this section shows the featured apps with `Lihat <app>` only, and the texts that say `coba demo` are left out; with no featured app it is left out. A card without a picture shows its icon beside the name, never an empty frame, and the phones in the hero appear only when a featured app has an `hp` screenshot.
 3. **Privacy.** `Catatan keluarga sebaiknya tidak dititipkan ke orang yang tidak Anda kenal`, three kinds of data (health, money, documents), what a leak means, and what WebSIAP does differently, for a visitor who does not know us either. It names no app. It links to Data Anda and says that a weak password or a fault in an app can still open one owner's data.
 4. **Catalog by need.** One group per pinned tag, one row per app (name, one line, `Tanpa kartu`). An app is listed once, under its first pinned tag. Groups of a technical tag are folded at the end under `Untuk yang paham teknis`. Apps without a pinned tag go in a last group `Lainnya`. A checkbox (CSS only) hides apps that need R2 and groups that become empty.
 5. **Kios** in one paragraph, linking to Kenapa Cloudflare, which now holds the comparison.
 6. **Steps.** Signing in to WebSIAP (§3.5), Cloudflare account and its confirmation email, permission, address and install, the app's own admin; beside them the extra step for apps with files.
 7. **WhatsApp help** (§4.3), four questions (who sees the data moved to Data Anda), closing action, footer.
 
-`Tanpa kartu` means `r2Buckets` of the offered release is empty. Other apps on the demo cards say `Perlu metode pembayaran`. Both are computed, never typed.
+`Tanpa kartu` means the offered release has no `r2Buckets` and fits the free Workers plan (`worker.freePlan`). Other apps on the demo cards say `Perlu metode pembayaran`. Both are computed, never typed.
 
 ### 3.2 App page
 
@@ -117,7 +117,7 @@ Every claim and where it comes from (read 2026-12-24). Check again when one of t
 | WhatsApp chats are held by whoever answers | Not in the code; shown only while help is on, but Privasi always names it once help has been offered |
 
 **Not confirmed:**
-- The one-hour life of a `Hubungkan Cloudflare` permission comes from this project's own tests (`deploy/oauth.ts`), and whether Cloudflare has a page to revoke it earlier was not found in its documentation.
+- The one-hour life of a `Hubungkan Cloudflare` permission comes from this project's own tests (`deploy/oauth.ts`). Cloudflare documents the page to revoke it earlier: [Authorizing an application](https://developers.cloudflare.com/fundamentals/oauth/authorizing-an-application/) (read 2026-12-24).
 - The path to delete an API token (My Profile, API Tokens) is documented for listing and rolling, not for deleting.
 - How soon Cloudflare erases the data of a deleted app is not known, so the page does not say.
 - The search covers source code, not measured traffic.
@@ -148,7 +148,7 @@ New table `installer_screenshots`: `id`, `usecase`, `key`, `caption` (1 to 80 ch
 
 ### 4.3 WhatsApp help
 
-A section `Bantuan WhatsApp` in `src/features/installer/settings.ts`, so the starter's `/admin/settings` draws the form (prototype `admin-bantuan.html`). None is a `public` setting: those go to every visitor whatever they say, and a number whose help is off must not. Pages ask `installerSiteInfo`, which gives a part only when it is complete (`site.ts`).
+A section `Bantuan WhatsApp` in `src/features/installer/settings.ts`, so the starter's `/admin/settings` draws the form (prototype `admin-bantuan.html`). None is a `public` setting: those go to every visitor whatever they say, and a number whose help is off must not. Pages ask `installerPublicState`, which gives a part only when it is complete (`site.ts`), and never a hidden app.
 
 | Setting | Label | Rule |
 |---|---|---|
@@ -193,12 +193,10 @@ The same file, sections `Tentang & Kontak` and `Privasi, Ketentuan, dan lisensi`
 
 ## 5. Caching and metadata
 
-**Today** each visit to `/` makes three calls to the `Db` object: public settings (starter middleware), session, catalog. At the free 100,000 object requests a day that ends near 33,000 visits.
-
-- Ask for the session only when the request has a session cookie. Keep the catalog's database state in the isolate for 60 seconds and drop it on an admin write in the same isolate; the R2 reads keep their existing cache (`catalogReads`). An admin's change therefore shows within a minute.
-- WhatsApp and contact settings come with the catalog state in the same call, so turning help off works within a minute too.
-- An anonymous visit then costs one page request and one object call, with no SQLite rows once warm.
+- One call, `installerPublicState`, gives the visible apps, the tags, and the site facts. The isolate keeps it for 60 seconds (`landing/page.tsx`). A request with a session cookie always gets the live state, which then replaces the kept one: an admin sees a change at once, visitors within a minute. So no write has to clear it, whichever way it came in (form, MCP, settings).
+- The session is asked for only when the request has a cookie. What was read from R2 keeps its own cache (`catalogReads`).
 - Pages send `Cache-Control: private, no-cache`, because the header depends on the session.
+- **At 10,000 anonymous visits a day** (one page each): 10,000 Worker requests; 10,000 calls to the `Db` object for the public settings (starter middleware) and at most 10,000 for the state, of 100,000 free. Apps, tags, and public settings come from the object's memory. The 15 site settings are single indexed reads: at most 150,000 rows if no isolate ever kept anything, 3% of the 5 million free, and far fewer in practice. No page scans a table per visit, and none writes.
 - Screenshots: the URL names the file, so send `max-age=31536000, immutable`; answer from `caches.default` before touching the database or R2. Load all but the first picture lazily. A first visit to Beranda makes about 6 Worker requests (page and 5 pictures), so 10,000 new visitors a day use about 60,000 of 100,000 requests. **Past about 15,000 a day, move pictures to static assets, which are not counted.**
 
 | Page | Title | Description |
@@ -209,7 +207,7 @@ The same file, sections `Tentang & Kontak` and `Privasi, Ketentuan, dan lisensi`
 | `/data-anda` | Data Anda: di mana disimpan dan siapa yang bisa melihat \| WebSIAP | Di mana isi aplikasi Anda disimpan, apa yang dicatat WebSIAP, apa yang terbuka kalau WebSIAP bocor, dan cara mencabut izin atau menghapus semuanya. |
 | §3.4 | `<Page> \| WebSIAP` | One sentence, written with the page |
 
-Each page has one `h1`, a canonical address without query, and Open Graph title, description and picture. `/sitemap.xml` lists the static pages that exist and every visible app; `/robots.txt` keeps crawlers out of `/app`, `/admin` and `/api/` (but allows `/api/media/`) and names the sitemap. Copy both files' approach from `usecase/donations` (`sitemap.xml.tsx`, `robots.txt.tsx`, `page-head`). Cloudflare already serves its own `robots.txt` text on the domain: check after the deploy that both parts are there. The starter's renderer writes `<title>` from the site title, so a title per page may need a slot on `main` first; see how Donasi solved it before adding one.
+Each page has one `h1`, a canonical address without query, and Open Graph title, description and picture. `/sitemap.xml` lists the static pages that exist and every visible app; `/robots.txt` keeps crawlers out of `/app`, `/admin` and `/api/` (but allows `/api/media/`) and names the sitemap. Copy both files' approach from `usecase/donations` (`sitemap.xml.tsx`, `robots.txt.tsx`, `page-head`). Cloudflare already serves its own `robots.txt` text on the domain: check after the deploy that both parts are there. The starter's renderer writes `<title>` from the site title: `setPageHead` (`src/project/page-head.ts`) gives this one request the page's title there, so `main` needs no slot.
 
 ## 6. Demos (proposal, needs its own approval)
 
@@ -237,7 +235,7 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 | ID | Check |
 |---|---|
 | `TC-01` | `/` contains the hero sentence with `akun Cloudflare gratis`, and none of the forbidden words of §1. |
-| `TC-02` | An app without `r2Buckets` shows `Tanpa kartu` on `/` and its page; one with them never does. |
+| `TC-02` | An app that needs no payment method shows `Tanpa kartu` on `/` and its page; one with them never does. |
 | `TC-03` | Each visible app is listed once, under its first pinned tag; technical groups come last and folded; a hidden app is nowhere. |
 | `TC-04` | `Coba demo` is only in the HTML of an app with a demo address; without any demo no text invites to one. |
 | `TC-05` | `/aplikasi/<usecase>` answers 200 with only release data, leaves out empty sections, and answers 404 for hidden and unknown apps. |
@@ -258,6 +256,8 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 | `TC-20` | `Data disimpan di mana` names file storage only for a release with `r2Buckets`, and the search index only with `vectorize`. |
 | `TC-21` | Bad rows, more than 12 rows or an unknown version are refused with their message; a member gets 403. Text is shown as text, never as HTML. |
 | `TC-22` | Review before launch: every row of the table in §3.6 is checked against the code that will be deployed, and the steps to withdraw a permission are tried on a real Cloudflare account. |
+
+Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to `TC-20` in `website.test.ts`; `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21` in `app-pages.test.ts`.
 
 ## Open questions
 
