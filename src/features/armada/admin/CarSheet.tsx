@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { CAR_LIMITS, FEATURES, FUELS, type Booking, type Car, type CarInput, type Fuel } from '@/features/armada/contract'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -12,6 +11,7 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
+import { AreaLink } from '../app/AreaLink'
 import { BookingStatus } from '../app/BookingStatus'
 import { useOffice } from '../app/office'
 
@@ -65,7 +65,7 @@ export function CarSheet({ car, onClose }: { car: Car | null; onClose: () => voi
       <Switch id="car-available" checked={form.available} onCheckedChange={(available) => set({ available })} />
     </div>
     {car && !form.available && <OpenBookings carId={car.id} />}
-    {car && <Link to={`/admin/pesanan?tab=all&car=${car.id}`} className="inline-block text-sm text-primary hover:underline">Lihat semua pesanan mobil ini</Link>}
+    {car && <AreaLink to={`/admin/pesanan?tab=all&car=${car.id}`} className="inline-block text-sm text-primary hover:underline">Lihat semua pesanan mobil ini</AreaLink>}
   </FormSheet>
 }
 
@@ -78,7 +78,7 @@ function OpenBookings({ carId }: { carId: number }) {
     <p className="font-medium">Mobil ini masih punya {data.items.length} pesanan</p>
     <p>Pesanan itu tidak ikut batal. Buka satu per satu untuk membatalkan atau memindahkannya.</p>
     <ul className="space-y-3">{data.items.map((booking) => <li key={booking.id} className="space-y-1">
-      <Link to={`/app/pesanan/${booking.id}`} className="font-medium text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</Link>
+      <AreaLink to={`/app/pesanan/${booking.id}`} className="font-medium text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</AreaLink>
       <p>{booking.booker.name}</p><BookingStatus booking={booking} />
     </li>)}</ul>
   </div>

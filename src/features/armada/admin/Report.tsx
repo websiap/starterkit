@@ -29,7 +29,7 @@ export default function Report() {
   const { data, error, isPlaceholderData } = useQuery<Answer>({ queryKey: [`/api/admin/armada/report?month=${month}`], placeholderData: keepPreviousData })
   const title = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
   const rows: ReportRow[] = data ? [
-    ...data.cars.map((row): ReportRow => ({ id: String(row.car.id), label: <span className="block w-28 whitespace-normal sm:w-auto">{row.car.name} <span className="text-muted-foreground">{row.car.plate}</span></span>, text: `${row.car.name} (${row.car.plate})`, values: values(row) })),
+    ...data.cars.map((row): ReportRow => ({ id: String(row.car.id), label: <span className="block w-28 whitespace-normal sm:w-auto">{row.car.name} <span className="whitespace-nowrap text-muted-foreground">{row.car.plate}</span></span>, text: `${row.car.name} (${row.car.plate})`, values: values(row) })),
     { id: 'total', label: 'Total', kind: 'total', values: values(data.total) },
   ] : []
 

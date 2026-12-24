@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
-import { Link, useOutletContext } from 'react-router-dom'
+import { useOutletContext } from 'react-router-dom'
 import { CalendarClock, CalendarPlus, Car, ClipboardCheck, KeyRound, Timer } from 'lucide-react'
 import type { Home as Answer } from '@/features/armada/contract'
 import { durationText, MINUTE } from '@/features/armada/time'
@@ -11,6 +11,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { PageHeader } from '@/ui/page'
 import type { Workspace } from '@/ui/shared'
 import { StatCard } from '@/ui/StatCard'
+import { AreaLink } from './AreaLink'
 import { BookingStatus } from './BookingStatus'
 import { useOffice } from './office'
 
@@ -19,20 +20,20 @@ export default function Home() {
   const { data, error } = useQuery<Answer>({ queryKey: ['/api/armada/home'] })
   const figures = data?.figures, loading = !data && !error
   return <div className="space-y-6">
-    <PageHeader title={`Halo, ${user.display_name || user.username}`} description="Pemesanan mobil kantor." actions={<Button asChild><Link to="/app/pesan"><CalendarPlus />Pesan Mobil</Link></Button>} />
+    <PageHeader title={`Halo, ${user.display_name || user.username}`} description="Pemesanan mobil kantor." actions={<Button asChild><AreaLink to="/app/pesan"><CalendarPlus />Pesan Mobil</AreaLink></Button>} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
-    {!!data?.waiting && <Link to="/admin/pesanan" className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm font-medium hover:bg-warning/10">
-      <ClipboardCheck className="size-5 text-warning" />{data.waiting} pesanan menunggu persetujuan</Link>}
+    {!!data?.waiting && <AreaLink to="/admin/pesanan" className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm font-medium hover:bg-warning/10">
+      <ClipboardCheck className="size-5 text-warning" />{data.waiting} pesanan menunggu persetujuan</AreaLink>}
     <Card>
       <CardHeader><CardTitle>Pesanan Anda</CardTitle></CardHeader>
       <CardContent>
         {loading && <Skeleton className="h-16 w-full" />}
         {data && !data.own.length && <p className="text-sm text-muted-foreground">Belum ada pesanan yang berjalan atau akan datang.</p>}
         {!!data?.own.length && <ul className="divide-y">{data.own.map((booking) => <li key={booking.id}>
-          <Link to={`/app/pesanan/${booking.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm hover:text-primary">
+          <AreaLink to={`/app/pesanan/${booking.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm hover:text-primary">
             <span><span className="block font-medium">{booking.car.name}</span><span className="text-muted-foreground">{office.range(booking.starts_at, booking.ends_at)}</span></span>
             <BookingStatus booking={booking} />
-          </Link>
+          </AreaLink>
         </li>)}</ul>}
       </CardContent>
     </Card>

@@ -2,7 +2,7 @@
 // Everybody's calendar. The month grid and the agenda follow usecase/ruangtim (app/events/Calendar.tsx).
 import { useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { purposeLabel, type Calendar as Answer, type CalendarEntry } from '@/features/armada/contract'
 import { byDay, daysOfMonth, monthGrid, weekOf, type Piece } from '@/features/armada/schedule'
@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { PageHeader } from '@/ui/page'
 import type { Workspace } from '@/ui/shared'
 import { cn } from '@/ui/utils'
+import { AreaLink } from './AreaLink'
 import { BookingStatus } from './BookingStatus'
 import { useOffice } from './office'
 
@@ -84,7 +85,7 @@ const usePieceTime = () => {
 /** Opens the booking for its booker and admins, and a small card with the same fields for everybody else. */
 function Entry({ entry, className, children }: { entry: CalendarEntry; className?: string; children: ReactNode }) {
   const { user } = useOutletContext<Workspace>(), office = useOffice()
-  if (entry.own || user.role === 'admin') return <Link to={`/app/pesanan/${entry.id}`} className={className}>{children}</Link>
+  if (entry.own || user.role === 'admin') return <AreaLink to={`/app/pesanan/${entry.id}`} className={className}>{children}</AreaLink>
   return <Popover>
     <PopoverTrigger asChild><button type="button" className={cn('text-left', className)}>{children}</button></PopoverTrigger>
     <PopoverContent className="space-y-1.5 text-sm">

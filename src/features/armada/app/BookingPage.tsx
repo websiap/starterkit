@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
-import { Ban, Check, Flag, Pencil, RotateCcw, Undo2, X } from 'lucide-react'
+import { useParams } from 'react-router-dom'
+import { Ban, Check, ChevronLeft, Flag, Pencil, RotateCcw, Undo2, X } from 'lucide-react'
 import { purposeLabel, type BookingDetail, type LogAction } from '@/features/armada/contract'
 import { durationText } from '@/features/armada/time'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { DetailItem, DetailList } from '@/ui/DetailDrawer'
 import { PageHeader } from '@/ui/page'
+import { AreaLink } from './AreaLink'
 import { BookingStatus } from './BookingStatus'
 import { ChangeSheet } from './ChangeSheet'
 import { approveAsk, NoteDialog, rejectAsk, type Ask } from './NoteDialog'
@@ -41,18 +42,21 @@ function Detail({ booking, url, back }: { booking: BookingDetail; url: string; b
   const waiting = booking.shown === 'pending' || booking.shown === 'approved'
 
   return <div className="space-y-6">
-    <PageHeader back={back} title={booking.car.name} description={booking.car.plate} actions={<>
-      {can('approve') && <Button onClick={() => setAsk(approveAsk(booking.id, who))}><Check />Setujui</Button>}
-      {can('reject') && <Button variant="outline" onClick={() => setAsk(rejectAsk(booking.id, who))}><X />Tolak</Button>}
-      {can('finish') && <Button onClick={() => setAsk({ title: 'Selesaikan pesanan ini sekarang?', description: 'Mobil langsung bisa dipesan orang lain untuk sisa waktunya.', confirm: 'Selesaikan', path: `${url}/finish`, done: 'Pesanan selesai.' })}><Flag />Selesaikan</Button>}
-      {can('change') && <Button variant="outline" onClick={() => setChanging(true)}><Pencil />Ubah</Button>}
-      {can('reopen') && <Button variant="outline" onClick={() => setAsk({ title: 'Buka lagi pesanan ini?', description: 'Pesanan kembali menunggu persetujuan dan memegang mobilnya, jika mobil masih kosong.', confirm: 'Buka lagi', path: `/api/admin/armada/bookings/${booking.id}/reopen`, done: 'Pesanan dibuka lagi.', note: 'optional' })}><Undo2 />Buka lagi</Button>}
-      {can('again') && <Button asChild variant="outline"><Link to={`/app/pesan?ulang=${booking.id}`}><RotateCcw />Pesan Ulang</Link></Button>}
-      {can('cancel') && <Button variant="outline" onClick={() => setAsk({
-        title: booking.own ? 'Batalkan pesanan ini?' : `Batalkan pesanan ${who}?`, confirm: 'Batalkan pesanan', path: `${url}/cancel`, done: 'Pesanan dibatalkan.', destructive: true,
-        ...(booking.own ? { description: 'Mobil langsung bisa dipesan orang lain pada waktu itu.' } : { description: 'Pemesan akan melihat alasannya. Mobil langsung bisa dipesan orang lain.', note: 'required' }),
-      })}><Ban />Batalkan</Button>}
-    </>} />
+    <div className="space-y-2">
+      <AreaLink to={back.to} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />{back.label}</AreaLink>
+      <PageHeader title={booking.car.name} description={booking.car.plate} actions={<>
+        {can('approve') && <Button onClick={() => setAsk(approveAsk(booking.id, who))}><Check />Setujui</Button>}
+        {can('reject') && <Button variant="outline" onClick={() => setAsk(rejectAsk(booking.id, who))}><X />Tolak</Button>}
+        {can('finish') && <Button onClick={() => setAsk({ title: 'Selesaikan pesanan ini sekarang?', description: 'Mobil langsung bisa dipesan orang lain untuk sisa waktunya.', confirm: 'Selesaikan', path: `${url}/finish`, done: 'Pesanan selesai.' })}><Flag />Selesaikan</Button>}
+        {can('change') && <Button variant="outline" onClick={() => setChanging(true)}><Pencil />Ubah</Button>}
+        {can('reopen') && <Button variant="outline" onClick={() => setAsk({ title: 'Buka lagi pesanan ini?', description: 'Pesanan kembali menunggu persetujuan dan memegang mobilnya, jika mobil masih kosong.', confirm: 'Buka lagi', path: `/api/admin/armada/bookings/${booking.id}/reopen`, done: 'Pesanan dibuka lagi.', note: 'optional' })}><Undo2 />Buka lagi</Button>}
+        {can('again') && <Button asChild variant="outline"><AreaLink to={`/app/pesan?ulang=${booking.id}`}><RotateCcw />Pesan Ulang</AreaLink></Button>}
+        {can('cancel') && <Button variant="outline" onClick={() => setAsk({
+          title: booking.own ? 'Batalkan pesanan ini?' : `Batalkan pesanan ${who}?`, confirm: 'Batalkan pesanan', path: `${url}/cancel`, done: 'Pesanan dibatalkan.', destructive: true,
+          ...(booking.own ? { description: 'Mobil langsung bisa dipesan orang lain pada waktu itu.' } : { description: 'Pemesan akan melihat alasannya. Mobil langsung bisa dipesan orang lain.', note: 'required' }),
+        })}><Ban />Batalkan</Button>}
+      </>} />
+    </div>
     <BookingStatus booking={booking} />
     {waiting && !booking.car.available && <Alert role="note"><AlertDescription>Mobil sedang tidak tersedia.</AlertDescription></Alert>}
     <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">

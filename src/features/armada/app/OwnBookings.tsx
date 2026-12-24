@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-import { Link } from 'react-router-dom'
 import { CalendarPlus } from 'lucide-react'
 import { purposeLabel, type Booking, type BookingPage } from '@/features/armada/contract'
 import { Button } from '@/ui/components/button'
 import { DataTable, type Column } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
+import { AreaLink } from './AreaLink'
 import { BookingStatus } from './BookingStatus'
 import { BookingTabs, FIRST_TAB } from './BookingTabs'
 import { useOffice } from './office'
@@ -19,7 +19,7 @@ export default function OwnBookings() {
 
   const columns: Column<Booking>[] = [
     { id: 'start', header: 'Waktu', sortable: true, className: 'whitespace-normal', cell: (booking) => <div className="space-y-1 leading-snug">
-      <Link to={`/app/pesanan/${booking.id}`} className="font-medium hover:text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</Link>
+      <AreaLink to={`/app/pesanan/${booking.id}`} className="font-medium hover:text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</AreaLink>
       <p className="text-sm text-muted-foreground md:hidden">{booking.car.name} · {booking.car.plate}</p>
       <div className="md:hidden"><BookingStatus booking={booking} /></div>
     </div> },
@@ -29,7 +29,7 @@ export default function OwnBookings() {
   ]
 
   return <div className="space-y-6">
-    <PageHeader title="Pesanan Saya" description="Semua pesanan mobil Anda." actions={<Button asChild><Link to="/app/pesan"><CalendarPlus />Pesan Mobil</Link></Button>} />
+    <PageHeader title="Pesanan Saya" description="Semua pesanan mobil Anda." actions={<Button asChild><AreaLink to="/app/pesan"><CalendarPlus />Pesan Mobil</AreaLink></Button>} />
     <BookingTabs tab={tab} counts={(table.data as BookingPage | undefined)?.counts} onChange={(next) => table.setExtra({ tab: next === FIRST_TAB ? '' : next })} />
     <DataTable table={table} columns={columns} rowKey={(booking) => booking.id} searchPlaceholder="Cari mobil atau tujuan…" empty="Tidak ada pesanan di sini." />
   </div>

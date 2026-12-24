@@ -1,13 +1,14 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { PURPOSES, purposeLabel, type Booking, type BookingPage, type Car } from '@/features/armada/contract'
 import type { ListPage } from '@/features/list/contract'
 import { Button } from '@/ui/components/button'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
+import { AreaLink } from '../app/AreaLink'
 import { BookingStatus } from '../app/BookingStatus'
 import { BookingTabs, FIRST_TAB } from '../app/BookingTabs'
 import { approveAsk, NoteDialog, rejectAsk, type Ask } from '../app/NoteDialog'
@@ -34,7 +35,7 @@ export default function AllBookings() {
 
   const columns: Column<Booking>[] = [
     { id: 'start', header: 'Waktu', sortable: true, className: 'whitespace-normal', cell: (booking) => <div className="space-y-1.5 leading-snug">
-      <Link to={`/app/pesanan/${booking.id}`} className="font-medium hover:text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</Link>
+      <AreaLink to={`/app/pesanan/${booking.id}`} className="font-medium hover:text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</AreaLink>
       <div className="space-y-1.5 md:hidden">
         <p className="text-sm">{booking.booker.name} · {purposeLabel(booking.purpose)}</p>
         <p className="text-sm text-muted-foreground">{booking.car.name} · {booking.car.plate}</p>

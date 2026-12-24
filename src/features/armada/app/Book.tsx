@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { BOOKING_LIMITS, fuelLabel, PURPOSES, purposeLabel, type BookingDetail, type Car, type Purpose } from '@/features/armada/contract'
@@ -20,6 +20,7 @@ import { NumberInput } from '@/ui/NumberInput'
 import { PageHeader } from '@/ui/page'
 import { queryClient, request, RequestError, useUnsaved, type Workspace } from '@/ui/shared'
 import { cn } from '@/ui/utils'
+import { AreaLink } from './AreaLink'
 import { useOffice } from './office'
 
 const LENGTHS = [1, 3, 6, 12, 24, 48, 72].map((hours) => hours * HOUR)
@@ -169,7 +170,7 @@ function BookForm({ again }: { again: BookingDetail | null }) {
       </>}
 
       <div className="flex justify-between gap-3">
-        {step > 0 ? <Button type="button" variant="outline" disabled={busy} onClick={() => go(step - 1)}><ArrowLeft />Kembali</Button> : <Button type="button" variant="ghost" asChild><Link to="/app">Batal</Link></Button>}
+        {step > 0 ? <Button type="button" variant="outline" disabled={busy} onClick={() => go(step - 1)}><ArrowLeft />Kembali</Button> : <Button type="button" variant="ghost" asChild><AreaLink to="/app">Batal</AreaLink></Button>}
         {!(step === 1 && cars.data?.cars.length === 0) && <Button type="submit" disabled={busy}>{step === 0 ? 'Cari mobil' : step === 1 ? 'Lanjut' : 'Kirim pesanan'}{step < 2 && <ArrowRight />}</Button>}
       </div>
     </form>
