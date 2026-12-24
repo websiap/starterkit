@@ -4,16 +4,16 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-24)
 
-- Branch `usecase/urunjawab`, pushed to origin (2026-12-24), not deployed.
+- Branch `usecase/urunjawab`, pushed to origin. Released as 0.1.0 (`urunjawab/v0.1.0`, 2026-12-24) in the installer catalog; the user installs it from websiap.
 - Phases 0 to 9 of `PLAN.md` are done: the public site, the app's pages, moderation, settings, quota limits, and the install steps in `README.md`.
 - Uncommitted: none.
 - Checks: `bun run check`, `bun run test`, and `bun run init-project --check` pass.
 
 ## Next
 
-1. The user decides on the first deploy and release. Install steps: `README.md`, "UrunJawab".
-2. After a first deploy, check by hand what tests cannot: a real Google login by a new member, and Turnstile with the site's own keys (Cloudflare's test keys worked locally, 2026-12-24).
-3. A release or the installer catalog only when asked (`PLAN.md`, "Last. Release").
+1. The user's first install from websiap. Setup steps: `README.md`, "UrunJawab".
+2. After it, check by hand what tests cannot: a real Google login by a new member, and Turnstile with the site's own keys (Cloudflare's test keys worked locally, 2026-12-24).
+3. Fixes from that install go into 0.1.1; tag only when asked.
 
 ## What exists
 
