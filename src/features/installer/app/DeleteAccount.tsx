@@ -15,9 +15,9 @@ import { CLOUDFLARE_GRANTS, CLOUDFLARE_TOKENS, DELETE_WORD, type Catalog, type D
 import { forgetMember, isActive } from '../deploy/connections'
 import { useConnections } from './Connect'
 
-// /app/hapus-akun (docs/installer/website/SPEC.md §3.7): what goes, what stays, then the confirmation.
+// /app/profile?hapus=1 (docs/installer/website/SPEC.md §3.7): what goes, what stays, then the confirmation.
 
-const PATH = '/app/hapus-akun'
+export const DELETE_PATH = '/app/profile?hapus=1'
 const Out = ({ href, children }: { href: string; children: ReactNode }) => <a className="underline underline-offset-4" href={href} target="_blank" rel="noreferrer">{children}</a>
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -116,7 +116,7 @@ export default function DeleteAccount() {
         {account.lastAdmin ? <p role="alert">Anda satu-satunya admin yang aktif, jadi akun ini belum bisa dihapus. Jadikan orang lain admin dulu.</p>
           : account.confirm === 'google' ? <>
             <p>Untuk memastikan ini Anda, masuk sekali lagi dengan akun Google yang sama. Setelah itu Anda kembali ke halaman ini.</p>
-            <Button asChild className="h-auto min-h-11 whitespace-normal"><a href={`/api/auth/google/start?next=${encodeURIComponent(`${PATH}?akun=${account.id}`)}`}><LogIn />Masuk lagi dengan Google</a></Button>
+            <Button asChild className="h-auto min-h-11 whitespace-normal"><a href={`/api/auth/google/start?next=${encodeURIComponent(`${DELETE_PATH}&akun=${account.id}`)}`}><LogIn />Masuk lagi dengan Google</a></Button>
           </> : <Confirm account={account} onStale={() => void query.refetch()} />}
       </Part>
     </>}
