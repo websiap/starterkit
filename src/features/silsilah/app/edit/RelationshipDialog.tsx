@@ -9,13 +9,20 @@ import { request } from '@/ui/shared'
 import type { RelationshipWrite } from '../../contract'
 import type { FamilyRelationship } from '../../shared/types'
 import { FORMER_SUBTYPES, SUBTYPES } from '../../shared/validation'
+import { mergeForm } from '../../shared/mergeForm'
 import { Field, SUBTYPE_LABELS, reportFailure, selectClass } from './common'
+
+const fieldsOf = (relationship: FamilyRelationship) => ({ subtype: relationship.subtype, marriageDate: relationship.marriageDate ?? '', divorceDate: relationship.divorceDate ?? '' })
+type Fields = ReturnType<typeof fieldsOf>
+const LABELS: Record<keyof Fields, string> = { subtype: 'Jenis', marriageDate: 'Tanggal menikah', divorceDate: 'Tanggal bercerai' }
 
 /** Changes the subtype and dates of a relationship, or deletes it. `names` is what the dialog calls the two people. */
 export function RelationshipDialog({ relationship, names, onOpenChange }: { relationship: FamilyRelationship; names: string; onOpenChange: (open: boolean) => void }) {
-  const [subtype, setSubtype] = useState(relationship.subtype)
-  const [marriageDate, setMarriageDate] = useState(relationship.marriageDate ?? '')
-  const [divorceDate, setDivorceDate] = useState(relationship.divorceDate ?? '')
+  // As in the person editor: after a conflict the untouched fields take what the other person saved.
+  const [base, setBase] = useState(() => fieldsOf(relationship))
+  const [{ subtype, marriageDate, divorceDate }, setValues] = useState(base)
+  const set = (patch: Partial<Fields>) => setValues((current) => ({ ...current, ...patch }))
+  const [clashes, setClashes] = useState<string[]>([])
   const [version, setVersion] = useState(relationship.version)
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -26,8 +33,13 @@ export function RelationshipDialog({ relationship, names, onOpenChange }: { rela
     try {
       const tree = await request<{ relationships: FamilyRelationship[] }>('/api/silsilah/tree')
       const fresh = tree.relationships.find((item) => item.id === relationship.id)
-      if (fresh) setVersion(fresh.version)
-      else onOpenChange(false)
+      if (!fresh) return onOpenChange(false)
+      const stored = fieldsOf(fresh)
+      const merged = mergeForm(base, { subtype, marriageDate, divorceDate }, stored)
+      setValues(merged.values)
+      setBase(stored)
+      setClashes(merged.clashes.map(([key]) => `${LABELS[key!]} (mereka: ${key === 'subtype' ? SUBTYPE_LABELS[stored.subtype] : stored[key!] || 'kosong'})`))
+      setVersion(fresh.version)
     } catch { /* the toast already told them */ }
   }
 
@@ -54,14 +66,15 @@ export function RelationshipDialog({ relationship, names, onOpenChange }: { rela
           <DialogDescription>{names}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (!busy) void save() }}>
+          {clashes.length ? <p className="rounded-lg border border-amber-500/60 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-50" role="alert">Orang lain juga mengubah: {clashes.join(', ')}. Yang dipakai sekarang isian Anda; tekan Simpan lagi bila memang itu yang benar.</p> : null}
           <Field htmlFor="rl-subtype" label="Jenis">
-            <select className={selectClass} id="rl-subtype" onChange={(event) => setSubtype(event.target.value as typeof subtype)} value={subtype}>
+            <select className={selectClass} id="rl-subtype" onChange={(event) => set({ subtype: event.target.value as typeof subtype })} value={subtype}>
               {SUBTYPES[relationship.kind].map((value) => <option key={value} value={value}>{SUBTYPE_LABELS[value]}</option>)}
             </select>
           </Field>
           {partner ? <div className="grid grid-cols-2 gap-3">
-            <Field htmlFor="rl-marriage" label="Tanggal menikah"><Input id="rl-marriage" onChange={(event) => setMarriageDate(event.target.value)} type="date" value={marriageDate} /></Field>
-            {former ? <Field htmlFor="rl-divorce" label="Tanggal bercerai"><Input id="rl-divorce" onChange={(event) => setDivorceDate(event.target.value)} type="date" value={divorceDate} /></Field> : null}
+            <Field htmlFor="rl-marriage" label="Tanggal menikah"><Input id="rl-marriage" onChange={(event) => set({ marriageDate: event.target.value })} type="date" value={marriageDate} /></Field>
+            {former ? <Field htmlFor="rl-divorce" label="Tanggal bercerai"><Input id="rl-divorce" onChange={(event) => set({ divorceDate: event.target.value })} type="date" value={divorceDate} /></Field> : null}
           </div> : null}
           <DialogFooter className="sm:justify-between">
             <Button disabled={busy} onClick={() => setDeleting(true)} type="button" variant="ghost">Hapus hubungan</Button>

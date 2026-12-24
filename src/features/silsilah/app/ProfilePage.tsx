@@ -12,6 +12,7 @@ import { RequestError, date, request } from '@/ui/shared'
 import type { PersonDetail } from '../contract'
 import { createTranslator, type MessageKey } from '../shared/i18n'
 import { roleForRelationship } from '../shared/relationshipRoles'
+import { siblingIds } from '../shared/siblings'
 import type { FamilyRelationship, Person } from '../shared/types'
 import { useAccess, useTree } from './api'
 import { OfflineNotice } from './OfflineNotice'
@@ -30,7 +31,7 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
 export default function ProfilePage() {
   const { id = '' } = useParams()
   const detail = useQuery({ queryKey: [`/api/silsilah/people/${id}`], queryFn: () => request<PersonDetail>(`/api/silsilah/people/${id}`) })
-  const { people } = useTree()
+  const { people, relationships: allRelationships } = useTree()
   const online = useOnline()
   const canEdit = (useAccess().data?.me.canEdit ?? false) && online
   const navigate = useNavigate()
@@ -45,6 +46,9 @@ export default function ProfilePage() {
   const { person, relationships, changes } = detail.data!
   const byId = new Map<string, Person>(people.map((item) => [item.id, item]))
   const life = personLifeSummary(person, 'id')
+  // Brothers and sisters known through their parents have no link of their own to list or edit.
+  const linked = new Set(relationships.flatMap((item) => [item.fromPersonId, item.toPersonId]))
+  const throughParents = [...siblingIds(allRelationships, person.id)].filter((other) => !linked.has(other)).flatMap((other) => byId.get(other) ?? [])
   const address = [person.addressLine, person.city, person.province, person.country, person.postalCode].filter(Boolean).join(', ')
 
   return <div className="space-y-6">
@@ -74,7 +78,7 @@ export default function ProfilePage() {
       <Card>
         <CardHeader><CardTitle>Hubungan</CardTitle></CardHeader>
         <CardContent>
-          {relationships.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada hubungan.</p> : <ul className="space-y-2">
+          {relationships.length === 0 && throughParents.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada hubungan.</p> : <ul className="space-y-2">
             {relationships.map((relationship) => {
               const other = byId.get(relationship.fromPersonId === person.id ? relationship.toPersonId : relationship.fromPersonId)
               if (!other) return null
@@ -84,6 +88,10 @@ export default function ProfilePage() {
                 <span className="flex items-baseline gap-2 text-right text-muted-foreground">{t(roleForRelationship(relationship, person.id, other) as MessageKey)}{dates ? ` · ${dates}` : ''}{canEdit ? <button aria-label={`Ubah hubungan dengan ${other.displayName}`} className="text-foreground hover:text-primary" onClick={() => setRelationship(relationship)} type="button"><Pencil className="size-3.5" /></button> : null}</span>
               </li>
             })}
+            {throughParents.map((other) => <li className="flex items-baseline justify-between gap-3 text-sm" key={other.id}>
+              <Link className="font-medium hover:text-primary hover:underline" to={`/app/orang/${other.id}`}>{other.displayName}</Link>
+              <span className="text-right text-muted-foreground">{other.gender === 'female' ? 'Saudara perempuan' : other.gender === 'male' ? 'Saudara laki-laki' : 'Saudara'}</span>
+            </li>)}
           </ul>}
         </CardContent>
       </Card>

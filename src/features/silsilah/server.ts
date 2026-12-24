@@ -11,6 +11,7 @@ import {
 } from './contract'
 import { findPairs } from './duplicates'
 import { DIRECT_ROLE_DEFAULTS } from './shared/relationshipRoles'
+import { siblingParentLinks } from './shared/siblings'
 import type { DirectRole, FamilyRelationship, Gender, Person, RelationshipKind, RelationshipSubtype } from './shared/types'
 import {
   checkRelationshipDates, createsAncestorCycle, isSubtypeOf, KINDS, LIMITS, parsePersonFields, parseRelationshipChange, parseRelationshipCreate, relationshipEndpoints, relationshipSignature,
@@ -19,7 +20,8 @@ import {
 
 const HISTORY_LIMIT = 10_000
 const PAGE = 50
-const RELATIONS_PER_CREATE = 4
+// The one person added, their partner or spouse as co-parent, and the brothers and sisters who share a new parent.
+const RELATIONS_PER_CREATE = 20
 
 type PersonRow = {
   id: string; display_name: string; gender: Gender; birth_date: string | null; birth_date_precision: Person['birthDatePrecision']
@@ -229,6 +231,22 @@ function writeRelationship(sql: SqlStorage, actor: Actor, checked: Checked, batc
 }
 
 /**
+ * A "brother" or "sister" as the links to write: parent links when the parents of either are recorded (and they do not
+ * differ), so the tree draws the two as children of the same parents; else the sibling link as asked. Every other role
+ * comes back unchanged.
+ */
+function asParentLinks(sql: SqlStorage, create: RelationshipCreate, fresh?: string): RelationshipCreate[] | SilsilahError {
+  if (create.role !== 'brother' && create.role !== 'sister') return [create]
+  const parentsOf = biologicalParents(sql)
+  const links = siblingParentLinks(parentsOf(create.personId), create.relativeId === fresh ? [] : parentsOf(create.relativeId))
+  if (!links) return [create]
+  if (!links.toFirst.length && !links.toSecond.length) return fail(400, 'Keduanya sudah tercatat bersaudara: orang tuanya sama.')
+  const child = (parentId: string, childId: string): RelationshipCreate =>
+    ({ personId: parentId, relativeId: childId, role: create.role === 'sister' ? 'daughter' : 'son', marriageDate: null, divorceDate: null })
+  return [...links.toSecond.map((id) => child(id, create.relativeId)), ...links.toFirst.map((id) => child(id, create.personId))]
+}
+
+/**
  * Creates a person. `relations` link the new person to people already in the tree, in the same write: each is
  * `{ ofPersonId, role, marriageDate?, divorceDate? }`, meaning "the new person is the `role` of `ofPersonId`".
  * Everything is checked before anything is written, so a refused relation leaves no half-made person behind.
@@ -242,17 +260,24 @@ export function createPerson(sql: SqlStorage, actor: Actor, body: unknown, relat
   const id = crypto.randomUUID()
   const batch = { pending: new Map<string, string[]>(), seen: new Set<string>(), fresh: { id, name: checked.value.displayName! } }
   const plan: Checked[] = []
+  let asked: DirectRole | undefined
   for (const relation of relations) {
     const input = relation && typeof relation === 'object' && !Array.isArray(relation) ? (relation as Record<string, unknown>) : {}
     const parsed = parseRelationshipCreate({ ...input, personId: input.ofPersonId, relativeId: id })
     if (!parsed.ok) return fail(400, parsed.error)
-    const planned = checkRelationship(sql, parsed.value, batch)
-    if (isError(planned)) return planned
-    plan.push(planned)
+    asked ??= parsed.value.role
+    if (!personRow(sql, parsed.value.personId)) return fail(404, MESSAGES.personMissing)
+    const links = asParentLinks(sql, parsed.value, id)
+    if (isError(links)) return links
+    for (const link of links) {
+      const planned = checkRelationship(sql, link, batch)
+      if (isError(planned)) return planned
+      plan.push(planned)
+    }
   }
   const fields = checked.value
   // The first relation also gives the new person's gender ("father" is male), unless the caller sent one.
-  const gender = fields.gender ?? (plan[0] ? DIRECT_ROLE_DEFAULTS[plan[0].create.role].gender : 'unspecified')
+  const gender = fields.gender ?? (asked ? DIRECT_ROLE_DEFAULTS[asked].gender : 'unspecified')
   const stamp = now()
   sql.exec(
     `INSERT INTO silsilah_people (id, display_name, gender, birth_date, birth_date_precision, death_date, is_deceased, birth_order, notes,
@@ -321,9 +346,19 @@ export function createRelationship(sql: SqlStorage, actor: Actor, body: unknown)
   if (denied) return denied
   const parsed = parseRelationshipCreate(body)
   if (!parsed.ok) return fail(400, parsed.error)
-  const planned = checkRelationship(sql, parsed.value)
-  if (isError(planned)) return planned
-  return { relationship: writeRelationship(sql, actor, planned), revision: bump(sql) }
+  if (!personRow(sql, parsed.value.personId) || !personRow(sql, parsed.value.relativeId)) return fail(404, MESSAGES.personMissing)
+  const links = asParentLinks(sql, parsed.value)
+  if (isError(links)) return links
+  const batch = { pending: new Map<string, string[]>(), seen: new Set<string>() }
+  const plan: Checked[] = []
+  for (const link of links) {
+    const planned = checkRelationship(sql, link, batch)
+    if (isError(planned)) return planned
+    plan.push(planned)
+  }
+  const group = plan.length > 1 ? crypto.randomUUID() : undefined
+  const [first] = plan.map((item) => writeRelationship(sql, actor, item, group))
+  return { relationship: first!, revision: bump(sql) }
 }
 
 export function updateRelationship(sql: SqlStorage, actor: Actor, id: string, version: unknown, body: unknown): RelationshipWrite | SilsilahError {

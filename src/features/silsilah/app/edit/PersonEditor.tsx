@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ImagePlus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Person } from '../../shared/types'
+import { mergeForm } from '../../shared/mergeForm'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Switch } from '@/ui/components/switch'
@@ -16,48 +17,41 @@ import { LIMITS } from '../../shared/validation'
 import { photoUrl, uploadPhoto } from '../api'
 import { PersonAvatar } from '../tree/PersonAvatar'
 import { Field, reportFailure, selectClass } from './common'
+import { birthDateProblem, EMPTY, FIELD_GROUPS, FIELD_LABELS, fieldText, payload, valuesOf, type Precision, type Values } from './personForm'
 import { PhotoCropDialog } from './PhotoCropDialog'
 
-type Precision = Person['birthDatePrecision']
-type Values = {
-  displayName: string; gender: Person['gender']; precision: Precision; birthDate: string; deathDate: string; isDeceased: boolean
-  birthOrder: string; notes: string; addressLine: string; city: string; province: string; country: string; postalCode: string
-}
-
-const EMPTY: Values = { displayName: '', gender: 'unspecified', precision: 'exact', birthDate: '', deathDate: '', isDeceased: false, birthOrder: '', notes: '', addressLine: '', city: '', province: '', country: '', postalCode: '' }
-
-const valuesOf = (person: Person): Values => ({
-  displayName: person.displayName, gender: person.gender, precision: person.birthDatePrecision, birthDate: person.birthDate ?? '', deathDate: person.deathDate ?? '',
-  isDeceased: Boolean(person.isDeceased), birthOrder: person.birthOrderOverride ? String(person.birthOrderOverride) : '', notes: person.notes,
-  addressLine: person.addressLine, city: person.city, province: person.province, country: person.country, postalCode: person.postalCode,
-})
-
-/** A date that may be only a month or a year: stored as `yyyy-MM-dd` (the first day), the precision kept beside it. */
+/** A date that may be only a month or a year. The field holds what was typed; `birthDateOf` turns it into a date. */
 function PartialDate({ id, precision, value, onChange }: { id: string; precision: Precision; value: string; onChange: (value: string) => void }) {
-  if (precision === 'month') return <Input id={id} onChange={(event) => onChange(event.target.value ? `${event.target.value}-01` : '')} type="month" value={value.slice(0, 7)} />
-  if (precision === 'year') return <Input id={id} max={9999} min={1} onChange={(event) => onChange(/^\d{4}$/.test(event.target.value) ? `${event.target.value}-01-01` : '')} placeholder="1950" type="number" value={value.slice(0, 4)} />
+  if (precision === 'month') return <Input id={id} onChange={(event) => onChange(event.target.value)} placeholder="1950-08" type="month" value={value.slice(0, 7)} />
+  if (precision === 'year') return <Input id={id} inputMode="numeric" onChange={(event) => onChange(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="1950" value={value.slice(0, 4)} />
   return <Input id={id} onChange={(event) => onChange(event.target.value)} type="date" value={value} />
-}
-
-/** The fields to send: everything on create, only what changed on update. */
-type Payload = Record<string, string | number | boolean | null>
-
-function payload(values: Values, initial: Values | undefined): Payload {
-  const all: Payload = {
-    displayName: values.displayName, gender: values.gender, birthDate: values.birthDate || null, birthDatePrecision: values.precision,
-    deathDate: values.deathDate || null, isDeceased: values.isDeceased || Boolean(values.deathDate), birthOrderOverride: values.birthOrder ? Number(values.birthOrder) : null,
-    notes: values.notes, addressLine: values.addressLine, city: values.city, province: values.province, country: values.country, postalCode: values.postalCode,
-  }
-  if (!initial) return all
-  const before = payload(initial, undefined)
-  return Object.fromEntries(Object.entries(all).filter(([key, value]) => value !== before[key]))
 }
 
 type Photo = { kind: 'keep' } | { kind: 'remove' } | { kind: 'new'; dataUrl: string }
 
+/** After a save lost the race: what came from the other person, and each field both of them changed. */
+function ClashNotice({ mine, theirs, onTake }: { mine: Values; theirs: { values: Values; clashes: (keyof Values)[][] }; onTake: (keys: (keyof Values)[]) => void }) {
+  const open = theirs.clashes.filter((keys) => keys.some((key) => mine[key] !== theirs.values[key]))
+  // Simpan is at the bottom of a long form and this is at the top: bring it into view.
+  const notice = useRef<HTMLDivElement>(null)
+  useEffect(() => { notice.current?.scrollIntoView({ block: 'nearest' }) }, [theirs])
+  return <div ref={notice} className="space-y-2 rounded-lg border border-amber-500/60 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-50" role="alert">
+    <p>Orang lain baru saja menyimpan perubahan. Isian mereka sudah dimasukkan ke kolom yang tidak Anda ubah. Periksa, lalu tekan Simpan lagi.</p>
+    {open.length ? <ul className="space-y-2">
+      {open.map((keys) => <li className="flex flex-wrap items-center justify-between gap-2" key={String(keys[0])}>
+        <span className="min-w-0 break-words"><strong>{FIELD_LABELS[keys[0]!]}</strong> juga mereka ubah, menjadi: {keys.map((key) => fieldText(theirs.values, key)).join(', ')}. Yang dipakai sekarang isian Anda.</span>
+        <Button onClick={() => onTake(keys)} size="sm" type="button" variant="outline">Pakai isian mereka</Button>
+      </li>)}
+    </ul> : null}
+  </div>
+}
+
 function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: PersonDetail; open: boolean; onOpenChange: (open: boolean) => void; onSaved?: (id: string) => void; onDeleted?: () => void }) {
-  const initial = useMemo(() => (detail ? valuesOf(detail.person) : undefined), [detail])
-  const [values, setValues] = useState<Values>(initial ?? EMPTY)
+  // What the form opened with, or what someone else saved since. Never follows a refetch by itself: a save sends only
+  // what differs from it, so following would send this form's old fields over theirs.
+  const [base, setBase] = useState<Values>(() => (detail ? valuesOf(detail.person) : EMPTY))
+  const [values, setValues] = useState<Values>(base)
+  const [theirs, setTheirs] = useState<{ values: Values; clashes: (keyof Values)[][] }>()
   const [photo, setPhoto] = useState<Photo>({ kind: 'keep' })
   const [version, setVersion] = useState(detail?.person.version)
   const [cropping, setCropping] = useState<File>()
@@ -66,19 +60,21 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
   const file = useRef<HTMLInputElement>(null)
   const set = <K extends keyof Values>(key: K, value: Values[K]) => setValues((current) => ({ ...current, [key]: value }))
 
-  const dirty = photo.kind !== 'keep' || JSON.stringify(values) !== JSON.stringify(initial ?? EMPTY)
+  const dirty = photo.kind !== 'keep' || JSON.stringify(values) !== JSON.stringify(base)
   const person = detail?.person
   const preview = photo.kind === 'new' ? photo.dataUrl : photo.kind === 'remove' ? undefined : person?.photoKey ? photoUrl(person.photoKey) : undefined
 
   async function save() {
     if (!values.displayName.trim()) return toast.error('Isi nama.')
+    const problem = birthDateProblem(values)
+    if (problem) return toast.error(problem)
     setBusy(true)
     try {
       let id = person?.id
       if (!person) {
         id = (await request<PersonWrite>('/api/silsilah/people', 'POST', payload(values, undefined))).person.id
       } else {
-        const changes = payload(values, initial)
+        const changes = payload(values, base)
         if (Object.keys(changes).length) await request<PersonWrite>(`/api/silsilah/people/${person.id}`, 'PATCH', { version, ...changes })
       }
       if (photo.kind === 'new') await uploadPhoto(id!, photo.dataUrl)
@@ -88,8 +84,16 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
       onSaved?.(id!)
     } catch (error) {
       if (reportFailure(error) === 'conflict' && person) {
-        // Keep what the user typed, but base the next save on the version that is stored now.
-        try { setVersion((await request<PersonDetail>(`/api/silsilah/people/${person.id}`)).person.version) } catch { /* the toast already told them */ }
+        // Keep what the user typed, take over what the other person saved elsewhere, and show where both wrote.
+        try {
+          const fresh = (await request<PersonDetail>(`/api/silsilah/people/${person.id}`)).person
+          const stored = valuesOf(fresh)
+          const merged = mergeForm(base, values, stored, FIELD_GROUPS)
+          setValues(merged.values)
+          setBase(stored)
+          setTheirs({ values: stored, clashes: merged.clashes })
+          setVersion(fresh.version)
+        } catch { /* the toast already told them */ }
       }
     } finally {
       setBusy(false)
@@ -101,6 +105,9 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
       title={person ? 'Ubah orang' : 'Tambah orang'} description={person ? person.displayName : 'Isi yang diketahui saja. Nama wajib; sisanya boleh menyusul.'}
       footer={person ? <Button disabled={busy} onClick={() => setDeleting(true)} type="button" variant="ghost"><Trash2 />Hapus</Button> : undefined}>
       <div className="space-y-4">
+        {theirs ? <ClashNotice mine={values} onTake={(keys) => {
+          setValues((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => [key, theirs.values[key]])) }))
+        }} theirs={theirs} /> : null}
         <div className="flex items-center gap-4">
           {preview
             ? <img alt="" className="size-16 rounded-full border object-cover" src={preview} />

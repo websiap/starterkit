@@ -460,6 +460,7 @@ async function archiveEntries(
       country: person.country,
       createdAt: exactInstant(person.createdAt),
       ...(person.deathDate ? { deathDate: person.deathDate } : {}),
+      ...(person.isDeceased ? { isDeceased: true } : {}),
       displayName: person.displayName,
       gender: person.gender,
       id: person.id,
@@ -660,6 +661,7 @@ async function dataFromZip(zip: Uint8Array, into?: AppData): Promise<AppData> {
         `person ${index}.birthOrderOverride`
       ),
       deathDate,
+      ...(record.isDeceased === true ? { isDeceased: true } : {}),
       birthDatePrecision: text(record.birthDatePrecision, `person ${index}.birthDatePrecision`) as Person["birthDatePrecision"],
       notes: text(record.notes, `person ${index}.notes`, MAX_NOTES_BYTES),
       addressLine: text(record.addressLine, `person ${index}.addressLine`),

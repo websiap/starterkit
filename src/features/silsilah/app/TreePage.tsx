@@ -23,12 +23,15 @@ import { FocusPersonPicker } from './tree/FocusPersonPicker'
 import { SvgTreeCanvas } from './tree/SvgTreeCanvas'
 import type { TreeCanvasHandle } from './tree/canvasTypes'
 import { explorerDescriptions, explorerLabels } from './tree/familyExplorers'
-import { defaultFamilyFocus, focusedFamily, nextFamilyExpansion, sharedParentSiblingIds, type FamilyFocus } from './tree/focusedFamily'
+import { defaultFamilyFocus, focusedFamily, nextFamilyExpansion, type FamilyFocus } from './tree/focusedFamily'
+import { siblingIds } from '../shared/siblings'
 import { availableGenerationLevels } from './tree/layout'
 import './tree/tree.css'
 
 type Mode = 'focus' | 'full' | 'fan'
 const UNLIMITED: GenerationLimits = { ancestors: null, descendants: null }
+// Brothers and sisters show from the start: someone who just added one looks for them.
+const FOCUS_DEFAULT = { ancestors: 1, descendants: 1, siblings: true }
 const TERMINOLOGY_KEY = 'silsilah.terminology'
 const t = createTranslator('id')
 
@@ -47,7 +50,7 @@ export default function TreePage() {
   const [terminology, setTerminology] = useState(() => storedTerminology(defaultTerminology))
   const [displayOpen, setDisplayOpen] = useState(false)
   const [mode, setMode] = useState<Mode>('focus')
-  const [focusSettings, setFocusSettings] = useState<Pick<FamilyFocus, 'ancestors' | 'descendants' | 'siblings'>>({ ancestors: 1, descendants: 1 })
+  const [focusSettings, setFocusSettings] = useState<Pick<FamilyFocus, 'ancestors' | 'descendants' | 'siblings'>>(FOCUS_DEFAULT)
   const [limits, setLimits] = useState<GenerationLimits>(UNLIMITED)
   const [depthOpen, setDepthOpen] = useState(false)
   const [mePersonId, setMePersonId] = useState<string | null | undefined>(undefined)
@@ -80,7 +83,7 @@ export default function TreePage() {
     [mode, focusId, focusSettings],
   )
   const focusedCount = useMemo(() => focusedFamily(people, relationships, familyFocus).people.length, [people, relationships, familyFocus])
-  const hasSiblings = useMemo(() => Boolean(focusId && sharedParentSiblingIds(people, relationships, focusId).size), [people, relationships, focusId])
+  const hasSiblings = useMemo(() => Boolean(focusId && siblingIds(relationships, focusId).size), [relationships, focusId])
   const expansions = useMemo(() => familyFocus
     ? { ancestors: nextFamilyExpansion(people, relationships, familyFocus, 'ancestors'), descendants: nextFamilyExpansion(people, relationships, familyFocus, 'descendants') }
     : {}, [people, relationships, familyFocus])
@@ -184,7 +187,7 @@ export default function TreePage() {
             <div className="family-expand-controls">
               <button type="button" disabled={!expansions.ancestors} onClick={() => expansions.ancestors && setFocusSettings(expansions.ancestors)}><ArrowUp aria-hidden="true" size={14} />{t('showMoreAncestors')}</button>
               <button type="button" disabled={!expansions.descendants} onClick={() => expansions.descendants && setFocusSettings(expansions.descendants)}><ArrowDown aria-hidden="true" size={14} />{t('showMoreDescendants')}</button>
-              {focusSettings.ancestors > 1 || focusSettings.descendants > 1 || focusSettings.siblings ? <button className="family-view-reset" type="button" aria-label={t('resetFamilyView')} title={t('resetFamilyView')} onClick={() => setFocusSettings({ ancestors: 1, descendants: 1 })}><RotateCcw aria-hidden="true" size={14} /></button> : null}
+              {focusSettings.ancestors > 1 || focusSettings.descendants > 1 || !focusSettings.siblings ? <button className="family-view-reset" type="button" aria-label={t('resetFamilyView')} title={t('resetFamilyView')} onClick={() => setFocusSettings(FOCUS_DEFAULT)}><RotateCcw aria-hidden="true" size={14} /></button> : null}
             </div>
           </> : null}
         </FamilyViewControls>

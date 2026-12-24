@@ -354,3 +354,53 @@ describe('export data', () => {
     expect((await exported(s.editor)).people[0]).toMatchObject({ notes: 'rahasia', birthDate: '1990-01-01' })
   })
 })
+
+describe('brothers and sisters', () => {
+  const parentsOf = async (id: string) => (await tree()).relationships.filter((edge) => edge.kind === 'parent' && edge.toPersonId === id).map((edge) => edge.fromPersonId).sort()
+  const directSiblings = async () => (await tree()).relationships.filter((edge) => edge.kind === 'sibling')
+  const family = async () => {
+    const { person: child } = await person(s.admin, { displayName: 'Rina' })
+    const { person: father } = await person(s.admin, { displayName: 'Hartono' }, [{ ofPersonId: child.id, role: 'father' }])
+    const { person: mother } = await person(s.admin, { displayName: 'Sri' }, [{ ofPersonId: child.id, role: 'mother' }])
+    return { child, father, mother, parents: [father.id, mother.id].sort() }
+  }
+
+  it('records a new brother as a child of the same parents, and undoes him whole', async () => {
+    const { child, parents } = await family()
+    const { person: brother } = await person(s.admin, { displayName: 'Budi' }, [{ ofPersonId: child.id, role: 'brother' }])
+    expect(brother.gender).toBe('male')
+    expect(await parentsOf(brother.id)).toEqual(parents)
+    expect(await directSiblings()).toEqual([])
+    expect((await send(s.admin, 'POST', '/undo')).status).toBe(200)
+    expect((await tree()).people.map((p) => p.displayName)).not.toContain('Budi')
+  })
+
+  it('links the two directly when no parents are recorded', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'Ani' })
+    const { person: b } = await person(s.admin, { displayName: 'Beni' }, [{ ofPersonId: a.id, role: 'brother' }])
+    expect((await directSiblings()).map((edge) => [edge.fromPersonId, edge.toPersonId].sort())).toEqual([[a.id, b.id].sort()])
+    expect(await parentsOf(b.id)).toEqual([])
+  })
+
+  it('gives the one without parents the parents of the other, in either direction', async () => {
+    const { child, parents } = await family()
+    const { person: first } = await person(s.admin, { displayName: 'Dewi' })
+    const { person: second } = await person(s.admin, { displayName: 'Eko' })
+    expect((await send(s.admin, 'POST', '/relationships', { personId: child.id, relativeId: first.id, role: 'sister' })).status).toBe(201)
+    expect((await send(s.admin, 'POST', '/relationships', { personId: second.id, relativeId: child.id, role: 'sister' })).status).toBe(201)
+    expect(await parentsOf(first.id)).toEqual(parents)
+    expect(await parentsOf(second.id)).toEqual(parents)
+    const again = await send(s.admin, 'POST', '/relationships', { personId: child.id, relativeId: first.id, role: 'sister' })
+    expect(again.status).toBe(400)
+    expect((await again.json<{ error: string }>()).error).toContain('sudah tercatat bersaudara')
+  })
+
+  it('keeps a direct link between two whose recorded parents differ', async () => {
+    const { child, parents } = await family()
+    const { person: other } = await person(s.admin, { displayName: 'Fajar' })
+    await person(s.admin, { displayName: 'Ayah lain' }, [{ ofPersonId: other.id, role: 'father' }])
+    expect((await send(s.admin, 'POST', '/relationships', { personId: child.id, relativeId: other.id, role: 'brother' })).status).toBe(201)
+    expect(await directSiblings()).toHaveLength(1)
+    expect(await parentsOf(child.id)).toEqual(parents)
+  })
+})

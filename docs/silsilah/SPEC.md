@@ -14,6 +14,15 @@ Starter files stay as on `main`. Everything new lives in the project's plugin (`
 4. **One shared tree.** Every signed-in account sees the same tree. There is no tree list.
 5. **No payments.** HERITG's Family+ (paid device sync, DOKU checkout, entitlements) is dropped: the server is the source of the data, so every device already sees the same tree.
 
+## Decisions of 2026-12-24 (after the release review, decided by the user)
+
+The measure for every choice: lower the barrier for ordinary people to install and use the app.
+
+6. **Photos live in the database**, at most 400 px and 64 KB each. R2 is not used, so installing needs no payment method. Changed on 2026-12-24 from "R2 is required" (question 1).
+7. **The public read-only link masks living people's names**, children included; an admin may choose per link to show them. Links made before this are masked too.
+8. **Import is limited to 3,000 people** (and a matching number of relationships), said before a file is chosen and refused on the server before anything is written.
+9. **The `mcp` plugin is disabled.**
+
 ## HERITG in short
 
 Monorepo with three local-first clients. The web client (`web/`, React 19, about 36,000 lines in `src/` with tests) keeps every tree in encrypted IndexedDB and renders it on an SVG canvas. Its backend (share uploads, Google sign-in, Family+ sync, billing) is a Cloud Run service that is **not** in the repository; `web/cloudflare/worker.ts` only proxies to it. So the server side is written here from scratch.
@@ -95,7 +104,18 @@ As HERITG's `domain.ts` and `DATA_FORMAT.md` section 9:
 
 ### Conflicts
 
-Several relatives may edit at once. Every update and delete sends the `version` it read. `server.ts` compares it with the row in the same `write(...)` call (no `await` between): a mismatch answers `409` ("Data ini baru saja diubah oleh {nama}. Muat ulang untuk melihat perubahannya.") and the client refetches. Creating a relationship checks both people still exist. There is no merging of field edits.
+Several relatives may edit at once. Every update and delete sends the `version` it read. `server.ts` compares it with the row in the same `write(...)` call (no `await` between): a mismatch answers `409` ("Data ini baru saja diubah oleh {nama}. Muat ulang untuk melihat perubahannya.") and the client refetches. Creating a relationship checks both people still exist. The server never merges.
+
+The editor that got the `409` merges in the form (`shared/mergeForm.ts`): a field the user did not touch takes what the other person saved, a field the user changed stays, and a field both changed is shown with the other value. Nothing is saved until the user presses Simpan again. The person editor and the relationship dialog both do this.
+
+## Brothers and sisters
+
+"Saudara laki-laki" and "Saudara perempuan" mean the same parents (`shared/siblings.ts`, applied by the server in one write):
+
+- When either of the two has biological parents recorded and the other has none that differ, the link is written as parent links: each lacks-a-parent side becomes a child of the other's parents.
+- When neither has parents recorded, or their recorded parents differ, a `sibling` link joins the two.
+- Adding a father or mother to someone offers, ticked, to record the same parent for the brothers and sisters who have none.
+- Already sharing all parents: "Keduanya sudah tercatat bersaudara: orang tuanya sama."
 
 ## Photos
 
@@ -181,7 +201,7 @@ Large imports are sent in chunks of 500 records. The first chunk opens an import
 
 Not built: a person's photo change and an import cannot be undone; a merge cannot be undone.
 
-## Questions (all decided 2026-11-24, as recommended)
+## Questions (all decided 2026-11-24, as recommended; 1 and 4 changed on 2026-12-24)
 
 1. **Photos: R2 is required.** Photos are not stored in SQLite. Whether turning R2 on needs a payment method on the user's account is checked during phase 6 and written in the README.
 2. **New members are viewers.** The admin gives edit access one member at a time.

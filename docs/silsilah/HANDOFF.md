@@ -2,25 +2,20 @@
 
 Rewrite this file at the end of every session.
 
-## Where the work stands
+## Where the work stands (2026-12-24)
 
-- Branch `usecase/silsilah` from `main` `0b87207`, in the worktree `~/Projects/websiap-starterkit-silsilah`. Everything is committed; **nothing is pushed**. `check`, `test`, and `build` pass.
-- Done: phases 0 to 5 (scaffolding; data model, rules, API; the tree page with Focus, Full, and Fan; Orang and profile pages; editors for people, relatives, and relationships; photos in R2; live updates).
-- The "Later" list is built too: undo, duplicate finder and merge, read-only share links, offline reading.
-- Phone navigation: `mobileNav` (a starter option, added on `main` in `fdae262`) is on in `src/project/config.ts`: Pohon, Orang, Riwayat as bottom buttons, everything else and the account in the "Lainnya" drawer. The tree sheet is shorter on phones so it ends above the bar. The top bar is sticky (`66594d4`).
-- Not done: deploy to a test account (needs the user).
-- The R2 bucket `silsilah-files` does not exist anywhere: `bun run deploy` creates it. Local dev uses a simulated bucket.
-- `docs/silsilah/spec-interactive.html` is the visual version of SPEC.md; SPEC.md stays canonical, so change both together.
+- Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. `silsilah/v0.1.0` and `v0.1.1` are tagged and in the installer catalog (visible to all; the user keeps it visible). One install exists: the team's test install on v0.1.0.
+- A release review on 2026-12-24 found it fit only after fixes. The user decided SPEC decisions 6 to 9 the same day.
+- Doing, one local commit per part, nothing pushed: **A** (the five blockers W1-W5) done; **B** the lesser faults and decisions 8 and 9; **C** photos into the database (`silsilah_0005_photos`), R2 removed; then decision 7 (masked names on the share link, `silsilah_0006`); **D** first use by an ordinary person at 360 px, and `src/project/installer.json`; **E** report on the installer (read only).
+- Last run for A: `check` passes; whole suite in two shards passed (121 files, 1385 tests, 8 skipped).
 
 ## Next
 
-Ask the user to run `bun run deploy` for a test account (it creates the R2 bucket `silsilah-files`, sets the secrets, and builds), then walk through: sign in, add people, upload a photo, export `.heritg`, import it into a second install. Nothing has been pushed or deployed yet. Also try the share link and offline reading on the real domain (the worker only runs in a build, over HTTPS or localhost).
+Part B.
 
 ## Good to know
 
-- HERITG source: `git clone --depth 1 https://github.com/Hamanto-Studio/heritg` into the scratchpad (commit `0bf58be`). A hook elides function bodies in command output: read ported files with the Read tool, or copy them with a script.
-- Layout of the plugin: `shared/` (types, validation, kinship, i18n; no DOM), `app/tree/` (ported canvas code and its tests), `app/` (pages), `server.ts`, `plugin.ts`, `routes/`.
-- `shared/i18n.ts` is HERITG's whole dictionary (English and Indonesian, 1,300 lines); the UI uses `createTranslator('id')`. It was left whole on purpose: the ported tests exercise the English paths, and some keys are looked up dynamically. Pruning it would shrink the bundle a little and needs the tests rewritten.
-- Dev: `bun run dev` (port 5174 when 5173 is taken). Local account `admin` / `Password123!@#`. Browser checks: a Playwright install exists at `~/Projects/gowa-manager/node_modules/playwright-core` with Chromium in `~/.cache/ms-playwright/chromium-1243`; scripts in the session scratchpad seed a made-up family through the API and take screenshots.
-- A new dependency was refused by the permission classifier (`bun add linkedom`); ask the user before adding any.
-- Settings: `silsilah.title`, `silsilah.terminology`, `silsilah.hideLivingDetails`. `/admin` redirects to `/admin/users`; `home` and `notes` are disabled.
+- Tests: two shards with `--maxWorkers=2` (the computer is shared).
+- Browser checks: run a copy of the worktree from the session scratchpad on port 5190, so this worktree's local data stays. Playwright: `~/Projects/gowa-manager/node_modules/playwright-core`, Chromium in `~/.cache/ms-playwright/chromium-1243`.
+- `dumpChunks` in the starter's backup needs a size limit before photos are large: done on branch `backup-chunk-size` from `main`, not on this branch (it arrives by syncing).
+- HERITG source: `git clone --depth 1 https://github.com/Hamanto-Studio/heritg` (commit `0bf58be`).

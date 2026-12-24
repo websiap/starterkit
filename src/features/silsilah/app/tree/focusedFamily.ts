@@ -1,4 +1,5 @@
 import type { FamilyRelationship, Person } from "../../shared/types";
+import { siblingIds } from "../../shared/siblings";
 
 export interface FamilyFocus {
   personId: string;
@@ -52,7 +53,8 @@ export function focusedFamily(people: Person[], relationships: FamilyRelationshi
   walk(parents, focus.ancestors);
   walk(children, focus.descendants);
   if (focus.siblings) {
-    for (const sibling of sharedParentSiblingIds(people, edges, focus.personId)) visible.add(sibling);
+    // A shared parent, or a full sibling link (what "add a brother" makes while no parents are recorded).
+    for (const sibling of siblingIds(edges.filter((edge) => edge.kind === "parent" || edge.subtype === "sibling"), focus.personId)) visible.add(sibling);
   }
   // Include co-parents for the focus person's children, even without a partner
   // edge. Do not pull in their unrelated children or extended family.

@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Copy } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -102,7 +101,7 @@ export default function MembersPage() {
 
   return <div className="space-y-6">
     <PageHeader title="Anggota" description="Anggota baru hanya bisa melihat. Beri hak menyunting satu per satu, dan tautkan akun ke orangnya di silsilah."
-      actions={<Button asChild variant="outline"><Link to="/admin/users">Kelola akun</Link></Button>} />
+      actions={<Button asChild variant="outline"><a href="/admin/users">Kelola akun</a></Button>} />
     <div className="rounded-lg border">
       <Table>
         <TableHeader><TableRow><TableHead>Akun</TableHead><TableHead>Peran</TableHead><TableHead>Boleh menyunting</TableHead><TableHead>Orang di silsilah</TableHead></TableRow></TableHeader>

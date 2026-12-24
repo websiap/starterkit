@@ -16,8 +16,8 @@ const TREE_ID = "silsilah";
 
 export function toAppData(snapshot: TreeSnapshot, now = new Date().toISOString()): AppData {
   const people: ArchivePerson[] = snapshot.people.map((person) => {
-    const { photoUrl, photoKey: _key, isDeceased: _deceased, version: _version, ...rest } = person;
-    return { ...rest, treeId: TREE_ID, ...(photoUrl ? { photoDataUrl: photoUrl } : {}) };
+    const { photoUrl, photoKey: _key, isDeceased, version: _version, ...rest } = person;
+    return { ...rest, treeId: TREE_ID, ...(isDeceased ? { isDeceased } : {}), ...(photoUrl ? { photoDataUrl: photoUrl } : {}) };
   });
   const relationships: ArchiveRelationship[] = snapshot.relationships.map(({ version: _version, ...rest }) => ({ ...rest, treeId: TREE_ID }));
   return {
@@ -31,6 +31,19 @@ export function toAppData(snapshot: TreeSnapshot, now = new Date().toISOString()
     relationshipTerminology: "id",
     viewports: {}
   };
+}
+
+/**
+ * The people with their photos as data URLs. Refuses when one is missing: a file that silently lacks a photo looks
+ * like a complete copy.
+ */
+export function attachPhotos(people: Person[], urls: ReadonlyMap<string, string>): Person[] {
+  const missing = people.filter((person) => person.photoKey && !urls.has(person.photoKey));
+  if (missing.length) {
+    const names = missing.slice(0, 3).map((person) => person.displayName).join(", ");
+    throw new Error(`Berkas tidak dibuat: foto ${names}${missing.length > 3 ? ` dan ${missing.length - 3} orang lain` : ""} tidak bisa dimuat. Periksa sambungan lalu coba lagi. Bila tetap gagal, ganti atau hapus fotonya.`);
+  }
+  return people.map((person) => (person.photoKey ? { ...person, photoUrl: urls.get(person.photoKey)! } : person));
 }
 
 export interface ImportedTree extends TreeSnapshot {

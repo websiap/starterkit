@@ -199,6 +199,7 @@ export function validateAppData(value: unknown): AppData {
         `person ${index}.birthOrderOverride`
       ),
       deathDate: optionalDate(item.deathDate, `person ${index}.deathDate`),
+      ...(item.isDeceased === true ? { isDeceased: true } : {}),
       birthDatePrecision: enumValue(item.birthDatePrecision, PRECISIONS, `person ${index}.birthDatePrecision`),
       notes: textValue(item.notes, `person ${index}.notes`, MAX_NOTES_LENGTH),
       addressLine: textValue(item.addressLine, `person ${index}.addressLine`),

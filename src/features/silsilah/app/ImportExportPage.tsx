@@ -16,7 +16,7 @@ import { IMPORT_LIMITS, type ExportData, type ImportDone, type ImportStaged } fr
 import type { FamilyRelationship, Person, RelationshipLanguage } from '../shared/types'
 import { photoDataUrls, uploadPhoto } from './api'
 import { Field } from './edit/common'
-import { exportArchive, exportGedcomText, readImportFile, type ImportedTree, type TreeSnapshot } from './transfer/adapters'
+import { attachPhotos, exportArchive, exportGedcomText, readImportFile, type ImportedTree, type TreeSnapshot } from './transfer/adapters'
 import { DEFAULT_EXPORT_PRIVACY_SELECTION, type ExportPrivacySelection } from './transfer/exportPrivacy'
 import { buildChartSvg, chartSvgToPng } from './tree/chartExport'
 import { downloadBlob, downloadText, processImage, safeFilename } from './tree/images'
@@ -63,7 +63,7 @@ function ExportCard({ data }: { data: ExportData }) {
 
   const snapshot = async (withPhotos: boolean): Promise<TreeSnapshot> => {
     const urls = withPhotos ? await photoDataUrls(data.people.flatMap((person) => (person.photoKey ? [person.photoKey] : []))) : new Map<string, string>()
-    return { title: data.title, people: data.people.map((person) => (person.photoKey && urls.has(person.photoKey) ? { ...person, photoUrl: urls.get(person.photoKey) } : person)), relationships: data.relationships }
+    return { title: data.title, people: withPhotos ? attachPhotos(data.people, urls) : data.people, relationships: data.relationships }
   }
 
   async function run(label: string, work: () => Promise<void>) {

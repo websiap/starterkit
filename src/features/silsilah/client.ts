@@ -3,9 +3,11 @@ import type { ListPage } from '@/features/list/contract'
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { PersonListRow } from './contract'
+import BackupNote from './app/BackupNote'
 import { clearOfflineData, offlineUser, rememberUser, startOffline } from './app/offline'
 
 export default defineClient({
+  backupNote: BackupNote,
   nav: [
     { area: 'app', path: '/app', label: 'Pohon', icon: Network, order: 0 },
     { area: 'app', path: '/app/orang', label: 'Orang', icon: UsersRound, order: 10 },

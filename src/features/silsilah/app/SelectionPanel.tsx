@@ -5,18 +5,19 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import type { Translator } from '../shared/i18n'
 import { kinshipLabel, type KinshipLanguage } from '../shared/kinship'
+import { siblingIds } from '../shared/siblings'
 import type { FamilyRelationship, Person } from '../shared/types'
 import { personLifeSummary } from './tree/lifeSummary'
 import { PersonAvatar } from './tree/PersonAvatar'
 
 type Relative = { person: Person; label: string }
 
-/** The people one step from `person`, with the kinship term from `viewer`'s side (or the plain relationship). */
+/** The people one step from `person` (brothers and sisters through the same parents count as one step), with the kinship term from `viewer`'s side (or the plain relationship). */
 function relativesOf(person: Person, people: Person[], relationships: FamilyRelationship[], viewerId: string | undefined, language: KinshipLanguage): Relative[] {
   const byId = new Map(people.map((item) => [item.id, item]))
-  return relationships.flatMap((relationship) => {
-    const otherId = relationship.fromPersonId === person.id ? relationship.toPersonId : relationship.toPersonId === person.id ? relationship.fromPersonId : undefined
-    const other = otherId ? byId.get(otherId) : undefined
+  const direct = relationships.flatMap((relationship) => relationship.fromPersonId === person.id ? [relationship.toPersonId] : relationship.toPersonId === person.id ? [relationship.fromPersonId] : [])
+  return [...new Set([...direct, ...siblingIds(relationships, person.id)])].flatMap((otherId) => {
+    const other = byId.get(otherId)
     if (!other) return []
     const label = (viewerId && kinshipLabel(other.id, viewerId, people, relationships, language)) || kinshipLabel(other.id, person.id, people, relationships, language) || ''
     return [{ person: other, label }]

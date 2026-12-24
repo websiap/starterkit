@@ -85,6 +85,8 @@ export interface Person {
   birthDate?: string;
   birthOrderOverride?: number;
   deathDate?: string;
+  /** Not in HERITG's model, which infers death from `deathDate`: someone who died on an unknown date needs it. */
+  isDeceased?: boolean;
   birthDatePrecision: "exact" | "month" | "year";
   notes: string;
   addressLine: string;
