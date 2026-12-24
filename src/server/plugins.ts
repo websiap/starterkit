@@ -61,6 +61,11 @@ export function resolvePlugins(modules: Record<string, { default: Plugin }>, con
     if (byName.get(name)!.required) throw new Error(`src/project/config.ts: plugin "${name}" is required and cannot be disabled.`)
   }
 
+  const days = config.sessionDays
+  if (days !== undefined && !(Number.isInteger(days) && days >= 1 && days <= 400)) {
+    throw new Error(`src/project/config.ts: "sessionDays" must be a whole number from 1 to 400, not ${days}.`)
+  }
+
   // Topological order; among plugins that are ready, the first by name, so the order never depends on file order.
   const all: Plugin[] = []
   const placed = new Set<string>()
