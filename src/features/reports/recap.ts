@@ -1,12 +1,12 @@
-import { localTime, monthHolidays, startDate, OPEN_WINDOW_MS } from '@/features/attendance/server'
+import { localTime, periodHolidays, startDate, OPEN_WINDOW_MS } from '@/features/attendance/server'
 import { getSettings } from '@/features/attendance/config'
 import { isDayOff } from '@/features/attendance/hours'
-import { monthDays } from '@/features/attendance/month'
+import { monthDays, periodAt, periodOf } from '@/features/attendance/month'
 import type { LeaveType } from '@/features/leave/contract'
 import type { MonthRecap, RecapRow } from './contract'
 import { toCsv } from './csv'
 
-// Runs inside the Db Durable Object (`monthRecap`); admin routes only. One line per employee for a month, for payroll.
+// Runs inside the Db Durable Object (`monthRecap`); admin routes only. One line per employee for a monthly period, for payroll.
 
 type Punches = { user_id: number; date: string; check_in_at: string; check_out_at: string | null; late: number; late_min: number; early_min: number; overtime_min: number }
 type Leave = { user_id: number; type: LeaveType; start_date: string; end_date: string }
@@ -19,15 +19,17 @@ function byUser<T extends { user_id: number }>(rows: T[]): Map<number, T[]> {
 
 /**
  * Days are counted by `monthDays`, like the employee's own history page, so both always show the same numbers. Active employees are
- * always listed; an inactive one only with attendance or incidental overtime in the month, and only up to their last day with
- * attendance, because the day they left is not recorded. Without `requested` it is the current month.
+ * always listed; an inactive one only with attendance or incidental overtime in the period, and only up to their last day with
+ * attendance, because the day they left is not recorded. Without `requested` (the month the
+ * period closes in) it is the period running today.
  */
 export function monthRecap(sql: SqlStorage, requested: string | undefined, now: Date): MonthRecap {
-  const { timezone } = getSettings(sql)
+  const { timezone, period_end_day: endDay } = getSettings(sql)
   const today = localTime(now, timezone).date
-  const month = requested ?? today.slice(0, 7)
-  const from = `${month}-01`; const to = `${month}-31` // string comparison: every real date of the month sorts between these
-  const holidays = monthHolidays(sql, month)
+  const current = periodAt(today, endDay)
+  const period = requested === undefined ? current : periodOf(requested, endDay)
+  const { from, to } = period
+  const holidays = periodHolidays(sql, period)
   const holidayDates = new Set(holidays.map((holiday) => holiday.date))
   const attendance = byUser(sql.exec<Punches>('SELECT user_id, date, check_in_at, check_out_at, late, late_min, early_min, overtime_min FROM attendance WHERE date BETWEEN ? AND ? ORDER BY date', from, to).toArray())
   const leaves = byUser(sql.exec<Leave>(`SELECT user_id, type, start_date, end_date FROM leave_requests WHERE status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date`, to, from).toArray())
@@ -51,7 +53,7 @@ export function monthRecap(sql: SqlStorage, requested: string | undefined, now: 
       incidental_min: incidental.reduce((sum, session) => sum + Math.max(0, Math.round((Date.parse(session.end_at) - Date.parse(session.start_at)) / 60_000)), 0),
     }
     const until = active ? today : punches.at(-1)?.date ?? ''
-    const context = { month, today: until, since: startDate(employee, timezone), holidays, leave: leaves.get(employee.user_id) ?? [] }
+    const context = { from, to, today: until, since: startDate(employee, timezone), holidays, leave: leaves.get(employee.user_id) ?? [] }
     for (const day of monthDays(context, punches)) {
       if (day.kind === 'day-off') continue
       const dayOff = isDayOff(day.date, holidayDates.has(day.date))
@@ -69,7 +71,7 @@ export function monthRecap(sql: SqlStorage, requested: string | undefined, now: 
     }
     rows.push(row)
   }
-  return { month, today, rows }
+  return { ...period, current: current.month, today, rows }
 }
 
 /** The recap as CSV, minutes as plain numbers so a spreadsheet can compute with them. */

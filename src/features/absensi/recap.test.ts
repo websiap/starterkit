@@ -1,13 +1,13 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import type { AttendanceRow } from '@/features/attendance/contract'
+import type { AttendanceRow, MonthContext } from '@/features/attendance/contract'
 import { listMyAttendance, monthContext } from '@/features/attendance/server'
 import { monthDays, summarize } from '@/features/attendance/month'
 import type { MonthRecap, RecapRow } from '@/features/reports/contract'
 import { monthRecap, recapCsv } from '@/features/reports/recap'
 import { call } from './test-helpers'
-import { addEmployee, setupTeam } from './team'
+import { addEmployee, saveSettings, setupTeam } from './team'
 
 const run = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage.sql))
 // November 2026: Sundays are the 1st, 8th, 15th, 22nd, and 29th. Thursday the 12th, 12:00 WIB.
@@ -96,6 +96,26 @@ describe('monthly recap', () => {
     const file = await call('/api/admin/recap/export?month=2026-11', { cookie: admin })
     expect(file.headers.get('content-disposition')).toBe('attachment; filename="rekap-absensi_2026-11.csv"')
     expect([...new Uint8Array(await file.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+  })
+
+  it('follows the period end day, on both sides of the same numbers', async () => {
+    const { admin, alice, aliceId } = await seeded()
+    expect((await saveSettings(admin, { period_end_day: '4' })).status).toBe(200)
+    // 5 October to 4 November: the 30th of October joins the 2nd, 3rd, and 4th of November.
+    const [recap, open] = await run((sql) => [monthRecap(sql, '2026-11', NOW), monthRecap(sql, undefined, NOW)])
+    expect(recap).toMatchObject({ month: '2026-11', from: '2026-10-05', to: '2026-11-04', current: '2026-12' })
+    const row = rowOf(recap, aliceId)
+    expect(row).toMatchObject({ present: 4, late: 2, late_min: 129, incidental_min: 90, leave: { annual: 0, sick: 0, special: 0 } })
+    expect(open).toMatchObject({ month: '2026-12', from: '2026-11-05', to: '2026-12-04' })
+    expect(rowOf(open, aliceId)).toMatchObject({ present: 3, leave: { annual: 2, sick: 1, special: 0 }, incidental_min: 0 })
+
+    // The employee's own history page: the same request and the same count.
+    const context = await (await call('/api/attendance/calendar?month=2026-11', { cookie: alice })).json<MonthContext>()
+    expect(context).toMatchObject({ from: '2026-10-05', to: '2026-11-04' })
+    const { items } = await (await call(`/api/attendance?from=${context.from}&to=${context.to}&size=100`, { cookie: alice })).json<{ items: AttendanceRow[] }>()
+    const days = monthDays({ ...context, today: '2026-11-12' }, items)
+    expect(summarize(days)).toEqual({ present: row.present, late: row.late, overtime_min: row.overtime_min, leave: 0, missing: row.missing })
+    expect((await call('/api/admin/recap/export?month=2026-11', { cookie: admin })).headers.get('content-disposition')).toBe('attachment; filename="rekap-absensi_2026-10-05_2026-11-04.csv"')
   })
 
   it('writes one CSV line per employee', async () => {

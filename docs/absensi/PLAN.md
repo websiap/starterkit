@@ -130,6 +130,7 @@ Rules for every step:
 - [x] `bun run seed` (SPEC, "Demo data"). Tests: `src/features/absensi/demo-data.test.ts`.
 - [x] The local import works again: since the starter's plugins, `src/server/db.ts` needs Vite, so the wrangler bridge could no longer host it. Local imports now go through `bun run dev`.
 - [x] Laporan and Lembur: all filters on one row, dates as one button (`src/features/common/PeriodFilter.tsx`).
+- [x] Period end day (user, 2026-12-24: their office closes on the 24th, so 25–24). Closing a period, which would freeze its numbers after payday, was offered and left for later.
 - [ ] `bun run seed -- --remote` against a deployed app.
 
 ## Log

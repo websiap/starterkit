@@ -5,13 +5,14 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { dayOf, monthTitle } from '@/features/attendance/app/format'
 import { MONTH_PATTERN } from '@/features/attendance/contract'
 import { formatMinutes } from '@/features/attendance/hours'
-import { shiftMonth } from '@/features/attendance/month'
+import { isCalendarMonth, shiftMonth } from '@/features/attendance/month'
 import type { MonthRecap, RecapRow } from '@/features/reports/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { PageHeader } from '@/ui/page'
+import { formatRange } from '@/ui/period'
 import { ReportTable, type ReportColumn, type ReportRow } from '@/ui/ReportTable'
 
 const MINUTES = new Set(['late_min', 'early', 'overtime', 'incidental'])
@@ -25,19 +26,19 @@ const values = (row: RecapRow) => ({
   annual: row.leave.annual, sick: row.leave.sick, special: row.leave.special, missing: row.missing, overtime: row.overtime_min, incidental: row.incidental_min,
 })
 
-/** One line per employee for a month, for payroll. The month lives in the URL; the name opens that employee's days in Laporan. */
+/** One line per employee for a monthly period, for payroll. The month it closes in lives in the URL; the name opens that employee's days in Laporan. */
 export default function Recap() {
   const [params, setParams] = useSearchParams()
   const requested = params.get('month')
   const query = requested && MONTH_PATTERN.test(requested) ? `?month=${requested}` : ''
   const { data, error } = useQuery<MonthRecap>({ queryKey: [`/api/admin/recap${query}`] })
   const month = data?.month
-  const current = data?.today.slice(0, 7)
+  const current = data?.current
   const go = (offset: number) => { const next = shiftMonth(month!, offset); setParams(next === current ? {} : { month: next }) }
 
   const rows: ReportRow[] = data?.rows.map((row) => ({
     id: String(row.user_id), values: values(row),
-    label: <span className="flex items-center gap-2"><Link to={`/admin/reports?employee=${row.user_id}&from=${data.month}-01&to=${lastDay(data.month)}`} className="font-medium hover:underline">{row.name}</Link>{!row.active && <Badge variant="secondary">Nonaktif</Badge>}</span>,
+    label: <span className="flex items-center gap-2"><Link to={`/admin/reports?employee=${row.user_id}&from=${data.from}&to=${data.to}`} className="font-medium hover:underline">{row.name}</Link>{!row.active && <Badge variant="secondary">Nonaktif</Badge>}</span>,
   })) ?? []
   if (data && data.rows.length > 1) {
     const total: Record<string, number> = {}
@@ -50,7 +51,10 @@ export default function Recap() {
       actions={<Button variant="outline" asChild><a href={`/api/admin/recap/export${query}`} download><Download />Ekspor CSV</a></Button>} />
     <div className="flex items-center gap-2">
       <Button variant="outline" size="icon" aria-label="Bulan sebelumnya" disabled={!month} onClick={() => go(-1)}><ChevronLeft /></Button>
-      <p className="min-w-40 text-center font-medium capitalize" aria-live="polite">{month ? monthTitle.format(dayOf(`${month}-15`)) : '…'}</p>
+      <div className="min-w-48 text-center" aria-live="polite">
+        <p className="font-medium capitalize">{month ? monthTitle.format(dayOf(`${month}-15`)) : '…'}</p>
+        {data && !isCalendarMonth(data) && <p className="text-xs text-muted-foreground">{formatRange(data)}</p>}
+      </div>
       <Button variant="outline" size="icon" aria-label="Bulan berikutnya" disabled={!month || month >= current!} onClick={() => go(1)}><ChevronRight /></Button>
     </div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
@@ -58,12 +62,10 @@ export default function Recap() {
     {/* A grid track that may shrink to zero: the wide table scrolls in its own box instead of widening the page. */}
     {data && <div className="grid grid-cols-[minmax(0,1fr)]"><ReportTable columns={COLUMNS} rows={rows} format={format} labelHeader="Karyawan" empty="Belum ada karyawan." /></div>}
     <div className="space-y-1 text-xs text-muted-foreground">
-      {month !== undefined && month === current && <p>Bulan ini belum selesai: angka dihitung sampai hari ini.</p>}
+      {month !== undefined && month === current && <p>Periode ini belum selesai: angka dihitung sampai hari ini.</p>}
       <p><strong className="font-medium">Hadir</strong> termasuk masuk di hari libur, jadi bisa melebihi hari kerja. <strong className="font-medium">Lama telat</strong> hanya dari hari yang dinyatakan terlambat (melewati toleransi).</p>
       <p><strong className="font-medium">Tanpa catatan</strong> adalah hari kerja yang lewat tanpa absen dan tanpa izin. Periksa dulu sebelum memotong gaji: karyawan bisa saja lupa absen.</p>
       <p><strong className="font-medium">Lembur insidental</strong> dicatat terpisah dan bisa beririsan dengan Lembur, jadi jangan langsung dijumlahkan.</p>
     </div>
   </div>
 }
-
-const lastDay = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10)

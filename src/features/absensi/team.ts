@@ -51,6 +51,7 @@ const SETTING_KEYS = {
   timezone: 'attendance.timezone',
   allow_photo_upload: 'attendance.allowPhotoUpload',
   require_face: 'attendance.requireFace',
+  period_end_day: 'attendance.periodEndDay',
 } as const
 
 /** Saves attendance settings the way an admin does in /admin/settings: one section, only the fields that change. */

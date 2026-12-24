@@ -8,9 +8,10 @@ import type { ListPage } from '@/features/list/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
+import { formatRange } from '@/ui/period'
 import { formatMinutes } from '../hours'
 import { clock, dayOf, duration, monthTitle } from './format'
-import { monthDays, shiftMonth, summarize, type DayEntry } from '../month'
+import { isCalendarMonth, monthDays, shiftMonth, summarize, type DayEntry } from '../month'
 
 const weekday = new Intl.DateTimeFormat('id-ID', { weekday: 'long' })
 const fullDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -69,19 +70,23 @@ function OtherDay({ entry }: { entry: Exclude<DayEntry, { kind: 'attendance' }> 
   </li>
 }
 
-/** One month at a time (at most 31 rows, so the list API's page size of 100 always covers it). The month lives in the URL. */
+/**
+ * One monthly period at a time (at most 31 rows, so the list API's page size of 100 always covers it). The month it closes in
+ * lives in the URL; the server says which days it covers.
+ */
 export default function History() {
   const { data: today } = useQuery<TodayStatus>({ queryKey: ['/api/attendance/today'] })
   const [params, setParams] = useSearchParams()
-  const current = today?.date.slice(0, 7)
   const requested = params.get('month')
-  const month = requested && MONTH_PATTERN.test(requested) ? requested : current
-  const { data, error } = useQuery<ListPage<AttendanceRow>>({ queryKey: [`/api/attendance?q=${month}&size=100`], enabled: month !== undefined })
-  const { data: context, error: contextError } = useQuery<MonthContext>({ queryKey: [`/api/attendance/calendar?month=${month}`], enabled: month !== undefined })
+  const query = requested && MONTH_PATTERN.test(requested) ? `?month=${requested}` : ''
+  const { data: context, error: contextError } = useQuery<MonthContext>({ queryKey: [`/api/attendance/calendar${query}`] })
+  const { data, error } = useQuery<ListPage<AttendanceRow>>({ queryKey: [`/api/attendance?from=${context?.from}&to=${context?.to}&size=100`], enabled: context !== undefined })
   const time = clock(today?.timezone ?? 'Asia/Jakarta')
   const at = (iso: string | null) => iso ? time.format(new Date(iso)) : '–'
-  if (!month) return <Skeleton className="h-96" />
+  const month = context?.month ?? (query ? requested! : undefined)
+  if (!month) return contextError ? <Alert variant="destructive" role="alert"><AlertDescription>{contextError.message}</AlertDescription></Alert> : <Skeleton className="h-96" />
 
+  const current = context?.current
   const go = (offset: number) => setParams(shiftMonth(month, offset) === current ? {} : { month: shiftMonth(month, offset) })
   const label = monthTitle.format(dayOf(`${month}-15`))
   const failure = error ?? contextError
@@ -91,7 +96,10 @@ export default function History() {
   return <div className="space-y-6 pt-3">
     <div className="flex items-center justify-between">
       <Button variant="ghost" size="icon" aria-label="Bulan sebelumnya" onClick={() => go(-1)}><ChevronLeft /></Button>
-      <h1 className="text-xl font-bold capitalize">{label}</h1>
+      <div className="text-center">
+        <h1 className="text-xl font-bold capitalize">{label}</h1>
+        {context && !isCalendarMonth(context) && <p className="text-sm text-muted-foreground">{formatRange(context)}</p>}
+      </div>
       <Button variant="ghost" size="icon" aria-label="Bulan berikutnya" disabled={month >= (current ?? month)} onClick={() => go(1)}><ChevronRight /></Button>
     </div>
 

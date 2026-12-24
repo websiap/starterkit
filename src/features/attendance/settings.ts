@@ -24,6 +24,15 @@ const declaration = defineSettings({
       default: 'Asia/Jakarta',
       options: TIMEZONES.map(({ value, label }) => ({ value, label })),
     },
+    'attendance.periodEndDay': {
+      section: 'attendance',
+      type: 'select',
+      label: 'Periode absensi ditutup tanggal',
+      description: 'Hari terakhir yang dihitung di Rekap bulanan dan Riwayat karyawan, untuk menyesuaikan dengan tanggal gajian. Contoh: tanggal 24 berarti periode Desember adalah 25 November–24 Desember. Jika diubah, rekap bulan-bulan lama ikut dihitung ulang, jadi simpan ekspor CSV setiap gajian.',
+      default: 'last',
+      // Up to 28, so that every month has the day.
+      options: [{ value: 'last', label: 'Akhir bulan' }, ...Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: `Tanggal ${i + 1}` }))],
+    },
     'attendance.requireFace': {
       section: 'attendance',
       type: 'boolean',

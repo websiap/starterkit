@@ -309,7 +309,7 @@ const plugin = definePlugin({
     absensiListMyAttendance: read(({ sql }, userId: number, search: string) => attendance.listMyAttendance(sql, userId, search)),
     absensiPhotoTrash: read(({ sql }) => trash.photoTrash(sql)),
     absensiForgetPhotoTrash: write(({ sql }, lastId: number) => trash.forgetPhotoTrash(sql, lastId)),
-    absensiAttendanceMonth: read(({ sql }, userId: number, month: string) => attendance.monthContext(sql, userId, month, new Date())),
+    absensiAttendanceMonth: read(({ sql }, userId: number, month: string | undefined) => attendance.monthContext(sql, userId, month, new Date())),
   },
   // The account's rows are gone and the triggers queued their photos.
   userDeleted: (env) => emptyPhotoTrash(env),

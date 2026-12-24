@@ -158,10 +158,10 @@ describe('settings', () => {
 
   it('returns defaults and saves changes', async () => {
     const { cookie } = await bootstrapAdmin()
-    expect(await read(cookie)).toEqual({ late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face: false })
+    expect(await read(cookie)).toEqual({ late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face: false, period_end_day: 0 })
     const saved = await saveSettings(cookie, { late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true })
     expect(saved.status).toBe(200)
-    expect(await read(cookie)).toEqual({ late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true, require_face: false })
+    expect(await read(cookie)).toEqual({ late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true, require_face: false, period_end_day: 0 })
   })
 
   it('rejects invalid values and saves nothing', async () => {
@@ -169,8 +169,9 @@ describe('settings', () => {
     for (const values of [
       { late_tolerance_min: -1 }, { late_tolerance_min: 241 }, { late_tolerance_min: 1.5 }, { late_tolerance_min: '5' },
       { timezone: 'Mars/Olympus' }, { allow_photo_upload: 'yes' }, { allow_photo_upload: 1 },
+      { period_end_day: '0' }, { period_end_day: '29' }, { period_end_day: 24 },
     ]) expect((await saveSettings(cookie, { ...values, require_face: true })).status, JSON.stringify(values)).toBe(422)
-    expect(await read(cookie)).toEqual({ late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face: false })
+    expect(await read(cookie)).toEqual({ late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face: false, period_end_day: 0 })
   })
 })
 

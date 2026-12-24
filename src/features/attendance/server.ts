@@ -1,4 +1,4 @@
-import type { Failure } from '@/features/common/contract'
+import { isIsoDate, type Failure } from '@/features/common/contract'
 import type { ListPage } from '@/features/list/contract'
 import { isEnrolled, verifyFace } from '@/features/face/server'
 import { activeLeave, leaveBlockMessage } from '@/features/leave/server'
@@ -6,7 +6,8 @@ import { holidayName } from '@/features/holidays/server'
 import { getSettings } from '@/features/attendance/config'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { isDayOff, minutesSince, shiftDate, workHours, type Hours, type ShiftTimes } from './hours'
-import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type MonthContext, type AttendanceRow, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
+import { periodAt, periodOf } from './month'
+import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type MonthContext, type AttendanceRow, type Period, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
 
 // Runs inside the Db Durable Object. Every function takes the current time so tests can control it.
 // Durable Object SQL is synchronous, so each check-then-write below is atomic (no `await` in between).
@@ -183,9 +184,13 @@ export function checkOut(sql: SqlStorage, userId: number, position: Position, ph
   return recordById(sql, current.id)
 }
 
-/** The caller's own history. `search` is the raw query string (q matches the date, e.g. `2026-11`; sort, page, size, status). */
+/** The caller's own history. `search` is the raw query string (q matches the date, e.g. `2026-11`; sort, page, size, status), plus `from` and `to` (local dates; ignored when malformed). */
 export function listMyAttendance(sql: SqlStorage, userId: number, search: string): ListPage<AttendanceRow> {
-  const page = listPage<RecordRow>(sql, RECORD_FROM, RECORD_COLUMNS, ATTENDANCE_LIST, parseListQuery(new URLSearchParams(search), ATTENDANCE_LIST), { where: 'attendance.user_id = ?', params: [userId] })
+  const query = new URLSearchParams(search)
+  const from = query.get('from'); const to = query.get('to')
+  const bounds = [isIsoDate(from) ? { sql: ' AND attendance.date >= ?', value: from } : null, isIsoDate(to) ? { sql: ' AND attendance.date <= ?', value: to } : null].filter((bound) => bound !== null)
+  const page = listPage<RecordRow>(sql, RECORD_FROM, RECORD_COLUMNS, ATTENDANCE_LIST, parseListQuery(query, ATTENDANCE_LIST),
+    { where: `attendance.user_id = ?${bounds.map((bound) => bound.sql).join('')}`, params: [userId, ...bounds.map((bound) => bound.value)] })
   return { items: page.items.map((row) => ({ id: row.id, date: row.date, check_in_at: row.check_in_at, check_out_at: row.check_out_at, late: row.late === 1, location_name: row.location_name,
     check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, report_start: row.report_start, report_end: row.report_end,
     late_min: row.late_min, early_min: row.early_min, overtime_min: row.overtime_min })), total: page.total }
@@ -201,22 +206,24 @@ export function startDate(employee: { first: string | null; created_at: string; 
   return employee.joined_on !== null && employee.joined_on > start ? employee.joined_on : start
 }
 
-/** Listed holidays of `month` (`YYYY-MM`). */
-export const monthHolidays = (sql: SqlStorage, month: string): MonthContext['holidays'] =>
-  sql.exec<{ date: string; name: string }>('SELECT date, name FROM holidays WHERE date BETWEEN ? AND ? ORDER BY date', `${month}-01`, `${month}-31`).toArray().map(({ date, name }) => ({ date, name }))
+/** Listed holidays of a period. */
+export const periodHolidays = (sql: SqlStorage, { from, to }: Period): MonthContext['holidays'] =>
+  sql.exec<{ date: string; name: string }>('SELECT date, name FROM holidays WHERE date BETWEEN ? AND ? ORDER BY date', from, to).toArray().map(({ date, name }) => ({ date, name }))
 
-/** Holidays, approved leave, and the start date the history page needs to fill in the days of `month` (`YYYY-MM`) without attendance. */
-export function monthContext(sql: SqlStorage, userId: number, month: string, now: Date): MonthContext {
-  const { timezone } = getSettings(sql)
+/** Holidays, approved leave, and the start date the history page needs to fill in the days without attendance of the period that closes in `requested` (`YYYY-MM`; default: the one running today). */
+export function monthContext(sql: SqlStorage, userId: number, requested: string | undefined, now: Date): MonthContext {
+  const { timezone, period_end_day: endDay } = getSettings(sql)
   const today = localTime(now, timezone).date
+  const current = periodAt(today, endDay)
+  const period = requested === undefined ? current : periodOf(requested, endDay)
+  const { from, to } = period
   const profile = sql.exec<{ joined_on: string | null; created_at: string }>('SELECT joined_on, created_at FROM employees WHERE user_id = ?', userId).toArray()[0]
-  if (!profile) return { month, today, since: null, holidays: [], leave: [] }
+  if (!profile) return { ...period, current: current.month, today, since: null, holidays: [], leave: [] }
   const first = sql.exec<{ date: string | null }>('SELECT min(date) AS date FROM attendance WHERE user_id = ?', userId).one().date
   const since = startDate({ ...profile, first }, timezone)
-  const from = `${month}-01`; const to = `${month}-31` // string comparison: every real date of the month sorts between these
   return {
-    month, today, since,
-    holidays: monthHolidays(sql, month),
+    ...period, current: current.month, today, since,
+    holidays: periodHolidays(sql, period),
     leave: sql.exec<MonthContext['leave'][number]>(`SELECT type, start_date, end_date FROM leave_requests WHERE user_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date`, userId, to, from)
       .toArray().map(({ type, start_date, end_date }) => ({ type, start_date, end_date })),
   }

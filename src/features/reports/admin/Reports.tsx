@@ -6,6 +6,7 @@ import { Download, Eye, Image as ImageIcon, MoreHorizontal, Pencil, Plus, FileTe
 import { toast } from 'sonner'
 import { clock, dayOf, duration, shortDate } from '@/features/attendance/app/format'
 import { formatMinutes } from '@/features/attendance/hours'
+import { periodAt } from '@/features/attendance/month'
 import { EmployeeChip, PeriodFilter, usePeriod } from '@/features/common/PeriodFilter'
 import type { Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
@@ -19,7 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from '@/ui/components/skeleton'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
-import type { DateRange } from '@/ui/period'
+import { todayIn, type DateRange } from '@/ui/period'
 import { CorrectionDialog, type CorrectionTarget } from './CorrectionDialog'
 
 const FACETS: Facet[] = [
@@ -31,11 +32,12 @@ const EXTRA = ['from', 'to', 'employee'] as const
 
 export default function Reports() {
   const settings = useSettings()
-  const period = usePeriod(settings?.timezone)
-  return settings && period ? <ReportsTable settings={settings} period={period} /> : <Skeleton className="h-96 w-full" />
+  const today = settings && todayIn(settings.timezone)
+  const period = usePeriod(settings && today ? periodAt(today, settings.period_end_day) : null)
+  return settings && today && period ? <ReportsTable settings={settings} period={period} today={today} /> : <Skeleton className="h-96 w-full" />
 }
 
-function ReportsTable({ settings, period }: { settings: Settings; period: DateRange }) {
+function ReportsTable({ settings, period, today }: { settings: Settings; period: DateRange; today: string }) {
   const table = useDataTable<ReportRow>({ endpoint: '/api/admin/reports', facets: FACET_IDS, defaultSort: '-date', extra: EXTRA })
   const employees = useQuery<ListPage<Employee>>({ queryKey: ['/api/admin/employees?size=100'] })
   const shifts = useQuery<ListPage<Shift>>({ queryKey: ['/api/admin/shifts?size=100'] })
@@ -73,7 +75,7 @@ function ReportsTable({ settings, period }: { settings: Settings; period: DateRa
     </div>
 
     <DataTable table={table} columns={columns} facets={[shiftFacet, ...FACETS]} rowKey={(r) => r.id} searchPlaceholder="Cari nama atau username…" empty="Tidak ada absensi pada rentang ini."
-      toolbar={<><PeriodFilter value={period} timezone={settings.timezone} onChange={table.setExtra} />{picked && <EmployeeChip name={pickedName} onClear={() => table.setExtra({ employee: '' })} />}</>}
+      toolbar={<><PeriodFilter value={period} today={today} endDay={settings.period_end_day} onChange={table.setExtra} />{picked && <EmployeeChip name={pickedName} onClear={() => table.setExtra({ employee: '' })} />}</>}
       actions={(r) => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk absensi ${r.name} ${r.date}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">

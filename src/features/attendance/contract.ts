@@ -62,9 +62,16 @@ export type TodayStatus = {
 /** `YYYY-MM`, as the history page keeps it in the URL. */
 export const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
 
-/** What the history page needs, besides the month's attendance rows, to show every day of the month. */
-export type MonthContext = {
-  month: string
+/**
+ * The days counted as one month. `month` (`YYYY-MM`) is the month it closes in: with an end day of 24, December 2026 is
+ * 25 November to 24 December. Without an end day it is the calendar month. Made by `periodOf` (month.ts).
+ */
+export type Period = { month: string; from: string; to: string }
+
+/** What the history page needs, besides the period's attendance rows, to show every day of it. */
+export type MonthContext = Period & {
+  /** The month of the period today falls in. */
+  current: string
   /** Today's local date. Later days are not shown, and today is not called missing while it is still running. */
   today: string
   /**
@@ -72,9 +79,9 @@ export type MonthContext = {
    * created; never before `joined_on`. Null without an employee profile. Earlier days are not listed.
    */
   since: string | null
-  /** Listed holidays of the month (Sundays are not stored: they are always a day off). */
+  /** Listed holidays of the period (Sundays are not stored: they are always a day off). */
   holidays: Holiday[]
-  /** The employee's approved leave overlapping the month. */
+  /** The employee's approved leave overlapping the period. */
   leave: { type: LeaveType; start_date: string; end_date: string }[]
 }
 
@@ -123,7 +130,12 @@ export type Settings = {
    * person who tampers with the app can still send numbers of their own.
    */
   require_face: boolean
+  /** Last day of the monthly period (1–28), or 0 for the end of the month. */
+  period_end_day: number
 }
+
+/** `period_end_day` from the saved setting: `last` or a day. */
+export const endDayOf = (value: string) => (value === 'last' ? 0 : Number(value))
 
 /** `Settings` from the admin settings listing (`GET /api/admin/settings`). A value that is missing falls back to the default. */
 export function settingsFromListing(listing: SettingsMap): Settings {
@@ -136,5 +148,6 @@ export function settingsFromListing(listing: SettingsMap): Settings {
     timezone: value<Timezone>('attendance.timezone', 'Asia/Jakarta'),
     allow_photo_upload: value('attendance.allowPhotoUpload', false),
     require_face: value('attendance.requireFace', false),
+    period_end_day: endDayOf(value('attendance.periodEndDay', 'last')),
   }
 }

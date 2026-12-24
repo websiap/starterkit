@@ -2,6 +2,7 @@
 import { Image as ImageIcon } from 'lucide-react'
 import { clock, dayOf, duration, shortDate } from '@/features/attendance/app/format'
 import type { Settings } from '@/features/attendance/contract'
+import { periodAt } from '@/features/attendance/month'
 import { EmployeeChip, PeriodFilter, usePeriod } from '@/features/common/PeriodFilter'
 import type { AdminOvertime } from '@/features/overtime/contract'
 import { useSettings } from '@/features/attendance/admin/useSettings'
@@ -9,7 +10,7 @@ import { Badge } from '@/ui/components/badge'
 import { Skeleton } from '@/ui/components/skeleton'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
-import type { DateRange } from '@/ui/period'
+import { todayIn, type DateRange } from '@/ui/period'
 
 const FACETS: Facet[] = [{ id: 'punch', title: 'Status', options: [{ value: 'open', label: 'Berjalan' }, { value: 'done', label: 'Selesai' }] }]
 const FACET_IDS = FACETS.map((facet) => facet.id)
@@ -17,11 +18,12 @@ const EXTRA = ['from', 'to', 'employee'] as const
 
 export default function Overtime() {
   const settings = useSettings()
-  const period = usePeriod(settings?.timezone)
-  return settings && period ? <OvertimeTable settings={settings} period={period} /> : <Skeleton className="h-96 w-full" />
+  const today = settings && todayIn(settings.timezone)
+  const period = usePeriod(settings && today ? periodAt(today, settings.period_end_day) : null)
+  return settings && today && period ? <OvertimeTable settings={settings} period={period} today={today} /> : <Skeleton className="h-96 w-full" />
 }
 
-function OvertimeTable({ settings, period }: { settings: Settings; period: DateRange }) {
+function OvertimeTable({ settings, period, today }: { settings: Settings; period: DateRange; today: string }) {
   const table = useDataTable<AdminOvertime>({ endpoint: '/api/admin/overtime', facets: FACET_IDS, defaultSort: '-date', extra: EXTRA })
   const picked = table.extra.employee
   const time = clock(settings.timezone)
@@ -43,6 +45,6 @@ function OvertimeTable({ settings, period }: { settings: Settings; period: DateR
   return <div className="space-y-6">
     <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Lembur insidental</h1><p className="text-sm text-muted-foreground">Lembur yang dimulai dan diselesaikan sendiri oleh karyawan, dengan instruksi, foto, dan lokasi. Lembur dari jam pulang dan hari libur ada di Laporan.</p></div>
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={(r) => r.id} searchPlaceholder="Cari nama atau instruksi…" empty="Tidak ada lembur insidental pada rentang ini."
-      toolbar={<><PeriodFilter value={period} timezone={settings.timezone} onChange={table.setExtra} />{picked && <EmployeeChip name={table.data?.items.find((r) => String(r.user_id) === picked)?.name ?? 'Satu karyawan'} onClear={() => table.setExtra({ employee: '' })} />}</>} />
+      toolbar={<><PeriodFilter value={period} today={today} endDay={settings.period_end_day} onChange={table.setExtra} />{picked && <EmployeeChip name={table.data?.items.find((r) => String(r.user_id) === picked)?.name ?? 'Satu karyawan'} onClear={() => table.setExtra({ employee: '' })} />}</>} />
   </div>
 }

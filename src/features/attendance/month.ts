@@ -1,7 +1,7 @@
 // Pure: turns a month's attendance rows plus its context (holidays, approved leave, start date) into one entry per day,
 // for the employee's history page and the admin's monthly recap. Unit tested in absensi/month.test.ts.
 import type { LeaveType } from '@/features/leave/contract'
-import type { AttendanceRow, MonthContext } from './contract'
+import type { AttendanceRow, MonthContext, Period } from './contract'
 import { isDayOff } from './hours'
 
 export type DayEntry<Row = AttendanceRow> = { date: string } & (
@@ -18,19 +18,36 @@ export type MonthSummary = { present: number; late: number; overtime_min: number
 export const shiftMonth = (month: string, offset: number) =>
   new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + offset, 1)).toISOString().slice(0, 7)
 
-const daysIn = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
+const isoDay = (year: number, month: number, day: number) => new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10)
+const partsOf = (month: string) => [Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1] as const
+
+/** The period that closes in `month`: up to and including `endDay`, from the day after it a month earlier. `endDay` 0 is the calendar month. */
+export function periodOf(month: string, endDay: number): Period {
+  const [year, index] = partsOf(month)
+  return endDay === 0
+    ? { month, from: isoDay(year, index, 1), to: isoDay(year, index + 1, 0) }
+    : { month, from: isoDay(year, index - 1, endDay + 1), to: isoDay(year, index, endDay) }
+}
+
+/** The period `date` falls in. */
+export const periodAt = (date: string, endDay: number): Period =>
+  periodOf(endDay > 0 && Number(date.slice(8)) > endDay ? shiftMonth(date.slice(0, 7), 1) : date.slice(0, 7), endDay)
+
+/** Whether a period is a plain calendar month, whose name says everything. */
+export const isCalendarMonth = (period: Period) => period.from === `${period.month}-01`
+
+const dayBefore = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
 
 /**
  * Newest first. A day with attendance always shows it, even on leave or a day off. Days after today, and days before `since`, are left
  * out. Today is never called missing, because it is not over (it still shows when it is a day off or on leave). A day off wins over
  * leave, so a Sunday inside a week of leave shows as the Sunday it is.
  */
-export function monthDays<Row extends { date: string } = AttendanceRow>(context: MonthContext, rows: Row[]): DayEntry<Row>[] {
+export function monthDays<Row extends { date: string } = AttendanceRow>(context: Omit<MonthContext, 'month' | 'current'>, rows: Row[]): DayEntry<Row>[] {
   const byDate = new Map(rows.map((row) => [row.date, row]))
   const holidays = new Map(context.holidays.map((holiday) => [holiday.date, holiday.name]))
   const entries: DayEntry<Row>[] = []
-  for (let day = daysIn(context.month); day >= 1; day--) {
-    const date = `${context.month}-${String(day).padStart(2, '0')}`
+  for (let date = context.to; date >= context.from; date = dayBefore(date)) {
     if (date > context.today) continue
     const row = byDate.get(date)
     if (row) { entries.push({ date, kind: 'attendance', row }); continue }

@@ -1,5 +1,5 @@
 import { getSetting } from '@/features/settings/read'
-import type { Settings } from './contract'
+import { endDayOf, type Settings } from './contract'
 
 /** The attendance settings in one object. Reads SQLite directly: no cache, and a default when nothing valid is saved. */
 export function getSettings(sql: SqlStorage): Settings {
@@ -9,5 +9,6 @@ export function getSettings(sql: SqlStorage): Settings {
     timezone: getSetting(sql, 'attendance.timezone') as Settings['timezone'],
     allow_photo_upload: getSetting(sql, 'attendance.allowPhotoUpload'),
     require_face: getSetting(sql, 'attendance.requireFace'),
+    period_end_day: endDayOf(getSetting(sql, 'attendance.periodEndDay')),
   }
 }

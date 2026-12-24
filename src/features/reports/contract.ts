@@ -1,6 +1,7 @@
 import { isId, isIsoDate, plainObject, text } from '@/features/common/contract'
 import type { ReportKind } from '@/features/attendance/contract'
 import type { LeaveType } from '@/features/leave/contract'
+import type { Period } from '@/features/attendance/contract'
 import type { Timezone } from '@/features/common/time'
 
 // Shared by client and server: no React, Hono, or database imports.
@@ -46,7 +47,7 @@ export type ReportRow = {
   corrected: boolean
 }
 
-/** One employee's month. Days are counted like on the employee's own history page. */
+/** One employee's monthly period. Days are counted like on the employee's own history page. */
 export type RecapRow = {
   user_id: number
   username: string
@@ -73,7 +74,7 @@ export type RecapRow = {
   /** Finished "lembur insidental" sessions; kept apart from `overtime_min`, which may overlap them. */
   incidental_min: number
 }
-export type MonthRecap = { month: string; /** Today's local date. */ today: string; rows: RecapRow[] }
+export type MonthRecap = Period & { /** The month of the period today falls in. */ current: string; /** Today's local date. */ today: string; rows: RecapRow[] }
 
 export type AuditEntry = {
   id: number
