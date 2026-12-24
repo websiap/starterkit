@@ -1,0 +1,4 @@
+{
+  "title": "Armada",
+  "description": "Pemesanan mobil kantor untuk satu kantor: pegawai memilih waktu dan mobil yang kosong, admin menyetujui atau menolak, dan semua orang melihat kalender pemakaiannya. Dua pesanan untuk mobil yang sama tidak bisa bentrok. Ada keperluan dinas dan pribadi, riwayat tiap pesanan, notifikasi di aplikasi, pilihan WIB, WITA, atau WIT, dan laporan jam pemakaian per bulan yang bisa diunduh. Pegawai masuk dengan nomor telepon."
+}

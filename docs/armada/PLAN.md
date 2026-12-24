@@ -1,6 +1,6 @@
 # Armada: build plan
 
-Status: phase 7, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phases 1 to 7 built; next is the release, when the user asks (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -79,9 +79,10 @@ Exit: an admin picks a month, reads the hours per car, and downloads the booking
 
 ### 7. Ready for use
 
-- [ ] Browser checks with two accounts, on a phone width, installed, and on a device in another time zone.
-- [ ] A test run with the system clock between 00.00 and 07.00 WIB (or the clock held there) passes.
-- [ ] `README.md`: an Armada section (setup, time zone first, accounts, daily use), and `src/project/installer.json` if the user wants it in the catalog.
+- [x] Browser checks with two accounts, on a phone width, and on a device in another time zone.
+- [ ] The app installed on a real phone (needs the user: a phone and a deployed Worker).
+- [x] A test run with the system clock between 00.00 and 07.00 WIB (or the clock held there) passes.
+- [x] `README.md`: an Armada section (setup, time zone first, accounts, daily use); `PASANG.md`, the guide for the office's admin; `src/project/installer.json` with title and description.
 
 Exit: a new office can install, set up, and use it without help. Tests: TC-31, TC-32.
 
@@ -104,3 +105,4 @@ Email and reminders, car photos, drivers, a log of real kilometres, maintenance 
 - 2026-12-25: phase 4 built. The home page's two charts are the plugin's own bars: names on the axis of the starter's `BarChart` overlap at 360 px.
 - 2026-12-25: phase 5 built.
 - 2026-12-25: phase 6 built. The CSV has whole minutes next to the hours, so that its sum matches the table exactly (chosen while the user was away).
+- 2026-12-25: phase 7 built, except the check on a real phone. TC-31 found that links between `/app` and `/admin` pages ended on the error page (two bundles; phase 3's checks opened those pages by address): every link of the plugin is now an `AreaLink`. Chosen while the user was away: the catalog's title and description, and that the guide installs through websiap.my.id.

@@ -1,3 +1,28 @@
+# Armada
+
+Branch `usecase/armada`: shared office cars for one office, built on the starter below (branch `main`). An employee books a car for office work or private use, an admin approves or rejects, and everyone sees in one calendar which car is out and when. The spec is [docs/armada/SPEC.md](docs/armada/SPEC.md), progress is in [docs/armada/PLAN.md](docs/armada/PLAN.md), and the guide for an office's admin, in Indonesian, is [docs/armada/PASANG.md](docs/armada/PASANG.md).
+
+Everything is one plugin, `src/features/armada/`. The project shows one app (`areas: 'combined'`); `home`, `notes`, and `mcp` are disabled.
+
+**Setup**, in this order:
+
+1. Run it (`bun run dev`, or `bun run deploy`; see [Deploy](#deploy)). It needs no R2, alarm, or secret beyond the starter's.
+2. Create the first admin on `/setup`. A login is a phone number (`0812…`, `+62 812…`, and `62812…` are one account); a name with letters works too.
+3. Choose the time zone in `/admin/settings`, "Pemesanan": WIB, WITA, or WIT. Do it before the first booking: changing it later moves the clock reading of the bookings there are.
+4. Add the cars on `/admin/mobil`.
+5. Add the accounts on `/admin/users`, each with a name and a temporary password. Public signup is off.
+
+**Daily use**: `/app/pesan` books a car in three steps, `/app/pesanan` lists one's own bookings, `/app/kalender` is everybody's calendar. Admins answer requests on `/admin/pesanan` and read the monthly usage, with a CSV, on `/admin/laporan`.
+
+What to know before changing it:
+
+- One overlap rule, one SQL fragment (`overlap.ts`), for the list of free cars and every write. Checking and saving happen in one transaction.
+- Time never writes. "Selesai" by itself and "Kedaluwarsa" are worked out when read (`status.ts`); there is no alarm.
+- Days and months are the office's, by the setting, never UTC or the device's zone (`time.ts`).
+- Switching an account off cancels what it had not begun, in the plugin's `afterWrite` hook.
+
+---
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:

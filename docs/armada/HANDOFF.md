@@ -5,19 +5,21 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-25)
 
 - Repository and branch: `usecase/armada` in its own worktree. Nothing is pushed yet: the branch exists on this computer only.
-- Done: phases 1 to 6 of `PLAN.md` (accounts by phone number, time zone, cars; booking a car; approval, changing, finishing, switching off; calendar and home; notifications; usage report with CSV).
-- Current goal: phase 7, ready for use.
+- Done: phases 1 to 7 of `PLAN.md` (accounts by phone number, time zone, cars; booking a car; approval, changing, finishing, switching off; calendar and home; notifications; usage report with CSV), the guide for the office (`PASANG.md`), and the catalog text (`src/project/installer.json`).
+- Current goal: none. The app is ready for the user to try.
 - Uncommitted or half-done: none.
 - Checks: `bun run check`, `bun run test`, and `bun run init-project --check` pass; every page so far checked in the browser at desktop width and 360 px.
 
 ## Next
 
-1. Phase 7 of `PLAN.md`: browser checks TC-31 and TC-32, `README.md`, `PASANG.md` (the guide for the office's admin), `src/project/installer.json`. The user asked for it to follow phase 6 directly. No push, tag, release, or deploy without a request.
+1. The user reviews what was chosen while they were away: the text in `src/project/installer.json` and `PASANG.md` (log in `PLAN.md`).
+2. Open in phase 7: the app installed on a real phone. It needs a deployed Worker and an uploaded icon.
+3. Push, tag, release, and deploy only when the user asks (skill `websiap-release`). `PASANG.md` step 1 is true only after the first release.
 
 ## What exists
 
 - `src/project/config.ts`: combined areas, phone login, role names. The plugin `src/features/armada/`: all four tables (`armada_0001_core`), `cars.ts`, `bookings.ts`, `overlap.ts` (the one collision rule), `status.ts` (the shown status, who may do what), `calendar.ts`, `schedule.ts`, `notifications.ts`, `report.ts`, `csv.ts`, `people.ts`, `time.ts`, `phone.ts`, the setting `armada.timezone`, and the tests' helpers (`test-kit.ts`: `office()`, `newCar`, `newBooking`, `travel`).
-- `docs/armada/`: `SPEC.md`, `PLAN.md`, `spec-interactive.html` (overview and simulator, in Indonesian). `AGENTS.project.md` has the domain terms and project rules.
+- `docs/armada/`: `SPEC.md`, `PLAN.md`, `PASANG.md` (the guide for an office's admin, in Indonesian), `spec-interactive.html` (overview and simulator, in Indonesian). `AGENTS.project.md` has the domain terms and project rules.
 
 ## Good to know
 
@@ -25,5 +27,6 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - This repository is public. Nothing from the earlier app may be copied into it (`AGENTS.project.md`).
 - Pieces to copy from other branches, with their files: SPEC 15.
 - The starter's "Pengguna" page shows a role as "Member" (fixed text), while the account menu says "Pegawai". Changing it needs the starter.
+- `/app` and `/admin` are two bundles even in combined areas. Link with `app/AreaLink.tsx`, never the router's `Link` or `PageHeader`'s `back` across them: the other area's page would be the error page. In a browser check, click the links; opening pages by address does not show it.
 - After adding a page with new CSS classes, restart the dev server when they have no effect: the page's `<link>` stylesheet can stay an old copy.
 - `tests/backup-lock.test.ts` calls every write method without arguments, so stack traces from `cars.ts` in a passing test log are normal.
