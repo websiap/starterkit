@@ -133,6 +133,8 @@ Goal: prove the offline display on the user's device before building the rest. T
 
 ## Log
 
+- 2026-12-25: Setting "Tampilkan jam iqomah" on Tampilan layar. Admin forms take their columns from the card's width: selects stuck out of the card beside a preview. Measured on nine Mizwala pages (their first tab) at seven widths, 390 to 1920 px.
+
 - 2026-12-25: Fokus redrawn and the palette Monokrom added; no migration. The first prototype fitted Roboto and Segoe UI but touched the tile's edge in San Francisco on the user's Mac, so sizes now also fit DejaVu Sans, the widest font tried. Browser check on a build (`/tv?preview`): 1,824 combinations of three fonts, both orientations, eight times of day (a Friday too), palettes, text scale, long name, Terbit on and off, and the last 15 minutes; nothing clipped or overlapping, prayer times at least 4u, contrast at least 4.5:1. Not yet released or seen on a real TV.
 
 - 2026-12-23: Released `mizwala/v0.3.1` (commit `d8bb263ec6`): the corrected KEMENAG times. Check, all tests, and the installer package (301 KiB compressed) passed before the tag was pushed alone. No GitHub Release, no deploy.

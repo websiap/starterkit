@@ -83,7 +83,7 @@ Defaults: 5 minutes before, adzan 4, iqomah Subuh 10 / Dzuhur 8 / Ashar 8 / Magh
 
 ## Content
 
-- **Theme**: 4 templates, 8 palettes, logo on/off, text scale. No background image: a full-screen image slide covers it (phase 5). See "Display templates".
+- **Theme**: 4 templates, 8 palettes, logo on/off, iqomah times on/off, text scale. No background image: a full-screen image slide covers it (phase 5). See "Display templates".
 - **Slides**: image, video (MP4 H.264), quote, finance (totals and the latest lines), kajian, announcement (a text slide), daily officers, Friday officers, Ramadhan, qurban. YouTube and web pages are allowed but marked "butuh internet" and skipped while offline. Order by drag and drop; duration per slide; schedule (date range, weekdays, fixed hours; relative to a prayer is **not built**); exclusive slides; full-screen mode, which always keeps the clock, next prayer, and running text (choosing them is **not built**). Today's agenda shows in the caption or the running text; an agenda slide is **not built**.
 - **Running text**: rows of label and text, with shortcodes filled on the TV: `{imam}`, `{muadzin}`, `{jumat}`, `{kas}`, `{quote}`.
 - **Data**: daily imam and muadzin per weekday and prayer; Friday officers by date (khatib, imam, muadzin); finance books (opening balance, income and expense lines); kajian, agenda; quotes (one list, no groups). CSV import for officers (reuse the CSV pattern of `usecase/absensi`, `bimbel`, `event`, or `infaqlink`: pick one in phase 6).
@@ -111,7 +111,7 @@ Drawn in [prototypes/](./prototypes/index.html). When the prototype and this sec
 
 **Rules on every template**
 - Prayer times are at least 4u high in font size (u = 1% of the screen's longer side), and the countdown is larger than they are. Nothing important sits in the outer 3% of the screen.
-- Under each prayer: "Iqomah HH:MM", from the length of the adzan plus the wait. Left out when the phases are off, the wait is 0, or it is Friday's Dzuhur (khutbah).
+- Under each prayer: "Iqomah HH:MM", from the length of the adzan plus the wait. Left out when the phases are off, the wait is 0, or it is Friday's Dzuhur (khutbah). "Tampilkan jam iqomah" (`mizwala.showIqomah`, on by default) hides these times only; the countdown to the iqomah stays (user, 2026-12-25).
 - From 15 minutes before a prayer until its phases start, slides (exclusive and full-screen ones too) disappear and the countdown grows. A longer "Menjelang adzan" simply takes over earlier.
 - A full-screen slide (not in Fokus) covers everything but the clock, the countdown, and the running text.
 - Slide text shrinks until it fits, to 60% of its normal size at most; a cash book first leaves out its latest lines. In a wide, low space lists take two columns.

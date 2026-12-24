@@ -48,6 +48,8 @@ export type DisplayConfig = {
   palette: Palette
   textScale: number
   showLogo: boolean
+  /** The iqomah time beside each prayer; the countdown to the iqomah shows either way. */
+  showIqomah: boolean
   tickerSeconds: number // seconds per 100 characters of running text
   phases: PhaseSettings
   sholatScreen: 'clock' | 'black' | 'calm'
@@ -71,6 +73,7 @@ export function displayConfig(values: Record<string, unknown> | undefined, look?
     palette: [look?.palette, v['mizwala.palette']].find(isPalette) ?? DEFAULT_PALETTE,
     textScale: int(v['mizwala.textScale'], 100, 80, 140),
     showLogo: v['mizwala.showLogo'] !== false,
+    showIqomah: v['mizwala.showIqomah'] !== false,
     tickerSeconds: { slow: 14, normal: 10, fast: 7 }[pick(v['mizwala.tickerSpeed'], ['slow', 'normal', 'fast'], 'normal')],
     phases: {
       on: v['mizwala.phasesOn'] !== false,

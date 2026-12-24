@@ -67,6 +67,7 @@ const declaration = defineSettings({
     },
     'mizwala.textScale': count('tampilan', 'Ukuran huruf slide dan teks berjalan (%)', 100, 80, 140, 'Jam, hitung mundur, dan jadwal sholat sudah memenuhi layar, jadi tidak ikut berubah.'),
     'mizwala.showLogo': { section: 'tampilan', type: 'boolean', label: 'Tampilkan logo', description: 'Logo diunggah di halaman Logo & aplikasi.', default: true, public: true },
+    'mizwala.showIqomah': { section: 'tampilan', type: 'boolean', label: 'Tampilkan jam iqomah', description: 'Di jadwal, bersama tiap waktu sholat. Hitung mundur iqomah tidak ikut berubah; lamanya diatur di Fase ibadah.', default: true, public: true },
     'mizwala.fridaySlide': { section: 'tampilan', type: 'boolean', label: 'Slide petugas Jumat otomatis', description: 'Dari Maghrib hari Kamis sampai Dzuhur hari Jumat, bila petugas Jumat sudah diisi.', default: true, public: true },
     'mizwala.tickerSpeed': {
       section: 'tampilan', type: 'select', label: 'Kecepatan teks berjalan', default: 'normal', public: true,

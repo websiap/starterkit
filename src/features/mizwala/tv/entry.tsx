@@ -233,7 +233,7 @@ function App() {
     left: countdown(left),
     passed: 1 - left / (sincePrevious(times, nextObligatory, seconds) + next.inSeconds),
     prayers: OBLIGATORY.map(key => {
-      const iqomah = iqomahMinute(times, key, friday, phases)
+      const iqomah = display.showIqomah ? iqomahMinute(times, key, friday, phases) : null
       return { key, label: label(key), time: hhmm(times[key]), iqomah: iqomah === null ? null : hhmm(iqomah), next: key === next.key }
     }),
     minor: minor.map(key => ({ key, label: PRAYER_LABELS[key], time: hhmm(times[key]) })),

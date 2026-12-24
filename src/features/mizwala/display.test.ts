@@ -31,7 +31,9 @@ describe('running text shortcodes', () => {
 
 describe('display settings', () => {
   it('falls back to the defaults for missing or out-of-range values', () => {
-    expect(displayConfig({})).toMatchObject({ template: 'mozaik', palette: 'pelangi', textScale: 100, showLogo: true, tickerSeconds: 10, phases: DEFAULT_PHASES, sholatScreen: 'clock', beep: false })
+    expect(displayConfig({})).toMatchObject({ template: 'mozaik', palette: 'pelangi', textScale: 100, showLogo: true, showIqomah: true, tickerSeconds: 10, phases: DEFAULT_PHASES, sholatScreen: 'clock', beep: false })
+    // Hiding the iqomah times leaves the wait, and with it the countdown, as it was.
+    expect(displayConfig({ 'mizwala.showIqomah': false })).toMatchObject({ showIqomah: false, phases: DEFAULT_PHASES })
     const custom = displayConfig({ 'mizwala.template': 'panggung', 'mizwala.textScale': 300, 'mizwala.iqomahMaghrib': 3, 'mizwala.phasesOn': false, 'mizwala.tickerSpeed': 'fast' })
     expect(custom).toMatchObject({ template: 'panggung', textScale: 100, tickerSeconds: 7, phases: { on: false, iqomahMin: { maghrib: 3, subuh: 10 } } })
   })
