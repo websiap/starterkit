@@ -27,6 +27,19 @@ A project lives on a `usecase/*` branch of this repository or in a repository of
 
 A project adds its features as plugins and never edits the starter's files, so merging `main` stays conflict-free ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)). The branches made before plugins are being migrated; `usecase/resto` is the first (`migrate/resto`).
 
+## UrunJawab
+
+This branch is **UrunJawab**, a public question-and-answer community in Indonesian ([spec](docs/urunjawab/SPEC.md), [plan](docs/urunjawab/PLAN.md)). Set up a new install in this order; **Ringkasan** (`/admin`) says what is still missing.
+
+1. Deploy, then create the first admin on `/setup`. Admins sign in with a password.
+2. **Pengaturan → Login Google**: create the OAuth client and save its Client ID and Client Secret ([Google login](#google-login-optional)).
+3. **Pengaturan → Akun & Login**: turn on **Pendaftaran publik**, then set **Mode login** to **Google-only untuk pengguna** ([Google-only member mode](#google-only-member-mode)).
+4. **Pengaturan → Turnstile** (recommended): create a widget for the site's domain in the Cloudflare dashboard and save its site key and secret key. Only accounts not yet approved are asked to verify.
+5. Ask the first moderator to sign in once with Google, then add them in **Moderator** (`/admin/moderator`). An admin can moderate too.
+6. **Pengaturan → Reputasi** (optional): turn points off, or change where the levels start.
+
+Posts of a new account wait in **Moderasi** until the first one is approved. Demo data for local work: `bun scripts/seed-urunjawab-demo.ts http://localhost:<port>`, with the admin in `SEED_USER` and `SEED_PASSWORD`.
+
 ## Quick start
 
 ```sh

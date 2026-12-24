@@ -4,25 +4,28 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-24)
 
-- Branch `usecase/urunjawab`, local only: not pushed.
-- Current goal: phase 0, last step of `PLAN.md` (`src/project/config.ts`), then phase 1. `SPEC.md` and the prototypes are approved (2026-12-24). No feature code yet.
+- Branch `usecase/urunjawab`, local only: not pushed, not deployed.
+- Phases 0 to 9 of `PLAN.md` are done: the public site, the app's pages, moderation, settings, quota limits, and the install steps in `README.md`.
 - Uncommitted: none.
-- Checks: `bun run check` and `bun run test` passed when the project was made; only documents changed since.
+- Checks: `bun run check`, `bun run test`, and `bun run init-project --check` pass.
 
 ## Next
 
-1. Phase 0, last step: `disabled`, `areas`, and `address` in `src/project/config.ts`.
-2. Phase 1, first step: migration `urunjawab_0001_core` and `contract.ts`.
+1. The user decides: push the branch (the starter's repository is public), and the first deploy. Install steps: `README.md`, "UrunJawab".
+2. After a first deploy, check by hand what tests cannot: a real Google login by a new member, and the Turnstile widget with real keys.
+3. A release or the installer catalog only when asked (`PLAN.md`, "Last. Release").
 
 ## What exists
 
-- The starter as it is, with the app name in `src/project/config.ts`. `home` and `notes` are disabled in the plan's setup phase.
-- Prototypes of every screen in the SPEC: `situs-*.html` (public site, frame in `assets/situs.js`), `app-*.html` (members and moderators), `admin-*.html`. Rules and seed data are in `assets/data.js`; the viewer is picked in the bar at the top.
+- One plugin, `src/features/urunjawab/`. In the Durable Object: `posts.ts`, `reactions.ts`, `moderation.ts`, `queries.ts`, `profiles.ts`, `notifications.ts`, `viewer.ts` (rights), `cache.ts`, `rate.ts`. The public site: `site/` and `routes/public/`. The app: `app/`, `admin/`, `client.ts`.
+- `home`, `notes`, and `mcp` of the starter are disabled in `src/project/config.ts`.
+- Prototypes of every screen: `docs/urunjawab/prototypes/`.
 
 ## Good to know
 
-- Dev: `bun run dev`; local account `admin` / `Password123!@#` (create it on `/setup` when local data is new).
-- A local member without Google: turn on "Pendaftaran publik" while the login mode is still password, or add one on the users page.
-- Not in the prototypes: daily limits, the 409 on a stale edit, paging, and SEO tags. The plan covers them.
-- Prototypes: `python3 -m http.server -d docs/urunjawab/prototypes 8080`.
+- Dev: `bun run dev`; local account `admin` / `Password123!@#`. Demo data: `bun scripts/seed-urunjawab-demo.ts http://localhost:<port>` with `SEED_USER` and `SEED_PASSWORD`; it makes members `budi`, `sari`, `agus`, `rina` (moderator), and `dewi` (not yet approved) with one password, in the script.
+- `setStatus` in `posts.ts` is the only writer of a post's status; counts, points, and the search row follow from it. `expectCountsRight` in `test-helpers.ts` recounts them.
+- Visitors get public pages from a 30-second cache in the Worker; a signed-in person sees their own write at once.
+- A new query on a public page gets a line in `rows.test.ts`.
+- On a busy computer, `bunx vitest run --maxWorkers=2` avoids timeouts.
 - Apache Answer's source, for behaviour only: `opensrc path apache/answer`.
