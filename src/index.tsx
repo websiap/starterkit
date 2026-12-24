@@ -5,7 +5,7 @@ import { renderer } from '@/renderer'
 import { GET as publicNotFound } from '@/public/not-found'
 import type { Env, FallbackRoute, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
-import { sessionToken } from '@/features/auth/http'
+import { renewSession, sessionStatus } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { emailHandlerOf, plugins } from '@/server/plugins'
@@ -38,6 +38,9 @@ const routeOf = routeAt(routes)
 // A route file that exports `upload` takes multipart/form-data writes up to its maxSize; every other write is JSON.
 const uploadOf = (c: Context<Env>) => c.req.method === 'GET' ? null : routeOf(c.req.method, c.req.path)?.upload ?? null
 
+// Outermost: a session in use lasts longer (ProjectConfig `sessionDays`) when the request asked `sessionStatus`.
+app.use(async (c, next) => { await next(); renewSession(c) })
+
 app.use('/api/*', serverApiCors(serverApiOf))
 
 app.use('/api/*', async (c, next) => {
@@ -68,7 +71,7 @@ app.use('/api/*', (c, next) => {
 // is checked in features/<name>/server.ts, not here.
 app.use('/api/*', async (c, next) => {
   if (under(c.req.path, '/api/auth') || serverApiOf(c.req.path) || isPublic(c.req.method, c.req.path)) return next()
-  const { user } = await database(c.env).authStatus(sessionToken(c))
+  const { user } = await sessionStatus(c)
   if (!user) return c.json({ error: t('Silakan login.') }, 401)
   if (user.must_change_password) return c.json({ error: t('Ganti kata sandi terlebih dahulu.') }, 403)
   if (under(c.req.path, '/api/admin') && user.role !== 'admin') return c.json({ error: t('Hanya admin.') }, 403)
@@ -108,7 +111,7 @@ const safeReturn = (value: string | undefined) => {
 // Account screens. Setup is the only screen until the first admin exists.
 app.get('/:screen{login|setup|signup|password|recover}', async (c) => {
   const screen = c.req.param('screen')
-  const { setup, user } = await database(c.env).authStatus(sessionToken(c))
+  const { setup, user } = await sessionStatus(c)
   if (setup) return screen === 'setup' ? authScreen(c) : c.redirect('/setup')
   // Admin recovery exists only while the Worker has ADMIN_RECOVERY_CODE; a signed-in visitor may use it too.
   if (screen === 'recover') return c.env.ADMIN_RECOVERY_CODE ? authScreen(c) : c.notFound()
@@ -125,7 +128,7 @@ app.get('/:screen{login|setup|signup|password|recover}', async (c) => {
 // SPA areas: /app for every account, /admin for admins only.
 for (const area of ['app', 'admin'] as const) {
   app.on('GET', [`/${area}`, `/${area}/*`], async (c) => {
-    const { setup, user } = await database(c.env).authStatus(sessionToken(c))
+    const { setup, user } = await sessionStatus(c)
     if (setup) return c.redirect('/setup')
     if (!user) {
       const { pathname, search } = new URL(c.req.url)
