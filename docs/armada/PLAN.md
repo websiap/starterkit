@@ -1,6 +1,6 @@
 # Armada: build plan
 
-Status: phase 6, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 7, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -72,8 +72,8 @@ Exit: an admin learns of a new request and the booker of the answer. Tests: TC-2
 
 ### 6. Usage report
 
-- [ ] `armadaReport`: minutes per car, clipped to the month in the office zone; `/admin/laporan` with "Salin".
-- [ ] CSV with `usecase/absensi`'s cells.
+- [x] `armadaReport`: minutes per car, clipped to the month in the office zone; `/admin/laporan` with "Salin".
+- [x] CSV with `usecase/absensi`'s cells.
 
 Exit: an admin picks a month, reads the hours per car, and downloads the bookings behind them. Tests: TC-28, TC-29, TC-30.
 
@@ -103,3 +103,4 @@ Email and reminders, car photos, drivers, a log of real kilometres, maintenance 
 - 2026-12-25: phase 3 built. Proved: the plugin's `afterWrite` runs after the starter's `updateUser`, in the same call (TC-22, through the API); that the hook runs inside the write lock is the starter's own test (`tests/plugins.test.ts`).
 - 2026-12-25: phase 4 built. The home page's two charts are the plugin's own bars: names on the axis of the starter's `BarChart` overlap at 360 px.
 - 2026-12-25: phase 5 built.
+- 2026-12-25: phase 6 built. The CSV has whole minutes next to the hours, so that its sum matches the table exactly (chosen while the user was away).

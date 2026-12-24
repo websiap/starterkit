@@ -273,7 +273,7 @@ Pick a month; one row per car (cars without use included) and a total:
 
 Counted: approved and finished bookings that have started. Hours have one decimal, worked out from minutes, and a total is the sum of minutes, not of rounded hours.
 
-**CSV** (`armada-2027-03.csv`): one line per booking with time in that month: car, plate, booker, Dinas/Pribadi, destination, start, end (as held), status, hours in this month, estimated km (blank when it started in an earlier month). Times are in the office's zone; the zone is in the column heading. A cell that a spreadsheet would read as a formula is made plain text. The CSV holds the bookings; the table itself has a "Salin" button.
+**CSV** (`armada-2027-03.csv`): one line per booking counted in that month: car, plate, booker, Dinas/Pribadi, destination, start, end (as held), status, hours and minutes in this month (the minutes add up to the table's totals exactly), estimated km (blank when it started in an earlier month). Times are in the office's zone; the zone is in the column heading. A cell that a spreadsheet would read as a formula is made plain text. The CSV holds the bookings; the table itself has a "Salin" button.
 
 ## 14. Decisions (user, 2026-12-25)
 

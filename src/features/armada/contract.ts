@@ -159,3 +159,16 @@ export function parseRead(value: unknown): { id: number } | { until: number } | 
   if (isId(input?.id)) return { id: input.id }
   return isId(input?.until) ? { until: input.until } : invalid('Notifikasi tidak valid.')
 }
+
+// Usage report (SPEC 13)
+
+/** One booking within a month. `minutes` are those of the month; `distance_km` is null when it started in an earlier one. */
+export type UsageLine = {
+  car: { id: number; name: string; plate: string }; booker: string; purpose: Purpose; destination: string
+  starts_at: string; held_until: string; shown: Shown; started_here: boolean
+  minutes: number; distance_km: number | null
+}
+/** `dinas` and `pribadi` are minutes. */
+export type ReportSums = { bookings: number; dinas: number; pribadi: number; km: number }
+export type ReportRow = ReportSums & { car: { id: number; name: string; plate: string } }
+export type Report = { cars: ReportRow[]; total: ReportSums }

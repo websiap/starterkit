@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarPlus, Car, ClipboardCheck, ClipboardList, Home } from 'lucide-react'
+import { BarChart3, CalendarDays, CalendarPlus, Car, ClipboardCheck, ClipboardList, Home } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { Bell } from './app/Bell'
 
@@ -12,5 +12,6 @@ export default defineClient({
     { area: 'app', path: '/app/kalender', label: 'Kalender', icon: CalendarDays, order: 3 },
     { area: 'admin', path: '/admin/pesanan', label: 'Semua Pesanan', icon: ClipboardCheck, order: 4 },
     { area: 'admin', path: '/admin/mobil', label: 'Mobil', icon: Car, order: 5 },
+    { area: 'admin', path: '/admin/laporan', label: 'Laporan', icon: BarChart3, order: 6 },
   ],
 })
