@@ -5,21 +5,21 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-25)
 
 - Repository and branch: `usecase/ruangujian`, in the worktree `../websiap-starterkit-ruangujian`. Pushed to `origin` (public) with the user's consent on 2026-12-25.
-- Current goal: the whole app, phase after phase (user). Phases 1 to 4 are done; nothing of the build is pushed.
+- Current goal: the whole app, phase after phase (user). Phases 1 to 5 are done; nothing of the build is pushed.
 - Uncommitted or half-done: none. The user is away; decisions taken for them are listed in `PLAN.md` ("Decisions while the user was away") and in SPEC 15.
 - Checks: `init-project --check`, `check`, and `test` pass (2026-12-25).
 
 ## Next
 
-1. `PLAN.md`, phase 5, step 1: monitoring over sockets, violations on the exam page, the proctor's actions.
-2. Phase 5: never poll `home()` (it counts attempts per session), and write down here how many rows monitoring reads per hour for 300 participants (review of phase 2). The session cards on the exam's page get "Awasi".
+1. `PLAN.md`, phase 6, step 1: grading essays, correcting a key, results and their release, the result page after submitting.
+2. Never poll `home()` (it counts attempts per session).
 3. Phase 8: the card page answers 403 to non-admins (rest of TC-04).
 4. Phase 10: also `PASANG.md` in this folder (plain Indonesian guide for a school's admin: install, the R2 bucket and that Cloudflare asks for a payment method for it, that the app works without it, a first exam from start to finish, exam day, what version 1 does not do), and `src/project/installer.json` with a title and description.
 
 ## What exists
 
-- `src/features/ujian/`: pure rules (`contract`, `kinds`, `question`, `grade`, `paper`, `clock`), the database side (`schema`, `access`, `participants`, `banks`, `exams`, `sessions`, `schedule` (sessions as their exam's owner manages them), `attempts`, `setup` with `sample`, `files`, `jobs` for the alarm and the nightly sweep), `file-store.ts` (R2, in the Worker), `http.ts` for the thin routes, `testing.ts` (sample questions and a participant's browser for tests).
-- Staff pages in `app/`: `Home` (sessions), `Wizard`, and `bank/` (banks, one bank, `Editor` with `Fields` per type, passages, `upload.ts` that shrinks images), `people/` (participants, groups, import; `xlsx-read.ts`), `exams/` (list, one exam with `Questions`, `Picker`, `Settings`, `Sessions`, `SessionForm`); `words.ts` gives the institution's words and clock.
+- `src/features/ujian/`: pure rules (`contract`, `kinds`, `question`, `grade`, `paper`, `clock`), the database side (`schema`, `access`, `participants`, `banks`, `exams`, `sessions`, `schedule` (sessions as their exam's owner manages them), `attempts`, `setup` with `sample`, `live` (sockets) and `monitor` (what proctors see and do), `files`, `jobs` for the alarm and the nightly sweep), `file-store.ts` (R2, in the Worker), `http.ts` for the thin routes, `testing.ts` (sample questions and a participant's browser for tests).
+- Staff pages in `app/`: `Home` (sessions), `Wizard`, and `bank/` (banks, one bank, `Editor` with `Fields` per type, passages, `upload.ts` that shrinks images), `people/` (participants, groups, import; `xlsx-read.ts`), `exams/` (list, one exam with `Questions`, `Picker`, `Settings`, `Sessions`, `SessionForm`); `watch/` (monitoring); `socket.ts` is the one socket client, also for the exam page; `words.ts` gives the institution's words and clock.
 - Participant's pages in `app/exam/`: one small bundle (`entry.tsx`) for `/`, `/u/<code>`, and `/kerjakan`; `use-attempt.ts` holds saving, `kept.ts` the copy on the device. `app/question/` draws a question for them and for the editor's preview; `clips.ts` plays audio.
 - API: participants under `/api/ujian/p/` (public, own cookies), staff under `/api/ujian/`.
 - `scripts/ujian-load.ts`: 300 participants against `bun run dev` (TC-37). It leaves its bank, exam, and participants ("Uji beban …") in the local data.
@@ -30,6 +30,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Files are served per place, so access is checked where they are used: `/api/ujian/banks/<id>/files/<file>`, `/api/ujian/exams/<id>/files/<file>`, `/api/ujian/p/attempts/<id>/files/<file>`; the page sets the base with the `FileUrl` context.
 - A restored backup can bring back the record of a file whose object the nightly sweep already removed. That image is gone; the page says "Gambar tidak bisa dimuat". `PASANG.md` should say it too.
+- Rows read while 300 participants work for an hour (limit: 5 million a day): a save reads 5 and comes once a minute at most, so 90,000. Opening the monitoring page reads about 315 for an open session and up to 1,300 for a registered one, and is read again only after a proctor's action or a lost connection; an open page adds about 600 an hour to check that the proctor may still watch. A change that is pushed reads nothing: the write that caused it has the record. In all about 100,000 an hour.
+- A write tells the sockets with `note` (`live.ts`); the event is only made when somebody listens, after the write. The alarm calls `flush` itself.
 - Dev: `bun run dev`; local account `admin` / `Password123!@#` (create it on `/setup` when local data is new).
 - The exam and monitoring pages talk to each other between two tabs of one browser (`localStorage`). The prototype sends answers after 3 seconds instead of 60.
 - Prototypes: `python3 -m http.server -d docs/ruangujian/prototypes 8080`.

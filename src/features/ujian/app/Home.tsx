@@ -2,8 +2,8 @@
 // `/app`: the wizard until it is finished, then the sessions that run now, come, or just ended.
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClock, Copy, ExternalLink, FlaskConical, Hourglass } from 'lucide-react'
-import { useOutletContext } from 'react-router-dom'
+import { CalendarClock, Copy, ExternalLink, FlaskConical, Hourglass, MonitorPlay } from 'lucide-react'
+import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -47,7 +47,8 @@ function Group({ title, sessions }: { title: string; sessions: SessionCard[] }) 
       <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold break-words">{session.title}</h3><p className="text-sm text-muted-foreground">{[session.name, session.room].filter(Boolean).join(' · ')}</p><p className="text-sm text-muted-foreground">{range(session.starts_at, session.ends_at)}</p></div>
         {session.paused ? <Badge variant="secondary">Dijeda</Badge> : session.phase === 'open' && <Badge>Berjalan</Badge>}</div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"><span><b className="tabular-nums">{session.working}</b> mengerjakan</span><span><b className="tabular-nums">{session.submitted}</b> selesai</span>
-        {session.phase !== 'done' && <Button variant="outline" size="sm" className="ml-auto" onClick={() => void copyText(linkOf(session.code), 'Tautan disalin.')}><Copy />Salin tautan</Button>}</div>
+        <Button asChild variant={session.phase === 'open' ? 'default' : 'outline'} size="sm" className="ml-auto"><Link to={`/app/pengawasan/${session.id}`}><MonitorPlay />{session.phase === 'open' ? 'Awasi' : 'Lihat'}</Link></Button>
+        {session.phase !== 'done' && <Button variant="outline" size="sm" onClick={() => void copyText(linkOf(session.code), 'Tautan disalin.')}><Copy />Salin tautan</Button>}</div>
     </li>)}</ul>
   </section>
 }

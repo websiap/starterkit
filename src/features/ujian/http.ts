@@ -59,3 +59,11 @@ export const open = (run: (call: Call & { caller: Caller }) => unknown): Handler
   const call = await callOf(c)
   return call instanceof Response ? call : reply(c, await run({ ...call, caller: await callerOf(c) }))
 }
+
+/** A WebSocket, only from this app's own pages; the Durable Object checks who it is (plugin.ts, `fetch`). */
+export const socket = (headers: (c: Context<Env>) => Promise<Record<string, string | null>>): Handler<Env> => async c => {
+  if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') return c.json({ error: 'Gunakan WebSocket.' }, 426)
+  if (c.req.header('Origin') !== new URL(c.req.url).origin) return c.json({ error: 'Asal koneksi tidak diizinkan.' }, 403)
+  const known = Object.entries(await headers(c)).filter((entry): entry is [string, string] => entry[1] !== null)
+  return database(c.env).fetch(new Request(c.req.url, { headers: { Upgrade: 'websocket', ...Object.fromEntries(known) } }))
+}

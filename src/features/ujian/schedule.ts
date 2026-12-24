@@ -2,26 +2,27 @@
 // session, and why somebody does not see theirs.
 import { getSetting } from '@/features/settings/read'
 import { owns, staff } from './access'
-import { attemptOf, finish } from './attempts'
+import { attemptEvent, attemptOf, finish, noteAttempt, type Attempt } from './attempts'
 import { deadlineOf, pausedMs, phaseOf, sessionEnd } from './clock'
 import { conflict, invalid, isError, missing, text, type AppError, type Exam, type ExamPage, type Person, type SessionNotes, type SessionRow } from './contract'
 import { NOW, examOf, ownExam, paperOf, readExam } from './exams'
 import { wordsOf, zoneOf } from './kinds'
+import { note } from './live'
 import { NO_SESSION, checkSession, createSession, linkSession, newToken, sessionOf, takenBy, takenError, type Session } from './sessions'
 
-type Member = { id: number; number: string; name: string; active: number }
+type Member = { id: number; number: string; name: string; active: number; group_name: string }
 const wordOf = (sql: SqlStorage) => wordsOf(getSetting(sql, 'ujian.kind')).participant.toLowerCase()
 const time = (ms: number) => new Date(ms).toISOString()
 
 /** Everybody who may log in and belongs to these groups or is named alone. */
 const membersOf = (sql: SqlStorage, groups: number[], participants: number[]): Member[] =>
-  sql.exec<Member>('SELECT id, number, name, active FROM ujian_participants WHERE active = 1 AND (group_id IN (SELECT value FROM json_each(?)) OR id IN (SELECT value FROM json_each(?))) ORDER BY name', JSON.stringify(groups), JSON.stringify(participants)).toArray()
+  sql.exec<Member>("SELECT p.id, p.number, p.name, p.active, coalesce(g.name, '') AS group_name FROM ujian_participants p LEFT JOIN ujian_groups g ON g.id = p.group_id WHERE p.active = 1 AND (p.group_id IN (SELECT value FROM json_each(?)) OR p.id IN (SELECT value FROM json_each(?))) ORDER BY p.name", JSON.stringify(groups), JSON.stringify(participants)).toArray()
 const linksOf = (sql: SqlStorage, id: number) => ({
   groups: sql.exec<Person>('SELECT g.id, g.name FROM ujian_session_groups l JOIN ujian_groups g ON g.id = l.group_id WHERE l.session_id = ? ORDER BY g.name', id).toArray(),
   participants: sql.exec<Person & { number: string }>('SELECT p.id, p.name, p.number FROM ujian_session_participants l JOIN ujian_participants p ON p.id = l.participant_id WHERE l.session_id = ? ORDER BY p.name', id).toArray(),
   proctors: sql.exec<Person>("SELECT u.id, coalesce(nullif(u.display_name, ''), u.username) AS name FROM ujian_session_proctors l JOIN users u ON u.id = l.user_id WHERE l.session_id = ? ORDER BY name", id).toArray(),
 })
-const invited = (sql: SqlStorage, session: Session): Member[] => {
+export const invited = (sql: SqlStorage, session: Session): Member[] => {
   if (session.entry === 'open') return []
   const { groups, participants } = linksOf(sql, session.id)
   return membersOf(sql, groups.map(group => group.id), participants.map(person => person.id))
@@ -106,6 +107,9 @@ export function updateSession(sql: SqlStorage, userId: number, id: number, raw: 
   sql.exec('UPDATE ujian_sessions SET name = ?, room = ?, entry = ?, token = ?, starts_at = ?, ends_at = ?, max_open = ?, ask_group = ? WHERE id = ?',
     input.name, input.room, input.entry, input.needsToken ? session.token ?? newToken() : null, input.starts_at, input.ends_at, input.max_open, input.ask_group, id)
   linkSession(sql, id, input)
+  const changed = sessionOf(sql, id)!, source = paperOf(sql, session.exam_id)!
+  if (input.ends_at !== session.ends_at) for (const attempt of sql.exec<Attempt>("SELECT * FROM ujian_attempts WHERE session_id = ? AND status <> 'submitted'", id).toArray()) note(sql, { attempt: attempt.id, event: () => attemptEvent({ attempt, session: changed, source }) })
+  note(sql, { staff: id, event: () => ({ t: 'refresh' }) })
   return { id }
 }
 
@@ -130,10 +134,11 @@ export function closeSession(sql: SqlStorage, userId: number, id: number): { sub
   const open = sql.exec<{ id: number }>("SELECT id FROM ujian_attempts WHERE session_id = ? AND status <> 'submitted'", id).toArray()
   for (const row of open) {
     const attempt = attemptOf(sql, row.id)!, deadline = deadlineOf(session, attempt, exam.settings.minutes, now)
-    finish(sql, attempt, source, deadline <= now ? 'time' : 'proctor', Math.min(deadline, now))
+    noteAttempt(sql, { attempt: finish(sql, attempt, source, deadline <= now ? 'time' : 'proctor', Math.min(deadline, now)), session, source })
   }
   sql.exec('UPDATE ujian_sessions SET closed_at = ?, paused_seconds = ?, paused_at = NULL WHERE id = ?', time(Math.min(now, sessionEnd(session, now))), pausedMs(session, now) / 1000, id)
   logAction(sql, id, userId, 'close')
+  note(sql, { staff: id, event: () => ({ t: 'refresh' }) })
   return { submitted: open.length }
 }
 
@@ -153,7 +158,7 @@ export function whyNot(sql: SqlStorage, userId: number, id: number, number: stri
   const own = ownSession(sql, userId, id)
   if (isError(own)) return own
   const { session, exam } = own, words = wordsOf(getSetting(sql, 'ujian.kind')), who = words.participant.toLowerCase(), now = Date.now(), phase = phaseOf(session, now)
-  const person = sql.exec<Member & { group_id: number | null; group_name: string }>("SELECT p.id, p.number, p.name, p.active, p.group_id, coalesce(g.name, '') AS group_name FROM ujian_participants p LEFT JOIN ujian_groups g ON g.id = p.group_id WHERE p.number = ?", text(number)).toArray()[0]
+  const person = sql.exec<Member & { group_id: number | null }>("SELECT p.id, p.number, p.name, p.active, p.group_id, coalesce(g.name, '') AS group_name FROM ujian_participants p LEFT JOIN ujian_groups g ON g.id = p.group_id WHERE p.number = ?", text(number)).toArray()[0]
   if (!person) return missing(`${words.participant} dengan nomor ini`)
   const no = (reason: string) => ({ ok: false, name: person.name, reason })
   if (!person.active) return no(`Akun ${who} ini nonaktif, jadi tidak bisa masuk. Aktifkan lagi di halaman ${words.participant}.`)

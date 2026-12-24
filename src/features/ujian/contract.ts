@@ -112,6 +112,18 @@ export type ExamPage = { exam: Exam; owner: string; own: boolean; items: ExamIte
 /** What the session form says while it is filled in. */
 export type SessionNotes = { expected: number; taken: string[]; day: number }
 
+/** One attempt as a proctor sees it. Nothing here tells a question, an answer, or a score. */
+export type WatchRow = { id: number; participant: number | null; name: string; number: string; group: string; status: AttemptStatus; answered: number; violations: number; started_at: string; submitted_at: string | null; submitted_by: AttemptState['submitted_by']; left: number; held: boolean }
+export type LogRow = { id: number; action: string; detail: string; created_at: string; whom: string; who: string }
+export type WatchPage = {
+  id: number; exam_id: number; title: string; name: string; room: string; entry: 'registered' | 'open'; code: string; token: string | null; starts_at: string; until: string; phase: Phase; paused: boolean
+  /** May also close the session: the exam's owner or an admin. */
+  owner: boolean; total: number; lock: number; group: string
+  people: { id: number; name: string; number: string; group: string }[]; rows: WatchRow[]; log: LogRow[]
+}
+export type WatchEvent = { t: 'row'; row: Omit<WatchRow, 'number'> } | { t: 'online'; id: number; on: boolean } | { t: 'who'; ids: number[] } | { t: 'refresh' }
+export type AttemptEvent = { t: 'state'; state: AttemptState } | { t: 'message'; text: string } | { t: 'reload' }
+
 export const FILE_LIMITS = { image: 500 * 1024, audio: 10 * 1024 * 1024 } as const
 export type FileKind = keyof typeof FILE_LIMITS
 export type StoredFile = { id: string; key: string; kind: FileKind; type: string; size: number }

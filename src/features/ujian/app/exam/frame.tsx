@@ -42,3 +42,8 @@ export function Dialog({ title, open, onClose, children, actions }: { title: str
     {open && <div className="space-y-4 p-5"><h2 className="text-lg font-semibold">{title}</h2>{children}<div className="flex gap-2 pt-1">{actions}</div></div>}
   </dialog>
 }
+
+/** Full screen, where the browser has it for pages (iPhones do not). Only works right after a tap. */
+export const hasFullScreen = () => document.fullscreenEnabled === true
+export const fullScreen = () => { if (hasFullScreen() && !document.fullscreenElement) void document.documentElement.requestFullscreen().catch(() => {}) }
+export const leaveFullScreen = () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }

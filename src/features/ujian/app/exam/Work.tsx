@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // `/kerjakan`: the exam itself (SPEC 8, 3–5).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ALargeSmall, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flag, LayoutGrid, Lock, Pause, Send, TimerOff } from 'lucide-react'
+import { ALargeSmall, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flag, LayoutGrid, Lock, Maximize, Pause, Send, TimerOff } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { cn } from '@/ui/utils'
 import type { AttemptPage, Paper } from '../../contract'
@@ -10,10 +10,11 @@ import { ClipPlayer } from '../question/ClipPlayer'
 import { Clips, ClipsContext } from '../question/clips'
 import { QuestionView, isAnswered } from '../question/QuestionView'
 import { FileUrl, RichText } from '../question/RichText'
+import { countdown } from '../clock-text'
 import { useClock } from '../words'
-import { Refused, messageOf } from './api'
-import { Login, countdown, useNow } from './Enter'
-import { Big, Dialog, ErrorLine, Loading, Page, Panel, go } from './frame'
+import { Refused, ask, messageOf } from './api'
+import { Login, Resume, useNow } from './Enter'
+import { Big, Dialog, ErrorLine, Loading, Page, Panel, fullScreen, go, hasFullScreen, leaveFullScreen } from './frame'
 import { useAttempt, type Snapshot } from './use-attempt'
 
 const SIZES = [['Kecil', '0.9375rem'], ['Sedang', '1.0625rem'], ['Besar', '1.25rem']] as const
@@ -23,7 +24,8 @@ const note = (key: string, value: number) => { try { sessionStorage.setItem(key,
 export function Work({ id }: { id: number }) {
   const [attempt, snapshot] = useAttempt(id), { page, refused, finishing } = snapshot
   const fileUrl = useMemo(() => (file: string) => `/api/ujian/p/attempts/${id}/files/${file}`, [id])
-  if (refused?.code === 'login') return <Page><Login title="Masuk lagi untuk melanjutkan" onDone={() => void attempt.load()} /></Page>
+  if (refused?.code === 'login') return <Page><Login title="Masuk lagi untuk melanjutkan" onDone={() => void ask(`attempts/${id}/resume`, 'POST', {}).catch(() => {}).then(attempt.load)} /></Page>
+  if (refused?.code === 'resume') return <Page><Panel className="space-y-4"><h1 className="text-xl font-semibold">Perangkat direset</h1><p className="text-muted-foreground">Untuk melanjutkan di sini, tulis kode yang dibacakan pengawas.</p><Resume path={`attempts/${id}/resume`} onDone={() => void attempt.load()} /></Panel></Page>
   if (refused) return <Page><Panel className="space-y-3"><h1 className="text-xl font-semibold">{refused.code === 'device' ? 'Dibuka di perangkat lain' : refused.code === 'offline' ? 'Tidak terhubung' : 'Tidak bisa dibuka'}</h1><p className="text-muted-foreground">{refused.message}</p>
     <Big variant="outline" onClick={() => void attempt.load()}>Coba lagi</Big>{refused.code !== 'offline' && <Big variant="ghost" onClick={() => go('/')}>Ke halaman masuk</Big>}</Panel></Page>
   if (!page) return <Page><Loading /></Page>
@@ -61,6 +63,8 @@ function Exam({ attempt, snapshot, page, finishing, fileUrl }: { fileUrl: (id: s
   const clips = useMemo(() => new Clips(fileUrl), [fileUrl]), hidden = page.paused || page.status !== 'active' || over || finishing, { paper } = page
   useEffect(() => { clips.open(); return clips.close }, [clips])
   useEffect(() => { if (hidden) clips.hold(); else clips.release() }, [hidden, clips])
+  const mustFill = page.rules.watch && page.rules.full && hasFullScreen(), [filled, setFilled] = useState(() => !!document.fullscreenElement)
+  useEffect(() => { const change = () => setFilled(!!document.fullscreenElement); document.addEventListener('fullscreenchange', change); return () => document.removeEventListener('fullscreenchange', change) }, [])
   const waiting = paper === null
   useEffect(() => { let stop = false; if (paper) void fetchAhead(paper, fileUrl, clips, () => stop); return () => { stop = true } }, [waiting, fileUrl, clips]) // the paper itself never changes
 
@@ -77,9 +81,10 @@ function Exam({ attempt, snapshot, page, finishing, fileUrl }: { fileUrl: (id: s
       <Button variant="outline" className="h-11" aria-label={`Daftar soal, sekarang nomor ${place + 1} dari ${total}`} onClick={() => setDialog('numbers')}><LayoutGrid /><span className="tabular-nums">{place + 1}/{total}</span></Button></>}
   </div></header>
   if (over || finishing) return <>{header}<Stop icon={<Send />} title={over ? 'Waktu habis' : 'Mengumpulkan jawaban…'} tone="bg-secondary text-secondary-foreground"><p>{over ? 'Jawabanmu sedang dikirim. Jangan tutup halaman ini.' : 'Tunggu sebentar.'}</p></Stop></>
-  if (page.paused) return <>{header}<Stop icon={<Pause />} title="Ujian dijeda oleh pengawas." tone="bg-secondary text-secondary-foreground"><p>Waktumu berhenti dan akan dikembalikan utuh. Jawabanmu tetap tersimpan.</p><Button variant="outline" className="h-11" onClick={() => void attempt.load()}>Periksa lagi</Button></Stop></>
-  if (page.status === 'locked') return <>{header}<Stop icon={<Lock />} title="Ujian terkunci" tone="bg-destructive/12 text-destructive"><p>Ujian kamu dikunci karena {page.violations} kali meninggalkan halaman ujian. Hubungi pengawas.</p><p>Waktu tetap berjalan.</p><Button variant="outline" className="h-11" onClick={() => void attempt.load()}>Periksa lagi</Button></Stop></>
+  if (page.paused) return <>{header}<Stop icon={<Pause />} title="Ujian dijeda oleh pengawas." tone="bg-secondary text-secondary-foreground"><p>Waktumu berhenti dan akan dikembalikan utuh. Jawabanmu tetap tersimpan.</p><Button variant="outline" className="h-11" onClick={() => void attempt.load()}>Periksa lagi</Button></Stop><Notices attempt={attempt} snapshot={snapshot} /></>
+  if (page.status === 'locked') return <>{header}<Stop icon={<Lock />} title="Ujian terkunci" tone="bg-destructive/12 text-destructive"><p>Ujian kamu dikunci karena {page.violations} kali meninggalkan halaman ujian. Hubungi pengawas.</p><p>Waktu tetap berjalan.</p><Button variant="outline" className="h-11" onClick={() => void attempt.load()}>Periksa lagi</Button></Stop><Notices attempt={attempt} snapshot={snapshot} /></>
   if (!question) return <>{header}<Loading /></>
+  if (mustFill && !filled) return <>{header}<Stop icon={<Maximize />} title="Ujian ini memakai layar penuh" tone="bg-secondary text-secondary-foreground"><p>Soal ditampilkan lagi setelah layar penuh menyala. Waktu tetap berjalan.</p><Button className="h-11" onClick={fullScreen}>Nyalakan layar penuh</Button></Stop><Notices attempt={attempt} snapshot={snapshot} /></>
 
   const doubt = !!work.flags[question.id], last = place === total - 1
   const numbers = questions.map((item, i) => ({ item, n: i + 1, done: isAnswered(work.answers[item.id]), doubt: !!work.flags[item.id] }))
@@ -115,7 +120,13 @@ function Exam({ attempt, snapshot, page, finishing, fileUrl }: { fileUrl: (id: s
       {numbers.every(row => row.done && !row.doubt) && <p>Semua soal sudah dijawab.</p>}
       <p className="text-sm text-muted-foreground">Setelah dikumpulkan, jawaban tidak bisa diubah.</p><ErrorLine>{error}</ErrorLine>
     </Dialog>
+    <Notices attempt={attempt} snapshot={snapshot} />
   </ClipsContext>
+}
+/** One at a time, over whatever is open, until it was read. */
+function Notices({ attempt, snapshot: { notices } }: { attempt: ReturnType<typeof useAttempt>[0]; snapshot: Snapshot }) {
+  const [first] = notices
+  return <Dialog title={first?.from === 'app' ? 'Tetap di halaman ujian' : 'Pesan dari pengawas'} open={!!first} onClose={() => { if (attempt.get().notices[0] === first && first) attempt.read() }} actions={<Big onClick={attempt.read}>Mengerti</Big>}><p className="break-words">{first?.text}</p></Dialog>
 }
 function Numbers({ title, list, move }: { title: string; list: number[]; move: (to: number) => void }) {
   return list.length ? <div className="space-y-2"><p className="text-sm font-medium">{list.length} soal {title}</p><div className="flex flex-wrap gap-1.5">{list.map(n => <Button key={n} variant="outline" className="size-11 px-0" onClick={() => move(n - 1)}>{n}</Button>)}</div></div> : null
@@ -123,6 +134,7 @@ function Numbers({ title, list, move }: { title: string; list: number[]; move: (
 
 function Done({ page }: { page: AttemptPage }) {
   const { time } = useClock(), late = page.submitted_by === 'time'
+  useEffect(leaveFullScreen, [])
   return <Page><Panel className="space-y-4 text-center">
     <span className={cn('mx-auto flex size-14 items-center justify-center rounded-full', late ? 'bg-secondary text-secondary-foreground' : 'bg-primary/12 text-primary')}>{late ? <TimerOff className="size-7" /> : <Check className="size-7" />}</span>
     <div className="space-y-1"><p className="text-sm text-muted-foreground">{page.title}</p><h1 className="text-xl font-semibold">{late ? 'Waktu habis' : 'Selesai'}</h1><p className="text-muted-foreground">{late ? 'Waktu habis. Jawaban terakhir yang tersimpan sudah dikumpulkan.' : page.submitted_by === 'proctor' ? 'Jawaban kamu dikumpulkan oleh pengawas.' : 'Jawaban kamu sudah terkirim.'} Nilai diumumkan oleh panitia.</p></div>

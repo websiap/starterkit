@@ -2,10 +2,11 @@
 // is reached without a staff account, so each checks for itself whose attempt it is.
 import { getSetting } from '@/features/settings/read'
 import { deadlineOf, isFinal, isOver, pausedMs, phaseOf, sessionEnd } from './clock'
-import { OTHER_DEVICE, TIME_UP, TOKEN_WRONG, VIOLATIONS, conflict, forbidden, invalid, isError, missing, text, type Answers, type AppError, type AttemptPage, type AttemptState, type AttemptStatus, type Violation } from './contract'
+import { OTHER_DEVICE, TIME_UP, TOKEN_WRONG, VIOLATIONS, conflict, forbidden, invalid, isError, missing, text, type Answers, type AppError, type AttemptEvent, type AttemptPage, type AttemptState, type AttemptStatus, type Violation, type WatchRow } from './contract'
 import { paperOf, type PaperSource } from './exams'
 import { pointsOf, totalScore } from './grade'
 import { wordsOf } from './kinds'
+import { note, seatParticipant } from './live'
 import { orderQuestions, readAnswer, showAnswer, showQuestion } from './paper'
 import { NOT_LOGGED_IN, loggedIn } from './participants'
 import { MEMBER, NO_SESSION, isMember, pick, sessionByCode, sessionOf, type Session } from './sessions'
@@ -41,10 +42,13 @@ export function finish(sql: SqlStorage, attempt: Attempt, source: PaperSource, b
   return done
 }
 /** Submits an attempt whose time and grace are over. Returns it as it now is. */
-function settle(sql: SqlStorage, attempt: Attempt, session: Session, source: PaperSource, now: number): Attempt {
+export function settle(sql: SqlStorage, attempt: Attempt, session: Session, source: PaperSource, now: number): Attempt {
   if (attempt.status === 'submitted') return attempt
   const deadline = deadlineOf(session, attempt, source.exam.settings.minutes, now)
-  return !session.paused_at && isFinal(deadline, now) ? finish(sql, attempt, source, 'time', deadline) : attempt
+  if (session.paused_at || !isFinal(deadline, now)) return attempt
+  const done = finish(sql, attempt, source, 'time', deadline)
+  noteAttempt(sql, { attempt: done, session, source })
+  return done
 }
 
 type Running = Attempt & { ends: number; paused: number }
@@ -62,8 +66,8 @@ function running(sql: SqlStorage, now: number): Running[] {
 export function submitOverdue(sql: SqlStorage, max = 50): number {
   const now = Date.now(), over = running(sql, now).filter(attempt => !attempt.paused && isFinal(attempt.ends, now)).slice(0, max)
   for (const { id, ends } of over) {
-    const attempt = attemptOf(sql, id)!
-    finish(sql, attempt, paperOf(sql, attempt.exam_id)!, 'time', ends)
+    const attempt = attemptOf(sql, id)!, source = paperOf(sql, attempt.exam_id)!
+    noteAttempt(sql, { attempt: finish(sql, attempt, source, 'time', ends), session: sessionOf(sql, attempt.session_id)!, source })
   }
   return over.length
 }
@@ -80,8 +84,8 @@ export function nextDue(sql: SqlStorage): number | null {
 
 // ---------------------------------------------------------------- whose attempt
 
-type Opened = { attempt: Attempt; session: Session; source: PaperSource }
-function open(sql: SqlStorage, id: number, caller: Caller): Opened | AppError {
+export type Opened = { attempt: Attempt; session: Session; source: PaperSource }
+export function open(sql: SqlStorage, id: number, caller: Caller): Opened | AppError {
   const attempt = attemptOf(sql, id)
   if (!attempt) return GONE
   const session = sessionOf(sql, attempt.session_id), source = paperOf(sql, attempt.exam_id)
@@ -91,7 +95,7 @@ function open(sql: SqlStorage, id: number, caller: Caller): Opened | AppError {
     if (!participant) return NOT_LOGGED_IN
     if (participant.id !== attempt.participant_id) return GONE
     if (attempt.status !== 'submitted' && attempt.device_hash !== caller.device) return conflict(OTHER_DEVICE, 'device')
-  } else if (!caller.device || attempt.device_hash !== caller.device) return attempt.device_hash === null || attempt.resume_code ? conflict(OTHER_DEVICE, 'device') : GONE
+  } else if (!caller.device || attempt.device_hash !== caller.device) return attempt.resume_code ? conflict(OTHER_DEVICE, 'resume') : GONE
   return { attempt, session, source }
 }
 
@@ -103,6 +107,23 @@ function stateOf({ attempt, session, source }: Opened, now: number): AttemptStat
     left: attempt.status === 'submitted' ? 0 : Math.max(0, Math.round(deadline - now)), revision: attempt.revision, violations: attempt.violations,
     submitted_by: over ? 'time' : attempt.submitted_by,
   }
+}
+
+/** An attempt as the monitoring page shows it. */
+export function rowOf(opened: Opened, now: number): Omit<WatchRow, 'number'> {
+  const { attempt } = opened, state = stateOf(opened, now)
+  return { id: attempt.id, participant: attempt.participant_id, name: attempt.name, group: attempt.group_name, status: state.status, answered: Object.keys(parse<Answers>(attempt.answers)).length, violations: attempt.violations, started_at: attempt.started_at, submitted_at: attempt.submitted_at, submitted_by: state.submitted_by, left: state.left, held: attempt.device_hash !== null }
+}
+export const attemptEvent = (opened: Opened): AttemptEvent => ({ t: 'state', state: stateOf(opened, Date.now()) })
+/** Tells those who watch, and unless they caused it themselves, the participant. */
+export function noteAttempt(sql: SqlStorage, opened: Opened, byParticipant = false) {
+  note(sql, { staff: opened.session.id, event: () => ({ t: 'row', row: rowOf(opened, Date.now()) }) })
+  if (!byParticipant) note(sql, { attempt: opened.attempt.id, event: () => attemptEvent(opened) })
+}
+/** Opens the participant's socket: they hear at once how the attempt stands. */
+export function listen(state: DurableObjectState, sql: SqlStorage, id: number, caller: Caller): Response {
+  const opened = open(sql, id, caller)
+  return isError(opened) ? Response.json({ error: opened.error }, { status: opened.status }) : seatParticipant(state, id, opened.session.id, attemptEvent(opened))
 }
 
 /** Everything the exam page needs to draw itself, also after a reload. */
@@ -185,6 +206,7 @@ export function saveAttempt(sql: SqlStorage, id: number, caller: Caller, input: 
   const kind = VIOLATIONS.find(name => name === input.violation)
   // An old revision is a repeated or late request: its violation was counted with the first one.
   if (kept && kind && !opened.session.paused_at) attempt = violate(sql, attempt, opened.source, kind, now)
+  noteAttempt(sql, { ...opened, attempt }, true)
   return stateOf({ ...opened, attempt }, now)
 }
 
@@ -202,7 +224,9 @@ export function submitAttempt(sql: SqlStorage, id: number, caller: Caller, input
     const empty = settings.all ? source.questions.length - Object.keys(parse<Answers>(attempt.answers)).length : 0
     if (empty) return conflict(`Masih ada ${empty} soal yang belum dijawab.`, 'empty')
   }
-  return stateOf({ ...opened, attempt: finish(sql, attempt, source, 'participant', now) }, now)
+  const done = { ...opened, attempt: finish(sql, attempt, source, 'participant', now) }
+  noteAttempt(sql, done, true)
+  return stateOf(done, now)
 }
 
 // ---------------------------------------------------------------- entering
@@ -280,8 +304,42 @@ export function startAttempt(sql: SqlStorage, code: unknown, caller: Caller, inp
     if (session.ask_group && (!group || group.length > 60)) return invalid(`Isi ${wordsOf(getSetting(sql, 'ujian.kind')).group.toLowerCase()} kamu, paling panjang 60 karakter.`)
     if (sql.exec<{ n: number }>('SELECT count(*) AS n FROM ujian_attempts WHERE session_id = ?', session.id).one().n >= session.max_open) return conflict('Sesi ini sudah penuh.', 'full')
   }
-  return sql.exec<{ id: number }>('INSERT INTO ujian_attempts (session_id, exam_id, participant_id, name, group_name, try, seed, started_at, paused_before, device_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+  const made = sql.exec<Attempt>('INSERT INTO ujian_attempts (session_id, exam_id, participant_id, name, group_name, try, seed, started_at, paused_before, device_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *',
     session.id, session.exam_id, participant?.id ?? null, name, group, tries + 1, pick(16), time(now), pausedMs(session, now) / 1000, caller.device).one()
+  noteAttempt(sql, { attempt: made, session, source }, true)
+  return { id: made.id }
+}
+
+/**
+ * After a proctor's reset: this browser takes the attempt. Registered participants prove themselves by their login, others
+ * by the code the proctor read out. `where` is the attempt, or the link for somebody on another device.
+ */
+export function resumeAttempt(sql: SqlStorage, where: { id: number } | { code: string }, caller: Caller, input: Record<string, unknown>): { id: number } | AppError {
+  if (!caller.device) return NO_COOKIE
+  const typed = text(input.code).replace(/\D/g, ''), asked = 'id' in where ? attemptOf(sql, where.id) : null, session = 'id' in where ? asked && sessionOf(sql, asked.session_id) : sessionByCode(sql, where.code)
+  if (!session) return GONE
+  if (session.entry === 'registered') {
+    const participant = loggedIn(sql, caller.login)
+    if (!participant) return NOT_LOGGED_IN
+    if (!asked || asked.participant_id !== participant.id) return GONE
+    if (asked.status === 'submitted' || asked.device_hash === caller.device) return { id: asked.id }
+    if (asked.device_hash !== null) return conflict(OTHER_DEVICE, 'device')
+    sql.exec('UPDATE ujian_attempts SET device_hash = ? WHERE id = ?', caller.device, asked.id)
+    noteAttempt(sql, { attempt: { ...asked, device_hash: caller.device }, session, source: paperOf(sql, session.exam_id)! }, true)
+    return { id: asked.id }
+  }
+  // Six digits can be guessed, so wrong ones are counted for the whole session; every reset starts the count again.
+  const key = `resume ${session.id}`, now = Date.now()
+  if ((sql.exec<{ failures: number }>('SELECT failures FROM ujian_login_failures WHERE key = ? AND reset_at > ?', key, now).toArray()[0]?.failures ?? 0) >= 10) return { error: 'Terlalu banyak kode salah. Minta kode baru kepada pengawas.', status: 429 }
+  const found = typed.length === 6 ? sql.exec<{ id: number }>("SELECT id FROM ujian_attempts WHERE session_id = ? AND status <> 'submitted' AND resume_code = ?", session.id, typed).toArray()[0] : undefined
+  if (!found || (asked && asked.id !== found.id)) {
+    sql.exec('DELETE FROM ujian_login_failures WHERE key = ? AND reset_at <= ?', key, now)
+    sql.exec('INSERT INTO ujian_login_failures (key, failures, reset_at) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET failures = failures + 1', key, now + 15 * 60_000)
+    return forbidden('Kode salah. Tanyakan kepada pengawas.')
+  }
+  sql.exec('UPDATE ujian_attempts SET device_hash = ?, resume_code = NULL WHERE id = ?', caller.device, found.id)
+  noteAttempt(sql, { attempt: attemptOf(sql, found.id)!, session, source: paperOf(sql, session.exam_id)! }, true)
+  return found
 }
 
 export type MySession = Pick<LinkInfo, 'code' | 'title' | 'subject' | 'session' | 'room' | 'starts_at' | 'ends_at' | 'phase' | 'minutes' | 'attempt'> & { triesLeft: number }

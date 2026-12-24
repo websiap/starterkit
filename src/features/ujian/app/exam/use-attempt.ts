@@ -1,6 +1,7 @@
 // The exam page's one source of truth: what the server said last, what the participant did since, and when to send it.
 import { useEffect, useMemo, useState } from 'react'
-import type { AttemptPage, AttemptState, Violation } from '../../contract'
+import type { AttemptEvent, AttemptPage, AttemptState, Violation } from '../../contract'
+import { openSocket } from '../socket'
 import { Offline, Refused, ask, messageOf } from './api'
 import { forgetKept, merge, nextSave, readKept, retryIn, writeKept, type Kept, type Work } from './kept'
 
@@ -12,11 +13,14 @@ export type Snapshot = {
   /** The end by this device's clock. */
   ends: number
   finishing: boolean
+  /** What the participant has to read: from the proctor, or about leaving the page. */
+  notices: Notice[]
 }
+export type Notice = { from: 'proctor' | 'app'; text: string }
 
 class Attempt {
   #kept: Kept = { answers: {}, flags: {}, plays: {}, revision: 0, dirty: false, at: 0 }
-  #snapshot: Snapshot = { page: null, work: this.#kept, refused: null, saving: 'saved', ends: 0, finishing: false }
+  #snapshot: Snapshot = { page: null, work: this.#kept, refused: null, saving: 'saved', ends: 0, finishing: false, notices: [] }
   #listeners = new Set<() => void>()
   #timer: ReturnType<typeof setTimeout> | undefined
   #due = Infinity
@@ -28,6 +32,10 @@ class Attempt {
   #failures = 0
   #loads = 0
   #stopped = false
+  /** A violation the server has not heard of yet. */
+  #owed: Violation | undefined
+  #left = 0
+  #closeSocket: (() => void) | undefined
 
   constructor(readonly id: number) {}
   get = () => this.#snapshot
@@ -36,6 +44,7 @@ class Attempt {
     const saving = !this.#kept.dirty ? 'saved' : !this.#stored ? 'nowhere' : this.#offline ? 'offline' : this.#failures ? 'refused' : 'device'
     this.#snapshot = { ...this.#snapshot, work: this.#kept, saving, ...patch }
     for (const listener of this.#listeners) listener()
+    this.#listen()
   }
   #state(state: AttemptState) {
     const before = this.#snapshot.page
@@ -43,6 +52,31 @@ class Attempt {
     this.#set({ page: { ...before, ...state }, ends: Date.now() + state.left })
     // Shown again after a pause or a lock that was there when the page opened: the questions were not sent then.
     if (state.status === 'submitted' || (state.status === 'active' && !state.paused && !before.paper)) void this.load()
+  }
+
+  #hear = (event: AttemptEvent) => {
+    if (event.t === 'message') return this.#say({ from: 'proctor', text: event.text })
+    if (event.t === 'reload') return void this.load()
+    const { page } = this.#snapshot
+    if (!page || this.#snapshot.finishing) return
+    const paused = event.state.paused && !page.paused
+    this.#state(event.state)
+    if (paused) void this.send() // what was typed until now
+  }
+  #say(notice: Notice) { this.#set({ notices: [...this.#snapshot.notices, notice] }) }
+  read = () => this.#set({ notices: this.#snapshot.notices.slice(1) })
+
+  /** The page was left (SPEC 9). Several signals within three seconds are one. */
+  leave = (kind: Violation): boolean => {
+    const { page, finishing } = this.#snapshot, now = Date.now()
+    if (!page?.rules.watch || page.status !== 'active' || page.paused || finishing || !page.paper || this.#snapshot.ends <= now || now - this.#left < 3000) return false
+    this.#left = now; this.#owed = kind
+    const before = page.violations
+    void this.send({ leaving: true }).then(() => {
+      const { page } = this.#snapshot
+      if (page && page.status === 'active' && page.violations > before) this.#say({ from: 'app', text: page.rules.lock ? `Kamu meninggalkan halaman ujian. Ini pelanggaran ke-${page.violations}. Pada pelanggaran ke-${page.rules.lock}, ujian kamu terkunci.` : `Kamu meninggalkan halaman ujian. Ini dicatat sebagai pelanggaran ke-${page.violations}.` })
+    })
+    return true
   }
 
   load = async (): Promise<void> => {
@@ -81,25 +115,26 @@ class Attempt {
     this.#timer = setTimeout(() => { this.#due = Infinity; void this.send() }, Math.max(0, at - Date.now()))
   }
   /** The next save's body. The revision is written down first, so a reload never sends the same number twice. */
-  #next(violation?: Violation) {
+  #next() {
     this.#kept = { ...this.#kept, revision: Math.max(this.#kept.revision, this.#snapshot.page?.revision ?? 0) + 1, at: Date.now() }
     writeKept(this.id, this.#kept)
     const { revision, answers, flags, plays } = this.#kept
-    return { revision, answers, flags, plays, ...(violation ? { violation } : {}) }
+    return { revision, answers, flags, plays, ...(this.#owed ? { violation: this.#owed } : {}) }
   }
 
   /** Sends now. `leaving`: the page may be gone before the answer, so the browser finishes the request by itself. */
-  send = async (options: { violation?: Violation; leaving?: boolean } = {}): Promise<void> => {
+  send = async (options: { leaving?: boolean } = {}): Promise<void> => {
     if (this.#sending && !options.leaving) await this.#sending
     const { page } = this.#snapshot
-    if (this.#stopped || !page || page.status !== 'active' || (!this.#kept.dirty && !options.violation)) return
+    if (this.#stopped || !page || page.status !== 'active' || (!this.#kept.dirty && !this.#owed)) return
     clearTimeout(this.#timer); this.#due = Infinity
-    const sent = this.#kept, body = this.#next(options.violation), small = JSON.stringify(body).length < 60_000 // the browser's limit for keepalive
+    const sent = this.#kept, body = this.#next(), owed = this.#owed, small = JSON.stringify(body).length < 60_000 // the browser's limit for keepalive
     this.#lastSent = Date.now()
     const run = (async () => {
       try {
         const state = await ask<AttemptState>(`attempts/${this.id}`, 'PUT', body, options.leaving === true && small)
         this.#offline = false; this.#failures = 0
+        if (this.#owed === owed) this.#owed = undefined
         if (this.#kept.answers === sent.answers && this.#kept.flags === sent.flags && this.#kept.plays === sent.plays) { this.#kept = { ...this.#kept, dirty: false }; writeKept(this.id, this.#kept) }
         this.#state(state)
       } catch (error) {
@@ -110,7 +145,7 @@ class Attempt {
           this.#set({})
           return this.#plan(Date.now() + retryIn(this.#failures))
         }
-        if (error instanceof Refused && error.code === 'device') return this.#set({ refused: { message: error.message, code: error.code } })
+        if (error instanceof Refused && ['device', 'resume'].includes(error.code)) return this.#set({ refused: { message: error.message, code: error.code } })
         await this.load() // submitted or locked meanwhile, or logged out; anything else is tried again, ever more slowly
       }
     })()
@@ -143,7 +178,13 @@ class Attempt {
   }
   online = () => { if (this.#kept.dirty) this.#plan(Date.now() + Math.random() * 3000) }
   start() { this.#stopped = false; void this.load() }
-  stop() { this.#stopped = true; clearTimeout(this.#timer) }
+  stop() { this.#stopped = true; clearTimeout(this.#timer); this.#closeSocket?.(); this.#closeSocket = undefined }
+  /** Open while there is something to hear: from the first answer until the attempt is handed in, or moved to another device. */
+  #listen() {
+    const { page, refused } = this.#snapshot, wanted = !this.#stopped && !!page && page.status !== 'submitted' && !refused
+    if (wanted && !this.#closeSocket) this.#closeSocket = openSocket<AttemptEvent>(`/api/ujian/p/attempts/${this.id}/live`, { onEvent: this.#hear, say: 'ping', every: 45_000 })
+    if (!wanted && this.#closeSocket) { this.#closeSocket(); this.#closeSocket = undefined }
+  }
 }
 
 export function useAttempt(id: number): [Attempt, Snapshot] {
@@ -151,9 +192,15 @@ export function useAttempt(id: number): [Attempt, Snapshot] {
   useEffect(() => {
     const off = attempt.subscribe(() => setSnapshot(attempt.get()))
     attempt.start()
-    const hidden = () => { if (document.visibilityState === 'hidden') void attempt.send({ leaving: true }) }
-    addEventListener('online', attempt.online); document.addEventListener('visibilitychange', hidden)
-    return () => { off(); attempt.stop(); removeEventListener('online', attempt.online); document.removeEventListener('visibilitychange', hidden) }
+    // Loading the page again hides it too, but that is not leaving it: the browser says so first.
+    let going = false
+    const goes = () => { going = true; setTimeout(() => { going = false }, 2000) }, comes = () => { going = false }
+    const hidden = () => { if (document.visibilityState !== 'hidden') return; if (going || !attempt.leave('hidden')) void attempt.send({ leaving: true }) }
+    const blur = () => { if (!going && document.visibilityState === 'visible') attempt.leave('blur') }
+    const full = () => { if (!going && !document.fullscreenElement && attempt.get().page?.rules.full) attempt.leave('fullscreen') }
+    const on: [EventTarget, string, () => void][] = [[window, 'online', attempt.online], [document, 'visibilitychange', hidden], [window, 'blur', blur], [document, 'fullscreenchange', full], [window, 'beforeunload', goes], [window, 'pagehide', goes], [window, 'pageshow', comes]]
+    for (const [target, type, run] of on) target.addEventListener(type, run)
+    return () => { off(); attempt.stop(); for (const [target, type, run] of on) target.removeEventListener(type, run) }
   }, [attempt])
   return [attempt, snapshot]
 }

@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 5, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 6, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -81,9 +81,9 @@ Exit: a school holds an exam with its own participants, questions, and schedule.
 
 ### 5. Monitoring
 
-- [ ] Sockets for staff and participants, changes sent from `afterWrite` (`usecase/ruangtim` `realtime.ts`).
-- [ ] The monitoring screen and the proctor's actions with the session's log.
-- [ ] Violations, full screen, lock, pause, message, and device reset on the exam page.
+- [x] Sockets for staff and participants, changes sent from `afterWrite` (`usecase/ruangtim` `realtime.ts`).
+- [x] The monitoring screen and the proctor's actions with the session's log.
+- [x] Violations, full screen, lock, pause, message, and device reset on the exam page.
 
 Exit: a proctor follows a session and every action shows on the participant's phone at once. Tests: TC-03, TC-25, TC-26, TC-27, TC-28.
 
@@ -161,6 +161,12 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - **An exam is archived only when no session runs or waits.** Archiving hides its link.
 - **The day's warning counts an open session as full** (its "paling banyak"), because nobody knows how many will come.
 - **A new session asks for a token by default.**
+- **Only the exam's owner and admins close a session**; a named proctor can pause it and submit for one participant.
+- **Loading the page again is not a violation**, also when the browser reports the page as hidden while it loads. A violation the server did not hear of (no connection) is sent with the next save.
+- **After a reload or after leaving full screen the questions are covered** until the participant turns full screen on again; the time keeps running. Browsers without full screen for pages (iPhones) skip this.
+- **A reset of a registered participant ends all their logins.** The code for an open link is typed under "Pindah dari perangkat lain"; ten wrong codes in a session wait 15 minutes, and a new reset starts the count again.
+- **A message reaches only pages that are open**; the proctor is told how many. It is not kept for later.
+- **"Terputus" means no open connection, or none heard for 110 seconds** (the page pings every 45).
 
 ## Progress log
 
@@ -170,3 +176,4 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - 2026-12-25: phase 2. Wizard, sample, and the participant's pages. TC-35 in Chromium at 360 px: 40 questions, two minutes offline from question 16, a reload, and submitting; all 40 answers were stored.
 - 2026-12-25: phase 3. Banks, editor, passages, tags, files, and the audio player. TC-42 in Chromium at 390 px: "Putar" waits for the whole clip, no pause or slider, a headset's pause is undone, the count survives a reload, and it stops at the limit. After the review of phase 2: an answer that is not this app's JSON leaves the exam open, refused saves are tried again after 8 to 60 seconds, and the largest save fits the API.
 - 2026-12-25: phase 4. Participants and groups with import, exams with the picker, settings, and archive, sessions with notes, readiness, "Kenapa tidak muncul?", makeup, and close. In Chromium at 1280 and 360 px: an import of pasted cells, the preview of a 450-row `.xlsx`, and an exam from an empty draft to a session. TC-04 is closed except for the card page, which comes with printing (phase 8).
+- 2026-12-25: phase 5. Sockets, the monitoring screen, violations, full screen, and every proctor's action. In Chromium with a proctor at 1280 px and a phone at 360 px: a pause shows on the phone after 0.15 seconds; message, lock, unlock, extra time, reload, reset, and going on with the code on a second device all work.

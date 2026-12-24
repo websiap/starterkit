@@ -3,6 +3,7 @@
 import type { RpcContext } from '@/server/plugin'
 import { dueOf, nextDue, submitOverdue } from './attempts'
 import { giveBack, takeUnused } from './files'
+import { flush } from './live'
 
 // When the alarm is set for, kept in memory so 300 starts write it once. Lost on a restart, then simply set again.
 const planned = new WeakMap<SqlStorage, number>()
@@ -24,7 +25,8 @@ export function plan({ sql, storage }: Pick<RpcContext, 'sql' | 'storage'>, star
 export async function alarm(ctx: RpcContext) {
   planned.delete(ctx.sql)
   // In small steps, so a waiting participant's save goes in between.
-  while (await ctx.write(() => ctx.storage.transactionSync(() => submitOverdue(ctx.sql))) === 50);
+  while (await ctx.write(() => ctx.storage.transactionSync(() => submitOverdue(ctx.sql))) === 50) flush(ctx)
+  flush(ctx)
   if (isNight(Date.now())) await sweep(ctx)
   await ctx.write(() => {
     ctx.sql.exec('DELETE FROM ujian_logins WHERE expires_at <= ?', Date.now())
