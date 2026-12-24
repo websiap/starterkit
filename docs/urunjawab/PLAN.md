@@ -1,6 +1,6 @@
 # UrunJawab: build plan
 
-Status: the server rules of phases 1 and 4–8 are built; next the public site, phase 2 (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: every screen is built (phases 0–8); next phase 9, quota and the final check (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -27,7 +27,7 @@ Status: the server rules of phases 1 and 4–8 are built; next the public site, 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
 - [x] SPEC approved by the user (2026-12-24).
 - [x] Prototypes for the main screens reviewed by the user (2026-12-24).
-- [x] `src/project/config.ts`: `disabled: ['home', 'notes']`, `areas: 'combined'`, `address: 'kamu'`.
+- [x] `src/project/config.ts`: `disabled: ['home', 'notes', 'mcp']`, `areas: 'combined'`, `address: 'kamu'`.
 
 Exit: SPEC approved, prototypes reviewed, the starter's own tests pass with those plugins off.
 
@@ -43,20 +43,20 @@ Exit: through the API a new account asks, a moderator approves, and the question
 
 ### 2. The public site
 
-- [ ] Document, header, footer, and theme (copy the approach of `usecase/feedback`, `portal/Document.tsx`), with the site name and logo from the starter's settings.
-- [ ] Markdown renderer from `usecase/feedback` (`markdown.ts`), adding `rel="ugc nofollow noopener"`; dependency `markdown-it`.
-- [ ] `/` with its three sorts, `/tag`, `/tag/<slug>`, `/t/<id>/<slug>` with answers; paging; empty and not-found pages.
-- [ ] Client entry: `/tanya`, the answer form, the editor with preview; a visitor goes to login and comes back.
-- [ ] Demo data for local work, `scripts/seed-urunjawab-demo.ts` (approach of `usecase/feedback`).
+- [x] Document, header, footer, and theme (copy the approach of `usecase/feedback`, `portal/Document.tsx`), with the site name and logo from the starter's settings.
+- [x] Markdown renderer from `usecase/feedback` (`markdown.ts`), adding `rel="ugc nofollow noopener"`; dependency `markdown-it`.
+- [x] `/` with its three sorts, `/tag`, `/tag/<slug>`, `/t/<id>/<slug>` with answers; paging; empty and not-found pages.
+- [x] Client entry: `/tanya`, the answer form, the editor with preview; a visitor goes to login and comes back.
+- [x] Demo data for local work, `scripts/seed-urunjawab-demo.ts` (approach of `usecase/feedback`).
 
 Exit: a visitor browses and an admin asks and answers in the browser. Tests: TC-17.
 
 ### 3. Review queue and first staff pages
 
-- [ ] `/app/moderasi`, tab `Antrean`: approve, and reject with a reason.
-- [ ] `/app/tulisan`: own posts by status, the reason of a rejection, "Sunting dan kirim lagi". `/app` leads here until phase 7.
-- [ ] `/admin/moderator` and `/admin` (numbers, and what setup still lacks: Google login).
-- [ ] `client.ts`: sidebar entries by right, and the number waiting in the top bar (`header` slot).
+- [x] `/app/moderasi`, tab `Antrean`: approve, and reject with a reason.
+- [x] `/app/tulisan`: own posts by status, the reason of a rejection, "Sunting dan kirim lagi". `/app` leads here until phase 7.
+- [x] `/admin/moderator` and `/admin` (numbers, and what setup still lacks: Google login).
+- [x] `client.ts`: sidebar entries by right, and the number waiting in the top bar (`header` slot).
 
 Exit: the whole path of a new account works in the browser, from the first question to a published one. No SPEC check is finished here; the rules under it are phase 1's.
 
@@ -66,7 +66,7 @@ Exit: the whole path of a new account works in the browser, from the first quest
 - [x] Votes: up, down, change, withdraw; `vote_count`, `hot`, and points in the same transaction. The level needed for a downvote comes in phase 5.
 - [x] Accepted answer: accept, change, withdraw, with points.
 - [x] Comments: write and delete.
-- [ ] The vote control, comments, and "Terima jawaban ini" on the question page.
+- [x] The vote control, comments, and "Terima jawaban ini" on the question page.
 
 Exit: members vote, comment, and mark the answer that solved it. Tests: TC-05, TC-08, TC-09.
 
@@ -74,38 +74,38 @@ Exit: members vote, comment, and mark the answer that solved it. Tests: TC-05, T
 
 - [x] Settings: `Reputasi` and the three thresholds; one function that says which rights an account has, with reputation on and off, used by every rule.
 - [x] Downvotes and new tags by level.
-- [ ] Migration `urunjawab_0003_revisions`: editing one's own and other people's posts, the 5-minute rule, the 409, `/t/<id>/riwayat`.
-- [ ] Deleting and restoring, with the tab `Dihapus`.
-- [ ] Closing and reopening, with the duplicate's link.
-- [ ] Points and level beside names on the public site.
+- [x] Migration `urunjawab_0003_revisions`: editing one's own and other people's posts, the 5-minute rule, the 409, `/t/<id>/riwayat`.
+- [x] Deleting and restoring, with the tab `Dihapus`.
+- [x] Closing and reopening, with the duplicate's link.
+- [x] Points and level beside names on the public site.
 
 Exit: rights follow points, and an admin can turn that off. Tests: TC-07, TC-10, TC-11, TC-12, TC-13, TC-14, TC-20.
 
 ### 6. Search, similar questions, and SEO
 
 - [x] Migration `urunjawab_0004_search`: `uj_search` (FTS5, trigram), filled from the published posts; `setStatus` and edits keep it current. Query helpers from `usecase/feedback` (`search.ts`).
-- [ ] `/cari`, and "Tanyakan ini" when nothing is found.
-- [ ] Similar questions on `/tanya`.
-- [ ] Canonical URLs, descriptions, `QAPage` data, `noindex`; `/sitemap.xml` and `/robots.txt` from `usecase/blog`.
+- [x] `/cari`, and "Tanyakan ini" when nothing is found.
+- [x] Similar questions on `/tanya`.
+- [x] Canonical URLs, descriptions, `QAPage` data, `noindex`; `/sitemap.xml` and `/robots.txt` from `usecase/blog`.
 
 Exit: a solved question can be found on the site and by a search engine. Tests: TC-02, TC-15, TC-16, TC-26.
 
 ### 7. Profiles and notifications
 
-- [ ] `/u/<handle>`, and `/app/profil` with bio and levels.
-- [ ] Migration `urunjawab_0005_notifications`; the seven kinds, mentions in comments, at most 100 kept. Approach of `usecase/ruangtim` (`notifications.ts`), without sockets.
-- [ ] `/app` becomes `Notifikasi`; the bell with the unread number on the public site and in the top bar.
-- [ ] Deleted accounts: "Pengguna dihapus" everywhere, with counts and points of others unchanged.
+- [x] `/u/<handle>`, and `/app/profil` with bio and levels.
+- [x] Migration `urunjawab_0005_notifications`; the seven kinds, mentions in comments, at most 100 kept. Approach of `usecase/ruangtim` (`notifications.ts`), without sockets.
+- [x] `/app` becomes `Notifikasi`; the bell with the unread number on the public site and in the top bar.
+- [x] Deleted accounts: "Pengguna dihapus" everywhere, with counts and points of others unchanged.
 
 Exit: members hear about answers and have a public page that never shows their email. Tests: TC-01, TC-18, TC-23, TC-24.
 
 ### 8. Reports, tags, and limits
 
-- [ ] Migration `urunjawab_0006_reports`: reporting posts and comments; the tab `Laporan`.
-- [ ] `/app/moderasi/tag`: rename, describe, merge, delete.
-- [ ] "Cabut persetujuan" on the public profile.
+- [x] Migration `urunjawab_0006_reports`: reporting posts and comments; the tab `Laporan`.
+- [x] `/app/moderasi/tag`: rename, describe, merge, delete.
+- [x] "Cabut persetujuan" on the public profile.
 - [x] Migration `urunjawab_0007_rate`: daily limits (`usecase/feedback`, `rate.ts`); `uj_rate` in `rowlessTables`.
-- [ ] Turnstile for accounts not yet approved: settings and check from `usecase/shopkit`; `/admin` says when it is not set.
+- [x] Turnstile for accounts not yet approved: settings and check from `usecase/shopkit`; `/admin` says when it is not set.
 
 Exit: moderators keep the community clean without an admin's help. Tests: TC-19, TC-21, TC-22, TC-25.
 
@@ -134,3 +134,5 @@ Exit: ready for a first deploy. Tests: TC-27, TC-28.
 
 - 2026-12-24: project created; SPEC approved (user); prototypes of every screen approved (user); this plan written.
 - 2026-12-24: data, rules, API routes, and tests of phases 1 and 4–8 (TC-03 to TC-16, TC-18 to TC-23, TC-25).
+- 2026-12-24: the public site: lists, questions, tags, search, profiles, history, asking and editing, SEO (TC-01, TC-02, TC-17, TC-24, TC-26, TC-27); demo data.
+- 2026-12-24: the app's pages: notifications, own posts, profile, moderation, tags, admin summary, moderators; every action tried in the browser at 1280 and 360 px. MCP connections turned off: no tool here needs them.

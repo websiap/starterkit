@@ -23,7 +23,7 @@ describe('reports', () => {
     const open = (await api(admin, 'GET', 'mod/reports')).body.items
     expect(open).toHaveLength(3)
     expect(open[2]).toMatchObject({ note: 'Iklan', comment: { id: comment, body: 'Beli di toko saya!' }, post: { id }, reporter: { handle: 'sari-uji' } })
-    expect((await api(admin, 'GET', 'counts')).body).toEqual({ unread: 0, moderation: 3 })
+    expect((await api(admin, 'GET', 'counts')).body).toEqual({ unread: 0, moderation: { waiting: 0, reports: 3 } })
     expect((await api(sari, 'GET', 'counts')).body).toEqual({ unread: 0, moderation: null })
 
     refused(await api(sari, 'POST', `mod/reports/${open[0].id}`), 404)
@@ -91,7 +91,9 @@ describe('approval and moderators', () => {
     expect((await api(budi, 'GET', 'mod/queue')).status).toBe(200)
     expect((await call(path, { method: 'DELETE', cookie: admin })).status).toBe(200)
     refused(await api(budi, 'GET', 'mod/queue'), 404)
-    expect(await (await call('/api/admin/urunjawab/summary', { cookie: admin })).json()).toEqual({ members: 2, questions: 0, waiting: 0, reports: 0, google: false, turnstile: false })
+    // The approval that came with the role stays.
+    expect((await post(await ask(budi))).status).toBe('published')
+    expect(await (await call('/api/admin/urunjawab/summary', { cookie: admin })).json()).toEqual({ members: 2, questions: 1, waiting: 0, reports: 0, google: false, turnstile: false })
   })
 })
 

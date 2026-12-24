@@ -4,6 +4,7 @@ import { jsonInput } from '@/features/auth/http'
 import { database } from '@/server/db'
 import type { Env } from '@/server/types'
 import { MESSAGES, isFail, positiveId } from './contract'
+import { forgetVisitors } from './site/session'
 import { verifyTurnstile } from './turnstile'
 
 type Db = ReturnType<typeof database>
@@ -11,7 +12,9 @@ type Call = (db: Db, userId: number, id: number, body: Record<string, unknown>) 
 
 /** Answers with `result`, or with a refusal's message and status. */
 export function reply(c: Context<Env>, result: object, status: 200 | 201 = 200) {
-  return isFail(result) ? c.json({ error: result.error }, result.status) : c.json(result, status)
+  if (isFail(result)) return c.json({ error: result.error }, result.status)
+  if (c.req.method !== 'GET') forgetVisitors()
+  return c.json(result, status)
 }
 
 /** A route about one record: `id` comes from the path (404 when it is no number), the body is read for writes. */

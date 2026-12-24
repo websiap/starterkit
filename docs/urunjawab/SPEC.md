@@ -44,7 +44,7 @@ Out of scope unless the user asks:
 | Turnstile | `usecase/shopkit` (`turnstile.ts`, `site/turnstile.ts`) |
 | Sitemap, robots | `usecase/blog` (`routes/public/sitemap.xml.tsx`, `robots.txt.tsx`) |
 
-No starter change is needed. One plugin, `src/features/urunjawab/`; `Db` methods start with `urunjawab`, tables with `uj_`. The starter's `home` and `notes` are disabled, and `areas` is `combined`.
+No starter change is needed. One plugin, `src/features/urunjawab/`; `Db` methods start with `urunjawab`, tables with `uj_`. The starter's `home`, `notes`, and `mcp` are disabled, and `areas` is `combined`.
 
 ## 2. Roles and access
 
@@ -198,7 +198,7 @@ Withdrawing a vote or acceptance takes its points back, and so does deleting the
 - **Reports**: any signed-in member reports a post or comment, once while it is open: "Kamu sudah melaporkan ini." A moderator deletes the content, or dismisses the report. Reports never hide content by themselves.
 - **Closing**: a reason is required ("Pilih alasan menutup."); `duplicate` also needs the other question, which must be published and not this one: "Pilih pertanyaan lain yang sama." The page shows the reason and the link.
 - **Tags** (`/app/moderasi/tag`): rename, describe, merge into another tag ("Pilih tag tujuan."), delete one that no question uses ("Tag masih dipakai pertanyaan."). A name has 2–35 characters ("Nama tag harus 2–35 karakter.") and is unique ("Nama tag sudah dipakai. Gabungkan kalau maksudnya sama.").
-- **Moderators** (`/admin/moderator`): an admin adds or removes them.
+- **Moderators** (`/admin/moderator`): an admin adds or removes them. Making someone a moderator also approves the account, and the approval stays when the role ends.
 
 ### Limits against spam
 

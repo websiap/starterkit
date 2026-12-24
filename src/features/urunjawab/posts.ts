@@ -44,6 +44,9 @@ export function publicPost(sql: SqlStorage, id: number): PostRow | null {
   return post.kind === 'question' || questionRow(sql, post.question_id!)?.listed === 1 ? post : null
 }
 
+/** A question's address. `/t/<id>/riwayat` is the edit history, so no question may be called that. */
+const questionSlug = (title: string) => slugify(title).replace(/^(riwayat)?$/, 'pertanyaan')
+
 // ---- Numbers ----
 
 /** Newer questions pass older ones without a scheduled job: a vote or an answer only adds to the question's age. */
@@ -191,7 +194,7 @@ export function ask(storage: Storage, userId: number, input: QuestionInput, now 
     const over = spend(sql, viewer.id, 'question', now)
     if (over) return over
     const id = insertPost(sql, 'question', null, viewer, input.body, at)
-    sql.exec('INSERT INTO uj_questions (post_id, title, slug, created_at) VALUES (?, ?, ?, ?)', id, input.title, slugify(input.title) || 'pertanyaan', at)
+    sql.exec('INSERT INTO uj_questions (post_id, title, slug, created_at) VALUES (?, ?, ?, ?)', id, input.title, questionSlug(input.title), at)
     setTags(sql, id, tags, false)
     if (viewer.rights.approved) setStatus(sql, id, 'published', at)
     return saved(sql, id)
@@ -265,7 +268,7 @@ export function edit(storage: Storage, userId: number, id: number, input: Record
       const tags = tagIds(sql, viewer, asked.tags)
       if (isFail(tags)) return tags
       setTags(sql, id, tags, post.status === 'published')
-      sql.exec('UPDATE uj_questions SET title = ?, slug = ? WHERE post_id = ?', asked.title, slugify(asked.title) || 'pertanyaan', id)
+      sql.exec('UPDATE uj_questions SET title = ?, slug = ? WHERE post_id = ?', asked.title, questionSlug(asked.title), id)
     }
     if (post.status === 'published') index(sql, id)
     if (own && post.status === 'rejected') {

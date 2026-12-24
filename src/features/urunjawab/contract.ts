@@ -97,7 +97,8 @@ export type RevisionPage = { question: QuestionRef; kind: PostKind; post_id: num
 export type Profile = Person & { bio: string; level: number | null; moderator: boolean; joined: string; questions: PostListItem[]; answers: PostListItem[]; approval: { user_id: number; approved: boolean } | null }
 export type MyProfile = { handle: string | null; bio: string; points: number; level: number; reputation: boolean; thresholds: number[] }
 export type NotificationItem = { id: number; kind: NotificationKind; actor: Person | null; question: QuestionRef; post_id: number; comment_id: number | null; created_at: string; unread: boolean }
-export type Counts = { unread: number; moderation: number | null }
+/** `moderation` is null for someone who does not moderate. */
+export type Counts = { unread: number; moderation: { waiting: number; reports: number } | null }
 export type Moderator = { user_id: number; handle: string; name: string }
 export type AdminSummary = { members: number; questions: number; waiting: number; reports: number; google: boolean; turnstile: boolean }
 

@@ -3,6 +3,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { expect } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
+import { forgetVisitors } from './site/session'
 
 /** Runs SQL inside the Durable Object: to set a state up, or to look at one. */
 export const db = <T>(run: (sql: SqlStorage, storage: DurableObjectStorage) => T | Promise<T>): Promise<T> =>
@@ -21,6 +22,8 @@ export async function person(admin: string, name: string, { approved = true, poi
   return { id, cookie, handle: `${name}-uji` }
 }
 export async function community() {
+  // The Worker outlives a test's database.
+  forgetVisitors()
   const { cookie, user } = await bootstrapAdmin()
   return { admin: cookie, adminId: user.id }
 }

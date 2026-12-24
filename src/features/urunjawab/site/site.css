@@ -1,0 +1,6 @@
+/* The public site: the starter's Tailwind theme, plus this plugin's public pages. */
+@import "../../../ui/style.css";
+
+@source "./";
+@source "../app";
+@source "../routes/public";

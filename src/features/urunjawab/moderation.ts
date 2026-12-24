@@ -2,7 +2,7 @@
 // Durable Object. Someone who may not moderate gets the same answer as for something that does not exist.
 import {
   LIMITS, REPORT_REASONS, fail, missing, parseTag, text,
-  type AdminSummary, type Fail, type Moderator, type ReportItem, type ReportReason, type ReviewItem, type Tag,
+  type AdminSummary, type Counts, type Fail, type Moderator, type ReportItem, type ReportReason, type ReviewItem, type Tag,
 } from './contract'
 import { getSetting } from '@/features/settings/read'
 import { notify } from './notifications'
@@ -119,10 +119,10 @@ export function settle(storage: Storage, userId: number, id: number, removeConte
   return { settled: true }
 }
 
-/** Waiting posts and open reports, for the number in the top bar; null for someone who does not moderate. */
-export function moderationCount(sql: SqlStorage, userId: number): number | null {
+/** What waits for a moderator, for the numbers in the top bar and on the tabs. */
+export function moderationCounts(sql: SqlStorage, userId: number): Counts['moderation'] {
   if (!moderates(sql, userId)) return null
-  return sql.exec<{ n: number }>("SELECT (SELECT COUNT(*) FROM uj_posts WHERE status = 'pending') + (SELECT COUNT(*) FROM uj_reports WHERE status = 'open') AS n").one().n
+  return sql.exec<{ waiting: number; reports: number }>("SELECT (SELECT COUNT(*) FROM uj_posts WHERE status = 'pending') AS waiting, (SELECT COUNT(*) FROM uj_reports WHERE status = 'open') AS reports").one()
 }
 
 // ---- Tags ----
@@ -173,7 +173,9 @@ export function setModerator(storage: Storage, target: number, on: boolean, now 
   return attempt(storage, () => {
     if (!viewerOf(sql, target)) return fail('Pengguna tidak ditemukan.', 404)
     ensureProfile(sql, target, new Date(now).toISOString())
-    sql.exec('UPDATE uj_profiles SET is_moderator = ? WHERE user_id = ?', on ? 1 : 0, target)
+    // Trusted enough to moderate is trusted enough to post: the approval stays when the role ends.
+    if (on) sql.exec('UPDATE uj_profiles SET is_moderator = 1, approved_at = COALESCE(approved_at, ?) WHERE user_id = ?', new Date(now).toISOString(), target)
+    else sql.exec('UPDATE uj_profiles SET is_moderator = 0 WHERE user_id = ?', target)
     return { moderator: on }
   })
 }

@@ -62,7 +62,7 @@ const plugin = definePlugin({
     urunjawabSaveBio: write(({ sql }: RpcContext, userId: number, bio: unknown) => profiles.saveBio(sql, userId, bio)),
     urunjawabNotifications: read(({ sql }: RpcContext, userId: number) => notifications.listNotifications(sql, userId)),
     urunjawabReadNotifications: write(({ sql }: RpcContext, userId: number, lastId: number) => notifications.markRead(sql, userId, lastId)),
-    urunjawabCounts: read(({ sql }: RpcContext, userId: number): Counts => ({ unread: notifications.unreadCount(sql, userId), moderation: moderation.moderationCount(sql, userId) })),
+    urunjawabCounts: read(({ sql }: RpcContext, userId: number): Counts => ({ unread: notifications.unreadCount(sql, userId), moderation: moderation.moderationCounts(sql, userId) })),
 
     // Moderation.
     urunjawabQueue: read(({ sql }: RpcContext, userId: number) => moderation.queue(sql, userId)),
