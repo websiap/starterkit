@@ -20,7 +20,7 @@ const clampOffset = (offset: Point, image: ImageSize, viewport: number, zoom: nu
   }
 }
 
-/** Crops a chosen file to a square; `onConfirm` gets the result as a data URL (JPEG, at most 512 KB). */
+/** Crops a chosen file to a square; `onConfirm` gets the result as a data URL (JPEG, at most 400 px and 64 KB). */
 export function PhotoCropDialog({ file, onCancel, onConfirm, onError }: { file: File; onCancel: () => void; onConfirm: (dataUrl: string) => void; onError: (message: string) => void }) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ pointerId: number; start: Point; origin: Point } | undefined>(undefined)

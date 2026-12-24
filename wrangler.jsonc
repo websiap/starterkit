@@ -7,6 +7,5 @@
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "SilsilahDb" }]
   },
-  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "silsilah-files" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SilsilahDb"] }]
 }

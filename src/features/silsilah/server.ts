@@ -111,17 +111,41 @@ function bump(sql: SqlStorage): number {
 type Undo =
   | { kind: 'deletePerson'; id: string; version: number }
   | { kind: 'revertPerson'; id: string; columns: Record<string, string | number | null>; version: number }
-  | { kind: 'restorePerson'; person: PersonRow; relationships: RelationshipRow[]; photoLost: boolean }
+  | { kind: 'restorePerson'; person: PersonRow; relationships: RelationshipRow[] }
   | { kind: 'deleteRelationship'; id: string; version: number }
   | { kind: 'revertRelationship'; id: string; old: Pick<RelationshipRow, 'subtype' | 'marriage_date' | 'divorce_date'>; version: number }
   | { kind: 'restoreRelationship'; row: RelationshipRow }
 
-/** `batch` ties the lines of one action together (a person made with its relationships): undo takes the whole batch back. */
-function log(sql: SqlStorage, actor: Actor, action: ChangeAction, entity: ChangeEntity, entityId: string | null, summary: string, undo?: Undo, batch?: string): void {
-  sql.exec('INSERT INTO silsilah_changes (at, user_id, user_name, action, entity, entity_id, summary, undo, batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    now(), actor.id, actor.name, action, entity, entityId, summary, undo ? JSON.stringify(undo) : null, batch ?? null)
-  sql.exec('DELETE FROM silsilah_changes WHERE id <= (SELECT MAX(id) FROM silsilah_changes) - ?', HISTORY_LIMIT)
+/**
+ * `batch` ties the lines of one action together (a person made with its relationships): undo takes the whole batch back.
+ * `photoKey` is the photo the line can give back; its bytes are kept until the line is undone or pruned.
+ */
+function log(sql: SqlStorage, actor: Actor, action: ChangeAction, entity: ChangeEntity, entityId: string | null, summary: string, undo?: Undo, batch?: string, photoKey?: string | null): void {
+  sql.exec('INSERT INTO silsilah_changes (at, user_id, user_name, action, entity, entity_id, summary, undo, batch, photo_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    now(), actor.id, actor.name, action, entity, entityId, summary, undo ? JSON.stringify(undo) : null, batch ?? null, photoKey ?? null)
+  const pruned = sql.exec<{ photo_key: string | null }>('DELETE FROM silsilah_changes WHERE id <= (SELECT MAX(id) FROM silsilah_changes) - ? RETURNING photo_key', HISTORY_LIMIT).toArray()
+  for (const line of pruned) dropUnusedPhoto(sql, line.photo_key)
 }
+
+// ---- Photos ----------------------------------------------------------------------------------------------------
+// Kept by content name, so people with the same picture share one row.
+
+export type Photo = { key: string; bytes: ArrayBuffer }
+
+export function readPhoto(sql: SqlStorage, key: string): ArrayBuffer | null {
+  return sql.exec<{ bytes: ArrayBuffer }>('SELECT bytes FROM silsilah_photos WHERE key = ?', key).toArray()[0]?.bytes ?? null
+}
+
+/** Unused: no person shows it and no history line can still give it back. */
+const UNUSED = `NOT EXISTS (SELECT 1 FROM silsilah_people p WHERE p.photo_key = silsilah_photos.key)
+  AND NOT EXISTS (SELECT 1 FROM silsilah_changes c WHERE c.photo_key = silsilah_photos.key AND c.undone = 0)`
+
+function dropUnusedPhoto(sql: SqlStorage, key: string | null): void {
+  if (key) sql.exec(`DELETE FROM silsilah_photos WHERE key = ? AND ${UNUSED}`, key)
+}
+
+/** For a write that can leave several photos behind (undo, replacing the tree). Reads every photo row. */
+const dropUnusedPhotos = (sql: SqlStorage) => { sql.exec(`DELETE FROM silsilah_photos WHERE ${UNUSED}`) }
 
 type ChangeRow = { id: number; at: string; user_id: number | null; user_name: string; action: ChangeAction; entity: ChangeEntity; entity_id: string | null; summary: string; undone: number }
 const toChange = (row: ChangeRow): Change => ({ id: row.id, at: row.at, userId: row.user_id, userName: row.user_name, action: row.action, entity: row.entity, entityId: row.entity_id, summary: row.summary, undone: row.undone === 1 })
@@ -164,12 +188,6 @@ export function readPerson(sql: SqlStorage, actor: Actor, id: string): PersonDet
 }
 
 // ---- People ----------------------------------------------------------------------------------------------------
-
-/** Returns the photo key when no person uses it any more (the caller then deletes the stored object), else undefined. */
-export function orphanedKey(sql: SqlStorage, key: string | null): string | undefined {
-  if (!key) return undefined
-  return sql.exec('SELECT 1 FROM silsilah_people WHERE photo_key = ? LIMIT 1', key).toArray().length === 0 ? key : undefined
-}
 
 const biologicalParents = (sql: SqlStorage) => (personId: string) =>
   sql.exec<{ from_person_id: string }>("SELECT from_person_id FROM silsilah_relationships WHERE to_person_id = ? AND kind = 'parent' AND subtype = 'biologicalParent'", personId).toArray().map((row) => row.from_person_id)
@@ -322,21 +340,21 @@ export function deletePerson(sql: SqlStorage, actor: Actor, id: string, version:
   if (version !== current.version) return fail(409, conflictMessage(current.updated_by))
   const relationshipsBefore = sql.exec<RelationshipRow>(`SELECT ${RELATIONSHIP_COLUMNS} FROM silsilah_relationships WHERE from_person_id = ?1 OR to_person_id = ?1`, id).toArray()
   sql.exec('DELETE FROM silsilah_people WHERE id = ?', id)
-  const orphanKey = orphanedKey(sql, current.photo_key)
-  // An unused photo object is deleted after this write, so a restored person comes back without it.
-  log(sql, actor, 'delete', 'person', id, `Menghapus ${current.display_name}.`, { kind: 'restorePerson', person: current, relationships: relationshipsBefore, photoLost: orphanKey !== undefined })
-  return { deleted: true, revision: bump(sql), orphanKey }
+  log(sql, actor, 'delete', 'person', id, `Menghapus ${current.display_name}.`, { kind: 'restorePerson', person: current, relationships: relationshipsBefore }, undefined, current.photo_key)
+  return { deleted: true, revision: bump(sql) }
 }
 
-/** Sets (or, with null, removes) the profile photo. The caller stored the object in R2 first. */
-export function setPhoto(sql: SqlStorage, actor: Actor, id: string, key: string | null): PersonWrite | SilsilahError {
+/** Sets (or, with null, removes) the profile photo, storing its bytes in the same write. */
+export function setPhoto(sql: SqlStorage, actor: Actor, id: string, photo: Photo | null): PersonWrite | SilsilahError {
   const denied = requireEditor(sql, actor)
   if (denied) return denied
   const current = personRow(sql, id)
   if (!current) return fail(404, MESSAGES.personMissing)
-  sql.exec('UPDATE silsilah_people SET photo_key = ?, updated_at = ?, updated_by = ?, version = version + 1 WHERE id = ?', key, now(), actor.name, id)
-  log(sql, actor, 'update', 'person', id, key ? `Mengganti foto ${current.display_name}.` : `Menghapus foto ${current.display_name}.`)
-  return { person: toPerson(personRow(sql, id)!, false, true), relationships: relationshipsOf(sql, id), revision: bump(sql), orphanKey: orphanedKey(sql, current.photo_key === key ? null : current.photo_key) }
+  if (photo) sql.exec('INSERT OR IGNORE INTO silsilah_photos (key, bytes) VALUES (?, ?)', photo.key, photo.bytes)
+  sql.exec('UPDATE silsilah_people SET photo_key = ?, updated_at = ?, updated_by = ?, version = version + 1 WHERE id = ?', photo?.key ?? null, now(), actor.name, id)
+  log(sql, actor, 'update', 'person', id, photo ? `Mengganti foto ${current.display_name}.` : `Menghapus foto ${current.display_name}.`,
+    { kind: 'revertPerson', id, columns: { photo_key: current.photo_key }, version: current.version + 1 }, undefined, current.photo_key)
+  return { person: toPerson(personRow(sql, id)!, false, true), relationships: relationshipsOf(sql, id), revision: bump(sql) }
 }
 
 // ---- Relationships ---------------------------------------------------------------------------------------------
@@ -606,7 +624,6 @@ function commitImport(sql: SqlStorage, actor: Actor, mode: 'fill' | 'replace', c
   }
 
   const replaced = mode === 'replace' && existing > 0
-  const oldKeys = replaced ? sql.exec<{ photo_key: string }>('SELECT DISTINCT photo_key FROM silsilah_people WHERE photo_key IS NOT NULL').toArray().map((row) => row.photo_key) : []
   // Removing a person unlinks their account; someone who is in the file under the same id gets the link back.
   const linked = replaced ? sql.exec<{ user_id: number; person_id: string }>('SELECT user_id, person_id FROM silsilah_access WHERE person_id IS NOT NULL').toArray() : []
   if (replaced) {
@@ -621,7 +638,8 @@ function commitImport(sql: SqlStorage, actor: Actor, mode: 'fill' | 'replace', c
   for (const link of linked) sql.exec('UPDATE silsilah_access SET person_id = ?1 WHERE user_id = ?2 AND EXISTS (SELECT 1 FROM silsilah_people WHERE id = ?1)', link.person_id, link.user_id)
   clearStaging(sql)
   log(sql, actor, 'import', 'tree', null, `Mengimpor ${counts.people} orang dan ${counts.relationships} hubungan${replaced ? ' (mengganti silsilah)' : ''}.`)
-  return { imported: counts, revision: bump(sql), orphanKeys: oldKeys }
+  if (replaced) dropUnusedPhotos(sql)
+  return { imported: counts, revision: bump(sql) }
 }
 
 const nameOfStaged = (sql: SqlStorage, id: string) => sql.exec<{ display_name: string }>('SELECT display_name FROM silsilah_import_people WHERE id = ?', id).toArray()[0]?.display_name ?? id
@@ -668,10 +686,11 @@ function applyUndo(sql: SqlStorage, actor: Actor, undo: Undo): void {
     case 'restorePerson': {
       const p = undo.person
       if (personRow(sql, p.id)) return refuse(TAKEN)
+      const photoKey = p.photo_key && readPhoto(sql, p.photo_key) ? p.photo_key : null
       sql.exec(`INSERT INTO silsilah_people (id, display_name, gender, birth_date, birth_date_precision, death_date, is_deceased, birth_order, notes, address_line, city, province, country, postal_code, photo_key, created_at, updated_at, updated_by, version)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         p.id, p.display_name, p.gender, p.birth_date, p.birth_date_precision, p.death_date, p.is_deceased, p.birth_order, p.notes, p.address_line, p.city, p.province, p.country, p.postal_code,
-        undo.photoLost ? null : p.photo_key, p.created_at, now(), actor.name, p.version + 1)
+        photoKey, p.created_at, now(), actor.name, p.version + 1)
       for (const row of undo.relationships) restoreRelationship(sql, actor, row, true)
       return
     }
@@ -728,6 +747,7 @@ export function undoLast(sql: SqlStorage, storage: DurableObjectStorage, actor: 
       const summary = `Mengurungkan: ${lines.map((line) => line.summary).reverse().join(' ')}`.slice(0, 500)
       // The undo's own line is marked undone from the start, so the next undo reaches the action before it.
       sql.exec("INSERT INTO silsilah_changes (at, user_id, user_name, action, entity, entity_id, summary, undone) VALUES (?, ?, ?, 'update', 'tree', NULL, ?, 1)", now(), actor.id, actor.name, summary)
+      dropUnusedPhotos(sql)
       return { undone: lines.map((line) => line.summary).reverse(), revision: bump(sql) }
     })
   } catch (error) {
@@ -797,7 +817,8 @@ export function mergePeople(sql: SqlStorage, actor: Actor, body: unknown): Merge
   if (!sql.exec('SELECT 1 FROM silsilah_access WHERE person_id = ?', keep.id).toArray().length) sql.exec('UPDATE silsilah_access SET person_id = ? WHERE person_id = ?', keep.id, gone.id)
   sql.exec('DELETE FROM silsilah_people WHERE id = ?', gone.id)
   log(sql, actor, 'update', 'person', keep.id, `Menggabungkan ${gone.display_name} ke dalam ${keep.display_name}.`)
-  return { person: toPerson(personRow(sql, keep.id)!, false, true), moved, skipped, revision: bump(sql), orphanKey: orphanedKey(sql, gone.photo_key) }
+  dropUnusedPhoto(sql, gone.photo_key)
+  return { person: toPerson(personRow(sql, keep.id)!, false, true), moved, skipped, revision: bump(sql) }
 }
 
 // ---- Read-only share links -------------------------------------------------------------------------------------

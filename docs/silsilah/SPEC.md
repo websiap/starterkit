@@ -100,7 +100,7 @@ As HERITG's `domain.ts` and `DATA_FORMAT.md` section 9:
 - No relationship from a person to themselves; no duplicate (same kind, same pair, either order for symmetric kinds).
 - A person may not become their own ancestor through biological parent links (HERITG draws cycles with a "repeat" label; refusing them at write time is simpler and catches mistakes). Decided (question 5).
 - `birth_order`: 1 to 9,007,199,254,740,991, or null. Duplicates allowed.
-- Deleting a person deletes their relationships (cascade) and their photo; an account linked to them is unlinked.
+- Deleting a person deletes their relationships (cascade); an account linked to them is unlinked. Their photo stays stored while the deletion can be undone.
 
 ### Conflicts
 
@@ -120,10 +120,12 @@ The editor that got the `409` merges in the form (`shared/mergeForm.ts`): a fiel
 ## Photos
 
 - One profile photo per person, as HERITG. The browser crops and shrinks it first (`images.ts`: JPEG, PNG, or WebP in; at most 1024 px, at most 512 KB out).
-- Stored in **R2**, binding `PHOTOS`, bucket `<worker-name>-files` (`silsilah-files`) (created by `bun run deploy`), key `photos/<sha256>.<ext>`: content-addressed as HERITG's archive media, so identical photos share an object. The row stores the key.
-- Upload: `POST /api/silsilah/people/:id/photo`, a route with `upload = { maxSize: 600_000 }`. The route checks the type by its first bytes (not the file name) and the size, hashes it, puts it in R2, then calls the RPC that sets `photo_key`. An object no row uses any more is deleted after the write (a photo can be shared by two people: delete only when no row has the key).
+- Stored in the database, table `silsilah_photos` (`key` `photos/<sha256>.<ext>`, `bytes`, at most 65,536 bytes), migration `silsilah_0005_photos`: identical photos share a row. It is in backups.
+- Upload: `POST /api/silsilah/people/:id/photo`, a route with `upload = { maxSize: 100_000 }`. The route checks the type by its first bytes (not the file name) and the size and hashes it; one RPC stores the bytes and sets `photo_key` in the same write.
 - Served by `GET /api/silsilah/photos/:key` with a session, `Cache-Control: private, max-age=31536000, immutable` (the key is the hash), `X-Content-Type-Options: nosniff`.
-- The starter's backup covers the database only. Photos are not in it; the README and the backup page say so. A **`.heritg` export is the complete backup** (people, relationships, photos).
+- Undo: the history line of a photo change or a deletion names the old photo (`silsilah_changes.photo_key`), so undoing it gives the photo back. A photo row is deleted when no person shows it and no line that can still be undone names it (also after a line is pruned).
+- An export fails, naming the person, when a photo cannot be loaded; it never leaves one out.
+- Installs from before 2026-12-24 kept photos in R2. Their keys point to nothing after the update: the photo is uploaded again. The only such install is the team's test.
 
 ## Live updates
 
@@ -190,7 +192,8 @@ Large imports are sent in chunks of 500 records. The first chunk opens an import
 - One Durable Object holds the family; a family of 20,000 people with history is a few tens of MB, well inside it.
 - CPU per request is 10 ms on Workers Free: the layout runs in the browser, never on the server. Import validation runs in the browser too; the server re-checks each chunk (simple checks, indexed lookups).
 - SQLite takes at most 100 bound parameters per statement: bulk inserts are chunked.
-- R2 has a free allowance (10 GB). R2 is a requirement (question 1); whether turning it on needs a payment method on the account is checked while writing the deploy notes, and the README says so.
+- A photo upload writes 9 rows. An import at the limit with a photo for everyone writes about 99,000 rows into an empty tree and 108,000 replacing one, past a day's 100,000: the records are in, and the page says how many photos failed.
+- 3,000 photos of 64 KB are about 200 MB, within the 5 GB of the Free plan.
 
 ## Later phases (built after the first version)
 
@@ -199,11 +202,11 @@ Large imports are sent in chunks of 500 records. The first chunk opens an import
 - **Undo** of one's own latest action, from the history page.
 - **Duplicates**: find people with similar names and dates (`/app/duplikat`), and merge them.
 
-Not built: a person's photo change and an import cannot be undone; a merge cannot be undone.
+Not built: an import cannot be undone; a merge cannot be undone.
 
 ## Questions (all decided 2026-11-24, as recommended; 1 and 4 changed on 2026-12-24)
 
-1. **Photos: R2 is required.** Photos are not stored in SQLite. Whether turning R2 on needs a payment method on the user's account is checked during phase 6 and written in the README.
+1. **Photos are in the database**, at most 400 px and 64 KB (decision 6; before 2026-12-24 they needed R2).
 2. **New members are viewers.** The admin gives edit access one member at a time.
 3. **Offline: read-only, in a later phase.** Editing always needs a connection.
 4. **No public link in the first version.** Relatives are invited as accounts.

@@ -2,7 +2,9 @@
 const EXTENSIONS = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const
 export type PhotoExtension = keyof typeof EXTENSIONS
 
-export const PHOTO_MAX_BYTES = 512 * 1024
+/** Photos are database rows: the page shrinks them to this before sending. */
+export const PHOTO_MAX_BYTES = 64 * 1024
+export const PHOTO_MAX_DIMENSION = 400
 export const photoType = (extension: string) => (EXTENSIONS as Record<string, string | undefined>)[extension]
 export const PHOTO_NAME = /^[0-9a-f]{64}\.(jpg|png|webp)$/
 
@@ -15,7 +17,7 @@ export function sniffPhoto(bytes: Uint8Array): PhotoExtension | null {
   return null
 }
 
-/** `<sha256 hex>.<ext>`: the same photo always has the same name, so two people can share one object. */
+/** `<sha256 hex>.<ext>`: the same photo always has the same name, so two people can share one row. */
 export async function photoName(bytes: Uint8Array<ArrayBuffer>, extension: PhotoExtension): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   return `${Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')}.${extension}`

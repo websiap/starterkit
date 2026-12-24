@@ -1,4 +1,3 @@
-import { exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AccessRow, ChangesPage, PersonDetail, PersonWrite, RelationshipWrite, TreeData } from './contract'
 import { ORIGIN, accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
@@ -92,16 +91,6 @@ describe('undo', () => {
     expect((await undo(editor)).status).toBe(404)
     expect((await undo(viewer)).status).toBe(403)
     expect((await tree()).people).toHaveLength(1)
-  })
-
-  it('does not undo a photo change, and keeps the history line of an undo out of the way', async () => {
-    const { person: a } = await person(admin, { displayName: 'A' })
-    const form = new FormData()
-    form.set('file', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 3])], 'f.png'))
-    await exports.default.fetch(new Request(`${ORIGIN}/api/silsilah/people/${a.id}/photo`, { method: 'POST', headers: { Origin: ORIGIN, Cookie: admin }, body: form }))
-    const response = await undo(admin)
-    expect(response.status).toBe(409)
-    expect((await response.json<{ error: string }>()).error).toContain('tidak bisa diurungkan')
   })
 
   it('marks the undone lines and records the undo', async () => {

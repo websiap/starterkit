@@ -179,9 +179,7 @@
     <g stroke="#647066" stroke-width="1.6" fill="none" marker-end="url(#ar)">
       <path d="M200,95 H300"/><path d="M300,120 H200" stroke-dasharray="5 4"/>
       <path d="M470,105 H560"/><path d="M560,130 H470" stroke-dasharray="5 4"/>
-      <path d="M680,165 V215"/>
       <path d="M385,165 V215"/><path d="M110,150 V215"/>
-      <path d="M470,240 H560" stroke="#c2570c"/>
     </g>
     <text x="250" y="88" font-size="10.5" text-anchor="middle" fill="#647066">HTTP + cookie</text>
     <text x="250" y="137" font-size="10.5" text-anchor="middle" fill="#647066">WebSocket</text>
@@ -192,7 +190,6 @@
     <g class="node" data-k="do"><rect x="560" y="55" width="240" height="110" rx="12" fill="#fff" stroke="#296c4e" stroke-width="2"/><text x="680" y="85" font-size="13" font-weight="700" text-anchor="middle">SilsilahDb (Durable Object)</text><text x="680" y="104" font-size="11" text-anchor="middle" fill="#647066">SQLite: people · relationships</text><text x="680" y="120" font-size="11" text-anchor="middle" fill="#647066">access · changes · meta</text><text x="680" y="136" font-size="11" text-anchor="middle" fill="#647066">+ auth, settings, backup starter</text></g>
     <g class="node" data-k="ww"><rect x="20" y="215" width="180" height="70" rx="12" fill="#fff" stroke="#cbd3c8" stroke-dasharray="5 4"/><text x="110" y="245" font-size="13" font-weight="700" text-anchor="middle">Web Worker</text><text x="110" y="263" font-size="11" text-anchor="middle" fill="#647066">tata letak + rute garis</text></g>
     <g class="node" data-k="shared"><rect x="300" y="215" width="170" height="70" rx="12" fill="#fff" stroke="#cbd3c8" stroke-dasharray="5 4"/><text x="385" y="245" font-size="13" font-weight="700" text-anchor="middle">silsilah/shared</text><text x="385" y="263" font-size="11" text-anchor="middle" fill="#647066">tipe · validasi · kinship</text></g>
-    <g class="node" data-k="r2"><rect x="560" y="215" width="240" height="70" rx="12" fill="#fdf0e6" stroke="#c2570c"/><text x="680" y="245" font-size="13" font-weight="700" text-anchor="middle">R2 · PHOTOS</text><text x="680" y="263" font-size="11" text-anchor="middle" fill="#647066">photos/&lt;sha256&gt;.jpg</text></g>
   </svg></div>
   <div class="detail" id="archdetail"><b>Klik salah satu kotak.</b></div>
 </section>
@@ -278,13 +275,13 @@
 <!-- ============================================================ -->
 <section id="photos">
   <h2>Foto</h2>
-  <p class="lede">Satu foto profil per orang, seperti HERITG. Diproses di peramban, disimpan di R2 dengan nama dari isinya.</p>
+  <p class="lede">Satu foto profil per orang, seperti HERITG. Diproses di peramban, disimpan di database dengan nama dari isinya.</p>
   <div class="grid g3">
-    <div class="card"><h3 style="margin-top:0">1 · Peramban</h3><p class="note" style="font-size:13px"><code>images.ts</code> HERITG: JPEG/PNG/WebP masuk, dipotong, maks. 1024 px, maks. 512 KB keluar.</p></div>
-    <div class="card"><h3 style="margin-top:0">2 · Route upload</h3><p class="note" style="font-size:13px"><code>upload = { maxSize: 600_000 }</code>. Jenis dicek dari byte awal, bukan nama file. SHA-256 → key <code>photos/&lt;hash&gt;.jpg</code> → <code>put</code> ke R2 → RPC mengisi <code>photo_key</code>.</p></div>
-    <div class="card"><h3 style="margin-top:0">3 · Menyajikan</h3><p class="note" style="font-size:13px">Dengan sesi. <code>private, max-age=31536000, immutable</code> karena key = hash. Objek dihapus hanya kalau tidak ada baris lain yang memakai key-nya.</p></div>
+    <div class="card"><h3 style="margin-top:0">1 · Peramban</h3><p class="note" style="font-size:13px"><code>images.ts</code> HERITG: JPEG/PNG/WebP masuk, dipotong, maks. 400 px, maks. 64 KB keluar.</p></div>
+    <div class="card"><h3 style="margin-top:0">2 · Route upload</h3><p class="note" style="font-size:13px"><code>upload = { maxSize: 100_000 }</code>. Jenis dicek dari byte awal, bukan nama file. SHA-256 → key <code>photos/&lt;hash&gt;.jpg</code> → satu RPC menyimpan byte dan mengisi <code>photo_key</code>.</p></div>
+    <div class="card"><h3 style="margin-top:0">3 · Menyajikan</h3><p class="note" style="font-size:13px">Dengan sesi. <code>private, max-age=31536000, immutable</code> karena key = hash. Foto lama disimpan selama perubahannya masih bisa diurungkan.</p></div>
   </div>
-  <div class="banner"><b>Backup database tidak memuat foto.</b> Cadangan lengkap = ekspor <code>.heritg</code>. R2 wajib (<a href="#decisions">Q1</a>); apakah aktivasinya butuh metode pembayaran dicek di fase 6.</div>
+  <div class="banner"><b>Foto ikut backup database.</b> Salinan yang bisa diimpor lagi = ekspor <code>.heritg</code>. Tidak perlu R2 (<a href="#decisions">Q1</a>).</div>
 </section>
 
 <!-- ============================================================ -->
@@ -338,7 +335,7 @@
       <li><b>CPU 10 ms per request</b> di Workers Free: tata letak dan validasi file impor di peramban; server hanya cek sederhana dan lookup berindeks.</li>
       <li><b>100 parameter per statement</b> SQLite: insert massal dipecah.</li>
       <li><b>Satu Durable Object</b> per keluarga: 20.000 orang + riwayat hanya puluhan MB.</li>
-      <li><b>R2</b>: wajib, 10 GB gratis; syarat aktivasi dicek di fase 6.</li>
+      <li><b>Foto</b>: di database, maks. 64 KB; tanpa R2.</li>
     </ul></div>
     <div class="card"><ul class="tight" style="font-size:13.5px">
       <li><b>Batas impor:</b> 20.000 orang, 60.000 hubungan, 5.000 foto (HERITG: 100.000 / 300.000 / 50.000; diturunkan untuk satu keluarga).</li>
@@ -404,7 +401,7 @@ function clickable(scope, info, out) {
 
 // ---- open questions
 const QS = [
-  ['Q1 · Foto tanpa R2', 'R2 mungkin butuh metode pembayaran di akun sebelum bisa diaktifkan. Pilihan: <b>R2 wajib</b> (rekomendasi; dicek saat menulis catatan deploy) atau <b>foto di SQLite</b> (maks. 512 KB per foto; file backup database jadi jauh lebih besar dan lebih lama mengunci tulisan).'],
+  ['Q1 · Di mana foto disimpan', 'Diputuskan 2026-12-24: <b>di database</b>, maks. 400 px dan 64 KB per foto, supaya pemasangan tidak butuh metode pembayaran.'],
   ['Q2 · Akses awal anggota baru', '<b>Hanya lihat</b> (rekomendasi: orang tua dan ipar sering hanya ingin melihat; admin memberi akses edit satu per satu) atau <b>boleh edit</b>.'],
   ['Q3 · Offline', 'HERITG bisa dipakai sepenuhnya offline. Pilihan: <b>baca offline saja, fase nanti</b> (rekomendasi) atau <b>edit offline</b> (antrean + penanganan konflik seperti catatbareng; jauh lebih besar).'],
   ['Q4 · Tautan publik', 'Tautan baca-saja dengan masa berlaku dan data orang hidup disembunyikan. Rekomendasi: <b>tidak di versi pertama</b>; kerabat diundang sebagai akun.'],
@@ -422,7 +419,7 @@ const ORIGIN = [
   ['Orang + hubungan (14 subtype)', '<code>domain.ts</code>, IndexedDB', 'tabel SQLite, validasi di server dan peramban', 'ubah'],
   ['Banyak pohon', 'daftar pohon, salin pohon', 'satu pohon per instalasi', 'tidak'],
   ['Penyimpanan', 'IndexedDB terenkripsi AES-GCM', 'Durable Object SQLite (server sumber data)', 'ubah'],
-  ['Foto profil', 'data URL di IndexedDB', 'R2, key = SHA-256', 'ubah'],
+  ['Foto profil', 'data URL di IndexedDB', 'database, key = SHA-256', 'ubah'],
   ['.heritg, GEDCOM, PNG, SVG', 'ya', 'ya, di peramban', 'bawa'],
   ['Akun', 'opsional, Google (Cloud Run)', 'wajib, login starter (password / Google)', 'ubah'],
   ['Sync antar perangkat (Family+)', 'snapshot terenkripsi, berbayar', 'tidak perlu: server sumber data', 'tidak'],
@@ -444,11 +441,10 @@ chips('originChips', (b) => origin(b.dataset.f)); origin('all')
 // ---- architecture
 clickable('#arch', {
   spa: ['SPA /app (satu menu, areas combined)', 'Halaman plugin di <code>features/silsilah/routes/app/</code> dan entri sidebar di <code>client.ts</code>. Admin juga melihat Anggota dan halaman starter (Pengguna, Pengaturan, Backup). Palet perintah mencari orang lewat <code>search</code>. Memuat seluruh pohon sekali (<code>GET /tree</code>), lalu mengambil ulang saat revision berubah.'],
-  worker: ['Worker: /api/silsilah/*', 'Route tipis: sesi wajib, Origin sama dan JSON untuk tulis, <code>multipart</code> hanya di route foto. Membaca contract, memanggil <code>database(env).silsilah…()</code>, mengembalikan JSON. Foto: route menulis ke R2 lalu memanggil RPC. Login dan akun memakai starter apa adanya.'],
+  worker: ['Worker: /api/silsilah/*', 'Route tipis: sesi wajib, Origin sama dan JSON untuk tulis, <code>multipart</code> hanya di route foto. Membaca contract, memanggil <code>database(env).silsilah…()</code>, mengembalikan JSON. Login dan akun memakai starter apa adanya.'],
   do: ['SilsilahDb “main”', 'Satu SQLite untuk auth, settings, backup, dan silsilah. SQL dan aturan di <code>features/silsilah/server.ts</code>; RPC <code>write(...)</code> berjalan di dalam lock backup dan menulis riwayat + menaikkan revision dalam panggilan yang sama. Hook <code>fetch</code>/<code>init</code>/<code>afterWrite</code> untuk WebSocket.'],
   ww: ['Web Worker di peramban', 'Port dari <code>treePreparation.worker.ts</code> HERITG: tata letak deterministik dan rute garis untuk ribuan orang tanpa membekukan halaman. Tidak pernah dijalankan di Worker Cloudflare (CPU 10 ms).'],
   shared: ['features/silsilah/shared', 'TypeScript murni tanpa Hono, React, database, atau cloudflare:*. Tipe, aturan validasi, dan resolver kekerabatan dipakai server dan halaman, jadi pesan kesalahan sama di kedua sisi.'],
-  r2: ['R2 bucket, binding PHOTOS', 'Dibuat oleh <code>bun run deploy</code> (fitur starter). Key <code>photos/&lt;sha256&gt;.&lt;ext&gt;</code>: foto yang sama dipakai bersama. Tidak termasuk backup database.'],
 }, 'archdetail')
 
 // ---- data model
@@ -508,7 +504,7 @@ sequence('seqEdit', 'edit', ['Rina (tab)', 'Dimas (tab)', 'Worker', 'SilsilahDb'
   [2, 1, '409 · “baru saja diubah oleh Rina Sari”', 'Dialog tetap terbuka dengan isian Dimas; tombol “Muat data terbaru” mengisi ulang dari server. Tidak ada penggabungan otomatis per kolom. Akun tanpa akses edit mendapat 403 di titik yang sama.', 'bad', true],
 ], 'editPos', 'editDetail')
 
-sequence('seqImp', 'imp', ['Peramban', 'Worker', 'SilsilahDb', 'R2'], [
+sequence('seqImp', 'imp', ['Peramban', 'Worker', 'SilsilahDb'], [
   [0, 0, 'baca file · minta kata sandi', '.heritg: cek amplop HTGENC01, PBKDF2 600.000 iterasi, buka AES-GCM, cek checksum ZIP sebelum JSON dipercaya. GEDCOM/JSON: parse. Semua di peramban, kode HERITG.'],
   [0, 0, 'validasi + pratinjau', 'Aturan dari shared/ dan batas impor. Pratinjau jumlah orang, hubungan, foto, dan catatan peringatan. Kalau pohon tidak kosong: ketik judul silsilah untuk mengganti.'],
   [0, 1, 'POST /import {start, mode}', 'Admin saja. Membuka impor (importId). Tabel sementara (rowlessTables) dikosongkan.'],
@@ -516,7 +512,7 @@ sequence('seqImp', 'imp', ['Peramban', 'Worker', 'SilsilahDb', 'R2'], [
   [0, 1, 'POST /import {commit}', 'Chunk terakhir.'],
   [1, 2, 'silsilahCommitImport()', 'Satu write(): (mode ganti) hapus pohon lama, pindahkan dari tabel sementara, lepas “Ini saya” yang orangnya hilang, tulis riwayat import, revision naik. Kalau putus sebelum ini, pohon tidak berubah.'],
   [0, 1, 'foto satu per satu', 'Setelah commit: POST /people/:id/photo untuk setiap foto di arsip. Kemajuan ditampilkan; yang gagal bisa diulang.'],
-  [1, 3, 'put photos/<sha256>', 'Foto yang sama di beberapa orang hanya disimpan sekali.', 'r2'],
+  [1, 2, 'silsilahSetPhoto', 'Byte foto dan photo_key ditulis dalam satu write(). Foto yang sama di beberapa orang hanya disimpan sekali.'],
 ], 'impPos', 'impDetail')
 
 // ---- kinship demo
@@ -560,7 +556,7 @@ const API = [
   ['people', 'POST', '/relationships', 'Buat hubungan', 'editor'],
   ['people', 'PATCH', '/relationships/:id', 'Ubah subtype/tanggal, dengan version', 'editor'],
   ['people', 'DELETE', '/relationships/:id', 'Hapus, dengan version', 'editor'],
-  ['photo', 'POST', '/people/:id/photo', 'Unggah (multipart, ≤ 600 KB)', 'editor'],
+  ['photo', 'POST', '/people/:id/photo', 'Unggah (multipart, ≤ 64 KB)', 'editor'],
   ['photo', 'DELETE', '/people/:id/no-photo', 'Lepas foto (jalur sendiri: berkas rute dengan upload hanya menerima multipart)', 'editor'],
   ['photo', 'GET', '/photos/:key', 'Sajikan foto', 'semua'],
   ['admin', 'POST', '/import', 'start · chunk · commit', 'admin'],

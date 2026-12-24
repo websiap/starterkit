@@ -139,6 +139,16 @@ const plugin = definePlugin({
     revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0, 1))
   );`,
     },
+    {
+      // Photos in the database. A history line names the photo it can give back, so the bytes stay while it may be undone.
+      name: 'silsilah_0005_photos',
+      sql: `CREATE TABLE silsilah_photos (
+    key TEXT PRIMARY KEY,
+    bytes BLOB NOT NULL CHECK(length(bytes) <= 65536)
+  );
+  ALTER TABLE silsilah_changes ADD COLUMN photo_key TEXT;
+  CREATE INDEX silsilah_changes_photo ON silsilah_changes(photo_key) WHERE photo_key IS NOT NULL;`,
+    },
   ],
   rowlessTables: ['silsilah_import_state', 'silsilah_import_people', 'silsilah_import_relationships'],
   rpc: {
@@ -147,7 +157,7 @@ const plugin = definePlugin({
     silsilahPerson: read(({ sql }: RpcContext, actor: Actor, id: string) => silsilah.readPerson(sql, actor, id)),
     silsilahChanges: read(({ sql }: RpcContext, options: Parameters<typeof silsilah.listChanges>[1]) => silsilah.listChanges(sql, options)),
     silsilahListPeople: read(({ sql }: RpcContext, actor: Actor, search: string) => silsilah.listPeople(sql, actor, search)),
-    silsilahUnusedPhoto: read(({ sql }: RpcContext, key: string) => silsilah.orphanedKey(sql, key) ?? null),
+    silsilahPhoto: read(({ sql }: RpcContext, key: string) => silsilah.readPhoto(sql, key)),
     silsilahUndo: write(({ sql, storage }: RpcContext, actor: Actor) => silsilah.undoLast(sql, storage, actor)),
     silsilahImport: write(({ sql }: RpcContext, actor: Actor, body: unknown) => silsilah.importChunk(sql, actor, body)),
     silsilahExport: read(({ sql }: RpcContext, actor: Actor) => silsilah.exportAll(sql, actor)),
@@ -163,7 +173,7 @@ const plugin = definePlugin({
     silsilahCreatePerson: write(({ sql }: RpcContext, actor: Actor, body: unknown, relations?: unknown[]) => silsilah.createPerson(sql, actor, body, relations)),
     silsilahUpdatePerson: write(({ sql }: RpcContext, actor: Actor, id: string, version: unknown, body: unknown) => silsilah.updatePerson(sql, actor, id, version, body)),
     silsilahDeletePerson: write(({ sql }: RpcContext, actor: Actor, id: string, version: unknown) => silsilah.deletePerson(sql, actor, id, version)),
-    silsilahSetPhoto: write(({ sql }: RpcContext, actor: Actor, id: string, key: string | null) => silsilah.setPhoto(sql, actor, id, key)),
+    silsilahSetPhoto: write(({ sql }: RpcContext, actor: Actor, id: string, photo: silsilah.Photo | null) => silsilah.setPhoto(sql, actor, id, photo)),
     silsilahCreateRelationship: write(({ sql }: RpcContext, actor: Actor, body: unknown) => silsilah.createRelationship(sql, actor, body)),
     silsilahUpdateRelationship: write(({ sql }: RpcContext, actor: Actor, id: string, version: unknown, body: unknown) => silsilah.updateRelationship(sql, actor, id, version, body)),
     silsilahDeleteRelationship: write(({ sql }: RpcContext, actor: Actor, id: string, version: unknown) => silsilah.deleteRelationship(sql, actor, id, version)),

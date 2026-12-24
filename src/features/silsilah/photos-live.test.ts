@@ -1,8 +1,10 @@
 import { exports } from 'cloudflare:workers'
 import { env } from 'cloudflare:workers'
+import { runInDurableObject } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { PersonWrite } from './contract'
 import { sniffPhoto } from './photo-file'
+import { dumpChunks } from '../backup/dump'
 import { ORIGIN, accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -13,9 +15,6 @@ const WEBP = new Uint8Array([...'RIFF'].map((c) => c.charCodeAt(0)).concat([0, 0
 let admin: string
 let viewer: string
 beforeEach(async () => {
-  // The database is empty for every test; the bucket is not, so it is emptied here.
-  const { objects } = await env.PHOTOS.list()
-  if (objects.length) await env.PHOTOS.delete(objects.map((object) => object.key))
   admin = (await bootstrapAdmin()).cookie
   viewer = await accountSession(admin, 'viewer')
 })
@@ -28,7 +27,14 @@ function upload(cookie: string, id: string, bytes: Uint8Array<ArrayBuffer>, file
   form.set('file', new File([bytes], fileName))
   return exports.default.fetch(new Request(`${ORIGIN}/api/silsilah/people/${id}/photo`, { method: 'POST', headers: { Origin: ORIGIN, Cookie: cookie }, body: form }))
 }
-const stored = async (key: string) => (await env.PHOTOS.head(key)) !== null
+const rows = () => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => state.storage.sql.exec<{ key: string }>('SELECT key FROM silsilah_photos').toArray().map((row) => row.key))
+const stored = async (key: string) => (await rows()).includes(key)
+const undo = () => send(admin, 'POST', '/undo')
+const remove = async (id: string) => {
+  const { version } = (await (await send(admin, 'GET', `/people/${id}`)).json<{ person: { version: number } }>()).person
+  return send(admin, 'DELETE', `/people/${id}?version=${version}`)
+}
+const served = async (key: string) => new Uint8Array(await (await call(`/api/silsilah/photos/${key.slice('photos/'.length)}`, { cookie: admin })).arrayBuffer())
 const keyOf = async (id: string) => (await (await send(admin, 'GET', `/people/${id}`)).json<{ person: { photoKey?: string } }>()).person.photoKey
 
 describe('sniffPhoto', () => {
@@ -63,32 +69,28 @@ describe('photos', () => {
     const response = await upload(admin, a.id, new TextEncoder().encode('<script>alert(1)</script>') as Uint8Array<ArrayBuffer>, 'foto.png')
     expect(response.status).toBe(415)
     expect(await keyOf(a.id)).toBeUndefined()
-    expect((await env.PHOTOS.list()).objects).toHaveLength(0)
+    expect(await rows()).toHaveLength(0)
   })
 
-  it('refuses a photo over 512 KB, and one over the body limit', async () => {
+  it('refuses a photo over 64 KB, and one over the body limit', async () => {
     const a = await person('A')
-    const big = new Uint8Array(512 * 1024 + 1)
-    big.set(PNG)
-    expect((await upload(admin, a.id, big)).status).toBe(413)
-    const huge = new Uint8Array(700_000)
-    huge.set(PNG)
-    expect((await upload(admin, a.id, huge)).status).toBe(413)
-    const exact = new Uint8Array(512 * 1024)
-    exact.set(PNG)
-    expect((await upload(admin, a.id, exact)).status).toBe(200)
+    const sized = (length: number) => { const bytes = new Uint8Array(length); bytes.set(PNG); return bytes }
+    expect((await upload(admin, a.id, sized(64 * 1024 + 1))).status).toBe(413)
+    expect((await upload(admin, a.id, sized(120_000))).status).toBe(413)
+    expect(await rows()).toHaveLength(0)
+    expect((await upload(admin, a.id, sized(64 * 1024))).status).toBe(200)
   })
 
   it('answers 403 to a viewer and stores nothing', async () => {
     const a = await person('A')
     expect((await upload(viewer, a.id, new Uint8Array(PNG))).status).toBe(403)
     expect((await call(`/api/silsilah/people/${a.id}/no-photo`, { method: 'DELETE', cookie: viewer })).status).toBe(403)
-    expect((await env.PHOTOS.list()).objects).toHaveLength(0)
+    expect(await rows()).toHaveLength(0)
   })
 
   it('answers 404 for a missing person without leaving an object behind', async () => {
     expect((await upload(admin, 'tidak-ada', new Uint8Array(PNG))).status).toBe(404)
-    expect((await env.PHOTOS.list()).objects).toHaveLength(0)
+    expect(await rows()).toHaveLength(0)
   })
 
   it('needs multipart for an upload, and refuses a bad name when serving', async () => {
@@ -98,43 +100,53 @@ describe('photos', () => {
     expect((await call(`/api/silsilah/photos/${'0'.repeat(64)}.png`, { cookie: admin })).status).toBe(404)
   })
 
-  it('keeps a shared object until the last person using it lets go', async () => {
+  // A removed or replaced photo stays stored while the history can give it back.
+  it('gives a photo back when a photo change is undone', async () => {
+    const a = await person('A')
+    await upload(admin, a.id, new Uint8Array(PNG))
+    const first = (await keyOf(a.id))!
+    await upload(admin, a.id, new Uint8Array(PNG_OTHER))
+    const second = (await keyOf(a.id))!
+    expect(await rows()).toHaveLength(2)
+    expect((await undo()).status).toBe(200)
+    expect(await keyOf(a.id)).toBe(first)
+    expect(await served(first)).toEqual(PNG)
+    expect(await stored(second)).toBe(false)
+    await call(`/api/silsilah/people/${a.id}/no-photo`, { method: 'DELETE', cookie: admin })
+    expect(await keyOf(a.id)).toBeUndefined()
+    expect((await undo()).status).toBe(200)
+    expect(await keyOf(a.id)).toBe(first)
+    expect(await served(first)).toEqual(PNG)
+  })
+
+  it('gives a photo back when a deletion is undone', async () => {
+    const a = await person('A')
+    await upload(admin, a.id, new Uint8Array(JPEG))
+    const key = (await keyOf(a.id))!
+    expect((await remove(a.id)).status).toBe(200)
+    expect((await undo()).status).toBe(200)
+    expect(await keyOf(a.id)).toBe(key)
+    expect(await served(key)).toEqual(JPEG)
+  })
+
+  it('keeps one row for the same picture, also when one of the two people lets go', async () => {
     const a = await person('A')
     const b = await person('B')
     await upload(admin, a.id, new Uint8Array(PNG))
     await upload(admin, b.id, new Uint8Array(PNG))
     const key = (await keyOf(a.id))!
     expect(await keyOf(b.id)).toBe(key)
-    expect((await env.PHOTOS.list()).objects).toHaveLength(1)
+    expect(await rows()).toHaveLength(1)
+    await remove(b.id)
     expect((await call(`/api/silsilah/people/${a.id}/no-photo`, { method: 'DELETE', cookie: admin })).status).toBe(200)
     expect(await stored(key)).toBe(true)
-    expect((await call(`/api/silsilah/people/${b.id}/no-photo`, { method: 'DELETE', cookie: admin })).status).toBe(200)
-    expect(await stored(key)).toBe(false)
   })
 
-  it('removes the old object when a photo is replaced, and when its person is deleted', async () => {
+  it('is part of the database backup', async () => {
     const a = await person('A')
     await upload(admin, a.id, new Uint8Array(PNG))
-    const first = (await keyOf(a.id))!
-    await upload(admin, a.id, new Uint8Array(PNG_OTHER))
-    const second = (await keyOf(a.id))!
-    expect(second).not.toBe(first)
-    expect(await stored(first)).toBe(false)
-    expect(await stored(second)).toBe(true)
-    const version = (await (await send(admin, 'GET', `/people/${a.id}`)).json<{ person: { version: number } }>()).person.version
-    expect((await send(admin, 'DELETE', `/people/${a.id}?version=${version}`)).status).toBe(200)
-    expect(await stored(second)).toBe(false)
-  })
-
-  it('keeps the photo of a person when someone else uploads the same bytes and is then deleted', async () => {
-    const a = await person('A')
-    const b = await person('B')
-    await upload(admin, a.id, new Uint8Array(JPEG))
-    await upload(admin, b.id, new Uint8Array(JPEG))
-    const key = (await keyOf(a.id))!
-    const version = (await (await send(admin, 'GET', `/people/${b.id}`)).json<{ person: { version: number } }>()).person.version
-    await send(admin, 'DELETE', `/people/${b.id}?version=${version}`)
-    expect(await stored(key)).toBe(true)
+    const dump = await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => [...dumpChunks(state.storage.sql, { appName: 'x', username: 'x', now: new Date() })].join(''))
+    expect(dump).toContain(`X'${Array.from(PNG, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()}'`)
   })
 })
 

@@ -159,7 +159,7 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
       </div>
     </FormSheet>
     {cropping ? <PhotoCropDialog file={cropping} onCancel={() => setCropping(undefined)} onConfirm={(dataUrl) => { setPhoto({ kind: 'new', dataUrl }); setCropping(undefined) }} onError={(message) => { toast.error(message); setCropping(undefined) }} /> : null}
-    {person ? <ConfirmDialog destructive confirmLabel="Hapus" description="Hubungannya dengan orang lain ikut terhapus. Bisa diurungkan dari halaman Riwayat, tetapi fotonya tidak ikut kembali." onConfirm={async () => {
+    {person ? <ConfirmDialog destructive confirmLabel="Hapus" description="Hubungannya dengan orang lain ikut terhapus. Bisa diurungkan dari halaman Riwayat, fotonya ikut kembali." onConfirm={async () => {
       try {
         await request(`/api/silsilah/people/${person.id}?version=${version}`, 'DELETE')
         toast.success('Orang dihapus.')

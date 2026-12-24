@@ -28,9 +28,9 @@ export type ChangesPage = { changes: Change[]; nextCursor: number | null }
 export type PersonDetail = { person: Person; relationships: FamilyRelationship[]; changes: Change[] }
 
 /** What a person write returns: the saved records and the tree revision after the write. */
-export type PersonWrite = { person: Person; relationships: FamilyRelationship[]; revision: number; orphanKey?: string }
+export type PersonWrite = { person: Person; relationships: FamilyRelationship[]; revision: number }
 export type RelationshipWrite = { relationship: FamilyRelationship; revision: number }
-export type DeleteResult = { deleted: true; revision: number; orphanKey?: string }
+export type DeleteResult = { deleted: true; revision: number }
 
 export type AccessInfo = { canEdit: boolean; personId: string | null }
 export type AccessRow = AccessInfo & { userId: number; username: string; role: 'admin' | 'member'; active: boolean }
@@ -51,7 +51,7 @@ export function importTooLarge(people: number, relationships: number): string | 
   return `Berkas ini berisi ${number(people)} orang dan ${number(relationships)} hubungan. Sekali impor paling banyak ${number(IMPORT_LIMITS.people)} orang dan ${number(IMPORT_LIMITS.relationships)} hubungan, supaya tidak melewati jatah harian paket gratis Cloudflare. Tidak ada yang diubah.`
 }
 export type ImportStaged = { staged: { people: number; relationships: number } }
-export type ImportDone = { imported: { people: number; relationships: number }; revision: number; orphanKeys: string[] }
+export type ImportDone = { imported: { people: number; relationships: number }; revision: number }
 
 export type ExportData = { title: string; people: Person[]; relationships: FamilyRelationship[] }
 
@@ -59,7 +59,7 @@ export type UndoResult = { undone: string[]; revision: number }
 
 export type DuplicateSide = { id: string; displayName: string; gender: 'female' | 'male' | 'unspecified'; birthDate: string | null; birthDatePrecision: 'exact' | 'month' | 'year'; deathDate: string | null; city: string; relationships: number; version: number; photoKey: string | null }
 export type DuplicatePair = { score: number; a: DuplicateSide; b: DuplicateSide }
-export type MergeResult = { person: Person; moved: number; skipped: number; revision: number; orphanKey?: string }
+export type MergeResult = { person: Person; moved: number; skipped: number; revision: number }
 
 export type Share = { id: string; label: string; createdAt: string; expiresAt: string; createdBy: string; revoked: boolean }
 export const SHARE_MAX_DAYS = 90

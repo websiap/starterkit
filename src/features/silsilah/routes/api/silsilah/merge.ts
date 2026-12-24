@@ -8,7 +8,5 @@ import { actorOf, respond } from '@/features/silsilah/http'
 export const POST: Handler<Env> = async (c) => {
   const input = await jsonInput(c)
   if (!input) return c.json({ error: 'Data penggabungan tidak valid.' }, 400)
-  const result = await database(c.env).silsilahMerge(actorOf(c), input)
-  if (!('error' in result) && result.orphanKey) await c.env.PHOTOS.delete(result.orphanKey)
-  return respond(c, 'error' in result ? result : { ...result, orphanKey: undefined })
+  return respond(c, await database(c.env).silsilahMerge(actorOf(c), input))
 }

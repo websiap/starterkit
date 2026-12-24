@@ -1,6 +1,8 @@
+import { PHOTO_MAX_BYTES, PHOTO_MAX_DIMENSION } from "../../photo-file";
+
 export const MAX_IMAGE_INPUT_BYTES = 12 * 1024 * 1024;
-export const MAX_IMAGE_OUTPUT_BYTES = 512 * 1024;
-export const MAX_IMAGE_DIMENSION = 1024;
+export const MAX_IMAGE_OUTPUT_BYTES = PHOTO_MAX_BYTES;
+export const MAX_IMAGE_DIMENSION = PHOTO_MAX_DIMENSION;
 
 const MAX_SOURCE_PIXELS = 50_000_000;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);

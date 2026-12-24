@@ -19,6 +19,7 @@ import { Field } from './edit/common'
 import { attachPhotos, exportArchive, exportGedcomText, importProblem, readImportFile, type ImportedTree, type TreeSnapshot } from './transfer/adapters'
 import { DEFAULT_EXPORT_PRIVACY_SELECTION, type ExportPrivacySelection } from './transfer/exportPrivacy'
 import { buildChartSvg, chartSvgToPng } from './tree/chartExport'
+import { PHOTO_MAX_BYTES } from '../photo-file'
 import { downloadBlob, downloadText, processImage, safeFilename } from './tree/images'
 import { prepareTree } from './tree/treePreparation'
 
@@ -49,10 +50,10 @@ function chunked<T>(records: T[]): T[][] {
   return chunks
 }
 
-/** A photo as the server accepts it: JPEG, PNG, or WebP of at most 512 KB; anything else is cropped to a JPEG first. */
+/** A photo as the server accepts it: JPEG, PNG, or WebP of at most 64 KB; anything else is cropped and shrunk to a JPEG first. */
 async function uploadable(dataUrl: string): Promise<string> {
   const blob = await (await fetch(dataUrl)).blob()
-  if (PHOTO_TYPES.includes(blob.type) && blob.size <= 512 * 1024) return dataUrl
+  if (PHOTO_TYPES.includes(blob.type) && blob.size <= PHOTO_MAX_BYTES) return dataUrl
   return processImage(new File([blob], 'foto', { type: blob.type }))
 }
 

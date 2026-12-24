@@ -19,6 +19,8 @@ const tree = async () => (await send(admin, 'GET', '/tree')).json<TreeData>()
 const sqlOf = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage.sql))
 const staged = () => sqlOf((sql) => sql.exec<{ n: number }>('SELECT (SELECT count(*) FROM silsilah_import_people) + (SELECT count(*) FROM silsilah_import_relationships) AS n').one().n)
 
+const photos = () => sqlOf((sql) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM silsilah_photos').one().n)
+
 const person = (id: string, displayName: string, extra: Record<string, unknown> = {}) => ({ id, displayName, gender: 'unspecified', birthDatePrecision: 'exact', notes: '', ...extra })
 const parent = (id: string, from: string, to: string) => ({ id, fromPersonId: from, toPersonId: to, kind: 'parent', subtype: 'biologicalParent' })
 const IMPORT_ID = 'impor-0001-abcdef'
@@ -176,15 +178,15 @@ describe('replacing the tree', () => {
     expect(accounts.find((row) => row.userId === editorId)!.personId).toBe(a.id)
   })
 
-  it('deletes the photo objects that nobody uses any more', async () => {
+  it('drops the photos that nobody uses any more', async () => {
     const a = (await (await send(admin, 'POST', '/people', { displayName: 'Berfoto' })).json<PersonWrite>()).person
     const form = new FormData()
     form.set('file', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7])], 'f.png'))
     const { exports } = await import('cloudflare:workers')
     await exports.default.fetch(new Request(`http://example.com/api/silsilah/people/${a.id}/photo`, { method: 'POST', headers: { Origin: 'http://example.com', Cookie: admin }, body: form }))
-    expect((await env.PHOTOS.list()).objects).toHaveLength(1)
+    expect(await photos()).toBe(1)
     await chunk({ mode: 'replace', people: [person('n1', 'Baru')], last: true, confirmTitle: 'Silsilah Keluarga' })
-    expect((await env.PHOTOS.list()).objects).toHaveLength(0)
+    expect(await photos()).toBe(0)
   })
 })
 
