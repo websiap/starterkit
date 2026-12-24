@@ -1,4 +1,5 @@
 import type { ListPage } from '@/features/list/contract'
+import { t } from '@/locale'
 
 export type AuthRole = 'admin' | 'member'
 
@@ -26,5 +27,10 @@ export type AuthUserResult = { user: AuthUser } | AuthError
 export type AuthUsersResult = ListPage<AuthUser> | AuthError
 export type UserStats = { total: number; admins: number; inactive: number; mustChange: number }
 export type AuthStatsResult = UserStats | AuthError
+/** What somebody types to delete their own account (ProjectConfig `deleteOwnAccount`). */
+export const DELETE_WORD = t('HAPUS')
+/** `id` is the account the page showed: signing in as somebody else in another tab must not change whose account goes. */
+export type DeleteAccountInput = { id: number; confirm: string; password?: string }
+export type DeleteAccountResult = { success: true; id: number } | AuthError
 export type CreateUserInput = { username: string; password: string; role: AuthRole; display_name?: string }
 export type UpdateUserInput = { display_name?: string; role?: AuthRole; active?: boolean; password?: string }

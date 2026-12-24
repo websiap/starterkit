@@ -3,7 +3,8 @@ import { getSecret } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { applyFilter } from '@/server/filters'
 import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, pinOf, secretLabel, secretWord, sessionDays } from '@/app.config'
-import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, SessionStatus, UpdateUserInput, UserStats } from './contract'
+import { DELETE_WORD } from './contract'
+import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, DeleteAccountResult, SessionStatus, UpdateUserInput, UserStats } from './contract'
 import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -680,6 +681,11 @@ function updateInput(value: unknown): UpdateUserInput | null {
   return result
 }
 
+function isLastAdmin(sql: SqlStorage, user: UserRow): boolean {
+  return user.role === 'admin' && user.active === 1
+    && sql.exec<{ count: number }>("SELECT count(*) AS count FROM users WHERE role = 'admin' AND active = 1").one().count <= 1
+}
+
 export async function updateUser(storage: Storage, pepper: string, token: string | null, id: unknown, value: unknown): Promise<AuthMutationResult> {
   const input = updateInput(value)
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !input) return { error: t('ID pengguna atau perubahan tidak valid.'), status: 400 }
@@ -698,10 +704,7 @@ export async function updateUser(storage: Storage, pepper: string, token: string
     const replaces = role !== user.role && !!pinOf('member') && user.password_hash !== NO_PASSWORD
     if (input.password !== undefined ? !validSecret(input.password, role) : replaces) return { error: replaces ? t('Isi {rule} baru untuk peran ini.', { rule: secretRule(role) }) : t('Isi {rule}.', { rule: secretRule(role) }), status: 400 }
     const active = input.active === undefined ? user.active : Number(input.active)
-    if (user.role === 'admin' && user.active === 1 && (role !== 'admin' || active !== 1)) {
-      const admins = storage.sql.exec<{ count: number }>("SELECT count(*) AS count FROM users WHERE role = 'admin' AND active = 1").one().count
-      if (admins <= 1) return { error: t('Admin aktif terakhir tidak dapat dinonaktifkan atau diturunkan.'), status: 409 }
-    }
+    if ((role !== 'admin' || active !== 1) && isLastAdmin(storage.sql, user)) return { error: t('Admin aktif terakhir tidak dapat dinonaktifkan atau diturunkan.'), status: 409 }
     storage.sql.exec(`UPDATE users SET role = ?, active = ?, password_hash = ?, must_change_password = ? WHERE id = ?`,
       role, active, hash ?? user.password_hash, hash ? 1 : user.must_change_password, id)
     // An empty name clears it: the username shows again, and a later Google login may set one.
@@ -712,9 +715,19 @@ export async function updateUser(storage: Storage, pepper: string, token: string
 }
 
 /**
- * Deleting an account also removes what features tie to it with ON DELETE CASCADE (sessions, notes). A row that points
- * at the account without it (history a feature must keep) refuses the delete: 409, nothing deleted. Admins cannot delete themselves.
+ * Deletes an account and what features tie to it with ON DELETE CASCADE (sessions, notes). `in_use`: a row points at
+ * the account without it (history a feature must keep), and nothing was deleted.
  */
+function removeAccount(sql: SqlStorage, id: number): 'removed' | 'missing' | 'in_use' {
+  try {
+    return sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length ? 'removed' : 'missing'
+  } catch (error) {
+    if (error instanceof Error && /FOREIGN KEY constraint/i.test(error.message)) return 'in_use'
+    throw error
+  }
+}
+
+/** An admin deletes another account. Never their own: that is `deleteOwnAccount`. */
 export async function deleteUser(storage: Storage, token: string | null, id: unknown): Promise<AuthMutationResult> {
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return { error: t('ID pengguna tidak valid.'), status: 400 }
   const tokenHash = await sessionHash(token)
@@ -722,13 +735,49 @@ export async function deleteUser(storage: Storage, token: string | null, id: unk
     const actor = administrator(storage.sql, tokenHash)
     if ('error' in actor) return actor
     if (actor.id === id) return { error: t('Akun sendiri tidak dapat dihapus.'), status: 409 }
-    try {
-      if (storage.sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length === 0) return { error: t('Pengguna tidak ditemukan.'), status: 404 }
-    } catch (error) {
-      if (error instanceof Error && /FOREIGN KEY constraint/i.test(error.message)) return { error: t('Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja.'), status: 409 }
-      throw error
-    }
+    const outcome = removeAccount(storage.sql, id)
+    if (outcome === 'missing') return { error: t('Pengguna tidak ditemukan.'), status: 404 }
+    if (outcome === 'in_use') return { error: t('Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja.'), status: 409 }
     return { success: true }
+  })
+}
+
+/**
+ * Somebody deletes the account they are signed in to (ProjectConfig `deleteOwnAccount`): `input` is a
+ * `DeleteAccountInput`. An account with a password it can sign in with also gives that; the others (Google, a code)
+ * confirm with the word alone. Everything is checked again in the transaction that deletes.
+ */
+export async function deleteOwnAccount(storage: Storage, pepper: string, token: string | null, input: unknown): Promise<DeleteAccountResult> {
+  if (!PROJECT.deleteOwnAccount) return { error: t('Tidak ditemukan.'), status: 404 }
+  const { sql } = storage
+  const fields = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {}
+  const hash = await sessionHash(token)
+  const check = (): { user: Credentials; asksPassword: boolean } | AuthError => {
+    const user = sessionUser(sql, hash)
+    if (!user) return unauthorized
+    const passwords = passwordAllowed(sql, user.role)
+    if (user.must_change_password && passwords) return { error: t('Ganti kata sandi terlebih dahulu.'), status: 403 }
+    if (fields.id !== user.id) return { error: t('Sesi ini sudah memakai akun lain. Muat ulang halaman ini.'), status: 409 }
+    if (fields.confirm !== DELETE_WORD) return { error: t('Ketik {word} untuk menghapus akun.', { word: DELETE_WORD }), status: 400 }
+    if (isLastAdmin(sql, user)) return { error: t('Admin aktif terakhir tidak dapat menghapus akunnya. Jadikan akun lain admin dulu.'), status: 409 }
+    return { user, asksPassword: passwords && user.password_hash !== NO_PASSWORD }
+  }
+  const started = storage.transactionSync(() => {
+    const checked = check()
+    if ('error' in checked || !checked.asksPassword) return checked
+    return reserveAttemptKeys(sql, [`delete:${checked.user.id}`]) ?? checked
+  })
+  if ('error' in started) return started
+  const { user, asksPassword } = started
+  if (asksPassword && !(plausiblePassword(fields.password) && (await verifyPassword(fields.password, user.password_hash, pepper)).ok)) {
+    return { error: t('{label} salah.', { label: secretLabel(user.role) }), status: 400 }
+  }
+  return storage.transactionSync(() => {
+    const current = check()
+    if ('error' in current) return current
+    if (current.asksPassword !== asksPassword || current.user.password_hash !== user.password_hash) return unauthorized
+    if (removeAccount(sql, user.id) === 'in_use') return { error: t('Akun masih dipakai data lain dan tidak dapat dihapus. Hubungi admin.'), status: 409 }
+    return { success: true, id: user.id }
   })
 }
 

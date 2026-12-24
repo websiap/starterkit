@@ -105,6 +105,7 @@ const plugin = definePlugin({
     createUser: write(({ storage, env }: RpcContext, token: string | null, input: unknown) => auth.createUser(storage, env.AUTH_PEPPER, token, input)),
     updateUser: write(({ storage, env }: RpcContext, token: string | null, id: unknown, input: unknown) => auth.updateUser(storage, env.AUTH_PEPPER, token, id, input)),
     deleteUser: write(({ storage }: RpcContext, token: string | null, id: unknown) => auth.deleteUser(storage, token, id)),
+    authDeleteAccount: write(({ storage, env }: RpcContext, token: string | null, input: unknown) => auth.deleteOwnAccount(storage, env.AUTH_PEPPER, token, input)),
     authRecoveryAdmins: write(({ storage, env }: RpcContext, code: unknown, clientKey: unknown) => auth.recoveryAdmins(storage, env.ADMIN_RECOVERY_CODE, code, clientKey)),
     authRecover: write(({ storage, env }: RpcContext, code: unknown, clientKey: unknown, input: unknown) => auth.recoverWithCode(storage, env.AUTH_PEPPER, env.ADMIN_RECOVERY_CODE, code, clientKey, input)),
     recoverAdmin: write(({ storage, env }: RpcContext, username: unknown, password: unknown) => auth.recoverAdmin(storage, env.AUTH_PEPPER, username, password)),

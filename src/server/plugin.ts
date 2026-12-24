@@ -85,9 +85,10 @@ export type Plugin = {
    */
   alarm?: (ctx: RpcContext) => Promise<void>
   /**
-   * Runs in the Worker after an admin deleted an account, whose rows are already gone (ON DELETE CASCADE): remove what
-   * the plugin keeps outside the database for that user (R2 objects, another Durable Object's storage). Plugins run
-   * in order; one that throws answers the request with a 500, after the account was deleted.
+   * Runs in the Worker after an admin deleted an account, or its owner did (ProjectConfig `deleteOwnAccount`), whose
+   * rows are already gone (ON DELETE CASCADE): remove what the plugin keeps outside the database for that user (R2
+   * objects, another Durable Object's storage). Plugins run in order. One that throws answers an admin's request with
+   * a 500, after the account was deleted; when the owner deleted it, the error is logged and the others still run.
    */
   userDeleted?: (env: Cloudflare.Env, userId: number) => Promise<void>
   /**
@@ -200,6 +201,13 @@ export type ProjectConfig = {
    * Default false: accounts are never joined by email.
    */
   accountPerEmail?: boolean
+  /**
+   * Lets people delete their own account: "Hapus akun" on the profile page. They type a word to confirm, and the
+   * password too when the account has one it can sign in with. It removes what an admin's deletion does (the plugins'
+   * `userDeleted` included) and ends every session. The last active admin is refused. Default false: only an admin
+   * deletes accounts, and the server refuses the request.
+   */
+  deleteOwnAccount?: boolean
   /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
   roleLabels?: Partial<Record<AuthRole, string>>
   /**
