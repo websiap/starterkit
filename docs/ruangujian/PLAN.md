@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 6, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 7, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -89,10 +89,10 @@ Exit: a proctor follows a session and every action shows on the participant's ph
 
 ### 6. Grading and results
 
-- [ ] Grading essays question by question, names hidden.
-- [ ] Results per exam and per participant, statistics, release and withdrawal, ranking, the participant's result page.
-- [ ] Correcting a key in a published exam.
-- [ ] Excel: recap, points, answers (`usecase/bukuwarga` `app/xlsx-write.ts`).
+- [x] Grading essays question by question, names hidden.
+- [x] Results per exam and per participant, statistics, release and withdrawal, ranking, the participant's result page.
+- [x] Correcting a key in a published exam.
+- [x] Excel: recap, points, answers (`usecase/bukuwarga` `app/xlsx-write.ts`).
 
 Exit: from the last submit to announced results without leaving the app. Tests: TC-02, TC-12, TC-30, TC-31.
 
@@ -167,6 +167,14 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - **A reset of a registered participant ends all their logins.** The code for an open link is typed under "Pindah dari perangkat lain"; ten wrong codes in a session wait 15 minutes, and a new reset starts the count again.
 - **A message reaches only pages that are open**; the proctor is told how many. It is not kept for later.
 - **"Terputus" means no open connection, or none heard for 110 seconds** (the page pings every 45).
+- **A corrected multiple-choice question may have more than one right option**, for a question that turned out to have two good answers. The bank's question does not change with it.
+- **Answers and explanations also wait while somebody still works in another session** with time a proctor added after its end.
+- **"Umumkan" is only for exams whose results are released by hand**; the other two modes release by themselves, and changing the setting to "by hand" hides them again.
+- **The ranking shows names and places, not the scores of others**, and says when it may still change. Without an account every attempt is somebody.
+- **A rubric is never shown to participants**, also not with released answers.
+- **Points for an essay that was worth more are lowered to the new maximum** when its points are corrected.
+- **An open link shows the results again after its session is over**, on the browser that handed the exam in.
+- **Every grade for an essay is saved when it is typed or tapped**; there is no save button.
 
 ## Progress log
 
@@ -177,3 +185,4 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - 2026-12-25: phase 3. Banks, editor, passages, tags, files, and the audio player. TC-42 in Chromium at 390 px: "Putar" waits for the whole clip, no pause or slider, a headset's pause is undone, the count survives a reload, and it stops at the limit. After the review of phase 2: an answer that is not this app's JSON leaves the exam open, refused saves are tried again after 8 to 60 seconds, and the largest save fits the API.
 - 2026-12-25: phase 4. Participants and groups with import, exams with the picker, settings, and archive, sessions with notes, readiness, "Kenapa tidak muncul?", makeup, and close. In Chromium at 1280 and 360 px: an import of pasted cells, the preview of a 450-row `.xlsx`, and an exam from an empty draft to a session. TC-04 is closed except for the card page, which comes with printing (phase 8).
 - 2026-12-25: phase 5. Sockets, the monitoring screen, violations, full screen, and every proctor's action. In Chromium with a proctor at 1280 px and a phone at 360 px: a pause shows on the phone after 0.15 seconds; message, lock, unlock, extra time, reload, reset, and going on with the code on a second device all work.
+- 2026-12-25: phase 6. The tab Hasil: release, essays, figures, everybody's best, one person's answers, who never came, and an Excel file with three sheets; the participant's result with ranking, key, and explanations; correcting a key. In Chromium: three participants handed in all nine types, two essays were graded with names hidden, the result was announced, and it was read on a phone at 360 px.

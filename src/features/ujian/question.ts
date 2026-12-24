@@ -73,6 +73,41 @@ export function checkContent(type: QuestionType, content: unknown, body: string)
   catch (error) { if (error instanceof Problem) return invalid(error.message); throw error }
 }
 
+/**
+ * The key of a published question, corrected (SPEC 7). Texts and their places stay, because stored answers point at them.
+ * `key`: places for `single`, `multiple`, and `order` (first to last); one value per row, pair, or item for the others.
+ * More than one option of a `single` may be right: that is what a question with two good answers needs.
+ */
+export function correctKey(question: Keyed, input: unknown): Keyed | AppError {
+  const raw = record(input), key = list(raw.key), { type, content } = question
+  const places = (count: number) => [...new Set(key)].filter((at): at is number => typeof at === 'number' && Number.isInteger(at) && at >= 0 && at < count)
+  try {
+    switch (type) {
+      case 'single': case 'multiple': {
+        const right = places(content.options.length)
+        if (!right.length) refuse('Pilih paling sedikit satu jawaban benar.')
+        return { type, content: { options: content.options.map(({ t }, i) => ({ t, ...(right.includes(i) ? { ok: true } : {}) })) } }
+      }
+      case 'truefalse': return { type, content: { rows: content.rows.map(({ t, ok }, i) => ({ t, ok: typeof key[i] === 'boolean' ? key[i] : ok })) } }
+      case 'match': {
+        // Every right-hand text stays a choice: somebody may have picked it.
+        const rights = [...new Set([...content.pairs.map(pair => pair.r), ...content.extra])]
+        const pairs = content.pairs.map(({ l, r }, i) => ({ l, r: rights.includes(key[i] as string) ? key[i] as string : r })), used = new Set(pairs.map(pair => pair.r))
+        return { type, content: { pairs, extra: rights.filter(right => !used.has(right)) } }
+      }
+      case 'order': {
+        const right = places(content.items.length)
+        if (right.length !== content.items.length) refuse('Urutkan semua item.')
+        return { type, content: { items: content.items, right } }
+      }
+      case 'category': return { type, content: { groups: content.groups, items: content.items.map(({ t, g }, i) => ({ t, g: typeof key[i] === 'number' && content.groups[key[i]] !== undefined ? key[i] : g })) } }
+      case 'short': return { type, content: { answers: accepted(key, 'Isi paling sedikit satu jawaban yang diterima.') } }
+      case 'blank': return { type, content: { blanks: content.blanks.map((_, i) => accepted(key[i], 'Isi jawaban untuk setiap bagian kosong.')) } }
+      case 'essay': return { type, content: { rubric: short(text(raw.key), LIMITS.rubric) } }
+    }
+  } catch (error) { if (error instanceof Problem) return invalid(error.message); throw error }
+}
+
 /** A whole question as it may be stored, without its audio and passage (they are records of their own). */
 export function checkQuestion(input: unknown): QuestionCore | AppError {
   const raw = record(input), body = text(raw.body)

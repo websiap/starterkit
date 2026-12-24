@@ -1,17 +1,19 @@
 /** @jsxImportSource react */
 // Before the exam: number and PIN, the participant's sessions, and the page that says what is about to start (SPEC 8, 1–2).
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { usePublicSettings } from '@/ui/site'
-import type { LinkInfo, MySession } from '../../attempts'
+import type { LinkInfo, MyResult, MySession } from '../../attempts'
 import { countdown } from '../clock-text'
 import { useClock } from '../words'
 import { Refused, ask, messageOf } from './api'
+import { number } from '../question/Review'
 import { Big, ErrorLine, Loading, Page, Panel, fullScreen, go, leaveFullScreen } from './frame'
 
-type Mine = { name: string; number: string; group: string; now: string; sessions: MySession[] }
+type Mine = { name: string; number: string; group: string; now: string; sessions: MySession[]; results: MyResult[] }
 
 export function Front() {
   const [me, setMe] = useState<Mine | null | undefined>(undefined), [error, setError] = useState('')
@@ -43,7 +45,7 @@ export function Login({ onDone, title = 'Masuk untuk ujian' }: { onDone: () => v
 }
 
 function Sessions({ me, reload, onOut }: { me: Mine; reload: () => Promise<void>; onOut: () => void }) {
-  const { range } = useClock(), [error, setError] = useState('')
+  const { range, day } = useClock(), [error, setError] = useState('')
   // After a proctor's reset this browser takes the attempt; otherwise it only makes sure that it has it.
   const resume = (id: number) => ask(`attempts/${id}/resume`, 'POST', {}).then(() => go(`/kerjakan?id=${id}`), reason => setError(messageOf(reason)))
   const status = (session: MySession) => session.attempt ? null : session.phase === 'coming' ? 'Belum dibuka' : session.triesLeft === 0 ? 'Sudah dikerjakan' : null
@@ -58,6 +60,9 @@ function Sessions({ me, reload, onOut }: { me: Mine; reload: () => Promise<void>
         {(session.attempt || session.triesLeft > 0) && <Big variant={session.phase === 'open' ? 'default' : 'outline'} onClick={() => session.attempt ? void resume(session.attempt) : go(`/u/${session.code}`)}>{session.attempt ? 'Lanjutkan' : session.phase === 'open' ? 'Mulai' : 'Lihat'}</Big>}
       </article>)}
     </section>
+    {me.results.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-muted-foreground">Hasil</h2><ul className="divide-y rounded-xl border bg-card">{me.results.map(result => <li key={result.id}><button type="button" className="flex min-h-14 w-full items-center gap-3 p-4 text-left outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={() => go(`/kerjakan?id=${result.id}`)}>
+      <span className="min-w-0 flex-1"><b className="block font-semibold break-words">{result.title}</b><span className="text-sm text-muted-foreground">{[result.subject, day(result.submitted_at)].filter(Boolean).join(' · ')}</span></span>
+      <span className="shrink-0 text-right">{result.score === null ? <span className="text-sm text-muted-foreground">Menunggu koreksi</span> : <><b className="text-lg font-semibold tabular-nums">{number(result.score)}</b>{result.passed !== null && <span className="block text-xs text-muted-foreground">{result.passed ? 'Lulus' : 'Belum lulus'}</span>}</>}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" /></button></li>)}</ul></section>}
   </Page>
 }
 
@@ -95,7 +100,7 @@ function Confirm({ info, skew, reload }: { info: LinkInfo; skew: number; reload:
   }
   const head = <div>{info.name && <p className="text-sm text-muted-foreground">{info.name}</p>}<h1 className="text-xl font-semibold break-words">{info.title}</h1><p className="text-sm text-muted-foreground">{[info.subject, info.session, info.room].filter(Boolean).join(' · ')}</p><p className="text-sm text-muted-foreground">{range(info.starts_at, info.ends_at)}</p></div>
   if (info.attempt) return <Page><Panel className="space-y-4">{head}<p>Ujian ini sudah kamu mulai. Waktunya terus berjalan.</p><ErrorLine>{error}</ErrorLine><Big disabled={busy} onClick={() => void start()}>Lanjutkan</Big>{back}</Panel></Page>
-  if (done) return <Page><Panel className="space-y-4">{head}<p className="font-medium">Sesi ini sudah berakhir.</p>{back}</Panel></Page>
+  if (done) return <Page><Panel className="space-y-4">{head}<p className="font-medium">Sesi ini sudah berakhir.</p>{info.results.map(result => <Big key={result.id} onClick={() => go(`/kerjakan?id=${result.id}`)}>Lihat hasil {result.name}</Big>)}{back}</Panel></Page>
   if (info.triesLeft === 0) return <Page><Panel className="space-y-4">{head}<p className="font-medium">Kesempatan mengerjakan ujian ini sudah habis.</p>{back}</Panel></Page>
   const { watch, full, lock, least } = info.rules
   return <Page><Panel><form className="space-y-5" onSubmit={start}>

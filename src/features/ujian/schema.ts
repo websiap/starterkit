@@ -205,4 +205,11 @@ CREATE TABLE ujian_login_failures (
   failures INTEGER NOT NULL,
   reset_at INTEGER NOT NULL
 ) WITHOUT ROWID;`,
+}, {
+  // `seconds`: how long somebody worked, without pauses; written when they submit, because later pauses move the session's sum.
+  name: 'ujian_0002_results',
+  sql: `
+ALTER TABLE ujian_attempts ADD COLUMN seconds INTEGER;
+UPDATE ujian_attempts SET seconds = max(0, round((julianday(submitted_at) - julianday(started_at)) * 86400)) WHERE submitted_at IS NOT NULL;
+CREATE INDEX ujian_attempts_waiting ON ujian_attempts(exam_id) WHERE status = 'submitted' AND score IS NULL;`,
 }]

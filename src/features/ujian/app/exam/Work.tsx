@@ -15,6 +15,7 @@ import { useClock } from '../words'
 import { Refused, ask, messageOf } from './api'
 import { Login, Resume, useNow } from './Enter'
 import { Big, Dialog, ErrorLine, Loading, Page, Panel, fullScreen, go, hasFullScreen, leaveFullScreen } from './frame'
+import { Outcome } from './Outcome'
 import { useAttempt, type Snapshot } from './use-attempt'
 
 const SIZES = [['Kecil', '0.9375rem'], ['Sedang', '1.0625rem'], ['Besar', '1.25rem']] as const
@@ -29,7 +30,7 @@ export function Work({ id }: { id: number }) {
   if (refused) return <Page><Panel className="space-y-3"><h1 className="text-xl font-semibold">{refused.code === 'device' ? 'Dibuka di perangkat lain' : refused.code === 'offline' ? 'Tidak terhubung' : 'Tidak bisa dibuka'}</h1><p className="text-muted-foreground">{refused.message}</p>
     <Big variant="outline" onClick={() => void attempt.load()}>Coba lagi</Big>{refused.code !== 'offline' && <Big variant="ghost" onClick={() => go('/')}>Ke halaman masuk</Big>}</Panel></Page>
   if (!page) return <Page><Loading /></Page>
-  if (page.status === 'submitted') return <Done page={page} />
+  if (page.status === 'submitted') return <Done page={page} files={fileUrl} />
   return <FileUrl value={fileUrl}><Exam key={id} attempt={attempt} snapshot={snapshot} page={page} finishing={finishing} fileUrl={fileUrl} /></FileUrl>
 }
 
@@ -132,13 +133,13 @@ function Numbers({ title, list, move }: { title: string; list: number[]; move: (
   return list.length ? <div className="space-y-2"><p className="text-sm font-medium">{list.length} soal {title}</p><div className="flex flex-wrap gap-1.5">{list.map(n => <Button key={n} variant="outline" className="size-11 px-0" onClick={() => move(n - 1)}>{n}</Button>)}</div></div> : null
 }
 
-function Done({ page }: { page: AttemptPage }) {
+function Done({ page, files }: { page: AttemptPage; files: (id: string) => string }) {
   const { time } = useClock(), late = page.submitted_by === 'time'
   useEffect(leaveFullScreen, [])
   return <Page><Panel className="space-y-4 text-center">
     <span className={cn('mx-auto flex size-14 items-center justify-center rounded-full', late ? 'bg-secondary text-secondary-foreground' : 'bg-primary/12 text-primary')}>{late ? <TimerOff className="size-7" /> : <Check className="size-7" />}</span>
-    <div className="space-y-1"><p className="text-sm text-muted-foreground">{page.title}</p><h1 className="text-xl font-semibold">{late ? 'Waktu habis' : 'Selesai'}</h1><p className="text-muted-foreground">{late ? 'Waktu habis. Jawaban terakhir yang tersimpan sudah dikumpulkan.' : page.submitted_by === 'proctor' ? 'Jawaban kamu dikumpulkan oleh pengawas.' : 'Jawaban kamu sudah terkirim.'} Nilai diumumkan oleh panitia.</p></div>
+    <div className="space-y-1"><p className="text-sm text-muted-foreground">{page.title}</p><h1 className="text-xl font-semibold">{late ? 'Waktu habis' : 'Selesai'}</h1><p className="text-muted-foreground">{late ? 'Waktu habis. Jawaban terakhir yang tersimpan sudah dikumpulkan.' : page.submitted_by === 'proctor' ? 'Jawaban kamu dikumpulkan oleh pengawas.' : 'Jawaban kamu sudah terkirim.'}{!page.result && ' Nilai diumumkan oleh panitia.'}</p></div>
     {page.submitted_at && <p className="text-sm text-muted-foreground">Dikumpulkan pukul {time(page.submitted_at)}</p>}
     <Big variant="outline" onClick={() => go(page.entry === 'open' ? `/u/${page.code}` : '/')}>{page.entry === 'open' ? 'Tutup' : 'Kembali ke daftar ujian'}</Big>
-  </Panel></Page>
+  </Panel>{page.result && <FileUrl value={files}><Outcome result={page.result} /></FileUrl>}</Page>
 }

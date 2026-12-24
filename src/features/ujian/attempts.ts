@@ -3,18 +3,23 @@
 import { getSetting } from '@/features/settings/read'
 import { deadlineOf, isFinal, isOver, pausedMs, phaseOf, sessionEnd } from './clock'
 import { OTHER_DEVICE, TIME_UP, TOKEN_WRONG, VIOLATIONS, conflict, forbidden, invalid, isError, missing, text, type Answers, type AppError, type AttemptEvent, type AttemptPage, type AttemptState, type AttemptStatus, type Violation, type WatchRow } from './contract'
-import { paperOf, type PaperSource } from './exams'
+import { examOf, paperOf, type PaperSource } from './exams'
 import { pointsOf, totalScore } from './grade'
 import { wordsOf } from './kinds'
 import { note, seatParticipant } from './live'
+import { fileIds } from './question'
 import { orderQuestions, readAnswer, showAnswer, showQuestion } from './paper'
 import { NOT_LOGGED_IN, loggedIn } from './participants'
+import { forgetRanking, levelOf, resultOf } from './release'
 import { MEMBER, NO_SESSION, isMember, pick, sessionByCode, sessionOf, type Session } from './sessions'
+import { bestOf } from './stats'
 
 export type Attempt = {
   id: number; session_id: number; exam_id: number; participant_id: number | null; name: string; group_name: string; try: number; seed: string
   status: AttemptStatus; answers: string; flags: string; plays: string; revision: number; started_at: string; paused_before: number; extra_seconds: number
   violations: number; submitted_at: string | null; submitted_by: AttemptState['submitted_by']; scores: string | null; score: number | null; device_hash: string | null; resume_code: string | null
+  /** Time worked without pauses, once submitted. */
+  seconds: number | null
 }
 /** Who asks: the hashes of the login cookie (registered) and of the browser's own cookie. */
 export type Caller = { login: string | null; device: string | null }
@@ -35,10 +40,12 @@ export function gradeAll(source: PaperSource, answers: Answers): Record<string, 
   return Object.fromEntries(source.questions.map(question => [question.id, pointsOf(question, answers[question.id], source.exam.settings.partial)]))
 }
 /** Writes down that an attempt ended, with its points. */
-export function finish(sql: SqlStorage, attempt: Attempt, source: PaperSource, by: NonNullable<Attempt['submitted_by']>, at: number): Attempt {
+export function finish(sql: SqlStorage, attempt: Attempt, session: Session, source: PaperSource, by: NonNullable<Attempt['submitted_by']>, at: number): Attempt {
   const scores = gradeAll(source, parse<Answers>(attempt.answers))
-  const done: Attempt = { ...attempt, status: 'submitted', submitted_at: time(at), submitted_by: by, scores: JSON.stringify(scores), score: totalScore(source.questions, scores), resume_code: null }
-  sql.exec("UPDATE ujian_attempts SET status = 'submitted', submitted_at = ?, submitted_by = ?, scores = ?, score = ?, resume_code = NULL WHERE id = ?", done.submitted_at, by, done.scores, done.score, attempt.id)
+  const done: Attempt = { ...attempt, status: 'submitted', submitted_at: time(at), submitted_by: by, scores: JSON.stringify(scores), score: totalScore(source.questions, scores), resume_code: null,
+    seconds: Math.max(0, Math.round((at - Date.parse(attempt.started_at) - pausedMs(session, at)) / 1000 + attempt.paused_before)) }
+  sql.exec("UPDATE ujian_attempts SET status = 'submitted', submitted_at = ?, submitted_by = ?, scores = ?, score = ?, seconds = ?, resume_code = NULL WHERE id = ?", done.submitted_at, by, done.scores, done.score, done.seconds, attempt.id)
+  forgetRanking(sql, attempt.exam_id)
   return done
 }
 /** Submits an attempt whose time and grace are over. Returns it as it now is. */
@@ -46,7 +53,7 @@ export function settle(sql: SqlStorage, attempt: Attempt, session: Session, sour
   if (attempt.status === 'submitted') return attempt
   const deadline = deadlineOf(session, attempt, source.exam.settings.minutes, now)
   if (session.paused_at || !isFinal(deadline, now)) return attempt
-  const done = finish(sql, attempt, source, 'time', deadline)
+  const done = finish(sql, attempt, session, source, 'time', deadline)
   noteAttempt(sql, { attempt: done, session, source })
   return done
 }
@@ -66,8 +73,8 @@ function running(sql: SqlStorage, now: number): Running[] {
 export function submitOverdue(sql: SqlStorage, max = 50): number {
   const now = Date.now(), over = running(sql, now).filter(attempt => !attempt.paused && isFinal(attempt.ends, now)).slice(0, max)
   for (const { id, ends } of over) {
-    const attempt = attemptOf(sql, id)!, source = paperOf(sql, attempt.exam_id)!
-    noteAttempt(sql, { attempt: finish(sql, attempt, source, 'time', ends), session: sessionOf(sql, attempt.session_id)!, source })
+    const attempt = attemptOf(sql, id)!, source = paperOf(sql, attempt.exam_id)!, session = sessionOf(sql, attempt.session_id)!
+    noteAttempt(sql, { attempt: finish(sql, attempt, session, source, 'time', ends), session, source })
   }
   return over.length
 }
@@ -139,14 +146,16 @@ export function readAttempt(sql: SqlStorage, id: number, caller: Caller): Attemp
     paper: working ? { questions: orderQuestions(source.questions, attempt.seed, settings.mixQuestions).map(question => showQuestion(question, attempt.seed, settings.mixOptions)), passages: source.passages, essayMax: source.essayMax } : null,
     answers: working ? Object.fromEntries(Object.entries(answers).flatMap(([key, answer]) => { const question = source.byId.get(key); return question ? [[key, showAnswer(question, attempt.seed, settings.mixOptions, answer)]] : [] })) : {},
     flags: working ? parse(attempt.flags) : {}, plays: working ? parse(attempt.plays) : {},
-    result: null,
+    result: resultOf(sql, attempt, source, now),
   }
 }
 
-/** The files this attempt's paper shows; not those of explanations, which nobody sees before the release. */
+/** The files this attempt's paper shows; those of explanations only once the answers are released. */
 export function attemptFiles(sql: SqlStorage, id: number, caller: Caller): Set<string> | AppError {
   const opened = open(sql, id, caller)
-  return isError(opened) ? opened : opened.source.files
+  if (isError(opened)) return opened
+  const { attempt, session, source } = opened, released = attempt.status === 'submitted' && levelOf(sql, source.exam, session.id, Date.now()) === 'answers'
+  return released ? new Set([...source.files, ...fileIds(...source.questions.map(question => question.explanation))]) : source.files
 }
 
 // ---------------------------------------------------------------- saving
@@ -224,7 +233,7 @@ export function submitAttempt(sql: SqlStorage, id: number, caller: Caller, input
     const empty = settings.all ? source.questions.length - Object.keys(parse<Answers>(attempt.answers)).length : 0
     if (empty) return conflict(`Masih ada ${empty} soal yang belum dijawab.`, 'empty')
   }
-  const done = { ...opened, attempt: finish(sql, attempt, source, 'participant', now) }
+  const done = { ...opened, attempt: finish(sql, attempt, session, source, 'participant', now) }
   noteAttempt(sql, done, true)
   return stateOf(done, now)
 }
@@ -239,6 +248,8 @@ export type LinkInfo = {
   rules: AttemptPage['rules']
   /** An unfinished attempt to go on with, and how many tries are left. */
   attempt: number | null; triesLeft: number | null; name: string | null
+  /** An open link after its session: what this browser handed in, once released. */
+  results: { id: number; name: string }[]
 }
 
 /** The unfinished attempt this caller has in the session, if any. */
@@ -267,6 +278,8 @@ export function linkInfo(sql: SqlStorage, code: unknown, caller: Caller): LinkIn
     askGroup: session.entry === 'open' && session.ask_group ? wordsOf(getSetting(sql, 'ujian.kind')).group : null,
     rules: { watch: settings.watch, full: settings.full, lock: settings.lock, least: settings.least, all: settings.all },
     attempt: attempt && !over ? attempt.id : null, triesLeft: participant ? Math.max(0, settings.tries - triesOf(sql, participant.id, session.exam_id)) : null, name: participant?.name ?? null,
+    results: session.entry === 'open' && phaseOf(session, now) === 'done' && caller.device && levelOf(sql, source.exam, session.id, now) !== 'none'
+      ? sql.exec<{ id: number; name: string }>("SELECT id, name FROM ujian_attempts WHERE session_id = ? AND device_hash = ? AND status = 'submitted' ORDER BY id", session.id, caller.device).toArray() : [],
   }
 }
 
@@ -343,8 +356,19 @@ export function resumeAttempt(sql: SqlStorage, where: { id: number } | { code: s
 }
 
 export type MySession = Pick<LinkInfo, 'code' | 'title' | 'subject' | 'session' | 'room' | 'starts_at' | 'ends_at' | 'phase' | 'minutes' | 'attempt'> & { triesLeft: number }
+export type MyResult = { id: number; title: string; subject: string; submitted_at: string; score: number | null; passed: boolean | null; answers: boolean }
+/** Released results, the newest first: of each exam the try that counts. */
+function myResults(sql: SqlStorage, participantId: number, now: number): MyResult[] {
+  const rows = sql.exec<{ id: number; exam: number; session: number; participant: number; score: number | null; seconds: number; submitted_at: string }>("SELECT id, exam_id AS exam, session_id AS session, participant_id AS participant, score, coalesce(seconds, 0) AS seconds, submitted_at FROM ujian_attempts WHERE participant_id = ? AND status = 'submitted'", participantId).toArray()
+  return [...new Set(rows.map(row => row.exam))].flatMap(exam => {
+    const [best] = bestOf(rows.filter(row => row.exam === exam)), found = examOf(sql, exam), level = best && found ? levelOf(sql, found, best.session, now) : 'none'
+    if (!best || !found || level === 'none') return []
+    const { title, subject, settings } = found
+    return [{ id: best.id, title, subject, submitted_at: best.submitted_at, score: best.score, passed: best.score === null || settings.pass === null ? null : best.score >= settings.pass, answers: level === 'answers' }]
+  }).sort((a, b) => b.submitted_at.localeCompare(a.submitted_at))
+}
 /** A registered participant's own page: their sessions that are open or coming, running ones first. */
-export function mine(sql: SqlStorage, caller: Caller): { name: string; number: string; group: string; now: string; sessions: MySession[] } | AppError {
+export function mine(sql: SqlStorage, caller: Caller): { name: string; number: string; group: string; now: string; sessions: MySession[]; results: MyResult[] } | AppError {
   const participant = loggedIn(sql, caller.login)
   if (!participant) return NOT_LOGGED_IN
   const now = Date.now()
@@ -355,5 +379,5 @@ export function mine(sql: SqlStorage, caller: Caller): { name: string; number: s
     const { code, title, subject, session: name, room, starts_at, ends_at, phase, minutes, attempt, triesLeft } = info
     return [{ code, title, subject, session: name, room, starts_at, ends_at, phase, minutes, attempt, triesLeft: triesLeft ?? 0 }]
   })
-  return { name: participant.name, number: participant.number, group: participant.group_name, now: time(now), sessions }
+  return { name: participant.name, number: participant.number, group: participant.group_name, now: time(now), sessions, results: myResults(sql, participant.id, now) }
 }

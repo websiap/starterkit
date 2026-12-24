@@ -20,8 +20,9 @@ import { SessionForm } from './SessionForm'
 const PHASES: [Phase, string][] = [['open', 'Sedang berlangsung'], ['coming', 'Akan datang'], ['done', 'Selesai']]
 type Editing = { session: SessionRow } | { makeup: SessionRow }
 
-export function Sessions({ page, creating, onCreate }: { page: ExamPage; creating: boolean; onCreate: (open: boolean) => void }) {
-  const { exam, sessions } = page, [editing, setEditing] = useState<Editing | null>(null), [asking, setAsking] = useState<{ what: 'close' | 'delete'; session: SessionRow } | null>(null), [why, setWhy] = useState<SessionRow | null>(null), who = useWords().participant.toLowerCase()
+/** `makeup`: opens at once with a makeup session for those who missed this one. */
+export function Sessions({ page, creating, onCreate, makeup }: { page: ExamPage; creating: boolean; onCreate: (open: boolean) => void; makeup?: SessionRow }) {
+  const { exam, sessions } = page, [editing, setEditing] = useState<Editing | null>(makeup ? { makeup } : null), [asking, setAsking] = useState<{ what: 'close' | 'delete'; session: SessionRow } | null>(null), [why, setWhy] = useState<SessionRow | null>(null), who = useWords().participant.toLowerCase()
   const card = (session: SessionRow) => <Card key={session.id} session={session} usable={exam.status === 'published'} onEdit={() => setEditing({ session })} onMakeup={() => setEditing({ makeup: session })} onClose={() => setAsking({ what: 'close', session })} onDelete={() => setAsking({ what: 'delete', session })} onWhy={() => setWhy(session)} />
   const closing = asking?.what === 'close', path = `/api/ujian/sessions/${asking?.session.id}`, working = (asking?.session.started ?? 0) - (asking?.session.submitted ?? 0)
   return <>

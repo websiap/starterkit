@@ -31,9 +31,10 @@ export default function Exams() {
     {creating && <TitleDialog subjects={[...new Set(exams.map(exam => exam.subject).filter(Boolean))]} onClose={() => setCreating(false)} onSave={async value => { const { id } = await request<{ id: number }>('/api/ujian/exams', 'POST', value); navigate(`/app/ujian/${id}`) }} />}
   </div>
 }
-function State({ exam: { status, sessions } }: { exam: ExamSummary }) {
+function State({ exam: { status, sessions, waiting } }: { exam: ExamSummary }) {
   if (status === 'draft') return <Badge variant="outline">Draf</Badge>
   if (status === 'archived') return <Badge variant="outline">Diarsipkan</Badge>
+  if (waiting) return <Badge className="bg-warning text-warning-foreground">{waiting} perlu dikoreksi</Badge>
   return sessions.open ? <Badge className="bg-success text-success-foreground">{sessions.open} sesi berlangsung</Badge> : <Badge variant="secondary">{sessions.coming ? `${sessions.coming} sesi akan datang` : sessions.done ? `${sessions.done} sesi selesai` : 'Terbit'}</Badge>
 }
 

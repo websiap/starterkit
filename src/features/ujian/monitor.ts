@@ -91,7 +91,7 @@ export function addMinutes(sql: SqlStorage, userId: number, sessionId: number, a
 export function submitFor(sql: SqlStorage, userId: number, sessionId: number, attemptId: number): { ok: true } | AppError {
   const open = target(sql, userId, sessionId, attemptId)
   if (isError(open)) return open
-  done(sql, open, finish(sql, open.attempt, paperOf(sql, open.exam.id)!, 'proctor', Date.now()), 'submit')
+  done(sql, open, finish(sql, open.attempt, open.session, paperOf(sql, open.exam.id)!, 'proctor', Date.now()), 'submit')
   return { ok: true }
 }
 

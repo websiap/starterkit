@@ -136,7 +136,7 @@ Links from a session to groups, single participants, and staff accounts. PK over
 
 ### `ujian_attempts` (one row per try, with all its answers)
 
-`id`, `session_id`, `exam_id`, `participant_id` NULL, `name`, `group_name` (copied at the start, so results outlive changes), `try` (1, 2, …), `seed`, `status` (`active`|`locked`|`submitted`), `answers` (JSON: question id → answer), `flags` (JSON: doubtful questions), `plays` (JSON: audio file id → times played), `revision`, `started_at`, `paused_before` (the session's `paused_seconds` at the start), `extra_seconds`, `violations`, `submitted_at` NULL, `submitted_by` (`participant`|`time`|`proctor`), `scores` (JSON: question id → points, null while an essay waits), `score` NULL (0–100), `device_hash`, `resume_code` NULL.
+`id`, `session_id`, `exam_id`, `participant_id` NULL, `name`, `group_name` (copied at the start, so results outlive changes), `try` (1, 2, …), `seed`, `status` (`active`|`locked`|`submitted`), `answers` (JSON: question id → answer), `flags` (JSON: doubtful questions), `plays` (JSON: audio file id → times played), `revision`, `started_at`, `paused_before` (the session's `paused_seconds` at the start), `extra_seconds`, `violations`, `submitted_at` NULL, `submitted_by` (`participant`|`time`|`proctor`), `scores` (JSON: question id → points, null while an essay waits), `score` NULL (0–100), `seconds` NULL (time worked without pauses, written on submit), `device_hash`, `resume_code` NULL.
 
 UNIQUE (`participant_id`, `exam_id`, `try`). Index on `session_id`, and a partial one on it for attempts not submitted yet (the alarm). None includes a column that autosave changes, so **one save writes one row**.
 
@@ -202,7 +202,7 @@ Screen **Siswa** (or its equivalent): search by name or number, filter by group,
 
 ## 7. Exams and sessions
 
-The exam's page has three tabs: **Soal**, **Pengaturan**, **Sesi**. A draft opens on Soal, a published exam on Sesi.
+The exam's page has the tabs **Soal**, **Pengaturan**, **Sesi**, and, once somebody took it, **Hasil**. A draft opens on Soal, a published exam on Sesi, and on Hasil when all its sessions are over.
 
 An exam takes questions from one or more banks, in one sheet: pick a bank, narrow by tag, type, or text, then tick questions, or let **Ambil acak** tick n of those that match. The ticks can be changed before they are added, so the random choice is made once and everybody gets the same questions. Only active questions of active banks are listed. "Hanya ada {n} soal yang cocok." At most 200 questions.
 
@@ -222,7 +222,7 @@ An exam takes questions from one or more banks, in one sheet: pick a bank, narro
 
 - **Terbitkan** copies the questions into the exam and freezes its questions. Refused when empty: "Tambahkan paling sedikit satu soal.", and while a question or its bank is switched off: "{n} soal tidak aktif. Aktifkan lagi atau keluarkan dari ujian."; the draft marks those questions, so none disappears unnoticed. Without an attempt or a session, the exam may go back to draft: "Ujian ini punya {n} sesi. Hapus sesinya dulu." With an attempt: "Ujian ini sudah dikerjakan, jadi soalnya tidak bisa diubah."
 - After publishing, only the settings about results can change (release, what it shows, ranking, passing score); the others need the draft again.
-- **Correcting a key** in a published exam: the key, accepted answers, or points of a question. Every submitted attempt is graded again in the same write. Points a teacher gave for essays stay.
+- **Correcting a key** in a published exam: the key, accepted answers, or points of a question. Every submitted attempt is graded again in the same write. Points a teacher gave for essays stay (at most the question's points). A `single` question may then have more than one right option, for a question that turned out to have two good answers.
 - Exams with attempts can be archived. Only an admin deletes one, after typing its title; its results go too.
 
 **Sessions** of a published exam: name, room, start and end, entry, groups and single participants (registered), proctors, and whether a token is needed.

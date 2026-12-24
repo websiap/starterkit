@@ -10,6 +10,7 @@ import { forgetNotes } from './live'
 import * as monitor from './monitor'
 import * as participants from './participants'
 import { migrations } from './schema'
+import * as results from './results'
 import * as schedule from './schedule'
 import * as sessions from './sessions'
 import * as setup from './setup'
@@ -102,6 +103,14 @@ const plugin = definePlugin({
     ujianPause: change(monitor.pauseSession),
     ujianResume: timed(monitor.resumeSession),
     ujianTokenRenew: change(monitor.renewToken),
+
+    ujianResults: look(results.resultsPage),
+    ujianReview: look(results.reviewAttempt),
+    ujianRecap: look(results.recap),
+    ujianRelease: change(results.releaseExam),
+    ujianKeyCorrect: change(results.correctExamKey),
+    ujianEssays: look(results.essayPage),
+    ujianEssayGrade: change(results.gradeEssays),
 
     ujianLogin: change(participants.login),
     ujianLogout: change(participants.logout),

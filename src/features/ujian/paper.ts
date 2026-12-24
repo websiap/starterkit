@@ -1,7 +1,7 @@
 // One participant's paper (SPEC 8 and 11): the order they see, what they are sent, and their answers turned back into the
 // question's own places. The order comes from the attempt's seed, which never leaves the server: an ordering question
 // stores its items in the right order, so sending a place (or the seed) would send the key. Pure.
-import { LIMITS, type Answer, type ExamQuestion, type Keyed, type ShownQuestion } from './contract'
+import { LIMITS, type Answer, type ExamQuestion, type Keyed, type ReviewItem, type ShownQuestion } from './contract'
 
 /** Repeatable random numbers (0 to 1) for one attempt and one purpose. FNV-1a, then mulberry32. */
 function random(seed: string, key: string) {
@@ -130,4 +130,12 @@ export function showAnswer(question: ExamQuestion, seed: string, mix: boolean, a
     case 'category': return Object.fromEntries(Object.entries(answer as Record<string, number>).map(([own, group]) => [order.indexOf(Number(own)), group]))
     default: return answer
   }
+}
+
+/** A question with its key and an answer. Options stand where the participant saw them, so "B" means the same to everybody. */
+export function reviewQuestion(question: ExamQuestion, seed: string, mix: boolean, answer: Answer | undefined, got: number | null): ReviewItem {
+  const { position: _, ...rest } = question
+  if (question.type !== 'single' && question.type !== 'multiple') return { ...rest, answer: answer ?? null, got } as ReviewItem
+  const options = places(question, seed, mix).map(i => question.content.options[i]!)
+  return { ...rest, content: { options }, answer: answer === undefined ? null : showAnswer(question, seed, mix, answer) as Answer, got } as ReviewItem
 }

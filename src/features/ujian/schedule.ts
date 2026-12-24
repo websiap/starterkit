@@ -29,7 +29,7 @@ export const invited = (sql: SqlStorage, session: Session): Member[] => {
 }
 const startedExam = (sql: SqlStorage, examId: number) => new Set(sql.exec<{ id: number }>('SELECT DISTINCT a.participant_id AS id FROM ujian_attempts a JOIN ujian_sessions s ON s.id = a.session_id WHERE s.exam_id = ? AND a.participant_id IS NOT NULL', examId).toArray().map(row => row.id))
 /** Expected in this session, never started the exam, and not waiting for another session of it. */
-function absentOf(sql: SqlStorage, session: Session): Member[] {
+export function absentOf(sql: SqlStorage, session: Session): Member[] {
   const started = startedExam(sql, session.exam_id), absent = invited(sql, session).filter(person => !started.has(person.id))
   if (!absent.length) return []
   const waiting = new Set(liveSessions(sql).filter(other => other.exam_id === session.exam_id && other.id !== session.id).flatMap(other => invited(sql, other).map(person => person.id)))
@@ -134,7 +134,7 @@ export function closeSession(sql: SqlStorage, userId: number, id: number): { sub
   const open = sql.exec<{ id: number }>("SELECT id FROM ujian_attempts WHERE session_id = ? AND status <> 'submitted'", id).toArray()
   for (const row of open) {
     const attempt = attemptOf(sql, row.id)!, deadline = deadlineOf(session, attempt, exam.settings.minutes, now)
-    noteAttempt(sql, { attempt: finish(sql, attempt, source, deadline <= now ? 'time' : 'proctor', Math.min(deadline, now)), session, source })
+    noteAttempt(sql, { attempt: finish(sql, attempt, session, source, deadline <= now ? 'time' : 'proctor', Math.min(deadline, now)), session, source })
   }
   sql.exec('UPDATE ujian_sessions SET closed_at = ?, paused_seconds = ?, paused_at = NULL WHERE id = ?', time(Math.min(now, sessionEnd(session, now))), pausedMs(session, now) / 1000, id)
   logAction(sql, id, userId, 'close')

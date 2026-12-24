@@ -153,10 +153,11 @@ export function listExams(sql: SqlStorage, userId: number): { exams: ExamSummary
     count[phaseOf(times, now)]++
     phases.set(exam_id, count)
   }
+  const waiting = new Map(sql.exec<{ id: number; n: number }>("SELECT exam_id AS id, count(*) AS n FROM ujian_attempts WHERE status = 'submitted' AND score IS NULL GROUP BY exam_id").toArray().map(row => [row.id, row.n]))
   return { exams: sql.exec<{ id: number; title: string; subject: string; status: Exam['status']; settings: string; owner_id: number | null; owner: string; questions: number }>(`SELECT e.id, e.title, e.subject, e.status, e.settings, e.owner_id, coalesce(nullif(u.display_name, ''), u.username, '') AS owner,
       CASE e.status WHEN 'draft' THEN (SELECT count(*) FROM ujian_exam_picks p WHERE p.exam_id = e.id) ELSE (SELECT count(*) FROM ujian_exam_questions q WHERE q.exam_id = e.id) END AS questions
     FROM ujian_exams e LEFT JOIN users u ON u.id = e.owner_id WHERE ? OR e.owner_id = ? ORDER BY e.id DESC`, Number(me.admin), me.id).toArray()
-    .map(({ settings, owner_id, ...exam }) => ({ ...exam, minutes: (JSON.parse(settings) as ExamSettings).minutes, own: owner_id === me.id, sessions: phases.get(exam.id) ?? { coming: 0, open: 0, done: 0 }, waiting: 0 })) }
+    .map(({ settings, owner_id, ...exam }) => ({ ...exam, waiting: waiting.get(exam.id) ?? 0, minutes: (JSON.parse(settings) as ExamSettings).minutes, own: owner_id === me.id, sessions: phases.get(exam.id) ?? { coming: 0, open: 0, done: 0 } })) }
 }
 
 type ItemRow = Omit<ExamItem, 'content' | 'usable' | 'mineBank'> & { content: string; usable: number; bank_owner: number | null }
@@ -169,7 +170,7 @@ export function readExam(sql: SqlStorage, userId: number, examId: number): Omit<
     : sql.exec<ItemRow>(`SELECT ${fields}, NULL AS bank, NULL AS bank_id, NULL AS bank_owner, 1 AS usable FROM ujian_exam_questions q WHERE q.exam_id = ? ORDER BY q.position`, examId)).toArray()
   const passages = draft ? sql.exec<{ id: number; body: string }>('SELECT id, body FROM ujian_passages WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify([...new Set(items.flatMap(item => item.passage_id ?? []))])) : sql.exec<{ id: number; body: string }>('SELECT id, body FROM ujian_exam_passages WHERE exam_id = ?', examId)
   return {
-    exam, own: exam.owner_id === me.id, owner: exam.owner_id === null ? '' : staff(sql, exam.owner_id)?.name ?? '', passages: passages.toArray(), attempts: hasAttempts(sql, examId),
+    exam, own: exam.owner_id === me.id, owner: exam.owner_id === null ? '' : staff(sql, exam.owner_id)?.name ?? '', passages: passages.toArray(), attempts: hasAttempts(sql, examId), waiting: sql.exec<{ n: number }>("SELECT count(*) AS n FROM ujian_attempts WHERE exam_id = ? AND status = 'submitted' AND score IS NULL", examId).one().n,
     items: items.map(({ content, usable, bank_owner, ...item }) => ({ ...item, content: JSON.parse(content), usable: !!usable, mineBank: draft && owns(me, bank_owner) }) as ExamItem),
   }
 }

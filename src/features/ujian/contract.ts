@@ -74,8 +74,31 @@ export type AttemptPage = AttemptState & {
   paper: Paper | null
   answers: Record<string, unknown>; flags: Record<string, true>; plays: Record<string, number>
   /** Only once the exam's settings release it. */
-  result: { score: number | null; waiting: boolean; passed: boolean | null } | null
+  result: Result | null
 }
+
+/** One question with its key and somebody's answer, both in the same places. */
+export type ReviewItem = Omit<ExamQuestion, 'position' | 'content' | 'type'> & Keyed & { answer: Answer | null; got: number | null }
+export type Review = { items: ReviewItem[]; passages: { id: number; body: string }[] }
+export type Ranking = { place: number | null; of: number; top: { place: number; name: string }[]
+  /** Nobody works any more and every essay is graded. */
+  final: boolean }
+/** What the exam's settings let a participant see (SPEC 11). `best`: of all their tries, when there are more. */
+export type Result = { score: number | null; waiting: boolean; passed: boolean | null; best: number | null; ranking: Ranking | null; review: Review | null }
+
+/** A submitted attempt on the results page: each participant's best. */
+export type ResultRow = { id: number; participant: number | null; name: string; number: string; group: string; session: number; tries: number; score: number | null; seconds: number; violations: number; submitted_at: string; submitted_by: AttemptState['submitted_by'] }
+export type ResultsPage = {
+  sessions: { id: number; name: string; phase: Phase }[]; rows: ResultRow[]; working: number
+  absent: { name: string; number: string; group: string; session: number }[]
+  /** Essays that wait, with how many answers. */
+  essays: { id: number; n: number; body: string; points: number; waiting: number }[]
+}
+export type AttemptReview = Review & { id: number; exam_id: number; row: Omit<ResultRow, 'tries'>; session: string; started_at: string; leaves: { kind: Violation; created_at: string }[]; others: { id: number; try: number; score: number | null }[] }
+export type EssayAnswer = { attempt: number; name: string; group: string; text: string; points: number | null }
+export type EssayPage = { id: number; n: number; body: string; points: number; rubric: string; passage: string | null; answers: EssayAnswer[]; empty: number }
+/** For the spreadsheet: points and answers of the attempts that count. */
+export type Recap = { questions: ExamQuestion[]; rows: { id: number; scores: Record<string, number | null>; answers: Answers }[] }
 
 export const LIMITS = { body: 10_000, passage: 20_000, explanation: 5_000, rubric: 5_000, option: 2_000, answer: 200, essay: 20_000, examQuestions: 200, bankQuestions: 1_000, importRows: 200, importTotal: 2_000 } as const
 
@@ -108,7 +131,7 @@ export type SessionRow = {
   absent: string[]
   problems: string[]
 }
-export type ExamPage = { exam: Exam; owner: string; own: boolean; items: ExamItem[]; passages: { id: number; body: string }[]; sessions: SessionRow[]; attempts: number }
+export type ExamPage = { exam: Exam; owner: string; own: boolean; items: ExamItem[]; passages: { id: number; body: string }[]; sessions: SessionRow[]; attempts: number; waiting: number }
 /** What the session form says while it is filled in. */
 export type SessionNotes = { expected: number; taken: string[]; day: number }
 

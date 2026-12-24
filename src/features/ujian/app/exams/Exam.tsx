@@ -16,6 +16,7 @@ import { RowActions } from '@/ui/RowActions'
 import { request, type Workspace } from '@/ui/shared'
 import type { ExamPage } from '../../contract'
 import { failed } from '../bank/Ask'
+import { Results } from '../results/Results'
 import { TitleDialog } from './Exams'
 import { Questions } from './Questions'
 import { Sessions } from './Sessions'
@@ -27,11 +28,13 @@ export default function Exam() {
   return data ? <Page key={data.exam.id} page={data} /> : <div className="space-y-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-64" /></div>
 }
 
-const TABS = ['soal', 'pengaturan', 'sesi'] as const
+const TABS = ['soal', 'pengaturan', 'sesi', 'hasil'] as const
 function Page({ page }: { page: ExamPage }) {
   const { exam, items, sessions } = page, draft = exam.status === 'draft', path = `/api/ujian/exams/${exam.id}`, navigate = useNavigate(), { user } = useOutletContext<Workspace>()
-  const [params, setParams] = useSearchParams(), tab = TABS.find(name => name === params.get('bagian')) ?? (draft ? 'soal' : 'sesi'), go = (name: string) => setParams({ bagian: name }, { replace: true })
-  const [dialog, setDialog] = useState<'title' | 'publish' | 'draft' | 'delete' | null>(null), [form, setForm] = useState(false), [typed, setTyped] = useState('')
+  const [params, setParams] = useSearchParams(), results = !draft && page.attempts > 0, asked = TABS.find(name => name === params.get('bagian'))
+  // Once every session is over, what somebody comes for is the results.
+  const tab = asked && (asked !== 'hasil' || results) ? asked : draft ? 'soal' : results && sessions.every(session => session.phase === 'done') ? 'hasil' : 'sesi', go = (name: string) => setParams({ bagian: name }, { replace: true })
+  const [dialog, setDialog] = useState<'title' | 'publish' | 'draft' | 'delete' | null>(null), [form, setForm] = useState(false), [typed, setTyped] = useState(''), [makeup, setMakeup] = useState<number | null>(null)
   const off = items.filter(item => !item.usable).length, close = (open: boolean) => { if (!open) { setDialog(null); setTyped('') } }
   const archive = (on: boolean) => void request(`${path}/archive`, 'POST', { on }).then(() => toast.success(on ? 'Ujian diarsipkan.' : 'Ujian dikeluarkan dari arsip.'), failed)
   const publish = () => { if (!items.length) return toast.error('Tambahkan paling sedikit satu soal.'); if (off) return toast.error(`${off} soal tidak aktif. Aktifkan lagi atau keluarkan dari ujian.`); setDialog('publish') }
@@ -43,10 +46,11 @@ function Page({ page }: { page: ExamPage }) {
       <RowActions label="Pilihan ujian" actions={[{ label: 'Ubah judul', icon: Pencil, onSelect: () => setDialog('title') }, { label: 'Kembalikan ke draf', icon: Undo2, hidden: exam.status !== 'published' || page.attempts > 0, onSelect: () => setDialog('draft') },
         { label: 'Arsipkan', icon: Archive, hidden: exam.status !== 'published', onSelect: () => archive(true) }, { label: 'Keluarkan dari arsip', icon: ArchiveRestore, hidden: exam.status !== 'archived', onSelect: () => archive(false) }]}
         danger={[{ label: 'Hapus', icon: Trash2, hidden: page.attempts > 0 && user.role !== 'admin', onSelect: () => setDialog('delete') }]} /></>} />
-    <Tabs value={tab} onValueChange={go} className="gap-5"><TabsList className="h-10 w-full sm:w-fit"><TabsTrigger value="soal" className="sm:px-5">Soal <span className="opacity-60">{items.length}</span></TabsTrigger><TabsTrigger value="pengaturan" className="sm:px-5">Pengaturan</TabsTrigger><TabsTrigger value="sesi" className="sm:px-5">Sesi{sessions.length > 0 && <span className="opacity-60">{sessions.length}</span>}</TabsTrigger></TabsList>
+    <Tabs value={tab} onValueChange={go} className="gap-5"><TabsList className="h-10 w-full sm:w-fit"><TabsTrigger value="soal" className="sm:px-5">Soal <span className="opacity-60">{items.length}</span></TabsTrigger><TabsTrigger value="pengaturan" className="sm:px-5">Pengaturan</TabsTrigger><TabsTrigger value="sesi" className="sm:px-5">Sesi{sessions.length > 0 && <span className="opacity-60">{sessions.length}</span>}</TabsTrigger>{results && <TabsTrigger value="hasil" className="sm:px-5">Hasil{page.waiting > 0 && <span className="size-2 rounded-full bg-warning"><span className="sr-only">, ada uraian yang menunggu koreksi</span></span>}</TabsTrigger>}</TabsList>
       <TabsContent value="soal" className="space-y-4"><Questions page={page} /></TabsContent>
       <TabsContent value="pengaturan" className="space-y-4"><Settings exam={exam} /></TabsContent>
-      <TabsContent value="sesi" className="space-y-6"><Sessions page={page} creating={form} onCreate={setForm} /></TabsContent></Tabs>
+      <TabsContent value="sesi" className="space-y-6"><Sessions key={makeup ?? 0} page={page} creating={form} onCreate={open => { setForm(open); setMakeup(null) }} makeup={sessions.find(session => session.id === makeup)} /></TabsContent>
+      {results && <TabsContent value="hasil" className="space-y-6"><Results page={page} onMakeup={session => { setMakeup(session); go('sesi') }} /></TabsContent>}</Tabs>
     {dialog === 'title' && <TitleDialog heading="Ubah judul" value={{ title: exam.title, subject: exam.subject }} onClose={() => setDialog(null)} onSave={value => request(path, 'PUT', value)} />}
     <ConfirmDialog open={dialog === 'publish'} onOpenChange={close} title="Terbitkan ujian?" description={`${items.length} soal, ${exam.settings.minutes} menit. Setelah terbit, soalnya tidak bisa diubah, dan kamu bisa membuat sesi.`} confirmLabel="Terbitkan" onConfirm={async () => { await request(`${path}/publish`, 'POST', {}); go('sesi'); toast.success('Ujian diterbitkan.') }} />
     <ConfirmDialog open={dialog === 'draft'} onOpenChange={close} title="Kembalikan ke draf?" description="Soal dan pengaturannya bisa diubah lagi. Isinya diambil dari bank soal seperti sekarang, dan ujian perlu diterbitkan ulang." confirmLabel="Kembalikan" onConfirm={async () => { await request(`${path}/unpublish`, 'POST', {}); go('soal'); toast.success('Ujian kembali jadi draf.') }} />
