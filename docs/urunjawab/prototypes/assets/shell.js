@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const user = role.user
   const item = (i) => `<a href="${i.href}" data-active="${i.id === page.dataset.page}"
       class="flex h-8 w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&>svg]:size-4 [&>svg]:shrink-0">
-      <i data-lucide="${i.icon}"></i><span class="truncate">${i.label}</span>${i.count ? `<span data-count="${i.id}" class="ml-auto text-xs font-medium tabular-nums">${i.count() || ''}</span>` : ''}</a>`
+      <i data-lucide="${i.icon}"></i><span class="truncate">${i.label}</span></a>`
   const sidebar = `<aside id="sidebar" class="no-print fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-transform md:translate-x-0">
     <div class="flex flex-col gap-2 p-2">
       <a href="${PROTO.app.home}" class="flex h-12 items-center gap-2 rounded-md p-2 hover:bg-sidebar-accent">
@@ -49,7 +49,8 @@ document.addEventListener('DOMContentLoaded', () => {
       <span class="truncate font-normal text-foreground">${page.dataset.title || current?.label || ''}</span>
     </nav>
     <div class="ml-auto flex items-center gap-2">
-      <a class="btn btn-ghost btn-sm" href="situs-beranda.html"><i data-lucide="arrow-left"></i>Ke situs</a>
+      ${groups.flatMap((g) => g.items).filter((i) => i.count).map((i) => `<a class="btn btn-ghost btn-sm" href="${i.href}" aria-label="${i.label}" title="${i.label}"><i data-lucide="${i.icon}"></i><span data-count="${i.id}" class="tabular-nums">${i.count()}</span></a>`).join('')}
+      <a class="btn btn-ghost btn-sm max-sm:hidden" href="situs-beranda.html"><i data-lucide="arrow-left"></i>Ke situs</a>
       <button class="btn btn-ghost btn-icon size-8" aria-label="Tema" onclick="document.documentElement.classList.toggle('dark')"><i data-lucide="sun-moon"></i></button>
     </div>
   </header>`
@@ -79,8 +80,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /** Shared bits for pages. */
 window.UI = {
-  /** Draws the sidebar's numbers again after an action. */
-  counts() { for (const i of PROTO.nav.flatMap((g) => g.items)) { const el = document.querySelector(`[data-count="${i.id}"]`); if (el) el.textContent = i.count() || '' } },
+  /** Draws the top bar's numbers again after an action. */
+  counts() { for (const i of PROTO.nav.flatMap((g) => g.items)) { const el = document.querySelector(`[data-count="${i.id}"]`); if (el) el.textContent = i.count() } },
   /** The prototype bar's content: who looks, the page list, and the reset. */
   viewer: () => `<label class="flex items-center gap-2"><span class="font-medium text-foreground">Prototipe</span> lihat sebagai
       <select class="h-7 rounded-md border bg-background px-1.5 text-xs text-foreground" onchange="S.role = this.value; location.reload()">${PROTO.roles.map((r) => `<option value="${r.id}" ${r.id === S.role ? 'selected' : ''}>${r.label}</option>`).join('')}</select></label>

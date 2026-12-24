@@ -1,43 +1,134 @@
 # UrunJawab: build plan
 
-Status: not started (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 0, last step (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
-- In the project's own repository, work on a branch and merge to `main` through a pull request; on a `usecase/*` branch of the starter, commit to that branch and never merge it into the starter's `main`. Take starter changes with `bun run sync-upstream`.
-- One plugin per area of the app; `Db` methods, migrations, and tables start with its name. Access is resolved in the Durable Object.
+- Commit to `usecase/urunjawab`; never merge it into the starter's `main`. Take starter changes with `bun run sync-main`.
+- One plugin, `src/features/urunjawab/`; `Db` methods start with `urunjawab`, migrations with `urunjawab_`, tables with `uj_`. Access is resolved in the Durable Object.
 - Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`.
-- Each step ends with `bun run check`, `bun run test`, and a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
-- A step that needs a starter change (a filter, a slot) is marked "needs main first": it is made in the starter, then synced.
+- Each step ends with `bun run check`, `bun run test`, and, when it has a screen, a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
+- Code taken from another branch (SPEC "Reuse") is copied with its tests, never imported.
+- No step needs a starter change so far. The user allows one where the app really needs it (2026-12-24): mark the step "needs main first", make it in the starter with the old behaviour as its default, then sync.
 - Rewrite `HANDOFF.md` at the end of every session.
 
-## Phases
+## Decisions for the build
 
-<!-- Phases follow SPEC's features in an order that gives a usable app early. For a large project, keep one file per phase in phases/ (see phases/F0-example.md) and list them here as a table: Phase | File | Status. -->
+- **One function changes a post's status** (`setStatus` in `posts.ts`). Publishing, rejecting, deleting, and restoring all go through it, in one transaction: `listed`, `answer_count`, tag counts, `hot`, the author's points, and (from phase 6) the search row. Later phases extend it; nothing else writes `uj_posts.status`.
+- **Points are changed by the difference**, together with the vote, acceptance, or status that causes it. A test recounts them from the votes and compares.
+- **Public pages are rendered by the server**, with one React client entry for what needs the browser: votes, comments, the editor, dialogs. The session user comes from the starter's `authStatus`.
+- **The server's files follow the subject**: `posts.ts`, `votes.ts`, `comments.ts`, `review.ts`, `tags.ts`, `profiles.ts`, `notifications.ts`, `reports.ts`, each running inside the Durable Object. `plugin.ts` only delegates.
+
+## Phases
 
 ### 0. Project setup
 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
-- [ ] SPEC approved by the user.
-- [ ] Prototypes for the main screens reviewed by the user.
-- [ ] Starter plugins the app does not need disabled in `src/project/config.ts` (from SPEC).
+- [x] SPEC approved by the user (2026-12-24).
+- [x] Prototypes for the main screens reviewed by the user (2026-12-24).
+- [ ] `src/project/config.ts`: `disabled: ['home', 'notes']`, `areas: 'combined'`, `address: 'kamu'`.
 
-Exit: SPEC approved, prototypes reviewed.
+Exit: SPEC approved, prototypes reviewed, the starter's own tests pass with those plugins off.
 
-### 1. <!-- first feature -->
+### 1. Questions, answers, and review: data and rules
 
-- [ ] <!-- step: migration, Db methods, routes, page -->
+- [ ] Migration `urunjawab_0001_core`: `uj_profiles`, `uj_posts`, `uj_questions`, `uj_tags`, `uj_question_tags`. `contract.ts`: types, limits, slugs, and the input checks with SPEC section 5's messages.
+- [ ] Profiles: handle from the display name, made at the first write; who is a moderator and who is approved.
+- [ ] Ask and answer, `pending` or `published`; at most 3 waiting; `setStatus`; tags chosen from the existing ones or created.
+- [ ] Approve and reject; an edit of one's own waiting or rejected post.
+- [ ] API routes for all of these, thin.
 
-Exit: <!-- what the user can do -->. Tests: <!-- TC ids from SPEC -->.
+Exit: through the API a new account asks, a moderator approves, and the question and its answers can be read. Tests: TC-03, TC-04, TC-06.
+
+### 2. The public site
+
+- [ ] Document, header, footer, and theme (copy the approach of `usecase/feedback`, `portal/Document.tsx`), with the site name and logo from the starter's settings.
+- [ ] Markdown renderer from `usecase/feedback` (`markdown.ts`), adding `rel="ugc nofollow noopener"`; dependency `markdown-it`.
+- [ ] `/` with its three sorts, `/tag`, `/tag/<slug>`, `/t/<id>/<slug>` with answers; paging; empty and not-found pages.
+- [ ] Client entry: `/tanya`, the answer form, the editor with preview; a visitor goes to login and comes back.
+- [ ] Demo data for local work, `scripts/seed-urunjawab-demo.ts` (approach of `usecase/feedback`).
+
+Exit: a visitor browses and an admin asks and answers in the browser. Tests: TC-17.
+
+### 3. Review queue and first staff pages
+
+- [ ] `/app/moderasi`, tab `Antrean`: approve, and reject with a reason.
+- [ ] `/app/tulisan`: own posts by status, the reason of a rejection, "Sunting dan kirim lagi". `/app` leads here until phase 7.
+- [ ] `/admin/moderator` and `/admin` (numbers, and what setup still lacks: Google login).
+- [ ] `client.ts`: sidebar entries by right, and the number waiting in the top bar (`header` slot).
+
+Exit: the whole path of a new account works in the browser, from the first question to a published one. No SPEC check is finished here; the rules under it are phase 1's.
+
+### 4. Comments, votes, and accepted answers
+
+- [ ] Migration `urunjawab_0002_votes_comments`: `uj_votes`, `uj_comments`.
+- [ ] Votes: up, down, change, withdraw; `vote_count`, `hot`, and points in the same transaction. The level needed for a downvote comes in phase 5.
+- [ ] Accepted answer: accept, change, withdraw, with points.
+- [ ] Comments: write and delete.
+- [ ] The vote control, comments, and "Terima jawaban ini" on the question page.
+
+Exit: members vote, comment, and mark the answer that solved it. Tests: TC-05, TC-08, TC-09.
+
+### 5. Levels, editing, deleting, and closing
+
+- [ ] Settings: `Reputasi` and the three thresholds; one function that says which rights an account has, with reputation on and off, used by every rule.
+- [ ] Downvotes and new tags by level.
+- [ ] Migration `urunjawab_0003_revisions`: editing one's own and other people's posts, the 5-minute rule, the 409, `/t/<id>/riwayat`.
+- [ ] Deleting and restoring, with the tab `Dihapus`.
+- [ ] Closing and reopening, with the duplicate's link.
+- [ ] Points and level beside names on the public site.
+
+Exit: rights follow points, and an admin can turn that off. Tests: TC-07, TC-10, TC-11, TC-12, TC-13, TC-14, TC-20.
+
+### 6. Search, similar questions, and SEO
+
+- [ ] Migration `urunjawab_0004_search`: `uj_search` (FTS5, trigram), filled from the published posts; `setStatus` and edits keep it current. Query helpers from `usecase/feedback` (`search.ts`).
+- [ ] `/cari`, and "Tanyakan ini" when nothing is found.
+- [ ] Similar questions on `/tanya`.
+- [ ] Canonical URLs, descriptions, `QAPage` data, `noindex`; `/sitemap.xml` and `/robots.txt` from `usecase/blog`.
+
+Exit: a solved question can be found on the site and by a search engine. Tests: TC-02, TC-15, TC-16, TC-26.
+
+### 7. Profiles and notifications
+
+- [ ] `/u/<handle>`, and `/app/profil` with bio and levels.
+- [ ] Migration `urunjawab_0005_notifications`; the seven kinds, mentions in comments, at most 100 kept. Approach of `usecase/ruangtim` (`notifications.ts`), without sockets.
+- [ ] `/app` becomes `Notifikasi`; the bell with the unread number on the public site and in the top bar.
+- [ ] Deleted accounts: "Pengguna dihapus" everywhere, with counts and points of others unchanged.
+
+Exit: members hear about answers and have a public page that never shows their email. Tests: TC-01, TC-18, TC-23, TC-24.
+
+### 8. Reports, tags, and limits
+
+- [ ] Migration `urunjawab_0006_reports`: reporting posts and comments; the tab `Laporan`.
+- [ ] `/app/moderasi/tag`: rename, describe, merge, delete.
+- [ ] "Cabut persetujuan" on the public profile.
+- [ ] Migration `urunjawab_0007_rate`: daily limits (`usecase/feedback`, `rate.ts`); `uj_rate` in `rowlessTables`.
+- [ ] Turnstile for accounts not yet approved: settings and check from `usecase/shopkit`; `/admin` says when it is not set.
+
+Exit: moderators keep the community clean without an admin's help. Tests: TC-19, TC-21, TC-22, TC-25.
+
+### 9. Quota and final check
+
+- [ ] Memory cache in the Durable Object and the Worker's 30-second cache for visitors (`usecase/feedback`, `cache.ts`); signed-in requests skip the Worker's.
+- [ ] Measure the rows read by `/`, a question, a tag, and search with 50,000 seeded questions; compare with SPEC section 11 and fix what is over.
+- [ ] The whole path in the browser with every role, at desktop width and at 360 px.
+- [ ] Install steps for an admin in `README.md`: Google login, public signup, Turnstile, first moderator.
+
+Exit: ready for a first deploy. Tests: TC-27, TC-28.
 
 ### Last. Release
 
-- [ ] Tag a release only when the user asks (`websiap-release` skill).
+- [ ] `title` and `description` in `src/project/installer.json`, when the app goes to the installer catalog.
+- [ ] Deploy and tag a release only when the user asks (`websiap-release` skill).
 
 ## Later
 
-<!-- Ideas agreed as out of scope for now. -->
+- Private communities for teams.
+- Image upload.
+- Following tags and questions; email notifications.
+- Badges, AI answers from the archive, MCP tools for questions.
 
 ## Progress log
 
-- 2026-12-24: project created. <!-- Dated entries; mark user-driven changes "(user)". -->
+- 2026-12-24: project created; SPEC approved (user); prototypes of every screen approved (user); this plan written.

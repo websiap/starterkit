@@ -5,13 +5,14 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-24)
 
 - Branch `usecase/urunjawab`, local only: not pushed.
-- Current goal: `PLAN.md`. `SPEC.md` and the prototypes are approved (2026-12-24). No feature code yet.
+- Current goal: phase 0, last step of `PLAN.md` (`src/project/config.ts`), then phase 1. `SPEC.md` and the prototypes are approved (2026-12-24). No feature code yet.
 - Uncommitted: none.
 - Checks: `bun run check` and `bun run test` passed when the project was made; only documents changed since.
 
 ## Next
 
-1. `PLAN.md` (skill `websiap-plan`). It is still the template.
+1. Phase 0, last step: `disabled`, `areas`, and `address` in `src/project/config.ts`.
+2. Phase 1, first step: migration `urunjawab_0001_core` and `contract.ts`.
 
 ## What exists
 
@@ -21,6 +22,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Good to know
 
 - Dev: `bun run dev`; local account `admin` / `Password123!@#` (create it on `/setup` when local data is new).
+- A local member without Google: turn on "Pendaftaran publik" while the login mode is still password, or add one on the users page.
 - Not in the prototypes: daily limits, the 409 on a stale edit, paging, and SEO tags. The plan covers them.
 - Prototypes: `python3 -m http.server -d docs/urunjawab/prototypes 8080`.
 - Apache Answer's source, for behaviour only: `opensrc path apache/answer`.
