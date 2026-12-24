@@ -178,6 +178,26 @@ describe('dumpChunks', () => {
     expect(dump).toContain('CREATE TRIGGER odd_touch')
   })
 
+  it('closes a chunk at a size limit, so many large rows do not become one huge chunk', async () => {
+    await inMain(storage => {
+      storage.sql.exec('CREATE TABLE photos (id INTEGER PRIMARY KEY, bytes BLOB)')
+      for (let id = 1; id <= 200; id++) storage.sql.exec('INSERT INTO photos (id, bytes) VALUES (?, zeroblob(65536))', id)
+    })
+    const { largest, inserts, same } = await inMain(storage => {
+      const chunks = [...dumpChunks(storage.sql, options())]
+      const whole = [...dumpChunks(storage.sql, options({ chunkLength: Infinity }))]
+      return {
+        largest: Math.max(...chunks.map(chunk => chunk.length)),
+        inserts: chunks.join('').split('INSERT INTO "photos"').length - 1,
+        same: chunks.join('') === whole.join(''),
+      }
+    })
+    // The limit, plus at most the statement that reached it (64 KB is 131,072 hex characters).
+    expect(largest).toBeLessThan(1_000_000 + 132_000)
+    expect(inserts).toBe(200)
+    expect(same).toBe(true)
+  })
+
   it('puts at most chunkRows INSERTs in one chunk and keeps statements whole', async () => {
     await seed()
     const chunks = await dumpMain({ chunkRows: 2 })
