@@ -9,7 +9,7 @@ export const SharedFrame = ({ title, expiresAt, children }: { title: string; exp
     <p class="eyebrow">TAUTAN BACA-SAJA</p>
     <h1>{title}</h1>
     {children}
-    <p style="margin-top:2rem;font-size:0.85rem;opacity:0.7">Tautan ini berlaku sampai {date.format(new Date(expiresAt))}. Tanggal hanya ditampilkan untuk orang yang sudah wafat.</p>
+    <p style="margin-top:2rem;font-size:0.85rem;opacity:0.7">Tautan ini berlaku sampai {date.format(new Date(expiresAt))}. Tahun hanya ditampilkan untuk orang yang sudah wafat.</p>
   </main>
 )
 

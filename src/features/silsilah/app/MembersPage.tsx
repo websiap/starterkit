@@ -11,6 +11,7 @@ import { Switch } from '@/ui/components/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { PageHeader } from '@/ui/page'
 import { Skeleton } from '@/ui/components/skeleton'
+import { Checkbox } from '@/ui/components/checkbox'
 import { RequestError, request } from '@/ui/shared'
 import type { AccessInfo, AccessRow, Share } from '../contract'
 import { Field, selectClass } from './edit/common'
@@ -29,11 +30,12 @@ function SharesCard() {
   const [days, setDays] = useState('7')
   const [fresh, setFresh] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [showLiving, setShowLiving] = useState(false)
 
   async function create() {
     setBusy(true)
     try {
-      const result = await request<{ path: string }>('/api/silsilah/shares', 'POST', { label, days: Number(days) })
+      const result = await request<{ path: string }>('/api/silsilah/shares', 'POST', { label, days: Number(days), showLiving })
       setFresh(`${location.origin}${result.path}`)
       setLabel('')
     } catch (error) {
@@ -49,7 +51,7 @@ function SharesCard() {
   return <Card>
     <CardHeader>
       <CardTitle>Tautan baca-saja</CardTitle>
-      <CardDescription>Siapa pun yang memegang tautan bisa melihat nama semua orang, tanpa akun. Tanggal hanya muncul untuk yang sudah wafat; catatan, alamat, dan foto tidak pernah. Bagikan hanya kepada keluarga, dan cabut bila sudah tidak perlu.</CardDescription>
+      <CardDescription>Siapa pun yang memegang tautan bisa melihat silsilah tanpa akun. Yang terlihat: nama dan tahun orang yang sudah wafat, serta semua hubungan keluarga, termasuk anak-anak. Orang yang masih hidup tampil tanpa nama, misalnya “Cucu laki-laki Hartono · masih hidup”. Catatan, alamat, dan foto tidak pernah terlihat.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); if (!busy) void create() }}>
@@ -60,6 +62,7 @@ function SharesCard() {
           </select>
         </Field>
         <Button disabled={busy} type="submit">Buat tautan</Button>
+        <label className="flex w-full items-center gap-2 text-sm"><Checkbox checked={showLiving} onCheckedChange={(checked) => setShowLiving(checked === true)} />Tampilkan juga nama orang yang masih hidup, termasuk anak-anak</label>
       </form>
       {fresh ? <div className="space-y-2 rounded-lg border bg-muted p-3">
         <p className="text-sm font-medium">Salin tautan ini sekarang; tidak akan ditampilkan lagi.</p>
@@ -69,7 +72,7 @@ function SharesCard() {
         {shares.data.shares.map((share) => {
           const live = !share.revoked && Date.parse(share.expiresAt) > Date.now()
           return <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm" key={share.id}>
-            <span>{share.label || 'Tanpa label'} <span className="text-muted-foreground">· dibuat {when.format(new Date(share.createdAt))} oleh {share.createdBy} · sampai {when.format(new Date(share.expiresAt))}</span></span>
+            <span>{share.label || 'Tanpa label'} <span className="text-muted-foreground">· {share.showLiving ? 'semua nama terlihat' : 'nama yang masih hidup disembunyikan'} · dibuat {when.format(new Date(share.createdAt))} oleh {share.createdBy} · sampai {when.format(new Date(share.expiresAt))}</span></span>
             {live ? <Button onClick={() => void revoke(share)} size="sm" variant="ghost">Cabut</Button> : <Badge variant="secondary">{share.revoked ? 'Dicabut' : 'Kedaluwarsa'}</Badge>}
           </li>
         })}

@@ -198,7 +198,11 @@ Large imports are sent in chunks of 500 records. The first chunk opens an import
 ## Later phases (built after the first version)
 
 - **Offline reading**: a service worker keeps the shell and the last tree, person pages, and photos; read-only offline; sign-out clears them.
-- **Public read-only link**: `/s/<token>`, expires (1 to 90 days), revocable by an admin, names for everyone but dates only for people who have died, no notes, addresses, or photos.
+- **Public read-only link**: `/s/<token>`, expires (1 to 90 days), revocable by an admin, no notes, addresses, or photos; years only for people who have died. Unless its maker ticks "show the names of the living" (`show_living`, default off, so links made before `silsilah_0006_share_names` are masked), nobody living (not marked deceased, no death date), children included, is named:
+  - A living person shows as their tie to someone who has died, in the order child, spouse or partner, parent, sibling, grandchild ("Cucu laki-laki Hartono · masih hidup"), else only "Perempuan", "Laki-laki", or "Anggota keluarga"; equal labels are numbered.
+  - Search and order use what is shown, and hidden relatives are not ordered by birth date.
+  - A tree title that contains a living person's name is replaced by "Silsilah keluarga".
+  - Still visible: the shape of the family, gender words, and a dead person's own name as typed (also if someone typed a relative's name into it).
 - **Undo** of one's own latest action, from the history page.
 - **Duplicates**: find people with similar names and dates (`/app/duplikat`), and merge them.
 

@@ -61,9 +61,12 @@ export type DuplicateSide = { id: string; displayName: string; gender: 'female' 
 export type DuplicatePair = { score: number; a: DuplicateSide; b: DuplicateSide }
 export type MergeResult = { person: Person; moved: number; skipped: number; revision: number }
 
-export type Share = { id: string; label: string; createdAt: string; expiresAt: string; createdBy: string; revoked: boolean }
+export type Share = { id: string; label: string; createdAt: string; expiresAt: string; createdBy: string; revoked: boolean; showLiving: boolean }
 export const SHARE_MAX_DAYS = 90
-/** One line of a shared page: a name, and the years only for someone who has died. */
+/**
+ * One line of a shared page: a name, and the years only for someone who has died. On a link that hides them, the "name"
+ * of a living person is how they are related to someone who has died.
+ */
 export type SharedName = { id: string; name: string; years: string | null }
 export type SharedIndex = { title: string; total: number; people: SharedName[]; expiresAt: string }
 export type SharedPerson = { title: string; expiresAt: string; person: SharedName; parents: SharedName[]; partners: SharedName[]; formerPartners: SharedName[]; children: SharedName[]; siblings: SharedName[] }

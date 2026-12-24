@@ -11,11 +11,11 @@ export const GET: Handler<Env> = async (c) => {
   return respond(c, Array.isArray(shares) ? { shares } : shares)
 }
 
-/** `{ label?, days }` makes a link that expires (admin). The answer holds the link's path once. */
+/** `{ label?, days, showLiving? }` makes a link that expires (admin). The answer holds the link's path once. */
 export const POST: Handler<Env> = async (c) => {
   const input = await jsonInput(c)
   if (!input) return c.json({ error: 'Data tautan tidak valid.' }, 400)
   const token = newToken()
-  const result = await database(c.env).silsilahShareCreate(actorOf(c), input.label, input.days, (await tokenHash(token))!)
+  const result = await database(c.env).silsilahShareCreate(actorOf(c), input.label, input.days, (await tokenHash(token))!, input.showLiving)
   return respond(c, 'error' in result ? result : { share: result, path: `/s/${token}` }, 201)
 }

@@ -15,7 +15,7 @@ beforeEach(async () => {
 
 const send = (cookie: string, method: string, path: string, body?: unknown) => call(`/api/silsilah${path}`, { method, cookie, body })
 const person = async (body: Record<string, unknown>, relations?: unknown[]) => (await (await send(admin, 'POST', '/people', { ...body, relations })).json<PersonWrite>()).person
-const share = async (days = 7) => (await (await send(admin, 'POST', '/shares', { label: 'Arisan', days })).json<{ share: Share; path: string }>())
+const share = async (days = 7, showLiving = true) => (await (await send(admin, 'POST', '/shares', { label: 'Arisan', days, showLiving })).json<{ share: Share; path: string }>())
 const sqlOf = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage.sql))
 const page = (path: string) => call(path, { method: 'GET' })
 
@@ -118,5 +118,51 @@ describe('the shared pages', () => {
     await send(admin, 'DELETE', `/shares/${made.id}`)
     const page = await (await send(admin, 'GET', '/changes')).json<{ changes: { summary: string }[] }>()
     expect(page.changes.map((change) => change.summary)).toEqual(['Mencabut tautan baca-saja "Arisan".', 'Membuat tautan baca-saja "Arisan", berlaku 7 hari.'])
+  })
+})
+
+describe('a link that hides the living', () => {
+  const LIVING = ['Siti', 'Andi', 'Sari', 'Putri', 'Rahmawati']
+  async function tree() {
+    const grandpa = await person({ displayName: 'Hartono', gender: 'male', birthDate: '1930-01-01', deathDate: '2001-01-01', notes: 'Kakek dari Andi' })
+    const siti = await person({ displayName: 'Siti', birthDate: '1960-02-02' }, [{ ofPersonId: grandpa.id, role: 'daughter' }])
+    const andi = await person({ displayName: 'Andi', gender: 'male', birthDate: '1990-03-03', city: 'Solo' }, [{ ofPersonId: siti.id, role: 'son' }])
+    const sari = await person({ displayName: 'Sari', gender: 'female', birthDate: '1992-03-03' }, [{ ofPersonId: siti.id, role: 'daughter' }])
+    const putri = await person({ displayName: 'Putri', gender: 'female', isDeceased: false }, [{ ofPersonId: andi.id, role: 'wife' }])
+    const rahma = await person({ displayName: 'Rahmawati', gender: 'female' })
+    return [grandpa, siti, andi, sari, putri, rahma]
+  }
+  const everyPage = async (path: string, ids: string[]) =>
+    Promise.all([path, ...ids.map((id) => `${path}/${id}`)].map(async (url) => (await (await page(url)).text()).replace(/href="[^"]*"/g, '')))
+
+  it('is the default, and says no living name on any page', async () => {
+    const people = await tree()
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => state.storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('silsilah.title', ?, '2026-01-01T00:00:00.000Z')", JSON.stringify('Keluarga Rahmawati')))
+    const made = await (await send(admin, 'POST', '/shares', { days: 7 })).json<{ share: Share; path: string }>()
+    expect(made.share.showLiving).toBe(false)
+    const pages = await everyPage(made.path, people.map((p) => p.id))
+    for (const html of pages) for (const hidden of [...LIVING, '1960', '1990', '1992', 'Solo', 'Kakek']) expect(html).not.toContain(hidden)
+    const [index] = pages
+    for (const shown of ['Hartono', '(1930–2001)', 'Anak perempuan Hartono · masih hidup', 'Cucu laki-laki Hartono · masih hidup', 'Cucu perempuan Hartono · masih hidup', 'Perempuan 1 · masih hidup', 'Perempuan 2 · masih hidup', 'Silsilah keluarga', '6 orang']) expect(index).toContain(shown)
+  })
+
+  it('does not let a search find a hidden name', async () => {
+    await tree()
+    const { path } = await share(7, false)
+    for (const name of LIVING) expect(await (await page(`${path}?q=${name}`)).text()).toContain('>0 orang')
+    expect(await (await page(`${path}?q=cucu`)).text()).toContain('>2 orang')
+  })
+
+  it('covers a link that was made before the choice existed', async () => {
+    await tree()
+    const { share: made, path } = await share(7, true)
+    expect(await (await page(path)).text()).toContain('Andi')
+    // A row written without the column, as every earlier link was, gets the default.
+    await sqlOf((sql) => {
+      const old = sql.exec<{ token_hash: string; expires_at: string }>('SELECT token_hash, expires_at FROM silsilah_shares WHERE id = ?', made.id).one()
+      sql.exec('DELETE FROM silsilah_shares')
+      sql.exec("INSERT INTO silsilah_shares (id, token_hash, created_at, expires_at, created_by) VALUES ('lama', ?, ?, ?, 'owner')", old.token_hash, old.expires_at, old.expires_at)
+    })
+    expect(await (await page(path)).text()).not.toContain('Andi')
   })
 })

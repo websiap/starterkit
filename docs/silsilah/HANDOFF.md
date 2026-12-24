@@ -11,7 +11,13 @@ Rewrite this file at the end of every session.
 
 ## Next
 
-Decision 7 (masked names, `silsilah_0006`). `src/project/installer.json` is rewritten in part D.
+Decision 7 (masked names, `silsilah_0006_share_names`) is done. Part D, which also adds one sentence to the import confirmation when the estimated rows written pass about 80,000 (past the day's limit, sign-in and every write stop until 07.00 WIB). `src/project/installer.json` is rewritten in D. Then branch `backup-chunk-size`.
+
+## Release condition
+
+**Do not release Silsilah before the `backup-chunk-size` change is on `main` and synced here.** A backup takes 500 rows a chunk, so 500 photos of 64 KB make about 64 MB of text in one chunk.
+
+Migration `silsilah_0005_photos` is reviewed and frozen.
 
 ## Open for the user
 

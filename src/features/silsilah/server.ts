@@ -825,30 +825,31 @@ export function mergePeople(sql: SqlStorage, actor: Actor, body: unknown): Merge
 // An admin makes a link that expires. Anyone with it reads a plain, server-rendered view: names of everyone, but
 // dates only for people who have died, and no notes, addresses, or photos. The token is random and only its hash is kept.
 
-type ShareDbRow = { id: string; label: string; created_at: string; expires_at: string; created_by: string; revoked: number }
-const toShare = (row: ShareDbRow): Share => ({ id: row.id, label: row.label, createdAt: row.created_at, expiresAt: row.expires_at, createdBy: row.created_by, revoked: row.revoked === 1 })
+type ShareDbRow = { id: string; label: string; created_at: string; expires_at: string; created_by: string; revoked: number; show_living: number }
+const SHARE_COLUMNS = 'id, label, created_at, expires_at, created_by, revoked, show_living'
+const toShare = (row: ShareDbRow): Share => ({ id: row.id, label: row.label, createdAt: row.created_at, expiresAt: row.expires_at, createdBy: row.created_by, revoked: row.revoked === 1, showLiving: row.show_living === 1 })
 
-export function createShare(sql: SqlStorage, actor: Actor, label: unknown, days: unknown, tokenHash: string): Share | SilsilahError {
+export function createShare(sql: SqlStorage, actor: Actor, label: unknown, days: unknown, tokenHash: string, showLiving?: unknown): Share | SilsilahError {
   if (!actor.admin) return fail(403, MESSAGES.adminOnly)
   if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > SHARE_MAX_DAYS) return fail(400, `Lama berlaku 1 sampai ${SHARE_MAX_DAYS} hari.`)
   if (label !== undefined && (typeof label !== 'string' || label.trim().length > 80)) return fail(400, 'Label paling banyak 80 karakter.')
   if (!/^[0-9a-f]{64}$/.test(tokenHash)) return fail(400, 'Token tidak valid.')
   const id = crypto.randomUUID()
   const stamp = now()
-  const row = sql.exec<ShareDbRow>(`INSERT INTO silsilah_shares (id, token_hash, label, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?)
-    RETURNING id, label, created_at, expires_at, created_by, revoked`, id, tokenHash, (label as string | undefined)?.trim() ?? '', stamp, new Date(Date.parse(stamp) + days * 86_400_000).toISOString(), actor.name).one()
+  const row = sql.exec<ShareDbRow>(`INSERT INTO silsilah_shares (id, token_hash, label, created_at, expires_at, created_by, show_living) VALUES (?, ?, ?, ?, ?, ?, ?)
+    RETURNING ${SHARE_COLUMNS}`, id, tokenHash, (label as string | undefined)?.trim() ?? '', stamp, new Date(Date.parse(stamp) + days * 86_400_000).toISOString(), actor.name, showLiving === true ? 1 : 0).one()
   log(sql, actor, 'create', 'tree', null, `Membuat tautan baca-saja${row.label ? ` "${row.label}"` : ''}, berlaku ${days} hari.`)
   return toShare(row)
 }
 
 export function listShares(sql: SqlStorage, actor: Actor): Share[] | SilsilahError {
   if (!actor.admin) return fail(403, MESSAGES.adminOnly)
-  return sql.exec<ShareDbRow>('SELECT id, label, created_at, expires_at, created_by, revoked FROM silsilah_shares ORDER BY created_at DESC LIMIT 100').toArray().map(toShare)
+  return sql.exec<ShareDbRow>(`SELECT ${SHARE_COLUMNS} FROM silsilah_shares ORDER BY created_at DESC LIMIT 100`).toArray().map(toShare)
 }
 
 export function revokeShare(sql: SqlStorage, actor: Actor, id: string): Share | SilsilahError {
   if (!actor.admin) return fail(403, MESSAGES.adminOnly)
-  const row = sql.exec<ShareDbRow>('UPDATE silsilah_shares SET revoked = 1 WHERE id = ? RETURNING id, label, created_at, expires_at, created_by, revoked', id).toArray()[0]
+  const row = sql.exec<ShareDbRow>(`UPDATE silsilah_shares SET revoked = 1 WHERE id = ? RETURNING ${SHARE_COLUMNS}`, id).toArray()[0]
   if (!row) return fail(404, 'Tautan tidak ditemukan.')
   log(sql, actor, 'delete', 'tree', null, `Mencabut tautan baca-saja${row.label ? ` "${row.label}"` : ''}.`)
   return toShare(row)
@@ -856,35 +857,127 @@ export function revokeShare(sql: SqlStorage, actor: Actor, id: string): Share | 
 
 /** The live share for a token hash, or null (unknown, revoked, or expired: the three look the same to a visitor). */
 const liveShare = (sql: SqlStorage, tokenHash: string) =>
-  sql.exec<{ expires_at: string }>('SELECT expires_at FROM silsilah_shares WHERE token_hash = ? AND revoked = 0 AND expires_at > ?', tokenHash, now()).toArray()[0] ?? null
+  sql.exec<{ expires_at: string; show_living: number }>('SELECT expires_at, show_living FROM silsilah_shares WHERE token_hash = ? AND revoked = 0 AND expires_at > ?', tokenHash, now()).toArray()[0] ?? null
 
-const sharedName = (row: PersonRow): SharedName => {
-  const dead = row.is_deceased === 1 || row.death_date !== null
-  const [born, died] = [row.birth_date?.slice(0, 4), row.death_date?.slice(0, 4)]
-  return { id: row.id, name: row.display_name, years: dead && (born || died) ? `${born ?? '?'}–${died ?? '?'}` : null }
+type Shared = { revision: number; people: Map<string, PersonRow>; relationships: RelationshipRow[]; masked?: Map<string, string> }
+
+// A public page reads the whole tree to name the living by their relatives: kept until the next write.
+const sharedCache = new WeakMap<SqlStorage, Shared>()
+
+function sharedData(sql: SqlStorage): Shared {
+  const current = revision(sql)
+  let data = sharedCache.get(sql)
+  if (data?.revision !== current) {
+    data = {
+      revision: current,
+      people: new Map(sql.exec<PersonRow>(`SELECT ${PERSON_COLUMNS} FROM silsilah_people ORDER BY created_at, id`).toArray().map((row) => [row.id, row])),
+      relationships: sql.exec<RelationshipRow>(`SELECT ${RELATIONSHIP_COLUMNS} FROM silsilah_relationships ORDER BY created_at, id`).toArray(),
+    }
+    sharedCache.set(sql, data)
+  }
+  return data
+}
+
+const hasDied = (row: PersonRow) => row.is_deceased === 1 || row.death_date !== null
+
+/**
+ * What a masked link calls each living person: their tie to someone who has died ("Cucu Karto"), else only what they
+ * are. Never built from a living person's name. Equal labels are numbered, so a visitor can follow one person.
+ */
+function maskedNames(data: Shared): Map<string, string> {
+  if (data.masked) return data.masked
+  const parents = new Map<string, string[]>()
+  const children = new Map<string, string[]>()
+  const partners = new Map<string, string[]>()
+  const siblings = new Map<string, string[]>()
+  const add = (map: Map<string, string[]>, key: string, value: string) => { const list = map.get(key); if (list) list.push(value); else map.set(key, [value]) }
+  for (const row of data.relationships) {
+    const { from_person_id: from, to_person_id: to } = row
+    if (row.kind === 'parent') { add(parents, to, from); add(children, from, to) }
+    else if (row.kind === 'sibling') { add(siblings, from, to); add(siblings, to, from) }
+    else if (row.subtype === 'partner' || row.subtype === 'spouse') { add(partners, from, to); add(partners, to, from) }
+  }
+  const died = (ids: string[] | undefined) => (ids ?? []).map((id) => data.people.get(id)!).filter(hasDied)[0]?.display_name
+  const label = (row: PersonRow) => {
+    const pick = (female: string, male: string, other: string) => (row.gender === 'female' ? female : row.gender === 'male' ? male : other)
+    const ties: [string[] | undefined, string][] = [
+      [parents.get(row.id), pick('Anak perempuan', 'Anak laki-laki', 'Anak')],
+      [partners.get(row.id), pick('Istri', 'Suami', 'Pasangan')],
+      [children.get(row.id), pick('Ibu', 'Ayah', 'Orang tua')],
+      [[...(siblings.get(row.id) ?? []), ...(parents.get(row.id) ?? []).flatMap((id) => children.get(id) ?? [])].filter((id) => id !== row.id), pick('Saudara perempuan', 'Saudara laki-laki', 'Saudara')],
+      [(parents.get(row.id) ?? []).flatMap((id) => parents.get(id) ?? []), pick('Cucu perempuan', 'Cucu laki-laki', 'Cucu')],
+    ]
+    for (const [ids, word] of ties) {
+      const name = died(ids)
+      if (name) return `${word} ${name}`
+    }
+    return pick('Perempuan', 'Laki-laki', 'Anggota keluarga')
+  }
+  const living = [...data.people.values()].filter((row) => !hasDied(row)).map((row) => [row.id, label(row)] as const)
+  const total = new Map<string, number>()
+  for (const [, text] of living) total.set(text, (total.get(text) ?? 0) + 1)
+  const used = new Map<string, number>()
+  data.masked = new Map(living.map(([id, text]) => {
+    const n = (used.get(text) ?? 0) + 1
+    used.set(text, n)
+    return [id, `${text}${total.get(text)! > 1 ? ` ${n}` : ''} · masih hidup`]
+  }))
+  return data.masked
+}
+
+const byText = new Intl.Collator('id-ID', { numeric: true, sensitivity: 'base' })
+
+/** Everything a shared page may say about a tree, through one link. */
+function sharedView(sql: SqlStorage, showLiving: boolean) {
+  const data = sharedData(sql)
+  const masked = showLiving ? new Map<string, string>() : maskedNames(data)
+  const name = (row: PersonRow): SharedName => {
+    const [born, died] = [row.birth_date?.slice(0, 4), row.death_date?.slice(0, 4)]
+    return { id: row.id, name: masked.get(row.id) ?? row.display_name, years: hasDied(row) && (born || died) ? `${born ?? '?'}–${died ?? '?'}` : null }
+  }
+  // The title is free text: one that names a living person is not shown on a link that hides them.
+  const stored = getSetting(sql, 'silsilah.title')
+  const lower = stored.toLocaleLowerCase('id-ID')
+  const names = masked.size > 0 && [...masked.keys()].some((id) => lower.includes(data.people.get(id)!.display_name.toLocaleLowerCase('id-ID')))
+  return { data, masked, name, title: names ? 'Silsilah keluarga' : stored }
 }
 
 export function sharedIndex(sql: SqlStorage, tokenHash: string, query: string): SharedIndex | null {
   const share = liveShare(sql, tokenHash)
   if (!share) return null
-  const like = `%${query.replace(/[\\%_]/g, '\\$&')}%`
-  const total = sql.exec<{ n: number }>("SELECT count(*) AS n FROM silsilah_people WHERE display_name LIKE ? ESCAPE '\\'", like).one().n
-  const rows = sql.exec<PersonRow>(`SELECT ${PERSON_COLUMNS} FROM silsilah_people WHERE display_name LIKE ? ESCAPE '\\' ORDER BY display_name COLLATE NOCASE LIMIT 200`, like).toArray()
-  return { title: getSetting(sql, 'silsilah.title'), total, people: rows.map(sharedName), expiresAt: share.expires_at }
+  const { data, name, title } = sharedView(sql, share.show_living === 1)
+  const wanted = query.toLocaleLowerCase('id-ID')
+  // Search and order look only at what is shown, so neither can be used to guess a hidden name.
+  const matches = [...data.people.values()].map(name).filter((entry) => entry.name.toLocaleLowerCase('id-ID').includes(wanted))
+  matches.sort((a, b) => byText.compare(a.name, b.name))
+  return { title, total: matches.length, people: matches.slice(0, 200), expiresAt: share.expires_at }
 }
 
 export function sharedPerson(sql: SqlStorage, tokenHash: string, id: string): SharedPerson | null {
   const share = liveShare(sql, tokenHash)
-  const row = share ? personRow(sql, id) : null
-  if (!share || !row) return null
-  const side = (where: string) => sql.exec<PersonRow>(`SELECT ${PERSON_COLUMNS} FROM silsilah_people WHERE id IN (${where}) ORDER BY birth_date IS NULL, birth_date, display_name COLLATE NOCASE`, id).toArray().map(sharedName)
+  if (!share) return null
+  const { data, masked, name, title } = sharedView(sql, share.show_living === 1)
+  const row = data.people.get(id)
+  if (!row) return null
+  const list = (ids: string[]) => [...new Set(ids)].map((other) => data.people.get(other)!)
+    // Hidden people come last and in the order of their labels: a birth date would still tell their ages apart.
+    .sort((a, b) => {
+      const [x, y] = [masked.get(a.id), masked.get(b.id)]
+      if (x !== undefined || y !== undefined) return x === undefined ? -1 : y === undefined ? 1 : byText.compare(x, y)
+      return Number(a.birth_date === null) - Number(b.birth_date === null) || (a.birth_date ?? '').localeCompare(b.birth_date ?? '') || byText.compare(a.display_name, b.display_name)
+    })
+    .map(name)
+  const other = (link: RelationshipRow) => (link.from_person_id === id ? link.to_person_id : link.from_person_id)
+  const mine = data.relationships.filter((link) => link.from_person_id === id || link.to_person_id === id)
+  const parents = mine.filter((link) => link.kind === 'parent' && link.to_person_id === id).map(other)
+  const partner = (former: boolean) => mine.filter((link) => link.kind === 'partner' && (link.subtype === 'partner' || link.subtype === 'spouse') !== former).map(other)
+  const siblings = [
+    ...mine.filter((link) => link.kind === 'sibling').map(other),
+    ...data.relationships.filter((link) => link.kind === 'parent' && parents.includes(link.from_person_id) && link.to_person_id !== id).map((link) => link.to_person_id),
+  ]
   return {
-    title: getSetting(sql, 'silsilah.title'), expiresAt: share.expires_at, person: sharedName(row),
-    parents: side("SELECT from_person_id FROM silsilah_relationships WHERE to_person_id = ?1 AND kind = 'parent'"),
-    children: side("SELECT to_person_id FROM silsilah_relationships WHERE from_person_id = ?1 AND kind = 'parent'"),
-    partners: side("SELECT CASE WHEN from_person_id = ?1 THEN to_person_id ELSE from_person_id END FROM silsilah_relationships WHERE kind = 'partner' AND subtype IN ('partner', 'spouse') AND (from_person_id = ?1 OR to_person_id = ?1)"),
-    formerPartners: side("SELECT CASE WHEN from_person_id = ?1 THEN to_person_id ELSE from_person_id END FROM silsilah_relationships WHERE kind = 'partner' AND subtype IN ('formerPartner', 'formerSpouse') AND (from_person_id = ?1 OR to_person_id = ?1)"),
-    siblings: side(`SELECT CASE WHEN from_person_id = ?1 THEN to_person_id ELSE from_person_id END FROM silsilah_relationships WHERE kind = 'sibling' AND (from_person_id = ?1 OR to_person_id = ?1)
-      UNION SELECT c.to_person_id FROM silsilah_relationships p JOIN silsilah_relationships c ON c.from_person_id = p.from_person_id AND c.kind = 'parent' WHERE p.kind = 'parent' AND p.to_person_id = ?1 AND c.to_person_id <> ?1`),
+    title, expiresAt: share.expires_at, person: name(row), parents: list(parents),
+    children: list(mine.filter((link) => link.kind === 'parent' && link.from_person_id === id).map(other)),
+    partners: list(partner(false)), formerPartners: list(partner(true)), siblings: list(siblings),
   }
 }

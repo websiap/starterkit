@@ -149,6 +149,11 @@ const plugin = definePlugin({
   ALTER TABLE silsilah_changes ADD COLUMN photo_key TEXT;
   CREATE INDEX silsilah_changes_photo ON silsilah_changes(photo_key) WHERE photo_key IS NOT NULL;`,
     },
+    {
+      // A link hides the names of living people unless its maker chose to show them; links made before are masked too.
+      name: 'silsilah_0006_share_names',
+      sql: 'ALTER TABLE silsilah_shares ADD COLUMN show_living INTEGER NOT NULL DEFAULT 0 CHECK(show_living IN (0, 1));',
+    },
   ],
   rowlessTables: ['silsilah_import_state', 'silsilah_import_people', 'silsilah_import_relationships'],
   rpc: {
@@ -164,7 +169,7 @@ const plugin = definePlugin({
     silsilahDuplicates: read(({ sql }: RpcContext, actor: Actor) => silsilah.listDuplicates(sql, actor)),
     silsilahMerge: write(({ sql }: RpcContext, actor: Actor, body: unknown) => silsilah.mergePeople(sql, actor, body)),
     silsilahShares: read(({ sql }: RpcContext, actor: Actor) => silsilah.listShares(sql, actor)),
-    silsilahShareCreate: write(({ sql }: RpcContext, actor: Actor, label: unknown, days: unknown, tokenHash: string) => silsilah.createShare(sql, actor, label, days, tokenHash)),
+    silsilahShareCreate: write(({ sql }: RpcContext, actor: Actor, label: unknown, days: unknown, tokenHash: string, showLiving: unknown) => silsilah.createShare(sql, actor, label, days, tokenHash, showLiving)),
     silsilahShareRevoke: write(({ sql }: RpcContext, actor: Actor, id: string) => silsilah.revokeShare(sql, actor, id)),
     silsilahSharedIndex: read(({ sql }: RpcContext, tokenHash: string, query: string) => silsilah.sharedIndex(sql, tokenHash, query)),
     silsilahSharedPerson: read(({ sql }: RpcContext, tokenHash: string, id: string) => silsilah.sharedPerson(sql, tokenHash, id)),
