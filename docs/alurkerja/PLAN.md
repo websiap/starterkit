@@ -100,7 +100,7 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 
 ### Last. Release
 
-- [ ] Add `src/project/installer.json` (`title`, Indonesian `description`) and verify installer ZIP metadata (`RELEASE_USECASE=alurkerja RELEASE_VERSION=<version> bun scripts/release.ts`).
+- [x] Add `src/project/installer.json` (`title`, Indonesian `description`) and verify installer ZIP metadata (`RELEASE_USECASE=alurkerja RELEASE_VERSION=<version> bun scripts/release.ts`).
 - [ ] Tag a release only when the user asks (`websiap-release` skill: `alurkerja/v<version>`).
 
 ## Later
@@ -126,3 +126,4 @@ Exit: polished product exceeding baseline Process Street needs on Cloudflare Fre
 - 2026-12-23: completed Phase 5 (`alurkerja_0005_phase5`; one alarm for schedules, reminders, bulk starts, webhooks, and the `mail` outbox; snooze; `/f/:token` for public forms and shared tasks; incoming triggers; `Send Email` widget; `/api/v1` with keys; signed webhooks; pages `/app/automations` and `/admin/integrations`, `Jalankan banyak` in the library; `alurkerja.timezone` is now a public setting; `TC-14` and `TC-15` passing, Worker 355 KB gzipped, checked in a browser at 1280 and 360 px).
 - 2026-12-23: Phase 6, built-in templates only (user): `templates.ts` and the picker in "Alur kerja baru"; no migration, no route. `TC-17` passing, checked in a browser at 1280 and 360 px.
 - 2026-12-24: Phase 6, Telegram notifications (user). Defaults chosen without asking: a linked member gets every notice of the bell, guests may link too, one bot per organization. The alarm now sends at most 25 webhooks and 15 Telegram messages per run, because the Free Plan allows 50 outside requests. `TC-18` passing; checked in a browser at 1280 and 360 px against a local stand-in for Telegram, not with a real bot.
+- 2026-12-24: release `0.1.0` before the rest of Phase 6 (user). Added `src/project/installer.json`.
