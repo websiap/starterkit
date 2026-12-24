@@ -4,11 +4,10 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands (2026-12-24)
 
-- Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. Origin has one Silsilah tag, `silsilah/v0.1.1` (`silsilah/v0.1.0` exists only as a local tag); no GitHub Release. The app is visible in the installer catalog; the user keeps it visible. One install exists: the team's test install on v0.1.0.
+- Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. Origin has the tags `silsilah/v0.1.1` and `silsilah/v0.2.0` (`silsilah/v0.1.0` exists only as a local tag); no GitHub Release. The app is visible in the installer catalog; the user keeps it visible. One install exists: the team's test install on v0.1.0.
 - A release review on 2026-12-24 found it fit only after fixes. The user decided SPEC decisions 6 to 9 the same day. All fixes are done: the five blockers (W1-W5), the lesser faults with the import limit and `mcp` off, photos in the database without R2, masked names on share links, and first use at 360 px.
 - `backup-chunk-size` (c0705ac) is on `main` and merged here (2f1c81c), so the old release condition is met.
-- Local commits are not pushed to `origin/usecase/silsilah`.
-- Release preparation is done for **v0.2.0** (proposed, the user has not chosen). Nothing is tagged.
+- **v0.2.0 is released** (2026-12-24, the user's permission): `silsilah/v0.2.0` at ffed9f1. The Release workflow (run 51538850220) passed, including the upload to the installer's bucket. No Worker was deployed.
 - The `.heritg` export limit (32 MiB, English error) is fixed: one limit of 234 MB for export, import, and unpacked size (SPEC, "File size"). Import no longer refetches every query after each photo.
 
 ## Measured (the `.heritg` round trip)
@@ -25,7 +24,8 @@ Not proven: a real phone. A tab of 1.8 GB may be closed by a phone with little m
 
 ## Next
 
-1. The user decides on push and tag. Then push `usecase/silsilah` and tag `silsilah/v0.2.0` (skill `websiap-release`). The local package is built with `RELEASE_USECASE=silsilah RELEASE_VERSION=0.2.0 bun scripts/release.ts`.
+1. Try v0.2.0 as a real install: a fresh one from the catalog, and the update of the team's v0.1.0 test install (its R2 photos are not carried over), on a real phone.
+2. The user decides the two open points below on large trees.
 
 Not checked: nothing ran on real Cloudflare or a real phone (upload time of 3,000 photos over a mobile network is unknown; the page must stay open); PNG or SVG export of a large tree with photos; updating an install that still has R2 was only read in the installer's code. The HERITG repository now answers 404, so the 32 MB named for the original app is the limit the port brought with it, not checked again.
 
@@ -38,6 +38,7 @@ Migration `silsilah_0005_photos` is reviewed and frozen.
 
 ## Open for the user
 
+- Adding people one by one has no limit, so a tree above 3,000 people can be exported but its import is refused.
 - A photo upload writes 9 rows. An import at the limit with a photo for every person passes the day's 100,000 rows when it replaces a tree (about 108,000).
 - A backup dump writes a 64 KB photo as one 128 KB statement: `sqlite3` loads it; Durable Object SQLite refuses statements over 100 KB, so a future restore tool needs bound values.
 
