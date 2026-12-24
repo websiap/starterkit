@@ -7,6 +7,8 @@ const PAL = {
   malam: { bg: '#0A1120', tile: '#15203A', fg: '#F2F6FC', soft: '#BECADD', accent: '#7CC0FF', on: '#081222', line: '#2B3A59', sky1: '#0E1B3C', sky2: '#4B79B8', hill: '#060B16' },
   pasir: { bg: '#E9E1D1', tile: '#FFFDF8', fg: '#18231E', soft: '#4A554E', accent: '#14613F', on: '#FFFFFF', line: '#D8CFBC', sky1: '#9CC4C4', sky2: '#F6DDAE', hill: '#2C5A48' },
   kontras: { bg: '#000000', tile: '#141414', fg: '#FFFFFF', soft: '#D6D6D6', accent: '#FFD23F', on: '#000000', line: '#3A3A3A', sky1: '#101010', sky2: '#6B5A1C', hill: '#000000' },
+  // Neutral: white is the accent; `mark` (text on it: `mon`) is the one small touch of colour. Other palettes have no mark and use their accent.
+  monokrom: { bg: '#0A0A0A', tile: '#181818', fg: '#F5F5F5', soft: '#BDBDBD', accent: '#EDEDED', on: '#0A0A0A', line: '#333333', sky1: '#141414', sky2: '#5A5A5A', hill: '#050505', mark: '#FF7A33', mon: '#0A0A0A' },
 }
 for (const p of Object.values(PAL)) p.ink = p.accent
 // Colourful palettes: every prayer has its own colour, and the accent (countdown, titles, full-screen phases) takes the
@@ -30,7 +32,7 @@ const multi = Object.entries(MULTI).map(([id, p]) => `#tv.p-${id}{${vars(p.base)
   return `#tv.p-${id}.n${i}{${vars({ accent: c[0], on: c[1], ink: c[2], sky1: p.sky[i][0], sky2: p.sky[i][1], ...(d && { bg: `linear-gradient(160deg,${d[0]},${d[1]})`, tile: d[2], line: d[3], hill: d[4] }) })}}` +
     (c[3] ? `#tv.p-${id} .k${i}{background:${c[3]};color:${c[4]}}#tv.p-${id} .k${i}.on{background:${c[0]};color:${c[1]}}` : '')
 }).join('')).join('\n') + ['pelangi', 'ceria'].map(id => `#tv.p-${id} .pr.minor{background:var(--m);color:var(--mt)}#tv.p-${id} .pr[class*=" k"] em,#tv.p-${id} .pr[class*=" k"] small,#tv.p-${id} .pr.minor em{color:inherit}#tv.p-${id} .pr em{font-weight:600}
-#tv.p-${id}.t-klasik .list,#tv.p-${id}.t-klasik .pr{margin-bottom:0}#tv.p-${id}.t-klasik .list .pr[class*=" k"]{margin:${u(.2)} 0}#tv.p-${id}.t-fokus .ps{border-top-color:transparent}`).join('\n')
+#tv.p-${id}.t-klasik .list,#tv.p-${id}.t-klasik .pr{margin-bottom:0}#tv.p-${id}.t-klasik .list .pr[class*=" k"]{margin:${u(.2)} 0}`).join('\n')
 const css = `
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#000}
 #tv{--u:1vmax;position:fixed;inset:0;background:var(--bg);color:var(--fg);font-family:Roboto,system-ui,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -43,9 +45,9 @@ ${multi}
 .name.long{text-align:left;-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}.name.long span{padding-right:${u(2.5)};animation:glide var(--t) ease-in-out infinite}
 @keyframes glide{0%,22%{transform:none}47%,72%{transform:translateX(var(--d))}97%,to{transform:none}}
 .soft{color:var(--soft)}.clock,.count{font-weight:700;line-height:1;letter-spacing:-.02em;white-space:nowrap}
-.event{display:inline-block;color:var(--ink);font-weight:600}
+.event{display:inline-block;color:var(--mark,var(--ink));font-weight:600}
 .tick{flex:none;height:${u(4.6)};background:var(--tile);color:var(--fg);font-size:${u(2.3)};display:flex;align-items:center;overflow:hidden;white-space:nowrap}
-.tick span{display:inline-block;padding-left:100%;animation:run 38s linear -9s infinite}.tick i{color:var(--ink);font-style:normal;margin:0 1.2em}
+.tick span{display:inline-block;padding-left:100%;animation:run 38s linear -9s infinite}.tick i{color:var(--mark,var(--ink));font-style:normal;margin:0 1.2em}
 @keyframes run{to{transform:translateX(-100%)}}
 .pr{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${u(.7)};white-space:nowrap}
 .pr em{font-style:normal;font-size:${u(2.2)};font-weight:500;color:var(--soft)}.pr b{font-size:${u(4.4)};line-height:1;letter-spacing:-.03em}.pr small{font-size:${u(1.75)};color:var(--soft)}
@@ -87,17 +89,20 @@ ${multi}
 .t-panggung .pt .slide{font-size:${u(2.2)}}.t-panggung .pt .slide .in{padding:${u(20)} ${u(4)} ${u(37)}}.t-panggung .pt .slide .cap{bottom:${u(37)}}
 .t-panggung .pt .big{top:${u(21)};bottom:${u(26)}}.t-panggung .pt .big .count{font-size:${u(14)}}.t-panggung.near .pt .bot{grid-template-rows:${u(11)} ${u(11)}}
 
-/* Fokus */
-.t-fokus .body{display:flex;flex-direction:column;padding:${u(2.4)} ${u(3.4)} ${u(1.2)}}
-.t-fokus .hd{display:flex;justify-content:space-between;align-items:center;gap:${u(4)};font-size:${u(2.1)}}.t-fokus .hd>div:first-child{flex:1;min-width:0}.t-fokus .pt .hd>div:first-child{flex:none;max-width:100%}.t-fokus .hd .name{font-size:${u(2.6)}}.t-fokus .hd>div:last-child{text-align:right;line-height:1.35;white-space:nowrap}
-.t-fokus .main{flex:1;min-height:0;display:flex;align-items:center;justify-content:space-between;gap:${u(3)}}.t-fokus .main .clock{font-size:${u(20)};letter-spacing:-.04em}
-.t-fokus .nx{text-align:right}.t-fokus .nx em{display:block;font-style:normal;font-size:${u(3)};font-weight:600;color:var(--ink);margin-bottom:${u(1)}}.t-fokus .nx .count{font-size:${u(9)};color:var(--ink)}.t-fokus.hr .ls .nx .count{font-size:${u(6.8)}}
-.t-fokus.near .main{flex-direction:row-reverse}.t-fokus.near .nx{text-align:left}.t-fokus.near .nx .count{font-size:${u(18.5)};letter-spacing:-.04em}.t-fokus.near .nx em{font-size:${u(4)}}.t-fokus.near .main .clock{font-size:${u(9)}}
-.t-fokus .ps{display:grid;grid-template-columns:repeat(5,1fr);gap:${u(1)};border-top:2px solid var(--line);padding-top:${u(1.2)}}.t-fokus .pr{height:${u(12)};border-radius:${u(1.4)}}.t-fokus .pr b{font-size:${u(5.2)}}
-.t-fokus .pt .hd{flex-direction:column;text-align:center;gap:${u(1)}}.t-fokus .pt .hd>div:last-child{text-align:center}
-.t-fokus .pt .main,.t-fokus.near .pt .main{flex-direction:column;justify-content:space-evenly;gap:0}.t-fokus .pt .main .clock{font-size:${u(15.4)}}.t-fokus .pt .nx,.t-fokus.near .pt .nx{text-align:center}.t-fokus .pt .nx .count{font-size:${u(11)}}
-.t-fokus.near .pt .main{flex-direction:column-reverse}.t-fokus.near .pt .nx .count{font-size:${u(15.4)}}.t-fokus.near .pt .main .clock{font-size:${u(10)}}
-.t-fokus .pt .ps{grid-template-columns:1fr;gap:${u(.5)}}.t-fokus .pt .pr{height:${u(6.6)};display:grid;grid-template-columns:1fr auto ${u(13)};padding:0 ${u(2)};align-items:center}.t-fokus .pt .pr em{font-size:${u(3.2)}}.t-fokus .pt .pr b{font-size:${u(4.9)}}.t-fokus .pt .pr small{text-align:right}
+/* Fokus: tiles, with Terbit, a progress line, and quiet seconds. Sizes leave room for wide system fonts (San Francisco, DejaVu). */
+.t-fokus .body{display:flex;flex-direction:column;padding:${u(2.6)} ${u(3.4)} ${u(1.1)}}
+.t-fokus .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:${u(4)};font-size:${u(2.1)};line-height:1.35}.t-fokus .hd>div:first-child{flex:1;min-width:0}.t-fokus .hd .name{font-size:${u(2.7)}}.t-fokus .hd>div:last-child{text-align:right;white-space:nowrap}
+.t-fokus .main{flex:1;min-height:0;display:flex;align-items:center;justify-content:space-between;gap:${u(3)}}.t-fokus .main .clock{font-size:${u(18.5)};letter-spacing:-.04em;margin-left:${u(-.8)}}
+.t-fokus .nx{flex:none;width:${u(36)};background:var(--tile);border-radius:${u(1.6)};padding:${u(2)} ${u(2.4)} ${u(2.4)}}.t-fokus .nx em{display:block;font-style:normal;font-size:${u(2.8)};font-weight:600;margin-bottom:${u(1)}}.t-fokus .nx .count{font-size:${u(10)}}.t-fokus.hr .ls .nx .count{font-size:${u(7.3)}}
+.t-fokus .count i{font-style:normal;color:var(--soft)}.t-fokus.near .count i{color:inherit}
+.t-fokus .prog{height:${u(.6)};border-radius:${u(.3)};background:var(--line);overflow:hidden;margin-top:${u(1.7)}}.t-fokus .prog div{height:100%;border-radius:inherit;background:var(--mark,var(--ink))}
+.t-fokus.near .main{flex-direction:row-reverse}.t-fokus.near .ls .nx{width:${u(56)};padding:${u(1.3)} ${u(2.4)} ${u(1.7)}}.t-fokus.near .nx .count{font-size:${u(17)};letter-spacing:-.04em}.t-fokus.near .nx em{font-size:${u(3.6)};margin-bottom:${u(.6)}}.t-fokus.near .ls .prog{margin-top:${u(1)}}.t-fokus.near .main .clock{font-size:${u(11)};margin:0}
+.t-fokus .ps{display:grid;grid-template-columns:1fr .78fr repeat(4,1fr);gap:${u(.8)}}.t-fokus .pr{height:${u(12.4)};align-items:flex-start;padding:0 ${u(1.2)};border-radius:${u(1.4)}}.t-fokus .pr b{font-size:${u(4.4)}}
+.t-fokus .pr.sun b{color:var(--soft)}.t-fokus .ls .pr.sun b{font-size:${u(3.2)};line-height:${u(4.4)}}.t-fokus .pr small:empty::after{content:'\\00a0'}
+.t-fokus .tick{margin:0 ${u(3.4)} ${u(2)};border-radius:${u(1.4)};height:${u(5)}}.t-fokus .tick::before{content:'Info';position:relative;z-index:1;flex:none;align-self:stretch;display:flex;align-items:center;padding:0 ${u(1.6)};font-weight:700;background:var(--mark,var(--accent));color:var(--mon,var(--on))}
+.t-fokus .pt.body{padding-left:${u(3)};padding-right:${u(3)}}.t-fokus .pt.body+.tick{margin-left:${u(3)};margin-right:${u(3)}}.t-fokus .pt .hd{flex-direction:column;align-items:center;text-align:center;gap:${u(.6)}}.t-fokus .pt .hd>div:first-child{flex:none;max-width:100%}.t-fokus .pt .hd>div:last-child{text-align:center}
+.t-fokus .pt .main{flex-direction:column;justify-content:space-evenly;gap:0}.t-fokus .pt .main .clock{font-size:${u(15.4)};margin:0}.t-fokus .pt .nx{width:100%}.t-fokus.near .pt .main{flex-direction:column-reverse}.t-fokus.near .pt .nx .count{font-size:${u(15.4)}}.t-fokus.near .pt .main .clock{font-size:${u(10)}}
+.t-fokus .pt .ps{grid-template-columns:1fr;gap:${u(.6)}}.t-fokus .pt .pr{height:${u(5.9)};display:grid;grid-template-columns:1fr auto ${u(13)};align-items:center;padding:0 ${u(2)}}.t-fokus .pt .pr em{font-size:${u(3)}}.t-fokus .pt .pr b{font-size:${u(4.6)}}.t-fokus .pt .pr small{text-align:right}
 
 /* Klasik, and "kini": the sizes of the app today, for comparison */
 .t-klasik .body,.t-kini .body{display:grid;grid-template-columns:${u(37)} 1fr}
@@ -119,6 +124,8 @@ ${multi}
 .ph{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:${u(1.8)};padding:0 ${u(5)}}
 .ph em{font-style:normal;font-size:${u(3.2)};font-weight:600;color:var(--ink)}.ph h1{margin:0;font-size:${u(7)}}.ph .count{font-size:${u(20)};color:var(--ink)}.ph .im{font-size:${u(3.8)};font-weight:600}.ph p{margin:0;font-size:${u(3)};color:var(--soft)}.ph .clock{font-size:${u(4)};color:var(--soft)}
 .ph.adzan{background:var(--accent);color:var(--on)}.ph.adzan em,.ph.adzan p,.ph.adzan .clock{color:var(--on)}.ph.adzan h1{font-size:${u(14)}}
+/* a whole white screen would dazzle a dark hall at Subuh */
+#tv.p-monokrom .ph.adzan{background:var(--bg);color:var(--fg)}#tv.p-monokrom .ph.adzan em,#tv.p-monokrom .ph.adzan .clock{color:var(--mark)}#tv.p-monokrom .ph.adzan p{color:var(--soft)}
 .ph.pt .count{font-size:${u(16)}}.ph.pt.adzan h1{font-size:${u(10)}}
 .ph.sholat{background:#000}.ph.sholat .clock{color:#444;font-size:${u(4)}}
 .hint{position:fixed;left:50%;top:${u(2)};transform:translateX(-50%);background:#000;color:#fff;border:1px solid #888;font-size:${u(1.7)};padding:${u(1)} ${u(2)};border-radius:${u(1)};z-index:9;white-space:nowrap}
@@ -171,8 +178,10 @@ function screen(at, o) {
       <div class="top"><div>${nameEl}<div class="soft">${D.mosque.address}</div></div><div class="mid">${dates}<br><span class="event">${D.event}</span></div>${clock}</div>
       ${at.near ? `<div class="big"><em>Menuju ${next}</em>${count}</div>` : ''}
       <div class="bot">${at.near ? '' : `<div class="cd"><em>Menuju ${next}</em>${count}</div>`}${prayers(at)}${o === 'pt' ? minor.replace(' tile', '') : ''}</div></div>`
-    case 'fokus': return `<div class="body ${o}"><div class="hd"><div>${nameEl}<div class="event">${D.event}</div></div><div class="soft">${dates}</div></div>
-      <div class="main">${clock}<div class="nx"><em>Menuju ${next}</em>${count}</div></div><div class="ps">${prayers(at)}</div></div>`
+    case 'fokus': { const cards = D.prayers.map((p, i) => `<div class="pr tile k${i}${i === at.next ? ' on' : ''}"><em>${p[0]}</em><b>${p[1]}</b><small>Iqomah ${iq(p)}</small></div>`)
+      cards.splice(1, 0, `<div class="pr tile sun"><em>${D.minor[1][0]}</em><b>${D.minor[1][1]}</b><small></small></div>`)
+      return `<div class="body ${o}"><div class="hd"><div>${nameEl}<div class="event">${D.event}</div></div><div>${D.date}<br><span class="soft">${D.hijri}</span></div></div>
+      <div class="main">${clock}<div class="nx"><em>Menuju ${next}</em><div class="count" data-count="s"></div><div class="prog"><div data-passed></div></div></div></div><div class="ps">${cards.join('')}</div></div>` }
     case 'klasik': return `<div class="body ${o}"><div class="side">${clock}<div class="soft">${dates}</div>${list(at)}</div>
       <div class="right"><div class="hd"><div>${nameEl}<div class="event">${D.event}</div></div><div class="nx"><em>Menuju ${next}</em>${count}</div></div>${at.near ? '' : `<div class="stage">${stage}</div>`}</div></div>`
     default: return `<div class="body ${o}"><div class="side">${nameEl}<div class="clock" data-clock="s"></div><div class="soft">${dates}</div>${list(at)}</div><div class="stage"><div class="nx"><em>Menuju ${next}</em><span class="count" data-count></span></div>${stage}</div></div>`
@@ -198,7 +207,8 @@ function draw(force) {
     root.innerHTML = at.phase === 'normal' ? `<div class="scr">${screen(at, o)}<div class="tick"><span>${D.ticker.map(esc).join('<i>•</i>')}</span></div></div>` : `<div class="scr">${phase(at, o)}</div>`
   }
   root.querySelectorAll('[data-clock]').forEach(e => { e.textContent = D.hm(s) + (e.dataset.clock === 's' ? ':' + D.pad(s % 60) : '') })
-  root.querySelectorAll('[data-count]').forEach(e => { e.textContent = D.left(at.left) })
+  root.querySelectorAll('[data-count]').forEach(e => { const t = D.left(at.left); if (e.dataset.count === 's') e.innerHTML = t.slice(0, -3) + '<i>' + t.slice(-3) + '</i>'; else e.textContent = t })
+  root.querySelectorAll('[data-passed]').forEach(e => { e.style.width = at.passed * 100 + '%' })
   root.querySelectorAll('[data-ends]').forEach(e => { e.textContent = D.left(at.ends) })
   // After the clocks are filled in: they decide how much room the name has.
   if (redrawn) root.querySelectorAll('.name').forEach(e => {

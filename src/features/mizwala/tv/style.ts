@@ -20,10 +20,10 @@ ${PALETTE_CSS}
 .name.long{text-align:left;-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}.name.long span{padding-right:${u(2.5)};animation:glide var(--t) ease-in-out infinite}
 @keyframes glide{0%,22%{transform:none}47%,72%{transform:translateX(var(--d))}97%,to{transform:none}}
 .soft{color:var(--soft)}.clock,.count{font-weight:700;line-height:1;letter-spacing:-.02em;white-space:nowrap}
-.event{display:inline-block;color:var(--ink);font-weight:600}
+.event{display:inline-block;color:var(--mark,var(--ink));font-weight:600}
 .tick{flex:none;height:${u(4.6)};background:var(--tile);color:var(--fg);font-size:${s(2.3)};display:flex;align-items:center;overflow:hidden;white-space:nowrap}
 .belt{flex:1;min-width:0;overflow:hidden}.belt>span{display:inline-block;max-width:100%;padding:0 ${u(3)};overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
-.belt>.run{max-width:none;padding:0 0 0 100%;overflow:visible;animation:run var(--dur) linear infinite}.belt b{color:var(--ink);font-weight:700;margin-right:.4em}.belt i{color:var(--ink);font-style:normal;margin:0 1.2em}
+.belt>.run{max-width:none;padding:0 0 0 100%;overflow:visible;animation:run var(--dur) linear infinite}.belt b{color:var(--ink);font-weight:700;margin-right:.4em}.belt i{color:var(--mark,var(--ink));font-style:normal;margin:0 1.2em}
 .state{flex:none;font-size:${u(1.4)};color:var(--soft);padding:0 ${u(3)} 0 ${u(1.4)}}
 .tick.syuruq{justify-content:center;background:var(--accent);color:var(--on);font-weight:600}
 @keyframes run{to{transform:translateX(-100%)}}
@@ -82,17 +82,22 @@ ${PALETTE_CSS}
 .t-panggung .pt .stage{top:${u(21)};bottom:${u(36.6)}}.t-panggung .pt .stage .slide{font-size:${s(2.2)}}
 .t-panggung .pt .big{top:${u(21)};bottom:${u(26)}}.t-panggung .pt .big .count{font-size:${u(14)}}.t-panggung.near .pt .bot{grid-template-rows:${u(11)} ${u(11)}}
 
-/* Fokus */
-.t-fokus .body{display:flex;flex-direction:column;padding:${u(2.4)} ${u(3.4)} ${u(1.2)}}
-.t-fokus .hd{display:flex;justify-content:space-between;align-items:center;gap:${u(4)};font-size:${u(2.1)}}.t-fokus .hd>div:first-child{flex:1;min-width:0}.t-fokus .pt .hd>div:first-child{flex:none;max-width:100%}.t-fokus .hd .name{font-size:${u(2.6)}}.t-fokus .hd>div:last-child{text-align:right;line-height:1.35;white-space:nowrap}
-.t-fokus .main{flex:1;min-height:0;display:flex;align-items:center;justify-content:space-between;gap:${u(3)}}.t-fokus .main .clock{font-size:${u(20)};letter-spacing:-.04em}
-.t-fokus .nx{text-align:right}.t-fokus .nx em{display:block;font-style:normal;font-size:${u(3)};font-weight:600;color:var(--ink);margin-bottom:${u(1)}}.t-fokus .nx .count{font-size:${u(9)};color:var(--ink)}.t-fokus.hr .ls .nx .count{font-size:${u(6.8)}}
-.t-fokus.near .main{flex-direction:row-reverse}.t-fokus.near .nx{text-align:left}.t-fokus.near .nx .count{font-size:${u(18.5)};letter-spacing:-.04em}.t-fokus.near .nx em{font-size:${u(4)}}.t-fokus.near .main .clock{font-size:${u(9)}}
-.t-fokus .ps{display:grid;grid-template-columns:repeat(5,1fr);gap:${u(1)};border-top:2px solid var(--line);padding-top:${u(1.2)}}.t-fokus .pr{height:${u(12)};border-radius:${u(1.4)}}.t-fokus .pr b{font-size:${u(5.2)}}
-.t-fokus .pt .hd{flex-direction:column;text-align:center;gap:${u(1)}}.t-fokus .pt .hd>div:last-child{text-align:center}
-.t-fokus .pt .main,.t-fokus.near .pt .main{flex-direction:column;justify-content:space-evenly;gap:0}.t-fokus .pt .main .clock{font-size:${u(15.4)}}.t-fokus .pt .nx,.t-fokus.near .pt .nx{text-align:center}.t-fokus .pt .nx .count{font-size:${u(11)}}
-.t-fokus.near .pt .main{flex-direction:column-reverse}.t-fokus.near .pt .nx .count{font-size:${u(15.4)}}.t-fokus.near .pt .main .clock{font-size:${u(10)}}
-.t-fokus .pt .ps{grid-template-columns:1fr;gap:${u(.5)}}.t-fokus .pt .pr{height:${u(6.6)};display:grid;grid-template-columns:1fr auto ${u(13)};padding:0 ${u(2)};align-items:center}.t-fokus .pt .pr em{font-size:${u(3.2)}}.t-fokus .pt .pr b{font-size:${u(4.9)}}.t-fokus .pt .pr small{text-align:right}
+/* Fokus: everything in tiles, no slides. Sizes leave room for system fonts wider than Roboto (San Francisco, DejaVu). */
+.t-fokus .body{display:flex;flex-direction:column;padding:${u(2.6)} ${u(3.4)} ${u(1.1)}}
+.t-fokus .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:${u(4)};font-size:${u(2.1)};line-height:1.35}.t-fokus .hd>div:first-child{flex:1;min-width:0}.t-fokus .hd .name{font-size:${u(2.7)}}.t-fokus .hd>div:last-child{text-align:right;white-space:nowrap}
+.t-fokus .main{flex:1;min-height:0;display:flex;align-items:center;justify-content:space-between;gap:${u(3)}}.t-fokus .main .clock{font-size:${u(18.5)};letter-spacing:-.04em;margin-left:${u(-.8)}}
+.t-fokus .nx{flex:none;width:${u(36)};background:var(--tile);border-radius:${u(1.6)};padding:${u(2)} ${u(2.4)} ${u(2.4)}}.t-fokus .nx em{display:block;font-style:normal;font-size:${u(2.8)};font-weight:600;margin-bottom:${u(1)}}.t-fokus .nx .count{font-size:${u(10)}}.t-fokus.hr .ls .nx .count{font-size:${u(7.3)}}
+.t-fokus .count i{font-style:normal;color:var(--soft)}.t-fokus.near .count i{color:inherit}
+.t-fokus .prog{height:${u(.6)};border-radius:${u(.3)};background:var(--line);overflow:hidden;margin-top:${u(1.7)}}.t-fokus .prog div{height:100%;border-radius:${u(.3)};background:var(--mark,var(--ink))}
+.t-fokus.near .main{flex-direction:row-reverse}.t-fokus.near .ls .nx{width:${u(56)};padding:${u(1.3)} ${u(2.4)} ${u(1.7)}}.t-fokus.near .nx .count{font-size:${u(17)};letter-spacing:-.04em}.t-fokus.near .nx em{font-size:${u(3.6)};margin-bottom:${u(.6)}}.t-fokus.near .ls .prog{margin-top:${u(1)}}.t-fokus.near .main .clock{font-size:${u(11)};margin:0}
+/* "six": with Terbit, narrower than the prayers; without it they are larger */
+.t-fokus .ps{display:grid;grid-template-columns:repeat(5,1fr);gap:${u(.8)}}.t-fokus .ls .ps.six{grid-template-columns:1fr .78fr repeat(4,1fr)}
+.t-fokus .pr{height:${u(12.4)};align-items:flex-start;padding:0 ${u(1.2)};border-radius:${u(1.4)}}.t-fokus .pr b{font-size:${u(5.2)}}.t-fokus .six .pr b{font-size:${u(4.4)}}.t-fokus .pr small:empty::after{content:'\\00a0'}
+.t-fokus .pr.sun b{color:var(--soft)}.t-fokus .ls .pr.sun b{font-size:${u(3.2)};line-height:${u(4.4)}}
+.t-fokus .tick{margin:0 ${u(3.4)} ${u(2)};border-radius:${u(1.4)};height:${u(5)}}.t-fokus .tick:not(.syuruq)::before{content:'Info';flex:none;align-self:stretch;display:flex;align-items:center;padding:0 ${u(1.6)};font-size:${u(2.3)};font-weight:700;background:var(--mark,var(--accent));color:var(--mon,var(--on))}
+.t-fokus .pt.body{padding-left:${u(3)};padding-right:${u(3)}}.t-fokus .pt.body+.tick{margin-left:${u(3)};margin-right:${u(3)}}.t-fokus .pt .hd{flex-direction:column;align-items:center;text-align:center;gap:${u(.6)}}.t-fokus .pt .hd>div:first-child{flex:none;max-width:100%}.t-fokus .pt .hd>div:last-child{text-align:center}
+.t-fokus .pt .main{flex-direction:column;justify-content:space-evenly;gap:0}.t-fokus .pt .main .clock{font-size:${u(15.4)};margin:0}.t-fokus .pt .nx{width:100%}.t-fokus.near .pt .main{flex-direction:column-reverse}.t-fokus.near .pt .nx .count{font-size:${u(15.4)}}.t-fokus.near .pt .main .clock{font-size:${u(10)}}
+.t-fokus .pt .ps{grid-template-columns:1fr;gap:${u(.6)}}.t-fokus .pt .pr{height:${u(5.9)};display:grid;grid-template-columns:1fr auto ${u(13)};align-items:center;padding:0 ${u(2)}}.t-fokus .pt .pr em{font-size:${u(3)}}.t-fokus .pt .pr b{font-size:${u(4.6)}}.t-fokus .pt .pr small{text-align:right}
 
 /* Klasik */
 .t-klasik .body{display:grid;grid-template-columns:${u(37)} 1fr}

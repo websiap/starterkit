@@ -128,9 +128,12 @@ Goal: prove the offline display on the user's device before building the rest. T
 - [x] Admin: template cards with live previews and palettes on Tampilan (landscape or portrait preview); the look per TV on Layar; a note for Fokus on Slide; the guide.
 - [x] Browser check (TC-09), automated in headless Chromium on `/tv?preview`: 510 combinations of template, palette, orientation, time, phase, slide type (full cash book, qurban, kajian, long text), text scale, and long names, plus 120 with images, a poster, and a logo. No clipped or overlapping text, prayer times at least 4u, contrast at least 4.5:1.
 - [x] Real flow on a build (`vite preview`): two TVs paired; a look chosen on Layar reached its TV in 0.1 s; the general look changed only the other TV; both "Konten terbaru"; with the server stopped both reloaded into their own look with "Offline · konten tersimpan". Test screens and settings removed.
+- [x] Fokus redrawn (tiles, progress line, Terbit) and the palette Monokrom, prototype first (SPEC decision 10).
 - [ ] The real TV from 5 to 10 m (TC-10).
 
 ## Log
+
+- 2026-12-25: Fokus redrawn and the palette Monokrom added; no migration. The first prototype fitted Roboto and Segoe UI but touched the tile's edge in San Francisco on the user's Mac, so sizes now also fit DejaVu Sans, the widest font tried. Browser check on a build (`/tv?preview`): 1,824 combinations of three fonts, both orientations, eight times of day (a Friday too), palettes, text scale, long name, Terbit on and off, and the last 15 minutes; nothing clipped or overlapping, prayer times at least 4u, contrast at least 4.5:1. Not yet released or seen on a real TV.
 
 - 2026-12-23: Released `mizwala/v0.3.1` (commit `d8bb263ec6`): the corrected KEMENAG times. Check, all tests, and the installer package (301 KiB compressed) passed before the tag was pushed alone. No GitHub Release, no deploy.
 

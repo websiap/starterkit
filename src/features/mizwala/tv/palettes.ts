@@ -1,6 +1,7 @@
-// The colours of the seven palettes as CSS variables on `.tv-root` (docs/mizwala/SPEC.md, "Display templates").
+// The colours of the eight palettes as CSS variables on `.tv-root` (docs/mizwala/SPEC.md, "Display templates").
 // bg, tile, fg, soft (quiet text), line; accent and `on` (text on it); ink (the accent as text); m, mt (Imsak and
-// Terbit); sky1, sky2, hill (the drawing shown without slides). Text on every fill has a contrast of at least 4.5:1.
+// Terbit); sky1, sky2, hill (the drawing shown without slides);
+// mark, mon (a small touch of colour and the text on it; without one, the accent). Text on every fill has a contrast of at least 4.5:1.
 import type { Palette } from '../lib/look'
 
 type Colours = Record<string, string>
@@ -9,6 +10,7 @@ const SINGLE: Partial<Record<Palette, Colours>> = {
   malam: { bg: '#0A1120', tile: '#15203A', fg: '#F2F6FC', soft: '#BECADD', accent: '#7CC0FF', on: '#081222', line: '#2B3A59', sky1: '#0E1B3C', sky2: '#4B79B8', hill: '#060B16' },
   pasir: { bg: '#E9E1D1', tile: '#FFFDF8', fg: '#18231E', soft: '#4A554E', accent: '#14613F', on: '#FFFFFF', line: '#D8CFBC', sky1: '#9CC4C4', sky2: '#F6DDAE', hill: '#2C5A48' },
   kontras: { bg: '#000000', tile: '#141414', fg: '#FFFFFF', soft: '#D6D6D6', accent: '#FFD23F', on: '#000000', line: '#3A3A3A', sky1: '#101010', sky2: '#6B5A1C', hill: '#000000' },
+  monokrom: { bg: '#0A0A0A', tile: '#181818', fg: '#F5F5F5', soft: '#BDBDBD', accent: '#EDEDED', on: '#0A0A0A', line: '#333333', sky1: '#141414', sky2: '#5A5A5A', hill: '#050505', mark: '#FF7A33', mon: '#0A0A0A' },
 }
 
 /**
@@ -40,17 +42,19 @@ function perPrayer(id: string, p: PerPrayer) {
       + (quiet ? `${root} .k${i}{background:${quiet};color:${quietText}}${root} .k${i}.on{background:${fill};color:${on}}` : '')
   })
   const tiles = p.day ? '' : `${root} .pr.minor{background:var(--m);color:var(--mt)}${root} .pr[class*=" k"] em,${root} .pr[class*=" k"] small,${root} .pr.minor em{color:inherit}${root} .pr em{font-weight:600}
-${root}.t-klasik .list,${root}.t-klasik .pr{margin-bottom:0}${root}.t-klasik .list .pr[class*=" k"]{margin:calc(var(--u)*.2) 0}${root}.t-fokus .ps{border-top-color:transparent}`
+${root}.t-klasik .list,${root}.t-klasik .pr{margin-bottom:0}${root}.t-klasik .list .pr[class*=" k"]{margin:calc(var(--u)*.2) 0}`
   return `${root}{${vars(p.base)}}${rules.join('')}${tiles}`
 }
 
 export const PALETTE_CSS = [
   ...Object.entries(SINGLE).map(([id, colours]) => `.tv-root.p-${id}{${vars({ ...colours, ink: colours.accent })}}`),
   ...Object.entries(MULTI).map(([id, palette]) => perPrayer(id, palette)),
+  // A whole screen in Monokrom's white accent would dazzle a dark hall at Subuh: the adzan stays on black.
+  '.tv-root.p-monokrom .ph.adzan{background:var(--bg);color:var(--fg)}.tv-root.p-monokrom .ph.adzan em,.tv-root.p-monokrom .ph.adzan .clock{color:var(--mark)}.tv-root.p-monokrom .ph.adzan p{color:var(--soft)}',
 ].join('\n')
 
 /** The colours an administrator sees beside a palette's name: background, tile, and accent, or one per prayer. */
 export const swatches = (id: Palette): string[] => {
   const single = SINGLE[id]
-  return single ? [single.bg, single.tile, single.accent] : MULTI[id]!.k.map(([fill]) => fill)
+  return single ? [single.bg, single.tile, single.mark ?? single.accent] : MULTI[id]!.k.map(([fill]) => fill)
 }

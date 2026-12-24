@@ -5,6 +5,7 @@
 - Worktree: `../websiap-starterkit-mizwala` on `usecase/mizwala`, tracking `origin/usecase/mizwala`. **Released `mizwala/v0.3.1`** on 2026-12-23 (commit `d8bb263ec6`; phases 1–9 and 11).
 - **New in v0.3.1:** KEMENAG prayer times corrected against the official tables, with the setting "Dataran tinggi" (PLAN Log, 2026-12-23). v0.3.0 and older show Maghrib too early: installed mosques should update before Ramadhan (about 8 February 2027), check old Dzuhur and Maghrib corrections, and choose the area type on Waktu sholat.
 - **New in v0.3.0:** the imam's name on the iqomah screen, and phase 11, display templates, checked in a browser only: the real-TV check (TC-10) is open. Existing mosques keep their look through migration `mizwala_0008_templates`; new ones start with Mozaik and Pelangi.
+- **Pushed, not released (2026-12-25):** Fokus redrawn in tiles with a progress line and Terbit, and the palette Monokrom (SPEC, "Display templates", decision 10). Check, all tests, and a browser check on a build passed. Mosques that use Fokus see the new look after updating: say so in the release notes.
 - Phases 2–9 are done and checked in a browser (PLAN.md), except phase 9's open decision on media export (spec question 3). **The real-TV check is still open** (phase 1 gate; phase 7's autoplay and offline audio; phase 8's sleep and tarawih screens).
 - On the Mac, the user sometimes runs `dev` on port 5176 in this worktree: check before starting another server, and never start `preview` at the same time.
 - Local data on the Mac has a screen named "Utama" that the user paired (not the agent), the user's images, and three of the user's slides (two images, one text): leave them. The agent's browser profile (chrome-devtools-axi) is **not** paired with 5176 (phase 8 paired a temporary "Uji tidur" screen and removed it).
@@ -24,6 +25,7 @@
 - Through ngrok: `bun run build && __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.ngrok-free.app bunx vite preview --port 4317 --strictPort`, then `ngrok http 4317`. Desktop Chrome passed this way (PLAN.md Log).
 - The guide is at `/panduan` (public). Its kiosk steps use generic names: fill in the real menu names after the real-TV test.
 - Offline needs a build: use `bun run build && bunx vite preview --port 4317 --strictPort` in this worktree (port 4317 so it does not clash with other worktrees' servers). `dev` does not exercise the service worker.
+- Headless Chromium on Linux/WSL hangs on every http page (not on `file://`) while it waits for the system keyring: start it with `--password-store=basic`.
 - To test a reset clock in a browser: set `localStorage['mizwala.clock']` to `{"offsetMs":0,"lastGoodMs":<a time a year ahead>}` and reload.
 - After the R2 binding was added, the user's `dev` server picked it up without a restart (uploads worked).
 - Tailwind in `dev` may miss classes from a newly created file until a CSS change: `touch src/ui/style.css` (no content change) makes it rescan. The build always has them.

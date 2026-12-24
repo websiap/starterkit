@@ -14,7 +14,7 @@ import { hijriDate, hijriLabel, holidayOn, nextBigDay } from '../lib/hijri'
 import { EMPTY_INFO, fridaySlideDue, OFFICER_PRAYERS, slideHasContent, tickerValues, upcomingFriday, type OfficerPrayer } from '../lib/info'
 import { isLight } from '../lib/look'
 import { iqomahMinute, nearPrayer, phaseAt, type PhaseId, type PhaseState } from '../lib/phases'
-import { addDays, dayTimes, hhmm, isoDate, mosqueDate, mosqueSeconds, nextPrayer, OBLIGATORY, PRAYER_LABELS, type MosqueDate, type Obligatory, type PrayerKey } from '../lib/prayer'
+import { addDays, dayTimes, hhmm, isoDate, mosqueDate, mosqueSeconds, nextPrayer, OBLIGATORY, PRAYER_LABELS, sincePrevious, type MosqueDate, type Obligatory, type PrayerKey } from '../lib/prayer'
 import { manualDay } from '../lib/schedule-csv'
 import { tarawihTonight } from '../lib/seasonal'
 import { driftPosition, sleeping } from '../lib/sleep'
@@ -231,6 +231,7 @@ function App() {
     event: calendar.event,
     next: label(next.key),
     left: countdown(left),
+    passed: 1 - left / (sincePrevious(times, nextObligatory, seconds) + next.inSeconds),
     prayers: OBLIGATORY.map(key => {
       const iqomah = iqomahMinute(times, key, friday, phases)
       return { key, label: label(key), time: hhmm(times[key]), iqomah: iqomah === null ? null : hhmm(iqomah), next: key === next.key }

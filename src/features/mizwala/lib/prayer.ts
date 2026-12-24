@@ -133,6 +133,12 @@ export function nextPrayer(today: DayTimes, tomorrow: DayTimes, seconds: number)
   return { key: 'subuh', inSeconds: 86_400 - seconds + tomorrow.subuh * 60 }
 }
 
+/** Seconds since the adzan before `next`. Before Subuh that was yesterday's Isya, taken from today's (a minute apart at most). */
+export function sincePrevious(today: DayTimes, next: Obligatory, seconds: number): number {
+  const previous = OBLIGATORY[(OBLIGATORY.indexOf(next) + OBLIGATORY.length - 1) % OBLIGATORY.length]
+  return (seconds - today[previous] * 60 + 86_400) % 86_400
+}
+
 const pad = (n: number) => String(Math.floor(n)).padStart(2, '0')
 export const hhmm = (minutes: number) => `${pad(minutes / 60)}:${pad(minutes % 60)}`
 export const hhmmss = (seconds: number) => `${pad(seconds / 3600)}:${pad((seconds % 3600) / 60)}:${pad(seconds % 60)}`

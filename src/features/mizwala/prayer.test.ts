@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { KEMENAG_TABLE } from './kemenag-table.testdata'
 import { prayerConfig } from './lib/config'
-import { DEFAULT_OPTIONS, dayTimes, hhmm, hhmmss, mosqueDate, mosqueSeconds, nextPrayer, parseHhmm, PRAYER_ORDER, type Place, type TimesOptions } from './lib/prayer'
+import { DEFAULT_OPTIONS, dayTimes, hhmm, hhmmss, mosqueDate, mosqueSeconds, nextPrayer, parseHhmm, PRAYER_ORDER, sincePrevious, type Place, type TimesOptions } from './lib/prayer'
 
 const JAKARTA: Place = { latitude: -6.1754, longitude: 106.8272, utcOffsetMin: 420 }
 const MAKASSAR: Place = { latitude: -5.1477, longitude: 119.4327, utcOffsetMin: 480 }
@@ -50,6 +50,13 @@ describe('prayer times (KEMENAG RI, ihtiyat 2 minutes)', () => {
       expect([...values].sort((a, b) => a - b)).toEqual(values)
       expect(times.subuh - times.imsak).toBe(10)
     }
+  })
+
+  it('counts from the previous adzan, across midnight before Subuh', () => {
+    const times = dayTimes(DEC_12, JAKARTA)
+    expect(sincePrevious(times, 'ashar', times.dzuhur * 60 + 90)).toBe(90)
+    expect(sincePrevious(times, 'subuh', times.isya * 60)).toBe(0)
+    expect(sincePrevious(times, 'subuh', 60)).toBe((1440 - times.isya + 1) * 60)
   })
 
   it('adds ihtiyat to the prayers and takes it from Terbit', () => {

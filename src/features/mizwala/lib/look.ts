@@ -1,10 +1,10 @@
-// The looks a TV can have (docs/mizwala/SPEC.md, "Display templates"): four templates and seven palettes. Pure: shared
+// The looks a TV can have (docs/mizwala/SPEC.md, "Display templates"): four templates and eight palettes. Pure: shared
 // by the settings, the server, the admin pages, and the TV.
 
 export const TEMPLATES = [
   { value: 'mozaik', label: 'Mozaik', description: 'Kotak-kotak modern. Untuk masjid yang punya banyak informasi.' },
   { value: 'panggung', label: 'Panggung', description: 'Gambar memenuhi layar, jadwal di panel bawah. Untuk masjid yang sering memasang poster.' },
-  { value: 'fokus', label: 'Fokus', description: 'Jam dan hitung mundur raksasa, tanpa slide. Untuk ruang besar.' },
+  { value: 'fokus', label: 'Fokus', description: 'Minimalis: jam dan hitung mundur raksasa, tanpa slide. Untuk ruang besar.' },
   { value: 'klasik', label: 'Klasik', description: 'Daftar jadwal di samping, slide di sebelahnya.' },
 ] as const
 export type Template = (typeof TEMPLATES)[number]['value']
@@ -15,6 +15,7 @@ export const PALETTES = [
   { value: 'malam', label: 'Biru malam', perPrayer: false },
   { value: 'pasir', label: 'Terang', perPrayer: false },
   { value: 'kontras', label: 'Kontras tinggi', perPrayer: false },
+  { value: 'monokrom', label: 'Monokrom', perPrayer: false },
   { value: 'pelangi', label: 'Pelangi (gelap)', perPrayer: true },
   { value: 'ceria', label: 'Ceria (terang)', perPrayer: true },
   { value: 'langit', label: 'Langit (berganti tiap waktu)', perPrayer: true },

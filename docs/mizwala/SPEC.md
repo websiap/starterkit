@@ -83,7 +83,7 @@ Defaults: 5 minutes before, adzan 4, iqomah Subuh 10 / Dzuhur 8 / Ashar 8 / Magh
 
 ## Content
 
-- **Theme**: 4 templates, 7 palettes, logo on/off, text scale. No background image: a full-screen image slide covers it (phase 5). See "Display templates".
+- **Theme**: 4 templates, 8 palettes, logo on/off, text scale. No background image: a full-screen image slide covers it (phase 5). See "Display templates".
 - **Slides**: image, video (MP4 H.264), quote, finance (totals and the latest lines), kajian, announcement (a text slide), daily officers, Friday officers, Ramadhan, qurban. YouTube and web pages are allowed but marked "butuh internet" and skipped while offline. Order by drag and drop; duration per slide; schedule (date range, weekdays, fixed hours; relative to a prayer is **not built**); exclusive slides; full-screen mode, which always keeps the clock, next prayer, and running text (choosing them is **not built**). Today's agenda shows in the caption or the running text; an agenda slide is **not built**.
 - **Running text**: rows of label and text, with shortcodes filled on the TV: `{imam}`, `{muadzin}`, `{jumat}`, `{kas}`, `{quote}`.
 - **Data**: daily imam and muadzin per weekday and prayer; Friday officers by date (khatib, imam, muadzin); finance books (opening balance, income and expense lines); kajian, agenda; quotes (one list, no groups). CSV import for officers (reuse the CSV pattern of `usecase/absensi`, `bimbel`, `event`, or `infaqlink`: pick one in phase 6).
@@ -102,10 +102,10 @@ Drawn in [prototypes/](./prototypes/index.html). When the prototype and this sec
 |---|---|---|
 | `mozaik` | Mozaik | tiles (bento): clock, countdown, slide, one tile per prayer |
 | `panggung` | Panggung | the slide fills the screen; clock and prayers on solid panels |
-| `fokus` | Fokus | giant clock and countdown for a large hall; shows no slides (the Slide page says so) |
+| `fokus` | Fokus | minimal, for a large hall: giant clock, a tile with the countdown and a progress line since the previous adzan, one tile per prayer; shows no slides (the Slide page says so) |
 | `klasik` | Klasik | prayer list at the side, slide beside it: today's layout with larger numbers |
 
-**Palettes.** One colour: `zaitun`, `malam`, `pasir`, `kontras`. Colourful: `pelangi`, `ceria`, `langit`, where each prayer has its own colour and the accent (countdown, titles, full-screen phases) follows the prayer under way, else the next one. Text on a filled colour has a contrast of at least 4.5:1.
+**Palettes.** One colour: `zaitun`, `malam`, `pasir`, `kontras`, `monokrom` (black, grey, and white, with orange only for small marks; its adzan screen stays black, since a white one dazzles a dark hall at Subuh). Colourful: `pelangi`, `ceria`, `langit`, where each prayer has its own colour and the accent (countdown, titles, full-screen phases) follows the prayer under way, else the next one. Text on a filled colour has a contrast of at least 4.5:1.
 
 **Same or different per TV.** The page Tampilan sets the template and palette for every TV. On **Layar**, a TV may have its own template, its own palette, or both; "Ikuti pengaturan umum" (the default) follows Tampilan, also when that changes later. Values not in the lists are refused: "Template tidak dikenal.", "Warna tidak dikenal." A change reaches that TV like any content change, and a revoked TV keeps what it had.
 
@@ -115,18 +115,18 @@ Drawn in [prototypes/](./prototypes/index.html). When the prototype and this sec
 - From 15 minutes before a prayer until its phases start, slides (exclusive and full-screen ones too) disappear and the countdown grows. A longer "Menjelang adzan" simply takes over earlier.
 - A full-screen slide (not in Fokus) covers everything but the clock, the countdown, and the running text.
 - Slide text shrinks until it fits, to 60% of its normal size at most; a cash book first leaves out its latest lines. In a wide, low space lists take two columns.
-- Imsak and Terbit show in Mozaik, Klasik, and portrait Panggung; there is no room for them in Fokus and landscape Panggung.
+- Imsak and Terbit show in Mozaik, Klasik, and portrait Panggung. Fokus shows Terbit only; with "Tampilkan Terbit" off its prayer times are larger. Landscape Panggung has no room for either.
 - Syuruq is a strip in the place of the running text. The state of the connection shows only while offline, at the end of the running text. Today's agenda is always in the running text.
 - A tile without content disappears and the others fill its place.
 - The mosque's name keeps one size and one line. A longer name rests, glides to its end, rests, and glides back; one that fits never moves.
 - The picture shifts by at most 0.35u every minute, against burn-in.
 - Days to the next big day ("48 hari menuju Ramadhan"), from the Hijri calendar with its corrections.
-- CSS stays within what old kiosk browsers know: no blur, `color-mix()`, or container queries. Fonts are the system's.
+- CSS stays within what old kiosk browsers know: no blur, `color-mix()`, or container queries. Fonts are the system's, and sizes leave room for ones wider than Roboto.
 
 **Existing mosques.** A mosque that already has a screen keeps its look: `sidebar` and `portrait` become `klasik`, `bottom` becomes `panggung`, with the same palette. A new mosque starts with `mozaik` and `pelangi`.
 
 **Decisions**
-1. **Four templates and seven palettes** (user, 2026-12-22, after the prototype).
+1. **Four templates and seven palettes** (user, 2026-12-22, after the prototype). An eighth palette, Monokrom, came with the new Fokus (decision 10).
 2. **Slides hide 15 minutes before a prayer** (user, 2026-12-22). Fixed, not a setting.
 3. **One look for all TVs, with an optional look per TV** (user, 2026-12-22).
 4. **A long name glides at a fixed size** instead of shrinking (user, 2026-12-22).
@@ -135,6 +135,7 @@ Drawn in [prototypes/](./prototypes/index.html). When the prototype and this sec
 7. **Big days counted: Ramadhan, Idul Fitri, Idul Adha, within 60 days** (user, 2026-12-22). A holiday today takes the place of the count.
 8. **A short name for the TV** (`mizwala.shortName`, optional, at most 40 characters) replaces the mosque's name on the TV only (user, 2026-12-22).
 9. **In Panggung an image stands whole between the panels**, over a dimmed copy of itself; a video stands whole on a plain background, so a TV box never plays two (user, 2026-12-22).
+10. **Fokus is redrawn in tiles instead of adding a fifth, similar template** (user, 2026-12-25, after the prototype). A mosque that uses Fokus sees the new look after its update.
 
 **Acceptance** (Vitest unless marked)
 

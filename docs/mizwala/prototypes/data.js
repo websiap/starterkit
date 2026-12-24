@@ -17,10 +17,10 @@ window.D = {
   templates: [
     ['mozaik', 'Mozaik', 'Kotak-kotak modern (bento). Untuk masjid yang punya banyak informasi.'],
     ['panggung', 'Panggung', 'Foto memenuhi layar, jadwal di panel bawah. Untuk masjid yang sering memasang poster.'],
-    ['fokus', 'Fokus', 'Jam dan hitung mundur raksasa, tanpa slide. Untuk ruang besar.'],
+    ['fokus', 'Fokus', 'Minimalis: jam dan hitung mundur raksasa, tanpa slide. Untuk ruang besar.'],
     ['klasik', 'Klasik', 'Jadwal di samping, slide di sebelahnya. Susunan lama dengan angka dua kali lebih besar.'],
   ],
-  palettes: [['zaitun', 'Zaitun'], ['malam', 'Biru malam'], ['pasir', 'Terang'], ['kontras', 'Kontras tinggi'], ['pelangi', 'Pelangi (gelap)', 1], ['ceria', 'Ceria (terang)', 1], ['langit', 'Langit (berganti tiap waktu)', 1]], // 1: every prayer has its own colour
+  palettes: [['zaitun', 'Zaitun'], ['malam', 'Biru malam'], ['pasir', 'Terang'], ['kontras', 'Kontras tinggi'], ['monokrom', 'Monokrom'], ['pelangi', 'Pelangi (gelap)', 1], ['ceria', 'Ceria (terang)', 1], ['langit', 'Langit (berganti tiap waktu)', 1]], // 1: every prayer has its own colour
   scenes: [['jauh', 'Siang, 1 jam lebih', '13:26:50'], ['biasa', '42 menit lagi', '14:37:00'], ['dekat', 'Mendekati (12 menit)', '15:07:00'], ['menjelang', 'Menjelang adzan', '15:14:30'], ['adzan', 'Adzan', '15:19:05'], ['iqomah', 'Menjelang iqomah', '15:23:05'], ['sholat', 'Sholat', '15:31:05']],
 }
 D.sec = hms => hms.split(':').reduce((n, x, i) => n + Number(x) * [3600, 60, 1][i], 0)
@@ -36,5 +36,7 @@ D.at = s => {
   })
   let next = D.prayers.findIndex(p => D.sec(p[1]) > s), left
   if (next < 0) { next = 0; left = 86400 - s + D.sec(D.prayers[0][1]) } else left = D.sec(D.prayers[next][1]) - s
-  return { phase, now, ends, next, left, near: left <= 900 }
+  // How far the time between the previous adzan and the next one has passed, 0 to 1.
+  const span = (D.sec(D.prayers[next][1]) - D.sec(D.prayers[(next + 4) % 5][1]) + 86400) % 86400
+  return { phase, now, ends, next, left, near: left <= 900, passed: 1 - left / span }
 }

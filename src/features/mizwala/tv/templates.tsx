@@ -20,6 +20,8 @@ export type View = {
   /** The next prayer and the time left to it. */
   next: string
   left: string
+  /** How much of the time between the previous adzan and the next one has passed, 0 to 1. */
+  passed: number
   prayers: { key: Obligatory; label: string; time: string; iqomah: string | null; next: boolean }[]
   /** Imsak and Terbit, as far as the settings show them. */
   minor: { key: 'imsak' | 'terbit'; label: string; time: string }[]
@@ -79,6 +81,15 @@ function PrayerList({ view }: { view: View }) {
   ])}</div>
 }
 
+/** Fokus: a tile per prayer, with Terbit after Subuh. A tile without an iqomah keeps its line, so the times stay level. */
+function PrayerTiles({ view }: { view: View }) {
+  const terbit = view.minor.find(time => time.key === 'terbit'), iqomah = view.prayers.some(prayer => prayer.iqomah)
+  return <div className={`ps${terbit ? ' six' : ''}`}>{view.prayers.map((prayer, i) => [
+    <div key={prayer.key} className={`pr tile k${i}${prayer.next ? ' on' : ''}`}><em>{prayer.label}</em><b>{prayer.time}</b>{iqomah && <small>{prayer.iqomah && `Iqomah ${prayer.iqomah}`}</small>}</div>,
+    ...(i === 0 && terbit ? [<div key="terbit" className="pr tile sun"><em>{terbit.label}</em><b>{terbit.time}</b>{iqomah && <small />}</div>] : []),
+  ])}</div>
+}
+
 const Slide = ({ view }: { view: View }) => view.slide && <SlideView key={view.slide.id} slide={view.slide} alone={view.alone} onEnd={view.onEnd} ctx={view.info} />
 
 const TEMPLATES: Record<Template, (props: { view: View }) => React.ReactNode> = {
@@ -96,9 +107,10 @@ const TEMPLATES: Record<Template, (props: { view: View }) => React.ReactNode> = 
     <div className="bot">{!view.near && <div className="cd"><Next view={view} /></div>}<Prayers view={view} />{view.shape === 'pt' && <Minor view={view} />}</div>
   </div>,
   fokus: ({ view }) => <div className={`body ${view.shape}`}>
-    <div className="hd"><div><Brand view={view} /><Event view={view} /></div><div className="soft"><Dates view={view} /></div></div>
-    <div className="main"><Clock view={view} /><div className="nx"><Next view={view} /></div></div>
-    <div className="ps"><Prayers view={view} /></div>
+    <div className="hd"><div><Brand view={view} /><Event view={view} /></div><div>{view.dates[0]}<br /><span className="soft">{view.dates[1]}</span></div></div>
+    <div className="main"><Clock view={view} /><div className="nx"><em>Menuju {view.next}</em><div className="count">{view.left.slice(0, -3)}<i>{view.left.slice(-3)}</i></div>
+      <div className="prog"><div style={{ width: `${view.passed * 100}%` }} /></div></div></div>
+    <PrayerTiles view={view} />
   </div>,
   klasik: ({ view }) => <div className={`body ${view.shape}`}>
     <div className="side"><Clock view={view} /><div className="soft"><Dates view={view} /></div><PrayerList view={view} /></div>
