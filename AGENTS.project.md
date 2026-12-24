@@ -25,7 +25,7 @@ Cached by `opensrc path imismaindra/SIMANLES`. Useful places: `app/Services/` (r
 | teacher attendance (`attendance`) | Presensi guru | Teachers only, by QR. Not the students' (below). |
 | kiosk | Layar QR | Branch screen showing the rotating attendance QR. It has no account: it is paired once with a code a branch admin enters (SPEC §8.4). |
 
-Terms of the payment model (SPEC §6). v0.2.1 and older said `tariff` (Tarif) and `bill` (Tagihan SPP, one per student per month); migration 0005 (phase B) drops those tables. Rows marked phase C are built and not released yet.
+Terms of the payment model (SPEC §6). v0.2.1 and older said `tariff` (Tarif) and `bill` (Tagihan SPP, one per student per month); migration 0005 (phase B) drops those tables. Rows marked phase C came with v0.5.0.
 
 | Term (code) | UI (Indonesian) | Meaning |
 |---|---|---|

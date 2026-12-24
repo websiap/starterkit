@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase C is built** (steps 0 to 6), waiting for the orchestrator's review; then its release, only when the user asks. Released: phase B (`bimbel/v0.4.0`), phase A (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`. The user approved SPEC on 2026-12-23, and phases B and C with their prototypes on 2026-12-24. Phase C is built in two parts: steps 1 to 3 (reviewed and accepted on 2026-12-24, migration 0006 final), then steps 4 to 6.
+Status: **done**; no phase is planned. Released: phase C (`bimbel/v0.5.0`), phase B (`bimbel/v0.4.0`), phase A (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`. The user approved SPEC on 2026-12-23, and phases B and C with their prototypes on 2026-12-24. Phase C is built in two parts: steps 1 to 3 (reviewed and accepted on 2026-12-24, migration 0006 final), then steps 4 to 6.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -170,7 +170,7 @@ Tests: TC-37 to TC-41, TC-43.
 
 - [x] Phase A: `bimbel/v0.3.0` (2026-12-23).
 - [x] Phase B: `bimbel/v0.4.0` (2026-12-24).
-- [ ] After phase C, only when the user asks (skill `websiap-release`). The release notes of phase A say: make a backup first, no way back to v0.2.1, prices no longer change by themselves, one receipt per payment, and the limit of about 5,000 old bills on the Free Plan (SPEC §6.18, 6.19).
+- [x] Phase C: `bimbel/v0.5.0` (2026-12-24). The release notes of phase A say: make a backup first, no way back to v0.2.1, prices no longer change by themselves, one receipt per payment, and the limit of about 5,000 old bills on the Free Plan (SPEC §6.18, 6.19).
 
 ### Later
 
@@ -232,3 +232,4 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-24: phase C step 4: credit notes with `Sesi yang dibatalkan` (a note over all that is left of a package cancels every unused session, which closes the gap of step 3), the warning before a used package's money is undone, and `Selesaikan hutang` (`debtOffer`, `settleDebt` in `refills.ts`), also inside `Akhiri` in one write. Settling makes a package line of exactly the owed sessions: `Tagih` at the price per session, `Hapus` at 0. Tried at 360 and 1280 px.
 - 2026-12-24: phase C step 5: fees per visit (`visits.ts`, `visitPeriod` in `periods.ts`). The lesson keeps the line that billed it, so `generateFor` reads the open visits instead of a calendar; `visitProblems` in `test-support.ts` checks after every write that a line asks for exactly the lessons it marked. Tried at 360 and 1280 px.
 - 2026-12-24: phase C step 6: the report `Sisa sesi` (`sessionReport` in `packages.ts`), packages, visits and lessons on `Kartu siswa`, seed data for both plan types (which the backup test of `acceptance.test.ts` restores), and the rows of the visits run, the report and the card in SPEC §6.19. Phase C is built.
+- 2026-12-24: phase C steps 4 to 6 reviewed and accepted by the orchestrator, and released as `bimbel/v0.5.0` (commit `d1804c9a5e`; CI and the Release workflow passed). The user did not object to the five choices in the report: a credit note over all that is left cancels every unused session, one fee that counts lessons per enrollment, a debt billed without the fee's discount, a fixed discount on visits once a month, and no visits billed on the return from a leave.

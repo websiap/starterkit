@@ -2,15 +2,15 @@
 
 ## Where the work stands (2026-12-24)
 
-- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A) and **`bimbel/v0.4.0` (2026-12-24, phase B, commit `00eb2a10c1`)**. PLAN phases 0–9, A and B are done. The installer catalog was not touched: whether it offers v0.4.0 depends on its own setting.
-- **Phase C is built** (PLAN steps 0 to 6) and reviewed. It is released as `bimbel/v0.5.0` from the commit that brought this line; until PLAN's release step is ticked, check the tag with `git ls-remote --tags origin 'bimbel/*'`. It holds: the approved prototype (SPEC §9, decisions 25–28), migration `bimbel_0006_student_attendance` (reviewed and accepted: final, never edit), student attendance (`student-attendance.ts`, `app/StudentAttendance.tsx`), session packages (`packages.ts`, `refills.ts`, `app/Packages.tsx`), credit notes that cancel sessions, settling the debt of an enrollment that ends, fees per visit (`visits.ts`), the report `Sisa sesi` (`sessionReport`), the packages and lessons on `Kartu siswa`, and seed data for both plan types.
+- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A), `v0.4.0` (phase B) and **`bimbel/v0.5.0` (2026-12-24, phase C, commit `d1804c9a5e`)**. All phases of PLAN are done. The commit with this text came after the tag and holds only documents. The installer catalog was not touched: whether it offers v0.5.0 depends on its own setting.
+- **Phase C is built** (PLAN steps 0 to 6), reviewed and released: the approved prototype (SPEC §9, decisions 25–28), migration `bimbel_0006_student_attendance` (reviewed and accepted: final, never edit), student attendance (`student-attendance.ts`, `app/StudentAttendance.tsx`), session packages (`packages.ts`, `refills.ts`, `app/Packages.tsx`), credit notes that cancel sessions, settling the debt of an enrollment that ends, fees per visit (`visits.ts`), the report `Sisa sesi` (`sessionReport`), the packages and lessons on `Kartu siswa`, and seed data for both plan types.
 - Nothing is half-done.
 - `bun run check` and `bun run test` pass (100 test files, 981 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
-- The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0006 are final and append only; ask before adding another.
+- The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0006 are released and append only; ask before adding another.
 
 ## Next
 
-The release of `bimbel/v0.5.0`: tag, CI and the Release workflow, then tick it in PLAN. After that no phase is planned; PLAN's **Later** holds what was put off. If a fix needs another column or table, ask first.
+No phase is planned; wait for the user. PLAN's **Later** holds what was put off. If a fix needs another column or table, ask first.
 
 Settled: months before a leave that were never billed can still be billed with `Buat tagihan` (SPEC §6.10). The user was told twice and did not object.
 
