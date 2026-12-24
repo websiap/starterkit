@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panduan fase C · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+</head>
+<body class="bg-muted/40">
+<main class="mx-auto max-w-4xl space-y-8 px-5 py-10">
+  <div class="space-y-3">
+    <a class="text-sm text-primary underline" href="index.html">Semua halaman</a>
+    <h1 class="text-3xl font-semibold tracking-tight">Mencoba fase C</h1>
+    <p class="text-muted-foreground">Kehadiran siswa, paket sesi, hutang sesi, dan biaya per kedatangan. Ikuti urutannya dari atas; tiap tautan sudah memilih perannya. Kalau langkahnya tidak cocok lagi karena sudah mencoba alur lain, tekan Reset data.</p>
+    <div class="flex flex-wrap items-center gap-2 text-sm"><span class="text-muted-foreground">Lihat sebagai:</span><span class="tabs-list" id="roles"></span><button class="btn btn-outline btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button></div>
+    <p class="proto-note">Tanggal contoh mulai Selasa, 24 November 2026, dan bisa dimajukan di bilah atas halaman admin. Yang bertanda (usulan) belum diputuskan; pertanyaannya ada di SPEC §11 nomor 16 sampai 19.</p>
+  </div>
+  <div class="space-y-4" id="flows"></div>
+  <section class="space-y-3"><h2 class="text-xl font-semibold">Siapa boleh apa</h2>
+    <div class="overflow-x-auto rounded-lg border bg-card"><table class="tbl [&_td]:whitespace-normal"><thead><tr><th>Tindakan</th><th class="text-center">Admin Pusat</th><th class="text-center">Admin Cabang</th><th class="text-center">Guru</th></tr></thead><tbody id="access"></tbody></table></div>
+    <p class="text-xs text-muted-foreground">Admin Cabang hanya untuk cabangnya sendiri. Tombol yang tidak boleh dipakai tidak tampil, dan server tetap menolaknya.</p></section>
+</main>
+<script>
+// Walkthrough of the phase C flows, one card per acceptance check (SPEC §10, TC-37 to TC-43), in the order to review them.
+const card = (id) => `app-kartu.html?id=${id}`, phone = 'guru.html#kehadiran'
+const FLOWS = [
+  ['TC-37', 'Guru mencatat kehadiran', 'guru', [
+    ['Buka Kehadiran di HP guru', phone, 'Nur Aini, empat siswa hari ini. Satu ketukan Hadir, Izin, atau Alpa langsung tersimpan; ketukan lain menggantinya.'],
+    ['Tulis catatan, atau hapus', phone, 'Ikon di sebelah kanan tombol. Menghapus kehadiran mengembalikan sesinya.'],
+    ['Isi hari yang terlewat', phone, 'Titik di deretan tanggal berarti ada yang belum dicatat. Guru hanya bisa sampai 7 hari ke belakang.'],
+    ['Sesi tambahan dan sesi kelompok', phone, 'Tekan Sesi tambahan. Sabtu 21 November ada sesi kelompok: tekan Tambah siswa.']]],
+  ['TC-38', 'Sesi habis menjadi hutang', 'guru', [
+    ['Tekan Hadir untuk Citra Ayu', phone, 'Paketnya sudah habis. Kehadirannya tetap tersimpan, dan hutangnya naik dari 1 menjadi 2 sesi.'],
+    ['Lihat daftar siswa', 'guru.html#siswa', 'Sisa dan hutang sesi terlihat, tanpa nominal rupiah.']]],
+  ['TC-43', 'Isi ulang melunasi hutang', 'cabang', [
+    ['Kehadiran siswa untuk Admin Cabang', 'app-kehadiran.html', 'Daftar yang sama untuk semua guru di cabang, dan tanggal lama lewat Tanggal lain. Tekan Isi ulang paket di baris Citra Ayu.'],
+    ['Bayar paketnya', card(3), 'Setelah lunas, dua sesi menutup hutang dan sisanya 6. Kolom Ditutup oleh di bagian Kehadiran menunjukkan paket mana yang dipakai.'],
+    ['Daffa Ramadhan: hutang lebih besar dari paket', card(4), 'Hutang 5 sesi, paketnya 4 sesi. Isi ulang menutup 4 yang paling lama; 1 tetap hutang sampai paket berikutnya.']]],
+  ['TC-43', 'Program berakhir saat masih hutang (usulan)', 'cabang', [
+    ['Akhiri Privat Daffa Ramadhan', 'app-siswa.html', 'Buka Daffa, tekan Akhiri di Privat. Pilih tagih per sesi, hapus dengan alasan, atau putuskan nanti. Ini usulan, belum keputusan.'],
+    ['Lihat hasilnya', card(4), 'Hutang yang belum diputuskan tetap terlihat dan bisa diselesaikan dari sini.']]],
+  ['TC-38', 'Sisa sesi dan masa berlaku', 'cabang', [
+    ['Gita Savitri, sisa 2 sesi', card(7), 'Berlaku sampai 5 Desember. Majukan tanggal melewati hari itu: sisanya hangus dan sesi berikutnya menjadi hutang.'],
+    ['Cuti memundurkan masa berlaku', card(7), 'Cutikan Privat, majukan 7 hari, lalu Lanjutkan program: tanggal berlakunya mundur 7 hari.'],
+    ['Laporan Sisa sesi', 'app-tagihan.html?tab=laporan&laporan=sesi', 'Hutang di atas, lalu yang paling cepat habis masa berlakunya.']]],
+  ['TC-39', 'Paket yang salah dibayar', 'pusat', [
+    ['Batalkan kwitansi paket Gita Savitri', card(7), 'Di Riwayat buka tagihan Paket 8 sesi, lalu batalkan kwitansinya: ditolak karena sesinya sudah dipakai.'],
+    ['Nota kredit untuk sisa sesi', card(7), 'Di tagihan yang sama, sebagian sesi yang belum dipakai bisa dibatalkan dan uangnya masuk saldo.']]],
+  ['TC-40, TC-41', 'Biaya per kedatangan', 'cabang', [
+    ['Nadia Salsabila, Kelas harian', card(14), 'Ada 4 kunjungan November yang belum ditagih, ditambah hari ini bila sudah dicatat. Kunjungan Oktober sudah ditagih dan tidak bisa diubah lagi.'],
+    ['Majukan ke 1 Desember', card(14), 'Tekan Tgl 1 berikutnya: satu tagihan Rp 45.000 per kunjungan terbit, jatuh tempo 7 hari kemudian.'],
+    ['Catat kunjungan yang terlambat', 'app-kehadiran.html', 'Setelah itu catat Nadia untuk satu tanggal di November. Tagihan bulan berikutnya mengambilnya, satu kali saja.']]],
+  ['', 'Membuat paket dan harga per kedatangan', 'pusat', [
+    ['Program & harga', 'app-program.html', 'Program Privat dan Kelas harian sudah ada. Di Komponen biaya pilih jenis Paket sesi atau Per kedatangan.'],
+    ['Daftarkan siswa ke Privat', 'app-siswa.html#baru', 'Pilih satu ukuran paket. Paket pertama ikut dibayar saat pendaftaran (usulan).', 'cabang']]],
+]
+const ACCESS = [
+  ['Mencatat dan membetulkan kehadiran', 'Semua cabang', 'Cabangnya, tanggal kapan pun', 'Siswanya sendiri, 7 hari terakhir'], ['Melihat sisa dan hutang sesi', 'Ya', 'Ya', 'Siswanya sendiri'], ['Melihat harga dan tagihan', 'Ya', 'Ya', 'Tidak'],
+  ['Isi ulang paket', 'Ya', 'Ya', 'Tidak'], ['Menagih atau menghapus hutang sesi (usulan)', 'Ya', 'Ya', 'Tidak'], ['Batal kwitansi, nota kredit', 'Ya', 'Tidak', 'Tidak']]
+const NAMES = { pusat: 'Admin Pusat', cabang: 'Admin Cabang', guru: 'Guru (HP)' }
+function draw() {
+  document.getElementById('roles').innerHTML = Object.entries(NAMES).map(([r, l]) => `<button class="tabs-trigger" aria-selected="${S.role === r}" onclick="S.role='${r}';draw()">${l}</button>`).join('')
+  document.getElementById('flows').innerHTML = FLOWS.map(([tc, title, role, steps]) => `<section class="space-y-3 rounded-xl border bg-card p-5"><div class="flex flex-wrap items-center gap-2"><h2 class="font-semibold">${title}</h2>${tc ? `<span class="badge badge-outline">${tc}</span>` : ''}<span class="badge badge-secondary">${NAMES[role]}</span></div>
+    <ol class="space-y-3 text-sm">${steps.map(([label, href, text, as], i) => `<li class="flex gap-3"><span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">${i + 1}</span><span><a class="font-medium text-primary underline" href="${href}" onclick="S.role='${as || role}'">${label}</a><span class="block text-muted-foreground">${text}</span></span></li>`).join('')}</ol></section>`).join('')
+  document.getElementById('access').innerHTML = ACCESS.map(([a, ...who]) => `<tr><td>${a}</td>${who.map((x) => `<td class="text-center ${x === 'Tidak' ? 'text-muted-foreground' : ''}">${x}</td>`).join('')}</tr>`).join('')
+  P.icons()
+}
+draw()
+</script>
+</body>
+</html>

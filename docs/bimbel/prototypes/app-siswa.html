@@ -78,16 +78,18 @@ function enrollBox(optional, taken = []) {
     <div id="eStartRow">${UI.field('Mulai', `<input id="eStart" type="date" class="input" value="${S.TODAY}" onchange="drawEnroll()">`)}</div></div>
     <div id="eBody" class="space-y-4"><div id="eItems" class="space-y-2"></div>
       <div class="space-y-4"><div id="eOnce">${UI.field('Diskon biaya awal', '<input class="input" id="eDisc" inputmode="numeric" value="0" oninput="drawEnroll()">')}</div>
-        <div id="ePayRow" class="flex flex-wrap items-center gap-3 text-sm"><label class="flex items-center gap-2"><input id="ePay" type="checkbox" checked class="size-4 accent-[var(--primary)]" onchange="drawEnroll()">Biaya awal langsung dibayar, termasuk DP</label>
+        <div id="ePayRow" class="flex flex-wrap items-center gap-3 text-sm"><label class="flex items-center gap-2"><input id="ePay" type="checkbox" checked class="size-4 accent-[var(--primary)]" onchange="drawEnroll()">Biaya awal langsung dibayar, termasuk DP dan paket pertama</label>
         <select id="eMethod" class="input h-8 w-auto py-0" aria-label="Metode"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select></div></div>
       <div id="ePreview" class="space-y-2"></div></div></div>`
 }
 function pickProgram() {
   const id = +el('eProgram').value
   el('eBody').hidden = el('eStartRow').hidden = !id
-  el('eItems').innerHTML = S.itemsOf(id).map((i) => `<label class="flex items-start gap-2 text-sm"><input type="checkbox" class="eItem mt-0.5 size-4 accent-[var(--primary)]" value="${i.id}" checked ${i.required ? 'disabled' : ''} onchange="drawEnroll()"><span class="flex-1">${UI.esc(i.name)}${i.required ? '' : ' <span class="badge badge-outline">Pilihan</span>'}<span class="block text-xs text-muted-foreground">${S.planText(i.plan, i.params)}</span>${i.plan === 'one_time' ? '' : `<select class="input mt-1 h-8 w-auto max-w-full py-0 text-xs" data-disc="${i.id}" aria-label="Diskon ${UI.esc(i.name)}" onchange="drawEnroll()"><option value="">Tanpa diskon</option>${db.discounts.filter((d) => d.active).map((d) => `<option value="${d.id}">${UI.esc(d.name)} (${S.discountText(d)})</option>`).join('')}</select>`}</span><span class="tabular-nums" data-price="${i.id}"></span></label>`).join('')
+  el('eItems').innerHTML = S.itemsOf(id).map((i, _, all) => `<label class="flex items-start gap-2 text-sm"><input type="checkbox" class="eItem mt-0.5 size-4 accent-[var(--primary)]" value="${i.id}" ${i.plan === 'credit' ? 'data-pack' : ''} ${i.plan !== 'credit' || i === all.find((x) => x.plan === 'credit') ? 'checked' : ''} ${i.required ? 'disabled' : ''} onchange="onePack(this);drawEnroll()"><span class="min-w-0 flex-1">${UI.esc(i.name)}${i.required ? '' : ' <span class="badge badge-outline">Pilihan</span>'}<span class="block text-xs text-muted-foreground">${S.planText(i.plan, i.params)}</span>${i.plan === 'one_time' ? '' : `<select class="input mt-1 h-8 w-auto max-w-full py-0 text-xs" data-disc="${i.id}" aria-label="Diskon ${UI.esc(i.name)}" onchange="drawEnroll()"><option value="">Tanpa diskon</option>${db.discounts.filter((d) => d.active).map((d) => `<option value="${d.id}">${UI.esc(d.name)} (${S.discountText(d)})</option>`).join('')}</select>`}</span><span class="whitespace-nowrap tabular-nums" data-price="${i.id}"></span></label>`).join('')
   drawEnroll()
 }
+/** One package size per enrollment (SPEC §6.15). */
+function onePack(box) { if (box.checked && 'pack' in box.dataset) document.querySelectorAll('[data-pack]').forEach((x) => { if (x !== box) x.checked = false }) }
 const readEnroll = () => ({ programId: +el('eProgram').value, startOn: el('eStart').value, itemIds: [...document.querySelectorAll('.eItem:checked')].map((x) => +x.value), discount: P.digits(el('eDisc').value), discounts: Object.fromEntries([...document.querySelectorAll('[data-disc]')].filter((x) => x.value).map((x) => [x.dataset.disc, +x.value])), payNow: el('ePay').checked, method: el('eMethod').value })
 const onceTotal = (v) => S.itemsOf(v.programId).filter((i) => i.plan === 'one_time' && v.itemIds.includes(i.id)).reduce((a, i) => a + (S.priceFor(i.id, enrollGrade(), v.startOn.slice(0, 7)) || 0), 0)
 function enrollError(v) { return !v.programId ? '' : !v.startOn ? 'Tanggal mulai wajib diisi.' : v.discount > onceTotal(v) ? 'Diskon melebihi biaya pendaftaran.' : '' }
@@ -130,10 +132,13 @@ function openStop(enrollmentId) {
   el('stTitle').textContent = `Akhiri ${S.program(e.programId).name}`
   el('stBody').innerHTML = `${UI.field('Sebagai', '<select id="stAs" class="input"><option value="berhenti">Berhenti</option><option value="selesai">Selesai</option></select>')}
     <p class="text-sm text-muted-foreground">Biaya berkala tidak ditagih lagi. Tagihan yang sudah terbit untuk periode sebelumnya tetap harus dibayar.</p>
-    ${inst.length ? `<label class="flex items-start gap-2 text-sm"><input id="stWaive" type="checkbox" class="mt-0.5 size-4 accent-[var(--primary)]"><span>Hapus sisa cicilan<span class="block text-xs text-muted-foreground">Bila tidak dicentang, cicilan ${inst.map((f) => f.name).join(', ')} tetap terbit sesuai jadwal.</span></span></label>` : ''}`
+    ${inst.length ? `<label class="flex items-start gap-2 text-sm"><input id="stWaive" type="checkbox" class="mt-0.5 size-4 accent-[var(--primary)]"><span>Hapus sisa cicilan<span class="block text-xs text-muted-foreground">Bila tidak dicentang, cicilan ${inst.map((f) => f.name).join(', ')} tetap terbit sesuai jadwal.</span></span></label>` : ''}${B.debtChoice(e.id, true)}<p id="stErr" class="text-sm text-destructive" hidden></p>`
   P.open('stop')
 }
-function doStop() { S.stop(stopping.id, el('stAs').value, !!el('stWaive')?.checked); P.close('stop'); openEdit(stopping.studentId); P.toast('Program diakhiri.') }
+function doStop() {
+  try { S.stop(stopping.id, el('stAs').value, !!el('stWaive')?.checked, B.readDebt()) } catch (e) { el('stErr').textContent = e.message; el('stErr').hidden = false; return }
+  P.close('stop'); openEdit(stopping.studentId); P.toast('Program diakhiri.')
+}
 function openEdit(id) {
   const s = editing = S.student(id)
   document.getElementById('sheetTitle').textContent = s.name
@@ -176,7 +181,8 @@ function setStatus(v) {
   if (v === 'aktif' && s.status === 'cuti') return B.openReturn(s.id)
   if (v === 'keluar') { s.teacherId = null; db.sessions = db.sessions.filter((x) => x.studentId !== s.id); S.enrollmentsOf(s.id).filter((e) => e.status === 'aktif').forEach((e) => S.stop(e.id, 'berhenti', false)) }
   const note = v === 'keluar' && S.balanceOf(s.id) ? ` Masih ada saldo ${P.rp(S.balanceOf(s.id))}.` : ''
-  s.status = v; S.save(); S.log('Status siswa diubah', `${s.name}: ${v}`, s.branchId); openEdit(s.id); render(); P.toast(`Status ${s.name}: ${v}.${note}`)
+  const debt = v === 'keluar' ? S.enrollmentsOf(s.id).reduce((a, e) => a + (S.pack(e.id)?.debt || 0), 0) : 0
+  s.status = v; S.save(); S.log('Status siswa diubah', `${s.name}: ${v}`, s.branchId); openEdit(s.id); render(); P.toast(`Status ${s.name}: ${v}.${note}${debt ? ` Masih hutang ${debt} sesi; selesaikan di Kartu siswa.` : ''}`)
 }
 function toggleArchive() { editing.archived = !editing.archived; if (editing.archived) editing.teacherId = null; S.save(); P.close('studentSheet'); render(); P.toast(editing.archived ? 'Siswa diarsipkan.' : 'Siswa dipulihkan.') }
 

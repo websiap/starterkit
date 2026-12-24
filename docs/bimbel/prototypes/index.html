@@ -16,28 +16,30 @@
     <div class="flex flex-wrap items-center gap-2 pt-2 text-sm"><span class="text-muted-foreground">Lihat sebagai:</span>
       <span class="tabs-list" id="roles"></span><button class="btn btn-ghost btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button></div>
   </div>
-  <p class="proto-note">Fase A sudah rilis (v0.3.0). Fase B masih rancangan: diskon, cuti, saldo, nota kredit, verifikasi transfer, dan denda. Bilah di atas tiap halaman bisa memajukan tanggal contoh.</p>
+  <p class="proto-note">Fase A (v0.3.0) dan fase B (v0.4.0) sudah rilis. Fase C masih rancangan: kehadiran siswa, paket sesi, hutang sesi, dan biaya per kedatangan. Bilah di atas tiap halaman bisa memajukan tanggal contoh.</p>
   <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
 </main>
 <script>
 const PAGES = [
-  ['Fase B', 'fase-b.html', 'Panduan mencoba fase B', 'Mulai dari sini: langkah untuk setiap alur (diskon, cuti, saldo, verifikasi, kode unik, denda, laporan) dan apa yang boleh dilakukan tiap peran.', 'list-checks'],
+  ['Fase C', 'fase-c.html', 'Panduan mencoba fase C', 'Mulai dari sini: guru mencatat kehadiran, sesi habis menjadi hutang, isi ulang melunasinya, masa berlaku, dan biaya per kedatangan.', 'list-checks'],
+  ['Fase B', 'fase-b.html', 'Panduan mencoba fase B', 'Sudah rilis: langkah untuk setiap alur (diskon, cuti, saldo, verifikasi, kode unik, denda, laporan) dan apa yang boleh dilakukan tiap peran.', 'list-checks'],
   ['Pusat & Cabang', 'app-beranda.html', 'Beranda', 'Pusat: ringkasan semua cabang, arus kas enam bulan, per cabang. Cabang: siswa tanpa guru, kuota guru, jadwal dan presensi hari ini.', 'layout-dashboard'],
   ['Pusat & Cabang', 'app-siswa.html', 'Siswa', 'Pendaftaran langsung ke program dengan pratinjau tagihan, program kedua, mengakhiri program, kenaikan kelas dengan tawaran harga baru, impor.', 'graduation-cap'],
   ['Pusat & Cabang', 'app-guru.html', 'Guru & penugasan', 'Kuota 6 siswa, tiga syarat penugasan dicek langsung, bagi otomatis dengan pratinjau, akun login guru.', 'users'],
   ['Pusat & Cabang', 'app-jadwal.html', 'Jadwal', 'Grid mingguan; bentrok guru lintas cabang dan bentrok siswa ditolak sebelum disimpan.', 'calendar-days'],
   ['Pusat & Cabang', 'app-presensi.html', 'Presensi guru', 'Hari ini, 7 hari, bulanan; catat izin/sakit/alpa manual.', 'scan-qr-code'],
+  ['Pusat & Cabang', 'app-kehadiran.html', 'Kehadiran siswa', 'Sesi per hari dari jadwal, satu ketukan per siswa, sesi tambahan, sisa dan hutang sesi, isi ulang paket.', 'clipboard-check'],
   ['Pusat & Cabang', 'kiosk.html', 'Layar QR (kiosk)', 'Tanpa login: layar menampilkan kode pemasangan, admin memasukkannya di Presensi guru > Perangkat kiosk, lalu QR dan kode 6 digit berganti tiap 30 detik. Buka bersama tampilan HP guru.', 'qr-code'],
-  ['Pusat & Cabang', 'app-tagihan.html', 'Tagihan', 'Beberapa biaya dalam satu tagihan, bayar banyak tagihan dengan satu kwitansi, kirim tagihan dengan kode unik, nota kredit, tunggakan, laporan umur piutang dan saldo siswa.', 'receipt-text'],
+  ['Pusat & Cabang', 'app-tagihan.html', 'Tagihan', 'Beberapa biaya dalam satu tagihan, bayar banyak tagihan dengan satu kwitansi, kirim tagihan dengan kode unik, nota kredit, tunggakan, laporan umur piutang, saldo siswa, dan sisa sesi.', 'receipt-text'],
   ['Pusat & Cabang', 'app-transfer.html', 'Transfer', 'Cari transfer dari nominal di mutasi rekening, verifikasi atau tolak, dan daftar tagihan yang dikirim dengan kode unik.', 'arrow-down-to-line'],
-  ['Pusat & Cabang', 'app-kartu.html?id=11', 'Kartu siswa', 'Program dengan diskon dan cutinya, saldo, tagihan, dan pembayaran satu siswa dalam urutan waktu.', 'contact-round'],
+  ['Pusat & Cabang', 'app-kartu.html?id=11', 'Kartu siswa', 'Program dengan diskon dan cutinya, sisa dan hutang sesi, kehadiran, saldo, tagihan, dan pembayaran satu siswa dalam urutan waktu.', 'contact-round'],
   ['Pusat & Cabang', 'app-harga.html', 'Terapkan harga baru', 'Siswa yang harganya berbeda dari daftar harga; hanya yang dipilih yang berubah, mulai bulan tertentu.', 'tags'],
   ['Pusat & Cabang', 'kwitansi.html', 'Kwitansi', 'Satu baris per biaya yang dibayar. Cetak A5 atau thermal 80 mm, simpan PDF lewat browser, dan tampilan tautan publik untuk orang tua.', 'printer'],
   ['Pusat & Cabang', 'app-kas.html', 'Buku kas', 'Kas masuk/keluar, entri otomatis per kategori biaya dari setiap pembayaran, laba rugi per kategori, perbandingan cabang untuk Pusat.', 'wallet'],
-  ['Khusus Pusat', 'app-program.html', 'Program & harga', 'Program, komponen biaya (sekali, berkala, cicilan) dengan contoh jadwal, harga per kelas mulai bulan tertentu, dan daftar diskon.', 'layers'],
+  ['Khusus Pusat', 'app-program.html', 'Program & harga', 'Program, komponen biaya (sekali, berkala, cicilan, paket sesi, per kedatangan) dengan contoh jadwal, harga per kelas mulai bulan tertentu, dan daftar diskon.', 'layers'],
   ['Khusus Pusat', 'app-pengaturan.html', 'Cabang & pengaturan', 'Cabang dan admin-nya, ganti rahasia QR, tagihan otomatis, pembulatan, verifikasi transfer, kode unik, denda.', 'building-2'],
   ['Khusus Pusat', 'app-audit.html', 'Audit log', 'Siapa mengubah apa, difilter per aksi dan pengguna.', 'history'],
-  ['Guru', 'guru.html', 'Tampilan HP guru', 'Beranda dengan status absen, jadwal mingguan, siswa bimbingan, pindai QR atau ketik kode, riwayat bulan ini.', 'smartphone'],
+  ['Guru', 'guru.html', 'Tampilan HP guru', 'Beranda dengan status absen, jadwal mingguan, kehadiran siswa, siswa bimbingan, pindai QR atau ketik kode, riwayat bulan ini.', 'smartphone'],
 ]
 const roles = [['pusat', 'Admin Pusat'], ['cabang', 'Admin Cabang'], ['guru', 'Guru']]
 function draw() {

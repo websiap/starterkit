@@ -9,6 +9,7 @@ const NAV = [
     { id: 'siswa', label: 'Siswa', icon: 'graduation-cap', href: 'app-siswa.html' },
     { id: 'guru', label: 'Guru', icon: 'users', href: 'app-guru.html' },
     { id: 'jadwal', label: 'Jadwal', icon: 'calendar-days', href: 'app-jadwal.html' },
+    { id: 'kehadiran', label: 'Kehadiran siswa', icon: 'clipboard-check', href: 'app-kehadiran.html' },
     { id: 'presensi', label: 'Presensi guru', icon: 'scan-qr-code', href: 'app-presensi.html' },
   ] },
   { label: 'Keuangan', items: [
@@ -27,8 +28,9 @@ const NAV = [
 const USERS = { pusat: { name: 'Admin Pusat', role: 'Admin Pusat · admin' }, cabang: { name: 'Rina Kasir', role: 'Admin Cabang · Ponokawan' } }
 
 document.addEventListener('DOMContentLoaded', () => {
-  if (S.role === 'guru') { location.href = 'guru.html'; return }
   const page = document.getElementById('page')
+  if (!page) return // guru.html has its own frame and only uses window.UI
+  if (S.role === 'guru') { location.href = 'guru.html'; return }
   const role = S.role
   const groups = NAV.filter((g) => !g.pusat || role === 'pusat')
   const current = groups.flatMap((g) => g.items).find((i) => i.id === page.dataset.page)
@@ -66,7 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <span class="tabs-list h-7" role="tablist">${[['pusat', 'Admin Pusat'], ['cabang', 'Admin Cabang'], ['guru', 'Guru (HP)']].map(([r, l]) => `<button class="tabs-trigger px-2 py-0 text-xs" data-role="${r}" aria-selected="${r === role}">${l}</button>`).join('')}</span>
       <span class="flex items-center gap-1" title="Setiap malam yang dilewati menjalankan tagihan otomatis dan denda"><span class="font-medium text-foreground" id="protoDate">${UI.date(S.TODAY)}</span>
         ${[[1, '+1 hari'], [7, '+7 hari']].map(([n, l]) => `<button class="rounded border bg-background px-1.5 py-0.5" data-advance="${n}">${l}</button>`).join('')}<button class="rounded border bg-background px-1.5 py-0.5" data-advance="month">Tgl 1 berikutnya</button></span>
-      <a href="fase-b.html" class="ml-auto underline underline-offset-2">Panduan fase B</a>
+      <a href="fase-c.html" class="ml-auto underline underline-offset-2">Panduan fase C</a>
       <a href="index.html" class="underline underline-offset-2">Daftar halaman</a>
       <button id="resetData" class="underline underline-offset-2">Reset data</button>
     </div>

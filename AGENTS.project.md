@@ -25,7 +25,7 @@ Cached by `opensrc path imismaindra/SIMANLES`. Useful places: `app/Services/` (r
 | teacher attendance (`attendance`) | Presensi guru | Teachers only, by QR. Not the students' (below). |
 | kiosk | Layar QR | Branch screen showing the rotating attendance QR. It has no account: it is paired once with a code a branch admin enters (SPEC §8.4). |
 
-Terms of the payment model (SPEC §6). v0.2.1 and older said `tariff` (Tarif) and `bill` (Tagihan SPP, one per student per month); migration 0005 (phase B) drops those tables. Rows marked phase B or C are planned.
+Terms of the payment model (SPEC §6). v0.2.1 and older said `tariff` (Tarif) and `bill` (Tagihan SPP, one per student per month); migration 0005 (phase B) drops those tables. Rows marked phase C are planned.
 
 | Term (code) | UI (Indonesian) | Meaning |
 |---|---|---|
@@ -46,6 +46,7 @@ Terms of the payment model (SPEC §6). v0.2.1 and older said `tariff` (Tarif) an
 | late fee | Denda | One separate invoice per overdue invoice, ever; off by default (phase B). |
 | student attendance | Kehadiran siswa | Present, permission or absent per lesson (phase C). |
 | session lot | Paket sesi | Sessions from one paid package, with their own expiry (phase C). |
+| session debt | Hutang sesi | Lessons attended with no session left: always saved, paid by the next package, oldest first. Not stored, but counted; never an amount in rupiah (phase C). |
 
 ## Rules specific to this project
 

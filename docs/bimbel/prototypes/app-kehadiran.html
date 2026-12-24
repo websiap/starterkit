@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kehadiran siswa · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/billing.js"></script>
+<script src="assets/attendance.js"></script>
+</head>
+<body>
+<main id="page" data-page="kehadiran" class="space-y-4"></main>
+<script>
+// The admins' page of student attendance (SPEC §6.14): the teacher's list for the whole branch, any past day.
+function render() {
+  document.getElementById('page').innerHTML = `${UI.head('Kehadiran siswa', S.branch ? S.branchName(S.branch) : 'Semua cabang', `<label class="flex items-center gap-2 text-sm text-muted-foreground">Tanggal lain<input type="date" class="input w-auto" value="${H.date}" max="${S.TODAY}" onchange="H.go(this.value)"></label><a class="btn btn-outline" href="app-tagihan.html?tab=laporan&laporan=sesi"><i data-lucide="list"></i>Sisa sesi</a>`)}${UI.needBranch()}${H.html()}`
+  P.icons()
+}
+</script>
+</body>
+</html>

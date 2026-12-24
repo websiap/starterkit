@@ -79,7 +79,7 @@ function tickQr() {
     document.getElementById('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
     document.getElementById('code').textContent = S.code(branchId, w)
     // Re-read attendance (the teacher tab writes to the same localStorage).
-    const fresh = JSON.parse(localStorage.getItem('bimbel-proto-v4')); if (fresh) S.db.attendance = fresh.attendance
+    const fresh = JSON.parse(localStorage.getItem('bimbel-proto-v5')); if (fresh) S.db.attendance = fresh.attendance
     drawList()
   }
   document.getElementById('left').textContent = left

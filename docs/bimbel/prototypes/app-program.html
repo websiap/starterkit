@@ -83,7 +83,7 @@ function toggleDiscount(id) { const d = db.discounts.find((x) => x.id === id); d
 // ---- fee item, with a live example of its schedule
 document.body.insertAdjacentHTML('beforeend', UI.sheet('item', '<span id="iTitle"></span>', `
   <div class="grid gap-3 sm:grid-cols-2">${UI.field('Nama *', '<input id="iName" class="input" placeholder="SPP" oninput="drawItem()">')}${UI.field('Kategori di buku kas *', '<input id="iCat" class="input" list="iCats"><datalist id="iCats"></datalist>')}</div>
-  ${UI.field('Jenis tagihan', `<select id="iPlan" class="input" onchange="drawItem()"><option value="one_time">Sekali</option><option value="recurring" selected>Berkala</option><option value="installment">Cicilan</option><option disabled>Paket sesi (fase C)</option><option disabled>Per kedatangan (fase C)</option></select>`)}
+  ${UI.field('Jenis tagihan', `<select id="iPlan" class="input" onchange="drawItem()"><option value="one_time">Sekali</option><option value="recurring" selected>Berkala</option><option value="installment">Cicilan</option><option value="credit">Paket sesi</option><option value="usage">Per kedatangan</option></select>`)}
   <div id="iParams" class="grid gap-3 sm:grid-cols-2"></div>
   ${UI.field('<span id="iAmountLabel">Harga semua kelas *</span>', '<input id="iAmount" class="input" inputmode="numeric" value="200000" oninput="drawItem()">', 'Harga per kelas bisa ditambah setelah disimpan.')}
   <label class="flex items-center gap-2 text-sm"><input id="iReq" type="checkbox" checked class="size-4 accent-[var(--primary)]">Wajib untuk setiap siswa program ini</label>
@@ -101,7 +101,8 @@ const every = UI.field('Setiap', `<select id="iInt" class="input" onchange="draw
 function readItem() {
   const plan = $('iPlan').value, num = (id) => P.digits($(id)?.value || '')
   const params = plan === 'recurring' ? { interval: +$('iInt').value, periods: num('iPer') || null, dueDay: +$('iDay').value || null, prorate: $('iPro').checked }
-    : plan === 'installment' ? { dp: num('iDp'), count: num('iCount'), interval: +$('iInt').value, dueDay: +$('iDay').value || null } : {}
+    : plan === 'installment' ? { dp: num('iDp'), count: num('iCount'), interval: +$('iInt').value, dueDay: +$('iDay').value || null }
+    : plan === 'credit' ? { sessions: num('iSes'), expiresDays: num('iExp') || null, absentUses: $('iAbs').checked } : plan === 'usage' ? { absentCounts: $('iAbs').checked, dueAfterDays: num('iAfter') } : {}
   return { name: $('iName').value.trim(), category: $('iCat').value.trim(), plan, params, amount: num('iAmount') }
 }
 function drawItem() {
@@ -109,16 +110,20 @@ function drawItem() {
   if (plan !== shownPlan) {
     shownPlan = plan
     $('iParams').innerHTML = plan === 'recurring' ? `${every}${days('iDay')}${UI.field('Berapa kali', '<input id="iPer" class="input" inputmode="numeric" placeholder="Tanpa batas" oninput="drawItem()">')}<label class="flex items-center gap-2 self-end pb-2 text-sm"><input id="iPro" type="checkbox" class="size-4 accent-[var(--primary)]" onchange="drawItem()">Prorata di periode pertama</label>`
-      : plan === 'installment' ? `${UI.field('Uang muka (DP)', '<input id="iDp" class="input" inputmode="numeric" value="500000" oninput="drawItem()">')}${UI.field('Jumlah cicilan', '<input id="iCount" class="input" inputmode="numeric" value="3" oninput="drawItem()">')}${every}${days('iDay')}` : ''
-    $('iAmountLabel').textContent = plan === 'installment' ? 'Harga total, semua kelas *' : 'Harga semua kelas *'
-    $('iAmount').value = plan === 'installment' ? '3000000' : '200000'
+      : plan === 'installment' ? `${UI.field('Uang muka (DP)', '<input id="iDp" class="input" inputmode="numeric" value="500000" oninput="drawItem()">')}${UI.field('Jumlah cicilan', '<input id="iCount" class="input" inputmode="numeric" value="3" oninput="drawItem()">')}${every}${days('iDay')}`
+      : plan === 'credit' ? `${UI.field('Jumlah sesi *', '<input id="iSes" class="input" inputmode="numeric" value="8" oninput="drawItem()">')}${UI.field('Berlaku berapa hari', '<input id="iExp" class="input" inputmode="numeric" value="60" placeholder="Tanpa batas" oninput="drawItem()">', 'Dihitung sejak paketnya lunas.')}<label class="flex items-center gap-2 text-sm"><input id="iAbs" type="checkbox" class="size-4 accent-[var(--primary)]" onchange="drawItem()">Alpa memakai sesi</label>`
+      : plan === 'usage' ? `${UI.field('Jatuh tempo, hari setelah terbit', '<input id="iAfter" class="input" inputmode="numeric" value="7" oninput="drawItem()">')}<label class="flex items-center gap-2 self-end pb-2 text-sm"><input id="iAbs" type="checkbox" class="size-4 accent-[var(--primary)]" onchange="drawItem()">Alpa ikut dihitung</label>` : ''
+    $('iAmountLabel').textContent = { installment: 'Harga total, semua kelas *', credit: 'Harga satu paket, semua kelas *', usage: 'Harga per kunjungan, semua kelas *' }[plan] || 'Harga semua kelas *'
+    $('iAmount').value = { installment: '3000000', credit: '480000', usage: '45000' }[plan] || '200000'
   }
   const i = readItem(), rows = $('iStart').value && !itemError(i, true) ? S.schedule({ ...i, name: i.name || 'Komponen' }, i.amount, $('iStart').value, 7) : []
-  $('iPreview').innerHTML = rows.slice(0, 6).map((x) => `<div class="kv"><span>${UI.esc(x.text)}<span class="block text-xs">jatuh tempo ${UI.date(x.due)}</span></span><span class="tabular-nums">${P.rp(x.amount)}</span></div>`).join('') + (rows.length > 6 ? '<p class="pt-1 text-xs text-muted-foreground">dan seterusnya</p>' : '') || '<p class="text-muted-foreground">Lengkapi isian untuk melihat jadwalnya.</p>'
+  if (plan === 'usage') { $('iPreview').innerHTML = `<div class="kv"><span>8 kunjungan ${S.mLabel(THIS)}<span class="block text-xs">terbit ${UI.date(`${S.mAdd(THIS, 1)}-01`)}, jatuh tempo ${UI.date(S.addDays(`${S.mAdd(THIS, 1)}-01`, i.params.dueAfterDays))}</span></span><span class="tabular-nums">${P.rp(8 * i.amount)}</span></div>`; return }
+  $('iPreview').innerHTML = (plan === 'credit' && rows.length ? `<p class="pb-1 text-xs text-muted-foreground">${S.planText(plan, i.params)}. Paket berikutnya dipesan dengan Isi ulang paket.</p>` : '') + rows.slice(0, 6).map((x) => `<div class="kv"><span>${UI.esc(x.text)}<span class="block text-xs">jatuh tempo ${UI.date(x.due)}</span></span><span class="tabular-nums">${P.rp(x.amount)}</span></div>`).join('') + (rows.length > 6 ? '<p class="pt-1 text-xs text-muted-foreground">dan seterusnya</p>' : '') || '<p class="text-muted-foreground">Lengkapi isian untuk melihat jadwalnya.</p>'
 }
 function itemError(i, preview) {
   if (!preview && !i.name) return 'Nama wajib diisi.'
   if (!preview && !i.category) return 'Kategori wajib diisi.'
+  if (i.plan === 'credit' && !(i.params.sessions >= 1)) return 'Jumlah sesi minimal 1.'
   if (i.plan === 'installment' && !(i.params.count >= 1)) return 'Jumlah cicilan minimal 1.'
   if (i.plan === 'installment' && i.params.dp >= i.amount) return 'DP harus lebih kecil dari harga total.'
   return ''

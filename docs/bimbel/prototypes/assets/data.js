@@ -2,7 +2,7 @@
 // others (pay a bill, then see it in the cash book). "Reset data" in the top bar restores the seed.
 // Prototype only: the real rules run in the Durable Object. Names and places are fictional.
 (() => {
-const KEY = 'bimbel-proto-v4'
+const KEY = 'bimbel-proto-v5'
 const START = '2026-11-24' // a Tuesday; the prototype bar can move the date on (S.advance), one day at a time
 const NOW_MIN = 14 * 60 + 5 // 14:05, for "teaching now"
 const LEVELS = ['TK', 'SD', 'SMP', 'SMA']
@@ -49,28 +49,36 @@ function seed() {
     [1, 2, 8, 1, '16.00', '17.30'], [2, 2, 22, 2, '13.00', '14.30'], [2, 2, null, 4, '15.00', '17.00'],
     [1, 3, 10, 2, '14.00', '15.30'], [1, 3, 11, 4, '16.00', '17.30'], [1, 4, 4, 2, '15.30', '16.30'], [1, 4, 5, 5, '15.30', '16.30'],
     [2, 5, 18, 2, '14.00', '15.00'], [2, 5, 19, 3, '14.00', '15.00'], [2, 6, 24, 2, '16.00', '17.30'], [2, 7, 23, 6, '09.00', '10.30'],
+    // Phase C: a full Tuesday for Nur Aini, second lessons in the week, and one group lesson.
+    [1, 1, 3, 2, '14.30', '15.30'], [1, 1, 14, 2, '17.00', '18.00'], [1, 1, 3, 5, '14.30', '15.30'], [1, 1, 14, 4, '15.00', '16.00'], [1, 1, null, 6, '09.00', '10.30'],
   ].map(([branchId, teacherId, studentId, weekday, s, e], i) => ({ id: i + 1, branchId, teacherId, studentId, weekday, start: parseHm(s), end: parseHm(e) }))
   // Programs, fee items and price lists (SPEC §6.1). Grade 12 has no price in "Reguler", to show "harga belum diatur".
   const programs = [
     { id: 1, name: 'Reguler', branchId: null, active: true }, { id: 2, name: 'Intensif UTBK', branchId: null, active: true },
-    { id: 3, name: 'Calistung', branchId: 2, active: true } ]
+    { id: 3, name: 'Calistung', branchId: 2, active: true },
+    { id: 4, name: 'Privat', branchId: null, active: true }, { id: 5, name: 'Kelas harian', branchId: null, active: true } ]
   const item = (id, programId, name, category, plan, params, required = true) => ({ id, programId, name, category, plan, params, required, active: true })
   const items = [
     item(1, 1, 'Pendaftaran', 'Pendaftaran', 'one_time', {}), item(2, 1, 'SPP', 'SPP', 'recurring', { interval: 1, periods: null, dueDay: 31, prorate: false }),
     item(3, 2, 'Pendaftaran', 'Pendaftaran', 'one_time', {}), item(4, 2, 'Modul UTBK', 'Modul', 'one_time', {}, false),
     item(5, 2, 'Paket UTBK', 'Paket UTBK', 'installment', { dp: 1000000, count: 3, interval: 1, dueDay: 10 }),
-    item(6, 3, 'Pendaftaran', 'Pendaftaran', 'one_time', {}), item(7, 3, 'SPP Calistung', 'SPP', 'recurring', { interval: 1, periods: 6, dueDay: 10, prorate: true }) ]
+    item(6, 3, 'Pendaftaran', 'Pendaftaran', 'one_time', {}), item(7, 3, 'SPP Calistung', 'SPP', 'recurring', { interval: 1, periods: 6, dueDay: 10, prorate: true }),
+    item(8, 4, 'Paket 8 sesi', 'Paket sesi', 'credit', { sessions: 8, expiresDays: 60, absentUses: true }, false), item(9, 4, 'Paket 4 sesi', 'Paket sesi', 'credit', { sessions: 4, expiresDays: 30, absentUses: true }, false),
+    item(10, 5, 'Kunjungan', 'Per kedatangan', 'usage', { absentCounts: false, dueAfterDays: 7 }) ]
   const prices = [ [1, 0, 12, 100000], [2, 0, 3, 150000], [2, 4, 6, 175000], [2, 7, 9, 200000], [2, 10, 11, 225000], [3, 10, 12, 150000], [4, 10, 12, 250000],
     [5, 10, 12, 4000000], [6, 0, 0, 75000], [7, 0, 0, 240000], [2, 4, 6, 190000, '2027-01'], [2, 7, 9, 220000, '2027-01'],
+    [8, 0, 12, 480000], [9, 0, 12, 260000], [10, 0, 12, 45000],
   ].map(([itemId, min, max, amount, from = '2026-07'], i) => ({ id: i + 1, itemId, min, max, amount, from }))
   const db = { branches, teachers, students, sessions, programs, items, prices, enrollments: [], fees: [], invoices: [], lines: [], payments: [], allocations: [], counters: {}, cash: [], attendance: [], audit: [], promotions: [], next: {},
     // Phase B (SPEC §6.9–§6.13)
     today: START, allCodesTaken: false, discounts: [], feeDiscounts: [], pauses: [], balance: [], notes: [], requests: [],
+    // Phase C (SPEC §6.14–§6.16). `lessons` is the students' attendance; `attendance` is the teachers'.
+    lessons: [], lots: [], uses: [],
     settings: { weekdays: [1, 2, 3, 4, 5, 6], autoBilling: true, billingDay: 1, rounding: 1000,
       // The app starts with verification off; the prototype starts with it on, so its screens have something to show.
       verifyTransfers: true, uniqueCode: true, uniqueCodePolicy: 'pendapatan', autoApplyBalance: true, lateFee: 0, graceDays: 7, lateFeeSince: null,
       transferInfo: 'BCA 123 456 7890 a.n. Bimbel Cahaya Ilmu' } }
-  db.next = { student: 33, teacher: 9, session: 16, program: 4, item: 8, price: 13, enrollment: 1, fee: 1, invoice: 1, line: 1, payment: 1, allocation: 1, cash: 1, attendance: 1, audit: 1, branch: 4, discount: 5, feeDiscount: 1, pause: 1, balance: 1, note: 1, request: 1 }
+  db.next = { student: 33, teacher: 9, session: 21, program: 6, item: 11, price: 16, lesson: 1, lot: 1, enrollment: 1, fee: 1, invoice: 1, line: 1, payment: 1, allocation: 1, cash: 1, attendance: 1, audit: 1, branch: 4, discount: 5, feeDiscount: 1, pause: 1, balance: 1, note: 1, request: 1 }
   // Registration fees and some expenses in October and November.
   const add = (branchId, date, type, category, amount, note, source = 'manual') => db.cash.push({ id: db.next.cash++, branchId, date, type, category, amount, note, source, voided: false })
   add(1, '2026-10-03', 'keluar', 'Sewa tempat', 1500000, 'Sewa ruko Oktober'); add(1, '2026-10-10', 'keluar', 'Honor guru', 2400000, 'Honor minggu 1–2')
@@ -106,6 +114,7 @@ function seed() {
   })
   db.payments.slice(0, 12).forEach((x) => { x.sentAt = x.paidOn })
   seedPhaseB(db, of)
+  seedPhaseC(db)
   // Attendance: last 7 days for active teachers; today partial.
   const days = ['2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-23', START]
   days.forEach((d, di) => db.teachers.filter((t) => t.active).forEach((t) => {
@@ -148,6 +157,27 @@ function seedPhaseB(db, of) {
   if (twice) { pay(db, twice, { payer: parent(twice), paidOn: '2026-11-22', method: 'transfer', by: 'kasir.pnk', items, received: items.reduce((a, i) => a + i.amount, 0) }); cash(twice, items, undefined, '2026-11-23') }
 }
 
+/** Packages with sessions left, used up and in debt; visits, those of October billed. Dates are written as `MM-DD:status:start`. */
+function seedPhaseC(db) {
+  const auto = db.settings.autoApplyBalance; db.settings.autoApplyBalance = false // the balances of phase B stay as they are
+  const join = (studentId, programId, itemId, on, start, marks) => {
+    const s = db.students.find((x) => x.id === studentId), by = s.branchId === 1 ? 'kasir.pnk' : 'admin.wru'
+    const settle = (invoices, paidOn) => invoices.length && pay(db, studentId, { payer: s.parentName, paidOn, method: 'tunai', by, items: invoices.map((v) => ({ invoiceId: v.id, amount: v.owed })) })
+    db.today = on // a package counts from the day it is paid
+    const { enrollment, invoices } = enroll(db, studentId, programId, { startOn: on, itemIds: [itemId], issuedOn: on }); settle(invoices, on)
+    marks.split(' ').forEach((m) => { const [d, status = 'hadir', at = start] = m.split(':'); db.lessons.push({ id: db.next.lesson++, enrollmentId: enrollment.id, date: `2026-${d}`, start: parseHm(at), status, teacherId: s.teacherId, note: status === 'izin' ? 'Sakit, kabar lewat WA' : '', by: db.teachers.find((t) => t.id === s.teacherId)?.username || by, lineId: null }) })
+    cover(db, enrollment.id)
+    return { enrollment, s, settle }
+  }
+  join(7, 4, 8, '2026-10-06', '13.30', '10-06 10-13 10-20 10-27:alpa 11-03:izin 11-10 11-17') // 2 left, until 5 December
+  join(3, 4, 8, '2026-10-20', '14.30', '10-20 10-23 10-27 10-30 11-03 11-06 11-10:izin 11-13 11-17 11-20') // the last one is a debt
+  join(4, 4, 9, '2026-10-06', '15.30', '10-06 10-13 10-20 10-27 11-03 11-10 11-12:hadir:16.00 11-17 11-19:hadir:16.00') // owes more than its package holds
+  join(19, 4, 8, '2026-11-04', '14.00', '11-04 11-11 11-18')
+  const daily = join(14, 5, 10, '2026-10-15', '17.00', '10-20 10-27 11-03 11-05:hadir:15.00 11-10:izin 11-12:hadir:15.00 11-17')
+  daily.settle(issue(db, daily.s, pending(db, daily.enrollment, '2026-11', '2026-11-01', { existing: 0, noPrice: [] }), '2026-11-01'), '2026-11-06')
+  db.today = START; db.settings.autoApplyBalance = auto
+}
+
 // ---- programs, invoices and payments (SPEC §6). Months are 'YYYY-MM'.
 const fail = (text) => { throw new Error(text) }
 const rupiah = (n) => 'Rp ' + n.toLocaleString('id-ID')
@@ -174,6 +204,9 @@ function periodsIn(db, fee, startOn, ym) {
     }
     return [{ key: ym, due: dueIn(ym, day), amount, text }]
   }
+  // The first package is due at the start; later ones are ordered (S.refill). Visits have no period of their own: see pending().
+  if (fee.plan === 'credit') return k === 0 ? [{ key: 'topup-1', due: startOn, amount: fee.amount, text: fee.name }] : []
+  if (fee.plan === 'usage') return []
   const rest = fee.amount - p.dp, part = Math.floor(rest / p.count / step) * step, first = p.dp ? 1 : 0, out = []
   if (p.dp && k === 0) out.push({ key: 'dp', due: startOn, amount: fee.amount == null ? null : p.dp, text: `${fee.name}, DP` })
   const n = k / p.interval - first + 1
@@ -208,7 +241,9 @@ function issue(db, student, drafts, issuedOn) {
     const inv = { id: db.next.invoice++, number: `INV/${branch.code}/${y}/${String(db.counters[ck]).padStart(6, '0')}`, branchId: branch.id, studentId: student.id, issuedOn, dueOn: due, total, paid: 0, owed: total, voided: false, reason: '' }
     db.invoices.push(inv); made.push(inv)
     // A late fee has no enrollment fee and no key (SPEC §6.13).
-    lines.forEach((l) => db.lines.push({ id: db.next.line++, invoiceId: inv.id, feeId: l.fee?.id ?? null, programId: l.fee?.programId ?? l.programId ?? null, key: l.key ?? null, category: l.fee?.category ?? l.category, plan: l.fee?.plan ?? null, text: l.text, price: l.amount, discount: l.discount || 0, amount: l.amount - (l.discount || 0), holds: true }))
+    lines.forEach((l) => db.lines.push({ id: db.next.line++, invoiceId: inv.id, feeId: l.fee?.id ?? null, programId: l.fee?.programId ?? l.programId ?? null, key: l.key ?? null, category: l.fee?.category ?? l.category, plan: l.fee?.plan ?? null, text: l.text, price: l.amount, discount: l.discount || 0, amount: l.amount - (l.discount || 0), holds: true, sessions: l.sessions ?? (l.fee?.plan === 'credit' ? l.fee.params.sessions : null) }))
+    lines.forEach((l, i) => l.lessons?.forEach((x) => { x.lineId = db.lines.at(i - lines.length).id })) // billed: locked from now on
+    settleLots(db, inv) // an invoice of Rp 0 is settled at once
     if (lines[0].lateOf) inv.lateOf = lines[0].lateOf
   }
   if (db.settings.autoApplyBalance) for (const inv of made) { const n = Math.min(balanceOf(db, student.id), inv.owed); if (n > 0) useBalance(db, student.id, [{ invoiceId: inv.id, amount: n }], 'sistem', issuedOn) }
@@ -220,6 +255,7 @@ function pending(db, enrollment, ym, issuedOn, res) {
   db.fees.filter((f) => f.enrollmentId === enrollment.id).forEach((fee) => {
     if (fee.plan === 'installment' ? fee.waived : fee.plan === 'recurring' && (enrollment.status !== 'aktif' || onLeave(db, enrollment.id, `${ym}-01`))) return
     if (fee.amount == null) fee.amount = priceFor(db, fee.itemId, s.grade, ym) // takes the list price at the first run that finds one
+    if (fee.plan === 'usage') { const d = visitsDue(db, fee, ym); if (d) (d.amount == null ? res.noPrice.push(s.name) : out.push({ ...d, due: addDays(issuedOn, fee.params.dueAfterDays), fee })); return }
     periodsIn(db, fee, enrollment.startOn, ym).forEach((d) => {
       if (db.lines.some((l) => l.feeId === fee.id && l.key === d.key && l.holds)) return res.existing++
       if (d.amount == null) return res.noPrice.push(s.name)
@@ -242,6 +278,7 @@ function enroll(db, studentId, programId, { startOn, itemIds, issuedOn, discount
   const s = db.students.find((x) => x.id === studentId)
   if (db.enrollments.some((e) => e.studentId === studentId && e.programId === programId && e.status === 'aktif')) fail('Siswa sudah terdaftar di program ini.')
   const chosen = db.items.filter((i) => i.programId === programId && itemIds.includes(i.id)), ym = startOn.slice(0, 7)
+  if (chosen.filter((i) => i.plan === 'credit').length > 1) fail('Pilih satu paket sesi saja.')
   const once = chosen.filter((i) => i.plan === 'one_time').reduce((a, i) => a + (priceFor(db, i.id, s.grade, ym) || 0), 0)
   if (discount > once) fail('Diskon melebihi biaya pendaftaran.')
   const e = { id: db.next.enrollment++, studentId, programId, branchId: s.branchId, startOn, endOn: null, status: 'aktif' }
@@ -253,8 +290,8 @@ function enroll(db, studentId, programId, { startOn, itemIds, issuedOn, discount
   drafts.filter((d) => d.fee.plan === 'one_time').forEach((d) => { d.discount = Math.min(discount, d.amount); discount -= d.discount })
   return { enrollment: e, invoices: issue(db, s, drafts, issuedOn), noPrice: res.noPrice }
 }
-/** What is paid at registration: one-time fees, then the DP (SPEC §4.1). A payment fills an invoice in the same order. */
-const payRank = (l) => l.key === 'once' ? 0 : l.key === 'dp' ? 1 : 2, upfront = (l) => payRank(l) < 2
+/** What is paid at registration: one-time fees, then the DP and the first package (SPEC §4.1). A payment fills an invoice in the same order. */
+const payRank = (l) => l.key === 'once' ? 0 : l.key === 'dp' || l.key === 'topup-1' ? 1 : 2, upfront = (l) => payRank(l) < 2
 /** Money allocated to a line, less what a credit note sent back to the balance. */
 const paidOnLine = (db, lineId) => db.allocations.filter((a) => a.lineId === lineId && !a.voided).reduce((a, x) => a + x.amount, 0) - liveNotes(db, lineId).reduce((a, n) => a + n.toBalance, 0)
 const liveNotes = (db, lineId) => db.notes.filter((n) => n.lineId === lineId && !n.voided)
@@ -270,7 +307,7 @@ function allocate(db, inv, amount, from, cats = {}) {
     db.allocations.push({ id: db.next.allocation++, ...from, lineId: l.id, invoiceId: inv.id, amount: take, after: open - take, voided: false })
   })
   inv.paid += amount; inv.owed -= amount
-  touch(db, inv.id)
+  touch(db, inv.id); settleLots(db, inv)
   return cats
 }
 /**
@@ -331,16 +368,18 @@ function useBalance(db, studentId, items, by, at) {
 /** Takes allocations back: the amounts are owed again. Refused while a credit note moved part of that money to the balance. */
 function release(db, allocations) {
   if (allocations.some((a) => liveNotes(db, a.lineId).some((n) => n.toBalance))) fail('Tagihan ini punya nota kredit yang sudah masuk saldo. Batalkan nota kreditnya dulu.')
-  allocations.forEach((a) => { a.voided = true; const v = db.invoices.find((x) => x.id === a.invoiceId); v.paid -= a.amount; v.owed += a.amount; touch(db, v.id) })
+  keepUsedLots(db, allocations.map((a) => a.lineId))
+  allocations.forEach((a) => { a.voided = true; const v = db.invoices.find((x) => x.id === a.invoiceId); v.paid -= a.amount; v.owed += a.amount; touch(db, v.id); settleLots(db, v) })
 }
 /** Lowers what is owed first; only the part already paid goes to the balance. total = paid + owed + credited, always. */
-function creditNote(db, lineId, amount, reason, by, at) {
+function creditNote(db, lineId, amount, reason, by, at, sessions = 0) {
   const l = db.lines.find((x) => x.id === lineId), v = db.invoices.find((x) => x.id === l.invoiceId)
   if (v.voided) fail('Tagihan dibatalkan.')
   if (!(amount >= 1)) fail('Nominal minimal Rp 1.')
   if (amount > l.amount - creditedOn(db, l.id)) fail('Nominal melebihi nilai tagihan ini.')
-  const toBalance = amount - Math.min(amount, openOn(db, l)), n = { id: db.next.note++, lineId, invoiceId: v.id, studentId: v.studentId, amount, toBalance, reason, by, at, voided: false, voidReason: '' }
-  db.notes.push(n); v.owed -= amount - toBalance; v.paid -= toBalance; touch(db, v.id)
+  if (sessions > unusedOn(db, l)) fail(`Paling banyak ${unusedOn(db, l)} sesi yang belum dipakai.`)
+  const toBalance = amount - Math.min(amount, openOn(db, l)), n = { sessions, id: db.next.note++, lineId, invoiceId: v.id, studentId: v.studentId, amount, toBalance, reason, by, at, voided: false, voidReason: '' }
+  db.notes.push(n); v.owed -= amount - toBalance; v.paid -= toBalance; touch(db, v.id); settleLots(db, v)
   if (toBalance) ledger(db, v.studentId, toBalance, 'nota', { noteId: n.id, by, at, note: `Nota kredit ${v.number}` })
   return n
 }
@@ -377,6 +416,54 @@ function runLateFees(db, today) {
     && !db.invoices.some((x) => x.lateOf === v.id) && !waitingFor(db, v.id) && !db.students.find((s) => s.id === v.studentId).archived)
   due.forEach((v) => issue(db, db.students.find((s) => s.id === v.studentId), [{ due: today, amount: lateFee, text: `Denda keterlambatan ${v.number}`, category: 'Denda', lateOf: v.id }], today))
   return due.length
+}
+
+// ---- student attendance, session packages and visits (SPEC §6.14–§6.16)
+const feeBy = (db, enrollmentId, plan) => db.fees.find((f) => f.enrollmentId === enrollmentId && f.plan === plan)
+/** Whether a lesson takes a session ('credit') or counts as a visit ('usage'). `izin` never does. */
+function counts(db, x, plan) { const f = feeBy(db, x.enrollmentId, plan); return !!f && (x.status === 'hadir' || (x.status === 'alpa' && !!(f.params.absentUses || f.params.absentCounts))) }
+const byWhen = (a, b) => a.date.localeCompare(b.date) || a.start - b.start
+/** The debt is not stored: it is the lessons that should have taken a session and have none, oldest first. */
+const debtsOf = (db, enrollmentId) => db.lessons.filter((x) => x.enrollmentId === enrollmentId && counts(db, x, 'credit') && !db.uses.some((u) => u.lessonId === x.id)).sort(byWhen)
+const cancelledOn = (db, lineId) => liveNotes(db, lineId).reduce((a, n) => a + (n.sessions || 0), 0)
+const lotUses = (db, lot) => db.uses.filter((u) => u.lotId === lot.id).length
+const freeIn = (db, lot) => lot.sessions - cancelledOn(db, lot.lineId) - lotUses(db, lot)
+/** Sessions of a package line that a credit note may still cancel, granted already or not. */
+function unusedOn(db, l) { const lot = db.lots.find((x) => x.lineId === l.id); return lot ? freeIn(db, lot) : (l.sessions || 0) - cancelledOn(db, l.id) }
+/** Whoever changes a lesson or a lot calls this: free sessions pay the oldest debts, from the lot that expires first and was still valid on the lesson's day. */
+function cover(db, enrollmentId) {
+  const lots = db.lots.filter((x) => x.enrollmentId === enrollmentId).sort((a, b) => (a.expiresOn || '9999').localeCompare(b.expiresOn || '9999') || a.id - b.id)
+  debtsOf(db, enrollmentId).forEach((x) => { const lot = lots.find((o) => freeIn(db, o) > 0 && (!o.expiresOn || x.date <= o.expiresOn)); if (lot) db.uses.push({ lessonId: x.id, lotId: lot.id }) })
+}
+/** A package line gives its sessions once nothing is owed on it, and loses them again when that ends. */
+function settleLots(db, inv) {
+  db.lines.filter((l) => l.invoiceId === inv.id && l.plan === 'credit').forEach((l) => {
+    const lot = db.lots.find((x) => x.lineId === l.id), paid = !inv.voided && openOn(db, l) <= 0, fee = db.fees.find((f) => f.id === l.feeId)
+    if (paid && !lot) db.lots.push({ id: db.next.lot++, lineId: l.id, enrollmentId: fee.enrollmentId, sessions: l.sessions, grantedOn: db.today, expiresOn: fee.params.expiresDays ? addDays(db.today, fee.params.expiresDays) : null })
+    if (!paid && lot) db.lots.splice(db.lots.indexOf(lot), 1)
+    cover(db, fee.enrollmentId)
+  })
+}
+/** Checked before anything changes: a package whose sessions were used stays paid (SPEC §6.8). */
+function keepUsedLots(db, lineIds) {
+  const n = db.lots.filter((x) => lineIds.includes(x.lineId)).reduce((a, x) => a + lotUses(db, x), 0)
+  if (n) fail(`Paket sesi dari kwitansi ini sudah dipakai ${n} sesi. Batalkan kehadirannya dulu, atau buat nota kredit untuk sisa sesinya.`)
+}
+/** Every visit not billed yet, dated before month `ym`: also one entered after its own month was billed. */
+function visitsDue(db, fee, ym) {
+  const last = mAdd(ym, -1), list = db.lessons.filter((x) => x.enrollmentId === fee.enrollmentId && !x.lineId && counts(db, x, 'usage') && x.date.slice(0, 7) <= last)
+  if (!list.length) return null
+  let key = last; for (let n = 2; db.lines.some((l) => l.feeId === fee.id && l.key === key && l.holds); n++) key = `${last}#${n}`
+  const months = [...new Set(list.map((x) => x.date.slice(0, 7)))].sort().reverse(), amount = fee.amount == null ? null : fee.amount * list.length
+  return { key, amount, discount: amount ? cutFor(discountsIn(db, fee.id, last), amount) : 0, lessons: list, text: `${fee.name}: ${months.map((m) => `${list.filter((x) => x.date.startsWith(m)).length} kunjungan ${MONTHS[+m.slice(5)]}`).join(', ')}` }
+}
+const unpaidPack = (db, fee) => db.lines.filter((l) => l.feeId === fee.id && openOn(db, l) > 0).map((l) => db.invoices.find((v) => v.id === l.invoiceId)).find((v) => !v.voided)
+/** The next `topup-n`; n follows the highest key ever used. `extra` turns it into a line about a debt only. */
+function packLine(db, fee, extra) {
+  if (unpaidPack(db, fee)) fail('Masih ada paket yang belum dibayar.')
+  if (fee.amount == null) fail('Harga paket belum diatur.')
+  const n = 1 + Math.max(0, ...db.lines.filter((l) => l.feeId === fee.id).map((l) => +l.key.split('-')[1])), ym = db.today.slice(0, 7)
+  return { fee, key: `topup-${n}`, due: db.today, text: `${fee.name}, ke-${n}`, amount: fee.amount, discount: cutFor(discountsIn(db, fee.id, ym), fee.amount), ...extra }
 }
 
 // QR token: a stand-in for HMAC(branch secret, window) so the kiosk tab and the teacher tab agree (SPEC §8.1).
@@ -460,6 +547,8 @@ window.S = {
   planText(plan, p) {
     const every = p.interval === 1 ? 'tiap bulan' : `tiap ${p.interval} bulan`, due = p.dueDay ? (p.dueDay === 31 ? 'akhir bulan' : `tanggal ${p.dueDay}`) : 'tanggal mulai'
     return plan === 'one_time' ? 'Sekali, saat mulai' : plan === 'recurring' ? `Berkala ${every}${p.periods ? `, ${p.periods} kali` : ''}, jatuh tempo ${due}${p.prorate ? ', prorata di awal' : ''}`
+      : plan === 'credit' ? `Paket ${p.sessions} sesi, ${p.expiresDays ? `berlaku ${p.expiresDays} hari sejak dibayar` : 'tanpa batas waktu'}${p.absentUses ? ', alpa memakai sesi' : ''}`
+      : plan === 'usage' ? `Per kedatangan, ditagih awal bulan berikutnya, jatuh tempo ${p.dueAfterDays} hari${p.absentCounts ? ', alpa ikut dihitung' : ''}`
       : `Cicilan: ${p.dp ? `DP ${rupiah(p.dp)} + ` : ''}${p.count} kali ${every}, jatuh tempo ${due}`
   },
   /** All periods of a fee from its start, at most `n`, without writing anything. */
@@ -494,7 +583,7 @@ window.S = {
   enrollmentsOf: (studentId) => db.enrollments.filter((e) => e.studentId === studentId),
   feesOf: (enrollmentId) => db.fees.filter((f) => f.enrollmentId === enrollmentId),
   /** Ends an enrollment: later unpaid recurring invoices are voided, instalments go on unless waived (SPEC §6.2). */
-  stop(enrollmentId, status, waive) {
+  stop(enrollmentId, status, waive, debt) {
     const e = db.enrollments.find((x) => x.id === enrollmentId), feeIds = this.feesOf(e.id).map((f) => f.id)
     Object.assign(e, { status, endOn: TODAY })
     db.pauses.filter((p) => p.enrollmentId === e.id && !p.toOn).forEach((p) => { p.toOn = TODAY })
@@ -503,6 +592,7 @@ window.S = {
       const lines = this.linesOf(v.id)
       if (lines.every((l) => feeIds.includes(l.feeId) && ((l.plan === 'recurring' && `${l.key}-01` > TODAY) || (waive && l.plan === 'installment')))) Object.assign(v, { voided: true, owed: 0, reason: 'Program dihentikan' })
     })
+    if (debt && debt.how !== 'nanti') this.settleDebt(e.id, debt.how, debt.reason)
     save(); this.log(status === 'selesai' ? 'Program selesai' : 'Program dihentikan', `${this.student(e.studentId).name}: ${this.program(e.programId).name}${waive ? ', sisa cicilan dihapus' : ''}`, e.branchId)
   },
   /** Copied prices that differ from the price list for the student's grade in month `ym` (recurring fees only). */
@@ -536,8 +626,9 @@ window.S = {
   voidInvoice(id, reason, again) {
     const v = db.invoices.find((x) => x.id === id)
     if (v.owed < v.total) fail(v.paid ? 'Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.' : 'Tagihan ini punya nota kredit. Batalkan nota kreditnya dulu.')
-    Object.assign(v, { voided: true, owed: 0, reason })
-    if (again) this.linesOf(id).forEach((l) => { l.holds = false })
+    keepUsedLots(db, this.linesOf(id).map((l) => l.id))
+    Object.assign(v, { voided: true, owed: 0, reason }); settleLots(db, v)
+    if (again) this.linesOf(id).forEach((l) => { l.holds = false; db.lessons.filter((x) => x.lineId === l.id).forEach((x) => { x.lineId = null }) })
     touch(db, id)
     db.invoices.filter((x) => x.lateOf === id && !x.voided && x.owed === x.total).forEach((x) => { Object.assign(x, { voided: true, owed: 0, reason: 'Tagihan asalnya dibatalkan' }); touch(db, x.id) })
     save()
@@ -598,7 +689,9 @@ window.S = {
     if (!back) fail('Tanggal kembali wajib diisi.')
     if (open.some((p) => back < p.fromOn)) fail('Tanggal kembali tidak boleh sebelum hari pertama cuti.')
     if (back > TODAY) fail('Tanggal kembali paling lambat hari ini.')
-    open.forEach((p) => { if (back === p.fromOn) db.pauses.splice(db.pauses.indexOf(p), 1); else p.toOn = addDays(back, -1) })
+    open.forEach((p) => { if (back === p.fromOn) return db.pauses.splice(db.pauses.indexOf(p), 1); p.toOn = addDays(back, -1)
+      const n = Math.round((Date.parse(back) - Date.parse(p.fromOn)) / 864e5) // a package does not run out during a leave
+      db.lots.filter((x) => x.enrollmentId === p.enrollmentId && x.expiresOn && x.expiresOn >= p.fromOn).forEach((x) => { x.expiresOn = addDays(x.expiresOn, n) }); cover(db, p.enrollmentId) })
     const res = { existing: 0, noPrice: [] }, made = []
     open.forEach((p) => { const e = db.enrollments.find((x) => x.id === p.enrollmentId); made.push(...issue(db, this.student(e.studentId), pending(db, e, TODAY.slice(0, 7), TODAY, res), TODAY)) })
     save(); return made
@@ -613,14 +706,16 @@ window.S = {
     release(db, db.allocations.filter((a) => a.balanceId === rowId && !a.voided))
     ledger(db, row.studentId, -row.delta, 'batal', { invoiceId: row.invoiceId, by: 'admin', at: TODAY, note: `Pemakaian dibatalkan: ${reason}` }); save()
   },
+  unusedOn: (l) => unusedOn(db, l),
   creditedOn: (lineId) => creditedOn(db, lineId), openOn: (l) => openOn(db, l), paidOnLine: (id) => paidOnLine(db, id),
   notesOf: (invoiceId) => db.notes.filter((n) => n.invoiceId === invoiceId),
-  creditNote(lineId, amount, reason) { this.central(); const n = creditNote(db, lineId, amount, reason, 'admin', TODAY); save(); return n },
+  creditNote(lineId, amount, reason, sessions) { this.central(); const n = creditNote(db, lineId, amount, reason, 'admin', TODAY, sessions); save(); return n },
   voidNote(id, reason) {
     this.central(); const n = db.notes.find((x) => x.id === id), v = db.invoices.find((x) => x.id === n.invoiceId)
     if (n.toBalance > balanceOf(db, n.studentId)) fail('Saldo dari nota kredit ini sudah dipakai. Batalkan pemakaian saldonya dulu.')
+    if (n.amount > n.toBalance) keepUsedLots(db, [n.lineId])
     if (n.toBalance) ledger(db, n.studentId, -n.toBalance, 'batal', { noteId: id, by: 'admin', at: TODAY, note: `Nota kredit ${v.number} dibatalkan` })
-    Object.assign(n, { voided: true, voidReason: reason }); v.owed += n.amount - n.toBalance; v.paid += n.toBalance; touch(db, v.id); save()
+    Object.assign(n, { voided: true, voidReason: reason }); v.owed += n.amount - n.toBalance; v.paid += n.toBalance; touch(db, v.id); settleLots(db, v); save()
   },
   refund(studentId, amount, on, note) {
     this.central()
@@ -657,6 +752,90 @@ window.S = {
     const p = pay(db, q.studentId, { payer: this.student(q.studentId).parentName, paidOn, method: 'transfer', by: this.me[this.role], items: q.invoices, received: q.payable, requestId: id, verified })
     if (verified) Object.assign(p, { verifiedBy: this.me[this.role], verifiedAt: TODAY })
     save(); return p
+  },
+  // ---- phase C: student attendance (SPEC §6.14)
+  /** Set by guru.html: the teacher who is looking. Null for the admins. */
+  asTeacher: null,
+  /** Assigned to the teacher, or taught by them in the schedule. */
+  ownStudent(s) { return !this.asTeacher || s.teacherId === this.asTeacher || db.sessions.some((x) => x.teacherId === this.asTeacher && x.studentId === s.id) },
+  /** Programs a student can attend on a day; the one that counts sessions or visits first, unless this hour used another before. */
+  attends(studentId, date, start) {
+    const list = db.enrollments.filter((e) => e.studentId === studentId && e.startOn <= date && (!e.endOn || date <= e.endOn) && !onLeave(db, e.id, date))
+    const last = db.lessons.filter((x) => x.start === start && list.some((e) => e.id === x.enrollmentId)).sort(byWhen).at(-1), rank = (e) => e.id === last?.enrollmentId ? 0 : feeBy(db, e.id, 'credit') || feeBy(db, e.id, 'usage') ? 1 : 2
+    return list.sort((a, b) => rank(a) - rank(b) || a.id - b.id)
+  },
+  /** The day's lessons: the weekly schedule, then what was recorded outside it. */
+  dayList(date) {
+    const weekday = new Date(date + 'T00:00:00Z').getUTCDay() || 7, seen = new Set(), mine = (x) => this.asTeacher ? x.teacherId === this.asTeacher : this.inScope(x.branchId)
+    const rows = db.sessions.filter((x) => x.weekday === weekday && mine(x)).map((x) => {
+      const s = x.studentId && this.student(x.studentId), options = s ? this.attends(s.id, date, x.start) : [], lesson = s && db.lessons.find((l) => l.date === date && l.start === x.start && options.some((e) => e.id === l.enrollmentId))
+      if (lesson) seen.add(lesson.id)
+      return { start: x.start, end: x.end, teacherId: x.teacherId, branchId: x.branchId, student: s || null, options, lesson: lesson || null, enrollment: lesson ? options.find((e) => e.id === lesson.enrollmentId) : options[0] || null }
+    }).filter((r) => !r.student || !r.student.archived)
+    db.lessons.filter((l) => l.date === date && !seen.has(l.id)).forEach((l) => {
+      const e = db.enrollments.find((x) => x.id === l.enrollmentId), s = this.student(e.studentId)
+      if (this.asTeacher ? this.ownStudent(s) : this.inScope(s.branchId)) rows.push({ start: l.start, end: null, teacherId: l.teacherId, branchId: s.branchId, student: s, options: [e], lesson: l, enrollment: e, extra: true })
+    })
+    return rows.sort((a, b) => a.start - b.start || (a.student?.name || '').localeCompare(b.student?.name || ''))
+  },
+  teacherDays: 7,
+  /** Throws what the server answers. A lesson that was billed is locked for everybody. */
+  mayMark(enrollment, date, lesson) {
+    const s = this.student(enrollment.studentId)
+    if (this.asTeacher ? !this.ownStudent(s) : !this.inScope(s.branchId)) fail('Siswa tidak ditemukan.')
+    if (!date) fail('Tanggal wajib diisi.')
+    if (date > TODAY) fail('Kehadiran tidak bisa dicatat untuk tanggal yang akan datang.')
+    if (this.asTeacher && date < addDays(TODAY, -this.teacherDays)) fail(`Guru hanya bisa mencatat sampai ${this.teacherDays} hari ke belakang. Minta Admin Cabang.`)
+    if (lesson?.lineId) { const v = db.invoices.find((x) => x.id === db.lines.find((l) => l.id === lesson.lineId).invoiceId); fail(this.asTeacher ? 'Kehadiran ini sudah ditagih. Hubungi Admin Cabang.' : `Kehadiran ini sudah ditagih di ${v.number}. Buat nota kredit untuk mengoreksinya.`) }
+    if (lesson) return
+    if (date < enrollment.startOn || (enrollment.endOn && date > enrollment.endOn)) fail('Siswa tidak ikut program ini di tanggal itu.')
+    if (onLeave(db, enrollment.id, date)) fail('Siswa sedang cuti di tanggal ini.')
+  },
+  /** One tap: writes the lesson, or changes the one that is there. `fresh` refuses a second one (extra lesson). */
+  mark({ enrollmentId, date, start, status, teacherId, note, fresh }) {
+    const e = db.enrollments.find((x) => x.id === enrollmentId); let l = db.lessons.find((x) => x.enrollmentId === enrollmentId && x.date === date && x.start === start)
+    this.mayMark(e, date, l)
+    if (l && fresh) fail('Kehadiran sesi ini sudah dicatat.')
+    if (!l) { l = { id: db.next.lesson++, enrollmentId, date, start, teacherId, note: '', lineId: null }; db.lessons.push(l) }
+    Object.assign(l, { status, by: this.asTeacher ? this.teacher(this.asTeacher).username : this.me[this.role] }); if (note != null) l.note = note
+    if (!counts(db, l, 'credit')) db.uses = db.uses.filter((u) => u.lessonId !== l.id)
+    cover(db, enrollmentId); save(); return l
+  },
+  /** Its session goes back to the same package, and from there to the oldest debt. */
+  unmark(lessonId) {
+    const l = db.lessons.find((x) => x.id === lessonId); this.mayMark(db.enrollments.find((e) => e.id === l.enrollmentId), l.date, l)
+    db.uses = db.uses.filter((u) => u.lessonId !== lessonId); db.lessons = db.lessons.filter((x) => x.id !== lessonId); cover(db, l.enrollmentId); save()
+  },
+  /** What a lesson did: 'paket', 'hutang', 'ditagih', 'kunjungan' or null when it counts for nothing. */
+  effect: (l) => l.lineId ? 'ditagih' : counts(db, l, 'usage') ? 'kunjungan' : !counts(db, l, 'credit') ? null : db.uses.some((u) => u.lessonId === l.id) ? 'paket' : 'hutang',
+  lessonsOf: (studentId) => db.lessons.filter((l) => db.enrollments.some((e) => e.id === l.enrollmentId && e.studentId === studentId)).sort(byWhen).reverse(),
+  /** The package line that covers a lesson. */
+  coveredBy: (l) => { const lot = db.lots.find((x) => x.id === db.uses.find((u) => u.lessonId === l.id)?.lotId); return lot && db.lines.find((x) => x.id === lot.lineId) },
+  // session packages (SPEC §6.15)
+  /** Null when the program has no package. Sessions of an expired lot are not counted. */
+  pack(enrollmentId) {
+    const fee = feeBy(db, enrollmentId, 'credit'); if (!fee) return null
+    const lots = db.lots.filter((x) => x.enrollmentId === enrollmentId).map((x) => ({ ...x, used: lotUses(db, x), free: freeIn(db, x), cancelled: cancelledOn(db, x.lineId), expired: !!x.expiresOn && x.expiresOn < TODAY, text: db.lines.find((l) => l.id === x.lineId).text })), live = lots.filter((x) => !x.expired && x.free > 0)
+    return { fee, lots, left: live.reduce((a, x) => a + x.free, 0), until: live.map((x) => x.expiresOn).filter(Boolean).sort()[0] || null, debt: debtsOf(db, enrollmentId).length, oldest: debtsOf(db, enrollmentId)[0]?.date, unpaid: unpaidPack(db, fee) || null }
+  },
+  visits(enrollmentId) { const fee = feeBy(db, enrollmentId, 'usage'); return fee && { fee, open: db.lessons.filter((x) => x.enrollmentId === enrollmentId && !x.lineId && counts(db, x, 'usage')).length } },
+  /** What the next package would do to the debt, without writing anything. */
+  refillPreview(enrollmentId) { const p = this.pack(enrollmentId), n = p.fee.params.sessions, pays = Math.min(n, p.debt), line = packLine(db, p.fee); return { ...p, sessions: n, amount: line.amount - line.discount, pays, after: p.left + n - pays, still: p.debt - pays } },
+  refill(enrollmentId) {
+    const e = db.enrollments.find((x) => x.id === enrollmentId)
+    if (e.status !== 'aktif') fail('Program siswa ini sudah berakhir.')
+    const [v] = issue(db, this.student(e.studentId), [packLine(db, feeBy(db, enrollmentId, 'credit'))], TODAY); save(); return v
+  },
+  /** One session of the package, rounded down to the rounding setting. */
+  sessionPrice: (fee) => Math.floor((fee.amount || 0) / fee.params.sessions / db.settings.rounding) * db.settings.rounding,
+  /** Proposed (SPEC §11, question 16): bill the owed sessions one by one, or drop them with a reason. Both are a line that covers them. */
+  settleDebt(enrollmentId, how, reason) {
+    const e = db.enrollments.find((x) => x.id === enrollmentId), fee = feeBy(db, enrollmentId, 'credit'), n = debtsOf(db, enrollmentId).length
+    if (!n) fail('Tidak ada hutang sesi.')
+    if (how === 'hapus' && !reason) fail('Alasan wajib diisi.')
+    const amount = n * this.sessionPrice(fee)
+    const [v] = issue(db, this.student(e.studentId), [packLine(db, fee, { sessions: n, amount, discount: how === 'hapus' ? amount : 0, text: how === 'hapus' ? `Hutang ${n} sesi dihapus: ${reason}` : `Hutang ${n} sesi, ${fee.name}` })], TODAY)
+    save(); this.log(how === 'hapus' ? 'Hutang sesi dihapus' : 'Hutang sesi ditagih', `${this.student(e.studentId).name}: ${n} sesi${reason ? `, ${reason}` : ''}`, e.branchId); return v
   },
   // late fee
   lateFeeOf: (invoiceId) => db.invoices.find((v) => v.lateOf === invoiceId),

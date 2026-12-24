@@ -2,15 +2,17 @@
 
 ## Where the work stands (2026-12-24)
 
-- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1` and **`bimbel/v0.3.0` (2026-12-23, phase A)**; the installer catalog offers v0.3.0. PLAN phases 0–9 and A are done.
-- **Phase B is done**: steps 1 to 8 are reviewed and accepted by the orchestrator (2026-12-24). Its release as `bimbel/v0.4.0` comes before phase C starts. Whether it was pushed and tagged: `git fetch origin`, `git status -sb` and `git ls-remote --tags origin 'bimbel/*'`.
+- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A) and **`bimbel/v0.4.0` (2026-12-24, phase B, commit `00eb2a10c1`)**. PLAN phases 0–9, A and B are done. The installer catalog was not touched: whether it offers v0.4.0 depends on its own setting.
+- **Phase C, step 0**: the user's answers are in SPEC (decisions 23 and 24, sections 6.14 and 6.15), and the prototype is built. Only documents and prototype changed since the release: committed on this computer, **not pushed**.
 - Nothing is half-done.
-- `bun run check` and `bun run test` pass (96 test files, 913 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
+- `bun run check` and `bun run test` pass on the released commit (96 test files, 913 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
 - The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0005 are final and append only; ask before adding another.
 
 ## Next
 
-Release `bimbel/v0.4.0` (skill `websiap-release`): push, CI green, package checked, tag. Then phase C step 0: the user's answers to open questions 8 and 9 go into SPEC, and a prototype of `Kehadiran siswa`. No app code before the user has reviewed it.
+**The user reviews the prototype of phase C and answers questions 16 to 19 of SPEC §11** (debt when a program ends, voiding a used package, another package size at a refill, first package paid at registration). Write no app code and no migration before that. Then: record the answers as decisions, correct sections 6.8, 6.14, 6.15 and 4.1, tick step 0 and start step 1, migration `bimbel_0006_student_attendance` (ask before adding it).
+
+The prototype shows the recommendation for 16 and 19, and the present rule for 17 and 18.
 
 Settled: months before a leave that were never billed can still be billed with `Buat tagihan` (SPEC §6.10). The user was told twice and did not object.
 
@@ -35,6 +37,6 @@ Not done, each needs its own request: a GitHub Release, release notes in the ins
 - Not checked: whether GitHub Releases or deployments exist for v0.2.x, and how many bills real installs have.
 - Dev server: `bun run dev -- --port 5180`. New Tailwind classes in a new file need a restart; stop the server by its PID. Local demo data exists; do not reset `.wrangler/state`.
 - Browser checks used Playwright (`playwright-core` from another project's `node_modules`, Chromium in `~/.cache/ms-playwright`).
-- Prototypes: `python3 -m http.server -d docs/bimbel/prototypes 8080`, start at `fase-b.html` (phase B, step by step per role) or `index.html`. They are the project's own older kit: the menu is in `assets/shell.js`, the rules in `assets/data.js`, the money sheets and dialogs in `assets/billing.js`; the storage key is `bimbel-proto-v4` (`data.js` and `kiosk.html`). They have their own date (from 24 November 2026), moved on in the bar at the top; doing so runs the nightly bills and late fees. Verification is on there, off in the app.
+- Prototypes: `python3 -m http.server -d docs/bimbel/prototypes 8080`, start at `fase-c.html` (phase C, step by step per role), `fase-b.html` or `index.html`. They are the project's own older kit: the menu is in `assets/shell.js`, the rules in `assets/data.js`, the money sheets and dialogs in `assets/billing.js`, the attendance list of teacher and admins in `assets/attendance.js`; the students' attendance is `S.db.lessons` (`attendance` is the teachers'); the storage key is `bimbel-proto-v5` (`data.js` and `kiosk.html`). They have their own date (from 24 November 2026), moved on in the bar at the top; doing so runs the nightly bills and late fees. Verification is on there, off in the app.
 - The starter's sidebar entries cannot show a number, so the waiting transfers are counted on Beranda and on the page `Transfer`, not in the menu.
 - Known, not ours: on `/admin/settings` at 360 px a starter select overflows by a few pixels.

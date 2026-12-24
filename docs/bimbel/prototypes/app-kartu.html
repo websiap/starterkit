@@ -19,14 +19,31 @@ const enrollBadge = { aktif: 'badge-success', selesai: 'badge-secondary', berhen
 const stat = (label, value, sub, cls = '') => `<div class="stat"><div class="text-sm text-muted-foreground">${label}</div><div class="text-lg font-semibold whitespace-nowrap tabular-nums sm:text-2xl ${cls}">${value}</div><div class="text-xs text-muted-foreground">${sub}</div></div>`
 function feeRow(f, e) {
   const now = S.TODAY.slice(0, 7), list = S.discountsOf(f.id).filter((d) => !d.to || d.to >= now)
-  return `<div class="border-t pt-2"><div class="kv"><span>${UI.esc(f.name)}</span><span class="tabular-nums">${f.amount == null ? '<span class="text-warning">harga belum diatur</span>' : P.rp(f.amount)}${f.nextFrom ? `<span class="block text-xs text-muted-foreground">${P.rp(f.nextAmount)} mulai ${S.mLabel(f.nextFrom)}</span>` : ''}</span></div>
+  return `<div class="border-t pt-2"><div class="kv"><span>${UI.esc(f.name)}</span><span class="text-right tabular-nums">${f.amount == null ? '<span class="text-warning">harga belum diatur</span>' : P.rp(f.amount)}${f.plan === 'usage' ? '<span class="block text-xs text-muted-foreground">per kunjungan</span>' : ''}${f.nextFrom ? `<span class="block text-xs text-muted-foreground">${P.rp(f.nextAmount)} mulai ${S.mLabel(f.nextFrom)}</span>` : ''}</span></div>
     ${f.plan === 'one_time' ? '' : `<div class="flex flex-wrap items-center gap-2 text-xs">${list.map((d) => `<span class="badge badge-secondary">${UI.esc(d.name)} ${S.discountText(d)}${d.from > now ? `, mulai ${S.mLabel(d.from)}` : ''}${d.to ? `, sampai ${S.mLabel(d.to)}` : ''}</span>`).join('')}${e.status === 'aktif' && f.amount != null ? `<button class="text-primary underline" onclick="B.openDiscount(${f.id})">${list.length ? 'Atur diskon' : 'Beri diskon'}</button>` : ''}</div>`}</div>`
+}
+/** What is left of the packages, what is owed, and each package with its own expiry (SPEC §6.15). */
+function packBox(e) {
+  const p = S.pack(e.id), v = S.visits(e.id)
+  if (v) return `<div class="kv rounded-lg bg-muted/60 p-3 text-sm"><span>Kunjungan belum ditagih<span class="block text-xs">ditagih ${UI.date(`${S.mAdd(S.TODAY.slice(0, 7), 1)}-01`)}</span></span><span class="text-lg font-semibold tabular-nums">${v.open}</span></div>`
+  if (!p) return ''
+  return `<div class="space-y-3 rounded-lg border p-3 text-sm"><div class="flex flex-wrap items-end justify-between gap-3"><div class="flex gap-6"><div><div class="text-xs text-muted-foreground">Sisa sesi</div><div class="text-2xl font-semibold tabular-nums">${p.left}</div></div>${p.debt ? `<div><div class="text-xs text-destructive">Hutang sesi</div><div class="text-2xl font-semibold tabular-nums text-destructive">${p.debt}</div></div>` : ''}</div>
+      ${p.unpaid ? `<button class="btn btn-primary btn-sm" onclick="B.openPay(${s.id},${p.unpaid.id})">Bayar paket</button>` : e.status === 'aktif' && s.status === 'aktif' ? `<button class="btn btn-outline btn-sm" onclick="B.openRefill(${e.id})"><i data-lucide="plus"></i>Isi ulang paket</button>` : p.debt ? `<button class="btn btn-outline btn-sm" onclick="B.openDebt(${e.id})">Selesaikan hutang</button>` : ''}</div>
+    <p class="text-xs text-muted-foreground">${p.unpaid ? `Paket ${p.unpaid.number} belum dibayar; sesinya belum dihitung. ` : ''}${p.debt ? `Hutang sejak ${UI.date(p.oldest)}. ${e.status === 'aktif' ? 'Paket berikutnya melunasi hutang dulu, dari yang paling lama.' : ''}` : p.until ? `Paling cepat habis masa berlakunya ${UI.date(p.until)}.` : ''}</p>
+    ${p.lots.length ? `<ul class="divide-y border-t text-xs">${[...p.lots].reverse().map((x) => `<li class="flex justify-between gap-3 pt-2 not-last:pb-2"><span>${UI.esc(x.text)}<span class="block text-muted-foreground">mulai ${UI.date(x.grantedOn)}${x.expiresOn ? `, berlaku sampai ${UI.date(x.expiresOn)}` : ''}</span></span><span class="shrink-0 text-right whitespace-nowrap tabular-nums">${x.used} dipakai${x.cancelled ? `, ${x.cancelled} dibatalkan` : ''}<span class="block ${x.expired && x.free ? 'text-destructive' : 'text-muted-foreground'}">${x.expired && x.free ? `${x.free} hangus` : `sisa ${x.free}`}</span></span></li>`).join('')}</ul>` : ''}</div>`
+}
+/** Newest first; the column at the right says what paid the lesson. */
+function lessons() {
+  const list = S.lessonsOf(s.id); if (!list.length) return ''
+  const badge = { hadir: 'badge-success', izin: 'badge-warning', alpa: 'badge-destructive' }
+  const paid = (l) => { const e = S.effect(l), by = S.coveredBy(l); return e === 'paket' ? UI.esc(by.text) : e === 'hutang' ? '<span class="font-medium text-destructive">Hutang</span>' : e === 'ditagih' ? `<button class="text-primary underline" onclick="B.openDetail(${db.lines.find((x) => x.id === l.lineId).invoiceId})">Sudah ditagih</button>` : e === 'kunjungan' ? 'Belum ditagih' : '—' }
+  return `<section class="space-y-3"><h2 class="font-semibold">Kehadiran</h2><div class="max-h-96 overflow-auto rounded-lg border"><table class="tbl"><thead><tr><th>Tanggal</th><th>Kehadiran</th><th>Ditutup oleh</th></tr></thead><tbody>${list.map((l) => `<tr><td class="whitespace-nowrap tabular-nums">${UI.date(l.date)}<span class="block text-xs text-muted-foreground">${S.hm(l.start)}</span></td><td><span class="badge ${badge[l.status]}">${l.status[0].toUpperCase() + l.status.slice(1)}</span><span class="block text-xs text-muted-foreground">${UI.esc(S.program(db.enrollments.find((e) => e.id === l.enrollmentId).programId).name)}${l.note ? `<span class="block">${UI.esc(l.note)}</span>` : ''}</span></td><td>${paid(l)}</td></tr>`).join('')}</tbody></table></div></section>`
 }
 function program(e) {
   const p = S.openPause(e.id), old = S.pausesOf(e.id).filter((x) => x.toOn)
   return `<div class="card gap-2 px-5"><div class="flex items-center justify-between gap-2"><span class="font-medium">${UI.esc(S.program(e.programId).name)}</span>${p ? '<span class="badge badge-warning">Cuti</span>' : `<span class="badge ${enrollBadge[e.status]}">${e.status[0].toUpperCase() + e.status.slice(1)}</span>`}</div>
     <p class="text-xs text-muted-foreground">Mulai ${UI.date(e.startOn)}${e.endOn ? `, berakhir ${UI.date(e.endOn)}` : ''}${p ? `. Cuti ${p.fromOn > S.TODAY ? 'mulai' : 'sejak'} ${UI.date(p.fromOn)}` : ''}${old.length ? `. Pernah cuti ${old.map((x) => `${UI.date(x.fromOn)} – ${UI.date(x.toOn)}`).join('; ')}` : ''}</p>
-    ${S.feesOf(e.id).map((f) => feeRow(f, e)).join('')}
+    ${packBox(e)}${S.feesOf(e.id).map((f) => feeRow(f, e)).join('')}
     ${e.status === 'aktif' && s.status === 'aktif' ? `<div class="pt-2">${p ? `<button class="btn btn-outline btn-sm" onclick="B.openReturn(${s.id},${e.id})"><i data-lucide="play"></i>Lanjutkan program</button>` : `<button class="btn btn-ghost btn-sm" onclick="B.openLeave(${s.id},${e.id})"><i data-lucide="pause"></i>Cutikan program ini</button>`}</div>` : ''}</div>`
 }
 function ledger() {
@@ -53,6 +70,7 @@ function render() {
         <div class="flex flex-wrap gap-2"><button class="btn btn-outline btn-sm" onclick="B.openPay(${s.id},null,true)">Setor</button>${balance && open.length ? `<button class="btn btn-outline btn-sm" onclick="B.openUse(${s.id})">Pakai saldo</button>` : ''}${balance && central ? `<button class="btn btn-outline btn-sm" onclick="B.openRefund(${s.id})">Kembalikan</button>` : ''}</div>
         ${balance && !central ? '<div class="text-xs text-muted-foreground">Pengembalian hanya oleh Admin Pusat.</div>' : ''}</div></div>
     <section class="space-y-3"><h2 class="font-semibold">Program</h2><div class="grid gap-3 md:grid-cols-2">${S.enrollmentsOf(s.id).map(program).join('') || '<p class="text-sm text-muted-foreground">Belum ikut program.</p>'}</div></section>
+    ${lessons()}
     ${ledger()}
     <section class="space-y-3"><h2 class="font-semibold">Riwayat</h2><div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Tanggal</th><th>Transaksi</th><th></th><th class="text-right">Ditagih</th><th class="text-right">Dibayar</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="whitespace-nowrap tabular-nums">${UI.date(r.at)}</td>${r.html}</tr>`).join('') || '<tr><td colspan="5" class="py-10 text-center text-muted-foreground">Belum ada transaksi.</td></tr>'}</tbody></table></div></section>`
   P.icons()

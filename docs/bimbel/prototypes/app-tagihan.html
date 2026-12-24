@@ -16,7 +16,7 @@
 // Invoices (SPEC §6.4–§6.13, §6.17): list by due month, arrears, reports, issue. The sheets live in assets/billing.js.
 const db = S.db, $ = (id) => document.getElementById(id), NOW = S.TODAY.slice(0, 7)
 const MONTHS = S.months()
-let tab = new URLSearchParams(location.search).get('tab') || 'tagihan', report = 'program', month = NOW, fState = '', q = '', genMonth = NOW
+let tab = new URLSearchParams(location.search).get('tab') || 'tagihan', report = new URLSearchParams(location.search).get('laporan') || 'program', month = NOW, fState = '', q = '', genMonth = NOW
 const texts = B.texts, dueText = B.dueText
 const sum = (list, f) => list.reduce((a, x) => a + f(x), 0)
 
@@ -24,8 +24,8 @@ function render() {
   const head = UI.head('Tagihan', S.branch ? S.branchName(S.branch) : 'Semua cabang', `<button class="btn btn-outline" onclick="openGen()"><i data-lucide="file-plus-2"></i>Buat tagihan</button>`)
   const tabs = `<div class="tabs-list">${[['tagihan', 'Tagihan'], ['tunggakan', 'Tunggakan'], ['laporan', 'Laporan']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
   const monthPick = `<select class="input h-8 w-auto py-0" aria-label="Jatuh tempo" onchange="month=this.value;render()">${MONTHS.map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>Jatuh tempo ${S.mLabel(m)}</option>`).join('')}</select>`
-  const reportPick = `<select class="input h-8 w-auto py-0" aria-label="Laporan" onchange="report=this.value;render()">${[['program', 'Per program'], ['umur', 'Umur piutang'], ['saldo', 'Saldo siswa']].map(([k, l]) => `<option value="${k}" ${report === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`
-  $('page').innerHTML = head + `<div class="flex flex-wrap items-center gap-2">${tabs}${tab === 'laporan' ? reportPick : ''}${tab === 'tagihan' || (tab === 'laporan' && report === 'program') ? monthPick : ''}${tab === 'tagihan' ? filters() : ''}</div>` + (tab === 'tagihan' ? list() : tab === 'tunggakan' ? arrears() : { program: perProgram, umur: ageing, saldo: balances }[report]())
+  const reportPick = `<select class="input h-8 w-auto py-0" aria-label="Laporan" onchange="report=this.value;render()">${[['program', 'Per program'], ['umur', 'Umur piutang'], ['saldo', 'Saldo siswa'], ['sesi', 'Sisa sesi']].map(([k, l]) => `<option value="${k}" ${report === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+  $('page').innerHTML = head + `<div class="flex flex-wrap items-center gap-2">${tabs}${tab === 'laporan' ? reportPick : ''}${tab === 'tagihan' || (tab === 'laporan' && report === 'program') ? monthPick : ''}${tab === 'tagihan' ? filters() : ''}</div>` + (tab === 'tagihan' ? list() : tab === 'tunggakan' ? arrears() : { program: perProgram, umur: ageing, saldo: balances, sesi: sessionsLeft }[report]())
   P.icons()
 }
 const filters = () => `<select class="input h-8 w-auto py-0" aria-label="Status" onchange="fState=this.value;render()"><option value="">Semua status</option>${[['belum_bayar', 'Belum bayar'], ['sebagian', 'Sebagian'], ['lunas', 'Lunas'], ['batal', 'Batal']].map(([v, l]) => `<option value="${v}" ${fState === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -76,12 +76,20 @@ function balances() {
   return table(['Siswa', 'Terakhir berubah', 'Saldo'], rows.map((x) => `<tr>${who(x.s)}<td class="text-right">${UI.date(x.last.at)}</td>${money(x.n, 'font-medium')}</tr>`).join('') + `<tr class="font-medium"><td>Total, ${rows.length} siswa</td><td></td>${money(sum(rows, (x) => x.n))}</tr>`)
     + '<p class="text-xs text-muted-foreground">Uang siswa yang dipegang bimbel. Siswa yang sudah keluar atau diarsipkan tetap dihitung.</p>'
 }
+/** Remaining sessions per enrollment (phase C): owed ones first, then what runs out soonest. An ended program stays while it owes. */
+function sessionsLeft() {
+  const rows = db.enrollments.filter((e) => S.inScope(e.branchId)).map((e) => ({ e, s: S.student(e.studentId), p: S.pack(e.id) })).filter((x) => x.p && !x.s.archived && (x.e.status === 'aktif' || x.p.debt)).sort((a, b) => b.p.debt - a.p.debt || (a.p.until || '9999').localeCompare(b.p.until || '9999'))
+  const cell = (n, cls) => `<td class="text-right tabular-nums ${n ? cls : ''}">${n || '—'}</td>`
+  return table(['Siswa', 'Hutang', 'Sisa', 'Berlaku sampai', ''], rows.map(({ e, s, p }) => `<tr><td><a class="block font-medium hover:underline" href="app-kartu.html?id=${s.id}">${UI.esc(s.name)}</a><span class="text-xs text-muted-foreground">${UI.esc(S.program(e.programId).name)}, ${UI.esc(p.fee.name)}${e.status === 'aktif' ? '' : ` · ${e.status}`}${S.branch ? '' : ` · ${S.branchName(e.branchId)}`}</span></td>${cell(p.debt, 'font-medium text-destructive')}${cell(p.left, 'font-medium')}<td class="text-right whitespace-nowrap">${p.until ? UI.date(p.until) : '—'}</td>
+      <td class="text-right">${p.unpaid ? `<button class="btn btn-primary btn-sm" onclick="B.openPay(${s.id},${p.unpaid.id})">Bayar</button>` : e.status === 'aktif' ? `<button class="btn btn-outline btn-sm" onclick="B.openRefill(${e.id})">Isi ulang</button>` : `<button class="btn btn-outline btn-sm" onclick="B.openDebt(${e.id})">Selesaikan</button>`}</td></tr>`).join('') + `<tr class="font-medium"><td>Total, ${rows.length} siswa</td>${cell(sum(rows, (x) => x.p.debt), 'text-destructive')}${cell(sum(rows, (x) => x.p.left), '')}<td></td><td></td></tr>`)
+    + '<p class="text-xs text-muted-foreground">Hutang: siswa sudah hadir, sesinya belum tertutup paket. Paket berikutnya melunasi hutang dulu, dari yang paling lama. Sesi yang masa berlakunya habis tidak dihitung.</p>'
+}
 
 // ---- issue the invoices of a month
 document.body.insertAdjacentHTML('beforeend', UI.dialog('gen', 'Buat tagihan', '<div id="genBody" class="space-y-3"></div>', `<button class="btn btn-outline" data-close>Tutup</button><button class="btn btn-primary" onclick="runGen()">Buat tagihan</button>`))
 function openGen(result = '') {
   $('genBody').innerHTML = `${UI.field('Bulan', `<select id="gMonth" class="input" onchange="genMonth=this.value">${MONTHS.map((m) => `<option value="${m}" ${m === genMonth ? 'selected' : ''}>${S.mLabel(m)}</option>`).join('')}</select>`)}
-    <p class="text-sm text-muted-foreground">${S.branch ? S.branchName(S.branch) : 'Semua cabang aktif'}. Menerbitkan biaya berkala dan cicilan bulan itu yang belum ada. Menjalankan ulang tidak membuat tagihan ganda. ${db.settings.autoBilling ? `Berjalan otomatis setiap tanggal ${db.settings.billingDay} pukul 00.10.` : 'Tagihan otomatis sedang dimatikan.'}</p>${result}`
+    <p class="text-sm text-muted-foreground">${S.branch ? S.branchName(S.branch) : 'Semua cabang aktif'}. Menerbitkan biaya berkala dan cicilan bulan itu yang belum ada, dan kunjungan sampai akhir bulan sebelumnya yang belum ditagih. Menjalankan ulang tidak membuat tagihan ganda. ${db.settings.autoBilling ? `Berjalan otomatis setiap tanggal ${db.settings.billingDay} pukul 00.10.` : 'Tagihan otomatis sedang dimatikan.'}</p>${result}`
   P.open('gen')
 }
 function runGen() {

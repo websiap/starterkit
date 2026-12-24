@@ -112,14 +112,39 @@ window.B = {
       run() { const r = reason(); S.voidRefund(rowId, r); S.log('Pengembalian dibatalkan', `${s.name}, ${P.rp(-row.delta)}: ${r}`, s.branchId) } })
   },
 
+  // ---- session packages (SPEC §6.15): the next package pays the owed sessions first, then the pay sheet opens
+  openRefill(enrollmentId) {
+    const e = db.enrollments.find((x) => x.id === enrollmentId), s = S.student(e.studentId)
+    let r; try { r = S.refillPreview(enrollmentId) } catch (x) { const v = S.pack(enrollmentId).unpaid; P.toast(x.message, 'error'); if (v) B.openPay(s.id, v.id); return }
+    ask({ title: 'Isi ulang paket', label: 'Buat tagihan paket', body: `<p class="text-sm">${UI.esc(s.name)}, ${UI.esc(S.program(e.programId).name)}</p><div class="rounded-lg border p-4 text-sm">${kv(UI.esc(r.fee.name), P.rp(r.amount), 'font-medium')}${r.debt ? kv('Hutang sekarang', `${r.debt} sesi`) : kv('Sisa sekarang', `${r.left} sesi`)}</div>
+        <div class="space-y-1 rounded-lg bg-muted/60 p-4 text-sm"><div class="text-xs text-muted-foreground">Setelah dibayar</div>${r.pays ? kv('Melunasi hutang, dari yang paling lama', `${r.pays} sesi`) : ''}${r.still ? kv('Masih hutang', `${r.still} sesi`, 'font-medium text-destructive') : kv('Sisa', `${r.after} sesi`, 'font-medium')}</div>
+        <p class="text-xs text-muted-foreground">${r.still ? 'Hutangnya lebih besar dari isi paket. Sisanya dilunasi paket berikutnya. ' : ''}Sesi baru dihitung setelah tagihannya lunas${r.fee.params.expiresDays ? `, dan berlaku ${r.fee.params.expiresDays} hari sejak itu` : ''}.</p>`,
+      run() { const v = S.refill(enrollmentId); S.log('Paket diisi ulang', `${s.name}: ${v.number}`, s.branchId); return v }, toast: (v) => v.owed ? 'Tagihan paket terbit. Lanjutkan dengan pembayarannya.' : 'Paket langsung dibayar dari saldo.', after: (v) => { if (v.owed) B.openPay(s.id, v.id) } })
+  },
+  /** The choice for owed sessions of a program that ends (proposed, SPEC §11 question 16); also used by `Akhiri program`. */
+  debtChoice(enrollmentId, later) {
+    const p = S.pack(enrollmentId); if (!p?.debt) return ''
+    if (p.unpaid) return warn(`Masih hutang ${p.debt} sesi, dan paket ${p.unpaid.number} belum dibayar. Paket itu melunasi hutangnya bila dibayar. Kalau tidak jadi, batalkan dulu tagihannya.`)
+    const each = S.sessionPrice(p.fee), pick = (v, label, hint, on) => `<label class="flex items-start gap-2 text-sm"><input type="radio" name="debt" value="${v}" class="mt-1 accent-[var(--primary)]" ${on ? 'checked' : ''} onchange="document.getElementById('debtWhy').hidden=this.value!=='hapus'"><span>${label}<span class="block text-xs text-muted-foreground">${hint}</span></span></label>`
+    return `<div class="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4"><div class="text-sm font-medium">Masih hutang ${p.debt} sesi, sejak ${UI.date(p.oldest)}</div>
+      ${pick('tagih', `Tagih ${p.debt} sesi, ${P.rp(p.debt * each)}`, `${P.rp(each)} per sesi: harga paket dibagi ${p.fee.params.sessions}.`, true)}${pick('hapus', 'Hapus hutangnya', 'Tidak ditagih. Alasannya masuk audit log.')}${later ? pick('nanti', 'Putuskan nanti', 'Hutangnya tetap terlihat di Kartu siswa dan laporan Sisa sesi.') : ''}
+      <div id="debtWhy" hidden>${UI.field('Alasan *', '<input id="debtReason" class="input">')}</div></div>`
+  },
+  readDebt: () => { const how = document.querySelector('[name=debt]:checked')?.value; if (!how) return null; const why = $('debtReason').value.trim(); if (how === 'hapus' && !why) throw new Error('Alasan wajib diisi.'); return { how, reason: why } },
+  openDebt(enrollmentId) {
+    const e = db.enrollments.find((x) => x.id === enrollmentId), s = S.student(e.studentId), unpaid = S.pack(enrollmentId).unpaid
+    ask({ title: 'Selesaikan hutang sesi', label: unpaid ? '' : 'Simpan', body: `<p class="text-sm">${UI.esc(s.name)}, ${UI.esc(S.program(e.programId).name)}</p>${B.debtChoice(enrollmentId)}`, run() { const d = B.readDebt(); return S.settleDebt(enrollmentId, d.how, d.reason) }, toast: (v) => v.owed ? 'Hutang sesi ditagih.' : 'Hutang sesi selesai.' })
+  },
+
   // ---- credit note: always on one line (SPEC §6.11)
   openNote(lineId) {
     const l = line(lineId), v = db.invoices.find((x) => x.id === l.invoiceId), s = S.student(v.studentId), max = l.amount - S.creditedOn(lineId)
     B.noteLine = l
+    const start = l.plan === 'credit' ? Math.min(max, S.unusedOn(l) * Math.floor(l.amount / l.sessions)) : max // a package: the value of what was not used
     ask({ title: 'Nota kredit', label: 'Buat nota kredit', toast: (n) => n.toBalance ? `Nota kredit dibuat. ${P.rp(n.toBalance)} masuk saldo.` : 'Nota kredit dibuat. Sisa tagihan berkurang.',
       body: `<div class="rounded-lg border p-3 text-sm"><div class="font-medium">${UI.esc(l.text)}</div><div class="text-xs text-muted-foreground">${UI.esc(s.name)} · ${v.number}</div>${kv('Nilai baris', P.rp(max))}${kv('Sudah dibayar', P.rp(S.paidOnLine(lineId)))}${kv('Sisa', P.rp(S.openOn(l)))}</div>
-        ${UI.field('Dikurangi sebesar *', `<input id="cnAmount" class="input" inputmode="numeric" value="${max.toLocaleString('id-ID')}" oninput="B.drawNote()">`)}<div id="cnOut" class="rounded-lg bg-muted/60 p-3 text-sm"></div>${reasonField('Kwitansi yang sudah terbit tidak berubah.')}`,
-      run() { const r = reason(), n = P.digits($('cnAmount').value), out = S.creditNote(lineId, n, r); S.log('Nota kredit dibuat', `${s.name}, ${v.number}: ${P.rp(n)}, ${r}`, s.branchId); return out } })
+        ${UI.field('Dikurangi sebesar *', `<input id="cnAmount" class="input" inputmode="numeric" value="${start.toLocaleString('id-ID')}" oninput="B.drawNote()">`)}${l.plan === 'credit' ? UI.field('Sesi yang dibatalkan', `<input id="cnSessions" class="input" inputmode="numeric" value="${S.unusedOn(l)}">`, `Paling banyak ${S.unusedOn(l)} sesi yang belum dipakai.`) : ''}<div id="cnOut" class="rounded-lg bg-muted/60 p-3 text-sm"></div>${reasonField('Kwitansi yang sudah terbit tidak berubah.')}`,
+      run() { const r = reason(), n = P.digits($('cnAmount').value), out = S.creditNote(lineId, n, r, P.digits($('cnSessions')?.value || '')); S.log('Nota kredit dibuat', `${s.name}, ${v.number}: ${P.rp(n)}, ${r}`, s.branchId); return out } })
     B.drawNote()
   },
   drawNote() {

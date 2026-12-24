@@ -1,6 +1,6 @@
 # Bimbel on the starter: requirements and design
 
-Status: approved by the user on 2026-12-23. Phase A of the new payment model is built and released (`bimbel/v0.3.0`), like everything before it. Phase B, the parts marked (B), was approved by the user on 2026-12-24 with its prototype (decisions 16–22) and is being built. Phase C, marked (C), is not built; what it still needs answered is in section 11. Approval covers the document; release and deployment each need the user's go-ahead.
+Status: approved by the user on 2026-12-23. Phase A of the new payment model is built and released (`bimbel/v0.3.0`), like everything before it. Phase B, the parts marked (B), was approved by the user on 2026-12-24 with its prototype (decisions 16–22) and is released (`bimbel/v0.4.0`). Phase C, marked (C), is not built: the user answered its two questions on 2026-12-24 (decisions 23 and 24), its prototype waits for the user's review, and what it still needs answered is in section 11. Approval covers the document; release and deployment each need the user's go-ahead.
 
 The bimbel app manages a tutoring business (bimbel) with several branches: students, teachers and their quota of students, weekly sessions, teacher attendance by rotating QR code, programs with their fees (monthly tuition, instalments, session packages, visits), invoices and receipts, branch cash books, and a central view across branches. The reference is [imismaindra/SIMANLES](https://github.com/imismaindra/SIMANLES) (Laravel 13, Livewire, MySQL; an ITATS capstone project, cached by `opensrc path imismaindra/SIMANLES`). Its license is "Academic" and unclear: **read it for behaviour and rules only; never copy its code, views, strings or data.** Everything here is written from our own understanding, in the starter's structure.
 
@@ -80,7 +80,7 @@ A `member` that is neither (an account not yet linked) sees only "Akun Anda belu
 | Attendance summaries | all | own branch | own history |
 | Enrollments, invoices, payments, cash book; verifying or rejecting transfers, using a balance, leave, attaching a discount, waiving a late fee (B) | all | own branch | **none** (403 from the server, entries hidden) |
 | Voiding a receipt; credit notes, undoing a use of balance, refunds, and voiding either (B) | yes | none (403) | none |
-| Student attendance (C) | all | own branch | own students, no amounts |
+| Student attendance, sessions left and owed (C) | all | own branch, any past day | own students, up to 7 days back, never an amount in rupiah |
 | Programs and prices, the list of discounts (B), branches, settings, audit log, users, backup | yes | none (branch admins read the programs of their branch to enroll) | none |
 
 A teacher who teaches at several branches belongs to each through `bimbel_teacher_branches`; a branch admin manages a teacher's profile only if the teacher teaches at the admin's branch, and assigns them only students of that branch.
@@ -121,11 +121,11 @@ All tables start with `bimbel_`. Ids are `INTEGER PRIMARY KEY`. Money is an inte
 | `enrollment_fee_discounts` (B) | `id`, `enrollment_fee_id`, `discount_id`, the copied `name`, `kind` and `value`, `valid_from` and `valid_to` (months; the last one nullable). |
 | `enrollment_pauses` (B) | `id`, `enrollment_id`, `from_on`, `to_on` nullable (the last day of the leave). At most one open per enrollment. |
 | `balance` (B) | `id`, `student_id`, `branch_id`, `delta` <> 0, `kind` in `lebih`, `nota`, `pakai`, `kembali`, `batal`, `payment_id` or `credit_note_id` nullable, `undoes` nullable and unique (the row a `batal` row reverses), `note`, `recorded_by` (null for the automatic use), `at`. Append only: undoing adds the opposite row. Index `(student_id)`. |
-| `credit_notes` (B) | `id`, `line_id` not null, `amount` > 0, `to_balance` (0 to `amount`), `reason`, `recorded_by`, `at`, `voided_at`, `void_reason`. |
+| `credit_notes` (B) | `id`, `line_id` not null, `amount` > 0, `to_balance` (0 to `amount`), (C) `sessions` (default 0: unused sessions of a package it cancels), `reason`, `recorded_by`, `at`, `voided_at`, `void_reason`. |
 | `transfer_requests`, `transfer_request_invoices` (B) | `id`, `branch_id`, `student_id`, `amount`, `code` 1–999 nullable, `payable`, `status` in `terbuka`, `terpakai`, `batal`, `kedaluwarsa`, `sent_on`, `expires_on`; and the invoices with the amount asked. Unique `(payable)` while `terbuka` and with a code. |
 | `student_attendance` (C) | `id`, `enrollment_id`, `date`, `start_min`, `status` in `hadir`, `izin`, `alpa`, `teacher_id` nullable, `note`, `recorded_by`, `billed_line_id` nullable. Unique `(enrollment_id, date, start_min)`. Partial index on unbilled rows. Not `attendance`, which is the teachers'. |
-| `session_lots` (C) | `id`, `line_id` unique, `enrollment_id`, `sessions`, `cancelled`, `granted_on`, `expires_on` nullable. |
-| `session_uses` (C) | `attendance_id` PK, `lot_id`. |
+| `session_lots` (C) | `id`, `line_id` unique, `enrollment_id`, `sessions`, `granted_on`, `expires_on` nullable. What is free in a lot is `sessions` less its uses and less the `sessions` of the live credit notes on its line. |
+| `session_uses` (C) | `attendance_id` PK, `lot_id`. A session debt is not stored: it is the attendance that takes a session and has no row here. |
 | `kiosks` | `id`, `branch_id` → `branches`, `name`, `token_hash` unique (SHA-256 of the screen's cookie secret, hex), `approved_by` nullable → `users` (set null), `created_at`, `last_seen_at` nullable, `revoked_at` nullable. A device is never deleted; revoking sets `revoked_at`. |
 | `kiosk_pairings` | `token_hash` PK, `code` unique (8 characters), `agent` (browser and system, from the User-Agent, at most 120 characters), `created_at`, `expires_at` (10 minutes after `created_at`). Short-lived: **rowless** (left out of backups). |
 | `audit` | `id`, `at`, `user_id`, `username` (snapshot), `branch_id` nullable, `action`, `detail` (JSON). Append only. |
@@ -138,7 +138,7 @@ Settings (`src/features/bimbel/settings.ts`, starter settings engine): `bimbel.b
 
 ### 4.1 Registration
 
-`bimbelRegisterStudent` writes in one `write(...)`: the student (status `aktif`), an enrollment in the chosen program (section 6.2; the only one is preselected) with the invoices due from the start, and, when `Biaya awal langsung dibayar, termasuk DP` is on (the default), one payment of the one-time fees and the DP of an instalment plan, with its receipt and a cash entry per category. The one-off registration discount (0 to the sum of the one-time fees: "Diskon melebihi biaya pendaftaran.") lowers those lines. A student can also be saved without a program. The form takes grade, not level; the level shown is derived. Required: name, birth date, parent name, parent phone, grade. A phone is normalized to digits with `0…` → `62…`; 9 to 15 digits.
+`bimbelRegisterStudent` writes in one `write(...)`: the student (status `aktif`), an enrollment in the chosen program (section 6.2; the only one is preselected) with the invoices due from the start, and, when `Biaya awal langsung dibayar, termasuk DP` is on (the default), one payment of the one-time fees and the DP of an instalment plan ((C) and the first session package: proposed, open question 19), with its receipt and a cash entry per category. The one-off registration discount (0 to the sum of the one-time fees: "Diskon melebihi biaya pendaftaran.") lowers those lines. A student can also be saved without a program. The form takes grade, not level; the level shown is derived. Required: name, birth date, parent name, parent phone, grade. A phone is normalized to digits with `0…` → `62…`; 9 to 15 digits.
 
 ### 4.2 Status, archive, edit
 
@@ -267,7 +267,7 @@ Voiding (`Batalkan tagihan`, with a reason, central admin or branch admin) is al
 The central admin voids a receipt with a reason, in one write: `voided_at` on the payment and its allocations, each amount goes back to its invoice's `owed`, its cash entries are voided (kept, struck through, left out of totals), one audit row. The number is never reused. Phases B and C add two refusals, checked in the same write:
 
 - **(B)** money from this payment that went to the balance and is spent: "Kelebihan bayar dari kwitansi ini sudah dipakai. Batalkan pemakaian saldonya dulu." Also a credit note on a line it paid that moved money to the balance (section 6.11).
-- **(C)** a session package this payment settled, with sessions already used: "Paket sesi dari kwitansi ini sudah dipakai 3 sesi. Batalkan kehadirannya dulu, atau buat nota kredit untuk sisa sesinya." Unused sessions are cancelled with the payment; settling the invoice again grants them again, with a new expiry.
+- **(C)** a session package this payment settled, with sessions already used: "Paket sesi dari kwitansi ini sudah dipakai 3 sesi. Batalkan kehadirannya dulu, atau buat nota kredit untuk sisa sesinya." Unused sessions are cancelled with the payment; settling the invoice again grants them again, with a new expiry. (Open question 17 proposes to drop this refusal, now that a session can be owed.)
 
 ### 6.9 Discounts (B)
 
@@ -343,18 +343,36 @@ Nothing is ever blocked for a late payer (decision 17): the design's `block_afte
 
 ### 6.14 Student attendance (C)
 
-New: today only teachers have attendance (section 8). Who was at a lesson is recorded per enrollment, date and start time: `hadir`, `izin` or `alpa`, with a note. The page `Kehadiran siswa` lists the day's sessions from the schedule, so a normal day is one tap per student; an extra lesson can be added. The branch admin records for the own branch, a teacher only for the own students and only for the last 7 days (proposed, open question 9); no amount or balance in rupiah is ever shown to a teacher. The same enrollment, date and time twice is refused: "Kehadiran sesi ini sudah dicatat." A future date is refused. This never touches the teachers' QR attendance.
+New: today only teachers have attendance (section 8). Who was at a lesson is recorded per enrollment, date and start time: `hadir`, `izin` or `alpa`, with a note (at most 200 characters). This never touches the teachers' QR attendance.
+
+**The page `Kehadiran siswa`** lists one day's lessons from the weekly schedule, by start time. One tap on `Hadir`, `Izin` or `Alpa` saves; another tap changes it. The note, and `Hapus`, are behind an icon in the row. Above the list are today and the 7 days before, each marked while a scheduled student is not recorded; an admin can also pick any older date. Each row shows the sessions left with their expiry, or the sessions owed (section 6.15), or that the program is paid per visit.
+
+- **Who** (decision 24): a teacher for the own students, today and up to 7 days back ("Guru hanya bisa mencatat sampai 7 hari ke belakang. Minta Admin Cabang."); a branch admin for the whole branch and the central admin for all, any past day. Own students are those assigned to the teacher and those in the teacher's own sessions in the schedule. Within the same reach they correct or delete a record, whoever made it; a change or deletion by an admin is audited. Another student answers 404.
+- **A teacher never sees an amount in rupiah**, here or anywhere: not a price, a balance or an invoice. The number of sessions left or owed is not an amount.
+- **Which program**: the schedule names a student, not a program. With several active programs the row starts with the one last recorded for that student at that hour, else the one that counts sessions or visits, else the oldest; it can be changed in the row, and the record moves with it.
+- `Sesi tambahan` records a lesson outside the schedule: student, program, date, start time. A group session names no student in the schedule, so its row only has `Tambah siswa`, which opens the same form with its hour.
+- The schedule keeps no history: an older day lists the slots of today's schedule, plus everything recorded on that day.
+- Refused: the same enrollment, date and time twice ("Kehadiran sesi ini sudah dicatat."); a future date ("Kehadiran tidak bisa dicatat untuk tanggal yang akan datang."); a day before the enrollment started or after it ended ("Siswa tidak ikut program ini di tanggal itu."); a day in a leave ("Siswa sedang cuti di tanggal ini."); billed attendance (section 6.16; a teacher reads "Kehadiran ini sudah ditagih. Hubungi Admin Cabang.", without the invoice).
 
 ### 6.15 Session packages (C)
 
-Each `credit` line, once nothing is owed on it, grants one **lot**: its number of sessions, and an expiry `expiresDays` after the grant (or none). Remaining sessions are counted per lot; a sum over all lots would keep expired sessions alive. Any write that would leave the line unpaid again (voiding a payment, undoing a use of balance, voiding a credit note) follows the package rule of section 6.8.
+Each `credit` line, once nothing is owed on it, grants one **lot**: its number of sessions, and an expiry `expiresDays` after the grant (or none). Remaining sessions are counted per lot; a sum over all lots would keep expired sessions alive. Any write that would leave the line unpaid again (voiding a payment, undoing a use of balance, voiding a credit note) follows the package rule of section 6.8. An enrollment has at most one package fee: "Pilih satu paket sesi saja." (open question 18).
 
-- `hadir` uses one session, `alpa` too when the package says so, `izin` never. It comes from the lot that expires first among those valid **on the lesson's date**. Undoing or changing the attendance gives it back to the same lot.
+- `hadir` uses one session, `alpa` too when the package says so, `izin` never. It comes from the lot that expires first among those whose expiry is not before **the lesson's date**; a lot also covers lessons from before it was granted. Undoing or changing the attendance gives it back to the same lot.
 - An expired lot counts for nothing afterwards; no job is needed, and uses made before the expiry stay.
-- No session left: the attendance is still saved, marked `belum tertutup`, with "Paket sesi habis. Tawarkan isi ulang." The next lot covers those first, oldest first (open question 8).
+- `Isi ulang paket` issues the next `topup-n` (n follows the highest key ever used, voided ones included), at the copied price less the fee's discount; refused while one is unpaid: "Masih ada paket yang belum dibayar." The pay sheet opens right after. Before that the dialog says how many owed sessions the package will pay and what is then left or still owed.
 - Ending a leave moves the expiry of the enrollment's unexpired lots (as of the leave's first day) by the leave's length.
-- `Isi ulang paket` issues the next `topup-n` (n follows the highest key ever used, voided ones included); refused while one is unpaid: "Masih ada paket yang belum dibayar."
-- A credit note on a package line also says how many unused sessions it cancels, at most what remains.
+- A credit note on a package line also says how many unused sessions it cancels, at most what remains: "Paling banyak 2 sesi yang belum dipakai."
+
+**Session debt** (`Hutang sesi`, decision 23). A lesson that takes a session when none is left is always saved; the student then owes that session. There is no limit.
+
+- The staff member reads "Paket sesi habis. Tawarkan isi ulang.", a teacher that it is recorded as a session debt. The number stands as `Hutang 2 sesi` in the attendance list, on `Kartu siswa` and in the report `Sisa sesi`; on the card each lesson says which package covers it or `Hutang`.
+- **The next package pays the debt first, the oldest lesson first**, at the moment it is settled. So does every session that comes free later (an attendance undone or changed to `izin`, an expiry moved by a leave). A package that is ordered but not paid pays nothing yet.
+- **A debt larger than the next package** takes all its sessions; what remains stays a debt, the most recent lessons, and the package after it goes on. With 5 owed and a package of 4: 1 owed, none left.
+- A debt belongs to its enrollment: it never moves to another program, nor to a new enrollment of the same student. It never expires, and a leave does not change it.
+- **When the enrollment ends** (proposed, open question 16). Ending never fails because of a debt. `Akhiri` shows it and asks for one of three: `Tagih` (chosen at the start), an invoice line `Hutang 2 sesi, Paket 8 sesi` at the package price divided by its sessions, rounded down to `bimbel.rounding`, due today; `Hapus hutangnya`, with a reason, audited; or `Putuskan nanti`. Billing and dropping are both a `topup-n` line whose lot holds exactly the owed sessions, the dropped one with a discount of its whole price, so an invoice of Rp 0 covers the lessons at once and stays visible on the card. Both admins may do this. While a package is unpaid neither is possible: it pays the debt when it is paid, or is voided first.
+- **When a student leaves** (`keluar`) or graduates in the yearly promotion, nobody is asked: the enrollments end and the debt stays, as with `Putuskan nanti`. The answer names it ("Masih hutang 2 sesi; selesaikan di Kartu siswa."), and `Selesaikan hutang` on the card offers the same choice. Until then it stays in the report, also for students who left; not for archived ones.
+- Sessions still left when an enrollment ends cannot be used any more. Giving their money back is a credit note.
 
 ### 6.16 Visits (C)
 
@@ -369,7 +387,7 @@ Each `credit` line, once nothing is owed on it, grants one **lot**: its number o
 - Phase A: `Tunggakan`; `Kartu siswa` (`/app/siswa/:id`, opened from the student's name: enrollments, invoices and payments, newest first; also where a student is enrolled in another program, a program is ended, and the open invoices are paid); invoiced and paid per program and category for a month.
 - The tab `Laporan` of `Tagihan` holds `Per program`, `Umur piutang` and `Saldo siswa`; the choice is in the address (`?tab=laporan&laporan=umur`).
 - Phase B: `Umur piutang` (what is overdue, per student, by days late: 1–30, 31–60, 61–90, over 90, the highest total first; worked out from the rows of `Tunggakan`, so the two totals cannot differ, and archived students are left out of both), `Menunggu verifikasi` (number and sum, above the list on the page `Transfer`), `Saldo siswa` (what the business owes students, those who left or are archived included, with the day of the last change). The report per program shows invoiced, credited (the column appears once there is a credit note in the month), paid (from the balance too) and left; so does Beranda, where a month asks for its total less what was credited. The student card gains the balance, its ledger (`Buku saldo`), leave and discounts.
-- Phase C: remaining sessions per enrollment, with the next expiry.
+- Phase C: `Sisa sesi` in `Laporan`: per enrollment with a package the sessions owed, the sessions left and the next expiry; the largest debt first, then what expires soonest. An ended enrollment is listed while it owes. `Kartu siswa` gains each package with its own expiry, the visits not billed yet, and the list `Kehadiran`.
 
 Branch admins see their branch; the central admin all. Each total equals the sum of the rows it lists.
 
@@ -503,6 +521,11 @@ By the user on 2026-12-24, with the prototype of phase B:
 21. **A transfer request lapses after 30 days** (section 6.12).
 22. **Back from leave on or before the 1st** issues that month at once (section 6.10).
 
+By the user on 2026-12-24, for phase C:
+
+23. **A lesson without a session left is always saved, as a kind of debt** ("semacam hutang"): the student owes sessions, the number is shown, and the next package pays the debt first, the oldest lesson first (section 6.15).
+24. **Who records student attendance**: the teacher for the own students, up to 7 days back, and the branch admin for the whole branch. A teacher never sees an amount in rupiah (section 6.14).
+
 Recommended, followed unless the user objects (told on 2026-12-24, no objection): questions 10 and 11 of section 11.
 
 ## 10. Acceptance
@@ -546,21 +569,26 @@ The reference's test cases, adapted, are acceptance tests (Vitest in workerd, th
 | TC-35 | **Late fee.** Running the job on 10 days in a row gives one late fee per invoice; a voided one does not return; none within the grace days, on a late fee invoice, for invoices due before it was turned on, or while a transfer for the invoice waits; voiding an invoice voids its unpaid late fee; the database itself refuses a second late fee for the same invoice. |
 | TC-36 | Ageing, waiting transfers and balances add up to their rows and stay within the branch; ageing equals the overdue total; balances of students who left are counted; invoiced = credited + paid + left per program. |
 | **Phase C** | |
-| TC-37 | A teacher records attendance only for own students and within 7 days, sees no amounts, and gets 404 for others; the same lesson twice is refused; the teachers' QR attendance is unchanged. |
-| TC-38 | **Sessions expire per lot.** With 2 left in a lot that expired and 8 in a new one, 8 remain, not 10; use goes to the lot that expires first; attendance dated before the expiry but entered later uses the old lot; a leave moves the expiry; undoing gives the session back; without sessions the attendance is saved uncovered and the next lot covers it. |
+| TC-37 | A teacher records attendance only for own students (assigned, or in the own schedule), today and up to 7 days back, not 8; gets 404 for others, and no answer to a teacher holds an amount; the branch admin records any past day of the own branch; a future day, a day in a leave or outside the enrollment and the same lesson twice are refused; the teachers' QR attendance is unchanged. |
+| TC-38 | **Sessions expire per lot.** With 2 left in a lot that expired and 8 in a new one, 8 remain, not 10; use goes to the lot that expires first; attendance dated before the expiry but entered later uses the old lot; a leave moves the expiry; undoing gives the session back; without sessions the attendance is saved as a debt (TC-43). |
 | TC-39 | **Voiding a paid package.** Unused: the payment is voided and the lot is gone, and paying again grants it once. One session used: refused, nothing changes. A part payment grants nothing. |
 | TC-40 | **Late attendance.** A visit in month 1 entered after month 1 was billed is billed by month 2's run, or as `#2` when month 1 is run again, exactly once; a third run creates nothing. Visits before a stop are billed. |
 | TC-41 | Billed attendance cannot be changed or deleted; after voiding its invoice with `Boleh ditagih ulang` it can, and is billed again once. |
 | TC-42 | **Coming back.** After an enrollment ended, the form of a new one in the same program names the month, the one-time fees and the instalment plan that would be billed twice. A month before the new start, a voided invoice, another program and an item that is not chosen are not named. Saving still works. A student from v0.2.1 who had left is covered. |
+| TC-43 | **Session debt.** With no session left a lesson is saved and owed; the list, the card and the report show the same number. A paid package covers the oldest first: 2 owed and a package of 8 leaves 6; 5 owed and a package of 4 leaves 1 owed, the newest lesson. An unpaid package covers nothing. Undoing a covered lesson pays the oldest debt. Ending the enrollment follows question 16; a debt never moves to another enrollment. |
 
 Plus: the alarm generates on the configured day and not when automatic billing is off, and saving the setting reschedules it; a session on a day that is not a lesson day is refused, and so is turning off a day that still has sessions; branch isolation for every list and detail (another branch's id answers 404), the quota under a batch assignment, a student moves up at most once per school year and only when picked, a voided receipt (full or part) recomputes the invoice's paid amount and state and leaves cash totals right, receipt numbers stay unique and gapless per branch and month, the public receipt shows no internal ids, and every write method is wrapped in `write(...)` (starter test).
 
 ## 11. Open questions
 
-For the user. Section 6 is written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 were answered on 2026-12-23 (decisions 12–15), 5–7 and 12–15 on 2026-12-24 (decisions 16–22); the others keep their numbers.
+For the user. Section 6 is written with the recommendation, marked "proposed" where it is a rule. Questions 1–4 were answered on 2026-12-23 (decisions 12–15), 5–9 and 12–15 on 2026-12-24 (decisions 16–24); the others keep their numbers.
 
-8. (C) **A student attends with no sessions left**: recommended: save it with a warning, and let the next package cover it.
-9. (C) **Who records student attendance?** Recommended: the teacher for the own students, up to 7 days back, and the branch admin for all.
+For phase C, met while writing the rules of 2026-12-24. The prototype shows the recommendation for 16 and 19, and the present rule for 17 and 18:
+
+16. (C) **What happens to a session debt when the program ends?** The enrollment has no next package to pay it. Recommended: the admin chooses when ending it: bill the owed sessions one by one at the package price per session (the default), drop them with a reason, or decide later. Other ways: always bill, or never bill and only keep the number.
+17. (C) **Voiding the receipt of a package that was already used** is refused today (section 6.8). Recommended: allow it, and let its used sessions become a debt again until the package is paid. A receipt written wrong could then be corrected without deleting attendance.
+18. (C) **Another package size at a refill** (8 sessions now, 4 the next time)? Now a refill repeats the package chosen at enrollment. Recommended: keep it so at first, unless parents often change size; then the refill offers every package of the program.
+19. (C) **Is the first package paid at registration**, on the same receipt as the registration fee and the DP (decision 12)? Recommended: yes; the box can be unticked.
 
 Recommended, followed unless the user objects (the user was told on 2026-12-24 and did not object):
 
