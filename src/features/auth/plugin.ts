@@ -78,6 +78,7 @@ const plugin = definePlugin({
   ],
   rpc: {
     authStatus: read(({ storage, env }: RpcContext, token: string | null) => auth.authStatus(storage, token, !!env.SETUP_CODE)),
+    authRenewSession: write(({ storage }: RpcContext, token: string | null) => auth.renewSession(storage, token)),
     authGoogleConfig: read(({ storage, env }: RpcContext) => auth.googleConfig(storage, env)),
     register: write(({ storage, env }: RpcContext, username: unknown, password: unknown, clientKey: unknown, setupCode?: unknown) => auth.register(storage, env.AUTH_PEPPER, username, password, clientKey, { expected: env.SETUP_CODE, given: setupCode })),
     login: write(({ storage, env }: RpcContext, username: unknown, password: unknown, clientKey: unknown) => auth.login(storage, env.AUTH_PEPPER, username, password, clientKey)),

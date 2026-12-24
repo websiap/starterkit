@@ -184,6 +184,13 @@ export type ProjectConfig = {
    * Default: none, everyone has a password.
    */
   memberPin?: number
+  /**
+   * How many days a session lasts: a whole number from 1 to 400 (browsers keep no cookie longer). Setting it, also to
+   * 7, makes a session in use last longer: once a tenth of the length has passed, the next page or API request starts
+   * the length again, in the database and in the cookie. Only somebody who stays away that long signs in again.
+   * Default: 7 days after signing in, used or not.
+   */
+  sessionDays?: number
   /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
   roleLabels?: Partial<Record<AuthRole, string>>
   /**

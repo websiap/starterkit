@@ -2,8 +2,8 @@ import { getSetting } from '@/features/settings/read'
 import { getSecret } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { applyFilter } from '@/server/filters'
-import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, pinOf, secretLabel, secretWord } from '@/app.config'
-import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
+import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, pinOf, secretLabel, secretWord, sessionDays } from '@/app.config'
+import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, SessionStatus, UpdateUserInput, UserStats } from './contract'
 import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -12,7 +12,7 @@ type UserRow = Omit<AuthUser, 'must_change_password' | 'active' | 'email' | 'has
 type Credentials = UserRow & { password_hash: string }
 
 const encoder = new TextEncoder()
-const SESSION_LIFETIME = 7 * 24 * 60 * 60 * 1000
+const sessionLifetime = () => sessionDays() * 24 * 60 * 60 * 1000
 const ATTEMPT_WINDOW = 15 * 60 * 1000
 const MAX_ATTEMPTS = 5
 /**
@@ -229,16 +229,36 @@ export function clearAttemptKeys(sql: SqlStorage, keys: string[]) {
 export function addSession(sql: SqlStorage, userId: number, hash: string) {
   const now = Date.now()
   sql.exec('DELETE FROM auth_sessions WHERE expires_at <= ?', now)
-  sql.exec('INSERT INTO auth_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', hash, userId, now + SESSION_LIFETIME)
+  sql.exec('INSERT INTO auth_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', hash, userId, now + sessionLifetime())
+}
+
+/**
+ * Whether a session in use should start its length again: only with ProjectConfig `sessionDays`, and only once a tenth
+ * of the length has passed, so a session costs about ten writes per length however often it is used.
+ */
+function sessionDue(sql: SqlStorage, hash: string): boolean {
+  if (PROJECT.sessionDays === undefined) return false
+  const row = sql.exec<{ expires_at: number }>('SELECT expires_at FROM auth_sessions WHERE token_hash = ?', hash).toArray()[0]
+  return !!row && row.expires_at - Date.now() < sessionLifetime() * 0.9
+}
+
+/** Starts the length of a due session again. Checks again whether it is due: requests sent together all ask. */
+export async function renewSession(storage: Storage, token: string | null): Promise<void> {
+  const hash = await sessionHash(token)
+  storage.transactionSync(() => {
+    if (hash && sessionUser(storage.sql, hash) && sessionDue(storage.sql, hash)) {
+      storage.sql.exec('UPDATE auth_sessions SET expires_at = ? WHERE token_hash = ?', Date.now() + sessionLifetime(), hash)
+    }
+  })
 }
 
 /** `setupCode`: the Worker has a `SETUP_CODE` secret, so creating the first admin asks for it (only reported during setup). */
-export async function authStatus(storage: Storage, token: string | null, setupCode = false): Promise<AuthStatus> {
+export async function authStatus(storage: Storage, token: string | null, setupCode = false): Promise<SessionStatus> {
   const hash = await sessionHash(token)
   return storage.transactionSync(() => {
     const user = sessionUser(storage.sql, hash)
     const setup = !hasUsers(storage.sql)
-    return { setup, user: user ? publicUser(user, passwordAllowed(storage.sql, user.role)) : null, ...(setup && setupCode ? { setupCode: true } : {}) }
+    return { setup, user: user ? publicUser(user, passwordAllowed(storage.sql, user.role)) : null, ...(setup && setupCode ? { setupCode: true } : {}), ...(user && sessionDue(storage.sql, hash!) ? { renew: true } : {}) }
   })
 }
 

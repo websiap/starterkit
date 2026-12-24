@@ -18,6 +18,8 @@ export type AuthUser = {
 export type AuthError = { error: string; status: number; code?: 'registration_closed' }
 /** `setupCode` is only present, and true, during setup when the first admin needs the Worker's `SETUP_CODE`. */
 export type AuthStatus = { setup: boolean; user: AuthUser | null; setupCode?: true }
+/** What `Db.authStatus` answers: `renew` when the session is due for a longer life (ProjectConfig `sessionDays`). Only for the Worker. */
+export type SessionStatus = AuthStatus & { renew?: true }
 export type AuthSessionResult = { user: AuthUser; token: string } | AuthError
 export type AuthMutationResult = { success: true } | AuthError
 export type AuthUserResult = { user: AuthUser } | AuthError
