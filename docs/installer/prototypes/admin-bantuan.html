@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengaturan: Bantuan WhatsApp | Prototipe WebSIAP</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="assets/icon-websiap.svg">
+<script src="assets/icons.js"></script>
+<script src="assets/site.js"></script>
+<style>
+/* The starter's admin look (src/ui/style.css), only what this form needs. */
+:root { --bg: #fafbf9; --fg: #262c29; --card: #fff; --primary: #296c4e; --muted: #667361; --border: #e0e6dc; --input: #aebaa8; --bad: #b3382b; --side: #f4f7f1; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 1rem/1.55 'DM Sans', system-ui, sans-serif; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid #4b8964; outline-offset: 2px; }
+.proto { margin: 0; padding: .65rem 1rem; background: #fff3c4; color: #4a3a00; text-align: center; font-size: .8125rem; font-weight: 600; }
+.shell { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: calc(100vh - 2.6rem); }
+aside { padding: 1.25rem .75rem; background: var(--side); border-right: 1px solid var(--border); }
+aside b { display: block; padding: 0 .75rem .75rem; }
+aside span { display: block; padding: .5rem .75rem; border-radius: 8px; font-size: .9375rem; }
+aside span[aria-current] { background: #e2eadf; font-weight: 600; }
+main { width: 100%; max-width: 46rem; padding: 2rem clamp(1rem, 4vw, 2.5rem) 4rem; }
+h1 { margin: 0 0 1.5rem; font-size: 1.5rem; line-height: 1.25; }
+.card { padding: 1.5rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+h2 { margin: 0; font-size: 1.125rem; }
+.card > p, .hint { margin: .25rem 0 0; color: var(--muted); font-size: .9375rem; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.25rem; font-weight: 600; min-height: 2.75rem; cursor: pointer; }
+.row input { appearance: none; flex: none; width: 2.75rem; height: 1.6rem; margin: 0; border-radius: 99px; background: #aebaa8; position: relative; cursor: pointer; transition: background .15s; }
+.row input::after { content: ""; position: absolute; left: .2rem; top: .2rem; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #fff; transition: transform .15s; }
+.row input:checked { background: var(--primary); } .row input:checked::after { transform: translateX(1.15rem); }
+.field { margin-top: 1.25rem; } .field label { display: block; margin-bottom: .35rem; font-weight: 600; }
+.field input, .field textarea { width: 100%; padding: .65rem .8rem; border: 1px solid var(--input); border-radius: 8px; background: #fff; color: inherit; font: inherit; }
+[aria-invalid="true"] { border-color: var(--bad) !important; }
+.error { margin: .35rem 0 0; color: var(--bad); font-size: .9375rem; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.5rem; }
+button { min-height: 2.75rem; padding: 0 1.1rem; border: 1px solid var(--primary); border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button.quiet { background: transparent; color: var(--fg); border-color: var(--input); }
+.note { margin-top: 1.5rem; padding: 1.25rem; border-radius: 12px; background: #fff3c4; color: #4a3a00; font-size: .9375rem; overflow-wrap: anywhere; }
+.note p { margin: 0 0 .5rem; }
+@media (max-width: 760px) { .shell { grid-template-columns: minmax(0, 1fr); } aside { display: none; } .card { padding: 1.15rem; } }
+@media (prefers-reduced-motion: reduce) { .row input, .row input::after { transition: none; } }
+</style>
+</head>
+<body>
+<p class="proto"><a href="index.html">Prototipe: daftar layar</a></p>
+<div class="shell">
+<aside aria-label="Menu admin"><b>WebSIAP</b><span>Rilis</span><span>Tag</span><span>Pemasangan</span><span>Pengguna</span><span aria-current="page">Pengaturan</span><span>Backup</span></aside>
+<main>
+<h1>Pengaturan</h1>
+<form class="card" novalidate>
+<h2>Bantuan WhatsApp</h2>
+<p>Tombol tanya jawab dan bantuan pemasangan di situs publik.</p>
+<label class="row">Tampilkan bantuan WhatsApp<input id="on" type="checkbox" role="switch"></label>
+<div id="fields">
+<div class="field"><label for="number">Nomor WhatsApp</label><input id="number" type="tel" inputmode="tel" autocomplete="off" aria-describedby="number-hint number-error"><p class="hint" id="number-hint">Contoh: 0812-3456-7890. Nomor ini terlihat oleh semua pengunjung. Kalau kosong, tombol tidak tampil.</p><p class="error" id="number-error" role="alert" hidden></p></div>
+<div class="field"><label for="message">Pesan pembuka</label><textarea id="message" rows="3" maxlength="300" aria-describedby="message-hint message-error"></textarea><p class="hint" id="message-hint">{aplikasi} diganti nama aplikasi yang sedang dibuka pengunjung.</p><p class="error" id="message-error" role="alert" hidden></p></div>
+</div>
+<div class="buttons"><button>Simpan</button><button type="button" class="quiet" id="reset">Kembalikan contoh</button><span id="saved" role="status"></span></div>
+</form>
+<div class="note"><p><b>Catatan prototipe: yang dilihat pengunjung sekarang</b></p><p id="state"></p><a href="beranda.html">Buka Beranda</a> · <a href="aplikasi-bimbel.html">Buka halaman Bimbel</a></div>
+</main>
+</div>
+<script>
+const $ = id => document.getElementById(id)
+const error = (id, text) => { $(id + '-error').textContent = text; $(id + '-error').hidden = !text; $(id).setAttribute('aria-invalid', String(!!text)) }
+function draw() {
+  const saved = WA.read()
+  $('on').checked = saved.on; $('number').value = saved.number; $('message').value = saved.message; $('fields').hidden = !saved.on
+  $('state').textContent = WA.shown(saved) ? `Tombol tampil. Dari halaman Bimbel, pesannya: “${WA.messageFor(saved, 'Bimbel')}”`
+    : saved.on ? 'Tombol tidak tampil di halaman mana pun, karena nomornya kosong.' : 'Tombol tidak tampil di halaman mana pun, karena bantuan dimatikan.'
+}
+$('on').onchange = () => { $('fields').hidden = !$('on').checked; $('saved').textContent = '' }
+document.querySelector('form').oninput = () => { $('saved').textContent = '' }
+document.querySelector('form').onsubmit = event => {
+  event.preventDefault()
+  const number = WA.digits($('number').value), message = $('message').value.trim()
+  error('number', number === null ? 'Nomor WhatsApp tidak valid. Contoh: 0812-3456-7890.' : '')
+  error('message', message ? '' : 'Isi pesan pembuka.')
+  if (number === null || !message) { $('fields').hidden = false; $(number === null ? 'number' : 'message').focus(); return }
+  WA.save({ on: $('on').checked, number: $('number').value.trim(), message })
+  draw(); $('saved').textContent = 'Tersimpan.'
+}
+$('reset').onclick = () => { WA.reset(); error('number', ''); error('message', ''); draw(); $('saved').textContent = 'Contoh dikembalikan.' }
+draw()
+</script>
+</body>
+</html>
