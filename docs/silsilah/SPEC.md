@@ -155,6 +155,8 @@ The command palette (`search` in `client.ts`) finds people by name and opens the
 
 The public `/` is the starter's home with the tree's title as the app name and a "Masuk" button. Nothing about the family is public.
 
+**File size** (2026-12-24): one limit for export, import, and the ZIP's unpacked size, `MAX_ARCHIVE_BYTES` in `contract.ts`: 3,000 people × (64 KB photo + 16 KB text) = 234 MB. Every tree an import accepts fits, so it can be exported and imported again. A tree with more photos than that says so before any photo is loaded and offers the `.heritg` file without photos. A file above 32 MB may not open in the original HERITG app; the page says so only then.
+
 ## Settings (`features/silsilah/settings.ts`)
 
 | Key | Default | Meaning |

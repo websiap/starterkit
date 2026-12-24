@@ -11,7 +11,7 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
-import { request } from '@/ui/shared'
+import { queryClient, request } from '@/ui/shared'
 import type { PersonDetail, PersonWrite } from '../../contract'
 import { LIMITS } from '../../shared/validation'
 import { photoUrl, uploadPhoto } from '../api'
@@ -81,7 +81,10 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
       // The data is saved by now: a photo that fails must not leave the form open as if nothing was (a second
       // "Tambah" would make the same person twice).
       try {
-        if (photo.kind === 'new') await uploadPhoto(id!, photo.dataUrl)
+        if (photo.kind === 'new') {
+          await uploadPhoto(id!, photo.dataUrl)
+          void queryClient.invalidateQueries()
+        }
         if (photo.kind === 'remove' && person?.photoKey) await request(`/api/silsilah/people/${id}/no-photo`, 'DELETE')
         toast.success(person ? 'Perubahan disimpan.' : 'Orang ditambahkan.')
       } catch {

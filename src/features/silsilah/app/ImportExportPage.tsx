@@ -12,11 +12,11 @@ import { PageHeader } from '@/ui/page'
 import { Skeleton } from '@/ui/components/skeleton'
 import { RequestError, queryClient, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
-import { IMPORT_LIMITS, IMPORT_ROWS_WARN, importRows, importTooLarge, type ExportData, type ImportDone, type ImportStaged } from '../contract'
+import { ARCHIVE_LIMIT_TEXT, HERITG_APP_BYTES, IMPORT_LIMITS, IMPORT_ROWS_WARN, MAX_ARCHIVE_BYTES, TransferError, importRows, importTooLarge, type ExportData, type ImportDone, type ImportStaged } from '../contract'
 import type { FamilyRelationship, Person, RelationshipLanguage } from '../shared/types'
 import { photoDataUrls, uploadPhoto } from './api'
 import { Field } from './edit/common'
-import { attachPhotos, exportArchive, exportGedcomText, importProblem, readImportFile, type ImportedTree, type TreeSnapshot } from './transfer/adapters'
+import { attachPhotos, exportArchive, exportGedcomText, importProblem, photoExportTooLarge, readImportFile, type ImportedTree, type TreeSnapshot } from './transfer/adapters'
 import { DEFAULT_EXPORT_PRIVACY_SELECTION, type ExportPrivacySelection } from './transfer/exportPrivacy'
 import { buildChartSvg, chartSvgToPng } from './tree/chartExport'
 import { PHOTO_MAX_BYTES } from '../photo-file'
@@ -61,6 +61,8 @@ function ExportCard({ data }: { data: ExportData }) {
   const [privacy, setPrivacy] = useState<ExportPrivacySelection>(DEFAULT_EXPORT_PRIVACY_SELECTION)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState<string>()
+  const [bigFile, setBigFile] = useState(false)
+  const tooLarge = photoExportTooLarge(data.people)
   const terminology = ((getPublicSettings()['silsilah.terminology'] as string | undefined) ?? 'id') as RelationshipLanguage
 
   const snapshot = async (withPhotos: boolean): Promise<TreeSnapshot> => {
@@ -74,7 +76,9 @@ function ExportCard({ data }: { data: ExportData }) {
       await work()
       toast.success('Berkas diunduh.')
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Ekspor gagal. Coba lagi.')
+      // Only messages written for the person are shown; the parsers' own are English, for developers.
+      console.error(error)
+      toast.error(error instanceof TransferError ? error.message : 'Ekspor gagal. Coba lagi.')
     } finally {
       setBusy(undefined)
     }
@@ -87,6 +91,22 @@ function ExportCard({ data }: { data: ExportData }) {
       generationLimits: { ancestors: null, descendants: null }, language: 'id', relationshipLanguage: terminology, controlsVisible: false,
     })
     return buildChartSvg(scene.geometryLayout, data.title, undefined, 'id', scene.connectionPlan, privacy)
+  }
+
+  const heritg = async (withPhotos: boolean) => {
+    const bytes = await exportArchive(await snapshot(withPhotos), password)
+    setBigFile(bytes.byteLength > HERITG_APP_BYTES)
+    downloadBlob(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), safeFilename(data.title, 'heritg'))
+  }
+
+  const png = async () => {
+    const scene = await chart()
+    try {
+      downloadBlob(await chartSvgToPng(scene), safeFilename(data.title, 'png'))
+    } catch (error) {
+      if (error instanceof TransferError) throw error
+      throw new TransferError('Gambar PNG tidak bisa dibuat di perangkat ini. Coba SVG.', { cause: error })
+    }
   }
 
   const empty = data.people.length === 0
@@ -106,11 +126,15 @@ function ExportCard({ data }: { data: ExportData }) {
           <Input autoComplete="new-password" id="ie-password" onChange={(event) => setPassword(event.target.value)} type="password" value={password} />
         </Field>
         <div className="flex flex-wrap gap-2">
-          <Button disabled={empty || Boolean(busy)} onClick={() => void run('heritg', async () => downloadBlob(new Blob([(await exportArchive(await snapshot(true), password)) as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), safeFilename(data.title, 'heritg')))}><Download />{busy === 'heritg' ? 'Menyiapkan…' : '.heritg'}</Button>
+          {tooLarge
+            ? <Button disabled={Boolean(busy)} onClick={() => void run('heritg', () => heritg(false))}><Download />{busy === 'heritg' ? 'Menyiapkan…' : '.heritg tanpa foto'}</Button>
+            : <Button disabled={empty || Boolean(busy)} onClick={() => void run('heritg', () => heritg(true))}><Download />{busy === 'heritg' ? 'Menyiapkan…' : '.heritg'}</Button>}
           <Button disabled={empty || Boolean(busy)} onClick={() => void run('gedcom', async () => downloadText(exportGedcomText(await snapshot(false), privacy), safeFilename(data.title, 'ged'), 'text/plain;charset=utf-8'))} variant="outline"><Download />GEDCOM 7</Button>
-          <Button disabled={empty || Boolean(busy)} onClick={() => void run('png', async () => downloadBlob(await chartSvgToPng(await chart()), safeFilename(data.title, 'png')))} variant="outline"><Download />PNG</Button>
+          <Button disabled={empty || Boolean(busy)} onClick={() => void run('png', png)} variant="outline"><Download />PNG</Button>
           <Button disabled={empty || Boolean(busy)} onClick={() => void run('svg', async () => downloadBlob(new Blob([(await chart()).svg], { type: 'image/svg+xml;charset=utf-8' }), safeFilename(data.title, 'svg')))} variant="outline"><Download />SVG</Button>
         </div>
+        {tooLarge ? <p className="text-sm text-destructive" role="alert">{tooLarge}</p> : null}
+        {bigFile ? <p className="text-sm text-muted-foreground">Berkas ini lebih besar dari 32 MB, jadi mungkin tidak bisa dibuka di aplikasi HERITG asli. Di sini tetap bisa diimpor.</p> : null}
       </div>
     </CardContent>
   </Card>
@@ -150,7 +174,21 @@ function ImportCard({ data }: { data: ExportData }) {
 
   async function choose(selected: File | undefined) {
     if (!selected) return
-    const source = new Uint8Array(await selected.arrayBuffer())
+    // Checked before the file is read into memory.
+    if (selected.size > MAX_ARCHIVE_BYTES) {
+      setName(selected.name)
+      setParsed(undefined)
+      setNeedsPassword(false)
+      setProblem(`Berkas ini lebih besar dari ${ARCHIVE_LIMIT_TEXT}, jadi tidak bisa diimpor. Ekspor lagi tanpa foto, lalu impor berkas itu.`)
+      return
+    }
+    let source: Uint8Array
+    try {
+      source = new Uint8Array(await selected.arrayBuffer())
+    } catch {
+      setProblem('Berkas ini tidak bisa dibaca di perangkat ini. Coba di komputer.')
+      return
+    }
     setBytes(source)
     setName(selected.name)
     setPassword('')

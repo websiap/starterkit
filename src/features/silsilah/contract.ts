@@ -1,4 +1,5 @@
 // Shared by the server and the pages: no React, Hono, or database imports.
+import { PHOTO_MAX_BYTES } from './photo-file'
 import type { FamilyRelationship, Person } from './shared/types'
 
 /** Who is calling, from the session (the route fills it; nothing from the request body). */
@@ -58,6 +59,18 @@ export function importTooLarge(people: number, relationships: number): string | 
   const number = (value: number) => value.toLocaleString('id-ID')
   return `Berkas ini berisi ${number(people)} orang dan ${number(relationships)} hubungan. Sekali impor paling banyak ${number(IMPORT_LIMITS.people)} orang dan ${number(IMPORT_LIMITS.relationships)} hubungan, supaya tidak melewati jatah harian paket gratis Cloudflare. Tidak ada yang diubah.`
 }
+/**
+ * The largest file the page writes or reads: every person an import takes with a photo of the largest size, and 16 KB of
+ * text each. It is also the bound on what a ZIP may unpack to.
+ */
+export const MAX_ARCHIVE_BYTES = IMPORT_LIMITS.people * (PHOTO_MAX_BYTES + 16 * 1024)
+/** A larger file may not open in the original HERITG app, whose limit this was. */
+export const HERITG_APP_BYTES = 32 * 1024 * 1024
+export const ARCHIVE_LIMIT_TEXT = `${Math.floor(MAX_ARCHIVE_BYTES / (1024 * 1024))} MB`
+
+/** An export or import problem whose message is written for the person, so the page may show it. */
+export class TransferError extends Error {}
+
 export type ImportStaged = { staged: { people: number; relationships: number } }
 export type ImportDone = { imported: { people: number; relationships: number }; revision: number }
 

@@ -119,7 +119,7 @@ export function useTree() {
 export type AccessResponse = { me: AccessInfo }
 export const useAccess = () => useQuery({ queryKey: [ACCESS_URL], queryFn: () => request<AccessResponse>(ACCESS_URL) })
 
-/** Sends a cropped photo (a data URL) as the person's profile photo. */
+/** Sends a cropped photo (a data URL) as the person's profile photo. The caller refreshes the queries, once. */
 export async function uploadPhoto(personId: string, dataUrl: string): Promise<void> {
   const blob = await (await fetch(dataUrl)).blob()
   const form = new FormData()
@@ -127,5 +127,4 @@ export async function uploadPhoto(personId: string, dataUrl: string): Promise<vo
   const response = await fetch(`/api/silsilah/people/${personId}/photo`, { method: 'POST', body: form })
   const data = (await response.json().catch(() => ({}))) as { error?: string }
   if (!response.ok) throw new RequestError(data.error ?? 'Foto gagal diunggah.', response.status, data)
-  void queryClient.invalidateQueries()
 }

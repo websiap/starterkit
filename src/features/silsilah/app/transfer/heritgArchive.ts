@@ -1,5 +1,6 @@
 import { decodeBase64, encodeBase64 } from "./base64";
 
+import { ARCHIVE_LIMIT_TEXT, TransferError } from "../../contract";
 import {
   MAX_PORTABILITY_BYTES,
   validateAppData,
@@ -79,6 +80,10 @@ const fail = (message: string): never => {
   throw new Error(`Invalid .heritg archive: ${message}`);
 };
 
+const tooLarge = (): never => {
+  throw new TransferError(`Berkas .heritg paling besar ${ARCHIVE_LIMIT_TEXT}, dan silsilah ini melewatinya. Unduh tanpa foto, atau kurangi foto.`);
+};
+
 const startsWith = (bytes: Uint8Array, prefix: Uint8Array): boolean =>
   bytes.byteLength >= prefix.byteLength && prefix.every((value, index) => bytes[index] === value);
 
@@ -87,7 +92,8 @@ const bytesOf = (source: ArrayBuffer | Uint8Array): Uint8Array =>
 
 export function heritgArchiveProtection(source: ArrayBuffer | Uint8Array): ArchiveProtection {
   const bytes = bytesOf(source);
-  if (!bytes.byteLength || bytes.byteLength > MAX_PORTABILITY_BYTES) fail("file size is outside the 32 MiB limit.");
+  if (!bytes.byteLength) fail("file is empty.");
+  if (bytes.byteLength > MAX_PORTABILITY_BYTES) tooLarge();
   if (startsWith(bytes, ENCRYPTED_MAGIC)) return "encrypted";
   if (startsWith(bytes, ZIP_MAGIC)) return "unencrypted";
   if (startsWith(bytes, LEGACY_ENCRYPTED_MAGIC)) return "legacy-encrypted";
@@ -97,7 +103,7 @@ export function heritgArchiveProtection(source: ArrayBuffer | Uint8Array): Archi
 
 const concat = (...parts: Uint8Array[]): Uint8Array => {
   const total = parts.reduce((sum, part) => sum + part.byteLength, 0);
-  if (total > MAX_PORTABILITY_BYTES) fail("file is larger than 32 MiB.");
+  if (total > MAX_PORTABILITY_BYTES) tooLarge();
   const result = new Uint8Array(total);
   let offset = 0;
   for (const part of parts) {
@@ -167,7 +173,7 @@ async function sealZip(
   const sealed = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv: cryptoBytes(nonce), additionalData: header, tagLength: TAG_BYTES * 8 },
     key,
-    cryptoBytes(zip)
+    zip as Uint8Array<ArrayBuffer> // not copied: a copy of a large archive is what a phone runs out of
   );
   return concat(header, new Uint8Array(sealed));
 }
@@ -186,7 +192,7 @@ async function openEnvelope(bytes: Uint8Array, password: string): Promise<Uint8A
     const opened = await crypto.subtle.decrypt(
       { name: "AES-GCM", iv: nonce, additionalData: header, tagLength: TAG_BYTES * 8 },
       key,
-      bytes.slice(HEADER_BYTES)
+      bytes.subarray(HEADER_BYTES) as Uint8Array<ArrayBuffer>
     );
     return new Uint8Array(opened);
   } catch {
@@ -206,20 +212,19 @@ const crcTable = (() => {
 
 const crc32 = (bytes: Uint8Array): number => {
   let value = 0xffffffff;
-  for (const byte of bytes) value = crcTable[(value ^ byte) & 0xff]! ^ (value >>> 8);
+  // An indexed loop: the iterator of a typed array is several times slower on large photos.
+  for (let index = 0; index < bytes.length; index += 1) value = crcTable[(value ^ bytes[index]!) & 0xff]! ^ (value >>> 8);
   return (value ^ 0xffffffff) >>> 0;
 };
 
+/** Writes into one buffer of the final size. */
 class ByteWriter {
-  readonly bytes: number[] = [];
-  get length() { return this.bytes.length; }
-  u16(value: number) { this.bytes.push(value & 0xff, (value >>> 8) & 0xff); }
+  readonly bytes: Uint8Array;
+  length = 0;
+  constructor(size: number) { this.bytes = new Uint8Array(size); }
+  u16(value: number) { this.bytes[this.length++] = value & 0xff; this.bytes[this.length++] = (value >>> 8) & 0xff; }
   u32(value: number) { this.u16(value & 0xffff); this.u16((value >>> 16) & 0xffff); }
-  append(value: Uint8Array) { for (const byte of value) this.bytes.push(byte); }
-  result() {
-    if (this.length > MAX_PORTABILITY_BYTES) fail("ZIP is larger than 32 MiB.");
-    return Uint8Array.from(this.bytes);
-  }
+  append(value: Uint8Array) { this.bytes.set(value, this.length); this.length += value.byteLength; }
 }
 
 const validPath = (path: string): boolean => {
@@ -230,10 +235,15 @@ const validPath = (path: string): boolean => {
 };
 
 export function encodeHeritgZip(entries: ReadonlyMap<string, Uint8Array>): Uint8Array {
-  const writer = new ByteWriter();
+  // 30 and 46 bytes are the local and central headers, 22 the footer.
+  const size = [...entries].reduce((sum, [path, data]) => sum + 30 + 46 + 2 * encoder.encode(path).byteLength + data.byteLength, 22);
+  if (size > MAX_PORTABILITY_BYTES) tooLarge();
+  const writer = new ByteWriter(size);
   const central: { path: string; name: Uint8Array; data: Uint8Array; crc: number; offset: number }[] = [];
+  const paths = new Set<string>();
   for (const [path, data] of [...entries].sort(([left], [right]) => left.localeCompare(right, "en"))) {
-    if (!validPath(path) || central.some((entry) => entry.path === path)) fail("ZIP contains an unsafe or duplicate path.");
+    if (!validPath(path) || paths.has(path)) fail("ZIP contains an unsafe or duplicate path.");
+    paths.add(path);
     const name = encoder.encode(path);
     const crc = crc32(data);
     const offset = writer.length;
@@ -252,7 +262,7 @@ export function encodeHeritgZip(entries: ReadonlyMap<string, Uint8Array>): Uint8
   const centralSize = writer.length - centralOffset;
   writer.u32(0x06054b50); writer.u16(0); writer.u16(0); writer.u16(central.length); writer.u16(central.length);
   writer.u32(centralSize); writer.u32(centralOffset); writer.u16(0);
-  return writer.result();
+  return writer.bytes;
 }
 
 const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -269,7 +279,8 @@ const strictText = (bytes: Uint8Array): string => {
 };
 
 export function decodeHeritgZip(bytes: Uint8Array): Map<string, Uint8Array> {
-  if (bytes.byteLength < 22 || bytes.byteLength > MAX_PORTABILITY_BYTES) fail("ZIP size is invalid.");
+  if (bytes.byteLength < 22) fail("ZIP size is invalid.");
+  if (bytes.byteLength > MAX_PORTABILITY_BYTES) tooLarge();
   const end = bytes.byteLength - 22;
   if (u32(bytes, end) !== 0x06054b50 || u16(bytes, end + 4) || u16(bytes, end + 6) ||
       u16(bytes, end + 8) !== u16(bytes, end + 10) || u16(bytes, end + 20)) fail("ZIP footer is invalid.");
@@ -327,10 +338,10 @@ export function decodeHeritgZip(bytes: Uint8Array): Map<string, Uint8Array> {
     const dataStart = nameStart + nameLength;
     const dataEnd = dataStart + record.size;
     if (dataEnd > centralOffset || strictText(bytes.slice(nameStart, dataStart)) !== record.path) fail("ZIP local path is invalid.");
-    const data = bytes.slice(dataStart, dataEnd);
+    const data = bytes.subarray(dataStart, dataEnd); // a view: no second copy of every photo
     if (crc32(data) !== record.crc) fail("ZIP CRC does not match.");
     total += data.byteLength;
-    if (total > MAX_PORTABILITY_BYTES) fail("uncompressed ZIP data is larger than 32 MiB.");
+    if (total > MAX_PORTABILITY_BYTES) tooLarge();
     ranges.push({ start: offset, end: dataEnd });
     result.set(record.path, data);
   }
@@ -740,8 +751,9 @@ export async function importHeritgArchive(
       // The first iOS format is a property list; this web app reads only the ZIP archive, GEDCOM, and the JSON backup.
       throw new Error("This is an archive from an early iOS version of Heritg, which is not supported here. Export it again from the current app.");
     case "encrypted":
-      return dataFromZip(await openEnvelope(bytes, password), options.into);
+      return await dataFromZip(await openEnvelope(bytes, password), options.into);
     case "unencrypted":
-      return dataFromZip(bytes, options.into);
+      // Awaited: a returned promise that has already rejected is reported by workerd as unhandled.
+      return await dataFromZip(bytes, options.into);
   }
 }

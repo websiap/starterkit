@@ -9,27 +9,30 @@ Rewrite this file at the end of every session.
 - `backup-chunk-size` (c0705ac) is on `main` and merged here (2f1c81c), so the old release condition is met.
 - Local commits are not pushed to `origin/usecase/silsilah`.
 - Release preparation is done for **v0.2.0** (proposed, the user has not chosen). Nothing is tagged.
-- Last run on 2f1c81c: `check`, `init-project --check`, and the whole suite in two shards passed (588 and 680 tests, 1 skipped).
-- Checked in the real build on a throwaway copy (port 5190): importing a `.heritg` file with 403 photos worked (37 s); the `/admin/backup` file loaded with `sqlite3` with all 403 photos, byte for byte the same as served; the `.heritg` export of that tree held the same 403 photos.
+- The `.heritg` export limit (32 MiB, English error) is fixed: one limit of 234 MB for export, import, and unpacked size (SPEC, "File size"). Import no longer refetches every query after each photo.
+
+## Measured (the `.heritg` round trip)
+
+Chromium on this computer, 360 px, CPU slowed 4 times, JS heap capped at 512 MB, photos of about 63 KB, local server. All three sizes kept every person, photo, and relationship.
+
+| Photos | File | Export | Export with password | Read the file | Send | Peak tab memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| 540 | 33 MiB | 16 s | 9 s | 14 s | 73 s | 0.7 GB |
+| 1,000 | 61 MiB | 24 s | 26 s | 16 s | 86 s | 0.9 GB |
+| 3,000 | 182 MiB | 47 s | 46 s | 39 s | 132 s | 1.8 GB |
+
+Not proven: a real phone. A tab of 1.8 GB may be closed by a phone with little memory; no smaller limit was set, because it would leave large trees without a copy.
 
 ## Next
 
-1. The user decides about the `.heritg` export limit (below): fix before v0.2.0, or release with it.
-2. When the user says so: push `usecase/silsilah`, then tag `silsilah/v0.2.0` (skill `websiap-release`). The local package is built with `RELEASE_USECASE=silsilah RELEASE_VERSION=0.2.0 bun scripts/release.ts`.
+1. The user decides on push and tag. Then push `usecase/silsilah` and tag `silsilah/v0.2.0` (skill `websiap-release`). The local package is built with `RELEASE_USECASE=silsilah RELEASE_VERSION=0.2.0 bun scripts/release.ts`.
 
-Not checked: nothing ran on real Cloudflare or a real phone; the import warning was not tried in a browser; export with a password, and PNG or SVG export of a large tree with photos; updating an install that still has R2 was only read in the installer's code.
+Not checked: nothing ran on real Cloudflare or a real phone (upload time of 3,000 photos over a mobile network is unknown; the page must stay open); PNG or SVG export of a large tree with photos; updating an install that still has R2 was only read in the installer's code. The HERITG repository now answers 404, so the 32 MB named for the original app is the limit the port brought with it, not checked again.
 
 Proposed to the user, not built (bigger layout changes):
 - A "Bagikan" button on the tree page (the share link is now under Anggota).
 - Invite from Anggota itself, instead of the starter's Pengguna page.
 - On an empty tree, a first form that asks only for a name, then offers father, mother, and siblings one after another.
-
-## Found: the `.heritg` export stops at 32 MiB
-
-- With photos of about 63 KB each, 525 people export (31.9 MiB) and 530 are refused. Smaller photos allow more (not measured).
-- The person sees an English toast, `Invalid .heritg archive: ZIP is larger than 32 MiB.`, and no file. Tried in a browser with 540 photos.
-- The import accepts up to 3,000 people with photos, and before a replacing import the page tells the admin to export `.heritg` first. Above the limit there is no copy that can be imported again (the backup SQL has no restore button).
-- The limit is `MAX_PORTABILITY_BYTES` (`app/transfer/portability.ts`), used by the import side and by `downloadBlob` too. Not changed.
 
 Migration `silsilah_0005_photos` is reviewed and frozen.
 

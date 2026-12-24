@@ -1,5 +1,6 @@
 import { encodeBase64 } from "./base64";
 
+import { ARCHIVE_LIMIT_TEXT, MAX_ARCHIVE_BYTES, TransferError } from "../../contract";
 import { newId, RELATIONSHIP_LANGUAGES, RELATIONSHIP_TERMINOLOGIES } from "./heritgTypes";
 import { downloadBlob, downloadText, safeFilename } from "../tree/images";
 import {
@@ -11,7 +12,7 @@ import type { AppData, FamilyRelationship, FamilyTree, Gender, Person, Relations
 export { downloadBlob, downloadText, safeFilename };
 export const HERITG_FORMAT = "heritg-web-backup";
 export const HERITG_SCHEMA_VERSION = 1;
-export const MAX_PORTABILITY_BYTES = 32 * 1024 * 1024;
+export const MAX_PORTABILITY_BYTES = MAX_ARCHIVE_BYTES;
 const MAX_RECORDS = 450_000;
 const MAX_FIELD_LENGTH = 4_096;
 const MAX_NOTES_LENGTH = 1_024 * 1_024;
@@ -306,7 +307,7 @@ export function validateAppData(value: unknown): AppData {
 }
 const byteLength = (value: string) => new TextEncoder().encode(value).byteLength;
 const assertBoundedText = (value: string, label: string) => {
-  if (byteLength(value) > MAX_PORTABILITY_BYTES) invalid(`${label} is larger than 32 MB.`);
+  if (byteLength(value) > MAX_PORTABILITY_BYTES) throw new TransferError(`Berkas ${label === "GEDCOM" ? "GEDCOM" : "cadangan"} ini lebih besar dari ${ARCHIVE_LIMIT_TEXT}.`);
 };
 export function exportHeritgBackup(data: AppData, exportedAt: Date | string = new Date()): string {
   const cleanData = validateAppData(data);

@@ -1,5 +1,7 @@
 // Between this app's records (one shared tree, `Person.photoUrl`) and HERITG's archive model (`AppData` with trees
 // and `photoDataUrl`), which the ported `portability.ts` and `heritgArchive.ts` read and write.
+import { ARCHIVE_LIMIT_TEXT, MAX_ARCHIVE_BYTES, TransferError } from "../../contract";
+import { PHOTO_MAX_BYTES } from "../../photo-file";
 import type { FamilyRelationship, Person } from "../../shared/types";
 import { exportGedcom, importGedcom, importHeritgBackup, type BackupImportOptions } from "./portability";
 import { exportCanonicalHeritgArchive, exportHeritgArchive, HeritgArchivePasswordError, importHeritgArchive } from "./heritgArchive";
@@ -41,7 +43,7 @@ export function attachPhotos(people: Person[], urls: ReadonlyMap<string, string>
   const missing = people.filter((person) => person.photoKey && !urls.has(person.photoKey));
   if (missing.length) {
     const names = missing.slice(0, 3).map((person) => person.displayName).join(", ");
-    throw new Error(`Berkas tidak dibuat: foto ${names}${missing.length > 3 ? ` dan ${missing.length - 3} orang lain` : ""} tidak bisa dimuat. Periksa sambungan lalu coba lagi. Bila tetap gagal, ganti atau hapus fotonya.`);
+    throw new TransferError(`Berkas tidak dibuat: foto ${names}${missing.length > 3 ? ` dan ${missing.length - 3} orang lain` : ""} tidak bisa dimuat. Periksa sambungan lalu coba lagi. Bila tetap gagal, ganti atau hapus fotonya.`);
   }
   return people.map((person) => (person.photoKey ? { ...person, photoUrl: urls.get(person.photoKey)! } : person));
 }
@@ -49,6 +51,16 @@ export function attachPhotos(people: Person[], urls: ReadonlyMap<string, string>
 export interface ImportedTree extends TreeSnapshot {
   /** Other trees in the file that were left out: this app keeps one tree. */
   skippedTrees: number;
+}
+
+/**
+ * Why the tree with its photos does not fit in one file, or null. Asked before any photo is loaded, so it counts every
+ * photo at the largest size a photo may have.
+ */
+export function photoExportTooLarge(people: Person[]): string | null {
+  const photos = new Set(people.flatMap((person) => (person.photoKey ? [person.photoKey] : []))).size;
+  if (photos * PHOTO_MAX_BYTES + JSON.stringify(people).length <= MAX_ARCHIVE_BYTES) return null;
+  return `Silsilah ini berisi ${photos.toLocaleString("id-ID")} foto, terlalu banyak untuk satu berkas .heritg (paling besar ${ARCHIVE_LIMIT_TEXT}). Unduh .heritg tanpa foto, atau kurangi foto.`;
 }
 
 /** The tree with the most people from a parsed file, as this app's records. */
@@ -83,6 +95,7 @@ export const withPrivacy = (snapshot: TreeSnapshot, privacy: ExportPrivacySelect
  * whether to ask for the file's password.
  */
 export function importProblem(error: unknown, triedPassword: boolean): { password: boolean; message: string } {
+  if (error instanceof TransferError) return { password: false, message: error.message };
   if (error instanceof HeritgArchivePasswordError) return { password: true, message: triedPassword ? "Kata sandi salah, atau berkasnya rusak." : "Berkas ini dikunci. Masukkan kata sandinya." };
   if (error instanceof Error && error.message.includes("early iOS")) return { password: false, message: "Berkas ini dari aplikasi HERITG versi iOS yang lama dan belum bisa dibaca. Ekspor lagi dari HERITG versi terbaru." };
   return { password: false, message: "Berkas ini tidak bisa dibaca. Pilih berkas .heritg, cadangan JSON HERITG, atau GEDCOM yang tidak rusak." };

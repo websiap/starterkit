@@ -1,3 +1,4 @@
+import { ARCHIVE_LIMIT_TEXT, MAX_ARCHIVE_BYTES, TransferError } from "../../contract";
 import { PHOTO_MAX_BYTES, PHOTO_MAX_DIMENSION } from "../../photo-file";
 
 export const MAX_IMAGE_INPUT_BYTES = 12 * 1024 * 1024;
@@ -231,8 +232,8 @@ export function safeFilename(name: string, extension?: string): string {
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {
-  if (!(blob instanceof Blob) || blob.size > 32 * 1024 * 1024) {
-    throw new Error("Download is too large.");
+  if (!(blob instanceof Blob) || blob.size > MAX_ARCHIVE_BYTES) {
+    throw new TransferError(`Berkasnya lebih besar dari ${ARCHIVE_LIMIT_TEXT}, jadi tidak bisa diunduh. Coba tanpa foto.`);
   }
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -251,8 +252,5 @@ export function downloadText(
   filename: string,
   type = "text/plain;charset=utf-8"
 ): void {
-  if (new TextEncoder().encode(text).byteLength > 32 * 1024 * 1024) {
-    throw new Error("Download is too large.");
-  }
   downloadBlob(new Blob([text], { type }), filename);
 }
