@@ -1,6 +1,6 @@
 # Armada: build plan
 
-Status: phase 1, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 2, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -14,7 +14,7 @@ Status: phase 1, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screen
 
 ## Files of the plugin
 
-- `contract.ts`: types, limits, input checks with their messages, the shown status (pure, shared with the browser).
+- `contract.ts`: types, limits, input checks with their messages; `status.ts`: the shown status and who may do what (both pure, shared with the browser).
 - `time.ts`: office-zone days and instants (pure). `phone.ts`: the login's digits (pure).
 - `overlap.ts`: the one collision fragment. `cars.ts`, `bookings.ts`, `calendar.ts`, `figures.ts`, `report.ts`, `notifications.ts`: rules and SQL, inside the Durable Object.
 - `plugin.ts`: migrations, RPC entries, the `afterWrite` hook. `settings.ts`, `client.ts`, `routes/`, `app/`, `admin/`.
@@ -31,10 +31,10 @@ Exit: SPEC approved.
 
 ### 1. Foundation: accounts, time zone, cars
 
-- [ ] `src/project/config.ts`: `disabled: ['home', 'notes', 'mcp']`, `areas: 'combined'`, `mobileNav`, `roleLabels`, `username`, `passwordMinLength: 8`, `sessionDays: 30`, `siteLink: false`; `settings.overrides.ts` hides `auth.publicSignup`. Phone login from `usecase/donations`.
-- [ ] Plugin with `armada.timezone`, `time.ts` from `usecase/bimbel`, and the test clock (`travel`); `/`, `/admin`, and a first `/app`.
-- [ ] Migration `armada_0001_core`: the four tables of SPEC 3 with their indexes. Cars: `Db` methods, routes, tests.
-- [ ] `/admin/mobil`: list, side sheet, delete.
+- [x] `src/project/config.ts`: `disabled: ['home', 'notes', 'mcp']`, `areas: 'combined'`, `mobileNav`, `roleLabels`, `username`, `passwordMinLength: 8`, `sessionDays: 30`, `siteLink: false`; `settings.overrides.ts` hides `auth.publicSignup`. Phone login from `usecase/donations`.
+- [x] Plugin with `armada.timezone`, `time.ts` from `usecase/bimbel`, and the test clock (`travel`); `/`, `/admin`, and a first `/app`.
+- [x] Migration `armada_0001_core`: the four tables of SPEC 3 with their indexes. Cars: `Db` methods, routes, tests.
+- [x] `/admin/mobil`: list, side sheet, delete.
 
 Exit: an admin adds an employee and cars; the employee signs in with a phone number. Tests: TC-01, TC-03.
 
@@ -98,3 +98,4 @@ Email and reminders, car photos, drivers, a log of real kilometres, maintenance 
 - 2026-12-25: project created (159db7bcc).
 - 2026-12-25: the earlier app studied; six questions answered and the time zone setting added (user). SPEC and this plan written (f9202bd67).
 - 2026-12-25: SPEC approved with its proposals as decisions; no prototypes (user).
+- 2026-12-25: phase 1 built. The starter's "Pengguna" page writes "Member", not the project's "Pegawai": its text is fixed there (reported, not worked around).
