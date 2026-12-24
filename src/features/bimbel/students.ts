@@ -13,6 +13,7 @@ import { applyEnrollment, billedBefore, checkEnrollment, completeEnrollment, end
 import { activeDiscounts } from './discounts'
 import { invoicesOf } from './invoices'
 import { leaveStart, pauseAll, pausedOf, resume, returnDay } from './pauses'
+import { lessonsOf } from './student-attendance'
 import { localDate, schoolYearOf } from './time'
 
 // Students (SPEC 4.1–4.3, 4.6). Pusat writes in any branch, cabang in their own; a teacher has no access here (their
@@ -97,7 +98,7 @@ export function studentCard(sql: SqlStorage, userId: number, studentId: number):
   if (isError(student)) return student
   const payments = sql.exec<Omit<CardPayment, 'voided'> & { voidedAt: string | null }>(`SELECT p.id, p.number, p.status, p.reject_reason AS rejectReason, p.amount, p.paid_on AS paidOn, p.method, p.voided_at AS voidedAt, p.void_reason AS voidReason, p.sent_at AS sentAt, u.username AS recordedBy
     FROM bimbel_payments p LEFT JOIN users u ON u.id = p.recorded_by WHERE p.student_id = ? ORDER BY p.paid_on, p.id`, studentId).toArray().map(({ voidedAt, ...payment }) => ({ ...payment, voided: voidedAt !== null }))
-  return { student, enrollments: enrollmentsOf(sql, studentId), invoices: invoicesOf(sql, studentId, false), payments, billed: billedBefore(sql, studentId), discounts: activeDiscounts(sql), ledger: ledgerOf(sql, studentId), creditNotes: creditNotesOf(sql, 'x.student_id', studentId) }
+  return { student, enrollments: enrollmentsOf(sql, studentId), invoices: invoicesOf(sql, studentId, false), payments, billed: billedBefore(sql, studentId), discounts: activeDiscounts(sql), ledger: ledgerOf(sql, studentId), creditNotes: creditNotesOf(sql, 'x.student_id', studentId), lessons: lessonsOf(sql, studentId) }
 }
 
 const INSERT = `INSERT INTO bimbel_students (branch_id, name, birth_place, birth_date, address, parent_name, parent_phone, grade, status, registered_on)

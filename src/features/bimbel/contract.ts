@@ -464,7 +464,7 @@ export const ENROLLMENT_LABEL: Record<EnrollmentStatus, string> = { aktif: 'Akti
 
 /** A fee with the plan and price copied at enrollment. From month `nextFrom` on, it costs `nextAmount`. */
 export type EnrollmentFee = Plan & { id: number; feeItemId: number; name: string; amount: number | null; nextAmount: number | null; nextFrom: string | null; waived: boolean; discounts: AttachedDiscount[]; /** Keys of the periods an invoice line holds. */ held: string[] }
-export type Enrollment = { id: number; programId: number; programName: string; startOn: string; endOn: string | null; status: EnrollmentStatus; /** Oldest first; an open one is last. */ pauses: EnrollmentPause[]; fees: EnrollmentFee[]; pack: Pack | null }
+export type Enrollment = { id: number; programId: number; programName: string; startOn: string; endOn: string | null; status: EnrollmentStatus; /** Oldest first; an open one is last. */ pauses: EnrollmentPause[]; fees: EnrollmentFee[]; pack: Pack | null; /** Its paid packages, newest first. */ lots: SessionLot[]; /** The day of the oldest owed lesson. */ debtSince: string | null; /** Visits no invoice bills yet, null when it has no fee per visit. */ openVisits: number | null }
 /** A leave: `toOn` is its last day, null while it lasts. */
 export type EnrollmentPause = { fromOn: string; toOn: string | null }
 export const openPauseOf = (enrollment: Pick<Enrollment, 'pauses'>) => enrollment.pauses.find(pause => pause.toOn === null) ?? null
@@ -693,6 +693,8 @@ export type StudentCard = {
   /** The active ones, to give to a fee. */
   discounts: Discount[]
   ledger: BalanceEntry[]; creditNotes: CreditNote[]
+  /** Newest first. */
+  lessons: CardLesson[]
 }
 export type AutoBillingSettings = { autoBilling: boolean; billingDay: number; nextRun: string | null }
 
@@ -817,6 +819,10 @@ export type Pack = {
   /** The next package is ordered and not paid. Never told to a teacher. */ unpaid: boolean
   /** The viewer may order the next package. */ refill: boolean
 }
+/** A package that was paid. `sessions` = `used` + `cancelled` (by credit notes) + `free`; what is `free` once it `expired` is lost. */
+export type SessionLot = { id: number; description: string; grantedOn: string; expiresOn: string | null; sessions: number; used: number; cancelled: number; free: number; expired: boolean }
+/** The report `Sisa sesi`: an enrollment with a package that is active, or has ended and still owes. */
+export type SessionReportRow = { enrollmentId: number; studentId: number; studentName: string; branchName: string; programName: string; feeName: string; status: EnrollmentStatus; pack: Pack }
 /** What `Isi ulang paket` orders: the `number`th package, `amount` after its discount. `unpaid`: the invoice to pay first. */
 export type RefillOffer = {
   number: number; studentId: number; studentName: string; parentName: string; programName: string; description: string; amount: number
@@ -852,6 +858,8 @@ export const TEACHER_DAYS = 7
 /** What a record does: a session taken from a package or owed, or a visit, which is locked once it is billed. */
 export type LessonEffect = 'paket' | 'hutang' | 'kunjungan' | 'ditagih'
 export type Lesson = { id: number; status: LessonStatus; note: string; effect: LessonEffect | null }
+/** A lesson on `Kartu siswa`: `cover` is the package that pays for it, `invoiceId` the invoice that billed it. */
+export type CardLesson = Lesson & { date: string; startMin: number; programName: string; cover: string | null; invoiceId: number | null }
 export type LessonProgram = { enrollmentId: number; name: string; /** Null when the program has no session package. */ pack: Pack | null }
 export type LessonRow = {
   startMin: number; /** Null for a lesson outside the schedule. */ endMin: number | null; extra: boolean; teacherId: number | null; teacherName: string | null

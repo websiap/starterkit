@@ -57,6 +57,30 @@ export function Refill({ enrollmentId, onClose }: { enrollmentId: number; onClos
   )
 }
 
+const Figure = ({ label, value, className }: { label: string; value: number; className?: string }) => <div className={className}><div className="text-xs opacity-80">{label}</div><div className="text-2xl font-semibold tabular-nums">{value}</div></div>
+
+/** On `Kartu siswa`: what is left and owed, and each package with its own expiry. `action`: the button beside the figures. */
+export function PackBox({ enrollment, action }: { enrollment: Enrollment & { pack: Pack }; action: ReactNode }) {
+  const { pack, lots, debtSince } = enrollment
+  const notes = [
+    pack.unpaid && 'Ada paket yang belum dibayar; sesinya belum dihitung.',
+    debtSince && `Hutang sejak ${fullDate(debtSince)}.${enrollment.status === 'aktif' ? ' Paket berikutnya melunasi hutang dulu, dari yang paling lama.' : ''}`,
+    pack.until && `Paling cepat habis masa berlakunya ${fullDate(pack.until)}.`,
+  ].filter(Boolean)
+  return (
+    <div className="space-y-3 rounded-lg border p-3">
+      <div className="flex flex-wrap items-end justify-between gap-3"><div className="flex gap-6"><Figure label="Sisa sesi" value={pack.left} />{pack.debt > 0 && <Figure label="Hutang sesi" value={pack.debt} className="text-destructive" />}</div>{action}</div>
+      {notes.length > 0 && <p className="text-xs text-muted-foreground">{notes.join(' ')}</p>}
+      {lots.length > 0 && <ul className="max-h-60 divide-y overflow-y-auto border-t text-xs" aria-label="Paket yang sudah dibayar">{lots.map(lot => (
+        <li key={lot.id} className="flex justify-between gap-3 py-2 last:pb-0">
+          <span className="min-w-0 wrap-anywhere">{lot.description}<span className="block text-muted-foreground">mulai {fullDate(lot.grantedOn)}{lot.expiresOn && `, berlaku sampai ${fullDate(lot.expiresOn)}`}</span></span>
+          <span className="shrink-0 text-right tabular-nums">{lot.used} dipakai{lot.cancelled > 0 && <span className="block">{lot.cancelled} dibatalkan</span>}<span className={cn('block', lot.expired && lot.free ? 'text-destructive' : 'text-muted-foreground')}>{lot.expired && lot.free ? `${lot.free} hangus` : `sisa ${lot.free}`}</span></span>
+        </li>
+      ))}</ul>}
+    </div>
+  )
+}
+
 const Warning = ({ children }: { children: ReactNode }) => <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">{children}</p>
 
 /** Before money is taken off a package: the sessions already used are owed again. */

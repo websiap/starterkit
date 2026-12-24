@@ -17,6 +17,7 @@ import * as enrollments from './enrollments'
 import * as invoices from './invoices'
 import * as kiosk from './kiosk'
 import * as pauses from './pauses'
+import * as packages from './packages'
 import * as payments from './payments'
 import * as programs from './programs'
 import * as refills from './refills'
@@ -130,6 +131,7 @@ const plugin = definePlugin({
     bimbelTransferRecord: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => requests.recordRequest(sql, userId, id, input)),
     bimbelTransferVerify: write(({ sql }: RpcContext, userId: number, id: number) => transfers.verifyTransfer(sql, userId, id)),
     bimbelTransferReject: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => transfers.rejectTransfer(sql, userId, id, input)),
+    bimbelSessionReport: read(({ sql }: RpcContext, userId: number, branchId: number | null) => packages.sessionReport(sql, userId, branchId)),
     bimbelBalanceList: read(({ sql }: RpcContext, userId: number, branchId: number | null) => balance.listBalances(sql, userId, branchId)),
     bimbelBalanceUse: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => balance.useBalance(sql, userId, studentId, input)),
     bimbelBalanceRefund: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => balance.refund(sql, userId, studentId, input)),

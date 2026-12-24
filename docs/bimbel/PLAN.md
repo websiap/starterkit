@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase C, step 6**. Released: phase B (`bimbel/v0.4.0`), phase A (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`. The user approved SPEC on 2026-12-23, and phases B and C with their prototypes on 2026-12-24. Phase C is built in two parts: steps 1 to 3 (reviewed and accepted on 2026-12-24, migration 0006 final), then steps 4 to 6.
+Status: **Phase C is built** (steps 0 to 6), waiting for the orchestrator's review; then its release, only when the user asks. Released: phase B (`bimbel/v0.4.0`), phase A (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`. The user approved SPEC on 2026-12-23, and phases B and C with their prototypes on 2026-12-24. Phase C is built in two parts: steps 1 to 3 (reviewed and accepted on 2026-12-24, migration 0006 final), then steps 4 to 6.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -160,7 +160,7 @@ SPEC §6.14–6.16, 6.17.
 - [x] 3. `packages.ts` (`recount`, the one place that writes lots, uses and debt) and `refills.ts`; `credit`: lots on settlement, use by expiry, session debt and what pays it, top-up, expiry moved by leave, the first package paid at registration (decision 28).
 - [x] 4. Voiding a used package's payment, with its warning (decision 27); credit notes that cancel unused sessions; the debt of an enrollment that ends (decision 25).
 - [x] 5. `usage`: the run bills everything unbilled up to the closed month, supplementary keys, locked attendance.
-- [ ] 6. Remaining sessions on `Kartu siswa`, in the attendance list and as a report; seed data for both plan types. Phone check for teachers.
+- [x] 6. Remaining sessions on `Kartu siswa`, in the attendance list and as a report; seed data for both plan types. Phone check for teachers.
 
 Exit: a teacher records a lesson on a phone; a package counts down, expires and is topped up; visits entered late are billed exactly once.
 
@@ -231,3 +231,4 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-24: phase C step 3: session packages (`packages.ts`, `refills.ts`, `app/Packages.tsx`). `recount` works an enrollment out anew after every change; money reaches it through `owedChanged` in `allocations.ts`, so no path can be forgotten. `moneyProblems()` checks lots, uses and debt too, and a random order of 400 steps (paying, voiding, balance, credit notes, leave, corrected lessons) found no disagreement. Added to SPEC: one required package per program, a run sells no package but a first one without a price, a refill names the package it shows, lots during a leave.
 - 2026-12-24: phase C step 4: credit notes with `Sesi yang dibatalkan` (a note over all that is left of a package cancels every unused session, which closes the gap of step 3), the warning before a used package's money is undone, and `Selesaikan hutang` (`debtOffer`, `settleDebt` in `refills.ts`), also inside `Akhiri` in one write. Settling makes a package line of exactly the owed sessions: `Tagih` at the price per session, `Hapus` at 0. Tried at 360 and 1280 px.
 - 2026-12-24: phase C step 5: fees per visit (`visits.ts`, `visitPeriod` in `periods.ts`). The lesson keeps the line that billed it, so `generateFor` reads the open visits instead of a calendar; `visitProblems` in `test-support.ts` checks after every write that a line asks for exactly the lessons it marked. Tried at 360 and 1280 px.
+- 2026-12-24: phase C step 6: the report `Sisa sesi` (`sessionReport` in `packages.ts`), packages, visits and lessons on `Kartu siswa`, seed data for both plan types (which the backup test of `acceptance.test.ts` restores), and the rows of the visits run, the report and the card in SPEC §6.19. Phase C is built.

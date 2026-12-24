@@ -2,12 +2,13 @@ import { expect, it } from 'vitest'
 import { listBalances } from './balance'
 import { generateFor, overdue } from './invoices'
 import { issueLateFees } from './latefees'
-import { recount } from './packages'
+import { recount, sessionReport } from './packages'
 import { pay } from './payments'
 import { addMonths } from './periods'
 import { refillOffer } from './refills'
 import { findRequest, sendBill } from './requests'
 import { deleteLesson, lessonDay, lessonStrip, lessonStudents, saveLesson } from './student-attendance'
+import { studentCard } from './students'
 import { addDays, weekdayOf } from './time'
 import { listTransfers, waitingInvoices } from './transfers'
 import { api, currentMonth, newBranch, newProgram, setRules, withSql } from './test-support'
@@ -187,6 +188,54 @@ it('TC-37: 1,000 students with a year of attendance: a day, the days above it an
     for (const count of [packDay, packTap, packOffer, day, all, past, strip, own, ownStrip, tap, gone]) for (const query of count.queries.filter(query => /^\s*(SELECT|UPDATE|DELETE)/.test(query.text))) {
       const plan = sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query.text}`, ...query.values).toArray().map(step => step.detail)
       expect(plan.filter(step => /^SCAN (x|a|s|e|t|u|f|bimbel_s|bimbel_e)/.test(step)), query.text).toEqual([])
+    }
+  })
+}, 60_000)
+
+it('TC-40, TC-43: 1,000 students with a year of attendance: the run that bills the visits, and the report of sessions, read what is open', async () => {
+  const a = await api()
+  const branch = await newBranch(a, 'SBY')
+  const visits = await newProgram(a, 'Harian', [{ name: 'Kunjungan', planType: 'usage', params: { dueAfterDays: 7 }, amount: 45_000 }])
+  const packs = await newProgram(a, 'Privat', [{ name: 'Paket', planType: 'credit', params: { sessions: 8, expiresDays: 60 }, amount: 400_000 }])
+  const { today } = await currentMonth(a)
+  const ym = today.slice(0, 7), last = addMonths(ym, -1), [year, month] = [Number(ym.slice(0, 4)), Number(ym.slice(5))]
+  await withSql((sql) => {
+    const admin = sql.exec<{ id: number }>("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").one().id
+    const upTo = (n: number) => `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${n})`
+    sql.exec(`${upTo(1000)} INSERT INTO bimbel_students (id, branch_id, name, birth_date, parent_name, parent_phone, grade, registered_on) SELECT i, ?, 'Siswa ' || i, '2015-01-01', 'Ibu', '6281234567890', 3, '2020-01-01' FROM n`, branch)
+    // Every student has both: enrollment i pays per visit, 1000 + i by package.
+    for (const [from, program, item, plan, params] of [[0, visits.id, visits.items.Kunjungan!, 'usage', '{"absentCounts":false,"dueAfterDays":7}'], [1000, packs.id, packs.items.Paket!, 'credit', '{"sessions":8,"expiresDays":60,"absentUses":false}']] as const) {
+      sql.exec("INSERT INTO bimbel_enrollments (id, student_id, program_id, branch_id, start_on) SELECT ? + id, id, ?, ?, '2020-01-01' FROM bimbel_students", from, program, branch)
+      sql.exec('INSERT INTO bimbel_enrollment_fees (id, enrollment_id, fee_item_id, plan_type, params, amount) SELECT ? + id, ? + id, ?, ?, ?, 45000 FROM bimbel_students', from, from, item, plan, params)
+    }
+    // A lesson a week in each for the year before this month: 52, four or five of them in the last one.
+    sql.exec(`${upTo(52)} INSERT INTO bimbel_student_attendance (branch_id, enrollment_id, date, start_min, status) SELECT ?, e.id, date(?, (1 - 7 * i) || ' days'), iif(e.id > 1000, 900, 600), 'hadir' FROM n, bimbel_enrollments e`, branch, `${ym}-01`)
+    // Twelve paid invoices each: the packages, the last of which still has sessions, and the visits of all months but the last.
+    for (let n = 1; n <= 12; n++) for (const from of [0, 1000]) {
+      const id = 10_000 * n + from, key = from ? `topup-${n}` : addMonths(ym, -n - 1)
+      sql.exec("INSERT INTO bimbel_invoices (id, number, branch_id, student_id, issued_on, due_on, total, paid, owed) SELECT ? + id, 'P' || (? + id), ?, id, '2025-06-01', '2025-06-30', 45000, 45000, 0 FROM bimbel_students", id, id, branch)
+      sql.exec("INSERT INTO bimbel_invoice_lines (id, invoice_id, enrollment_fee_id, period_key, category, description, unit_price, amount, sessions) SELECT ? + id, ? + id, ? + id, ?, 'x', 'x', 45000, 45000, ? FROM bimbel_students", id, id, from, key, from ? 8 : null)
+      if (from) sql.exec('INSERT INTO bimbel_session_lots (line_id, enrollment_id, granted_on, expires_on, free) SELECT ? + id, 1000 + id, ?, ?, ? FROM bimbel_students', id, today, addDays(today, 60), n === 12 ? 6 : 0)
+    }
+    sql.exec('UPDATE bimbel_student_attendance SET billed_line_id = 10000 + enrollment_id WHERE enrollment_id <= 1000 AND date < ?', `${last}-01`)
+    sql.exec('UPDATE bimbel_student_attendance SET lot_id = (SELECT t.id FROM bimbel_session_lots t WHERE t.enrollment_id = bimbel_student_attendance.enrollment_id LIMIT 1) WHERE enrollment_id > 1000')
+    // 100 of them owe two lessons.
+    sql.exec('UPDATE bimbel_student_attendance SET owed = 1, lot_id = NULL WHERE enrollment_id > 1900 AND date >= ?', addDays(`${ym}-01`, -13))
+    sql.exec('ANALYZE').toArray()
+
+    const report = counted(sql, s => sessionReport(s, admin, null)), card = counted(sql, s => studentCard(s, admin, 950))
+    const first = counted(sql, s => generateFor(s, null, year, month)), again = counted(sql, s => generateFor(s, null, year, month))
+    expect([first.result, again.result]).toEqual([{ created: 1000, existing: 0, noPrice: [] }, { created: 0, existing: 0, noPrice: [] }])
+    expect(report.result).toMatchObject({ items: { length: 1000, 0: { pack: { debt: 2, left: 6 } } } })
+    expect(card.result).toMatchObject({ lessons: { length: 104 }, invoices: { length: 24 } })
+    expect(sql.exec("SELECT count(*) AS n FROM bimbel_student_attendance a JOIN bimbel_enrollment_fees f ON f.enrollment_id = a.enrollment_id WHERE f.plan_type = 'usage' AND a.billed_line_id IS NULL").one().n).toBe(0)
+    within('the report of 1,000 enrollments with a package', report, 40_300, 0)
+    within('the card of a student with 104 lessons and 24 invoices', card, 980, 0)
+    within('a run that bills 1,000 students for their visits', first, 63_000, 19_000)
+    within('the same run again', again, 9_000, 0)
+    for (const count of [report, card, first, again]) for (const query of count.queries.filter((query, i, all) => /^\s*(SELECT|UPDATE|DELETE)/.test(query.text) && all.findIndex(other => other.text === query.text) === i)) {
+      const plan = sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query.text}`, ...query.values).toArray().map(step => step.detail)
+expect(plan.filter(step => /^SCAN (x|l|a|t|bimbel_(student_a|invoice|session))/.test(step)), query.text).toEqual([])
     }
   })
 }, 60_000)

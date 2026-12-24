@@ -44,6 +44,14 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     { name: 'Modul', category: 'Buku', planType: 'one_time', params: {}, amount: 150000, required: false },
   ]) await api('POST', `/api/bimbel/programs/${exam}/items`, { ...item, validFrom: startOn })
 
+  const session = async (name: string, item: Record<string, unknown>) => {
+    const { id } = await api<{ id: number }>('POST', '/api/bimbel/programs', { name })
+    await api('POST', `/api/bimbel/programs/${id}/items`, { ...item, validFrom: startOn })
+    return id
+  }
+  const packages = await session('Privat', { name: 'Paket 8 sesi', category: 'Paket sesi', planType: 'credit', params: { sessions: 8, expiresDays: 60, absentUses: true }, amount: 640000 })
+  const visits = await session('Kelas Harian', { name: 'Kunjungan', category: 'Kunjungan', planType: 'usage', params: { absentCounts: false, dueAfterDays: 7 }, amount: 45000 })
+
   const siblings = (await api<{ id: number }>('POST', '/api/bimbel/discounts', { name: 'Kakak adik', kind: 'percent', value: 10, active: true })).id
 
   log('Guru…')
@@ -60,12 +68,12 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
 
   log('Siswa…')
   const first = ['Aditya', 'Bagas', 'Citra', 'Dimas', 'Elsa', 'Farhan', 'Gita', 'Hana', 'Indra', 'Jihan', 'Kevin', 'Lestari', 'Maya', 'Nadia', 'Oka', 'Putri', 'Raka', 'Salsa', 'Tania', 'Umar']
-  const last = ['Pratama', 'Wijaya', 'Santoso', 'Rahayu', 'Nugroho', 'Setiawan', 'Maharani', 'Kurniawan', 'Aminah', 'Firmansyah']
+  const surnames = ['Pratama', 'Wijaya', 'Santoso', 'Rahayu', 'Nugroho', 'Setiawan', 'Maharani', 'Kurniawan', 'Aminah', 'Firmansyah']
   const studentIds: Record<string, number[]> = { SBY: [], MLG: [] }
   for (const code of ['SBY', 'MLG']) {
     for (let i = 0; i < 20; i++) {
       const grade = between(0, 12)
-      const name = `${first[i % first.length]} ${pick(last)}`
+      const name = `${first[i % first.length]} ${pick(surnames)}`
       const result = await api<{ student: { id: number } }>('POST', `/api/bimbel/students?cabang=${branches[code]}`, {
         name, birthPlace: code === 'SBY' ? 'Surabaya' : 'Malang', birthDate: `${year - 5 - grade}-${pad(between(1, 12))}-${pad(between(1, 28))}`, address: `Jl. Mawar No. ${between(1, 99)}`,
         parentName: `Orang tua ${name.split(' ')[0]}`, parentPhone: `0812${between(10000000, 99999999)}`, grade,
@@ -142,6 +150,28 @@ export async function seedDemo(api: Send, password: string, log: (line: string) 
     }
   }
   log(`  ${attendance} catatan.`)
+
+  log('Kehadiran siswa, paket sesi dan kunjungan…')
+  const before = (days: number) => { const day = new Date(`${today}T00:00:00Z`); day.setUTCDate(day.getUTCDate() - days); return day.toISOString().slice(0, 10) }
+  const attend = (enrollmentId: number, date: string, startMin = 16 * 60, status = 'hadir') => api('POST', '/api/bimbel/student-attendance', { enrollmentId, date, startMin, status })
+  // The three days before today, from the schedule. `Reguler` is last where a student is in more programs.
+  for (const back of [3, 2, 1]) {
+    const day = await api<{ rows: { startMin: number; programs: { enrollmentId: number }[] }[] }>('GET', `/api/bimbel/student-attendance?tanggal=${before(back)}`)
+    for (const row of day.rows) if (row.programs.length) await attend(row.programs.at(-1)!.enrollmentId, before(back), row.startMin, random() < 0.8 ? 'hadir' : random() < 0.6 ? 'izin' : 'alpa')
+  }
+  const last = shift(1), lastMonth = `${last.year}-${pad(last.month)}`
+  for (const code of ['SBY', 'MLG']) {
+    // Ten lessons on a package of eight: two are owed. Six on another: two are left.
+    for (const [index, lessons] of [[3, 10], [8, 6]] as const) {
+      const { id } = await api<{ id: number }>('POST', `/api/bimbel/students/${studentIds[code]![index]}/enrollments`, { programId: packages, startOn: before(42), payNow: true, method: 'tunai' })
+      for (let i = 0; i < lessons; i++) await attend(id, before(41 - 4 * i), 18 * 60)
+    }
+    // Four visits last month, billed below, and one that waits for the end of this month.
+    const { id } = await api<{ id: number }>('POST', `/api/bimbel/students/${studentIds[code]![13]}/enrollments`, { programId: visits, startOn: `${lastMonth}-01` })
+    for (const date of [3, 10, 17, 24].map(day => `${lastMonth}-${pad(day)}`)) await attend(id, date, 17 * 60)
+    await attend(id, today, 17 * 60)
+  }
+  await api('POST', '/api/bimbel/invoices/generate', { year, month })
 
   log('Selesai.')
 }

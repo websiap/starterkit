@@ -6,10 +6,11 @@ import { Banknote, Pause, Pencil, Play, Plus, UserRound } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { useViewParam } from '@/ui/DetailDrawer'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
-import { ENROLLMENT_LABEL, balanceIn, discountText, gradeLabel, invoiceText, openPauseOf, rupiah, type BalanceEntry, type Enrollment, type EnrollmentFee, type EnrollmentStatus, type StudentCard as Card } from '../contract'
+import { ENROLLMENT_LABEL, LESSON_LABEL, balanceIn, clock, discountText, gradeLabel, invoiceText, openPauseOf, rupiah, type BalanceEntry, type CardLesson, type Enrollment, type EnrollmentFee, type EnrollmentStatus, type LessonStatus, type StudentCard as Card } from '../contract'
 import { monthLabel, planText } from '../periods'
 import { BalanceStat, Ledger, RefundDialog, UndoDialog, UseBalanceDialog } from './Balance'
 import { useBranch } from './branch'
@@ -23,7 +24,7 @@ import { STATUS_LABEL, STATUS_VARIANT, fullDate } from './labels'
 import { useDefaults } from './me'
 import { PauseDialog, ResumeDialog } from './Pauses'
 import { PaySheet, type PayTarget } from './PaySheet'
-import { PackBadge, Refill, SettleDebtDialog, packUntil, refillLabel } from './Packages'
+import { PackBox, Refill, SettleDebtDialog, refillLabel } from './Packages'
 import { receiptUrl } from './receipts'
 import { StudentForm } from './StudentForm'
 
@@ -51,12 +52,9 @@ function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, on
         <div><h3 className="font-medium">{enrollment.programName}</h3><p className="text-xs text-muted-foreground">Mulai {fullDate(enrollment.startOn)}{enrollment.endOn && `, berakhir ${fullDate(enrollment.endOn)}`}{pause && `. Cuti ${pause.fromOn > today ? 'mulai' : 'sejak'} ${fullDate(pause.fromOn)}`}{past.length > 0 && `. Pernah cuti ${past.map(item => `${fullDate(item.fromOn)} – ${fullDate(item.toOn!)}`).join('; ')}`}</p></div>
         <Badge variant={pause ? 'secondary' : VARIANT[enrollment.status]}>{pause ? 'Cuti' : ENROLLMENT_LABEL[enrollment.status]}</Badge>
       </div>
-      {enrollment.pack && (
-        <div className="flex flex-wrap items-center gap-2"><PackBadge pack={enrollment.pack} /><span className="text-xs text-muted-foreground">{packUntil(enrollment.pack)}</span>
-          {enrollment.pack.refill && <Button size="sm" variant="outline" className="ml-auto" onClick={onRefill}><Plus />{refillLabel(enrollment.pack)}</Button>}
-          {!active && enrollment.pack.debt > 0 && onDebt && <Button size="sm" variant="outline" className="ml-auto" onClick={onDebt}>Selesaikan hutang</Button>}
-        </div>
-      )}
+      {enrollment.pack && <PackBox enrollment={{ ...enrollment, pack: enrollment.pack }} action={enrollment.pack.refill ? <Button size="sm" variant="outline" onClick={onRefill}>{enrollment.pack.unpaid ? <Banknote /> : <Plus />}{refillLabel(enrollment.pack)}</Button>
+        : !active && enrollment.pack.debt > 0 && onDebt && <Button size="sm" variant="outline" onClick={onDebt}>Selesaikan hutang</Button>} />}
+      {enrollment.openVisits !== null && (active || enrollment.openVisits > 0) && <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/60 p-3"><span>Kunjungan belum ditagih<span className="block text-xs text-muted-foreground">Ditagih setelah bulannya selesai.</span></span><span className="text-lg font-semibold tabular-nums">{enrollment.openVisits}</span></div>}
       <ul className="space-y-2">
         {enrollment.fees.map(fee => (
           <li key={fee.id} className="space-y-1">
@@ -75,6 +73,31 @@ function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, on
         </div>
       )}
     </section>
+  )
+}
+
+const LESSON_TONE: Record<LessonStatus, string> = { hadir: 'border-success/50 text-success', izin: 'border-warning/50 text-warning', alpa: 'border-destructive/50 text-destructive' }
+
+/** What pays for a lesson. */
+function Cover({ lesson, view }: { lesson: CardLesson; view: (id: number) => void }) {
+  if (lesson.effect === 'paket') return lesson.cover
+  if (lesson.effect === 'hutang') return <span className="font-medium text-destructive">Hutang</span>
+  if (lesson.effect === 'ditagih') return <button type="button" className="min-h-6 text-left text-primary underline underline-offset-2" onClick={() => view(lesson.invoiceId!)}>Sudah ditagih</button>
+  return lesson.effect === 'kunjungan' ? 'Belum ditagih' : '—'
+}
+
+function Lessons({ lessons, view }: { lessons: CardLesson[]; view: (id: number) => void }) {
+  return (
+    <div className="isolate max-h-96 overflow-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible"><Table>
+      <TableHeader className="sticky top-0 z-10 bg-background"><TableRow><TableHead>Tanggal</TableHead><TableHead>Kehadiran</TableHead><TableHead>Ditutup oleh</TableHead></TableRow></TableHeader>
+      <TableBody>{lessons.map(lesson => (
+        <TableRow key={lesson.id} className="align-top">
+          <TableCell className="min-w-22 whitespace-normal tabular-nums">{fullDate(lesson.date)}<span className="block text-xs text-muted-foreground">{clock(lesson.startMin)}</span></TableCell>
+          <TableCell className="whitespace-normal"><Badge variant="outline" className={LESSON_TONE[lesson.status]}>{LESSON_LABEL[lesson.status]}</Badge><span className="mt-1 block text-xs text-muted-foreground">{lesson.programName}{lesson.note && <span className="block wrap-anywhere italic">“{lesson.note}”</span>}</span></TableCell>
+          <TableCell className="whitespace-normal"><Cover lesson={lesson} view={view} /></TableCell>
+        </TableRow>
+      ))}</TableBody>
+    </Table></div>
   )
 }
 
@@ -163,6 +186,7 @@ export default function StudentCard() {
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Program</h2>{present && <Button size="sm" variant="outline" onClick={() => setDialog('enroll')}><Plus />Daftarkan ke program</Button>}</div>
         {card.enrollments.length === 0 ? <p className="text-sm text-muted-foreground">Belum ikut program, jadi belum ada yang ditagih.</p> : <div className="grid items-start gap-3 md:grid-cols-2">{card.enrollments.map(enrollment => <EnrollmentTile key={enrollment.id} enrollment={enrollment} today={today} canDiscount={card.discounts.length > 0} onDiscount={fee => setDialog({ discount: fee.id })} onStop={() => setStopping(enrollment)} onRefill={() => setDialog({ refill: enrollment.id })} onDebt={student.archived ? undefined : () => setDialog({ debt: enrollment })} onPause={present ? () => setDialog({ pause: enrollment.id }) : undefined} onResume={present ? () => setDialog({ resume: enrollment.id }) : undefined} />)}</div>}
       </section>
+      {card.lessons.length > 0 && <section className="space-y-3"><h2 className="font-semibold">Kehadiran</h2><Lessons lessons={card.lessons} view={drawer.open} /></section>}
       {card.ledger.length > 0 && <section className="space-y-3"><h2 className="font-semibold">Buku saldo</h2><Ledger entries={card.ledger} onUndo={pusat ? entry => setDialog({ undo: entry }) : undefined} /></section>}
       <section className="space-y-3"><h2 className="font-semibold">Riwayat tagihan dan pembayaran</h2><History card={card} view={drawer.open} /></section>
 

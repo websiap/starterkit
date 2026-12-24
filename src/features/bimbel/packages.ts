@@ -1,4 +1,5 @@
-import type { LessonStatus, Pack } from './contract'
+import { manager, scopeBranch } from './access'
+import { isError, type BimbelError, type LessonStatus, type Pack, type SessionLot, type SessionReportRow } from './contract'
 import { businessToday } from './defaults'
 import { CREDITED_SQL, PAID_SQL } from './line-money'
 import type { CreditParams } from './periods'
@@ -74,8 +75,10 @@ export function extendLots(sql: SqlStorage, enrollmentId: number, from: string, 
   recount(sql, enrollmentId)
 }
 
-/** A lot of enrollment `f` that still counts today; while a leave is open, as of its first day: its return moves the expiry. */
-const LIVE_LOT = `t.enrollment_id = f.enrollment_id AND t.free > 0 AND (t.expires_on IS NULL OR t.expires_on >= coalesce((SELECT u.from_on FROM bimbel_enrollment_pauses u WHERE u.enrollment_id = f.enrollment_id AND u.to_on IS NULL AND u.from_on <= ?), ?))`
+/** Lot `t` has not expired today (`?` twice); while a leave is open, on its first day: its return moves the expiry. */
+const VALID = '(t.expires_on IS NULL OR t.expires_on >= coalesce((SELECT u.from_on FROM bimbel_enrollment_pauses u WHERE u.enrollment_id = t.enrollment_id AND u.to_on IS NULL AND u.from_on <= ?), ?))'
+/** A lot of enrollment `f` that still counts today. */
+const LIVE_LOT = `t.enrollment_id = f.enrollment_id AND t.free > 0 AND ${VALID}`
 
 /** The sessions of those enrollments that have a package. `teacher`: without what is not paid, and without a refill. */
 export function packsOf(sql: SqlStorage, enrollmentIds: number[], teacher: boolean): Map<number, Pack> {
@@ -87,6 +90,32 @@ export function packsOf(sql: SqlStorage, enrollmentIds: number[], teacher: boole
       EXISTS (SELECT 1 FROM ${UNPAID} AND x.student_id = e.student_id AND l.enrollment_fee_id = f.id) AS unpaid
     FROM bimbel_enrollments e JOIN bimbel_enrollment_fees f ON f.enrollment_id = e.id WHERE e.id IN (SELECT value FROM json_each(?)) AND f.plan_type = 'credit'`,
   today, today, today, today, JSON.stringify(enrollmentIds)).toArray().map(({ id, active, unpaid, ...pack }) => [id, { ...pack, unpaid: !teacher && unpaid === 1, refill: !teacher && active === 1 }]))
+}
+
+/** Every package that was paid for a student, newest first; and since when each enrollment owes. */
+export function lotsOf(sql: SqlStorage, studentId: number): { lots: (SessionLot & { enrollmentId: number })[]; debtSince: Map<number, string> } {
+  const today = businessToday(sql)
+  return {
+    lots: sql.exec<Omit<SessionLot, 'expired'> & { enrollmentId: number; valid: number }>(`SELECT t.id, t.enrollment_id AS enrollmentId, l.description, t.granted_on AS grantedOn, t.expires_on AS expiresOn, l.sessions, t.free, ${VALID} AS valid,
+        (SELECT count(*) FROM bimbel_student_attendance a WHERE a.lot_id = t.id) AS used, coalesce((SELECT sum(n.sessions) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL), 0) AS cancelled
+      FROM bimbel_enrollments e JOIN bimbel_session_lots t ON t.enrollment_id = e.id JOIN bimbel_invoice_lines l ON l.id = t.line_id WHERE e.student_id = ? ORDER BY t.id DESC`, today, today, studentId).toArray().map(({ valid, ...lot }) => ({ ...lot, expired: !valid })),
+    debtSince: new Map(sql.exec<{ id: number; since: string }>('SELECT e.id, min(a.date) AS since FROM bimbel_enrollments e JOIN bimbel_student_attendance a ON a.enrollment_id = e.id AND a.owed = 1 WHERE e.student_id = ? GROUP BY e.id', studentId).toArray().map(row => [row.id, row.since])),
+  }
+}
+
+/** The report `Sisa sesi`: the largest debt first, then what expires soonest. An ended enrollment is in it while it owes; an archived student is not. */
+export function sessionReport(sql: SqlStorage, userId: number, branchId: number | null): { items: SessionReportRow[] } | BimbelError {
+  const actor = manager(sql, userId)
+  if (isError(actor)) return actor
+  const scope = scopeBranch(sql, actor, branchId, true)
+  if (isError(scope)) return scope
+  const rows = sql.exec<Omit<SessionReportRow, 'pack'>>(`SELECT e.id AS enrollmentId, s.id AS studentId, s.name AS studentName, b.name AS branchName, p.name AS programName, i.name AS feeName, e.status
+    FROM bimbel_enrollment_fees f JOIN bimbel_enrollments e ON e.id = f.enrollment_id JOIN bimbel_students s ON s.id = e.student_id JOIN bimbel_branches b ON b.id = s.branch_id
+      JOIN bimbel_programs p ON p.id = e.program_id JOIN bimbel_fee_items i ON i.id = f.fee_item_id
+    WHERE f.plan_type = 'credit' AND s.archived_at IS NULL AND (e.status = 'aktif' OR EXISTS (SELECT 1 FROM bimbel_student_attendance a WHERE a.enrollment_id = e.id AND a.owed = 1))
+      ${scope.branch ? 'AND s.branch_id = ?' : ''} ORDER BY s.name COLLATE NOCASE, e.id`, ...(scope.branch ? [scope.branch.id] : [])).toArray()
+  const packs = packsOf(sql, rows.map(row => row.enrollmentId), false)
+  return { items: rows.map(row => ({ ...row, pack: packs.get(row.enrollmentId)! })).sort((a, b) => b.pack.debt - a.pack.debt || (a.pack.until ?? '9999').localeCompare(b.pack.until ?? '9999')) }
 }
 
 /** Package lines `l` that wait to be paid: on an open invoice `x`, and they have granted nothing. Add the student and the fee: the open invoices of a student are few. */

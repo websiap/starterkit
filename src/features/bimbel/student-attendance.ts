@@ -3,7 +3,7 @@ import { teachesAt } from './assignment'
 import { writeAudit } from './audit'
 import {
   asRecord, conflict, dateValue, forbidden, invalid, isError, LESSON_LABEL, lessonNote, notFound, parseId, parseLesson, TEACHER_DAYS,
-  type BimbelError, type Lesson, type LessonDay, type LessonProgram, type LessonRow, type LessonSaved, type LessonStatus, type LessonStudent, type LessonStrip,
+  type BimbelError, type CardLesson, type Lesson, type LessonDay, type LessonProgram, type LessonRow, type LessonSaved, type LessonStatus, type LessonStudent, type LessonStrip,
 } from './contract'
 import { businessToday } from './defaults'
 import { packsOf, recount } from './packages'
@@ -92,7 +92,10 @@ type LessonRecord = {
   teacher_id: number | null; teacher_name: string | null; note: string; lot_id: number | null; owed: number; billed_line_id: number | null; visit: number
 }
 
-const lessonOf = (row: LessonRecord): Lesson => ({
+/** Whether lesson `a` is a visit its enrollment pays for. */
+const IS_VISIT = `EXISTS (SELECT 1 FROM bimbel_enrollment_fees f WHERE f.enrollment_id = a.enrollment_id AND f.plan_type = 'usage' AND ${VISIT_SQL})`
+
+const lessonOf = (row: Pick<LessonRecord, 'id' | 'status' | 'note' | 'lot_id' | 'owed' | 'billed_line_id' | 'visit'>): Lesson => ({
   id: row.id, status: row.status, note: row.note, effect: row.billed_line_id !== null ? 'ditagih' : row.lot_id !== null ? 'paket' : row.owed ? 'hutang' : row.visit ? 'kunjungan' : null,
 })
 
@@ -112,7 +115,7 @@ function rowsOf(sql: SqlStorage, reach: Reach, date: string, studentId: number |
   const whose = studentId !== null ? { sql: 'a.enrollment_id IN (SELECT id FROM bimbel_enrollments WHERE student_id = ?)', values: [studentId] }
     : reach.teacherId !== null ? { sql: `a.enrollment_id IN (SELECT id FROM bimbel_enrollments WHERE student_id IN (${OWN_STUDENTS}))`, values: [reach.teacherId, reach.teacherId] } : day
   const records = sql.exec<LessonRecord>(`SELECT a.id, a.enrollment_id, p.name AS program, s.id AS student_id, s.name AS student_name, a.start_min, a.status, a.teacher_id, t.name AS teacher_name,
-      a.note, a.lot_id, a.owed, a.billed_line_id, EXISTS (SELECT 1 FROM bimbel_enrollment_fees f WHERE f.enrollment_id = a.enrollment_id AND f.plan_type = 'usage' AND ${VISIT_SQL}) AS visit, (SELECT x.end_min FROM bimbel_sessions x WHERE x.student_id = s.id AND x.weekday = ? AND x.start_min = a.start_min) AS end_min
+      a.note, a.lot_id, a.owed, a.billed_line_id, ${IS_VISIT} AS visit, (SELECT x.end_min FROM bimbel_sessions x WHERE x.student_id = s.id AND x.weekday = ? AND x.start_min = a.start_min) AS end_min
     FROM bimbel_student_attendance a CROSS JOIN bimbel_enrollments e ON e.id = a.enrollment_id JOIN bimbel_programs p ON p.id = e.program_id
       JOIN bimbel_students s ON s.id = e.student_id LEFT JOIN bimbel_teachers t ON t.id = a.teacher_id
     WHERE ${whose.sql} AND a.date = ? AND s.archived_at IS NULL`, weekday, ...whose.values, date).toArray()
@@ -136,6 +139,15 @@ function rowsOf(sql: SqlStorage, reach: Reach, date: string, studentId: number |
   for (const record of recorded.values()) rows.push(row({ id: record.student_id, name: record.student_name }, { startMin: record.start_min, endMin: record.end_min, teacherId: record.teacher_id, teacherName: record.teacher_name }, record))
   return rows.sort((a, b) => a.startMin - b.startMin || (a.student?.name ?? '').localeCompare(b.student?.name ?? ''))
 }
+
+/** All lessons of a student, newest first, with what pays for each: the list on `Kartu siswa`. Does not check who asks. */
+export const lessonsOf = (sql: SqlStorage, studentId: number): CardLesson[] =>
+  sql.exec<Pick<LessonRecord, 'id' | 'status' | 'note' | 'lot_id' | 'owed' | 'billed_line_id' | 'visit' | 'start_min' | 'program'> & { date: string; cover: string | null; invoice_id: number | null }>(`SELECT a.id, a.date, a.start_min, a.status, a.note, a.lot_id, a.owed, a.billed_line_id,
+      ${IS_VISIT} AS visit, p.name AS program, c.description AS cover, b.invoice_id
+    FROM bimbel_enrollments e JOIN bimbel_student_attendance a ON a.enrollment_id = e.id JOIN bimbel_programs p ON p.id = e.program_id LEFT JOIN bimbel_session_lots t ON t.id = a.lot_id
+      LEFT JOIN bimbel_invoice_lines c ON c.id = t.line_id LEFT JOIN bimbel_invoice_lines b ON b.id = a.billed_line_id
+    WHERE e.student_id = ? ORDER BY a.date DESC, a.start_min DESC, a.id DESC`, studentId).toArray()
+    .map(row => ({ ...lessonOf(row), date: row.date, startMin: row.start_min, programName: row.program, cover: row.cover, invoiceId: row.invoice_id }))
 
 export function lessonDay(sql: SqlStorage, userId: number, branchId: number | null, value: string | null): LessonDay | BimbelError {
   const reach = reachOf(sql, userId, branchId)

@@ -9,11 +9,12 @@ import { businessToday, roundingOf } from './defaults'
 import { attach, activeDiscount } from './discounts'
 import { issue, voidUnpaid, type Branch, type NewLine } from './invoices'
 import { addMonths, draft, firstMonths, monthKey, periodsIn, priceIn, spreadDiscount, type Draft, type Plan } from './periods'
-import { packsOf } from './packages'
+import { lotsOf, packsOf } from './packages'
 import { closePauses } from './pauses'
 import { payUpfront } from './payments'
 import { planOf, priceFor } from './programs'
 import { checkDebt, writeDebt } from './refills'
+import { openVisitsOf } from './visits'
 
 // Enrollments (SPEC 6.2): a student in a program, with the plan and the price of each fee copied. The price then stays,
 // until an admin applies a new one (`Terapkan harga baru`).
@@ -129,8 +130,9 @@ export function enrollmentsOf(sql: SqlStorage, studentId: number): Enrollment[] 
     FROM bimbel_enrollments e ${ofStudent} JOIN bimbel_invoice_lines l ON l.enrollment_fee_id = f.id AND l.holds_period = 1 WHERE e.student_id = ?`, studentId).toArray()
   const pauses = sql.exec<EnrollmentPause & { enrollmentId: number }>('SELECT p.enrollment_id AS enrollmentId, p.from_on AS fromOn, p.to_on AS toOn FROM bimbel_enrollments e JOIN bimbel_enrollment_pauses p ON p.enrollment_id = e.id WHERE e.student_id = ? ORDER BY p.to_on IS NULL, p.from_on, p.id', studentId).toArray()
   const rows = sql.exec<EnrollmentRow>(`${ENROLLMENT} WHERE e.student_id = ? ORDER BY e.status <> 'aktif', e.start_on DESC, e.id DESC`, studentId).toArray()
-  const packs = packsOf(sql, rows.map(row => row.id), false)
+  const packs = packsOf(sql, rows.map(row => row.id), false), { lots, debtSince } = lotsOf(sql, studentId), visits = openVisitsOf(sql, studentId)
   return rows.map(row => ({
+    lots: lots.filter(lot => lot.enrollmentId === row.id).map(({ enrollmentId: _, ...lot }) => lot), debtSince: debtSince.get(row.id) ?? null, openVisits: visits.get(row.id) ?? null,
     id: row.id, programId: row.program_id, programName: row.program_name, startOn: row.start_on, endOn: row.end_on, status: row.status, pack: packs.get(row.id) ?? null,
     pauses: pauses.filter(pause => pause.enrollmentId === row.id).map(({ fromOn, toOn }) => ({ fromOn, toOn })),
     fees: fees.filter(fee => fee.enrollment_id === row.id).map(fee => ({ ...planOf(fee), id: fee.id, feeItemId: fee.fee_item_id, name: fee.name, amount: fee.amount, nextAmount: fee.next_amount, nextFrom: fee.next_from, waived: fee.waived === 1,

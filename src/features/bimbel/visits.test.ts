@@ -238,16 +238,19 @@ describe('the plan', () => {
   })
 })
 
-it('any order of lessons, corrections, runs, voids and stops bills every visit exactly once', async () => {
-  const { a, student, id: first, program } = await setup({ absentCounts: true })
+it('any order of lessons, corrections, moves to a package, runs, voids and stops bills every visit exactly once', async () => {
+  const { a, branch, student, id: first, program } = await setup({ absentCounts: true })
+  const packs = await newProgram(a, 'Privat', [{ name: 'Paket 6', planType: 'credit', params: { sessions: 6, expiresDays: 60 }, amount: 300_000 }], branch)
+  const pack = await enrollIn(a, student.id, packs.id)
   let seed = 41, today = '2026-10-01', id = first
   const random = (below: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % below }
-  const all = [first], count: Record<string, number> = {}
+  const all = [first, pack], count: Record<string, number> = {}
   const { addDays } = await import('./time')
   const pick = <T>(items: T[]): T | undefined => items[random(items.length || 1)]
   const invoices = () => withSql(sql => sql.exec<{ id: number; owed: number }>('SELECT id, owed FROM bimbel_invoices WHERE voided_at IS NULL').toArray())
   const steps: Record<string, () => Promise<Response | null>> = {
     lesson: () => lesson(a, pick(all)!, addDays(today, -random(50)), ['hadir', 'hadir', 'alpa', 'izin'][random(4)], { startMin: 900 + 60 * random(2) }),
+    moved: async () => { const row = pick(await withSql(sql => sql.exec<{ id: number }>('SELECT id FROM bimbel_student_attendance').toArray())); return row ? a.patch(`${URL}/${row.id}`, { enrollmentId: pick(all) }) : null },
     deletion: async () => { const row = pick(await withSql(sql => sql.exec<{ id: number }>('SELECT id FROM bimbel_student_attendance').toArray())); return row ? a.del(`${URL}/${row.id}`) : null },
     run: async () => { const [year, month] = addDays(today, -31 * random(3)).split('-').map(Number); return a.post('/api/bimbel/invoices/generate', { year, month }) },
     voided: async () => { const row = pick(await invoices()); return row ? a.post(`/api/bimbel/invoices/${row.id}/void`, { reason: 'acak', again: random(3) > 0 }) : null },
@@ -255,8 +258,8 @@ it('any order of lessons, corrections, runs, voids and stops bills every visit e
     stop: async () => { if (random(4)) return null; const response = await a.post(`/api/bimbel/enrollments/${id}/stop`, { status: 'selesai', endOn: today }); if (response.ok) { id = await enrollIn(a, student.id, program.id, { startOn: today }); all.push(id) } return response },
     day: async () => { today = addDays(today, 1 + random(12)); await travel(`${today}T20:00`); return null },
   }
-  const order = ['lesson', 'lesson', 'lesson', 'lesson', 'deletion', 'run', 'run', 'voided', 'payment', 'stop', 'day', 'day']
-  for (let i = 0; i < 250; i++) {
+  const order = ['lesson', 'lesson', 'lesson', 'lesson', 'deletion', 'moved', 'moved', 'run', 'run', 'voided', 'payment', 'stop', 'day', 'day']
+  for (let i = 0; i < 280; i++) {
     const name = order[random(order.length)]!, response = await steps[name]!()
     if (!response) continue
     if (response.ok) { count[name] = (count[name] ?? 0) + 1; await done(response) } else expect([400, 409], await response.text()).toContain(response.status)
@@ -267,5 +270,5 @@ it('any order of lessons, corrections, runs, voids and stops bills every visit e
   const now = addDays(today, 32).slice(0, 7)
   await bill(a, now)
   expect((await bill(a, now)).created).toBe(0)
-  expect(await withSql(sql => sql.exec<{ n: number }>("SELECT count(*) AS n FROM bimbel_student_attendance WHERE status <> 'izin' AND billed_line_id IS NULL AND date < ?", `${now}-01`).one().n)).toBe(0)
+  expect(await withSql(sql => sql.exec<{ n: number }>("SELECT count(*) AS n FROM bimbel_student_attendance WHERE status <> 'izin' AND billed_line_id IS NULL AND enrollment_id <> ? AND date < ?", pack, `${now}-01`).one().n)).toBe(0)
 }, 60_000)

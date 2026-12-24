@@ -1,6 +1,6 @@
 # Bimbel on the starter: requirements and design
 
-Status: approved by the user on 2026-12-23. Phase A of the new payment model is built and released (`bimbel/v0.3.0`), like everything before it. Phase B, the parts marked (B), was approved by the user on 2026-12-24 with its prototype (decisions 16–22) and is released (`bimbel/v0.4.0`). Phase C, marked (C), was approved by the user on 2026-12-24 with its prototype (decisions 23–28) and is being built. Approval covers the document; release and deployment each need the user's go-ahead.
+Status: approved by the user on 2026-12-23. Phase A of the new payment model is built and released (`bimbel/v0.3.0`), like everything before it. Phase B, the parts marked (B), was approved by the user on 2026-12-24 with its prototype (decisions 16–22) and is released (`bimbel/v0.4.0`). Phase C, marked (C), was approved by the user on 2026-12-24 with its prototype (decisions 23–28) and is built, not released yet. Approval covers the document; release and deployment each need the user's go-ahead.
 
 The bimbel app manages a tutoring business (bimbel) with several branches: students, teachers and their quota of students, weekly sessions, teacher attendance by rotating QR code, programs with their fees (monthly tuition, instalments, session packages, visits), invoices and receipts, branch cash books, and a central view across branches. The reference is [imismaindra/SIMANLES](https://github.com/imismaindra/SIMANLES) (Laravel 13, Livewire, MySQL; an ITATS capstone project, cached by `opensrc path imismaindra/SIMANLES`). Its license is "Academic" and unclear: **read it for behaviour and rules only; never copy its code, views, strings or data.** Everything here is written from our own understanding, in the starter's structure.
 
@@ -395,7 +395,7 @@ Each `credit` line, once nothing is owed on it, grants one **lot**: its number o
 - Phase A: `Tunggakan`; `Kartu siswa` (`/app/siswa/:id`, opened from the student's name: enrollments, invoices and payments, newest first; also where a student is enrolled in another program, a program is ended, and the open invoices are paid); invoiced and paid per program and category for a month.
 - The tab `Laporan` of `Tagihan` holds `Per program`, `Umur piutang` and `Saldo siswa`; the choice is in the address (`?tab=laporan&laporan=umur`).
 - Phase B: `Umur piutang` (what is overdue, per student, by days late: 1–30, 31–60, 61–90, over 90, the highest total first; worked out from the rows of `Tunggakan`, so the two totals cannot differ, and archived students are left out of both), `Menunggu verifikasi` (number and sum, above the list on the page `Transfer`), `Saldo siswa` (what the business owes students, those who left or are archived included, with the day of the last change). The report per program shows invoiced, credited (the column appears once there is a credit note in the month), paid (from the balance too) and left; so does Beranda, where a month asks for its total less what was credited. The student card gains the balance, its ledger (`Buku saldo`), leave and discounts.
-- Phase C: `Sisa sesi` in `Laporan`: per enrollment with a package the sessions owed, the sessions left and the next expiry; the largest debt first, then what expires soonest. An ended enrollment is listed while it owes. `Kartu siswa` gains each package with its own expiry, the visits not billed yet, and the list `Kehadiran`.
+- Phase C: `Sisa sesi` in `Laporan`: per enrollment with a package the sessions owed, the sessions left and the next expiry; the largest debt first, then what expires soonest. An ended enrollment is listed while it owes, an archived student is not. Its button is `Isi ulang paket`, `Bayar paket`, or `Selesaikan hutang` for an ended one. `Kartu siswa` gains each package with its own expiry and what was used, cancelled and lost (`hangus`), the visits not billed yet, and the list `Kehadiran`: every lesson, newest first, with what pays for it (the package, `Hutang`, `Belum ditagih`, or a link to the invoice).
 
 Branch admins see their branch; the central admin all. Each total equals the sum of the rows it lists.
 
@@ -444,10 +444,14 @@ Limits: 5,000,000 rows read and 100,000 written per day. Rows written include in
 | (C) The same day when each of the 1,000 students has had seven session packages, six used up | 5,000 | 0 |
 | (C) One tap for such a student with 50 lessons: every lesson and lot of the enrollment is worked out anew | 153 | 9 |
 | (C) The dialog `Isi ulang paket` for the same student | 53 | 0 |
+| (C) The run that bills 1,000 students for last month's visits, 4 each, with a year of attendance | 63,000 (63 per student) | 19,001 |
+| (C) The same run again, nothing to do | 9,001 | 0 |
+| (C) The report `Sisa sesi`, 1,000 enrollments with a package and 24 paid invoices per student | 40,298 | 0 |
+| (C) `Kartu siswa` with 104 lessons and 24 invoices | 976 | 0 |
 | The upgrade | about 39 per old bill | about 18 per old bill with one receipt |
 
 - 1,000 students: the billing day writes about 11,000 rows, and all of them paying on one day about 16,000 more. The run is a small part of the daily limit.
-- Lists of open invoices read a partial index on `owed > 0`, so years of paid invoices cost nothing. Balance, lots and unbilled attendance are read per student or enrollment through their indexes, never by a scan of the table; only the report `Saldo siswa` reads the whole ledger, when somebody opens it.
+- Lists of open invoices read a partial index on `owed > 0`, so years of paid invoices cost nothing. Balance, lots and unbilled attendance are read per student or enrollment through their indexes, never by a scan of the table; only the report `Saldo siswa` reads the whole ledger, and `Sisa sesi` the invoices of every student with a package, when somebody opens them.
 - The upgrade fits a day up to roughly 5,000 old bills. The first release was on 2026-11-25, so no install should be near that; the release notes say that a larger one needs the Workers Paid plan on that day.
 - Picking a code reads the codes given out for the same sum, twice at most, so sending 999 bills of one same sum reads about a million rows in total: a fifth of a day, and only then. Finding a transfer reads one index entry however many bills were sent.
 - Nothing here polls, and the only public page is the receipt, read by its unique token.
