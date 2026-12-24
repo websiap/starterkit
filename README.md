@@ -290,7 +290,7 @@ recordVerifiedEmail(sql, account.user.id, email)
 addSession(sql, account.user.id, tokenHash)
 ```
 
-`NO_PASSWORD` marks an account without a password, like a Google one: no password opens it, and its profile offers no password change.
+`NO_PASSWORD` marks an account without a password, like a Google one: no password opens it, and its profile offers no password change. It is also the only kind of member account `insertAccount` makes in Google-only mode (below).
 
 ### Google-only member mode
 
@@ -301,6 +301,8 @@ The default **Mode login** (`auth.loginMode = password`) keeps password login an
 3. Enable **Pendaftaran publik** if new Google identities may create member accounts. This never opens username/password registration in Google-only mode.
 
 `/login` then shows Google login and **Masuk sebagai admin**; the latter opens the admin password form at `/login?admin=1`. `/signup` redirects to login. First-admin setup and the existing admin recovery command remain available. Member password login, password changes, password-account creation and password resets are rejected by the server, not merely hidden. The users page offers **Tambah admin**, while members join through Google. Admin password management is unchanged.
+
+The mode closes passwords, not other ways to sign in that a project's plugin adds. `insertAccount` refuses a member with a password in this mode and accepts one with `NO_PASSWORD`, so a plugin with a login by a code keeps making accounts and signing members in. Whether it should follow **Pendaftaran publik** is for that plugin to check; `insertAccount` does not.
 
 **Cutover warning:** enabling this mode ends all member sessions, but preserves accounts, passwords, identities and data. Password-only members have no login path until the mode is changed back; there is no automatic linking to a password account (`accountPerEmail` joins only accounts that proved their email). A linked Google member's old temporary-password requirement is ignored while Google-only mode is active and restored if the mode changes back. Review existing accounts before enabling the mode. Protect `SETTINGS_KEY`: an unreadable Google secret stops Google login, though the admin password path remains available.
 

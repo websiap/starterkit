@@ -639,9 +639,12 @@ export async function createUser(storage: Storage, pepper: string, token: string
  * chose the password: a project's own signup). Shared by the admin screen and by plugins that add accounts (a company
  * admin adding staff). `username` is the name it signs in with (`loginValue`): an email
  * when the project signs in by email. Call inside `transactionSync`, after checking who may do this.
+ *
+ * In Google-only mode a member with a password is refused. One with `NO_PASSWORD` is not: a plugin signs it in another
+ * way (a code by email), and that mode only closes passwords.
  */
 export function insertAccount(sql: SqlStorage, username: string, passwordHash: string, role: CreateUserInput['role'], mustChangePassword = true): AuthUserResult {
-  if (!passwordAllowed(sql, role)) return passwordDisabled
+  if (passwordHash !== NO_PASSWORD && !passwordAllowed(sql, role)) return passwordDisabled
   const user = insertUser(sql, username, passwordHash, role, mustChangePassword)
   return 'error' in user ? user : { user: publicUser(user) }
 }
