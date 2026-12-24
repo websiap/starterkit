@@ -269,7 +269,7 @@ const plugin = definePlugin({
     absensiListShifts: read(({ sql }, search: string) => shifts.listShifts(sql, search)),
     absensiSaveShift: write(({ sql }, input: ShiftInput, id?: number) => shifts.saveShift(sql, input, id)),
     absensiDeleteShift: write(({ sql }, id: number) => shifts.deleteShift(sql, id)),
-    /** One-time import from the old app; reachable only through this RPC stub (scripts/import-zaduna.ts), never through a route. */
+    /** The import from the old app and the demo data (scripts/deliver.mjs). A deployed Worker has no route to it. */
     absensiImportLegacy: write(({ storage }, batch: unknown) => legacy.importBatch(storage, batch)),
     absensiListHolidays: read(({ sql }, search: string) => holidays.listHolidays(sql, search)),
     absensiCreateHoliday: write(({ sql }, input: Holiday) => holidays.createHoliday(sql, input)),

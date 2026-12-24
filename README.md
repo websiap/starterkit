@@ -15,6 +15,7 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 - **Dashboard**: today's present, late, on leave, and not here yet, with who has not checked in.
 - **Laporan**: attendance per day with filters (dates, employee, shift, status), a detail page (both punches, distance from the location, selfies, work reports, audit trail), a CSV export, and audited corrections (add a row, change times, with a required reason).
 - **Rekap bulanan**: one line per employee for a month (present, late, leave, days without a record, overtime), with a CSV export for payroll.
+- **Demo data**: `bun run seed` fills an app without employees with about three months of fictional data (`bun run seed -- --help`; `bun run dev` must be running).
 - **Karyawan, Shift, Lokasi**: master data. A new employee gets a temporary password and a profile (shift, work locations) in one step; **Reset data wajah** lets them register again.
 - **Izin**: approve or reject once (a decision is final). **Pengguna**: accounts. Admins do **not** check in.
 - **Pengaturan**: late tolerance, timezone (WIB, WITA, WIT), **allow picking a photo** (off: the camera is the only way), and **require face verification** (off: a selfie is enough; on: check-in and check-out must match the registered face). They are declared in `src/features/attendance/settings.ts` and edited in the "Absensi" card of `/admin/settings`; code reads them through `getSettings(sql)` in `src/features/attendance/config.ts`.

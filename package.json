@@ -22,7 +22,8 @@
     "sync-main": "bash scripts/sync-main.sh",
     "sync-upstream": "bash scripts/sync-main.sh",
     "check-branches": "bash scripts/check-branches.sh",
-    "release": "bun scripts/tag-release.ts"
+    "release": "bun scripts/tag-release.ts",
+    "seed": "bun scripts/seed.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

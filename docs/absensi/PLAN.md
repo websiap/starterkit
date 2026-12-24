@@ -125,6 +125,12 @@ Rules for every step:
 ### 12. Release 0.2.0 (2026-12-24)
 - [x] Tag `absensi/v0.2.0` with phases 10 and 11 and the starter's changes since 0.1.0. The installer package was built and its catalog fields checked before tagging.
 
+### 13. Demo data and menu groups (2026-12-24, not released)
+- [x] The admin sidebar is grouped: Kehadiran, Data master, Sistem.
+- [x] `bun run seed` (SPEC, "Demo data"). Tests: `src/features/absensi/demo-data.test.ts`.
+- [x] The local import works again: since the starter's plugins, `src/server/db.ts` needs Vite, so the wrangler bridge could no longer host it. Local imports now go through `bun run dev`.
+- [ ] `bun run seed -- --remote` against a deployed app.
+
 ## Log
 
 - 2026-12-24: Released `absensi/v0.2.0`. Upgrading from 0.1.0 runs migration `absensi_0009`; there is no way back to 0.1.0 after it.

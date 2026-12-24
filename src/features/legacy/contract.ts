@@ -1,8 +1,10 @@
 import { isIsoDate, plainObject } from '@/features/common/contract'
+import type { LeaveStatus, LeaveType } from '@/features/leave/contract'
 
 // Shared by the import script and the server: no React, Hono, or database imports.
 // The one-time import from the old PHP/MySQL app (zaduna-absen). The script converts the dump into these batches; the server
 // validates every row again, because a batch is just JSON and the bridge that delivers it is not trusted to have checked it.
+// The demo data (scripts/demo-data.ts) goes in through the same batches.
 
 export const IMPORT_BATCH_MAX = 400
 
@@ -21,6 +23,9 @@ export type ImportUser = {
   /** Shift and work locations by name. Ignored for admins. */
   shift: string | null
   locations: string[]
+  /** Not in the old app; the demo data sets them. */
+  phone?: string
+  joined_on?: string
 }
 export type ImportAttendance = {
   username: string; date: string; location: string | null
@@ -35,12 +40,18 @@ export type ImportOvertime = {
   start_at: string | null; start_lat: number | null; start_lng: number | null
   end_at: string | null; end_lat: number | null; end_lng: number | null
 }
+/** Not in the old app; used by the demo data. */
+export type ImportLeave = {
+  username: string; type: LeaveType; start_date: string; end_date: string; reason: string; status: LeaveStatus
+  created_at: string; decided_at: string | null
+}
 
 export type ImportBatch =
   | { kind: 'master'; shifts: ImportShift[]; locations: ImportLocation[]; holidays: ImportHoliday[] }
   | { kind: 'users'; users: ImportUser[] }
   | { kind: 'attendance'; rows: ImportAttendance[] }
   | { kind: 'overtime'; rows: ImportOvertime[] }
+  | { kind: 'leave'; rows: ImportLeave[] }
 
 export type ImportResult = { kind: ImportBatch['kind']; created: number; skipped: number; problems: string[] }
 

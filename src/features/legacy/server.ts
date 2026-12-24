@@ -1,8 +1,10 @@
 import type { Failure } from '@/features/common/contract'
 import { plainObject, text } from '@/features/common/contract'
+import { parseLeave } from '@/features/leave/contract'
 import { BCRYPT, CLOCK, USERNAME, batchRows, isCoordinate, isInstant, isIsoDate, type ImportBatch, type ImportResult } from './contract'
 
-// Runs inside the Db Durable Object, reachable only through the RPC stub (the import script's temporary bridge), never through a route.
+// Runs inside the Db Durable Object. A deployed Worker has no route to it: only the scripts' temporary bridge reaches it (scripts/deliver.mjs).
+// `bun run dev` adds one for admins (routes/api/admin/import.ts), which the build turns off.
 // Every batch is idempotent: rows that already exist are skipped, so an interrupted import can simply be run again.
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -58,9 +60,10 @@ function users(sql: SqlStorage, batch: Row): ImportResult | Failure {
     const { username, password_hash: hash, role } = row
     const name = text(row.name, 255, true); const position = text(row.position ?? '', 100)
     const active = row.active === true
+    const phone = text(row.phone ?? '', 20); const joinedOn = row.joined_on ?? null
     // A former employee has no password at all: the stored value can never match a login, and the account is inactive anyway.
     const storedHash = hash === null && !active ? '!' : typeof hash === 'string' && BCRYPT.test(hash) ? hash : null
-    if (typeof username !== 'string' || !USERNAME.test(username) || storedHash === null || typeof row.active !== 'boolean' || (role !== 'admin' && role !== 'member') || (role === 'admin' && !active) || !name || position === null) { tally.bad(`Pengguna tidak valid: ${JSON.stringify(username)}`); continue }
+    if (typeof username !== 'string' || !USERNAME.test(username) || storedHash === null || typeof row.active !== 'boolean' || (role !== 'admin' && role !== 'member') || (role === 'admin' && !active) || !name || position === null || phone === null || (joinedOn !== null && !isIsoDate(joinedOn))) { tally.bad(`Pengguna tidak valid: ${JSON.stringify(username)}`); continue }
     if (userId(sql, username) !== null) { tally.skipped++; continue }
     const locations = Array.isArray(row.locations) ? row.locations.filter((value): value is string => typeof value === 'string') : []
     // An account must not be left without its profile, so a missing shift or location is only a note: it is assigned in /admin/employees.
@@ -70,7 +73,7 @@ function users(sql: SqlStorage, batch: Row): ImportResult | Failure {
     if (role === 'member' && locationIds.length !== locations.length) tally.problems.length < PROBLEMS_MAX && tally.problems.push(`${username}: ada lokasi yang tidak ditemukan`)
     const id = sql.exec<{ id: number }>(`INSERT INTO users (username, password_hash, role, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, ${NOW}) RETURNING id`, username, storedHash, role, active ? 1 : 0, active ? 1 : 0).one().id
     if (role === 'member') {
-      const employee = sql.exec<{ id: number }>('INSERT INTO employees (user_id, name, position, shift_id) VALUES (?, ?, ?, ?) RETURNING id', id, name, position, shiftId).one().id
+      const employee = sql.exec<{ id: number }>('INSERT INTO employees (user_id, name, position, shift_id, phone, joined_on) VALUES (?, ?, ?, ?, ?, ?) RETURNING id', id, name, position, shiftId, phone, joinedOn).one().id
       for (const locationId of new Set(locationIds)) sql.exec('INSERT INTO employee_locations (employee_id, location_id) VALUES (?, ?)', employee, locationId)
     }
     tally.created++
@@ -123,12 +126,35 @@ function overtime(sql: SqlStorage, batch: Row): ImportResult | Failure {
   return tally.result('overtime')
 }
 
+function leave(sql: SqlStorage, batch: Row): ImportResult | Failure {
+  const rows = batchRows(batch, 'rows')
+  if (!rows) return invalid
+  const tally = new Tally()
+  for (const row of rows) {
+    const id = userId(sql, row.username)
+    const input = parseLeave(row)
+    const { status, created_at: createdAt } = row; const decidedAt = row.decided_at ?? null
+    const label = `${String(row.username)} ${String(row.start_date)}`
+    if (id === null) { tally.bad(`${label}: pengguna belum diimpor`); continue }
+    // Decided exactly when it is no longer pending.
+    if (!input || (status !== 'pending' && status !== 'approved' && status !== 'rejected') || !isInstant(createdAt) || (status === 'pending') !== (decidedAt === null) || (decidedAt !== null && !isInstant(decidedAt))) { tally.bad(`${label}: data izin tidak valid`); continue }
+    // Like createLeave: no two open or approved requests may overlap. The same request again is a repeated import.
+    const clash = sql.exec(`SELECT 1 FROM leave_requests WHERE user_id = ? AND start_date <= ? AND end_date >= ? AND ((start_date = ? AND end_date = ? AND type = ?) OR (status <> 'rejected' AND ? <> 'rejected')) LIMIT 1`,
+      id, input.end_date, input.start_date, input.start_date, input.end_date, input.type, status).toArray()
+    if (clash.length) { tally.skipped++; continue }
+    sql.exec('INSERT INTO leave_requests (user_id, type, start_date, end_date, reason, status, created_at, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      id, input.type, input.start_date, input.end_date, input.reason, status, createdAt, decidedAt)
+    tally.created++
+  }
+  return tally.result('leave')
+}
+
 const invalid: Failure = { error: 'Batch impor tidak valid.', status: 400 }
 
 /** Applies one batch inside a transaction. A batch the shape of which is wrong is refused whole; a bad row is skipped and reported. */
 export function importBatch(storage: Storage, value: unknown): ImportResult | Failure {
   const batch = plainObject(value)
-  const handler = batch && { master, users, attendance, overtime }[String(batch.kind) as ImportBatch['kind']]
+  const handler = batch && { master, users, attendance, overtime, leave }[String(batch.kind) as ImportBatch['kind']]
   if (!batch || !handler) return invalid
   return storage.transactionSync(() => handler(storage.sql, batch))
 }
