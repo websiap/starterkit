@@ -9,7 +9,7 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Label } from '@/ui/components/label'
 import { PasswordInput } from '@/ui/PasswordInput'
 import type { Workspace } from '@/ui/shared'
-import { TOKEN_NOTICE, type InstallerConfig } from '../contract'
+import { CLOUDFLARE_SIGNUP, TOKEN_NOTICE, type InstallerConfig } from '../contract'
 import { CAN_LABELS, connections, openMember, prepareConnection, saveConnection, subscribe, vaultStatus, type Connection, type NewToken, type VaultStatus } from '../deploy/connections'
 import { apiTokenLink, startOAuth } from '../deploy/oauth'
 
@@ -165,7 +165,7 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
     <div className="space-y-3">
       {!apiOnly && <div className="rounded-lg bg-muted/50 p-3 text-sm">
         <p className="font-medium">Belum punya akun Cloudflare?</p>
-        <p className="mt-1 text-muted-foreground"><a className="text-foreground underline" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noreferrer">Buat akun dulu, gratis dengan email</a>. Halamannya berbahasa Inggris. Buka email konfirmasinya, lalu kembali ke tab ini.</p>
+        <p className="mt-1 text-muted-foreground"><a className="text-foreground underline" href={CLOUDFLARE_SIGNUP} target="_blank" rel="noreferrer">Buat akun dulu, gratis dengan email</a>. Halamannya berbahasa Inggris. Buka email konfirmasinya, lalu kembali ke tab ini. <a className="text-foreground underline" href="/panduan#akun-cloudflare" target="_blank" rel="noreferrer">Lihat panduan langkah demi langkah</a></p>
       </div>}
       {oauth && <>
         <p className="text-sm">Sudah punya? Tekan tombol ini, pilih akun Anda di Cloudflare, lalu setujui izinnya. Izin berlaku sekitar satu jam, hanya di tab ini.</p>

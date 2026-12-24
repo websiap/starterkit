@@ -53,6 +53,9 @@ export const releaseSize = ({ worker, packageBytes }: Pick<Offer, 'worker' | 'pa
 
 // Said by name (R2) only where the member has to find it at Cloudflare.
 export const R2_NOTICE = 'Menyimpan foto atau berkas. Cloudflare meminta metode pembayaran untuk mengaktifkan penyimpanannya; pemakaian di atas jatah gratis ditagih.'
+export const CLOUDFLARE_SIGNUP = 'https://dash.cloudflare.com/sign-up'
+/** Opening it gives an account that has none its workers.dev subdomain. */
+export const WORKERS_DASHBOARD = 'https://dash.cloudflare.com/?to=/:account/workers-and-pages'
 export const R2_DASHBOARD = 'https://dash.cloudflare.com/?to=/:account/r2/overview'
 export const TOKEN_NOTICE = 'WebSIAP meneruskan permintaan Anda ke Cloudflare menggunakan token. Jika Anda mengaktifkan sinkronisasi, browser mengenkripsi token sebelum disimpan di WebSIAP.'
 

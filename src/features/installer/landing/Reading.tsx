@@ -1,5 +1,5 @@
 import type { Child } from 'hono/jsx'
-import { CLOUDFLARE_GRANTS, CLOUDFLARE_TOKENS, R2_DASHBOARD } from '../contract'
+import { CLOUDFLARE_GRANTS, CLOUDFLARE_SIGNUP, CLOUDFLARE_TOKENS, R2_DASHBOARD, WORKERS_DASHBOARD } from '../contract'
 import { Facts, Glyph, Help, Out, Points, Section, Steps, tight, type Site } from './ui'
 
 // The pages that explain (docs/installer/website/SPEC.md §3.3, §3.4, §3.6). Every sentence about what WebSIAP stores or
@@ -153,13 +153,30 @@ export function Guide({ site }: { site: Site }) {
   return <>
     <Head title="Panduan memasang dan merawat aplikasi">Urut dari awal. Anda tidak perlu menulis kode; cukup membuat akun, menekan tombol, dan membaca yang tertulis di layar.</Head>
 
-    <Section id="akun" title="Siapkan akunnya">
+    <Section id="akun" title="Masuk ke WebSIAP">
       <Steps steps={[
         !site.signupOpen ? ['Masuk ke WebSIAP', 'Pendaftaran akun baru sedang ditutup. Yang sudah punya akun tetap bisa masuk.']
           : site.googleOnly ? ['Masuk ke WebSIAP', <>Buka <a href="/login">halaman masuk</a> dan pakai akun Google Anda. Akun WebSIAP dibuat saat pertama kali masuk.</>]
             : ['Daftar di WebSIAP', <>Buka <a href="/signup">halaman daftar</a>, lalu pilih nama pengguna dan kata sandi.</>],
-        ['Buat akun Cloudflare', <>Buka <Out href="https://dash.cloudflare.com/sign-up">halaman daftar Cloudflare</Out>, isi email dan kata sandi, lalu buka email konfirmasinya. Halamannya berbahasa Inggris.</>],
+      ]} />
+    </Section>
+
+    <Section id="akun-cloudflare" title="Daftar akun Cloudflare" lede="Gratis dan tidak perlu kartu. Halamannya berbahasa Inggris, jadi tulisan tombolnya kami sebutkan. Kalau sudah punya akun, lewati bagian ini.">
+      <Steps steps={[
+        ['Buka halaman daftar', <>Buka <Out href={CLOUDFLARE_SIGNUP}>halaman daftar Cloudflare</Out>.</>],
+        ['Isi email dan kata sandi', 'Isi Email dengan alamat yang masih Anda pakai, dan Password dengan kata sandi baru. Lalu tekan Create Account.'],
+        ['Buka email konfirmasinya', 'Cari email dari Cloudflare, lalu tekan link di dalamnya. Kalau tidak ada, periksa folder Spam.'],
+        ['Email belum datang? Kirim ulang', 'Di Cloudflare, buka My Profile. Di bagian Email Address, tekan Send verification email. Kalau tombol itu tidak ada, email Anda sudah terkonfirmasi.'],
         ['Simpan kata sandinya', 'Akun Cloudflare memegang semua aplikasi Anda. Kami tidak bisa memulihkannya kalau kata sandinya hilang.'],
+      ]} />
+    </Section>
+
+    <Section id="alamat" title="Aktifkan alamat workers.dev" lede="Ini alamat gratis dari Cloudflare untuk aplikasi Anda, misalnya toko-anda.nama-akun.workers.dev. WebSIAP mengaktifkannya saat memasang, jadi bagian ini hanya perlu kalau pemasangan bilang akun Anda belum punya alamat, atau kalau Anda ingin memilih nama akunnya.">
+      <Steps steps={[
+        ['Buka Workers & Pages', <>Masuk ke Cloudflare, lalu buka <Out href={WORKERS_DASHBOARD}>halaman Workers &amp; Pages</Out>. Alamat akun dibuat otomatis saat halaman ini pertama kali dibuka.</>],
+        ['Periksa alamatnya', 'Cari tulisan Your subdomain. Di situ tertulis nama-akun.workers.dev milik Anda.'],
+        ['Ganti namanya kalau mau', 'Tekan Change di sebelahnya. Lakukan sebelum memasang aplikasi pertama, karena nama ini ikut dalam alamat semua aplikasi di akun itu.'],
+        ['Kembali ke WebSIAP', 'Lanjutkan pemasangan. Kalau tadi gagal, tekan Coba lagi.'],
       ]} />
     </Section>
 
@@ -206,6 +223,8 @@ export function Guide({ site }: { site: Site }) {
       <Facts rows={[
         ['Koneksi Cloudflare berakhir', 'Izinnya memang singkat. Hubungkan lagi, lalu lanjutkan.'],
         ['Pemasangan berhenti di tengah', 'Tekan Coba lagi. Halamannya melanjutkan pemasangan yang sama.'],
+        ['Akun belum punya alamat workers.dev', <>Buka Workers &amp; Pages di Cloudflare sekali, lalu tekan Coba lagi. <a href="#alamat">Lihat langkahnya</a></>],
+        ['Alamat workers.dev satu aplikasi mati', <>Di <Out href={WORKERS_DASHBOARD}>Workers &amp; Pages</Out>, pilih aplikasinya, buka Settings, lalu Domains &amp; Routes. Di baris workers.dev, tekan Enable.</>],
         ['Lupa kata sandi admin aplikasi', 'Di Aplikasi saya, tekan Kelola, lalu Akses admin. Kalau versi aplikasinya mendukung, Anda bisa membuat link pemulihan.'],
         ['Aplikasi berhenti pada hari yang ramai', 'Jatah harian Cloudflare mungkin habis. Jatahnya dihitung ulang pukul 07.00 WIB.'],
       ]} />

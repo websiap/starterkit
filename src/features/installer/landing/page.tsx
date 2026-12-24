@@ -118,7 +118,7 @@ export const STATIC_PAGES: Record<string, Static> = {
   },
   '/panduan': {
     title: 'Panduan memasang dan merawat aplikasi',
-    description: 'Langkah membuat akun Cloudflare, memasang aplikasi, membuat cadangan, memperbarui, dan yang perlu dilakukan kalau macet.',
+    description: 'Langkah membuat akun Cloudflare, mengaktifkan alamat workers.dev, memasang aplikasi, membuat cadangan, memperbarui, dan yang perlu dilakukan kalau macet.',
     content: site => <Guide site={site} />,
   },
   '/biaya': {

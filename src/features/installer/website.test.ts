@@ -271,6 +271,13 @@ describe('what an admin fills in', () => {
     expect(await sitemap()).toEqual([...NONE, ...OWNER_PAGES])
   })
 
+  it('explains the Cloudflare account and the workers.dev address where the installer links to', async () => {
+    const guide = await html('/panduan')
+    for (const id of ['akun-cloudflare', 'alamat']) expect(guide).toContain(`id="${id}"`)
+    expect(guide).toContain('href="https://dash.cloudflare.com/sign-up"')
+    expect(guide).toContain('href="https://dash.cloudflare.com/?to=/:account/workers-and-pages"')
+  })
+
   it('stops saying the code is public once its address is emptied', async () => {
     expect(await html('/data-anda')).toContain('Kode programnya bisa dilihat siapa saja')
     await settings('installer-legal', { 'installer.sourceUrl': '' })
