@@ -3,7 +3,7 @@
 // bar restores the seed. Prototype only: the real rules run in the Durable Object. Names and places are fictional.
 // Bump the version in KEY when the seed's shape changes.
 (() => {
-const KEY = 'ruangujian-proto-v3'
+const KEY = 'ruangujian-proto-v4'
 const MIN = 60_000
 
 /** The app around the pages: its name, roles (the viewer switch), and sidebar (assets/shell.js). */
@@ -43,10 +43,15 @@ const KINDS = {
 const TRIANGLE = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 190" font-family="sans-serif" font-size="16"><rect width="320" height="190" fill="#fff"/><path d="M50 150H250V40Z" fill="#e2eadf" stroke="#296c4e" stroke-width="3"/><path d="M234 150V134H250" fill="none" stroke="#296c4e" stroke-width="2"/><text x="138" y="174">8 cm</text><text x="260" y="100">6 cm</text><text x="136" y="86">x</text></svg>')
 
 const bank = () => ({
-  bank: { id: 1, name: 'Latihan campuran kelas XI', subject: 'Campuran' },
+  banks: [
+    { id: 1, name: 'Latihan campuran kelas XI', subject: 'Campuran', owner: 'Ratna Wulandari', shared: true, active: true },
+    { id: 2, name: 'Matematika XI', subject: 'Matematika', owner: 'Ratna Wulandari', shared: false, active: true },
+    { id: 3, name: 'Grammar kelas XI', subject: 'Bahasa Inggris', owner: 'Hendra Gunawan', shared: true, active: true },
+    { id: 4, name: 'Latihan UN 2019', subject: 'Matematika', owner: 'Ratna Wulandari', shared: false, active: false },
+  ],
   files: { segitiga: TRIANGLE },
   clips: [{ id: 'kantin', name: 'percakapan-kantin.mp3', seconds: 9, size: '1,4 MB', text: 'Good morning, Sari. The library closes at four today, so please return your books before then.' }],
-  passages: [{ id: 1, title: 'Sungai dan kota', body: 'Banyak kota besar tumbuh di tepi sungai. Sungai menyediakan air bersih, jalur angkutan, dan tanah yang subur.\n\nKetika penduduk bertambah, sungai justru sering menjadi tempat pembuangan. Air yang kotor membuat biaya pengolahan naik, dan warga yang tinggal paling dekat dengan sungai menanggung akibatnya lebih dulu.\n\nBeberapa kota mulai membalik keadaan ini. Mereka memindahkan saluran limbah, menanami bantaran, dan membuka jalur pejalan kaki. Setelah warga merasa memiliki sungai itu, sampah berkurang dengan sendirinya.' }],
+  passages: [{ id: 1, bank: 1, title: 'Sungai dan kota', body: 'Banyak kota besar tumbuh di tepi sungai. Sungai menyediakan air bersih, jalur angkutan, dan tanah yang subur.\n\nKetika penduduk bertambah, sungai justru sering menjadi tempat pembuangan. Air yang kotor membuat biaya pengolahan naik, dan warga yang tinggal paling dekat dengan sungai menanggung akibatnya lebih dulu.\n\nBeberapa kota mulai membalik keadaan ini. Mereka memindahkan saluran limbah, menanami bantaran, dan membuka jalur pejalan kaki. Setelah warga merasa memiliki sungai itu, sampah berkurang dengan sendirinya.' }],
   questions: [
     { id: 1, type: 'single', points: 1, body: 'Perhatikan segitiga siku-siku berikut.\n![](file:segitiga)\nBerapa panjang sisi $x$?', content: { options: [{ t: '7 cm' }, { t: '9 cm' }, { t: '10 cm', ok: true }, { t: '14 cm' }] }, explanation: '$x = \\sqrt{8^2 + 6^2} = 10$ cm.' },
     { id: 2, type: 'multiple', points: 2, body: 'Manakah yang termasuk bilangan prima? Pilih semua yang benar.', content: { options: [{ t: '2', ok: true }, { t: '9' }, { t: '13', ok: true }, { t: '21' }, { t: '29', ok: true }] }, explanation: '' },
@@ -59,8 +64,28 @@ const bank = () => ({
     { id: 9, type: 'category', points: 4, body: 'Kelompokkan hewan berikut menurut cara berkembang biaknya.', content: { groups: ['Bertelur', 'Melahirkan'], items: [{ t: 'Ayam', g: 0 }, { t: 'Paus', g: 1 }, { t: 'Penyu', g: 0 }, { t: 'Kelelawar', g: 1 }] }, explanation: '' },
     { id: 10, type: 'blank', points: 2, body: 'Proklamasi kemerdekaan Indonesia dibacakan pada tanggal 17 [[1]] 1945 oleh Ir. [[2]].', content: { blanks: [['Agustus'], ['Soekarno', 'Sukarno']] }, explanation: '' },
     { id: 11, type: 'essay', points: 5, body: 'Menurut pendapatmu, apa satu hal yang bisa dilakukan sekolahmu untuk mengurangi sampah plastik? Jelaskan alasannya.', content: { rubric: 'Satu tindakan yang jelas (2), alasan yang masuk akal (2), bahasa runtut (1).' }, explanation: '' },
-  ],
+    ...[
+      [2, 'Himpunan penyelesaian dari $x^2 - 5x + 6 = 0$ adalah …', ['{1, 6}', '{2, 3}', '{-2, -3}', '{-1, -6}'], 1, ['aljabar', 'mudah']],
+      [2, 'Jika $f(x) = 2x + 3$, nilai $f(4)$ adalah …', ['8', '9', '11', '14'], 2, ['fungsi', 'mudah']],
+      [2, 'Nilai $\\sin 30^\\circ + \\cos 60^\\circ$ adalah …', ['0', '1/2', '1', '2'], 2, ['trigonometri', 'mudah']],
+      [2, 'Akar-akar $2x^2 + px + 8 = 0$ kembar untuk p positif. Nilai p adalah …', ['4', '6', '8', '16'], 2, ['aljabar', 'sulit']],
+      [2, 'Diketahui $\\tan A = 3/4$ dengan A sudut lancip. Nilai $\\cos A$ adalah …', ['3/5', '4/5', '5/4', '3/4'], 1, ['trigonometri', 'sedang']],
+      [2, 'Jika $f(x) = x + 1$ dan $g(x) = x^2$, maka $(g \\circ f)(2)$ adalah …', ['5', '6', '8', '9'], 3, ['fungsi', 'sedang']],
+      [2, 'Periode grafik $y = \\sin 2x$ adalah …', ['90°', '180°', '360°', '720°'], 1, ['trigonometri', 'sulit'], false],
+      [2, 'Bentuk sederhana dari $(3a^2b)^2$ adalah …', ['3a⁴b²', '6a⁴b²', '9a⁴b²', '9a²b²'], 2, ['aljabar', 'mudah']],
+      [3, 'She … to school by bus every day.', ['go', 'goes', 'going', 'gone'], 1, ['tenses', 'mudah']],
+      [3, 'If I … you, I would apologize.', ['am', 'was', 'were', 'be'], 2, ['conditional', 'sulit']],
+      [3, 'The letter … by the headmaster yesterday.', ['signed', 'was signed', 'is signed', 'signs'], 1, ['passive voice', 'sedang']],
+      [4, 'Median dari 4, 7, 7, 9, 12 adalah …', ['4', '7', '8', '9'], 1, ['statistika']],
+      [4, 'Hasil dari $5!$ adalah …', ['20', '60', '100', '120'], 3, ['peluang']],
+    ].map(([bank, body, options, right, tags, active = true], i) => ({ id: 12 + i, bank, type: 'single', points: 1, body, content: { options: options.map((t, n) => ({ t, ok: n === right })) }, explanation: '', tags, active })),
+  ].map((q) => ({ bank: 1, tags: [], active: true, ...q, ...(TAGS[q.id] ? { tags: TAGS[q.id] } : {}) })),
 })
+/** Tags of the questions of bank 1. */
+const TAGS = { 1: ['geometri', 'mudah'], 2: ['bilangan', 'sedang'], 3: ['membaca'], 4: ['membaca'], 5: ['listening'], 6: ['listening'], 8: ['biologi', 'mudah'], 9: ['biologi'], 10: ['sejarah'] }
+
+/** SPEC 7: the settings of a new exam. The kind of institution changes some of them. */
+const settings = (kind) => { const d = KINDS[kind].defaults; return { minutes: 90, least: 0, mixQuestions: true, mixOptions: true, all: false, tries: d.tries, partial: true, pass: null, release: d.release, shows: d.release === 'submit' ? 'answers' : 'score', ranking: d.ranking, watch: true, full: true, lock: d.lock } }
 
 const NAMES = ['Dewi Anggraini', 'Ahmad Fauzan', 'Aisyah Putri', 'Bagas Pratama', 'Bunga Lestari', 'Cahyo Nugroho', 'Citra Maharani', 'Dimas Saputra', 'Eka Safitri', 'Fajar Hidayat', 'Fitri Handayani', 'Galih Ramadhan', 'Hana Permata', 'Ilham Maulana', 'Intan Kusuma', 'Kevin Wijaya', 'Laras Ayu', 'Made Wirawan', 'Maria Simbolon', 'Nadia Rahma', 'Nur Halimah', 'Putra Siregar', 'Rizky Aditya', 'Salsabila Zahra', 'Satria Bima', 'Siti Rohmah', 'Teguh Santoso', 'Vina Oktaviani', 'Wahyu Setiawan', 'Yohanes Tambunan', 'Yulia Rahmawati', 'Zaki Firmansyah']
 
@@ -76,14 +101,14 @@ function moreSessions() {
   const day = (days, hour) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 30, 0, 0); return d.getTime() }
   const base = { entry: 'registered', extra: [], max: 300, askGroup: true, pausedAt: null, pausedMs: 0 }
   return [
-    { ...base, id: 2, name: 'Sesi 2', room: 'Lab Komputer 2', groups: ['XI-2'], proctors: [], token: 'JAMBU', code: 'n4kd82hw3p', startsAt: day(1, 7), endsAt: day(1, 9), closed: false },
-    { ...base, id: 3, name: 'Sesi 3', room: 'Lab Komputer 1', groups: ['XI-3'], proctors: ['Sri Lestari'], token: 'NANAS', code: 'b7xq51mz9t', startsAt: day(-1, 7), endsAt: day(-1, 9), closed: true, missed: [1103, 1106, 1118] },
+    { ...base, exam: 1, id: 2, name: 'Sesi 2', room: 'Lab Komputer 2', groups: ['XI-2'], proctors: [], token: 'JAMBU', code: 'n4kd82hw3p', startsAt: day(1, 7), endsAt: day(1, 9), closed: false },
+    { ...base, exam: 1, id: 3, name: 'Sesi 3', room: 'Lab Komputer 1', groups: ['XI-3'], proctors: ['Sri Lestari'], token: 'NANAS', code: 'b7xq51mz9t', startsAt: day(-1, 7), endsAt: day(-1, 9), closed: true, missed: [1103, 1106, 1118] },
   ]
 }
 
 /** A session that began 20 minutes ago, with 31 simulated participants. Dewi has not entered: that is the exam page. */
 function session(kind) {
-  const now = Date.now(), d = KINDS[kind].defaults
+  const now = Date.now()
   const people = NAMES.map((name, i) => ({ id: i + 1, number: 'XI1-' + String(i + 1).padStart(2, '0'), name, group: 'XI-1', pin: i ? String(100000 + ((i * 7919 * 37) % 899999)) : '482915' }))
   const attempts = {}
   people.slice(1).forEach((p, i) => {
@@ -92,20 +117,22 @@ function session(kind) {
       violations: i === 4 ? 3 : [2, 9, 21].includes(i) ? 1 + (i % 2) : 0, answered: i === 11 ? 11 : 1 + (i * 5) % 8, submittedAt: i === 11 ? now - 2 * MIN : null }
   })
   return {
-    exam: { title: 'Latihan Campuran Semester 1', subject: 'Campuran', minutes: 90, lock: d.lock, release: d.release },
-    session: { id: 1, name: 'Sesi 1', room: 'Lab Komputer 1', entry: 'registered', groups: ['XI-1'], extra: [], proctors: ['Joko Prasetyo'], max: 300, askGroup: true, code: 'k2m7r94vtc', token: 'MANGGA', startsAt: now - 20 * MIN, endsAt: now + 100 * MIN, pausedAt: null, pausedMs: 0, closed: false },
+    exam: { id: 1, title: 'Latihan Campuran Semester 1', subject: 'Campuran', owner: 'Ratna Wulandari', status: 'published', items: [], ...settings(kind) },
+    paper: bank().questions.filter((q) => q.bank === 1), // the published exam's own copy
+    exams: [{ id: 2, title: 'Ulangan harian trigonometri', subject: 'Matematika', owner: 'Ratna Wulandari', status: 'draft', items: [14, 16, 18], ...settings(kind), minutes: 45 }],
+    session: { id: 1, exam: 1, name: 'Sesi 1', room: 'Lab Komputer 1', entry: 'registered', groups: ['XI-1'], extra: [], proctors: ['Joko Prasetyo'], max: 300, askGroup: true, code: 'k2m7r94vtc', token: 'MANGGA', startsAt: now - 20 * MIN, endsAt: now + 100 * MIN, pausedAt: null, pausedMs: 0, closed: false },
     people, attempts, wrong: {}, others: others(), sessions: moreSessions(),
     log: [{ at: now - 6 * MIN, who: 'Joko Prasetyo', what: 'Menambah 5 menit', whom: 'Hana Permata' }],
   }
 }
 
-const seed = () => ({ org: { kind: 'school', name: 'SMA Tunas Harapan', city: 'Malang', tz: 'WIB', ready: true }, ...bank(), ...session('school'), next: { question: 12, passage: 2, person: 33, session: 4 } })
+const seed = () => ({ org: { kind: 'school', name: 'SMA Tunas Harapan', city: 'Malang', tz: 'WIB', ready: true }, ...bank(), ...session('school'), next: { question: 25, passage: 2, person: 33, session: 4, bank: 5, exam: 3 } })
 
 const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v?.questions ? v : null } catch { return null } }
 const db = read() ?? seed()
 const save = () => localStorage.setItem(KEY, JSON.stringify(db))
 // A session of yesterday is over: start a new one, and keep the question bank.
-if (Date.now() > db.session.endsAt + db.session.pausedMs + 30 * MIN) Object.assign(db, session(db.org.kind))
+if (Date.now() > db.session.endsAt + db.session.pausedMs + 30 * MIN) { const { exams, ...fresh } = session(db.org.kind); Object.assign(db, fresh) }
 save()
 PROTO.app.tagline = db.org.name
 const sync = () => { const v = read(); if (v) { Object.keys(db).forEach((k) => delete db[k]); Object.assign(db, v) } }
@@ -125,8 +152,25 @@ const attemptOf = (pid) => db.attempts[pid] ?? fail('Pengerjaan tidak ditemukan.
 const actor = () => PROTO.roles.find((r) => r.id === ui.role)?.user.name ?? PROTO.roles[0].user.name
 const log = (what, pid) => db.log.unshift({ at: Date.now(), who: actor(), what, whom: pid ? db.people.find((p) => p.id === pid)?.name : 'Semua' })
 
+const tagOf = (t) => norm(String(t).replace(/^\s*#/, ''))
+/** Trimmed, lowercase, and unique. */
+function checkTags(tags) {
+  const out = [...new Set(tags.map(tagOf).filter(Boolean))]
+  if (out.length > 5) fail('Paling banyak 5 tag untuk satu soal.')
+  if (out.some((t) => t.length > 30)) fail('Tag paling panjang 30 karakter.')
+  return out
+}
+const bankOf = (id) => db.banks.find((b) => b.id === id)
+const examOf = (id) => id === 1 ? db.exam : db.exams.find((e) => e.id === id)
+/** A question that a new exam may use. */
+const usable = (q) => !!q && q.active && !!bankOf(q.bank)?.active
+/** What an exam asks: the copy made when it was published, or the bank's questions while it is a draft. */
+const paperOf = (e) => e.id === 1 ? db.paper : e.paper ?? e.items.map((id) => db.questions.find((q) => q.id === id)).filter(Boolean)
+const mine = (x) => ui.role !== 'guru' || x.owner === actor()
+
 /** SPEC 3 and 6: what the server refuses for each question type. */
 function checkQuestion(q) {
+  q.tags = checkTags(q.tags ?? [])
   const c = q.content, filled = (list) => list.map((x) => String(x ?? '').trim()).filter(Boolean)
   if (!q.body.trim()) fail('Pertanyaan wajib diisi.')
   if (!(q.points >= 1 && q.points <= 100)) fail('Poin harus antara 1 dan 100.')
@@ -170,6 +214,7 @@ function parseText(text) {
     if ((m = /^([A-Ha-h])[.)]\s+(.*)$/.exec(line))) { q.options.push({ letter: m[1].toUpperCase(), t: m[2] }); into = 'option' }
     else if ((m = /^kunci\s*:\s*(.*)$/i.exec(line))) { q.key = m[1].trim(); into = null }
     else if ((m = /^pembahasan\s*:\s*(.*)$/i.exec(line))) { q.explanation = m[1]; into = 'explanation' }
+    else if ((m = /^tag\s*:\s*(.*)$/i.exec(line))) { q.tags = m[1].split(','); into = null }
     else if ((m = /^poin\s*:\s*(\d+)$/i.exec(line))) { q.points = Number(m[1]); into = null }
     else if (into === 'option') q.options.at(-1).t += ' ' + line
     else if (into) q[into] += '\n' + line
@@ -177,7 +222,7 @@ function parseText(text) {
   return {
     passages: passages.map((p) => ({ from: p.from, to: p.to, body: p.body.trim() })),
     questions: questions.map((r) => {
-      const out = { n: r.n, points: r.points, explanation: r.explanation.trim(), body: r.body.trim(), passageFrom: range(r.n)?.from ?? null, problem: null }
+      const out = { n: r.n, points: r.points, tags: [...new Set((r.tags ?? []).map(tagOf).filter(Boolean))], explanation: r.explanation.trim(), body: r.body.trim(), passageFrom: range(r.n)?.from ?? null, problem: null }
       if (/\[\[.+?\]\]/.test(out.body)) {
         const blanks = []
         out.body = out.body.replace(/\[\[(.+?)\]\]/g, (_, a) => `[[${blanks.push(a.split('/').map((x) => x.trim()).filter(Boolean))}]]`)
@@ -232,17 +277,17 @@ function statusOf(p) {
   return a.status === 'locked' ? 'locked' : a.online ? 'active' : 'offline'
 }
 
-/** Every session of the exam; the first is the one that runs now (app-pengawasan.html). */
-const sessions = () => [db.session, ...db.sessions]
+/** The sessions of an exam, or all; the first is the one that runs now (app-pengawasan.html). */
+const sessions = (exam) => [db.session, ...db.sessions].filter((s) => !exam || s.exam === exam)
 const everyone = () => [...db.people.filter((p) => p.pin).map((p) => ({ ...p, active: true })), ...db.others]
 const endOf = (s) => s.endsAt + s.pausedMs
 const phase = (s) => s.closed || Date.now() > endOf(s) ? 'done' : Date.now() < s.startsAt ? 'coming' : 'open'
 const invited = (s) => s.entry === 'open' ? [] : everyone().filter((p) => p.active && (s.groups.includes(p.group) || s.extra.includes(p.id)))
 /** SPEC 7: a participant may be in only one open or coming session of an exam. */
-const clashes = (s) => { const taken = new Set(sessions().filter((x) => x.id !== s.id && phase(x) !== 'done').flatMap((x) => invited(x).map((p) => p.id))); return invited(s).filter((p) => taken.has(p.id)) }
+const clashes = (s) => { const taken = new Set(sessions(s.exam).filter((x) => x.id !== s.id && phase(x) !== 'done').flatMap((x) => invited(x).map((p) => p.id))); return invited(s).filter((p) => taken.has(p.id)) }
 const started = (s, p) => s.id === 1 ? !!db.attempts[p.id] : phase(s) === 'done' && !(s.missed ?? []).includes(p.id)
 /** Those of a finished session who never started and have no other session waiting. */
-const absent = (s) => phase(s) !== 'done' ? [] : invited(s).filter((p) => !started(s, p) && !sessions().some((x) => x.id !== s.id && invited(x).some((q) => q.id === p.id)))
+const absent = (s) => phase(s) !== 'done' ? [] : invited(s).filter((p) => !started(s, p) && !sessions(s.exam).some((x) => x.id !== s.id && invited(x).some((q) => q.id === p.id)))
 
 window.S = {
   sessions, everyone, phase, invited, absent, STAFF,
@@ -252,8 +297,8 @@ window.S = {
     const out = []
     if (s.entry === 'registered' && !invited(s).length) out.push(`Belum ada ${word('participant').toLowerCase()}.`)
     if (!s.proctors.length) out.push('Belum ada pengawas.')
-    if (s.endsAt - s.startsAt < db.exam.minutes * MIN) out.push('Rentang sesi lebih pendek dari durasi ujian.')
-    if (db.questions.some((q) => q.audio && !db.clips.some((c) => c.id === q.audio))) out.push('Ada audio yang tidak ditemukan.')
+    if (s.endsAt - s.startsAt < examOf(s.exam).minutes * MIN) out.push('Rentang sesi lebih pendek dari durasi ujian.')
+    if (paperOf(examOf(s.exam)).some((q) => q.audio && !db.clips.some((c) => c.id === q.audio))) out.push('Ada audio yang tidak ditemukan.')
     return out
   },
   /** "Kenapa tidak muncul?": why a participant does or does not get this session. */
@@ -267,7 +312,7 @@ window.S = {
     if (!invited(s).some((x) => x.id === p.id)) return no(`${word('group')} ${p.group} tidak ikut sesi ini.`)
     if (phase(s) === 'coming') return no('Sesi belum dibuka. Namanya sudah muncul, tombol Mulai belum.')
     if (phase(s) === 'done') return no('Sesi ini sudah berakhir.')
-    if (db.attempts[p.id]?.status === 'submitted') return no('Sudah mengumpulkan, dan kesempatannya habis.')
+    if (s.id === 1 && db.attempts[p.id]?.status === 'submitted') return no('Sudah mengumpulkan, dan kesempatannya habis.')
     return { ok: true, name: p.name, text: 'Seharusnya muncul. Minta masuk ulang dengan nomor dan PIN.' }
   },
   saveSession(s) {
@@ -310,19 +355,78 @@ window.S = {
       else db.questions.push({ ...copy, id: db.next.question++ })
     })
   },
+  mine, usable, paperOf, examOf, bankOf, tagOf,
+  /** The tags of these questions with their counts, most used first. */
+  tags(list = db.questions) {
+    const count = {}
+    list.forEach((q) => q.tags.forEach((t) => { count[t] = (count[t] ?? 0) + 1 }))
+    return Object.entries(count).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  },
+  saveBank({ id, name, subject, shared }) {
+    if (!name.trim()) fail('Nama bank wajib diisi.')
+    return tx(() => {
+      const data = { name: name.trim(), subject: subject.trim(), shared }, found = bankOf(id)
+      if (found) { Object.assign(found, data); return id }
+      db.banks.push({ id: db.next.bank, ...data, owner: actor(), active: true })
+      return db.next.bank++
+    })
+  },
+  copyBank: (id) => tx(() => {
+    const from = bankOf(id), to = db.next.bank++, ids = {}
+    db.banks.push({ ...from, id: to, name: 'Salinan ' + from.name, owner: actor(), shared: false })
+    db.passages.filter((p) => p.bank === id).forEach((p) => { ids[p.id] = db.next.passage++; db.passages.push({ ...p, id: ids[p.id], bank: to }) })
+    db.questions.filter((q) => q.bank === id).forEach((q) => db.questions.push({ ...JSON.parse(JSON.stringify(q)), id: db.next.question++, bank: to, ...(q.passage ? { passage: ids[q.passage] } : {}) }))
+    return to
+  }),
+  deleteBank: (id) => tx(() => { db.banks = db.banks.filter((b) => b.id !== id); db.questions = db.questions.filter((q) => q.bank !== id); db.passages = db.passages.filter((p) => p.bank !== id) }),
+  /** Drafts that use one of these questions. */
+  draftsWith: (ids) => db.exams.filter((e) => e.status === 'draft' && e.items.some((i) => ids.includes(i))),
+  setBankActive: (id, active) => tx(() => { bankOf(id).active = active }),
+  setActive: (ids, active) => tx(() => { db.questions.filter((q) => ids.includes(q.id)).forEach((q) => { q.active = active }) }),
+  addTags: (ids, tags) => tx(() => { db.questions.filter((q) => ids.includes(q.id)).forEach((q) => { q.tags = checkTags([...q.tags, ...tags]) }) }),
+
+  // Ujian (SPEC 7)
+  exams: () => [db.exam, ...db.exams].filter(mine),
+  createExam(title, subject) {
+    if (!title.trim()) fail('Judul ujian wajib diisi.')
+    return tx(() => { const id = db.next.exam++; db.exams.push({ id, title: title.trim(), subject: subject.trim(), owner: actor(), status: 'draft', items: [], ...settings(db.org.kind) }); return id })
+  },
+  saveExam(id, patch) {
+    const e = { ...examOf(id), ...patch }
+    if (!e.title.trim()) fail('Judul ujian wajib diisi.')
+    if (!(e.minutes >= 5 && e.minutes <= 480)) fail('Durasi harus antara 5 dan 480 menit.')
+    if (!(e.least >= 0 && e.least <= e.minutes)) fail('Waktu paling singkat tidak boleh lebih dari durasi.')
+    if (!(e.tries >= 1 && e.tries <= 10)) fail('Kesempatan harus 1 sampai 10.')
+    if (e.pass !== null && !(e.pass >= 0 && e.pass <= 100)) fail('Nilai minimal harus antara 0 dan 100.')
+    if (new Set(e.items).size > 200) fail('Paling banyak 200 soal untuk satu ujian.')
+    tx(() => { Object.assign(examOf(id), patch) })
+  },
+  publish(id) {
+    const e = examOf(id), list = paperOf(e), off = list.filter((q) => !usable(q)).length
+    if (!list.length) fail('Tambahkan paling sedikit satu soal.')
+    if (off) fail(`${off} soal tidak aktif. Aktifkan lagi atau keluarkan dari ujian.`)
+    tx(() => { const x = examOf(id); x.paper = JSON.parse(JSON.stringify(paperOf(x))); x.status = 'published' })
+  },
+  unpublish(id) {
+    if (id === 1) fail('Ujian ini sudah dikerjakan, jadi soalnya tidak bisa diubah.')
+    const n = sessions(id).length
+    if (n) fail(`Ujian ini punya ${n} sesi. Hapus sesinya dulu.`)
+    tx(() => { const e = examOf(id); e.status = 'draft'; delete e.paper })
+  },
+  deleteExam: (id) => tx(() => { db.exams = db.exams.filter((e) => e.id !== id); db.sessions = db.sessions.filter((s) => s.exam !== id) }),
   deleteQuestion: (id) => tx(() => { db.questions = db.questions.filter((q) => q.id !== id) }),
   moveQuestion: (id, by) => tx(() => {
-    const at = db.questions.findIndex((q) => q.id === id), to = at + by
-    if (to < 0 || to >= db.questions.length) return
-    db.questions.splice(to, 0, ...db.questions.splice(at, 1))
+    const all = db.questions, own = all.filter((q) => q.bank === all.find((x) => x.id === id).bank), other = own[own.findIndex((q) => q.id === id) + by]
+    if (!other) return
+    const a = all.findIndex((q) => q.id === id), b = all.indexOf(other);[all[a], all[b]] = [all[b], all[a]]
   }),
-  savePassage({ id, title, body }) {
+  savePassage({ id, title, body, bank }) {
     if (!title.trim()) fail('Judul bacaan wajib diisi.')
     if (!body.trim()) fail('Isi bacaan wajib diisi.')
     return tx(() => {
       const found = db.passages.find((p) => p.id === id)
       if (found) { Object.assign(found, { title: title.trim(), body }); return found.id }
-      db.passages.push({ id: db.next.passage, title: title.trim(), body })
+      db.passages.push({ id: db.next.passage, bank, title: title.trim(), body })
       return db.next.passage++
     })
   },
@@ -332,15 +436,15 @@ window.S = {
     tx(() => { db.passages = db.passages.filter((p) => p.id !== id) })
   },
   /** Saves the questions without a problem, with the passages they use. */
-  importQuestions({ passages, questions }) {
+  importQuestions({ passages, questions }, bank) {
     const good = questions.filter((q) => !q.problem)
     if (!good.length) fail('Belum ada soal yang bisa disimpan.')
     return tx(() => {
       const ids = {}
       for (const p of passages) if (good.some((q) => q.passageFrom === p.from)) {
-        db.passages.push({ id: db.next.passage, title: p.body.split('\n')[0].slice(0, 40), body: p.body }); ids[p.from] = db.next.passage++
+        db.passages.push({ id: db.next.passage, bank, title: p.body.split('\n')[0].slice(0, 40), body: p.body }); ids[p.from] = db.next.passage++
       }
-      for (const { n, problem, passageFrom, ...q } of good) db.questions.push({ ...q, id: db.next.question++, ...(passageFrom ? { passage: ids[passageFrom] } : {}) })
+      for (const { n, problem, passageFrom, ...q } of good) db.questions.push({ ...q, bank, active: true, id: db.next.question++, ...(passageFrom ? { passage: ids[passageFrom] } : {}) })
       return good.length
     })
   },
@@ -383,9 +487,9 @@ window.S = {
   submit: (pid, by = 'participant') => tx(() => { const a = attemptOf(pid); if (a.status !== 'submitted') Object.assign(a, { status: 'submitted', submittedAt: Date.now(), by }) }),
   /** { score, waiting }: the score is null while an essay waits. */
   score(a) {
-    const points = db.questions.map((q) => grade(q, a.answers?.[q.id]))
+    const points = db.paper.map((q) => grade(q, a.answers?.[q.id]))
     const waiting = points.some((p) => p === null)
-    return { waiting, score: waiting ? null : round(points.reduce((s, p) => s + p, 0) / db.questions.reduce((s, q) => s + q.points, 0) * 100) }
+    return { waiting, score: waiting ? null : round(points.reduce((s, p) => s + p, 0) / db.paper.reduce((s, q) => s + q.points, 0) * 100) }
   },
 
   // Pengawas (SPEC 9); each action is logged.
@@ -411,7 +515,7 @@ window.S = {
     const working = Object.values(db.attempts).filter((a) => a.sim && a.status === 'active')
     const pick = () => working[Math.floor(Math.random() * working.length)]
     if (!working.length) return
-    for (let i = 0; i < 2; i++) { const a = pick(); if (a.online) a.answered = Math.min(db.questions.length, a.answered + 1) }
+    for (let i = 0; i < 2; i++) { const a = pick(); if (a.online) a.answered = Math.min(db.paper.length, a.answered + 1) }
     if (Math.random() < 0.12) { const a = pick(); a.online = !a.online }
     if (Math.random() < 0.06) { const a = pick(); a.violations++; if (db.exam.lock && a.violations >= db.exam.lock) a.status = 'locked' }
   }),

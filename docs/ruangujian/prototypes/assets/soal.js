@@ -77,7 +77,18 @@ function mount(el, q, a, change) {
   draw()
 }
 
-window.Q = { TYPES, esc, text, mount, answered, label: (t) => TYPES[t][0], icon: (t) => TYPES[t][1] }
+/** A question on one line, for lists: pictures and blanks as signs. */
+const brief = (body) => text(body.replace(/!\[\]\(file:[\w-]+\)/g, '🖼').replace(/\[\[\d+\]\]/g, '____').replace(/\s+/g, ' '))
+const tags = (list) => list.map((t) => `<span class="badge badge-secondary font-normal">${esc(t)}</span>`).join('')
+/** An on/off switch; `run` is the inline handler. */
+const toggle = (on, label, run) => `<button type="button" role="switch" aria-checked="${on}" aria-label="${esc(label)}" onclick="${run}" class="inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 ${on ? 'bg-primary' : 'bg-input'}"><span class="size-4 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : ''}"></span></button>`
+/** A menu behind three dots; items are [icon, label, handler, red]. */
+const menu = (label, items) => `<details class="relative shrink-0" name="menu"><summary class="btn btn-ghost btn-icon cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="${esc(label)}"><i data-lucide="ellipsis-vertical"></i></summary><div class="absolute right-0 z-10 mt-1 grid w-56 rounded-lg border bg-popover p-1 shadow-lg" onclick="this.parentElement.open=false">${items.filter(Boolean).map(([icon, text, run, red]) => `<button class="btn btn-ghost justify-start px-2 font-normal ${red ? 'text-destructive' : ''}" onclick="${run}"><i data-lucide="${icon}"></i>${text}</button>`).join('')}</div></details>`
+document.addEventListener('click', (e) => { document.querySelectorAll('details[name=menu][open]').forEach((d) => { if (!d.contains(e.target)) d.open = false }) })
+/** Chips to narrow a list by tag; `run` gets the tag's place in `list`. */
+const filterChips = (list, chosen, run) => list.map(([t, n], i) => `<button type="button" aria-pressed="${chosen === t}" onclick="${run}(${i})" class="btn btn-sm h-8 rounded-full ${chosen === t ? 'border border-primary bg-primary/10 text-primary' : 'btn-outline font-normal'}">${esc(t)} <span class="opacity-60">${n}</span></button>`).join('')
+
+window.Q = { TYPES, esc, brief, tags, toggle, menu, filterChips, text, mount, answered, label: (t) => TYPES[t][0], icon: (t) => TYPES[t][1] }
 
 /** The prototype bar for pages outside the staff app. */
 window.protoBar = (extra = '') => `<div class="no-print flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-dashed border-primary/40 bg-primary/5 px-4 py-1.5 text-xs text-muted-foreground"><span class="font-medium text-foreground">Prototype</span>${extra}<span class="ml-auto flex gap-3"><a href="index.html" class="underline underline-offset-2">Daftar halaman</a><button class="underline underline-offset-2" onclick="S.reset()">Reset data</button></span></div>`

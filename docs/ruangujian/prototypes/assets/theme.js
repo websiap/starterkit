@@ -113,7 +113,7 @@ window.P = {
     if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.className = 'fixed right-4 bottom-4 z-[70] flex flex-col gap-2'; document.body.append(box) }
     const item = document.createElement('div')
     item.className = 'flex items-center gap-2 rounded-lg border bg-popover px-4 py-3 text-sm shadow-lg'
-    item.innerHTML = `<i data-lucide="${kind === 'error' ? 'circle-alert' : 'circle-check'}" class="size-4 ${kind === 'error' ? 'text-destructive' : 'text-success'}"></i><span></span>`
+    item.innerHTML = `<i data-lucide="${kind === 'error' ? 'circle-alert' : 'circle-check'}" class="size-4 shrink-0 ${kind === 'error' ? 'text-destructive' : 'text-success'}"></i><span></span>`
     item.querySelector('span').textContent = message
     box.append(item); P.icons()
     setTimeout(() => item.remove(), 3200)

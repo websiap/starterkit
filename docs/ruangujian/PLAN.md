@@ -19,7 +19,7 @@ Status: not started (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [
 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
 - [x] SPEC approved by the user (2026-12-25).
-- [ ] Prototypes for the main screens reviewed by the user.
+- [x] Prototypes for the main screens reviewed by the user (2026-12-25).
 - [ ] Starter plugins the app does not need disabled in `src/project/config.ts` (from SPEC).
 
 Exit: SPEC approved, prototypes reviewed.

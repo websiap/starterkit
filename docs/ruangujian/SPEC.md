@@ -87,9 +87,9 @@ Ids are integers. Times are ISO strings in UTC, shown in the institution's timez
 
 ### `ujian_banks`, `ujian_passages`, `ujian_questions`
 
-Bank: `id`, `name` (1–100), `subject` (0–60), `owner_id` (users), `shared`, `created_at`.
+Bank: `id`, `name` (1–100), `subject` (0–60), `owner_id` (users), `shared`, `active` (default 1), `created_at`.
 Passage: `id`, `bank_id` (cascade), `title` (1–100, for staff), `body` (1–20,000), `updated_at`.
-Question: `id`, `bank_id` (cascade), `passage_id` NULL (set null), `type`, `body` (1–10,000), `content` (JSON, by type), `explanation` (0–5,000), `points` (1–100, default 1), `audio_id` NULL (files), `audio_plays` (0–5, 0 = no limit), `position`, `updated_at`.
+Question: `id`, `bank_id` (cascade), `passage_id` NULL (set null), `type`, `body` (1–10,000), `content` (JSON, by type), `explanation` (0–5,000), `points` (1–100, default 1), `audio_id` NULL (files), `audio_plays` (0–5, 0 = no limit), `tags` (JSON list, 0–5, each 1–30 characters, lowercase), `active` (default 1), `position`, `updated_at`.
 
 | `type` | UI | `content` |
 |---|---|---|
@@ -154,7 +154,7 @@ On the first visit after `/setup`, an admin gets a wizard of three steps; everyt
 
 1. **Jenis lembaga**: Sekolah, Bimbel, or Umum.
 2. **Identitas**: name (required), city, timezone (WIB, WITA, WIT), logo (the starter's).
-3. **Mulai**: add participants, create a question bank, or load the sample (one bank of 6 questions, one exam, one open session), which can be deleted in one click.
+3. **Mulai**: add participants, create a question bank, or load the sample (one bank of 11 questions that shows every type, one exam, one open session), which can be deleted in one click.
 
 | | Sekolah | Bimbel | Umum |
 |---|---|---|---|
@@ -181,21 +181,26 @@ Screen **Siswa** (or its equivalent): search by name or number, filter by group,
 ## 6. Question banks
 
 - A bank belongs to its maker. **Bagikan** lets other staff read and copy it; only the owner and admins edit it.
-- The editor opens in a sheet over the list (the whole screen on a phone) and shows the question as participants will see it. Previous and next go through the bank. Leaving with unsaved changes asks first: "Perubahan pada soal ini belum disimpan." Points always show; passage, audio, and explanation show only when filled in or added with their button. (User, 2026-12-25.) Order is changed by dragging or with buttons.
+- **The list of banks** is grouped by subject. A bank that is switched off moves to **Nonaktif** at the bottom.
+- **Tags** describe a question (a topic, a level, a year), at most 5, typed with suggestions from the tags already in use; there is no screen to manage them. They are kept in lowercase, without `#`. Several questions can be tagged at once. The list filters by tag, and so does choosing questions for an exam (section 7). "Paling banyak 5 tag untuk satu soal.", "Tag paling panjang 30 karakter."
+- **Nonaktif** switches a question or a whole bank off without deleting it. It stays readable and editable, but is not offered to an exam, neither by hand nor at random. A published exam has its own copy, so nothing changes there; for a draft, see section 7. Switching off a question that a draft uses says so: "Masih dipakai di ujian yang belum terbit: {title}." Deleting asks first, and offers to switch off instead.
+- The editor opens in a sheet over the list (the whole screen on a phone) and shows the question as participants will see it. Previous and next go through the bank. Leaving with unsaved changes asks first: "Perubahan pada soal ini belum disimpan." Points always show; tags, passage, audio, and explanation show only when filled in or added with their button. (User, 2026-12-25.) Order is changed by dragging or with buttons.
 - **Audio** can be added to a question of any type, with a limit on plays (none, or 1–5). Several questions can use the same clip, chosen from those already in the bank.
 - **Bacaan**: a text, with images if needed, that several questions of the bank share. It is written once and edited in one place. Deleting one that questions use is refused: "Bacaan ini masih dipakai {n} soal."
 - **Import** from `.docx`, `.xlsx`, or pasted text, all read in the browser, always with a preview to correct before saving:
-  - Text and Word: numbered questions, options `A.` to `H.`, then a line `Kunci: B` (`Kunci: A, C` for several, `Kunci: teks` without options for a short answer, no key and no options for an essay). A blank is written with its answers in place: `Ibu kota Jepang adalah [[Tokyo]]`, or `[[Tokyo/Tokio]]`. A line `Bacaan untuk soal 3-5:` starts a passage that runs until question 3. Optional `Pembahasan:` and `Poin:`. Pictures in Word are taken along.
+  - Text and Word: numbered questions, options `A.` to `H.`, then a line `Kunci: B` (`Kunci: A, C` for several, `Kunci: teks` without options for a short answer, no key and no options for an essay). A blank is written with its answers in place: `Ibu kota Jepang adalah [[Tokyo]]`, or `[[Tokyo/Tokio]]`. A line `Bacaan untuk soal 3-5:` starts a passage that runs until question 3. Optional `Pembahasan:`, `Poin:`, and `Tag: aljabar, mudah`. Pictures in Word are taken along.
   - Excel (passages are added afterwards): a template to download, one question per row, for every type: `kiri = kanan` for pairs, `pernyataan = benar` for true/false, `item = kelompok` for groups, and items in the right order for ordering.
   - Audio is added afterwards in the editor.
   - A question with a problem is marked with its reason and left out until corrected: "Kunci belum ada.", "Kunci tidak cocok dengan pilihan.", "Rumus dari Word belum bisa dibaca. Tulis ulang dengan $…$."
   - At most 200 questions at a time.
 - Save errors: "Pertanyaan wajib diisi.", "Pilih satu jawaban benar.", "Pilih paling sedikit satu jawaban benar.", "Isi paling sedikit dua pilihan.", "Isi paling sedikit satu bagian kosong.", "Setiap item harus masuk satu kelompok.", "Gambar terlalu besar (maksimal 500 KB).", "Gambar harus berupa JPEG, PNG, atau WebP.", "Audio terlalu besar (maksimal 10 MB). Potong atau kecilkan dulu.", "Audio harus berupa MP3 atau M4A."
-- Deleting a bank or question never touches a published exam.
+- Deleting a bank or question never touches a published exam. A draft loses the question; the confirmation names that draft first.
 
 ## 7. Exams and sessions
 
-An exam takes questions from one or more banks: chosen one by one, or "ambil n soal acak" from a bank. The random choice is made once, when it is added, so everybody gets the same questions. At most 200 questions.
+The exam's page has three tabs: **Soal**, **Pengaturan**, **Sesi**. A draft opens on Soal, a published exam on Sesi.
+
+An exam takes questions from one or more banks, in one sheet: pick a bank, narrow by tag, type, or text, then tick questions, or let **Ambil acak** tick n of those that match. The ticks can be changed before they are added, so the random choice is made once and everybody gets the same questions. Only active questions of active banks are listed. "Hanya ada {n} soal yang cocok." At most 200 questions.
 
 | Setting | Values | Default (school) |
 |---|---|---|
@@ -211,7 +216,8 @@ An exam takes questions from one or more banks: chosen one by one, or "ambil n s
 | Ranking | yes/no | no |
 | Monitoring, full screen, violations before a lock | section 9 | on, on, 3 (0 = never lock) |
 
-- **Terbitkan** copies the questions into the exam and freezes its questions. Refused when empty: "Tambahkan paling sedikit satu soal." Without an attempt, the exam may go back to draft; with one: "Ujian ini sudah dikerjakan, jadi soalnya tidak bisa diubah."
+- **Terbitkan** copies the questions into the exam and freezes its questions. Refused when empty: "Tambahkan paling sedikit satu soal.", and while a question or its bank is switched off: "{n} soal tidak aktif. Aktifkan lagi atau keluarkan dari ujian."; the draft marks those questions, so none disappears unnoticed. Without an attempt or a session, the exam may go back to draft: "Ujian ini punya {n} sesi. Hapus sesinya dulu." With an attempt: "Ujian ini sudah dikerjakan, jadi soalnya tidak bisa diubah."
+- After publishing, only the settings about results can change (release, what it shows, ranking, passing score); the others need the draft again.
 - **Correcting a key** in a published exam: the key, accepted answers, or points of a question. Every submitted attempt is graded again in the same write. Points a teacher gave for essays stay.
 - Exams with attempts can be archived. Only an admin deletes one, after typing its title; its results go too.
 
@@ -248,6 +254,7 @@ Paths: `/` (number and PIN, then the participant's sessions and released results
 
 **Saving.**
 
+- The page says which: "Tersimpan di perangkat" (not sent yet), "Tersimpan" (sent).
 - Every change is kept on the device at once. It goes to the server at most **once every 60 seconds** and only when something changed; also right after a violation, on submit, and when the page is hidden.
 - A save sends the full answers with `revision`; an older revision is ignored, so a late request never overwrites a newer one.
 - Offline: work goes on, "Belum tersimpan. Menunggu koneksi…" shows, and answers are sent when the connection returns. The time keeps running.
@@ -346,6 +353,7 @@ One session of 300 participants and 90 minutes, 40 questions, 20 images, 3 audio
 10. **The time keeps running while an attempt is locked**; a proctor can add minutes.
 11. **Participants are addressed as "kamu"** (`address: 'kamu'`, which covers staff screens too).
 12. **Several questions can share one passage.**
+13. **Questions have tags; banks have none and are grouped by subject. A question or a bank can be switched off without deleting it.** No folders: a question often belongs to several groups at once.
 
 Decisions 8 and 9 were the agent's proposals, approved with this document.
 
@@ -398,5 +406,8 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-41 | Shuffling keeps questions with the same clip or passage together and in order. |
 | TC-42 | Browser: a limited clip plays on an iPhone-sized page after a full download, cannot be paused or moved, and stops at its limit. |
 | TC-43 | Publishing copies a passage once for all its questions; editing the bank's passage leaves the exam unchanged; one in use cannot be deleted. |
+| TC-44 | Tags are trimmed, put in lowercase, and made unique; a sixth tag and one of 31 characters are refused; a filter by tag finds the question. |
+| TC-45 | A question or bank that is switched off is not offered to an exam; publishing a draft that uses one is refused; a published exam keeps its copy. |
+| TC-46 | After publishing, a change to a result setting is kept and a change to the duration is refused. |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px.

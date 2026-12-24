@@ -39,7 +39,7 @@ function render() {
 
 /** Redraws the moving parts only, so typing and an open panel are not disturbed. */
 function update() {
-  const s = S.db.session, total = S.db.questions.length
+  const s = S.db.session, total = S.db.paper.length
   const people = S.db.people.map((p) => ({ p, a: S.db.attempts[p.id], status: S.statusOf(p) }))
   const actions = s.closed ? '<span class="badge badge-secondary">Sesi ditutup</span>' : `<button class="btn btn-outline" onclick="message(null)"><i data-lucide="megaphone"></i>Pesan ke semua</button>${s.pausedAt ? '<button class="btn btn-primary" onclick="S.resume();update()"><i data-lucide="play"></i>Lanjutkan sesi</button>' : '<button class="btn btn-outline" onclick="S.pause();update()"><i data-lucide="pause"></i>Jeda sesi</button>'}<button class="btn btn-outline" onclick="closing()"><i data-lucide="square"></i>Tutup sesi</button>`
   put('actions', actions)
@@ -67,7 +67,7 @@ const show = (id) => { target = id; $('person-body').innerHTML = ''; panel(); P.
 function panel() {
   const p = person(), a = S.db.attempts[p.id], status = S.statusOf(p), [label, badge] = STATUS[status], live = a && status !== 'submitted'
   if (!$('person-body').firstChild) $('person-body').innerHTML = `<div><h3 class="text-lg font-semibold">${esc(p.name)}</h3><p class="text-sm text-muted-foreground">${esc(p.number)} · ${esc(p.group)}</p></div><div id="facts"></div><div id="panel-actions" class="space-y-5"></div>`
-  $('facts').innerHTML = `<div class="kv"><span>Status</span><span class="badge ${badge}">${label}</span></div>${a ? `<div class="kv"><span>Mulai</span><span>${clock(a.startedAt)}</span></div><div class="kv"><span>Dijawab</span><span>${a.answered} dari ${S.db.questions.length}</span></div><div class="kv"><span>Sisa waktu</span><span class="tabular-nums">${live ? time(S.remaining(a)) : '–'}</span></div><div class="kv"><span>Pelanggaran</span><span>${a.violations}</span></div>` : ''}`
+  $('facts').innerHTML = `<div class="kv"><span>Status</span><span class="badge ${badge}">${label}</span></div>${a ? `<div class="kv"><span>Mulai</span><span>${clock(a.startedAt)}</span></div><div class="kv"><span>Dijawab</span><span>${a.answered} dari ${S.db.paper.length}</span></div><div class="kv"><span>Sisa waktu</span><span class="tabular-nums">${live ? time(S.remaining(a)) : '–'}</span></div><div class="kv"><span>Pelanggaran</span><span>${a.violations}</span></div>` : ''}`
   const box = $('panel-actions'); if (box.dataset.for === status) return
   box.dataset.for = status
   box.innerHTML = !live ? `<p class="text-sm text-muted-foreground">${a ? 'Jawaban sudah dikumpulkan.' : 'Belum masuk. Pastikan nomor, PIN, dan token sudah benar.'}</p>` : `

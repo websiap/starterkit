@@ -6,7 +6,10 @@
 <script src="assets/theme.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"></script>
 <script src="assets/data.js"></script>
+<script src="assets/soal.js"></script>
 <script src="assets/shell.js"></script>
 </head>
 <body>
@@ -14,7 +17,7 @@
 <style>#toasts { bottom: 5.5rem }</style>
 <main id="page" data-page="ujian" data-title="Ujian" data-roles="admin guru" class="space-y-6"></main>
 <script>
-// The sessions of one published exam (SPEC 7). The exam's own settings and questions are not in this prototype.
+// The exams (SPEC 7): the list, and one exam (`?ujian=<id>`) with its questions, settings, and sessions.
 const { esc } = UI, $ = (id) => document.getElementById(id), MIN = 60_000
 const low = (key) => S.word(key).toLowerCase(), pad = (n) => String(n).padStart(2, '0')
 const clock = (ms) => new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
@@ -23,20 +26,127 @@ const dateIn = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pa
 const at = (date, time) => date && time ? new Date(`${date}T${time}`).getTime() : null
 const link = (s) => 'ujian.smatunasharapan.sch.id/u/' + s.code
 const byId = (id) => S.sessions().find((s) => s.id === id)
-let draft = null, saved = '', shown = new Set(), current = null
+let draft = null, saved = '', shown = new Set(), current = null, examId = null, tab = 'sessions', open = null
+const exam = () => S.examOf(examId)
 
-const PHASE = { open: ['Sedang berlangsung', 'badge-success'], coming: ['Akan datang', 'badge-secondary'], done: ['Selesai', 'badge-outline'] }
-function render() {
-  const e = S.db.exam, all = S.sessions(), of = (p) => all.filter((s) => S.phase(s) === p).sort((a, b) => p === 'done' ? b.startsAt - a.startsAt : a.startsAt - b.startsAt)
+const TABS = [['questions', 'Soal'], ['settings', 'Pengaturan'], ['sessions', 'Sesi']]
+function fromUrl() { examId = Number(new URLSearchParams(location.search).get('ujian')) || null; open = null; tab = exam()?.status === 'draft' ? 'questions' : 'sessions' }
+function visit(id) { history.pushState(null, '', id ? '?ujian=' + id : 'app-ujian.html'); fromUrl(); render(); scrollTo(0, 0) }
+addEventListener('popstate', () => { fromUrl(); document.body.style.overflow = ''; render() })
+fromUrl()
+const attempt = (change, done) => { try { const v = change(); if (done) P.toast(done); return v ?? true } catch (e) { P.toast(e.message, 'error'); return false } }
+const sum = (list) => list.reduce((n, q) => n + q.points, 0)
+
+function render() { if (exam()) one(); else exams(); P.icons() }
+function exams() {
+  const all = S.exams()
+  const state = (e) => { const of = (p) => S.sessions(e.id).filter((s) => S.phase(s) === p).length; return e.status === 'draft' ? '<span class="badge badge-outline">Draf</span>' : of('open') ? `<span class="badge badge-success">${of('open')} sesi berlangsung</span>` : of('coming') ? `<span class="badge badge-secondary">${of('coming')} sesi akan datang</span>` : '<span class="badge badge-secondary">Terbit</span>' }
+  $('page').innerHTML = `${UI.head('Ujian', `${all.length} ujian`, '<button class="btn btn-primary" onclick="newExam()"><i data-lucide="plus"></i>Buat ujian</button>')}
+    <div class="divide-y rounded-xl border bg-card">${all.map((e) => `<button class="flex w-full flex-wrap items-center gap-x-4 gap-y-2 p-4 text-left hover:bg-muted/50" data-exam="${e.id}" onclick="visit(${e.id})"><span class="min-w-48 flex-1"><span class="block font-medium">${esc(e.title)}</span><span class="text-sm text-muted-foreground">${[e.subject, S.paperOf(e).length + ' soal', e.minutes + ' menit'].filter(Boolean).map(esc).join(' · ')}</span></span>${state(e)}</button>`).join('') || '<p class="p-8 text-center text-sm text-muted-foreground">Belum ada ujian.</p>'}</div>
+    ${titleDialog()}`
+}
+const titleDialog = () => UI.dialog('exam', '<span id="exam-head"></span>', `<form id="exam-form" class="space-y-4" onsubmit="event.preventDefault();saveTitle()">${UI.field('Judul', '<input id="e-title" class="input" maxlength="120" aria-label="Judul" autocomplete="off">')}${UI.field(S.word('subject'), `<input id="e-subject" class="input" maxlength="60" aria-label="${S.word('subject')}" list="e-subjects"><datalist id="e-subjects">${[...new Set(S.db.banks.map((b) => b.subject))].map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}</form>`, '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" type="submit" form="exam-form">Simpan</button>')
+function newExam() { $('exam-head').textContent = exam() ? 'Ubah judul' : 'Ujian baru'; $('e-title').value = exam()?.title ?? ''; $('e-subject').value = exam()?.subject ?? ''; P.open('exam'); $('e-title').focus() }
+function saveTitle() {
+  const title = $('e-title').value, subject = $('e-subject').value
+  if (exam()) { if (attempt(() => S.saveExam(examId, { title, subject }))) { P.close('exam'); render() } return }
+  const id = attempt(() => S.createExam(title, subject)); if (id) { P.close('exam'); visit(id) }
+}
+
+function one() {
+  const e = exam(), list = S.paperOf(e), isDraft = e.status === 'draft'
   $('page').innerHTML = `
-    ${UI.head(esc(e.title), `${S.db.questions.length} soal · ${e.minutes} menit · sudah diterbitkan`, '<button class="btn btn-primary" onclick="openForm(null)"><i data-lucide="plus"></i>Buat sesi</button>')}
-    ${['open', 'coming', 'done'].map((p) => of(p).length ? `<section class="space-y-3"><h2 class="font-semibold">${PHASE[p][0]}</h2><div class="grid gap-3">${of(p).map(card).join('')}</div></section>` : '').join('')}
-    <p class="proto-note">Satu ujian bisa punya banyak sesi: soalnya sama, waktunya beda. Daftar ujian, soal ujian, dan pengaturannya belum ada di prototype ini.</p>
+    <button class="btn btn-ghost btn-sm -mb-3 -ml-2 text-muted-foreground" onclick="visit(null)"><i data-lucide="arrow-left"></i>Semua ujian</button>
+    <div class="flex items-start gap-2"><div class="min-w-0 flex-1">${UI.head(esc(e.title), `${isDraft ? 'Draf' : 'Sudah diterbitkan'} · ${list.length} soal · ${e.minutes} menit`, isDraft ? `<button class="btn ${list.length ? 'btn-primary' : 'btn-outline'}" onclick="publishing()">Terbitkan</button>` : tab === 'sessions' && S.sessions(examId).length ? '<button class="btn btn-primary" onclick="openForm(null)"><i data-lucide="plus"></i>Buat sesi</button>' : '')}</div>
+      ${Q.menu('Pilihan ujian', [['pencil', 'Ubah judul', 'newExam()'], !isDraft && ['undo-2', 'Kembalikan ke draf', "attempt(()=>S.unpublish(examId),'Ujian kembali jadi draf.')&&(tab='questions',render())"], isDraft && ['trash-2', 'Hapus', "ask('Hapus ujian?',exam().title+' dihapus. Soal di bank tidak ikut terhapus.','Hapus',()=>{S.deleteExam(examId);history.replaceState(null,'','app-ujian.html');fromUrl()})", true]])}</div>
+    <div class="tabs-list w-full sm:w-fit" role="tablist">${TABS.map(([k, l]) => `<button class="tabs-trigger sm:px-5" role="tab" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}${k === 'questions' ? ` <span class="opacity-60">${list.length}</span>` : ''}</button>`).join('')}</div>
+    <div class="space-y-6">${{ questions, settings, sessions }[tab]()}</div>
+    ${titleDialog()}
     <div id="form" class="fixed inset-0 z-50 bg-black/50" onclick="if(event.target===this)guard(closeForm)" hidden><div role="dialog" aria-modal="true" aria-labelledby="form-title" class="absolute inset-y-0 right-0 flex w-full flex-col bg-background shadow-lg sm:max-w-lg"></div></div>
+    <div id="picker" data-overlay class="fixed inset-0 z-50 bg-black/50" hidden><div role="dialog" aria-modal="true" aria-labelledby="picker-title" class="absolute inset-y-0 right-0 flex w-full flex-col bg-background shadow-lg sm:max-w-2xl"></div></div>
     ${UI.dialog('discard', 'Buang perubahan?', '<p class="text-sm text-muted-foreground">Perubahan pada sesi ini belum disimpan.</p>', '<button class="btn btn-outline" data-close>Lanjut mengubah</button><button id="discard-yes" class="btn btn-destructive">Buang</button>')}
     ${UI.dialog('why', 'Kenapa tidak muncul?', `<p class="text-sm text-muted-foreground">Tulis nomor ${low('participant')} yang tidak mendapat sesi ini.</p><form class="flex gap-2" onsubmit="event.preventDefault();why()"><input id="why-number" class="input" aria-label="Nomor ${low('participant')}" placeholder="Misalnya XI2-05" autocomplete="off"><button class="btn btn-primary">Cek</button></form><div id="why-answer" role="status"></div>`)}
-    ${UI.dialog('sure', '<span id="sure-title"></span>', '<p id="sure-text" class="text-sm text-muted-foreground"></p>', '<button class="btn btn-outline" data-close>Batal</button><button id="sure-yes" class="btn btn-destructive"></button>')}`
-  P.icons()
+    ${UI.dialog('sure', '<span id="sure-title"></span>', '<p id="sure-text" class="text-sm text-muted-foreground"></p>', '<button class="btn btn-outline" data-close>Batal</button><button id="sure-yes" class="btn"></button>')}`
+  document.querySelectorAll('details[data-set]').forEach((d) => { d.ontoggle = () => { if (d.open) open = d.dataset.set; else if (open === d.dataset.set) open = null } })
+}
+
+// Soal
+function questions() {
+  const e = exam(), list = S.paperOf(e), isDraft = e.status === 'draft', off = isDraft ? list.filter((q) => !S.usable(q)) : []
+  if (!list.length) return '<div class="space-y-4 rounded-xl border border-dashed p-10 text-center"><div class="space-y-1"><p class="font-medium">Belum ada soal</p><p class="text-sm text-muted-foreground">Pilih satu per satu, atau biarkan aplikasi mengambil acak dari bank.</p></div><button class="btn btn-primary" onclick="openPicker()"><i data-lucide="plus"></i>Pilih soal dari bank</button></div>'
+  return `<div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm text-muted-foreground">${list.length} soal, ${sum(list)} poin${isDraft ? '' : '. Soal tidak bisa diubah setelah terbit.'}</p>${isDraft ? '<button class="btn btn-outline" onclick="openPicker()"><i data-lucide="plus"></i>Tambah soal</button>' : ''}</div>
+    ${off.length ? `<p class="flex items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm"><i data-lucide="triangle-alert" class="size-4 shrink-0 text-warning"></i>${off.length} soal tidak aktif. Aktifkan lagi atau keluarkan dari ujian.</p>` : ''}
+    <ol class="divide-y rounded-xl border bg-card">${list.map((q, i) => { const ok = !isDraft || S.usable(q); return `<li class="flex items-start gap-3 p-3 sm:p-4" data-item="${q.id}"><span class="w-6 shrink-0 text-right text-sm text-muted-foreground tabular-nums">${i + 1}</span><div class="min-w-0 flex-1 space-y-1 ${ok ? '' : 'opacity-60'}"><div class="line-clamp-2">${Q.brief(q.body)}</div><div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>${[Q.label(q.type), q.points + ' poin', S.bankOf(q.bank)?.name].filter(Boolean).map(esc).join(' · ')}</span>${ok ? '' : '<span class="badge badge-outline">Nonaktif</span>'}</div></div>
+      ${isDraft ? `${ok || !S.mine(S.bankOf(q.bank)) ? '' : `<button class="btn btn-outline btn-sm" onclick="S.setActive([${q.id}],true);S.setBankActive(${q.bank},true);render()">Aktifkan</button>`}<button class="btn btn-ghost btn-icon -my-1.5" aria-label="Keluarkan soal ${i + 1}" onclick="S.saveExam(examId,{items:exam().items.filter((id)=>id!==${q.id})});render()"><i data-lucide="x"></i></button>` : ''}</li>` }).join('')}</ol>`
+}
+let pick = null
+function openPicker() {
+  const banks = S.db.banks.filter((b) => b.active && (S.mine(b) || b.shared)), first = banks.find((b) => b.subject === exam().subject) ?? banks[0]
+  pick = { bank: first?.id, tag: null, type: '', query: '', ids: new Set() }
+  $('picker').firstElementChild.innerHTML = `
+    <header class="flex items-center border-b p-4"><h2 id="picker-title" class="flex-1 font-semibold">Pilih soal</h2><button class="btn btn-ghost btn-icon" data-close aria-label="Tutup"><i data-lucide="x"></i></button></header>
+    <div class="space-y-3 border-b p-4"><select id="k-bank" class="input bg-card" aria-label="Bank soal" onchange="pick.bank=Number(this.value);pick.tag=null;pick.type='';drawMatches()">${banks.map((b) => `<option value="${b.id}" ${b.id === pick.bank ? 'selected' : ''}>${esc(b.name)}${S.mine(b) ? '' : ' (milik ' + esc(b.owner) + ')'}</option>`).join('')}</select>
+      <div class="flex gap-2"><input id="k-query" class="input flex-1 bg-card" placeholder="Cari soal" aria-label="Cari soal" oninput="pick.query=this.value;drawMatches()"><select id="k-type" class="input w-40 bg-card" aria-label="Tipe soal" onchange="pick.type=this.value;drawMatches()"></select></div><div id="k-tags" class="flex flex-wrap gap-1.5" role="group" aria-label="Saring menurut tag"></div></div>
+    <div class="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 text-sm"><span id="k-count" class="flex-1"></span><label class="flex items-center gap-2">Ambil acak<input id="k-random" type="number" min="1" class="input h-8 w-16 bg-card" value="5"></label><button class="btn btn-outline btn-sm" onclick="random()"><i data-lucide="shuffle"></i>Ambil</button></div>
+    <div id="k-list" class="min-h-0 flex-1 overflow-y-auto"></div>
+    <footer class="flex items-center gap-2 border-t p-4"><span id="k-chosen" class="mr-auto text-sm text-muted-foreground"></span><button class="btn btn-outline" data-close>Batal</button><button id="k-add" class="btn btn-primary" onclick="addPicked()"></button></footer>`
+  P.open('picker'); drawMatches()
+}
+const inPick = () => S.db.questions.filter((q) => q.bank === pick.bank && q.active)
+const pickTags = () => S.tags(inPick())
+const byTag = (i) => { const t = pickTags()[i][0]; pick.tag = pick.tag === t ? null : t; drawMatches() }
+const matching = () => { const t = pick.query.trim().toLowerCase(); return inPick().filter((q) => (!pick.tag || q.tags.includes(pick.tag)) && (!pick.type || q.type === pick.type) && (!t || (q.body + ' ' + q.tags.join(' ')).toLowerCase().includes(t))) }
+/** Not named `matches`: inside an inline handler that is the element's own method. */
+function drawMatches() {
+  const list = matching(), used = exam().items, types = [...new Set(inPick().map((q) => q.type))]
+  $('k-tags').innerHTML = Q.filterChips(pickTags(), pick.tag, 'byTag')
+  $('k-type').hidden = types.length < 2; $('k-type').innerHTML = '<option value="">Semua tipe</option>' + types.map((t) => `<option value="${t}" ${pick.type === t ? 'selected' : ''}>${Q.label(t)}</option>`).join('')
+  $('k-count').textContent = `${list.length} soal cocok`
+  $('k-list').innerHTML = list.length ? `<ul class="divide-y">${list.map((q) => { const has = used.includes(q.id); return `<li><label class="flex items-start gap-3 px-4 py-3 ${has ? 'opacity-55' : 'cursor-pointer hover:bg-muted/50'}"><input type="checkbox" class="mt-1 size-4 shrink-0 accent-primary" data-pick="${q.id}" ${has || pick.ids.has(q.id) ? 'checked' : ''} ${has ? 'disabled' : ''} onchange="this.checked?pick.ids.add(${q.id}):pick.ids.delete(${q.id});chosen()"><span class="min-w-0 flex-1 space-y-1"><span class="line-clamp-2">${Q.brief(q.body)}</span><span class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><span>${Q.label(q.type)} · ${q.points} poin${has ? ' · sudah ada di ujian ini' : ''}</span>${Q.tags(q.tags)}</span></span></label></li>` }).join('')}</ul>` : '<p class="p-8 text-center text-sm text-muted-foreground">Tidak ada soal yang cocok.</p>'
+  chosen()
+}
+function chosen() { const n = pick.ids.size; $('k-chosen').textContent = n ? `${n} dipilih` : ''; $('k-add').textContent = n ? `Tambahkan ${n} soal` : 'Tambahkan'; $('k-add').disabled = !n }
+/** Ticks n of the matching questions; the teacher can still change the ticks. */
+function random() {
+  const n = Number($('k-random').value), free = matching().filter((q) => !exam().items.includes(q.id) && !pick.ids.has(q.id))
+  if (!(n >= 1)) return P.toast('Isi jumlah soal.', 'error')
+  if (free.length < n) return P.toast(`Hanya ada ${free.length} soal yang cocok.`, 'error')
+  free.map((q) => [Math.random(), q.id]).sort((a, b) => a[0] - b[0]).slice(0, n).forEach(([, id]) => pick.ids.add(id)); drawMatches()
+}
+function addPicked() { const n = pick.ids.size; if (attempt(() => S.saveExam(examId, { items: [...exam().items, ...pick.ids] }), `${n} soal ditambahkan.`)) { P.close('picker'); render() } }
+
+// Pengaturan: four groups, each closed with its present values in one line.
+const RELEASE = { hand: 'Diumumkan olehmu', submit: 'Langsung setelah mengumpulkan', closed: 'Setelah semua sesi ditutup' }
+function settings() {
+  const e = exam(), fixed = e.status !== 'draft'
+  const row = (label, hint, control) => `<div class="flex items-center justify-between gap-4 py-2.5"><div class="min-w-0"><div class="text-sm font-medium">${label}</div>${hint ? `<div class="text-xs text-muted-foreground">${hint}</div>` : ''}</div>${control}</div>`
+  const num = (key, label, min, max, unit = '') => `<span class="flex shrink-0 items-center gap-2 text-sm"><input type="number" class="input w-20 bg-card" aria-label="${label}" min="${min}" max="${max}" value="${e[key] ?? ''}" onchange="setting('${key}',this.value===''?null:Number(this.value))">${unit}</span>`
+  const on = (key, label) => Q.toggle(e[key], label, `setting('${key}',${!e[key]})`)
+  const choose = (key, label, options) => `<select class="input w-44 shrink-0 bg-card sm:w-60" aria-label="${label}" onchange="setting('${key}',this.value)">${Object.entries(options).map(([k, l]) => `<option value="${k}" ${e[key] === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+  const group = (key, icon, title, now, html, always) => `<details data-set="${key}" name="set" class="group" ${open === key ? 'open' : ''}><summary class="flex cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden"><i data-lucide="${icon}" class="size-5 shrink-0 text-muted-foreground"></i><span class="min-w-0 flex-1"><span class="block font-medium">${title}</span><span class="block text-sm text-muted-foreground">${now.filter(Boolean).join(', ')}</span></span><i data-lucide="chevron-down" class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"></i></summary><fieldset class="divide-y px-4 pb-3 sm:pl-12 disabled:opacity-60" ${fixed && !always ? 'disabled' : ''}>${html}</fieldset></details>`
+  const lower = (t) => t[0].toLowerCase() + t.slice(1)
+  return `${fixed ? '<p class="text-sm text-muted-foreground">Ujian sudah terbit, jadi hanya bagian Hasil yang masih bisa diubah.</p>' : ''}
+  <div class="divide-y rounded-xl border bg-card">
+    ${group('time', 'clock', 'Waktu', [`${e.minutes} menit`, e.tries > 1 ? `boleh ${e.tries} kali` : 'satu kali mengerjakan', e.least && `paling singkat ${e.least} menit`], row('Durasi', '', num('minutes', 'Durasi', 5, 480, 'menit')) + row('Kesempatan', 'Yang dipakai nilai terbaik.', num('tries', 'Kesempatan', 1, 10, 'kali')) + row('Boleh dikumpulkan setelah', '0 berarti kapan saja.', num('least', 'Boleh dikumpulkan setelah', 0, 480, 'menit')))}
+    ${group('questions', 'list-checks', 'Soal dan penilaian', [e.mixQuestions && e.mixOptions ? 'soal dan pilihan diacak' : e.mixQuestions ? 'soal diacak' : e.mixOptions ? 'pilihan diacak' : 'tidak diacak', e.partial && 'jawaban sebagian dinilai', e.all && 'semua wajib dijawab'].map((x, i) => i || !x ? x : x[0].toUpperCase() + x.slice(1)), row('Acak urutan soal', 'Soal dengan bacaan atau audio yang sama tetap berdekatan.', on('mixQuestions', 'Acak urutan soal')) + row('Acak pilihan jawaban', '', on('mixOptions', 'Acak pilihan jawaban')) + row('Nilai jawaban yang benar sebagian', 'Misalnya 2 dari 3 pasangan benar.', on('partial', 'Nilai jawaban yang benar sebagian')) + row('Semua soal wajib dijawab', '', on('all', 'Semua soal wajib dijawab')))}
+    ${group('results', 'award', 'Hasil', [RELEASE[e.release], e.shows === 'score' ? 'nilai saja' : 'nilai dan pembahasan', e.pass !== null && `lulus mulai ${e.pass}`, e.ranking && 'dengan peringkat'], row('Kapan hasil terlihat', '', choose('release', 'Kapan hasil terlihat', RELEASE)) + row('Yang terlihat', '', choose('shows', 'Yang terlihat', { score: 'Nilai saja', answers: 'Nilai, jawaban, dan pembahasan' })) + row('Nilai minimal lulus', 'KKM. Boleh kosong.', num('pass', 'Nilai minimal lulus', 0, 100)) + row('Tampilkan peringkat', '', on('ranking', 'Tampilkan peringkat')), true)}
+    ${group('watch', 'shield', 'Pengawasan', e.watch ? [e.lock ? `Terkunci setelah ${e.lock} pelanggaran` : 'Pelanggaran hanya dicatat', e.full && 'layar penuh'] : ['Tidak diawasi'], row('Catat kalau keluar dari halaman ujian', 'Tidak bisa mencegah HP kedua.', on('watch', 'Catat kalau keluar dari halaman ujian')) + (e.watch ? row('Minta layar penuh', 'Tidak berlaku di iPhone.', on('full', 'Minta layar penuh')) + row('Kunci setelah', '0 berarti tidak pernah dikunci.', num('lock', 'Kunci setelah', 0, 50, 'pelanggaran')) : ''))}
+  </div>`
+}
+const setting = (key, value) => { attempt(() => S.saveExam(examId, { [key]: key === 'pass' ? value : value ?? 0 })); render() }
+function publishing() {
+  const e = exam(), list = S.paperOf(e), off = list.filter((q) => !S.usable(q)).length
+  if (!list.length || off) return attempt(() => S.publish(examId))
+  ask('Terbitkan ujian?', `${list.length} soal, ${e.minutes} menit. Setelah terbit, soalnya tidak bisa diubah, dan kamu bisa membuat sesi.`, 'Terbitkan', () => { S.publish(examId); tab = 'sessions'; P.toast('Ujian diterbitkan.') }, 'btn-primary')
+}
+
+// Sesi
+const PHASE = { open: 'Sedang berlangsung', coming: 'Akan datang', done: 'Selesai' }
+function sessions() {
+  const e = exam(), all = S.sessions(examId), of = (p) => all.filter((s) => S.phase(s) === p).sort((a, b) => p === 'done' ? b.startsAt - a.startsAt : a.startsAt - b.startsAt)
+  if (e.status === 'draft') return '<div class="rounded-xl border border-dashed p-10 text-center"><p class="font-medium">Terbitkan dulu ujiannya</p><p class="text-sm text-muted-foreground">Setelah terbit, kamu bisa menjadwalkan sesi di sini.</p></div>'
+  if (!all.length) return `<div class="space-y-4 rounded-xl border border-dashed p-10 text-center"><div class="space-y-1"><p class="font-medium">Belum ada sesi</p><p class="text-sm text-muted-foreground">Sesi menentukan kapan ujian dibuka dan siapa yang ikut.</p></div><button class="btn btn-primary" onclick="openForm(null)"><i data-lucide="plus"></i>Buat sesi</button></div>`
+  return ['open', 'coming', 'done'].map((p) => of(p).length ? `<section class="space-y-3"><h2 class="font-semibold">${PHASE[p]}</h2><div class="grid gap-3">${of(p).map(card).join('')}</div></section>` : '').join('')
 }
 function card(s) {
   const phase = S.phase(s), people = S.invited(s), problems = phase === 'done' ? [] : S.readiness(s), absent = S.absent(s)
@@ -46,20 +156,17 @@ function card(s) {
   return `<article class="space-y-3 rounded-xl border bg-card p-4" data-session="${s.id}">
     <div class="flex flex-wrap items-start gap-x-3 gap-y-2"><div class="min-w-0 flex-1"><h3 class="font-medium">${esc(s.name)}</h3><p class="text-sm">${dayOf(s.startsAt)}, ${clock(s.startsAt)}–${dateIn(s.startsAt) === dateIn(s.endsAt) ? '' : dayOf(s.endsAt).toLowerCase() + ', '}${clock(s.endsAt + s.pausedMs)}</p></div>
       ${phase === 'open' ? '<a class="btn btn-primary" href="app-pengawasan.html"><i data-lucide="monitor"></i>Awasi</a>' : ''}
-      <details class="relative" name="menu"><summary class="btn btn-ghost btn-icon cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="Pilihan lain untuk ${esc(s.name)}"><i data-lucide="ellipsis-vertical"></i></summary><div class="absolute right-0 z-10 mt-1 grid w-56 rounded-lg border bg-popover p-1 shadow-lg" onclick="this.parentElement.open=false">${menu(s, phase)}</div></details></div>
+      ${Q.menu('Pilihan lain untuk ' + s.name, menu(s, phase))}</div>
     <div class="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">${fact('users', esc(who || 'Belum dipilih'))}${s.room ? fact('map-pin', esc(s.room)) : ''}${fact('user-check', esc(s.proctors.join(', ') || 'Tanpa pengawas'))}${phase === 'coming' ? '' : fact('pencil-line', `${started} mengerjakan`)}</div>
     ${problems.length ? `<div class="flex flex-wrap items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm"><i data-lucide="triangle-alert" class="size-4 shrink-0 text-warning"></i><span class="flex-1">${problems.map(esc).join(' ')}</span><button class="btn btn-outline btn-sm" onclick="openForm(${s.id})">Lengkapi</button></div>` : phase === 'coming' ? '<p class="flex items-center gap-1.5 text-sm text-success"><i data-lucide="circle-check" class="size-4"></i>Siap dijalankan</p>' : ''}
     ${absent.length ? `<div class="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm"><span class="min-w-40 flex-1">${absent.length} ${low('participant')} tidak ikut: ${names(absent)}</span><button class="btn btn-outline btn-sm" onclick="makeup(${s.id})"><i data-lucide="calendar-plus"></i>Buat susulan</button></div>` : ''}
   </article>`
 }
 const names = (list) => esc(list.slice(0, 3).map((p) => p.name).join(', ')) + (list.length > 3 ? `, dan ${list.length - 3} lagi` : '')
-function menu(s, phase) {
-  const item = (icon, label, run, red) => `<button class="btn btn-ghost justify-start px-2 font-normal ${red ? 'text-destructive' : ''}" onclick="${run}"><i data-lucide="${icon}"></i>${label}</button>`
-  return (phase === 'done' ? '' : item('pencil', 'Ubah', `openForm(${s.id})`)) + (s.entry === 'open' ? item('link', 'Salin tautan', `copy(${s.id})`) : phase === 'done' ? '' : item('circle-question-mark', 'Kenapa tidak muncul?', `openWhy(${s.id})`))
-    + item('printer', 'Cetak daftar hadir', "P.toast('Belum ada di prototype.')") + (phase === 'open' ? item('square', 'Tutup sesi', `closing()`, true) : phase === 'coming' ? item('trash-2', 'Hapus', `removing(${s.id})`, true) : '')
-}
+const menu = (s, phase) => [phase !== 'done' && ['pencil', 'Ubah', `openForm(${s.id})`], s.entry === 'open' ? ['link', 'Salin tautan', `copy(${s.id})`] : phase !== 'done' && ['circle-question-mark', 'Kenapa tidak muncul?', `openWhy(${s.id})`],
+  ['printer', 'Cetak daftar hadir', "P.toast('Belum ada di prototype.')"], phase === 'open' ? ['square', 'Tutup sesi', 'closing()', true] : phase === 'coming' && ['trash-2', 'Hapus', `removing(${s.id})`, true]]
 const copy = (id) => { navigator.clipboard?.writeText('https://' + link(byId(id))).catch(() => {}); P.toast('Tautan disalin.') }
-function ask(title, text, yes, run) { $('sure-title').textContent = title; $('sure-text').textContent = text; $('sure-yes').textContent = yes; $('sure-yes').onclick = () => { P.close('sure'); run(); render() }; P.open('sure') }
+function ask(title, text, yes, run, style = 'btn-destructive') { $('sure-yes').className = 'btn ' + style; $('sure-title').textContent = title; $('sure-text').textContent = text; $('sure-yes').textContent = yes; $('sure-yes').onclick = () => { P.close('sure'); run(); render() }; P.open('sure') }
 const removing = (id) => ask('Hapus sesi?', `${byId(id).name} dihapus dari jadwal. Belum ada yang mengerjakan.`, 'Hapus', () => S.deleteSession(id))
 const closing = () => ask('Tutup sesi?', 'Semua pengerjaan yang masih berjalan dikumpulkan sekarang. Ini tidak bisa dibatalkan.', 'Tutup sesi', () => S.close())
 function openWhy(id) { current = id; $('why-number').value = ''; $('why-answer').innerHTML = ''; P.open('why'); $('why-number').focus() }
@@ -74,7 +181,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('form') && !$('
 function blank() {
   const day = new Date(); day.setDate(day.getDate() + 1); day.setHours(7, 30, 0, 0)
   const start = day.getTime()
-  return { id: null, name: `Sesi ${S.sessions().length + 1}`, room: '', entry: S.KINDS[S.db.org.kind].defaults.entry, groups: [], extra: [], proctors: [], max: 300, askGroup: true, token: 'baru', startsAt: start, endsAt: start + (S.db.exam.minutes + 30) * MIN }
+  return { id: null, exam: examId, name: `Sesi ${S.sessions(examId).length + 1}`, room: '', entry: S.KINDS[S.db.org.kind].defaults.entry, groups: [], extra: [], proctors: [], max: 300, askGroup: true, token: 'baru', startsAt: start, endsAt: start + (exam().minutes + 30) * MIN }
 }
 function openForm(id, start) {
   draft = JSON.parse(JSON.stringify(start ?? (id ? byId(id) : blank()))); saved = start ? '' : JSON.stringify(draft)
@@ -90,7 +197,7 @@ function drawForm() {
   const people = S.everyone(), body = $('form-body')?.scrollTop ?? 0
   const more = (key, label) => shown.has(key) ? '' : `<button type="button" class="btn btn-ghost btn-sm -ml-2 text-muted-foreground" onclick="shown.add('${key}');drawForm()"><i data-lucide="plus"></i>${label}</button>`
   $('form').firstElementChild.innerHTML = `
-    <header class="flex items-center border-b p-4"><div class="min-w-0 flex-1"><h2 id="form-title" class="font-semibold">${draft.id ? 'Ubah sesi' : 'Sesi baru'}</h2><p class="truncate text-sm text-muted-foreground">${esc(S.db.exam.title)}</p></div><button class="btn btn-ghost btn-icon" onclick="guard(closeForm)" aria-label="Tutup"><i data-lucide="x"></i></button></header>
+    <header class="flex items-center border-b p-4"><div class="min-w-0 flex-1"><h2 id="form-title" class="font-semibold">${draft.id ? 'Ubah sesi' : 'Sesi baru'}</h2><p class="truncate text-sm text-muted-foreground">${esc(exam().title)}</p></div><button class="btn btn-ghost btn-icon" onclick="guard(closeForm)" aria-label="Tutup"><i data-lucide="x"></i></button></header>
     <div id="form-body" class="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
       <div class="grid grid-cols-2 gap-3"><div class="space-y-2"><label class="label" for="s-name">Nama sesi</label><input id="s-name" class="input bg-card" maxlength="60" value="${esc(draft.name)}" oninput="draft.name=this.value"></div><div class="space-y-2"><label class="label" for="s-room">Ruang</label><input id="s-room" class="input bg-card" maxlength="60" value="${esc(draft.room)}" oninput="draft.room=this.value"></div></div>
       <div class="space-y-2"><div class="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]"><div class="col-span-2 space-y-2 sm:col-span-1"><label class="label" for="s-date">Tanggal</label><input id="s-date" type="date" class="input bg-card" value="${dateIn(draft.startsAt)}" ${running() ? 'disabled' : ''} onchange="times()"></div><div class="space-y-2"><label class="label" for="s-start">Mulai</label><input id="s-start" type="time" class="input bg-card" value="${timeIn(draft.startsAt)}" ${running() ? 'disabled' : ''} onchange="times()"></div><div class="space-y-2"><label class="label" for="s-end">Selesai</label><input id="s-end" type="time" class="input bg-card" value="${timeIn(draft.endsAt)}" onchange="times()"></div></div>
@@ -114,7 +221,7 @@ function times() {
 }
 /** What the form can already say before it is saved. */
 function notes() {
-  const minutes = S.db.exam.minutes, span = Math.round((draft.endsAt - draft.startsAt) / MIN)
+  const minutes = exam().minutes, span = Math.round((draft.endsAt - draft.startsAt) / MIN)
   const [tone, text] = span <= 0 ? ['text-destructive', 'Waktu selesai harus setelah waktu mulai.'] : span < minutes ? ['text-warning', `Rentang sesi lebih pendek dari durasi ujian. Waktu mengerjakan paling lama ${span} menit, bukan ${minutes}.`] : ['text-muted-foreground', `Durasi ujian ${minutes} menit. Boleh terlambat masuk sampai ${span - minutes} menit tanpa kehilangan waktu.`]
   $('time-note').className = 'text-sm ' + tone; $('time-note').textContent = text
   if (draft.entry === 'open') return void ($('who-note').textContent = '')
@@ -126,8 +233,7 @@ function addPerson(input) { const p = S.everyone().find((x) => input.value === `
 function saveSession() {
   try { S.saveSession({ ...draft, token: draft.token === 'baru' ? 'DURIAN' : draft.token }); closeForm(); P.toast('Sesi disimpan.'); render() } catch (e) { P.toast(e.message, 'error') }
 }
-document.addEventListener('click', (e) => { document.querySelectorAll('details[name=menu][open]').forEach((d) => { if (!d.contains(e.target)) d.open = false }) })
-document.addEventListener('DOMContentLoaded', () => S.watch(() => { if ($('form')?.hidden && !document.querySelector('[data-overlay]:not([hidden]), details[open]')) render() }))
+document.addEventListener('DOMContentLoaded', () => S.watch(() => { if (tab === 'sessions' && !($('form') && !$('form').hidden) && !document.querySelector('[data-overlay]:not([hidden]), details[open]')) render() }))
 </script>
 </body>
 </html>

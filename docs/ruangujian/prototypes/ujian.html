@@ -32,7 +32,7 @@ const me = () => S.db.people.find((p) => p.id === pid)
 const attempt = () => S.db.attempts[pid]
 const time = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), p = (n) => String(n).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) }
 const clock = (ms) => new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-const countAnswered = () => S.db.questions.filter((q) => Q.answered(q, attempt().answers[q.id])).length
+const countAnswered = () => S.db.paper.filter((q) => Q.answered(q, attempt().answers[q.id])).length
 const attemptStage = () => !attempt() ? 'home' : attempt().status === 'submitted' ? 'done' : 'work'
 
 function go(next) { stage = next; draw(); scrollTo(0, 0) }
@@ -90,7 +90,7 @@ function confirm() {
   $('app').innerHTML = sheet(`${org()}
     <form id="form" class="space-y-5 rounded-xl border bg-card p-5" novalidate>
       <div><p class="text-sm text-muted-foreground">${esc(me().name)} · ${esc(me().group)}</p><h1 class="text-xl font-semibold">${esc(e.title)}</h1></div>
-      <dl class="grid grid-cols-2 gap-3 text-sm"><div class="rounded-lg bg-muted p-3"><dt class="text-muted-foreground">Waktu kamu</dt><dd class="text-lg font-semibold">${Math.floor(left / MIN)} menit</dd></div><div class="rounded-lg bg-muted p-3"><dt class="text-muted-foreground">Jumlah soal</dt><dd class="text-lg font-semibold">${S.db.questions.length}</dd></div></dl>
+      <dl class="grid grid-cols-2 gap-3 text-sm"><div class="rounded-lg bg-muted p-3"><dt class="text-muted-foreground">Waktu kamu</dt><dd class="text-lg font-semibold">${Math.floor(left / MIN)} menit</dd></div><div class="rounded-lg bg-muted p-3"><dt class="text-muted-foreground">Jumlah soal</dt><dd class="text-lg font-semibold">${S.db.paper.length}</dd></div></dl>
       ${left < e.minutes * MIN ? `<p class="text-sm text-warning">Durasi ujian ${e.minutes} menit, tetapi sesi berakhir pukul ${clock(s.endsAt + s.pausedMs)}.</p>` : ''}
       <div class="space-y-2 text-sm"><h2 class="font-medium">Sebelum mulai</h2><ul class="list-disc space-y-1.5 pl-5 text-muted-foreground">
         <li>Tetap di halaman ini. Membuka aplikasi atau tab lain dan keluar dari layar penuh dicatat sebagai pelanggaran.</li>
@@ -114,7 +114,7 @@ function remember() {
 }
 
 function work() {
-  const a = attempt(), q = S.db.questions[at] ?? S.db.questions[at = 0], total = S.db.questions.length
+  const a = attempt(), q = S.db.paper[at] ?? S.db.paper[at = 0], total = S.db.paper.length
   const passage = S.db.passages.find((p) => p.id === q.passage)
   const old = $('passage'); if (old) scrolls[old.dataset.id] = old.scrollTop
   const top = `<header class="sticky top-0 z-20 border-b bg-background/95 backdrop-blur"><div class="mx-auto flex h-14 max-w-6xl items-center gap-2 px-3">
@@ -152,7 +152,7 @@ function work() {
 
 function numbers() {
   const a = attempt(), cell = (q, i) => { const done = Q.answered(q, a.answers[q.id]), doubt = a.flags[q.id]; return `<button onclick="P.close('numbers');move(${i})" aria-label="Soal ${i + 1}, ${doubt ? 'ragu-ragu' : done ? 'dijawab' : 'kosong'}" class="relative flex h-11 items-center justify-center rounded-lg border text-sm font-medium tabular-nums ${done ? 'border-primary bg-primary text-primary-foreground' : 'bg-card'} ${i === at ? 'ring-2 ring-ring ring-offset-2 ring-offset-background' : ''}">${i + 1}${doubt ? '<span class="absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-background bg-warning"></span>' : ''}</button>` }
-  $('grid').innerHTML = S.db.questions.map(cell).join('')
+  $('grid').innerHTML = S.db.paper.map(cell).join('')
 }
 const move = (to) => { clearInterval(playing?.timer); playing = null; window.speechSynthesis?.cancel(); at = to; local('at', at); draw(); scrollTo(0, 0) }
 const flag = (id) => { S.keep(pid, { flags: { ...attempt().flags, [id]: !attempt().flags[id] } }); changed(); draw() }
@@ -198,7 +198,7 @@ function leave() {
 function shorten() { S.keep(pid, { extraMs: attempt().extraMs - S.remaining(attempt()) + 10_000 }); remember(); tick() }
 
 function summary() {
-  const a = attempt(), empty = S.db.questions.map((q, i) => [q, i + 1]).filter(([q]) => !Q.answered(q, a.answers[q.id])).map(([, n]) => n), doubt = S.db.questions.map((q, i) => [q, i + 1]).filter(([q]) => a.flags[q.id]).map(([, n]) => n)
+  const a = attempt(), empty = S.db.paper.map((q, i) => [q, i + 1]).filter(([q]) => !Q.answered(q, a.answers[q.id])).map(([, n]) => n), doubt = S.db.paper.map((q, i) => [q, i + 1]).filter(([q]) => a.flags[q.id]).map(([, n]) => n)
   const list = (title, ns) => ns.length ? `<div class="space-y-2"><p class="text-sm font-medium">${ns.length} soal ${title}</p><div class="flex flex-wrap gap-1.5">${ns.map((n) => `<button class="btn btn-outline size-10 px-0" onclick="P.close('submit');move(${n - 1})">${n}</button>`).join('')}</div></div>` : ''
   $('summary').innerHTML = (list('belum dijawab', empty) + list('ditandai ragu-ragu', doubt) || '<p>Semua soal sudah dijawab.</p>') + `<p class="text-sm text-muted-foreground">Setelah dikumpulkan, jawaban tidak bisa diubah. ${offline ? '<b class="text-destructive">Kamu sedang tidak terhubung. Tunggu koneksi kembali untuk mengumpulkan.</b>' : ''}</p>`
   $('send').disabled = offline; P.open('submit')

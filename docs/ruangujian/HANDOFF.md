@@ -4,24 +4,20 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-25)
 
-- Repository and branch: `usecase/ruangujian`, in the worktree `../websiap-starterkit-ruangujian`. **Not pushed**: the starter's repository is public, so push only when the user agrees.
-- Current goal: the user reviews the prototypes (PLAN phase 0). SPEC was approved on 2026-12-25. No app code yet.
-- Uncommitted or half-done: none. The review goes on; the user asked for a way to group questions or banks (tags) and to switch one off without deleting it, not yet decided or in SPEC.
+- Repository and branch: `usecase/ruangujian`, in the worktree `../websiap-starterkit-ruangujian`. Pushed to `origin` (public) with the user's consent on 2026-12-25.
+- Current goal: the build plan. The user closed the review of the prototypes on 2026-12-25. SPEC was approved on 2026-12-25. No app code yet.
+- Uncommitted or half-done: none. Tags and switching off (SPEC decision 13) are in SPEC and in the prototypes.
 - Checks: `init-project --check`, `check`, and `test` passed when the project was made (758 tests); only documents changed since.
 
 ## Next
 
-1. The user's remarks on the prototypes; change SPEC first when a remark changes a rule. Then tick "Prototypes reviewed" in `PLAN.md`.
-2. To settle in the review:
-   - SPEC section 4 says the sample bank has 6 questions; the prototype's has 11, one or more of each type.
-   - SPEC section 8 does not name the saved state between two sends. The prototype shows "Tersimpan di perangkat" (kept on the device) and "Tersimpan" (sent).
-3. `PLAN.md` (`websiap-plan`); it is still the template.
+1. `PLAN.md` (`websiap-plan`); it is still the template.
 
 ## What exists
 
 - Documents only. `phases/` still holds the template's example.
-- `prototypes/`: `ujian.html` (participant; `?tautan` for the open link), `app-pengawasan.html`, `app-ujian.html` (the sessions of one exam), `app-soal.html` (editor in a sheet, and text import), `awal.html` (first run). `assets/data.js` holds the seed and the rules, `assets/soal.js` draws a question for the exam and for the editor's preview.
-- Not in the prototypes: reading `.docx`/`.xlsx`, the refusal of a second device, full screen, shuffling, the countdown before a session, the list of exams with an exam's questions and settings, results.
+- `prototypes/`: `ujian.html` (participant; `?tautan` for the open link), `app-pengawasan.html`, `app-ujian.html` (exams; `?ujian=1` for one, with questions, settings, sessions), `app-soal.html` (banks; `?bank=2` for one, with tags, the on/off switch, the editor in a sheet, and text import), `awal.html` (first run). `assets/data.js` holds the seed and the rules, `assets/soal.js` draws a question for the exam and for the editor's preview.
+- Not in the prototypes: reading `.docx`/`.xlsx`, the refusal of a second device, full screen, shuffling, the countdown before a session, the lists of participants and groups, results, item analysis, printing, AI.
 
 ## Good to know
 
