@@ -13,6 +13,7 @@ import { packsOf } from './packages'
 import { closePauses } from './pauses'
 import { payUpfront } from './payments'
 import { planOf, priceFor } from './programs'
+import { checkDebt, writeDebt } from './refills'
 
 // Enrollments (SPEC 6.2): a student in a program, with the plan and the price of each fee copied. The price then stays,
 // until an admin applies a new one (`Terapkan harga baru`).
@@ -155,7 +156,7 @@ export function billedBefore(sql: SqlStorage, studentId: number): BilledBefore[]
  * Voids the unpaid invoices an ended enrollment no longer owes: recurring periods that start after the end and, with
  * `waive`, instalments. An invoice that was part paid or credited, or that also holds something else, stays and is named.
  */
-function releaseInvoices(sql: SqlStorage, enrollment: EnrollmentRow, endOn: string, waive: boolean): StopResult {
+function releaseInvoices(sql: SqlStorage, enrollment: EnrollmentRow, endOn: string, waive: boolean): Pick<StopResult, 'voided' | 'kept'> {
   const rows = sql.exec<{ id: number; number: string; total: number; owed: number; matched: number; lines: number }>(`SELECT x.id, x.number, x.total, x.owed, count(*) AS matched, (SELECT count(*) FROM bimbel_invoice_lines o WHERE o.invoice_id = x.id) AS lines
     FROM bimbel_enrollment_fees f JOIN bimbel_invoice_lines l ON l.enrollment_fee_id = f.id AND l.holds_period = 1 JOIN bimbel_invoices x ON x.id = l.invoice_id
     WHERE f.enrollment_id = ? AND x.voided_at IS NULL AND ((f.plan_type = 'recurring' AND max(l.period_key || '-01', ?) > ?) OR (? = 1 AND f.plan_type = 'installment'))
@@ -165,24 +166,26 @@ function releaseInvoices(sql: SqlStorage, enrollment: EnrollmentRow, endOn: stri
   return { voided: free.length, kept: rows.filter(row => row.owed > 0 && !free.includes(row)).map(row => row.number) }
 }
 
-/** Ends an active enrollment. Instalments stay owed, and go on, unless `waive`. */
+const owedSessions = (sql: SqlStorage, enrollmentId: number) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_student_attendance WHERE enrollment_id = ? AND owed = 1', enrollmentId).one().n
+
+/** Ends an active enrollment. Instalments stay owed, and go on, unless `waive`; owed sessions stay owed. */
 function end(sql: SqlStorage, actor: Pick<Actor, 'userId' | 'username'>, row: EnrollmentRow, status: 'berhenti' | 'selesai', endOn: string, waive: boolean): StopResult {
   sql.exec('UPDATE bimbel_enrollments SET status = ?, end_on = ? WHERE id = ?', status, endOn, row.id)
   closePauses(sql, [row.id], endOn)
   if (waive) sql.exec("UPDATE bimbel_enrollment_fees SET waived = 1 WHERE enrollment_id = ? AND plan_type = 'installment'", row.id)
   const result = releaseInvoices(sql, row, endOn, waive)
   writeAudit(sql, actor, { action: status === 'selesai' ? 'Program selesai' : 'Program dihentikan', branchId: row.branch_id, detail: { enrollmentId: row.id, studentId: row.student_id, program: row.program_name, endOn, waive, voided: result.voided } })
-  return result
+  return { ...result, debt: owedSessions(sql, row.id), billed: null }
 }
 
 /** Ends every active enrollment of a student who leaves (`berhenti`) or graduates (`selesai`), as of today. */
 export function endAll(sql: SqlStorage, actor: Pick<Actor, 'userId' | 'username'>, studentId: number, status: 'berhenti' | 'selesai', waive: boolean): StopResult {
   const today = businessToday(sql)
   const results = sql.exec<EnrollmentRow>(`${ENROLLMENT} WHERE e.student_id = ? AND e.status = 'aktif' ORDER BY e.id`, studentId).toArray().map(row => end(sql, actor, row, status, today, waive))
-  return { voided: results.reduce((sum, result) => sum + result.voided, 0), kept: [...new Set(results.flatMap(result => result.kept))] }
+  return { voided: results.reduce((sum, result) => sum + result.voided, 0), kept: [...new Set(results.flatMap(result => result.kept))], debt: results.reduce((sum, result) => sum + result.debt, 0), billed: null }
 }
 
-/** `{ status, endOn, waive }`: `Akhiri`. On an enrollment that already ended, only `waive` is left to do. */
+/** `{ status, endOn, waive, debt }`: `Akhiri`. `debt` settles owed sessions in the same write (`settleDebt`); without it they stay. On an enrollment that already ended, only `waive` is left to do. */
 export function stopEnrollment(sql: SqlStorage, userId: number, id: number, value: unknown): StopResult | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
@@ -200,7 +203,10 @@ export function stopEnrollment(sql: SqlStorage, userId: number, id: number, valu
   const endOn = input?.endOn === undefined || input.endOn === '' ? today : dateValue(input.endOn)
   // An enrollment that has not started yet may end before its start.
   if (!endOn || endOn > today || (endOn < row.start_on && row.start_on <= today)) return invalid('Tanggal berakhir harus antara tanggal mulai dan hari ini.', { endOn: 'Tanggal berakhir harus antara tanggal mulai dan hari ini.' })
-  return end(sql, actor, row, status, endOn, waive)
+  const choice = input?.debt == null ? null : checkDebt(sql, actor, id, input.debt)
+  if (isError(choice)) return choice
+  const result = end(sql, actor, row, status, endOn, waive)
+  return choice ? { ...result, debt: 0, billed: writeDebt(sql, actor, id, choice) } : result
 }
 
 // ---------- Applying a new price ----------

@@ -164,7 +164,7 @@ export type StudentChange = { student: Student; /** Invoices issued at once on t
 /** One student the admin may pick for the yearly promotion. `nextGrade` is null for grade 12, who graduates. */
 export type PromotionStudent = { id: number; name: string; grade: number; level: Level; nextGrade: number | null; teacherName: string | null; losesTeacher: boolean }
 export type PromotionPreview = { schoolYear: string; students: PromotionStudent[]; onLeave: number; alreadyPromoted: number }
-export type PromotionResult = { schoolYear: string; promoted: number; graduated: number; unassigned: number; skipped: { studentId: number; name: string; message: string }[] }
+export type PromotionResult = { schoolYear: string; promoted: number; graduated: number; unassigned: number; skipped: { studentId: number; name: string; message: string }[]; /** Graduates who still owe sessions. */ debts: { studentId: number; name: string; debt: number }[] }
 export type ImportResult = { created: number }
 
 /** A grade typed in a spreadsheet cell: `TK`, `0`, `3`, `Kelas 3`, `kelas 10`, `SMP 8` is not accepted (a grade is a number). */
@@ -502,10 +502,13 @@ export function parseEnroll(value: unknown, today: string): EnrollInput | Bimbel
 export type EnrollResult = { id: number; invoices: number; /** With `payNow`, when something was due upfront. */ receipt: ReceiptSummary | null; notices: string[] }
 
 /** `voided`: invoices voided with the end. `kept`: numbers of invoices that stay, because something was paid or they hold other fees too. */
-export type StopResult = { voided: number; kept: string[] }
-export const stopNotices = ({ voided, kept }: StopResult): string[] => [
+/** `debt`: owed sessions nobody decided on. `billed`: the invoice for the owed sessions, when that was chosen. */
+export type StopResult = { voided: number; kept: string[]; debt: number; billed: RefillResult | null }
+export const stopNotices = ({ voided, kept, debt, billed }: StopResult): string[] => [
   ...(voided ? [`${voided} tagihan yang belum dibayar dibatalkan.`] : []),
   ...(kept.length ? [`Tagihan yang tetap harus dibayar: ${kept.join(', ')}.`] : []),
+  ...(billed?.owed ? [`Hutang sesi ditagih di ${billed.number}.`] : []),
+  ...(debt ? [debtNotice(debt)] : []),
 ]
 
 /** An enrollment whose copied price differs from the price list for the student's grade, in the month asked for. */
@@ -533,7 +536,7 @@ export type Invoice = {
 /** `amount`: on an invoice, the part of the payment that went to it. */
 export type InvoicePayment = { id: number; number: string; amount: number; paidOn: string; method: PayMethod; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
 /** What was paid on a line, from the balance too, and what credit notes took off it. The rest is owed. */
-export type InvoiceDetail = Omit<Invoice, 'lines'> & { lines: (InvoiceLine & { paid: number; credited: number })[]; payments: InvoicePayment[]; uses: BalanceUse[]; creditNotes: CreditNote[]; /** The invoice this late fee is for. */ lateOf: InvoiceRef | null; /** The late fee this invoice got; at most one, ever. */ lateFee: InvoiceRef | null }
+export type InvoiceDetail = Omit<Invoice, 'lines'> & { lines: (InvoiceLine & { paid: number; credited: number; /** Of a session package. */ pack: { sessions: number; unused: number; used: number } | null })[]; payments: InvoicePayment[]; uses: BalanceUse[]; creditNotes: CreditNote[]; /** The invoice this late fee is for. */ lateOf: InvoiceRef | null; /** The late fee this invoice got; at most one, ever. */ lateFee: InvoiceRef | null }
 type InvoiceRef = { id: number; number: string; voided: boolean }
 /** `totals` cover the whole month, whatever the filter; voided invoices are left out. */
 export type InvoiceList = { items: Invoice[]; total: number; totals: { billed: number; paid: number; owed: number } }
@@ -672,7 +675,7 @@ export type ReceiptView = {
   leftAfter: number
   voided: boolean; voidReason: string | null
 }
-export type ReceiptDetail = ReceiptView & { id: number; token: string; sentAt: string | null; parentPhone: string }
+export type ReceiptDetail = ReceiptView & { id: number; token: string; sentAt: string | null; parentPhone: string; /** Lessons on a session package it paid: voiding it makes them a debt. */ used: number }
 /** `Kartu siswa`: what a student takes part in, owes and paid. */
 /**
  * Something an ended enrollment was already billed for, in an invoice that stands. `through` is the last month it covers,
@@ -693,14 +696,15 @@ export type AutoBillingSettings = { autoBilling: boolean; billingDay: number; ne
 export type BalanceKind = 'lebih' | 'nota' | 'pakai' | 'kembali' | 'batal'
 export const BALANCE_LABEL: Record<BalanceKind, string> = { lebih: 'Uang masuk', nota: 'Nota kredit', pakai: 'Dipakai', kembali: 'Dikembalikan', batal: 'Koreksi' }
 /** A ledger row, with the balance after it. `undoable`: a use or a refund that still stands. */
-export type BalanceEntry = { id: number; date: string; kind: BalanceKind; delta: number; balance: number; note: string; undoable: boolean }
+/** `used`: lessons on a session package it paid. Undoing makes them a debt until the package is paid again. */
+export type BalanceEntry = { id: number; date: string; kind: BalanceKind; delta: number; balance: number; note: string; undoable: boolean; used: number }
 /** The newest row holds what is left. */
 export const balanceIn = (ledger: BalanceEntry[]) => ledger[0]?.balance ?? 0
 /** Balance used on an invoice. `automatic`: when the invoice was issued. */
-export type BalanceUse = { id: number; date: string; amount: number; automatic: boolean; recordedBy: string | null; voided: boolean }
-/** `toBalance`: the part that was paid already and went to the balance; the rest lowered what is owed. */
-export type CreditNote = { id: number; invoiceId: number; number: string; description: string; amount: number; toBalance: number; reason: string; date: string; voided: boolean; voidReason: string | null }
-export type CreditResult = { id: number; toBalance: number }
+export type BalanceUse = { id: number; date: string; amount: number; automatic: boolean; recordedBy: string | null; voided: boolean; used: number }
+/** `toBalance`: the part that was paid already and went to the balance; the rest lowered what is owed. `sessions`: cancelled of a package. */
+export type CreditNote = { id: number; invoiceId: number; lineId: number; number: string; description: string; amount: number; toBalance: number; sessions: number; reason: string; date: string; voided: boolean; voidReason: string | null }
+export type CreditResult = { id: number; toBalance: number; sessions: number }
 /** What the pay sheet asks for. */
 export type OpenInvoices = { items: Invoice[]; balance: number; /** Transfers of the student that wait, so the money is not recorded twice. */ waiting: { payerName: string; amount: number }[] }
 
@@ -814,6 +818,24 @@ export type RefillOffer = {
   sessions: number; expiresDays: number | null; left: number; debt: number; unpaid: number | null
 }
 export type RefillResult = { invoiceId: number; number: string; owed: number }
+
+/** What a debt of sessions would cost (`Selesaikan hutang sesi`): `price` per session, null while the package has none. */
+export type DebtOffer = {
+  studentName: string; programName: string; debt: number; /** The date of the oldest owed lesson. */ since: string | null
+  sessions: number; price: number | null; /** A package that is ordered pays the debt when it is paid. */ unpaid: string | null
+}
+/** `debt` is the number the dialog showed, so a choice that is sent twice counts once. */
+export type DebtInput = { way: 'tagih' | 'hapus'; debt: number; reason: string }
+export const debtNotice = (debt: number) => `Masih hutang ${debt} sesi; selesaikan di Kartu siswa.`
+
+export function parseDebt(value: unknown): DebtInput | BimbelError {
+  const input = asRecord(value)
+  const way = input?.way
+  if (way !== 'tagih' && way !== 'hapus') return invalid('Pilih tagih atau hapus hutangnya.', { way: 'Pilih tagih atau hapus hutangnya.' })
+  const reason = way === 'hapus' ? text(input?.reason, 300) : ''
+  if (reason === null || (way === 'hapus' && !reason)) return invalid('Alasan wajib diisi.', { reason: 'Alasan wajib diisi.' })
+  return { way, debt: intValue(input?.debt, 0, 1_000_000) ?? 0, reason }
+}
 
 // ---------- Student attendance ----------
 

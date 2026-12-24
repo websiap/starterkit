@@ -21,6 +21,7 @@ import { branchParam, useBranch } from './branch'
 import { Field } from './fields'
 import { fullDate } from './labels'
 import { useDefaults } from './me'
+import { UsedWarning } from './Packages'
 import type { PayTarget } from './PaySheet'
 import { VoidReceiptDialog, receiptUrl } from './receipts'
 
@@ -62,6 +63,8 @@ export function GenerateDialog({ branchId, month, onClose }: { branchId: number 
   )
 }
 
+const usedOn = (invoice: Pick<InvoiceDetail, 'lines'>) => invoice.lines.reduce((sum, line) => sum + (line.pack?.used ?? 0), 0)
+
 export function VoidInvoiceDialog({ invoice, onClose }: { invoice: Pick<InvoiceDetail, 'id' | 'studentName' | 'total' | 'lines' | 'lateOf'>; onClose: () => void }) {
   const [again, setAgain] = useState(false)
   if (invoice.lateOf) return (
@@ -73,6 +76,7 @@ export function VoidInvoiceDialog({ invoice, onClose }: { invoice: Pick<InvoiceD
   return (
     <FormDialog title="Batalkan tagihan" description={`${invoice.studentName}: ${invoiceText(invoice)}, ${rupiah(invoice.total)}.`} submit="Batalkan tagihan" busyLabel="Membatalkan…" destructive onClose={onClose}
       onSubmit={async (data) => { await request(`/api/bimbel/invoices/${invoice.id}/void`, 'POST', { reason: data.get('reason'), again }); toast.success('Tagihan dibatalkan.'); onClose() }}>
+      <UsedWarning used={usedOn(invoice)} />
       <Field label="Alasan" htmlFor="cancel-reason"><Input id="cancel-reason" name="reason" required maxLength={300} /></Field>
       <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={again} onCheckedChange={(value) => setAgain(value === true)} />
         <span>Boleh ditagih ulang<span className="block text-xs text-muted-foreground">Centang bila tagihannya salah dan harus terbit lagi. Bila tidak, periode ini tidak akan ditagih lagi.</span></span></label>
@@ -104,7 +108,7 @@ function Records({ title, undoLabel, rows }: { title: string; undoLabel: string;
 
 const InvoiceLink = ({ to, onOpen }: { to: { id: number; number: string }; onOpen: (id: number) => void }) => <button type="button" className="font-mono text-xs text-primary underline" onClick={() => onOpen(to.id)}>{to.number}</button>
 
-type Asking = { invoice: InvoiceDetail } | { receipt: InvoicePayment } | { credit: InvoiceDetail['lines'][number] } | { note: CreditNote } | { use: { id: number; amount: number } }
+type Asking = { invoice: InvoiceDetail } | { receipt: InvoicePayment } | { credit: InvoiceDetail['lines'][number] } | { note: CreditNote } | { use: { id: number; amount: number; used: number } }
 
 /** One invoice: its lines, what paid it (receipts, balance), its credit notes, and voiding any of them. */
 export function InvoiceDrawer({ id, onOpen, onClose, onPay }: { id: string | null; onOpen: (id: number) => void; onClose: () => void; onPay: (target: PayTarget) => void }) {
@@ -158,13 +162,13 @@ export function InvoiceDrawer({ id, onOpen, onClose, onPay }: { id: string | nul
             id: use.id, text: fullDate(use.date), detail: `${use.automatic ? 'otomatis saat terbit' : use.recordedBy ?? '–'}${use.voided ? ' · dibatalkan' : ''}`, amount: rupiah(use.amount), voided: use.voided, undo: pusat ? () => setAsking({ use }) : undefined,
           }))} />
           <Records title="Nota kredit" undoLabel="Batalkan nota kredit" rows={invoice.creditNotes.map(note => ({
-            id: note.id, text: note.reason, detail: `${fullDate(note.date)} · ${note.description}${note.toBalance ? ` · ${rupiah(note.toBalance)} ke saldo` : ''}${note.voided ? ` · dibatalkan: ${note.voidReason}` : ''}`, amount: `−${rupiah(note.amount)}`, voided: note.voided, undo: pusat ? () => setAsking({ note }) : undefined,
+            id: note.id, text: note.reason, detail: `${fullDate(note.date)} · ${note.description}${note.toBalance ? ` · ${rupiah(note.toBalance)} ke saldo` : ''}${note.sessions ? ` · ${note.sessions} sesi dibatalkan` : ''}${note.voided ? ` · dibatalkan: ${note.voidReason}` : ''}`, amount: `−${rupiah(note.amount)}`, voided: note.voided, undo: pusat ? () => setAsking({ note }) : undefined,
           }))} />
         </div>
       )}
     </DetailDrawer>
     {asking && ('invoice' in asking ? <VoidInvoiceDialog invoice={asking.invoice} onClose={close} /> : 'receipt' in asking ? <VoidReceiptDialog receipt={asking.receipt} onClose={close} />
-      : 'note' in asking ? <VoidCreditNoteDialog note={asking.note} onClose={close} /> : invoice && ('credit' in asking ? <CreditNoteDialog invoice={invoice} line={asking.credit} onClose={close} />
+      : 'note' in asking ? <VoidCreditNoteDialog note={asking.note} used={invoice && asking.note.amount > asking.note.toBalance ? usedOn({ lines: invoice.lines.filter(line => line.id === asking.note.lineId) }) : 0} onClose={close} /> : invoice && ('credit' in asking ? <CreditNoteDialog invoice={invoice} line={asking.credit} onClose={close} />
       : <UndoDialog entry={{ ...asking.use, kind: 'pakai' }} studentName={invoice.studentName} onClose={close} />))}
   </>
 }

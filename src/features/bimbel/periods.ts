@@ -21,7 +21,7 @@ export type FeeDiscount = { kind: 'percent' | 'fixed'; value: number; validFrom:
 /** A fee with its copied price. From month `nextFrom` on, a recurring fee costs `nextAmount` (`Terapkan harga baru`). */
 export type Fee = Plan & { name: string; amount: number | null; nextAmount?: number | null; nextFrom?: string | null; discounts?: FeeDiscount[] }
 /** One thing a fee asks for: `amount` less `discount`. `amount` is null while the fee has no price. `sessions`: what a package grants. */
-export type Period = { key: string; dueOn: string; amount: number | null; discount: number; description: string; sessions?: number }
+export type Period = { key: string; dueOn: string; amount: number | null; discount: number; description: string; sessions?: number; /** How many of something `amount` is for, when not one. */ qty?: number }
 type FullPeriod = Omit<Period, 'discount'>
 
 const index = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1

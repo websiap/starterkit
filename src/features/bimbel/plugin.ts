@@ -105,6 +105,8 @@ const plugin = definePlugin({
     bimbelEnrollmentResume: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => pauses.resumeEnrollment(sql, userId, id, input)),
     bimbelRefillOffer: read(({ sql }: RpcContext, userId: number, id: number) => refills.refillOffer(sql, userId, id)),
     bimbelRefill: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => refills.refill(sql, userId, id, input)),
+    bimbelDebtOffer: read(({ sql }: RpcContext, userId: number, id: number) => refills.debtOffer(sql, userId, id)),
+    bimbelDebtSettle: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => refills.settleDebt(sql, userId, id, input)),
     bimbelPriceOffers: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => enrollments.listOffers(sql, userId, branchId, bulan)),
     bimbelPriceOffersApply: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => enrollments.applyOffers(sql, userId, branchId, input)),
 

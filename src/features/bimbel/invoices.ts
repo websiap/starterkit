@@ -10,6 +10,7 @@ import {
 import { businessToday, roundingOf } from './defaults'
 import { discountsIn } from './discounts'
 import { CREDITED_SQL, PAID_SQL } from './line-money'
+import { UNUSED_SQL } from './packages'
 import { addMonths, draft, groupByDue, monthKey, periodsIn, type Draft } from './periods'
 import { planOf, priceFor } from './programs'
 import { firstOfMonth } from './time'
@@ -40,8 +41,8 @@ export function issue(sql: SqlStorage, branch: Branch, studentId: number, issued
     const { id } = sql.exec<{ id: number }>('INSERT INTO bimbel_invoices (number, branch_id, student_id, issued_on, due_on, total, owed) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
       nextNumber(sql, branch, issuedOn), branch.id, studentId, issuedOn, group.dueOn, total, total).one()
     for (const line of group.lines) {
-      sql.exec('INSERT INTO bimbel_invoice_lines (invoice_id, enrollment_fee_id, period_key, category, description, unit_price, discount, amount, sessions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        id, line.feeId, line.key, line.category, line.description, line.amount, line.discount, line.amount - line.discount, line.sessions ?? null)
+      sql.exec('INSERT INTO bimbel_invoice_lines (invoice_id, enrollment_fee_id, period_key, category, description, qty, unit_price, discount, amount, sessions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        id, line.feeId, line.key, line.category, line.description, line.qty ?? 1, line.amount / (line.qty ?? 1), line.discount, line.amount - line.discount, line.sessions ?? null)
     }
     // A package of Rp 0 after its discount is settled at once.
     if (group.lines.some(line => line.sessions)) owedChanged(sql, id)
@@ -205,7 +206,9 @@ export function getInvoice(sql: SqlStorage, userId: number, id: number): Invoice
   const payments = sql.exec<Omit<InvoicePayment, 'voided'> & { voidedAt: string | null }>(`SELECT p.id, p.number, sum(a.amount) AS amount, p.paid_on AS paidOn, p.method, p.voided_at AS voidedAt, p.void_reason AS voidReason, p.sent_at AS sentAt, u.username AS recordedBy
     FROM bimbel_invoice_lines l JOIN bimbel_allocations a ON a.line_id = l.id JOIN bimbel_payments p ON p.id = a.payment_id LEFT JOIN users u ON u.id = p.recorded_by
     WHERE l.invoice_id = ? GROUP BY p.id ORDER BY p.paid_on, p.id`, id).toArray().map(({ voidedAt, ...payment }) => ({ ...payment, voided: voidedAt !== null }))
-  const money = new Map(sql.exec<{ id: number; paid: number; credited: number }>(`SELECT l.id, ${PAID_SQL} AS paid, ${CREDITED_SQL} AS credited FROM bimbel_invoice_lines l WHERE l.invoice_id = ?`, id).toArray().map(({ id, ...line }) => [id, line]))
+  const money = new Map(sql.exec<{ id: number; paid: number; credited: number; sessions: number | null; unused: number; used: number }>(`SELECT l.id, ${PAID_SQL} AS paid, ${CREDITED_SQL} AS credited, l.sessions, ${UNUSED_SQL} AS unused,
+      (SELECT count(*) FROM bimbel_session_lots t JOIN bimbel_student_attendance s ON s.lot_id = t.id WHERE t.line_id = l.id) AS used
+    FROM bimbel_invoice_lines l WHERE l.invoice_id = ?`, id).toArray().map(({ id, sessions, unused, used, ...line }) => [id, { ...line, pack: sessions === null ? null : { sessions, unused, used } }]))
   const [invoice] = withLines(sql, [row])
   const related = sql.exec<{ id: number; number: string; voided: number; base: number }>(`SELECT o.id, o.number, o.voided_at IS NOT NULL AS voided, o.id = x.late_of AS base FROM bimbel_invoices x JOIN bimbel_invoices o ON o.id = x.late_of OR o.late_of = x.id WHERE x.id = ?`, id).toArray()
     .map(({ voided, base, ...other }) => ({ ...other, voided: voided === 1, base: base === 1 }))

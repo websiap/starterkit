@@ -237,19 +237,22 @@ export function moneyProblemsIn(sql: SqlStorage): string[] {
 
 /**
  * What is wrong with the session packages, worked out from the rows and not with `recount`: a lot stands on a line that is
- * paid (one of `paid`) and not voided, and every such line has one; no lot is used beyond its sessions; a lesson that takes
+ * paid (one of `paid`) and not voided, and every such line has one; no lot is used beyond its sessions; one that was credited in full
+ * and never paid holds none; a lesson that takes
  * a session has a lot valid on its day or is owed, any other has neither; and nothing is owed while a session is free for it.
  */
 function sessionProblems(sql: SqlStorage, paid: Set<number>): string[] {
   const problems: string[] = []
-  const packages = sql.exec<{ line: number; enrollment: number; sessions: number; cancelled: number; voided: number; lot: number | null; owner: number | null; expires: string | null; free: number | null; used: number }>(`SELECT l.id AS line, f.enrollment_id AS enrollment, l.sessions,
-      (SELECT coalesce(sum(sessions), 0) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL) AS cancelled, x.voided_at IS NOT NULL AS voided, t.id AS lot, t.enrollment_id AS owner, t.expires_on AS expires, t.free,
+  const packages = sql.exec<{ line: number; enrollment: number; sessions: number; cancelled: number; voided: number; waived: number; lot: number | null; owner: number | null; expires: string | null; free: number | null; used: number }>(`SELECT l.id AS line, f.enrollment_id AS enrollment, l.sessions,
+      (SELECT coalesce(sum(sessions), 0) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL) AS cancelled, x.voided_at IS NOT NULL AS voided,
+      l.amount > 0 AND NOT EXISTS (SELECT 1 FROM bimbel_allocations a WHERE a.line_id = l.id AND a.voided_at IS NULL) AS waived, t.id AS lot, t.enrollment_id AS owner, t.expires_on AS expires, t.free,
       (SELECT count(*) FROM bimbel_student_attendance a WHERE a.lot_id = t.id) AS used
     FROM bimbel_invoice_lines l JOIN bimbel_invoices x ON x.id = l.invoice_id JOIN bimbel_enrollment_fees f ON f.id = l.enrollment_fee_id LEFT JOIN bimbel_session_lots t ON t.line_id = l.id
     WHERE f.plan_type = 'credit'`).toArray()
   for (const row of packages) {
     const grants = !row.voided && paid.has(row.line)
     if (grants !== (row.lot !== null)) problems.push(`package line ${row.line} is ${row.voided ? 'voided' : grants ? 'paid' : 'not paid'} and has ${row.lot === null ? 'no lot' : `lot ${row.lot}`}`)
+    if (row.lot !== null && row.waived && row.sessions !== row.cancelled) problems.push(`package line ${row.line} grants ${row.sessions - row.cancelled} sessions and nobody paid`)
     if (row.lot !== null && (row.owner !== row.enrollment || row.free !== row.sessions - row.cancelled - row.used || row.free < 0)) problems.push(`lot ${row.lot}: ${JSON.stringify(row)}`)
   }
   const lots = new Map(packages.filter(row => row.lot !== null).map(row => [row.lot!, row]))

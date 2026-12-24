@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { badId, body, ids, reply, userId } from '@/features/bimbel/http'
 
-/** `{ status, endOn, waive }`: `Akhiri`. */
+/** `{ status, endOn, waive, debt }`: `Akhiri`. */
 export const POST: Handler<Env> = async (c) => {
   const param = ids(c, 'id')
   if (!param) return badId(c)

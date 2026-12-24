@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase C, step 4**, waiting for the review of steps 1 to 3. Released: phase B (`bimbel/v0.4.0`), phase A (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`. The user approved SPEC on 2026-12-23, and phases B and C with their prototypes on 2026-12-24. Phase C is built in two parts: steps 1 to 3, then a review of the migration and the rules, then steps 4 to 6.
+Status: **Phase C, step 5**. Released: phase B (`bimbel/v0.4.0`), phase A (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`. The user approved SPEC on 2026-12-23, and phases B and C with their prototypes on 2026-12-24. Phase C is built in two parts: steps 1 to 3 (reviewed and accepted on 2026-12-24, migration 0006 final), then steps 4 to 6.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -158,7 +158,7 @@ SPEC §6.14–6.16, 6.17.
 - [x] 1. Migration `bimbel_0006_student_attendance` (attendance with what covers each lesson, lots, `sessions` on package lines and credit notes; tested on v0.4.0 data and on an empty database), named apart from the teachers' `bimbel_attendance`.
 - [x] 2. `student-attendance.ts` and its page `/app/kehadiran`: the day's list from the schedule, extra lessons, teacher and branch admin access.
 - [x] 3. `packages.ts` (`recount`, the one place that writes lots, uses and debt) and `refills.ts`; `credit`: lots on settlement, use by expiry, session debt and what pays it, top-up, expiry moved by leave, the first package paid at registration (decision 28).
-- [ ] 4. Voiding a used package's payment, with its warning (decision 27); credit notes that cancel unused sessions; the debt of an enrollment that ends (decision 25).
+- [x] 4. Voiding a used package's payment, with its warning (decision 27); credit notes that cancel unused sessions; the debt of an enrollment that ends (decision 25).
 - [ ] 5. `usage`: the run bills everything unbilled up to the closed month, supplementary keys, locked attendance.
 - [ ] 6. Remaining sessions on `Kartu siswa`, in the attendance list and as a report; seed data for both plan types. Phone check for teachers.
 
@@ -229,3 +229,4 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-24: phase C step 1: migration `bimbel_0006_student_attendance`. The spec's sketch had a table of uses; instead each lesson keeps which lot covers it, or that it is owed, and a lot its free sessions.
 - 2026-12-24: phase C step 2: student attendance (`student-attendance.ts`, page `Kehadiran siswa`), checked at 360 and 1280 px on a copy with v0.4.0 data. A tap does not use `request`, which reloads every list on the page after a write. The bottom bar of a phone has `Kehadiran siswa` in place of `Siswa saya` (teacher) and `Presensi guru` (admins); both are under `Lainnya`.
 - 2026-12-24: phase C step 3: session packages (`packages.ts`, `refills.ts`, `app/Packages.tsx`). `recount` works an enrollment out anew after every change; money reaches it through `owedChanged` in `allocations.ts`, so no path can be forgotten. `moneyProblems()` checks lots, uses and debt too, and a random order of 400 steps (paying, voiding, balance, credit notes, leave, corrected lessons) found no disagreement. Added to SPEC: one required package per program, a run sells no package but a first one without a price, a refill names the package it shows, lots during a leave.
+- 2026-12-24: phase C step 4: credit notes with `Sesi yang dibatalkan` (a note over all that is left of a package cancels every unused session, which closes the gap of step 3), the warning before a used package's money is undone, and `Selesaikan hutang` (`debtOffer`, `settleDebt` in `refills.ts`), also inside `Akhiri` in one write. Settling makes a package line of exactly the owed sessions: `Tagih` at the price per session, `Hapus` at 0. Tried at 360 and 1280 px.

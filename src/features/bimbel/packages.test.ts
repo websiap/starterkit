@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { EnrollResult, LessonDay, LessonSaved, Pack, ReceiptSummary, RefillOffer, RefillResult, StudentCard } from './contract'
+import { stopNotices, type DebtOffer, type Defaults, type EnrollResult, type InvoiceDetail, type LessonDay, type LessonSaved, type Pack, type PromotionResult, type ReceiptSummary, type RefillOffer, type RefillResult, type StopResult, type StudentCard, type StudentChange } from './contract'
 import { recount } from './packages'
 import { api, done, enrollIn, linesOf, newBranch, newPrice, newProgram, newStaff, newStudent, newTeacher, paid, pay, refused, run, setRules, teacherSession, travel, withSql, type Api } from './test-support'
 import { addDays } from './time'
@@ -257,7 +257,7 @@ describe('TC-39: a package that is no longer paid', () => {
     const { invoiceId } = await refill(a, id)
     await done(pay(a, student.id, [[invoiceId, PRICE - 50_000]]))
     const line = await withSql(sql => sql.exec<{ id: number }>("SELECT id FROM bimbel_invoice_lines WHERE period_key = 'topup-2'").one().id)
-    const note = await done<{ id: number }>(a.post(`/api/bimbel/invoice-lines/${line}/credit-notes`, { amount: 50_000, reason: 'Potongan' }))
+    const note = await done<{ id: number }>(a.post(`/api/bimbel/invoice-lines/${line}/credit-notes`, { amount: 50_000, sessions: 0, reason: 'Potongan' }))
     expect(await pack()).toMatchObject({ left: 3, debt: 0 })
     await done(a.post(`/api/bimbel/credit-notes/${note.id}/void`, { reason: 'Salah' }))
     expect(await pack()).toMatchObject({ left: 0, debt: 1, unpaid: true })
@@ -290,6 +290,74 @@ describe('TC-39: a package that is no longer paid', () => {
     expect(await pack()).toMatchObject({ left: 4, unpaid: true })
     await done(pay(a, student.id, [[invoiceId, PRICE]]))
     expect(await pack()).toMatchObject({ left: 8, unpaid: false })
+  })
+})
+
+describe('a credit note on a package', () => {
+  const lineOf = (key: string) => withSql(sql => sql.exec<{ id: number; invoice: number }>('SELECT id, invoice_id AS invoice FROM bimbel_invoice_lines WHERE period_key = ? ORDER BY id DESC LIMIT 1', key).one())
+  const note = (a: Api, line: number, amount: number, sessions?: unknown, cookie = a.admin) => a.post(`/api/bimbel/invoice-lines/${line}/credit-notes`, { amount, sessions, reason: 'Potongan' }, cookie)
+  const voidNote = (a: Api, id: number) => a.post(`/api/bimbel/credit-notes/${id}/void`, { reason: 'Salah' })
+
+  it('for the whole of an unpaid package grants nothing, and its lessons stay owed; voiding it asks for the money again', async () => {
+    const { a, student, enroll } = await setup()
+    const { id } = await enroll({ payNow: false })
+    await attend(a, id, '2027-03-01')
+    const line = await lineOf('topup-1')
+    // Whatever number was typed: nothing is left of the line, so nothing is left of its sessions.
+    const { id: noteId } = await done<{ id: number }>(note(a, line.id, PRICE, 0))
+    expect([await covered(id), await packOf(a, student.id, id)]).toMatchObject([['03-01: hutang'], { left: 0, debt: 1, unpaid: false }])
+    // The registration fee on the same invoice is still open, and paying it changes nothing here.
+    const { receipt } = { receipt: await done<ReceiptSummary>(pay(a, student.id, [[line.invoice, 50_000]])) }
+    expect(await packOf(a, student.id, id)).toMatchObject({ left: 0, debt: 1, unpaid: false })
+    // The next package can be ordered, and covers it.
+    const next = await topUp(a, student.id, id)
+    expect(await packOf(a, student.id, id)).toMatchObject({ left: 3, debt: 0 })
+    await done(a.post(`/api/bimbel/receipts/${next.receipt!.id}/void`, { reason: 'Salah' }))
+    await done(voidNote(a, noteId))
+    expect(await packOf(a, student.id, id)).toMatchObject({ left: 0, debt: 1, unpaid: true })
+    await done(pay(a, student.id, [[line.invoice, PRICE]]))
+    expect([await covered(id), await packOf(a, student.id, id), receipt.amount]).toMatchObject([['03-01: 1'], { left: 3, debt: 0 }, 50_000])
+  })
+
+  it('for the rest of a part-paid package grants nothing either, in one note or in two', async () => {
+    const { a, student, enroll } = await setup()
+    const { id } = await enroll({ payNow: false })
+    const line = await lineOf('topup-1')
+    await done(pay(a, student.id, [[line.invoice, 50_000 + 100_000]]))
+    await done(note(a, line.id, 100_000, 1))
+    expect(await done(note(a, line.id, 300_000, 0))).toMatchObject({ toBalance: 100_000, sessions: 3 })
+    expect([await packOf(a, student.id, id), await lots(id)]).toMatchObject([{ left: 0, debt: 0, unpaid: false }, [{ free: 0 }]])
+  })
+
+  it('cancels unused sessions of a paid package, never used ones, and voiding it brings them back', async () => {
+    const { a, branch, student, enroll } = await setup()
+    const { id } = await enroll()
+    await travel('2027-03-10T18:00')
+    await attend(a, id, '2027-03-02', '2027-03-03')
+    const line = (await lineOf('topup-1')).id, pack = () => packOf(a, student.id, id)
+    const staff = await newStaff(a, 'admin-sby', branch)
+    await refused(() => note(a, line, 100_000, 3), 400, 'Paling banyak 2 sesi yang belum dipakai.')
+    for (const sessions of [undefined, -1, 1.5]) await refused(() => note(a, line, 100_000, sessions), 400, 'Isi jumlah sesi yang dibatalkan, 0 bila tidak ada.')
+    await refused(() => note(a, line, 100_000, 1, staff), 403, 'Anda tidak punya akses ke halaman ini.')
+    const first = await done<{ id: number }>(note(a, line, 100_000, 1))
+    expect(first).toMatchObject({ toBalance: 100_000, sessions: 1 })
+    expect(await pack()).toMatchObject({ left: 1, debt: 0 })
+    await refused(() => note(a, line, 100_000, 2), 400, 'Paling banyak 1 sesi yang belum dipakai.')
+    await attend(a, id, '2027-03-04', '2027-03-05')
+    // Three used, one cancelled: the fifth lesson has none.
+    expect([await covered(id), await pack()]).toMatchObject([['03-02: 1', '03-03: 1', '03-04: 1', '03-05: hutang'], { left: 0, debt: 1 }])
+    await refused(() => note(a, line, 100_000, 1), 400, 'Paling banyak 0 sesi yang belum dipakai.')
+    await done(voidNote(a, first.id))
+    expect([await covered(id), await pack()]).toMatchObject([['03-02: 1', '03-03: 1', '03-04: 1', '03-05: 1'], { left: 0, debt: 0 }])
+    // All of the money back: the lessons that were held keep their sessions.
+    await done(note(a, line, PRICE, 0))
+    expect(await pack()).toMatchObject({ left: 0, debt: 0 })
+  })
+
+  it('on another line needs no number of sessions, and says none', async () => {
+    const { a, enroll } = await setup()
+    await enroll()
+    expect(await done(note(a, (await lineOf('once')).id, 10_000))).toMatchObject({ sessions: 0 })
   })
 })
 
@@ -326,6 +394,146 @@ describe('TC-43: session debt', () => {
     expect([await packOf(a, student.id, first), await packOf(a, student.id, second)]).toMatchObject([{ left: 0, debt: 2, unpaid: true, refill: false }, { left: 8, debt: 0 }])
     await paid(a, student.id, [[invoices[0]!, PRICE]])
     expect(await packOf(a, student.id, first)).toMatchObject({ left: 6, debt: 0 })
+  })
+})
+
+describe('settling the debt of an enrollment that ends (decision 25)', () => {
+  const debtUrl = (id: number) => `/api/bimbel/enrollments/${id}/debt`
+  const stop = (a: Api, id: number, debt?: unknown, cookie = a.admin) => a.post(`/api/bimbel/enrollments/${id}/stop`, { status: 'berhenti', debt }, cookie)
+  /** 4 sessions paid and 6 lessons: 2 owed. Rp 100.000 a session. */
+  async function owing(over: Record<string, unknown> = {}) {
+    const world = await setup()
+    const { id } = await world.enroll(over)
+    await travel('2027-03-10T18:00')
+    await attend(world.a, id, ...Array.from({ length: 6 }, (_, i) => addDays('2027-03-02', i)))
+    const { a, student } = world
+    return { ...world, id, pack: () => packOf(a, student.id, id), last: async () => (await linesOf(student.id)).at(-1)!, offer: () => done<DebtOffer>(a.get(debtUrl(id))) }
+  }
+  const TWO = { debt: 2, reason: 'Kesalahan jadwal' }
+
+  it('Tagih, with the end: an invoice for exactly the owed lessons, which it covers once it is paid', async () => {
+    const { a, student, id, pack, last, offer } = await owing()
+    expect(await offer()).toEqual({ studentName: 'Ani', programName: 'Privat', debt: 2, since: '2027-03-06', sessions: 4, price: 100_000, unpaid: null })
+    const { billed, debt } = await done<StopResult>(stop(a, id, { way: 'tagih', debt: 2 }))
+    expect([billed, debt, await last()]).toMatchObject([{ owed: 200_000 }, 0, { key: 'topup-2', amount: 200_000, dueOn: '2027-03-10', description: 'Hutang 2 sesi, Paket 4 sesi' }])
+    expect(await withSql(sql => sql.exec("SELECT qty, unit_price, sessions FROM bimbel_invoice_lines WHERE period_key = 'topup-2'").one())).toEqual({ qty: 2, unit_price: 100_000, sessions: 2 })
+    expect(await pack()).toMatchObject({ left: 0, debt: 2, unpaid: true })
+    await done(pay(a, student.id, [[billed!.invoiceId, 200_000]]))
+    expect(await covered(id)).toEqual(['03-02: 1', '03-03: 1', '03-04: 1', '03-05: 1', '03-06: 2', '03-07: 2'])
+    expect((await lots(id))[1]).toMatchObject({ free: 0 })
+  })
+
+  it('Hapus, with the end: an invoice of Rp 0 that covers them at once, with its reason in the audit log; voiding it owes them again', async () => {
+    const { a, student, id, pack, last } = await owing()
+    await refused(() => stop(a, id, { way: 'hapus', debt: 2, reason: ' ' }), 400, 'Alasan wajib diisi.')
+    const { billed, debt } = await done<StopResult>(stop(a, id, { way: 'hapus', ...TWO }))
+    expect([billed, debt, await last(), await pack()]).toMatchObject([{ owed: 0 }, 0, { key: 'topup-2', amount: 0, description: 'Hutang 2 sesi dihapus, Paket 4 sesi' }, { left: 0, debt: 0, unpaid: false }])
+    expect((await covered(id)).slice(-2)).toEqual(['03-06: 2', '03-07: 2'])
+    expect(await withSql(sql => sql.exec<{ detail: string }>("SELECT detail FROM bimbel_audit WHERE action = 'Hutang sesi dihapus'").toArray().map(row => JSON.parse(row.detail)))).toMatchObject([{ studentId: student.id, sessions: 2, amount: 200_000, reason: 'Kesalahan jadwal' }])
+    expect(await done<InvoiceDetail>(a.get(`/api/bimbel/invoices/${billed!.invoiceId}`))).toMatchObject({ status: 'lunas', lines: [{ discount: 200_000, pack: { sessions: 2, unused: 0, used: 2 } }] })
+    await done(a.post(`/api/bimbel/invoices/${billed!.invoiceId}/void`, { reason: 'Jadi ditagih' }))
+    expect(await pack()).toMatchObject({ debt: 2, unpaid: false })
+    await done(a.post(debtUrl(id), { way: 'tagih', debt: 2 }))
+    expect((await last()).key).toBe('topup-3')
+  })
+
+  it('Putuskan nanti, and later on the card; a choice that is sent twice counts once', async () => {
+    const { a, id, pack, offer, last } = await owing()
+    await refused(() => a.post(debtUrl(id), { way: 'tagih', debt: 2 }), 409, 'Program ini masih berjalan. Hutangnya dilunasi paket berikutnya.')
+    const stopped = await done<StopResult>(stop(a, id))
+    expect([stopped.debt, stopNotices(stopped)]).toEqual([2, ['Masih hutang 2 sesi; selesaikan di Kartu siswa.']])
+    // One lesson is entered late: the number on the screen is old.
+    await attend(a, id, '2027-03-08')
+    await refused(() => a.post(debtUrl(id), { way: 'tagih', debt: 2 }), 409, 'Jumlah hutang sesi sudah berubah. Muat ulang halaman.')
+    await refused(() => a.post(debtUrl(id), { way: 'nanti', debt: 3 }), 400, 'Pilih tagih atau hapus hutangnya.')
+    const answers = await Promise.all([a.post(debtUrl(id), { way: 'hapus', ...TWO, debt: 3 }), a.post(debtUrl(id), { way: 'hapus', ...TWO, debt: 3 })])
+    expect(answers.map(answer => answer.status).sort()).toEqual([201, 409])
+    expect([await pack(), (await last()).key, (await offer()).debt]).toMatchObject([{ left: 0, debt: 0 }, 'topup-2', 0])
+    await refused(() => a.post(debtUrl(id), { way: 'hapus', ...TWO, debt: 0 }), 409, 'Tidak ada hutang sesi.')
+
+    // The same for Tagih: the invoice waits, so a second one is refused; paid from the balance it is settled at once.
+    await attend(a, id, '2027-03-09')
+    await done(a.post(debtUrl(id), { way: 'tagih', debt: 1 }))
+    await refused(() => a.post(debtUrl(id), { way: 'tagih', debt: 1 }), 409, 'Masih ada paket yang belum dibayar.')
+  })
+
+  it('uses the balance, and rounds a session down', async () => {
+    const { a, branch, student } = await setup()
+    const odd = await newProgram(a, 'Ganjil', [{ name: 'Paket 3', planType: 'credit', params: { sessions: 3 }, amount: 100_000 }], branch)
+    const { id } = await done<EnrollResult>(a.post(`/api/bimbel/students/${student.id}/enrollments`, { programId: odd.id, payNow: true }))
+    await done(pay(a, student.id, [], { received: 500_000, toBalance: true }))
+    await travel('2027-03-10T18:00')
+    await attend(a, id, '2027-03-02', '2027-03-03', '2027-03-04', '2027-03-05')
+    const rounding = (await done<Defaults>(a.get('/api/bimbel/defaults'))).rounding, price = Math.floor(100_000 / 3 / rounding) * rounding
+    expect((await done<StopResult>(stop(a, id, { way: 'tagih', debt: 1 }))).billed).toMatchObject({ owed: 0 })
+    expect([(await linesOf(student.id)).at(-1), await packOf(a, student.id, id)]).toMatchObject([{ amount: price, paid: price }, { debt: 0, unpaid: false }])
+  })
+
+  it('is refused while a package is unpaid, which pays the debt when it is paid; ending itself goes through', async () => {
+    const { a, student, id, pack, offer } = await owing()
+    const { invoiceId, number } = await refill(a, id)
+    expect((await offer()).unpaid).toBe(number)
+    for (const way of ['tagih', 'hapus']) await refused(() => stop(a, id, { way, ...TWO }), 409, 'Masih ada paket yang belum dibayar.')
+    await done(stop(a, id))
+    for (const way of ['tagih', 'hapus']) await refused(() => a.post(debtUrl(id), { way, ...TWO }), 409, 'Masih ada paket yang belum dibayar.')
+    // It is not wanted any more: voided by hand, and then the debt can be settled.
+    await done(a.post(`/api/bimbel/invoices/${invoiceId}/void`, { reason: 'Berhenti' }))
+    await done(a.post(debtUrl(id), { way: 'tagih', debt: 2 }))
+    await done(pay(a, student.id, [[(await linesOf(student.id)).at(-1)!.invoice, 200_000]]))
+    expect(await pack()).toMatchObject({ left: 0, debt: 0 })
+  })
+
+  it('a teacher and an admin of another branch cannot, whichever way they try', async () => {
+    const { a, branch, student, id } = await owing()
+    const staff = await newStaff(a, 'admin-sby', branch), stranger = await newStaff(a, 'admin-mlg', await newBranch(a, 'MLG'))
+    const teacher = await newTeacher(a, [branch]), guru = await teacherSession(a, teacher.id, 'bu-sari')
+    await done(a.put(`/api/bimbel/students/${student.id}/teacher`, { teacherId: teacher.id }))
+    const choice = { way: 'hapus', ...TWO }
+    await refused(() => stop(a, id, choice, guru), 403, 'Anda tidak punya akses ke halaman ini.')
+    await refused(() => stop(a, id, choice, stranger), 404, 'Pendaftaran program tidak ditemukan.')
+    await done(stop(a, id))
+    for (const send of [() => a.get(debtUrl(id), guru), () => a.post(debtUrl(id), choice, guru)]) await refused(send, 403, 'Anda tidak punya akses ke halaman ini.')
+    for (const send of [() => a.get(debtUrl(id), stranger), () => a.post(debtUrl(id), choice, stranger)]) await refused(send, 404, 'Paket sesi tidak ditemukan.')
+    await done(a.post(debtUrl(id), choice, staff))
+  })
+
+  it('leaving and graduating ask nobody: the debt stays and is named, and can be settled after it; not once the student is archived', async () => {
+    const { a, branch, program, student, id, pack } = await owing()
+    const { notices } = await done<StudentChange>(a.post(`/api/bimbel/students/${student.id}/status`, { status: 'keluar' }))
+    expect([notices, await pack()]).toMatchObject([['Masih hutang 2 sesi; selesaikan di Kartu siswa.'], { debt: 2 }])
+    await done(a.post(debtUrl(id), { way: 'hapus', ...TWO }))
+    expect(await pack()).toMatchObject({ debt: 0 })
+
+    const senior = await newStudent(a, branch, { name: 'Citra', grade: 12 }), other = await newStudent(a, branch, { name: 'Dodi', grade: 12 })
+    const { id: hers } = await done<EnrollResult>(a.post(`/api/bimbel/students/${senior.id}/enrollments`, { programId: program.id, payNow: false }))
+    await attend(a, hers, '2027-03-10')
+    expect(await done<PromotionResult>(a.post(`/api/bimbel/students/promotion?cabang=${branch}`, { studentIds: [senior.id, other.id] }))).toMatchObject({ graduated: 2, debts: [{ studentId: senior.id, name: 'Citra', debt: 1 }] })
+    await done(a.post(`/api/bimbel/invoices/${(await linesOf(senior.id))[0]!.invoice}/void`, { reason: 'Lulus' }))
+    await done(a.post(`/api/bimbel/students/${senior.id}/archive`, { archived: true }))
+    await refused(() => a.post(debtUrl(hers), { way: 'hapus', ...TWO, debt: 1 }), 409, 'Siswa ini diarsipkan.')
+  })
+
+  it('ending closes a leave, and what that pays is not billed', async () => {
+    const { a, student, enroll } = await setup()
+    const { id } = await enroll()
+    await travel('2027-04-02T18:00')
+    // Two days after the expiry. The leave is recorded afterwards, and its days move the expiry only once it ends.
+    await attend(a, id, '2027-04-02')
+    await done(a.post(`/api/bimbel/enrollments/${id}/leave`, { date: '2027-03-20' }))
+    expect(await packOf(a, student.id, id)).toMatchObject({ debt: 1 })
+    expect(await done<StopResult>(stop(a, id, { way: 'tagih', debt: 1 }))).toMatchObject({ debt: 0, billed: null })
+    expect(await packOf(a, student.id, id)).toMatchObject({ debt: 0 })
+  })
+
+  it('the receipt and the invoice say how many used sessions would become a debt', async () => {
+    const { a, student, id } = await owing()
+    const [first] = await linesOf(student.id)
+    const receipt = await withSql(sql => sql.exec<{ id: number }>('SELECT id FROM bimbel_payments').one().id)
+    expect(await done(a.get(`/api/bimbel/receipts/${receipt}`))).toMatchObject({ used: 4 })
+    expect(await done(a.get(`/api/bimbel/invoices/${first!.invoice}`))).toMatchObject({ lines: [{ pack: null }, { pack: { sessions: 4, unused: 0, used: 4 } }] })
+    await done(pay(a, student.id, [], { received: PRICE, toBalance: true }))
+    await refill(a, id)
+    expect((await done<StudentCard>(a.get(`/api/bimbel/students/${student.id}/card`))).ledger).toMatchObject([{ kind: 'pakai', used: 2 }, { kind: 'lebih', used: 0 }])
   })
 })
 
@@ -367,10 +575,12 @@ describe('Isi ulang paket', () => {
   })
 })
 
-it('any mix of payments, voids, balance, credit notes, leaves and lessons leaves money and sessions sound, and counting again changes nothing', async () => {
+it('any mix of payments, voids, balance, credit notes, leaves, lessons, and ending with a debt leaves money and sessions sound, and counting again changes nothing', async () => {
   const { a, student, enroll } = await setup()
   await setRules(a, { autoApplyBalance: true })
-  const { id } = await enroll({ payNow: false })
+  let { id } = await enroll({ payNow: false })
+  /** Enrollments that ended; lessons are still entered for them, and their debts settled. */
+  const ended: number[] = []
   // A fixed sequence of random numbers, so a failure can be repeated.
   let seed = 20261224
   const random = (below: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % below }
@@ -379,20 +589,31 @@ it('any mix of payments, voids, balance, credit notes, leaves and lessons leaves
   let today = '2027-03-01', onLeave = false
   const tried: Record<string, [ok: number, refused: number]> = {}
   const steps: Record<string, () => Promise<Response | null>> = {
-    lesson: async () => lesson(a, id, addDays(today, -random(12)), ['hadir', 'hadir', 'alpa', 'izin'][random(4)], { startMin: HOUR + 60 * random(2) }),
+    lesson: async () => lesson(a, random(4) ? id : pick(ended) ?? id, addDays(today, -random(12)), ['hadir', 'hadir', 'alpa', 'izin'][random(4)], { startMin: HOUR + 60 * random(2) }),
     deletion: async () => { const row = pick(await rows<{ id: number }>('SELECT id FROM bimbel_student_attendance')); return row ? a.del(`${URL}/${row.id}`) : null },
     refill: async () => a.post(refillUrl(id), { number: (await (await a.get(refillUrl(id))).json<RefillOffer>()).number }),
     payment: async () => { const row = pick(await rows<{ id: number; owed: number }>('SELECT id, owed FROM bimbel_invoices WHERE owed > 0')); return row ? pay(a, student.id, [[row.id, random(3) ? row.owed : 1 + random(row.owed)]], random(3) ? {} : { received: row.owed + 100_000 * random(5), toBalance: true }) : null },
     voided: async () => { const row = pick(await rows<{ id: number }>('SELECT id FROM bimbel_payments WHERE voided_at IS NULL')); return row ? a.post(`/api/bimbel/receipts/${row.id}/void`, { reason: 'acak' }) : null },
     use: async () => { const row = pick(await rows<{ id: number; owed: number }>('SELECT id, owed FROM bimbel_invoices WHERE owed > 0')); const [{ balance }] = await rows<{ balance: number }>('SELECT coalesce(sum(delta), 0) AS balance FROM bimbel_balance') as [{ balance: number }]; return row && balance ? a.post(`/api/bimbel/students/${student.id}/use-balance`, { invoices: [{ invoiceId: row.id, amount: Math.min(balance, row.owed) }] }) : null },
     undo: async () => { const row = pick(await rows<{ id: number }>("SELECT id FROM bimbel_balance WHERE kind = 'pakai'")); return row ? a.post(`/api/bimbel/balance/${row.id}/undo`, { reason: 'acak' }) : null },
-    note: async () => { const row = pick(await rows<{ id: number; amount: number }>('SELECT l.id, l.amount FROM bimbel_invoice_lines l JOIN bimbel_invoices x ON x.id = l.invoice_id WHERE x.voided_at IS NULL')); return row ? a.post(`/api/bimbel/invoice-lines/${row.id}/credit-notes`, { amount: 1 + random(row.amount), reason: 'acak' }) : null },
+    note: async () => { const row = pick(await rows<{ id: number; amount: number }>('SELECT l.id, l.amount FROM bimbel_invoice_lines l JOIN bimbel_invoices x ON x.id = l.invoice_id WHERE x.voided_at IS NULL AND l.amount > 0')); return row ? a.post(`/api/bimbel/invoice-lines/${row.id}/credit-notes`, { amount: random(2) ? row.amount : 1 + random(row.amount), sessions: random(3), reason: 'acak' }) : null },
     noteVoided: async () => { const row = pick(await rows<{ id: number }>('SELECT id FROM bimbel_credit_notes WHERE voided_at IS NULL')); return row ? a.post(`/api/bimbel/credit-notes/${row.id}/void`, { reason: 'acak' }) : null },
     invoiceVoided: async () => { const row = pick(await rows<{ id: number }>(`SELECT id FROM bimbel_invoices WHERE voided_at IS NULL ${random(4) ? 'AND owed = total' : ''}`)); return row ? a.post(`/api/bimbel/invoices/${row.id}/void`, { reason: 'acak', again: random(2) === 1 }) : null },
     leave: async () => { if (!onLeave && random(2)) return null; const response = await a.post(`/api/bimbel/enrollments/${id}/${onLeave ? 'return' : 'leave'}`, { date: onLeave ? today : addDays(today, -random(4)) }); if (response.ok) onLeave = !onLeave; return response },
+    stop: async () => {
+      if (onLeave || random(2)) return null
+      const debt = (await packOf(a, student.id, id)).debt, way = ['tagih', 'hapus', null][random(3)]
+      const response = await a.post(`/api/bimbel/enrollments/${id}/stop`, { status: 'berhenti', endOn: today, debt: way && { way, debt, reason: 'acak' } })
+      if (!response.ok) return response
+      await done(response.clone())
+      ended.push(id)
+      id = (await enroll({ payNow: false, startOn: today })).id
+      return response
+    },
+    settle: async () => { const old = pick(ended); return old === undefined ? null : a.post(`/api/bimbel/enrollments/${old}/debt`, { way: random(2) ? 'tagih' : 'hapus', debt: (await packOf(a, student.id, old)).debt, reason: 'acak' }) },
     day: async () => { today = addDays(today, 1 + random(9)); await travel(`${today}T20:00`); return null },
   }
-  const order = ['lesson', 'lesson', 'lesson', 'lesson', 'deletion', 'refill', 'refill', 'payment', 'payment', 'payment', 'voided', 'use', 'undo', 'note', 'noteVoided', 'invoiceVoided', 'leave', 'day', 'day']
+  const order = ['lesson', 'lesson', 'lesson', 'lesson', 'deletion', 'refill', 'refill', 'payment', 'payment', 'payment', 'voided', 'use', 'undo', 'note', 'noteVoided', 'invoiceVoided', 'leave', 'stop', 'settle', 'settle', 'day', 'day']
   const seen = new Set<string>()
   for (let i = 0; i < 400; i++) {
     const name = order[random(order.length)]!, response = await steps[name]!()
@@ -404,7 +625,7 @@ it('any mix of payments, voids, balance, credit notes, leaves and lessons leaves
     const again = await withSql((sql) => {
       const state = () => JSON.stringify([sql.exec('SELECT * FROM bimbel_session_lots').toArray(), sql.exec('SELECT * FROM bimbel_student_attendance').toArray()])
       const before = state()
-      recount(sql, id)
+      for (const each of [id, ...ended]) recount(sql, each)
       return before === state()
     })
     expect(again, `counting again after ${name}, step ${i}`).toBe(true)

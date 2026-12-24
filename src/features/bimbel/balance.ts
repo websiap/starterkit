@@ -3,11 +3,12 @@ import { actorOf, allow, manager, scopeBranch, studentOf } from './access'
 import { allocate, fill, frozen, owedChanged, release, sharesFor, sumBy } from './allocations'
 import { writeAudit } from './audit'
 import {
-  asRecord, conflict, dateValue, invalid, isError, moneyValue, notFound, parseShares, text,
+  asRecord, conflict, dateValue, intValue, invalid, isError, moneyValue, notFound, parseShares, text,
   type BalanceEntry, type BalanceKind, type BalanceUse, type BimbelError, type CreditNote, type CreditResult, type StudentBalance,
 } from './contract'
 import { businessToday } from './defaults'
 import { CREDITED_SQL, PAID_SQL } from './line-money'
+import { UNUSED_SQL, usedSessions } from './packages'
 import { dateOfInstant } from './time'
 
 // A student's money balance (SPEC 6.11): a ledger that only grows, credit notes, and refunds. The balance is the sum of the
@@ -135,29 +136,41 @@ export function undoEntry(sql: SqlStorage, userId: number, id: number, value: un
 
 // ---------- Credit notes ----------
 
-type NotedLine = { id: number; amount: number; credited: number; paid: number; invoice_id: number; number: string; voided_at: string | null; student_id: number; branch_id: number; student_name: string }
+type NotedLine = { id: number; amount: number; unused: number | null; credited: number; paid: number; invoice_id: number; number: string; voided_at: string | null; student_id: number; branch_id: number; student_name: string }
 
-/** `{ amount, reason }`. Central admin only: lowers an issued line, first what is owed on it; the rest, already paid, goes to the balance. */
+/**
+ * `{ amount, reason, sessions }`. Central admin only: lowers an issued line, first what is owed on it; the rest, already
+ * paid, goes to the balance. On a session package it cancels `sessions` that were not used; a note that takes all that is
+ * left of the line cancels all of them, so a package nobody paid for never grants any.
+ */
 export function creditNote(sql: SqlStorage, userId: number, lineId: number, value: unknown): CreditResult | BimbelError {
   const actor = central(sql, userId)
   if (isError(actor)) return actor
-  const line = sql.exec<NotedLine>(`SELECT l.id, l.amount, ${CREDITED_SQL} AS credited, ${PAID_SQL} AS paid, x.id AS invoice_id, x.number, x.voided_at, x.student_id, x.branch_id, s.name AS student_name
+  const line = sql.exec<NotedLine>(`SELECT l.id, l.amount, CASE WHEN l.sessions IS NOT NULL THEN ${UNUSED_SQL} END AS unused, ${CREDITED_SQL} AS credited, ${PAID_SQL} AS paid, x.id AS invoice_id, x.number, x.voided_at, x.student_id, x.branch_id, s.name AS student_name
     FROM bimbel_invoice_lines l JOIN bimbel_invoices x ON x.id = l.invoice_id JOIN bimbel_students s ON s.id = x.student_id WHERE l.id = ?`, lineId).toArray()[0]
   if (!line) return notFound('Baris tagihan')
   if (line.voided_at) return conflict('Tagihan dibatalkan.')
   const amount = moneyValue(asRecord(value)?.amount)
   if (amount === null) return invalid('Nominal minimal Rp 1.', { amount: 'Nominal minimal Rp 1.' })
   if (amount > line.amount - line.credited) return invalid('Nominal melebihi nilai tagihan ini.', { amount: 'Nominal melebihi nilai tagihan ini.' })
+  let sessions = 0
+  if (line.unused !== null) {
+    const asked = intValue(asRecord(value)?.sessions, 0, 200)
+    if (asked === null) return invalid('Isi jumlah sesi yang dibatalkan, 0 bila tidak ada.', { sessions: 'Isi jumlah sesi yang dibatalkan, 0 bila tidak ada.' })
+    const limit = `Paling banyak ${line.unused} sesi yang belum dipakai.`
+    if (asked > line.unused) return invalid(limit, { sessions: limit })
+    sessions = amount === line.amount - line.credited ? line.unused : asked
+  }
   const reason = reasonOf(value)
   if (isError(reason)) return reason
   const cut = Math.min(amount, line.amount - line.credited - line.paid)
   const toBalance = amount - cut
-  const { id } = sql.exec<{ id: number }>('INSERT INTO bimbel_credit_notes (line_id, amount, to_balance, reason, recorded_by) VALUES (?, ?, ?, ?, ?) RETURNING id', lineId, amount, toBalance, reason, userId).one()
+  const { id } = sql.exec<{ id: number }>('INSERT INTO bimbel_credit_notes (line_id, amount, to_balance, sessions, reason, recorded_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id', lineId, amount, toBalance, sessions, reason, userId).one()
   sql.exec('UPDATE bimbel_invoices SET owed = owed - ?, paid = paid - ? WHERE id = ?', cut, toBalance, line.invoice_id)
   owedChanged(sql, line.invoice_id)
   if (toBalance) post(sql, { id: line.student_id, branch_id: line.branch_id }, toBalance, { kind: 'nota', creditNote: id, note: `Nota kredit ${line.number}`, by: userId })
-  writeAudit(sql, actor, { action: 'Nota kredit dibuat', branchId: line.branch_id, detail: { creditNoteId: id, studentId: line.student_id, name: line.student_name, number: line.number, amount, toBalance, reason } })
-  return { id, toBalance }
+  writeAudit(sql, actor, { action: 'Nota kredit dibuat', branchId: line.branch_id, detail: { creditNoteId: id, studentId: line.student_id, name: line.student_name, number: line.number, amount, toBalance, sessions: sessions || undefined, reason } })
+  return { id, toBalance, sessions }
 }
 
 /** `{ reason }`. Central admin only: puts the line back as it was, while the part in the balance is unspent. */
@@ -185,7 +198,7 @@ export function voidCreditNote(sql: SqlStorage, userId: number, id: number, valu
 export function ledgerOf(sql: SqlStorage, studentId: number): BalanceEntry[] {
   const timezone = getSetting(sql, 'bimbel.timezone')
   let balance = 0
-  return sql.exec<{ id: number; kind: BalanceKind; delta: number; note: string; at: string; moved_on: string | null; undone: number }>(`SELECT b.id, b.kind, b.delta, b.note, b.at, coalesce(p.paid_on, c.date) AS moved_on,
+  return sql.exec<{ id: number; kind: BalanceKind; delta: number; note: string; at: string; moved_on: string | null; undone: number; used: number }>(`SELECT b.id, b.kind, b.delta, b.note, b.at, CASE b.kind WHEN 'pakai' THEN ${usedSessions('balance_id', 'b.id')} ELSE 0 END AS used, coalesce(p.paid_on, c.date) AS moved_on,
       EXISTS(SELECT 1 FROM bimbel_balance o WHERE o.undoes = b.id) AS undone
     FROM bimbel_balance b LEFT JOIN bimbel_payments p ON p.id = b.payment_id LEFT JOIN bimbel_cash c ON b.kind = 'kembali' AND c.source = 'pengembalian' AND c.source_id = b.id
     WHERE b.student_id = ? ORDER BY b.id`, studentId).toArray().map(({ at, moved_on, undone, ...row }) => {
@@ -213,7 +226,7 @@ export function listBalances(sql: SqlStorage, userId: number, branchId: number |
 /** The balance used on one invoice, undone uses included. */
 export function usesOf(sql: SqlStorage, invoiceId: number): BalanceUse[] {
   const timezone = getSetting(sql, 'bimbel.timezone')
-  return sql.exec<{ id: number; amount: number; note: string; at: string; recordedBy: string | null; undone: number }>(`SELECT b.id, -b.delta AS amount, b.note, b.at, u.username AS recordedBy, EXISTS(SELECT 1 FROM bimbel_balance o WHERE o.undoes = b.id) AS undone
+  return sql.exec<{ id: number; amount: number; note: string; at: string; recordedBy: string | null; undone: number; used: number }>(`SELECT b.id, -b.delta AS amount, b.note, b.at, u.username AS recordedBy, ${usedSessions('balance_id', 'b.id')} AS used, EXISTS(SELECT 1 FROM bimbel_balance o WHERE o.undoes = b.id) AS undone
     FROM bimbel_balance b LEFT JOIN users u ON u.id = b.recorded_by
     WHERE b.id IN (SELECT a.balance_id FROM bimbel_invoice_lines l JOIN bimbel_allocations a ON a.line_id = l.id WHERE l.invoice_id = ? AND a.balance_id IS NOT NULL) ORDER BY b.id`, invoiceId).toArray()
     .map(({ at, note, undone, ...use }) => ({ ...use, date: dateOfInstant(at, timezone), automatic: note.endsWith(AUTOMATIC), voided: undone === 1 }))
@@ -222,7 +235,7 @@ export function usesOf(sql: SqlStorage, invoiceId: number): BalanceUse[] {
 /** Credit notes on one invoice, or on all of a student's, voided ones included. */
 export function creditNotesOf(sql: SqlStorage, owner: 'x.id' | 'x.student_id', id: number): CreditNote[] {
   const timezone = getSetting(sql, 'bimbel.timezone')
-  return sql.exec<Omit<CreditNote, 'date' | 'voided'> & { at: string; voidedAt: string | null }>(`SELECT n.id, l.invoice_id AS invoiceId, x.number, l.description, n.amount, n.to_balance AS toBalance, n.reason, n.at, n.voided_at AS voidedAt, n.void_reason AS voidReason
+  return sql.exec<Omit<CreditNote, 'date' | 'voided'> & { at: string; voidedAt: string | null }>(`SELECT n.id, l.invoice_id AS invoiceId, l.id AS lineId, x.number, l.description, n.amount, n.to_balance AS toBalance, n.sessions, n.reason, n.at, n.voided_at AS voidedAt, n.void_reason AS voidReason
     FROM bimbel_invoices x JOIN bimbel_invoice_lines l ON l.invoice_id = x.id JOIN bimbel_credit_notes n ON n.line_id = l.id WHERE ${owner} = ? ORDER BY n.id`, id).toArray()
     .map(({ at, voidedAt, ...note }) => ({ ...note, date: dateOfInstant(at, timezone), voided: voidedAt !== null }))
 }

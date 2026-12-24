@@ -3,16 +3,14 @@
 ## Where the work stands (2026-12-24)
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A) and **`bimbel/v0.4.0` (2026-12-24, phase B, commit `00eb2a10c1`)**. PLAN phases 0–9, A and B are done. The installer catalog was not touched: whether it offers v0.4.0 depends on its own setting.
-- **Phase C, steps 0 to 3** are done: the approved prototype (SPEC §9, decisions 25–28), migration `bimbel_0006_student_attendance` (`migrations.test.ts` runs it on a database with v0.4.0 rows of every kind; nothing changes there), student attendance (`student-attendance.ts`, `app/StudentAttendance.tsx`) and session packages (`packages.ts`, `refills.ts`, `app/Packages.tsx`). The migration becomes final once the orchestrator has reviewed it. Committed on this computer, **not pushed**.
+- **Phase C, steps 0 to 4** are done: the approved prototype (SPEC §9, decisions 25–28), migration `bimbel_0006_student_attendance` (reviewed and accepted: final, never edit), student attendance (`student-attendance.ts`, `app/StudentAttendance.tsx`), session packages (`packages.ts`, `refills.ts`, `app/Packages.tsx`), credit notes that cancel sessions, and settling the debt of an enrollment that ends. Committed on this computer, **not pushed**.
 - Nothing is half-done.
-- `bun run check` and `bun run test` pass (98 test files, 950 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
-- The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0005 are final and append only; ask before adding another.
+- `bun run check` and `bun run test` pass (98 test files, 963 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
+- The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0006 are final and append only; ask before adding another.
 
 ## Next
 
-Wait for the orchestrator's review of steps 1 to 3 (migration, money and access rules). Then PLAN phase C, **step 4**: the warning before voiding a used package's receipt, credit notes that cancel unused sessions, and settling the debt of an enrollment that ends; then steps 5 and 6. One local commit per step, no push, tag, release or deploy.
-
-Known gap until step 4: a credit note cannot say yet how many sessions it cancels, so a full credit note on an unpaid package line leaves nothing to pay and grants its sessions. `recount` already counts `sessions` of a credit note; the input and its limit are missing.
+PLAN phase C, **step 5** (fees per visit), then step 6 (report, card, seed data), then report to the orchestrator. One local commit per step, no push, tag, release or deploy. If a step turns out to need another column or table, stop and ask first.
 
 Settled: months before a leave that were never billed can still be billed with `Buat tagihan` (SPEC §6.10). The user was told twice and did not object.
 

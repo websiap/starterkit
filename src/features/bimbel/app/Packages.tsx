@@ -1,17 +1,19 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Badge } from '@/ui/components/badge'
+import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { rupiah, type Pack, type RefillOffer, type RefillResult } from '../contract'
+import { rupiah, type DebtInput, type DebtOffer, type Enrollment, type Pack, type RefillOffer, type RefillResult } from '../contract'
+import { Field } from './fields'
 import { fullDate } from './labels'
 import { PaySheet } from './PaySheet'
 
-// Session packages on the pages (SPEC 6.15): what is left or owed, and `Isi ulang paket`.
+// Session packages on the pages (SPEC 6.15): what is left or owed, `Isi ulang paket`, and `Selesaikan hutang sesi`.
 
 export const packText = (pack: Pack) => pack.debt ? `Hutang ${pack.debt} sesi` : pack.left ? `Sisa ${pack.left} sesi` : 'Sesi habis'
 export const packUntil = (pack: Pack) => pack.left && pack.until ? `berlaku sampai ${fullDate(pack.until)}` : ''
@@ -51,6 +53,68 @@ export function Refill({ enrollmentId, onClose }: { enrollmentId: number; onClos
         </div>
         <p className="text-xs text-muted-foreground">{still > 0 && 'Hutangnya lebih besar dari isi paket. Sisanya dilunasi paket berikutnya. '}Sesi baru dihitung setelah tagihannya lunas{offer.expiresDays ? `, dan berlaku ${offer.expiresDays} hari sejak itu` : ''}.</p>
       </>}
+    </FormDialog>
+  )
+}
+
+const Warning = ({ children }: { children: ReactNode }) => <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">{children}</p>
+
+/** Before money is taken off a package: the sessions already used are owed again. */
+export const UsedWarning = ({ used, what = 'Paket sesinya' }: { used: number; what?: string }) => used > 0 && <Warning>{what} sudah dipakai {used} sesi. Setelah dibatalkan, sesi itu menjadi hutang sampai paketnya dibayar.</Warning>
+
+type Way = DebtInput['way'] | 'nanti'
+
+/** What to do with the owed sessions of an enrollment that ends or has ended. `later`: it may also wait. */
+export function useDebtChoice(enrollmentId: number, enabled: boolean, later: boolean) {
+  const query = useQuery<DebtOffer>({ queryKey: [`/api/bimbel/enrollments/${enrollmentId}/debt`], gcTime: 0, enabled, retry: false })
+  const [picked, setPicked] = useState<Way | null>(null)
+  const offer = query.data
+  const open = offer !== undefined && offer.debt > 0 && offer.unpaid === null
+  const way = picked ?? (offer?.price === null ? later ? 'nanti' : 'hapus' : 'tagih')
+  return {
+    offer, error: query.error?.message, loading: enabled && query.isLoading, open,
+    /** The body to send, or undefined when there is nothing to settle now. */
+    input: (data: FormData): DebtInput | undefined => open && way !== 'nanti' ? { way, debt: offer.debt, reason: String(data.get('debtReason') ?? '') } : undefined,
+    form: query.isError ? <p className="text-sm text-destructive" role="alert">{query.error.message}</p> : enabled && !offer ? <Skeleton className="h-32 w-full" />
+      : offer && offer.debt > 0 && (offer.unpaid !== null
+        ? <Warning>Masih hutang {offer.debt} sesi, dan paket {offer.unpaid} belum dibayar. Paket itu melunasi hutangnya bila dibayar. Kalau tidak jadi, batalkan dulu tagihannya.</Warning>
+        : <DebtForm offer={offer} way={way} later={later} onPick={setPicked} />),
+  }
+}
+
+function DebtForm({ offer, way, later, onPick }: { offer: DebtOffer; way: Way; later: boolean; onPick: (way: Way) => void }) {
+  const { debt, price } = offer
+  const options: { way: Way; label: string; hint: string; disabled?: boolean }[] = [
+    price === null ? { way: 'tagih', label: `Tagih ${debt} sesi`, hint: 'Harga paket belum diatur.', disabled: true } : { way: 'tagih', label: `Tagih ${debt} sesi, ${rupiah(debt * price)}`, hint: `${rupiah(price)} per sesi: harga paket dibagi ${offer.sessions}.` },
+    { way: 'hapus', label: 'Hapus hutangnya', hint: 'Tidak ditagih. Alasannya masuk audit log.' },
+    ...(later ? [{ way: 'nanti' as const, label: 'Putuskan nanti', hint: 'Hutangnya tetap terlihat di Kartu siswa dan laporan Sisa sesi.' }] : []),
+  ]
+  return (
+    <fieldset className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+      <legend className="sr-only">Hutang sesi</legend>
+      <p className="text-sm font-medium">Masih hutang {debt} sesi, sejak {fullDate(offer.since!)}</p>
+      {options.map(option => (
+        <label key={option.way} className={cn('flex items-start gap-2 text-sm', option.disabled && 'text-muted-foreground')}>
+          <input type="radio" name="debt" value={option.way} checked={way === option.way} disabled={option.disabled} onChange={() => onPick(option.way)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+          <span>{option.label}<span className="block text-xs text-muted-foreground">{option.hint}</span></span>
+        </label>
+      ))}
+      {way === 'hapus' && <Field label="Alasan" htmlFor="debt-reason"><Input id="debt-reason" name="debtReason" required maxLength={300} /></Field>}
+    </fieldset>
+  )
+}
+
+/** For an enrollment that has ended: its owed sessions are billed or dropped. */
+export function SettleDebtDialog({ enrollment, onClose }: { enrollment: Pick<Enrollment, 'id' | 'programName'>; onClose: () => void }) {
+  const debt = useDebtChoice(enrollment.id, true, false)
+  return (
+    <FormDialog title="Selesaikan hutang sesi" description={debt.offer ? `${debt.offer.studentName}, ${debt.offer.programName}` : enrollment.programName} submit="Simpan" busyLabel="Menyimpan…" canSubmit={debt.open} onClose={onClose}
+      onSubmit={async (data) => {
+        const made = await request<RefillResult>(`/api/bimbel/enrollments/${enrollment.id}/debt`, 'POST', debt.input(data))
+        toast.success(made.owed ? 'Hutang sesi ditagih.' : 'Hutang sesi selesai.')
+        onClose()
+      }}>
+      {debt.form}
     </FormDialog>
   )
 }

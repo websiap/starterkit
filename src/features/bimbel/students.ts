@@ -257,7 +257,7 @@ export function promote(sql: SqlStorage, userId: number, branchId: number | null
   if (!ids || ids.length === 0 || ids.length > 1000 || ids.includes(null)) return invalid('Pilih minimal satu siswa untuk dinaikkan kelas.')
   const schoolYear = schoolYearOf(today(sql))
   const eligible = new Map(promotable(sql, branch.id, schoolYear).map(row => [row.id, row]))
-  const result: PromotionResult = { schoolYear, promoted: 0, graduated: 0, unassigned: 0, skipped: [] }
+  const result: PromotionResult = { schoolYear, promoted: 0, graduated: 0, unassigned: 0, skipped: [], debts: [] }
   for (const id of new Set(ids as number[])) {
     const row = eligible.get(id)
     if (!row) {
@@ -268,7 +268,7 @@ export function promote(sql: SqlStorage, userId: number, branchId: number | null
     }
     const graduates = row.grade === 12
     if (losesTeacher(sql, row)) { unassign(sql, row.id); result.unassigned++ }
-    if (graduates) { sql.exec("UPDATE bimbel_students SET status = 'keluar' WHERE id = ?", row.id); unassign(sql, row.id); endAll(sql, actor, row.id, 'selesai', false); result.graduated++ }
+    if (graduates) { sql.exec("UPDATE bimbel_students SET status = 'keluar' WHERE id = ?", row.id); unassign(sql, row.id); const { debt } = endAll(sql, actor, row.id, 'selesai', false); if (debt) result.debts.push({ studentId: row.id, name: row.name, debt }); result.graduated++ }
     else { sql.exec('UPDATE bimbel_students SET grade = grade + 1 WHERE id = ?', row.id); result.promoted++ }
     sql.exec('INSERT INTO bimbel_student_promotions (student_id, school_year, graduated) VALUES (?, ?, ?)', row.id, schoolYear, graduates ? 1 : 0)
   }

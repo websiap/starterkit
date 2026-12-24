@@ -23,7 +23,7 @@ import { STATUS_LABEL, STATUS_VARIANT, fullDate } from './labels'
 import { useDefaults } from './me'
 import { PauseDialog, ResumeDialog } from './Pauses'
 import { PaySheet, type PayTarget } from './PaySheet'
-import { PackBadge, Refill, packUntil, refillLabel } from './Packages'
+import { PackBadge, Refill, SettleDebtDialog, packUntil, refillLabel } from './Packages'
 import { receiptUrl } from './receipts'
 import { StudentForm } from './StudentForm'
 
@@ -41,7 +41,7 @@ function FeeDiscounts({ fee, month, onDiscount }: { fee: EnrollmentFee; month: s
   )
 }
 
-function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, onPause, onResume, onRefill }: { enrollment: Enrollment; today: string; /** The central admin defined one that is active. */ canDiscount: boolean; onDiscount: (fee: EnrollmentFee) => void; onStop: () => void; /** Not given while the student is not active. */ onPause?: () => void; onResume?: () => void; onRefill: () => void }) {
+function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, onPause, onResume, onRefill, onDebt }: { enrollment: Enrollment; today: string; /** The central admin defined one that is active. */ canDiscount: boolean; onDiscount: (fee: EnrollmentFee) => void; onStop: () => void; /** Not given while the student is not active. */ onPause?: () => void; onResume?: () => void; onRefill: () => void; /** Not given while the student is archived. */ onDebt?: () => void }) {
   const active = enrollment.status === 'aktif'
   const pause = openPauseOf(enrollment)
   const past = enrollment.pauses.filter(item => item.toOn !== null)
@@ -54,6 +54,7 @@ function EnrollmentTile({ enrollment, today, canDiscount, onDiscount, onStop, on
       {enrollment.pack && (
         <div className="flex flex-wrap items-center gap-2"><PackBadge pack={enrollment.pack} /><span className="text-xs text-muted-foreground">{packUntil(enrollment.pack)}</span>
           {enrollment.pack.refill && <Button size="sm" variant="outline" className="ml-auto" onClick={onRefill}><Plus />{refillLabel(enrollment.pack)}</Button>}
+          {!active && enrollment.pack.debt > 0 && onDebt && <Button size="sm" variant="outline" className="ml-auto" onClick={onDebt}>Selesaikan hutang</Button>}
         </div>
       )}
       <ul className="space-y-2">
@@ -101,7 +102,7 @@ function History({ card, view }: { card: Card; view: (id: number) => void }) {
     ...card.creditNotes.map(note => ({ key: `n${note.id}`, at: note.date, order: 1, id: note.id, node: (
       <button type="button" className="flex w-full items-start gap-3 p-3 text-left hover:bg-muted/50" onClick={() => view(note.invoiceId)}>
         <span className="min-w-0 flex-1"><span className="font-medium">Nota kredit</span> <span className="font-mono text-xs text-muted-foreground">{note.number}</span>
-          <span className="block text-xs text-muted-foreground">{fullDate(note.date)} · {note.reason}{note.toBalance > 0 && ` · ${rupiah(note.toBalance)} ke saldo`}{note.voided && ` · dibatalkan: ${note.voidReason}`}</span></span>
+          <span className="block text-xs text-muted-foreground">{fullDate(note.date)} · {note.reason}{note.toBalance > 0 && ` · ${rupiah(note.toBalance)} ke saldo`}{note.sessions > 0 && ` · ${note.sessions} sesi dibatalkan`}{note.voided && ` · dibatalkan: ${note.voidReason}`}</span></span>
         <span className={note.voided ? 'whitespace-nowrap tabular-nums text-muted-foreground line-through' : 'whitespace-nowrap tabular-nums'}>−{rupiah(note.amount)}</span>
       </button>
     ) })),
@@ -127,7 +128,7 @@ export default function StudentCard() {
   const [paying, setPaying] = useState<PayTarget | null>(null)
   const [stopping, setStopping] = useState<Enrollment | null>(null)
   const { pusat } = useBranch()
-  const [dialog, setDialog] = useState<'edit' | 'enroll' | 'use' | 'refund' | { undo: BalanceEntry } | { discount: number } | { pause: number | null } | { resume: number | null } | { refill: number } | null>(null)
+  const [dialog, setDialog] = useState<'edit' | 'enroll' | 'use' | 'refund' | { undo: BalanceEntry } | { discount: number } | { pause: number | null } | { resume: number | null } | { refill: number } | { debt: Enrollment } | null>(null)
   if (query.isLoading) return <Skeleton className="h-80 w-full" />
   const card = query.data
   if (!card) return <EmptyState icon={UserRound} title="Siswa tidak ditemukan" description={query.error?.message} />
@@ -160,7 +161,7 @@ export default function StudentCard() {
       </div>
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Program</h2>{present && <Button size="sm" variant="outline" onClick={() => setDialog('enroll')}><Plus />Daftarkan ke program</Button>}</div>
-        {card.enrollments.length === 0 ? <p className="text-sm text-muted-foreground">Belum ikut program, jadi belum ada yang ditagih.</p> : <div className="grid items-start gap-3 md:grid-cols-2">{card.enrollments.map(enrollment => <EnrollmentTile key={enrollment.id} enrollment={enrollment} today={today} canDiscount={card.discounts.length > 0} onDiscount={fee => setDialog({ discount: fee.id })} onStop={() => setStopping(enrollment)} onRefill={() => setDialog({ refill: enrollment.id })} onPause={present ? () => setDialog({ pause: enrollment.id }) : undefined} onResume={present ? () => setDialog({ resume: enrollment.id }) : undefined} />)}</div>}
+        {card.enrollments.length === 0 ? <p className="text-sm text-muted-foreground">Belum ikut program, jadi belum ada yang ditagih.</p> : <div className="grid items-start gap-3 md:grid-cols-2">{card.enrollments.map(enrollment => <EnrollmentTile key={enrollment.id} enrollment={enrollment} today={today} canDiscount={card.discounts.length > 0} onDiscount={fee => setDialog({ discount: fee.id })} onStop={() => setStopping(enrollment)} onRefill={() => setDialog({ refill: enrollment.id })} onDebt={student.archived ? undefined : () => setDialog({ debt: enrollment })} onPause={present ? () => setDialog({ pause: enrollment.id }) : undefined} onResume={present ? () => setDialog({ resume: enrollment.id }) : undefined} />)}</div>}
       </section>
       {card.ledger.length > 0 && <section className="space-y-3"><h2 className="font-semibold">Buku saldo</h2><Ledger entries={card.ledger} onUndo={pusat ? entry => setDialog({ undo: entry }) : undefined} /></section>}
       <section className="space-y-3"><h2 className="font-semibold">Riwayat tagihan dan pembayaran</h2><History card={card} view={drawer.open} /></section>
@@ -173,9 +174,10 @@ export default function StudentCard() {
       {dialog && typeof dialog === 'object' && 'pause' in dialog && <PauseDialog student={student} enrollmentId={dialog.pause ?? undefined} onClose={close} />}
       {dialog && typeof dialog === 'object' && 'resume' in dialog && <ResumeDialog student={student} enrollmentId={dialog.resume ?? undefined} onClose={close} />}
       {dialog && typeof dialog === 'object' && 'refill' in dialog && <Refill enrollmentId={dialog.refill} onClose={close} />}
+      {dialog && typeof dialog === 'object' && 'debt' in dialog && <SettleDebtDialog enrollment={dialog.debt} onClose={close} />}
       {dialog === 'use' && <UseBalanceDialog student={student} onClose={close} />}
       {dialog === 'refund' && <RefundDialog student={student} balance={balance} onClose={close} />}
-      {dialog && typeof dialog === 'object' && 'undo' in dialog && <UndoDialog entry={{ id: dialog.undo.id, kind: dialog.undo.kind as 'pakai' | 'kembali', amount: -dialog.undo.delta }} studentName={student.name} onClose={close} />}
+      {dialog && typeof dialog === 'object' && 'undo' in dialog && <UndoDialog entry={{ id: dialog.undo.id, kind: dialog.undo.kind as 'pakai' | 'kembali', amount: -dialog.undo.delta, used: dialog.undo.used }} studentName={student.name} onClose={close} />}
       {dialog === 'edit' && <StudentForm student={student} branchId={student.branchId} onClose={close} />}
       {dialog === 'enroll' && <EnrollSheet student={student} taken={active.map(enrollment => enrollment.programId)} billed={card.billed} onClose={close} />}
     </div>

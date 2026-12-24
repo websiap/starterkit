@@ -10,6 +10,7 @@ import {
 import { randomToken } from './crypto'
 import { businessToday } from './defaults'
 import type { Branch } from './invoices'
+import { usedSessions } from './packages'
 import { isUpfront } from './periods'
 
 // Payments (SPEC 6.6–6.8): one payment is one receipt, over any number of a student's invoices, split over their lines.
@@ -138,7 +139,8 @@ export function getReceipt(sql: SqlStorage, userId: number, id: number): Receipt
   if (isError(actor)) return actor
   const row = sql.exec<ReceiptRow>(`${RECEIPT_SQL} p.id = ?`, id).toArray()[0]
   if (!row || !reaches(actor, row.branch_id)) return notFound('Kwitansi')
-  return { ...view(sql, row), id: row.id, token: row.token, sentAt: row.sent_at, parentPhone: row.parent_phone }
+  const { used } = sql.exec<{ used: number }>(`SELECT ${usedSessions('payment_id', '?')} AS used`, id).one()
+  return { ...view(sql, row), id: row.id, token: row.token, sentAt: row.sent_at, parentPhone: row.parent_phone, used }
 }
 
 /** The receipt behind a private link, without internal ids, or null. Needs no session. */

@@ -15,6 +15,7 @@ import { BALANCE_LABEL, rupiah, type BalanceEntry, type CreditNote, type CreditR
 import { BigMoney, Field } from './fields'
 import { fullDate } from './labels'
 import { useDefaults } from './me'
+import { UsedWarning } from './Packages'
 
 // A student's balance (SPEC 6.11): on the student card, in the pay sheet, and in the drawer of an invoice.
 
@@ -78,7 +79,7 @@ export function RefundDialog({ student, balance, onClose }: { student: Person; b
 }
 
 /** Undoes a use of balance or a refund. Central admin only. */
-export function UndoDialog({ entry, studentName, onClose }: { entry: { id: number; kind: 'pakai' | 'kembali'; amount: number }; studentName: string; onClose: () => void }) {
+export function UndoDialog({ entry, studentName, onClose }: { entry: { id: number; kind: 'pakai' | 'kembali'; amount: number; used: number }; studentName: string; onClose: () => void }) {
   const use = entry.kind === 'pakai'
   return (
     <FormDialog title={use ? 'Batalkan pemakaian saldo' : 'Batalkan pengembalian'} submit={use ? 'Batalkan pemakaian' : 'Batalkan pengembalian'} busyLabel="Membatalkan…" destructive onClose={onClose}
@@ -88,6 +89,7 @@ export function UndoDialog({ entry, studentName, onClose }: { entry: { id: numbe
         toast.success(use ? 'Pemakaian dibatalkan; saldonya kembali.' : 'Pengembalian dibatalkan.')
         onClose()
       }}>
+      <UsedWarning used={entry.used} />
       <Field label="Alasan" htmlFor="undo-reason"><Input id="undo-reason" name="reason" required maxLength={300} /></Field>
     </FormDialog>
   )
@@ -98,17 +100,22 @@ export function UndoDialog({ entry, studentName, onClose }: { entry: { id: numbe
 /** `Nota kredit` on one line of an invoice, with what it does to the invoice and the balance. Central admin only. */
 export function CreditNoteDialog({ invoice, line, onClose }: { invoice: InvoiceDetail; line: InvoiceDetail['lines'][number]; onClose: () => void }) {
   const max = line.amount - line.credited, owed = max - line.paid
-  const [amount, setAmount] = useState<number | null>(max)
+  // On a package it starts at the value of what was not used.
+  const pack = line.pack, unused = pack?.unused ?? 0
+  const [amount, setAmount] = useState<number | null>(pack?.used ? Math.min(max, unused * Math.floor(line.amount / pack.sessions)) || null : max)
+  const [sessions, setSessions] = useState<number | null>(unused)
   const cut = Math.min(amount ?? 0, owed)
+  const all = amount === max
   return (
     <FormDialog title="Nota kredit" description={`${line.description}, ${invoice.studentName}, ${invoice.number}.`} submit="Buat nota kredit" busyLabel="Menyimpan…" onClose={onClose}
       onSubmit={async (data) => {
-        const { toBalance } = await request<CreditResult>(`/api/bimbel/invoice-lines/${line.id}/credit-notes`, 'POST', { amount, reason: data.get('reason') })
+        const { toBalance } = await request<CreditResult>(`/api/bimbel/invoice-lines/${line.id}/credit-notes`, 'POST', { amount, sessions: !pack ? undefined : all ? unused : sessions, reason: data.get('reason') })
         toast.success(toBalance ? `Nota kredit dibuat. ${rupiah(toBalance)} masuk saldo.` : 'Nota kredit dibuat. Sisa tagihan berkurang.')
         onClose()
       }}>
       <div className="space-y-1 rounded-md border p-3 text-sm"><Money label="Nilai baris" value={max} /><Money label="Sudah dibayar" value={line.paid} /><Money label="Sisa" value={owed} /></div>
       <Field label="Dikurangi sebesar" htmlFor="note-amount"><NumberInput id="note-amount" prefix="Rp" value={amount} min={1} max={max} onChange={setAmount} /></Field>
+      {pack && <Field label="Sesi yang dibatalkan" htmlFor="note-sessions" hint={all && unused > 0 ? `Seluruh nilainya dikurangi, jadi ${unused} sesi yang belum dipakai ikut batal.` : `Paling banyak ${unused} sesi yang belum dipakai.`}><NumberInput id="note-sessions" value={all ? unused : sessions} min={0} max={unused} disabled={all} onChange={setSessions} /></Field>}
       <div className="space-y-1 rounded-md bg-muted/60 p-3 text-sm" aria-live="polite">
         {(amount ?? 0) > max ? <p className="text-destructive">Nominal melebihi nilai tagihan ini.</p> : <><Money label="Mengurangi sisa tagihan" value={cut} /><Money label="Masuk saldo siswa (sudah dibayar)" value={(amount ?? 0) - cut} /></>}
       </div>
@@ -117,11 +124,13 @@ export function CreditNoteDialog({ invoice, line, onClose }: { invoice: InvoiceD
   )
 }
 
-export function VoidCreditNoteDialog({ note, onClose }: { note: CreditNote; onClose: () => void }) {
+/** `used`: sessions used on the invoice, when what the note took off will be owed again. */
+export function VoidCreditNoteDialog({ note, used, onClose }: { note: CreditNote; used: number; onClose: () => void }) {
   return (
     <FormDialog title="Batalkan nota kredit" submit="Batalkan nota kredit" busyLabel="Membatalkan…" destructive onClose={onClose}
-      description={`Tagihan kembali seperti sebelum dikurangi ${rupiah(note.amount)}.${note.toBalance ? ` ${rupiah(note.toBalance)} diambil lagi dari saldo.` : ''}`}
+      description={`Tagihan kembali seperti sebelum dikurangi ${rupiah(note.amount)}.${note.toBalance ? ` ${rupiah(note.toBalance)} diambil lagi dari saldo.` : ''}${note.sessions ? ` ${note.sessions} sesi yang dibatalkan kembali.` : ''}`}
       onSubmit={async (data) => { await request(`/api/bimbel/credit-notes/${note.id}/void`, 'POST', { reason: data.get('reason') }); toast.success('Nota kredit dibatalkan.'); onClose() }}>
+      <UsedWarning used={used} />
       <Field label="Alasan" htmlFor="void-note-reason"><Input id="void-note-reason" name="reason" required maxLength={300} /></Field>
     </FormDialog>
   )

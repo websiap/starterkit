@@ -11,6 +11,7 @@ import { BalanceLeft } from './Balance'
 import { Field } from './fields'
 import { notify } from './labels'
 import { useDefaults } from './me'
+import { useDebtChoice } from './Packages'
 
 function Waive({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
   return (
@@ -29,11 +30,12 @@ export function StopDialog({ enrollment, onClose }: { enrollment: Enrollment; on
   const [status, setStatus] = useState<'berhenti' | 'selesai'>('berhenti')
   const [endOn, setEndOn] = useState('')
   const [waive, setWaive] = useState(ended)
+  const debt = useDebtChoice(enrollment.id, !ended && (enrollment.pack?.debt ?? 0) > 0, true)
   return (
-    <FormDialog title={ended ? 'Hapus sisa cicilan' : `Akhiri ${enrollment.programName}`} submit={ended ? 'Hapus sisa cicilan' : 'Akhiri program'} busyLabel="Menyimpan…" destructive onClose={onClose}
+    <FormDialog title={ended ? 'Hapus sisa cicilan' : `Akhiri ${enrollment.programName}`} submit={ended ? 'Hapus sisa cicilan' : 'Akhiri program'} busyLabel="Menyimpan…" canSubmit={!debt.loading} destructive onClose={onClose}
       description={ended ? `Cicilan ${enrollment.programName} yang belum terbit tidak akan terbit, dan yang belum dibayar dibatalkan.` : 'Biaya berkala tidak ditagih lagi. Tagihan untuk periode sebelumnya tetap harus dibayar.'}
-      onSubmit={async () => {
-        const result = await request<StopResult>(`/api/bimbel/enrollments/${enrollment.id}/stop`, 'POST', { status, endOn: endOn || today, waive })
+      onSubmit={async (data) => {
+        const result = await request<StopResult>(`/api/bimbel/enrollments/${enrollment.id}/stop`, 'POST', { status, endOn: endOn || today, waive, debt: debt.input(data) })
         toast.success(ended ? 'Sisa cicilan dihapus.' : 'Program diakhiri.')
         notify(stopNotices(result), toast)
         onClose()
@@ -49,6 +51,7 @@ export function StopDialog({ enrollment, onClose }: { enrollment: Enrollment; on
           <Field label="Hari terakhir" htmlFor="stop-end"><Input id="stop-end" type="date" value={endOn || today} max={today} onChange={e => setEndOn(e.target.value)} required /></Field>
         </div>
         {canWaive(enrollment) && <Waive checked={waive} onChange={setWaive} />}
+        {debt.form}
       </>}
     </FormDialog>
   )

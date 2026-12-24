@@ -12,6 +12,7 @@ import { request } from '@/ui/shared'
 import { receiptRows, rupiah, type ReceiptDetail, type ReceiptSummary } from '../contract'
 import { receiptMessage, waLink } from '../wa'
 import { Field } from './fields'
+import { UsedWarning } from './Packages'
 
 // What every page that shows a receipt shares: its lines, sending it, voiding it, and the dialog after a payment.
 
@@ -84,9 +85,11 @@ function ReceivedDialog({ receiptId, onClose }: { receiptId: number; onClose: ()
 
 /** Central admin only. */
 export function VoidReceiptDialog({ receipt, onClose }: { receipt: { id: number; number: string; saved?: number }; onClose: () => void }) {
+  const used = useQuery<ReceiptDetail>({ queryKey: [`/api/bimbel/receipts/${receipt.id}`] }).data?.used ?? 0
   return (
     <FormDialog title="Batalkan kwitansi" description={`${receipt.number}. Semua tagihan di kwitansi ini kembali belum dibayar, catatan kasnya dicoret, dan nomornya tidak dipakai lagi.${receipt.saved ? ' Kelebihan bayarnya diambil lagi dari saldo.' : ''} Riwayatnya tetap tersimpan.`} submit="Batalkan kwitansi" busyLabel="Membatalkan…" destructive onClose={onClose}
       onSubmit={async (data) => { await request(`/api/bimbel/receipts/${receipt.id}/void`, 'POST', { reason: data.get('reason') }); toast.success('Kwitansi dibatalkan.'); onClose() }}>
+      <UsedWarning used={used} what="Paket sesi dari kwitansi ini" />
       <Field label="Alasan" htmlFor="void-reason"><Input id="void-reason" name="reason" required maxLength={300} /></Field>
     </FormDialog>
   )

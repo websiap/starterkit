@@ -54,6 +54,17 @@ export function recountInvoice(sql: SqlStorage, invoiceId: number) {
   for (const row of sql.exec<{ id: number }>('SELECT DISTINCT f.enrollment_id AS id FROM bimbel_invoice_lines l JOIN bimbel_enrollment_fees f ON f.id = l.enrollment_fee_id WHERE l.invoice_id = ? AND l.sessions IS NOT NULL', invoiceId).toArray()) recount(sql, row.id)
 }
 
+/**
+ * For a line `l` with sessions: how many are not used, so a credit note may cancel them. Before it is paid nothing is.
+ * Those of a lot that expired count: their money may be given back.
+ */
+export const UNUSED_SQL = `coalesce((SELECT t.free FROM bimbel_session_lots t WHERE t.line_id = l.id),
+  l.sessions - coalesce((SELECT sum(n.sessions) FROM bimbel_credit_notes n WHERE n.line_id = l.id AND n.voided_at IS NULL), 0))`
+
+/** How many lessons use a package that this payment or use of balance paid: they lose it when the money is taken off again. */
+export const usedSessions = (source: 'payment_id' | 'balance_id', id: string) => `(SELECT count(*) FROM bimbel_allocations u JOIN bimbel_session_lots t ON t.line_id = u.line_id
+  JOIN bimbel_student_attendance s ON s.lot_id = t.id WHERE u.${source} = ${id} AND u.voided_at IS NULL)`
+
 /** A leave from `from` to `last` has ended: lots that had not expired when it began last as much longer, one granted during it from that day on. */
 export function extendLots(sql: SqlStorage, enrollmentId: number, from: string, last: string) {
   for (const lot of sql.exec<{ id: number; granted_on: string; expires_on: string }>('SELECT id, granted_on, expires_on FROM bimbel_session_lots WHERE enrollment_id = ? AND expires_on >= ? AND granted_on <= ?', enrollmentId, from, last).toArray()) {

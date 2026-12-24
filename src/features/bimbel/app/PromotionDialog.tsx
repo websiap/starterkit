@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
-import { gradeLabel, type PriceOffers, type PromotionPreview, type PromotionResult } from '../contract'
+import { debtNotice, gradeLabel, type PriceOffers, type PromotionPreview, type PromotionResult } from '../contract'
 import { addMonths } from '../periods'
 import { branchParam } from './branch'
 import { useDefaults } from './me'
@@ -41,6 +41,7 @@ export function PromotionDialog({ branchId, onClose }: { branchId: number | null
       const result = await request<PromotionResult>(url, 'POST', { studentIds: [...picked] })
       toast.success(`${result.promoted} siswa naik kelas, ${result.graduated} lulus.`)
       for (const skipped of result.skipped) toast.error(`${skipped.name}: ${skipped.message}`)
+      for (const { name, debt } of result.debts) toast.warning(`${name}: ${debtNotice(debt)}`)
       // Prices stay as they are. The admin is only told who has another price in the new class, and picks there.
       const month = addMonths(today!.slice(0, 7), 1)
       const offers = await request<PriceOffers>(offersUrl(branchId, month)).catch(() => null)

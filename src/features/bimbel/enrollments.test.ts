@@ -154,7 +154,7 @@ describe('plans over the months', () => {
     const paid = (await linesOf(student))[1]!
     await withSql(sql => { sql.exec('UPDATE bimbel_invoices SET paid = 50000, owed = 150000 WHERE id = ?', paid.invoice) })
     // It never started, so it may end today: everything unpaid goes.
-    expect(await json(await a.post(`/api/bimbel/enrollments/${id}/stop`, { status: 'berhenti' }))).toEqual({ voided: 2, kept: [paid.number] })
+    expect(await json(await a.post(`/api/bimbel/enrollments/${id}/stop`, { status: 'berhenti' }))).toEqual({ voided: 2, kept: [paid.number], debt: 0, billed: null })
     expect((await linesOf(student)).map(line => [line.voided, line.owed])).toEqual([[1, 0], [0, 150000], [1, 0]])
     expect(await run(addMonths(ym, 4))).toEqual({ created: 0, existing: 0, noPrice: [] })
   })
