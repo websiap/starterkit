@@ -69,6 +69,8 @@ function activeScreen(sql: SqlStorage, tokenHash: string): ScreenRow | undefined
     WHERE s.token_hash = ? AND s.revoked_at IS NULL AND o.active = 1`, tokenHash).toArray()[0]
 }
 
+const via = (screen: ScreenRow) => ({ screenId: screen.id, name: screen.name })
+
 function screenStations(sql: SqlStorage, screenId: number): number[] {
   return sql.exec<{ station_id: number }>('SELECT station_id FROM resto_screen_stations WHERE screen_id = ? ORDER BY station_id', screenId).toArray().map(r => r.station_id)
 }
@@ -242,7 +244,7 @@ export function screenKitchenAdvance(storage: Storage, tokenHash: string, value:
   const screen = activeScreen(sql, tokenHash)
   if (!screen || screen.kind !== 'kitchen') return { error: 'Layar dapur belum dipasangkan atau sudah dicabut.', status: 401 }
   const ids = screenStations(sql, screen.id)
-  return advanceItemsForScreen(storage, screen.company_id, screen.outlet_id, screen.paired_by, ids.length ? ids : null, value)
+  return advanceItemsForScreen(storage, screen.company_id, screen.outlet_id, screen.paired_by, ids.length ? ids : null, value, via(screen))
 }
 
 /** Live ready orders and occupied tables for a paired waiter screen, updating last_seen_at at most once per minute. */
@@ -272,7 +274,7 @@ export function screenWaiterDeliver(storage: Storage, tokenHash: string, value: 
   if (itemId === null) return { error: 'ID item tidak valid.', status: 400 }
   const screen = activeScreen(storage.sql, tokenHash)
   if (!screen || screen.kind !== 'waiter') return { error: 'Layar pelayan belum dipasangkan atau sudah dicabut.', status: 401 }
-  return deliverItemForScreen(storage, screen.company_id, screen.outlet_id, screen.paired_by, itemId)
+  return deliverItemForScreen(storage, screen.company_id, screen.outlet_id, screen.paired_by, itemId, via(screen))
 }
 
 /** Releases an occupied table from a paired waiter screen (`{ tableId }`). */
@@ -283,6 +285,6 @@ export function screenWaiterReleaseTable(storage: Storage, tokenHash: string, va
     const sql = storage.sql
     const screen = activeScreen(sql, tokenHash)
     if (!screen || screen.kind !== 'waiter') return { error: 'Layar pelayan belum dipasangkan atau sudah dicabut.', status: 401 }
-    return releaseTableInside(sql, screen.company_id, screen.outlet_id, screen.paired_by, tableId)
+    return releaseTableInside(sql, screen.company_id, screen.outlet_id, screen.paired_by, tableId, undefined, via(screen))
   })
 }

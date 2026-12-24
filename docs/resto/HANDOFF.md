@@ -27,9 +27,8 @@ The open findings below: the user has not decided which to fix before selling.
 
 Open findings:
 
-- The customer display has one active bill per outlet: two cashiers overwrite each other's.
+- The cashier's top bar is wider than a phone screen, so Pesanan baru is partly off screen.
 - Promo slides are BLOBs in the Durable Object (up to 12 MB per outlet), against the media rule in `AGENTS.md`. Since `resto_0018` they are stored in 40,000-byte pieces, so every statement of a backup is under Cloudflare's 100 KB. The app has no restore; production is restored with point-in-time recovery (README).
-- Kiosk actions are audited under the manager who paired the screen, with nothing that names the screen.
 - The shift recap's paid voids are not limited in time.
 - Pairing allows 30 pending codes; `readScreenSlideImage` does not check that the outlet is active.
 - `SPEC.md` does not cover the kiosk screens, and `spec.html` predates revision 2.

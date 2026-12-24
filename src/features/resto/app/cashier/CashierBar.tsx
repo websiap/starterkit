@@ -5,10 +5,12 @@ import { ArrowRight, ClipboardList, Clock, Monitor, Plus, Wallet } from 'lucide-
 import { Link, matchPath, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Skeleton } from '@/ui/components/skeleton'
 import { today } from '../dates'
-import type { BillSummary, CustomerDisplayConfig, MeOutlet, OutletReport } from '../../contract'
+import { useCustomerScreen } from './customerScreen'
+import type { BillSummary, MeOutlet, OutletReport } from '../../contract'
 import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
 import { Disconnected } from '../ActiveOutlet'
@@ -36,7 +38,7 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
   const shift = useCurrentShift(outlet.id)
   const poll = useFallbackInterval()
   const open = useQuery<{ bills: BillSummary[] }>({ queryKey: [`/api/resto/outlets/${outlet.id}/bills`], refetchInterval: poll })
-  const display = useQuery<{ config: CustomerDisplayConfig }>({ queryKey: [`/api/resto/outlets/${outlet.id}/customer-display`] })
+  const display = useCustomerScreen(outlet.id)
   const [cash, setCash] = useState(false)
   const [shown, setShown] = useState<'shift' | 'orders' | 'open-shift' | null>(null)
   const current = shift.data?.recap?.shift ?? null
@@ -51,7 +53,14 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
       <ClipboardList /><span className="hidden md:inline">Pesanan terbuka</span>{unpaid ? <Badge className="ml-0.5 px-1.5">{unpaid}</Badge> : null}
     </Button>
     {current && <Button variant="ghost" size="sm" onClick={() => setCash(true)}><Wallet /><span className="hidden md:inline">Kas</span></Button>}
-    {display.data?.config.enabled && <Button asChild variant="ghost" size="sm">
+    {display.config?.enabled && display.screens.length > 1 && <Select value={String(display.screenId ?? 'all')} onValueChange={(v) => display.choose(v === 'all' ? null : Number(v))}>
+      {/* Below xl an icon that takes the link's place, so the bar is no wider than with one screen. */}
+      <SelectTrigger size="sm" className="max-xl:w-9 max-xl:justify-center max-xl:px-0 max-xl:[&>svg:last-child]:hidden xl:w-36" aria-label="Layar pelanggan di depan perangkat ini" title="Layar pelanggan di depan perangkat ini">
+        <Monitor className="xl:hidden" /><span className="truncate max-xl:hidden"><SelectValue /></span>
+      </SelectTrigger>
+      <SelectContent><SelectItem value="all">Semua layar</SelectItem>{display.screens.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
+    </Select>}
+    {display.config?.enabled && <Button asChild variant="ghost" size="sm" className={display.screens.length > 1 ? 'max-xl:hidden' : undefined}>
       <a href="/layar" target="_blank" rel="noreferrer" title="Buka Layar Pelanggan"><Monitor /><span className="hidden xl:inline">Layar pelanggan</span></a>
     </Button>}
     {/* The main action, always last; off while the cashier is already on a new order. */}

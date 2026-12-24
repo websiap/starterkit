@@ -24,6 +24,7 @@ import BillSheet from './BillSheet'
 import ChargeLines from './ChargeLines'
 import DiscountDialog, { useCanDiscount } from './DiscountDialog'
 import ChoiceDialog from './ChoiceDialog'
+import { useCustomerScreen } from './customerScreen'
 import PayDialog from './PayDialog'
 import { useCurrentShift } from '../shift/ShiftDialogs'
 
@@ -87,13 +88,8 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   const fresh = current?.items.filter((i) => i.status === 'ADDED').length ?? 0
   const live = current?.items.filter((i) => i.status !== 'CANCELED' && i.status !== 'VOID').length ?? 0
   useEffect(() => { setNaming(false); setTabling(false) }, [billId]) // a new or other order starts with table and name folded away
-  useEffect(() => {
-    void fetch(`${base}/customer-display/active`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ billId }),
-    }).catch(() => { /* optional display sync */ })
-  }, [base, billId])
+  const customerScreen = useCustomerScreen(outletId)
+  useEffect(() => { customerScreen.show(billId) }, [outletId, billId, customerScreen.screenId]) // eslint-disable-line react-hooks/exhaustive-deps
   const order: Draft = current ? { serviceType: current.serviceType, tableId: current.tableId, customerName: current.customerName } : draft
   const activeTables = tables.data?.tables.filter((t) => t.active) ?? []
   const tableable = order.serviceType === 'DINE_IN' && activeTables.length > 0

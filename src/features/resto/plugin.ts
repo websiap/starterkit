@@ -623,6 +623,13 @@ const plugin = definePlugin({
     SELECT s.id, n.x, substr(s.data, n.x * 40000 + 1, 40000) FROM resto_display_slides s JOIN n ON n.x * 40000 < length(s.data);
   ALTER TABLE resto_display_slides DROP COLUMN data;`,
     },
+    {
+      // Which order a customer screen shows is kept per screen, so two cashiers each drive their own (the outlet-wide
+      // column resto_customer_displays.active_bill_id is no longer read).
+      name: 'resto_0019_screen_bill',
+      sql: `ALTER TABLE resto_screens ADD COLUMN active_bill_id INTEGER REFERENCES resto_bills(id);
+  UPDATE resto_screens SET active_bill_id = (SELECT d.active_bill_id FROM resto_customer_displays d WHERE d.outlet_id = resto_screens.outlet_id) WHERE kind = 'customer';`,
+    },
   ],
   rowlessTables: ['resto_screen_pairings'],
   /** Pings are answered by the runtime, so an idle socket never wakes the object. */

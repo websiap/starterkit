@@ -2,7 +2,7 @@ import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { call, ORIGIN } from '../../../tests/helpers'
 import type { CustomerDisplayConfig, KioskCustomerView, KioskKitchenQueue, KioskState, KioskWaiterView, OutletScreen } from './contract'
-import { api, setupCompany } from './test-helpers'
+import { api, inMain, setupCompany } from './test-helpers'
 
 function cookieOf(response: Response): string {
   const raw = response.headers.get('set-cookie') ?? ''
@@ -218,5 +218,66 @@ describe('kiosk screens and interactive kitchen display', () => {
     expect((await call('/api/kiosk/waiter/release', { method: 'POST', cookie: device.cookie, body: { tableId: table.id } })).status).toBe(200)
     const v3 = await (await call('/api/kiosk/waiter/view', { cookie: device.cookie })).json<KioskWaiterView>()
     expect(v3.tables).toEqual([])
+  })
+})
+
+describe('what a screen did is marked as the screen\'s', () => {
+  it('names the screen in the audit rows and in the line history, not only the manager who paired it', async () => {
+    const w = await setupCompany()
+    const base = `/api/resto/outlets/${w.a}`
+    expect((await api(`${base}/flow`, w.staff.supervisor.cookie, 'PUT', { waiterScreen: true, autoClose: false })).status).toBe(200)
+    const table = (await api<{ table: { id: number } }>(`${base}/tables`, w.staff.supervisor.cookie, 'POST', { label: 'M1' })).body.table
+    const prod = (await api<{ product: { id: number } }>(`/api/resto/companies/${w.companyId}/products`, w.boss.cookie, 'POST', { name: 'Es Teh' })).body.product
+    await api(`${base}/menu/${prod.id}`, w.boss.cookie, 'PUT', { price: 8000, published: true, available: true, skipKitchen: true })
+    const device = await pairDevice()
+    const screen = (await api<{ screen: OutletScreen }>(`${base}/screens`, w.staff.supervisor.cookie, 'POST', { code: device.code, name: 'Tablet Konter', kind: 'waiter' })).body.screen
+    const bill = (await api<{ bill: { id: number } }>(`${base}/bills`, w.staff.cashier.cookie, 'POST', { key: 'via-bill-001', serviceType: 'DINE_IN', serviceMode: 'POSTPAID', tableId: table.id })).body.bill
+    const itemId = (await api<{ bill: { items: { id: number }[] } }>(`${base}/bills/${bill.id}/items`, w.staff.cashier.cookie, 'POST', { productId: prod.id, qty: 1 })).body.bill.items[0].id
+    await api(`${base}/bills/${bill.id}/submit`, w.staff.cashier.cookie, 'POST', {})
+    await api(`${base}/bills/${bill.id}/settle`, w.staff.cashier.cookie, 'POST', { key: 'via-pay-0001', payments: [{ method: 'CASH', amount: 8000 }] })
+    expect((await call('/api/kiosk/waiter/deliver', { method: 'POST', cookie: device.cookie, body: { itemId } })).status).toBe(200)
+    expect((await call('/api/kiosk/waiter/release', { method: 'POST', cookie: device.cookie, body: { tableId: table.id } })).status).toBe(200)
+
+    await inMain((sql) => {
+      const details = sql.exec<{ action: string; detail: string }>("SELECT action, detail FROM resto_audit WHERE action IN ('bill.close', 'table.release', 'bill.settle') ORDER BY id").toArray()
+      expect(details.map(d => [d.action, d.detail.endsWith('(lewat layar Tablet Konter)')])).toEqual([['bill.settle', false], ['bill.close', true], ['table.release', true]])
+      const history = JSON.parse(sql.exec<{ history: string }>('SELECT history FROM resto_bill_items WHERE id = ?', itemId).one().history) as unknown[][]
+      expect(history.map(step => [step[1], step[5] ?? null])).toEqual([['READY', null], ['DELIVERED', screen.id]])
+    })
+  })
+})
+
+describe('two cashiers with a customer screen each', () => {
+  it('keeps each screen on its own cashier\'s order, and shows one order on all when no screen is picked', async () => {
+    const w = await setupCompany()
+    const base = `/api/resto/outlets/${w.a}`
+    const pairScreen = async (name: string) => {
+      const device = await pairDevice()
+      const { screen } = (await api<{ screen: OutletScreen }>(`${base}/screens`, w.staff.supervisor.cookie, 'POST', { code: device.code, name, kind: 'customer' })).body
+      return { id: screen.id, shows: async () => (await (await call('/api/kiosk/customer/view', { cookie: device.cookie })).json<KioskCustomerView>()).bill?.number ?? null }
+    }
+    const left = await pairScreen('Kiri')
+    const right = await pairScreen('Kanan')
+    const prod = (await api<{ product: { id: number } }>(`/api/resto/companies/${w.companyId}/products`, w.boss.cookie, 'POST', { name: 'Es Teh' })).body.product
+    await api(`${base}/menu/${prod.id}`, w.boss.cookie, 'PUT', { price: 8000, published: true, available: true, skipKitchen: true })
+    const newBill = async (k: string) => {
+      const { bill } = (await api<{ bill: { id: number; number: string } }>(`${base}/bills`, w.staff.cashier.cookie, 'POST', { key: k, serviceType: 'TAKEAWAY', serviceMode: 'POSTPAID' })).body
+      await api(`${base}/bills/${bill.id}/items`, w.staff.cashier.cookie, 'POST', { productId: prod.id, qty: 1 })
+      return bill
+    }
+    const one = await newBill('display-bill-1')
+    const two = await newBill('display-bill-2')
+    const show = async (billId: number | null, screenId: number | null) => (await api(`${base}/customer-display/active`, w.staff.cashier.cookie, 'PUT', { billId, screenId })).status
+
+    expect(await show(one.id, left.id)).toBe(200)
+    expect(await show(two.id, right.id)).toBe(200)
+    expect([await left.shows(), await right.shows()]).toEqual([one.number, two.number])
+    expect(await show(null, right.id)).toBe(200) // one cashier goes idle; the other's customer still sees the order
+    expect([await left.shows(), await right.shows()]).toEqual([one.number, null])
+    expect(await show(two.id, null)).toBe(200)
+    expect([await left.shows(), await right.shows()]).toEqual([two.number, two.number])
+    expect(await show(one.id, 999999)).toBe(404)
+    const listed = await api<{ screens: { id: number; name: string }[] }>(`${base}/customer-display`, w.staff.cashier.cookie)
+    expect(listed.body.screens).toEqual([{ id: right.id, name: 'Kanan' }, { id: left.id, name: 'Kiri' }])
   })
 })

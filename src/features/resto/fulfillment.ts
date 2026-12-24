@@ -1,5 +1,5 @@
 import { parseAdvance, parseEmpty, parseTransition, type Access, type Bill, type ItemStatus, type ItemTransition, type OutletFlow, type RestoError, type RestoRole } from './contract'
-import { writeAudit } from './audit'
+import { writeAudit, type Via } from './audit'
 import { billRow, conflict, loadBill } from './bills'
 import { closeIfDone } from './closure'
 import { outletFlow } from './outlet'
@@ -87,15 +87,15 @@ function decide(sql: SqlStorage, userId: number, access: Access, line: Line, fro
 /**
  * Applies a decided change: the line, its history, and the audit rows of cancellations and voids. Those two also get a
  * row in the append-only resto_item_events; every other step is added to the line's own `history`, as
- * `[from, to, actor, at, settled]`, in the same write. Returns false when the line changed meanwhile.
+ * `[from, to, actor, at, settled]` (plus the screen's id when a paired screen did it), in the same write. Returns false when the line changed meanwhile.
  */
-function apply(sql: SqlStorage, access: Access, userId: number, line: Line, rule: Rule, reason: string | null, now: Date): boolean {
+function apply(sql: SqlStorage, access: Access & { via?: Via }, userId: number, line: Line, rule: Rule, reason: string | null, now: Date): boolean {
   const at = now.toISOString()
   const settled = line.bill_status === 'PAID'
   const ended = rule.to === 'CANCELED' || rule.to === 'VOID'
   const changed = sql.exec(`UPDATE resto_bill_items SET status = ?, status_reason = ?, status_changed_by = ?, status_changed_at = ?, sent_at = CASE WHEN ? THEN ? ELSE sent_at END,
-      history = CASE WHEN ? THEN history ELSE json_insert(history, '$[#]', json_array(?, ?, ?, ?, ?)) END
-    WHERE id = ? AND status = ? RETURNING id`, rule.to, reason, userId, at, rule.submit ? 1 : 0, at, ended ? 1 : 0, rule.from, rule.to, userId, at, settled ? 1 : 0, line.id, rule.from).toArray()
+      history = CASE WHEN ? THEN history ELSE json_insert(history, '$[#]', json_array(?, ?, ?, ?, ?${access.via ? ', ?' : ''})) END
+    WHERE id = ? AND status = ? RETURNING id`, rule.to, reason, userId, at, rule.submit ? 1 : 0, at, ended ? 1 : 0, rule.from, rule.to, userId, at, settled ? 1 : 0, ...(access.via ? [access.via.screenId] : []), line.id, rule.from).toArray()
   if (!changed.length) return false
   if (ended) {
     sql.exec('INSERT INTO resto_item_events (item_id, from_status, to_status, actor_user_id, at, reason, settled) VALUES (?, ?, ?, ?, ?, ?, ?)', line.id, rule.from, rule.to, userId, at, reason, settled ? 1 : 0)
@@ -128,9 +128,9 @@ function plan(sql: SqlStorage, userId: number, access: Access, flow: OutletFlow,
 }
 
 /** Writes planned steps in order, then closes the bills they made eligible when the outlet closes automatically. False when a line changed meanwhile. */
-function carryOut(sql: SqlStorage, access: Access & { outletId: number }, userId: number, flow: OutletFlow, steps: Step[], now: Date): boolean {
+function carryOut(sql: SqlStorage, access: Access & { outletId: number; via?: Via }, userId: number, flow: OutletFlow, steps: Step[], now: Date): boolean {
   for (const step of steps) if (!apply(sql, access, userId, step.line, step.rule, step.reason, now)) return false
-  if (flow.autoClose) for (const billId of new Set(steps.map(s => s.line.bill_id))) closeIfDone(sql, access.companyId, access.outletId, userId, billId, now)
+  if (flow.autoClose) for (const billId of new Set(steps.map(s => s.line.bill_id))) closeIfDone(sql, access.companyId, access.outletId, userId, billId, now, access.via)
   return true
 }
 
@@ -256,6 +256,7 @@ export function advanceItemsForScreen(
   actorUserId: number,
   allowedStationIds: number[] | null,
   value: unknown,
+  via: Via,
   now = new Date(),
 ): { items: { id: number; billId: number; status: ItemStatus }[] } | RestoError {
   const input = parseAdvance(value)
@@ -263,7 +264,7 @@ export function advanceItemsForScreen(
     return { error: 'Perubahan status tidak valid: layar dapur hanya dapat menandai mulai atau selesai.', status: 400 }
   }
   const allowed = allowedStationIds ? new Set(allowedStationIds) : null
-  const scope: Access & { outletId: number } = { companyId, outletId, role: 'supervisor' }
+  const scope: Access & { outletId: number; via: Via } = { companyId, outletId, role: 'supervisor', via }
   return storage.transactionSync(() => {
     const sql = storage.sql
     const flow = outletFlow(sql, outletId)
@@ -290,9 +291,10 @@ export function deliverItemForScreen(
   outletId: number,
   actorUserId: number,
   itemId: number,
+  via: Via,
   now = new Date(),
 ): ItemResult | RestoError {
-  const scope: Access & { outletId: number } = { companyId, outletId, role: 'supervisor' }
+  const scope: Access & { outletId: number; via: Via } = { companyId, outletId, role: 'supervisor', via }
   return storage.transactionSync(() => {
     const sql = storage.sql
     const line = loadLine(sql, outletId, itemId)

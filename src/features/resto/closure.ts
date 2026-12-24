@@ -1,5 +1,5 @@
 import { parseEmpty, type Bill, type BillStatus, type OccupiedTable, type RestoError, type ServiceType } from './contract'
-import { writeAudit } from './audit'
+import { writeAudit, type Via } from './audit'
 import { billRow, conflict, loadBill } from './bills'
 import { authorize, notFound } from './scope'
 
@@ -37,12 +37,12 @@ export function closeBill(storage: Storage, userId: number, outletId: number, bi
  * Automatic closure (outlet option "Tutup otomatis"): called inside the transaction of a settlement, delivery, or void,
  * it closes the bill when that write made it eligible, with that write's actor and time. Does nothing otherwise.
  */
-export function closeIfDone(sql: SqlStorage, companyId: number, outletId: number, userId: number, billId: number, now: Date): boolean {
+export function closeIfDone(sql: SqlStorage, companyId: number, outletId: number, userId: number, billId: number, now: Date, via?: Via): boolean {
   const bill = sql.exec<{ number: string; n: number }>(`SELECT b.number, (${UNDELIVERED}) AS n FROM resto_bills b
     WHERE b.id = ? AND b.outlet_id = ? AND b.status = 'PAID' AND b.closed_at IS NULL`, billId, outletId).toArray()[0]
   if (!bill || bill.n) return false
   sql.exec('UPDATE resto_bills SET closed_by = ?, closed_at = ? WHERE id = ?', userId, now.toISOString(), billId)
-  writeAudit(sql, { companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.close', detail: `${bill.number} (otomatis)` })
+  writeAudit(sql, { companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(billId), action: 'bill.close', detail: `${bill.number} (otomatis)`, via })
   return true
 }
 
@@ -78,7 +78,7 @@ export function occupiedTables(sql: SqlStorage, userId: number, outletId: number
 }
 
 /** Releases a table inside an active transaction, closing every settled & delivered bill at it. */
-export function releaseTableInside(sql: SqlStorage, companyId: number, outletId: number, actorUserId: number, tableId: number, now = new Date()): { closed: { id: number; number: string }[] } | RestoError {
+export function releaseTableInside(sql: SqlStorage, companyId: number, outletId: number, actorUserId: number, tableId: number, now = new Date(), via?: Via): { closed: { id: number; number: string }[] } | RestoError {
   const table = sql.exec<{ label: string }>('SELECT label FROM resto_tables WHERE id = ? AND outlet_id = ?', tableId, outletId).toArray()[0]
   if (!table) return notFound
   const bills = tableBills(sql, outletId, tableId)
@@ -88,9 +88,9 @@ export function releaseTableInside(sql: SqlStorage, companyId: number, outletId:
   const at = now.toISOString()
   for (const b of bills) {
     if (!sql.exec("UPDATE resto_bills SET closed_by = ?, closed_at = ? WHERE id = ? AND status = 'PAID' AND closed_at IS NULL RETURNING id", actorUserId, at, b.id).toArray().length) return conflict('Bill berubah saat meja dilepas. Muat ulang.')
-    writeAudit(sql, { companyId, outletId, actorUserId, entity: 'bill', entityId: String(b.id), action: 'bill.close', detail: `${b.number} (lepas meja ${table.label})` })
+    writeAudit(sql, { companyId, outletId, actorUserId, entity: 'bill', entityId: String(b.id), action: 'bill.close', detail: `${b.number} (lepas meja ${table.label})`, via })
   }
-  writeAudit(sql, { companyId, outletId, actorUserId, entity: 'table', entityId: String(tableId), action: 'table.release', detail: `${table.label}: ${bills.map(b => b.number).join(', ')}` })
+  writeAudit(sql, { companyId, outletId, actorUserId, entity: 'table', entityId: String(tableId), action: 'table.release', detail: `${table.label}: ${bills.map(b => b.number).join(', ')}`, via })
   return { closed: bills.map(b => ({ id: b.id, number: b.number })) }
 }
 

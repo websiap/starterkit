@@ -33,7 +33,6 @@ type ConfigRow = {
   slide_seconds: number
   welcome_text: string
   ticker_text: string
-  active_bill_id: number | null
 }
 
 function readSlides(sql: SqlStorage, outletId: number): CustomerDisplaySlide[] {
@@ -43,16 +42,15 @@ function readSlides(sql: SqlStorage, outletId: number): CustomerDisplaySlide[] {
   ).toArray().map(r => ({ id: r.id, sortOrder: r.sort_order }))
 }
 
-function readConfig(sql: SqlStorage, outletId: number): { config: CustomerDisplayConfig; activeBillId: number | null } {
+function readConfig(sql: SqlStorage, outletId: number): { config: CustomerDisplayConfig } {
   const row = sql.exec<ConfigRow>(
-    'SELECT enabled, theme, show_items, thank_you_seconds, slide_seconds, welcome_text, ticker_text, active_bill_id FROM resto_customer_displays WHERE outlet_id = ?',
+    'SELECT enabled, theme, show_items, thank_you_seconds, slide_seconds, welcome_text, ticker_text FROM resto_customer_displays WHERE outlet_id = ?',
     outletId,
   ).toArray()[0]
   const slides = readSlides(sql, outletId)
   if (!row) {
     return {
       config: { enabled: true, theme: 'light', showItems: true, thankYouSeconds: 6, slideSeconds: 8, welcomeText: DEFAULT_WELCOME, tickerText: '', slides },
-      activeBillId: null,
     }
   }
   return {
@@ -66,15 +64,16 @@ function readConfig(sql: SqlStorage, outletId: number): { config: CustomerDispla
       tickerText: row.ticker_text,
       slides,
     },
-    activeBillId: row.active_bill_id,
   }
 }
 
-/** Reads customer display settings for an outlet. Cashiers may also read (to know if the button is enabled). */
-export function getCustomerDisplay(sql: SqlStorage, userId: number, outletId: number): { config: CustomerDisplayConfig } | RestoError {
+/** Settings and the paired customer screens of an outlet. Cashiers read it too: the button, and the screen they pick. */
+export function getCustomerDisplay(sql: SqlStorage, userId: number, outletId: number): { config: CustomerDisplayConfig; screens: { id: number; name: string }[] } | RestoError {
   const scope = authorize(sql, userId, { outletId }, 'cashier')
   if ('error' in scope) return scope
-  return { config: readConfig(sql, outletId).config }
+  const screens = sql.exec<{ id: number; name: string }>(
+    "SELECT id, name FROM resto_screens WHERE outlet_id = ? AND revoked_at IS NULL AND kind = 'customer' ORDER BY name COLLATE NOCASE, id", outletId).toArray()
+  return { config: readConfig(sql, outletId).config, screens }
 }
 
 /** Updates customer display settings for an outlet. Supervisors and company admins. */
@@ -101,21 +100,24 @@ export function updateCustomerDisplay(storage: Storage, state: DurableObjectStat
   return result
 }
 
-/** Sets which bill the cashier is currently working on (or null when idle). Cashiers, supervisors, company admins. */
+/**
+ * Sets which bill the cashier is working on (or null when idle) on the screen they picked (`screenId`), or on every
+ * customer screen of the outlet when they picked none. Cashiers, supervisors, company admins.
+ */
 export function setActiveDisplayBill(storage: Storage, state: DurableObjectState, userId: number, outletId: number, value: unknown): { ok: true } | RestoError {
-  const raw = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>).billId : undefined
-  const billId = raw === null ? null : parseId(raw)
-  if (raw !== null && billId === null) return { error: 'ID pesanan tidak valid.', status: 400 }
+  const body = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+  const billId = body.billId === null ? null : parseId(body.billId)
+  if (body.billId !== null && billId === null) return { error: 'ID pesanan tidak valid.', status: 400 }
+  const screenId = body.screenId === undefined || body.screenId === null ? null : parseId(body.screenId)
+  if (body.screenId !== undefined && body.screenId !== null && screenId === null) return { error: 'ID layar tidak valid.', status: 400 }
   const result = storage.transactionSync(() => {
     const sql = storage.sql
     const scope = authorize(sql, userId, { outletId }, 'cashier')
     if ('error' in scope) return scope
     if (billId !== null && !sql.exec('SELECT 1 FROM resto_bills WHERE id = ? AND outlet_id = ?', billId, outletId).toArray().length) return notFound
-    sql.exec(
-      `INSERT INTO resto_customer_displays (outlet_id, active_bill_id, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(outlet_id) DO UPDATE SET active_bill_id = excluded.active_bill_id, updated_at = excluded.updated_at`,
-      outletId, billId, now(),
-    )
+    const changed = sql.exec(`UPDATE resto_screens SET active_bill_id = ? WHERE outlet_id = ? AND revoked_at IS NULL AND kind = 'customer'${screenId === null ? '' : ' AND id = ?'} RETURNING id`,
+      ...(screenId === null ? [billId, outletId] : [billId, outletId, screenId])).toArray()
+    if (screenId !== null && !changed.length) return notFound
     return { ok: true as const }
   })
   if (!('error' in result)) notifyOutlet(state, outletId)
@@ -213,8 +215,8 @@ export function screenCustomerView(storage: Storage, tokenHash: string): KioskCu
   return storage.transactionSync(() => {
     const sql = storage.sql
     if (!HASH.test(tokenHash)) return { error: 'Layar pelanggan belum dipasangkan atau sudah dicabut.', status: 401 }
-    const screen = sql.exec<{ id: number; outlet_id: number; outlet_name: string; outlet_code: string; name: string; last_seen_at: string | null }>(
-      `SELECT s.id, s.outlet_id, o.name AS outlet_name, o.code AS outlet_code, s.name, s.last_seen_at
+    const screen = sql.exec<{ id: number; outlet_id: number; outlet_name: string; outlet_code: string; name: string; last_seen_at: string | null; active_bill_id: number | null }>(
+      `SELECT s.id, s.outlet_id, o.name AS outlet_name, o.code AS outlet_code, s.name, s.last_seen_at, s.active_bill_id
        FROM resto_screens s JOIN resto_outlets o ON o.id = s.outlet_id
        WHERE s.token_hash = ? AND s.kind = 'customer' AND s.revoked_at IS NULL AND o.active = 1`,
       tokenHash,
@@ -223,7 +225,8 @@ export function screenCustomerView(storage: Storage, tokenHash: string): KioskCu
     if (!screen.last_seen_at || Date.now() - Date.parse(screen.last_seen_at) >= SEEN_EVERY_MS) {
       sql.exec('UPDATE resto_screens SET last_seen_at = ? WHERE id = ?', now(), screen.id)
     }
-    const { config, activeBillId } = readConfig(sql, screen.outlet_id)
+    const { config } = readConfig(sql, screen.outlet_id)
+    const activeBillId = screen.active_bill_id
     let bill: CustomerDisplayBill | null = null
     if (config.enabled && activeBillId !== null) {
       const loaded = loadBill(sql, screen.outlet_id, activeBillId)

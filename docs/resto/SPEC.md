@@ -223,7 +223,7 @@ total      = subtotal − discount + service + tax + rounding
 
 - Company admin views consolidated sales and an outlet breakdown; supervisor sees only assigned outlets. Other operational roles have no sales-report permission by default.
 - Basic report: local date range, outlet filter, settled bill count, sales total, payment-method totals, paid-void count and amount (shown separately; they do not reduce sales), and access to authorized bill/receipt details. Aggregate by settlement time; canceled/open bills are not sales, and cash tender/change must not inflate method totals.
-- Audit critical changes with company/outlet, actor, timestamp, entity, action, and applicable reason: company creation, membership/role/station-assignment changes, menu/price changes, outlet timezone changes, item cancellation/void (including paid voids), bill cancellation, split, table assignment/move, settlement, table release, and closure. Do not include passwords or session tokens.
+- Audit critical changes with company/outlet, actor, timestamp, entity, action, and applicable reason: company creation, membership/role/station-assignment changes, menu/price changes, outlet timezone changes, item cancellation/void (including paid voids), bill cancellation, split, table assignment/move, settlement, table release, and closure. Do not include passwords or session tokens. A change made from a paired screen is recorded under the manager who paired it and names the screen.
 - Consolidated queries apply the same server authorization as outlet queries; no client-side filtering of an unrestricted dataset.
 
 ## Starter integration constraints
