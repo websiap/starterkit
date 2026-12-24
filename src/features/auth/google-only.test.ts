@@ -129,11 +129,11 @@ describe.skipIf(!STARTER_ACCOUNTS)('Google-only member policy', () => {
     if ('error' in google) throw new Error(google.error)
     expect(google.user).toMatchObject({ has_password: true, must_change_password: false })
     const memberCookie = cookie.split('=')[0] + '=' + google.token
-    expect((await call('/app', { cookie: memberCookie })).status).toBe(200)
+    expect((await call('/app/notes', { cookie: memberCookie })).status).toBe(200)
     expect((await call('/api/auth/profile', { method: 'PUT', cookie: memberCookie, body: { display_name: 'New Name' } })).status).toBe(200)
     expect((await save(cookie, 'auth', { 'auth.loginMode': 'password' })).status).toBe(200)
     expect(await (await call('/api/auth/me', { cookie: memberCookie })).json()).toMatchObject({ user: { must_change_password: true } })
-    expect((await call('/app', { cookie: memberCookie })).headers.get('location')).toBe('/password')
+    expect((await call('/app/notes', { cookie: memberCookie })).headers.get('location')).toBe('/password')
   })
 
   it('keeps bootstrap password setup available even with a project defaulting to Google-only', async () => {
