@@ -29,8 +29,8 @@ const signup = (open: boolean) => inMain(sql => {
 const idOf = (result: AuthUserResult) => { if ('error' in result) throw new Error(result.error); return result.user.id }
 
 /** An account as a plugin's own login makes it; `email` when it checked a code sent there. */
-const member = (name: string, email?: string, role: 'member' | 'admin' = 'member') => inMain(sql => {
-  const id = idOf(insertAccount(sql, loginValue(loginName(name))!, NO_PASSWORD, role, false))
+const member = (name: string, email?: string) => inMain(sql => {
+  const id = idOf(insertAccount(sql, loginValue(loginName(name))!, NO_PASSWORD, 'member', false))
   if (email) recordVerifiedEmail(sql, id, email)
   return id
 })
@@ -65,7 +65,8 @@ describe('without ProjectConfig accountPerEmail', () => {
 })
 
 describe('ProjectConfig accountPerEmail', () => {
-  beforeEach(async () => { await bootstrapAdmin(); await signup(true) })
+  let admin = 0
+  beforeEach(async () => { admin = (await bootstrapAdmin()).user.id; await signup(true) })
 
   it('joins the account a plugin proved the email of, also while signup is closed', async () => {
     const id = await member('kode', GMAIL)
@@ -108,12 +109,17 @@ describe('ProjectConfig accountPerEmail', () => {
   })
 
   it('refuses the email of an admin account', async () => {
-    const id = await member('kepala', GMAIL, 'admin')
+    // The first admin, not a second one: a project may allow only one.
+    await inMain(sql => recordVerifiedEmail(sql, admin, GMAIL))
     await expectRefused('sub-1', GMAIL, 403)
     expect(await find(GMAIL)).toMatchObject({ status: 403 })
-    // Also an account made admin later.
-    await inMain(sql => { sql.exec("UPDATE users SET role = 'member' WHERE id = ?", id) })
-    expect(idOf((await find(GMAIL))!)).toBe(id)
+    expect(await codeLogin(GMAIL, 'baru')).toMatchObject({ status: 403 })
+    // The role it has now counts, also for an account made admin later.
+    const role = (value: string) => inMain(sql => { sql.exec('UPDATE users SET role = ? WHERE id = ?', value, admin) })
+    await role('member')
+    expect(idOf((await find(GMAIL))!)).toBe(admin)
+    await role('admin')
+    expect(await find(GMAIL)).toMatchObject({ status: 403 })
   })
 
   it('refuses the email of a deactivated account, without making another one', async () => {
@@ -159,10 +165,16 @@ describe('ProjectConfig accountPerEmail', () => {
     expect(idOf((await find('budi@kantor.test'))!)).toBe(id)
     await google('sub-1', GMAIL)
     expect(await find('budi@kantor.test')).toBeNull()
-    // The old address went to a new colleague, who gets an account of their own.
-    expect(idOf(await google('sub-2', 'budi@kantor.test', 'kantor.test'))).not.toBe(id)
-    // Reported again, but Google is no longer the authority.
-    await google('sub-2', 'budi@kantor.test')
+    // The old address went to a new colleague, who gets an account of their own. With login by email it is still the
+    // login name of the first account, so the colleague is refused: in no project do they get into that account.
+    if (LOGIN === 'email') await expectRefused('sub-2', 'budi@kantor.test', 409, 'kantor.test')
+    else {
+      const colleague = idOf(await google('sub-2', 'budi@kantor.test', 'kantor.test'))
+      expect(colleague).not.toBe(id)
+      expect(idOf((await find('budi@kantor.test'))!)).toBe(colleague)
+      // Reported again, but Google is no longer the authority.
+      await google('sub-2', 'budi@kantor.test')
+    }
     expect(await find('budi@kantor.test')).toBeNull()
 
     await inMain(sql => recordVerifiedEmail(sql, id, GMAIL))
@@ -186,7 +198,7 @@ describe('ProjectConfig accountPerEmail', () => {
 
 describe('the Google callback', () => {
   it('passes on the Workspace claim, and signs nobody in when the login is refused', async () => {
-    const { cookie } = await bootstrapAdmin()
+    const { cookie, user: admin } = await bootstrapAdmin()
     expect((await call('/api/admin/settings/auth-google', { method: 'PUT', cookie, body: { changes: { 'auth.googleEnabled': true, 'auth.googleClientId': 'google-test-client.apps.googleusercontent.com', 'auth.googleClientSecret': 'google-test-secret' } } })).ok).toBe(true)
     const app = new Hono<Env>().get('/api/auth/google/:action', GET)
     let profile: object = {}
@@ -203,7 +215,7 @@ describe('the Google callback', () => {
       const id = await member('kode', 'budi@kantor.test')
       expect(await callback({ sub: 'sub-1', email: 'budi@kantor.test', hd: 'kantor.test' })).toEqual({ to: '/app', session: true })
       expect(await identities()).toEqual([{ sub: 'sub-1', user_id: id }])
-      await member('kepala', GMAIL, 'admin')
+      await inMain(sql => recordVerifiedEmail(sql, admin.id, GMAIL))
       expect(await callback({ sub: 'sub-2', email: GMAIL })).toEqual({ to: '/login?google_error=1', session: false })
       expect(await identities()).toHaveLength(1)
     } finally { network.mockRestore() }
