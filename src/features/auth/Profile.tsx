@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useRef, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { USERNAME_LABEL, secretWord } from '@/app.config'
+import { PROJECT, USERNAME_LABEL, secretWord } from '@/app.config'
 import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -13,6 +13,7 @@ import { Label } from '@/ui/components/label'
 import { PasswordForm } from '@/ui/Password'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/ui/components/dialog'
 import { t } from '@/locale'
+import { DeleteAccount } from './DeleteAccount'
 
 export default function Profile() {
   const { user, refresh, roleLabel } = useOutletContext<Workspace>()
@@ -26,6 +27,7 @@ export default function Profile() {
   const [passwordBusy, setPasswordBusy] = useState(false)
   const passwordSaving = useRef(false)
   const accountName = user.display_name || user.username
+  const hasPassword = !!user.has_password && (user.role === 'admin' || getPublicSettings()['auth.loginMode'] !== 'google-only')
 
   function changeNameOpen(open: boolean) {
     if (saving.current) return
@@ -122,7 +124,7 @@ export default function Profile() {
           <div><dt className="text-muted-foreground">{t('Peran')}</dt><dd className="mt-1 font-medium">{roleLabel}</dd></div>
           <div><dt className="text-muted-foreground">{t('Bergabung')}</dt><dd className="mt-1 font-medium">{date.format(new Date(user.created_at))}</dd></div>
         </dl>
-        {user.has_password && (user.role === 'admin' || getPublicSettings()['auth.loginMode'] !== 'google-only') && <Dialog open={passwordOpen} onOpenChange={changePasswordOpen}>
+        {hasPassword && <Dialog open={passwordOpen} onOpenChange={changePasswordOpen}>
           <DialogTrigger asChild><Button variant="outline">{t('Ganti {word}', { word: secretWord(user.role) })}</Button></DialogTrigger>
           <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!passwordBusy}>
             <DialogHeader>
@@ -135,5 +137,6 @@ export default function Profile() {
         </Dialog>}
       </CardContent>
     </Card>
+    {PROJECT.deleteOwnAccount && <DeleteAccount user={user} asksPassword={hasPassword} />}
   </div>
 }
