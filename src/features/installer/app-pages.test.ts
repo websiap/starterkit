@@ -178,7 +178,7 @@ describe('what only the owner can say', () => {
   const saveSection = (section: string, changes: object) => call(`/api/admin/settings/${section}`, { method: 'PUT', cookie: admin, body: { changes } })
 
   it('is empty until filled in, and never sent to visitors as a public setting', async () => {
-    expect((await database(env).installerPublicState()).info).toEqual({ help: null, owner: null, about: null, privacy: null, terms: false, license: null, sourceUrl: 'https://github.com/websiap/starterkit' })
+    expect((await database(env).installerPublicState()).info).toEqual({ help: null, owner: null, about: null, backupDays: null, privacy: null, terms: false, license: null, sourceUrl: 'https://github.com/websiap/starterkit' })
     expect((await saveSection('installer-whatsapp', { 'installer.whatsappNumber': '0812-3456-7890' })).status).toBe(200)
     expect((await database(env).installerPublicState()).info.help).toBeNull() // a number, but switched off
     for (const path of ['/', '/login', '/api/auth/settings']) expect(await (await call(path)).text(), path).not.toContain('0812-3456-7890')
@@ -212,7 +212,7 @@ describe('what only the owner can say', () => {
     }
     expect(siteInfoOf(full)).toEqual({
       help: { number: '6281234567890', message: 'Halo', hours: null }, owner: { name: 'Contoh', email: 'halo@contoh.id', city: null }, about: 'Cerita.',
-      privacy: { backupDays: 30, chatDays: null }, terms: true, license: { name: 'MIT', url: null }, sourceUrl: null,
+      backupDays: 30, privacy: { backupDays: 30, chatDays: null }, terms: true, license: { name: 'MIT', url: null }, sourceUrl: null,
     })
     for (const missing of [{ ownerName: '' }, { contactEmail: '' }]) expect(siteInfoOf({ ...full, ...missing })).toMatchObject({ owner: null, about: null, privacy: null, terms: false })
     expect(siteInfoOf({ ...full, aboutStory: '' }).about).toBeNull()

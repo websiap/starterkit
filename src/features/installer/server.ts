@@ -160,7 +160,7 @@ export function deleteScreenshot(sql: SqlStorage, usecase: string, id: number): 
 }
 
 /** What the public pages may say about help, contact, and the legal pages. One indexed read per setting. */
-function siteInfo(sql: SqlStorage): SiteInfo {
+export function siteInfo(sql: SqlStorage): SiteInfo {
   return siteInfoOf({
     whatsappOn: getSetting(sql, 'installer.whatsappOn'),
     whatsappNumber: getSetting(sql, 'installer.whatsappNumber'),

@@ -59,6 +59,30 @@ export const TOKEN_NOTICE = 'WebSIAP meneruskan permintaan Anda ke Cloudflare me
 /** GET /api/releases: published apps (featured first, then sort and title) and the tags attached to them. */
 export type Catalog = { releases: Offer[]; tags: PublicTag[] }
 
+/** Typed to delete one's own account. */
+export const DELETE_WORD = 'HAPUS'
+/** Cloudflare's list of permissions given on its own page (OAuth), and of API tokens the member made. */
+export const CLOUDFLARE_GRANTS = 'https://dash.cloudflare.com/?to=/profile/access-management/authorization'
+export const CLOUDFLARE_TOKENS = 'https://dash.cloudflare.com/profile/api-tokens'
+
+/** GET /api/installer/account: what deleting the signed-in account removes and leaves (account.ts). */
+export type OwnAccount = {
+  id: number
+  name: string
+  /** The Google email, or the user name. */
+  login: string
+  /** What is still needed besides DELETE_WORD: the password, signing in with Google again, or nothing. */
+  confirm: 'password' | 'google' | 'none'
+  lastAdmin: boolean
+  /** Whether a synced Cloudflare permission is stored. */
+  vault: boolean
+  apps: { usecase: string; host: string }[]
+  /** How long WebSIAP keeps downloaded backups; null while the owner has not decided. */
+  backupDays: number | null
+}
+/** POST /api/installer/account/delete. `withdrawn`: how the permissions sent along ended at Cloudflare. */
+export type DeletedAccount = { success: true; withdrawn: 'none' | 'done' | 'failed' }
+
 /** The install form of an app, straight from its page: that page already showed what the details drawer would. */
 export const installPath = (usecase: string) => `/app/pasang?${new URLSearchParams({ app: usecase, pasang: '1' })}`
 /** The app whose install form an address asks for; null for the catalog, or an app the catalog does not offer. */

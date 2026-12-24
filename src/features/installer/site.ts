@@ -36,6 +36,8 @@ export type SiteInfo = {
   owner: { name: string; email: string; city: string | null } | null
   /** Text of Tentang & Kontak, or null: that page does not exist yet. */
   about: string | null
+  /** How long downloaded backups of WebSIAP's own database are kept; null while undecided. */
+  backupDays: number | null
   /** Whether the pages exist: published by an admin, and nothing they must say is missing. */
   privacy: { backupDays: number; chatDays: number | null } | null
   terms: boolean
@@ -52,6 +54,7 @@ export function siteInfoOf(values: SiteValues): SiteInfo {
     help: number && values.whatsappMessage ? { number, message: values.whatsappMessage, hours: values.whatsappHours || null } : null,
     owner,
     about: owner && values.aboutStory ? values.aboutStory : null,
+    backupDays: values.backupRetentionDays || null,
     privacy: values.privacyOn && owner && values.backupRetentionDays > 0 ? { backupDays: values.backupRetentionDays, chatDays: values.whatsappRetentionDays || null } : null,
     terms: values.termsOn && !!owner,
     license: values.licenseName ? { name: values.licenseName, url: values.licenseUrl || null } : null,

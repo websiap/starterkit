@@ -1,5 +1,5 @@
 import type { Child } from 'hono/jsx'
-import { R2_DASHBOARD } from '../contract'
+import { CLOUDFLARE_GRANTS, CLOUDFLARE_TOKENS, R2_DASHBOARD } from '../contract'
 import { Facts, Glyph, Help, Out, Points, Section, Steps, tight, type Site } from './ui'
 
 // The pages that explain (docs/installer/website/SPEC.md §3.3, §3.4, §3.6). Every sentence about what WebSIAP stores or
@@ -131,8 +131,8 @@ export function YourData({ site, shop }: { site: Site; shop: string | null }) {
     <Section id="cabut" title="Mencabut izin WebSIAP" lede="Aplikasi yang sudah terpasang tetap berjalan. Anda hanya perlu memberi izin lagi saat memperbarui.">
       <Steps steps={[
         ['Lupakan izinnya di WebSIAP', 'Buka Akun Cloudflare, lalu tekan Putuskan koneksi. Ini menghapusnya dari WebSIAP, belum dari Cloudflare.'],
-        ['Kalau Anda menyetujui izinnya di halaman Cloudflare', <>Izinnya berakhir sendiri setelah sekitar satu jam. Untuk mencabutnya sekarang, buka <Out href="https://dash.cloudflare.com/?to=/profile/access-management/authorization">daftar aplikasi yang Anda izinkan di Cloudflare</Out>, lalu tekan Revoke di baris WebSIAP.</>],
-        ['Kalau Anda membuat kunci di Cloudflare', <>Buka <Out href="https://dash.cloudflare.com/profile/api-tokens">API Tokens di Cloudflare</Out>, lalu hapus yang bernama Websiap.</>],
+        ['Kalau Anda menyetujui izinnya di halaman Cloudflare', <>Izinnya berakhir sendiri setelah sekitar satu jam. Untuk mencabutnya sekarang, buka <Out href={CLOUDFLARE_GRANTS}>daftar aplikasi yang Anda izinkan di Cloudflare</Out>, lalu tekan Revoke di baris WebSIAP.</>],
+        ['Kalau Anda membuat kunci di Cloudflare', <>Buka <Out href={CLOUDFLARE_TOKENS}>API Tokens di Cloudflare</Out>, lalu hapus yang bernama Websiap.</>],
       ]} />
     </Section>
 
@@ -140,7 +140,7 @@ export function YourData({ site, shop }: { site: Site; shop: string | null }) {
       <Steps steps={[
         ['Hapus aplikasinya', 'Di Aplikasi saya, tekan Kelola, lalu buka Penghapusan aplikasi. Catatan di dalam aplikasi ikut terhapus. Pilih juga untuk menghapus kit pemulihannya.'],
         ['Hapus foto dan berkas', 'Penyimpanan berkas dan indeks pencarian tidak ikut terhapus. WebSIAP menyebutkan namanya, lalu Anda menghapusnya di Cloudflare.'],
-        ['Hapus akun WebSIAP', info.about ? <>Belum ada tombolnya. Minta lewat halaman <a href="/tentang">Tentang &amp; Kontak</a>, dan kami menghapus akun beserta daftar pemasangannya.</> : 'Belum ada tombolnya.'],
+        ['Hapus akun WebSIAP', <>Buka <a href="/app/hapus-akun">Hapus akun saya</a>. Halamannya menyebutkan apa yang dihapus dan apa yang tetap ada, lalu meminta konfirmasi.</>],
         ['Tutup akun Cloudflare, kalau tidak dipakai lagi', 'Lakukan di pengaturan profil Cloudflare Anda.'],
       ]} />
     </Section>

@@ -1,5 +1,6 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { AppInput, InstallationRecord, ScreenshotInput, TagInput, TagUpdateInput, Vault } from './contract'
+import * as account from './account'
 import * as installer from './server'
 
 // The web installer (docs/decisions/0002-web-installer.md): the landing page at `/`, the installer at /app/pasang,
@@ -152,6 +153,8 @@ const plugin = definePlugin({
     installerGetVault: read(({ sql }: RpcContext, userId: number) => installer.getVault(sql, userId)),
     installerPutVault: write(({ sql }: RpcContext, userId: number, input: Vault) => installer.putVault(sql, userId, input)),
     installerDeleteVault: write(({ sql }: RpcContext, userId: number) => installer.deleteVault(sql, userId)),
+    installerOwnAccount: read(({ sql }: RpcContext, token: string | null) => account.ownAccount(sql, token)),
+    installerDeleteOwnAccount: write(({ storage, env }: RpcContext, token: string | null, input: Parameters<typeof account.deleteOwnAccount>[3]) => account.deleteOwnAccount(storage, env.AUTH_PEPPER, token, input)),
     installerSaveNotes: write(({ sql }: RpcContext, usecase: string, version: string, notes: string) => installer.saveNotes(sql, usecase, version, notes)),
   },
 })

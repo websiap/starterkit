@@ -113,9 +113,10 @@ Every claim and where it comes from (read 2026-12-24). Check again when one of t
 | An update is code made by WebSIAP and runs only when the member starts it | The upgrade in `app/Upgrade.tsx`; no RPC method, alarm or schedule in the installer upgrades an app |
 | Installed apps do not report to WebSIAP; Shopkit reads region data from `wilayah.websiap.my.id` when its admin refreshes it | Search of the source of all 33 offered releases for our address; only Shopkit has one (`region-data.ts`) |
 | WebSIAP asks an app for its version and whether setup is done, when the member opens Aplikasi saya | `probeApp` in `verify.ts`, `app/Home.tsx` |
-| `Putuskan koneksi` forgets the permission here, not at Cloudflare | `forgetAccount`; nothing in the installer calls a revoke address |
+| `Putuskan koneksi` forgets the permission here, not at Cloudflare | `forgetAccount`; only deleting the account (§3.7) withdraws one |
 | Deleting an app removes its database; R2 buckets and Vectorize indexes stay and are named | `uninstall.ts` |
-| There is no button to delete a WebSIAP account; an admin does it, and installations and vault go with it | `routes/api/admin/users/[id].ts`; `ON DELETE CASCADE` |
+| A member deletes their own WebSIAP account; installations and the synced permission go with it | §3.7; `account.ts`; `ON DELETE CASCADE` |
+| Deleted data stays 30 days in the database history at Cloudflare | Cloudflare's documentation, §3.7 |
 | WhatsApp chats are held by whoever answers | Not in the code; shown only while help is on, but Privasi always names it once help has been offered |
 
 **Not confirmed:**
@@ -123,6 +124,29 @@ Every claim and where it comes from (read 2026-12-24). Check again when one of t
 - The path to delete an API token (My Profile, API Tokens) is documented for listing and rolling, not for deleting.
 - How soon Cloudflare erases the data of a deleted app is not known, so the page does not say.
 - The search covers source code, not measured traffic.
+
+### 3.7 Hapus akun saya
+
+`/app/hapus-akun`, from the account menu (`Hapus akun saya`), Data Anda and Privasi. A signed-in person deletes only their own account; there is no id in the address or the request that could name another's.
+
+**Said on the screen before the button:**
+
+| Part | What it says |
+|---|---|
+| Dihapus | The account (named: name and email or user name), its sign-ins on every device, the list of its N installed apps, the synced Cloudflare permission when there is one, and MCP connections |
+| Tetap ada | The apps and what is in them, each named with its address, at the member's own Cloudflare account; they keep running. Who wants them gone deletes them first, in Aplikasi saya |
+| Cadangan kami | Cloudflare keeps the history of our database for [30 days](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) (read 2026-12-24). Copies we downloaded: `installer.backupRetentionDays`, or that the period is not decided while it is 0 |
+| Izin Cloudflare | One given on Cloudflare's page and still in this tab is withdrawn by us; one from another tab or device ends by itself after about an hour. An API token must be deleted by the member, with a link: Cloudflare lets only a token with that right delete tokens, and ours does not ask for it |
+
+**Confirming:** typing `HAPUS`, and signing in again:
+- An account linked to Google: a session at most 10 minutes old. An older one gets `Masuk lagi dengan Google`, which comes back here. The page then says when that sign-in was another account.
+- An account with a password: the password, with the limit on attempts that the backup has (5 in 15 minutes).
+
+**The rule on the server** (`account.ts`): one transaction checks the session, the confirmation and the last admin again, and deletes the user row. Sessions, Google link, installations, vault and MCP grants go with it (`ON DELETE CASCADE`), settings keep their value without the name of who changed them (`SET NULL`), and the counters of failed sign-ins under the account's name or number go too. No other table names a member. The last active admin gets 409. No migration.
+
+**After that:** the browser forgets its Cloudflare permissions, the cookie is cleared, and our server asks Cloudflare to withdraw the ones it was sent (`/oauth2/revoke`, published in Cloudflare's [discovery document](https://dash.cloudflare.com/.well-known/openid-configuration)). A permission is passed through, never stored or logged. When Cloudflare does not answer, the account is still deleted, and `/akun-dihapus` says that the permission was not withdrawn and where to do it. That page also lists what only the member can do: the API token, the link at Google, and the apps. It is in no menu or sitemap, and sends a signed-in visitor to `/app`.
+
+Signing in again later makes a new, empty account.
 
 ## 4. Data and admin
 
@@ -259,8 +283,13 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 | `TC-21` | Bad rows, more than 12 rows or an unknown version are refused with their message; a member gets 403. Text is shown as text, never as HTML. |
 | `TC-22` | Review before launch: every row of the table in §3.6 is checked against the code that will be deployed, and the steps to withdraw a permission are tried on a real Cloudflare account. |
 | `TC-23` | In each login mode the app page's `Pasang` leads through sign-in to that app's install form, also after the session ended. A hidden or unknown app opens no form. |
+| `TC-24` | Deleting an account removes its sessions, Google link, installations, vault, MCP grants and attempt counters, and nothing of another member; every table with a reference to `users` is covered. |
+| `TC-25` | It is refused without a session, from another site, without `HAPUS`, for another account than the one shown, with a wrong password (limited), and for a Google account whose sign-in is older than 10 minutes. Nothing is deleted then, and no permission withdrawn. |
+| `TC-26` | The last active admin cannot delete itself; one of two can. |
+| `TC-27` | A permission sent along is withdrawn at Cloudflare after the account is gone; if Cloudflare fails, the account is deleted all the same and the answer says so. |
+| `TC-28` | The account can sign up again and starts empty; an app it had installed can be recorded again by whoever manages it. |
 
-Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to `TC-20`, `TC-23` in `website.test.ts`; `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21` in `app-pages.test.ts`.
+Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to `TC-20`, `TC-23` in `website.test.ts`; `TC-24` to `TC-28` in `account.test.ts`; `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21` in `app-pages.test.ts`.
 
 ## Open questions
 

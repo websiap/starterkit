@@ -1,5 +1,6 @@
+import { CLOUDFLARE_GRANTS, CLOUDFLARE_TOKENS } from '../contract'
 import type { SiteInfo } from '../site'
-import { Facts, Help, Out, Points, Section, tight, type Site } from './ui'
+import { Facts, Help, Out, Points, Section, Steps, tight, type Site } from './ui'
 
 // The pages only the owner can publish (docs/installer/website/SPEC.md §4.5): each exists while its settings are filled
 // in, and says nothing the owner did not enter or the code does not do.
@@ -56,8 +57,8 @@ export function Privacy({ site, owner, privacy }: { site: Site; owner: Owner; pr
     <Section id="lama" title="Berapa lama dan cara menghapus">
       <Facts rows={[
         ['Selama akun ada', 'Data akun dan daftar pemasangan disimpan sampai akunnya dihapus.'],
-        ['Menghapus akun', <>Kirim permintaan ke <Email owner={owner} />. Akun, daftar pemasangan, dan izin yang disinkronkan ikut terhapus.</>],
-        ['Cadangan kami', `Data yang sudah dihapus masih ada di cadangan database kami paling lama ${privacy.backupDays} hari.`],
+        ['Menghapus akun', <>Buka <a href="/app/hapus-akun">Hapus akun saya</a> setelah masuk, atau kirim permintaan ke <Email owner={owner} />. Akun, daftar pemasangan, dan izin yang disinkronkan ikut terhapus.</>],
+        ['Cadangan kami', `Data yang sudah dihapus masih ada di riwayat database kami di Cloudflare selama 30 hari, dan di cadangan yang kami unduh paling lama ${privacy.backupDays} hari.`],
         ['Aplikasi Anda', <>Tidak ikut terhapus, karena ada di akun Cloudflare Anda. <a href="/data-anda#hapus">Lihat cara menghapus semuanya</a></>],
       ]} />
     </Section>
@@ -87,6 +88,24 @@ export function Terms({ site, owner }: { site: Site; owner: Owner }) {
         ['Perubahan', 'Ketentuan ini bisa berubah. Yang berlaku adalah yang ada di halaman ini.'],
         ['Pertanyaan', <>{owner.name}, <Email owner={owner} /></>],
       ]} />
+    </Section>
+  </>
+}
+
+/** After "Hapus akun saya". `withdrawn` (DeletedAccount) only picks one of these sentences. */
+export function Deleted({ withdrawn }: { withdrawn?: string }) {
+  const grants = <Out href={CLOUDFLARE_GRANTS}>daftar aplikasi yang Anda izinkan di Cloudflare</Out>
+  return <>
+    <header class="judul"><h1>Akun WebSIAP Anda sudah dihapus</h1><p class="lede">Daftar pemasangan dan izin yang Anda simpan ikut terhapus. Aplikasi Anda tetap berjalan di akun Cloudflare Anda.</p></header>
+    <Section id="sisa" title="Yang masih bisa Anda lakukan sendiri">
+      <Steps steps={[
+        withdrawn === 'done' ? ['Izin dari halaman Cloudflare', <>Cloudflare sudah menerima permintaan kami untuk mencabut izin di tab tadi. Untuk memastikan, lihat {grants}.</>]
+          : [withdrawn === 'failed' ? 'Izin dari halaman Cloudflare belum tercabut' : 'Periksa izin di Cloudflare', <>{withdrawn === 'failed' && 'Cloudflare tidak menerima permintaan kami. '}Izinnya berakhir sendiri setelah sekitar satu jam. Untuk mencabutnya sekarang, buka {grants}, lalu tekan Revoke di baris WebSIAP.</>],
+        ['Hapus API token, kalau pernah membuatnya', <>Buka <Out href={CLOUDFLARE_TOKENS}>API Tokens di Cloudflare</Out>, lalu hapus yang bernama Websiap.</>],
+        ['Putuskan sambungan di Google, kalau masuk dengan Google', <>Buka <Out href="https://myaccount.google.com/connections">sambungan akun Google Anda</Out>, pilih WebSIAP, lalu hapus sambungannya.</>],
+        ['Aplikasinya tidak dipakai lagi?', 'Hapus dari halaman Workers di Cloudflare. Penyimpanan berkasnya dihapus terpisah.'],
+      ]} />
+      <div class="actions"><a class="button" href="/">Ke halaman depan</a></div>
     </Section>
   </>
 }

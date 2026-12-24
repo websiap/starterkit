@@ -1,6 +1,6 @@
 # Public website plan
 
-**Status:** steps 1 (reviewed), 2 and 3 done. Next: step 4. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
+**Status:** steps 1 (reviewed) to 4 done. Step 4 waits for a review; then step 5. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
 
 The user allowed the build on 2026-12-24: local commits only, one per step. No push, tag, release, or deploy. Everything is in the plugin `src/features/installer/` and `src/project/`. Demos (SPEC §6) and serving the apps' font ourselves (question 11) need their own approval and are not here.
 
@@ -35,11 +35,11 @@ Tests: `TC-16`, `TC-23`.
 
 ## 4. Hapus akun saya
 
-- [ ] SPEC first: what is deleted, what stays, how it is confirmed under Google sign-in, the last admin, records that name the member.
-- [ ] Server rule, route, and screen; Data Anda and Privasi say the same.
+- [x] SPEC first: what is deleted, what stays, how it is confirmed under Google sign-in, the last admin, records that name the member.
+- [x] Server rule, route, and screen; Data Anda and Privasi say the same.
 
 Exit: a member deletes only their own account, and nothing that referred to it breaks. **Stop for review.**
-Tests: new `TC` rows, written with the spec part.
+Tests: `TC-24` to `TC-28`.
 
 ## 5. Browser check
 
@@ -54,3 +54,4 @@ Tests: `TC-13`, `TC-14`. `TC-15` and `TC-22` need people and a real Cloudflare a
 - 2026-12-24: step 1 reviewed; migration 0008 is accepted and frozen. A later column needs a new migration.
 - 2026-12-24: step 2. Pages checked in a browser at 360 and 1280 px without pictures, settings, or demos. Every claim of SPEC §3.6 read again in the code; Cloudflare now documents where to revoke a permission.
 - 2026-12-24: step 3. Walked in a browser at 360 and 1280 px, from an app page through the login page to the form, with a password account. Not tried: a real Google sign-in and a real Cloudflare connection.
+- 2026-12-24: step 4. No migration. Walked in a browser at 360 and 1280 px with password accounts. Not tried: a real Google sign-in on the way, and a real withdrawal at Cloudflare; its address answers, and refuses an unknown client.

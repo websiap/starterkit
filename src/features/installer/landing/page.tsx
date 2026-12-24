@@ -12,7 +12,7 @@ import type { SiteInfo } from '../site'
 import { AppPage } from './AppPage'
 import { brief, type PublicApp } from './apps'
 import { Landing } from './Landing'
-import { About, Missing, Privacy, Terms } from './Legal'
+import { About, Deleted, Missing, Privacy, Terms } from './Legal'
 import { Costs, Guide, WhyCloudflare, YourData } from './Reading'
 import { Frame, type Site } from './ui'
 
@@ -150,6 +150,14 @@ export async function staticPage(c: Context<Env>) {
   const content = page?.content(site, state)
   if (!page || !content) return missing(c, site)
   return show(c, site, { title: `${page.title} | ${site.title}`, description: page.description, path: c.req.path }, content)
+}
+
+/** `/akun-dihapus`: where "Hapus akun saya" ends. In no menu or sitemap; somebody still signed in deleted nothing. */
+export async function accountDeleted(c: Context<Env>) {
+  const [state, member] = await Promise.all([publicState(c), signedIn(c)])
+  if (member) return c.redirect('/app')
+  const site = siteOf(c, state.info, false)
+  return show(c, site, { title: `Akun sudah dihapus | ${site.title}`, description: 'Akun WebSIAP sudah dihapus. Yang masih bisa Anda lakukan sendiri.' }, <Deleted withdrawn={c.req.query('izin')} />)
 }
 
 /** The path of every public page that exists now: the static ones and each app in the catalog. */
