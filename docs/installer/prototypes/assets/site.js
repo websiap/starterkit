@@ -33,8 +33,7 @@
         <a href="beranda.html#cara">Cara memasang</a>
       </nav>
       <div class="bar-account">
-        <a class="bar-login" href="#" data-soon="Halaman Masuk sudah ada di situs sekarang dan tidak berubah.">Masuk</a>
-        <a class="button button-small" href="#" data-soon="Halaman Daftar sudah ada di situs sekarang dan tidak berubah.">Daftar</a>
+        <a class="button button-small" href="#" data-soon="Di situs asli, tombol ini membuka halaman Masuk yang sudah ada, dengan tombol Masuk dengan Google. Akun dibuat saat pertama kali masuk.">Masuk</a>
       </div>
     </header>`
   const footer = `

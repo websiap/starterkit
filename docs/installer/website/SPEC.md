@@ -48,7 +48,7 @@ In order:
 2. **Demos.** Featured apps with a demo address, in the admin's order; those without R2 first. On phones a row to swipe. While no app has a demo, this section shows the featured apps with `Lihat <app>` only, and the texts that say `coba demo` are left out.
 3. **Catalog by need.** One group per pinned tag, one row per app (name, one line, `Tanpa kartu`). An app is listed once, under its first pinned tag. Groups of a technical tag are folded at the end under `Untuk yang paham teknis`. Apps without a pinned tag go in a last group `Lainnya`. A checkbox (CSS only) hides apps that need R2 and groups that become empty.
 4. **Kios** comparison, linking to Kenapa Cloudflare.
-5. **Steps.** WebSIAP account, Cloudflare account and its confirmation email, permission, address and install, the app's own admin; beside them the extra step for apps with files.
+5. **Steps.** Signing in to WebSIAP (§3.5), Cloudflare account and its confirmation email, permission, address and install, the app's own admin; beside them the extra step for apps with files.
 6. **WhatsApp help** (§4.3), five questions, closing action, footer.
 
 `Tanpa kartu` means `r2Buckets` of the offered release is empty. Other apps on the demo cards say `Perlu metode pembayaran`. Both are computed, never typed.
@@ -71,8 +71,20 @@ Facts, read from Cloudflare's documentation on 2026-12-24; check again before pu
 - **Panduan:** steps with pictures for the Cloudflare account, connecting, installing, enabling file storage, first admin, backup, update, moving to an own domain; what to do when a step fails.
 - **Biaya:** what WebSIAP charges (nothing now); the free allowance in everyday words; when it stops and when it bills; how to watch use (`Pemakaian & kuota`); links to official prices.
 - **Tentang & Kontak:** who makes WebSIAP and why, contact, hours, relation to Cloudflare (none).
-- **Privasi:** what WebSIAP stores (username, hashed password, installations with account, name, version and address, encrypted synced tokens), what passes through but is not stored, who processes it, how long, how to delete it, and what happens to a WhatsApp chat.
+- **Privasi:** what WebSIAP stores (the account data below, installations with account, name, version and address, encrypted synced tokens), what passes through but is not stored, who processes it, how long, how to delete it, and what happens to a WhatsApp chat. The account data follows `auth.loginMode`. `google-only`: the Google account ID, email address, name and profile picture address that Google sends at sign-in, the username made from the email address, and no member password. `password`: username and hashed password, plus the Google data for whoever signs in with Google while that is on. If the mode ever changed, the page names both, because older accounts keep their data.
 - **Ketentuan:** what each side is responsible for, limits of the free help, no uptime promise, each app's license, changes to the terms.
+
+### 3.5 Signing in
+
+Production signs members in with Google only (checked 2026-12-24); the prototype shows that case. The texts follow the public settings `auth.loginMode` and `auth.publicSignup`, which every page already has:
+
+| Mode | Header, signed out | Step 1 on Beranda | Account line on an app page |
+|---|---|---|---|
+| `google-only` | One button `Masuk` to `/login`; no `Daftar`, since `/signup` only redirects there | `Masuk ke WebSIAP dengan Google`: the account is made at the first sign-in, without a new password | `Akun Google` |
+| `password` | `Masuk` and `Daftar` (`/signup`) | `Daftar di WebSIAP`: a username and password | `Akun WebSIAP` |
+
+- The line above the steps names the same accounts. A signed-in visitor sees `Aplikasi saya` in both modes.
+- With `auth.publicSignup` off, there is no `Daftar`, and step 1 says `Pendaftaran akun baru sedang ditutup.`
 
 ## 4. Data and admin
 
@@ -166,6 +178,7 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 | `TC-13` | Browser check: every page at 360 and 1280 px without horizontal overflow or console errors; keyboard reaches every action; the catalog works with JavaScript off. |
 | `TC-14` | Browser check: at 360 px Beranda is less than half of today's height (about 26,000 px; the prototype is about 9,700). |
 | `TC-15` | Before launch: somebody who does not know Cloudflare reads Beranda and can say in their own words where the data is, what it costs, and what they must do. |
+| `TC-16` | With `auth.loginMode` `google-only`, `/` has no link to `/signup`, no `Daftar` button and no text asking for a username or password for WebSIAP; app pages name `Akun Google`; `/privasi` names the Google data. With `password`, `/` has `Daftar` and the username step. With signup off, neither mode invites to register. |
 
 ## Open questions
 
