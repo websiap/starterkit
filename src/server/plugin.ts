@@ -85,9 +85,10 @@ export type Plugin = {
    */
   alarm?: (ctx: RpcContext) => Promise<void>
   /**
-   * Runs in the Worker after an admin deleted an account, whose rows are already gone (ON DELETE CASCADE): remove what
-   * the plugin keeps outside the database for that user (R2 objects, another Durable Object's storage). Plugins run
-   * in order; one that throws answers the request with a 500, after the account was deleted.
+   * Runs in the Worker after an admin deleted an account, or its owner did (ProjectConfig `deleteOwnAccount`), whose
+   * rows are already gone (ON DELETE CASCADE): remove what the plugin keeps outside the database for that user (R2
+   * objects, another Durable Object's storage). Plugins run in order. One that throws answers an admin's request with
+   * a 500, after the account was deleted; when the owner deleted it, the error is logged and the others still run.
    */
   userDeleted?: (env: Cloudflare.Env, userId: number) => Promise<void>
   /**
@@ -184,6 +185,29 @@ export type ProjectConfig = {
    * Default: none, everyone has a password.
    */
   memberPin?: number
+  /**
+   * How many days a session lasts: a whole number from 1 to 400 (browsers keep no cookie longer). Setting it, also to
+   * 7, makes a session in use last longer: once a tenth of the length has passed, the next page or API request starts
+   * the length again, in the database and in the cookie. Only somebody who stays away that long signs in again.
+   * Default: 7 days after signing in, used or not.
+   */
+  sessionDays?: number
+  /**
+   * One account per verified email: a Google account signing in for the first time joins the member account that
+   * already proved the same address, instead of getting an account of its own. Only an address recorded as verified
+   * counts: one Google itself is the authority for (@gmail.com, or a Google Workspace account), or one a plugin proved
+   * with a code (`recordVerifiedEmail`, `accountByVerifiedEmail` in features/auth/server.ts); never a typed login or
+   * contact email. An admin's account, a deactivated one, and an address two accounts proved are refused, not joined.
+   * Default false: accounts are never joined by email.
+   */
+  accountPerEmail?: boolean
+  /**
+   * Lets people delete their own account: "Hapus akun" on the profile page. They type a word to confirm, and the
+   * password too when the account has one it can sign in with. It removes what an admin's deletion does (the plugins'
+   * `userDeleted` included) and ends every session. The last active admin is refused. Default false: only an admin
+   * deletes accounts, and the server refuses the request.
+   */
+  deleteOwnAccount?: boolean
   /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
   roleLabels?: Partial<Record<AuthRole, string>>
   /**

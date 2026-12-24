@@ -1,4 +1,5 @@
 import type { ListPage } from '@/features/list/contract'
+import { t } from '@/locale'
 
 export type AuthRole = 'admin' | 'member'
 
@@ -18,11 +19,18 @@ export type AuthUser = {
 export type AuthError = { error: string; status: number; code?: 'registration_closed' }
 /** `setupCode` is only present, and true, during setup when the first admin needs the Worker's `SETUP_CODE`. */
 export type AuthStatus = { setup: boolean; user: AuthUser | null; setupCode?: true }
+/** What `Db.authStatus` answers: `renew` when the session is due for a longer life (ProjectConfig `sessionDays`). Only for the Worker. */
+export type SessionStatus = AuthStatus & { renew?: true }
 export type AuthSessionResult = { user: AuthUser; token: string } | AuthError
 export type AuthMutationResult = { success: true } | AuthError
 export type AuthUserResult = { user: AuthUser } | AuthError
 export type AuthUsersResult = ListPage<AuthUser> | AuthError
 export type UserStats = { total: number; admins: number; inactive: number; mustChange: number }
 export type AuthStatsResult = UserStats | AuthError
+/** What somebody types to delete their own account (ProjectConfig `deleteOwnAccount`). */
+export const DELETE_WORD = t('HAPUS')
+/** `id` is the account the page showed: signing in as somebody else in another tab must not change whose account goes. */
+export type DeleteAccountInput = { id: number; confirm: string; password?: string }
+export type DeleteAccountResult = { success: true; id: number } | AuthError
 export type CreateUserInput = { username: string; password: string; role: AuthRole; display_name?: string }
 export type UpdateUserInput = { display_name?: string; role?: AuthRole; active?: boolean; password?: string }
