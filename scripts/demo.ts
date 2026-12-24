@@ -13,12 +13,12 @@ const connection = (): Connection => ({
 })
 
 const tags: PublicTag[] = [
-  { slug: 'usaha', name: 'Usaha', icon: 'store', sort: 10, pinned: true },
-  { slug: 'keluarga', name: 'Keluarga', icon: 'house', sort: 20, pinned: true },
-  { slug: 'komunitas', name: 'Komunitas', icon: 'users', sort: 30, pinned: true },
-  { slug: 'pendidikan', name: 'Pendidikan', icon: 'graduation-cap', sort: 40, pinned: true },
-  { slug: 'pribadi', name: 'Pribadi', icon: 'user', sort: 50, pinned: true },
-  { slug: 'keuangan', name: 'Keuangan', icon: 'banknote', sort: 60, pinned: false },
+  { slug: 'usaha', name: 'Usaha', icon: 'store', sort: 10, pinned: true, technical: false },
+  { slug: 'keluarga', name: 'Keluarga', icon: 'house', sort: 20, pinned: true, technical: false },
+  { slug: 'komunitas', name: 'Komunitas', icon: 'users', sort: 30, pinned: true, technical: false },
+  { slug: 'pendidikan', name: 'Pendidikan', icon: 'graduation-cap', sort: 40, pinned: true, technical: false },
+  { slug: 'pribadi', name: 'Pribadi', icon: 'user', sort: 50, pinned: true, technical: false },
+  { slug: 'keuangan', name: 'Keuangan', icon: 'banknote', sort: 60, pinned: false, technical: false },
 ]
 
 function app(usecase: string, title: string, description: string, appTags: string[], icon: Offer['icon']): Offer {

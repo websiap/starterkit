@@ -1,10 +1,12 @@
 import { defineTool, toolError, type ToolConsent, type ToolSchema } from '@/server/tool'
 import {
   APP_LIMITS,
+  EMPTY_PAGE,
   parseAppInput,
   parseTagInput,
   parseTagList,
   parseTagUpdateInput,
+  SENT_WHEN,
   TAG_LIMITS,
   TAG_SLUG,
   USECASE,
@@ -39,6 +41,7 @@ const tagProperties = {
   icon: { type: 'string', enum: iconKeys },
   sort: { type: 'integer' },
   pinned: { type: 'boolean' },
+  technical: { type: 'boolean' },
   created_at: { type: 'string' },
   updated_at: { type: 'string' },
   appCount: { type: 'integer' },
@@ -63,6 +66,37 @@ const appProperties = {
   icon: { type: 'string', enum: iconKeys },
   tags: { type: 'array', items: { type: 'string' } },
   screenshot_key: nullableString,
+  page: {
+    type: 'object',
+    properties: {
+      summary: nullableString,
+      tagline: nullableString,
+      audience: { type: 'array', items: { type: 'string' } },
+      features: { type: 'array', items: { type: 'string' } },
+      demo_url: nullableString,
+      data_sent: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { service: { type: 'string' }, what: { type: 'string' }, when: { type: 'string', enum: Object.keys(SENT_WHEN) } },
+          required: ['service', 'what', 'when'],
+          additionalProperties: false,
+        },
+      },
+      data_sent_version: nullableString,
+    },
+    required: Object.keys(EMPTY_PAGE),
+    additionalProperties: false,
+  },
+  screenshots: {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: { id: { type: 'integer' }, key: { type: 'string' }, caption: { type: 'string' }, kind: { type: 'string', enum: ['hp', 'laptop'] }, sort: { type: 'integer' } },
+      required: ['id', 'key', 'caption', 'kind', 'sort'],
+      additionalProperties: false,
+    },
+  },
   updated_at: { type: 'string' },
 } as const
 
@@ -460,6 +494,7 @@ export default {
         icon: { type: 'string', enum: iconKeys, description: 'Icon key; defaults to "tag".' },
         sort: { type: 'integer', minimum: -10_000, maximum: 10_000, description: 'Sort order (smaller first); defaults to 0.' },
         pinned: { type: 'boolean', description: 'Show as a primary filter chip ("Tampilkan sebagai filter"); defaults to false.' },
+        technical: { type: 'boolean', description: 'Its apps are for technical people: the landing page lists them last, folded; defaults to false.' },
       },
       required: ['name'],
       additionalProperties: false,
@@ -488,6 +523,7 @@ export default {
         icon: { type: 'string', enum: iconKeys },
         sort: { type: 'integer', minimum: -10_000, maximum: 10_000 },
         pinned: { type: 'boolean' },
+        technical: { type: 'boolean', description: 'Its apps are for technical people; left out keeps the saved value.' },
       },
       required: ['slug', 'name', 'icon', 'sort', 'pinned'],
       additionalProperties: false,

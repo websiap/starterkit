@@ -226,6 +226,8 @@ export async function saveAdminApp(bucket: R2Bucket, db: DbHandle, usecase: stri
   } else if (next.offered_version && !await readRelease(bucket, usecase, next.offered_version)) {
     return { error: `Versi ${next.offered_version} tidak ada.` }
   }
+  const checked = next.page?.data_sent_version
+  if (checked && !await readRelease(bucket, usecase, checked)) return { error: 'Versi yang diperiksa tidak ada.' }
   await forgetCatalog()
   return db.installerSaveApp(usecase, next)
 }
@@ -235,6 +237,18 @@ export async function saveAdminNotes(bucket: R2Bucket, db: DbHandle, usecase: st
   if (!await readRelease(bucket, usecase, version)) return { error: 'Rilis tidak ditemukan.' }
   await db.installerSaveNotes(usecase, version, notes)
   return { saved: true }
+}
+
+const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
+const IMAGE_MAX_BYTES = 2 * 1024 * 1024
+
+/** Stores an uploaded picture under a new name in `_media/<usecase>/`. */
+export async function storeImage(bucket: R2Bucket, usecase: string, file: unknown): Promise<{ key: string } | { error: string }> {
+  if (!(file instanceof File) || !IMAGE_TYPES[file.type]) return { error: 'Pilih gambar PNG, JPEG, atau WebP.' }
+  if (file.size > IMAGE_MAX_BYTES) return { error: 'Gambar maksimal 2 MB.' }
+  const key = `_media/${usecase}/${crypto.randomUUID()}.${IMAGE_TYPES[file.type]}`
+  await bucket.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } })
+  return { key }
 }
 
 /** Removes any stored screenshot for `usecase` from the database and the RELEASES bucket. */

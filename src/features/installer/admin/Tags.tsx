@@ -23,12 +23,12 @@ import { AppIcon } from '../app/AppIcon'
 const ENDPOINT = '/api/admin/tags'
 type Filter = 'all' | 'pinned' | 'unpinned'
 
-const emptyDraft = (): TagInput => ({ slug: '', name: '', icon: DEFAULT_TAG_ICON, sort: 0, pinned: false })
+const emptyDraft = (): TagInput => ({ slug: '', name: '', icon: DEFAULT_TAG_ICON, sort: 0, pinned: false, technical: false })
 
 function TagEditorSheet({ tag, creating, onClose }: { tag: AdminTag | null; creating: boolean; onClose: () => void }) {
   const open = creating || tag !== null
   const initial = useMemo<TagInput>(
-    () => tag ? { slug: tag.slug, name: tag.name, icon: tag.icon, sort: tag.sort, pinned: tag.pinned } : emptyDraft(),
+    () => tag ? { slug: tag.slug, name: tag.name, icon: tag.icon, sort: tag.sort, pinned: tag.pinned, technical: tag.technical } : emptyDraft(),
     [tag?.slug, tag?.updated_at, creating],
   )
   const [draft, setDraft] = useState<TagInput>(initial)
@@ -70,7 +70,7 @@ function TagEditorSheet({ tag, creating, onClose }: { tag: AdminTag | null; crea
         await request(ENDPOINT, 'POST', { ...draft, name: cleanName, slug: cleanSlug })
         toast.success(`Tag "${cleanName}" dibuat.`)
       } else if (tag) {
-        await request(`${ENDPOINT}/${tag.slug}`, 'PUT', { name: cleanName, icon: draft.icon, sort: draft.sort, pinned: draft.pinned })
+        await request(`${ENDPOINT}/${tag.slug}`, 'PUT', { name: cleanName, icon: draft.icon, sort: draft.sort, pinned: draft.pinned, technical: draft.technical })
         toast.success(`Tag "${cleanName}" disimpan.`)
       }
       onClose()
@@ -115,6 +115,14 @@ function TagEditorSheet({ tag, creating, onClose }: { tag: AdminTag | null; crea
           <p id="tag-pinned-help" className="text-xs text-muted-foreground">Muncul sebagai tombol filter di halaman depan dan katalog selama dipakai minimal satu aplikasi.</p>
         </div>
         <Switch id="tag-pinned" aria-describedby="tag-pinned-help" checked={draft.pinned} onCheckedChange={checked => set('pinned', checked)} />
+      </div>
+
+      <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+        <div className="space-y-0.5">
+          <Label htmlFor="tag-technical">Kelompok teknis</Label>
+          <p id="tag-technical-help" className="text-xs text-muted-foreground">Untuk aplikasi yang butuh pengetahuan teknis. Di halaman depan kelompok ini ada di akhir dan terlipat.</p>
+        </div>
+        <Switch id="tag-technical" aria-describedby="tag-technical-help" checked={draft.technical} onCheckedChange={checked => set('technical', checked)} />
       </div>
 
       <div className="space-y-2">
@@ -195,7 +203,7 @@ export default function Tags() {
                 <AppIcon icon={tag.icon} />
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="flex flex-wrap items-center gap-2 font-medium">{tag.name}</span>
-                  <span className="block text-xs text-muted-foreground">{tag.slug} · {tag.appCount} aplikasi · urutan {tag.sort}</span>
+                  <span className="block text-xs text-muted-foreground">{tag.slug} · {tag.appCount} aplikasi · urutan {tag.sort}{tag.technical ? ' · teknis' : ''}</span>
                 </span>
                 {tag.pinned ? <Badge>Filter utama</Badge> : <Badge variant="outline"><TagsIcon className="size-3" />Tag</Badge>}
               </span>

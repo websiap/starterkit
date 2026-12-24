@@ -1,5 +1,6 @@
 // Shapes shared by the installer's routes and its page.
 import { DEFAULT_TAG_ICON, isAppIcon, type AppIconKey } from './icons'
+import { isHttpsUrl } from './site'
 
 /** A secret of a release, from its .dev.vars.example (scripts/lib/dev-vars-template.ts). */
 export type ReleaseSecret = { name: string; generate: string | null; prompt: boolean; min: number; help: string }
@@ -123,14 +124,17 @@ export type Tag = {
   sort: number
   /** Shown as a filter chip on the landing page and main catalog when used by at least one visible app. */
   pinned: boolean
+  /** Its apps are for technical people: the landing page puts them last, folded. */
+  technical: boolean
   created_at: string
   updated_at: string
 }
 
-export type PublicTag = Pick<Tag, 'slug' | 'name' | 'icon' | 'sort' | 'pinned'>
+export type PublicTag = Pick<Tag, 'slug' | 'name' | 'icon' | 'sort' | 'pinned' | 'technical'>
 export type AdminTag = Tag & { appCount: number }
-export type TagInput = { slug: string; name: string; icon: AppIconKey; sort: number; pinned: boolean }
-export type TagUpdateInput = Omit<TagInput, 'slug'>
+export type TagInput = { slug: string; name: string; icon: AppIconKey; sort: number; pinned: boolean; technical: boolean }
+/** `technical` left out keeps what is saved. */
+export type TagUpdateInput = Omit<TagInput, 'slug' | 'technical'> & { technical?: boolean }
 
 export function slugifyTag(raw: string): string {
   return raw
@@ -144,7 +148,7 @@ export function slugifyTag(raw: string): string {
 
 export function parseTagInput(value: unknown): { data: TagInput } | { error: string } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tag tidak valid.' }
-  const { name, slug, icon = DEFAULT_TAG_ICON, sort = 0, pinned = false } = value as Record<string, unknown>
+  const { name, slug, icon = DEFAULT_TAG_ICON, sort = 0, pinned = false, technical = false } = value as Record<string, unknown>
   if (typeof name !== 'string') return { error: 'Isi nama tag (maks. 40 karakter).' }
   const cleanName = name.trim()
   if (!cleanName || cleanName.length > TAG_LIMITS.name) return { error: 'Isi nama tag (maks. 40 karakter).' }
@@ -157,20 +161,97 @@ export function parseTagInput(value: unknown): { data: TagInput } | { error: str
   if (!isAppIcon(icon)) return { error: 'Ikon tag tidak valid.' }
   if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return { error: 'Urutan tag harus berupa bilangan bulat.' }
   if (typeof pinned !== 'boolean') return { error: 'Status filter tag tidak valid.' }
-  return { data: { slug: rawSlug, name: cleanName, icon, sort, pinned } }
+  if (typeof technical !== 'boolean') return { error: 'Status kelompok teknis tidak valid.' }
+  return { data: { slug: rawSlug, name: cleanName, icon, sort, pinned, technical } }
 }
 
 export function parseTagUpdateInput(value: unknown): { data: TagUpdateInput } | { error: string } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tag tidak valid.' }
-  const { name, icon, sort, pinned } = value as Record<string, unknown>
+  const { name, icon, sort, pinned, technical } = value as Record<string, unknown>
   if (typeof name !== 'string') return { error: 'Isi nama tag (maks. 40 karakter).' }
   const cleanName = name.trim()
   if (!cleanName || cleanName.length > TAG_LIMITS.name) return { error: 'Isi nama tag (maks. 40 karakter).' }
   if (!isAppIcon(icon)) return { error: 'Ikon tag tidak valid.' }
   if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return { error: 'Urutan tag harus berupa bilangan bulat.' }
   if (typeof pinned !== 'boolean') return { error: 'Status filter tag tidak valid.' }
-  return { data: { name: cleanName, icon, sort, pinned } }
+  if (technical !== undefined && typeof technical !== 'boolean') return { error: 'Status kelompok teknis tidak valid.' }
+  return { data: { name: cleanName, icon, sort, pinned, technical } }
 }
+
+/** When an app sends data to a service outside its owner's Cloudflare account. */
+export const SENT_WHEN = { selalu: 'Selalu', tombol: 'Saat tombolnya ditekan', nyala: 'Hanya kalau Anda nyalakan' } as const
+export type DataSent = { service: string; what: string; when: keyof typeof SENT_WHEN }
+
+/** What an app's own page says beyond its release; null or an empty list leaves that part out. */
+export type AppPage = {
+  /** One line for lists. */
+  summary: string | null
+  /** The page's opening sentence. */
+  tagline: string | null
+  audience: string[]
+  features: string[]
+  demo_url: string | null
+  data_sent: DataSent[]
+  /** The version somebody checked `data_sent` against, or null: never checked, which is not "nothing is sent". */
+  data_sent_version: string | null
+}
+export const EMPTY_PAGE: AppPage = { summary: null, tagline: null, audience: [], features: [], demo_url: null, data_sent: [], data_sent_version: null }
+export const PAGE_LIMITS = {
+  summary: 80, tagline: 160, demoUrl: 200,
+  audience: { rows: 6, length: 100 }, features: { rows: 12, length: 120 },
+  sent: { rows: 12, service: 60, what: 160 },
+} as const
+
+/** Validates untrusted page data. Empty lines are dropped, and runs of spaces become one. */
+export function parseAppPage(value: unknown): { data: AppPage } | { error: string } {
+  const invalid = { error: 'Data halaman aplikasi tidak valid.' }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid
+  const { summary, tagline, audience, features, demo_url, data_sent, data_sent_version } = value as Record<string, unknown>
+  const line = (field: unknown) => typeof field === 'string' ? field.replace(/\s+/g, ' ').trim() : null
+  const lines = (field: unknown) => Array.isArray(field) && field.every(item => typeof item === 'string') ? field.map(item => line(item)!).filter(Boolean) : null
+  for (const field of [summary, tagline, demo_url, data_sent_version]) if (field !== null && typeof field !== 'string') return invalid
+  const [cleanSummary, cleanTagline, url] = [line(summary) || null, line(tagline) || null, line(demo_url) || null]
+  if ((cleanSummary?.length ?? 0) > PAGE_LIMITS.summary) return { error: 'Ringkasan maksimal 80 karakter.' }
+  if ((cleanTagline?.length ?? 0) > PAGE_LIMITS.tagline) return { error: 'Kalimat pembuka maksimal 160 karakter.' }
+  const [cleanAudience, cleanFeatures] = [lines(audience), lines(features)]
+  if (!cleanAudience || !cleanFeatures) return invalid
+  const fits = (list: string[], limit: { rows: number; length: number }) => list.length <= limit.rows && list.every(item => item.length <= limit.length)
+  if (!fits(cleanAudience, PAGE_LIMITS.audience)) return { error: 'Untuk siapa: isi paling banyak 6 baris, masing-masing 100 karakter.' }
+  if (!fits(cleanFeatures, PAGE_LIMITS.features)) return { error: 'Yang bisa dilakukan: isi paling banyak 12 baris, masing-masing 120 karakter.' }
+  if (url && !isHttpsUrl(url)) return { error: 'Alamat demo harus diawali https://.' }
+  if (!Array.isArray(data_sent)) return invalid
+  if (data_sent.length > PAGE_LIMITS.sent.rows) return { error: 'Maksimal 12 layanan per aplikasi.' }
+  const sent: DataSent[] = []
+  for (const row of data_sent as unknown[]) {
+    if (!row || typeof row !== 'object') return invalid
+    const { service, what, when } = row as Record<string, unknown>
+    const [cleanService, cleanWhat] = [line(service), line(what)]
+    if (!cleanService || !cleanWhat) return { error: 'Isi nama layanan dan data yang dikirim.' }
+    if (cleanService.length > PAGE_LIMITS.sent.service || cleanWhat.length > PAGE_LIMITS.sent.what) return { error: 'Nama layanan maksimal 60 karakter, data yang dikirim maksimal 160.' }
+    if (typeof when !== 'string' || !Object.hasOwn(SENT_WHEN, when)) return invalid
+    sent.push({ service: cleanService, what: cleanWhat, when: when as DataSent['when'] })
+  }
+  if (data_sent_version !== null && (!VERSION.test(data_sent_version as string) || (data_sent_version as string).length > 32)) return { error: 'Versi yang diperiksa tidak ada.' }
+  return { data: { summary: cleanSummary, tagline: cleanTagline, audience: cleanAudience, features: cleanFeatures, demo_url: url, data_sent: sent, data_sent_version: data_sent_version as string | null } }
+}
+
+/** A picture on an app's page, kept in the RELEASES bucket at `key`. `caption` is its alternative text too. */
+export type Screenshot = { id: number; key: string; caption: string; kind: 'hp' | 'laptop'; sort: number }
+export type ScreenshotInput = Pick<Screenshot, 'caption' | 'kind' | 'sort'>
+export const SCREENSHOT_LIMITS = { perApp: 8, caption: 80 } as const
+
+export function parseScreenshotInput(value: unknown): { data: ScreenshotInput } | { error: string } {
+  const { caption, kind, sort = 0 } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const clean = typeof caption === 'string' ? caption.replace(/\s+/g, ' ').trim() : ''
+  if (!clean) return { error: 'Isi keterangan gambar.' }
+  if (clean.length > SCREENSHOT_LIMITS.caption) return { error: 'Keterangan gambar maksimal 80 karakter.' }
+  if (kind !== 'hp' && kind !== 'laptop') return { error: 'Pilih layar HP atau laptop.' }
+  if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return { error: 'Urutan gambar harus berupa bilangan bulat.' }
+  return { data: { caption: clean, kind, sort } }
+}
+
+/** The public URL of a file under `_media/`. Every upload has a new name, so it never changes. */
+export const mediaUrl = (key: string) => `/api/media/${key.replace(/^_media\//, '')}`
 
 /** An admin's choices for one usecase (a row of installer_apps). */
 export type AppSettings = {
@@ -190,14 +271,17 @@ export type AppSettings = {
   tags: string[]
   /** The screenshot's key in the RELEASES bucket, or null. */
   screenshot_key: string | null
+  page: AppPage
+  /** In the admin's order. */
+  screenshots: Screenshot[]
   updated_at: string
 }
 
 /** The public URL of an app's screenshot; the file name in `?v=` makes a new upload a new URL. */
 export const screenshotUrl = (usecase: string, key: string) => `/api/media/${usecase}/screenshot?v=${encodeURIComponent(key.split('/').pop()!)}`
 
-/** PUT /api/admin/releases/:usecase. */
-export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'follow_latest' | 'title' | 'description' | 'sort' | 'featured' | 'icon' | 'tags'>
+/** PUT /api/admin/releases/:usecase. `page` left out keeps what is saved. */
+export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'follow_latest' | 'title' | 'description' | 'sort' | 'featured' | 'icon' | 'tags'> & { page?: AppPage }
 
 export const APP_LIMITS = { title: 80, description: 500, notes: 2000 } as const
 
@@ -215,7 +299,7 @@ export function parseTagList(value: unknown): string[] | null {
   return cleanTags.length <= TAG_LIMITS.maxPerApp ? cleanTags : null
 }
 
-/** Validates untrusted input. A visible app in manual mode needs a pinned version. */
+/** Validates untrusted input, all but `page` (parseAppPage). A visible app in manual mode needs a pinned version. */
 export function parseAppInput(value: unknown): AppInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const { visible, offered_version, follow_latest = false, title, description, sort, featured, icon, tags = [] } = value as Record<string, unknown>

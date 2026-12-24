@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env, exports } from 'cloudflare:workers'
 import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
-import { releaseSize, slugifyTag, type AdminApp, type AdminInstallation, type AdminTag, type AppInput, type AppSettings, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type Release } from './contract'
+import { EMPTY_PAGE, releaseSize, slugifyTag, type AdminApp, type AdminInstallation, type AdminTag, type AppInput, type AppSettings, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type Release } from './contract'
 import { CLOUDFLARE_API } from './relay'
 import { catalog as readCatalog, catalogMemory, CATALOG_TTL_MS, forgetCatalog } from './releases'
 
@@ -114,7 +114,7 @@ describe('releases an admin manages', () => {
       return (target as unknown as Record<string, (...args: unknown[]) => unknown>)[String(name)]!(...args)
     } })
     const app = (usecase: string, input: Partial<AppSettings> = {}): AppSettings =>
-      ({ ...settings({ follow_latest: true }), usecase, screenshot_key: null, updated_at: '', ...input })
+      ({ ...settings({ follow_latest: true }), usecase, screenshot_key: null, page: EMPTY_PAGE, screenshots: [], updated_at: '', ...input })
     const versions = async (...apps: AppSettings[]) => (await readCatalog(bucket, apps, [], work => { background.push(work) })).releases.map(entry => `${entry.title} ${entry.version}`)
     expect(await versions(app('resto'), app('cms'))).toEqual(['CMS 0.1.0', 'Resto 1.10.0'])
     expect(calls.filter(name => name === 'list')).toHaveLength(1)

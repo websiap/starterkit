@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AppInput, InstallationRecord, TagInput, TagUpdateInput, Vault } from './contract'
+import type { AppInput, InstallationRecord, ScreenshotInput, TagInput, TagUpdateInput, Vault } from './contract'
 import * as installer from './server'
 
 // The web installer (docs/decisions/0002-web-installer.md): the landing page at `/`, the installer at /app/pasang,
@@ -103,6 +103,31 @@ const plugin = definePlugin({
   SELECT usecase, category, 0 FROM installer_apps
   WHERE category IS NOT NULL AND category IN ('keluarga', 'pribadi', 'usaha', 'komunitas', 'pendidikan');`,
     },
+    {
+      // What an app's own page says (docs/installer/website/SPEC.md §4). Only adds: every existing app keeps its row, with
+      // nothing filled in. `audience`, `features`, and `data_sent` are JSON lists. `data_sent_version` is the version whose
+      // outside services somebody checked; NULL means nobody did, which the page must say.
+      name: 'installer_0008_app_pages',
+      sql: `ALTER TABLE installer_apps ADD COLUMN summary TEXT CHECK(summary IS NULL OR length(summary) BETWEEN 1 AND 80);
+  ALTER TABLE installer_apps ADD COLUMN tagline TEXT CHECK(tagline IS NULL OR length(tagline) BETWEEN 1 AND 160);
+  ALTER TABLE installer_apps ADD COLUMN audience TEXT NOT NULL DEFAULT '[]' CHECK(length(audience) <= 2000);
+  ALTER TABLE installer_apps ADD COLUMN features TEXT NOT NULL DEFAULT '[]' CHECK(length(features) <= 4000);
+  ALTER TABLE installer_apps ADD COLUMN demo_url TEXT CHECK(demo_url IS NULL OR (length(demo_url) <= 200 AND demo_url LIKE 'https://%'));
+  ALTER TABLE installer_apps ADD COLUMN data_sent TEXT NOT NULL DEFAULT '[]' CHECK(length(data_sent) <= 8000);
+  ALTER TABLE installer_apps ADD COLUMN data_sent_version TEXT CHECK(data_sent_version IS NULL OR length(data_sent_version) BETWEEN 5 AND 32);
+  ALTER TABLE installer_tags ADD COLUMN technical INTEGER NOT NULL DEFAULT 0 CHECK(technical IN (0, 1));
+  UPDATE installer_tags SET technical = 1 WHERE slug = 'developer';
+  CREATE TABLE installer_screenshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usecase TEXT NOT NULL REFERENCES installer_apps(usecase) ON DELETE CASCADE,
+    key TEXT NOT NULL UNIQUE CHECK(length(key) BETWEEN 1 AND 200),
+    caption TEXT NOT NULL CHECK(length(caption) BETWEEN 1 AND 80),
+    kind TEXT NOT NULL CHECK(kind IN ('hp', 'laptop')),
+    sort INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX installer_screenshots_app ON installer_screenshots(usecase, sort, id);`,
+    },
   ],
   rpc: {
     installerRecordInstallation: write(({ sql }: RpcContext, userId: number, record: InstallationRecord) => installer.recordInstallation(sql, userId, record)),
@@ -114,6 +139,10 @@ const plugin = definePlugin({
     installerGetApp: read(({ sql }: RpcContext, usecase: string) => installer.getApp(sql, usecase)),
     installerSaveApp: write(({ sql }: RpcContext, usecase: string, input: AppInput) => installer.saveApp(sql, usecase, input)),
     installerSetScreenshot: write(({ sql }: RpcContext, usecase: string, key: string | null) => installer.setScreenshot(sql, usecase, key)),
+    installerAddScreenshot: write(({ sql }: RpcContext, usecase: string, key: string, input: Omit<ScreenshotInput, 'sort'>) => installer.addScreenshot(sql, usecase, key, input)),
+    installerUpdateScreenshot: write(({ sql }: RpcContext, usecase: string, id: number, input: ScreenshotInput) => installer.updateScreenshot(sql, usecase, id, input)),
+    installerDeleteScreenshot: write(({ sql }: RpcContext, usecase: string, id: number) => installer.deleteScreenshot(sql, usecase, id)),
+    installerSiteInfo: read(({ sql }: RpcContext) => installer.siteInfo(sql)),
     installerAllNotes: read(({ sql }: RpcContext) => installer.allNotes(sql)),
     installerCatalogState: read(({ sql }: RpcContext, includeNotes = false) => installer.catalogState(sql, includeNotes)),
     installerListTags: read(({ sql }: RpcContext) => installer.listTags(sql)),

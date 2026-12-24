@@ -1,8 +1,8 @@
 # WebSIAP public website: understand, try, install
 
-**Status:** draft (2026-12-24), waiting for the user's review. [Prototype](../prototypes/index.html) · [Handoff](../HANDOFF.md)
+**Status:** the user allowed the build on 2026-12-24 (local commits only). Open questions use their recommendation until the user answers. [Plan](./PLAN.md) · [Prototype](../prototypes/index.html) · [Handoff](../HANDOFF.md)
 
-The prototype is in Indonesian and shows the intent; this file wins where they differ. Nothing here is built. It replaces the landing page of [ui-ux](../ui-ux/SPEC.md) and changes [tags](../tags/SPEC.md) §4.3 (see §4.1) once approved. The member area follows [member-ux](../member-ux/SPEC.md) and does not change.
+The prototype is in Indonesian and shows the intent; this file wins where they differ. What is built: the plan. It replaces the landing page of [ui-ux](../ui-ux/SPEC.md) and changes [tags](../tags/SPEC.md) §4.3 (see §4.1) once approved. The member area follows [member-ux](../member-ux/SPEC.md) and does not change.
 
 ## 1. Scope
 
@@ -132,8 +132,8 @@ Migration `installer_0008_app_pages` (append only) adds to `installer_apps`:
 |---|---|---|
 | `summary` | Ringkasan satu baris | at most 80 characters. `Ringkasan maksimal 80 karakter.` Empty: the description, cut |
 | `tagline` | Kalimat pembuka | at most 160. `Kalimat pembuka maksimal 160 karakter.` Empty: the description |
-| `audience` | Untuk siapa | one per line, at most 6 of 100 characters. `Isi paling banyak 6 baris, masing-masing 100 karakter.` |
-| `features` | Yang bisa dilakukan | one per line, at most 12 of 120. `Isi paling banyak 12 baris, masing-masing 120 karakter.` |
+| `audience` | Untuk siapa | one per line, at most 6 of 100 characters. `Untuk siapa: isi paling banyak 6 baris, masing-masing 100 karakter.` |
+| `features` | Yang bisa dilakukan | one per line, at most 12 of 120. `Yang bisa dilakukan: isi paling banyak 12 baris, masing-masing 120 karakter.` |
 | `demo_url` | Alamat demo | empty or `https://`, at most 200, no user name or password in it. `Alamat demo harus diawali https://.` |
 | `data_sent` | Dikirim ke mana | §4.4 |
 | `data_sent_version` | Diperiksa pada versi | §4.4 |
@@ -148,13 +148,15 @@ New table `installer_screenshots`: `id`, `usecase`, `key`, `caption` (1 to 80 ch
 
 ### 4.3 WhatsApp help
 
-A section `Bantuan WhatsApp` in `src/features/installer/settings.ts`, so the starter's `/admin/settings` draws the form (prototype `admin-bantuan.html`). All three are `public` settings.
+A section `Bantuan WhatsApp` in `src/features/installer/settings.ts`, so the starter's `/admin/settings` draws the form (prototype `admin-bantuan.html`). None is a `public` setting: those go to every visitor whatever they say, and a number whose help is off must not. Pages ask `installerSiteInfo`, which gives a part only when it is complete (`site.ts`).
 
 | Setting | Label | Rule |
 |---|---|---|
 | `installer.whatsappOn` | Tampilkan bantuan WhatsApp | off by default; the section's `toggle` |
 | `installer.whatsappNumber` | Nomor WhatsApp | empty, or an Indonesian mobile number as `08…`, `+62…` or `62…`; else `Nomor WhatsApp tidak valid. Contoh: 0812-3456-7890.` |
 | `installer.whatsappMessage` | Pesan pembuka | 1 to 300 characters (`Isi pesan pembuka.`), default `Halo WebSIAP, saya ingin bertanya tentang {aplikasi}.` |
+| `installer.whatsappHours` | Jam membalas | at most 80 characters; empty: not on any page |
+| `installer.whatsappRetentionDays` | Obrolan dihapus setelah (hari) | 0 to 3650; 0: Privasi names no period |
 
 - Shown only when on **and** the number is valid. Otherwise no button, link or block about WhatsApp help is in the HTML of any page. (An app's own feature list may still name WhatsApp.)
 - A link is `https://wa.me/<62…>?text=<message>`. `{aplikasi}` becomes the app's title, or `aplikasi WebSIAP` on other pages. Nothing else about the visitor is sent, and no WhatsApp script is loaded.
@@ -174,14 +176,27 @@ A section `Bantuan WhatsApp` in `src/features/installer/settings.ts`, so the sta
 | Checked, no rows | `Kami tidak menemukan pengiriman ke layanan lain. Diperiksa pada versi X.` |
 | Checked, but another version is offered | The same, and `Versi yang dipasang sekarang Y, jadi daftarnya bisa berubah.` |
 
-The box is never left out, unlike other empty sections. Today no app can be `Checked, no rows`: every offered release loads its font from Google Fonts, which gives Google the IP address of each device that opens it. The starter also brings Google sign-in and AI assistants (MCP), both off until the owner uses them. A new form starts with these three rows. Bimbel's list in the prototype was read from the source of 0.3.0.
+The box is never left out, unlike other empty sections. Today no app can be `Checked, no rows`: every offered release loads its font from Google Fonts, which gives Google the IP address of each device that opens it. The starter also brings Google sign-in and AI assistants (MCP), both off until the owner uses them. An empty form offers these three rows with one button (`Isi dengan yang umum`); they are never filled in by themselves, so saving something else claims nothing. Bimbel's list in the prototype was read from the source of 0.3.0.
+
+### 4.5 Facts only the owner has
+
+The same file, sections `Tentang & Kontak` and `Privasi, Ketentuan, dan lisensi`. Nothing is invented: while a fact is missing, the page or sentence that needs it, and its links, are left out.
+
+| Setting | Needed for |
+|---|---|
+| `installer.ownerName`, `installer.contactEmail` | Tentang, Privasi, and Ketentuan: none exists without both |
+| `installer.aboutStory` | Tentang exists only with it. `installer.ownerCity` is optional |
+| `installer.privacyOn`, `installer.backupRetentionDays` | Privasi: switched on, and more than 0 days |
+| `installer.termsOn` | Ketentuan |
+| `installer.licenseName`, `installer.licenseUrl` | The sentence about the license |
+| `installer.sourceUrl` | `Kode programnya bisa dilihat siapa saja`. Default: the public repository; empty it if that becomes private |
 
 ## 5. Caching and metadata
 
 **Today** each visit to `/` makes three calls to the `Db` object: public settings (starter middleware), session, catalog. At the free 100,000 object requests a day that ends near 33,000 visits.
 
 - Ask for the session only when the request has a session cookie. Keep the catalog's database state in the isolate for 60 seconds and drop it on an admin write in the same isolate; the R2 reads keep their existing cache (`catalogReads`). An admin's change therefore shows within a minute.
-- WhatsApp settings come with the public settings, read on every page, so turning help off works on the next visit.
+- WhatsApp and contact settings come with the catalog state in the same call, so turning help off works within a minute too.
 - An anonymous visit then costs one page request and one object call, with no SQLite rows once warm.
 - Pages send `Cache-Control: private, no-cache`, because the header depends on the session.
 - Screenshots: the URL names the file, so send `max-age=31536000, immutable`; answer from `caches.default` before touching the database or R2. Load all but the first picture lazily. A first visit to Beranda makes about 6 Worker requests (page and 5 pictures), so 10,000 new visitors a day use about 60,000 of 100,000 requests. **Past about 15,000 a day, move pictures to static assets, which are not counted.**

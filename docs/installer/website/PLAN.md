@@ -1,0 +1,53 @@
+# Public website plan
+
+**Status:** step 1 done, waiting for its review (migration `installer_0008_app_pages`). Next: step 2. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
+
+The user allowed the build on 2026-12-24: local commits only, one per step. No push, tag, release, or deploy. Everything is in the plugin `src/features/installer/` and `src/project/`. Demos (SPEC §6) and serving the apps' font ourselves (question 11) need their own approval and are not here.
+
+## 1. Data and admin
+
+- [x] Migration `installer_0008_app_pages`: columns of the app page, `technical` on tags, `installer_screenshots`.
+- [x] `PUT /api/admin/releases/:usecase` takes `page`, one message per rule; left out, it keeps what is saved.
+- [x] Pictures: `/api/admin/releases/:usecase/screenshots`, served by name at `/api/media/:usecase/:file` from Cloudflare's cache.
+- [x] Settings (`settings.ts`) and what pages may show of them (`site.ts`, `installerSiteInfo`).
+- [x] Forms in `/admin/rilis` and `/admin/tag`; settings in `/admin/settings`.
+
+Exit: an admin fills everything in; nothing on the public pages changes yet. **Stop for the review of the migration.**
+Tests: `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21`; the settings half of `TC-07`.
+
+## 2. Public pages
+
+- [ ] The catalog state and `installerSiteInfo` in one call, kept 60 seconds in the isolate; no session question without a cookie.
+- [ ] Shared header, footer, and stylesheet; Beranda, app pages, Kenapa Cloudflare, Data Anda, Panduan, Biaya; Tentang, Privasi, and Ketentuan only while their settings are filled in, their links too.
+- [ ] Title, description, canonical, Open Graph, sitemap, robots. Look at `usecase/donations` first.
+- [ ] Check every claim of SPEC §3.6 against the code again. Rows read and requests at 10,000 visits a day, in SPEC §5.
+
+Exit: every page is right with no picture and no setting filled in.
+Tests: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-17` to `TC-20`.
+
+## 3. Signing in and the first steps
+
+- [ ] Texts follow `auth.loginMode` and `auth.publicSignup` (SPEC §3.5). The permission step stays true for a member who must use a token.
+- [ ] The way from an app page through sign-in to the installer, with as few steps and hard words as the code allows.
+
+Exit: a new visitor gets from an app page to its install form in each mode.
+Tests: `TC-16`.
+
+## 4. Hapus akun saya
+
+- [ ] SPEC first: what is deleted, what stays, how it is confirmed under Google sign-in, the last admin, records that name the member.
+- [ ] Server rule, route, and screen; Data Anda and Privasi say the same.
+
+Exit: a member deletes only their own account, and nothing that referred to it breaks. **Stop for review.**
+Tests: new `TC` rows, written with the spec part.
+
+## 5. Browser check
+
+- [ ] 360 and 1280 px, keyboard, reduced motion, JavaScript off; compare with the prototype.
+- [ ] A database from before 0008 with members and installations still works.
+
+Tests: `TC-13`, `TC-14`. `TC-15` and `TC-22` need people and a real Cloudflare account: before launch, with the user.
+
+## Progress log
+
+- 2026-12-24: step 1. Checked with the test suite and in a browser at 360 and 1280 px, on a throwaway copy with its own data.

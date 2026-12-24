@@ -16,9 +16,11 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
 import { queryClient, request, RequestError } from '@/ui/shared'
-import { APP_LIMITS, screenshotUrl, slugifyTag, TAG_LIMITS, type AdminApp, type AdminTag, type AppInput, type InstallationsSummary } from '../contract'
+import { APP_LIMITS, EMPTY_PAGE, screenshotUrl, slugifyTag, TAG_LIMITS, type AdminApp, type AdminTag, type AppInput, type InstallationsSummary } from '../contract'
 import { APP_ICONS, DEFAULT_ICON, DEFAULT_TAG_ICON, type AppIconKey } from '../icons'
 import { AppIcon, AppIconSvg } from '../app/AppIcon'
+import { AppPageFields } from './AppPageFields'
+import { Screenshots } from './Screenshots'
 
 // `/admin/rilis`: what members see of each usecase in the RELEASES bucket. New usecases stay hidden until published.
 
@@ -34,8 +36,8 @@ const offeredOf = (app: AdminApp) => app.settings?.follow_latest ? app.latestCom
 const hasNewer = (app: AdminApp) => !app.settings?.follow_latest && !!offeredOf(app) && offeredOf(app) !== app.versions[0]
 
 const draftOf = (app: AdminApp): AppInput => app.settings
-  ? { visible: app.settings.visible, offered_version: app.settings.offered_version, follow_latest: app.settings.follow_latest, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon, tags: app.settings.tags }
-  : { visible: false, offered_version: app.latest.version, follow_latest: false, title: null, description: null, sort: 0, featured: false, icon: DEFAULT_ICON, tags: [] }
+  ? { visible: app.settings.visible, offered_version: app.settings.offered_version, follow_latest: app.settings.follow_latest, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon, tags: app.settings.tags, page: app.settings.page }
+  : { visible: false, offered_version: app.latest.version, follow_latest: false, title: null, description: null, sort: 0, featured: false, icon: DEFAULT_ICON, tags: [], page: EMPTY_PAGE }
 
 /** Sends the screenshot form: a file, or `remove`. Multipart, as the route asks. */
 async function sendScreenshot(usecase: string, file: File | null) {
@@ -265,7 +267,7 @@ function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; a
       </div>
 
       <div className="space-y-2">
-        <Label>Screenshot</Label>
+        <Label>Gambar kartu</Label>
         {app.settings?.screenshot_key && <img src={screenshotUrl(app.usecase, app.settings.screenshot_key)} alt="" className="aspect-[16/10] w-full rounded-lg border object-cover object-top" />}
         <div className="flex flex-wrap gap-2">
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={event => { const chosen = event.target.files?.[0]; if (chosen) void screenshot(chosen) }} />
@@ -285,6 +287,9 @@ function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; a
           <Switch id="featured" checked={draft.featured} onCheckedChange={checked => set('featured', checked)} />
         </div>
       </div>
+      <AppPageFields page={draft.page ?? EMPTY_PAGE} versions={app.versions} offered={version} onChange={page => set('page', page)} />
+      {app.settings ? <Screenshots usecase={app.usecase} screenshots={app.settings.screenshots} disabled={busy} />
+        : <p className="text-xs text-muted-foreground">Simpan aplikasi ini dulu, lalu tangkapan layarnya bisa ditambahkan.</p>}
       {needsVersion && <Alert variant="destructive"><CircleAlert /><AlertDescription>{draft.follow_latest ? 'Belum ada rilis lengkap untuk ditawarkan.' : 'Pilih versi sebelum menampilkan aplikasi.'}</AlertDescription></Alert>}
     </>}
   </FormSheet>

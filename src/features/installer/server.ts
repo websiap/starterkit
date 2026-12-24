@@ -1,5 +1,7 @@
-import type { AdminInstallation, AdminTag, AppInput, AppSettings, Installation, InstallationRecord, InstallationsSummary, PublicTag, TagInput, TagUpdateInput, Vault } from './contract'
+import { getSetting } from '@/features/settings/read'
+import { SCREENSHOT_LIMITS, type AdminInstallation, type AdminTag, type AppInput, type AppPage, type AppSettings, type Installation, type InstallationRecord, type InstallationsSummary, type PublicTag, type Screenshot, type ScreenshotInput, type TagInput, type TagUpdateInput, type Vault } from './contract'
 import { DEFAULT_TAG_ICON, isAppIcon } from './icons'
+import { siteInfoOf, type SiteInfo } from './site'
 
 // Runs inside the Db Durable Object. A member's installations are filtered by owner, so one that belongs to someone
 // else behaves exactly like a missing one.
@@ -57,19 +59,25 @@ const cacheOf = (sql: SqlStorage): CatalogCache => {
 }
 const invalidateCatalog = (sql: SqlStorage) => { catalogCache.delete(sql) }
 
-type AppRow = Omit<AppSettings, 'visible' | 'featured' | 'follow_latest' | 'tags'> & { visible: number; featured: number; follow_latest: number }
-const APP_COLUMNS = 'usecase, visible, offered_version, follow_latest, title, description, sort, featured, icon, screenshot_key, updated_at'
-const toApp = (row: AppRow, tags: string[]): AppSettings => ({ ...row, visible: row.visible === 1, featured: row.featured === 1, follow_latest: row.follow_latest === 1, tags })
+type PageRow = Pick<AppPage, 'summary' | 'tagline' | 'demo_url' | 'data_sent_version'> & { audience: string; features: string; data_sent: string }
+type AppRow = Omit<AppSettings, 'visible' | 'featured' | 'follow_latest' | 'tags' | 'page' | 'screenshots'> & PageRow & { visible: number; featured: number; follow_latest: number }
+const APP_COLUMNS = 'usecase, visible, offered_version, follow_latest, title, description, sort, featured, icon, screenshot_key, summary, tagline, audience, features, demo_url, data_sent, data_sent_version, updated_at'
+const toApp = ({ summary, tagline, audience, features, demo_url, data_sent, data_sent_version, ...row }: AppRow, tags: string[], screenshots: Screenshot[]): AppSettings => ({
+  ...row, visible: row.visible === 1, featured: row.featured === 1, follow_latest: row.follow_latest === 1, tags, screenshots,
+  page: { summary, tagline, audience: JSON.parse(audience), features: JSON.parse(features), demo_url, data_sent: JSON.parse(data_sent), data_sent_version },
+})
+const SCREENSHOT_COLUMNS = 'id, key, caption, kind, sort'
 
-type TagRow = Omit<AdminTag, 'pinned' | 'icon'> & { icon: string; pinned: number }
-const TAG_COLUMNS = 'slug, name, icon, sort, pinned, created_at, updated_at'
+type TagRow = Omit<AdminTag, 'pinned' | 'technical' | 'icon'> & { icon: string; pinned: number; technical: number }
+const TAG_COLUMNS = 'slug, name, icon, sort, pinned, technical, created_at, updated_at'
 const toTag = (row: Omit<TagRow, 'appCount'>): Omit<AdminTag, 'appCount'> => ({
   ...row,
   icon: isAppIcon(row.icon) ? row.icon : DEFAULT_TAG_ICON,
   pinned: row.pinned === 1,
+  technical: row.technical === 1,
 })
 
-/** Every saved app, including hidden ones, with its attached tag slugs. */
+/** Every saved app, including hidden ones, with its attached tag slugs and its page's pictures. */
 export function listApps(sql: SqlStorage): AppSettings[] {
   const cache = cacheOf(sql)
   if (cache.apps) return cache.apps
@@ -79,7 +87,9 @@ export function listApps(sql: SqlStorage): AppSettings[] {
     if (list) list.push(row.tag_slug)
     else tagsByApp.set(row.usecase, [row.tag_slug])
   }
-  return cache.apps = sql.exec<AppRow>(`SELECT ${APP_COLUMNS} FROM installer_apps`).toArray().map(row => toApp(row, tagsByApp.get(row.usecase) ?? []))
+  const shots = Map.groupBy(sql.exec<Screenshot & { usecase: string }>(`SELECT usecase, ${SCREENSHOT_COLUMNS} FROM installer_screenshots ORDER BY sort, id`).toArray(), row => row.usecase)
+  return cache.apps = sql.exec<AppRow>(`SELECT ${APP_COLUMNS} FROM installer_apps`).toArray()
+    .map(row => toApp(row, tagsByApp.get(row.usecase) ?? [], (shots.get(row.usecase) ?? []).map(({ usecase: _, ...shot }) => shot)))
 }
 
 export function getApp(sql: SqlStorage, usecase: string): AppSettings | null {
@@ -93,19 +103,23 @@ export function saveApp(sql: SqlStorage, usecase: string, input: AppInput): { ap
     const missing = input.tags.find(slug => !existing.has(slug))
     if (missing) return { error: `Tag "${missing}" tidak ditemukan.` }
   }
-  const row = sql.exec<AppRow>(`INSERT INTO installer_apps (usecase, visible, offered_version, follow_latest, title, description, sort, featured, icon)
+  sql.exec(`INSERT INTO installer_apps (usecase, visible, offered_version, follow_latest, title, description, sort, featured, icon)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (usecase) DO UPDATE SET visible = excluded.visible, offered_version = excluded.offered_version, follow_latest = excluded.follow_latest,
       title = excluded.title, description = excluded.description, sort = excluded.sort, featured = excluded.featured, icon = excluded.icon,
-      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-    RETURNING ${APP_COLUMNS}`,
-  usecase, Number(input.visible), input.offered_version, Number(input.follow_latest), input.title, input.description, input.sort, Number(input.featured), input.icon).one()
+      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  usecase, Number(input.visible), input.offered_version, Number(input.follow_latest), input.title, input.description, input.sort, Number(input.featured), input.icon)
+  if (input.page) {
+    const { summary, tagline, audience, features, demo_url, data_sent, data_sent_version } = input.page
+    sql.exec(`UPDATE installer_apps SET summary = ?, tagline = ?, audience = ?, features = ?, demo_url = ?, data_sent = ?, data_sent_version = ? WHERE usecase = ?`,
+      summary, tagline, JSON.stringify(audience), JSON.stringify(features), demo_url, JSON.stringify(data_sent), data_sent_version, usecase)
+  }
   sql.exec('DELETE FROM installer_app_tags WHERE usecase = ?', usecase)
   for (let i = 0; i < input.tags.length; i++) {
     sql.exec('INSERT INTO installer_app_tags (usecase, tag_slug, sort) VALUES (?, ?, ?)', usecase, input.tags[i]!, i)
   }
   invalidateCatalog(sql)
-  return { app: toApp(row, [...input.tags]) }
+  return { app: getApp(sql, usecase)! }
 }
 
 /**
@@ -118,6 +132,52 @@ export function setScreenshot(sql: SqlStorage, usecase: string, key: string | nu
     ON CONFLICT (usecase) DO UPDATE SET screenshot_key = excluded.screenshot_key, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`, usecase, key)
   invalidateCatalog(sql)
   return old
+}
+
+/** Adds a picture to the app's page, after the ones it has; saves a hidden row first when the app has none. */
+export function addScreenshot(sql: SqlStorage, usecase: string, key: string, input: Omit<ScreenshotInput, 'sort'>): { screenshot: Screenshot } | { error: string } {
+  const { count, last } = sql.exec<{ count: number; last: number | null }>('SELECT COUNT(*) AS count, MAX(sort) AS last FROM installer_screenshots WHERE usecase = ?', usecase).one()
+  if (count >= SCREENSHOT_LIMITS.perApp) return { error: `Maksimal ${SCREENSHOT_LIMITS.perApp} tangkapan layar per aplikasi.` }
+  sql.exec('INSERT OR IGNORE INTO installer_apps (usecase) VALUES (?)', usecase)
+  const screenshot = sql.exec<Screenshot>(`INSERT INTO installer_screenshots (usecase, key, caption, kind, sort) VALUES (?, ?, ?, ?, ?) RETURNING ${SCREENSHOT_COLUMNS}`,
+    usecase, key, input.caption, input.kind, last === null ? 0 : last + 1).one()
+  invalidateCatalog(sql)
+  return { screenshot }
+}
+
+export function updateScreenshot(sql: SqlStorage, usecase: string, id: number, input: ScreenshotInput): Screenshot | null {
+  const row = sql.exec<Screenshot>(`UPDATE installer_screenshots SET caption = ?, kind = ?, sort = ? WHERE id = ? AND usecase = ? RETURNING ${SCREENSHOT_COLUMNS}`,
+    input.caption, input.kind, input.sort, id, usecase).toArray()[0]
+  if (row) invalidateCatalog(sql)
+  return row ?? null
+}
+
+/** Returns the key it had, for the route to delete from the bucket, or null when there is no such picture. */
+export function deleteScreenshot(sql: SqlStorage, usecase: string, id: number): string | null {
+  const row = sql.exec<{ key: string }>('DELETE FROM installer_screenshots WHERE id = ? AND usecase = ? RETURNING key', id, usecase).toArray()[0]
+  if (row) invalidateCatalog(sql)
+  return row?.key ?? null
+}
+
+/** What the public pages may say about help, contact, and the legal pages. One indexed read per setting. */
+export function siteInfo(sql: SqlStorage): SiteInfo {
+  return siteInfoOf({
+    whatsappOn: getSetting(sql, 'installer.whatsappOn'),
+    whatsappNumber: getSetting(sql, 'installer.whatsappNumber'),
+    whatsappMessage: getSetting(sql, 'installer.whatsappMessage'),
+    whatsappHours: getSetting(sql, 'installer.whatsappHours'),
+    whatsappRetentionDays: getSetting(sql, 'installer.whatsappRetentionDays'),
+    ownerName: getSetting(sql, 'installer.ownerName'),
+    ownerCity: getSetting(sql, 'installer.ownerCity'),
+    contactEmail: getSetting(sql, 'installer.contactEmail'),
+    aboutStory: getSetting(sql, 'installer.aboutStory'),
+    privacyOn: getSetting(sql, 'installer.privacyOn'),
+    termsOn: getSetting(sql, 'installer.termsOn'),
+    backupRetentionDays: getSetting(sql, 'installer.backupRetentionDays'),
+    licenseName: getSetting(sql, 'installer.licenseName'),
+    licenseUrl: getSetting(sql, 'installer.licenseUrl'),
+    sourceUrl: getSetting(sql, 'installer.sourceUrl'),
+  })
 }
 
 /** Release notes by usecase, then version. */
@@ -143,7 +203,7 @@ export function saveNotes(sql: SqlStorage, usecase: string, version: string, not
 export function listTags(sql: SqlStorage): AdminTag[] {
   const cache = cacheOf(sql)
   if (cache.tags) return cache.tags
-  return cache.tags = sql.exec<TagRow>(`SELECT t.slug, t.name, t.icon, t.sort, t.pinned, t.created_at, t.updated_at, COUNT(a.usecase) AS appCount
+  return cache.tags = sql.exec<TagRow>(`SELECT t.slug, t.name, t.icon, t.sort, t.pinned, t.technical, t.created_at, t.updated_at, COUNT(a.usecase) AS appCount
     FROM installer_tags t
     LEFT JOIN installer_app_tags a ON a.tag_slug = t.slug
     GROUP BY t.slug
@@ -153,20 +213,20 @@ export function listTags(sql: SqlStorage): AdminTag[] {
 export function createTag(sql: SqlStorage, input: TagInput): { tag: AdminTag } | { error: string; status: 409 } {
   const exists = sql.exec('SELECT slug FROM installer_tags WHERE slug = ?', input.slug).toArray()[0]
   if (exists) return { error: 'Tag dengan kode ini sudah ada.', status: 409 }
-  const row = sql.exec<Omit<TagRow, 'appCount'>>(`INSERT INTO installer_tags (slug, name, icon, sort, pinned)
-    VALUES (?, ?, ?, ?, ?)
+  const row = sql.exec<Omit<TagRow, 'appCount'>>(`INSERT INTO installer_tags (slug, name, icon, sort, pinned, technical)
+    VALUES (?, ?, ?, ?, ?, ?)
     RETURNING ${TAG_COLUMNS}`,
-  input.slug, input.name, input.icon, input.sort, Number(input.pinned)).one()
+  input.slug, input.name, input.icon, input.sort, Number(input.pinned), Number(input.technical)).one()
   invalidateCatalog(sql)
   return { tag: { ...toTag(row), appCount: 0 } }
 }
 
 export function updateTag(sql: SqlStorage, slug: string, input: TagUpdateInput): AdminTag | null {
   const row = sql.exec<Omit<TagRow, 'appCount'>>(`UPDATE installer_tags
-    SET name = ?, icon = ?, sort = ?, pinned = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    SET name = ?, icon = ?, sort = ?, pinned = ?, technical = COALESCE(?, technical), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     WHERE slug = ?
     RETURNING ${TAG_COLUMNS}`,
-  input.name, input.icon, input.sort, Number(input.pinned), slug).toArray()[0]
+  input.name, input.icon, input.sort, Number(input.pinned), input.technical === undefined ? null : Number(input.technical), slug).toArray()[0]
   if (!row) return null
   invalidateCatalog(sql)
   const appCount = sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM installer_app_tags WHERE tag_slug = ?', slug).one().count
@@ -182,7 +242,7 @@ export function deleteTag(sql: SqlStorage, slug: string): boolean {
 /** Combined read for public catalog and landing page: cached in DO memory, one RPC round-trip. */
 export function catalogState(sql: SqlStorage, includeNotes: boolean): { apps: AppSettings[]; tags: PublicTag[]; notes?: Record<string, Record<string, string>> } {
   const apps = listApps(sql)
-  const tags: PublicTag[] = listTags(sql).map(({ slug, name, icon, sort, pinned }) => ({ slug, name, icon, sort, pinned }))
+  const tags: PublicTag[] = listTags(sql).map(({ slug, name, icon, sort, pinned, technical }) => ({ slug, name, icon, sort, pinned, technical }))
   return includeNotes ? { apps, tags, notes: allNotes(sql) } : { apps, tags }
 }
 
