@@ -53,7 +53,7 @@ describe('public settings embedded in the SPA shells', () => {
   it('is on /admin and /app too, and not on API responses', async () => {
     const { cookie } = await bootstrapAdmin()
     expect(await embedded(await html('/admin', cookie))).toMatchObject({ 'site.title': APP_NAME })
-    expect(await embedded(await html('/app', cookie))).toMatchObject({ 'site.title': APP_NAME })
+    expect(await embedded(await html('/app/notes', cookie))).toMatchObject({ 'site.title': APP_NAME })
     expect(await (await call('/api/auth/me')).text()).not.toContain('public-settings')
   })
 })
