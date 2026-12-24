@@ -62,7 +62,7 @@ export function SelectionPanel({ person, people, relationships, viewerId, langua
     <div className="mt-3 flex flex-wrap gap-2 border-t pt-3">
       <Button asChild size="sm" variant="outline"><Link to={`/app/orang/${person.id}`}><ExternalLink />Profil</Link></Button>
       {canEdit ? <>
-        <Button onClick={() => onEdit(person.id)} size="sm" variant="outline"><Pencil />{t('editPerson', { name: '' }).trim() || 'Ubah'}</Button>
+        <Button onClick={() => onEdit(person.id)} size="sm" variant="outline"><Pencil />Ubah</Button>
         <Button onClick={() => onAddRelative(person.id)} size="sm"><UserRoundPlus />Tambah kerabat</Button>
       </> : null}
     </div>

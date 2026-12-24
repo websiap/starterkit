@@ -46,6 +46,11 @@ export interface ParsedGedcomPerson {
   birthDate?: string; deathDate?: string;
   birthDatePrecision: Person["birthDatePrecision"];
   city: string;
+  isDeceased?: boolean;
+  notes: string;
+  /** `NOTE @N1@` pointers, resolved after the whole file is read. */
+  noteRefs: string[];
+  addressLine: string; province: string; country: string; postalCode: string;
   associations: {
     sourceId: string;
     kind: RelationshipKind;
@@ -410,7 +415,9 @@ export function parseGedcom(source: string): ParsedGedcom {
   let currentPerson: ParsedGedcomPerson | undefined;
   let currentFamily: ParsedGedcomFamily | undefined;
   let associationPointer: string | undefined;
-  let event: "birth" | "death" | "address" | "marriage" | "divorce" | undefined;
+  let event: "birth" | "death" | "address" | "marriage" | "divorce" | "note" | undefined;
+  const noteRecords = new Map<string, string>();
+  let currentNote: string | undefined;
   let referenceCount = 0;
   const lines = source.replace(/^\uFEFF/, "").split(/\r?\n/);
   if (lines.length > MAX_RECORDS * 4) invalid("GEDCOM has too many lines.");
@@ -430,6 +437,8 @@ export function parseGedcom(source: string): ParsedGedcom {
       currentFamily = undefined;
       associationPointer = undefined;
       event = undefined;
+      currentNote = tag === "NOTE" ? xref : undefined;
+      if (currentNote) noteRecords.set(currentNote, value);
       if (tag === "INDI" || tag === "FAM") {
         if (!xref || sourceIds.has(xref)) invalid(`GEDCOM record on line ${index + 1} has a duplicate or missing ID.`);
         sourceIds.add(xref);
@@ -440,6 +449,7 @@ export function parseGedcom(source: string): ParsedGedcom {
             gender: "unspecified",
             birthDatePrecision: "exact",
             city: "",
+            notes: "", noteRefs: [], addressLine: "", province: "", country: "", postalCode: "",
             associations: []
           };
           people.push(currentPerson);
@@ -458,12 +468,28 @@ export function parseGedcom(source: string): ParsedGedcom {
       event = undefined;
       associationPointer = undefined;
     }
+    if (currentNote && level === 1 && (tag === "CONT" || tag === "CONC")) {
+      noteRecords.set(currentNote, `${noteRecords.get(currentNote)}${tag === "CONT" ? "\n" : ""}${value}`);
+    }
     if (currentPerson) {
       if (level === 1 && tag === "NAME") currentPerson.displayName = cleanGedcomValue(value) || "Unnamed person";
       else if (level === 1 && tag === "SEX") currentPerson.gender = value.toUpperCase() === "M" ? "male" : value.toUpperCase() === "F" ? "female" : "unspecified";
       else if (level === 1 && tag === "BIRT") event = "birth";
-      else if (level === 1 && tag === "DEAT") event = "death";
-      else if (level === 1 && tag === "ADDR") event = "address";
+      else if (level === 1 && tag === "DEAT") {
+        event = "death";
+        // `DEAT Y`, or `DEAT` with nothing but a place or no date at all: they died, the day is unknown.
+        if (value.trim().toUpperCase() !== "N") currentPerson.isDeceased = true;
+      } else if (level === 1 && tag === "ADDR") {
+        event = "address";
+        currentPerson.addressLine = cleanGedcomValue(value);
+      } else if (level === 1 && tag === "NOTE") {
+        const pointer = /^@([^@\s]{1,128})@$/.exec(value)?.[1];
+        if (pointer) currentPerson.noteRefs.push(pointer);
+        else {
+          event = "note";
+          currentPerson.notes += `${currentPerson.notes ? "\n\n" : ""}${value.replace(/^@@/, "@")}`;
+        }
+      }
       else if (level === 1 && tag === "ASSO") {
         associationPointer = /^@([^@\s]{1,128})@$/.exec(value)?.[1];
         if (!associationPointer) return invalid(`GEDCOM pointer on line ${index + 1} is malformed.`);
@@ -486,7 +512,15 @@ export function parseGedcom(source: string): ParsedGedcom {
           currentPerson.birthDate = parsed.date;
           currentPerson.birthDatePrecision = parsed.precision;
         } else if (parsed) currentPerson.deathDate = parsed.date;
-      } else if (level === 2 && tag === "CITY" && event === "address") currentPerson.city = cleanGedcomValue(value);
+      } else if (level === 2 && (tag === "CONT" || tag === "CONC") && event === "note") {
+        currentPerson.notes += `${tag === "CONT" ? "\n" : ""}${value}`;
+      } else if (level === 2 && event === "address") {
+        if (tag === "CITY") currentPerson.city = cleanGedcomValue(value);
+        else if (tag === "STAE") currentPerson.province = cleanGedcomValue(value);
+        else if (tag === "CTRY") currentPerson.country = cleanGedcomValue(value);
+        else if (tag === "POST") currentPerson.postalCode = cleanGedcomValue(value, 256);
+        else if (tag === "CONT") currentPerson.addressLine = [currentPerson.addressLine, cleanGedcomValue(value)].filter(Boolean).join(", ");
+      }
     } else if (currentFamily) {
       if (level === 1 && (tag === "HUSB" || tag === "WIFE" || tag === "CHIL")) {
         const pointer = /^@([^@\s]{1,128})@$/.exec(value)?.[1];
@@ -517,6 +551,12 @@ export function parseGedcom(source: string): ParsedGedcom {
     }
   }
   if (!people.length) invalid("GEDCOM contains no people.");
+  for (const person of people) {
+    for (const reference of person.noteRefs) {
+      const note = noteRecords.get(reference)?.replace(/^@@/, "@");
+      if (note) person.notes += `${person.notes ? "\n\n" : ""}${note}`;
+    }
+  }
   const personIds = new Set(people.map((person) => person.sourceId));
   for (const person of people) {
     for (const association of person.associations) {
@@ -583,7 +623,18 @@ export function exportGedcom(
     const death = person.deathDate && formatGedcomDate(person.deathDate);
     if (birth) lines.push("1 BIRT", `2 DATE ${birth}`);
     if (death) lines.push("1 DEAT", `2 DATE ${death}`);
-    if (person.city.trim()) lines.push("1 ADDR", `2 CITY ${cleanGedcomValue(person.city)}`);
+    else if (person.isDeceased) lines.push("1 DEAT Y");
+    const addressLine = cleanGedcomValue(person.addressLine);
+    const parts = [["CITY", person.city], ["STAE", person.province], ["CTRY", person.country], ["POST", person.postalCode]] as const;
+    if (addressLine || parts.some(([, part]) => part.trim())) {
+      lines.push(addressLine ? `1 ADDR ${addressLine}` : "1 ADDR");
+      for (const [tag, part] of parts) if (part.trim()) lines.push(`2 ${tag} ${cleanGedcomValue(part)}`);
+    }
+    if (person.notes.trim()) {
+      // A line that starts with `@` would read as a pointer: GEDCOM doubles it.
+      const [first, ...rest] = person.notes.trim().replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").split(/\r?\n/).map((line) => line.replace(/^@/, "@@"));
+      lines.push(`1 NOTE ${first}`, ...rest.map((line) => `2 CONT ${line}`));
+    }
     for (const relationship of relationships.filter((item) =>
       item.fromPersonId === person.id &&
       (item.kind === "sibling" ||
@@ -679,8 +730,9 @@ export function importGedcom(source: string, options: GedcomImportOptions = {}):
   const people: Person[] = parsed.people.map((person) => ({
     id: personIds.get(person.sourceId)!, treeId, displayName: person.displayName,
     gender: person.gender, createdAt, birthDate: person.birthDate, deathDate: person.deathDate,
-    birthDatePrecision: person.birthDatePrecision, notes: "", addressLine: "", city: person.city,
-    province: "", country: "", postalCode: ""
+    ...(person.isDeceased || person.deathDate ? { isDeceased: true } : {}),
+    birthDatePrecision: person.birthDatePrecision, notes: person.notes.trim(), addressLine: person.addressLine, city: person.city,
+    province: person.province, country: person.country, postalCode: person.postalCode
   }));
   const relationships: FamilyRelationship[] = [];
   const signatures = new Set<string>();

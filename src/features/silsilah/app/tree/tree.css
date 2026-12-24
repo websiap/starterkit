@@ -594,7 +594,8 @@
 .silsilah-tree .icon-button:not(:disabled):active { transform: scale(0.97); }
 .silsilah-tree .icon-button:disabled { cursor: default; opacity: 0.5; }
 .silsilah-tree .icon-button.quiet { background: transparent; border-color: transparent; box-shadow: none; }
-.silsilah-tree button { font: inherit; color: inherit; }
+/* In the base layer, so a button component's own colors (utilities) win: unlayered, this made "Tambah kerabat" dark on dark. */
+@layer base { .silsilah-tree button { font: inherit; color: inherit; } }
 
 /* From HERITG shell.css: the person picker. */
 .focus-person-picker { position: relative; margin: 10px 0 4px; }

@@ -6,12 +6,12 @@ Rewrite this file at the end of every session.
 
 - Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. `silsilah/v0.1.0` and `v0.1.1` are tagged and in the installer catalog (visible to all; the user keeps it visible). One install exists: the team's test install on v0.1.0.
 - A release review on 2026-12-24 found it fit only after fixes. The user decided SPEC decisions 6 to 9 the same day.
-- Doing, one local commit per part, nothing pushed: **A** (the five blockers W1-W5) done; **B** the lesser faults and decisions 8 and 9; **C** photos into the database (`silsilah_0005_photos`), R2 removed; then decision 7 (masked names on the share link, `silsilah_0006`); **D** first use by an ordinary person at 360 px, and `src/project/installer.json`; **E** report on the installer (read only).
-- Last run for A: `check` passes; whole suite in two shards passed (121 files, 1385 tests, 8 skipped).
+- Doing, one local commit per part, nothing pushed: **A** (the five blockers W1-W5) done; **B** (the lesser faults, decisions 8 and 9) done; **C** photos into the database (`silsilah_0005_photos`), R2 removed; then decision 7 (masked names on the share link, `silsilah_0006`); **D** first use by an ordinary person at 360 px, and `src/project/installer.json`; **E** report on the installer (read only).
+- Last run for B: `check` and `init-project --check` pass; whole suite in two shards passed.
 
 ## Next
 
-Part B.
+Part C. Measure the import again once photos are database rows: at the limit it writes 81,025 of 100,000 a day before photos.
 
 ## Good to know
 

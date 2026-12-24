@@ -22,7 +22,9 @@ const staged = () => sqlOf((sql) => sql.exec<{ n: number }>('SELECT (SELECT coun
 const person = (id: string, displayName: string, extra: Record<string, unknown> = {}) => ({ id, displayName, gender: 'unspecified', birthDatePrecision: 'exact', notes: '', ...extra })
 const parent = (id: string, from: string, to: string) => ({ id, fromPersonId: from, toPersonId: to, kind: 'parent', subtype: 'biologicalParent' })
 const IMPORT_ID = 'impor-0001-abcdef'
-const chunk = (body: Record<string, unknown>, cookie = admin, importId = IMPORT_ID) => send(cookie, 'POST', '/import', { importId, mode: 'fill', ...body })
+// The page says how large the whole file is; here the first piece is the file unless a test says otherwise.
+const size = (body: Record<string, unknown>) => ({ people: (body.people as unknown[] | undefined)?.length ?? 0, relationships: (body.relationships as unknown[] | undefined)?.length ?? 0 })
+const chunk = (body: Record<string, unknown>, cookie = admin, importId = IMPORT_ID) => send(cookie, 'POST', '/import', { importId, mode: 'fill', total: size(body), ...body })
 
 describe('import access', () => {
   it('is for admins only', async () => {
@@ -115,18 +117,25 @@ describe('what an import refuses, leaving the tree as it was', () => {
     expect(response.status).toBe(400)
   })
 
-  it('more people than the limit in all', async () => {
-    const batch = (from: number) => Array.from({ length: 500 }, (_, index) => person(`p${from + index}`, `Orang ${from + index}`))
-    let last = 200
-    for (let from = 0; from < 20_000; from += 500) {
-      const response = await chunk({ people: batch(from) })
-      last = response.status
-      if (last !== 200) throw new Error(`chunk ${from} failed: ${last}`)
+  const started = () => sqlOf((sql) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM silsilah_import_state').one().n)
+
+  it('a file over the limit, before anything is written', async () => {
+    for (const total of [{ people: 3_001, relationships: 0 }, { people: 10, relationships: 6_001 }]) {
+      await refused({ people: [person('p1', 'A')], total }, /paling banyak 3\.000 orang dan 6\.000 hubungan/)
+      expect(await started()).toBe(0)
     }
-    const over = await chunk({ people: [person('lebih', 'Kelebihan')] })
-    expect(over.status).toBe(400)
-    expect(await staged()).toBe(0)
-  }, 120_000)
+  })
+
+  it('a first piece that does not say how large the file is', async () => {
+    await refused({ people: [person('p1', 'A')], total: undefined })
+    expect(await started()).toBe(0)
+  })
+
+  it('a file that holds more than it announced', async () => {
+    const batch = (from: number) => Array.from({ length: 500 }, (_, index) => person(`p${from + index}`, `Orang ${from + index}`))
+    for (let from = 0; from < 3_000; from += 500) expect((await chunk({ people: batch(from), total: { people: 3_000, relationships: 0 } })).status).toBe(200)
+    await refused({ people: [person('lebih', 'Kelebihan')], total: { people: 3_000, relationships: 0 } }, /3\.001 orang/)
+  }, 60_000)
 })
 
 describe('replacing the tree', () => {
@@ -158,6 +167,13 @@ describe('replacing the tree', () => {
     expect((await send(editor, 'POST', '/people', { displayName: 'Editor masih bisa' })).status).toBe(201)
     const history = await (await send(admin, 'GET', '/changes?action=import')).json<ChangesPage>()
     expect(history.changes[0]!.summary).toContain('mengganti silsilah')
+  })
+
+  it('keeps "this is me" for a person who is in the file', async () => {
+    const { a, editorId } = await seed()
+    await chunk({ mode: 'replace', people: [person(a.id, 'Lama Satu'), person('n2', 'Baru Dua')], last: true, confirmTitle: 'Silsilah Keluarga' })
+    const accounts = (await (await send(admin, 'GET', '/access')).json<{ accounts: AccessRow[] }>()).accounts
+    expect(accounts.find((row) => row.userId === editorId)!.personId).toBe(a.id)
   })
 
   it('deletes the photo objects that nobody uses any more', async () => {

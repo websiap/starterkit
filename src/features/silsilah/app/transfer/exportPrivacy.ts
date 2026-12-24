@@ -6,13 +6,16 @@ export interface ExportPrivacySelection {
   relationshipDates: boolean;
   photos: boolean;
   ages: boolean;
+  /** Not in HERITG: the notes and street address a GEDCOM file carries. */
+  notesAndAddress?: boolean;
 }
 
 export const DEFAULT_EXPORT_PRIVACY_SELECTION: ExportPrivacySelection = {
   birthDates: true,
   relationshipDates: true,
   photos: true,
-  ages: true
+  ages: true,
+  notesAndAddress: true
 };
 
 export const prepareDataForExport = (
@@ -32,7 +35,8 @@ export const prepareDataForExport = (
       ...person,
       birthDate: selection.birthDates ? person.birthDate : undefined,
       birthOrderOverride: selection.birthDates ? person.birthOrderOverride : undefined,
-      photoDataUrl: selection.photos ? person.photoDataUrl : undefined
+      photoDataUrl: selection.photos ? person.photoDataUrl : undefined,
+      ...(selection.notesAndAddress !== false ? {} : { notes: "", addressLine: "", province: "", country: "", postalCode: "" })
     };
   });
   const relationships = data.relationships.map((relationship) =>

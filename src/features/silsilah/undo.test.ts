@@ -112,7 +112,7 @@ describe('undo', () => {
   })
 
   it('cannot take back an import', async () => {
-    await send(admin, 'POST', '/import', { importId: 'impor-0001-abcdef', mode: 'fill', people: [{ id: 'x1', displayName: 'X', gender: 'unspecified', birthDatePrecision: 'exact', notes: '' }], last: true })
+    await send(admin, 'POST', '/import', { importId: 'impor-0001-abcdef', mode: 'fill', total: { people: 1, relationships: 0 }, people: [{ id: 'x1', displayName: 'X', gender: 'unspecified', birthDatePrecision: 'exact', notes: '' }], last: true })
     expect((await undo(admin)).status).toBe(409)
     expect((await tree()).people).toHaveLength(1)
   })

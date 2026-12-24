@@ -56,7 +56,7 @@ export const personCitySummary = (
 };
 
 export const personLifeSummary = (
-  person: Pick<Person, "birthDate" | "deathDate" | "birthDatePrecision">,
+  person: Pick<Person, "birthDate" | "deathDate" | "birthDatePrecision" | "isDeceased">,
   language: AppLanguage = "en",
   now = new Date(),
   options: PersonLifeSummaryOptions = {}
@@ -99,6 +99,8 @@ export const personLifeSummary = (
         }).format(new Date(`${birth.year}-${String(birth.month).padStart(2, "0")}-01T00:00:00`))
       : String(birth.year);
   const born = language === "id" ? `Lahir ${displayedBirth}` : `Born ${displayedBirth}`;
+  // Died on an unknown date: an age counted to today would be wrong.
+  if (person.isDeceased) return language === "id" ? `${born} · wafat` : `${born} · deceased`;
   return age === undefined
     ? born
     : language === "id" ? `${born} · usia ${age}` : `${born} · age ${age}`;

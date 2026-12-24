@@ -8,13 +8,14 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { PageHeader } from '@/ui/page'
-import { RequestError, date, request } from '@/ui/shared'
+import { RequestError, request } from '@/ui/shared'
 import type { PersonDetail } from '../contract'
 import { createTranslator, type MessageKey } from '../shared/i18n'
 import { roleForRelationship } from '../shared/relationshipRoles'
 import { siblingIds } from '../shared/siblings'
 import type { FamilyRelationship, Person } from '../shared/types'
 import { useAccess, useTree } from './api'
+import { dateText } from './dateText'
 import { OfflineNotice } from './OfflineNotice'
 import { useOnline } from './offline'
 import { PersonEditor } from './edit/PersonEditor'
@@ -67,8 +68,8 @@ export default function ProfilePage() {
           <dl className="grid grid-cols-2 gap-4">
             <Field label="Jenis kelamin">{GENDERS[person.gender]}</Field>
             <Field label="Status"><Badge variant={person.isDeceased ? 'secondary' : 'default'}>{person.isDeceased ? 'Wafat' : 'Hidup'}</Badge></Field>
-            <Field label="Lahir">{person.birthDate ? date.format(new Date(person.birthDate)) : null}</Field>
-            <Field label="Wafat">{person.deathDate ? date.format(new Date(person.deathDate)) : null}</Field>
+            <Field label="Lahir">{person.birthDate ? dateText(person.birthDate, person.birthDatePrecision) : null}</Field>
+            <Field label="Wafat">{person.deathDate ? dateText(person.deathDate) : null}</Field>
             <Field label="Urutan lahir">{person.birthOrderOverride}</Field>
             <Field label="Alamat">{address}</Field>
           </dl>
@@ -82,7 +83,7 @@ export default function ProfilePage() {
             {relationships.map((relationship) => {
               const other = byId.get(relationship.fromPersonId === person.id ? relationship.toPersonId : relationship.fromPersonId)
               if (!other) return null
-              const dates = [relationship.marriageDate && `menikah ${date.format(new Date(relationship.marriageDate))}`, relationship.divorceDate && `bercerai ${date.format(new Date(relationship.divorceDate))}`].filter(Boolean).join(', ')
+              const dates = [relationship.marriageDate && `menikah ${dateText(relationship.marriageDate)}`, relationship.divorceDate && `bercerai ${dateText(relationship.divorceDate)}`].filter(Boolean).join(', ')
               return <li className="flex items-baseline justify-between gap-3 text-sm" key={relationship.id}>
                 <Link className="font-medium hover:text-primary hover:underline" to={`/app/orang/${other.id}`}>{other.displayName}</Link>
                 <span className="flex items-baseline gap-2 text-right text-muted-foreground">{t(roleForRelationship(relationship, person.id, other) as MessageKey)}{dates ? ` · ${dates}` : ''}{canEdit ? <button aria-label={`Ubah hubungan dengan ${other.displayName}`} className="text-foreground hover:text-primary" onClick={() => setRelationship(relationship)} type="button"><Pencil className="size-3.5" /></button> : null}</span>

@@ -4,7 +4,9 @@ import { mergeForm } from '../shared/mergeForm'
 import { ROLE_GROUPS } from '../shared/relationshipRoles'
 import type { Person } from '../shared/types'
 import { birthDateOf, birthDateProblem, EMPTY, FIELD_GROUPS, payload, type Values } from './edit/personForm'
-import { attachPhotos, exportArchive, readImportFile } from './transfer/adapters'
+import { dateText } from './dateText'
+import { attachPhotos, exportArchive, exportGedcomText, importProblem, readImportFile, type TreeSnapshot } from './transfer/adapters'
+import { personLifeSummary } from './tree/lifeSummary'
 
 const form = (patch: Partial<Values>): Values => ({ ...EMPTY, displayName: 'A', ...patch })
 const person = (patch: Partial<Person>): Person => ({
@@ -81,5 +83,51 @@ describe('the complete copy', () => {
     const people = [person({ photoKey: 'photos/a.png' }), person({ id: 'p2', displayName: 'Siti' })]
     expect(() => attachPhotos(people, new Map())).toThrow('Berkas tidak dibuat: foto Mbah Karto tidak bisa dimuat.')
     expect(attachPhotos(people, new Map([['photos/a.png', photo]]))[0]!.photoUrl).toBe(photo)
+  })
+})
+
+describe('a GEDCOM file', () => {
+  const read = async (lines: string[]) => (await readImportFile(new TextEncoder().encode(['0 HEAD', ...lines, '0 TRLR', ''].join('\n')))).people
+
+  it('keeps who has died without a date, notes, and the whole address', async () => {
+    const [karto, siti] = await read([
+      '0 @I1@ INDI', '1 NAME Karto /Wiryo/', '1 DEAT Y', '1 NOTE Petani di', '2 CONC  Solo', '2 CONT Suka wayang',
+      '1 ADDR Jl. Mawar 1', '2 CITY Solo', '2 STAE Jawa Tengah', '2 POST 57111', '2 CTRY Indonesia',
+      '0 @I2@ INDI', '1 NAME Siti', '1 NOTE @N1@', '0 @N1@ NOTE Guru', '1 CONT di desa',
+    ])
+    expect(karto).toMatchObject({ isDeceased: true, notes: 'Petani di Solo\nSuka wayang', addressLine: 'Jl. Mawar 1', city: 'Solo', province: 'Jawa Tengah', postalCode: '57111', country: 'Indonesia' })
+    expect(karto!.deathDate).toBeUndefined()
+    expect(siti).toMatchObject({ notes: 'Guru\ndi desa' })
+    expect(siti!.isDeceased).toBeFalsy()
+  })
+
+  it('gives them back after an export', async () => {
+    const stored = person({ isDeceased: true, notes: 'Baris satu\nBaris dua', addressLine: 'Jl. Mawar 1', city: 'Solo', province: 'Jawa Tengah', country: 'Indonesia', postalCode: '57111' })
+    const snapshot: TreeSnapshot = { title: 'Uji', people: [stored], relationships: [] }
+    const [back] = (await readImportFile(new TextEncoder().encode(exportGedcomText(snapshot)))).people
+    expect(back).toMatchObject({ isDeceased: true, notes: stored.notes, addressLine: stored.addressLine, city: 'Solo', province: 'Jawa Tengah', country: 'Indonesia', postalCode: '57111' })
+    const hidden = exportGedcomText(snapshot, { birthDates: true, relationshipDates: true, photos: true, ages: true, notesAndAddress: false })
+    expect(hidden).not.toContain('Baris')
+    expect(hidden).not.toContain('Mawar')
+  })
+})
+
+describe('what people read', () => {
+  it('says a wrong password and a broken file in words', async () => {
+    const sealed = await exportArchive({ title: 'Uji', people: [person({})], relationships: [] }, 'kata-sandi')
+    const fail = async (bytes: Uint8Array, password: string) => importProblem(await readImportFile(bytes, password).then(() => null, (error: unknown) => error), password !== '')
+    expect(await fail(sealed, '')).toEqual({ password: true, message: 'Berkas ini dikunci. Masukkan kata sandinya.' })
+    expect(await fail(sealed, 'salah-sekali')).toEqual({ password: true, message: 'Kata sandi salah, atau berkasnya rusak.' })
+    expect((await fail(new Uint8Array([1, 2, 3]), '')).message).toContain('tidak bisa dibaca')
+  })
+
+  it('writes dates in words, no more exact than what is known', () => {
+    expect(dateText('1985-01-01', 'year')).toBe('1985')
+    expect(dateText('1990-08-01', 'month')).toBe('Agustus 1990')
+    expect(dateText('1990-08-03')).toBe('3 Agu 1990')
+  })
+
+  it('gives no age to someone who died on an unknown date', () => {
+    expect(personLifeSummary({ birthDate: '1920-01-01', birthDatePrecision: 'year', isDeceased: true }, 'id')).toBe('Lahir 1920 · wafat')
   })
 })

@@ -21,6 +21,7 @@ export const GET: Handler<Env> = async (c) => {
         {view.person.years ? <p>{view.person.years}</p> : null}
         <NameList label="Orang tua" people={view.parents} token={token} />
         <NameList label="Pasangan" people={view.partners} token={token} />
+        <NameList label="Mantan pasangan" people={view.formerPartners} token={token} />
         <NameList label="Anak" people={view.children} token={token} />
         <NameList label="Saudara" people={view.siblings} token={token} />
         <p style="margin-top:1.5rem"><a href={`/s/${token}`}>← Semua orang</a></p>

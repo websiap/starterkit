@@ -41,7 +41,7 @@ const declaration = defineSettings({
       section: 'silsilah',
       type: 'boolean',
       label: 'Sembunyikan data orang yang masih hidup',
-      description: 'Anggota yang hanya bisa melihat tidak melihat tanggal lahir dan alamat orang yang masih hidup.',
+      description: 'Anggota yang hanya bisa melihat tidak melihat tanggal lahir, alamat, dan catatan orang yang masih hidup. Ini tidak berlaku untuk tautan baca-saja, yang diatur sendiri di halaman Anggota.',
       default: false,
     },
   },

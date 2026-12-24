@@ -7,7 +7,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import {
   conflictMessage, isError, MESSAGES,
   type AccessInfo, type AccessRow, type PersonListRow, type Actor, type Change, type ChangeAction, type ChangeEntity, type ChangesPage, type DeleteResult,
-  type DuplicatePair, type DuplicateSide, SHARE_MAX_DAYS, type Share, type SharedIndex, type SharedName, type SharedPerson, type ExportData, type MergeResult, type UndoResult, type ImportDone, type ImportStaged, IMPORT_LIMITS, type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
+  type DuplicatePair, type DuplicateSide, SHARE_MAX_DAYS, type Share, type SharedIndex, type SharedName, type SharedPerson, type ExportData, type MergeResult, type UndoResult, type ImportDone, type ImportStaged, IMPORT_LIMITS, importTooLarge, type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
 } from './contract'
 import { findPairs } from './duplicates'
 import { DIRECT_ROLE_DEFAULTS } from './shared/relationshipRoles'
@@ -451,7 +451,7 @@ export function listPeople(sql: SqlStorage, actor: Actor, search: string): ListP
   }
   const living = `${DECEASED} = 0`
   const columns = `id, display_name AS name, gender, ${DECEASED} AS deceased, photo_key,
-    ${hide ? `CASE WHEN ${living} THEN NULL ELSE birth_date END` : 'birth_date'} AS birth_date,
+    ${hide ? `CASE WHEN ${living} THEN NULL ELSE birth_date END` : 'birth_date'} AS birth_date, birth_date_precision,
     ${hide ? `CASE WHEN ${living} THEN '' ELSE city END` : 'city'} AS city`
   return listPage<PersonListRow>(sql, 'silsilah_people', columns, spec, parseListQuery(new URLSearchParams(search), spec))
 }
@@ -526,14 +526,20 @@ export function importChunk(sql: SqlStorage, actor: Actor, body: unknown): Impor
 
   const state = sql.exec<{ import_id: string; people: number; relationships: number }>('SELECT import_id, people, relationships FROM silsilah_import_state WHERE id = 1').toArray()[0]
   if (state?.import_id !== input.importId) {
+    // The first chunk says how large the whole file is, so one that is too large writes nothing at all.
+    const total = (input.total ?? {}) as { people?: unknown; relationships?: unknown }
+    if (typeof total.people !== 'number' || typeof total.relationships !== 'number') return fail(400, 'Data impor tidak valid. Muat ulang halaman, lalu coba lagi.')
+    const tooLarge = importTooLarge(total.people, total.relationships)
+    if (tooLarge) return fail(400, tooLarge)
     // A different import id is a new import. Staging is not in backups, so clearing it is safe.
     clearStaging(sql)
     sql.exec("INSERT INTO silsilah_import_state (id, import_id, mode) VALUES (1, ?, ?)", input.importId, input.mode)
   }
   const staged = sql.exec<{ people: number; relationships: number }>('SELECT people, relationships FROM silsilah_import_state WHERE id = 1').one()
-  if (staged.people + people.length > IMPORT_LIMITS.people || staged.relationships + relationships.length > IMPORT_LIMITS.relationships) {
+  const over = importTooLarge(staged.people + people.length, staged.relationships + relationships.length)
+  if (over) {
     clearStaging(sql)
-    return fail(400, `Impor melebihi batas: ${IMPORT_LIMITS.people.toLocaleString('id-ID')} orang dan ${IMPORT_LIMITS.relationships.toLocaleString('id-ID')} hubungan.`)
+    return fail(400, over)
   }
 
   const rows: { id: string; createdAt: string; fields: Partial<PersonFields> }[] = []
@@ -601,6 +607,8 @@ function commitImport(sql: SqlStorage, actor: Actor, mode: 'fill' | 'replace', c
 
   const replaced = mode === 'replace' && existing > 0
   const oldKeys = replaced ? sql.exec<{ photo_key: string }>('SELECT DISTINCT photo_key FROM silsilah_people WHERE photo_key IS NOT NULL').toArray().map((row) => row.photo_key) : []
+  // Removing a person unlinks their account; someone who is in the file under the same id gets the link back.
+  const linked = replaced ? sql.exec<{ user_id: number; person_id: string }>('SELECT user_id, person_id FROM silsilah_access WHERE person_id IS NOT NULL').toArray() : []
   if (replaced) {
     sql.exec('DELETE FROM silsilah_relationships')
     sql.exec('DELETE FROM silsilah_people') // an account linked to one of them is unlinked (ON DELETE SET NULL)
@@ -610,6 +618,7 @@ function commitImport(sql: SqlStorage, actor: Actor, mode: 'fill' | 'replace', c
     SELECT id, display_name, gender, birth_date, birth_date_precision, death_date, is_deceased, birth_order, notes, address_line, city, province, country, postal_code, created_at, ?, ? FROM silsilah_import_people`, stamp, actor.name)
   sql.exec(`INSERT INTO silsilah_relationships (id, from_person_id, to_person_id, kind, subtype, marriage_date, divorce_date, created_at, updated_at, updated_by)
     SELECT id, from_person_id, to_person_id, kind, subtype, marriage_date, divorce_date, created_at, ?, ? FROM silsilah_import_relationships`, stamp, actor.name)
+  for (const link of linked) sql.exec('UPDATE silsilah_access SET person_id = ?1 WHERE user_id = ?2 AND EXISTS (SELECT 1 FROM silsilah_people WHERE id = ?1)', link.person_id, link.user_id)
   clearStaging(sql)
   log(sql, actor, 'import', 'tree', null, `Mengimpor ${counts.people} orang dan ${counts.relationships} hubungan${replaced ? ' (mengganti silsilah)' : ''}.`)
   return { imported: counts, revision: bump(sql), orphanKeys: oldKeys }
@@ -709,7 +718,7 @@ export function undoLast(sql: SqlStorage, storage: DurableObjectStorage, actor: 
   const lines = last.batch
     ? sql.exec<{ id: number; summary: string; undo: string | null }>('SELECT id, summary, undo FROM silsilah_changes WHERE batch = ? AND user_id = ? AND undone = 0 ORDER BY id DESC', last.batch, actor.id).toArray()
     : sql.exec<{ id: number; summary: string; undo: string | null }>('SELECT id, summary, undo FROM silsilah_changes WHERE id = ?', last.id).toArray()
-  if (lines.some((line) => line.undo === null)) return fail(409, 'Perubahan terakhir ini tidak bisa diurungkan.')
+  if (lines.some((line) => line.undo === null)) return fail(409, `Perubahan terakhir Anda tidak bisa diurungkan: ${lines[0]!.summary}`)
   try {
     return storage.transactionSync(() => {
       for (const line of lines) {
@@ -730,7 +739,7 @@ export function undoLast(sql: SqlStorage, storage: DurableObjectStorage, actor: 
 // ---- Duplicates and merging ------------------------------------------------------------------------------------
 
 const sideOf = (sql: SqlStorage, row: PersonRow): DuplicateSide => ({
-  id: row.id, displayName: row.display_name, gender: row.gender, birthDate: row.birth_date, deathDate: row.death_date, city: row.city, version: row.version, photoKey: row.photo_key,
+  id: row.id, displayName: row.display_name, gender: row.gender, birthDate: row.birth_date, birthDatePrecision: row.birth_date_precision, deathDate: row.death_date, city: row.city, version: row.version, photoKey: row.photo_key,
   relationships: sql.exec<{ n: number }>('SELECT count(*) AS n FROM silsilah_relationships WHERE from_person_id = ?1 OR to_person_id = ?1', row.id).one().n,
 })
 
@@ -852,7 +861,8 @@ export function sharedPerson(sql: SqlStorage, tokenHash: string, id: string): Sh
     title: getSetting(sql, 'silsilah.title'), expiresAt: share.expires_at, person: sharedName(row),
     parents: side("SELECT from_person_id FROM silsilah_relationships WHERE to_person_id = ?1 AND kind = 'parent'"),
     children: side("SELECT to_person_id FROM silsilah_relationships WHERE from_person_id = ?1 AND kind = 'parent'"),
-    partners: side("SELECT CASE WHEN from_person_id = ?1 THEN to_person_id ELSE from_person_id END FROM silsilah_relationships WHERE kind = 'partner' AND (from_person_id = ?1 OR to_person_id = ?1)"),
+    partners: side("SELECT CASE WHEN from_person_id = ?1 THEN to_person_id ELSE from_person_id END FROM silsilah_relationships WHERE kind = 'partner' AND subtype IN ('partner', 'spouse') AND (from_person_id = ?1 OR to_person_id = ?1)"),
+    formerPartners: side("SELECT CASE WHEN from_person_id = ?1 THEN to_person_id ELSE from_person_id END FROM silsilah_relationships WHERE kind = 'partner' AND subtype IN ('formerPartner', 'formerSpouse') AND (from_person_id = ?1 OR to_person_id = ?1)"),
     siblings: side(`SELECT CASE WHEN from_person_id = ?1 THEN to_person_id ELSE from_person_id END FROM silsilah_relationships WHERE kind = 'sibling' AND (from_person_id = ?1 OR to_person_id = ?1)
       UNION SELECT c.to_person_id FROM silsilah_relationships p JOIN silsilah_relationships c ON c.from_person_id = p.from_person_id AND c.kind = 'parent' WHERE p.kind = 'parent' AND p.to_person_id = ?1 AND c.to_person_id <> ?1`),
   }

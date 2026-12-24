@@ -8,9 +8,10 @@ import { Card, CardContent } from '@/ui/components/card'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
 import { Skeleton } from '@/ui/components/skeleton'
-import { RequestError, date, request } from '@/ui/shared'
+import { RequestError, request } from '@/ui/shared'
 import type { DuplicatePair, DuplicateSide, MergeResult } from '../contract'
 import { useAccess, useLive } from './api'
+import { dateText } from './dateText'
 
 const GENDERS = { female: 'Perempuan', male: 'Laki-laki', unspecified: 'Tidak disebut' } as const
 
@@ -20,7 +21,7 @@ function Side({ side, onKeep }: { side: DuplicateSide; onKeep: () => void }) {
       <Link className="font-medium hover:text-primary hover:underline" to={`/app/orang/${side.id}`}>{side.displayName}</Link>
       <dl className="mt-1 space-y-0.5 text-sm text-muted-foreground">
         <div>{GENDERS[side.gender]}</div>
-        <div>{side.birthDate ? `Lahir ${date.format(new Date(side.birthDate))}` : 'Lahir tidak diketahui'}{side.deathDate ? `, wafat ${date.format(new Date(side.deathDate))}` : ''}</div>
+        <div>{side.birthDate ? `Lahir ${dateText(side.birthDate, side.birthDatePrecision)}` : 'Lahir tidak diketahui'}{side.deathDate ? `, wafat ${dateText(side.deathDate)}` : ''}</div>
         {side.city ? <div>{side.city}</div> : null}
         <div>{side.relationships} hubungan{side.photoKey ? ', ada foto' : ''}</div>
       </dl>

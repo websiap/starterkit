@@ -2,7 +2,7 @@
 // and `photoDataUrl`), which the ported `portability.ts` and `heritgArchive.ts` read and write.
 import type { FamilyRelationship, Person } from "../../shared/types";
 import { exportGedcom, importGedcom, importHeritgBackup, type BackupImportOptions } from "./portability";
-import { exportCanonicalHeritgArchive, exportHeritgArchive, importHeritgArchive } from "./heritgArchive";
+import { exportCanonicalHeritgArchive, exportHeritgArchive, HeritgArchivePasswordError, importHeritgArchive } from "./heritgArchive";
 import { DEFAULT_EXPORT_PRIVACY_SELECTION, prepareDataForExport, type ExportPrivacySelection } from "./exportPrivacy";
 import type { AppData, Person as ArchivePerson, FamilyRelationship as ArchiveRelationship } from "./heritgTypes";
 
@@ -77,6 +77,16 @@ export function exportGedcomText(snapshot: TreeSnapshot, privacy: ExportPrivacyS
 
 export const withPrivacy = (snapshot: TreeSnapshot, privacy: ExportPrivacySelection) =>
   prepareDataForExport(toAppData(snapshot), TREE_ID, privacy);
+
+/**
+ * Why a file could not be read, for the person who chose it (the parsers' own messages are for developers), and
+ * whether to ask for the file's password.
+ */
+export function importProblem(error: unknown, triedPassword: boolean): { password: boolean; message: string } {
+  if (error instanceof HeritgArchivePasswordError) return { password: true, message: triedPassword ? "Kata sandi salah, atau berkasnya rusak." : "Berkas ini dikunci. Masukkan kata sandinya." };
+  if (error instanceof Error && error.message.includes("early iOS")) return { password: false, message: "Berkas ini dari aplikasi HERITG versi iOS yang lama dan belum bisa dibaca. Ekspor lagi dari HERITG versi terbaru." };
+  return { password: false, message: "Berkas ini tidak bisa dibaca. Pilih berkas .heritg, cadangan JSON HERITG, atau GEDCOM yang tidak rusak." };
+}
 
 export type ImportKind = "archive" | "backup" | "gedcom";
 

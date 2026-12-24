@@ -36,10 +36,20 @@ export type AccessInfo = { canEdit: boolean; personId: string | null }
 export type AccessRow = AccessInfo & { userId: number; username: string; role: 'admin' | 'member'; active: boolean }
 
 /** A row of the people list. */
-export type PersonListRow = { id: string; name: string; gender: 'female' | 'male' | 'unspecified'; deceased: number; photo_key: string | null; birth_date: string | null; city: string }
+export type PersonListRow = { id: string; name: string; gender: 'female' | 'male' | 'unspecified'; deceased: number; photo_key: string | null; birth_date: string | null; birth_date_precision: 'exact' | 'month' | 'year'; city: string }
 
-/** The limits of one import, and of one chunk of it. */
-export const IMPORT_LIMITS = { people: 20_000, relationships: 60_000, chunk: 500 } as const
+/**
+ * The limits of one import, and of one chunk of it. The Free plan allows 100,000 rows written a day for the whole
+ * Cloudflare account; 3,000 people with 6,000 relationships write 72,000 into an empty tree and 81,000 in a replace.
+ */
+export const IMPORT_LIMITS = { people: 3_000, relationships: 6_000, chunk: 500 } as const
+
+/** Why a file of this size is not imported, or null. */
+export function importTooLarge(people: number, relationships: number): string | null {
+  if (people <= IMPORT_LIMITS.people && relationships <= IMPORT_LIMITS.relationships) return null
+  const number = (value: number) => value.toLocaleString('id-ID')
+  return `Berkas ini berisi ${number(people)} orang dan ${number(relationships)} hubungan. Sekali impor paling banyak ${number(IMPORT_LIMITS.people)} orang dan ${number(IMPORT_LIMITS.relationships)} hubungan, supaya tidak melewati jatah harian paket gratis Cloudflare. Tidak ada yang diubah.`
+}
 export type ImportStaged = { staged: { people: number; relationships: number } }
 export type ImportDone = { imported: { people: number; relationships: number }; revision: number; orphanKeys: string[] }
 
@@ -47,7 +57,7 @@ export type ExportData = { title: string; people: Person[]; relationships: Famil
 
 export type UndoResult = { undone: string[]; revision: number }
 
-export type DuplicateSide = { id: string; displayName: string; gender: 'female' | 'male' | 'unspecified'; birthDate: string | null; deathDate: string | null; city: string; relationships: number; version: number; photoKey: string | null }
+export type DuplicateSide = { id: string; displayName: string; gender: 'female' | 'male' | 'unspecified'; birthDate: string | null; birthDatePrecision: 'exact' | 'month' | 'year'; deathDate: string | null; city: string; relationships: number; version: number; photoKey: string | null }
 export type DuplicatePair = { score: number; a: DuplicateSide; b: DuplicateSide }
 export type MergeResult = { person: Person; moved: number; skipped: number; revision: number; orphanKey?: string }
 
@@ -56,4 +66,4 @@ export const SHARE_MAX_DAYS = 90
 /** One line of a shared page: a name, and the years only for someone who has died. */
 export type SharedName = { id: string; name: string; years: string | null }
 export type SharedIndex = { title: string; total: number; people: SharedName[]; expiresAt: string }
-export type SharedPerson = { title: string; expiresAt: string; person: SharedName; parents: SharedName[]; partners: SharedName[]; children: SharedName[]; siblings: SharedName[] }
+export type SharedPerson = { title: string; expiresAt: string; person: SharedName; parents: SharedName[]; partners: SharedName[]; formerPartners: SharedName[]; children: SharedName[]; siblings: SharedName[] }

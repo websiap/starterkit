@@ -11,6 +11,8 @@ import { PageHeader } from '@/ui/page'
 import { RequestError, request } from '@/ui/shared'
 import type { Change, ChangesPage, UndoResult } from '../contract'
 import { useAccess, useLive } from './api'
+import { OfflineNotice } from './OfflineNotice'
+import { useOnline } from './offline'
 import { selectClass } from './edit/common'
 
 const ACTIONS = { create: 'Tambah', update: 'Ubah', delete: 'Hapus', import: 'Impor' } as const
@@ -19,7 +21,8 @@ const when = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 
 /** Everything that changed in the tree, newest first. */
 export default function HistoryPage() {
   useLive()
-  const canEdit = useAccess().data?.me.canEdit ?? false
+  const online = useOnline()
+  const canEdit = (useAccess().data?.me.canEdit ?? false) && online
   const [undoing, setUndoing] = useState(false)
   const [action, setAction] = useState('')
   const [user, setUser] = useState('')
@@ -46,6 +49,7 @@ export default function HistoryPage() {
   }
 
   return <div className="space-y-6">
+    <OfflineNotice />
     <PageHeader title="Riwayat" description="Semua perubahan pada silsilah, dari yang terbaru."
       actions={canEdit ? <Button disabled={undoing} onClick={() => void undo()} variant="outline"><Undo2 />Urungkan perubahan terakhir saya</Button> : undefined} />
     <div className="flex flex-wrap gap-3">
@@ -58,7 +62,7 @@ export default function HistoryPage() {
         {accounts.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select>
     </div>
-    {query.isLoading ? <Skeleton className="h-64 w-full" /> : changes.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada perubahan.</p> : <ul className="divide-y rounded-lg border">
+    {query.isLoading && online ? <Skeleton className="h-64 w-full" /> : changes.length === 0 ? <p className="text-sm text-muted-foreground">{!online || query.error ? 'Riwayat tidak bisa dimuat. Periksa sambungan.' : 'Belum ada perubahan.'}</p> : <ul className="divide-y rounded-lg border">
       {changes.map((change) => <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm" key={change.id}>
         <span className="flex min-w-0 items-center gap-2">
           <Badge variant={change.action === 'delete' ? 'destructive' : 'secondary'}>{ACTIONS[change.action]}</Badge>

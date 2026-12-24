@@ -104,17 +104,19 @@ export default function MembersPage() {
       actions={<Button asChild variant="outline"><a href="/admin/users">Kelola akun</a></Button>} />
     <div className="rounded-lg border">
       <Table>
-        <TableHeader><TableRow><TableHead>Akun</TableHead><TableHead>Peran</TableHead><TableHead>Boleh menyunting</TableHead><TableHead>Orang di silsilah</TableHead></TableRow></TableHeader>
+        <TableHeader className="max-md:sr-only"><TableRow><TableHead>Akun</TableHead><TableHead>Peran</TableHead><TableHead>Boleh menyunting</TableHead><TableHead>Orang di silsilah</TableHead></TableRow></TableHeader>
         <TableBody>
-          {accounts.map((row) => <TableRow key={row.userId}>
+          {accounts.map((row) => <TableRow className="max-md:flex max-md:flex-col max-md:py-2" key={row.userId}>
             <TableCell className="font-medium">{row.username}{row.active ? null : <Badge className="ml-2" variant="secondary">Nonaktif</Badge>}</TableCell>
-            <TableCell>{row.role === 'admin' ? 'Admin' : 'Anggota'}</TableCell>
+            <TableCell className="max-md:py-0 max-md:text-muted-foreground">{row.role === 'admin' ? 'Admin' : 'Anggota'}</TableCell>
             <TableCell>
+              <span aria-hidden="true" className="mr-2 text-sm md:hidden">Boleh menyunting:</span>
               {row.role === 'admin'
                 ? <span className="text-sm text-muted-foreground">Selalu</span>
                 : <Switch aria-label={`Boleh menyunting: ${row.username}`} checked={row.canEdit} disabled={busy === row.userId} onCheckedChange={(checked) => void change(row, { canEdit: checked })} />}
             </TableCell>
-            <TableCell>
+            <TableCell className="max-md:whitespace-normal">
+              <p aria-hidden="true" className="mb-1 text-sm md:hidden">Akun ini adalah:</p>
               <div className="silsilah-tree flex items-center gap-2 rounded-md">
                 <div className="min-w-48 flex-1">
                   <FocusPersonPicker emptyLabel="Belum ditautkan" label={row.username} onSelect={(id) => void change(row, { personId: id })} people={people} personId={row.personId ?? undefined} t={t} />

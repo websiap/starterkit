@@ -77,6 +77,15 @@ describe('the shared pages', () => {
     expect(parent).not.toContain('catatan rahasia')
   })
 
+  it('does not call a former wife or husband a partner', async () => {
+    const dad = await person({ displayName: 'Budi' })
+    await person({ displayName: 'Siti' }, [{ ofPersonId: dad.id, role: 'wife' }])
+    await person({ displayName: 'Rina' }, [{ ofPersonId: dad.id, role: 'formerWife' }])
+    const { path } = await share()
+    const html = await (await page(`${path}/${dad.id}`)).text()
+    expect(html).toMatch(/Pasangan(?:(?!Mantan).)*Siti.*Mantan pasangan.*Rina/s)
+  })
+
   it('searches by name', async () => {
     await family()
     const { path } = await share()

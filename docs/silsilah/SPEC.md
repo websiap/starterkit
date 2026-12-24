@@ -20,7 +20,7 @@ The measure for every choice: lower the barrier for ordinary people to install a
 
 6. **Photos live in the database**, at most 400 px and 64 KB each. R2 is not used, so installing needs no payment method. Changed on 2026-12-24 from "R2 is required" (question 1).
 7. **The public read-only link masks living people's names**, children included; an admin may choose per link to show them. Links made before this are masked too.
-8. **Import is limited to 3,000 people** (and a matching number of relationships), said before a file is chosen and refused on the server before anything is written.
+8. **Import is limited to 3,000 people and 6,000 relationships**, said before a file is chosen and refused on the server before anything is written.
 9. **The `mcp` plugin is disabled.**
 
 ## HERITG in short
@@ -146,7 +146,7 @@ The starter's shell (sidebar, top bar, command palette). `/app`:
 | `/app/orang` | **Orang**: the starter's data table. Search by name, filter living or deceased, gender; sort by name, birth date. Click opens the profile. Editors add a person not yet connected. |
 | `/app/orang/:id` | **Profil**: all fields, relationships with their subtype and dates, the history of this person, "Lihat di pohon". |
 | `/app/riwayat` | **Riwayat**: the change history, newest first, filter by account and action. |
-| `/app/impor-ekspor` | **Impor & ekspor**: export `.heritg` (optional password), GEDCOM 7, PNG, SVG, with HERITG's privacy choices (birth dates, relationship dates, photos, ages). Import (admin): `.heritg`, legacy HERITG JSON, GEDCOM, into an empty tree, or replacing the tree after typing the tree's title. |
+| `/app/impor-ekspor` | **Impor & ekspor**: export `.heritg` (optional password), GEDCOM 7, PNG, SVG, with HERITG's privacy choices (birth dates, relationship dates, photos, ages) and one for notes and addresses (GEDCOM). GEDCOM carries who has died without a date (`DEAT Y`), notes, and the whole address, both ways. Import (admin): `.heritg`, legacy HERITG JSON, GEDCOM, into an empty tree, or replacing the tree after typing the tree's title. |
 | `/app/anggota` | **Anggota** (admin): every account, its role, edit access toggle, linked person. Links to the starter's `/admin/users` to create accounts. |
 
 The command palette (`search` in `client.ts`) finds people by name and opens them on the tree.
@@ -183,7 +183,7 @@ Admin-only, in `/admin/settings`.
 | GET | `/live` | WebSocket | all |
 | GET | `/export` | every person with notes, and every relationship, for `.heritg` and GEDCOM files written in the browser | all |
 
-Large imports are sent in chunks of 500 records. The first chunk opens an import (`importId`), the last one commits; chunks are written into staging tables (`rowlessTables`) and moved into the tree in one `write(...)`, so a cut-off import changes nothing. Limits: 20,000 people, 60,000 relationships, 5,000 photos (photos uploaded one by one after the records).
+Large imports are sent in chunks of 500 records. The first chunk opens an import (`importId`), the last one commits; chunks are written into staging tables (`rowlessTables`) and moved into the tree in one `write(...)`, so a cut-off import changes nothing. Limits: 3,000 people and 6,000 relationships, shown before a file is chosen; the first chunk carries the size of the whole file, so a larger one is refused before anything is written. Measured rows written at the limit: 72,025 into an empty tree, 81,025 replacing one of the same size, of 100,000 a day on the Free plan. Photos are uploaded one by one after the records.
 
 ## Limits on the Free plan
 

@@ -12,11 +12,11 @@ import { PageHeader } from '@/ui/page'
 import { Skeleton } from '@/ui/components/skeleton'
 import { RequestError, queryClient, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
-import { IMPORT_LIMITS, type ExportData, type ImportDone, type ImportStaged } from '../contract'
+import { IMPORT_LIMITS, importTooLarge, type ExportData, type ImportDone, type ImportStaged } from '../contract'
 import type { FamilyRelationship, Person, RelationshipLanguage } from '../shared/types'
 import { photoDataUrls, uploadPhoto } from './api'
 import { Field } from './edit/common'
-import { attachPhotos, exportArchive, exportGedcomText, readImportFile, type ImportedTree, type TreeSnapshot } from './transfer/adapters'
+import { attachPhotos, exportArchive, exportGedcomText, importProblem, readImportFile, type ImportedTree, type TreeSnapshot } from './transfer/adapters'
 import { DEFAULT_EXPORT_PRIVACY_SELECTION, type ExportPrivacySelection } from './transfer/exportPrivacy'
 import { buildChartSvg, chartSvgToPng } from './tree/chartExport'
 import { downloadBlob, downloadText, processImage, safeFilename } from './tree/images'
@@ -31,6 +31,7 @@ const PRIVACY: { key: keyof ExportPrivacySelection; label: string }[] = [
   { key: 'relationshipDates', label: 'Tanggal menikah dan bercerai' },
   { key: 'photos', label: 'Foto' },
   { key: 'ages', label: 'Usia (bila tanggal lahir disembunyikan)' },
+  { key: 'notesAndAddress', label: 'Catatan dan alamat (GEDCOM)' },
 ]
 
 /** Splits records into chunks of at most `IMPORT_LIMITS.chunk` records and about `CHUNK_BYTES` of JSON. */
@@ -96,7 +97,7 @@ function ExportCard({ data }: { data: ExportData }) {
     <CardContent className="space-y-6">
       <div className="grid gap-2 sm:grid-cols-2">
         {PRIVACY.map(({ key, label }) => <label className="flex items-center gap-2 text-sm" key={key}>
-          <Checkbox checked={privacy[key]} onCheckedChange={(checked) => setPrivacy({ ...privacy, [key]: checked === true })} />{label}
+          <Checkbox checked={privacy[key] === true} onCheckedChange={(checked) => setPrivacy({ ...privacy, [key]: checked === true })} />{label}
         </label>)}
       </div>
       <div className="space-y-2">
@@ -134,13 +135,15 @@ function ImportCard({ data }: { data: ExportData }) {
     setParsed(undefined)
     try {
       const tree = await readImportFile(source, secret)
-      if (!tree.people.length) throw new Error('Berkas ini tidak berisi orang.')
       setNeedsPassword(false)
-      setParsed(tree)
+      const tooLarge = importTooLarge(tree.people.length, tree.relationships.length)
+      if (!tree.people.length) setProblem('Berkas ini tidak berisi orang.')
+      else if (tooLarge) setProblem(tooLarge)
+      else setParsed(tree)
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Berkas tidak bisa dibaca.'
-      if (/password/i.test(message)) { setNeedsPassword(true); setProblem(secret ? 'Kata sandi salah.' : 'Berkas ini dikunci. Masukkan kata sandinya.') }
-      else setProblem(message)
+      const failed = importProblem(error, Boolean(secret))
+      if (failed.password) setNeedsPassword(true)
+      setProblem(failed.message)
     }
   }
 
@@ -166,7 +169,7 @@ function ImportCard({ data }: { data: ExportData }) {
       for (const [index, part] of requests.entries()) {
         setProgress({ label: 'Mengirim data…', done: index, total: requests.length })
         const last = index === requests.length - 1
-        await request<ImportStaged | ImportDone>('/api/silsilah/import', 'POST', { importId, mode, ...part, ...(last ? { last: true, confirmTitle } : {}) })
+        await request<ImportStaged | ImportDone>('/api/silsilah/import', 'POST', { importId, mode, ...part, total: { people: people.length, relationships: parsed.relationships.length }, ...(last ? { last: true, confirmTitle } : {}) })
       }
     } catch (error) {
       setProgress(undefined)
@@ -190,7 +193,7 @@ function ImportCard({ data }: { data: ExportData }) {
   return <Card>
     <CardHeader>
       <CardTitle>Impor</CardTitle>
-      <CardDescription>Dari berkas .heritg, cadangan JSON HERITG, atau GEDCOM. Berkas dibaca di peramban ini; baru setelah Anda menekan Impor datanya dikirim. Paling banyak {IMPORT_LIMITS.people.toLocaleString('id-ID')} orang dan {IMPORT_LIMITS.relationships.toLocaleString('id-ID')} hubungan.</CardDescription>
+      <CardDescription>Paling banyak <strong>{IMPORT_LIMITS.people.toLocaleString('id-ID')} orang</strong> dan {IMPORT_LIMITS.relationships.toLocaleString('id-ID')} hubungan sekali impor. Pilih berkas .heritg, cadangan JSON HERITG, atau GEDCOM; isinya diperiksa dulu di perangkat ini dan baru dikirim setelah Anda menekan Impor.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">

@@ -77,9 +77,15 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
         const changes = payload(values, base)
         if (Object.keys(changes).length) await request<PersonWrite>(`/api/silsilah/people/${person.id}`, 'PATCH', { version, ...changes })
       }
-      if (photo.kind === 'new') await uploadPhoto(id!, photo.dataUrl)
-      if (photo.kind === 'remove' && person?.photoKey) await request(`/api/silsilah/people/${id}/no-photo`, 'DELETE')
-      toast.success(person ? 'Perubahan disimpan.' : 'Orang ditambahkan.')
+      // The data is saved by now: a photo that fails must not leave the form open as if nothing was (a second
+      // "Tambah" would make the same person twice).
+      try {
+        if (photo.kind === 'new') await uploadPhoto(id!, photo.dataUrl)
+        if (photo.kind === 'remove' && person?.photoKey) await request(`/api/silsilah/people/${id}/no-photo`, 'DELETE')
+        toast.success(person ? 'Perubahan disimpan.' : 'Orang ditambahkan.')
+      } catch {
+        toast.warning(`${person ? 'Perubahan' : 'Orangnya'} sudah disimpan, tetapi fotonya gagal. Buka orang itu dan coba fotonya lagi.`)
+      }
       onOpenChange(false)
       onSaved?.(id!)
     } catch (error) {
@@ -102,7 +108,7 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
 
   return <>
     <FormSheet busy={busy} dirty={dirty} onOpenChange={onOpenChange} onSubmit={() => void save()} open={open} submitLabel={person ? 'Simpan' : 'Tambah'}
-      title={person ? 'Ubah orang' : 'Tambah orang'} description={person ? person.displayName : 'Isi yang diketahui saja. Nama wajib; sisanya boleh menyusul.'}
+      title={person ? 'Ubah data' : 'Tambah orang'} description={person ? person.displayName : 'Isi yang diketahui saja. Nama wajib; sisanya boleh menyusul.'}
       footer={person ? <Button disabled={busy} onClick={() => setDeleting(true)} type="button" variant="ghost"><Trash2 />Hapus</Button> : undefined}>
       <div className="space-y-4">
         {theirs ? <ClashNotice mine={values} onTake={(keys) => {
@@ -153,7 +159,7 @@ function Form({ detail, open, onOpenChange, onSaved, onDeleted }: { detail?: Per
       </div>
     </FormSheet>
     {cropping ? <PhotoCropDialog file={cropping} onCancel={() => setCropping(undefined)} onConfirm={(dataUrl) => { setPhoto({ kind: 'new', dataUrl }); setCropping(undefined) }} onError={(message) => { toast.error(message); setCropping(undefined) }} /> : null}
-    {person ? <ConfirmDialog destructive confirmLabel="Hapus" description="Hubungannya dengan orang lain ikut terhapus. Ini tidak bisa dibatalkan." onConfirm={async () => {
+    {person ? <ConfirmDialog destructive confirmLabel="Hapus" description="Hubungannya dengan orang lain ikut terhapus. Bisa diurungkan dari halaman Riwayat, tetapi fotonya tidak ikut kembali." onConfirm={async () => {
       try {
         await request(`/api/silsilah/people/${person.id}?version=${version}`, 'DELETE')
         toast.success('Orang dihapus.')
