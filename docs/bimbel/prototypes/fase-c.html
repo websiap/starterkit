@@ -15,7 +15,7 @@
     <h1 class="text-3xl font-semibold tracking-tight">Mencoba fase C</h1>
     <p class="text-muted-foreground">Kehadiran siswa, paket sesi, hutang sesi, dan biaya per kedatangan. Ikuti urutannya dari atas; tiap tautan sudah memilih perannya. Kalau langkahnya tidak cocok lagi karena sudah mencoba alur lain, tekan Reset data.</p>
     <div class="flex flex-wrap items-center gap-2 text-sm"><span class="text-muted-foreground">Lihat sebagai:</span><span class="tabs-list" id="roles"></span><button class="btn btn-outline btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button></div>
-    <p class="proto-note">Tanggal contoh mulai Selasa, 24 November 2026, dan bisa dimajukan di bilah atas halaman admin. Yang bertanda (usulan) belum diputuskan; pertanyaannya ada di SPEC §11 nomor 16 sampai 19.</p>
+    <p class="proto-note">Tanggal contoh mulai Selasa, 24 November 2026, dan bisa dimajukan di bilah atas halaman admin. Disetujui pada 24 Desember 2026; keputusannya ada di SPEC §9 nomor 23 sampai 28.</p>
   </div>
   <div class="space-y-4" id="flows"></div>
   <section class="space-y-3"><h2 class="text-xl font-semibold">Siapa boleh apa</h2>
@@ -38,15 +38,15 @@ const FLOWS = [
     ['Kehadiran siswa untuk Admin Cabang', 'app-kehadiran.html', 'Daftar yang sama untuk semua guru di cabang, dan tanggal lama lewat Tanggal lain. Tekan Isi ulang paket di baris Citra Ayu.'],
     ['Bayar paketnya', card(3), 'Setelah lunas, dua sesi menutup hutang dan sisanya 6. Kolom Ditutup oleh di bagian Kehadiran menunjukkan paket mana yang dipakai.'],
     ['Daffa Ramadhan: hutang lebih besar dari paket', card(4), 'Hutang 5 sesi, paketnya 4 sesi. Isi ulang menutup 4 yang paling lama; 1 tetap hutang sampai paket berikutnya.']]],
-  ['TC-43', 'Program berakhir saat masih hutang (usulan)', 'cabang', [
-    ['Akhiri Privat Daffa Ramadhan', 'app-siswa.html', 'Buka Daffa, tekan Akhiri di Privat. Pilih tagih per sesi, hapus dengan alasan, atau putuskan nanti. Ini usulan, belum keputusan.'],
+  ['TC-43', 'Program berakhir saat masih hutang', 'cabang', [
+    ['Akhiri Privat Daffa Ramadhan', 'app-siswa.html', 'Buka Daffa, tekan Akhiri di Privat. Pilih tagih per sesi, hapus dengan alasan, atau putuskan nanti.'],
     ['Lihat hasilnya', card(4), 'Hutang yang belum diputuskan tetap terlihat dan bisa diselesaikan dari sini.']]],
   ['TC-38', 'Sisa sesi dan masa berlaku', 'cabang', [
     ['Gita Savitri, sisa 2 sesi', card(7), 'Berlaku sampai 5 Desember. Majukan tanggal melewati hari itu: sisanya hangus dan sesi berikutnya menjadi hutang.'],
     ['Cuti memundurkan masa berlaku', card(7), 'Cutikan Privat, majukan 7 hari, lalu Lanjutkan program: tanggal berlakunya mundur 7 hari.'],
     ['Laporan Sisa sesi', 'app-tagihan.html?tab=laporan&laporan=sesi', 'Hutang di atas, lalu yang paling cepat habis masa berlakunya.']]],
   ['TC-39', 'Paket yang salah dibayar', 'pusat', [
-    ['Batalkan kwitansi paket Gita Savitri', card(7), 'Di Riwayat buka tagihan Paket 8 sesi, lalu batalkan kwitansinya: ditolak karena sesinya sudah dipakai.'],
+    ['Batalkan kwitansi paket Gita Savitri', card(7), 'Di Riwayat buka tagihan Paket 8 sesi, lalu batalkan kwitansinya: sesi yang sudah dipakai menjadi hutang lagi. Bayar tagihannya sekali lagi dan hutangnya lunas.'],
     ['Nota kredit untuk sisa sesi', card(7), 'Di tagihan yang sama, sebagian sesi yang belum dipakai bisa dibatalkan dan uangnya masuk saldo.']]],
   ['TC-40, TC-41', 'Biaya per kedatangan', 'cabang', [
     ['Nadia Salsabila, Kelas harian', card(14), 'Ada 4 kunjungan November yang belum ditagih, ditambah hari ini bila sudah dicatat. Kunjungan Oktober sudah ditagih dan tidak bisa diubah lagi.'],
@@ -54,11 +54,11 @@ const FLOWS = [
     ['Catat kunjungan yang terlambat', 'app-kehadiran.html', 'Setelah itu catat Nadia untuk satu tanggal di November. Tagihan bulan berikutnya mengambilnya, satu kali saja.']]],
   ['', 'Membuat paket dan harga per kedatangan', 'pusat', [
     ['Program & harga', 'app-program.html', 'Program Privat dan Kelas harian sudah ada. Di Komponen biaya pilih jenis Paket sesi atau Per kedatangan.'],
-    ['Daftarkan siswa ke Privat', 'app-siswa.html#baru', 'Pilih satu ukuran paket. Paket pertama ikut dibayar saat pendaftaran (usulan).', 'cabang']]],
+    ['Daftarkan siswa ke Privat', 'app-siswa.html#baru', 'Pilih satu ukuran paket. Paket pertama ikut dibayar saat pendaftaran.', 'cabang']]],
 ]
 const ACCESS = [
   ['Mencatat dan membetulkan kehadiran', 'Semua cabang', 'Cabangnya, tanggal kapan pun', 'Siswanya sendiri, 7 hari terakhir'], ['Melihat sisa dan hutang sesi', 'Ya', 'Ya', 'Siswanya sendiri'], ['Melihat harga dan tagihan', 'Ya', 'Ya', 'Tidak'],
-  ['Isi ulang paket', 'Ya', 'Ya', 'Tidak'], ['Menagih atau menghapus hutang sesi (usulan)', 'Ya', 'Ya', 'Tidak'], ['Batal kwitansi, nota kredit', 'Ya', 'Tidak', 'Tidak']]
+  ['Isi ulang paket', 'Ya', 'Ya', 'Tidak'], ['Menagih atau menghapus hutang sesi', 'Ya', 'Ya', 'Tidak'], ['Batal kwitansi, nota kredit', 'Ya', 'Tidak', 'Tidak']]
 const NAMES = { pusat: 'Admin Pusat', cabang: 'Admin Cabang', guru: 'Guru (HP)' }
 function draw() {
   document.getElementById('roles').innerHTML = Object.entries(NAMES).map(([r, l]) => `<button class="tabs-trigger" aria-selected="${S.role === r}" onclick="S.role='${r}';draw()">${l}</button>`).join('')

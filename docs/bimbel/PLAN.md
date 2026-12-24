@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: **Phase C, step 0: its prototype waits for the user's review**. Released: phase B (`bimbel/v0.4.0`), phase A (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`. The user approved SPEC on 2026-12-23 and phase B on 2026-12-24. Phase C builds nothing before the user has reviewed its prototype.
+Status: **Phase C, step 1**. Released: phase B (`bimbel/v0.4.0`), phase A (`bimbel/v0.3.0`), phases 0–9 up to `bimbel/v0.2.1`. The user approved SPEC on 2026-12-23, and phases B and C with their prototypes on 2026-12-24. Phase C is built in two parts: steps 1 to 3, then a review of the migration and the rules, then steps 4 to 6.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -154,11 +154,11 @@ Tests: TC-29 to TC-36.
 
 SPEC §6.14–6.16, 6.17.
 
-- [ ] 0. The user answers open questions 8–9 (done on 2026-12-24: decisions 23 and 24); prototype of `Kehadiran siswa` (built: `prototypes/fase-c.html`); **the user reviews it** and answers questions 16–19 of SPEC §11.
+- [x] 0. The user answered open questions 8–9 (decisions 23 and 24), reviewed the prototype (`prototypes/fase-c.html`) and answered questions 16–19 (2026-12-24: SPEC §9, decisions 25–28).
 - [ ] 1. Migration `bimbel_0006_student_attendance` (attendance, lots, uses, and `sessions` on credit notes), named apart from the teachers' `bimbel_attendance`.
 - [ ] 2. `student-attendance.ts` and its page: the day's list from the schedule, extra lessons, teacher and branch admin access. Look first at lms and absensi for a student attendance list; an earlier quick search found none that fits.
-- [ ] 3. `credit`: lots on settlement, use by expiry, session debt and what pays it, top-up, expiry moved by leave, the debt of an enrollment that ends (question 16).
-- [ ] 4. The refusal when a used package's payment is voided; credit notes that cancel unused sessions.
+- [ ] 3. `credit`: lots on settlement, use by expiry, session debt and what pays it, top-up, expiry moved by leave, the first package paid at registration (decision 28).
+- [ ] 4. Voiding a used package's payment, with its warning (decision 27); credit notes that cancel unused sessions; the debt of an enrollment that ends (decision 25).
 - [ ] 5. `usage`: the run bills everything unbilled up to the closed month, supplementary keys, locked attendance.
 - [ ] 6. Remaining sessions on `Kartu siswa`, in the attendance list and as a report; seed data for both plan types. Phone check for teachers.
 
@@ -225,3 +225,4 @@ Moving a student to another branch; photos of transfer proofs (R2); a portal for
 - 2026-12-24: phase B step 8 done: reports (`ageing.ts`, `listBalances` in `balance.ts`, `app/Reports.tsx`; the tab `Per program` became `Laporan`). Ageing is worked out in the browser from the rows of `Tunggakan`. The seed has a discount (four students), two balances and two leaves, and the backup check covers the transfer requests. `Saldo siswa` reads 6,002 rows for 1,000 students. Browser: the reports with their sums, and every admin page on freshly seeded data at default settings (no `Transfer` in the menu), at 1280 and 360 px as central and branch admin.
 - 2026-12-24: phase B steps 5 to 8 reviewed and accepted by the orchestrator. The user was told twice that months before a leave that were never billed can still be billed with `Buat tagihan` and did not object, so that stays (SPEC §6.10). Catalog description rewritten for the release `bimbel/v0.4.0`.
 - 2026-12-24: phase B released as `bimbel/v0.4.0` (commit `00eb2a10c1`; CI and the Release workflow passed). Phase C step 0: decisions 23 and 24 in SPEC with the rules of the session debt, open questions 16 to 19, and the prototype (`fase-c.html`, `app-kehadiran.html`, `assets/attendance.js`), checked at 360 and 1280 px for the three roles. No app code yet.
+- 2026-12-24 (user): prototype of phase C approved with the recommendations on questions 16–19 (decisions 25–28). Voiding the receipt of a used package is now allowed; the prototype was corrected. Which lesson uses which package is worked out anew after every change (SPEC §6.15), so it cannot depend on the order of entry.

@@ -368,7 +368,6 @@ function useBalance(db, studentId, items, by, at) {
 /** Takes allocations back: the amounts are owed again. Refused while a credit note moved part of that money to the balance. */
 function release(db, allocations) {
   if (allocations.some((a) => liveNotes(db, a.lineId).some((n) => n.toBalance))) fail('Tagihan ini punya nota kredit yang sudah masuk saldo. Batalkan nota kreditnya dulu.')
-  keepUsedLots(db, allocations.map((a) => a.lineId))
   allocations.forEach((a) => { a.voided = true; const v = db.invoices.find((x) => x.id === a.invoiceId); v.paid -= a.amount; v.owed += a.amount; touch(db, v.id); settleLots(db, v) })
 }
 /** Lowers what is owed first; only the part already paid goes to the balance. total = paid + owed + credited, always. */
@@ -430,8 +429,9 @@ const lotUses = (db, lot) => db.uses.filter((u) => u.lotId === lot.id).length
 const freeIn = (db, lot) => lot.sessions - cancelledOn(db, lot.lineId) - lotUses(db, lot)
 /** Sessions of a package line that a credit note may still cancel, granted already or not. */
 function unusedOn(db, l) { const lot = db.lots.find((x) => x.lineId === l.id); return lot ? freeIn(db, lot) : (l.sessions || 0) - cancelledOn(db, l.id) }
-/** Whoever changes a lesson or a lot calls this: free sessions pay the oldest debts, from the lot that expires first and was still valid on the lesson's day. */
+/** Whoever changes a lesson or a lot calls this. It works out anew which lesson uses which lot, oldest lesson first, from the lot that expires first and was still valid on that day; what finds none is a debt. */
 function cover(db, enrollmentId) {
+  db.uses = db.uses.filter((u) => db.lessons.find((x) => x.id === u.lessonId)?.enrollmentId !== enrollmentId)
   const lots = db.lots.filter((x) => x.enrollmentId === enrollmentId).sort((a, b) => (a.expiresOn || '9999').localeCompare(b.expiresOn || '9999') || a.id - b.id)
   debtsOf(db, enrollmentId).forEach((x) => { const lot = lots.find((o) => freeIn(db, o) > 0 && (!o.expiresOn || x.date <= o.expiresOn)); if (lot) db.uses.push({ lessonId: x.id, lotId: lot.id }) })
 }
@@ -443,11 +443,6 @@ function settleLots(db, inv) {
     if (!paid && lot) db.lots.splice(db.lots.indexOf(lot), 1)
     cover(db, fee.enrollmentId)
   })
-}
-/** Checked before anything changes: a package whose sessions were used stays paid (SPEC §6.8). */
-function keepUsedLots(db, lineIds) {
-  const n = db.lots.filter((x) => lineIds.includes(x.lineId)).reduce((a, x) => a + lotUses(db, x), 0)
-  if (n) fail(`Paket sesi dari kwitansi ini sudah dipakai ${n} sesi. Batalkan kehadirannya dulu, atau buat nota kredit untuk sisa sesinya.`)
 }
 /** Every visit not billed yet, dated before month `ym`: also one entered after its own month was billed. */
 function visitsDue(db, fee, ym) {
@@ -626,7 +621,6 @@ window.S = {
   voidInvoice(id, reason, again) {
     const v = db.invoices.find((x) => x.id === id)
     if (v.owed < v.total) fail(v.paid ? 'Tagihan ini sudah menerima pembayaran. Batalkan kwitansinya dulu atau buat nota kredit.' : 'Tagihan ini punya nota kredit. Batalkan nota kreditnya dulu.')
-    keepUsedLots(db, this.linesOf(id).map((l) => l.id))
     Object.assign(v, { voided: true, owed: 0, reason }); settleLots(db, v)
     if (again) this.linesOf(id).forEach((l) => { l.holds = false; db.lessons.filter((x) => x.lineId === l.id).forEach((x) => { x.lineId = null }) })
     touch(db, id)
@@ -707,13 +701,14 @@ window.S = {
     ledger(db, row.studentId, -row.delta, 'batal', { invoiceId: row.invoiceId, by: 'admin', at: TODAY, note: `Pemakaian dibatalkan: ${reason}` }); save()
   },
   unusedOn: (l) => unusedOn(db, l),
+  /** Sessions used from the packages on these lines: they become a debt again when the package is no longer paid (SPEC §6.8). */
+  usedOn: (lineIds) => db.lots.filter((x) => lineIds.includes(x.lineId)).reduce((a, x) => a + lotUses(db, x), 0),
   creditedOn: (lineId) => creditedOn(db, lineId), openOn: (l) => openOn(db, l), paidOnLine: (id) => paidOnLine(db, id),
   notesOf: (invoiceId) => db.notes.filter((n) => n.invoiceId === invoiceId),
   creditNote(lineId, amount, reason, sessions) { this.central(); const n = creditNote(db, lineId, amount, reason, 'admin', TODAY, sessions); save(); return n },
   voidNote(id, reason) {
     this.central(); const n = db.notes.find((x) => x.id === id), v = db.invoices.find((x) => x.id === n.invoiceId)
     if (n.toBalance > balanceOf(db, n.studentId)) fail('Saldo dari nota kredit ini sudah dipakai. Batalkan pemakaian saldonya dulu.')
-    if (n.amount > n.toBalance) keepUsedLots(db, [n.lineId])
     if (n.toBalance) ledger(db, n.studentId, -n.toBalance, 'batal', { noteId: id, by: 'admin', at: TODAY, note: `Nota kredit ${v.number} dibatalkan` })
     Object.assign(n, { voided: true, voidReason: reason }); v.owed += n.amount - n.toBalance; v.paid += n.toBalance; touch(db, v.id); settleLots(db, v); save()
   },

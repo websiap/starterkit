@@ -243,11 +243,13 @@ window.B = {
       ${v.voided ? '' : `<div class="flex flex-wrap gap-2">${v.owed ? `<button class="btn btn-primary btn-sm" onclick="P.close('detail');B.openPay(${s.id},${id})">Bayar</button>${B.sendButton(s, [v], 'btn btn-outline btn-sm', true)}` : ''}<button class="btn btn-outline btn-sm" onclick="B.openVoid('invoice',${id})">${v.lateOf ? 'Hapus denda' : 'Batalkan tagihan'}</button></div>`}`
     P.open('detail')
   },
+  /** Said before a package stops being paid: its used sessions are owed again. */
+  usedWarn(lineIds) { const n = S.usedOn(lineIds); return n ? warn(`Paket sesinya sudah dipakai ${n} sesi. Setelah dibatalkan, sesi itu menjadi hutang sampai paketnya dibayar.`) : '' },
   openVoid(kind, id) {
     const p = kind === 'payment' && db.payments.find((x) => x.id === id), v = kind === 'invoice' && db.invoices.find((x) => x.id === id), late = v && v.lateOf, s = S.student((p || v).studentId)
     const label = p ? 'Batalkan kwitansi' : late ? 'Hapus denda' : 'Batalkan tagihan'
     ask({ title: label, label, danger: true, toast: p ? 'Kwitansi dibatalkan.' : late ? 'Denda dihapus dan tidak akan terbit lagi.' : 'Tagihan dibatalkan.',
-      body: `<p class="text-sm text-muted-foreground">${p ? `${p.number}, ${P.rp(p.amount)}. Tagihannya kembali belum dibayar dan entri kasnya dicoret. Nomor ini tidak dipakai lagi.${S.extrasOf(p).some((x) => /saldo/.test(x.text)) ? ' Kelebihan bayarnya diambil lagi dari saldo.' : ''}` : `${UI.esc(s.name)}, ${texts(v).join(', ')}.`}</p>${reasonField()}
+      body: `<p class="text-sm text-muted-foreground">${p ? `${p.number}, ${P.rp(p.amount)}. Tagihannya kembali belum dibayar dan entri kasnya dicoret. Nomor ini tidak dipakai lagi.${S.extrasOf(p).some((x) => /saldo/.test(x.text)) ? ' Kelebihan bayarnya diambil lagi dari saldo.' : ''}` : `${UI.esc(s.name)}, ${texts(v).join(', ')}.`}</p>${B.usedWarn(p ? S.allocationsOf(id).map((a) => a.lineId) : S.linesOf(id).map((l) => l.id))}${reasonField()}
         ${v && !late ? check('vAgain', 'Boleh ditagih ulang', 'Centang bila tagihannya salah dan harus terbit lagi. Bila tidak, periode ini tidak akan ditagih lagi.') : ''}`,
       run() { const r = reason(); if (p) S.voidPayment(id, r); else S.voidInvoice(id, r, !!$('vAgain')?.checked); S.log(p ? 'Kwitansi dibatalkan' : late ? 'Denda dihapus' : 'Tagihan dibatalkan', `${(p || v).number}: ${r}`, s.branchId) } })
   },
