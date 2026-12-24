@@ -20,6 +20,11 @@ export type DumpOptions = {
   rowlessTables?: readonly string[]
   /** Maximum number of INSERT statements per chunk. */
   chunkRows?: number
+  /**
+   * A chunk also ends once it holds this many characters, so large rows (BLOBs) do not pile up in memory. It may pass
+   * the limit by its last statement: a statement is never split.
+   */
+  chunkLength?: number
   /** `schema`: no rows except `_migrations` (default `full`). */
   mode?: BackupMode
 }
@@ -72,6 +77,7 @@ export function tableSizes(sql: SqlStorage): { name: string; rows: number }[] {
 export function* dumpChunks(sql: SqlStorage, options: DumpOptions): Generator<string> {
   const rowless = new Set(options.rowlessTables ?? ROWLESS_TABLES)
   const chunkRows = Math.max(1, options.chunkRows ?? 500)
+  const chunkLength = options.chunkLength ?? 1_000_000
 
   const objects = userObjects(sql)
   const tables = objects.filter(row => row.type === 'table')
@@ -103,9 +109,12 @@ export function* dumpChunks(sql: SqlStorage, options: DumpOptions): Generator<st
     const prefix = `INSERT INTO ${ident(table.name)} (${columns.map(ident).join(',')}) VALUES (`
     const cursor = sql.exec(`SELECT ${columns.map(literalExpr).join(', ')} FROM ${ident(table.name)}`).raw()
     let lines: string[] = []
+    let length = 0
     for (const row of cursor) {
-      lines.push(`${prefix}${row.map(literalOf).join(',')});\n`)
-      if (lines.length === chunkRows) { yield lines.join(''); lines = [] }
+      const line = `${prefix}${row.map(literalOf).join(',')});\n`
+      lines.push(line)
+      length += line.length
+      if (lines.length === chunkRows || length >= chunkLength) { yield lines.join(''); lines = []; length = 0 }
     }
     if (lines.length) yield lines.join('')
   }
