@@ -134,15 +134,15 @@ function EmptyApps() {
       <ol className="grid gap-3 text-sm sm:grid-cols-3">
         <li className="rounded-lg border bg-muted/30 p-3">
           <p className="font-medium">1. Pilih aplikasi</p>
-          <p className="mt-1 text-xs text-muted-foreground">Lihat fitur dan persyaratannya di katalog WebSIAP.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Lihat kegunaannya dan apa saja yang diperlukan.</p>
         </li>
         <li className="rounded-lg border bg-muted/30 p-3">
           <p className="font-medium">2. Hubungkan Cloudflare</p>
-          <p className="mt-1 text-xs text-muted-foreground">Pilih akun tempat aplikasi dan data Anda disimpan.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Belum punya akun? Buat dulu, gratis dengan email.</p>
         </li>
         <li className="rounded-lg border bg-muted/30 p-3">
           <p className="font-medium">3. Pasang dan mulai gunakan</p>
-          <p className="mt-1 text-xs text-muted-foreground">Tentukan alamat, lalu buat akun admin untuk aplikasi baru Anda.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Pilih nama alamatnya, lalu buat admin aplikasi.</p>
         </li>
       </ol>
       <Button asChild size="lg" className="w-full sm:w-auto"><Link to="/app/pasang"><PackagePlus />Jelajahi aplikasi</Link></Button>

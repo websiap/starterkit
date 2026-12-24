@@ -1,6 +1,6 @@
 # Public website plan
 
-**Status:** steps 1 (reviewed) and 2 done. Next: step 3. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
+**Status:** steps 1 (reviewed), 2 and 3 done. Next: step 4. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
 
 The user allowed the build on 2026-12-24: local commits only, one per step. No push, tag, release, or deploy. Everything is in the plugin `src/features/installer/` and `src/project/`. Demos (SPEC §6) and serving the apps' font ourselves (question 11) need their own approval and are not here.
 
@@ -27,11 +27,11 @@ Tests: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-17` to `TC-20`.
 
 ## 3. Signing in and the first steps
 
-- [ ] Texts follow `auth.loginMode` and `auth.publicSignup` (SPEC §3.5). The permission step stays true for a member who must use a token.
-- [ ] The way from an app page through sign-in to the installer, with as few steps and hard words as the code allows.
+- [x] Texts follow `auth.loginMode` and `auth.publicSignup` (SPEC §3.5). The permission step stays true for a member who must use a token.
+- [x] The way from an app page through sign-in to the installer, with as few steps and hard words as the code allows.
 
 Exit: a new visitor gets from an app page to its install form in each mode.
-Tests: `TC-16`.
+Tests: `TC-16`, `TC-23`.
 
 ## 4. Hapus akun saya
 
@@ -53,3 +53,4 @@ Tests: `TC-13`, `TC-14`. `TC-15` and `TC-22` need people and a real Cloudflare a
 - 2026-12-24: step 1. Checked with the test suite and in a browser at 360 and 1280 px, on a throwaway copy with its own data.
 - 2026-12-24: step 1 reviewed; migration 0008 is accepted and frozen. A later column needs a new migration.
 - 2026-12-24: step 2. Pages checked in a browser at 360 and 1280 px without pictures, settings, or demos. Every claim of SPEC §3.6 read again in the code; Cloudflare now documents where to revoke a permission.
+- 2026-12-24: step 3. Walked in a browser at 360 and 1280 px, from an app page through the login page to the form, with a password account. Not tried: a real Google sign-in and a real Cloudflare connection.

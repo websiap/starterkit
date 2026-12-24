@@ -23,8 +23,8 @@ function Screenshot({ app }: { app: Offer }) {
 export function Requirements({ app }: { app: Offer }) {
   return <>
     {app.r2Buckets.length > 0 && <span className="block text-sm">{R2_NOTICE}</span>}
-    {!!app.vectorize?.length && <span className="block text-sm">Pencarian di aplikasi ini memerlukan izin untuk mengelola indeks Cloudflare Vectorize.</span>}
-    {!app.worker.freePlan && <span className="block text-sm">Ukuran aplikasi ini melebihi batas paket gratis Workers.</span>}
+    {!!app.vectorize?.length && <span className="block text-sm">Pencariannya memakai indeks yang juga disimpan di akun Cloudflare Anda.</span>}
+    {!app.worker.freePlan && <span className="block text-sm">Ukurannya melebihi batas paket gratis Cloudflare, jadi perlu paket berbayar.</span>}
   </>
 }
 
@@ -134,7 +134,7 @@ export function AppCatalog({ onInstall }: { onInstall: (wanted: Wanted, offer: O
         {selected.description && <p className="whitespace-pre-line">{selected.description}</p>}
         <div className="space-y-2 rounded-lg bg-muted/50 p-4">
           <h2 className="font-medium">Yang Anda perlukan</h2>
-          <p className="text-sm">Akun Cloudflare untuk menjalankan aplikasi dan menyimpan datanya. Anda bisa membuat akun saat melanjutkan.</p>
+          <p className="text-sm">Akun Cloudflare, tempat aplikasi berjalan dan datanya disimpan. Belum punya? Langkah berikutnya menunjukkan cara membuatnya.</p>
           <Requirements app={selected} />
         </div>
         {selected.notes && <div className="space-y-1"><h2 className="font-medium">Yang baru</h2><p className="text-sm whitespace-pre-line text-muted-foreground">{selected.notes}</p></div>}

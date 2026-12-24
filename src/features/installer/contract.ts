@@ -51,11 +51,19 @@ const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 export const releaseSize = ({ worker, packageBytes }: Pick<Offer, 'worker' | 'packageBytes'>) =>
   `Worker ${megabytes(worker.gzipBytes)} terkompresi${packageBytes ? ` · paket ${megabytes(packageBytes)}` : ''}`
 
-export const R2_NOTICE = 'Perlu penyimpanan berkas (R2). Cloudflare meminta metode pembayaran untuk mengaktifkannya.'
+// Said by name (R2) only where the member has to find it at Cloudflare.
+export const R2_NOTICE = 'Menyimpan foto atau berkas. Cloudflare meminta metode pembayaran untuk mengaktifkan penyimpanannya; pemakaian di atas jatah gratis ditagih.'
+export const R2_DASHBOARD = 'https://dash.cloudflare.com/?to=/:account/r2/overview'
 export const TOKEN_NOTICE = 'WebSIAP meneruskan permintaan Anda ke Cloudflare menggunakan token. Jika Anda mengaktifkan sinkronisasi, browser mengenkripsi token sebelum disimpan di WebSIAP.'
 
 /** GET /api/releases: published apps (featured first, then sort and title) and the tags attached to them. */
 export type Catalog = { releases: Offer[]; tags: PublicTag[] }
+
+/** The install form of an app, straight from its page: that page already showed what the details drawer would. */
+export const installPath = (usecase: string) => `/app/pasang?${new URLSearchParams({ app: usecase, pasang: '1' })}`
+/** The app whose install form an address asks for; null for the catalog, or an app the catalog does not offer. */
+export const installTarget = (params: URLSearchParams, releases: Offer[]) =>
+  params.get('pasang') === '1' ? releases.find(entry => entry.usecase === params.get('app')) ?? null : null
 
 /** GET /api/installer/config. */
 export type InstallerConfig = { oauthClientId: string | null }

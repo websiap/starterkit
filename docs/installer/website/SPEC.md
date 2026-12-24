@@ -91,6 +91,8 @@ Production signs members in with Google only (checked 2026-12-24); the prototype
 - The line above the steps names the same accounts. A signed-in visitor sees `Aplikasi saya` in both modes.
 - With `auth.publicSignup` off, there is no `Daftar`, and step 1 says `Pendaftaran akun baru sedang ditutup.`
 
+The way on, the same in both modes: `Pasang <app>` leads to `/app/pasang?app=<usecase>&pasang=1`, through `/login?next=` for a visitor. That address opens the install form itself; the catalog and its details drawer stay for members who browse there, and for an app that is not offered. The form first helps people without a Cloudflare account, then offers `Lanjutkan ke Cloudflare`, with the API token under it for when the button fails. If an app stores files and that storage is off, the form says so, links to Cloudflare, and tests again with `Periksa lagi`, without a second approval.
+
 ### 3.6 Data Anda
 
 What is stored where; who can see it; what a leak at WebSIAP would and would not expose; `Kenapa saya harus percaya WebSIAP?`; withdrawing the permission; deleting everything. The Google wording and the list of stored account data follow `auth.loginMode` (§3.5).
@@ -256,8 +258,9 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 | `TC-20` | `Data disimpan di mana` names file storage only for a release with `r2Buckets`, and the search index only with `vectorize`. |
 | `TC-21` | Bad rows, more than 12 rows or an unknown version are refused with their message; a member gets 403. Text is shown as text, never as HTML. |
 | `TC-22` | Review before launch: every row of the table in §3.6 is checked against the code that will be deployed, and the steps to withdraw a permission are tried on a real Cloudflare account. |
+| `TC-23` | In each login mode the app page's `Pasang` leads through sign-in to that app's install form, also after the session ended. A hidden or unknown app opens no form. |
 
-Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to `TC-20` in `website.test.ts`; `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21` in `app-pages.test.ts`.
+Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to `TC-20`, `TC-23` in `website.test.ts`; `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21` in `app-pages.test.ts`.
 
 ## Open questions
 

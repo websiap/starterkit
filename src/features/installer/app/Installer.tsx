@@ -10,7 +10,7 @@ import { Label } from '@/ui/components/label'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { type MyInstallations, type Offer } from '../contract'
+import { installPath, installTarget, R2_DASHBOARD, type Catalog, type MyInstallations, type Offer } from '../contract'
 import { AppCatalog, Requirements } from './Catalog'
 import type { Bundle } from '../deploy/bundle'
 import { relayClient } from '../deploy/cloudflare'
@@ -85,8 +85,14 @@ export default function Installer() {
   const params = new URLSearchParams(location.search)
   const callback = params.has('state') || params.has('error')
   const [selection, setSelection] = useState<{ wanted: Wanted; offer: Offer; key: string } | null>(null)
+  // From an app's own page: its install form, without the catalog and the details in between.
+  const direct = !callback && params.get('pasang') === '1'
+  const catalog = useQuery<Catalog>({ queryKey: ['/api/releases'], enabled: direct })
   if (callback) return <OAuthReturn />
   if (selection?.key === location.key) return <InstallFlow wanted={selection.wanted} offer={selection.offer} onBack={() => navigate('/app/pasang', { replace: true })} />
+  if (direct && catalog.isPending) return <p role="status">Menyiapkan aplikasi…</p>
+  const target = installTarget(params, catalog.data?.releases ?? [])
+  if (target) return <InstallFlow key={target.usecase} wanted={{ app: target.usecase, worker: '' }} offer={target} onBack={() => navigate('/app/pasang', { replace: true })} />
   return <AppCatalog onInstall={(wanted, offer) => setSelection({ wanted, offer, key: location.key })} />
 }
 
@@ -114,7 +120,7 @@ function OAuthReturn() {
   }, [clientId])
   const message = adding.error || error || (config.error || (config.data && !clientId) ? 'Login Cloudflare tidak tersedia.' : '')
   if (connected !== null && resume?.app) return <InstallFlow wanted={resume} initialAccount={connected} onBack={() => navigate('/app/pasang', { replace: true })} />
-  const search = new URLSearchParams()
+  const search = new URLSearchParams(resume?.app && !resume.worker && !resume.account ? installPath(resume.app).split('?')[1] : '')
   if (resume?.app) search.set('app', resume.app)
   if (resume?.account) search.set('account', resume.account)
   if (resume?.worker) search.set('worker', resume.worker)
@@ -146,7 +152,12 @@ function InstallFlow({ wanted, offer, initialAccount, onBack }: { wanted: Wanted
   })
   const picked = release.data?.offer ?? offer
   const permissions = connectionFor(accountId)?.can[accountId]
-  const missing = picked?.r2Buckets.length && !permissions?.r2 ? 'penyimpanan berkas R2' : picked?.vectorize?.length && !permissions?.vectorize ? 'Vectorize' : null
+  const missing = picked?.r2Buckets.length && !permissions?.r2 ? 'r2' : picked?.vectorize?.length && !permissions?.vectorize ? 'vectorize' : null
+  /** Tests the same connection again, after the member turned on what was missing. */
+  function recheck() {
+    const connection = connectionFor(accountId)
+    if (connection) void adding.add({ token: connection.token, expiresAt: connection.expiresAt, via: connection.via, remember: connection.remember })
+  }
   const connect = config.data && <Connect config={config.data} busy={busy || adding.busy} setBusy={setBusy} resume={wanted}
     onConnected={next => void adding.add(next).then(saved => {
       if (saved) { setChoice(selectAccount(saved.accounts, wanted.account)); setConnectingOther(false) }
@@ -177,9 +188,19 @@ function InstallFlow({ wanted, offer, initialAccount, onBack }: { wanted: Wanted
         </> : connect}
       </CardContent>
     </Section>
-    {account && token && (missing && !locked ? <Alert><CircleAlert /><AlertDescription>
-      Akses {missing} belum tersedia. Periksa layanan dan izin di Cloudflare, lalu gunakan Ganti akun untuk menghubungkan ulang.
-    </AlertDescription></Alert> : release.isError ? <div className="space-y-3">
+    {account && token && (missing && !locked ? <Alert><CircleAlert />
+      <AlertTitle>{missing === 'r2' ? 'Penyimpanan berkas belum bisa dipakai' : 'Izin untuk indeks pencarian belum ada'}</AlertTitle>
+      <AlertDescription className="space-y-3">
+        {missing === 'r2' ? <p>Aktifkan dulu di Cloudflare; namanya R2. Cloudflare meminta metode pembayaran, dan pemakaian di atas jatah gratis ditagih ke Anda. Setelah aktif, kembali ke sini dan tekan Periksa lagi.</p>
+          : <p>Namanya Vectorize di Cloudflare. Tekan Ganti akun, lalu hubungkan lagi agar izinnya ikut diminta.</p>}
+        {missing === 'r2' && <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline"><a href={R2_DASHBOARD} target="_blank" rel="noreferrer"><ExternalLink />Buka penyimpanan berkas di Cloudflare</a></Button>
+          <Button disabled={adding.busy} onClick={recheck}>{adding.busy && <Loader2 className="animate-spin" />}Periksa lagi</Button>
+        </div>}
+        {missing === 'r2' && <p>Sudah aktif tetapi tetap muncul? Izinnya mungkin belum mencakup penyimpanan berkas. Tekan Ganti akun, lalu hubungkan lagi.</p>}
+        {adding.error && <p role="alert" className="text-destructive">{adding.error}</p>}
+      </AlertDescription>
+    </Alert> : release.isError ? <div className="space-y-3">
       <Alert variant="destructive"><CircleAlert /><AlertDescription>{release.error.message}</AlertDescription></Alert>
       <Button variant="outline" onClick={() => void release.refetch()}>Coba lagi</Button>
     </div> : !release.data ? <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" />Menyiapkan aplikasi…</p>
@@ -301,7 +322,7 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
 
   return <>
     <Section number={2} title="Atur aplikasi" active={stage === 'configure'} done={stage === 'install'}
-      summary={<code className="break-all">{workerName}.{subdomain ?? '<subdomain>'}.workers.dev</code>}>
+      summary={<code className="break-all">{workerName}.{subdomain ?? 'nama-akun'}.workers.dev</code>}>
       {stage === 'configure' && <CardContent className="space-y-5">
         <form className="space-y-4" onSubmit={start}>
           <fieldset disabled={busy || !!secrets} className="space-y-4">
@@ -311,7 +332,7 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
               {checking && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa ketersediaan nama…</p>}
               {nameProblem && <p className="text-xs text-destructive" role="alert">{nameProblem}</p>}
               <div id="worker-name-help" className="space-y-2">
-                <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">Alamat web: <code className="font-medium break-all text-foreground">https://{workerName || 'nama'}.{subdomain ?? '<subdomain>'}.workers.dev</code>{subdomain === null ? ' (subdomain dibuat otomatis saat dipasang).' : '.'} Tidak bisa diganti setelah dipasang.</p>
+                <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">Alamat web: <code className="font-medium break-all text-foreground">https://{workerName || 'nama'}.{subdomain ?? 'nama-akun'}.workers.dev</code>{subdomain === null ? ' (bagian nama-akun dibuat otomatis saat dipasang).' : '.'} Nama ini tidak bisa diganti setelah dipasang.</p>
               </div>
             </div>
             {typedList.map(secret => {
@@ -374,7 +395,7 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
           <CheckCircle2 />
           <AlertTitle>{picked.title} terpasang di {result.host}</AlertTitle>
           <AlertDescription className="space-y-3">
-            <p>Buat akun admin pertama untuk aplikasi ini. Akun ini terpisah dari WebSIAP dan Cloudflare. Kode pengaturan sudah diisi otomatis dan tersimpan di kit pemulihan.</p>
+            <p>Buat akun admin pertama untuk aplikasi ini. Akun ini terpisah dari WebSIAP dan Cloudflare, jadi catat kata sandinya.</p>
             <div className="flex flex-wrap gap-2">
               <Button asChild className="h-auto min-h-11 whitespace-normal"><a href={`${result.url}/setup#setup=${secrets[SETUP_CODE]}`} target="_blank" rel="noreferrer"><ExternalLink />Buka aplikasi dan buat admin</a></Button>
               <CopyButton text={result.url} label="Salin alamat" toastMessage="Alamat aplikasi disalin." size="default" />

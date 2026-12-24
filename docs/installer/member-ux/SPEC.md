@@ -12,7 +12,7 @@ This follows the [first UI/UX pass](../ui-ux/SPEC.md). Keep its mobile navigatio
 
 ## 2. Decisions and boundaries
 
-- **Discovery first:** `/app/pasang` starts with the catalog, including when the member already has a connection. A specific app link starts at its details. Keep `/` public and installation member-only.
+- **Discovery first:** `/app/pasang` starts with the catalog, including when the member already has a connection. A specific app link starts at its details; one from the app's own public page, which has shown them, starts at the install form (website SPEC §3.5). Keep `/` public and installation member-only.
 - **Open first:** `/app` is a launcher. Management, updates and technical details are secondary to using a ready app.
 - **Navigation:** keep the routes. Use `Aplikasi`, `Jelajahi`, `Cloudflare`, `Lainnya` on phones. Use `Aplikasi saya`, `Jelajahi aplikasi`, `Akun Cloudflare` in the sidebar. Choose the lightweight account option: leave profile, theme and sign-out in the existing account menu rather than build a second profile page.
 - **D1 from the prior spec:** align the member area, login and signup with the landing brand. **D2:** group backup and kit under `Cadangan & pemulihan`, keeping distinct tasks and deep links. No change to authentication policy or signup availability.
@@ -26,7 +26,7 @@ This follows the [first UI/UX pass](../ui-ux/SPEC.md). Keep its mobile navigatio
 
 1. Browse, search, filter and read details without a Cloudflare connection or downloading a release ZIP. Preserve the published order, category filters and existing search behavior. Going back from details restores the list, filters and position.
 2. Use the existing `Offer`: screenshot with a stable icon fallback, title, description, category and relevant prerequisites. Put version, release notes and package/Worker sizes in details, not ahead of benefits. Omit missing optional content; do not invent features, audiences or prices.
-3. Show requirements on both public and member cards and repeat them in details **before authorization**. For R2, use e.g. `Perlu penyimpanan berkas (R2). Cloudflare meminta metode pembayaran untuk mengaktifkannya.` Explain Vectorize when required. Do not turn a Worker size check into a guarantee that the whole app will be free.
+3. Show requirements on both public and member cards and repeat them in details **before authorization**. For R2, say that the app stores files, that Cloudflare wants a payment method, and that use above the free amount is billed (`R2_NOTICE`). Explain Vectorize when required. Do not turn a Worker size check into a guarantee that the whole app will be free.
 4. `Pasang` starts the connection or account selection for that app. With one eligible active account, show its name and `Ganti akun` without asking for another login. With multiple accounts and no explicit target, require a choice. Never silently substitute another account for a requested one.
 
 | State | Expected response |
@@ -42,7 +42,7 @@ Keep `?app=`, `?worker=`, `?account=`, auth `?next=` and OAuth resume working. A
 ### Connection and trust
 
 - At the point of need, explain the three accounts: WebSIAP manages installations; Cloudflare runs the app and stores its data; the app's own admin controls that app. Do not imply the member needs WebSIAP admin rights.
-- When OAuth is configured and sufficient, use one primary `Lanjutkan ke Cloudflare` action on phone and desktop. Explain the one-hour, current-tab connection, link to free Cloudflare signup, and keep permission details accessible. Put the API token guide under `Pilihan lanjutan`.
+- When OAuth is configured and sufficient, use one primary `Lanjutkan ke Cloudflare` action on phone and desktop. Explain the one-hour, current-tab connection, link to free Cloudflare signup, and keep permission details accessible. Put help for people without a Cloudflare account first, and the API token guide behind a disclosure under the button.
 - If OAuth is unavailable or insufficient, show the API token path directly. For `Domain`, explain why domain permissions are needed. The account bar and task must share **one** connection prompt; never offer generic OAuth as the recommended fix for missing zone access.
 - Distinguish disconnected, expired, missing permissions, canceled authorization and connection errors. Keep the relevant account and task visible with an actionable retry or cancel. Never claim an app is down just because a connection expired.
 - Explain transmission separately from storage on `/`, in the installer and in permission help: `Token digunakan untuk meneruskan permintaan ke Cloudflare melalui WebSIAP. Jika Anda mengaktifkan sinkronisasi, token dienkripsi di browser sebelum disimpan.` Do not claim the server cannot read a live request token. Keep OAuth tokens out of sync; preserve vault encryption and permission-loss confirmation.

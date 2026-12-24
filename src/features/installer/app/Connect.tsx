@@ -163,8 +163,12 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
   const card = 'flex flex-col gap-3 rounded-lg border p-4'
   return <div className="space-y-3">
     <div className="space-y-3">
+      {!apiOnly && <div className="rounded-lg bg-muted/50 p-3 text-sm">
+        <p className="font-medium">Belum punya akun Cloudflare?</p>
+        <p className="mt-1 text-muted-foreground"><a className="text-foreground underline" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noreferrer">Buat akun dulu, gratis dengan email</a>. Halamannya berbahasa Inggris. Buka email konfirmasinya, lalu kembali ke tab ini.</p>
+      </div>}
       {oauth && <>
-        <p className="text-sm">Anda akan diminta memberi izin di Cloudflare. Koneksi berlaku satu jam, hanya di tab ini.</p>
+        <p className="text-sm">Sudah punya? Tekan tombol ini, pilih akun Anda di Cloudflare, lalu setujui izinnya. Izin berlaku sekitar satu jam, hanya di tab ini.</p>
         <Button className="min-h-11 w-full whitespace-normal sm:w-auto" disabled={busy} onClick={() => {
           setBusy(true)
           void startOAuth(config.oauthClientId!, resume).catch(() => {
@@ -173,13 +177,13 @@ export function Connect({ config, onConnected, busy, setBusy, resume, apiOnly = 
           })
         }}>{busy ? <Loader2 className="animate-spin" /> : <LogIn />}Lanjutkan ke Cloudflare</Button>
       </>}
-      <p className="text-sm text-muted-foreground">Belum punya akun Cloudflare? <a className="whitespace-nowrap underline" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noreferrer">Daftar gratis</a></p>
       {oauth && <button type="button" className="flex min-h-10 items-center gap-1 text-left text-sm font-medium" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
-        <ChevronRight className={advanced ? 'size-4 rotate-90' : 'size-4'} />Pilihan lanjutan: API token
+        <ChevronRight className={advanced ? 'size-4 rotate-90' : 'size-4'} />Tombolnya gagal, atau mau memakai domain sendiri? Pakai API token
       </button>}
       {(!oauth || advanced) && <form className={card} onSubmit={submit}>
         <div className="space-y-1">
           <h3 className="flex items-center gap-2 font-medium"><KeyRound className="size-4" />API token</h3>
+          <p className="text-sm">Kode izin yang Anda buat sendiri di Cloudflare, lalu ditempel di sini. Jangan berikan kode ini kepada siapa pun lewat chat.</p>
           <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
             <li>Bisa memakai domain sendiri</li>
             <li>Kedaluwarsa sesuai pilihan Anda</li>

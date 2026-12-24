@@ -1,4 +1,5 @@
 import type { Child } from 'hono/jsx'
+import { R2_DASHBOARD } from '../contract'
 import { Facts, Glyph, Help, Out, Points, Section, Steps, tight, type Site } from './ui'
 
 // The pages that explain (docs/installer/website/SPEC.md §3.3, §3.4, §3.6). Every sentence about what WebSIAP stores or
@@ -164,7 +165,7 @@ export function Guide({ site }: { site: Site }) {
 
     <Section id="berkas" title="Kalau aplikasinya menyimpan foto atau berkas" lede="Lewati bagian ini kalau aplikasinya berlabel “Tanpa kartu”.">
       <Steps steps={[
-        ['Buka penyimpanan berkas di Cloudflare', <>Namanya R2. Buka <Out href="https://dash.cloudflare.com/?to=/:account/r2/overview">halaman R2 di Cloudflare</Out>.</>],
+        ['Buka penyimpanan berkas di Cloudflare', <>Namanya R2. Buka <Out href={R2_DASHBOARD}>halaman R2 di Cloudflare</Out>.</>],
         ['Aktifkan', <>Cloudflare meminta metode pembayaran. Ada jatah gratis setiap bulan; pemakaian di atasnya ditagih ke Anda. <a href="/biaya">Lihat soal biaya</a></>],
       ]} />
     </Section>

@@ -1,5 +1,6 @@
 import type { Child } from 'hono/jsx'
 import { createElement } from 'hono/jsx'
+import { installPath } from '../contract'
 import { APP_ICONS, DEFAULT_ICON, isAppIcon, type IconNode } from '../icons'
 import type { SiteInfo } from '../site'
 import { GLYPHS, type GlyphName } from './glyphs'
@@ -36,7 +37,7 @@ export const tight = (text: string) => text.split(/([,.])/).map(part => part ===
 export const appHref = (usecase: string) => `/aplikasi/${usecase}`
 /** Where "Pasang" leads: the installer with the app chosen, through the login page for a visitor. */
 export const installHref = (usecase: string, signedIn: boolean) => {
-  const target = `/app/pasang?app=${encodeURIComponent(usecase)}`
+  const target = installPath(usecase)
   return signedIn ? target : `/login?next=${encodeURIComponent(target)}`
 }
 

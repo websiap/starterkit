@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '@/index'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
-import { EMPTY_PAGE, type AppPage, type Release } from './contract'
+import { EMPTY_PAGE, installPath, installTarget, type AppPage, type Offer, type Release } from './contract'
 import { brief } from './landing/apps'
 import { forgetPublicState, STATE_TTL_MS } from './landing/page'
 import { forgetCatalog } from './releases'
@@ -161,8 +161,8 @@ describe('an app page', () => {
     await publish('bimbel', 'Bimbel', { page: { summary: 'Tagihan les', tagline: 'Catat les.', audience: ['Pemilik bimbel'], features: ['Absen siswa'] } })
     const page = await html('/aplikasi/bimbel')
     for (const text of ['Catat les.', 'Untuk siapa', 'Pemilik bimbel', 'Yang bisa dilakukan', 'Absen siswa', '<title>Bimbel: Tagihan les | WebSIAP</title>']) expect(page).toContain(text)
-    expect(page).toContain(`href="/login?next=${encodeURIComponent('/app/pasang?app=bimbel')}"`)
-    expect(await html('/aplikasi/bimbel', admin)).toContain('href="/app/pasang?app=bimbel"')
+    expect(page).toContain(`href="/login?next=${encodeURIComponent('/app/pasang?app=bimbel&pasang=1')}"`)
+    expect(await html('/aplikasi/bimbel', admin)).toContain('href="/app/pasang?app=bimbel&amp;pasang=1"')
   })
 
   it('is missing for a hidden or unknown app, which no public answer gives away', async () => {
@@ -362,5 +362,38 @@ describe('metadata and quotas', () => {
     expect(brief('Satu dua, tiga empat', 12)).toBe('Satu dua…')
     expect(brief('x'.repeat(30), 10)).toHaveLength(10)
     expect(brief(null, 10)).toBeNull()
+  })
+})
+
+describe('from an app page to its install form', () => {
+  const target = '/app/pasang?app=resto&pasang=1'
+  const login = `/login?next=${encodeURIComponent(target)}`
+
+  it.each(['google-only', 'password'])('keeps the chosen app through sign-in in %s mode', async mode => {
+    await settings('auth', { 'auth.loginMode': mode, 'auth.publicSignup': true })
+    await publish('resto', 'Resto')
+    expect(await html('/aplikasi/resto')).toContain(`href="${login}"`)
+    expect((await call(login)).status).toBe(200)
+    // An account made on the way: with a password it goes on from /signup, with Google /signup leads back to /login.
+    const signup = await call(`/signup?next=${encodeURIComponent(target)}`)
+    if (mode === 'password') expect(signup.status).toBe(200)
+    else expect(signup.headers.get('location')).toBe(login)
+    if (mode === 'google-only') {
+      const start = await call(`/api/auth/google/start?next=${encodeURIComponent(target)}`)
+      expect(start.headers.get('location')).toMatch(/^https:\/\/accounts\.google\.com\//)
+    }
+    const signedIn = await call(login, { cookie: admin })
+    expect(signedIn.headers.get('location')).toBe(target)
+    expect((await call(target, { cookie: admin })).status).toBe(200)
+    // The session ended in the meantime: sign in, then on to the same form.
+    expect((await call(target)).headers.get('location')).toBe(login)
+  })
+
+  it('opens the form only for an app the catalog offers', () => {
+    const releases = [{ usecase: 'resto' }] as Offer[]
+    const of = (path: string) => installTarget(new URL(path, 'http://example.com').searchParams, releases)
+    expect(installPath('resto')).toBe(target)
+    expect(of(target)?.usecase).toBe('resto')
+    for (const path of ['/app/pasang', '/app/pasang?app=resto', '/app/pasang?app=rahasia&pasang=1', '/app/pasang?pasang=1']) expect(of(path), path).toBeNull()
   })
 })
