@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 1, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 2, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -36,7 +36,7 @@ The three things that could sink the design come first and are proved without a 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
 - [x] SPEC approved by the user (2026-12-25).
 - [x] Prototypes for the main screens reviewed by the user (2026-12-25).
-- [ ] Starter plugins the app does not need disabled in `src/project/config.ts` (`home`, `notes`, `mcp`), with phase 1.
+- [x] Starter plugins the app does not need disabled in `src/project/config.ts` (`home`, `notes`, `mcp`), with phase 1.
 
 Exit: SPEC approved, prototypes reviewed.
 
@@ -44,11 +44,11 @@ Exit: SPEC approved, prototypes reviewed.
 
 Server only. Starts with the whole schema, so later phases add no migration for what SPEC 3 already names.
 
-- [ ] Project config (disabled plugins, combined areas, `address: 'kamu'`), the R2 binding `FILES`, plugin `ujian` with `ujian_0001_schema`.
-- [ ] Pure rules, no database: question content per type (`question.ts`), grading (`grade.ts`), the order for one attempt, what a participant is sent, and turning their answers back (`paper.ts`), the clock (`clock.ts`).
-- [ ] Bank, exam, and session records with just enough rules to publish and open a session; participant login (number and PIN, wrong-PIN counter as `reserveAttemptKeys` in the starter's auth does it, open link).
-- [ ] Attempts: start, read, save, submit; the alarm that submits what nobody submitted.
-- [ ] `scripts/ujian-load.ts`: 300 participants against `bun run dev`, with its totals beside SPEC 14's numbers.
+- [x] Project config (disabled plugins, combined areas, `address: 'kamu'`), the R2 binding `FILES`, plugin `ujian` with `ujian_0001_schema`.
+- [x] Pure rules, no database: question content per type (`question.ts`), grading (`grade.ts`), the order for one attempt, what a participant is sent, and turning their answers back (`paper.ts`), the clock (`clock.ts`).
+- [x] Bank, exam, and session records with just enough rules to publish and open a session; participant login (number and PIN, wrong-PIN counter as `reserveAttemptKeys` in the starter's auth does it, open link).
+- [x] Attempts: start, read, save, submit; the alarm that submits what nobody submitted.
+- [x] `scripts/ujian-load.ts`: 300 participants against `bun run dev`, with its totals beside SPEC 14's numbers.
 
 Exit: the script runs a whole session of 300 with no failed save, inside the budget. Tests: TC-08, TC-16, TC-17, TC-18, TC-19, TC-20, TC-21, TC-22, TC-23, TC-24, TC-29, TC-37, TC-41.
 
@@ -137,9 +137,16 @@ Exit: every TC in SPEC 16 is proved or named in the handoff as not proven. Tests
 
 Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that touch what the app does are in SPEC 15.
 
-- Later phases add their own lines here.
+- **Every session has a link code**, also one for registered participants; the participant's pages name a session by it, never by its id.
+- **A device is a browser with its own cookie** (`perangkat`, unreadable for scripts). On a shared computer an open link allows a new attempt after the last one was submitted; tries are counted only for registered participants.
+- **Wrong PINs are also counted for numbers that do not exist**, so the answer does not tell which numbers do.
+- **Ordering items and the right side of a matching question are always shuffled**, also when the exam does not shuffle options: their own order is the key. The order somebody sees may by chance be the right one; it is not avoided, because that would give away the key of two items. The page has "Urutan ini sudah benar".
+- **An empty essay scores 0 at once**; only one with text waits for a teacher.
+- **Saves are accepted while a session is paused** (the page sends its last changes when it hears of the pause); submitting is not.
+- **The device's cookie and the login are both needed** to go on with a registered attempt.
 
 ## Progress log
 
 - 2026-12-25: project created; SPEC approved and prototypes reviewed (user).
 - 2026-12-25: this plan written.
+- 2026-12-25: phase 1. Engine, 47 tests, and `scripts/ujian-load.ts`. 300 registered participants, all started within 15 seconds and saving every 10 seconds (harder than SPEC 14), against `bun run dev`: 2,100 requests besides 900 saves, none failed, every answer came back the same. Rows written per participant: login 1, start 5, submit 2, one per save, 3 with a violation.

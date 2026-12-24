@@ -115,7 +115,11 @@ Text (passages, questions, options, items) is Markdown without HTML, with `$…$
 
 ### `ujian_exams`
 
-`id`, `title` (1–120), `subject` (0–60), `owner_id`, `status` (`draft`|`published`|`archived`), `settings` (JSON: section 6), `created_at`, `published_at`.
+`id`, `title` (1–120), `subject` (0–60), `owner_id`, `status` (`draft`|`published`|`archived`), `settings` (JSON: section 6), `created_at`, `published_at`, `released_at` NULL (released by hand).
+
+### `ujian_exam_picks`
+
+`exam_id`, `question_id` (both cascade; PK), `position`: the bank questions a draft will ask. Publishing copies them into the tables below. (Chosen while the user was away, 2026-12-25.)
 
 ### `ujian_exam_passages`, `ujian_exam_questions`
 
@@ -134,11 +138,11 @@ Links from a session to groups, single participants, and staff accounts. PK over
 
 `id`, `session_id`, `exam_id`, `participant_id` NULL, `name`, `group_name` (copied at the start, so results outlive changes), `try` (1, 2, …), `seed`, `status` (`active`|`locked`|`submitted`), `answers` (JSON: question id → answer), `flags` (JSON: doubtful questions), `plays` (JSON: audio file id → times played), `revision`, `started_at`, `paused_before` (the session's `paused_seconds` at the start), `extra_seconds`, `violations`, `submitted_at` NULL, `submitted_by` (`participant`|`time`|`proctor`), `scores` (JSON: question id → points, null while an essay waits), `score` NULL (0–100), `device_hash`, `resume_code` NULL.
 
-UNIQUE (`exam_id`, `participant_id`, `try`). Index on `session_id`. Neither includes a column that autosave changes, so **one save writes one row**.
+UNIQUE (`participant_id`, `exam_id`, `try`). Index on `session_id`, and a partial one on it for attempts not submitted yet (the alarm). None includes a column that autosave changes, so **one save writes one row**.
 
 ### `ujian_violations`
 
-`id`, `attempt_id` (cascade), `kind` (`hidden`|`blur`|`fullscreen`), `created_at`. At most 50 rows per attempt; later ones only raise the counter.
+`attempt_id` (cascade) and `n` (1–50) as PK, `kind` (`hidden`|`blur`|`fullscreen`), `created_at`. At most 50 rows per attempt; later ones only raise the counter.
 
 ### `ujian_session_log`
 
@@ -356,6 +360,8 @@ One session of 300 participants and 90 minutes, 40 questions, 20 images, 3 audio
 13. **Questions have tags; banks have none and are grouped by subject. A question or a bank can be switched off without deleting it.** No folders: a question often belongs to several groups at once.
 
 Decisions 8 and 9 were the agent's proposals, approved with this document.
+
+Smaller choices made in the build while the user was away are listed in [`PLAN.md`](PLAN.md), "Decisions while the user was away".
 
 ## 16. Acceptance
 

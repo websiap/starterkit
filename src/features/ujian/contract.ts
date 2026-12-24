@@ -1,0 +1,92 @@
+// Types and limits shared by routes, the Durable Object, and pages. Pure.
+import type { ExamSettings } from './kinds'
+
+export type AppError = { error: string; status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 502; code?: string }
+export const isError = (value: unknown): value is AppError => !!value && typeof value === 'object' && 'error' in value && 'status' in value
+export const invalid = (error: string): AppError => ({ error, status: 400 })
+export const conflict = (error: string, code?: string): AppError => ({ error, status: 409, ...(code ? { code } : {}) })
+export const forbidden = (error: string): AppError => ({ error, status: 403 })
+/** A record that is missing, or that this person may not see: the same answer for both. */
+export const missing = (what: string): AppError => ({ error: `${what} tidak ditemukan.`, status: 404 })
+
+export const TYPES = ['single', 'multiple', 'truefalse', 'match', 'order', 'category', 'short', 'blank', 'essay'] as const
+export type QuestionType = typeof TYPES[number]
+export const TYPE_LABELS: Record<QuestionType, string> = {
+  single: 'Pilihan ganda', multiple: 'Pilihan ganda kompleks', truefalse: 'Benar/salah', match: 'Menjodohkan', order: 'Mengurutkan',
+  category: 'Mengelompokkan', short: 'Isian singkat', blank: 'Isi bagian kosong', essay: 'Uraian',
+}
+
+/** What a question holds besides its text, by type, with the key. Never sent to a participant: see `showQuestion`. */
+export type Contents = {
+  single: { options: { t: string; ok?: boolean }[] }
+  multiple: { options: { t: string; ok?: boolean }[] }
+  truefalse: { rows: { t: string; ok: boolean }[] }
+  match: { pairs: { l: string; r: string }[]; extra: string[] }
+  /** `items` in the right order. After a key was corrected in a published exam, `right` holds the right order as places in `items`, so stored answers keep their meaning. */
+  order: { items: string[]; right?: number[] }
+  category: { groups: string[]; items: { t: string; g: number }[] }
+  short: { answers: string[] }
+  blank: { blanks: string[][] }
+  essay: { rubric: string }
+}
+type Of<T extends QuestionType, C> = { type: T; content: C }
+export type Keyed = { [T in QuestionType]: Of<T, Contents[T]> }[QuestionType]
+/** The parts of a question that a bank and an exam's copy share. */
+export type QuestionCore = Keyed & { body: string; explanation: string; points: number; audio_id: string | null; audio_plays: number }
+export type ExamQuestion = QuestionCore & { id: number; passage_id: number | null; position: number }
+
+/**
+ * An answer as it is stored: places count in the question's own order, whatever order the participant saw. By type: a
+ * place; places; row → true/false; pair → the right-hand text; places from first to last; item → group; text;
+ * blank number (from 1) → text; text.
+ */
+export type Answer = number | number[] | string | Record<string, boolean | number | string>
+export type Answers = Record<string, Answer>
+
+/** What a participant gets of one question: no key, no hint of it, options in their own order. */
+export type ShownQuestion = {
+  id: number; body: string; points: number; passage: number | null; audio: { id: string; plays: number } | null
+} & ({ type: 'single' | 'multiple'; options: string[] } | { type: 'truefalse'; rows: string[] }
+  | { type: 'match'; lefts: string[]; rights: string[] } | { type: 'order'; items: string[] }
+  | { type: 'category'; groups: string[]; items: string[] } | { type: 'short' | 'blank' | 'essay' })
+export type Paper = { questions: ShownQuestion[]; passages: { id: number; body: string }[] }
+
+export type Exam = { id: number; title: string; subject: string; owner_id: number | null; status: 'draft' | 'published' | 'archived'; settings: ExamSettings; created_at: string; published_at: string | null; released_at: string | null }
+
+export type AttemptStatus = 'active' | 'locked' | 'submitted'
+export const VIOLATIONS = ['hidden', 'blur', 'fullscreen'] as const
+export type Violation = typeof VIOLATIONS[number]
+
+/** What the exam page sends: the whole state of the attempt, with a `revision` one higher than the last. */
+export type SaveInput = { revision: number; answers: Record<string, unknown>; flags: Record<string, unknown>; plays: Record<string, unknown>; violation?: Violation }
+
+/** Every answer to the exam page carries this, so a page that missed a message still learns it. */
+export type AttemptState = {
+  id: number; status: AttemptStatus; paused: boolean
+  /** Milliseconds left, by the server's clock. */
+  left: number
+  revision: number; violations: number; submitted_by: 'participant' | 'time' | 'proctor' | null
+}
+export type AttemptPage = AttemptState & {
+  title: string; name: string; session: string; submitted_at: string | null; code: string; entry: 'registered' | 'open'
+  rules: Pick<ExamSettings, 'watch' | 'full' | 'lock' | 'least' | 'all'>
+  /** Left out while paused, locked, or submitted. */
+  paper: Paper | null
+  answers: Record<string, unknown>; flags: Record<string, true>; plays: Record<string, number>
+  /** Only once the exam's settings release it. */
+  result: { score: number | null; waiting: boolean; passed: boolean | null } | null
+}
+
+export const LIMITS = { body: 10_000, passage: 20_000, explanation: 5_000, rubric: 5_000, option: 2_000, answer: 200, essay: 20_000, examQuestions: 200 } as const
+/** Saves are accepted this long after the deadline, for a slow connection. */
+export const GRACE_MS = 30_000
+
+export const TOKEN_WRONG = 'Token salah. Tanyakan kepada pengawas.'
+export const TIME_UP = 'Waktu habis. Jawaban terakhir yang tersimpan sudah dikumpulkan.'
+export const OTHER_DEVICE = 'Ujian ini sedang dibuka di perangkat lain. Minta pengawas mereset perangkat.'
+
+export const text = (value: unknown): string => typeof value === 'string' ? value.trim() : ''
+export const integer = (value: unknown, min: number, max: number): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : null
+/** An id from a path (`/x/12`). */
+export const idOf = (value: string | undefined): number | null => value && /^[1-9]\d{0,14}$/.test(value) ? Number(value) : null
