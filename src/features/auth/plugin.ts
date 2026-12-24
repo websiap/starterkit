@@ -75,6 +75,18 @@ const plugin = definePlugin({
     used_at INTEGER NOT NULL
   );`,
     },
+    {
+      // Addresses an account proved it can read, for ProjectConfig `accountPerEmail`: apart from users.profile_email,
+      // which also holds addresses Google is not the authority for. `google`: only Google says so.
+      name: 'auth_0006_verified_emails',
+      sql: `CREATE TABLE auth_verified_emails (
+    email TEXT NOT NULL CHECK(length(email) BETWEEN 3 AND 254),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    google INTEGER NOT NULL CHECK(google IN (0, 1)),
+    PRIMARY KEY (email, user_id)
+  );
+  CREATE INDEX auth_verified_emails_user ON auth_verified_emails(user_id);`,
+    },
   ],
   rpc: {
     authStatus: read(({ storage, env }: RpcContext, token: string | null) => auth.authStatus(storage, token, !!env.SETUP_CODE)),
@@ -84,7 +96,7 @@ const plugin = definePlugin({
     login: write(({ storage, env }: RpcContext, username: unknown, password: unknown, clientKey: unknown) => auth.login(storage, env.AUTH_PEPPER, username, password, clientKey)),
     authGoogleStart: write(({ storage }: RpcContext, browser: string, verifier: string, next: string, clientKey: unknown) => auth.googleStart(storage, browser, verifier, next, clientKey)),
     authGoogleConsume: write(({ storage }: RpcContext, state: string, browser: string) => auth.googleConsume(storage, state, browser)),
-    authGoogleLogin: write(({ storage }: RpcContext, sub: unknown, email: unknown, name?: unknown, picture?: unknown) => auth.googleLogin(storage, sub, email, name, picture)),
+    authGoogleLogin: write(({ storage }: RpcContext, sub: unknown, email: unknown, name?: unknown, picture?: unknown, hd?: unknown) => auth.googleLogin(storage, sub, email, name, picture, hd)),
     authUpdateProfile: write(({ storage }: RpcContext, token: string | null, input: unknown) => auth.updateProfile(storage, token, input)),
     logout: write(({ storage }: RpcContext, token: string | null) => auth.logout(storage, token)),
     changePassword: write(({ storage, env }: RpcContext, token: string | null, currentPassword: unknown, newPassword: unknown) => auth.changePassword(storage, env.AUTH_PEPPER, token, currentPassword, newPassword)),

@@ -191,6 +191,15 @@ export type ProjectConfig = {
    * Default: 7 days after signing in, used or not.
    */
   sessionDays?: number
+  /**
+   * One account per verified email: a Google account signing in for the first time joins the member account that
+   * already proved the same address, instead of getting an account of its own. Only an address recorded as verified
+   * counts: one Google itself is the authority for (@gmail.com, or a Google Workspace account), or one a plugin proved
+   * with a code (`recordVerifiedEmail`, `accountByVerifiedEmail` in features/auth/server.ts); never a typed login or
+   * contact email. An admin's account, a deactivated one, and an address two accounts proved are refused, not joined.
+   * Default false: accounts are never joined by email.
+   */
+  accountPerEmail?: boolean
   /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
   roleLabels?: Partial<Record<AuthRole, string>>
   /**

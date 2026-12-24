@@ -11,6 +11,12 @@ type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type UserRow = Omit<AuthUser, 'must_change_password' | 'active' | 'email' | 'has_password'> & { must_change_password: number; active: number; display_name_custom: number; profile_email: string; email?: string | null; password_hash?: string }
 type Credentials = UserRow & { password_hash: string }
 
+/**
+ * The `password_hash` of an account without a password: no password matches it, and the account's screens offer none.
+ * For Google accounts, and for plugins that sign people in without a password (`insertAccount`).
+ */
+export const NO_PASSWORD = '!google-oauth-only'
+
 const encoder = new TextEncoder()
 const sessionLifetime = () => sessionDays() * 24 * 60 * 60 * 1000
 const ATTEMPT_WINDOW = 15 * 60 * 1000
@@ -46,7 +52,7 @@ export function accountName(user: { username: string; email?: string | null }): 
 
 function publicUser(user: UserRow, passwordEnabled = true): AuthUser {
   const email = user.profile_email || user.email
-  return { id: user.id, username: accountName(user), ...(user.password_hash !== undefined ? { has_password: user.password_hash !== '!google-oauth-only' } : {}), ...(user.display_name ? { display_name: user.display_name } : {}), ...(user.avatar_url ? { avatar_url: user.avatar_url } : {}), ...(email ? { email } : {}), role: user.role, must_change_password: passwordEnabled && user.must_change_password === 1, active: user.active === 1, created_at: user.created_at }
+  return { id: user.id, username: accountName(user), ...(user.password_hash !== undefined ? { has_password: user.password_hash !== NO_PASSWORD } : {}), ...(user.display_name ? { display_name: user.display_name } : {}), ...(user.avatar_url ? { avatar_url: user.avatar_url } : {}), ...(email ? { email } : {}), role: user.role, must_change_password: passwordEnabled && user.must_change_password === 1, active: user.active === 1, created_at: user.created_at }
 }
 
 /** A valid username, lowercased, or null. For plugins that create accounts. */
@@ -405,8 +411,69 @@ function googleUsername(sql: SqlStorage, address: string): string {
   return `google_${randomHex(16)}`
 }
 
-/** The Worker has already checked Google userinfo and email_verified; never link an account by email. */
-export async function googleLogin(storage: Storage, sub: unknown, email: unknown, name?: unknown, picture?: unknown): Promise<AuthSessionResult> {
+/**
+ * Whether Google is the authority for an address it reports as verified: its own @gmail.com, or an account of a Google
+ * Workspace organization (`hd`). For any other address Google only checked it when the Google account was made; the
+ * mailbox may have a new owner since, whom a code by email would then let into the old owner's account, or the other
+ * way round. So such an address is neither recorded nor joined: that Google account keeps an account of its own.
+ * https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+ */
+const googleOwns = (address: string, hd: unknown) => address.endsWith('@gmail.com') || (typeof hd === 'string' && hd !== '')
+
+/** The accounts that proved `address`, those that did it with a code first. */
+const verifiedAccounts = (sql: SqlStorage, address: string) => sql.exec<Credentials & { google: number }>(`SELECT users.*, auth_verified_emails.google
+  FROM auth_verified_emails JOIN users ON users.id = auth_verified_emails.user_id
+  WHERE auth_verified_emails.email = ? ORDER BY auth_verified_emails.google, users.id`, address).toArray()
+
+/** The one member account in `found` somebody may be signed in to by its email, null when there is none, or why not. */
+function joinable<T extends Credentials>(found: T[]): T | AuthError | null {
+  const [user, other] = found
+  if (!user) return null
+  if (other) return { error: t('Email ini dipakai lebih dari satu akun. Hubungi admin.'), status: 409 }
+  if (user.active !== 1) return { error: t('Akun dinonaktifkan.'), status: 403 }
+  if (user.role === 'admin') return { error: t('Email ini dipakai akun admin. Masuk dengan cara yang biasa dipakai akun itu.'), status: 403 }
+  return user
+}
+
+/**
+ * The member account that proved `email` is its own, for a plugin that has just proved the same address another way (a
+ * code sent to `emailValue(typed)`). Null: no account has it, so create one and `recordVerifiedEmail`. An error: an
+ * account has it that may not be opened this way (an admin's, a deactivated one, or more than one); show it, and do
+ * not create another account. When a code and Google proved the address for two accounts, the code's is the answer.
+ * Google logins take part only with ProjectConfig `accountPerEmail`. Call inside the transaction that signs in.
+ */
+export function accountByVerifiedEmail(sql: SqlStorage, email: unknown): AuthUserResult | null {
+  const address = emailValue(email)
+  const found = address ? verifiedAccounts(sql, address) : []
+  const byCode = found.filter(account => !account.google)
+  const user = joinable(byCode.length ? byCode : found)
+  return !user || 'error' in user ? user : { user: publicUser(user, passwordAllowed(sql, user.role)) }
+}
+
+/**
+ * Records that account `userId` proved `email` is its own: only after its owner entered a code sent there, never for an
+ * address that was only typed. Look with `accountByVerifiedEmail` first: an address two accounts proved opens neither.
+ * It also becomes the account's contact email when it has none. Call inside the transaction that checked the code.
+ */
+export function recordVerifiedEmail(sql: SqlStorage, userId: number, email: unknown): void {
+  const address = emailValue(email)
+  if (!address) throw new Error('recordVerifiedEmail: not an email address.')
+  sql.exec(`INSERT INTO auth_verified_emails (email, user_id, google) VALUES (?, ?, 0)
+    ON CONFLICT (email, user_id) DO UPDATE SET google = 0 WHERE google = 1`, address, userId)
+  sql.exec("UPDATE users SET profile_email = ? WHERE id = ? AND profile_email = ''", address, userId)
+}
+
+/** Keeps what Google proved for an account in step with its last login: an address it no longer reports may be somebody else's. */
+function recordGoogleEmail(sql: SqlStorage, userId: number, address: string, owned: boolean) {
+  sql.exec('DELETE FROM auth_verified_emails WHERE user_id = ? AND google = 1 AND (email <> ? OR ? = 0)', userId, address, Number(owned))
+  if (owned) sql.exec('INSERT INTO auth_verified_emails (email, user_id, google) VALUES (?, ?, 1) ON CONFLICT DO NOTHING', address, userId)
+}
+
+/**
+ * The Worker has already checked Google userinfo and email_verified. The account is the one Google's `sub` belongs to.
+ * A new `sub` gets its own account, never one found by email, unless ProjectConfig `accountPerEmail` lets it join.
+ */
+export async function googleLogin(storage: Storage, sub: unknown, email: unknown, name?: unknown, picture?: unknown, hd?: unknown): Promise<AuthSessionResult> {
   const address = emailValue(email)
   const displayName = typeof name === 'string' ? name.trim() : ''
   if (displayName.length > 200 || /[\x00-\x1f\x7f]/.test(displayName)) return { error: t('Nama profil Google tidak valid.'), status: 400 }
@@ -424,19 +491,23 @@ export async function googleLogin(storage: Storage, sub: unknown, email: unknown
   }
   const token = randomHex(32)
   const tokenHash = await digest(token)
+  const owned = googleOwns(address, hd)
   return storage.transactionSync(() => {
     let user = storage.sql.exec<Credentials>(`SELECT users.* FROM auth_google_identities
       JOIN users ON users.id = auth_google_identities.user_id WHERE auth_google_identities.sub = ?`, sub).toArray()[0]
+    const joined = !user && PROJECT.accountPerEmail && owned ? joinable(verifiedAccounts(storage.sql, address)) : null
+    if (joined && 'error' in joined) return joined
+    if (joined) user = joined
     if (user) {
       if (user.active !== 1) return { error: t('Akun dinonaktifkan.'), status: 403 }
       if (user.must_change_password && passwordAllowed(storage.sql, user.role)) return { error: t('Ganti kata sandi terlebih dahulu.'), status: 403 }
+      if (joined) storage.sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', sub, user.id)
     } else {
       if (!storage.sql.exec("SELECT id FROM users WHERE role = 'admin' LIMIT 1").toArray().length) {
         return { error: t('Selesaikan setup admin terlebih dahulu.'), status: 403 }
       }
       if (!getSetting(storage.sql, 'auth.publicSignup')) return registrationClosed
-      // Not a password hash: password authentication cannot verify a Google-only account.
-      const created = insertUser(storage.sql, BY_EMAIL ? address : googleUsername(storage.sql, address), '!google-oauth-only', 'member', false)
+      const created = insertUser(storage.sql, BY_EMAIL ? address : googleUsername(storage.sql, address), NO_PASSWORD, 'member', false)
       if ('error' in created) return created
       user = created
       storage.sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', sub, user.id)
@@ -453,6 +524,7 @@ export async function googleLogin(storage: Storage, sub: unknown, email: unknown
       storage.sql.exec('UPDATE users SET profile_email = ? WHERE id = ?', address, user.id)
       user.profile_email = address
     }
+    if (PROJECT.accountPerEmail) recordGoogleEmail(storage.sql, user.id, address, owned)
     addSession(storage.sql, user.id, tokenHash)
     return { user: publicUser(user, passwordAllowed(storage.sql, user.role)), token }
   })
@@ -623,7 +695,7 @@ export async function updateUser(storage: Storage, pepper: string, token: string
     const role = input.role ?? user.role
     if (hash && !passwordAllowed(storage.sql, role)) return passwordDisabled
     // With member PINs, a role change needs the other kind: a PIN must not open an admin account. An account without a password (Google) has nothing to replace.
-    const replaces = role !== user.role && !!pinOf('member') && user.password_hash !== '!google-oauth-only'
+    const replaces = role !== user.role && !!pinOf('member') && user.password_hash !== NO_PASSWORD
     if (input.password !== undefined ? !validSecret(input.password, role) : replaces) return { error: replaces ? t('Isi {rule} baru untuk peran ini.', { rule: secretRule(role) }) : t('Isi {rule}.', { rule: secretRule(role) }), status: 400 }
     const active = input.active === undefined ? user.active : Number(input.active)
     if (user.role === 'admin' && user.active === 1 && (role !== 'admin' || active !== 1)) {

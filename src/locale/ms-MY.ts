@@ -139,6 +139,8 @@ const catalog: Catalog = {
   'Foto profil Google tidak valid.': 'Foto profil Google tidak sah.',
   'Identitas Google tidak valid.': 'Identiti Google tidak sah.',
   'Akun dinonaktifkan.': 'Akaun telah dinyahaktifkan.',
+  'Email ini dipakai lebih dari satu akun. Hubungi admin.': 'E-mel ini digunakan oleh lebih daripada satu akaun. Hubungi pentadbir.',
+  'Email ini dipakai akun admin. Masuk dengan cara yang biasa dipakai akun itu.': 'E-mel ini digunakan oleh akaun pentadbir. Log masuk dengan cara yang biasa digunakan untuk akaun itu.',
   'Selesaikan setup admin terlebih dahulu.': 'Selesaikan persediaan pentadbir dahulu.',
   'Nama harus 1–200 karakter tanpa karakter kontrol.': 'Nama mesti 1–200 aksara tanpa aksara kawalan.',
   'Kata sandi saat ini salah.': 'Kata laluan semasa salah.',
