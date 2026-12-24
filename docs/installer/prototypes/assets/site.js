@@ -22,6 +22,31 @@
   window.WA = { DEFAULTS, read, save, reset, digits, messageFor, linkFor, shown }
   window.icon = icon
 
+  // "Dikirim ke mana" of the example app: what the admin form saves and the app page shows.
+  const SENT_KEY = 'websiap-website-proto-kirim-v1'
+  const OFFERED = '0.3.0'
+  const SENT_DEFAULTS = { checked: true, version: OFFERED, rows: [
+    { service: 'Google (huruf tampilan)', what: 'Alamat internet (IP) perangkat yang membuka aplikasi', when: 'selalu' },
+    { service: 'WhatsApp', what: 'Nomor orang tua dan isi pesan, misalnya nama siswa dan jumlah tagihan', when: 'tombol' },
+    { service: 'Login Google', what: 'Google mengetahui siapa yang masuk ke aplikasi', when: 'nyala' },
+    { service: 'Asisten AI pilihan Anda', what: 'Data yang diminta asisten itu dari aplikasi', when: 'nyala' },
+  ] }
+  const WHEN = { selalu: 'Selalu', tombol: 'Saat tombolnya ditekan', nyala: 'Hanya kalau Anda nyalakan' }
+  const escape = text => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
+  window.SENT = {
+    WHEN, OFFERED, escape,
+    read: () => { try { return JSON.parse(localStorage.getItem(SENT_KEY)) || structuredClone(SENT_DEFAULTS) } catch { return structuredClone(SENT_DEFAULTS) } },
+    save: value => localStorage.setItem(SENT_KEY, JSON.stringify(value)),
+    reset: () => localStorage.removeItem(SENT_KEY),
+    // Never "nothing is sent" unless somebody checked it, and then only for that version.
+    html({ checked, version, rows }) {
+      const list = rows.length ? `<ul class="kirim">${rows.map(row => `<li><b>${escape(row.service)}</b><span>${escape(row.what)}</span><small>${WHEN[row.when]}</small></li>`).join('')}</ul>` : ''
+      if (!checked) return `${list}<p>${rows.length ? 'Daftar ini belum selesai kami periksa.' : 'Belum kami periksa. Jangan anggap tidak ada data yang dikirim.'}</p>`
+      const stale = version === OFFERED ? '' : ` Versi yang dipasang sekarang ${OFFERED}, jadi daftarnya bisa berubah.`
+      return `${list}<p>${rows.length ? 'Diperiksa' : 'Kami tidak menemukan pengiriman ke layanan lain. Diperiksa'} pada versi ${escape(version)}.${stale}</p>`
+    },
+  }
+
   const header = `
     <p class="proto-bar"><a href="index.html">Prototipe: daftar layar</a></p>
     <a class="skip" href="#isi">Lewati ke isi</a>
@@ -30,6 +55,7 @@
       <nav class="bar-nav" aria-label="Navigasi utama">
         <a href="beranda.html#aplikasi">Aplikasi</a>
         <a href="kenapa-cloudflare.html">Kenapa Cloudflare</a>
+        <a href="data-anda.html">Data Anda</a>
         <a href="beranda.html#cara">Cara memasang</a>
       </nav>
       <div class="bar-account">
@@ -52,6 +78,7 @@
         <nav aria-label="Bantuan"><h2>Bantuan</h2><ul>
           <li><a href="rencana.html#panduan">Panduan</a></li>
           <li><a href="kenapa-cloudflare.html">Kenapa Cloudflare</a></li>
+          <li><a href="data-anda.html">Data Anda</a></li>
           <li><a href="rencana.html#biaya">Biaya</a></li>
         </ul></nav>
         <nav aria-label="WebSIAP"><h2>WebSIAP</h2><ul>
@@ -68,6 +95,7 @@
     if (page) { page.insertAdjacentHTML('afterbegin', header); page.insertAdjacentHTML('beforeend', footer) }
     for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon, node.dataset.size || 20)
 
+    for (const node of document.querySelectorAll('[data-kirim]')) node.innerHTML = window.SENT.html(window.SENT.read())
     const settings = read()
     // Off or without a number: nothing about WhatsApp stays on the page.
     for (const node of document.querySelectorAll('[data-wa], [data-wa-block]')) if (!shown(settings)) node.remove()

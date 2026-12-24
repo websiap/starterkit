@@ -115,6 +115,32 @@
 .judul { max-width: 76rem; margin: 0 auto; padding: clamp(2rem, 5vw, 4rem) var(--gutter) clamp(2.5rem, 5vw, 4rem); }
 .judul h1 { max-width: 18ch; }
 
+/* Privacy: the dark band on Beranda, the page "Data Anda", and the box on an app page. */
+.privasi .section-head { max-width: 44rem; }
+.peka { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 2.5rem; }
+.peka li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .9rem; padding-top: 1rem; border-top: 2px solid #535458; }
+.peka [data-icon] { grid-row: span 2; margin-top: .15rem; color: #ff9d95; }
+.peka b { font-size: 1.0625rem; }
+.peka li > span:not([data-icon]) { color: var(--kabut); font-size: .9875rem; }
+.janji { max-width: 46rem; margin: 2.25rem 0 0; font-size: clamp(1.1875rem, 2vw, 1.4375rem); font-weight: 700; line-height: 1.45; text-wrap: pretty; }
+.privasi .lanjut { max-width: 46rem; margin-top: 1.25rem; color: var(--kabut); }
+.privasi .lanjut a { color: var(--white); }
+@media (max-width: 760px) { .peka { grid-template-columns: minmax(0, 1fr); } }
+.dua.sama { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+@media (max-width: 760px) { .dua.sama { grid-template-columns: minmax(0, 1fr); } }
+.tegas { max-width: 46rem; margin: 1.75rem 0 0; }
+.kotak-data { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); border: 2px solid var(--ink); border-radius: 18px; background: var(--white); }
+.kotak-data > div { padding: 1.4rem; }
+.kotak-data > div + div { border-left: 2px solid var(--kabut); }
+.kotak-data h3 { display: flex; align-items: center; gap: .6rem; margin: 0 0 .6rem; font-size: 1.0625rem; font-weight: 800; }
+.kotak-data p { margin: 0; color: var(--muted); font-size: .9375rem; }
+.kirim { list-style: none; margin: 0 0 .9rem; padding: 0; }
+.kirim li { display: grid; gap: .1rem; padding: .7rem 0; border-bottom: 1px solid var(--kabut); line-height: 1.45; }
+.kirim li:first-child { padding-top: 0; }
+.kirim span { font-size: .9375rem; }
+.kirim small { font-size: .8125rem; font-weight: 700; color: var(--muted); }
+@media (max-width: 760px) { .kotak-data { grid-template-columns: minmax(0, 1fr); } .kotak-data > div + div { border-left: 0; border-top: 2px solid var(--kabut); } }
+
 /* Footer */
 .kaki { border-top: 2px solid var(--ink); background: var(--white); font-size: .9375rem; }
 .kaki-isi { max-width: 76rem; margin: 0 auto; padding: 3rem var(--gutter) 2rem; display: grid; grid-template-columns: 1.8fr 1fr 1fr 1fr; gap: 2rem; }

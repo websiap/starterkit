@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rilis Bimbel: dikirim ke mana | Prototipe WebSIAP</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="assets/icon-websiap.svg">
+<script src="assets/icons.js"></script>
+<script src="assets/site.js"></script>
+<link rel="stylesheet" href="assets/admin.css">
+</head>
+<body>
+<p class="proto"><a href="index.html">Prototipe: daftar layar</a></p>
+<div class="shell">
+<aside aria-label="Menu admin"><b>WebSIAP</b><span aria-current="page">Rilis</span><span>Tag</span><span>Pemasangan</span><span>Pengguna</span><span>Pengaturan</span><span>Backup</span></aside>
+<main>
+<h1>Rilis: Bimbel</h1>
+<form class="card" novalidate>
+<h2>Dikirim ke mana</h2>
+<p>Layanan di luar akun Cloudflare pemilik yang menerima data dari aplikasi ini. Tampil di halaman aplikasi. “Data disimpan di mana” diisi otomatis dari rilisnya.</p>
+<div id="rows"></div>
+<div class="buttons"><button type="button" class="quiet" id="add">Tambah layanan</button></div>
+<label class="row">Sudah diperiksa, tidak ada layanan lain<input id="checked" type="checkbox" role="switch"></label>
+<div class="field" id="version-field"><label for="version">Diperiksa pada versi</label><select id="version"><option>0.3.0</option><option>0.2.1</option></select><p class="hint">Kalau versi yang ditawarkan lebih baru, halaman aplikasi menyebutkannya.</p></div>
+<p class="error" id="error" role="alert" hidden></p>
+<div class="buttons"><button>Simpan</button><button type="button" class="quiet" id="reset">Kembalikan contoh</button><span id="saved" role="status"></span></div>
+</form>
+<div class="note"><p><b>Catatan prototipe: yang dilihat pengunjung sekarang</b></p><div id="state"></div><a href="aplikasi-bimbel.html#data-judul">Buka halaman Bimbel</a></div>
+</main>
+</div>
+<script>
+const $ = id => document.getElementById(id)
+let rows = []
+const collect = () => [...document.querySelectorAll('.item')].map(item => ({ service: item.querySelector('[name=service]').value.trim(), what: item.querySelector('[name=what]').value.trim(), when: item.querySelector('select').value }))
+function drawRows() {
+  $('rows').innerHTML = rows.map((row, i) => `<div class="item" role="group" aria-label="Layanan ${i + 1}">
+    <div class="field"><label for="s${i}">Layanan</label><input id="s${i}" name="service" maxlength="60" value="${SENT.escape(row.service)}"></div>
+    <div class="field"><label for="w${i}">Data yang dikirim</label><input id="w${i}" name="what" maxlength="160" value="${SENT.escape(row.what)}"></div>
+    <div class="field"><label for="k${i}">Kapan</label><select id="k${i}">${Object.entries(SENT.WHEN).map(([key, label]) => `<option value="${key}"${key === row.when ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
+    <button type="button" class="quiet" data-remove="${i}">Hapus layanan</button></div>`).join('')
+}
+function draw() {
+  const saved = SENT.read()
+  rows = saved.rows; drawRows()
+  $('checked').checked = saved.checked; $('version').value = saved.version; $('version-field').hidden = !saved.checked
+  $('state').innerHTML = SENT.html(saved)
+}
+$('add').onclick = () => { rows = [...collect(), { service: '', what: '', when: 'nyala' }]; drawRows(); $('s' + (rows.length - 1)).focus() }
+$('rows').onclick = event => { const at = event.target.dataset.remove; if (at !== undefined) { rows = collect().filter((_, i) => i !== Number(at)); drawRows() } }
+$('checked').onchange = () => { $('version-field').hidden = !$('checked').checked }
+document.querySelector('form').oninput = () => { $('saved').textContent = '' }
+document.querySelector('form').onsubmit = event => {
+  event.preventDefault()
+  const list = collect(), empty = list.some(row => !row.service || !row.what)
+  $('error').textContent = empty ? 'Isi nama layanan dan data yang dikirim.' : ''; $('error').hidden = !empty
+  if (empty) return
+  SENT.save({ checked: $('checked').checked, version: $('version').value, rows: list }); draw(); $('saved').textContent = 'Tersimpan.'
+}
+$('reset').onclick = () => { SENT.reset(); draw(); $('error').hidden = true; $('saved').textContent = 'Contoh dikembalikan.' }
+draw()
+</script>
+</body>
+</html>

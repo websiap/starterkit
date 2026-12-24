@@ -19,6 +19,9 @@ What was wrong (production, 2026-12-24): 33 apps, none with a screenshot, 25 wit
 - Say `akun Cloudflare`, never only `akun Anda`, where Cloudflare is meant.
 - Say wherever cost comes up that file storage (R2) needs a payment method and that use above the allowance can be billed.
 - No `wrangler`, `token`, `Vectorize`, `R2` or `Worker` on Beranda, app pages or Kenapa Cloudflare.
+- Privacy: accuse no other developer and name no competitor. Never `100% aman` or `tidak mungkin bocor`. The claim is only that the contents of all users' apps are not gathered in one place of ours.
+- `Kode programnya bisa dilihat siapa saja` stands only while the repository is public (checked 2026-12-24: `websiap/starterkit` is public, without a license). Never `open source`.
+- A page never shows or promises an app that is not in the catalog.
 - A screenshot is the real app with fictional data; its caption says so.
 
 ## 2. Roles and access
@@ -37,6 +40,7 @@ Admin writes go through `/api/admin/**` as today. A hidden or unknown app answer
 | `/` | Beranda | `beranda.html` | Catalog, tags, demo address, card picture, WhatsApp settings |
 | `/aplikasi/<usecase>` | One app | `aplikasi-bimbel.html` | That app's release, page data, screenshots, WhatsApp settings |
 | `/kenapa-cloudflare` | Kenapa Cloudflare | `kenapa-cloudflare.html` | Static text, WhatsApp settings |
+| `/data-anda` | Data Anda (§3.6) | `data-anda.html` | Static text, login mode, WhatsApp settings |
 | `/panduan`, `/biaya`, `/tentang`, `/privasi`, `/ketentuan` | §3.4 | outline only | Static text; Tentang needs the owner's data |
 
 All pages are server-rendered and work without JavaScript. They share one header, one footer and one stylesheet (`landing.css`, extended), applied by path in `src/project/head.tsx`. A footer link appears only once its page exists.
@@ -46,16 +50,17 @@ All pages are server-rendered and work without JavaScript. They share one header
 In order:
 1. **Hero.** `Aplikasi milik Anda sendiri, tanpa langganan bulanan.` / `Untuk usaha kecil, sekolah, masjid, dan keluarga. Dipasang sekali di akun Cloudflare gratis milik Anda, lalu dibuka dari HP atau laptop.` The main action is the demos; the second is the steps. A line under them links to Kenapa Cloudflare.
 2. **Demos.** Featured apps with a demo address, in the admin's order; those without R2 first. On phones a row to swipe. While no app has a demo, this section shows the featured apps with `Lihat <app>` only, and the texts that say `coba demo` are left out.
-3. **Catalog by need.** One group per pinned tag, one row per app (name, one line, `Tanpa kartu`). An app is listed once, under its first pinned tag. Groups of a technical tag are folded at the end under `Untuk yang paham teknis`. Apps without a pinned tag go in a last group `Lainnya`. A checkbox (CSS only) hides apps that need R2 and groups that become empty.
-4. **Kios** comparison, linking to Kenapa Cloudflare.
-5. **Steps.** Signing in to WebSIAP (§3.5), Cloudflare account and its confirmation email, permission, address and install, the app's own admin; beside them the extra step for apps with files.
-6. **WhatsApp help** (§4.3), five questions, closing action, footer.
+3. **Privacy.** `Catatan keluarga sebaiknya tidak dititipkan ke orang yang tidak Anda kenal`, three kinds of data (health, money, documents), what a leak means, and what WebSIAP does differently, for a visitor who does not know us either. It names no app. It links to Data Anda and says that a weak password or a fault in an app can still open one owner's data.
+4. **Catalog by need.** One group per pinned tag, one row per app (name, one line, `Tanpa kartu`). An app is listed once, under its first pinned tag. Groups of a technical tag are folded at the end under `Untuk yang paham teknis`. Apps without a pinned tag go in a last group `Lainnya`. A checkbox (CSS only) hides apps that need R2 and groups that become empty.
+5. **Kios** in one paragraph, linking to Kenapa Cloudflare, which now holds the comparison.
+6. **Steps.** Signing in to WebSIAP (§3.5), Cloudflare account and its confirmation email, permission, address and install, the app's own admin; beside them the extra step for apps with files.
+7. **WhatsApp help** (§4.3), four questions (who sees the data moved to Data Anda), closing action, footer.
 
 `Tanpa kartu` means `r2Buckets` of the offered release is empty. Other apps on the demo cards say `Perlu metode pembayaran`. Both are computed, never typed.
 
 ### 3.2 App page
 
-Name, tagline, labels, version; `Coba demo` (only with a demo address, opens in a new tab), `Pasang <app>` (today's install link, through login when needed); for whom; screenshots with captions; what it does; what it needs and costs (computed from the release: accounts, R2, Workers size); install; WhatsApp help naming the app. A section without data is left out, so an app with nothing filled in still has a correct page from its description and release.
+Name, tagline, labels, version; `Coba demo` (only with a demo address, opens in a new tab), `Pasang <app>` (today's install link, through login when needed); for whom; screenshots with captions; what it does; what it needs and costs (computed from the release: accounts, R2, Workers size); where its data is stored and sent (§4.4); install; WhatsApp help naming the app. A section without data is left out, so an app with nothing filled in still has a correct page from its description and release.
 
 ### 3.3 Kenapa Cloudflare
 
@@ -71,7 +76,7 @@ Facts, read from Cloudflare's documentation on 2026-12-24; check again before pu
 - **Panduan:** steps with pictures for the Cloudflare account, connecting, installing, enabling file storage, first admin, backup, update, moving to an own domain; what to do when a step fails.
 - **Biaya:** what WebSIAP charges (nothing now); the free allowance in everyday words; when it stops and when it bills; how to watch use (`Pemakaian & kuota`); links to official prices.
 - **Tentang & Kontak:** who makes WebSIAP and why, contact, hours, relation to Cloudflare (none).
-- **Privasi:** what WebSIAP stores (the account data below, installations with account, name, version and address, encrypted synced tokens), what passes through but is not stored, who processes it, how long, how to delete it, and what happens to a WhatsApp chat. The account data follows `auth.loginMode`. `google-only`: the Google account ID, email address, name and profile picture address that Google sends at sign-in, the username made from the email address, and no member password. `password`: username and hashed password, plus the Google data for whoever signs in with Google while that is on. If the mode ever changed, the page names both, because older accounts keep their data.
+- **Privasi** is the formal policy; Data Anda explains the same in everyday words, and the two must agree. It says what WebSIAP stores (the account data below, installations with account, name, version and address, encrypted synced tokens), what passes through but is not stored, who processes it, how long, how to delete it, and what happens to a WhatsApp chat. The account data follows `auth.loginMode`. `google-only`: the Google account ID, email address, name and profile picture address that Google sends at sign-in, the username made from the email address, and no member password. `password`: username and hashed password, plus the Google data for whoever signs in with Google while that is on. If the mode ever changed, the page names both, because older accounts keep their data.
 - **Ketentuan:** what each side is responsible for, limits of the free help, no uptime promise, each app's license, changes to the terms.
 
 ### 3.5 Signing in
@@ -86,6 +91,35 @@ Production signs members in with Google only (checked 2026-12-24); the prototype
 - The line above the steps names the same accounts. A signed-in visitor sees `Aplikasi saya` in both modes.
 - With `auth.publicSignup` off, there is no `Daftar`, and step 1 says `Pendaftaran akun baru sedang ditutup.`
 
+### 3.6 Data Anda
+
+What is stored where; who can see it; what a leak at WebSIAP would and would not expose; `Kenapa saya harus percaya WebSIAP?`; withdrawing the permission; deleting everything. The Google wording and the list of stored account data follow `auth.loginMode` (§3.5).
+
+Every claim and where it comes from (read 2026-12-24). Check again when one of these files changes:
+
+| Claim | Source |
+|---|---|
+| WebSIAP keeps the Google ID, email, name and picture address | `auth_google_identities`, `users.profile_email`, `display_name`, `avatar_url` (`src/features/auth/plugin.ts`, `googleLogin` in `server.ts`) |
+| It keeps account ID and name, Worker, app, version, address and domain of each installation; its admins can list them | `installer_0001`, `installer_0004` in `src/features/installer/plugin.ts`; `allInstallations` in `server.ts` |
+| A synced permission is locked in the browser; we never get the passphrase. Guessing a weak one offline is possible | `deploy/vault.ts` (PBKDF2, 600,000 rounds, at least 10 characters; AES-GCM), `installer_vaults` |
+| Permission, app keys and API answers pass through and are not stored or logged | `relay.ts`, `codes.ts`, `usage.ts`, `verify.ts`, `uninstall.ts`; the page sends app keys with the script upload (`deploy/script.ts`) |
+| The recovery kit is in the member's own KV | `deploy/kit.ts` |
+| A backup downloads from the app itself, with a code WebSIAP makes, sets and forgets | `codes.ts`, `app/Tabs.tsx` |
+| The permission could be used to change an app and so read its data | `SCOPES` (`workers-scripts.admin`) and `apiTokenLink` in `deploy/oauth.ts` |
+| An update is code made by WebSIAP and runs only when the member starts it | The upgrade in `app/Upgrade.tsx`; no RPC method, alarm or schedule in the installer upgrades an app |
+| Installed apps do not report to WebSIAP; Shopkit reads region data from `wilayah.websiap.my.id` when its admin refreshes it | Search of the source of all 33 offered releases for our address; only Shopkit has one (`region-data.ts`) |
+| WebSIAP asks an app for its version and whether setup is done, when the member opens Aplikasi saya | `probeApp` in `verify.ts`, `app/Home.tsx` |
+| `Putuskan koneksi` forgets the permission here, not at Cloudflare | `forgetAccount`; nothing in the installer calls a revoke address |
+| Deleting an app removes its database; R2 buckets and Vectorize indexes stay and are named | `uninstall.ts` |
+| There is no button to delete a WebSIAP account; an admin does it, and installations and vault go with it | `routes/api/admin/users/[id].ts`; `ON DELETE CASCADE` |
+| WhatsApp chats are held by whoever answers | Not in the code; shown only while help is on, but Privasi always names it once help has been offered |
+
+**Not confirmed:**
+- The one-hour life of a `Hubungkan Cloudflare` permission comes from this project's own tests (`deploy/oauth.ts`), and whether Cloudflare has a page to revoke it earlier was not found in its documentation.
+- The path to delete an API token (My Profile, API Tokens) is documented for listing and rolling, not for deleting.
+- How soon Cloudflare erases the data of a deleted app is not known, so the page does not say.
+- The search covers source code, not measured traffic.
+
 ## 4. Data and admin
 
 ### 4.1 App page data
@@ -99,6 +133,8 @@ Migration `installer_0008_app_pages` (append only) adds to `installer_apps`:
 | `audience` | Untuk siapa | one per line, at most 6 of 100 characters. `Isi paling banyak 6 baris, masing-masing 100 karakter.` |
 | `features` | Yang bisa dilakukan | one per line, at most 12 of 120. `Isi paling banyak 12 baris, masing-masing 120 karakter.` |
 | `demo_url` | Alamat demo | empty or `https://`, at most 200, no user name or password in it. `Alamat demo harus diawali https://.` |
+| `data_sent` | Dikirim ke mana | §4.4 |
+| `data_sent_version` | Diperiksa pada versi | §4.4 |
 
 and to `installer_tags`: `technical` (`Kelompok teknis`, off by default; on for `developer`).
 
@@ -122,6 +158,22 @@ A section `Bantuan WhatsApp` in `src/features/installer/settings.ts`, so the sta
 - A link is `https://wa.me/<62…>?text=<message>`. `{aplikasi}` becomes the app's title, or `aplikasi WebSIAP` on other pages. Nothing else about the visitor is sent, and no WhatsApp script is loaded.
 - The text says `sementara ini gratis`, and that WebSIAP never asks for a password or login code. That is a rule for whoever answers, too.
 
+### 4.4 Where an app's data goes
+
+**Data disimpan di mana** is computed: `Di akun Cloudflare Anda, di database milik aplikasi ini`, plus file storage when the release has `r2Buckets` and the search index when it has `vectorize`.
+
+**Dikirim ke mana** is typed by an admin in the release editor (prototype `admin-data-aplikasi.html`): up to 12 rows of `Layanan` (60 characters), `Data yang dikirim` (160) and `Kapan` (`Selalu`, `Saat tombolnya ditekan`, `Hanya kalau Anda nyalakan`), stored as JSON in `data_sent`; and a switch `Sudah diperiksa, tidak ada layanan lain` with the version that was checked (`data_sent_version`, null while off). Messages: `Isi nama layanan dan data yang dikirim.` · `Maksimal 12 layanan per aplikasi.` · `Versi yang diperiksa tidak ada.`
+
+| State | The page shows |
+|---|---|
+| Not checked, no rows | `Belum kami periksa. Jangan anggap tidak ada data yang dikirim.` |
+| Not checked, with rows | The rows and `Daftar ini belum selesai kami periksa.` |
+| Checked, with rows | The rows and `Diperiksa pada versi X.` |
+| Checked, no rows | `Kami tidak menemukan pengiriman ke layanan lain. Diperiksa pada versi X.` |
+| Checked, but another version is offered | The same, and `Versi yang dipasang sekarang Y, jadi daftarnya bisa berubah.` |
+
+The box is never left out, unlike other empty sections. Today no app can be `Checked, no rows`: every offered release loads its font from Google Fonts, which gives Google the IP address of each device that opens it. The starter also brings Google sign-in and AI assistants (MCP), both off until the owner uses them. A new form starts with these three rows. Bimbel's list in the prototype was read from the source of 0.3.0.
+
 ## 5. Caching and metadata
 
 **Today** each visit to `/` makes three calls to the `Db` object: public settings (starter middleware), session, catalog. At the free 100,000 object requests a day that ends near 33,000 visits.
@@ -137,6 +189,7 @@ A section `Bantuan WhatsApp` in `src/features/installer/settings.ts`, so the sta
 | `/` | WebSIAP: aplikasi milik Anda sendiri, tanpa langganan bulanan | Aplikasi untuk usaha kecil, sekolah, masjid, dan keluarga. Dipasang sekali di akun Cloudflare gratis milik Anda, lalu dibuka dari HP atau laptop. |
 | `/aplikasi/<usecase>` | `<App>: <summary> \| WebSIAP` | The tagline, at most 160 characters |
 | `/kenapa-cloudflare` | Kenapa Cloudflare? \| WebSIAP | Kenapa aplikasi WebSIAP dipasang di akun Cloudflare milik Anda, apa untungnya, apa tanggung jawabnya, dan kapan WebSIAP tidak cocok. |
+| `/data-anda` | Data Anda: di mana disimpan dan siapa yang bisa melihat \| WebSIAP | Di mana isi aplikasi Anda disimpan, apa yang dicatat WebSIAP, apa yang terbuka kalau WebSIAP bocor, dan cara mencabut izin atau menghapus semuanya. |
 | §3.4 | `<Page> \| WebSIAP` | One sentence, written with the page |
 
 Each page has one `h1`, a canonical address without query, and Open Graph title, description and picture. `/sitemap.xml` lists the static pages that exist and every visible app; `/robots.txt` keeps crawlers out of `/app`, `/admin` and `/api/` (but allows `/api/media/`) and names the sitemap. Copy both files' approach from `usecase/donations` (`sitemap.xml.tsx`, `robots.txt.tsx`, `page-head`). Cloudflare already serves its own `robots.txt` text on the domain: check after the deploy that both parts are there. The starter's renderer writes `<title>` from the site title, so a title per page may need a slot on `main` first; see how Donasi solved it before adding one.
@@ -159,6 +212,9 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 4. **2026-12-24 (proposed, not confirmed):** groups are the pinned tags; no new category field.
 5. **2026-12-24 (proposed, not confirmed):** the app address uses the existing usecase code (`/aplikasi/donations`), which never changes.
 
+6. **2026-12-24 (user):** the site stresses data privacy, above all for family notes: a section on Beranda after the demos, a page Data Anda, and where each app's data is stored and sent.
+7. **2026-12-24 (proposed, not confirmed):** the kiosk comparison moves to Kenapa Cloudflare and one question leaves the FAQ, so Beranda grows by only about 300 px at 360 px.
+
 ## Acceptance
 
 | ID | Check |
@@ -176,9 +232,15 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 | `TC-11` | A replaced screenshot has a new URL; the old file is deleted from the bucket. |
 | `TC-12` | Migration 0008 keeps existing apps, tags and card pictures. |
 | `TC-13` | Browser check: every page at 360 and 1280 px without horizontal overflow or console errors; keyboard reaches every action; the catalog works with JavaScript off. |
-| `TC-14` | Browser check: at 360 px Beranda is less than half of today's height (about 26,000 px; the prototype is about 9,700). |
+| `TC-14` | Browser check: at 360 px Beranda is less than half of today's height (about 26,000 px; the prototype is about 9,950). |
 | `TC-15` | Before launch: somebody who does not know Cloudflare reads Beranda and can say in their own words where the data is, what it costs, and what they must do. |
 | `TC-16` | With `auth.loginMode` `google-only`, `/` has no link to `/signup`, no `Daftar` button and no text asking for a username or password for WebSIAP; app pages name `Akun Google`; `/privasi` names the Google data. With `password`, `/` has `Daftar` and the username step. With signup off, neither mode invites to register. |
+| `TC-17` | `/data-anda` answers 200 and is in the sitemap; no page contains `100% aman`, `tidak mungkin bocor` or `open source`. |
+| `TC-18` | Each state of §4.4 shows its text; an app nobody checked never says that nothing is sent. |
+| `TC-19` | Offering a newer version than the checked one adds the notice without an admin's action. |
+| `TC-20` | `Data disimpan di mana` names file storage only for a release with `r2Buckets`, and the search index only with `vectorize`. |
+| `TC-21` | Bad rows, more than 12 rows or an unknown version are refused with their message; a member gets 403. Text is shown as text, never as HTML. |
+| `TC-22` | Review before launch: every row of the table in §3.6 is checked against the code that will be deployed, and the steps to withdraw a permission are tried on a real Cloudflare account. |
 
 ## Open questions
 
@@ -193,3 +255,9 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 | 7 | Privasi and Ketentuan: who is responsible for the data, which email takes deletion requests, how long are inactive accounts kept, how long are WhatsApp chats kept? | Name one responsible person; delete on request; decide a fixed period. Have somebody with legal knowledge read both. |
 | 8 | Does `Hubungkan Cloudflare` work in production? The handoff says it was never confirmed. | Test it before launch. If it fails, step 3 (`Izinkan WebSIAP memasang`) is not true for visitors: they must make an API token, which is much harder. |
 | 9 | Technical group: are CMS, Feedback, Mailbox, Memokit and VaultKit right there? | Yes. They need technical knowledge, or are a test version (VaultKit). |
+| 10 | Which license does the public repository get? Without one others may read the code but have no clear right to use or change it, and an owner has no written right to keep using their app. | Choose one before launch, with legal advice. Until then the page only says the code can be seen. |
+| 11 | Every app loads its font from Google. Serve it from the app itself? | Yes, once on the starter's `main`, then release the apps. It removes the only thing every app always sends. |
+| 12 | Beranda speaks of family health notes, money and documents, but the catalog has no app for them. Silsilah (family tree) is the nearest and is under review; Keluarga Kita has no code; Catat Bareng is hidden. | Keep the section, naming no app. When Silsilah passes its review, link it there. Do not advertise a family notes app before one is offered. |
+| 13 | Who checks `Dikirim ke mana` for the other 32 apps? | Check the five demo apps and Silsilah before launch; the others honestly say `Belum kami periksa`. |
+| 14 | May members delete their own WebSIAP account? Today only an admin can. | Yes, build a button; until then answer requests within a fixed time, and decide how long our own backups keep deleted accounts. |
+| 15 | How long are WhatsApp help chats kept, and who can read them? | One phone, no cloud backup shared with others, and deletion after a fixed period. See question 7. |
