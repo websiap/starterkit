@@ -59,16 +59,17 @@ const REPORT_LIST: ListSpec = {
   },
 }
 
-/** Filters beyond the shared list parameters: `from` and `to` (local dates), `employee` (user id), `shift` (the employee's current shift). Malformed values are ignored. */
+/** Filters beyond the shared list parameters: `from` and `to` (local dates), `employee` (user id), `shift` (the employee's current shift; several ids separated by commas). Malformed values are ignored. */
 function extraFilters(params: URLSearchParams): { where: string; params: SqlStorageValue[] } {
   const where: string[] = []
   const values: SqlStorageValue[] = []
   const from = params.get('from'); const to = params.get('to')
-  const employee = Number(params.get('employee')); const shift = Number(params.get('shift'))
+  const employee = Number(params.get('employee'))
+  const shifts = (params.get('shift') ?? '').split(',').map(Number).filter(isId).slice(0, 50)
   if (isIsoDate(from)) { where.push('attendance.date >= ?'); values.push(from) }
   if (isIsoDate(to)) { where.push('attendance.date <= ?'); values.push(to) }
   if (isId(employee)) { where.push('attendance.user_id = ?'); values.push(employee) }
-  if (isId(shift)) { where.push('employees.shift_id = ?'); values.push(shift) }
+  if (shifts.length) { where.push(`employees.shift_id IN (${shifts.map(() => '?').join(', ')})`); values.push(...shifts) }
   return { where: where.join(' AND ') || '1 = 1', params: values }
 }
 

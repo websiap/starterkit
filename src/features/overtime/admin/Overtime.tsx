@@ -1,27 +1,30 @@
 /** @jsxImportSource react */
-import { useQuery } from '@tanstack/react-query'
 import { Image as ImageIcon } from 'lucide-react'
 import { clock, dayOf, duration, shortDate } from '@/features/attendance/app/format'
-import type { Employee } from '@/features/employees/contract'
-import type { ListPage } from '@/features/list/contract'
+import type { Settings } from '@/features/attendance/contract'
+import { EmployeeChip, PeriodFilter, usePeriod } from '@/features/common/PeriodFilter'
 import type { AdminOvertime } from '@/features/overtime/contract'
 import { useSettings } from '@/features/attendance/admin/useSettings'
 import { Badge } from '@/ui/components/badge'
-import { Input } from '@/ui/components/input'
-import { Label } from '@/ui/components/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
+import type { DateRange } from '@/ui/period'
 
 const FACETS: Facet[] = [{ id: 'punch', title: 'Status', options: [{ value: 'open', label: 'Berjalan' }, { value: 'done', label: 'Selesai' }] }]
+const FACET_IDS = FACETS.map((facet) => facet.id)
 const EXTRA = ['from', 'to', 'employee'] as const
-const ALL = 'all'
 
 export default function Overtime() {
-  const table = useDataTable<AdminOvertime>({ endpoint: '/api/admin/overtime', facets: ['punch'], defaultSort: '-date', extra: EXTRA })
   const settings = useSettings()
-  const employees = useQuery<ListPage<Employee>>({ queryKey: ['/api/admin/employees?size=100'] })
-  const time = clock(settings?.timezone ?? 'Asia/Jakarta')
+  const period = usePeriod(settings?.timezone)
+  return settings && period ? <OvertimeTable settings={settings} period={period} /> : <Skeleton className="h-96 w-full" />
+}
+
+function OvertimeTable({ settings, period }: { settings: Settings; period: DateRange }) {
+  const table = useDataTable<AdminOvertime>({ endpoint: '/api/admin/overtime', facets: FACET_IDS, defaultSort: '-date', extra: EXTRA })
+  const picked = table.extra.employee
+  const time = clock(settings.timezone)
   const at = (iso: string | null) => iso ? time.format(new Date(iso)) : '–'
 
   const columns: Column<AdminOvertime>[] = [
@@ -39,16 +42,7 @@ export default function Overtime() {
 
   return <div className="space-y-6">
     <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Lembur insidental</h1><p className="text-sm text-muted-foreground">Lembur yang dimulai dan diselesaikan sendiri oleh karyawan, dengan instruksi, foto, dan lokasi. Lembur dari jam pulang dan hari libur ada di Laporan.</p></div>
-    <div className="grid gap-4 sm:grid-cols-3" role="group" aria-label="Filter lembur">
-      <div className="space-y-1.5"><Label htmlFor="ot-from">Dari tanggal</Label><Input id="ot-from" type="date" value={table.extra.from ?? ''} max={table.extra.to || undefined} onChange={(e) => table.setExtra({ from: e.target.value })} /></div>
-      <div className="space-y-1.5"><Label htmlFor="ot-to">Sampai tanggal</Label><Input id="ot-to" type="date" value={table.extra.to ?? ''} min={table.extra.from || undefined} onChange={(e) => table.setExtra({ to: e.target.value })} /></div>
-      <div className="space-y-1.5"><Label htmlFor="ot-employee">Karyawan</Label>
-        <Select value={table.extra.employee || ALL} onValueChange={(value) => table.setExtra({ employee: value === ALL ? '' : value })}>
-          <SelectTrigger id="ot-employee" className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value={ALL}>Semua karyawan</SelectItem>{employees.data?.items.map((e) => <SelectItem key={e.user_id} value={String(e.user_id)}>{e.name}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
-    </div>
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(r) => r.id} searchPlaceholder="Cari nama atau instruksi…" empty="Belum ada lembur insidental." />
+    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(r) => r.id} searchPlaceholder="Cari nama atau instruksi…" empty="Tidak ada lembur insidental pada rentang ini."
+      toolbar={<><PeriodFilter value={period} timezone={settings.timezone} onChange={table.setExtra} />{picked && <EmployeeChip name={table.data?.items.find((r) => String(r.user_id) === picked)?.name ?? 'Satu karyawan'} onClear={() => table.setExtra({ employee: '' })} />}</>} />
   </div>
 }

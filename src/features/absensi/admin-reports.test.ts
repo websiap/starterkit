@@ -89,6 +89,8 @@ describe('report list', () => {
     expect((await list(admin, `?employee=${aliceId}`)).total).toBe(3)
     expect(await names(admin, `?shift=${afternoon.id}`)).toEqual(['carol 2026-11-03'])
     expect((await list(admin, `?shift=${shiftId}`)).total).toBe(4)
+    expect((await list(admin, `?shift=${shiftId},${afternoon.id}`)).total).toBe(5)
+    expect((await list(admin, `?shift=${afternoon.id},x`)).total).toBe(1)
     expect(await names(admin, '?status=on_time')).toEqual(['alice 2026-11-02'])
     expect((await list(admin, '?status=late')).total).toBe(4)
     expect(await names(admin, '?punch=open&from=2026-11-04')).toEqual(['alice 2026-11-09'])

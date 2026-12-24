@@ -1,51 +1,47 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Eye, Image as ImageIcon, MoreHorizontal, Pencil, Plus, FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { clock, dayOf, duration, shortDate } from '@/features/attendance/app/format'
 import { formatMinutes } from '@/features/attendance/hours'
+import { EmployeeChip, PeriodFilter, usePeriod } from '@/features/common/PeriodFilter'
 import type { Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
-import { EXPORT_MAX_ROWS, type DashboardSummary, type ReportRow } from '@/features/reports/contract'
+import { EXPORT_MAX_ROWS, type ReportRow } from '@/features/reports/contract'
 import { useSettings } from '@/features/attendance/admin/useSettings'
+import type { Settings } from '@/features/attendance/contract'
 import type { Shift } from '@/features/shifts/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
-import { Input } from '@/ui/components/input'
-import { Label } from '@/ui/components/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Skeleton } from '@/ui/components/skeleton'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
+import type { DateRange } from '@/ui/period'
 import { CorrectionDialog, type CorrectionTarget } from './CorrectionDialog'
 
 const FACETS: Facet[] = [
   { id: 'status', title: 'Status', options: [{ value: 'on_time', label: 'Tepat waktu' }, { value: 'late', label: 'Terlambat' }] },
   { id: 'punch', title: 'Pulang', options: [{ value: 'open', label: 'Belum pulang' }, { value: 'done', label: 'Sudah pulang' }] },
 ]
-const FACET_IDS = FACETS.map((facet) => facet.id)
-const EXTRA = ['from', 'to', 'employee', 'shift'] as const
-const ALL = 'all'
+const FACET_IDS = ['shift', ...FACETS.map((facet) => facet.id)]
+const EXTRA = ['from', 'to', 'employee'] as const
 
 export default function Reports() {
-  const table = useDataTable<ReportRow>({ endpoint: '/api/admin/reports', facets: FACET_IDS, defaultSort: '-date', extra: EXTRA })
   const settings = useSettings()
-  const { data: today } = useQuery<DashboardSummary>({ queryKey: ['/api/admin/dashboard'] })
+  const period = usePeriod(settings?.timezone)
+  return settings && period ? <ReportsTable settings={settings} period={period} /> : <Skeleton className="h-96 w-full" />
+}
+
+function ReportsTable({ settings, period }: { settings: Settings; period: DateRange }) {
+  const table = useDataTable<ReportRow>({ endpoint: '/api/admin/reports', facets: FACET_IDS, defaultSort: '-date', extra: EXTRA })
   const employees = useQuery<ListPage<Employee>>({ queryKey: ['/api/admin/employees?size=100'] })
   const shifts = useQuery<ListPage<Shift>>({ queryKey: ['/api/admin/shifts?size=100'] })
   const [correcting, setCorrecting] = useState<{ target: CorrectionTarget } | null>(null)
 
-  // Open on the current month. Once only: clearing the dates afterwards is the admin's choice.
-  const started = useRef(false)
-  useEffect(() => {
-    if (started.current || !today) return
-    started.current = true
-    if (!table.extra.from && !table.extra.to) table.setExtra({ from: `${today.date.slice(0, 7)}-01`, to: today.date })
-  })
-
-  const time = clock(settings?.timezone ?? 'Asia/Jakarta')
+  const time = clock(settings.timezone)
   const at = (iso: string | null) => iso ? time.format(new Date(iso)) : '–'
   const columns: Column<ReportRow>[] = [
     { id: 'name', header: 'Karyawan', sortable: true, cell: (r) => <span className="flex flex-col"><span className="font-medium">{r.name}</span><span className="text-xs text-muted-foreground">@{r.username}{r.shift_name ? ` · ${r.shift_name}` : ''}</span></span> },
@@ -62,8 +58,10 @@ export default function Reports() {
     </span> },
   ]
 
-  const ready = Boolean(settings && employees.data)
-  const set = (key: (typeof EXTRA)[number]) => (value: string) => table.setExtra({ [key]: value === ALL ? '' : value })
+  const ready = Boolean(employees.data)
+  const shiftFacet: Facet = { id: 'shift', title: 'Shift', options: shifts.data?.items.map((s) => ({ value: String(s.id), label: s.name })) ?? [] }
+  const picked = table.extra.employee
+  const pickedName = employees.data?.items.find((e) => String(e.user_id) === picked)?.name ?? table.data?.items.find((r) => String(r.user_id) === picked)?.name ?? 'Satu karyawan'
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -74,24 +72,8 @@ export default function Reports() {
       </div>
     </div>
 
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Filter laporan">
-      <div className="space-y-1.5"><Label htmlFor="report-from">Dari tanggal</Label><Input id="report-from" type="date" value={table.extra.from ?? ''} max={table.extra.to || undefined} onChange={(e) => table.setExtra({ from: e.target.value })} /></div>
-      <div className="space-y-1.5"><Label htmlFor="report-to">Sampai tanggal</Label><Input id="report-to" type="date" value={table.extra.to ?? ''} min={table.extra.from || undefined} onChange={(e) => table.setExtra({ to: e.target.value })} /></div>
-      <div className="space-y-1.5"><Label htmlFor="report-employee">Karyawan</Label>
-        <Select value={table.extra.employee || ALL} onValueChange={set('employee')}>
-          <SelectTrigger id="report-employee" className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value={ALL}>Semua karyawan</SelectItem>{employees.data?.items.map((e) => <SelectItem key={e.user_id} value={String(e.user_id)}>{e.name}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-1.5"><Label htmlFor="report-shift">Shift (saat ini)</Label>
-        <Select value={table.extra.shift || ALL} onValueChange={set('shift')}>
-          <SelectTrigger id="report-shift" className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value={ALL}>Semua shift</SelectItem>{shifts.data?.items.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
-    </div>
-
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(r) => r.id} searchPlaceholder="Cari nama atau username…" empty="Tidak ada absensi pada rentang ini."
+    <DataTable table={table} columns={columns} facets={[shiftFacet, ...FACETS]} rowKey={(r) => r.id} searchPlaceholder="Cari nama atau username…" empty="Tidak ada absensi pada rentang ini."
+      toolbar={<><PeriodFilter value={period} timezone={settings.timezone} onChange={table.setExtra} />{picked && <EmployeeChip name={pickedName} onClear={() => table.setExtra({ employee: '' })} />}</>}
       actions={(r) => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk absensi ${r.name} ${r.date}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
@@ -99,9 +81,9 @@ export default function Reports() {
           <DropdownMenuItem disabled={!ready} onSelect={() => setCorrecting({ target: { id: r.id, name: r.name, check_in_at: r.check_in_at, check_out_at: r.check_out_at } })}><Pencil />Koreksi</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>} />
-    <p className="text-xs text-muted-foreground">Ekspor CSV memakai filter di atas dan memuat paling banyak {EXPORT_MAX_ROWS.toLocaleString('id-ID')} baris; persempit rentang tanggal bila lebih banyak.</p>
+    <p className="text-xs text-muted-foreground">Ekspor CSV memakai filter di atas dan memuat paling banyak {EXPORT_MAX_ROWS.toLocaleString('id-ID')} baris; persempit rentang tanggal bila lebih banyak. Shift adalah shift karyawan saat ini, bukan saat absen itu dicatat.</p>
 
-    {correcting && settings && employees.data && <CorrectionDialog target={correcting.target} employees={employees.data.items} timezone={settings.timezone}
+    {correcting && employees.data && <CorrectionDialog target={correcting.target} employees={employees.data.items} timezone={settings.timezone}
       onClose={() => setCorrecting(null)} onDone={(message) => { toast.success(message); setCorrecting(null) }} />}
   </div>
 }
