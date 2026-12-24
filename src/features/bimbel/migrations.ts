@@ -536,4 +536,44 @@ export const migrations: Migration[] = [
   DROP TABLE bimbel_bills;
   DROP TABLE bimbel_tariffs;`,
   },
+  {
+    // Student attendance and session packages (SPEC 3, 6.14 to 6.16). Only new tables and two columns: no row of v0.4.0
+    // changes. A lot is what a settled package line gives; `free`, and `lot_id` and `owed` on a lesson, are worked out by one
+    // function (packages.ts) and kept so that a list of students reads indexes and not their whole history.
+    name: 'bimbel_0006_student_attendance',
+    sql: `ALTER TABLE bimbel_invoice_lines ADD COLUMN sessions INTEGER CHECK(sessions IS NULL OR (sessions > 0 AND enrollment_fee_id IS NOT NULL));
+  ALTER TABLE bimbel_credit_notes ADD COLUMN sessions INTEGER NOT NULL DEFAULT 0 CHECK(sessions >= 0);
+  CREATE TABLE bimbel_session_lots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    line_id INTEGER NOT NULL UNIQUE REFERENCES bimbel_invoice_lines(id),
+    enrollment_id INTEGER NOT NULL REFERENCES bimbel_enrollments(id),
+    granted_on TEXT NOT NULL CHECK(granted_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    expires_on TEXT CHECK(expires_on IS NULL OR (expires_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND expires_on >= granted_on)),
+    free INTEGER NOT NULL CHECK(free >= 0)
+  );
+  CREATE INDEX bimbel_session_lots_enrollment ON bimbel_session_lots(enrollment_id);
+  CREATE INDEX bimbel_session_lots_free ON bimbel_session_lots(enrollment_id, expires_on) WHERE free > 0;
+  CREATE TABLE bimbel_student_attendance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    branch_id INTEGER NOT NULL REFERENCES bimbel_branches(id),
+    enrollment_id INTEGER NOT NULL REFERENCES bimbel_enrollments(id),
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    start_min INTEGER NOT NULL CHECK(start_min BETWEEN 0 AND 1439),
+    status TEXT NOT NULL CHECK(status IN ('hadir', 'izin', 'alpa')),
+    teacher_id INTEGER REFERENCES bimbel_teachers(id),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 200),
+    lot_id INTEGER REFERENCES bimbel_session_lots(id),
+    owed INTEGER NOT NULL DEFAULT 0 CHECK(owed IN (0, 1)),
+    billed_line_id INTEGER REFERENCES bimbel_invoice_lines(id),
+    recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (${NOW}),
+    UNIQUE (enrollment_id, date, start_min),
+    CHECK(owed = 0 OR lot_id IS NULL)
+  );
+  CREATE INDEX bimbel_student_attendance_branch ON bimbel_student_attendance(branch_id, date);
+  CREATE INDEX bimbel_student_attendance_unbilled ON bimbel_student_attendance(enrollment_id, date) WHERE billed_line_id IS NULL;
+  CREATE INDEX bimbel_student_attendance_owed ON bimbel_student_attendance(enrollment_id) WHERE owed = 1;
+  CREATE INDEX bimbel_student_attendance_lot ON bimbel_student_attendance(lot_id) WHERE lot_id IS NOT NULL;
+  CREATE INDEX bimbel_student_attendance_billed ON bimbel_student_attendance(billed_line_id) WHERE billed_line_id IS NOT NULL;`,
+  },
 ]

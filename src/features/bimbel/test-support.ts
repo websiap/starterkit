@@ -249,5 +249,5 @@ export async function refused(send: () => Promise<Response>, status: number, err
   expect([answer.status, (await answer.json<{ error: string }>()).error]).toEqual([status, error])
   expect(await withSql(snapshot)).toEqual(before)
 }
-const TABLES = ['invoices', 'invoice_lines', 'allocations', 'payments', 'receipt_counters', 'cash', 'balance', 'credit_notes', 'audit', 'transfer_requests', 'transfer_request_invoices']
+const TABLES = ['invoices', 'invoice_lines', 'allocations', 'payments', 'receipt_counters', 'cash', 'balance', 'credit_notes', 'session_lots', 'student_attendance', 'audit', 'transfer_requests', 'transfer_request_invoices']
 export const snapshot = (sql: SqlStorage) => TABLES.map(name => JSON.stringify(sql.exec(`SELECT * FROM bimbel_${name}`).toArray()))

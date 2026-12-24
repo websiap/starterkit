@@ -6,14 +6,16 @@ import { billedBefore } from './enrollments'
 import { generateFor } from './invoices'
 import { getReceipt, pay, publicReceipt, voidReceipt } from './payments'
 import { localDate, monthOf, yearOf } from './time'
+import { moneyProblemsIn } from './test-support'
 
 // bimbel_0004_programs moves the data of v0.2.1 (SPEC 6.18, TC-17 and TC-18), bimbel_0005_balance drops what it was copied
-// from and adds phase B, and the code of this build goes on with the result.
+// from and adds phase B, bimbel_0006_student_attendance adds phase C, and the code of this build goes on with the result.
 
 const before = (name: string) => migrations.slice(0, migrations.findIndex(m => m.name === name))
 /** Every migration a database of that release has applied. */
 const V021 = before('bimbel_0004_programs')
 const V030 = before('bimbel_0005_balance')
+const V040 = before('bimbel_0006_student_attendance')
 
 type Rows = Record<string, SqlStorageValue>[]
 const all = (sql: SqlStorage, query: string): Rows => sql.exec(query).toArray()
@@ -63,6 +65,8 @@ function bill(sql: SqlStorage, id: number, studentId: number, offset: number, am
 
 /** What each student was invoiced, paid and owes; a cancelled bill counts for nothing. */
 const OLD_TOTALS = "SELECT student_id, sum(iif(status = 'batal', 0, amount)) AS total, sum(iif(status = 'batal', 0, paid)) AS paid, sum(iif(status = 'batal', 0, amount - paid)) AS owed FROM bimbel_bills GROUP BY 1 ORDER BY 1"
+/** Lines, invoices, balances and requests that do not add up. The cash of the made-up old rows is compared by itself. */
+const moneyOf = (sql: SqlStorage) => moneyProblemsIn(sql).filter(problem => !problem.startsWith('cash '))
 const TOTALS = 'SELECT student_id, sum(iif(voided_at IS NULL, total, 0)) AS total, sum(iif(voided_at IS NULL, paid, 0)) AS paid, sum(owed) AS owed FROM bimbel_invoices GROUP BY 1 ORDER BY 1'
 const CASH_REPORT = "SELECT branch_id, substr(date, 1, 7) AS month, type, category, count(*) AS n, sum(amount) AS total FROM bimbel_cash WHERE voided_at IS NULL GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4"
 
@@ -211,40 +215,41 @@ describe('bimbel_0004_programs (upgrade from v0.2.1)', () => {
   }))
 })
 
+/** v0.2.1 data taken to v0.3.0, then what only v0.3.0 could write: several lines, a discount, one receipt for two invoices. */
+function phaseA(sql: SqlStorage, migrate: (until?: typeof V030) => void) {
+  sql.exec("INSERT INTO bimbel_tariffs (id, level, grade_min, grade_max, amount, valid_from) VALUES (1, 'SD', 1, 6, 250000, '2025-01-01')")
+  for (const id of [1, 2]) student(sql, id)
+  student(sql, 3, { status: 'cuti' })
+  student(sql, 4, { status: 'cuti', branch: 2 })
+  student(sql, 5, { status: 'cuti', archived: true })
+  student(sql, 6, { status: 'keluar' })
+  student(sql, 7, { status: 'cuti', grade: 11 }) // no price, so never billed
+  bill(sql, 1, 1, -1, 250000, [{ amount: 100000 }, { amount: 50000, voided: true }])
+  bill(sql, 2, 2, 0, 250000)
+  bill(sql, 3, 3, -4, 250000, [{ amount: 250000 }]) // on leave since: nothing after that month
+  bill(sql, 4, 4, 0, 250000)
+  bill(sql, 5, 5, -1, 250000)
+  bill(sql, 6, 6, -5, 250000, [], true)
+  migrate(V030)
+  const start = `${month(-1).first.slice(0, 7)}-10`
+  sql.exec(`INSERT INTO bimbel_programs (id, name) VALUES (2, 'Intensif');
+    INSERT INTO bimbel_fee_items (id, program_id, name, category, plan_type, params) VALUES (3, 2, 'Daftar', 'Pendaftaran', 'one_time', '{}'),
+      (4, 2, 'Paket', 'Paket', 'installment', '{"dp":300000,"count":2,"interval":1,"dueDay":10}'), (5, 2, 'Modul', 'Modul', 'recurring', '{"interval":6,"periods":null,"dueDay":5,"prorate":false}');
+    INSERT INTO bimbel_enrollments (id, student_id, program_id, branch_id, start_on, status) VALUES (101, 2, 2, 1, '${start}', 'aktif'), (102, 3, 2, 1, '${start}', 'aktif'), (103, 3, 2, 1, '${start}', 'berhenti');
+    INSERT INTO bimbel_enrollment_fees (id, enrollment_id, fee_item_id, amount, plan_type, params) VALUES (201, 101, 3, 100000, 'one_time', '{}'),
+      (202, 101, 4, 900000, 'installment', '{"dp":300000,"count":2,"interval":1,"dueDay":10}'), (203, 102, 5, 60000, 'recurring', '{"interval":6,"periods":null,"dueDay":5,"prorate":false}');
+    INSERT INTO bimbel_invoices (id, number, branch_id, student_id, issued_on, due_on, total, paid, owed, voided_at, void_reason) VALUES
+      (11, 'INV/SBY/2026/000091', 1, 2, '${start}', '${start}', 380000, 330000, 50000, NULL, NULL), (12, 'INV/SBY/2026/000092', 1, 2, '${start}', '${month(0).first}', 300000, 300000, 0, NULL, NULL),
+      (13, 'INV/SBY/2026/000093', 1, 3, '${start}', '${start}', 60000, 0, 60000, NULL, NULL), (14, 'INV/SBY/2026/000094', 1, 2, '${start}', '${start}', 5000, 0, 0, '2026-06-06T00:00:00.000Z', 'Salah');
+    INSERT INTO bimbel_invoice_lines (id, invoice_id, enrollment_fee_id, period_key, category, description, unit_price, discount, amount, holds_period) VALUES
+      (21, 11, 201, 'once', 'Pendaftaran', 'Daftar', 100000, 20000, 80000, 1), (22, 11, 202, 'dp', 'Paket', 'Paket, DP', 300000, 0, 300000, 1), (23, 12, 202, 'cicil-1', 'Paket', 'Paket, cicilan 1 dari 2', 300000, 0, 300000, 1),
+      (24, 13, 203, '${start.slice(0, 7)}', 'Modul', 'Modul', 60000, 0, 60000, 1), (25, 14, 202, 'cicil-2', 'Paket', 'Paket', 5000, 0, 5000, 0);
+    INSERT INTO bimbel_payments (id, branch_id, student_id, number, token, payer_name, paid_on, method, amount, recorded_by) VALUES (91, 1, 2, 'KW/SBY/2026/06/0091', 'yyyyyyyyyyyyyyyyyyyy91', 'Ibu', '2026-06-20', 'tunai', 630000, 1);
+    INSERT INTO bimbel_allocations (line_id, amount, payment_id) VALUES (21, 80000, 91), (22, 250000, 91), (23, 300000, 91);
+    INSERT INTO bimbel_cash (branch_id, date, type, category, amount, source, source_id) VALUES (1, '2026-06-20', 'masuk', 'Pendaftaran', 80000, 'pembayaran', 91), (1, '2026-06-20', 'masuk', 'Paket', 550000, 'pembayaran', 91)`)
+}
+
 describe('bimbel_0005_balance', () => {
-  /** v0.2.1 data taken to v0.3.0, then what only v0.3.0 could write: several lines, a discount, one receipt for two invoices. */
-  function phaseA(sql: SqlStorage, migrate: (until?: typeof V030) => void) {
-    sql.exec("INSERT INTO bimbel_tariffs (id, level, grade_min, grade_max, amount, valid_from) VALUES (1, 'SD', 1, 6, 250000, '2025-01-01')")
-    for (const id of [1, 2]) student(sql, id)
-    student(sql, 3, { status: 'cuti' })
-    student(sql, 4, { status: 'cuti', branch: 2 })
-    student(sql, 5, { status: 'cuti', archived: true })
-    student(sql, 6, { status: 'keluar' })
-    student(sql, 7, { status: 'cuti', grade: 11 }) // no price, so never billed
-    bill(sql, 1, 1, -1, 250000, [{ amount: 100000 }, { amount: 50000, voided: true }])
-    bill(sql, 2, 2, 0, 250000)
-    bill(sql, 3, 3, -4, 250000, [{ amount: 250000 }]) // on leave since: nothing after that month
-    bill(sql, 4, 4, 0, 250000)
-    bill(sql, 5, 5, -1, 250000)
-    bill(sql, 6, 6, -5, 250000, [], true)
-    migrate(V030)
-    const start = `${month(-1).first.slice(0, 7)}-10`
-    sql.exec(`INSERT INTO bimbel_programs (id, name) VALUES (2, 'Intensif');
-      INSERT INTO bimbel_fee_items (id, program_id, name, category, plan_type, params) VALUES (3, 2, 'Daftar', 'Pendaftaran', 'one_time', '{}'),
-        (4, 2, 'Paket', 'Paket', 'installment', '{"dp":300000,"count":2,"interval":1,"dueDay":10}'), (5, 2, 'Modul', 'Modul', 'recurring', '{"interval":6,"periods":null,"dueDay":5,"prorate":false}');
-      INSERT INTO bimbel_enrollments (id, student_id, program_id, branch_id, start_on, status) VALUES (101, 2, 2, 1, '${start}', 'aktif'), (102, 3, 2, 1, '${start}', 'aktif'), (103, 3, 2, 1, '${start}', 'berhenti');
-      INSERT INTO bimbel_enrollment_fees (id, enrollment_id, fee_item_id, amount, plan_type, params) VALUES (201, 101, 3, 100000, 'one_time', '{}'),
-        (202, 101, 4, 900000, 'installment', '{"dp":300000,"count":2,"interval":1,"dueDay":10}'), (203, 102, 5, 60000, 'recurring', '{"interval":6,"periods":null,"dueDay":5,"prorate":false}');
-      INSERT INTO bimbel_invoices (id, number, branch_id, student_id, issued_on, due_on, total, paid, owed, voided_at, void_reason) VALUES
-        (11, 'INV/SBY/2026/000091', 1, 2, '${start}', '${start}', 380000, 330000, 50000, NULL, NULL), (12, 'INV/SBY/2026/000092', 1, 2, '${start}', '${month(0).first}', 300000, 300000, 0, NULL, NULL),
-        (13, 'INV/SBY/2026/000093', 1, 3, '${start}', '${start}', 60000, 0, 60000, NULL, NULL), (14, 'INV/SBY/2026/000094', 1, 2, '${start}', '${start}', 5000, 0, 0, '2026-06-06T00:00:00.000Z', 'Salah');
-      INSERT INTO bimbel_invoice_lines (id, invoice_id, enrollment_fee_id, period_key, category, description, unit_price, discount, amount, holds_period) VALUES
-        (21, 11, 201, 'once', 'Pendaftaran', 'Daftar', 100000, 20000, 80000, 1), (22, 11, 202, 'dp', 'Paket', 'Paket, DP', 300000, 0, 300000, 1), (23, 12, 202, 'cicil-1', 'Paket', 'Paket, cicilan 1 dari 2', 300000, 0, 300000, 1),
-        (24, 13, 203, '${start.slice(0, 7)}', 'Modul', 'Modul', 60000, 0, 60000, 1), (25, 14, 202, 'cicil-2', 'Paket', 'Paket', 5000, 0, 5000, 0);
-      INSERT INTO bimbel_payments (id, branch_id, student_id, number, token, payer_name, paid_on, method, amount, recorded_by) VALUES (91, 1, 2, 'KW/SBY/2026/06/0091', 'yyyyyyyyyyyyyyyyyyyy91', 'Ibu', '2026-06-20', 'tunai', 630000, 1);
-      INSERT INTO bimbel_allocations (line_id, amount, payment_id) VALUES (21, 80000, 91), (22, 250000, 91), (23, 300000, 91);
-      INSERT INTO bimbel_cash (branch_id, date, type, category, amount, source, source_id) VALUES (1, '2026-06-20', 'masuk', 'Pendaftaran', 80000, 'pembayaran', 91), (1, '2026-06-20', 'masuk', 'Paket', 550000, 'pembayaran', 91)`)
-  }
   const KEPT = ['students', 'programs', 'fee_items', 'fee_prices', 'enrollments', 'enrollment_fees', 'invoices', 'invoice_lines', 'invoice_counters', 'payments', 'allocations', 'receipt_counters', 'cash', 'billing_runs', 'audit']
 
   it('keeps every row of v0.3.0 and each student’s invoiced, paid and owed amounts, and drops the tables of v0.2.1', () => onOldDatabase((sql, migrate) => {
@@ -305,5 +310,71 @@ describe('bimbel_0005_balance', () => {
     const request = (code: number | null, status = 'terbuka') => sql.exec("INSERT INTO bimbel_transfer_requests (branch_id, student_id, amount, code, payable, status, sent_on, expires_on) VALUES (1, 1, 1000, ?, ?, ?, '2026-07-01', '2026-07-31')", code, 1000 + (code ?? 0), status)
     request(5); request(null); request(null); request(5, 'terpakai')
     expect(() => request(5)).toThrow(/UNIQUE/)
+  }))
+})
+
+describe('bimbel_0006_student_attendance (upgrade from v0.4.0)', () => {
+  /** What only v0.4.0 could write: a discount, a closed leave, an overpayment used and undone, credit notes, a request, a waiting transfer, a late fee. */
+  function phaseB(sql: SqlStorage, migrate: (until?: typeof V030) => void) {
+    phaseA(sql, migrate)
+    migrate(V040)
+    sql.exec(`INSERT INTO bimbel_discounts (id, name, kind, value) VALUES (1, 'Kakak-adik', 'percent', 10);
+      INSERT INTO bimbel_enrollment_fee_discounts (enrollment_fee_id, discount_id, name, kind, value, valid_from) VALUES (203, 1, 'Kakak-adik', 'percent', 10, '${month(0).first.slice(0, 7)}');
+      INSERT INTO bimbel_enrollment_pauses (enrollment_id, from_on, to_on) VALUES (101, '2026-01-01', '2026-01-31');
+      INSERT INTO bimbel_payments (id, branch_id, student_id, number, token, payer_name, paid_on, method, amount, recorded_by) VALUES (92, 1, 2, 'KW/SBY/2026/06/0092', 'yyyyyyyyyyyyyyyyyyyy92', 'Ibu', '2026-06-21', 'tunai', 90000, 1);
+      INSERT INTO bimbel_payments (id, branch_id, student_id, payer_name, paid_on, method, amount, status, plan) VALUES (93, 1, 1, 'Ibu', '2026-06-22', 'transfer', 150000, 'menunggu', '[{"invoiceId":1,"amount":150000}]');
+      INSERT INTO bimbel_cash (branch_id, date, type, category, amount, source, source_id) VALUES (1, '2026-06-21', 'masuk', 'Saldo siswa', 90000, 'pembayaran', 92);
+      INSERT INTO bimbel_balance (id, student_id, branch_id, delta, kind, payment_id) VALUES (1, 2, 1, 90000, 'lebih', 92);
+      INSERT INTO bimbel_balance (id, student_id, branch_id, delta, kind, note) VALUES (2, 2, 1, -50000, 'pakai', 'INV/SBY/2026/000091'), (3, 2, 1, -20000, 'pakai', 'x');
+      INSERT INTO bimbel_balance (id, student_id, branch_id, delta, kind, undoes) VALUES (4, 2, 1, 20000, 'batal', 3);
+      INSERT INTO bimbel_allocations (line_id, amount, balance_id) VALUES (22, 50000, 2);
+      UPDATE bimbel_invoices SET paid = 380000, owed = 0 WHERE id = 11;
+      INSERT INTO bimbel_credit_notes (id, line_id, amount, to_balance, reason) VALUES (1, 23, 100000, 100000, 'Batal ikut'), (2, 24, 10000, 0, 'Harga lama');
+      INSERT INTO bimbel_balance (student_id, branch_id, delta, kind, credit_note_id) VALUES (2, 1, 100000, 'nota', 1);
+      UPDATE bimbel_invoices SET paid = 200000 WHERE id = 12;
+      UPDATE bimbel_invoices SET owed = 50000 WHERE id = 13;
+      INSERT INTO bimbel_invoices (id, number, branch_id, student_id, issued_on, due_on, total, owed, late_of) VALUES (15, 'INV/SBY/2026/000095', 1, 3, '${today}', '${today}', 5000, 5000, 13);
+      INSERT INTO bimbel_invoice_lines (invoice_id, category, description, unit_price, amount) VALUES (15, 'Denda', 'Denda keterlambatan', 5000, 5000);
+      INSERT INTO bimbel_transfer_requests (id, branch_id, student_id, amount, code, payable, sent_on, expires_on) VALUES (1, 1, 3, 50000, 7, 50007, '${today}', '2099-12-31');
+      INSERT INTO bimbel_transfer_request_invoices (request_id, invoice_id, amount) VALUES (1, 13, 50000)`)
+  }
+
+  it('changes no row of v0.4.0 and starts without lessons or packages', () => onOldDatabase((sql, migrate) => {
+    phaseB(sql, migrate)
+    const names = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'bimbel_%' ORDER BY name").toArray().map(row => row.name)
+    expect(names).toContain('bimbel_credit_notes')
+    const columns = new Map(names.map(name => [name, sql.exec<{ name: string }>(`PRAGMA table_info("${name}")`).toArray().map(row => row.name).join(', ')]))
+    const rows = () => names.map(name => [name, all(sql, `SELECT ${columns.get(name)} FROM ${name} ORDER BY 1, 2`)])
+    const old = rows()
+    expect(moneyOf(sql)).toEqual([])
+    migrate()
+
+    expect(rows()).toEqual(old)
+    expect(moneyOf(sql)).toEqual([])
+    expect(all(sql, 'PRAGMA foreign_key_check')).toEqual([])
+    expect(all(sql, 'SELECT count(*) AS n FROM bimbel_invoice_lines WHERE sessions IS NOT NULL')).toEqual([{ n: 0 }])
+    expect(all(sql, 'SELECT count(*) AS n FROM bimbel_credit_notes WHERE sessions <> 0')).toEqual([{ n: 0 }])
+    expect(all(sql, 'SELECT (SELECT count(*) FROM bimbel_student_attendance) AS lessons, (SELECT count(*) FROM bimbel_session_lots) AS lots')).toEqual([{ lessons: 0, lots: 0 }])
+    // Money goes on: the credit note's balance is still there, so the receipt under it can only be voided after the note.
+    expect(voidReceipt(sql, 1, 91, { reason: 'Salah' })).toMatchObject({ status: 409 })
+    expect(pay(sql, 1, 3, { method: 'tunai', invoices: [{ invoiceId: 13, amount: 50000 }] })).toMatchObject({ amount: 50000 })
+  }))
+
+  it('the database itself refuses the same lesson twice, two lots for a line, and a lesson both covered and owed', () => onOldDatabase((sql, migrate) => {
+    phaseB(sql, migrate)
+    migrate()
+    sql.exec('UPDATE bimbel_invoice_lines SET sessions = 8 WHERE id = 22')
+    const lot = (id: number, over = '') => sql.exec(`INSERT INTO bimbel_session_lots (id, line_id, enrollment_id, granted_on, expires_on, free) VALUES (?, 22, 101, '2026-07-01', ${over || 'NULL'}, 8)`, id)
+    expect(() => lot(1, "'2026-06-30'")).toThrow(/CHECK/)
+    lot(1)
+    expect(() => lot(2)).toThrow(/UNIQUE/)
+    expect(() => sql.exec('UPDATE bimbel_session_lots SET free = -1')).toThrow(/CHECK/)
+    expect(() => sql.exec('UPDATE bimbel_invoice_lines SET sessions = 1 WHERE enrollment_fee_id IS NULL')).toThrow(/CHECK/)
+    const lesson = (start: number, status: string, lotId: number | null, owed: number) => sql.exec("INSERT INTO bimbel_student_attendance (branch_id, enrollment_id, date, start_min, status, lot_id, owed) VALUES (1, 101, '2026-07-01', ?, ?, ?, ?)", start, status, lotId, owed)
+    lesson(900, 'hadir', 1, 0)
+    expect(() => lesson(900, 'izin', null, 0)).toThrow(/UNIQUE/)
+    expect(() => lesson(960, 'hadir', 1, 1)).toThrow(/CHECK/)
+    expect(() => lesson(960, 'sakit', null, 0)).toThrow(/CHECK/)
+    lesson(960, 'alpa', null, 1)
   }))
 })

@@ -15,7 +15,7 @@ describe('migration and plugin', () => {
     expect(tables).toEqual([
       'bimbel_allocations', 'bimbel_attendance', 'bimbel_audit', 'bimbel_balance', 'bimbel_billing_runs', 'bimbel_branches', 'bimbel_cash', 'bimbel_credit_notes', 'bimbel_discounts',
       'bimbel_enrollment_fee_discounts', 'bimbel_enrollment_fees', 'bimbel_enrollment_pauses', 'bimbel_enrollments', 'bimbel_fee_items', 'bimbel_fee_prices', 'bimbel_invoice_counters', 'bimbel_invoice_lines', 'bimbel_invoices',
-      'bimbel_kiosk_pairings', 'bimbel_kiosks', 'bimbel_payments', 'bimbel_programs', 'bimbel_promotions', 'bimbel_receipt_counters', 'bimbel_sessions', 'bimbel_staff', 'bimbel_student_promotions', 'bimbel_students',
+      'bimbel_kiosk_pairings', 'bimbel_kiosks', 'bimbel_payments', 'bimbel_programs', 'bimbel_promotions', 'bimbel_receipt_counters', 'bimbel_session_lots', 'bimbel_sessions', 'bimbel_staff', 'bimbel_student_attendance', 'bimbel_student_promotions', 'bimbel_students',
       'bimbel_teacher_branches', 'bimbel_teacher_levels', 'bimbel_teachers', 'bimbel_transfer_request_invoices', 'bimbel_transfer_requests',
     ])
     expect(plugin.rowlessTables).toEqual(['bimbel_kiosk_pairings'])
