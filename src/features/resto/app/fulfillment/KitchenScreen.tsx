@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,6 +13,7 @@ import { SERVICE_TYPE_LABELS } from '../cashier/labels'
 import Freshness from './Freshness'
 import { useFallbackInterval } from '../live'
 import { advanceItems, timeOf } from './status'
+import { SoundHint, useArrivalSound } from '../sound'
 
 // One card per bill and station: everything one kitchen makes for one order, finished with one tap (or started and
 // finished with two when the outlet keeps the two-step kitchen). Age cues are words as well as colors.
@@ -70,30 +71,6 @@ function Card({ card, twoStep, now, busy, run }: { card: KitchenCard; twoStep: b
   </li>
 }
 
-/** A short beep when a new card arrives, unless this device muted it. */
-function useNewCardSound(keys: string | undefined, muted: boolean) {
-  const seen = useRef<Set<string> | null>(null)
-  useEffect(() => {
-    if (keys === undefined) return
-    const now = new Set(keys ? keys.split(',') : [])
-    const fresh = seen.current !== null && [...now].some((k) => !seen.current!.has(k))
-    seen.current = now
-    if (!fresh || muted) return
-    try {
-      const audio = new AudioContext()
-      const tone = audio.createOscillator()
-      const gain = audio.createGain()
-      tone.frequency.value = 880
-      gain.gain.setValueAtTime(0.2, audio.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.4)
-      tone.connect(gain).connect(audio.destination)
-      tone.onended = () => void audio.close()
-      tone.start()
-      tone.stop(audio.currentTime + 0.4)
-    } catch { /* no audio on this device */ }
-  }, [keys, muted])
-}
-
 export function KitchenBoard({ outletId, hideHeading = false }: { outletId: number; hideHeading?: boolean }) {
   const poll = useFallbackInterval()
   const [station, setStation] = useState<number | null>(null)
@@ -104,7 +81,7 @@ export function KitchenBoard({ outletId, hideHeading = false }: { outletId: numb
   const url = `/api/resto/outlets/${outletId}/queue${station === null ? '' : `?stationId=${station}`}`
   const queue = useQuery<KitchenQueue>({ queryKey: [url], refetchInterval: poll })
   const cards = queue.data ? cardsOf(queue.data.items) : undefined
-  useNewCardSound(cards?.map((c) => c.key).join(','), muted)
+  useArrivalSound(cards?.map((c) => c.key).join(','), muted, 880)
   const twoStep = queue.data?.twoStepKitchen ?? false
 
   const run = async (card: KitchenCard, to: ItemStatus, items: QueueItem[]) => {
@@ -127,6 +104,7 @@ export function KitchenBoard({ outletId, hideHeading = false }: { outletId: numb
       </div>
       <Button variant="outline" size="sm" onClick={toggleSound} aria-pressed={!muted}>{muted ? <VolumeX /> : <Volume2 />}{muted ? 'Suara mati' : 'Suara aktif'}</Button>
     </div>
+    <SoundHint muted={muted} />
     <Freshness query={queue} />
     {queue.isPending && <Skeleton className="h-40 w-full" />}
     {queue.data && !stations.length && <Alert role="status"><AlertDescription>Anda belum ditugaskan ke stasiun dapur mana pun. Minta supervisor menugaskan stasiun di pengaturan outlet.</AlertDescription></Alert>}

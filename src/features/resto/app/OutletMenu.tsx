@@ -349,7 +349,7 @@ export default function OutletMenu() {
       </TabsContent>}
     </Tabs>}
 
-    {seeding && <FormDialog title="Isi contoh menu?" description="Menu berikut ditambahkan ke katalog dan langsung dijual di outlet ini. Harga bisa diubah dan menu bisa dihapus nanti."
+    {seeding && <FormDialog title="Isi contoh menu?" description="Menu berikut ditambahkan ke katalog dan langsung dijual di outlet ini. Harga bisa diubah dan menu bisa diarsipkan nanti."
       submit={`Tambahkan ${SAMPLE_MENU.length} menu`} busyLabel="Menambahkan…" onClose={() => setSeeding(false)}
       onSubmit={async () => {
         const { count } = await request<{ count: number }>(`${base}/quick-menu`, 'POST', { items: SAMPLE_MENU })

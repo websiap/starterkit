@@ -129,8 +129,11 @@ export function listShifts(sql: SqlStorage, userId: number, outletId: number, qu
   return { shifts: sql.exec<ShiftRow>(`${SHIFT_SELECT} WHERE ${where.join(' AND ')} ORDER BY s.id DESC LIMIT 200`, ...params).toArray().map(shiftOf) }
 }
 
-/** Cash put into or taken out of the drawer, by the shift's owner while it is open. Append-only. */
-export function addCash(storage: Storage, userId: number, outletId: number, shiftId: number, value: unknown, now = new Date()): { recap: ShiftRecap } | RestoError {
+/**
+ * Cash put into or taken out of the drawer, by the shift's owner while it is open. Append-only, so idempotent by
+ * operation key: a retry after a lost answer records nothing twice, also when the shift was closed in between.
+ */
+export function addCash(storage: Storage, userId: number, outletId: number, shiftId: number, value: unknown, now = new Date()): { recap: ShiftRecap; replayed?: true } | RestoError {
   const input = parseCash(value)
   if (!input) return { error: 'Isi jenis (masuk atau keluar), jumlah rupiah bulat positif, dan alasan (maksimal 100 karakter).', status: 400 }
   return storage.transactionSync(() => {
@@ -139,7 +142,14 @@ export function addCash(storage: Storage, userId: number, outletId: number, shif
     if ('error' in scope) return scope
     const row = shiftRow(sql, outletId, shiftId)
     if (!row || row.user_id !== userId) return notFound
+    const payload = JSON.stringify({ shiftId, kind: input.kind, amount: input.amount, reason: input.reason })
+    const earlier = sql.exec<{ kind: string; payload: string }>('SELECT kind, payload FROM resto_operations WHERE outlet_id = ? AND key = ?', outletId, input.key).toArray()[0]
+    if (earlier) {
+      if (earlier.kind !== 'shift.cash' || earlier.payload !== payload) return conflict('Kunci operasi ini sudah dipakai untuk permintaan yang berbeda.')
+      return { recap: recap(sql, row, row.closed_at === null), replayed: true as const }
+    }
     if (row.closed_at !== null) return conflict('Shift ini sudah ditutup.', { closedAt: row.closed_at })
+    sql.exec("INSERT INTO resto_operations (outlet_id, key, kind, payload, result) VALUES (?, ?, 'shift.cash', ?, ?)", outletId, input.key, payload, JSON.stringify({ shiftId }))
     sql.exec('INSERT INTO resto_cash_movements (shift_id, outlet_id, kind, amount, reason, actor_user_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)', shiftId, outletId, input.kind, input.amount, input.reason, userId, now.toISOString())
     writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'shift', entityId: String(shiftId), action: input.kind === 'IN' ? 'shift.cash_in' : 'shift.cash_out',
       reason: input.reason, detail: `${row.number}: ${input.amount}` })

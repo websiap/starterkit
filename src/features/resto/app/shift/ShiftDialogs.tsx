@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
@@ -12,6 +12,7 @@ import { request, RequestError } from '@/ui/shared'
 import { CASH_REASONS, type CashKind, type ShiftRecap } from '../../contract'
 import { rupiah } from '../format'
 import MoneyInput from '../MoneyInput'
+import { useOperationKeys } from '../operationKey'
 
 // The dialogs of a cashier shift: open (also asked for by Bayar), cash in/out, close with a blind count, force-close.
 
@@ -31,14 +32,14 @@ function MoneyField({ id, label, value, onChange, quick }: { id: string; label: 
   </div>
 }
 
-/** Opens the caller's shift with an opening float. One operation key per dialog, so a retried open never makes two. */
+/** Opens the caller's shift with an opening float. A retried open keeps its operation key, so it never makes two. */
 export function OpenShiftDialog({ outletId, reason, onDone, onClose }: { outletId: number; reason?: string; onDone: (recap: ShiftRecap) => void; onClose: () => void }) {
-  const key = useRef(crypto.randomUUID())
+  const keys = useOperationKeys()
   const [amount, setAmount] = useState('0')
   const value = whole(amount)
   return <FormDialog title="Buka shift" description={reason ?? 'Masukkan uang modal di laci kasir. Boleh nol.'} submit="Buka shift" busyLabel="Membuka…" canSubmit={value !== null} onClose={onClose}
     onSubmit={async () => {
-      const result = await request<{ recap: ShiftRecap }>(shiftsUrl(outletId), 'POST', { key: key.current, openingFloat: value })
+      const result = await request<{ recap: ShiftRecap }>(shiftsUrl(outletId), 'POST', { key: keys.for(value), openingFloat: value })
       toast.success(`Shift ${result.recap.shift.number} dibuka.`)
       onDone(result.recap)
     }}>
@@ -53,10 +54,12 @@ export function CashDialog({ outletId, shiftId, kind: initial, onClose }: { outl
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState(CASH_REASONS[initial][0])
   const value = whole(amount)
+  const keys = useOperationKeys()
   return <FormDialog title="Kas" description={kind === 'IN' ? 'Uang yang ditambahkan ke laci, misalnya tambahan modal.' : 'Uang yang diambil dari laci, misalnya untuk belanja atau disetor ke pemilik.'}
     submit="Catat" busyLabel="Mencatat…" canSubmit={value !== null && value > 0 && reason.trim().length > 0} onClose={onClose}
     onSubmit={async () => {
-      await request(`${shiftsUrl(outletId)}/${shiftId}/cash`, 'POST', { kind, amount: value, reason: reason.trim() })
+      const movement = { kind, amount: value, reason: reason.trim() }
+      await request(`${shiftsUrl(outletId)}/${shiftId}/cash`, 'POST', { key: keys.for(movement), ...movement })
       toast.success(kind === 'IN' ? 'Kas masuk dicatat.' : 'Kas keluar dicatat.')
       onClose()
     }}>

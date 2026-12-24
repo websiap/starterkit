@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Printer } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -10,6 +10,7 @@ import { request } from '@/ui/shared'
 import { PAYMENT_METHODS, type Bill, type PaymentMethod } from '../../contract'
 import { rupiah } from '../format'
 import MoneyInput from '../MoneyInput'
+import { useOperationKeys } from '../operationKey'
 import { OpenShiftDialog, useCurrentShift, whole } from '../shift/ShiftDialogs'
 import PaymentDialog, { METHOD_LABELS } from './PaymentDialog'
 import { ReceiptSheet } from './ReceiptPage'
@@ -25,8 +26,8 @@ type Done = { bill: Bill; change: number | null }
 
 /**
  * Bayar from the cashier screen: one method by tile, cash with quick amounts and a large change figure, or "Bagi metode"
- * for several allocations. Sends to `/pay`, which also makes an unsent bill prepaid and sends it to the kitchen. One
- * operation key per dialog. Needs the cashier's open shift: asks to open one first.
+ * for several allocations. Sends to `/pay`, which also makes an unsent bill prepaid and sends it to the kitchen. A
+ * retried payment keeps its operation key. Needs the cashier's open shift: asks to open one first.
  */
 export default function PayDialog({ outletId, bill, onNext, onClose }: { outletId: number; bill: Bill; onNext: () => void; onClose: () => void }) {
   const shift = useCurrentShift(outletId)
@@ -40,7 +41,7 @@ export default function PayDialog({ outletId, bill, onNext, onClose }: { outletI
 }
 
 function Single({ outletId, bill, onSplit, onDone, onClose }: { outletId: number; bill: Bill; onSplit: () => void; onDone: (d: Done) => void; onClose: () => void }) {
-  const key = useRef(crypto.randomUUID())
+  const keys = useOperationKeys()
   const total = bill.total
   const [method, setMethod] = useState<PaymentMethod>('CASH')
   const [given, setGiven] = useState(String(total))
@@ -56,7 +57,8 @@ function Single({ outletId, bill, onSplit, onDone, onClose }: { outletId: number
     setBusy(true); setError('')
     try {
       const payments = total ? [{ method, amount: total, ...(method !== 'CASH' && reference.trim() ? { reference: reference.trim() } : {}) }] : []
-      const result = await request<{ bill: Bill }>(`/api/resto/outlets/${outletId}/bills/${bill.id}/pay`, 'POST', { key: key.current, payments, ...(total && method === 'CASH' && cash !== total ? { cashTendered: cash } : {}) })
+      const payment = { payments, ...(total && method === 'CASH' && cash !== total ? { cashTendered: cash } : {}) }
+      const result = await request<{ bill: Bill }>(`/api/resto/outlets/${outletId}/bills/${bill.id}/pay`, 'POST', { key: keys.for(payment), ...payment })
       onDone({ bill: result.bill, change: total && method === 'CASH' ? cash! - total : null })
     } catch (e) { setError(e instanceof Error ? e.message : 'Gagal mencatat pembayaran.'); setBusy(false) }
   }

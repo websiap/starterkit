@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Maximize2, Minimize2, RefreshCw, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -9,31 +9,9 @@ import { PING, type KioskWaiterView, type OccupiedTable, type QueueItem, type Re
 import { SERVICE_TYPE_LABELS } from '../app/cashier/labels'
 import { timeOf } from '../app/fulfillment/status'
 import { useWakeLock } from './useWakeLock'
+import { SoundHint, useArrivalSound } from '../app/sound'
 
 const MUTE_KEY = 'resto.kiosk.waiter.muted'
-
-function useReadySound(keys: string | undefined, muted: boolean) {
-  const seen = useRef<Set<string> | null>(null)
-  useEffect(() => {
-    if (keys === undefined) return
-    const now = new Set(keys ? keys.split(',') : [])
-    const fresh = seen.current !== null && [...now].some((k) => !seen.current!.has(k))
-    seen.current = now
-    if (!fresh || muted) return
-    try {
-      const audio = new AudioContext()
-      const tone = audio.createOscillator()
-      const gain = audio.createGain()
-      tone.frequency.value = 1046
-      gain.gain.setValueAtTime(0.18, audio.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.35)
-      tone.connect(gain).connect(audio.destination)
-      tone.onended = () => void audio.close()
-      tone.start()
-      tone.stop(audio.currentTime + 0.35)
-    } catch { /* audio unavailable */ }
-  }, [keys, muted])
-}
 
 function groupTitle(group: ReadyGroup) {
   const first = group.items[0]
@@ -123,7 +101,7 @@ export default function WaiterDisplay({ screenName, outletName, outletCode, onRe
   }, [])
 
   const readyItemKeys = view?.groups.flatMap((g) => g.items.map((i) => String(i.id))).join(',')
-  useReadySound(readyItemKeys, muted)
+  useArrivalSound(readyItemKeys, muted, 1046)
 
   async function deliver(item: QueueItem) {
     setBusy((b) => new Set(b).add(item.id))
@@ -233,6 +211,7 @@ export default function WaiterDisplay({ screenName, outletName, outletCode, onRe
     </header>
 
     <main className="flex-1 space-y-8 p-4">
+      <SoundHint muted={muted} />
       {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
       {!view ? <p className="py-16 text-center text-muted-foreground">Memuat daftar siap antar…</p> : <>
         {!view.waiterScreen && <Alert role="status"><AlertDescription>Outlet ini belum mengaktifkan <strong>Pakai layar pelayan</strong> di <strong>Layar → Layar pelayan</strong>. Pesanan selesai dari dapur langsung dianggap sudah diantar.</AlertDescription></Alert>}

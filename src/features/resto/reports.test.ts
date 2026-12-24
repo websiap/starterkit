@@ -224,3 +224,36 @@ describe('audit views', () => {
     expect((await api(`/api/resto/companies/${w.companyId}/audit?outletId=${rival.outletId}`, w.boss.cookie)).status).toBe(404)
   })
 })
+
+describe('the transaction list of a busy range', () => {
+  it('pages through every settled bill, so an export misses none', async () => {
+    const w = await world()
+    const boss = w.boss.id
+    await inStorage(({ sql }) => {
+      // 1201 settled bills of QRIS 8000 across two business dates, ids rising with time.
+      sql.exec(`WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 1201)
+        INSERT INTO resto_bills (id, outlet_id, company_id, number, business_date, seq, service_type, service_mode, status, created_by, created_at)
+        SELECT 100000 + x, ?, ?, 'P-' || x, '2026-11-10', x, 'TAKEAWAY', 'PREPAID', 'PAID', ?, '2026-11-10T01:00:00Z' FROM n`, w.a, w.companyId, boss)
+      sql.exec(`INSERT INTO resto_settlements (id, bill_id, outlet_id, company_id, business_date, total, settled_by, settled_at)
+        SELECT id, id, outlet_id, company_id, iif(id <= 100600, '2026-11-10', '2026-11-11'), 8000, ?, '2026-11-10T01:00:00Z' FROM resto_bills WHERE id > 100000`, boss)
+      sql.exec(`INSERT INTO resto_payments (settlement_id, bill_id, outlet_id, company_id, method, amount, actor_user_id, at)
+        SELECT id, bill_id, outlet_id, company_id, 'QRIS', total, settled_by, settled_at FROM resto_settlements WHERE id > 100000`)
+    })
+    const range = 'from=2026-11-10&to=2026-11-11'
+    const first = await api<OutletReport & { nextBefore: number | null }>(`${base(w.a)}/reports?${range}`, w.boss.cookie)
+    expect(first.body.totals.billCount).toBe(1201)
+    expect(first.body.bills).toHaveLength(500)
+    const seen = [...first.body.bills]
+    for (let before = first.body.nextBefore; before !== null;) {
+      const page = await api<Pick<OutletReport, 'bills'> & { nextBefore: number | null }>(`${base(w.a)}/transactions?${range}&before=${before}`, w.boss.cookie)
+      expect(page.status).toBe(200)
+      seen.push(...page.body.bills)
+      before = page.body.nextBefore
+    }
+    expect(new Set(seen.map(b => b.number)).size).toBe(1201)
+    expect(seen).toHaveLength(1201)
+    expect(seen.every(b => b.payments.length === 1 && b.payments[0].amount === 8000)).toBe(true)
+    expect((await api(`${base(w.a)}/transactions?${range}&before=abc`, w.boss.cookie)).status).toBe(400)
+    expect((await api(`${base(w.a)}/transactions?${range}`, w.staff.cashier.cookie)).status).toBe(403)
+  })
+})

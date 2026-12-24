@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Download, Receipt } from 'lucide-react'
+import { toast } from 'sonner'
+import { request } from '@/ui/shared'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -11,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
-import type { CompanyReport, MeCompany, MeOutlet, OutletReport as Report, StaffAssignment } from '../../contract'
+import type { CompanyReport, MeCompany, MeOutlet, OutletReport as Report, StaffAssignment, TransactionPage } from '../../contract'
 import OutletGate from '../OutletGate'
 import { ReceiptSheet } from '../cashier/ReceiptPage'
 import { METHOD_LABELS } from '../cashier/PaymentDialog'
@@ -36,6 +38,7 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
   const tab: ReportTab = rawTab === 'audit' ? 'audit' : rawTab === 'voids' && scope === 'outlet' ? 'voids' : 'sales'
 
   const [receiptBillId, setReceiptBillId] = useState<number | null>(null)
+  const [exporting, setExporting] = useState(false)
 
   const setParam = (name: string, value: string | null) => setParams((p) => {
     const next = new URLSearchParams(p)
@@ -74,7 +77,18 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
     }, { replace: true })
   }
 
-  function exportCsv() {
+  /** Every settled bill of the range: the screen shows the first page, an export must not stop there. */
+  async function allBills(first: Report) {
+    const bills = [...first.bills]
+    for (let before = first.nextBefore; before !== null;) {
+      const page: TransactionPage = await request(`/api/resto/outlets/${outletId}/transactions?from=${range.from}&to=${range.to}${narrow}&before=${before}`)
+      bills.push(...page.bills)
+      before = page.nextBefore
+    }
+    return bills
+  }
+
+  async function exportCsv() {
     const stamp = range.from === range.to ? range.from : `${range.from}_${range.to}`
     if (scope === 'all' && companyReport.data) {
       downloadCsv(`laporan-semua-outlet-${stamp}.csv`, [
@@ -90,9 +104,12 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
           ...report.data.paidVoids.map((v) => [v.name, v.qty, v.billNumber, when.format(new Date(v.at)), v.actorName, v.reason, v.amount]),
         ])
       } else {
+        setExporting(true)
+        let bills: Report['bills']
+        try { bills = await allBills(report.data) } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal mengunduh transaksi.'); return } finally { setExporting(false) }
         downloadCsv(`transaksi-${outlet.code.toLowerCase()}-${stamp}.csv`, [
           ['Nomor pesanan', 'Pelanggan', 'Dibayar', 'Metode', 'Total (Rp)'],
-          ...report.data.bills.map((b) => [
+          ...bills.map((b) => [
             b.number,
             b.customerName,
             when.format(new Date(b.settledAt)),
@@ -153,8 +170,8 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
             </Select>
           </div>}
         </div>
-        <Button variant="outline" disabled={!canExport} onClick={exportCsv}>
-          <Download className="size-4" />Unduh CSV
+        <Button variant="outline" disabled={!canExport || exporting} onClick={() => void exportCsv()}>
+          <Download className="size-4" />{exporting ? 'Menyiapkan…' : 'Unduh CSV'}
         </Button>
       </div>}
 
@@ -170,7 +187,7 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
           {report.data && range.valid && <>
             <TotalsView totals={report.data.totals} />
             <section className="space-y-2" aria-labelledby="rp-bills">
-              <h2 id="rp-bills" className="text-base font-semibold">Transaksi lunas ({report.data.bills.length})</h2>
+              <h2 id="rp-bills" className="text-base font-semibold">Transaksi lunas ({report.data.totals.billCount})</h2>
               <Table>
                 <TableHeader><TableRow>
                   <TableHead>Pesanan</TableHead>
@@ -192,7 +209,7 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
                   </TableRow>)}
                 </TableBody>
               </Table>
-              {report.data.bills.length >= 500 && <p className="text-sm text-muted-foreground">Menampilkan 500 transaksi terbaru. Persempit rentang tanggal untuk melihat yang lain.</p>}
+              {report.data.nextBefore !== null && <p className="text-sm text-muted-foreground">Menampilkan {report.data.bills.length} transaksi terbaru. Unduh CSV memuat semuanya.</p>}
             </section>
           </>}
         </>}

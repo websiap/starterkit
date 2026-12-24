@@ -592,6 +592,7 @@ const plugin = definePlugin({
     restoKitchenQueue: read(({ sql }, userId: number, outletId: number, stationId: number | null) => restoQueues.kitchenQueue(sql, userId, outletId, stationId)),
     restoCompanyReport: read(({ sql }, userId: number, companyId: number, query: restoReports.ReportQuery) => restoReports.companyReport(sql, userId, companyId, query)),
     restoOutletReport: read(({ sql }, userId: number, outletId: number, query: restoReports.ReportQuery) => restoReports.outletReport(sql, userId, outletId, query)),
+    restoOutletTransactions: read(({ sql }, userId: number, outletId: number, query: restoReports.ReportQuery) => restoReports.outletTransactions(sql, userId, outletId, query)),
     restoCompanyAudit: read(({ sql }, userId: number, companyId: number, query: { limit?: string; before?: string; outletId?: string }) => restoReports.companyAudit(sql, userId, companyId, query)),
     restoOutletAudit: read(({ sql }, userId: number, outletId: number, query: { limit?: string; before?: string }) => restoReports.outletAudit(sql, userId, outletId, query)),
     restoCanListen: read(({ sql }, userId: number, outletId: number) => restoLive.canListen(sql, userId, outletId)),

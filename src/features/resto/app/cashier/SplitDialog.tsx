@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
@@ -8,14 +8,15 @@ import { Label } from '@/ui/components/label'
 import { request } from '@/ui/shared'
 import type { Bill } from '../../contract'
 import { rupiah } from '../format'
+import { useOperationKeys } from '../operationKey'
 import { ITEM_STATUS_LABELS } from './labels'
 
 /**
- * Moves whole lines to a new bill. One operation key per dialog, so a retry after a network failure returns the same new
+ * Moves whole lines to a new bill. A retry after a network failure keeps its operation key, so it returns the same new
  * bill instead of splitting twice. The source keeps at least one active line, so the last one cannot be chosen.
  */
 export default function SplitDialog({ outletId, bill, onClose }: { outletId: number; bill: Bill; onClose: () => void }) {
-  const key = useRef(crypto.randomUUID())
+  const keys = useOperationKeys()
   const navigate = useNavigate()
   const lines = bill.items.filter((i) => i.status !== 'CANCELED' && i.status !== 'VOID')
   const [picked, setPicked] = useState<Set<number>>(new Set())
@@ -26,7 +27,8 @@ export default function SplitDialog({ outletId, bill, onClose }: { outletId: num
   const toggle = (id: number, on: boolean) => setPicked((p) => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n })
   return <FormDialog title={`Pisah pesanan ${bill.number}`} description="Pilih item yang dipindah ke pesanan baru. Status dapur item ikut pindah dan tidak dikirim ulang." submit={moving.length ? `Pisah ${rupiah(moved)}` : 'Pisah pesanan'} busyLabel="Memisah…" canSubmit={picked.size >= 1 && picked.size < lines.length} onClose={onClose}
     onSubmit={async () => {
-      const result = await request<{ bill: Bill }>(`/api/resto/outlets/${outletId}/bills/${bill.id}/split`, 'POST', { key: key.current, itemIds: [...picked], keepTable })
+      const split = { itemIds: [...picked], keepTable }
+      const result = await request<{ bill: Bill }>(`/api/resto/outlets/${outletId}/bills/${bill.id}/split`, 'POST', { key: keys.for(split), ...split })
       toast.success(`Pesanan ${result.bill.number} dibuat.`, { action: { label: 'Buka', onClick: () => navigate(`/app/resto/o/${outletId}/cashier?bill=${result.bill.id}`) } })
       onClose()
     }}>

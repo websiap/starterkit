@@ -11,6 +11,7 @@ import { request } from '@/ui/shared'
 import { PAYMENT_METHODS, type Bill, type PaymentMethod } from '../../contract'
 import { rupiah } from '../format'
 import MoneyInput from '../MoneyInput'
+import { useOperationKeys } from '../operationKey'
 import { OpenShiftDialog, useCurrentShift } from '../shift/ShiftDialogs'
 
 export const METHOD_LABELS: Record<PaymentMethod, string> = { CASH: 'Tunai', QRIS: 'QRIS', TRANSFER: 'Transfer', DEBIT: 'Debit', CREDIT: 'Kredit', OTHER: 'Lainnya' }
@@ -19,7 +20,7 @@ const whole = (text: string) => /^\d{1,11}$/.test(text.trim()) ? Number(text.tri
 
 /**
  * Settles a bill with one or more methods (through `/pay`: an unsent bill becomes prepaid and is sent to the kitchen with it). The total shown is the one the screen knows; the server computes its own and
- * answers 409 with the right total if lines changed. One operation key per dialog, so a retried payment is never recorded twice.
+ * answers 409 with the right total if lines changed. A retried payment keeps its operation key, so it is never recorded twice.
  * Methods only record payments: non-cash payments are confirmed by the cashier outside this system.
  */
 export default function PaymentDialog(props: { outletId: number; bill: Bill; onDone: () => void; onClose: () => void }) {
@@ -31,7 +32,7 @@ export default function PaymentDialog(props: { outletId: number; bill: Bill; onD
 }
 
 function Payment({ outletId, bill, onDone, onClose }: { outletId: number; bill: Bill; onDone: () => void; onClose: () => void }) {
-  const key = useRef(crypto.randomUUID())
+  const keys = useOperationKeys()
   const next = useRef(2)
   const total = bill.total
   const [rows, setRows] = useState<Row[]>(total ? [{ id: 1, method: 'CASH', amount: String(total), reference: '' }] : [])
@@ -44,11 +45,11 @@ function Payment({ outletId, bill, onDone, onClose }: { outletId: number; bill: 
   const valid = amounts.every((a) => a !== null && a > 0) && allocated === total && (cash === 0 || (given !== null && given >= cash))
   return <FormDialog title={`Bayar ${bill.number}`} description={total ? `Total ${rupiah(total)}. Jumlah semua metode harus pas.` : 'Total Rp 0: tidak perlu pembayaran.'} submit={total ? 'Catat pembayaran' : 'Selesaikan pesanan'} busyLabel="Mencatat…" canSubmit={valid} onClose={onClose}
     onSubmit={async () => {
-      await request(`/api/resto/outlets/${outletId}/bills/${bill.id}/pay`, 'POST', {
-        key: key.current,
+      const payment = {
         payments: rows.map((r) => ({ method: r.method, amount: whole(r.amount), ...(r.reference.trim() ? { reference: r.reference.trim() } : {}) })),
         ...(cash && tendered.trim() !== '' ? { cashTendered: given } : {}),
-      })
+      }
+      await request(`/api/resto/outlets/${outletId}/bills/${bill.id}/pay`, 'POST', { key: keys.for(payment), ...payment })
       toast.success(`Pesanan ${bill.number} lunas.`)
       onDone()
     }}>

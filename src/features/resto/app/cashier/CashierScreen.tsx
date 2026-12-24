@@ -17,6 +17,7 @@ import type { Bill, BillItem, MenuProduct, OutletModifier, RestoRole, ServiceTyp
 import OutletGate from '../OutletGate'
 import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
+import { useOperationKeys } from '../operationKey'
 import BillSheet from './BillSheet'
 import ChoiceDialog from './ChoiceDialog'
 import PayDialog from './PayDialog'
@@ -37,8 +38,16 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   const base = `/api/resto/outlets/${outletId}`
   const poll = useFallbackInterval()
   const [params, setParams] = useSearchParams()
-  const billId = params.get('bill') ? Number(params.get('bill')) : null
-  const setBillId = (id: number | null) => setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('bill', String(id)); else next.delete('bill'); return next }, { replace: true })
+  const urlBillId = params.get('bill') ? Number(params.get('bill')) : null
+  // The URL only changes once the navigation has loaded, seconds on a slow network. The order chosen here counts at
+  // once, or a tap in between would start a second order, or add to the order just saved.
+  const [target, setTarget] = useState<{ id: number | null } | null>(null)
+  const billId = target ? target.id : urlBillId
+  useEffect(() => setTarget(null), [urlBillId])
+  const setBillId = (id: number | null) => {
+    setTarget({ id })
+    setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('bill', String(id)); else next.delete('bill'); return next }, { replace: true })
+  }
   const menu = useQuery<{ products: MenuProduct[] }>({ queryKey: [`${base}/menu`] })
   const mods = useQuery<{ modifiers: OutletModifier[] }>({ queryKey: [`${base}/modifiers`] })
   const tables = useQuery<{ tables: Table[] }>({ queryKey: [`${base}/tables`] })
@@ -54,7 +63,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   const [paying, setPaying] = useState(false)
   const [detail, setDetail] = useState(false)
   const [busy, setBusy] = useState(false)
-  const startKey = useRef(crypto.randomUUID())
+  const startKeys = useOperationKeys()
   const searchRef = useRef<HTMLInputElement>(null)
 
   const usable = (m: OutletModifier | undefined) => !!m && m.active && m.price !== null && m.available
@@ -64,7 +73,10 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   const counts = new Map<number, number>()
   for (const i of current?.items ?? []) if (i.status !== 'CANCELED' && i.status !== 'VOID') counts.set(i.productId, (counts.get(i.productId) ?? 0) + i.qty)
   const hasChoices = (p: MenuProduct) => p.modifiers.some((a) => usable(mods.data?.modifiers.find((m) => m.modifierId === a.modifierId)) || a.required)
-  const editable = current === null || current.status === 'OPEN'
+  // Not while the chosen order is still loading: a tap then would start a second order instead of adding to it.
+  const editable = billId === null || current?.status === 'OPEN'
+  // Every change answers with the whole bill: showing it at once keeps the next tap from computing on the old quantity.
+  const keep = (result: { bill: Bill }) => queryClient.setQueryData([`${base}/bills/${result.bill.id}`], { bill: result.bill })
   const sentAny = current?.items.some((i) => i.status !== 'ADDED' && i.status !== 'CANCELED') ?? false
   const fresh = current?.items.filter((i) => i.status === 'ADDED').length ?? 0
   const live = current?.items.filter((i) => i.status !== 'CANCELED' && i.status !== 'VOID').length ?? 0
@@ -94,10 +106,12 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   }
   const add = (line: LineInput) => run(async () => {
     const same = sameLine(line)
-    if (current && same) { await request(`${base}/bills/${current.id}/items/${same.id}`, 'PUT', { qty: same.qty + line.qty }); return }
-    if (current) { await request(`${base}/bills/${current.id}/items`, 'POST', line); return }
-    const result = await request<{ bill: Bill }>(`${base}/orders`, 'POST', { key: startKey.current, serviceType: draft.serviceType, tableId: draft.serviceType === 'DINE_IN' ? draft.tableId : null, customerName: draft.customerName.trim(), item: line })
-    startKey.current = crypto.randomUUID()
+    if (current && same) { keep(await request(`${base}/bills/${current.id}/items/${same.id}`, 'PUT', { qty: same.qty + line.qty })); return }
+    if (current) { keep(await request(`${base}/bills/${current.id}/items`, 'POST', line)); return }
+    const order = { serviceType: draft.serviceType, tableId: draft.serviceType === 'DINE_IN' ? draft.tableId : null, customerName: draft.customerName.trim(), item: line }
+    const result = await request<{ bill: Bill }>(`${base}/orders`, 'POST', { key: startKeys.for(order), ...order })
+    startKeys.done()
+    keep(result)
     setBillId(result.bill.id)
   }, 'Gagal menambah pesanan.')
   const tap = (p: MenuProduct) => {
@@ -106,12 +120,13 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
     else void add({ productId: p.productId, qty: 1, modifierIds: [], note: '' })
   }
   const step = (item: BillItem, delta: number) => run(async () => {
-    if (item.qty + delta <= 0) await request(`${base}/bills/${current!.id}/items/${item.id}/cancel`, 'POST', {})
-    else await request(`${base}/bills/${current!.id}/items/${item.id}`, 'PUT', { qty: item.qty + delta })
+    keep(item.qty + delta <= 0
+      ? await request(`${base}/bills/${current!.id}/items/${item.id}/cancel`, 'POST', {})
+      : await request(`${base}/bills/${current!.id}/items/${item.id}`, 'PUT', { qty: item.qty + delta }))
   }, 'Gagal mengubah jumlah.')
   const edit = (patch: Partial<Draft>) => {
     if (!current) { setDraft((d) => ({ ...d, ...patch, ...(patch.serviceType === 'TAKEAWAY' ? { tableId: null } : {}) })); return }
-    void run(() => request(`${base}/bills/${current.id}`, 'PUT', patch), 'Gagal mengubah pesanan.')
+    void run(async () => keep(await request(`${base}/bills/${current.id}`, 'PUT', patch)), 'Gagal mengubah pesanan.')
   }
   const next = () => { setPaying(false); setBillId(null); setDraft(EMPTY); setSearch(''); searchRef.current?.focus() }
   const saveToKitchen = () => {
@@ -144,7 +159,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
     {/* A shift left open from an earlier day: closing it keeps daily reports tidy. */}
     {staleShift && <Alert role="status" className="border-amber-500/50 bg-amber-500/10"><AlertDescription>Shift ini dibuka {staleShift}. Kalau sudah ganti hari, tutup dulu di <Link to={`/app/resto/o/${outletId}/shift`} className="font-medium underline underline-offset-4">rekap shift</Link> supaya laporan per hari rapi.</AlertDescription></Alert>}
     {!outletActive && <Alert role="status"><AlertDescription>Outlet ini nonaktif, jadi pesanan baru tidak bisa dibuat.</AlertDescription></Alert>}
-    {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
+    {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}{billId !== null && bill.isError && <Button variant="link" className="h-auto p-0 pl-2" onClick={next}>Pesanan baru</Button>}</AlertDescription></Alert>}
     <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
       <section className="space-y-3" aria-label="Menu">
         <div className="relative">
@@ -251,7 +266,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
     {choosing && mods.data && <ChoiceDialog product={choosing} modifiers={mods.data.modifiers} onClose={() => setChoosing(null)} onAdd={async (line) => { await add(line); setChoosing(null) }} />}
     {editingNote && current && <FormDialog title={`Catatan ${editingNote.name}`} description="Tambahkan catatan dapur atau ubah jumlah item sebelum dikirim." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setEditingNote(null)}
       onSubmit={async (data) => {
-        await request(`${base}/bills/${current.id}/items/${editingNote.id}`, 'PUT', { qty: Number(data.get('qty')), note: String(data.get('note') ?? '').trim() })
+        keep(await request(`${base}/bills/${current.id}/items/${editingNote.id}`, 'PUT', { qty: Number(data.get('qty')), note: String(data.get('note') ?? '').trim() }))
         toast.success('Catatan disimpan.')
         setEditingNote(null)
       }}>

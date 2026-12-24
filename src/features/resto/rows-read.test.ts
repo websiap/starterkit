@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { listBills } from './bills'
 import { outletHasUnfinishedWork } from './blockers'
 import { occupiedTables, releaseTable } from './closure'
-import { outletReport } from './reports'
+import { outletReport, outletTransactions } from './reports'
 import { currentShift } from './shifts'
 import { inStorage } from './test-helpers'
 import { bill, table, world } from './test-world'
@@ -58,10 +58,12 @@ describe('rows read with a long history', () => {
       expect(shift.result).toMatchObject({ recap: { openBills: 1 } })
       const report = rowsRead(() => outletReport(metered, boss, w.a, { from: '2026-01-01', to: '2026-01-01' }))
       expect(report.result).toMatchObject({ paidVoids: [] })
+      const page = rowsRead(() => outletTransactions(metered, boss, w.a, { from: '2026-01-01', to: '2026-01-01', before: '1' }))
+      expect(page.result).toMatchObject({ bills: [] })
       const unfinished = rowsRead(() => outletHasUnfinishedWork(metered, w.a))
       expect(unfinished.result).toBe(true)
 
-      const reads = { bills: bills.rows, tables: tables.rows, release: release.rows, shift: shift.rows, report: report.rows, unfinished: unfinished.rows }
+      const reads = { bills: bills.rows, tables: tables.rows, release: release.rows, shift: shift.rows, report: report.rows, page: page.rows, unfinished: unfinished.rows }
       expect(Object.entries(reads).filter(([, rows]) => rows > LIMIT)).toEqual([])
     })
   })

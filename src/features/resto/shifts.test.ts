@@ -15,7 +15,7 @@ const shifts = (outletId: number) => `${base(outletId)}/shifts`
 const open = (who: Account, outletId: number, openingFloat = 0, k = key()) => api<{ recap: Recap } & Failure>(shifts(outletId), who.cookie, 'POST', { key: k, openingFloat })
 const current = async (w: World, who: Account) => (await api<{ recap: Recap | null }>(`${shifts(w.a)}/current`, who.cookie)).body.recap
 const view = (w: World, who: Account, shiftId: number, outletId = w.a) => api<{ recap: Recap } & Failure>(`${shifts(outletId)}/${shiftId}`, who.cookie)
-const cash = (w: World, who: Account, shiftId: number, kind: string, amount: number, reason = 'Tambah modal') => api<{ recap: Recap } & Failure>(`${shifts(w.a)}/${shiftId}/cash`, who.cookie, 'POST', { kind, amount, reason })
+const cash = (w: World, who: Account, shiftId: number, kind: string, amount: number, reason = 'Tambah modal', k = key()) => api<{ recap: Recap; replayed?: true } & Failure>(`${shifts(w.a)}/${shiftId}/cash`, who.cookie, 'POST', { key: k, kind, amount, reason })
 const close = (w: World, who: Account, shiftId: number, counted: number, note?: string) =>
   api<{ recap: Recap } & Failure>(`${shifts(w.a)}/${shiftId}/close`, who.cookie, 'POST', { counted, ...(note === undefined ? {} : { note }) })
 const forceClose = (w: World, who: Account, shiftId: number, counted: number, note?: string) =>
@@ -273,5 +273,22 @@ describe('the shift recap and the sales report (AC-26)', () => {
     expect(recap.totals).toMatchObject({ billCount: 2, sales: 39000, payments: [{ method: 'CASH', amount: 19000 }, { method: 'DEBIT', amount: 20000 }] })
     expect((await report('')).totals.sales).toBe(47000)
     expect((await api(`${base(w.a)}/reports?from=${day}&to=${day}&shiftId=abc`, w.boss.cookie)).status).toBe(400)
+  })
+})
+
+describe('a retried cash movement', () => {
+  it('is recorded once, also when the retry arrives after the close; another movement with the same key is refused', async () => {
+    const w = await world()
+    const id = await fixtureShift(w, w.staff.cashier)
+    const k = key()
+    expect((await cash(w, w.staff.cashier, id, 'OUT', 5000, 'Belanja', k)).status).toBe(201)
+    const again = await cash(w, w.staff.cashier, id, 'OUT', 5000, 'Belanja', k)
+    expect(again.body.replayed).toBe(true)
+    expect(again.body.recap.movements).toHaveLength(1)
+    expect((await cash(w, w.staff.cashier, id, 'OUT', 6000, 'Belanja', k)).status).toBe(409)
+    expect((await close(w, w.staff.cashier, id, 0, 'selisih')).status).toBe(200)
+    const late = await cash(w, w.staff.cashier, id, 'OUT', 5000, 'Belanja', k)
+    expect(late.body.replayed).toBe(true)
+    expect(late.body.recap.movements).toHaveLength(1)
   })
 })

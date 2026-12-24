@@ -1,4 +1,4 @@
-import { parseAuditQuery, parseDateRange, parseId, type AuditPage, type CompanyReport, type OutletReport, type PaymentMethod, type RestoError, type Totals } from './contract'
+import { parseAuditQuery, parseDateRange, parseId, type AuditPage, type CompanyReport, type OutletReport, type PaymentMethod, type RestoError, type Totals, type TransactionPage } from './contract'
 import { authorize, notFound } from './scope'
 import { localDate } from './time'
 
@@ -6,7 +6,10 @@ import { localDate } from './time'
 // the method totals are allocations, so cash change never counts and open or canceled bills never appear. Days are the
 // outlet-local business dates stored at settlement. Paid voids are reported apart and never reduce sales.
 
-export type ReportQuery = { from?: string; to?: string; outletId?: string; shiftId?: string; cashierId?: string }
+export type ReportQuery = { from?: string; to?: string; outletId?: string; shiftId?: string; cashierId?: string; before?: string }
+
+/** Settled bills listed per answer; an export follows the cursor to the end. */
+const PAGE = 500
 
 /** Narrowing of an outlet report to one shift and/or one settling account, as SQL over settlements `s`. */
 type Narrow = { sql: string; params: number[] }
@@ -72,29 +75,63 @@ export function companyReport(sql: SqlStorage, userId: number, companyId: number
   return { ...range, totals: merge(rows.map(r => r.totals)), outlets: rows }
 }
 
-/** Sales of one outlet with the settled bills and paid voids behind them, optionally of one shift or cashier. Supervisors of the outlet and company admins. */
-export function outletReport(sql: SqlStorage, userId: number, outletId: number, query: ReportQuery): OutletReport | RestoError {
+/**
+ * Settled bills of the range, newest business day first, a page at a time; `before` is the previous page's cursor (a
+ * settlement id). The order and the cursor follow the `(outlet_id, business_date)` index, so a page reads only itself.
+ */
+function billPage(sql: SqlStorage, outletId: number, from: string, to: string, only: Narrow, before: number | null): TransactionPage {
+  const found = sql.exec<{ sid: number; id: number; number: string; business_date: string; settled_at: string; total: number; customer_name: string; closed_at: string | null }>(
+    `SELECT s.id AS sid, b.id, b.number, s.business_date, s.settled_at, s.total, b.customer_name, b.closed_at
+      FROM resto_settlements s JOIN resto_bills b ON b.id = s.bill_id
+      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql}${before === null ? '' : ' AND (s.business_date, s.id) < (SELECT business_date, id FROM resto_settlements WHERE id = ?)'}
+      ORDER BY s.business_date DESC, s.id DESC LIMIT ${PAGE + 1}`, outletId, from, to, ...only.params, ...(before === null ? [] : [before])).toArray()
+  const settled = found.slice(0, PAGE)
+  const payments = new Map<number, { method: PaymentMethod; amount: number }[]>()
+  for (const p of sql.exec<{ settlement_id: number; method: PaymentMethod; amount: number }>(
+    'SELECT settlement_id, method, amount FROM resto_payments WHERE settlement_id IN (SELECT value FROM json_each(?)) ORDER BY id', JSON.stringify(settled.map(b => b.sid)))) {
+    const list = payments.get(p.settlement_id)
+    if (list) list.push({ method: p.method, amount: p.amount })
+    else payments.set(p.settlement_id, [{ method: p.method, amount: p.amount }])
+  }
+  return {
+    bills: settled.map(b => ({ id: b.id, number: b.number, businessDate: b.business_date, settledAt: b.settled_at, total: b.total, customerName: b.customer_name, closed: b.closed_at !== null,
+      payments: payments.get(b.sid) ?? [] })),
+    nextBefore: found.length > PAGE ? settled.at(-1)!.sid : null,
+  }
+}
+
+type SalesScope = { range: { from: string; to: string }; only: Narrow }
+/** The access, range, and narrowing every read of one outlet's sales checks first. */
+function salesScope(sql: SqlStorage, userId: number, outletId: number, query: ReportQuery): SalesScope | RestoError {
   const scope = authorize(sql, userId, { outletId }, 'supervisor')
   if ('error' in scope) return scope
   const range = parseDateRange(query.from, query.to)
   if (!range) return BAD_RANGE
   const only = narrow(query)
-  if (!only) return { error: 'ID shift atau kasir tidak valid.', status: 400 }
+  return only ? { range, only } : { error: 'ID shift atau kasir tidak valid.', status: 400 }
+}
+
+/** Sales of one outlet with the settled bills and paid voids behind them, optionally of one shift or cashier. Supervisors of the outlet and company admins. */
+export function outletReport(sql: SqlStorage, userId: number, outletId: number, query: ReportQuery): OutletReport | RestoError {
+  const scope = salesScope(sql, userId, outletId, query)
+  if ('error' in scope) return scope
+  const { range, only } = scope
   const outlet = sql.exec<Outlet>('SELECT id, code, name, timezone FROM resto_outlets WHERE id = ?', outletId).one()
   const voids = paidVoids(sql, outlet, range.from, range.to, only)
-  const settled = sql.exec<{ sid: number; id: number; number: string; business_date: string; settled_at: string; total: number; customer_name: string; closed_at: string | null }>(
-    `SELECT s.id AS sid, b.id, b.number, s.business_date, s.settled_at, s.total, b.customer_name, b.closed_at
-      FROM resto_settlements s JOIN resto_bills b ON b.id = s.bill_id
-      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql} ORDER BY s.settled_at DESC, s.id DESC LIMIT 500`, outletId, range.from, range.to, ...only.params).toArray()
-  const payments = sql.exec<{ settlement_id: number; method: PaymentMethod; amount: number }>(
-    `SELECT p.settlement_id, p.method, p.amount FROM resto_payments p JOIN resto_settlements s ON s.id = p.settlement_id
-      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql} ORDER BY p.id`, outletId, range.from, range.to, ...only.params).toArray()
   return {
     ...range, outlet: { id: outlet.id, code: outlet.code, name: outlet.name }, totals: totals(sql, outlet, range.from, range.to, voids, only),
-    bills: settled.map(b => ({ id: b.id, number: b.number, businessDate: b.business_date, settledAt: b.settled_at, total: b.total, customerName: b.customer_name, closed: b.closed_at !== null,
-      payments: payments.filter(p => p.settlement_id === b.sid).map(p => ({ method: p.method, amount: p.amount })) })),
+    ...billPage(sql, outletId, range.from, range.to, only, null),
     paidVoids: voids,
   }
+}
+
+/** A later page of the outlet report's settled bills. */
+export function outletTransactions(sql: SqlStorage, userId: number, outletId: number, query: ReportQuery): TransactionPage | RestoError {
+  const scope = salesScope(sql, userId, outletId, query)
+  if ('error' in scope) return scope
+  const before = parseId(query.before)
+  if (before === null) return { error: 'Kursor tidak valid.', status: 400 }
+  return billPage(sql, outletId, scope.range.from, scope.range.to, scope.only, before)
 }
 
 type AuditRowSql = { id: number; at: string; outlet_id: number | null; code: string | null; username: string; entity: string; entity_id: string | null; action: string; reason: string | null; detail: string | null }

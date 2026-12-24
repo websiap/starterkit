@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Maximize2, Minimize2, Moon, RefreshCw, Sun, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
@@ -8,6 +8,7 @@ import { PING, type ItemStatus, type KioskKitchenQueue, type LiveNotice, type Qu
 import { SERVICE_TYPE_LABELS } from '../app/cashier/labels'
 import { timeOf } from '../app/fulfillment/status'
 import { useWakeLock } from './useWakeLock'
+import { SoundHint, useArrivalSound } from '../app/sound'
 
 type KitchenCard = {
   key: string
@@ -49,29 +50,6 @@ function actionOf(card: KitchenCard, twoStep: boolean): { to: ItemStatus; label:
   if (!twoStep) return { to: 'READY', label: 'Selesai', items: card.items }
   const fresh = card.items.filter((i) => i.status === 'SENT')
   return fresh.length ? { to: 'IN_PREP', label: 'Mulai', items: fresh } : { to: 'READY', label: 'Siap', items: card.items }
-}
-
-function useNewCardSound(keys: string | undefined, muted: boolean) {
-  const seen = useRef<Set<string> | null>(null)
-  useEffect(() => {
-    if (keys === undefined) return
-    const now = new Set(keys ? keys.split(',') : [])
-    const fresh = seen.current !== null && [...now].some((k) => !seen.current!.has(k))
-    seen.current = now
-    if (!fresh || muted) return
-    try {
-      const audio = new AudioContext()
-      const tone = audio.createOscillator()
-      const gain = audio.createGain()
-      tone.frequency.value = 880
-      gain.gain.setValueAtTime(0.2, audio.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.4)
-      tone.connect(gain).connect(audio.destination)
-      tone.onended = () => void audio.close()
-      tone.start()
-      tone.stop(audio.currentTime + 0.4)
-    } catch { /* audio unavailable */ }
-  }, [keys, muted])
 }
 
 export default function KitchenDisplay({ screenName, outletName, outletCode, onRevoked }: {
@@ -167,7 +145,7 @@ export default function KitchenDisplay({ screenName, outletName, outletCode, onR
   }, [])
 
   const cards = queue ? cardsOf(queue.items) : undefined
-  useNewCardSound(cards?.map((c) => c.key).join(','), muted)
+  useArrivalSound(cards?.map((c) => c.key).join(','), muted, 880)
   const twoStep = queue?.twoStepKitchen ?? false
 
   async function advance(card: KitchenCard, to: ItemStatus, items: QueueItem[]) {
@@ -247,6 +225,7 @@ export default function KitchenDisplay({ screenName, outletName, outletCode, onR
     </header>
 
     <main className="flex-1 p-4">
+      <div className="mb-4 empty:hidden"><SoundHint muted={muted} /></div>
       {error && <div role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
       {!queue ? <p className="py-16 text-center text-muted-foreground">Memuat antrean dapur…</p>
         : !cards?.length ? <div className="flex flex-col items-center justify-center py-24 text-center">

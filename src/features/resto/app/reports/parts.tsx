@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { PaymentMethod, Totals } from '../../contract'
 import { rupiah } from '../format'
 import { METHOD_LABELS } from '../cashier/PaymentDialog'
+import { csvText } from './csv'
 
 const localDate = (date: Date) => date.toLocaleDateString('en-CA') // YYYY-MM-DD in device local time
 const today = () => localDate(new Date())
@@ -27,12 +28,7 @@ function presetRanges() {
 
 /** Downloads rows as a UTF-8 BOM CSV file that opens cleanly in Excel and Google Sheets. */
 export function downloadCsv(filename: string, rows: (string | number)[][]) {
-  const escape = (cell: string | number) => {
-    const s = String(cell)
-    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }
-  const csv = `\uFEFF${rows.map((r) => r.map(escape).join(',')).join('\r\n')}\r\n`
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

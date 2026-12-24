@@ -130,7 +130,7 @@ function MenuStep({ company, outlet, onDone }: { company: MeCompany; outlet: MeO
     <div className="space-y-3 rounded-lg border p-3">
       <div className="space-y-1">
         <p className="text-sm font-medium">Isi contoh menu ({SAMPLE_MENU.length} item)</p>
-        <p className="text-xs text-muted-foreground">Langsung dijual di outlet ini. Harga bisa diubah dan menu bisa dihapus nanti.</p>
+        <p className="text-xs text-muted-foreground">Langsung dijual di outlet ini. Harga bisa diubah dan menu bisa diarsipkan nanti.</p>
       </div>
       <ul className="divide-y rounded-md border text-xs">
         {SAMPLE_MENU.map((m) => <li key={m.name} className="flex justify-between gap-2 px-2.5 py-1.5">

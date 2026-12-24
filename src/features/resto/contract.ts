@@ -498,7 +498,10 @@ export type OutletReport = {
   from: string; to: string; outlet: { id: number; code: string; name: string }; totals: Totals
   bills: { id: number; number: string; businessDate: string; settledAt: string; total: number; customerName: string; closed: boolean; payments: { method: PaymentMethod; amount: number }[] }[]
   paidVoids: { itemId: number; billId: number; billNumber: string; name: string; qty: number; amount: number; reason: string; at: string; actorName: string }[]
+  /** Cursor of the next page of `bills` (`/transactions?before=`); null when the list is complete. */
+  nextBefore: number | null
 }
+export type TransactionPage = Pick<OutletReport, 'bills' | 'nextBefore'>
 export type AuditRow = { id: number; at: string; outletId: number | null; outletCode: string | null; actorName: string; entity: string; entityId: string | null; action: string; reason: string | null; detail: string | null }
 export type AuditPage = { rows: AuditRow[]; nextBefore: number | null }
 
@@ -558,13 +561,14 @@ export function parseOpenShift(value: unknown): OpenShiftInput | null {
   return openingFloat === null ? null : { key: value.key, openingFloat }
 }
 
-export type CashInput = { kind: CashKind; amount: number; reason: string }
+export type CashInput = { key: string; kind: CashKind; amount: number; reason: string }
 export function parseCash(value: unknown): CashInput | null {
-  if (!isRecord(value) || !onlyKeys(value, ['kind', 'amount', 'reason'])) return null
+  if (!isRecord(value) || !onlyKeys(value, ['key', 'kind', 'amount', 'reason'])) return null
+  if (typeof value.key !== 'string' || !OPERATION_KEY.test(value.key)) return null
   const amount = parseMoney(value.amount)
   const reason = text(value.reason, 1, 100)
   if ((value.kind !== 'IN' && value.kind !== 'OUT') || amount === null || amount < 1 || reason === null) return null
-  return { kind: value.kind, amount, reason }
+  return { key: value.key, kind: value.kind, amount, reason }
 }
 
 /** Counted cash at close, and the note a difference needs. A forced close also needs it as the reason. */
