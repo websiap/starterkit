@@ -60,6 +60,7 @@ const plugin = definePlugin({
     ujianPassageSave: change(banks.savePassage),
     ujianPassageDelete: change(banks.deletePassage),
     ujianQuestionSave: change(banks.saveQuestion),
+    ujianQuestionsImport: change(banks.importQuestions),
     ujianQuestionDelete: change(banks.deleteQuestion),
     ujianQuestionMove: change(banks.moveQuestion),
     ujianQuestionsChange: change(banks.changeQuestions),

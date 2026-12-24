@@ -1,6 +1,6 @@
 // Question banks, passages, and questions (SPEC 6).
 import { NO_STAFF, owns, staff, type Staff } from './access'
-import { LIMITS, conflict, invalid, isError, missing, text, type AppError, type BankPage, type BankQuestion, type BankSummary, type Used } from './contract'
+import { LIMITS, conflict, invalid, isError, missing, text, type AppError, type BankPage, type BankQuestion, type BankSummary, type QuestionCore, type Used } from './contract'
 import { checkQuestion, checkTags, fileIds, textsOf } from './question'
 
 const GONE = missing('Bank soal')
@@ -130,6 +130,39 @@ export function savePassage(sql: SqlStorage, userId: number, bankId: number, inp
   return saved.toArray()[0] ?? missing('Bacaan')
 }
 
+const FULL = invalid('Satu bank paling banyak 1.000 soal. Buat bank baru.')
+const countOf = (sql: SqlStorage, bankId: number) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM ujian_questions WHERE bank_id = ?', bankId).one().n
+const rowOf = (question: QuestionCore, tags: string[], passage: number | null) => [passage, question.type, question.body, JSON.stringify(question.content), question.explanation, question.points,
+  question.audio_id, question.audio_plays, JSON.stringify(tags), new Date().toISOString()]
+const insertQuestion = (sql: SqlStorage, bankId: number, values: ReturnType<typeof rowOf>, active: boolean) =>
+  sql.exec<{ id: number }>(`INSERT INTO ujian_questions (passage_id, type, body, content, explanation, points, audio_id, audio_plays, tags, updated_at, active, bank_id, position)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM ujian_questions WHERE bank_id = ?)) RETURNING id`, ...values, Number(active), bankId, bankId).one()
+
+/** Many questions at once, each with the place of its passage in `passages` or null. All are checked first, so all or none is saved. */
+export function importQuestions(sql: SqlStorage, userId: number, bankId: number, input: Record<string, unknown>): { questions: number; passages: number } | AppError {
+  const bank = ownBank(sql, userId, bankId), list = Array.isArray(input.questions) ? input.questions as Record<string, unknown>[] : [], texts = Array.isArray(input.passages) ? input.passages as Record<string, unknown>[] : []
+  if (isError(bank)) return bank
+  if (!list.length || list.length > LIMITS.importRows) return invalid(`Impor 1 sampai ${LIMITS.importRows} soal sekaligus.`)
+  if (countOf(sql, bankId) + list.length > LIMITS.bankQuestions) return FULL
+  const ready: { question: QuestionCore; tags: string[]; passage: number | null }[] = []
+  for (const [i, raw] of list.entries()) {
+    const question = checkQuestion(raw), tags = checkTags(raw?.tags), wrong = isError(question) ? question : isError(tags) ? tags : null
+    if (wrong) return invalid(`Soal ke-${i + 1}: ${wrong.error}`)
+    ready.push({ question: { ...question as QuestionCore, audio_id: null, audio_plays: 0 }, tags: tags as string[], passage: typeof raw.passage === 'number' && texts[raw.passage] ? raw.passage : null })
+  }
+  if (ready.some(item => item.passage !== null && !(text(texts[item.passage]?.body).length <= LIMITS.passage && text(texts[item.passage]?.body)))) return invalid('Isi bacaan, paling panjang 20.000 karakter.')
+  const lost = lostImage(sql, [...ready.flatMap(item => textsOf(item.question)), ...texts.map(item => text(item?.body))])
+  if (lost) return lost
+  const made = new Map<number, number>()
+  for (const at of new Set(ready.flatMap(item => item.passage ?? []))) {
+    const saved = savePassage(sql, userId, bankId, texts[at]!)
+    if (isError(saved)) return saved
+    made.set(at, saved.id)
+  }
+  for (const { question, tags, passage } of ready) insertQuestion(sql, bankId, rowOf(question, tags, passage === null ? null : made.get(passage)!), true)
+  return { questions: ready.length, passages: made.size }
+}
+
 export function saveQuestion(sql: SqlStorage, userId: number, bankId: number, input: Record<string, unknown>, id: number | null = null): { id: number } | AppError {
   const bank = ownBank(sql, userId, bankId)
   if (isError(bank)) return bank
@@ -141,12 +174,10 @@ export function saveQuestion(sql: SqlStorage, userId: number, bankId: number, in
   const lost = lostImage(sql, textsOf(question))
   if (lost) return lost
   if (question.audio_id && !sql.exec("SELECT 1 FROM ujian_files WHERE id = ? AND kind = 'audio'", question.audio_id).toArray().length) return missing('Audio')
-  const values = [passage === null ? null : Number(passage), question.type, question.body, JSON.stringify(question.content), question.explanation, question.points,
-    question.audio_id, question.audio_plays, JSON.stringify(tags), new Date().toISOString()]
+  const values = rowOf(question, tags, passage === null ? null : Number(passage))
   if (id === null) {
-    if (sql.exec<{ n: number }>('SELECT count(*) AS n FROM ujian_questions WHERE bank_id = ?', bankId).one().n >= LIMITS.bankQuestions) return invalid('Satu bank paling banyak 1.000 soal. Buat bank baru.')
-    return sql.exec<{ id: number }>(`INSERT INTO ujian_questions (passage_id, type, body, content, explanation, points, audio_id, audio_plays, tags, updated_at, active, bank_id, position)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position), 0) + 1 FROM ujian_questions WHERE bank_id = ?)) RETURNING id`, ...values, Number(input.active !== false), bankId, bankId).one()
+    if (countOf(sql, bankId) >= LIMITS.bankQuestions) return FULL
+    return insertQuestion(sql, bankId, values, input.active !== false)
   }
   return sql.exec<{ id: number }>(`UPDATE ujian_questions SET passage_id = ?, type = ?, body = ?, content = ?, explanation = ?, points = ?, audio_id = ?, audio_plays = ?, tags = ?, updated_at = ?, active = coalesce(?, active)
     WHERE id = ? AND bank_id = ? RETURNING id`, ...values, typeof input.active === 'boolean' ? Number(input.active) : null, id, bankId).toArray()[0] ?? missing('Soal')

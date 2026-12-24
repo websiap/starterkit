@@ -34,8 +34,10 @@ const filled = (draft: Draft): Extra[] => [...(draft.tags.length ? ['tags' as co
 
 type Props = { page: BankPage; start: Draft; number: number | null; onClose: () => void
   /** Opens the question beside this one, or null at the end of the list. */
-  step: (by: 1 | -1) => (() => void) | null; onNew: (draft: Draft) => void }
-export function Editor({ page, start, number, onClose, step, onNew }: Props) {
+  step: (by: 1 | -1) => (() => void) | null; onNew: (draft: Draft) => void
+  /** For a question that is not in the bank yet (import): takes it instead of saving it. */
+  keep?: (draft: Draft) => void }
+export function Editor({ page, start, number, onClose, step, onNew, keep }: Props) {
   const { bank } = page, mine = bank.mine
   const [draft, setDraft] = useState(start), [shown, setShown] = useState<Extra[]>(() => filled(start)), [tab, setTab] = useState<'edit' | 'view'>(mine ? 'edit' : 'view'), [leaving, setLeaving] = useState<(() => void) | null>(null)
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(start), [draft, start])
@@ -54,6 +56,7 @@ export function Editor({ page, start, number, onClose, step, onNew }: Props) {
   async function save(more = false) {
     setBusy(true); setError('')
     const { id, ...body } = draft.type === 'blank' ? { ...draft, ...renumberFor(draft) } : draft
+    if (keep) return keep(body as Draft)
     try {
       await request(`/api/ujian/banks/${bank.id}/questions${id ? `/${id}` : ''}`, id ? 'PUT' : 'POST', body)
       toast.success('Soal disimpan.')
@@ -76,7 +79,7 @@ export function Editor({ page, start, number, onClose, step, onNew }: Props) {
             <Fields draft={draft} set={content => change({ content })} />
             <div className="space-y-4 border-t pt-4">
               <div className="flex flex-wrap items-center gap-2"><Label htmlFor="question-points">Poin</Label><Input id="question-points" type="number" min={1} max={100} className="mr-2 w-20 bg-card" value={Number.isNaN(draft.points) ? '' : draft.points} onChange={event => change({ points: event.target.valueAsNumber })} />
-                {mine && (Object.keys(EXTRAS) as Extra[]).filter(key => !shown.includes(key)).map(key => <Button key={key} type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setShown([...shown, key])}><Plus />{EXTRAS[key]}</Button>)}</div>
+                {mine && (Object.keys(EXTRAS) as Extra[]).filter(key => !shown.includes(key) && !(keep && (key === 'passage' || key === 'audio'))).map(key => <Button key={key} type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setShown([...shown, key])}><Plus />{EXTRAS[key]}</Button>)}</div>
               {shown.includes('tags') && <Part name="tags" onRemove={() => { setShown(shown.filter(key => key !== 'tags')); change({ tags: [] }) }}><Tags tags={draft.tags} onChange={tags => change({ tags })} /></Part>}
               {shown.includes('passage') && <Part name="passage" onRemove={() => { setShown(shown.filter(key => key !== 'passage')); change({ passage_id: null }) }}><PassagePick page={page} id={draft.passage_id} onChange={passage_id => change({ passage_id })} /></Part>}
               {shown.includes('audio') && <Part name="audio" onRemove={() => { setShown(shown.filter(key => key !== 'audio')); change({ audio_id: null, audio_plays: 0 }) }}><AudioPick clips={page.clips} id={draft.audio_id} plays={draft.audio_plays} onChange={change} /></Part>}
@@ -90,8 +93,8 @@ export function Editor({ page, start, number, onClose, step, onNew }: Props) {
         </div>
       </div>
       <footer className="space-y-3 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <div className="flex flex-wrap items-center gap-2">{mine ? <><label className="mr-auto flex items-center gap-2 text-sm"><Switch checked={draft.active} onCheckedChange={active => change({ active })} />Aktif</label>
-          {draft.id === null ? <Button type="button" variant="outline" disabled={busy} onClick={() => void save(true)}>Simpan, tambah lagi</Button> : <Button type="button" variant="outline" disabled={busy} onClick={() => guard(onClose)}>Batal</Button>}<Button type="button" disabled={busy} onClick={() => void save()}>{busy ? 'Menyimpan…' : 'Simpan'}</Button></>
+        <div className="flex flex-wrap items-center gap-2">{mine ? <>{keep && <span className="mr-auto" />}<label hidden={!!keep} className="mr-auto flex items-center gap-2 text-sm"><Switch checked={draft.active} onCheckedChange={active => change({ active })} />Aktif</label>
+          {draft.id === null && !keep ? <Button type="button" variant="outline" disabled={busy} onClick={() => void save(true)}>Simpan, tambah lagi</Button> : <Button type="button" variant="outline" disabled={busy} onClick={() => guard(onClose)}>Batal</Button>}<Button type="button" disabled={busy} onClick={() => void save()}>{busy ? 'Menyimpan…' : 'Simpan'}</Button></>
           : <Button type="button" variant="outline" className="ml-auto" onClick={onClose}>Tutup</Button>}</div></footer>
     </SheetContent></Sheet>
     <ConfirmDialog open={leaving !== null} onOpenChange={open => { if (!open) setLeaving(null) }} title="Buang perubahan?" description="Perubahan pada soal ini belum disimpan." confirmLabel="Buang" cancelLabel="Lanjut mengubah" destructive onConfirm={() => leaving?.()} />

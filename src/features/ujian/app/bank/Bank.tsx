@@ -2,8 +2,8 @@
 // `/app/soal/<id>`: one bank's questions, with search, tags, order, and several at once (SPEC 6).
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, BookOpen, Copy, Eye, EyeOff, Library, Plus, Tag, Trash2 } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { ArrowDown, ArrowUp, BookOpen, Copy, Eye, EyeOff, FileUp, Library, Plus, Tag, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -51,11 +51,11 @@ function Page({ page }: { page: BankPage }) {
   const chosen = questions.filter(question => picked?.has(question.id)), add = <Button onClick={() => setDialog('types')}><Plus />Tambah soal</Button>
   return <div className="space-y-5">
     <PageHeader back={{ to: '/app/soal', label: 'Semua bank' }} title={bank.name} description={[`${questions.length} soal`, bank.subject].filter(Boolean).join(' · ')} actions={mine ? <>
-      <Button variant="outline" onClick={() => setDialog('passages')}><BookOpen />Bacaan{page.passages.length > 0 && ` (${page.passages.length})`}</Button>{questions.length > 0 && add}</>
+      <Button variant="outline" onClick={() => setDialog('passages')}><BookOpen />Bacaan{page.passages.length > 0 && ` (${page.passages.length})`}</Button><Button asChild variant="outline"><Link to={`/app/soal/${bank.id}/impor`}><FileUp />Impor</Link></Button>{questions.length > 0 && add}</>
       : <Button variant="outline" onClick={() => void request<{ id: number }>(`${path}/copy`, 'POST', {}).then(({ id }) => { toast.success('Bank disalin.'); navigate(`/app/soal/${id}`) }, failed)}><Copy />Salin jadi milikku</Button>} />
     {!bank.active && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-4 py-3 text-sm"><span className="flex-1">Bank ini nonaktif. Soalnya tidak ditawarkan untuk ujian baru.</span>{mine && <Button variant="outline" size="sm" onClick={() => void request(path, 'PUT', { active: true }).catch(failed)}>Aktifkan lagi</Button>}</div>}
     {!mine && <p className="rounded-lg bg-muted px-4 py-3 text-sm">Milik {bank.owner || 'akun yang dihapus'}. Kamu bisa melihat dan memakai soalnya. Untuk mengubahnya, salin dulu.</p>}
-    {!questions.length ? <EmptyState icon={Library} title="Bank ini belum punya soal." description={mine ? 'Tulis soal pertama. Ada sembilan tipe, dan semuanya bisa diberi gambar atau audio.' : undefined} action={mine && add} /> : <>
+    {!questions.length ? <EmptyState icon={Library} title="Bank ini belum punya soal." description={mine ? 'Punya soal di Word atau Excel? Impor saja, lalu periksa hasilnya. Atau tulis satu per satu.' : undefined} action={mine && add} /> : <>
       <div className="space-y-3"><div className="flex gap-2"><Input className="max-w-sm bg-card" placeholder="Cari soal" aria-label="Cari soal" value={query} onChange={event => setQuery(event.target.value)} />{mine && <Button variant="outline" className="ml-auto" onClick={() => setPicked(picked ? null : new Set())}>{picked ? 'Batal memilih' : 'Pilih'}</Button>}</div>
         <TagChips tags={tags} tag={tag} onChange={setTag} /></div>
       {seen.length < questions.length && <p className="text-sm text-muted-foreground">{seen.length} dari {questions.length} soal</p>}

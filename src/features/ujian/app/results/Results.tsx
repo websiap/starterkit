@@ -51,7 +51,7 @@ function Loaded({ page, data, path, reload, onMakeup }: { page: ExamPage; data: 
   }
   const absent = data.sessions.flatMap(item => { const list = data.absent.filter(row => row.session === item.id); return list.length ? [{ ...item, list }] : [] })
   return <>
-    <Release page={page} waiting={waiting} live={data.sessions.some(item => item.phase !== 'done') || data.working > 0} path={path} />
+    <Release page={page} waiting={waiting} live={data.sessions.filter(item => item.phase !== 'done').length} working={data.working} path={path} />
     {data.working > 0 && <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{data.working} {who} masih mengerjakan.<Button variant="ghost" size="sm" onClick={reload}><RefreshCw />Muat ulang</Button></p>}
     {essays.length > 0 && <section className="space-y-2"><h2 className="font-semibold">Uraian yang perlu dikoreksi</h2><ul className="divide-y rounded-xl border bg-card">{essays.map(item => <li key={item.id} className="flex items-center gap-3 p-3 sm:px-4"><div className="min-w-0 flex-1"><div className="line-clamp-1 break-words">{item.n}. <BriefText text={item.body} /></div><p className="text-sm text-muted-foreground">{item.waiting} jawaban menunggu</p></div><Button size="sm" onClick={() => setEssay(item.id)}><PencilLine />Koreksi</Button></li>)}</ul></section>}
     {!data.rows.length ? <EmptyState title="Belum ada yang mengumpulkan." description="Nilai muncul di sini begitu jawaban pertama dikumpulkan." /> : <section className="space-y-4">
@@ -80,15 +80,15 @@ function Score({ row: { score }, pass }: { row: ResultRow; pass: number | null }
 
 const CONTENT = { score: 'nilainya', answers: 'nilai, kunci jawaban, dan pembahasannya' }
 /** Whether participants see their results, and the button for an owner who decides that by hand. */
-function Release({ page: { exam }, waiting, live, path }: { page: ExamPage; waiting: number; live: boolean; path: string }) {
+function Release({ page: { exam }, waiting, live, working, path }: { page: ExamPage; waiting: number; live: number; working: number; path: string }) {
   const [asking, setAsking] = useState(false), { release, shows } = exam.settings, { day, time } = useClock(), who = useWords().participant, on = exam.released_at !== null
   const set = async (next: boolean) => { await request(`${path}/release`, 'POST', { on: next }); toast.success(next ? 'Hasil diumumkan.' : 'Hasil disembunyikan lagi.') }
   const now = release === 'hand' ? on ? `Diumumkan ${day(exam.released_at!)} pukul ${time(exam.released_at!)}. ${who} melihat ${CONTENT[shows]}.` : `Belum diumumkan. ${who} belum melihat nilainya.`
-    : release === 'submit' ? `${who} melihat nilainya langsung setelah mengumpulkan.${shows === 'answers' ? live ? ' Kunci dan pembahasan menyusul setelah sesi lain selesai.' : ' Kunci dan pembahasan ikut terlihat.' : ''}`
-    : live ? `Diumumkan otomatis setelah semua sesi selesai.` : `Sudah diumumkan. ${who} melihat ${CONTENT[shows]}.`
+    : release === 'submit' ? `${who} melihat nilainya langsung setelah mengumpulkan.${shows === 'answers' ? live > 1 ? ' Kunci dan pembahasan menyusul setelah sesi lain selesai.' : ' Kunci dan pembahasan ikut terlihat.' : ''}`
+    : live || working ? `Diumumkan otomatis setelah semua sesi selesai.` : `Sudah diumumkan. ${who} melihat ${CONTENT[shows]}.`
   return <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4"><p className="min-w-48 flex-1 text-sm">{now}</p>
     {release === 'hand' && (on ? <Button variant="outline" onClick={() => void set(false).catch(failed)}><EyeOff />Sembunyikan lagi</Button> : <Button onClick={() => setAsking(true)}><Eye />Umumkan hasil</Button>)}
     <ConfirmDialog open={asking} onOpenChange={setAsking} title="Umumkan hasil?" confirmLabel="Umumkan" onConfirm={() => set(true)}
-      description={[`${who} bisa melihat ${CONTENT[shows]} di halaman masuknya.`, waiting > 0 && `${waiting} pengerjaan masih menunggu koreksi uraian; nilainya menyusul.`, live && (shows === 'answers' ? 'Masih ada sesi yang belum selesai, jadi kunci bisa bocor ke peserta berikutnya.' : 'Masih ada sesi yang belum selesai.'), 'Kamu bisa menyembunyikannya lagi.'].filter(Boolean).join(' ')} />
+      description={[`${who} bisa melihat ${CONTENT[shows]} di halaman masuknya.`, waiting > 0 && `${waiting} pengerjaan masih menunggu koreksi uraian; nilainya menyusul.`, (live > 0 || working > 0) && `${live ? `${live} sesi ujian ini masih berjalan atau akan datang` : `${working} ${who.toLowerCase()} masih mengerjakan`}${shows === 'answers' ? ', dan kunci jawabannya ikut terlihat, jadi bisa sampai ke yang belum selesai' : ''}.`, 'Kamu bisa menyembunyikannya lagi.'].filter(Boolean).join(' ')} />
   </div>
 }

@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 7, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 8, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -98,8 +98,8 @@ Exit: from the last submit to announced results without leaving the app. Tests: 
 
 ### 7. Question import
 
-- [ ] The text parser, `.docx` (text, pictures, equation warning), the Excel template and reader.
-- [ ] The import page with its preview.
+- [x] The text parser, `.docx` (text, pictures, equation warning), the Excel template and reader.
+- [x] The import page with its preview.
 
 Exit: a Word file of 40 questions becomes a bank after a look at the preview. Tests: TC-09.
 
@@ -175,6 +175,11 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - **Points for an essay that was worth more are lowered to the new maximum** when its points are corrected.
 - **An open link shows the results again after its session is over**, on the browser that handed the exam in.
 - **Every grade for an essay is saved when it is typed or tapped**; there is no save button.
+- **A Word file becomes text in the box beside the preview**, and is corrected there; questions from Excel are corrected in the editor. Bold and italics from Word are not kept; powers and indices are (x², H₂O).
+- **Automatic numbers and letters of Word are read**, also options that stand beside each other between tabs.
+- **`Kunci jawaban:`, `Jawaban:`, `Skor:`, and `Bobot:` are understood too**, and a key may be the text of the option. A fraction such as 1/2 is one answer, not two.
+- **A picture or symbol of Word that cannot be read marks its question**, as an equation does, so nothing disappears silently.
+- **Without R2, questions with pictures are refused in the preview** until the mark is taken out; the others can be imported.
 
 ## Progress log
 
@@ -186,3 +191,4 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - 2026-12-25: phase 4. Participants and groups with import, exams with the picker, settings, and archive, sessions with notes, readiness, "Kenapa tidak muncul?", makeup, and close. In Chromium at 1280 and 360 px: an import of pasted cells, the preview of a 450-row `.xlsx`, and an exam from an empty draft to a session. TC-04 is closed except for the card page, which comes with printing (phase 8).
 - 2026-12-25: phase 5. Sockets, the monitoring screen, violations, full screen, and every proctor's action. In Chromium with a proctor at 1280 px and a phone at 360 px: a pause shows on the phone after 0.15 seconds; message, lock, unlock, extra time, reload, reset, and going on with the code on a second device all work.
 - 2026-12-25: phase 6. The tab Hasil: release, essays, figures, everybody's best, one person's answers, who never came, and an Excel file with three sheets; the participant's result with ranking, key, and explanations; correcting a key. In Chromium: three participants handed in all nine types, two essays were graded with names hidden, the result was announced, and it was read on a phone at 360 px.
+- 2026-12-25: phase 7. Import from text, `.docx`, and `.xlsx` with a preview, and a template with an example of every type. In Chromium: a Word file of 40 questions with automatic numbering, a picture, a power, and an equation; one line corrected, all 40 saved with the picture uploaded; then the template itself, one question changed in the editor. The Word file was made by a script after Word's format, not by Word itself.

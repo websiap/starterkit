@@ -5,20 +5,20 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-25)
 
 - Repository and branch: `usecase/ruangujian`, in the worktree `../websiap-starterkit-ruangujian`. Pushed to `origin` (public) with the user's consent on 2026-12-25.
-- Current goal: the whole app, phase after phase (user). Phases 1 to 6 are done; nothing of the build is pushed.
+- Current goal: the whole app, phase after phase (user). Phases 1 to 7 are done; nothing of the build is pushed.
 - Uncommitted or half-done: none. The user is away; decisions taken for them are listed in `PLAN.md` ("Decisions while the user was away") and in SPEC 15.
 - Checks: `init-project --check`, `check`, and `test` pass (2026-12-25).
 
 ## Next
 
-1. `PLAN.md`, phase 7, step 1: import of questions from text, Word, and Excel.
+1. `PLAN.md`, phase 8, step 1: item analysis, then printing (cards, attendance list, recap).
 2. Never poll `home()` (it counts attempts per session).
 3. Phase 8: the card page answers 403 to non-admins (rest of TC-04).
 4. Phase 10: also `PASANG.md` in this folder (plain Indonesian guide for a school's admin: install, the R2 bucket and that Cloudflare asks for a payment method for it, that the app works without it, a first exam from start to finish, exam day, what version 1 does not do), and `src/project/installer.json` with a title and description.
 
 ## What exists
 
-- `src/features/ujian/`: pure rules (`contract`, `kinds`, `question`, `grade`, `paper`, `clock`), the database side (`schema`, `access`, `participants`, `banks`, `exams`, `sessions`, `schedule` (sessions as their exam's owner manages them), `attempts`, `setup` with `sample`, `release` (what a participant may see of a result, and the ranking), `results` (what the exam's owner sees and changes), `stats` (best try, places, figures), `live` (sockets) and `monitor` (what proctors see and do), `files`, `jobs` for the alarm and the nightly sweep), `file-store.ts` (R2, in the Worker), `http.ts` for the thin routes, `testing.ts` (sample questions and a participant's browser for tests).
+- `src/features/ujian/`: pure rules (`contract`, `kinds`, `question`, `grade`, `paper`, `clock`), the database side (`schema`, `access`, `participants`, `banks`, `exams`, `sessions`, `schedule` (sessions as their exam's owner manages them), `attempts`, `setup` with `sample`, `import-text`, `import-sheet`, `docx-read` with `xml` (questions from text, Excel, and Word, all without a DOM, so tests run them), `release` (what a participant may see of a result, and the ranking), `results` (what the exam's owner sees and changes), `stats` (best try, places, figures), `live` (sockets) and `monitor` (what proctors see and do), `files`, `jobs` for the alarm and the nightly sweep), `file-store.ts` (R2, in the Worker), `http.ts` for the thin routes, `testing.ts` (sample questions and a participant's browser for tests).
 - Staff pages in `app/`: `Home` (sessions), `Wizard`, and `bank/` (banks, one bank, `Editor` with `Fields` per type, passages, `upload.ts` that shrinks images), `people/` (participants, groups, import; `xlsx-read.ts`), `exams/` (list, one exam with `Questions`, `Picker`, `Settings`, `Sessions`, `SessionForm`); `watch/` (monitoring); `results/` (the tab Hasil, essays, one person, a question with its key and `KeyForm`, the spreadsheet: `recap.ts` and `xlsx-write.ts`); `socket.ts` is the one socket client, also for the exam page; `words.ts` gives the institution's words and clock.
 - Participant's pages in `app/exam/`: one small bundle (`entry.tsx`) for `/`, `/u/<code>`, and `/kerjakan`; `use-attempt.ts` holds saving, `kept.ts` the copy on the device. `app/question/` draws a question for them and for the editor's preview; `clips.ts` plays audio.
 - API: participants under `/api/ujian/p/` (public, own cookies), staff under `/api/ujian/`.
@@ -32,6 +32,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - A restored backup can bring back the record of a file whose object the nightly sweep already removed. That image is gone; the page says "Gambar tidak bisa dimuat". `PASANG.md` should say it too.
 - Rows read while 300 participants work for an hour (limit: 5 million a day): a save reads 5 and comes once a minute at most, so 90,000. Opening the monitoring page reads about 315 for an open session and up to 1,300 for a registered one, and is read again only after a proctor's action or a lost connection; an open page adds about 600 an hour to check that the proctor may still watch. A change that is pushed reads nothing: the write that caused it has the record. In all about 100,000 an hour.
 - A write tells the sockets with `note` (`live.ts`); the event is only made when somebody listens, after the write. The alarm calls `flush` itself.
+- Import: a Word file becomes the text in the box, so the teacher corrects the text; a sheet becomes a list, corrected in the editor (`keep`). Whatever else makes questions (AI) can hand such a list to the same page (`Found` in `import-text.ts`).
 - `question/Review.tsx` draws a question with its key, for participants after the release and for staff. Links: `/app/ujian/<id>?bagian=soal&soal=<question>` opens one question, with `&kunci=1` the form that corrects its key.
 - The ranking is kept in memory (`release.ts`); whatever changes a score calls `forgetRanking`. Grading an essay does not make the page read everything again; it does so when the sheet closes.
 - Dev: `bun run dev`; local account `admin` / `Password123!@#` (create it on `/setup` when local data is new).

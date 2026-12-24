@@ -31,11 +31,16 @@ export function ReviewCard({ item, n, mode }: { item: ReviewItem; n: number; mod
     <header className="flex items-center justify-between gap-3 text-sm"><h3 className="font-medium">Soal {n}</h3>{mode === 'key' ? <span className="text-muted-foreground">{number(item.points)} poin</span>
       : <span className="flex items-center gap-3"><span className={cn('flex items-center gap-1 font-medium', status.tone)}><status.icon className="size-4" />{status.label}</span><span className="text-muted-foreground tabular-nums">{item.got === null ? '–' : number(item.got)} / {number(item.points)}</span></span>}</header>
     {item.audio_id && <audio controls preload="none" src={url(item.audio_id)} className="w-full" />}
-    <div className="leading-relaxed"><RichText text={item.body} blank={at => <b className="mx-0.5 rounded bg-muted px-1.5 py-0.5 text-sm">({at})</b>} /></div>
+    <QuestionText text={item.body} />
     {body(item, mode)}
-    {item.explanation && <section className="space-y-1 rounded-lg bg-muted p-3 text-sm"><h4 className="font-medium">Pembahasan</h4><RichText text={item.explanation} /></section>}
+    {item.explanation && <Explanation text={item.explanation} />}
   </article>
 }
+
+/** Only the text, the key, and the explanation: inside a list that has its own heading. */
+export const QuestionKey = ({ item }: { item: ReviewItem }) => <div className="space-y-3"><QuestionText text={item.body} />{body(item, 'key')}{item.explanation && <Explanation text={item.explanation} />}</div>
+const QuestionText = ({ text }: { text: string }) => <div className="leading-relaxed"><RichText text={text} blank={at => <b className="mx-0.5 rounded bg-muted px-1.5 py-0.5 text-sm">({at})</b>} /></div>
+const Explanation = ({ text }: { text: string }) => <section className="space-y-1 rounded-lg bg-muted p-3 text-sm"><h4 className="font-medium">Pembahasan</h4><RichText text={text} /></section>
 
 const at = (answer: ReviewItem['answer'], key: number): unknown => answer && typeof answer === 'object' ? (answer as Record<number, unknown>)[key] : undefined
 const Nothing = () => <span className="text-muted-foreground">Kosong</span>
