@@ -1,6 +1,6 @@
 import { MAX_BILL_ITEMS, MAX_MONEY, parseItemEdit, parseNewItem, parseReason, type Access, type Bill, type NewItem, type RestoError } from './contract'
 import { transition } from './fulfillment'
-import { billRow, billTotal, conflict, loadBill } from './bills'
+import { billRow, billSubtotal, conflict, loadBill } from './bills'
 import { authorize, notFound } from './scope'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -51,7 +51,7 @@ export function addLine(sql: SqlStorage, scope: Access, userId: number, outletId
   if (unavailable) return conflict(`Modifier ${unavailable.name} tidak tersedia di outlet ini.`)
 
   const unit = entry.price + chosen.reduce((sum, m) => sum + m.price!, 0)
-  if (unit * input.qty > MAX_MONEY || billTotal(sql, billId) + unit * input.qty > MAX_MONEY) return conflict(TOTAL_LIMIT)
+  if (unit * input.qty > MAX_MONEY || billSubtotal(sql, billId) + unit * input.qty > MAX_MONEY) return conflict(TOTAL_LIMIT)
 
   const id = sql.exec<{ id: number }>(`INSERT INTO resto_bill_items (bill_id, outlet_id, company_id, product_id, product_name, unit_price, qty, note, station_id, station_name, skip_kitchen, created_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, billId, outletId, scope.companyId, input.productId, product.name, entry.price, input.qty, input.note,
@@ -84,7 +84,7 @@ export function editItem(storage: Storage, userId: number, outletId: number, bil
     if ('error' in target) return target
     if (input.qty !== undefined) {
       const unit = sql.exec<{ unit: number }>('SELECT i.unit_price + COALESCE((SELECT SUM(m.price) FROM resto_bill_item_modifiers m WHERE m.item_id = i.id), 0) AS unit FROM resto_bill_items i WHERE i.id = ?', itemId).one().unit
-      if (billTotal(sql, billId) - unit * target.item.qty + unit * input.qty > MAX_MONEY) return conflict(TOTAL_LIMIT)
+      if (billSubtotal(sql, billId) - unit * target.item.qty + unit * input.qty > MAX_MONEY) return conflict(TOTAL_LIMIT)
     }
     const changed = sql.exec("UPDATE resto_bill_items SET qty = coalesce(?, qty), note = coalesce(?, note) WHERE id = ? AND status = 'ADDED' RETURNING id", input.qty ?? null, input.note ?? null, itemId).toArray()
     if (!changed.length) return conflict('Item ini sudah berubah status dan tidak bisa diubah lagi.')

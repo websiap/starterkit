@@ -116,7 +116,7 @@ describe('expected cash and closing (AC-23)', () => {
     expect(recap.shift.expected).toBe(expected)
     expect(recap.totals).toEqual({
       billCount: 5, sales: 8000 + 15000 + 23000 + 0 + 8000, payments: [{ method: 'CASH', amount: 19000 }, { method: 'QRIS', amount: 35000 }],
-      cashSales: 19000, cashIn: 20000, cashOut: 5000, paidVoids: { count: 1, amount: 8000 },
+      cashSales: 19000, cashIn: 20000, cashOut: 5000, paidVoids: { count: 1, amount: 8000 }, refunds: { count: 0, cash: 0 },
     })
     expect(recap.movements.map(m => [m.kind, m.amount, m.reason, m.actorName])).toEqual([['IN', 20000, 'Tambah modal', 'cashier2'], ['OUT', 5000, 'Belanja es batu', 'cashier2']])
   })

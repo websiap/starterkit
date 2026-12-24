@@ -74,6 +74,14 @@ export function TotalsView({ totals }: { totals: Totals }) {
       <div className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">Pesanan lunas</dt><dd className="text-2xl font-semibold tabular-nums">{totals.billCount}</dd></div>
       <div className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">Void setelah bayar</dt><dd className="text-2xl font-semibold tabular-nums">{totals.paidVoids.count}</dd><dd className="text-sm text-muted-foreground">{rupiah(totals.paidVoids.amount)} · tidak mengurangi penjualan</dd></div>
     </dl>
+    {totals.refunds.count > 0 && <dl className="grid gap-3 sm:grid-cols-2" aria-label="Refund">
+      <div className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">Refund ({totals.refunds.count})</dt><dd className="text-lg font-semibold tabular-nums">{rupiah(totals.refunds.amount)}</dd></div>
+      <div className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">Penjualan bersih</dt><dd className="text-lg font-semibold tabular-nums">{rupiah(totals.sales - totals.refunds.amount)}</dd></div>
+    </dl>}
+    {(totals.discount || totals.service || totals.tax || totals.rounding) !== 0 && <dl className="grid gap-3 sm:grid-cols-4" aria-label="Rincian penjualan">
+      {([['Diskon diberikan', totals.discount], ['Biaya layanan', totals.service], ['PB1', totals.tax], ['Pembulatan', totals.rounding]] as const).map(([label, amount]) =>
+        <div key={label} className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-lg font-semibold tabular-nums">{rupiah(amount)}</dd></div>)}
+    </dl>}
     <Table aria-label="Penjualan per metode pembayaran">
       <TableHeader><TableRow><TableHead>Metode</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
       <TableBody>
@@ -81,6 +89,6 @@ export function TotalsView({ totals }: { totals: Totals }) {
         {totals.payments.map((p) => <TableRow key={p.method}><TableCell>{METHOD_LABELS[p.method as PaymentMethod]}</TableCell><TableCell className="text-right tabular-nums">{rupiah(p.amount)}</TableCell></TableRow>)}
       </TableBody>
     </Table>
-    <p className="text-xs text-muted-foreground">Jumlah per metode adalah alokasi pembayaran ke penjualan; uang kembalian tunai tidak dihitung.</p>
+    <p className="text-xs text-muted-foreground">Jumlah per metode adalah alokasi pembayaran ke penjualan, sebelum refund; uang kembalian tunai tidak dihitung.</p>
   </div>
 }

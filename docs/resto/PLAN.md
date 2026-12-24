@@ -187,6 +187,22 @@ Before planning a step, look for the piece on `main` and other branches first (A
 - [x] Interface wording per SPEC "Words".
 - [x] Tests: AC-17; browser walkthrough from an empty database, step count recorded here against the baseline.
 
+## Before selling (agreed with the user 2026-12-24)
+
+### 16. Charges and discounts (AC-27, AC-28)
+
+- [x] `charges.ts` (pure), migration `resto_0014_charges`, outlet settings, discount on a bill, totals on every screen, receipt, report, CSV.
+
+### 17. Refunds (AC-29, AC-30)
+
+- [x] Full-bill refund with a cash drawer, undelivered lines voided, report by refund date, shift recap, marked reprint.
+
+### 18. Fewer rows written per order
+
+- [x] Measure the writes of one order, remove what is not needed, and record the orders a day the Free Plan allows.
+
+Result: a 3-line order through the full flow (kitchen start and ready, delivery, cash, close) writes 112 rows, down from 236, so 100,000 rows a day is about 890 such orders for all outlets together. Roughly 46 rows per order plus 22 per line: at 6 lines, about 550 orders. Rows written only; requests and rows read were not estimated per order. `rows-written.test.ts` holds the ceiling.
+
 ## Log
 - 2026-11-12 (step 0): Baseline green on `usecase/resto` (18 test files, 169 tests; `check` and `build` clean). Branch pushed to `origin`.
 - 2026-11-12 (step 0): `tests/resto-helpers.ts` has only `member()` (global account via the starter admin API, forced password change done). `setupCompany()` needs the company and membership APIs, so it lands in step 2 with the first test that uses it.
@@ -279,3 +295,7 @@ Before planning a step, look for the piece on `main` and other branches first (A
 - 2026-12-11 (save confirmation): the order panel loses its "Baru" button (Pesanan baru is in the top bar), and Simpan asks first: a dialog lists the new lines going to the kitchen, with the table and name, and "Simpan dan kirim" sends them. Typecheck and tests only: the user's local data has no menu or order to open it with.
 - 2026-12-11 (many tables): "Tambah meja" has a "Banyak sekaligus" tab: an optional prefix, a number range (it starts one past the highest number of that prefix), and an area and seat count for all; a preview names the labels made and the ones skipped because they exist. `tables/bulk` takes `{ from, to, prefix?, area?, capacity? }` besides the wizard's `{ count }`, at most 100, and answers the skipped labels. Tests cover the prefix, the skip ignoring case, and the limits. Browser check on the user's dev server (no tables, nothing submitted): the tab, the 1–10 default, the "VIP " and "A" previews, and the over-100 and backwards errors with the button disabled.
 - 2026-12-24 (release review): cashier taps on a slow network no longer start a second order, add to a saved one, or drop quantities; a lost answer no longer blocks the next order; cash in/out is idempotent by operation key; the transaction CSV holds every settled bill (`GET .../transactions?before=`) and defuses formulas; kitchen and waiter screens ask for the tap a browser needs before sound. Decided by the user for before selling: supervisors void DELIVERED lines of unpaid bills; tax (PB1) and service charge, discounts, and refunds; fewer rows written per order so the Free Plan suffices.
+- 2026-12-24: a supervisor or company admin voids a delivered line of an unpaid bill (reason required, audited). Before this, an outlet without the waiter screen delivered a line as soon as it was ready, so a wrong or refused item had to be paid.
+- 2026-12-24 (step 16): service charge (dine-in), PB1, rounding, and one discount per bill (`charges.ts`, migration `resto_0014_charges`, Pengaturan → Biaya & diskon). 82 test files, 834 passed, 1 skipped; `check` clean; browser: settings saved, discount, payment, receipt, report, and voiding a delivered drink.
+- 2026-12-24 (step 17): full-bill refund by a supervisor or company admin (`refund.ts`, migration `resto_0015_refunds`); cash from a named open shift; undelivered lines voided and left out of paid voids; report by refund date with net sales; reprint marked. 83 test files, 840 tests (one `scope` test timed out once under load and passed alone); `check` and `init-project --check` clean; browser: refund from the report, marked receipt, report list.
+- 2026-12-24 (step 18): of 236 rows per 3-line order, 111 were the live-notice queue (trigger inserts into `resto_live_events`, then deletes). `resto_0016_fewer_writes` drops the queue and its triggers, and the `resto_bill_items(station_id, status)` index. Each RPC method that changes bills, lines, payments, or refunds now sends the notice itself (`done` in `plugin.ts`); this replaces the step 8 guarantee that any writer notifies, so `live.test.ts` fails when a writing module is not listed or a method reaching one does not call `done`. Kept: item events and audit rows.

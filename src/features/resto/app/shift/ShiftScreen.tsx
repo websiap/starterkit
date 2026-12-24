@@ -54,6 +54,7 @@ export function Recap({ outletId, recap }: { outletId: number; recap: ShiftRecap
       {recap.movements.map((m) => <div key={m.id} className="flex justify-between gap-4"><span>{m.kind === 'IN' ? 'Masuk' : 'Keluar'} · {m.reason} <span className="text-muted-foreground">({at(m.at)})</span></span><span>{m.kind === 'IN' ? '+' : '−'}{rupiah(m.amount)}</span></div>)}
     </div>}
     {t && s.expected !== null && <div className="divide-y border-t pt-1">
+      {t.refunds.count > 0 && <Row label={`Refund tunai (${t.refunds.count})`} value={`−${rupiah(t.refunds.cash)}`} />}
       <Row label="Uang tunai seharusnya" value={rupiah(s.expected)} />
       {s.counted !== null && <Row label="Uang tunai dihitung" value={rupiah(s.counted)} />}
       {s.difference !== null && <Row label="Selisih" value={differenceText(s.difference)} strong />}

@@ -2,7 +2,7 @@
 
 Status: agreed 2026-11-11 on `usecase/resto`. Implemented 2026-11-12: every step of [PLAN.md](./PLAN.md) is done and AC-01 to AC-16 are covered by tests (the AC → test table is in PLAN.md). Not yet verified: a real deployment, real printers, load, and the legacy data (no import was built); see the step 10 entry in the PLAN.md Log.
 
-**Revision 2 (agreed 2026-12-11, not implemented):** simpler setup and daily flows, and cashier shifts. A walkthrough on 2026-12-10 took about 25 steps across 8 pages from an empty database to the first paid bill, and the bill still could not close without two kitchen steps and a waiter step; a comparable POS (notapintar.com) sells after about 5 taps on one screen. Revision 2 adds [Onboarding and navigation](#onboarding-and-navigation), [Cashier shifts](#cashier-shifts), and [Outlet flow options](#outlet-flow-options), changes the catalog and cashier sections where marked **(rev 2)**, and adds AC-17 to AC-26. Rules not marked stay as agreed. The defaults below were agreed with the user on 2026-12-11. `spec.html` predates revision 2.
+**Revision 2 (agreed 2026-12-11, built; see [PLAN.md](PLAN.md)):** simpler setup and daily flows, and cashier shifts. A walkthrough on 2026-12-10 took about 25 steps across 8 pages from an empty database to the first paid bill, and the bill still could not close without two kitchen steps and a waiter step; a comparable POS (notapintar.com) sells after about 5 taps on one screen. Revision 2 adds [Onboarding and navigation](#onboarding-and-navigation), [Cashier shifts](#cashier-shifts), and [Outlet flow options](#outlet-flow-options), changes the catalog and cashier sections where marked **(rev 2)**, and adds AC-17 to AC-26. Rules not marked stay as agreed. The defaults below were agreed with the user on 2026-12-11. `spec.html` predates revision 2.
 
 Rebuild the operational workflows of Ahwal Resto on this Hono/React/Cloudflare starter. A company can operate multiple outlets without duplicating its product catalog or mixing outlet transactions, kitchen queues, tables, or staff access. Different companies are isolated from each other; a company is not just a display label.
 
@@ -25,8 +25,8 @@ A visual version with diagrams and a clickable prototype lives in [spec.html](./
 - Implementation, deployment, or data import from the old Ahwal database in this specification change.
 - Offline-first storage, RxDB, WebRTC, synchronization/conflict resolution, or a local-network server.
 - Direct ESC/POS, Bluetooth/USB printer connections, cash drawers, and hardware certification; browser printing remains included.
-- Refunds, paid-sale corrections, partial-payment sessions, split quantities, merging bills, reservations, table/party sessions, and delivery-platform ordering.
-- Inventory/recipes/purchasing, accounting, loyalty, complex promotions, tax/service-charge calculations, advanced analytics, and SaaS subscription billing. (Cash-shift reconciliation was a non-goal until revision 2; it is now in [Cashier shifts](#cashier-shifts).)
+- Partial refunds, paid-sale corrections, partial-payment sessions, split quantities, merging bills, reservations, table/party sessions, and delivery-platform ordering.
+- Inventory/recipes/purchasing, accounting, loyalty, complex promotions (coupons, schedules, per-item discounts), tax-inclusive menu prices, advanced analytics, and SaaS subscription billing. (Cash-shift reconciliation was a non-goal until revision 2; it is now in [Cashier shifts](#cashier-shifts).)
 - PIN login, employee payroll/attendance, payment-gateway settlement verification, multi-currency, and per-tenant physical database sharding.
 
 ## Defaults
@@ -37,7 +37,7 @@ The company/outlet separation and shared-catalog direction follow the preceding 
 - Use full settlement per bill, allowing several payment methods in one settlement. No installment or outstanding-payment sessions.
 - Keep payment completion separate from fulfillment and table release.
 - Support several bills on one table; no reservations, table merging, or seating-party management.
-- Include browser-printable receipts and basic sales reports; exclude direct thermal-printer integration, refunds, and offline sync.
+- Include browser-printable receipts and basic sales reports; exclude direct thermal-printer integration and offline sync.
 - Keep the starter's single database object initially, with explicit company/outlet isolation. Physical tenant sharding is not a requirement.
 
 ## Users and authorization
@@ -145,8 +145,9 @@ An account is a global identity. Company membership and outlet assignment determ
 | `IN_PREP` | `VOID` | Supervisor/admin, reason required |
 | `READY` | `DELIVERED` | Waiter/cashier/supervisor/admin |
 | `READY` | `VOID` | Supervisor/admin, reason required |
+| `DELIVERED` | `VOID` | Supervisor/admin, reason required, only before settlement (a dish sent back) |
 
-- `DELIVERED`, `CANCELED`, and `VOID` are terminal. Reject skipped, reversed, or stale transitions.
+- `CANCELED` and `VOID` are terminal, and so is `DELIVERED` once the bill is paid. Reject skipped, reversed, or stale transitions.
 - A void before settlement removes the item's amount from the bill total. A void after settlement (a paid void) keeps the settled total, recorded revenue, payments, and receipt unchanged; it only ends the item's fulfillment so the bill can close. No refund is created; any compensation to the customer happens outside the system. Paid voids are flagged and reported separately.
 - Kitchen queues show only the selected outlet/station's submitted or in-preparation items, oldest submission first, with bill/table, quantities, modifiers, notes, and timestamps. Ready items appear on waiter screens rather than remaining in production queues.
 - Waiter groups ready items by table, or by bill for takeaway; delivery can happen item by item. No automatic delivery when taking payment or closing a takeaway bill.
@@ -175,7 +176,7 @@ With both kitchen options off and automatic closure on, a postpaid dine-in order
 - **Required for settlement.** Settling a bill requires the acting account to have an open shift at the bill's outlet; the settlement records that shift. Without one, the cashier is asked to open a shift (opening float, quick amounts) and then continues. Taking orders, Simpan, and kitchen work need no shift. An outlet cannot turn this requirement off.
 - **Open.** Opening float is a non-negative integer rupiah amount (zero allowed). A shift number is unique per outlet (`OUTLETCODE-S-YYYYMMDD-NN`, outlet-local date, like bill numbers).
 - **Cash in and out.** During an open shift its owner records cash in or cash out: positive amount, reason (*Tambah modal*, *Belanja*, *Setor ke pemilik*, or free text), time. Append-only, like payments. They do not change sales.
-- **Expected cash** = opening float + cash allocations of the shift's settlements (allocated amount, never tender; change does not count) + cash in − cash out. Paid voids do not change it (no refunds exist).
+- **Expected cash** = opening float + cash allocations of the shift's settlements (allocated amount, never tender; change does not count) + cash in − cash out. Paid voids do not change it. Cash refunds taken from the shift's drawer are subtracted (see [Charges, discounts, and refunds](#charges-discounts-and-refunds)).
 - **Close.** The owner enters the counted cash. The difference (counted − expected) is shown after the count is entered, not before (blind close). A non-zero difference needs a note. Closing records counted cash, expected cash, difference, note, actor, and time in one transaction with an audit event. A closed shift is immutable. Closing does not require all bills to be closed: unclosed bills belong to the outlet and are settled later in whichever shift settles them; the close screen lists them as a warning.
 - **Across midnight.** A shift may stay open past midnight; its date is the opening date. Reports by business date still use each settlement's business date.
 - **Shift recap** (screen and printable): cashier, outlet, opened/closed times, settled bill count, sales total, totals per payment method, cash in/out lines, expected, counted, difference, note, and paid voids during the shift (shown apart). Shift list per outlet with filters: open, closed, with difference, cashier, date.
@@ -184,7 +185,7 @@ With both kitchen options off and automatic closure on, a postpaid dine-in order
 
 ## Settlement, integrity, and receipts
 
-- Server computes the total from non-canceled/non-void item snapshots at settlement time: sum of `(unit product price + selected modifier prices) × quantity`. Client totals are not authoritative. Once settled, the total is fixed.
+- Server computes the total from non-canceled/non-void item snapshots at settlement time: the subtotal is the sum of `(unit product price + selected modifier prices) × quantity`, and [Charges, discounts, and refunds](#charges-discounts-and-refunds) turns it into the total. Client totals are not authoritative. Once settled, the total is fixed.
 - A settlement on a positive-total bill contains one or more positive payment allocations using `CASH`, `QRIS`, `TRANSFER`, `DEBIT`, `CREDIT`, or `OTHER`. Their sum must equal the bill total exactly. A zero-total, nonempty bill is settled with no allocation. Reject underpayment, over-allocation, canceled/closed/empty bills, or another settlement on an already paid bill.
 - For cash, distinguish tendered amount and change from the amount allocated to sales. Change cannot be negative and does not increase recorded revenue.
 - These methods record payments; they do not initiate or confirm transactions with banks, QRIS providers, or card terminals. Cashier confirms externally completed non-cash payments.
@@ -198,6 +199,25 @@ With both kitchen options off and automatic closure on, a postpaid dine-in order
 - Item edits, submission, split, state transitions, settlement, and closure check their preconditions (expected bill/item state) inside the same transaction that applies them. A request against a stale state fails with a conflict and changes nothing.
 - Requests that create records (new bill, split, settlement) carry an operation key. Retrying with the same key and payload returns the original result; a changed payload with that key is rejected. Two devices settling the same bill cannot create duplicate revenue.
 - State transitions and closure carry no operation key. A retry that finds the transition already applied gets a conflict with the current state, never a second application. The UI then refreshes and shows the current state instead of an error that implies nothing happened.
+
+## Charges, discounts, and refunds
+
+Agreed with the user on 2026-12-24. Menu prices never include tax or service: they are added as their own lines. Every amount is a whole rupiah, and one pure function computes them for the server and for every screen.
+
+```
+subtotal   = sum of the counted lines
+discount   = the bill's discount, never more than the subtotal
+service    = round((subtotal − discount) × service rate)          dine-in only
+tax (PB1)  = round((subtotal − discount + service) × tax rate)    dine-in and takeaway
+rounding   = rounded total − (subtotal − discount + service + tax)
+total      = subtotal − discount + service + tax + rounding
+```
+
+- **Outlet settings.** Service rate and PB1 rate (0–100 percent, up to two decimals; 0 is off), rounding (none, Rp100, or Rp500, to the nearest step with halves up; a positive amount never rounds to zero), and the largest discount a cashier may give (0–100 percent of the subtotal; 0 means cashiers cannot). All start at 0 or none, so an outlet that changes nothing sells as before. Set by a company admin or a supervisor of the outlet, audited.
+- **When rates apply.** An open bill shows the rates the outlet has now. Settlement computes with the rates of that moment and records every component; a settled bill and its receipt never change. A rate changed between opening the payment dialog and paying makes the payment fail on its total, like any other change to the bill.
+- **Discount.** One per open bill: a percent (1–100) or a rupiah amount, with a required reason. A supervisor or company admin gives any discount. A cashier gives one only within the outlet's limit; a rupiah discount is checked against the subtotal again at settlement, so removing lines cannot widen a cashier's discount past the limit. Any cashier-level account removes a discount. A bill with a discount cannot be split: remove the discount first. Set and removal are audited.
+- **Refund.** Full bill only, once, by a supervisor or company admin, with a required reason and an operation key. A bill with total 0 has nothing to refund. It returns the money by the methods it was paid with; non-cash money is returned outside the system, like it was taken. A cash portion names an open shift of the outlet, whose expected cash it lowers. The refund records every component of the sale, voids the lines not yet delivered (not reported as paid voids), and closes the bill where the outlet closes automatically. The bill stays `PAID`, marked refunded; its receipt is unchanged and a reprint says it was refunded.
+- **Reports.** Sales stay the settled totals by sale date. Refunds are reported by refund date, with their count and amount, and net sales are sales minus refunds. Discount, service, PB1, and rounding totals are net of the refunds of the range. A shift recap shows the cash refunds taken from its drawer.
 
 ## Sales visibility and audit
 
@@ -229,7 +249,7 @@ With both kitchen options off and automatic closure on, a postpaid dine-in order
 | AC-07 | Split selected whole active lines into a new same-outlet bill. Original item identities/production state remain, totals are conserved, and no kitchen duplicate appears. Paid, cross-outlet, empty-source, or invalid-item splits fail without changes. |
 | AC-08 | Settle a bill with cash and QRIS allocations totaling the server-computed amount. Underpayment, excess allocation, negative/fractional/malformed amounts, invalid modifiers, and unauthorized payment attempts fail without records or status changes. Cash change is correct. |
 | AC-09 | Concurrent/retried settlement records one sale and one receipt. Transaction failure leaves no allocations or paid state. A conflicting operation-key payload fails; adding/editing items after settlement fails and further ordering uses a new bill. A retried state transition or closure returns a conflict with the current state and is applied once. |
-| AC-10 | Unpaid cancellation/authorized void updates totals and audit; disallowed roles/transitions fail, and cashiers/kitchen cannot void. Kitchen staff cannot act on another station. Catalog/price edits do not rewrite an existing line or receipt. |
+| AC-10 | Unpaid cancellation/authorized void (a delivered line included) updates totals and audit; disallowed roles/transitions fail, cashiers/kitchen cannot void, and a delivered line of a paid bill cannot be voided. Kitchen staff cannot act on another station. Catalog/price edits do not rewrite an existing line or receipt. |
 | AC-11 | Takeaway follows production/delivery rules without a table. A skip-kitchen line becomes ready on submission, not delivered automatically. A zero-total nonempty bill settles with no allocation and completes without fabricating payment revenue. |
 | AC-12 | Payment succeeds even if print fails; reprint matches the original snapshot and does not add revenue. Outlet-local midnight boundaries and concurrent bill creation produce correctly scoped, unique bill numbers. Changing the timezone of an outlet that has bills is rejected. |
 | AC-13 | Sales across A/B equal the sum of authorized settled bills and allocations for the selected local dates, excluding open/canceled bills and cash change. Paid voids appear separately without reducing sales. Supervisor A cannot request B or company-wide totals. |
@@ -246,6 +266,10 @@ With both kitchen options off and automatic closure on, a postpaid dine-in order
 | AC-24 | **(rev 2)** A settlement racing a close either counts in the shift or fails with a conflict; it never belongs to a closed shift. Retrying an open with the same operation key returns the same shift. |
 | AC-25 | **(rev 2)** A supervisor force-closes another cashier's forgotten shift with counted cash and a reason, audited with both actors. A cashier cannot read or close another cashier's shift, and a supervisor of outlet A cannot see shifts of outlet B. |
 | AC-26 | **(rev 2)** The shift recap's sales and method totals equal the sum of the shift's settlements and match the sales report filtered by that shift. |
+| AC-27 | With service 5% and PB1 10%, a dine-in bill's total, receipt, payment rows, shift recap, and report agree on subtotal, service, tax, rounding, and total; a takeaway bill has no service. With all settings at their start values the total equals the subtotal. A payment computed with an old rate or discount is rejected without writes. |
+| AC-28 | A cashier gives a discount up to the outlet's limit and not above it, also after lines are removed; a supervisor gives any discount; without a reason none is given. A discounted bill cannot be split. |
+| AC-29 | A supervisor refunds a paid bill once: a retry with the same key returns the same refund, a second refund is rejected, and cashiers cannot. Cash comes out of an open shift of that outlet and lowers its expected cash; a closed shift or another outlet's shift is rejected. Undelivered lines are voided. |
+| AC-30 | A refund counts on its own date: that day's net sales and tax drop by the refunded amounts while the sale day's figures stay. |
 
 ## Definition of done
 

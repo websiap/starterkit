@@ -37,18 +37,27 @@ function paidVoids(sql: SqlStorage, outlet: Outlet, from: string, to: string, on
     `SELECT e.item_id, i.bill_id, b.number, i.product_name AS name, i.qty, e.reason, e.at, u.username,
         i.unit_price + COALESCE((SELECT SUM(m.price) FROM resto_bill_item_modifiers m WHERE m.item_id = i.id), 0) AS unit
       FROM resto_item_events e JOIN resto_bill_items i ON i.id = e.item_id JOIN resto_bills b ON b.id = i.bill_id JOIN users u ON u.id = e.actor_user_id
-      WHERE i.outlet_id = ? AND i.status = 'VOID' AND e.to_status = 'VOID' AND e.settled = 1 AND e.at >= ? AND e.at < ?${only.sql ? ` AND EXISTS (SELECT 1 FROM resto_settlements s WHERE s.bill_id = i.bill_id${only.sql})` : ''}
+      WHERE i.outlet_id = ? AND i.status = 'VOID' AND e.to_status = 'VOID' AND e.settled = 1 AND e.at >= ? AND e.at < ? AND NOT EXISTS (SELECT 1 FROM resto_refunds f WHERE f.bill_id = i.bill_id)${only.sql ? ` AND EXISTS (SELECT 1 FROM resto_settlements s WHERE s.bill_id = i.bill_id${only.sql})` : ''}
       ORDER BY e.id DESC`, outlet.id, lo, hi, ...only.params).toArray()
     .filter(row => { const date = localDate(new Date(row.at), outlet.timezone); return date >= from && date <= to })
     .map(row => ({ itemId: row.item_id, billId: row.bill_id, billNumber: row.number, name: row.name, qty: row.qty, amount: row.unit * row.qty, reason: row.reason ?? '', at: row.at, actorName: row.username }))
 }
 
 function totals(sql: SqlStorage, outlet: Outlet, from: string, to: string, voids: Void[], only: Narrow = ALL): Totals {
-  const sums = sql.exec<{ n: number; sales: number }>(`SELECT COUNT(*) AS n, COALESCE(SUM(s.total), 0) AS sales FROM resto_settlements s WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql}`, outlet.id, from, to, ...only.params).one()
+  const sums = sql.exec<{ n: number; sales: number; discount: number; service: number; tax: number; rounding: number }>(`SELECT COUNT(*) AS n, COALESCE(SUM(s.total), 0) AS sales,
+      COALESCE(SUM(s.discount), 0) AS discount, COALESCE(SUM(s.service), 0) AS service, COALESCE(SUM(s.tax), 0) AS tax, COALESCE(SUM(s.rounding), 0) AS rounding FROM resto_settlements s WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql}`, outlet.id, from, to, ...only.params).one()
   const payments = sql.exec<{ method: PaymentMethod; amount: number }>(
     `SELECT p.method, SUM(p.amount) AS amount FROM resto_payments p JOIN resto_settlements s ON s.id = p.settlement_id
       WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql} GROUP BY p.method ORDER BY p.method`, outlet.id, from, to, ...only.params).toArray()
-  return { billCount: sums.n, sales: sums.sales, payments, paidVoids: { count: voids.length, amount: voids.reduce((sum, v) => sum + v.amount, 0) } }
+  // A refund counts on its own day: it takes back what the sale added to the discount, service, tax, and rounding.
+  const back = sql.exec<{ count: number; amount: number; discount: number; service: number; tax: number; rounding: number }>(`SELECT COUNT(*) AS count, COALESCE(SUM(s.total), 0) AS amount,
+      COALESCE(SUM(s.discount), 0) AS discount, COALESCE(SUM(s.service), 0) AS service, COALESCE(SUM(s.tax), 0) AS tax, COALESCE(SUM(s.rounding), 0) AS rounding
+    FROM resto_refunds r JOIN resto_settlements s ON s.id = r.settlement_id WHERE r.outlet_id = ? AND r.business_date BETWEEN ? AND ?${only.sql}`, outlet.id, from, to, ...only.params).one()
+  return {
+    billCount: sums.n, sales: sums.sales, payments, paidVoids: { count: voids.length, amount: voids.reduce((sum, v) => sum + v.amount, 0) },
+    discount: sums.discount - back.discount, service: sums.service - back.service, tax: sums.tax - back.tax, rounding: sums.rounding - back.rounding,
+    refunds: { count: back.count, amount: back.amount },
+  }
 }
 
 const merge = (all: Totals[]): Totals => {
@@ -58,6 +67,9 @@ const merge = (all: Totals[]): Totals => {
     billCount: all.reduce((sum, t) => sum + t.billCount, 0), sales: all.reduce((sum, t) => sum + t.sales, 0),
     payments: [...methods].sort(([a], [b]) => a.localeCompare(b)).map(([method, amount]) => ({ method, amount })),
     paidVoids: { count: all.reduce((sum, t) => sum + t.paidVoids.count, 0), amount: all.reduce((sum, t) => sum + t.paidVoids.amount, 0) },
+    discount: all.reduce((sum, t) => sum + t.discount, 0), service: all.reduce((sum, t) => sum + t.service, 0),
+    tax: all.reduce((sum, t) => sum + t.tax, 0), rounding: all.reduce((sum, t) => sum + t.rounding, 0),
+    refunds: { count: all.reduce((sum, t) => sum + t.refunds.count, 0), amount: all.reduce((sum, t) => sum + t.refunds.amount, 0) },
   }
 }
 
@@ -80,8 +92,8 @@ export function companyReport(sql: SqlStorage, userId: number, companyId: number
  * settlement id). The order and the cursor follow the `(outlet_id, business_date)` index, so a page reads only itself.
  */
 function billPage(sql: SqlStorage, outletId: number, from: string, to: string, only: Narrow, before: number | null): TransactionPage {
-  const found = sql.exec<{ sid: number; id: number; number: string; business_date: string; settled_at: string; total: number; customer_name: string; closed_at: string | null }>(
-    `SELECT s.id AS sid, b.id, b.number, s.business_date, s.settled_at, s.total, b.customer_name, b.closed_at
+  const found = sql.exec<{ sid: number; id: number; number: string; business_date: string; settled_at: string; subtotal: number; discount: number; service: number; tax: number; rounding: number; total: number; customer_name: string; closed_at: string | null }>(
+    `SELECT s.id AS sid, b.id, b.number, s.business_date, s.settled_at, COALESCE(s.subtotal, s.total) AS subtotal, s.discount, s.service, s.tax, s.rounding, s.total, b.customer_name, b.closed_at
       FROM resto_settlements s JOIN resto_bills b ON b.id = s.bill_id
       WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ?${only.sql}${before === null ? '' : ' AND (s.business_date, s.id) < (SELECT business_date, id FROM resto_settlements WHERE id = ?)'}
       ORDER BY s.business_date DESC, s.id DESC LIMIT ${PAGE + 1}`, outletId, from, to, ...only.params, ...(before === null ? [] : [before])).toArray()
@@ -95,9 +107,20 @@ function billPage(sql: SqlStorage, outletId: number, from: string, to: string, o
   }
   return {
     bills: settled.map(b => ({ id: b.id, number: b.number, businessDate: b.business_date, settledAt: b.settled_at, total: b.total, customerName: b.customer_name, closed: b.closed_at !== null,
+      charges: { subtotal: b.subtotal, discount: b.discount, service: b.service, tax: b.tax, rounding: b.rounding, total: b.total },
       payments: payments.get(b.sid) ?? [] })),
     nextBefore: found.length > PAGE ? settled.at(-1)!.sid : null,
   }
+}
+
+/** Refunds made in the range, newest first, with the amounts of the sales they took back. */
+function refundList(sql: SqlStorage, outletId: number, from: string, to: string, only: Narrow): OutletReport['refunds'] {
+  return sql.exec<{ bill_id: number; number: string; sale_date: string; at: string; username: string; reason: string; subtotal: number; discount: number; service: number; tax: number; rounding: number; total: number }>(
+    `SELECT r.bill_id, b.number, s.business_date AS sale_date, r.refunded_at AS at, u.username, r.reason, COALESCE(s.subtotal, s.total) AS subtotal, s.discount, s.service, s.tax, s.rounding, s.total
+      FROM resto_refunds r JOIN resto_settlements s ON s.id = r.settlement_id JOIN resto_bills b ON b.id = r.bill_id JOIN users u ON u.id = r.refunded_by
+      WHERE r.outlet_id = ? AND r.business_date BETWEEN ? AND ?${only.sql} ORDER BY r.id DESC`, outletId, from, to, ...only.params).toArray()
+    .map(x => ({ billId: x.bill_id, billNumber: x.number, saleDate: x.sale_date, at: x.at, actorName: x.username, reason: x.reason,
+      charges: { subtotal: x.subtotal, discount: x.discount, service: x.service, tax: x.tax, rounding: x.rounding, total: x.total } }))
 }
 
 type SalesScope = { range: { from: string; to: string }; only: Narrow }
@@ -122,6 +145,7 @@ export function outletReport(sql: SqlStorage, userId: number, outletId: number, 
     ...range, outlet: { id: outlet.id, code: outlet.code, name: outlet.name }, totals: totals(sql, outlet, range.from, range.to, voids, only),
     ...billPage(sql, outletId, range.from, range.to, only, null),
     paidVoids: voids,
+    refunds: refundList(sql, outletId, range.from, range.to, only),
   }
 }
 

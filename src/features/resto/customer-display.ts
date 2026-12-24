@@ -214,7 +214,7 @@ export function screenCustomerView(storage: Storage, tokenHash: string): KioskCu
     let bill: CustomerDisplayBill | null = null
     if (config.enabled && activeBillId !== null) {
       const loaded = loadBill(sql, screen.outlet_id, activeBillId)
-      if (loaded && (loaded.status === 'OPEN' || loaded.status === 'PAID')) {
+      if (loaded && (loaded.status === 'OPEN' || loaded.status === 'PAID') && !loaded.refund) {
         const items = loaded.items
           .filter(i => i.status !== 'CANCELED' && i.status !== 'VOID')
           .map(i => ({ id: i.id, name: i.name, qty: i.qty, unitPrice: i.unitPrice, lineTotal: i.lineTotal, modifiers: i.modifiers.map(m => m.name) }))
@@ -226,6 +226,7 @@ export function screenCustomerView(storage: Storage, tokenHash: string): KioskCu
             serviceType: loaded.serviceType,
             tableLabel: loaded.tableLabel,
             total: loaded.total,
+            charges: loaded.charges,
             settledAt: loaded.settlement?.settledAt ?? null,
             cashChange: loaded.settlement?.cashChange ?? null,
             items,

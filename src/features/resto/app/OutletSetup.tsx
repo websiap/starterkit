@@ -12,10 +12,11 @@ import { useMe, useOutletId } from './ActiveOutlet'
 import { MembersPanel } from './CompanyMembers'
 import { OutletsPanel } from './CompanyOutlets'
 import { FlowOptionCard, flowSummary, useOutletFlow } from './setup/FlowPanel'
+import ChargesPanel from './setup/ChargesPanel'
 import ReceiptPanel from './setup/ReceiptPanel'
 import TablesPanel from './setup/TablesPanel'
 
-const SETUP_TABS = ['tables', 'receipt', 'staff', 'outlets'] as const
+const SETUP_TABS = ['tables', 'receipt', 'charges', 'staff', 'outlets'] as const
 type SetupTab = (typeof SETUP_TABS)[number]
 
 function parseTab(raw: string | null, admin: boolean): SetupTab {
@@ -85,12 +86,13 @@ export default function OutletSetup() {
   return <div className="max-w-5xl space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Pengaturan {outlet.name}</h1>
-      <p className="text-sm text-muted-foreground">Meja, teks struk, dan akses staf untuk outlet {outlet.code}.</p>
+      <p className="text-sm text-muted-foreground">Meja, teks struk, pajak dan diskon, dan akses staf untuk outlet {outlet.code}.</p>
     </div>
     <Tabs value={tab} onValueChange={setTab} className="gap-5">
       <TabsList className="max-w-full overflow-x-auto">
         <TabsTrigger value="tables">Meja</TabsTrigger>
         <TabsTrigger value="receipt">Struk</TabsTrigger>
+        <TabsTrigger value="charges">Biaya &amp; diskon</TabsTrigger>
         <TabsTrigger value="staff">Staf</TabsTrigger>
         {admin && <TabsTrigger value="outlets">Outlet</TabsTrigger>}
       </TabsList>
@@ -99,6 +101,9 @@ export default function OutletSetup() {
       </TabsContent>
       <TabsContent value="receipt">
         <ReceiptPanel outletId={outletId} hideHeading />
+      </TabsContent>
+      <TabsContent value="charges">
+        <ChargesPanel outletId={outletId} />
       </TabsContent>
       <TabsContent value="staff">
         {admin ? <MembersPanel companyId={company.id} hideHeading /> : <OutletStaffReadOnly outletId={outletId} />}

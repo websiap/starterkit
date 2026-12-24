@@ -8,6 +8,7 @@ import { PING, type KioskCustomerView } from '../contract'
 import { SERVICE_TYPE_LABELS } from '../app/cashier/labels'
 import { rupiah } from '../app/format'
 import { useWakeLock } from './useWakeLock'
+import ChargeLines from '../app/cashier/ChargeLines'
 
 const TICKER_CSS = `@keyframes resto-marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
 @keyframes resto-fade { from { opacity: 0.25; } to { opacity: 1; } }
@@ -257,6 +258,7 @@ export default function CustomerDisplay({ outletName, onRevoked }: {
             </div>
 
             <div className={`border-t px-6 py-5 ${dark ? 'border-zinc-800 bg-zinc-900/60' : 'border-zinc-200 bg-zinc-50/80'}`}>
+              <ChargeLines charges={bill.charges} muted={mutedCls} className="mb-3" />
               <div className="flex items-end justify-between gap-4">
                 <div>
                   <p className={`text-xs font-medium uppercase tracking-wider ${mutedCls}`}>Total Pembayaran</p>

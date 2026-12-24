@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Ban, Check, DoorClosed, Send, Receipt as ReceiptIcon, Pencil, Scissors, Settings2, X } from 'lucide-react'
+import { Ban, Check, DoorClosed, Percent, Send, Receipt as ReceiptIcon, Pencil, Scissors, Settings2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -21,9 +21,12 @@ import { useFallbackInterval } from '../live'
 import { METHOD_LABELS } from './PaymentDialog'
 import { ReceiptSheet } from './ReceiptPage'
 import SplitDialog from './SplitDialog'
+import ChargeLines from './ChargeLines'
+import RefundButton from './RefundButton'
+import DiscountDialog, { useCanDiscount } from './DiscountDialog'
 
 const NONE = 'none'
-type Dialog = { kind: 'edit-item'; item: BillItem } | { kind: 'cancel-item'; item: BillItem } | { kind: 'void-item'; item: BillItem } | { kind: 'bill' } | { kind: 'cancel-bill' } | { kind: 'split' }
+type Dialog = { kind: 'edit-item'; item: BillItem } | { kind: 'cancel-item'; item: BillItem } | { kind: 'void-item'; item: BillItem } | { kind: 'bill' } | { kind: 'cancel-bill' } | { kind: 'split' } | { kind: 'discount' }
 
 /**
  * One order in full, in a sheet over the cashier ("Lainnya"): table and notes, split, cancel, every line with its kitchen
@@ -45,6 +48,7 @@ function Detail({ outletId, billId, role, onCanceled }: { outletId: number; bill
   const tables = useQuery<{ tables: Table[] }>({ queryKey: [`${base}/tables`] })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [receiptOpen, setReceiptOpen] = useState(false)
+  const discounts = useCanDiscount(outletId, role, bill.data?.bill ?? null)
   const close = () => setDialog(null)
 
   if (bill.isPending) return <div className="p-4"><SheetHeader className="sr-only"><SheetTitle>Memuat pesanan</SheetTitle><SheetDescription>Memuat…</SheetDescription></SheetHeader><Skeleton className="h-40 w-full" /></div>
@@ -91,15 +95,20 @@ function Detail({ outletId, billId, role, onCanceled }: { outletId: number; bill
     {open && <div className="flex flex-wrap items-center gap-2">
       {fresh > 0 && <Button onClick={() => void send()}><Send />Kirim ke dapur ({fresh})</Button>}
       {open && <Button variant="outline" onClick={() => setDialog({ kind: 'bill' })}><Settings2 />Ubah meja dan catatan</Button>}
-      {open && active > 1 && <Button variant="outline" onClick={() => setDialog({ kind: 'split' })}><Scissors />Pisah pesanan</Button>}
+      {active > 0 && discounts.can && <Button variant="outline" onClick={() => setDialog({ kind: 'discount' })}><Percent />{b.discount ? 'Ubah diskon' : 'Diskon'}</Button>}
+      {active > 1 && !b.discount && <Button variant="outline" onClick={() => setDialog({ kind: 'split' })}><Scissors />Pisah pesanan</Button>}
       {open && <Button variant="outline" onClick={() => setDialog({ kind: 'cancel-bill' })}><X />Batalkan pesanan</Button>}
     </div>}
+    <ChargeLines charges={b.charges} rates={open ? b.rates : undefined} />
+    {open && b.discount && <p className="text-sm text-muted-foreground">Diskon: {b.discount.reason}. Hapus diskon untuk memisah pesanan.</p>}
     {paid && b.settlement && <section className="space-y-1 rounded-lg border p-3 text-sm" aria-label="Pembayaran">
       <div className="font-medium">Lunas {b.settlement.total ? rupiah(b.settlement.total) : '(total Rp 0)'}{closed ? ' · Ditutup' : ''}</div>
       {b.settlement.payments.map((p, i) => <div key={i} className="text-muted-foreground">{METHOD_LABELS[p.method]}{p.reference ? ` (${p.reference})` : ''}: {rupiah(p.amount)}</div>)}
+      {b.refund && <div className="font-medium text-destructive">Direfund {rupiah(b.refund.total)} oleh {b.refund.byName}: {b.refund.reason}</div>}
       {b.settlement.cashChange !== null && <div className="text-muted-foreground">Tunai diterima {rupiah(b.settlement.cashTendered!)} · kembalian {rupiah(b.settlement.cashChange)}</div>}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button variant="outline" onClick={() => setReceiptOpen(true)}><ReceiptIcon />Struk</Button>
+        {manager && !b.refund && <RefundButton outletId={outletId} billId={b.id} number={b.number} total={b.settlement.total} payments={b.settlement.payments} />}
         {!closed && <Button variant="outline" disabled={undelivered > 0} onClick={() => void closeBill()}><DoorClosed />Tutup pesanan</Button>}
         {!closed && undelivered > 0 && <span className="text-muted-foreground">Masih {undelivered} item belum diantar.</span>}
       </div>
@@ -124,7 +133,7 @@ function Detail({ outletId, billId, role, onCanceled }: { outletId: number; bill
               {open && i.status === 'ADDED' && <Button variant="ghost" size="icon" className="size-10" aria-label={`Ubah jumlah ${i.name}`} onClick={() => setDialog({ kind: 'edit-item', item: i })}><Pencil /></Button>}
               {open && (i.status === 'ADDED' || i.status === 'SENT') && <Button variant="ghost" size="icon" className="size-10" aria-label={`Batalkan ${i.name}`} onClick={() => setDialog({ kind: 'cancel-item', item: i })}><X /></Button>}
               {i.status === 'READY' && <Button variant="outline" onClick={() => void deliver(i)}><Check />Sudah diantar</Button>}
-              {manager && (i.status === 'IN_PREP' || i.status === 'READY' || (paid && (i.status === 'ADDED' || i.status === 'SENT'))) && <Button variant="ghost" size="icon" className="size-10" aria-label={`Void ${i.name}`} onClick={() => setDialog({ kind: 'void-item', item: i })}><Ban /></Button>}
+              {manager && (i.status === 'IN_PREP' || i.status === 'READY' || (open && i.status === 'DELIVERED') || (paid && (i.status === 'ADDED' || i.status === 'SENT'))) && <Button variant="ghost" size="icon" className="size-10" aria-label={`Void ${i.name}`} onClick={() => setDialog({ kind: 'void-item', item: i })}><Ban /></Button>}
             </div>
           </li>
         })}
@@ -144,6 +153,7 @@ function Detail({ outletId, billId, role, onCanceled }: { outletId: number; bill
       onSubmit={async (data) => { await changeItemStatus(outletId, dialog.item, 'VOID', String(data.get('reason') ?? '')); toast.success('Item di-void.'); close() }}>
       <div className="space-y-2"><Label htmlFor="vi-reason">Alasan</Label><Input id="vi-reason" name="reason" required maxLength={300} autoComplete="off" /></div>
     </FormDialog>}
+    {dialog?.kind === 'discount' && <DiscountDialog outletId={outletId} bill={b} limit={discounts.limit} onSaved={() => {}} onClose={close} />}
     {dialog?.kind === 'split' && <SplitDialog outletId={outletId} bill={b} onClose={close} />}
     {dialog?.kind === 'bill' && tables.data && <FormDialog title="Ubah pesanan" description="Pindah meja hanya mengubah letak pesanan, bukan pesanan atau pembayarannya." submit="Simpan" busyLabel="Menyimpan…" onClose={close}
       onSubmit={async (data) => {
@@ -164,6 +174,6 @@ function Detail({ outletId, billId, role, onCanceled }: { outletId: number; bill
       onSubmit={async (data) => { await request(`${base}/bills/${b.id}/cancel`, 'POST', { reason: data.get('reason') }); toast.success('Pesanan dibatalkan.'); close(); onCanceled() }}>
       <div className="space-y-2"><Label htmlFor="cb-reason">Alasan{b.itemCount ? '' : ' (opsional)'}</Label><Input id="cb-reason" name="reason" required={b.itemCount > 0} maxLength={300} autoComplete="off" /></div>
     </FormDialog>}
-    <ReceiptSheet outletId={outletId} billId={receiptOpen ? b.id : null} onClose={() => setReceiptOpen(false)} />
+    <ReceiptSheet outletId={outletId} billId={receiptOpen ? b.id : null} canRefund={manager} onClose={() => setReceiptOpen(false)} />
   </div>
 }

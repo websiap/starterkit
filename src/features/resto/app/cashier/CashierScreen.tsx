@@ -19,6 +19,8 @@ import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
 import { useOperationKeys } from '../operationKey'
 import BillSheet from './BillSheet'
+import ChargeLines from './ChargeLines'
+import DiscountDialog, { useCanDiscount } from './DiscountDialog'
 import ChoiceDialog from './ChoiceDialog'
 import PayDialog from './PayDialog'
 import { useCurrentShift } from '../shift/ShiftDialogs'
@@ -61,6 +63,8 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   const [choosing, setChoosing] = useState<MenuProduct | null>(null)
   const [editingNote, setEditingNote] = useState<BillItem | null>(null)
   const [paying, setPaying] = useState(false)
+  const [discounting, setDiscounting] = useState(false)
+  const discounts = useCanDiscount(outletId, role, current)
   const [detail, setDetail] = useState(false)
   const [busy, setBusy] = useState(false)
   const startKeys = useOperationKeys()
@@ -248,6 +252,10 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
             </li>
           })}
         </ul>}
+        {current && <ChargeLines charges={current.charges} rates={current.status === 'OPEN' ? current.rates : undefined} className="border-t pt-2" />}
+        {current?.status === 'OPEN' && live > 0 && discounts.can && <Button type="button" variant="link" size="sm" className="h-9 justify-start px-0 text-muted-foreground" disabled={busy} onClick={() => setDiscounting(true)}>
+          {current.discount ? `Ubah diskon · ${current.discount.reason}` : <><Plus />Diskon</>}
+        </Button>}
         <div className="flex items-baseline justify-between border-t pt-2"><span className="text-muted-foreground">Total</span><span className="text-2xl font-semibold" aria-live="polite">{rupiah(current?.total ?? 0)}</span></div>
         {current && current.status !== 'OPEN' && <Alert role="status"><AlertDescription>{current.status === 'PAID' ? 'Pesanan ini sudah lunas.' : 'Pesanan ini dibatalkan.'}</AlertDescription></Alert>}
         <div className="grid grid-cols-2 gap-2">
@@ -263,6 +271,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
       <a href="#order-panel" className="text-sm underline-offset-4 hover:underline">{live} item · {rupiah(current.total)}</a>
       <Button disabled={busy || current.status !== 'OPEN' || !live} onClick={() => setPaying(true)}>Bayar</Button>
     </div>}
+    {discounting && current && <DiscountDialog outletId={outletId} bill={current} limit={discounts.limit} onSaved={keep} onClose={() => setDiscounting(false)} />}
     {choosing && mods.data && <ChoiceDialog product={choosing} modifiers={mods.data.modifiers} onClose={() => setChoosing(null)} onAdd={async (line) => { await add(line); setChoosing(null) }} />}
     {editingNote && current && <FormDialog title={`Catatan ${editingNote.name}`} description="Tambahkan catatan dapur atau ubah jumlah item sebelum dikirim." submit="Simpan" busyLabel="Menyimpan…" onClose={() => setEditingNote(null)}
       onSubmit={async (data) => {

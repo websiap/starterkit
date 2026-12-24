@@ -13,9 +13,12 @@ import * as restoItems from './items'
 import * as restoFulfillment from './fulfillment'
 import * as restoQueues from './queues'
 import * as restoSplit from './split'
+import * as restoDiscount from './discount'
+import * as restoRefund from './refund'
 import * as restoSettlement from './settlement'
 import * as restoClosure from './closure'
 import * as restoLive from './live'
+import type { LiveKind } from './contract'
 import * as restoReports from './reports'
 import * as restoOrders from './orders'
 import * as restoProducts from './products'
@@ -24,8 +27,16 @@ import * as restoShifts from './shifts'
 import * as restoScreens from './screens'
 import * as restoCustomerDisplay from './customer-display'
 
-/** After a write: push the recorded restaurant changes to open WebSockets. */
-function done<T>(state: DurableObjectState, result: T): T { restoLive.flush(state); return result }
+/** What a change to lines makes stale, and what a change to a bill or its money alone does (no kitchen reload). */
+const LINES: LiveKind[] = ['queue', 'bill', 'table']
+const BILL: LiveKind[] = ['bill', 'table']
+/** After a change to bills, lines, payments, or refunds: tell the outlet's sockets to reload. A refused request changed nothing. */
+function done<T>(state: DurableObjectState, outletId: number | undefined, result: T, kinds: LiveKind[] = LINES): T {
+  if (outletId !== undefined && !(result && typeof result === 'object' && 'error' in result)) restoLive.notifyOutlet(state, outletId, kinds)
+  return result
+}
+/** The outlet of a paired screen, for the notice after its write. */
+const screenOutlet = (sql: SqlStorage, tokenHash: string) => restoScreens.screenSocketInfo(sql, tokenHash)?.outletId
 /** After a membership change: drop the member's sockets so they reconnect and are checked again. */
 function revoked<T>(state: DurableObjectState, result: T, memberId: number): T {
   if (!(result && typeof result === 'object' && 'error' in result)) restoLive.closeUser(state, memberId)
@@ -528,6 +539,68 @@ const plugin = definePlugin({
   CREATE INDEX resto_screens_outlet ON resto_screens(outlet_id, revoked_at);
   CREATE INDEX resto_screen_stations_outlet ON resto_screen_stations(outlet_id, screen_id);`,
     },
+    {
+      // Service charge, PB1, rounding, and a bill discount. Settlements from before keep subtotal NULL: their total was the subtotal.
+      name: 'resto_0014_charges',
+      sql: `ALTER TABLE resto_outlets ADD COLUMN service_bps INTEGER NOT NULL DEFAULT 0 CHECK(service_bps BETWEEN 0 AND 10000);
+  ALTER TABLE resto_outlets ADD COLUMN tax_bps INTEGER NOT NULL DEFAULT 0 CHECK(tax_bps BETWEEN 0 AND 10000);
+  ALTER TABLE resto_outlets ADD COLUMN rounding INTEGER NOT NULL DEFAULT 0 CHECK(rounding IN (0, 100, 500));
+  ALTER TABLE resto_outlets ADD COLUMN cashier_discount_pct INTEGER NOT NULL DEFAULT 0 CHECK(cashier_discount_pct BETWEEN 0 AND 100);
+  ALTER TABLE resto_bills ADD COLUMN discount_kind TEXT CHECK(discount_kind IS NULL OR discount_kind IN ('PERCENT', 'AMOUNT'));
+  ALTER TABLE resto_bills ADD COLUMN discount_value INTEGER CHECK(discount_value IS NULL OR (typeof(discount_value) = 'integer' AND discount_value BETWEEN 1 AND 10000000000));
+  ALTER TABLE resto_bills ADD COLUMN discount_reason TEXT CHECK(discount_reason IS NULL OR length(discount_reason) BETWEEN 1 AND 300);
+  ALTER TABLE resto_bills ADD COLUMN discount_limit INTEGER CHECK(discount_limit IS NULL OR discount_limit BETWEEN 0 AND 100);
+  ALTER TABLE resto_settlements ADD COLUMN subtotal INTEGER;
+  ALTER TABLE resto_settlements ADD COLUMN discount INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE resto_settlements ADD COLUMN service INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE resto_settlements ADD COLUMN tax INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE resto_settlements ADD COLUMN rounding INTEGER NOT NULL DEFAULT 0;`,
+    },
+    {
+      // Full-bill refunds. The amounts are the settlement's, which never changes; `cash` is what left the named drawer.
+      name: 'resto_0015_refunds',
+      sql: `CREATE TABLE resto_refunds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id INTEGER NOT NULL UNIQUE,
+    settlement_id INTEGER NOT NULL UNIQUE,
+    outlet_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    business_date TEXT NOT NULL CHECK(business_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    total INTEGER NOT NULL CHECK(typeof(total) = 'integer' AND total BETWEEN 1 AND 10000000000),
+    cash INTEGER NOT NULL CHECK(typeof(cash) = 'integer' AND cash BETWEEN 0 AND total),
+    shift_id INTEGER,
+    reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 300),
+    refunded_by INTEGER NOT NULL REFERENCES users(id),
+    refunded_at TEXT NOT NULL,
+    CHECK ((cash = 0) = (shift_id IS NULL)),
+    FOREIGN KEY (bill_id, outlet_id) REFERENCES resto_bills(id, outlet_id),
+    FOREIGN KEY (settlement_id, outlet_id) REFERENCES resto_settlements(id, outlet_id),
+    FOREIGN KEY (shift_id, outlet_id) REFERENCES resto_shifts(id, outlet_id),
+    FOREIGN KEY (outlet_id, company_id) REFERENCES resto_outlets(id, company_id)
+  );
+  CREATE INDEX resto_refunds_day ON resto_refunds(outlet_id, business_date);
+  CREATE INDEX resto_refunds_shift ON resto_refunds(shift_id);
+  CREATE TRIGGER resto_refunds_open_shift BEFORE INSERT ON resto_refunds
+    WHEN NEW.shift_id IS NOT NULL AND (SELECT closed_at FROM resto_shifts WHERE id = NEW.shift_id) IS NOT NULL BEGIN SELECT RAISE(ABORT, 'the shift is closed'); END;
+  CREATE TRIGGER resto_refunds_no_update BEFORE UPDATE ON resto_refunds BEGIN SELECT RAISE(ABORT, 'refunds are append-only'); END;
+  CREATE TRIGGER resto_refunds_no_delete BEFORE DELETE ON resto_refunds BEGIN SELECT RAISE(ABORT, 'refunds are append-only'); END;
+  CREATE TRIGGER resto_live_refunds_insert AFTER INSERT ON resto_refunds BEGIN
+    INSERT INTO resto_live_events (outlet_id, kind) VALUES (NEW.outlet_id, 'bill'), (NEW.outlet_id, 'table');
+  END;`,
+    },
+    {
+      // Fewer rows written per order. Live notices are no longer queued in the database (live.ts), and the station
+      // index cost a row on every line and status change for a check that the outlet index serves (blockers.ts).
+      name: 'resto_0016_fewer_writes',
+      sql: `DROP TRIGGER resto_live_bills_insert;
+  DROP TRIGGER resto_live_bills_update;
+  DROP TRIGGER resto_live_items_insert;
+  DROP TRIGGER resto_live_items_update;
+  DROP TRIGGER resto_live_payments_insert;
+  DROP TRIGGER resto_live_refunds_insert;
+  DROP TABLE resto_live_events;
+  DROP INDEX resto_bill_items_station;`,
+    },
   ],
   rowlessTables: ['resto_screen_pairings'],
   /** Pings are answered by the runtime, so an idle socket never wakes the object. */
@@ -548,6 +621,9 @@ const plugin = definePlugin({
     restoSetStaffRole: write(({ storage, state }, userId: number, companyId: number, memberId: number, outletId: number, input: unknown) => revoked(state, restoMembers.setStaffRole(storage, userId, companyId, memberId, outletId, input), memberId)),
     restoOutlet: read(({ sql }, userId: number, outletId: number) => restoOutlet.getOutlet(sql, userId, outletId)),
     restoUpdateFlow: write(({ storage }, userId: number, outletId: number, input: unknown) => restoOutlet.updateFlow(storage, userId, outletId, input)),
+    restoUpdateCharges: write(({ storage }, userId: number, outletId: number, input: unknown) => restoOutlet.updateCharges(storage, userId, outletId, input)),
+    restoSetDiscount: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoDiscount.setDiscount(storage, userId, outletId, billId, input), BILL)),
+    restoRemoveDiscount: write(({ storage, state }, userId: number, outletId: number, billId: number) => done(state, outletId, restoDiscount.removeDiscount(storage, userId, outletId, billId), BILL)),
     restoUpdateReceipt: write(({ storage }, userId: number, outletId: number, input: unknown) => restoOutlet.updateReceipt(storage, userId, outletId, input)),
     restoStations: read(({ sql }, userId: number, outletId: number) => restoSetup.listStations(sql, userId, outletId)),
     restoCreateStation: write(({ storage }, userId: number, outletId: number, input: unknown) => restoSetup.createStation(storage, userId, outletId, input)),
@@ -578,17 +654,17 @@ const plugin = definePlugin({
     restoOutletModifiers: read(({ sql }, userId: number, outletId: number) => restoMenu.listOutletModifiers(sql, userId, outletId)),
     restoUpdateOutletModifier: write(({ storage }, userId: number, outletId: number, modifierId: number, input: unknown) => restoMenu.updateOutletModifier(storage, userId, outletId, modifierId, input)),
     restoBills: read(({ sql }, userId: number, outletId: number) => restoBills.listBills(sql, userId, outletId)),
-    restoCreateBill: write(({ storage, state }, userId: number, outletId: number, input: unknown) => done(state, restoBills.createBill(storage, userId, outletId, input))),
+    restoCreateBill: write(({ storage, state }, userId: number, outletId: number, input: unknown) => done(state, outletId, restoBills.createBill(storage, userId, outletId, input), BILL)),
     restoBill: read(({ sql }, userId: number, outletId: number, billId: number) => restoBills.getBill(sql, userId, outletId, billId)),
-    restoUpdateBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoBills.updateBill(storage, userId, outletId, billId, input))),
-    restoCancelBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoBills.cancelBill(storage, userId, outletId, billId, input))),
-    restoAddItem: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoItems.addItem(storage, userId, outletId, billId, input))),
-    restoEditItem: write(({ storage, state }, userId: number, outletId: number, billId: number, itemId: number, input: unknown) => done(state, restoItems.editItem(storage, userId, outletId, billId, itemId, input))),
-    restoCancelItem: write(({ storage, state }, userId: number, outletId: number, billId: number, itemId: number, input: unknown) => done(state, restoItems.cancelItem(storage, userId, outletId, billId, itemId, input))),
-    restoSubmitBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoFulfillment.submitBill(storage, userId, outletId, billId, input))),
-    restoSplitBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoSplit.splitBill(storage, userId, outletId, billId, input))),
-    restoAdvanceItems: write(({ storage, state }, userId: number, outletId: number, input: unknown) => done(state, restoFulfillment.advanceItems(storage, userId, outletId, input))),
-    restoItemStatus: write(({ storage, state }, userId: number, outletId: number, itemId: number, input: unknown) => done(state, restoFulfillment.changeStatus(storage, userId, outletId, itemId, input))),
+    restoUpdateBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoBills.updateBill(storage, userId, outletId, billId, input), BILL)),
+    restoCancelBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoBills.cancelBill(storage, userId, outletId, billId, input))),
+    restoAddItem: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoItems.addItem(storage, userId, outletId, billId, input))),
+    restoEditItem: write(({ storage, state }, userId: number, outletId: number, billId: number, itemId: number, input: unknown) => done(state, outletId, restoItems.editItem(storage, userId, outletId, billId, itemId, input))),
+    restoCancelItem: write(({ storage, state }, userId: number, outletId: number, billId: number, itemId: number, input: unknown) => done(state, outletId, restoItems.cancelItem(storage, userId, outletId, billId, itemId, input))),
+    restoSubmitBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoFulfillment.submitBill(storage, userId, outletId, billId, input))),
+    restoSplitBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoSplit.splitBill(storage, userId, outletId, billId, input))),
+    restoAdvanceItems: write(({ storage, state }, userId: number, outletId: number, input: unknown) => done(state, outletId, restoFulfillment.advanceItems(storage, userId, outletId, input))),
+    restoItemStatus: write(({ storage, state }, userId: number, outletId: number, itemId: number, input: unknown) => done(state, outletId, restoFulfillment.changeStatus(storage, userId, outletId, itemId, input))),
     restoKitchenQueue: read(({ sql }, userId: number, outletId: number, stationId: number | null) => restoQueues.kitchenQueue(sql, userId, outletId, stationId)),
     restoCompanyReport: read(({ sql }, userId: number, companyId: number, query: restoReports.ReportQuery) => restoReports.companyReport(sql, userId, companyId, query)),
     restoOutletReport: read(({ sql }, userId: number, outletId: number, query: restoReports.ReportQuery) => restoReports.outletReport(sql, userId, outletId, query)),
@@ -597,7 +673,8 @@ const plugin = definePlugin({
     restoOutletAudit: read(({ sql }, userId: number, outletId: number, query: { limit?: string; before?: string }) => restoReports.outletAudit(sql, userId, outletId, query)),
     restoCanListen: read(({ sql }, userId: number, outletId: number) => restoLive.canListen(sql, userId, outletId)),
     restoReadyList: read(({ sql }, userId: number, outletId: number) => restoQueues.readyList(sql, userId, outletId)),
-    restoSettleBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoSettlement.settleBill(storage, userId, outletId, billId, input))),
+    restoSettleBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoSettlement.settleBill(storage, userId, outletId, billId, input), BILL)),
+    restoRefundBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoRefund.refundBill(storage, userId, outletId, billId, input))),
     restoReceipt: read(({ sql }, userId: number, outletId: number, billId: number) => restoSettlement.getReceipt(sql, userId, outletId, billId)),
     restoOpenShift: write(({ storage }, userId: number, outletId: number, input: unknown) => restoShifts.openShift(storage, userId, outletId, input)),
     restoCurrentShift: read(({ sql }, userId: number, outletId: number) => restoShifts.currentShift(sql, userId, outletId)),
@@ -605,11 +682,11 @@ const plugin = definePlugin({
     restoShifts: read(({ sql }, userId: number, outletId: number, query: Record<string, string | undefined>) => restoShifts.listShifts(sql, userId, outletId, query)),
     restoShiftCash: write(({ storage }, userId: number, outletId: number, shiftId: number, input: unknown) => restoShifts.addCash(storage, userId, outletId, shiftId, input)),
     restoCloseShift: write(({ storage }, userId: number, outletId: number, shiftId: number, input: unknown, force: boolean) => restoShifts.closeShift(storage, userId, outletId, shiftId, input, force)),
-    restoStartOrder: write(({ storage, state }, userId: number, outletId: number, input: unknown) => done(state, restoOrders.startOrder(storage, userId, outletId, input))),
-    restoSaveOrder: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoOrders.saveOrder(storage, userId, outletId, billId, input))),
-    restoPayOrder: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoOrders.payOrder(storage, userId, outletId, billId, input))),
-    restoCloseBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, restoClosure.closeBill(storage, userId, outletId, billId, input))),
-    restoReleaseTable: write(({ storage, state }, userId: number, outletId: number, tableId: number, input: unknown) => done(state, restoClosure.releaseTable(storage, userId, outletId, tableId, input))),
+    restoStartOrder: write(({ storage, state }, userId: number, outletId: number, input: unknown) => done(state, outletId, restoOrders.startOrder(storage, userId, outletId, input))),
+    restoSaveOrder: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoOrders.saveOrder(storage, userId, outletId, billId, input))),
+    restoPayOrder: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoOrders.payOrder(storage, userId, outletId, billId, input))),
+    restoCloseBill: write(({ storage, state }, userId: number, outletId: number, billId: number, input: unknown) => done(state, outletId, restoClosure.closeBill(storage, userId, outletId, billId, input), BILL)),
+    restoReleaseTable: write(({ storage, state }, userId: number, outletId: number, tableId: number, input: unknown) => done(state, outletId, restoClosure.releaseTable(storage, userId, outletId, tableId, input), BILL)),
     restoOccupiedTables: read(({ sql }, userId: number, outletId: number) => restoClosure.occupiedTables(sql, userId, outletId)),
     restoRequestPairing: write(({ storage }, tokenHash: string, clientKey: string) => restoScreens.requestPairing(storage, tokenHash, clientKey)),
     restoScreenState: read(({ sql }, tokenHash: string) => restoScreens.screenState(sql, tokenHash)),
@@ -619,7 +696,7 @@ const plugin = definePlugin({
     restoDeleteScreen: write(({ storage }, userId: number, outletId: number, screenId: number) => restoScreens.deleteScreen(storage, userId, outletId, screenId)),
     restoScreenSocket: read(({ sql }, tokenHash: string) => restoScreens.screenSocketInfo(sql, tokenHash)),
     restoScreenQueue: write(({ storage }, tokenHash: string) => restoScreens.screenKitchenQueue(storage, tokenHash)),
-    restoScreenAdvance: write(({ storage, state }, tokenHash: string, input: unknown) => done(state, restoScreens.screenKitchenAdvance(storage, tokenHash, input))),
+    restoScreenAdvance: write(({ storage, state }, tokenHash: string, input: unknown) => done(state, screenOutlet(storage.sql, tokenHash), restoScreens.screenKitchenAdvance(storage, tokenHash, input))),
     restoCustomerDisplay: read(({ sql }, userId: number, outletId: number) => restoCustomerDisplay.getCustomerDisplay(sql, userId, outletId)),
     restoUpdateCustomerDisplay: write(({ storage, state }, userId: number, outletId: number, input: unknown) => restoCustomerDisplay.updateCustomerDisplay(storage, state, userId, outletId, input)),
     restoSetActiveDisplayBill: write(({ storage, state }, userId: number, outletId: number, input: unknown) => restoCustomerDisplay.setActiveDisplayBill(storage, state, userId, outletId, input)),
@@ -630,8 +707,8 @@ const plugin = definePlugin({
     restoScreenSlideImage: read(({ sql }, tokenHash: string, slideId: number) => restoCustomerDisplay.readScreenSlideImage(sql, tokenHash, slideId)),
     restoScreenCustomerView: write(({ storage }, tokenHash: string) => restoCustomerDisplay.screenCustomerView(storage, tokenHash)),
     restoScreenWaiterView: write(({ storage }, tokenHash: string) => restoScreens.screenWaiterView(storage, tokenHash)),
-    restoScreenWaiterDeliver: write(({ storage, state }, tokenHash: string, input: unknown) => done(state, restoScreens.screenWaiterDeliver(storage, tokenHash, input))),
-    restoScreenWaiterReleaseTable: write(({ storage, state }, tokenHash: string, input: unknown) => done(state, restoScreens.screenWaiterReleaseTable(storage, tokenHash, input))),
+    restoScreenWaiterDeliver: write(({ storage, state }, tokenHash: string, input: unknown) => done(state, screenOutlet(storage.sql, tokenHash), restoScreens.screenWaiterDeliver(storage, tokenHash, input))),
+    restoScreenWaiterReleaseTable: write(({ storage, state }, tokenHash: string, input: unknown) => done(state, screenOutlet(storage.sql, tokenHash), restoScreens.screenWaiterReleaseTable(storage, tokenHash, input), BILL)),
   },
 })
 export default plugin

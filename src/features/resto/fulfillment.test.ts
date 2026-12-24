@@ -60,6 +60,7 @@ const TABLE: Row[] = [
   { from: 'IN_PREP', to: 'VOID', allowed: MANAGERS, reason: 'required', when: 'any' },
   { from: 'READY', to: 'DELIVERED', allowed: ['waiter', 'cashier', 'supervisor', 'boss'], reason: 'optional', when: 'any' },
   { from: 'READY', to: 'VOID', allowed: MANAGERS, reason: 'required', when: 'any' },
+  { from: 'DELIVERED', to: 'VOID', allowed: MANAGERS, reason: 'required', when: 'unsettled' },
 ]
 const reasonOf = (row: Row) => row.reason === 'required' || row.to === 'CANCELED' ? 'alasan uji' : undefined
 
@@ -357,7 +358,17 @@ describe('canceling and voiding lines', () => {
     expect((await getBill(w, b.id)).items.map(i => i.status)).toEqual(['VOID', 'DELIVERED'])
   })
 
-  it('refuses to void or cancel a line that is already delivered, canceled, or voided', async () => {
+  it('voids a delivered line before payment: it leaves the total, and the emptied bill can be canceled', async () => {
+    const w = await kitchenWorld()
+    const { b, item } = await fresh(w, 'DELIVERED')
+    const voided = await move(w, w.staff.supervisor.cookie, item.id, 'DELIVERED', 'VOID', 'makanan dikembalikan')
+    expect(voided.status).toBe(200)
+    expect(await getBill(w, b.id)).toMatchObject({ total: 0, itemCount: 0, status: 'OPEN' })
+    expect((await audit()).find(r => r.action === 'item.void')).toMatchObject({ entity_id: String(item.id), reason: 'makanan dikembalikan' })
+    expect((await api(`${base(w.a)}/bills/${b.id}/cancel`, w.staff.supervisor.cookie, 'POST', { reason: 'semua dikembalikan' })).status).toBe(200)
+  })
+
+  it('refuses to void or cancel a line that is canceled, voided, or delivered and paid for', async () => {
     const w = await kitchenWorld()
     for (const state of ['DELIVERED', 'CANCELED', 'VOID']) {
       const { b, item } = await fresh(w, state, { paid: true })

@@ -92,8 +92,8 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
     const stamp = range.from === range.to ? range.from : `${range.from}_${range.to}`
     if (scope === 'all' && companyReport.data) {
       downloadCsv(`laporan-semua-outlet-${stamp}.csv`, [
-        ['Kode', 'Outlet', 'Pesanan lunas', 'Penjualan (Rp)', 'Void (jumlah)', 'Void (Rp)'],
-        ...companyReport.data.outlets.map((o) => [o.code, o.name, o.totals.billCount, o.totals.sales, o.totals.paidVoids.count, o.totals.paidVoids.amount]),
+        ['Kode', 'Outlet', 'Pesanan lunas', 'Penjualan (Rp)', 'Refund (Rp)', 'Penjualan bersih (Rp)', 'Diskon (Rp)', 'Layanan (Rp)', 'PB1 (Rp)', 'Pembulatan (Rp)', 'Void (jumlah)', 'Void (Rp)'],
+        ...companyReport.data.outlets.map((o) => [o.code, o.name, o.totals.billCount, o.totals.sales, o.totals.refunds.amount, o.totals.sales - o.totals.refunds.amount, o.totals.discount, o.totals.service, o.totals.tax, o.totals.rounding, o.totals.paidVoids.count, o.totals.paidVoids.amount]),
       ])
       return
     }
@@ -108,13 +108,18 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
         let bills: Report['bills']
         try { bills = await allBills(report.data) } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal mengunduh transaksi.'); return } finally { setExporting(false) }
         downloadCsv(`transaksi-${outlet.code.toLowerCase()}-${stamp}.csv`, [
-          ['Nomor pesanan', 'Pelanggan', 'Dibayar', 'Metode', 'Total (Rp)'],
+          ['Nomor pesanan', 'Pelanggan', 'Dibayar', 'Metode', 'Subtotal (Rp)', 'Diskon (Rp)', 'Layanan (Rp)', 'PB1 (Rp)', 'Pembulatan (Rp)', 'Total (Rp)'],
           ...bills.map((b) => [
             b.number,
             b.customerName,
             when.format(new Date(b.settledAt)),
             b.payments.length ? b.payments.map((p) => `${METHOD_LABELS[p.method]} ${p.amount}`).join('; ') : 'Tanpa pembayaran',
+            b.charges.subtotal, b.charges.discount, b.charges.service, b.charges.tax, b.charges.rounding,
             b.total,
+          ]),
+          // Refunds of the range, as negative rows: the Total column then adds up to net sales.
+          ...report.data.refunds.map(({ billNumber, at, charges: c }) => [
+            billNumber, '', when.format(new Date(at)), 'Refund', -c.subtotal, -c.discount, -c.service, -c.tax, -c.rounding, -c.total,
           ]),
         ])
       }
@@ -186,6 +191,20 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
           {report.isError && <Alert variant="destructive" role="alert"><AlertDescription>{report.error.message}</AlertDescription></Alert>}
           {report.data && range.valid && <>
             <TotalsView totals={report.data.totals} />
+            {report.data.refunds.length > 0 && <section className="space-y-2" aria-labelledby="rp-refunds">
+              <h2 id="rp-refunds" className="text-base font-semibold">Refund ({report.data.refunds.length})</h2>
+              <Table>
+                <TableHeader><TableRow><TableHead>Pesanan</TableHead><TableHead>Direfund</TableHead><TableHead>Oleh</TableHead><TableHead>Alasan</TableHead><TableHead className="text-right">Jumlah</TableHead><TableHead><span className="sr-only">Struk</span></TableHead></TableRow></TableHeader>
+                <TableBody>{report.data.refunds.map((f) => <TableRow key={f.billId}>
+                  <TableCell className="font-mono">{f.billNumber}</TableCell>
+                  <TableCell className="text-muted-foreground">{when.format(new Date(f.at))}</TableCell>
+                  <TableCell>{f.actorName}</TableCell>
+                  <TableCell>{f.reason}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rupiah(f.charges.total)}</TableCell>
+                  <TableCell className="text-right"><Button variant="ghost" size="sm" onClick={() => setReceiptBillId(f.billId)}><Receipt className="size-4" />Struk</Button></TableCell>
+                </TableRow>)}</TableBody>
+              </Table>
+            </section>}
             <section className="space-y-2" aria-labelledby="rp-bills">
               <h2 id="rp-bills" className="text-base font-semibold">Transaksi lunas ({report.data.totals.billCount})</h2>
               <Table>
@@ -282,7 +301,7 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
       </TabsContent>
     </Tabs>
 
-    <ReceiptSheet outletId={outletId} billId={receiptBillId} onClose={() => setReceiptBillId(null)} />
+    <ReceiptSheet outletId={outletId} billId={receiptBillId} canRefund onClose={() => setReceiptBillId(null)} />
   </div>
 }
 

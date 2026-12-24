@@ -9,7 +9,7 @@ type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 // The life of a bill line after it is added: submitted, produced, ready, delivered, or canceled/voided.
 // The whole SPEC table lives in RULES below, one row per allowed change; everything else (skipped, reversed,
-// repeated, or leaving a terminal state) is a 409. A request names the state it saw (`from`): if the line has moved
+// repeated, or leaving a terminal state) is a 409. A delivered line can only still be voided, while its bill is unpaid. A request names the state it saw (`from`): if the line has moved
 // on, the answer is a 409 with the current state, so a retry or a second device never applies a change twice.
 
 const CASHIER_LEVEL: RestoRole[] = ['cashier', 'supervisor', 'company_admin']
@@ -44,6 +44,8 @@ export const RULES: Rule[] = [
   { from: 'IN_PREP', to: 'VOID', roles: MANAGERS, reason: true, when: 'any' },
   { from: 'READY', to: 'DELIVERED', roles: ['waiter', ...CASHIER_LEVEL], reason: false, when: 'any' },
   { from: 'READY', to: 'VOID', roles: MANAGERS, reason: true, when: 'any' },
+  // A dish sent back before payment. Once paid, a delivered line was both sold and served: nothing to void.
+  { from: 'DELIVERED', to: 'VOID', roles: MANAGERS, reason: true, when: 'unsettled' },
 ]
 
 type Line = {
@@ -74,7 +76,7 @@ function decide(sql: SqlStorage, userId: number, access: Access, line: Line, fro
   if (line.status !== from) return stale(line, 'Item ini sudah berubah status. Muat ulang untuk melihat keadaan terbaru.')
   const settled = line.bill_status === 'PAID'
   if (line.bill_status === 'CANCELED') return stale(line, 'Pesanan ini sudah dibatalkan.')
-  if (rule.when === 'unsettled' && settled) return stale(line, 'Pesanan sudah lunas. Gunakan void oleh supervisor untuk membatalkan item ini.')
+  if (rule.when === 'unsettled' && settled) return stale(line, from === 'DELIVERED' ? 'Pesanan sudah lunas. Item yang sudah diantar tidak bisa di-void.' : 'Pesanan sudah lunas. Gunakan void oleh supervisor untuk membatalkan item ini.')
   if (rule.when === 'settled' && !settled) return stale(line, 'Void setelah pembayaran hanya untuk pesanan yang sudah lunas. Batalkan item ini sebelum pesanan dibayar.')
   if (rule.skip !== undefined && (line.skip_kitchen === 1) !== rule.skip) return stale(line, line.skip_kitchen ? 'Item ini tidak melalui dapur dan langsung siap.' : 'Item ini harus dikirim ke dapur lebih dulu.')
   if (rule.submit && line.service_mode === 'PREPAID' && !settled) return stale(line, 'Pesanan bayar di depan harus lunas sebelum dikirim ke dapur.')
@@ -124,6 +126,21 @@ function carryOut(sql: SqlStorage, access: Access & { outletId: number }, userId
   for (const step of steps) if (!apply(sql, access, userId, step.line, step.rule, step.reason, now)) return false
   if (flow.autoClose) for (const billId of new Set(steps.map(s => s.line.bill_id))) closeIfDone(sql, access.companyId, access.outletId, userId, billId, now)
   return true
+}
+
+/**
+ * Voids every line of a paid bill that was not delivered, for its refund: the kitchen stops and the bill can close.
+ * The caller is inside a transaction with a supervisor's `scope`.
+ */
+export function voidUndelivered(sql: SqlStorage, scope: Access & { outletId: number }, userId: number, billId: number, reason: string, now: Date): void {
+  const flow = outletFlow(sql, scope.outletId)
+  const lines = sql.exec<{ id: number }>("SELECT id FROM resto_bill_items WHERE bill_id = ? AND status NOT IN ('DELIVERED', 'CANCELED', 'VOID') ORDER BY id", billId).toArray()
+  for (const { id } of lines) {
+    const line = loadLine(sql, scope.outletId, id)!
+    const steps = plan(sql, userId, scope, flow, line, line.status, 'VOID', reason)
+    if ('error' in steps || !carryOut(sql, scope, userId, flow, steps, now)) throw new Error('resto: a paid line could not be voided')
+  }
+  if (flow.autoClose) closeIfDone(sql, scope.companyId, scope.outletId, userId, billId, now)
 }
 
 export type ItemResult = { item: { id: number; billId: number; status: ItemStatus; statusReason: string | null } }

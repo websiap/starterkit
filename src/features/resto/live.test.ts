@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { exports } from 'cloudflare:workers'
 import { ORIGIN, call } from '../../../tests/helpers'
-import { api, inMain, rivalCompany } from './test-helpers'
+import { api, rivalCompany } from './test-helpers'
 import { addItem, base, bill, co, getBill, tea, world, type World } from './test-world'
 
 type Notice = { outletId: number; kinds: string[] }
@@ -29,8 +29,6 @@ async function connect(path: string, { cookie = '', origin = ORIGIN } = {}) {
 }
 
 const live = (outletId: number) => `/api/resto/outlets/${outletId}/live`
-/** Changes made while setting up the world would be announced to the first socket; start from nothing. */
-const quiet = () => inMain(sql => { sql.exec('DELETE FROM resto_live_events') })
 const kindsOf = (notice: Notice | string | null) => (notice as Notice).kinds
 
 describe('GET /api/resto/outlets/:outletId/live', () => {
@@ -65,7 +63,6 @@ describe('GET /api/resto/outlets/:outletId/live', () => {
 describe('notices', () => {
   it('reach only the sockets of the outlet that changed, and carry no data', async () => {
     const w = await world()
-    await quiet()
     const a = await connect(live(w.a), { cookie: w.staff.cashier.cookie })
     const boss = await connect(live(w.a), { cookie: w.boss.cookie })
     const b = await connect(live(w.b), { cookie: w.boss.cookie })
@@ -76,7 +73,6 @@ describe('notices', () => {
     expect(JSON.stringify(notice)).not.toMatch(new RegExp(`${created.number}|Rahasia|total|price`, 'i'))
     expect(await boss.next()).toEqual(notice)
     expect(await b.next()).toBeNull()
-    expect(await inMain(sql => sql.exec('SELECT 1 FROM resto_live_events').toArray().length)).toBe(0) // flushed and forgotten
   })
 
   it('tell a kitchen device about a submitted order and a waiter device about a ready line, without any request of their own', async () => {
@@ -85,7 +81,6 @@ describe('notices', () => {
     const b = await bill(w)
     await addItem(w, b.id, tea(w))
     await addItem(w, b.id, { productId: w.rice, qty: 1 })
-    await quiet()
     const kitchen = await connect(live(w.a), { cookie: w.staff.kitchen.cookie })
     const waiter = await connect(live(w.a), { cookie: w.staff.waiter.cookie })
     await api(`${base(w.a)}/bills/${b.id}/submit`, w.staff.cashier.cookie, 'POST', {})
@@ -104,7 +99,6 @@ describe('notices', () => {
     const w = await world()
     const b = await bill(w)
     await addItem(w, b.id, { productId: w.rice, qty: 1 })
-    await quiet()
     const cashier = await connect(live(w.a), { cookie: w.staff.cashier.cookie })
     expect((await api(`${base(w.a)}/bills/${b.id}/settle`, w.staff.cashier.cookie, 'POST', { key: 'live-key-0001', payments: [{ method: 'CASH', amount: 1 }] })).status).toBe(409)
     expect(await cashier.next()).toBeNull()
@@ -112,12 +106,29 @@ describe('notices', () => {
     expect(kindsOf(await cashier.next())).toEqual(expect.arrayContaining(['bill', 'table']))
   })
 
+  it('announce what a paired screen does to the outlet of that screen', async () => {
+    const w = await world()
+    await api(`${base(w.a)}/flow`, w.boss.cookie, 'PUT', { waiterScreen: true })
+    const b = await bill(w)
+    await addItem(w, b.id, { productId: w.rice, qty: 1 })
+    await api(`${base(w.a)}/bills/${b.id}/submit`, w.staff.cashier.cookie, 'POST', {})
+    const [item] = (await getBill(w, b.id)).items
+    await api(`${base(w.a)}/items/${item.id}/status`, w.boss.cookie, 'POST', { from: 'SENT', to: 'IN_PREP' })
+    await api(`${base(w.a)}/items/${item.id}/status`, w.boss.cookie, 'POST', { from: 'IN_PREP', to: 'READY' })
+    const paired = await call('/api/kiosk/pair', { method: 'POST', body: {} })
+    const cookie = paired.headers.get('set-cookie')!.split(';')[0]
+    const { code } = await paired.json<{ code: string }>()
+    expect((await api(`${base(w.a)}/screens`, w.boss.cookie, 'POST', { code, name: 'Konter', kind: 'waiter' })).status).toBe(201)
+    const socket = await connect(live(w.a), { cookie: w.boss.cookie })
+    expect((await call('/api/kiosk/waiter/deliver', { method: 'POST', cookie, body: { itemId: item.id } })).status).toBe(200)
+    expect(kindsOf(await socket.next())).toEqual(expect.arrayContaining(['queue', 'bill']))
+  })
+
   it('groups the changes of one request into one notice', async () => {
     const w = await world()
     const b = await bill(w)
     await addItem(w, b.id, tea(w))
     await addItem(w, b.id, { productId: w.rice, qty: 1 })
-    await quiet()
     const socket = await connect(live(w.a), { cookie: w.boss.cookie })
     await api(`${base(w.a)}/bills/${b.id}/submit`, w.boss.cookie, 'POST', {}) // two lines change
     expect(await socket.next()).not.toBeNull()
@@ -147,17 +158,20 @@ describe('revoked access', () => {
   })
 })
 
-describe('the live tables', () => {
-  it('are filled by triggers for every writer, including direct SQL, so no mutation can forget to notify', async () => {
-    const w = await world() as World
-    const b = await bill(w)
-    await addItem(w, b.id, tea(w))
-    await quiet()
-    await inMain(sql => { sql.exec("UPDATE resto_bill_items SET status = 'SENT' WHERE bill_id = ?", b.id) })
-    const rows = await inMain(sql => sql.exec<{ outlet_id: number; kind: string }>('SELECT outlet_id, kind FROM resto_live_events ORDER BY seq').toArray())
-    expect(rows.length).toBeGreaterThan(0)
-    expect(new Set(rows.map(r => r.outlet_id))).toEqual(new Set([w.a]))
-    expect(new Set(rows.map(r => r.kind))).toEqual(new Set(['queue', 'bill', 'table']))
-    await expect(inMain(sql => { sql.exec("INSERT INTO resto_live_events (outlet_id, kind) VALUES (1, 'bogus')") })).rejects.toThrow()
+// Nothing in the database reports a change (live.ts), so these two keep a new mutation from forgetting to.
+describe('no change goes unannounced', () => {
+  const sources = import.meta.glob(['./*.ts', '!./*.test.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+
+  it('knows every module that writes bills, lines, payments, or refunds', () => {
+    const writes = /(INSERT( OR \w+)? INTO|UPDATE|DELETE FROM) resto_(bills|bill_items|payments|refunds)\b/
+    const writers = Object.keys(sources).filter(file => file !== './plugin.ts' && writes.test(sources[file])).sort()
+    expect(writers).toEqual(['bills', 'closure', 'discount', 'fulfillment', 'items', 'orders', 'refund', 'settlement', 'split'].map(name => `./${name}.ts`))
+  })
+
+  it('sends a notice from every RPC method that reaches one of them', () => {
+    const reaches = /: write\(.*\b(resto(Bills|Closure|Discount|Fulfillment|Items|Orders|Refund|Settlement|Split)\.|restoScreens\.screen(KitchenAdvance|WaiterDeliver|WaiterReleaseTable)\()/
+    const methods = sources['./plugin.ts'].split('\n').filter(line => reaches.test(line))
+    expect(methods.length).toBeGreaterThanOrEqual(22)
+    expect(methods.filter(line => !line.includes('done(state, '))).toEqual([])
   })
 })

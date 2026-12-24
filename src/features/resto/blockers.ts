@@ -9,8 +9,8 @@ export const outletHasUnfinishedWork = (sql: SqlStorage, outletId: number): bool
   sql.exec("SELECT 1 FROM resto_bills WHERE outlet_id = ? AND status IN ('OPEN', 'PAID') AND closed_at IS NULL LIMIT 1", outletId).toArray().length > 0
 
 /** True while a line routed to this kitchen station has not reached DELIVERED, CANCELED, or VOID. */
-export const stationHasUnfinishedWork = (sql: SqlStorage, stationId: number): boolean =>
-  sql.exec("SELECT 1 FROM resto_bill_items WHERE station_id = ? AND status NOT IN ('DELIVERED', 'CANCELED', 'VOID') LIMIT 1", stationId).toArray().length > 0
+export const stationHasUnfinishedWork = (sql: SqlStorage, outletId: number, stationId: number): boolean =>
+  sql.exec("SELECT 1 FROM resto_bill_items WHERE outlet_id = ? AND status IN ('ADDED', 'SENT', 'IN_PREP', 'READY') AND station_id = ? LIMIT 1", outletId, stationId).toArray().length > 0
 
 /** True while an unclosed, non-canceled bill is assigned to this table (a paid but unclosed bill still occupies it). */
 export const tableHasUnfinishedWork = (sql: SqlStorage, tableId: number): boolean =>

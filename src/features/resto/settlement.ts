@@ -1,8 +1,9 @@
-import { parseSettle, type Access, type Bill, type Receipt, type RestoError, type SettleInput } from './contract'
+import { MAX_MONEY, parseSettle, type Access, type Bill, type DiscountKind, type Receipt, type RestoError, type SettleInput } from './contract'
 import { writeAudit } from './audit'
-import { billRow, billTotal, conflict, loadBill } from './bills'
+import { billRow, billSubtotal, conflict, loadBill, loadRefund } from './bills'
+import { computeCharges, overLimit } from './charges'
 import { closeIfDone } from './closure'
-import { outletFlow } from './outlet'
+import { outletCharges, outletFlow } from './outlet'
 import { openShiftOf } from './shifts'
 import { authorize, notFound } from './scope'
 import { localDate } from './time'
@@ -37,10 +38,17 @@ export function settleInside(sql: SqlStorage, scope: Access, userId: number, out
     if (earlier.kind !== 'bill.settle' || earlier.payload !== payload) return conflict('Kunci operasi ini sudah dipakai untuk permintaan yang berbeda.')
     return { bill: loadBill(sql, outletId, billId)!, replayed: true }
   }
-  const total = billTotal(sql, billId)
+  const rates = outletCharges(sql, outletId)
+  const off = sql.exec<{ kind: DiscountKind | null; value: number; reason: string; limit_pct: number | null }>('SELECT discount_kind AS kind, discount_value AS value, discount_reason AS reason, discount_limit AS limit_pct FROM resto_bills WHERE id = ?', billId).one()
+  const discount = off.kind ? { kind: off.kind, value: off.value } : null
+  const charges = computeCharges(billSubtotal(sql, billId), bill.service_type, rates, discount)
+  const { total } = charges
   if (bill.status !== 'OPEN') return conflict('Pesanan ini sudah tidak terbuka sehingga tidak bisa dibayar.', { status: bill.status, total })
   const counted = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM resto_bill_items WHERE bill_id = ? AND status NOT IN ('CANCELED', 'VOID')", billId).one().n
   if (!counted) return conflict('Pesanan kosong tidak bisa dibayar.', { status: bill.status, total })
+  // A cashier's rupiah discount is a bigger share once lines are removed.
+  if (discount && off.limit_pct !== null && overLimit(charges.subtotal, discount, off.limit_pct)) return conflict(`Diskon melebihi batas kasir (${off.limit_pct}%). Ubah diskon atau minta supervisor.`, { status: bill.status, total })
+  if (total > MAX_MONEY) return conflict('Total pesanan melampaui batas yang didukung.', { status: bill.status, total })
   const allocated = input.payments.reduce((sum, p) => sum + p.amount, 0)
   if (allocated !== total) return conflict(total === 0 ? 'Total pesanan nol: tidak perlu alokasi pembayaran.' : `Jumlah alokasi (${allocated}) harus sama dengan total pesanan (${total}).`, { status: bill.status, total })
   const cash = input.payments.filter(p => p.method === 'CASH').reduce((sum, p) => sum + p.amount, 0)
@@ -53,8 +61,9 @@ export function settleInside(sql: SqlStorage, scope: Access, userId: number, out
   const outlet = sql.exec<{ code: string; name: string; address: string; timezone: string; receipt_header: string; receipt_footer: string }>('SELECT code, name, address, timezone, receipt_header, receipt_footer FROM resto_outlets WHERE id = ?', outletId).one()
   const date = localDate(now, outlet.timezone)
   if (!sql.exec("UPDATE resto_bills SET status = 'PAID' WHERE id = ? AND status = 'OPEN' RETURNING id", billId).toArray().length) return conflict('Bill ini sudah tidak terbuka.')
-  const settlementId = sql.exec<{ id: number }>(`INSERT INTO resto_settlements (bill_id, outlet_id, company_id, business_date, total, cash_tendered, cash_change, settled_by, settled_at, shift_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, billId, outletId, scope.companyId, date, total, tendered, change, userId, at, shift.id).one().id
+  const settlementId = sql.exec<{ id: number }>(`INSERT INTO resto_settlements (bill_id, outlet_id, company_id, business_date, total, cash_tendered, cash_change, settled_by, settled_at, shift_id, subtotal, discount, service, tax, rounding)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, billId, outletId, scope.companyId, date, total, tendered, change, userId, at, shift.id,
+  charges.subtotal, charges.discount, charges.service, charges.tax, charges.rounding).one().id
   for (const p of input.payments) sql.exec('INSERT INTO resto_payments (settlement_id, bill_id, outlet_id, company_id, method, amount, reference, actor_user_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', settlementId, billId, outletId, scope.companyId, p.method, p.amount, p.reference, userId, at)
 
   const head = sql.exec<{ number: string; service_type: Receipt['serviceType']; service_mode: Receipt['serviceMode']; label: string | null; customer_name: string; created_at: string; cashier: string }>(
@@ -71,6 +80,7 @@ export function settleInside(sql: SqlStorage, scope: Access, userId: number, out
     createdAt: head.created_at, settledAt: at, businessDate: date, cashierName: head.cashier,
     outlet: { code: outlet.code, name: outlet.name, address: outlet.address, receiptHeader: outlet.receipt_header, receiptFooter: outlet.receipt_footer, timezone: outlet.timezone },
     lines, total, payments: input.payments, cashTendered: tendered, cashChange: change,
+    charges, rates: { serviceBps: rates.serviceBps, taxBps: rates.taxBps, rounding: rates.rounding },
   }
   sql.exec('INSERT INTO resto_receipts (bill_id, settlement_id, outlet_id, snapshot, created_at) VALUES (?, ?, ?, ?, ?)', billId, settlementId, outletId, JSON.stringify(receipt), at)
   sql.exec("INSERT INTO resto_operations (outlet_id, key, kind, payload, result) VALUES (?, ?, 'bill.settle', ?, ?)", outletId, input.key, payload, JSON.stringify({ billId }))
@@ -84,5 +94,7 @@ export function getReceipt(sql: SqlStorage, userId: number, outletId: number, bi
   const scope = authorize(sql, userId, { outletId }, 'cashier')
   if ('error' in scope) return scope
   const row = sql.exec<{ snapshot: string }>('SELECT snapshot FROM resto_receipts WHERE bill_id = ? AND outlet_id = ?', billId, outletId).toArray()[0]
-  return row ? { receipt: JSON.parse(row.snapshot) as Receipt } : notFound
+  if (!row) return notFound
+  const refunded = loadRefund(sql, billId)
+  return { receipt: { ...(JSON.parse(row.snapshot) as Receipt), ...(refunded ? { refundedAt: refunded.at } : {}) } }
 }

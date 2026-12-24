@@ -35,7 +35,8 @@ export function expectedCash(sql: SqlStorage, shiftId: number): number {
   return sql.exec<{ n: number }>(`SELECT s.opening_float
       + COALESCE((SELECT SUM(p.amount) FROM resto_payments p JOIN resto_settlements t ON t.id = p.settlement_id WHERE t.shift_id = s.id AND p.method = 'CASH'), 0)
       + COALESCE((SELECT SUM(amount) FROM resto_cash_movements WHERE shift_id = s.id AND kind = 'IN'), 0)
-      - COALESCE((SELECT SUM(amount) FROM resto_cash_movements WHERE shift_id = s.id AND kind = 'OUT'), 0) AS n
+      - COALESCE((SELECT SUM(amount) FROM resto_cash_movements WHERE shift_id = s.id AND kind = 'OUT'), 0)
+      - COALESCE((SELECT SUM(cash) FROM resto_refunds WHERE shift_id = s.id), 0) AS n
     FROM resto_shifts s WHERE s.id = ?`, shiftId).one().n
 }
 
@@ -54,13 +55,14 @@ function recap(sql: SqlStorage, row: ShiftRow, blind: boolean): ShiftRecap {
     'SELECT p.method, SUM(p.amount) AS amount FROM resto_payments p JOIN resto_settlements t ON t.id = p.settlement_id WHERE t.shift_id = ? GROUP BY p.method ORDER BY p.method', row.id).toArray()
   const voids = sql.exec<{ n: number; amount: number }>(`SELECT COUNT(*) AS n, COALESCE(SUM((i.unit_price + COALESCE((SELECT SUM(m.price) FROM resto_bill_item_modifiers m WHERE m.item_id = i.id), 0)) * i.qty), 0) AS amount
     FROM resto_item_events e JOIN resto_bill_items i ON i.id = e.item_id JOIN resto_settlements t ON t.bill_id = i.bill_id
-    WHERE t.shift_id = ? AND e.to_status = 'VOID' AND e.settled = 1`, row.id).one()
+    WHERE t.shift_id = ? AND e.to_status = 'VOID' AND e.settled = 1 AND NOT EXISTS (SELECT 1 FROM resto_refunds r WHERE r.bill_id = i.bill_id)`, row.id).one()
+  const refunds = sql.exec<{ count: number; cash: number }>('SELECT COUNT(*) AS count, COALESCE(SUM(cash), 0) AS cash FROM resto_refunds WHERE shift_id = ?', row.id).one()
   const cashIn = movements.filter(m => m.kind === 'IN').reduce((sum, m) => sum + m.amount, 0)
   const cashOut = movements.filter(m => m.kind === 'OUT').reduce((sum, m) => sum + m.amount, 0)
   const expected = expectedCash(sql, row.id)
   return {
     shift: { ...shift, expected: shift.expected ?? expected }, movements, openBills,
-    totals: { billCount: sums.n, sales: sums.sales, payments, cashSales: payments.find(p => p.method === 'CASH')?.amount ?? 0, cashIn, cashOut, paidVoids: { count: voids.n, amount: voids.amount } },
+    totals: { billCount: sums.n, sales: sums.sales, payments, cashSales: payments.find(p => p.method === 'CASH')?.amount ?? 0, cashIn, cashOut, paidVoids: { count: voids.n, amount: voids.amount }, refunds },
   }
 }
 

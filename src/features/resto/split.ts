@@ -29,6 +29,8 @@ export function splitBill(storage: Storage, userId: number, outletId: number, bi
     }
     if (source.status !== 'OPEN') return conflict('Hanya pesanan yang masih terbuka dan belum dibayar yang bisa dipisah.', { status: source.status })
     if (!outletIsActive(sql, outletId)) return conflict('Outlet nonaktif tidak dapat membuat pesanan baru.')
+    // A discount belongs to the whole bill; how to share it between two is nobody's decision to guess.
+    if (sql.exec('SELECT 1 FROM resto_bills WHERE id = ? AND discount_kind IS NOT NULL', billId).toArray().length) return conflict('Hapus diskon dulu sebelum memisah pesanan.', { status: source.status })
     for (const id of input.itemIds) {
       const line = sql.exec<{ status: string }>('SELECT status FROM resto_bill_items WHERE id = ? AND bill_id = ?', id, billId).toArray()[0]
       if (!line) return notFound

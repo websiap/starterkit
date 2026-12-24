@@ -9,6 +9,8 @@ import { Skeleton } from '@/ui/components/skeleton'
 import type { Receipt } from '../../contract'
 import OutletGate from '../OutletGate'
 import { rupiah } from '../format'
+import ChargeLines from './ChargeLines'
+import RefundButton from './RefundButton'
 import { METHOD_LABELS } from './PaymentDialog'
 import { SERVICE_MODE_LABELS, SERVICE_TYPE_LABELS } from './labels'
 
@@ -20,6 +22,7 @@ export function ReceiptArticle({ receipt: r, id = 'receipt' }: { receipt: Receip
       {r.outlet.address && <div>{r.outlet.address}</div>}
       {r.outlet.receiptHeader && <div className="whitespace-pre-line">{r.outlet.receiptHeader}</div>}
     </header>
+    {r.refundedAt && <p className="border-y-2 border-dashed py-1 text-center font-semibold">DIREFUND</p>}
     <div className="border-y py-2">
       <div>{r.billNumber}</div>
       <div>{when} · {r.cashierName}</div>
@@ -31,6 +34,7 @@ export function ReceiptArticle({ receipt: r, id = 'receipt' }: { receipt: Receip
       {l.note && <div className="pl-3 text-xs">Catatan: {l.note}</div>}
     </li>)}</ul>
     <div className="space-y-0.5 border-t pt-2">
+      {r.charges && <ChargeLines charges={r.charges} rates={r.rates} muted="" />}
       <div className="flex justify-between font-semibold"><span>Total</span><span>{rupiah(r.total)}</span></div>
       {r.payments.map((p, i) => <div key={i} className="flex justify-between"><span>{METHOD_LABELS[p.method]}{p.reference ? ` (${p.reference})` : ''}</span><span>{rupiah(p.amount)}</span></div>)}
       {r.cashTendered !== null && <div className="flex justify-between"><span>Tunai diterima</span><span>{rupiah(r.cashTendered)}</span></div>}
@@ -41,7 +45,7 @@ export function ReceiptArticle({ receipt: r, id = 'receipt' }: { receipt: Receip
 }
 
 /** Side sheet showing a settled bill's receipt without navigating away from reports. */
-export function ReceiptSheet({ outletId, billId, onClose }: { outletId: number; billId: number | null; onClose: () => void }) {
+export function ReceiptSheet({ outletId, billId, canRefund = false, onClose }: { outletId: number; billId: number | null; canRefund?: boolean; onClose: () => void }) {
   const query = useQuery<{ receipt: Receipt }>({
     queryKey: [`/api/resto/outlets/${outletId}/bills/${billId}/receipt`],
     enabled: billId !== null,
@@ -61,6 +65,7 @@ export function ReceiptSheet({ outletId, billId, onClose }: { outletId: number; 
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => window.print()}><Printer />Cetak struk</Button>
             <Button asChild size="sm" variant="outline"><Link to={`/app/resto/o/${outletId}/cashier/receipt/${billId}`}><ExternalLink />Buka halaman penuh</Link></Button>
+            {canRefund && !r.refundedAt && <RefundButton outletId={outletId} billId={billId!} number={r.billNumber} total={r.total} payments={r.payments} />}
           </div>
           <ReceiptArticle receipt={r} id="receipt-sheet" />
         </>}

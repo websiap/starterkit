@@ -6,6 +6,7 @@ import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Label } from '@/ui/components/label'
 import { request } from '@/ui/shared'
+import { computeCharges } from '../../charges'
 import type { Bill } from '../../contract'
 import { rupiah } from '../format'
 import { useOperationKeys } from '../operationKey'
@@ -22,8 +23,10 @@ export default function SplitDialog({ outletId, bill, onClose }: { outletId: num
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [keepTable, setKeepTable] = useState(true)
   const moving = lines.filter((i) => picked.has(i.id))
-  const moved = moving.reduce((sum, i) => sum + i.lineTotal, 0)
-  const kept = lines.reduce((sum, i) => sum + i.lineTotal, 0) - moved
+  // Each bill computes its own service, tax, and rounding; a discounted bill cannot be split.
+  const comesTo = (part: typeof lines) => part.length ? computeCharges(part.reduce((sum, i) => sum + i.lineTotal, 0), bill.serviceType, bill.rates, null).total : 0
+  const moved = comesTo(moving)
+  const kept = comesTo(lines.filter((i) => !picked.has(i.id)))
   const toggle = (id: number, on: boolean) => setPicked((p) => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n })
   return <FormDialog title={`Pisah pesanan ${bill.number}`} description="Pilih item yang dipindah ke pesanan baru. Status dapur item ikut pindah dan tidak dikirim ulang." submit={moving.length ? `Pisah ${rupiah(moved)}` : 'Pisah pesanan'} busyLabel="Memisah…" canSubmit={picked.size >= 1 && picked.size < lines.length} onClose={onClose}
     onSubmit={async () => {

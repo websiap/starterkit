@@ -4,12 +4,13 @@
 
 Worktree: `websiap-starterkit-resto` on `usecase/resto`, next to the main checkout.
 
-Release-readiness review (2026-12-24): the fixes below are committed and pushed (`bun run check`, `bun run init-project --check`, `bun run test` — 81 files, 822 passed, 1 skipped; checked in headless Chromium):
+Making the app sellable (from 2026-12-24). Steps 0–18 of [PLAN.md](PLAN.md) are built.
 
-- Cashier: taps during a slow navigation or before the order loaded no longer start a second order, add to the order just saved, or drop a quantity; a lost answer no longer blocks the next order (`app/operationKey.ts`).
-- Cash in/out is idempotent by operation key (`POST .../shifts/:id/cash` now requires `key`).
-- The transaction CSV holds every settled bill of the range, not the first 500 (`GET .../transactions?before=`), and defuses spreadsheet formulas.
-- Kitchen and waiter screens beep after one tap on an untouched device, and say so (`app/sound.tsx`).
+All of it is committed and pushed to `origin/usecase/resto` (84 test files, 842 passed, 1 skipped; `check` and `init-project --check` clean):
+
+- The release-review fixes (double orders and dropped quantities on slow networks, cash in/out idempotency, full transaction CSV, sound on kitchen and waiter screens).
+- Supervisor void of delivered lines on unpaid bills; PB1, service charge, rounding, and discounts (step 16, `resto_0014`); full-bill refunds (step 17, `resto_0015`); fewer rows written per order (step 18, `resto_0016`). Rules in SPEC.md, "Charges, discounts, and refunds".
+- Not released: the latest tag, `resto/v0.2.0`, has none of this. Nothing was deployed.
 
 All planned steps (0–15) of [PLAN.md](PLAN.md) plus the 2026-12-13 UX & kiosk overhaul are complete, verified (`bun run check`, `bun run init-project --check`, `bun run test` — 80 files, 814 passed, 1 skipped), committed, and pushed to `origin/usecase/resto`:
 
@@ -22,22 +23,18 @@ All planned steps (0–15) of [PLAN.md](PLAN.md) plus the 2026-12-13 UX & kiosk 
 
 ## Next
 
-Decided by the user on 2026-12-24, before the app is sold, in this order:
+The open findings below: the user has not decided which to fix before selling.
 
-1. A supervisor or company admin voids a DELIVERED line of an unpaid bill, reason required, audited. Cashiers cannot. SPEC's "DELIVERED is terminal" changes with it.
-2. Tax (PB1) and service charge per outlet, discounts, and refunds. Their rules are not designed yet: settle them in SPEC.md with the user first.
-3. Fewer rows written per order (now about 263 for 3 lines), so that the Free Plan suffices.
+Open findings:
 
-Open findings, none decided yet:
-
-- Writes: a 3-line order through the full flow writes about 263 rows, so the Free Plan's 100k a day is about 380 orders for all outlets together.
 - The customer display has one active bill per outlet: two cashiers overwrite each other's.
+- Promo slides are BLOBs in the Durable Object (up to 12 MB per outlet), against the media rule in `AGENTS.md`. A backup writes each as one SQL literal (up to 3 MB), over the 100 KB statement limit, so it likely could not be restored as written (inferred, not tested; the app has no restore).
 - Kiosk actions are audited under the manager who paired the screen, with nothing that names the screen.
-- Promo slides are BLOBs in the Durable Object (up to 12 MB per outlet), against the media rule in `AGENTS.md`.
-- `SPEC.md` still calls revision 2 "not implemented" and does not cover the kiosk screens.
-- A DELIVERED line cannot be canceled or voided while the bill is unpaid. New outlets have the waiter screen off, so a line is DELIVERED as soon as the kitchen finishes (drinks: on Simpan): a wrong or refused item must be paid, or the bill stays open forever.
-- No tax (PB1), service charge, discount, or refund (SPEC non-goals), which most restaurants buying a POS ask for.
-- A backup writes each slide as one SQL literal (up to 3 MB), over the Durable Object's 100 KB statement limit, so it could not be restored as written (inferred, not tested; the app has no restore).
+- The shift recap's paid voids are not limited in time.
+- Report date presets use the device's timezone, not the outlet's.
+- Pairing allows 30 pending codes; `readScreenSlideImage` does not check that the outlet is active; a quantity set from a second device can overwrite the first.
+- `SPEC.md` does not cover the kiosk screens, and `spec.html` predates revision 2.
+- Free Plan: about 890 three-line orders a day by rows written (PLAN step 18). Requests and rows read per order were not estimated.
 
 ## Good to know
 

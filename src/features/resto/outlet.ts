@@ -1,14 +1,22 @@
-import { DEFAULT_FLOW, parseFlowEdit, parseNewOutlet, parseOutletEdit, parseReceiptEdit, type OutletDetail, type OutletFlow, type RestoError } from './contract'
+import { DEFAULT_FLOW, parseChargesEdit, parseFlowEdit, parseNewOutlet, parseOutletEdit, parseReceiptEdit, type OutletCharges, type OutletDetail, type OutletFlow, type RestoError, type Rounding } from './contract'
 import { writeAudit } from './audit'
 import { outletHasBills, outletHasUnfinishedWork } from './blockers'
 import { authorize, notFound } from './scope'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
-type OutletRow = Omit<OutletDetail, 'active' | 'flow'> & { active: number; two_step_kitchen: number; waiter_screen: number; auto_close: number }
+type ChargeRow = { service_bps: number; tax_bps: number; rounding: number; cashier_discount_pct: number }
+type OutletRow = Omit<OutletDetail, 'active' | 'flow' | 'charges'> & ChargeRow & { active: number; two_step_kitchen: number; waiter_screen: number; auto_close: number }
 
-const COLUMNS = 'id, code, name, address, timezone, active, receipt_header AS receiptHeader, receipt_footer AS receiptFooter, two_step_kitchen, waiter_screen, auto_close'
-const outlet = ({ two_step_kitchen, waiter_screen, auto_close, ...row }: OutletRow): OutletDetail =>
-  ({ ...row, active: row.active === 1, flow: { twoStepKitchen: two_step_kitchen === 1, waiterScreen: waiter_screen === 1, autoClose: auto_close === 1 } })
+const COLUMNS = 'id, code, name, address, timezone, active, receipt_header AS receiptHeader, receipt_footer AS receiptFooter, two_step_kitchen, waiter_screen, auto_close, service_bps, tax_bps, rounding, cashier_discount_pct'
+const charges = (r: ChargeRow): OutletCharges => ({ serviceBps: r.service_bps, taxBps: r.tax_bps, rounding: r.rounding as Rounding, cashierDiscountPct: r.cashier_discount_pct })
+const outlet = ({ two_step_kitchen, waiter_screen, auto_close, service_bps, tax_bps, rounding, cashier_discount_pct, ...row }: OutletRow): OutletDetail => ({
+  ...row, active: row.active === 1, flow: { twoStepKitchen: two_step_kitchen === 1, waiterScreen: waiter_screen === 1, autoClose: auto_close === 1 },
+  charges: charges({ service_bps, tax_bps, rounding, cashier_discount_pct }),
+})
+
+/** The charge settings of an outlet. The outlet must exist. */
+export const outletCharges = (sql: SqlStorage, outletId: number): OutletCharges =>
+  charges(sql.exec<ChargeRow>('SELECT service_bps, tax_bps, rounding, cashier_discount_pct FROM resto_outlets WHERE id = ?', outletId).one())
 
 /** The flow options of an outlet (SPEC "Outlet flow options"). The outlet must exist. */
 export function outletFlow(sql: SqlStorage, outletId: number): OutletFlow {
@@ -112,6 +120,23 @@ export function updateFlow(storage: Storage, userId: number, outletId: number, v
       Number(next.twoStepKitchen), Number(next.waiterScreen), Number(next.autoClose), outletId).one()
     if (changes.length) writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'outlet', entityId: String(outletId), action: 'outlet.flow',
       detail: changes.map(key => `${FLOW_WORDS[key]}: ${next[key] ? 'aktif' : 'nonaktif'}`).join(', ') })
+    return { outlet: outlet(updated) }
+  })
+}
+
+/** Service charge, PB1, rounding, and the cashier's discount limit, set by a supervisor of the outlet or a company admin. */
+export function updateCharges(storage: Storage, userId: number, outletId: number, value: unknown): { outlet: OutletDetail } | RestoError {
+  const input = parseChargesEdit(value)
+  if (!input) return { error: 'Pengaturan biaya tidak valid: persentase 0–100 dan pembulatan 0, 100, atau 500.', status: 400 }
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const scope = authorize(sql, userId, { outletId }, 'supervisor')
+    if ('error' in scope) return scope
+    const next = { ...outletCharges(sql, outletId), ...input }
+    const updated = sql.exec<OutletRow>(`UPDATE resto_outlets SET service_bps = ?, tax_bps = ?, rounding = ?, cashier_discount_pct = ? WHERE id = ? RETURNING ${COLUMNS}`,
+      next.serviceBps, next.taxBps, next.rounding, next.cashierDiscountPct, outletId).one()
+    writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'outlet', entityId: String(outletId), action: 'outlet.charges',
+      detail: `layanan ${next.serviceBps / 100}%, PB1 ${next.taxBps / 100}%, pembulatan ${next.rounding}, diskon kasir ${next.cashierDiscountPct}%` })
     return { outlet: outlet(updated) }
   })
 }

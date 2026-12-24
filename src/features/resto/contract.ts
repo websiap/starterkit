@@ -60,7 +60,7 @@ function text(value: unknown, min: number, max: number): string | null {
 export type Company = { id: number; name: string }
 export type Outlet = { id: number; code: string; name: string; address: string; timezone: string; active: boolean }
 /** An outlet with its receipt identity and flow options, shown to every role of the outlet. */
-export type OutletDetail = Outlet & { receiptHeader: string; receiptFooter: string; flow: OutletFlow }
+export type OutletDetail = Outlet & { receiptHeader: string; receiptFooter: string; flow: OutletFlow; charges: OutletCharges }
 
 /**
  * Which steps people perform at an outlet (SPEC "Outlet flow options"). Off means the shortened step: one kitchen
@@ -79,6 +79,39 @@ export function parseFlowEdit(value: unknown): Partial<OutletFlow> | null {
   for (const key of keys) if (key in value) { if (typeof value[key] !== 'boolean') return null; result[key] = value[key] }
   return result
 }
+
+// ---- Charges and discounts (SPEC "Charges, discounts, and refunds"; computed in charges.ts) ----
+
+export const ROUNDINGS = [0, 100, 500] as const
+export type Rounding = (typeof ROUNDINGS)[number]
+/** Rates in basis points (1000 = 10%), and the step the total is rounded to (0: not rounded). */
+export type ChargeRates = { serviceBps: number; taxBps: number; rounding: Rounding }
+export type OutletCharges = ChargeRates & { cashierDiscountPct: number }
+export type DiscountKind = 'PERCENT' | 'AMOUNT'
+/** `value` is a percent (1–100) or whole rupiah. */
+export type Discount = { kind: DiscountKind; value: number }
+export type BillDiscount = Discount & { reason: string }
+export type Charges = { subtotal: number; discount: number; service: number; tax: number; rounding: number; total: number }
+
+const whole = (value: unknown, min: number, max: number): value is number => Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max
+
+/** Any subset of the four charge settings, each within bounds; at least one. */
+export function parseChargesEdit(value: unknown): Partial<OutletCharges> | null {
+  if (!isRecord(value) || !onlyKeys(value, ['serviceBps', 'taxBps', 'rounding', 'cashierDiscountPct']) || !Object.keys(value).length) return null
+  for (const key of ['serviceBps', 'taxBps'] as const) if (key in value && !whole(value[key], 0, 10_000)) return null
+  if ('rounding' in value && !(ROUNDINGS as readonly unknown[]).includes(value.rounding)) return null
+  if ('cashierDiscountPct' in value && !whole(value.cashierDiscountPct, 0, 100)) return null
+  return value as Partial<OutletCharges>
+}
+
+/** A discount with its required reason. */
+export function parseDiscount(value: unknown): BillDiscount | null {
+  if (!isRecord(value) || !onlyKeys(value, ['kind', 'value', 'reason']) || (value.kind !== 'PERCENT' && value.kind !== 'AMOUNT')) return null
+  if (!whole(value.value, 1, value.kind === 'PERCENT' ? 100 : MAX_MONEY)) return null
+  const reason = text(value.reason, 1, 300)
+  return reason ? { kind: value.kind, value: value.value, reason } : null
+}
+
 export type Station = { id: number; name: string; active: boolean }
 export type Table = { id: number; label: string; area: string; capacity: number | null; active: boolean }
 /** An outlet's role assignment; `stationIds` is only ever non-empty for kitchen staff. */
@@ -301,7 +334,7 @@ export type BillSummary = {
   id: number; number: string; businessDate: string; status: BillStatus; serviceType: ServiceType; serviceMode: ServiceMode
   tableId: number | null; tableLabel: string | null; customerName: string; notes: string
   createdAt: string; createdByName: string; closedAt: string | null; canceledAt: string | null; cancelReason: string | null
-  /** Sum of the lines that are not canceled or voided. */
+  /** What the bill comes to: the settled total, or the counted lines with the outlet's charges and the discount. */
   total: number; itemCount: number
 }
 /** What was paid. `total` is the amount fixed at settlement; it never changes afterwards, whatever happens to the lines. */
@@ -309,7 +342,25 @@ export type Settlement = {
   settledAt: string; settledByName: string; businessDate: string; total: number
   cashTendered: number | null; cashChange: number | null; payments: { method: PaymentMethod; amount: number; reference: string | null }[]
 }
-export type Bill = BillSummary & { items: BillItem[]; settlement: Settlement | null }
+export type Bill = BillSummary & {
+  items: BillItem[]; settlement: Settlement | null
+  /** How `total` is made up, the rates it was computed with while open, and the discount. */
+  charges: Charges; rates: ChargeRates; discount: BillDiscount | null
+  refund: Refund | null
+}
+/** A paid bill given back in full. `cash` is the part that left a shift's drawer. */
+export type Refund = { at: string; byName: string; reason: string; total: number; cash: number }
+
+/** `shiftId` names the open shift the cash comes out of; null when nothing was paid in cash. */
+export type RefundInput = { key: string; reason: string; shiftId: number | null }
+export function parseRefund(value: unknown): RefundInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['key', 'reason', 'shiftId'])) return null
+  if (typeof value.key !== 'string' || !OPERATION_KEY.test(value.key)) return null
+  const reason = text(value.reason, 1, 300)
+  const shiftId = value.shiftId === null || value.shiftId === undefined ? null : parseIdNumber(value.shiftId)
+  if (!reason || (value.shiftId !== null && value.shiftId !== undefined && shiftId === null)) return null
+  return { key: value.key, reason, shiftId }
+}
 
 const OPERATION_KEY = /^[A-Za-z0-9_-]{8,64}$/
 export type NewBill = { key: string; serviceType: ServiceType; serviceMode: ServiceMode; tableId: number | null; customerName: string; notes: string }
@@ -472,6 +523,10 @@ export type Receipt = {
   outlet: { code: string; name: string; address: string; receiptHeader: string; receiptFooter: string; timezone: string }
   lines: { name: string; qty: number; unitPrice: number; modifiers: { name: string; price: number }[]; note: string; lineTotal: number }[]
   total: number; payments: { method: PaymentMethod; amount: number; reference: string | null }[]; cashTendered: number | null; cashChange: number | null
+  /** How `total` is made up; missing on receipts from before charges, where the total is the subtotal. */
+  charges?: Charges; rates?: ChargeRates
+  /** Added when the receipt is read, not part of the snapshot: the sale was refunded then. */
+  refundedAt?: string
 }
 
 /** A table with unclosed bills, and whether a waiter can release it now (every bill paid and every counted line delivered). */
@@ -491,13 +546,20 @@ export const PONG = 'pong'
 
 // ---- Reports and audit views ----
 
-export type Totals = { billCount: number; sales: number; payments: { method: PaymentMethod; amount: number }[]; paidVoids: { count: number; amount: number } }
+export type Totals = {
+  billCount: number; sales: number; payments: { method: PaymentMethod; amount: number }[]; paidVoids: { count: number; amount: number }
+  /** Net of the refunds made in the range. */
+  discount: number; service: number; tax: number; rounding: number
+  refunds: { count: number; amount: number }
+}
 export type OutletTotals = { id: number; code: string; name: string; totals: Totals }
 export type CompanyReport = { from: string; to: string; totals: Totals; outlets: OutletTotals[] }
 export type OutletReport = {
   from: string; to: string; outlet: { id: number; code: string; name: string }; totals: Totals
-  bills: { id: number; number: string; businessDate: string; settledAt: string; total: number; customerName: string; closed: boolean; payments: { method: PaymentMethod; amount: number }[] }[]
+  bills: { id: number; number: string; businessDate: string; settledAt: string; total: number; charges: Charges; customerName: string; closed: boolean; payments: { method: PaymentMethod; amount: number }[] }[]
   paidVoids: { itemId: number; billId: number; billNumber: string; name: string; qty: number; amount: number; reason: string; at: string; actorName: string }[]
+  /** Refunds made in the range, newest first; `saleDate` may be earlier than the range. */
+  refunds: { billId: number; billNumber: string; saleDate: string; at: string; actorName: string; reason: string; charges: Charges }[]
   /** Cursor of the next page of `bills` (`/transactions?before=`); null when the list is complete. */
   nextBefore: number | null
 }
@@ -549,6 +611,8 @@ export type ShiftRecap = {
   totals: {
     billCount: number; sales: number; payments: { method: PaymentMethod; amount: number }[]; cashSales: number; cashIn: number; cashOut: number
     paidVoids: { count: number; amount: number }
+    /** Refunds whose cash came out of this drawer. */
+    refunds: { count: number; cash: number }
   } | null
 }
 export type ShiftFilter = { status?: 'open' | 'closed'; difference?: boolean; userId?: number; from?: string; to?: string }
@@ -780,6 +844,7 @@ export type CustomerDisplayBill = {
   serviceType: ServiceType
   tableLabel: string | null
   total: number
+  charges: Charges
   settledAt: string | null
   cashChange: number | null
   items: { id: number; name: string; qty: number; unitPrice: number; lineTotal: number; modifiers: string[] }[]

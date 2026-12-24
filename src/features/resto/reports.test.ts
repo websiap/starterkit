@@ -60,7 +60,7 @@ describe('sales report', () => {
     expect(filtered.body.totals).toMatchObject({ billCount: 1, sales: 12000 })
     expect(filtered.body.outlets.map(o => o.code)).toEqual(['BBB'])
     const none = await companyReport(w, w.boss.cookie, 'from=2026-10-01&to=2026-10-31')
-    expect(none.body.totals).toEqual({ billCount: 0, sales: 0, payments: [], paidVoids: { count: 0, amount: 0 } })
+    expect(none.body.totals).toEqual({ billCount: 0, sales: 0, payments: [], paidVoids: { count: 0, amount: 0 }, discount: 0, service: 0, tax: 0, rounding: 0, refunds: { count: 0, amount: 0 } })
     expect(none.body.outlets).toHaveLength(2) // every outlet is listed, with zeros
   })
 
