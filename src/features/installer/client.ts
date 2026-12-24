@@ -1,6 +1,5 @@
 import { AppWindow, Boxes, Cloud, Compass, Home, Rocket, Tags } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
-import DeleteItem from './app/DeleteItem'
 import { MemberBrand, MobileMark } from './app/MemberBrand'
 import { forgetMember } from './deploy/connections'
 
@@ -11,7 +10,6 @@ export default defineClient({
     if (done) forgetMember(String(user.id))
     return done
   },
-  account: DeleteItem,
   sidebarHeader: { app: MemberBrand },
   header: { app: MobileMark },
   nav: [

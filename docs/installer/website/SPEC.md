@@ -127,7 +127,7 @@ Every claim and where it comes from (read 2026-12-24). Check again when one of t
 
 ### 3.7 Hapus akun saya
 
-`/app/hapus-akun`, from the account menu (`Hapus akun saya`), Data Anda and Privasi. A signed-in person deletes only their own account; there is no id in the address or the request that could name another's.
+`/app/hapus-akun`, from the bottom of the profile page (`Hapus akun saya`), Data Anda and Privasi; not in the account menu (user, 2026-12-24). A signed-in person deletes only their own account; there is no id in the address or the request that could name another's.
 
 **Said on the screen before the button:**
 

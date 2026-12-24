@@ -64,7 +64,7 @@ function Confirm({ account, onStale }: { account: OwnAccount; onStale: () => voi
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" variant="destructive" className="min-h-11" disabled={word.trim().toUpperCase() !== DELETE_WORD}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}Hapus akun saya</Button>
-      <Button asChild variant="ghost" className="min-h-11"><Link to="/app">Batal</Link></Button>
+      <Button asChild variant="ghost" className="min-h-11"><Link to="/app/profile">Batal</Link></Button>
     </div>
   </fieldset></form>
 }

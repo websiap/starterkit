@@ -140,7 +140,7 @@ export function YourData({ site, shop }: { site: Site; shop: string | null }) {
       <Steps steps={[
         ['Hapus aplikasinya', 'Di Aplikasi saya, tekan Kelola, lalu buka Penghapusan aplikasi. Catatan di dalam aplikasi ikut terhapus. Pilih juga untuk menghapus kit pemulihannya.'],
         ['Hapus foto dan berkas', 'Penyimpanan berkas dan indeks pencarian tidak ikut terhapus. WebSIAP menyebutkan namanya, lalu Anda menghapusnya di Cloudflare.'],
-        ['Hapus akun WebSIAP', <>Buka <a href="/app/hapus-akun">Hapus akun saya</a>. Halamannya menyebutkan apa yang dihapus dan apa yang tetap ada, lalu meminta konfirmasi.</>],
+        ['Hapus akun WebSIAP', <>Buka <a href="/app/hapus-akun">Hapus akun saya</a>, yang juga ada di halaman Profil. Halamannya menyebutkan apa yang dihapus dan apa yang tetap ada, lalu meminta konfirmasi.</>],
         ['Tutup akun Cloudflare, kalau tidak dipakai lagi', 'Lakukan di pengaturan profil Cloudflare Anda.'],
       ]} />
     </Section>

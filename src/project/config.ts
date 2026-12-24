@@ -8,6 +8,8 @@ export default {
   // The installer plugin serves `/` (the landing page), `/app`, `/admin`, and Cloudflare's `/oauth/callback`;
   // there are no notes. MCP is enabled alongside `/oauth/callback` (starter reserves only MCP's own /oauth endpoints).
   disabled: ['home', 'notes'],
+  // The starter's profile page with "Hapus akun" below it (src/features/installer/app/ProfilePage.tsx).
+  replace: { '/app/profile': 'installer', '/admin/profile': 'installer' },
   // The installer's admin pages come first (src/features/installer/client.ts); the starter's, opened less often, below.
   nav: { group: { '/admin/users': 'Sistem', '/admin/settings': 'Sistem', '/admin/backup': 'Sistem' } },
   // Bottom bar on phones for both areas (mobileNavSplit keeps only the active area's entries).
