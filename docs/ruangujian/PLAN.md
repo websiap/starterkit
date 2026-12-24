@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 4, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 5, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -73,9 +73,9 @@ Exit: a teacher builds a bank with every type, pictures, and a clip. Tests: TC-1
 
 ### 4. Participants, exams, sessions
 
-- [ ] Participants and groups: list, form, new PIN, moving, deactivating, deleting; import from `.xlsx` or pasted cells with a preview (`usecase/bukuwarga` `app/xlsx-read.ts`, `app/HouseImport.tsx`).
-- [ ] Exams: list, questions with the picker and "Ambil acak", settings, publish and back to draft, archive, delete.
-- [ ] Sessions: the sheet with its notes, readiness, "Kenapa tidak muncul?", makeup, close; the warning for a day with more than 600 participants.
+- [x] Participants and groups: list, form, new PIN, moving, deactivating, deleting; import from `.xlsx` or pasted cells with a preview (`usecase/bukuwarga` `app/xlsx-read.ts`, `app/HouseImport.tsx`).
+- [x] Exams: list, questions with the picker and "Ambil acak", settings, publish and back to draft, archive, delete.
+- [x] Sessions: the sheet with its notes, readiness, "Kenapa tidak muncul?", makeup, close; the warning for a day with more than 600 participants.
 
 Exit: a school holds an exam with its own participants, questions, and schedule. Tests: TC-04, TC-06, TC-07, TC-11, TC-13, TC-14, TC-15, TC-46.
 
@@ -153,6 +153,14 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - **A limited clip plays on while the participant reads the next question**, waits while the session is paused, and only one clip plays at a time.
 - **Files that nothing mentions are removed at 03.00 WIB**, by the alarm, while the app has files.
 - **Without R2 the app works without images and audio**: the buttons are hidden and the editor says why.
+- **The menu says "Peserta"** for every kind of institution, because a menu label is fixed; the page itself uses the institution's word.
+- **The participant list uses the starter's table**, 20 rows by default with 50 as a choice, instead of a fixed 50.
+- **Tries, the makeup list, and "tidak ikut" look at the whole exam**: somebody who took it in another session, or waits for one, is not absent. A deactivated participant is not expected.
+- **A finished session does not change any more**; a makeup session takes its place. A running one keeps its start, its way in, and everybody who is working.
+- **A session with attempts cannot be deleted**, only closed; its results go only with the whole exam.
+- **An exam is archived only when no session runs or waits.** Archiving hides its link.
+- **The day's warning counts an open session as full** (its "paling banyak"), because nobody knows how many will come.
+- **A new session asks for a token by default.**
 
 ## Progress log
 
@@ -161,3 +169,4 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - 2026-12-25: phase 1. Engine, 47 tests, and `scripts/ujian-load.ts`. 300 registered participants, all started within 15 seconds and saving every 10 seconds (harder than SPEC 14), against `bun run dev`: 2,100 requests besides 900 saves, none failed, every answer came back the same. Rows written per participant: login 1, start 5, submit 2, one per save, 3 with a violation.
 - 2026-12-25: phase 2. Wizard, sample, and the participant's pages. TC-35 in Chromium at 360 px: 40 questions, two minutes offline from question 16, a reload, and submitting; all 40 answers were stored.
 - 2026-12-25: phase 3. Banks, editor, passages, tags, files, and the audio player. TC-42 in Chromium at 390 px: "Putar" waits for the whole clip, no pause or slider, a headset's pause is undone, the count survives a reload, and it stops at the limit. After the review of phase 2: an answer that is not this app's JSON leaves the exam open, refused saves are tried again after 8 to 60 seconds, and the largest save fits the API.
+- 2026-12-25: phase 4. Participants and groups with import, exams with the picker, settings, and archive, sessions with notes, readiness, "Kenapa tidak muncul?", makeup, and close. In Chromium at 1280 and 360 px: an import of pasted cells, the preview of a 450-row `.xlsx`, and an exam from an empty draft to a session. TC-04 is closed except for the card page, which comes with printing (phase 8).

@@ -77,7 +77,7 @@ export type AttemptPage = AttemptState & {
   result: { score: number | null; waiting: boolean; passed: boolean | null } | null
 }
 
-export const LIMITS = { body: 10_000, passage: 20_000, explanation: 5_000, rubric: 5_000, option: 2_000, answer: 200, essay: 20_000, examQuestions: 200, bankQuestions: 1_000 } as const
+export const LIMITS = { body: 10_000, passage: 20_000, explanation: 5_000, rubric: 5_000, option: 2_000, answer: 200, essay: 20_000, examQuestions: 200, bankQuestions: 1_000, importRows: 200, importTotal: 2_000 } as const
 
 /** Drafts that would lose something: titles of one's own exams, and how many belong to others. */
 export type Used = { titles: string[]; others: number }
@@ -87,6 +87,30 @@ export type BankQuestion = QuestionCore & { id: number; passage_id: number | nul
 export type BankPassage = { id: number; title: string; body: string }
 export type Clip = { id: string; name: string; size: number }
 export type BankPage = { bank: Omit<BankSummary, 'questions' | 'used'>; questions: BankQuestion[]; passages: BankPassage[]; clips: Clip[] }
+
+export type Group = { id: number; name: string; participants: number }
+/** `pin` only for admins. */
+export type ParticipantRow = { id: number; number: string; name: string; group_id: number | null; group_name: string; active: boolean; pin?: string }
+export type ImportedRow = { state: 'new' | 'changed' | 'same' | 'wrong'; field?: 'number' | 'name' | 'group'; message?: string }
+
+export type Phase = 'coming' | 'open' | 'done'
+export type ExamSummary = { id: number; title: string; subject: string; status: Exam['status']; minutes: number; questions: number; sessions: Record<Phase, number>; own: boolean; owner: string; waiting: number }
+/** One question on an exam's page. A draft's come from the banks; `usable` is false while one is switched off. */
+export type ExamItem = QuestionCore & { id: number; passage_id: number | null; bank: string | null; bank_id: number | null; usable: boolean; mineBank: boolean }
+export type Person = { id: number; name: string }
+export type SessionRow = {
+  id: number; name: string; room: string; entry: 'registered' | 'open'; code: string; token: string | null; starts_at: string; ends_at: string; phase: Phase; paused: boolean
+  /** When it really ends or ended: with its pauses, or closed early. */
+  until: string
+  max_open: number; ask_group: boolean; groups: Person[]; participants: (Person & { number: string })[]; proctors: Person[]
+  expected: number; started: number; submitted: number
+  /** Those who were expected and never started this exam. Only for a session that is over. */
+  absent: string[]
+  problems: string[]
+}
+export type ExamPage = { exam: Exam; owner: string; own: boolean; items: ExamItem[]; passages: { id: number; body: string }[]; sessions: SessionRow[]; attempts: number }
+/** What the session form says while it is filled in. */
+export type SessionNotes = { expected: number; taken: string[]; day: number }
 
 export const FILE_LIMITS = { image: 500 * 1024, audio: 10 * 1024 * 1024 } as const
 export type FileKind = keyof typeof FILE_LIMITS

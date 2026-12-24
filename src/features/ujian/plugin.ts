@@ -7,6 +7,7 @@ import * as files from './files'
 import { alarm, plan } from './jobs'
 import * as participants from './participants'
 import { migrations } from './schema'
+import * as schedule from './schedule'
 import * as sessions from './sessions'
 import * as setup from './setup'
 
@@ -27,8 +28,17 @@ const plugin = definePlugin({
     ujianSampleCreate: change(setup.createSample),
     ujianSampleDelete: change(setup.deleteSample),
 
-    ujianGroupCreate: change(participants.createGroup),
+    ujianGroups: look(participants.listGroups),
+    ujianGroupSave: change(participants.saveGroup),
+    ujianGroupDelete: change(participants.deleteGroup),
+    ujianParticipants: look(participants.listParticipants),
     ujianParticipantCreate: change(participants.createParticipant),
+    ujianParticipantUpdate: change(participants.updateParticipant),
+    ujianParticipantPin: change(participants.renewPin),
+    ujianParticipantDelete: change(participants.deleteParticipant),
+    ujianParticipantsChange: change(participants.changeParticipants),
+    ujianParticipantsPreview: look((sql, userId: number, input: Record<string, unknown>) => participants.importParticipants(sql, userId, input, false)),
+    ujianParticipantsImport: change((sql, userId: number, input: Record<string, unknown>) => participants.importParticipants(sql, userId, input, true)),
 
     ujianBanks: look(banks.listBanks),
     ujianBank: look(banks.readBank),
@@ -54,12 +64,29 @@ const plugin = definePlugin({
     ujianExamFile: look(files.examFile),
     ujianAttemptFile: look(files.attemptFile),
 
+    ujianExams: look(exams.listExams),
+    ujianExam: look(schedule.examPage),
     ujianExamCreate: change(exams.createExam),
     ujianExamUpdate: change(exams.updateExam),
     ujianExamAdd: change(exams.addPicks),
+    ujianExamArrange: change(exams.arrangePicks),
     ujianExamPublish: change(exams.publishExam),
+    ujianExamUnpublish: change(exams.unpublishExam),
+    ujianExamArchive: change(exams.archiveExam),
+    ujianExamDelete: change(exams.deleteExam),
 
+    ujianStaff: look(schedule.listStaff),
+    ujianSessionNotes: look(schedule.sessionNotes),
     ujianSessionCreate: change(sessions.createSession),
+    ujianSessionMakeup: change(schedule.makeupSession),
+    ujianSessionUpdate: write((ctx: RpcContext, userId: number, id: number, input: Record<string, unknown>) => {
+      const result = ctx.storage.transactionSync(() => schedule.updateSession(ctx.sql, userId, id, input))
+      if (!isError(result)) plan(ctx) // an earlier end moves the deadlines of those who work
+      return result
+    }),
+    ujianSessionDelete: change(schedule.deleteSession),
+    ujianSessionClose: change(schedule.closeSession),
+    ujianSessionWhy: look(schedule.whyNot),
 
     ujianLogin: change(participants.login),
     ujianLogout: change(participants.logout),

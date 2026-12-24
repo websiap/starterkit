@@ -15,7 +15,8 @@ import type { Draft } from './types'
 import { uploadFile } from './upload'
 
 type Set = (content: Draft['content']) => void
-const pick = 'size-5 shrink-0 accent-primary', select = 'h-9 shrink-0 rounded-md border border-input bg-card px-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+export const NATIVE_SELECT = 'h-9 shrink-0 rounded-md border border-input bg-card px-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+const pick = 'size-5 shrink-0 accent-primary', select = NATIVE_SELECT
 
 export function Fields({ draft: { type, content: c }, set }: { draft: Draft; set: Set }) {
   /** One list of the content, row by row, with its buttons to add and remove. */

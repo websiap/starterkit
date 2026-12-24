@@ -1,9 +1,10 @@
 // Exams (SPEC 7): a draft picks questions from banks; publishing copies them, so the bank may change afterwards.
 import { getSetting } from '@/features/settings/read'
 import { NO_STAFF, owns, staff, type Staff } from './access'
-import { LIMITS, conflict, integer, invalid, isError, missing, text, type AppError, type Exam, type ExamQuestion, type Keyed } from './contract'
+import { LIMITS, conflict, forbidden, integer, invalid, isError, missing, text, type AppError, type Exam, type ExamItem, type ExamPage, type ExamQuestion, type ExamSummary, type Keyed, type Phase } from './contract'
 import { essayLimit } from './paper'
 import { fileIds, textsOf } from './question'
+import { phaseOf, type SessionTimes } from './clock'
 import { RESULT_SETTINGS, newExamSettings, type ExamSettings } from './kinds'
 
 type ExamRow = Omit<Exam, 'settings'> & { settings: string }
@@ -12,6 +13,7 @@ type QuestionRow = Omit<ExamQuestion, 'content'> & { content: string }
 export type PaperSource = { exam: Exam; questions: ExamQuestion[]; byId: Map<string, ExamQuestion>; passages: { id: number; body: string }[]; files: Set<string>; essayMax: number }
 
 const GONE = missing('Ujian')
+const hasAttempts = (sql: SqlStorage, examId: number) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM ujian_attempts a JOIN ujian_sessions s ON s.id = a.session_id WHERE s.exam_id = ?', examId).one().n
 export const NOW = () => new Date().toISOString()
 
 export function examOf(sql: SqlStorage, id: number): Exam | null {
@@ -140,4 +142,86 @@ export function updateExam(sql: SqlStorage, userId: number, examId: number, inpu
   sql.exec('UPDATE ujian_exams SET title = ?, subject = ?, settings = ? WHERE id = ?', named.title, named.subject, JSON.stringify(next), examId)
   forgetPaper(sql, examId)
   return { id: examId }
+}
+
+export function listExams(sql: SqlStorage, userId: number): { exams: ExamSummary[] } | AppError {
+  const me = staff(sql, userId), now = Date.now()
+  if (!me) return NO_STAFF
+  const phases = new Map<number, Record<Phase, number>>()
+  for (const { exam_id, ...times } of sql.exec<SessionTimes & { exam_id: number }>('SELECT exam_id, starts_at, ends_at, paused_at, paused_seconds, closed_at FROM ujian_sessions').toArray()) {
+    const count = phases.get(exam_id) ?? { coming: 0, open: 0, done: 0 }
+    count[phaseOf(times, now)]++
+    phases.set(exam_id, count)
+  }
+  return { exams: sql.exec<{ id: number; title: string; subject: string; status: Exam['status']; settings: string; owner_id: number | null; owner: string; questions: number }>(`SELECT e.id, e.title, e.subject, e.status, e.settings, e.owner_id, coalesce(nullif(u.display_name, ''), u.username, '') AS owner,
+      CASE e.status WHEN 'draft' THEN (SELECT count(*) FROM ujian_exam_picks p WHERE p.exam_id = e.id) ELSE (SELECT count(*) FROM ujian_exam_questions q WHERE q.exam_id = e.id) END AS questions
+    FROM ujian_exams e LEFT JOIN users u ON u.id = e.owner_id WHERE ? OR e.owner_id = ? ORDER BY e.id DESC`, Number(me.admin), me.id).toArray()
+    .map(({ settings, owner_id, ...exam }) => ({ ...exam, minutes: (JSON.parse(settings) as ExamSettings).minutes, own: owner_id === me.id, sessions: phases.get(exam.id) ?? { coming: 0, open: 0, done: 0 }, waiting: 0 })) }
+}
+
+type ItemRow = Omit<ExamItem, 'content' | 'usable' | 'mineBank'> & { content: string; usable: number; bank_owner: number | null }
+export function readExam(sql: SqlStorage, userId: number, examId: number): Omit<ExamPage, 'sessions'> | AppError {
+  const own = ownExam(sql, userId, examId)
+  if (isError(own)) return own
+  const { me, exam } = own, draft = exam.status === 'draft', fields = 'q.id, q.passage_id, q.type, q.body, q.content, q.explanation, q.points, q.audio_id, q.audio_plays'
+  const items = (draft
+    ? sql.exec<ItemRow>(`SELECT ${fields}, b.name AS bank, b.id AS bank_id, b.owner_id AS bank_owner, q.active AND b.active AS usable FROM ujian_exam_picks p JOIN ujian_questions q ON q.id = p.question_id JOIN ujian_banks b ON b.id = q.bank_id WHERE p.exam_id = ? ORDER BY p.position`, examId)
+    : sql.exec<ItemRow>(`SELECT ${fields}, NULL AS bank, NULL AS bank_id, NULL AS bank_owner, 1 AS usable FROM ujian_exam_questions q WHERE q.exam_id = ? ORDER BY q.position`, examId)).toArray()
+  const passages = draft ? sql.exec<{ id: number; body: string }>('SELECT id, body FROM ujian_passages WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify([...new Set(items.flatMap(item => item.passage_id ?? []))])) : sql.exec<{ id: number; body: string }>('SELECT id, body FROM ujian_exam_passages WHERE exam_id = ?', examId)
+  return {
+    exam, own: exam.owner_id === me.id, owner: exam.owner_id === null ? '' : staff(sql, exam.owner_id)?.name ?? '', passages: passages.toArray(), attempts: hasAttempts(sql, examId),
+    items: items.map(({ content, usable, bank_owner, ...item }) => ({ ...item, content: JSON.parse(content), usable: !!usable, mineBank: draft && owns(me, bank_owner) }) as ExamItem),
+  }
+}
+
+/** A draft's questions in this order; the ones left out are taken off. */
+export function arrangePicks(sql: SqlStorage, userId: number, examId: number, ids: number[]): { ok: true } | AppError {
+  const own = ownExam(sql, userId, examId)
+  if (isError(own)) return own
+  if (own.exam.status !== 'draft') return conflict('Soal tidak bisa diubah setelah terbit.')
+  const now = new Map(sql.exec<{ question_id: number; position: number }>('SELECT question_id, position FROM ujian_exam_picks WHERE exam_id = ?', examId).toArray().map(row => [row.question_id, row.position]))
+  const kept = [...new Set(ids)].filter(id => now.has(id))
+  for (const id of now.keys()) if (!kept.includes(id)) sql.exec('DELETE FROM ujian_exam_picks WHERE exam_id = ? AND question_id = ?', examId, id)
+  kept.forEach((id, i) => { if (now.get(id) !== i + 1) sql.exec('UPDATE ujian_exam_picks SET position = ? WHERE exam_id = ? AND question_id = ?', i + 1, examId, id) })
+  return { ok: true }
+}
+
+/** Back to a draft: only while nobody took it and no session waits for it. */
+export function unpublishExam(sql: SqlStorage, userId: number, examId: number): { ok: true } | AppError {
+  const own = ownExam(sql, userId, examId)
+  if (isError(own)) return own
+  if (own.exam.status !== 'published') return conflict('Ujian ini belum terbit.')
+  if (hasAttempts(sql, examId)) return conflict('Ujian ini sudah dikerjakan, jadi soalnya tidak bisa diubah.')
+  const { n } = sql.exec<{ n: number }>('SELECT count(*) AS n FROM ujian_sessions WHERE exam_id = ?', examId).one()
+  if (n) return conflict(`Ujian ini punya ${n} sesi. Hapus sesinya dulu.`)
+  sql.exec('DELETE FROM ujian_exam_questions WHERE exam_id = ?', examId)
+  sql.exec('DELETE FROM ujian_exam_passages WHERE exam_id = ?', examId)
+  sql.exec("UPDATE ujian_exams SET status = 'draft', published_at = NULL WHERE id = ?", examId)
+  forgetPaper(sql, examId)
+  return { ok: true }
+}
+
+/** Puts a published exam away, or takes it back. Its results stay. */
+export function archiveExam(sql: SqlStorage, userId: number, examId: number, on: boolean): { ok: true } | AppError {
+  const own = ownExam(sql, userId, examId)
+  if (isError(own)) return own
+  if (own.exam.status === 'draft') return conflict('Draf tidak perlu diarsipkan. Hapus saja.')
+  const now = Date.now()
+  if (on && sql.exec<SessionTimes>('SELECT starts_at, ends_at, paused_at, paused_seconds, closed_at FROM ujian_sessions WHERE exam_id = ?', examId).toArray().some(session => phaseOf(session, now) !== 'done')) return conflict('Masih ada sesi yang berjalan atau akan datang. Tutup atau hapus dulu.')
+  sql.exec('UPDATE ujian_exams SET status = ? WHERE id = ?', on ? 'archived' : 'published', examId)
+  forgetPaper(sql, examId)
+  return { ok: true }
+}
+
+/** With results in it, only an admin deletes an exam, after typing its title. */
+export function deleteExam(sql: SqlStorage, userId: number, examId: number, typed: unknown): { ok: true } | AppError {
+  const own = ownExam(sql, userId, examId)
+  if (isError(own)) return own
+  if (hasAttempts(sql, examId)) {
+    if (!own.me.admin) return forbidden('Ujian ini punya hasil. Hanya admin yang bisa menghapusnya; kamu bisa mengarsipkannya.')
+    if (text(typed) !== own.exam.title) return invalid('Tulis judul ujian dengan tepat untuk menghapusnya.')
+  }
+  sql.exec('DELETE FROM ujian_exams WHERE id = ?', examId)
+  forgetPaper(sql, examId)
+  return { ok: true }
 }

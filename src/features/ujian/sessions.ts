@@ -1,7 +1,9 @@
 // Sessions (SPEC 7): when, where, and for whom an exam is open.
+import { getSetting } from '@/features/settings/read'
 import { ownExam } from './exams'
 import { sessionEnd, type SessionTimes } from './clock'
 import { conflict, integer, invalid, isError, missing, text, type AppError } from './contract'
+import { wordsOf } from './kinds'
 import type { Participant } from './participants'
 
 export type Session = SessionTimes & {
@@ -69,14 +71,15 @@ export function linkSession(sql: SqlStorage, id: number, input: Pick<SessionInpu
 export const takenError = (names: string[], word: string) =>
   conflict(`${names.length} ${word} sudah ada di sesi lain ujian ini: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, dan ${names.length - 5} lainnya` : ''}.`)
 
-export function createSession(sql: SqlStorage, userId: number, examId: number, raw: Record<string, unknown>, word = 'peserta'): { id: number; code: string; token: string | null } | AppError {
+export function createSession(sql: SqlStorage, userId: number, examId: number, raw: Record<string, unknown>): { id: number; code: string; token: string | null } | AppError {
   const own = ownExam(sql, userId, examId)
   if (isError(own)) return own
   if (own.exam.status !== 'published') return conflict('Terbitkan ujian dulu sebelum membuat sesi.')
   const input = checkSession(sql, raw)
   if (isError(input)) return input
+  if (Date.parse(input.ends_at) <= Date.now()) return invalid('Waktu selesai sudah lewat.')
   const taken = takenBy(sql, examId, input.groups, input.participants, null)
-  if (taken.length) return takenError(taken, word)
+  if (taken.length) return takenError(taken, wordsOf(getSetting(sql, 'ujian.kind')).participant.toLowerCase())
   const code = pick(10), token = input.needsToken ? newToken() : null
   const { id } = sql.exec<{ id: number }>(`INSERT INTO ujian_sessions (exam_id, name, room, entry, code, token, starts_at, ends_at, max_open, ask_group) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     examId, input.name, input.room, input.entry, code, token, input.starts_at, input.ends_at, input.max_open, input.ask_group).one()
