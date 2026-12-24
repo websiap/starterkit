@@ -95,9 +95,9 @@
       <ol class="card list-decimal space-y-2 p-5 pl-10 text-sm" id="phases"></ol>
     </section>
 
-    <section id="keputusan" class="section" data-title="Pertanyaan terbuka">
-      <h2 class="section-title">Pertanyaan terbuka</h2>
-      <div class="grid gap-4 sm:grid-cols-2" id="questions"></div>
+    <section id="keputusan" class="section" data-title="Keputusan">
+      <h2 class="section-title">Keputusan (25 Desember 2026)</h2>
+      <div class="grid gap-4 sm:grid-cols-2" id="decisions"></div>
     </section>
   </main>
 </div>
@@ -115,11 +115,12 @@ cards('features', [
   ['Beranda dan notifikasi', 'Pesanan Anda, angka pemakaian, dan lonceng untuk setiap jawaban.'],
   ['Laporan bulanan', 'Jam Dinas dan Pribadi per mobil, dengan unduhan CSV.'],
 ])
-cards('questions', [
-  ['1. Bolehkah admin menyetujui setelah waktu mulai lewat?', 'Usulan: boleh, sampai waktu selesai. Selama itu mobil tetap terkunci.'],
-  ['2. Mobil ditandai tidak tersedia: apakah pesanannya batal?', 'Usulan: tidak. Admin melihat daftarnya dan memutuskan satu per satu.'],
-  ['3. Akun dinonaktifkan: apakah pesanannya batal?', 'Usulan: ya, otomatis, untuk yang belum dimulai.'],
-  ['4. Perlukah admin bisa mengganti nomor telepon akun di versi 1?', 'Usulan: belum. Nomor lama tetap bisa dipakai untuk masuk.'],
+cards('decisions', [
+  ['Menyetujui setelah waktu mulai lewat', 'Boleh, sampai waktu selesai. Selama itu mobil tetap terkunci. Setelahnya pesanan kedaluwarsa.'],
+  ['Mobil ditandai tidak tersedia', 'Pesanannya tidak batal. Admin melihat daftarnya dan memutuskan satu per satu.'],
+  ['Akun dinonaktifkan', 'Pesanan yang belum dimulai batal otomatis. Yang sedang berjalan tetap.'],
+  ['Nomor telepon akun', 'Belum bisa diganti di versi 1. Nomor lama tetap bisa dipakai untuk masuk.'],
+  ['Mobil terlambat kembali', 'Belum dikenali di versi 1. Pesanan berakhir pada waktu yang direncanakan.'],
 ])
 
 // Overlap simulator: SPEC.md section 6. The server enforces the real rule.

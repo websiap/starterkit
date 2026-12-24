@@ -1,6 +1,6 @@
 # Armada: build plan
 
-Status: phase 0, waiting for the user to approve SPEC (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 1, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -9,7 +9,7 @@ Status: phase 0, waiting for the user to approve SPEC (2026-12-25). Requirements
 - Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`. A method that checks and writes a booking does both in one `transactionSync`, with no `await` in between.
 - Each step ends with `bun run check`, `bun run test`, and, when it has a screen, a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
 - Code taken from another branch (SPEC 15) is copied with its tests, never imported.
-- No step needs a starter change. If the user wants phone numbers changed (SPEC, open question 4), that step is "needs main first".
+- No step needs a starter change. One that turns out to need it stops the work: ask first.
 - Rewrite `HANDOFF.md` at the end of every session.
 
 ## Files of the plugin
@@ -24,10 +24,10 @@ Status: phase 0, waiting for the user to approve SPEC (2026-12-25). Requirements
 ### 0. Project setup
 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
-- [ ] SPEC approved by the user, its open questions answered.
-- [ ] Prototypes of the booking form, the approval queue with the detail page, and the calendar reviewed by the user, or skipped by their choice.
+- [x] SPEC approved by the user, its open questions answered (2026-12-25).
+- [x] Prototypes skipped by the user's choice (2026-12-25).
 
-Exit: SPEC approved; prototypes reviewed or skipped.
+Exit: SPEC approved.
 
 ### 1. Foundation: accounts, time zone, cars
 
@@ -91,9 +91,10 @@ Exit: a new office can install, set up, and use it without help. Tests: TC-31, T
 
 ## Later
 
-Email and reminders, car photos, drivers, a log of real kilometres, maintenance (user, 2026-12-25). Changing an account's phone number, unless the user wants it in version 1.
+Email and reminders, car photos, drivers, a log of real kilometres, maintenance (user, 2026-12-25). Changing an account's phone number (needs the starter first). Noticing a car that came back late.
 
 ## Progress log
 
 - 2026-12-25: project created (159db7bcc).
-- 2026-12-25: the earlier app studied; six questions answered and the time zone setting added (user). SPEC and this plan written, waiting for approval.
+- 2026-12-25: the earlier app studied; six questions answered and the time zone setting added (user). SPEC and this plan written (f9202bd67).
+- 2026-12-25: SPEC approved with its proposals as decisions; no prototypes (user).

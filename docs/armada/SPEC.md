@@ -1,10 +1,10 @@
 # Armada: requirements and design
 
-Status: draft (2026-12-25). The user decided section 14; what is marked "proposed, not confirmed" waits for this document's approval.
+Status: approved by the user on 2026-12-25. Approval covers this document, not the build.
 
 Armada is for one office whose employees share its vehicles. An employee books a car for office work (Dinas) or private use (Pribadi), an admin approves or rejects, and everyone sees in one calendar which car is out and when. It replaces an earlier private app for the same purpose; only its behaviour was studied, and nothing of its code, text, data, or organisation is here. It is not a rental to the public.
 
-Companions: [`spec-interactive.html`](spec-interactive.html) (overview and rule simulator, in Indonesian) and [`prototypes/`](prototypes/index.html) (screens, not made yet). This file wins on any disagreement. Build order: [`PLAN.md`](PLAN.md).
+Companions: [`spec-interactive.html`](spec-interactive.html) (overview and rule simulator, in Indonesian) and [`prototypes/`](prototypes/index.html) (only the template's example: the user skipped prototypes). This file wins on any disagreement. Build order: [`PLAN.md`](PLAN.md).
 
 ## 1. Scope
 
@@ -25,6 +25,7 @@ The app's language is Indonesian (`id-ID`). One office per installation; another
 Out of scope unless the user asks:
 
 - Later, by the user's decision: email, reminders, car photos, drivers, a log of real kilometres, maintenance.
+- Noticing that a car came back late (section 5).
 - Data from the earlier app: a new installation starts empty.
 - Signing in as another user, self-registration, several offices in one installation, repeating bookings, costs and fuel money, MCP tools.
 
@@ -47,14 +48,14 @@ Roles are the starter's: `admin` ("Admin") and `member` ("Pegawai"). Access is d
 | Admin | Everything: all bookings in full, cars, the report, accounts, settings, backup. | All of the above, and: books for any active account; approves, rejects, cancels, reopens, changes, and finishes any booking; manages cars and accounts. An admin may approve their own booking. |
 
 - **The calendar never carries more than its fields.** The API answers another person's booking without its destination, distance, notes, and history, not only the screen. An admin gets a link to the detail page.
-- **A name, never a phone number.** The login is a phone number, so a booker without a display name appears to employees as "Tanpa nama"; admins see the number. (Proposed, not confirmed.)
+- **A name, never a phone number.** The login is a phone number, so a booker without a display name appears to employees as "Tanpa nama"; admins see the number.
 
 ### Accounts
 
 - An admin makes each account on the starter's "Pengguna" page: phone number, display name, role, and a temporary password that must be changed at the first sign-in.
 - The phone number is the starter's username, stored as digits: `0812…`, `+62 812…`, and `62812…` are one account (`6281234567890`). A value with letters passes as typed, so the first admin may use a plain name. Label "Nomor telepon", phone keyboard.
 - Public signup is off, and its setting is hidden.
-- Passwords have at least 8 characters, and a session in use lasts 30 days. (Proposed, not confirmed.)
+- Passwords have at least 8 characters, and a session in use lasts 30 days.
 - An account with bookings cannot be deleted; the starter already answers "Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja." Switching one off: section 8.
 
 ## 3. Data model
@@ -123,7 +124,9 @@ Five statuses are stored. Two more are worked out when read: **time never writes
 
 **Finishing by itself, on the Free plan.** One function maps `(status, starts_at, ends_at, now)` to the shown status; one SQL fragment does the same for lists, tabs, and the report ("Selesai" is `status = 'finished' OR (status = 'approved' AND ends_at <= now)`). There is no alarm, no scheduled job, and no write on a read. The history shows a last line "Selesai otomatis" (or "Kedaluwarsa") at `ends_at`, made while reading. Nobody is notified, since nobody acted.
 
-**A booking that is still waiting** (proposed, not confirmed; open question 1):
+**A car returned late is not noticed in version 1.** The booking ends at its planned time and the car counts as free from then on, wherever it is. Whoever needs longer asks an admin to move the end before it passes (section 6).
+
+**A booking that is still waiting**:
 
 - *When its start passes*, it stays "Menunggu", keeps holding the car, and carries the mark "Lewat waktu mulai". An admin may still approve it: short-notice trips often start before the admin looks. The booker may still cancel it.
 - *When its end passes*, it becomes "Kedaluwarsa". Nobody can approve, reject, cancel, change, or reopen it; "Pesan Ulang" makes a new one.
@@ -133,9 +136,9 @@ Five statuses are stored. Two more are worked out when read: **time never writes
 | Action | From | Who | Conditions |
 |---|---|---|---|
 | Setujui | Menunggu | admin | section 6; note optional |
-| Tolak | Menunggu | admin | reason required (proposed, not confirmed) |
+| Tolak | Menunggu | admin | reason required |
 | Batalkan | Menunggu; Disetujui before its start | booker | no reason asked |
-| Batalkan | the same | admin, someone else's booking | reason required, for Pribadi and (proposed, not confirmed) Dinas alike |
+| Batalkan | the same | admin, someone else's booking | reason required, for Pribadi and Dinas alike |
 | Selesaikan | Disetujui, from its start to its end | booker or admin | section 7 |
 | Ubah | Menunggu, Disetujui | admin | section 6 |
 | Buka lagi | Ditolak, Dibatalkan | admin | section 6; becomes Menunggu |
@@ -175,7 +178,7 @@ First come, first served: a waiting booking holds the car as much as an approved
 | The booker's account is active | 409 "Akun pemesan tidak aktif." |
 | No collision | 409 "Mobil ini sudah dipesan pada waktu itu. Pilih mobil atau waktu lain." |
 
-- The 30-day and one-year limits are proposed, not confirmed. The 30 days also bound the collision query: only bookings of that car starting at most 30 days before the new start can reach it.
+- The 30 days also bound the collision query: only bookings of that car starting at most 30 days before the new start can reach it.
 - **Approving** asks: not ended, car available, no collision. By the rule above a collision cannot exist then; the check stays as a guard.
 - **Reopening** asks all conditions again. A booking whose start has passed is refused with "Waktu mulai sudah lewat. Gunakan Pesan Ulang.".
 - **Changing** may touch the car, times, purpose, destination, and distance, not the booker. All conditions apply to the new values, with three allowances: a start left as it was may lie in the past; a car left as it was may be unavailable; once started, only the end, destination, purpose, and distance can change ("Pesanan sudah dimulai. Hanya waktu selesai dan rincian yang bisa diubah."), and the new end lies after now. A change keeps the status: an approved booking stays approved.
@@ -187,7 +190,7 @@ First come, first served: a waiting booking holds the car as much as an approved
 
 1. **Waktu**: duration buttons 1, 3, 6, 12 jam, 1, 2, 3 hari, and "Lainnya"; start date and time; end date and time. A button sets the end to exactly start plus that duration, and moving the start keeps it. Default: 3 jam from the next full hour in the office's zone.
 2. **Mobil**: the free, available cars for that time, with plate, seats, fuel, features, and notes. None: "Tidak ada mobil yang kosong pada waktu itu." with a way back to step 1. Going back and changing the time drops a car that is no longer free.
-3. **Rincian**: Dinas or Pribadi (nothing chosen beforehand), destination, estimated distance (optional). Admins also have "Pemesan", themselves by default. (Proposed, not confirmed: it replaces changing the booker afterwards.)
+3. **Rincian**: Dinas or Pribadi (nothing chosen beforehand), destination, estimated distance (optional). Admins also have "Pemesan", themselves by default. (It replaces changing the booker afterwards.)
 
 A collision at the save returns to step 2 with the message and a fresh list; nothing typed is lost. Success opens the booking, which is "Menunggu", an admin's own too.
 
@@ -206,14 +209,14 @@ One page for the booker and admins: every field, the allowed actions, and the hi
 
 ## 8. When a car or an account is switched off
 
-**A car made unavailable** (proposed, not confirmed; open question 2) keeps its bookings: a car in the workshop today may be back for next week's trip.
+**A car made unavailable** keeps its bookings: a car in the workshop today may be back for next week's trip.
 
 - From then on nobody can book it, and its waiting bookings cannot be approved, only rejected or cancelled.
 - Approved bookings stay valid and keep holding it.
 - Before saving, the admin sees the car's bookings that have not ended ("Mobil ini masih punya 3 pesanan") with links, to cancel or move them one by one. Saving is allowed either way.
 - Made available again, everything goes on as before.
 
-**An account switched off** (proposed, not confirmed; open question 3) frees the cars it holds, in the same `Db` call:
+**An account switched off** frees the cars it holds, in the same `Db` call:
 
 - Its waiting bookings that have not ended, and its approved ones that have not started, become "Dibatalkan" with a history line by "Sistem": "Akun pemesan dinonaktifkan.".
 - An approved booking under way stays: the car is out. It ends by itself, or an admin finishes it.
@@ -231,7 +234,7 @@ List with search and a filter on availability; add and change in a side sheet; a
 ## 10. Calendar (`/app/kalender`)
 
 - Views Bulan, Minggu, and Daftar; previous, next, "Hari ini"; a filter by car. Phones open on Daftar, wider screens on Bulan.
-- Shows bookings that are Menunggu, Disetujui, or Selesai. Ditolak and Dibatalkan are not shown, nor (proposed, not confirmed) Kedaluwarsa.
+- Shows bookings that are Menunggu, Disetujui, or Selesai. Ditolak and Dibatalkan are not shown, nor Kedaluwarsa.
 - A booking appears on every day it touches in the office's zone, also when it began before the range on screen. One finished early appears until `held_until`. One that ends at 00.00 is not shown on the day that then begins.
 - Each entry: car, time, booker's name, a Dinas/Pribadi label, and a colour with a text label for the status. Own bookings stand out. A click opens the detail page for the booker and admins, and a small card with the same fields for everyone else.
 - One request covers at most 62 days; more answers 400 "Rentang terlalu panjang.".
@@ -242,7 +245,7 @@ List with search and a filter on availability; add and change in a side sheet; a
 - Admins: the number waiting for approval, linked to the queue.
 - Figures for everyone, without names: Total mobil, Sedang dipakai (approved and under way), Pesanan mendatang (Menunggu and Disetujui not yet started), Rata-rata durasi.
 - Two charts: Mobil terpopuler (the five most booked) and Status mobil (Dipakai, Tersedia, Tidak tersedia, right now).
-- Average and most booked count approved and finished bookings that started in the last 30 days (proposed, not confirmed). The figures are kept in the Durable Object's memory for at most one minute and dropped at every write of the plugin.
+- Average and most booked count approved and finished bookings that started in the last 30 days. The figures are kept in the Durable Object's memory for at most one minute and dropped at every write of the plugin.
 
 `/` and `/admin` lead to `/app`.
 
@@ -258,7 +261,7 @@ A bell in the top bar with the unread number, and a list; each entry opens its b
 | Approved booking cancelled by its booker | every active admin |
 | Booked for you by an admin | the booker |
 
-A rejection or cancellation shows its reason. The number refreshes when a page opens and when the window gets the focus again, at most once a minute; there is no timer and no socket (proposed, not confirmed).
+A rejection or cancellation shows its reason. The number refreshes when a page opens and when the window gets the focus again, at most once a minute; there is no timer and no socket.
 
 ## 13. Usage report (`/admin/laporan`, admins)
 
@@ -270,7 +273,7 @@ Pick a month; one row per car (cars without use included) and a total:
 
 Counted: approved and finished bookings that have started. Hours have one decimal, worked out from minutes, and a total is the sum of minutes, not of rounded hours.
 
-**CSV** (`armada-2027-03.csv`): one line per booking with time in that month: car, plate, booker, Dinas/Pribadi, destination, start, end (as held), status, hours in this month, estimated km (blank when it started in an earlier month). Times are in the office's zone; the zone is in the column heading. A cell that a spreadsheet would read as a formula is made plain text. (Proposed, not confirmed: the CSV holds the bookings; the table itself has a "Salin" button.)
+**CSV** (`armada-2027-03.csv`): one line per booking with time in that month: car, plate, booker, Dinas/Pribadi, destination, start, end (as held), status, hours in this month, estimated km (blank when it started in an earlier month). Times are in the office's zone; the zone is in the column heading. A cell that a spreadsheet would read as a formula is made plain text. The CSV holds the bookings; the table itself has a "Salin" button.
 
 ## 14. Decisions (user, 2026-12-25)
 
@@ -283,7 +286,15 @@ Counted: approved and finished bookings that have started. Hours have one decima
 7. **The time zone is a setting**: WIB, WITA, WIT; WIB by default. Calendar days are counted in it, in code and in tests.
 8. **One office per installation, and every booking needs an admin's approval**, Dinas and Pribadi alike.
 
-Proposed, not confirmed (small choices, where they are used): "Tanpa nama" for a booker without a name, 8-character passwords, 30-day sessions (2); waiting bookings past their start or end (5); a reason for every rejection and for cancelling Dinas (5); the 30-day and one-year limits (6); "Pemesan" for admins (7); switching off cars and accounts (8); expired bookings left out of the calendar (10); figures over 30 days (11); the bell without a timer (12); the CSV's form (13).
+Decided with the approval of this document (user, 2026-12-25); these were proposals until then:
+
+9. **An admin may approve a booking after its start, until its end**; meanwhile it holds the car. Past its end it is "Kedaluwarsa" (5).
+10. **A car made unavailable keeps its bookings**; the admin decides one by one (8).
+11. **Switching an account off cancels its bookings that have not started**, waiting or approved (8).
+12. **An account's phone number cannot be changed in version 1**: the old number keeps working as a login, or the admin makes a new account (15).
+13. **Small choices**: "Tanpa nama" for a booker without a name, 8-character passwords, 30-day sessions (2); a reason for every rejection and for cancelling Dinas (5); the 30-day and one-year limits (6); "Pemesan" for admins (7); expired bookings left out of the calendar (10); figures over 30 days (11); the bell without a timer (12); the CSV with one line per booking (13).
+14. **No prototypes**: the build starts from this document.
+15. **A car returned late is not noticed in version 1**: the booking ends at its planned time (5).
 
 ## 15. Reuse and limits
 
@@ -291,16 +302,7 @@ Proposed, not confirmed (small choices, where they are used): "Tanpa nama" for a
 - **Copied with their tests, never imported**: `usecase/bimbel` `time.ts` (`zonedInstant`, `addDays`) and the test clock `travel`; `usecase/donations` `whatsapp.ts` (phone login); `usecase/ruangtim` `app/events/Calendar.tsx` and `monthGrid`; `usecase/urunjawab` `notifications.ts` and its bell; `usecase/absensi` `reports/csv.ts` (`csvCell`, `toCsv`).
 - **No starter change is needed.** No R2, no alarm, no new secret or binding.
 - **Free plan**, for an office of 100 people, 20 cars, and 40 bookings a day: a booking's whole life writes some 30 rows with indexes, so about 1,200 of 100,000 a day. A calendar month reads at most about 3,000 rows and a free-car list about 1,200; 300 of each a day are about 1.3 of 5 million.
-- The phone number of an account cannot be changed: the starter has no such action (open question 4).
-
-## Open questions
-
-Each has a proposal already written into the sections above.
-
-1. **May an admin still approve a booking after its start?** Proposed: yes, until its end; meanwhile it holds the car. The other way: it expires at its start and frees the car. (Section 5)
-2. **Does making a car unavailable cancel its bookings?** Proposed: no; the admin sees them and decides one by one. (Section 8)
-3. **Does switching an account off cancel its bookings that have not started?** Proposed: yes, by itself. (Section 8)
-4. **Must an admin be able to change an account's phone number in version 1?** Proposed: no; the old number keeps working as a login, or the admin makes a new account. Yes means a change in the starter first. (Section 15)
+- The phone number of an account cannot be changed: the starter has no such action (decision 12).
 
 ## 16. Acceptance
 
