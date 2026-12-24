@@ -11,7 +11,7 @@ Rules for agents working on `armada`, on top of `AGENTS.md` (which comes from th
 
 ## Reference product
 
-<!-- The product or process this app follows, if any, and what may be taken from it (behaviour only: never its code, text, or images). Delete this section when there is none. -->
+Armada follows an earlier private app for the same purpose. Only its behaviour was studied. Never put its code, text, data, settings, or the names, addresses, or organisation in it into this repository, which is public: SPEC already says what the app needs.
 
 ## Domain terms
 
@@ -19,13 +19,23 @@ One name per concept, in code and in the UI.
 
 | Term (code) | UI (Indonesian) | Meaning |
 |---|---|---|
-| `item` | Item | <!-- example row: replace --> |
+| `car` | Mobil | A vehicle of the office |
+| `booking` | Pesanan | One person's claim on one car for one time |
+| `booker` | Pemesan | Whom the booking is for (`user_id`) |
+| `purpose`: `dinas`, `pribadi` | Keperluan: Dinas, Pribadi | Office work or private use |
+| `destination` | Tujuan | Where the trip goes and why; for the booker and admins only |
+| `pending`, `approved`, `rejected`, `cancelled`, `finished` | Menunggu, Disetujui, Ditolak, Dibatalkan, Selesai | The five stored statuses |
+| `expired` | Kedaluwarsa | Shown status only: `pending` past its end |
+| hold, `held_until` | (none) | The time a booking keeps its car: `[starts_at, held_until)` |
+| office zone | Zona waktu | The setting `armada.timezone` |
 
 ## Project rules
 
-- The project's code lives in its own plugins under `src/features/`; `Db` methods, migrations, and tables start with the plugin's name.
 - Access is resolved inside the Durable Object (`server.ts`); a record the user may not see answers 404.
-- Money is an integer number of rupiah.
+- The project's code is one plugin, `src/features/armada/`: `Db` methods start with `armada`, migrations and tables with `armada_`.
+- One overlap rule, one SQL fragment (SPEC 6): the free-car list, saving, approving, reopening, and changing all use it. Never write a second one.
+- Time never writes: "Selesai" by itself and "Kedaluwarsa" are worked out on read from `now` (SPEC 5). No alarm.
+- Days and months are counted in the setting `armada.timezone`, never in UTC or the device's zone, in tests too. A test about days holds the clock still, also between 00.00 and 07.00 WIB.
 - A rule that reads then writes runs inside one `write(...)`, with no `await` between the check and the write.
 - Prototypes (`docs/armada/prototypes/`) and `spec-interactive.html` are in Indonesian, like the UI. They show intent; they are not the source of truth.
 - Rewrite `docs/armada/HANDOFF.md` at the end of every session, in the same commit as the work.

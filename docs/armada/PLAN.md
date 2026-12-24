@@ -1,34 +1,89 @@
 # Armada: build plan
 
-Status: not started (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 0, waiting for the user to approve SPEC (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
-- In the project's own repository, work on a branch and merge to `main` through a pull request; on a `usecase/*` branch of the starter, commit to that branch and never merge it into the starter's `main`. Take starter changes with `bun run sync-upstream`.
-- One plugin per area of the app; `Db` methods, migrations, and tables start with its name. Access is resolved in the Durable Object.
-- Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`.
-- Each step ends with `bun run check`, `bun run test`, and a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
-- A step that needs a starter change (a filter, a slot) is marked "needs main first": it is made in the starter, then synced.
+- Commit to `usecase/armada`; never merge it into the starter's `main`. Take starter changes with `bun run sync-upstream`.
+- One plugin, `src/features/armada/`; `Db` methods start with `armada`, migrations and tables with `armada_`. Access is resolved in the Durable Object.
+- Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`. A method that checks and writes a booking does both in one `transactionSync`, with no `await` in between.
+- Each step ends with `bun run check`, `bun run test`, and, when it has a screen, a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
+- Code taken from another branch (SPEC 15) is copied with its tests, never imported.
+- No step needs a starter change. If the user wants phone numbers changed (SPEC, open question 4), that step is "needs main first".
 - Rewrite `HANDOFF.md` at the end of every session.
 
-## Phases
+## Files of the plugin
 
-<!-- Phases follow SPEC's features in an order that gives a usable app early. For a large project, keep one file per phase in phases/ (see phases/F0-example.md) and list them here as a table: Phase | File | Status. -->
+- `contract.ts`: types, limits, input checks with their messages, the shown status (pure, shared with the browser).
+- `time.ts`: office-zone days and instants (pure). `phone.ts`: the login's digits (pure).
+- `overlap.ts`: the one collision fragment. `cars.ts`, `bookings.ts`, `calendar.ts`, `figures.ts`, `report.ts`, `notifications.ts`: rules and SQL, inside the Durable Object.
+- `plugin.ts`: migrations, RPC entries, the `afterWrite` hook. `settings.ts`, `client.ts`, `routes/`, `app/`, `admin/`.
+
+## Phases
 
 ### 0. Project setup
 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
-- [ ] SPEC approved by the user.
-- [ ] Prototypes for the main screens reviewed by the user.
-- [ ] Starter plugins the app does not need disabled in `src/project/config.ts` (from SPEC).
+- [ ] SPEC approved by the user, its open questions answered.
+- [ ] Prototypes of the booking form, the approval queue with the detail page, and the calendar reviewed by the user, or skipped by their choice.
 
-Exit: SPEC approved, prototypes reviewed.
+Exit: SPEC approved; prototypes reviewed or skipped.
 
-### 1. <!-- first feature -->
+### 1. Foundation: accounts, time zone, cars
 
-- [ ] <!-- step: migration, Db methods, routes, page -->
+- [ ] `src/project/config.ts`: `disabled: ['home', 'notes', 'mcp']`, `areas: 'combined'`, `mobileNav`, `roleLabels`, `username`, `passwordMinLength: 8`, `sessionDays: 30`, `siteLink: false`; `settings.overrides.ts` hides `auth.publicSignup`. Phone login from `usecase/donations`.
+- [ ] Plugin with `armada.timezone`, `time.ts` from `usecase/bimbel`, and the test clock (`travel`); `/`, `/admin`, and a first `/app`.
+- [ ] Migration `armada_0001_core`: the four tables of SPEC 3 with their indexes. Cars: `Db` methods, routes, tests.
+- [ ] `/admin/mobil`: list, side sheet, delete.
 
-Exit: <!-- what the user can do -->. Tests: <!-- TC ids from SPEC -->.
+Exit: an admin adds an employee and cars; the employee signs in with a phone number. Tests: TC-01, TC-03.
+
+### 2. Booking a car
+
+- [ ] The shown status, in TypeScript and as SQL, tested against each other; `overlap.ts`; `armadaFreeCars`.
+- [ ] `armadaCreateBooking` with every condition of SPEC 6 and the first history line; own list and detail; cancelling by the booker; deleting a car, now that bookings can refuse it.
+- [ ] `/app/pesan`: three steps, duration buttons, the way back after a collision, "Pesan Ulang".
+- [ ] `/app/pesanan` with tabs, and the detail page with history.
+
+Exit: an employee books a free car, sees it waiting, and cancels it; a second booking of the same time is refused. Tests: TC-04, TC-05, TC-06, TC-07, TC-08, TC-10, TC-11, TC-12, TC-13, TC-23.
+
+### 3. Approval and the rest of a booking's life
+
+- [ ] Approve, reject, cancel with a reason, reopen; the full table of who may do what.
+- [ ] Finishing early, and changing a booking.
+- [ ] Switching off: the warning on a car, the `afterWrite` hook for an account.
+- [ ] `/admin/pesanan`: the queue, search, and filters; admin actions on the detail page.
+
+Exit: the whole path from request to finished works with two accounts, and an early finish frees the car. Tests: TC-02, TC-09, TC-14, TC-15, TC-16, TC-17, TC-18, TC-19, TC-20, TC-21, TC-22.
+
+### 4. Calendar and home
+
+- [ ] `armadaCalendar` with its narrow answer; month, week, and list from `usecase/ruangtim`, by office-zone day; filter by car.
+- [ ] `/app`: own bookings, the admin's waiting number, figures, two charts, the one-minute memory.
+
+Exit: every employee sees who has which car and when, without destinations. Tests: TC-24, TC-25, TC-26.
+
+### 5. Notifications
+
+- [ ] Writing them in the transaction of each change; list, read, read all, newest 100 (approach of `usecase/urunjawab`).
+- [ ] The bell in the top bar.
+
+Exit: an admin learns of a new request and the booker of the answer. Tests: TC-27.
+
+### 6. Usage report
+
+- [ ] `armadaReport`: minutes per car, clipped to the month in the office zone; `/admin/laporan` with "Salin".
+- [ ] CSV with `usecase/absensi`'s cells.
+
+Exit: an admin picks a month, reads the hours per car, and downloads the bookings behind them. Tests: TC-28, TC-29, TC-30.
+
+### 7. Ready for use
+
+- [ ] Browser checks with two accounts, on a phone width, installed, and on a device in another time zone.
+- [ ] A test run with the system clock between 00.00 and 07.00 WIB (or the clock held there) passes.
+- [ ] `README.md`: an Armada section (setup, time zone first, accounts, daily use), and `src/project/installer.json` if the user wants it in the catalog.
+
+Exit: a new office can install, set up, and use it without help. Tests: TC-31, TC-32.
 
 ### Last. Release
 
@@ -36,8 +91,9 @@ Exit: <!-- what the user can do -->. Tests: <!-- TC ids from SPEC -->.
 
 ## Later
 
-<!-- Ideas agreed as out of scope for now. -->
+Email and reminders, car photos, drivers, a log of real kilometres, maintenance (user, 2026-12-25). Changing an account's phone number, unless the user wants it in version 1.
 
 ## Progress log
 
-- 2026-12-25: project created. <!-- Dated entries; mark user-driven changes "(user)". -->
+- 2026-12-25: project created (159db7bcc).
+- 2026-12-25: the earlier app studied; six questions answered and the time zone setting added (user). SPEC and this plan written, waiting for approval.

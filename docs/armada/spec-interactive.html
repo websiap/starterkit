@@ -29,80 +29,75 @@
 
     <section id="ikhtisar" class="section" data-title="Ikhtisar">
       <h2 class="section-title">Ikhtisar</h2>
-      <p class="max-w-3xl">Masalah yang diselesaikan, untuk siapa, dan hasil yang diharapkan, dalam dua atau tiga kalimat.</p>
+      <p class="max-w-3xl">Satu kantor punya beberapa mobil yang dipakai bergantian. Pegawai memesan mobil untuk keperluan Dinas atau Pribadi, admin menyetujui atau menolak, dan semua orang melihat di satu kalender mobil mana yang dipakai dan kapan.</p>
       <div class="grid gap-4 sm:grid-cols-3">
-        <div class="stat"><div class="text-sm text-muted-foreground">Pengguna utama</div><div class="font-medium">…</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Fitur inti</div><div class="font-medium">…</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Di luar cakupan</div><div class="font-medium">…</div></div>
+        <div class="stat"><div class="text-sm text-muted-foreground">Pengguna</div><div class="font-medium">Pegawai dan admin satu kantor</div></div>
+        <div class="stat"><div class="text-sm text-muted-foreground">Fitur inti</div><div class="font-medium">Pesan, setujui, kalender, laporan bulanan</div></div>
+        <div class="stat"><div class="text-sm text-muted-foreground">Nanti</div><div class="font-medium">Email, pengingat, foto, sopir, catatan km, perawatan</div></div>
       </div>
     </section>
 
-    <section id="fitur" class="section" data-title="Peta fitur">
-      <h2 class="section-title">Peta fitur</h2>
-      <p class="text-muted-foreground">Fitur per plugin; plugin bawaan starter yang dipakai ulang ditandai.</p>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><i data-lucide="puzzle" class="size-4 text-primary"></i><span class="font-medium">&lt;plugin&gt;</span><span class="badge badge-secondary">baru</span></div>
-          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Kemampuan pertama</li><li>Kemampuan kedua</li></ul></div>
-        <div class="card p-5 space-y-2"><div class="flex items-center gap-2"><i data-lucide="users" class="size-4 text-primary"></i><span class="font-medium">users</span><span class="badge badge-outline">starter</span></div>
-          <ul class="list-disc pl-5 text-sm text-muted-foreground"><li>Akun, peran, dan sesi dari starter</li></ul></div>
-      </div>
+    <section id="fitur" class="section" data-title="Fitur">
+      <h2 class="section-title">Fitur versi 1</h2>
+      <div class="grid gap-4 sm:grid-cols-2" id="features"></div>
     </section>
 
     <section id="peran" class="section" data-title="Peran & akses">
       <h2 class="section-title">Peran &amp; akses</h2>
       <div class="card overflow-x-auto p-4"><table class="tbl">
-        <thead><tr><th>Aksi</th><th class="text-center">Admin</th><th class="text-center">Pengguna</th><th class="text-center">Publik</th></tr></thead>
+        <thead><tr><th>Aksi</th><th class="text-center">Pegawai</th><th class="text-center">Admin</th></tr></thead>
         <tbody>
-          <tr><td>Melihat data</td><td class="text-center">✓</td><td class="text-center">miliknya</td><td class="text-center">—</td></tr>
-          <tr><td>Mengubah data</td><td class="text-center">✓</td><td class="text-center">miliknya</td><td class="text-center">—</td></tr>
+          <tr><td>Kalender: mobil, waktu, nama pemesan, Dinas/Pribadi</td><td class="text-center">semua</td><td class="text-center">semua</td></tr>
+          <tr><td>Tujuan, jarak, catatan, riwayat</td><td class="text-center">miliknya</td><td class="text-center">semua</td></tr>
+          <tr><td>Memesan mobil</td><td class="text-center">untuk diri sendiri</td><td class="text-center">untuk siapa saja</td></tr>
+          <tr><td>Membatalkan (sebelum mulai)</td><td class="text-center">miliknya</td><td class="text-center">semua, dengan alasan</td></tr>
+          <tr><td>Menyelesaikan lebih awal (setelah mulai)</td><td class="text-center">miliknya</td><td class="text-center">semua</td></tr>
+          <tr><td>Menyetujui, menolak, mengubah, membuka lagi</td><td class="text-center">—</td><td class="text-center">✓</td></tr>
+          <tr><td>Mobil, laporan, akun, pengaturan</td><td class="text-center">—</td><td class="text-center">✓</td></tr>
         </tbody></table></div>
     </section>
 
-    <section id="arsitektur" class="section" data-title="Arsitektur">
-      <h2 class="section-title">Arsitektur</h2>
-      <p class="max-w-3xl text-muted-foreground">Satu Worker dan satu Durable Object <code>Db</code> (SQLite). Rute plugin tipis, aturan di <code>server.ts</code>, setiap penulisan lewat <code>write(...)</code>. Tulis di sini hanya yang khusus proyek: binding tambahan, layanan luar, pekerjaan terjadwal.</p>
+    <section id="status" class="section" data-title="Status pesanan">
+      <h2 class="section-title">Status pesanan</h2>
+      <div class="space-y-3 text-sm">
+        <div class="flex flex-wrap items-center gap-2"><span class="badge badge-warning">Menunggu</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i><span class="badge badge-success">Disetujui</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i><span class="badge badge-secondary">Selesai</span></div>
+        <div class="flex flex-wrap items-center gap-2"><span class="badge badge-warning">Menunggu</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i><span class="badge badge-destructive">Ditolak</span> <span class="text-muted-foreground">atau</span> <span class="badge badge-outline">Dibatalkan</span> <span class="text-muted-foreground">(admin bisa membuka lagi)</span></div>
+        <div class="flex flex-wrap items-center gap-2"><span class="badge badge-warning">Menunggu</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i><span class="badge badge-outline">Kedaluwarsa</span> <span class="text-muted-foreground">jika tidak dijawab sampai waktunya habis</span></div>
+      </div>
+      <p class="max-w-3xl text-sm text-muted-foreground">Pesanan selesai sendiri saat waktunya habis. Aplikasi menghitungnya ketika halaman dibuka, tanpa pekerjaan terjadwal dan tanpa menulis ke database.</p>
     </section>
 
-    <section id="data" class="section" data-title="Model data">
-      <h2 class="section-title">Model data</h2>
-      <details class="card p-4" open><summary class="cursor-pointer font-medium">&lt;tabel&gt;</summary>
-        <table class="tbl mt-3"><thead><tr><th>Kolom</th><th>Tipe</th><th>Catatan</th></tr></thead>
-          <tbody><tr><td>id</td><td>TEXT</td><td>kunci utama</td></tr><tr><td>name</td><td>TEXT</td><td>unik per pemilik</td></tr></tbody></table></details>
-    </section>
-
-    <section id="aturan" class="section" data-title="Simulator aturan">
-      <h2 class="section-title">Simulator aturan</h2>
-      <p class="text-muted-foreground">Coba satu aturan bisnis dengan masukan sendiri. Ganti <code>rule()</code> dengan aturan proyek; server tetap yang menegakkannya.</p>
-      <div class="card grid gap-4 p-5 sm:grid-cols-2">
-        <label class="space-y-2"><span class="label">Jumlah</span><input class="input" id="sim-amount" type="number" value="100000"></label>
-        <label class="space-y-2"><span class="label">Batas</span><input class="input" id="sim-limit" type="number" value="250000"></label>
-        <div class="sm:col-span-2" id="sim-result"></div>
+    <section id="simulator" class="section" data-title="Coba aturan bentrok">
+      <h2 class="section-title">Coba aturan bentrok</h2>
+      <p class="max-w-3xl text-muted-foreground">Satu mobil sudah punya satu pesanan. Ubah jamnya, lalu lihat apakah pesanan baru diterima. Aturan yang sama dipakai untuk daftar mobil kosong, menyimpan, menyetujui, membuka lagi, dan mengubah pesanan.</p>
+      <div class="card grid gap-4 p-5 sm:grid-cols-3">
+        <div class="font-medium sm:col-span-3">Pesanan yang sudah ada</div>
+        <label class="space-y-2"><span class="label">Mulai</span><input class="input" id="a-start" type="time" value="09:00"></label>
+        <label class="space-y-2"><span class="label">Selesai</span><input class="input" id="a-end" type="time" value="12:00"></label>
+        <label class="space-y-2"><span class="label">Status</span><select class="input" id="a-status">
+          <option value="pending">Menunggu</option><option value="approved" selected>Disetujui</option><option value="finished">Diselesaikan lebih awal</option><option value="rejected">Ditolak</option><option value="cancelled">Dibatalkan</option></select></label>
+        <label class="space-y-2" id="a-finish-box"><span class="label">Diselesaikan pukul</span><input class="input" id="a-finish" type="time" value="10:30"></label>
+        <div class="font-medium sm:col-span-3">Pesanan baru</div>
+        <label class="space-y-2"><span class="label">Mulai</span><input class="input" id="b-start" type="time" value="12:00"></label>
+        <label class="space-y-2"><span class="label">Selesai</span><input class="input" id="b-end" type="time" value="15:00"></label>
+        <div class="sm:col-span-3 space-y-2" id="bars"></div>
+        <div class="sm:col-span-3" id="sim-result" aria-live="polite"></div>
       </div>
     </section>
 
-    <section id="status" class="section" data-title="Status & alur">
-      <h2 class="section-title">Status &amp; alur</h2>
-      <div class="flex flex-wrap items-center gap-2 text-sm">
-        <span class="badge badge-secondary">draf</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
-        <span class="badge badge-default">aktif</span><i data-lucide="arrow-right" class="size-4 text-muted-foreground"></i>
-        <span class="badge badge-outline">selesai</span>
-      </div>
-      <p class="text-sm text-muted-foreground">Siapa memindahkan status, dan apa yang tidak boleh lagi berubah setelahnya.</p>
-    </section>
-
-    <section id="prototipe" class="section" data-title="Prototipe">
-      <h2 class="section-title">Prototipe</h2>
-      <div class="card overflow-hidden"><iframe class="h-[36rem] w-full" src="prototypes/index.html" title="Prototipe"></iframe></div>
+    <section id="waktu" class="section" data-title="Zona waktu">
+      <h2 class="section-title">Zona waktu</h2>
+      <p class="max-w-3xl">Admin memilih WIB, WITA, atau WIT di Pengaturan (awalnya WIB). Semua jam, tanggal, kalender, dan laporan mengikuti pilihan itu, bukan jam di HP. Sebaiknya diatur sebelum pesanan pertama, karena jam pesanan yang sudah ada ikut bergeser.</p>
     </section>
 
     <section id="rencana" class="section" data-title="Rencana">
       <h2 class="section-title">Rencana</h2>
-      <div class="card space-y-3 p-5" id="phases"></div>
+      <ol class="card list-decimal space-y-2 p-5 pl-10 text-sm" id="phases"></ol>
     </section>
 
-    <section id="keputusan" class="section" data-title="Keputusan">
-      <h2 class="section-title">Keputusan &amp; pertanyaan terbuka</h2>
-      <ul class="list-disc space-y-1 pl-5 text-sm"><li><b>Diputuskan:</b> …</li><li><b>Terbuka:</b> …</li></ul>
+    <section id="keputusan" class="section" data-title="Pertanyaan terbuka">
+      <h2 class="section-title">Pertanyaan terbuka</h2>
+      <div class="grid gap-4 sm:grid-cols-2" id="questions"></div>
     </section>
   </main>
 </div>
@@ -111,22 +106,53 @@
 document.getElementById('toc').innerHTML = [...document.querySelectorAll('section[data-title]')]
   .map((s) => `<a class="rounded-md px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground" href="#${s.id}">${s.dataset.title}</a>`).join('')
 
-// Rule simulator: replace with one rule from SPEC.md. Returns [allowed, message].
-function rule(amount, limit) {
-  return amount <= limit ? [true, `Diterima: ${P.rp(amount)} tidak melebihi batas ${P.rp(limit)}.`] : [false, `Ditolak: melebihi batas ${P.rp(limit)}.`]
+const cards = (id, items) => { document.getElementById(id).innerHTML = items.map(([title, text]) => `<div class="card gap-2 p-5"><div class="font-medium">${title}</div><p class="text-sm text-muted-foreground">${text}</p></div>`).join('') }
+cards('features', [
+  ['Pesan Mobil', 'Tiga langkah: waktu, mobil yang kosong, rincian. Pesanan lama bisa dipesan ulang.'],
+  ['Persetujuan', 'Antrean untuk admin. Penolakan dan pembatalan oleh admin selalu disertai alasan.'],
+  ['Kalender', 'Bulan, minggu, dan daftar, dengan saringan per mobil.'],
+  ['Mobil', 'Nama, nomor polisi, jumlah kursi, bahan bakar, fitur, catatan, tersedia atau tidak.'],
+  ['Beranda dan notifikasi', 'Pesanan Anda, angka pemakaian, dan lonceng untuk setiap jawaban.'],
+  ['Laporan bulanan', 'Jam Dinas dan Pribadi per mobil, dengan unduhan CSV.'],
+])
+cards('questions', [
+  ['1. Bolehkah admin menyetujui setelah waktu mulai lewat?', 'Usulan: boleh, sampai waktu selesai. Selama itu mobil tetap terkunci.'],
+  ['2. Mobil ditandai tidak tersedia: apakah pesanannya batal?', 'Usulan: tidak. Admin melihat daftarnya dan memutuskan satu per satu.'],
+  ['3. Akun dinonaktifkan: apakah pesanannya batal?', 'Usulan: ya, otomatis, untuk yang belum dimulai.'],
+  ['4. Perlukah admin bisa mengganti nomor telepon akun di versi 1?', 'Usulan: belum. Nomor lama tetap bisa dipakai untuk masuk.'],
+])
+
+// Overlap simulator: SPEC.md section 6. The server enforces the real rule.
+const field = (id) => document.getElementById(id)
+const HOLDS = ['pending', 'approved', 'finished']
+const collides = (a, b) => a.start < b.end && b.start < a.end
+function judge(old, next) {
+  if (old.end <= old.start) return [null, 'Pesanan yang sudah ada: waktu selesai harus setelah waktu mulai.']
+  if (old.status === 'finished' && (old.finish < old.start || old.finish > old.end)) return [null, 'Jam diselesaikan harus di antara jam mulai dan selesai.']
+  if (next.end <= next.start) return [false, 'Waktu selesai harus setelah waktu mulai.']
+  if (!HOLDS.includes(old.status)) return [true, 'Diterima: pesanan yang ditolak atau dibatalkan tidak mengunci mobil.']
+  const held = { start: old.start, end: old.status === 'finished' ? old.finish : old.end }
+  if (collides(held, next)) return [false, 'Mobil ini sudah dipesan pada waktu itu. Pilih mobil atau waktu lain.']
+  return [true, held.end === next.start || next.end === held.start ? 'Diterima: waktu yang pas bersambung tidak bentrok.' : 'Diterima: waktunya tidak bertemu.']
 }
+const minutes = (value) => { const [h, m] = value.split(':').map(Number); return h * 60 + m }
 function simulate() {
-  const [ok, message] = rule(Number(document.getElementById('sim-amount').value), Number(document.getElementById('sim-limit').value))
-  document.getElementById('sim-result').innerHTML = `<div class="rounded-lg border px-4 py-3 text-sm ${ok ? 'border-success/40 bg-success/10' : 'border-destructive/40 bg-destructive/10'}">${message}</div>`
+  const old = { start: field('a-start').value, end: field('a-end').value, status: field('a-status').value, finish: field('a-finish').value }
+  const next = { start: field('b-start').value, end: field('b-end').value }
+  field('a-finish-box').hidden = old.status !== 'finished'
+  const [ok, message] = judge(old, next)
+  const tone = ok === null ? 'border-warning/40 bg-warning/10' : ok ? 'border-success/40 bg-success/10' : 'border-destructive/40 bg-destructive/10'
+  field('sim-result').innerHTML = `<div class="rounded-lg border px-4 py-3 text-sm ${tone}">${message}</div>`
+  const heldEnd = old.status === 'finished' ? old.finish : old.end
+  const bar = (label, start, end, color) => { const left = minutes(start) / 14.4, width = Math.max(0, minutes(end) / 14.4 - left)
+    return `<div class="flex items-center gap-3 text-xs text-muted-foreground"><span class="w-20 shrink-0">${label}</span><div class="relative h-4 flex-1 rounded bg-muted"><div class="absolute h-4 rounded ${color}" style="left:${left}%;width:${width}%"></div></div></div>` }
+  field('bars').innerHTML = bar('Sudah ada', old.start, HOLDS.includes(old.status) ? heldEnd : old.start, 'bg-primary') + bar('Baru', next.start, next.end, ok ? 'bg-success' : 'bg-destructive')
 }
-document.querySelectorAll('#aturan input').forEach((el) => el.addEventListener('input', simulate))
+document.querySelectorAll('#simulator input, #simulator select').forEach((el) => el.addEventListener('input', simulate))
 simulate()
 
-// Plan phases: keep in step with PLAN.md. [phase, title, done steps, total steps].
-const PHASES = [['F0', 'Contoh fase', 0, 3]]
-document.getElementById('phases').innerHTML = PHASES.map(([id, title, done, total]) => `<div class="space-y-1">
-  <div class="flex justify-between text-sm"><span><b>${id}</b> ${title}</span><span class="text-muted-foreground">${done}/${total}</span></div>
-  <div class="h-2 rounded-full bg-muted"><div class="h-2 rounded-full bg-primary" style="width:${(100 * done) / total}%"></div></div></div>`).join('')
+// Phases: keep in step with PLAN.md.
+field('phases').innerHTML = ['Akun, zona waktu, dan data mobil', 'Memesan mobil', 'Persetujuan, perubahan, dan penyelesaian', 'Kalender dan beranda', 'Notifikasi', 'Laporan bulanan dan CSV', 'Pemeriksaan akhir dan petunjuk pemakaian'].map((title) => `<li>${title}</li>`).join('')
 </script>
 </body>
 </html>
