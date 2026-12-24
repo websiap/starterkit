@@ -5,16 +5,16 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-24)
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
-- Current goal: the first release, `0.1.0`. Phases 0–5 are complete, and so are the two items of Phase 6 the user picked: built-in templates and Telegram notifications. The user chose to release before adding anything else.
-- Everything up to the Telegram commit (`ced0682d37`) is on `origin/usecase/alurkerja`. The commit that carries this handoff adds the catalog text (`src/project/installer.json`). Whether it is pushed and tagged: `git status -sb` and `git ls-remote --tags origin 'alurkerja/*'`. Push and tag only when the user says so.
+- Current goal: none open. Release `0.1.0` is the tag `alurkerja/v0.1.0`, on the commit that carries this handoff (user, 2026-12-24). It holds Phases 0–5 and the two items of Phase 6 the user picked: built-in templates and Telegram notifications.
+- Not deployed anywhere, and not made visible in the installer catalog (an admin of the installer does that). The result of the release build: `gh run list --workflow release.yml`.
 - Uncommitted or half-done: none.
 - Checks: `bun run check` OK, `bun run test` passed (77 files, 777 passed, 8 skipped), `bun run init-project --check` OK. Every screen was used in a browser at 1280 and 360 px.
 - Not tried for real: a real Telegram bot (it needs a deployed https address; the browser check used a local stand-in), sending mail through an SMTP server, a webhook to a server that answers, and an install through the web installer.
 
 ## Next
 
-1. **Release** (`docs/alurkerja/PLAN.md`, "Last"): build the package from the exact commit to release (`RELEASE_USECASE=alurkerja RELEASE_VERSION=0.1.0 bun scripts/release.ts`), check `title` and `description` in its `release.json`, then, with the user's word, push the branch and the lightweight tag `alurkerja/v0.1.0` (skill `websiap-release`). The tag starts `.github/workflows/release.yml`; an admin of the installer makes the app visible in the catalog.
-2. After the first deploy, only when the user asks for one: set up a real bot in `/admin/integrations`, link a chat, and check that a reminder arrives; send a mail through SMTP; send a webhook to a real server.
+1. The user tries one install (web installer or `bun run deploy`) before the app is made visible in the catalog. Never deploy without being asked.
+2. After the first deploy: set up a real bot in `/admin/integrations`, link a chat, and check that a reminder arrives; send a mail through SMTP; send a webhook to a real server.
 3. Then the user picks from what is left of Phase 6: analytics charts, AI workflow generator, Slack/Google Sheets, mobile polish and Web Push.
 
 ## What exists
