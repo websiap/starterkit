@@ -122,7 +122,12 @@ Rules for every step:
 ### 11. Monthly recap (2026-12-24)
 - [x] `/admin/recap` with month navigation, a total line, a link from each name to that employee's days in Laporan, and a CSV export. Tests: `src/features/absensi/recap.test.ts`, one of which compares it with the employee's History page.
 
+### 12. Release 0.2.0 (2026-12-24)
+- [x] Tag `absensi/v0.2.0` with phases 10 and 11 and the starter's changes since 0.1.0. The installer package was built and its catalog fields checked before tagging.
+
 ## Log
+
+- 2026-12-24: Released `absensi/v0.2.0`. Upgrading from 0.1.0 runs migration `absensi_0009`; there is no way back to 0.1.0 after it.
 
 - 2026-11-08: The Durable Object class is renamed from the starter's generic `Db` to `AbsensiDb`, named after the project. Safe because nothing was deployed yet; after a first deploy the same rename needs `renamed_classes` in the Wrangler migrations. The change touches `wrangler.jsonc`, `src/server/db.ts`, `src/index.tsx`, `src/cloudflare-env.d.ts`, and the two bridge scripts, which now read the class name from `wrangler.jsonc`. Local dev data moves to `.wrangler/state/v3/do/absensi-AbsensiDb`; the old `absensi-Db` folder is left in place. `main` still says "do not rename"; changing that is a separate commit on `main`.
 
