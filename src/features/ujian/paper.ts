@@ -67,6 +67,23 @@ export function showQuestion(question: ExamQuestion, seed: string, mix: boolean)
   }
 }
 
+/** What one save may be: a little under the 512 KB that the API takes. */
+const SAVE_BYTES = 500_000
+/**
+ * How long each essay may be, so that a save with everything filled in still fits: 3 bytes a character, which covers
+ * Arabic and Chinese. Null when even short essays would not fit; such an exam cannot be published.
+ */
+export function essayLimit(questions: readonly Keyed[]): number | null {
+  let rest = SAVE_BYTES - 20_000, essays = 0
+  for (const { type, content } of questions) {
+    if (type === 'essay') essays++
+    rest -= 60 + (type === 'short' ? LIMITS.answer * 3 : type === 'blank' ? content.blanks.length * (LIMITS.answer * 3 + 10)
+      : type === 'match' ? content.pairs.length * (Math.max(...[...content.pairs.map(pair => pair.r), ...content.extra].map(text => text.length)) * 3 + 10) : type === 'category' ? content.items.length * 10 : 60)
+  }
+  const each = essays ? Math.min(LIMITS.essay, Math.floor(rest / essays / 3)) : LIMITS.essay
+  return rest < 0 || each < 500 ? null : each
+}
+
 const place = (value: unknown, count: number) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < count ? value : null
 const entries = (value: unknown): [string, unknown][] => value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : []
 

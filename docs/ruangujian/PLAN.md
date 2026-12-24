@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 3, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 4, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -63,11 +63,11 @@ Exit: an admin finishes the wizard, loads the sample, opens its link on a phone,
 
 ### 3. Question banks and files
 
-- [ ] Files in R2: type read from the bytes, removal when the record is refused (`usecase/bukuwarga` `file-store.ts`), access per attempt, ranges for audio (`usecase/mizwala` `media-http.ts`), the daily sweep in the plugin's alarm.
-- [ ] Banks: list by subject, share, copy, switch off, delete.
-- [ ] One bank: search, tags, order, several at once, passages.
-- [ ] The editor in a sheet with a live preview, for the nine types; images shrunk in the browser; audio with its limit.
-- [ ] The audio player and the passage panel on the exam page.
+- [x] Files in R2: type read from the bytes, removal when the record is refused (`usecase/bukuwarga` `file-store.ts`), access per attempt, ranges for audio (`usecase/mizwala` `media-http.ts`), the daily sweep in the plugin's alarm.
+- [x] Banks: list by subject, share, copy, switch off, delete.
+- [x] One bank: search, tags, order, several at once, passages.
+- [x] The editor in a sheet with a live preview, for the nine types; images shrunk in the browser; audio with its limit.
+- [x] The audio player and the passage panel on the exam page.
 
 Exit: a teacher builds a bank with every type, pictures, and a clip. Tests: TC-10, TC-38, TC-39, TC-40, TC-42 (browser), TC-43, TC-44, TC-45.
 
@@ -146,6 +146,13 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - **The device's cookie and the login are both needed** to go on with a registered attempt.
 - **The sample's session stays open for a week and allows 10 tries**, so an admin can try it again.
 - **The result page after submitting comes with phase 6**; until then the last page says that the committee announces the score, also for the sample.
+- **A bank's owner sees the titles of their own drafts that use a question; drafts of other teachers are only counted** ("2 ujian pengajar lain"), because another teacher's exam answers 404.
+- **A bank holds at most 1,000 questions.**
+- **Essays share the size of one save** (512 KB is what the API takes): 20,000 characters each up to 8 essays, less with more. An exam whose answers cannot fit is refused on publishing.
+- **The exam page fetches all images and clips right after it opens**, one after another, so a connection lost later hides no question.
+- **A limited clip plays on while the participant reads the next question**, waits while the session is paused, and only one clip plays at a time.
+- **Files that nothing mentions are removed at 03.00 WIB**, by the alarm, while the app has files.
+- **Without R2 the app works without images and audio**: the buttons are hidden and the editor says why.
 
 ## Progress log
 
@@ -153,3 +160,4 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - 2026-12-25: this plan written.
 - 2026-12-25: phase 1. Engine, 47 tests, and `scripts/ujian-load.ts`. 300 registered participants, all started within 15 seconds and saving every 10 seconds (harder than SPEC 14), against `bun run dev`: 2,100 requests besides 900 saves, none failed, every answer came back the same. Rows written per participant: login 1, start 5, submit 2, one per save, 3 with a violation.
 - 2026-12-25: phase 2. Wizard, sample, and the participant's pages. TC-35 in Chromium at 360 px: 40 questions, two minutes offline from question 16, a reload, and submitting; all 40 answers were stored.
+- 2026-12-25: phase 3. Banks, editor, passages, tags, files, and the audio player. TC-42 in Chromium at 390 px: "Putar" waits for the whole clip, no pause or slider, a headset's pause is undone, the count survives a reload, and it stops at the limit. After the review of phase 2: an answer that is not this app's JSON leaves the exam open, refused saves are tried again after 8 to 60 seconds, and the largest save fits the API.

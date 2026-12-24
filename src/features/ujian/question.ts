@@ -108,3 +108,9 @@ export function textsOf(question: Keyed & { body: string; explanation?: string }
   return [question.body, question.explanation ?? '', ...('options' in c ? c.options.map(o => o.t) : 'rows' in c ? c.rows.map(r => r.t) : 'pairs' in c ? c.pairs.flatMap(p => [p.l, p.r]).concat(c.extra)
     : 'groups' in c ? c.items.map(i => i.t) : 'items' in c ? c.items : [])]
 }
+
+/** Numbers the blanks again in reading order, each with its own answers: after a mark was typed, moved, or deleted. */
+export function renumberBlanks(body: string, blanks: string[][]): { body: string; blanks: string[][] } {
+  const kept: string[][] = []
+  return { body: body.replace(/\[\[(\d{1,2})\]\]/g, (_, n: string) => { kept.push(blanks[Number(n) - 1] ?? []); return `[[${kept.length}]]` }), blanks: kept }
+}

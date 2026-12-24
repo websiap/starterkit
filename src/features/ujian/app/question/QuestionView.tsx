@@ -23,16 +23,16 @@ export function isAnswered(answer: unknown): boolean {
   return typeof answer !== 'object' || Object.values(answer).some(value => value !== '' && value !== null && value !== undefined)
 }
 
-export function QuestionView({ question, answer, onChange, disabled = false }: { question: ShownQuestion; answer: unknown; onChange: (answer: unknown) => void; disabled?: boolean }) {
+export function QuestionView({ question, answer, onChange, disabled = false, essayMax = LIMITS.essay }: { essayMax?: number; question: ShownQuestion; answer: unknown; onChange: (answer: unknown) => void; disabled?: boolean }) {
   const blank = question.type !== 'blank' ? undefined : (n: number) => <Input className="mx-1 my-1 inline-block h-11 w-40 max-w-full bg-card align-middle text-base md:text-base" aria-label={`Bagian kosong ${n}`} maxLength={LIMITS.answer} disabled={disabled}
     value={String(rowsOf(answer)[n] ?? '')} onChange={event => onChange({ ...rowsOf(answer), [n]: event.target.value })} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
   return <div className="space-y-4">
     <div className="leading-relaxed"><RichText text={question.body} blank={blank} /></div>
-    <fieldset disabled={disabled} className="min-w-0"><legend className="sr-only">Jawaban</legend>{area(question, answer, onChange)}</fieldset>
+    <fieldset disabled={disabled} className="min-w-0"><legend className="sr-only">Jawaban</legend>{area(question, answer, onChange, essayMax)}</fieldset>
   </div>
 }
 
-function area(question: ShownQuestion, answer: unknown, set: (answer: unknown) => void): ReactNode {
+function area(question: ShownQuestion, answer: unknown, set: (answer: unknown) => void, essayMax: number): ReactNode {
   switch (question.type) {
     case 'single': return <div role="radiogroup" aria-label="Pilihan jawaban" className="space-y-2">{question.options.map((option, i) =>
       <Choice key={i} on={answer === i} role="radio" onClick={() => set(i)} label={LETTERS[i]!}><RichText text={option} /></Choice>)}</div>
@@ -47,7 +47,7 @@ function area(question: ShownQuestion, answer: unknown, set: (answer: unknown) =
     case 'category': { const rows = rowsOf(answer); return <div className="divide-y rounded-lg border bg-card">{question.items.map((item, i) =>
       <div key={i} className="space-y-2 p-3"><RichText text={item} /><Pills label={`Kelompok untuk item ${i + 1}`} options={question.groups} value={typeof rows[i] === 'number' ? rows[i] : -1} onChange={at => set({ ...rows, [i]: at })} /></div>)}</div> }
     case 'short': return <Input className="h-11 bg-card text-base md:text-base" placeholder="Tulis jawaban singkat" aria-label="Jawaban" maxLength={LIMITS.answer} value={typeof answer === 'string' ? answer : ''} onChange={event => set(event.target.value)} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-    case 'essay': return <Textarea className="min-h-48 bg-card text-base md:text-base" placeholder="Tulis jawabanmu" aria-label="Jawaban" maxLength={LIMITS.essay} value={typeof answer === 'string' ? answer : ''} onChange={event => set(event.target.value)} spellCheck={false} />
+    case 'essay': return <Textarea className="min-h-48 bg-card text-base md:text-base" placeholder="Tulis jawabanmu" aria-label="Jawaban" maxLength={essayMax} value={typeof answer === 'string' ? answer : ''} onChange={event => set(event.target.value)} spellCheck={false} />
     case 'blank': return null
   }
 }

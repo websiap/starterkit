@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { accountSession } from '../../../tests/helpers'
-import { merge, nextSave, type Kept } from './app/exam/kept'
+import { Offline, Refused, outcome } from './app/exam/api'
+import { merge, nextSave, retryIn, type Kept } from './app/exam/kept'
+import type { Keyed } from './contract'
+import { essayLimit } from './paper'
 import { KINDS, defaultEntry, newExamSettings, wordsOf } from './kinds'
 import { Browser, bootstrapAdmin, call, db, inDb, json, ok } from './testing'
 
@@ -70,5 +73,30 @@ describe('the copy on the device', () => {
   it('is sent at most once a minute', () => {
     expect(nextSave(100_000, 99_000)).toBe(159_000)
     expect(nextSave(200_000, 99_000)).toBe(203_000)
+  })
+})
+
+describe('answers that are not ours', () => {
+  it('leave the exam open; only our own JSON refuses', () => {
+    expect(outcome('attempts/1', 200, { id: 1 })).toBe('ok')
+    expect(outcome('attempts/1', 409, { error: 'Dikunci', code: 'locked' })).toMatchObject({ message: 'Dikunci', status: 409, code: 'locked' })
+    expect(outcome('attempts/1', 409, { error: 'x' })).toBeInstanceOf(Refused)
+    // A quota page (HTML, so no JSON), a login page of the school's network, Cloudflare's own JSON, a server error.
+    for (const [status, answer] of [[429, null], [403, null], [200, null], [404, null], [403, { success: false, errors: [{ code: 1027 }] }], [503, { error: 'x' }], [429, { error: 'Too many' }]] as const) expect(outcome('attempts/1', status, answer), String(status)).toBeInstanceOf(Offline)
+    expect(outcome('login', 429, { error: 'Terlalu banyak percobaan.' })).toBeInstanceOf(Refused)
+  })
+  it('are tried again ever more slowly', () => {
+    expect([1, 2, 3, 4, 9].map(n => retryIn(n, 0))).toEqual([8000, 16000, 32000, 48000, 48000])
+    expect(retryIn(1, 1)).toBe(12000)
+  })
+})
+
+describe('the largest save', () => {
+  const essay: Keyed = { type: 'essay', content: { rubric: '' } }, blank: Keyed = { type: 'blank', content: { blanks: Array(10).fill(['a']) } }
+  const size = (questions: Keyed[]) => { const max = essayLimit(questions)!; return new TextEncoder().encode(JSON.stringify({ revision: 1, answers: Object.fromEntries(questions.map((question, i) => [100000 + i, question.type === 'essay' ? '世'.repeat(max) : Object.fromEntries(question.type === 'blank' ? question.content.blanks.map((_, n) => [n + 1, '世'.repeat(200)]) : [])])), flags: {}, plays: {} })).length }
+  it('fits what the API takes', () => {
+    expect(essayLimit([essay])).toBe(20_000)
+    for (const questions of [Array(8).fill(essay), Array(60).fill(essay), [...Array(40).fill(blank), ...Array(20).fill(essay)]] as Keyed[][]) expect(size(questions)).toBeLessThan(512 * 1024 - 5000)
+    expect(essayLimit(Array(100).fill(blank))).toBeNull()
   })
 })

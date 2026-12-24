@@ -2,13 +2,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AttemptPage, AttemptState, Violation } from '../../contract'
 import { Offline, Refused, ask, messageOf } from './api'
-import { forgetKept, merge, nextSave, readKept, writeKept, type Kept, type Work } from './kept'
+import { forgetKept, merge, nextSave, readKept, retryIn, writeKept, type Kept, type Work } from './kept'
 
 export type Snapshot = {
   page: AttemptPage | null; work: Work
   /** Shown instead of the exam: another device has it, it is not theirs, … */
   refused: { message: string; code: string } | null
-  saving: 'saved' | 'device' | 'offline' | 'nowhere'
+  saving: 'saved' | 'device' | 'offline' | 'refused' | 'nowhere'
   /** The end by this device's clock. */
   ends: number
   finishing: boolean
@@ -24,13 +24,16 @@ class Attempt {
   #sending: Promise<void> | null = null
   #stored = true
   #offline = false
+  /** Saves in a row that the server did not take, for whatever reason. */
+  #failures = 0
+  #loads = 0
   #stopped = false
 
   constructor(readonly id: number) {}
   get = () => this.#snapshot
   subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener) } }
   #set(patch: Partial<Snapshot>) {
-    const saving = !this.#kept.dirty ? 'saved' : this.#offline ? (this.#stored ? 'offline' : 'nowhere') : this.#stored ? 'device' : 'nowhere'
+    const saving = !this.#kept.dirty ? 'saved' : !this.#stored ? 'nowhere' : this.#offline ? 'offline' : this.#failures ? 'refused' : 'device'
     this.#snapshot = { ...this.#snapshot, work: this.#kept, saving, ...patch }
     for (const listener of this.#listeners) listener()
   }
@@ -46,7 +49,7 @@ class Attempt {
     try {
       const page = await ask<AttemptPage>(`attempts/${this.id}`)
       if (this.#stopped) return
-      this.#offline = false
+      this.#offline = false; this.#loads = 0
       if (page.status === 'submitted') { forgetKept(this.id); this.#kept = { ...this.#kept, dirty: false }; clearTimeout(this.#timer) }
       else if (page.paper) {
         // What was done on this page since it opened is newer than either copy.
@@ -54,13 +57,13 @@ class Attempt {
         this.#stored = writeKept(this.id, this.#kept)
       }
       this.#set({ page: page.paper || !this.#snapshot.page?.paper ? page : { ...page, paper: this.#snapshot.page.paper }, ends: Date.now() + page.left, refused: null, finishing: false })
-      if (this.#kept.dirty) this.#plan(Date.now() + 1000)
+      if (this.#kept.dirty) this.#plan(Date.now() + (this.#failures ? retryIn(this.#failures) : 1000))
     } catch (error) {
       if (this.#stopped) return
       if (error instanceof Refused) return this.#set({ refused: { message: error.message, code: error.code } })
       this.#offline = true
       this.#set(this.#snapshot.page ? {} : { refused: { message: messageOf(error), code: 'offline' } })
-      setTimeout(() => { if (!this.#stopped) void this.load() }, 5000)
+      setTimeout(() => { if (!this.#stopped) void this.load() }, retryIn(++this.#loads))
     }
   }
 
@@ -96,18 +99,19 @@ class Attempt {
     const run = (async () => {
       try {
         const state = await ask<AttemptState>(`attempts/${this.id}`, 'PUT', body, options.leaving === true && small)
-        this.#offline = false
+        this.#offline = false; this.#failures = 0
         if (this.#kept.answers === sent.answers && this.#kept.flags === sent.flags && this.#kept.plays === sent.plays) { this.#kept = { ...this.#kept, dirty: false }; writeKept(this.id, this.#kept) }
         this.#state(state)
       } catch (error) {
+        this.#failures++
+        this.#kept = { ...this.#kept, dirty: true }; writeKept(this.id, this.#kept)
         if (error instanceof Offline) {
           this.#offline = true
-          this.#kept = { ...this.#kept, dirty: true }; writeKept(this.id, this.#kept)
           this.#set({})
-          return this.#plan(Date.now() + 8000 + Math.random() * 4000) // not all phones of a room at the same moment
+          return this.#plan(Date.now() + retryIn(this.#failures))
         }
         if (error instanceof Refused && error.code === 'device') return this.#set({ refused: { message: error.message, code: error.code } })
-        await this.load() // submitted or locked meanwhile, or logged out
+        await this.load() // submitted or locked meanwhile, or logged out; anything else is tried again, ever more slowly
       }
     })()
     this.#sending = run
@@ -129,13 +133,13 @@ class Attempt {
     }
   }
   /** The time is over: hand in what is here, again and again until the server answers. */
-  timeUp = async (): Promise<void> => {
-    if (this.#snapshot.finishing || this.#snapshot.page?.status !== 'active') return
-    try { await this.submit() } catch (error) {
-      if (!(error instanceof Offline)) return void await this.load()
-      this.#set({ finishing: true })
-      setTimeout(() => { if (!this.#stopped) { this.#set({ finishing: false }); void this.timeUp() } }, 3000)
-    }
+  timeUp = async (tries = 1): Promise<void> => {
+    if (this.#stopped || this.#snapshot.finishing || this.#snapshot.page?.status !== 'active') return
+    try { return await this.submit() } catch (error) { if (!(error instanceof Offline)) await this.load() }
+    if (this.#stopped || this.#snapshot.page?.status !== 'active') return
+    this.#set({ finishing: true })
+    // The first ones fall inside the 30 seconds in which the server still takes answers.
+    setTimeout(() => { this.#set({ finishing: false }); void this.timeUp(tries + 1) }, retryIn(tries) * (tries < 4 ? 0.3 : 1))
   }
   online = () => { if (this.#kept.dirty) this.#plan(Date.now() + Math.random() * 3000) }
   start() { this.#stopped = false; void this.load() }

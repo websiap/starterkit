@@ -1,13 +1,15 @@
 // Exams (SPEC 7): a draft picks questions from banks; publishing copies them, so the bank may change afterwards.
 import { getSetting } from '@/features/settings/read'
 import { NO_STAFF, owns, staff, type Staff } from './access'
-import { LIMITS, conflict, integer, invalid, isError, missing, text, type AppError, type Exam, type ExamQuestion } from './contract'
+import { LIMITS, conflict, integer, invalid, isError, missing, text, type AppError, type Exam, type ExamQuestion, type Keyed } from './contract'
+import { essayLimit } from './paper'
+import { fileIds, textsOf } from './question'
 import { RESULT_SETTINGS, newExamSettings, type ExamSettings } from './kinds'
 
 type ExamRow = Omit<Exam, 'settings'> & { settings: string }
 type QuestionRow = Omit<ExamQuestion, 'content'> & { content: string }
 /** An exam as the participants' side needs it. */
-export type PaperSource = { exam: Exam; questions: ExamQuestion[]; byId: Map<string, ExamQuestion>; passages: { id: number; body: string }[] }
+export type PaperSource = { exam: Exam; questions: ExamQuestion[]; byId: Map<string, ExamQuestion>; passages: { id: number; body: string }[]; files: Set<string>; essayMax: number }
 
 const GONE = missing('Ujian')
 export const NOW = () => new Date().toISOString()
@@ -34,7 +36,9 @@ export function paperOf(sql: SqlStorage, examId: number): PaperSource | null {
   const exam = examOf(sql, examId)
   if (!exam) return null
   const questions = examQuestions(sql, examId)
-  const source = { exam, questions, byId: new Map(questions.map(question => [String(question.id), question])), passages: sql.exec<{ id: number; body: string }>('SELECT id, body FROM ujian_exam_passages WHERE exam_id = ? ORDER BY id', examId).toArray() }
+  const passages = sql.exec<{ id: number; body: string }>('SELECT id, body FROM ujian_exam_passages WHERE exam_id = ? ORDER BY id', examId).toArray()
+  const files = new Set([...fileIds(...passages.map(passage => passage.body), ...questions.flatMap(question => textsOf({ ...question, explanation: '' }))), ...questions.flatMap(question => question.audio_id ?? [])])
+  const source: PaperSource = { exam, questions, byId: new Map(questions.map(question => [String(question.id), question])), passages, files, essayMax: essayLimit(questions) ?? 500 }
   if (kept.size >= 20) kept.delete(kept.keys().next().value!)
   kept.set(examId, source)
   return source
@@ -77,11 +81,12 @@ export function publishExam(sql: SqlStorage, userId: number, examId: number): { 
   const own = ownExam(sql, userId, examId)
   if (isError(own)) return own
   if (own.exam.status !== 'draft') return conflict('Ujian ini sudah terbit.')
-  const picks = sql.exec<{ id: number; passage_id: number | null; usable: number }>(`SELECT q.id, q.passage_id, q.active AND b.active AS usable FROM ujian_exam_picks p
+  const picks = sql.exec<{ id: number; passage_id: number | null; usable: number; type: string; content: string }>(`SELECT q.id, q.passage_id, q.type, q.content, q.active AND b.active AS usable FROM ujian_exam_picks p
     JOIN ujian_questions q ON q.id = p.question_id JOIN ujian_banks b ON b.id = q.bank_id WHERE p.exam_id = ? ORDER BY p.position`, examId).toArray()
   if (!picks.length) return invalid('Tambahkan paling sedikit satu soal.')
   const off = picks.filter(pick => !pick.usable).length
   if (off) return conflict(`${off} soal tidak aktif. Aktifkan lagi atau keluarkan dari ujian.`)
+  if (essayLimit(picks.map(pick => ({ type: pick.type, content: JSON.parse(pick.content) }) as Keyed)) === null) return conflict('Jawaban ujian ini bisa terlalu besar untuk disimpan. Kurangi soal uraian atau isian, atau bagi menjadi dua ujian.')
   const passages = new Map<number, number>()
   for (const { passage_id } of picks) if (passage_id !== null && !passages.has(passage_id)) {
     passages.set(passage_id, sql.exec<{ id: number }>('INSERT INTO ujian_exam_passages (exam_id, body) SELECT ?, body FROM ujian_passages WHERE id = ? RETURNING id', examId, passage_id).one().id)

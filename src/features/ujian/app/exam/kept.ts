@@ -40,3 +40,5 @@ export function merge(server: Work & { revision: number }, kept: Kept | null): K
 /** When to send: at most once a minute, and not at the very first tap. */
 export const SAVE_EVERY = 60_000
 export const nextSave = (now: number, lastSent: number) => Math.max(now + 3_000, lastSent + SAVE_EVERY)
+/** The wait before trying again after `failures` in a row: 8 to 12 seconds, doubling to about a minute. The spread keeps the phones of a room apart. */
+export const retryIn = (failures: number, spread = Math.random()) => Math.min(48_000, 8_000 * 2 ** (Math.max(1, failures) - 1)) * (1 + spread / 2)

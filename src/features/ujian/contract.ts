@@ -49,7 +49,7 @@ export type ShownQuestion = {
 } & ({ type: 'single' | 'multiple'; options: string[] } | { type: 'truefalse'; rows: string[] }
   | { type: 'match'; lefts: string[]; rights: string[] } | { type: 'order'; items: string[] }
   | { type: 'category'; groups: string[]; items: string[] } | { type: 'short' | 'blank' | 'essay' })
-export type Paper = { questions: ShownQuestion[]; passages: { id: number; body: string }[] }
+export type Paper = { questions: ShownQuestion[]; passages: { id: number; body: string }[]; essayMax: number }
 
 export type Exam = { id: number; title: string; subject: string; owner_id: number | null; status: 'draft' | 'published' | 'archived'; settings: ExamSettings; created_at: string; published_at: string | null; released_at: string | null }
 
@@ -77,7 +77,24 @@ export type AttemptPage = AttemptState & {
   result: { score: number | null; waiting: boolean; passed: boolean | null } | null
 }
 
-export const LIMITS = { body: 10_000, passage: 20_000, explanation: 5_000, rubric: 5_000, option: 2_000, answer: 200, essay: 20_000, examQuestions: 200 } as const
+export const LIMITS = { body: 10_000, passage: 20_000, explanation: 5_000, rubric: 5_000, option: 2_000, answer: 200, essay: 20_000, examQuestions: 200, bankQuestions: 1_000 } as const
+
+/** Drafts that would lose something: titles of one's own exams, and how many belong to others. */
+export type Used = { titles: string[]; others: number }
+/** `mine`: this person may change it (the owner or an admin); `own`: they are its owner. */
+export type BankSummary = { id: number; name: string; subject: string; shared: boolean; active: boolean; mine: boolean; own: boolean; owner: string; questions: number; used: Used }
+export type BankQuestion = QuestionCore & { id: number; passage_id: number | null; tags: string[]; active: boolean; used: Used }
+export type BankPassage = { id: number; title: string; body: string }
+export type Clip = { id: string; name: string; size: number }
+export type BankPage = { bank: Omit<BankSummary, 'questions' | 'used'>; questions: BankQuestion[]; passages: BankPassage[]; clips: Clip[] }
+
+export const FILE_LIMITS = { image: 500 * 1024, audio: 10 * 1024 * 1024 } as const
+export type FileKind = keyof typeof FILE_LIMITS
+export type StoredFile = { id: string; key: string; kind: FileKind; type: string; size: number }
+export const TOO_LARGE: Record<FileKind, string> = { image: 'Gambar terlalu besar (maksimal 500 KB).', audio: 'Audio terlalu besar (maksimal 10 MB). Potong atau kecilkan dulu.' }
+export const WRONG_TYPE: Record<FileKind, string> = { image: 'Gambar harus berupa JPEG, PNG, atau WebP.', audio: 'Audio harus berupa MP3 atau M4A.' }
+export const NO_FILES = 'Gambar dan audio belum bisa dipakai karena penyimpanan file (R2) belum aktif.'
+
 /** Saves are accepted this long after the deadline, for a slow connection. */
 export const GRACE_MS = 30_000
 

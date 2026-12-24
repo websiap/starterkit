@@ -12,8 +12,8 @@ import { idOf, isError } from './contract'
 type Db = ReturnType<typeof database>
 type Call = { c: Context<Env>; db: Db; input: Record<string, unknown>; search: string; param: (name: string) => string; id: number }
 
-/** `{ error, status }` becomes a JSON error; anything else is sent with status `ok`. */
-export const reply = (c: Context<Env>, result: unknown, ok: 200 | 201 = 200) => isError(result)
+/** `{ error, status }` becomes a JSON error; a response is sent as it is, anything else with status `ok`. */
+export const reply = (c: Context<Env>, result: unknown, ok: 200 | 201 = 200) => result instanceof Response ? result : isError(result)
   ? c.json({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.status as ContentfulStatusCode) : c.json(result as object, ok)
 
 async function callOf(c: Context<Env>): Promise<Call | Response> {

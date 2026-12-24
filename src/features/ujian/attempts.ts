@@ -115,11 +115,17 @@ export function readAttempt(sql: SqlStorage, id: number, caller: Caller): Attemp
   return {
     ...state, title: source.exam.title, name: attempt.name, session: session.name, submitted_at: attempt.submitted_at, code: session.code, entry: session.entry,
     rules: { watch: settings.watch, full: settings.full, lock: settings.lock, least: settings.least, all: settings.all },
-    paper: working ? { questions: orderQuestions(source.questions, attempt.seed, settings.mixQuestions).map(question => showQuestion(question, attempt.seed, settings.mixOptions)), passages: source.passages } : null,
+    paper: working ? { questions: orderQuestions(source.questions, attempt.seed, settings.mixQuestions).map(question => showQuestion(question, attempt.seed, settings.mixOptions)), passages: source.passages, essayMax: source.essayMax } : null,
     answers: working ? Object.fromEntries(Object.entries(answers).flatMap(([key, answer]) => { const question = source.byId.get(key); return question ? [[key, showAnswer(question, attempt.seed, settings.mixOptions, answer)]] : [] })) : {},
     flags: working ? parse(attempt.flags) : {}, plays: working ? parse(attempt.plays) : {},
     result: null,
   }
+}
+
+/** The files this attempt's paper shows; not those of explanations, which nobody sees before the release. */
+export function attemptFiles(sql: SqlStorage, id: number, caller: Caller): Set<string> | AppError {
+  const opened = open(sql, id, caller)
+  return isError(opened) ? opened : opened.source.files
 }
 
 // ---------------------------------------------------------------- saving

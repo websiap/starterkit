@@ -4,7 +4,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ALargeSmall, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flag, LayoutGrid, Lock, Pause, Send, TimerOff } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { cn } from '@/ui/utils'
-import type { AttemptPage } from '../../contract'
+import type { AttemptPage, Paper } from '../../contract'
+import { fileIds } from '../../question'
+import { ClipPlayer } from '../question/ClipPlayer'
+import { Clips, ClipsContext } from '../question/clips'
 import { QuestionView, isAnswered } from '../question/QuestionView'
 import { FileUrl, RichText } from '../question/RichText'
 import { useClock } from '../words'
@@ -25,14 +28,22 @@ export function Work({ id }: { id: number }) {
     <Big variant="outline" onClick={() => void attempt.load()}>Coba lagi</Big>{refused.code !== 'offline' && <Big variant="ghost" onClick={() => go('/')}>Ke halaman masuk</Big>}</Panel></Page>
   if (!page) return <Page><Loading /></Page>
   if (page.status === 'submitted') return <Done page={page} />
-  return <FileUrl value={fileUrl}><Exam key={id} attempt={attempt} snapshot={snapshot} page={page} finishing={finishing} /></FileUrl>
+  return <FileUrl value={fileUrl}><Exam key={id} attempt={attempt} snapshot={snapshot} page={page} finishing={finishing} fileUrl={fileUrl} /></FileUrl>
+}
+
+/** Every text a participant sees of a question. */
+const shownTexts = (paper: Paper) => [...paper.passages.map(passage => passage.body), ...paper.questions.flatMap(question => [question.body, ...('options' in question ? question.options : 'rows' in question ? question.rows : 'lefts' in question ? [...question.lefts, ...question.rights] : 'items' in question ? question.items : [])])]
+/** Fetches the paper's images and clips one after another, so a connection lost later does not hide a question. */
+async function fetchAhead(paper: Paper, fileUrl: (id: string) => string, clips: Clips, stopped: () => boolean) {
+  for (const id of fileIds(...shownTexts(paper))) { if (stopped()) return; await fetch(fileUrl(id)).then(response => response.blob()).catch(() => null) }
+  for (const id of new Set(paper.questions.flatMap(question => question.audio?.id ?? []))) { if (stopped()) return; await clips.load(id) }
 }
 
 function Stop({ icon, title, tone, children }: { icon: ReactNode; title: string; tone: string; children: ReactNode }) {
   return <main className="mx-auto flex max-w-md flex-col items-center gap-3 px-6 py-24 text-center"><span className={cn('flex size-16 items-center justify-center rounded-full [&_svg]:size-8', tone)}>{icon}</span><h1 className="text-xl font-semibold">{title}</h1><div className="space-y-3 text-muted-foreground">{children}</div></main>
 }
 
-function Exam({ attempt, snapshot, page, finishing }: { attempt: ReturnType<typeof useAttempt>[0]; snapshot: Snapshot; page: AttemptPage; finishing: boolean }) {
+function Exam({ attempt, snapshot, page, finishing, fileUrl }: { fileUrl: (id: string) => string; attempt: ReturnType<typeof useAttempt>[0]; snapshot: Snapshot; page: AttemptPage; finishing: boolean }) {
   const { work, saving, ends } = snapshot, questions = page.paper?.questions ?? [], total = questions.length
   const [at, setAt] = useState(() => remember(`ujian.at.${page.id}`, 0)), [size, setSize] = useState(() => Math.min(2, remember('ujian.size', 1))), [folded, setFolded] = useState(false)
   const [dialog, setDialog] = useState<'numbers' | 'text' | 'submit' | null>(null), [error, setError] = useState('')
@@ -47,15 +58,21 @@ function Exam({ attempt, snapshot, page, finishing }: { attempt: ReturnType<type
     return () => { for (const type of ['copy', 'cut', 'paste', 'contextmenu']) document.removeEventListener(type, block) }
   }, [])
 
+  const clips = useMemo(() => new Clips(fileUrl), [fileUrl]), hidden = page.paused || page.status !== 'active' || over || finishing, { paper } = page
+  useEffect(() => { clips.open(); return clips.close }, [clips])
+  useEffect(() => { if (hidden) clips.hold(); else clips.release() }, [hidden, clips])
+  const waiting = paper === null
+  useEffect(() => { let stop = false; if (paper) void fetchAhead(paper, fileUrl, clips, () => stop); return () => { stop = true } }, [waiting, fileUrl, clips]) // the paper itself never changes
+
   const move = (to: number) => { setAt(to); note(`ujian.at.${page.id}`, to); setDialog(null); scrollTo(0, 0); heading.current?.focus({ preventScroll: true }) }
   const flag = (key: number) => { const { [key]: on, ...others } = work.flags; attempt.change({ flags: on ? others : { ...others, [key]: true } }) }
   const summary = () => { setError(''); setDialog('submit') }
   async function submit() { setError(''); try { await attempt.submit() } catch (reason) { setError(reason instanceof Refused ? reason.message : `${messageOf(reason)} Jawabanmu tetap tersimpan di perangkat ini.`) } }
 
-  const status = { saved: 'Tersimpan', device: 'Tersimpan di perangkat', offline: 'Belum tersimpan. Menunggu koneksi…', nowhere: 'Belum tersimpan. Jangan tutup halaman ini.' }[saving]
+  const status = { saved: 'Tersimpan', device: 'Tersimpan di perangkat', offline: 'Belum tersimpan. Menunggu koneksi…', refused: 'Belum tersimpan. Mencoba lagi…', nowhere: 'Belum tersimpan. Jangan tutup halaman ini.' }[saving]
   const header = <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur"><div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-3">
     <span className={cn('text-lg font-semibold tabular-nums', left < 5 * 60_000 && 'text-destructive')} role="timer" aria-label="Sisa waktu">{countdown(left)}</span>
-    <span className={cn('ml-1 min-w-0 flex-1 text-xs leading-tight', saving === 'offline' || saving === 'nowhere' ? 'font-medium text-foreground' : 'text-muted-foreground')} aria-live="polite">{status}</span>
+    <span className={cn('ml-1 min-w-0 flex-1 text-xs leading-tight', saving !== 'saved' && saving !== 'device' ? 'font-medium text-foreground' : 'text-muted-foreground')} aria-live="polite">{status}</span>
     {question && <><Button variant="ghost" className="size-11" aria-label="Ukuran teks" onClick={() => setDialog('text')}><ALargeSmall className="size-5" /></Button>
       <Button variant="outline" className="h-11" aria-label={`Daftar soal, sekarang nomor ${place + 1} dari ${total}`} onClick={() => setDialog('numbers')}><LayoutGrid /><span className="tabular-nums">{place + 1}/{total}</span></Button></>}
   </div></header>
@@ -66,7 +83,7 @@ function Exam({ attempt, snapshot, page, finishing }: { attempt: ReturnType<type
 
   const doubt = !!work.flags[question.id], last = place === total - 1
   const numbers = questions.map((item, i) => ({ item, n: i + 1, done: isAnswered(work.answers[item.id]), doubt: !!work.flags[item.id] }))
-  return <>
+  return <ClipsContext value={clips}>
     {header}
     <main className={cn('mx-auto max-w-6xl gap-6 px-3 pt-4 pb-28 sm:px-5', passage && 'lg:grid lg:grid-cols-2 lg:items-start')} style={{ fontSize: SIZES[size]![1] }}>
       {passage && <section aria-label="Bacaan" className="mb-4 rounded-xl border bg-card lg:sticky lg:top-18 lg:mb-0">
@@ -75,7 +92,8 @@ function Exam({ attempt, snapshot, page, finishing }: { attempt: ReturnType<type
       </section>}
       <section aria-label={`Soal ${place + 1}`} className={passage ? '' : 'mx-auto max-w-2xl'}>
         <div className="mb-3 flex items-center justify-between text-sm text-muted-foreground"><p ref={heading} tabIndex={-1} className="outline-none">Soal {place + 1} dari {total}</p><span>{question.points} poin</span></div>
-        <QuestionView key={question.id} question={question} answer={work.answers[question.id]} onChange={answer => attempt.change({ answers: { ...work.answers, [question.id]: answer } })} />
+        {question.audio && <ClipPlayer key={question.audio.id} id={question.audio.id} limit={question.audio.plays} played={work.plays[question.audio.id] ?? 0} onPlay={() => { const { id } = question.audio!; attempt.change({ plays: { ...attempt.get().work.plays, [id]: (attempt.get().work.plays[id] ?? 0) + 1 } }) }} />}
+        <QuestionView key={question.id} question={question} essayMax={page.paper?.essayMax} answer={work.answers[question.id]} onChange={answer => attempt.change({ answers: { ...work.answers, [question.id]: answer } })} />
       </section>
     </main>
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur" aria-label="Pindah soal"><div className="mx-auto flex max-w-2xl items-center gap-2 p-2">
@@ -97,7 +115,7 @@ function Exam({ attempt, snapshot, page, finishing }: { attempt: ReturnType<type
       {numbers.every(row => row.done && !row.doubt) && <p>Semua soal sudah dijawab.</p>}
       <p className="text-sm text-muted-foreground">Setelah dikumpulkan, jawaban tidak bisa diubah.</p><ErrorLine>{error}</ErrorLine>
     </Dialog>
-  </>
+  </ClipsContext>
 }
 function Numbers({ title, list, move }: { title: string; list: number[]; move: (to: number) => void }) {
   return list.length ? <div className="space-y-2"><p className="text-sm font-medium">{list.length} soal {title}</p><div className="flex flex-wrap gap-1.5">{list.map(n => <Button key={n} variant="outline" className="size-11 px-0" onClick={() => move(n - 1)}>{n}</Button>)}</div></div> : null
