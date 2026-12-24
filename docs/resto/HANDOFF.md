@@ -4,31 +4,26 @@
 
 Worktree: `websiap-starterkit-resto` on `usecase/resto`, next to the main checkout.
 
-Making the app sellable (from 2026-12-24). Steps 0–18 of [PLAN.md](PLAN.md) are built.
+Making the app sellable (from 2026-12-24). Steps 0–18 of [PLAN.md](PLAN.md) are built. After the last merge of `origin/usecase/resto` (with `main` up to `c0705ac`): `check` and `init-project --check` clean, 86 test files, 849 passed, 1 skipped.
 
-All of it is committed and pushed to `origin/usecase/resto` (84 test files, 842 passed, 1 skipped; `check` and `init-project --check` clean):
+- **Not pushed** (the user has not said so for this): one customer screen per cashier and the screen's name on what it changed (`resto_0019`), the merge after it, and this handoff. `git status -sb` shows how far ahead.
+- **Pushed**: the release-review fixes; void of delivered lines; PB1, service charge, rounding, discounts, refunds (`resto_0014`, `resto_0015`; SPEC.md, "Charges, discounts, and refunds"); fewer rows written per order (`resto_0016`, `resto_0017`); backup statements under 100 KB (`resto_0018`); quantity not overwritten from a second device; "today" from the outlet's timezone.
+- **Not released, not deployed**: the latest tag, `resto/v0.2.0`, has none of this. The next one is `resto/v0.3.0`.
 
-- The release-review fixes (double orders and dropped quantities on slow networks, cash in/out idempotency, full transaction CSV, sound on kitchen and waiter screens).
-- Supervisor void of delivered lines on unpaid bills; PB1, service charge, rounding, and discounts (step 16, `resto_0014`); full-bill refunds (step 17, `resto_0015`); fewer rows written per order (step 18, `resto_0016`, `resto_0017`: kitchen and serving history now lives on the line). Rules in SPEC.md, "Charges, discounts, and refunds".
-- Not released: the latest tag, `resto/v0.2.0`, has none of this. Nothing was deployed.
+Built before that and already released: the sidebar and screens of revision 2, the kiosk at `/layar` (kitchen, waiter, customer), and the flat rows-read work (`rows-read.test.ts`). The plan's log has the details.
 
-All planned steps (0–15) of [PLAN.md](PLAN.md) plus the 2026-12-13 UX & kiosk overhaul are complete, verified (`bun run check`, `bun run init-project --check`, `bun run test` — 80 files, 814 passed, 1 skipped), committed, and pushed to `origin/usecase/resto`:
-
-- **8-menu sidebar IA**: `Operasional` (`Beranda`, `Kasir`, `Pantau pesanan`, `Shift`) and `Pengelolaan` (`Menu`, `Layar`, `Laporan`, `Pengaturan`), keeping outlet context active across all screens.
-- **Unified Kiosk Display (`/layar`)**: pairing by 6-digit code/QR + `httpOnly` cookie + hibernatable WebSockets for **kitchen** (interactive KDS + dark/light mode), **waiter** (interactive ready board + `Antar semua` + table release), and **customer** (promo slideshow BLOBs, brand logo, live cart with service/table info, ticker, thank-you screen), all with Screen Wake Lock.
-- **Layar & Pengaturan alignment**: `Layar` has 4 symmetric tabs (`Perangkat`, `Layar dapur`, `Layar pelayan`, `Layar pelanggan`), with inline waiter-flow activation and inline station creation; `Pengaturan` has 4 tabs (`Meja` incl. auto-close, `Struk` with live preview, `Staf`, `Outlet`).
-- **Menu, Reports, Cashier & Onboarding polish**: unified `Menu` with outlet prices, 1-click `Tersedia/Habis` switches, search/category/archive filters, and `ProductFormDialog` as a right-side `Sheet`; `MoneyInput` (`Rp 150.000`) across all money forms; faster Cashier (`ReceiptSheet`, inline item notes, 1-click `Simpan & kirim`); `Laporan` with date presets, CSV export, `ReceiptSheet`, `Outlet ini / Semua outlet` toggle, and Indonesian audit labels; `Shift` recap in a `Sheet`; Onboarding `ChecklistSheet` + sample menu seed in `SetupWizard`; consistent `Outlet` & `Staf` terminology.
-
-- **Rows read stay flat (2026-12-22)**: open bills, occupied tables, table release, the current shift, and paid voids no longer scan the outlet's closed history; `rows-read.test.ts` fails when one of them does again.
+Checked in a browser on local data on 2026-12-24: two customer screens with the pick at the cashier (kept after a reload, both directions, the screen page), the audit row of a waiter screen's delivery, the cashier bar at 768 and 1280 px, quantity buttons on a stale screen, the report day from another timezone, charges and refunds. Not checked: a kitchen screen's change in the browser (tests only), real devices, a deployed Worker.
 
 ## Next
 
-The open findings below: the user has not decided which to fix before selling.
+1. Push when the user says so, then release `resto/v0.3.0` when asked (skill `websiap-release`).
+2. The open findings below: the user has not decided which to fix before selling.
 
 Open findings:
 
-- The cashier's top bar is wider than a phone screen, so Pesanan baru is partly off screen.
-- Promo slides are BLOBs in the Durable Object (up to 12 MB per outlet), against the media rule in `AGENTS.md`. Since `resto_0018` they are stored in 40,000-byte pieces, so every statement of a backup is under Cloudflare's 100 KB. The app has no restore; production is restored with point-in-time recovery (README).
+- The cashier's top bar is wider than a phone screen (475 px at 390), so Pesanan baru is partly off screen. Older than the screen picker, which adds no width below 1280 px.
+- A device that has not picked a customer screen drives all of them, over the other cashiers' choice.
+- Promo slides are BLOBs in the Durable Object (up to 12 MB per outlet), against the media rule in `AGENTS.md`. The app has no restore; production is restored with point-in-time recovery (README).
 - The shift recap's paid voids are not limited in time.
 - Pairing allows 30 pending codes; `readScreenSlideImage` does not check that the outlet is active.
 - `SPEC.md` does not cover the kiosk screens, and `spec.html` predates revision 2.
