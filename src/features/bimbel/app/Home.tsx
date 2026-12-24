@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Banknote, CalendarDays, QrCode, UserCheck, UserX, Users } from 'lucide-react'
+import { AlertTriangle, Banknote, CalendarDays, ChevronRight, ClipboardCheck, QrCode, UserCheck, UserX, Users } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -9,11 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { StatCard } from '@/ui/StatCard'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { ATTENDANCE_LABEL, MONTH_NAMES, clock, gradeLabel, rupiah, type BranchCard, type BranchDashboard, type CentralDashboard, type Dashboard, type TeacherDashboard, type Unpriced, type WaitingSum } from '../contract'
+import { ATTENDANCE_LABEL, MONTH_NAMES, clock, gradeLabel, rupiah, type BranchCard, type BranchDashboard, type CentralDashboard, type Dashboard, type LessonStrip, type TeacherDashboard, type Unpriced, type WaitingSum } from '../contract'
 import { branchParam, useBranch } from './branch'
 import { BigMoney, Warn } from './fields'
 import { IncomeChart } from './IncomeChart'
 import { Quota } from './Quota'
+import { LESSONS_URL } from './StudentAttendance'
 
 /** Only the central admin gets rows: they set the prices. */
 function MissingPrices({ rows }: { rows: Unpriced[] }) {
@@ -98,10 +99,26 @@ function BranchHome({ data }: { data: BranchDashboard }) {
   )
 }
 
+/** Leads to the list while a student of today or of the days before is not recorded. */
+function LessonsWaiting() {
+  const { data } = useQuery<LessonStrip>({ queryKey: [`${LESSONS_URL}/days`], staleTime: 60_000 })
+  const waiting = data?.days.filter(day => day.waiting) ?? []
+  if (!data || waiting.length === 0) return null
+  const today = waiting.some(day => day.date === data.today), before = waiting.length - (today ? 1 : 0)
+  return (
+    <Link to={`/app/kehadiran${today ? '' : `?tanggal=${waiting.at(-1)!.date}`}`} className="flex items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4">
+      <ClipboardCheck className="size-5 shrink-0 text-warning" />
+      <span className="flex-1"><span className="block font-medium">Catat kehadiran siswa</span><span className="block text-sm text-muted-foreground">{[today && 'Hari ini', before > 0 && `${before} hari sebelumnya`].filter(Boolean).join(' dan ')} belum lengkap.</span></span>
+      <ChevronRight className="size-4" />
+    </Link>
+  )
+}
+
 function TeacherHome({ data }: { data: TeacherDashboard }) {
   const today = data.today
   return (
     <div className="space-y-6">
+      <LessonsWaiting />
       <Card><CardHeader><CardTitle className="text-base">Absensi hari ini</CardTitle></CardHeader><CardContent className="space-y-3">
         <p className="text-sm">{today ? <>{ATTENDANCE_LABEL[today.status]}{today.checkIn && ` · datang ${today.checkIn}`}{today.checkOut && ` · pulang ${today.checkOut}`}</> : 'Belum absen datang.'}</p>
         {(!today || (today.status === 'hadir' && !today.checkOut)) && <Button asChild className="w-full"><Link to="/app/presensi/scan"><QrCode />{today ? 'Absen pulang' : 'Absen datang'}</Link></Button>}</CardContent></Card>

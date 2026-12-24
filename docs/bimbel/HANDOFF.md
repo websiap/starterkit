@@ -3,14 +3,14 @@
 ## Where the work stands (2026-12-24)
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A) and **`bimbel/v0.4.0` (2026-12-24, phase B, commit `00eb2a10c1`)**. PLAN phases 0–9, A and B are done. The installer catalog was not touched: whether it offers v0.4.0 depends on its own setting.
-- **Phase C, step 0** is done: the user approved the prototype and its four recommendations (SPEC §9, decisions 25–28). Step 1 is done: migration `bimbel_0006_student_attendance` (`migrations.test.ts` runs it on a database with v0.4.0 rows of every kind; nothing changes there). It becomes final once the orchestrator has reviewed it. Committed on this computer, **not pushed**.
+- **Phase C, step 0** is done: the user approved the prototype and its four recommendations (SPEC §9, decisions 25–28). Steps 1 and 2 are done: migration `bimbel_0006_student_attendance` (`migrations.test.ts` runs it on a database with v0.4.0 rows of every kind; nothing changes there). It becomes final once the orchestrator has reviewed it. Student attendance is in `student-attendance.ts` and `app/StudentAttendance.tsx`. Committed on this computer, **not pushed**.
 - Nothing is half-done.
 - `bun run check` and `bun run test` pass on the released commit (96 test files, 913 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
 - The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0005 are final and append only; ask before adding another.
 
 ## Next
 
-PLAN phase C, **step 2**: `student-attendance.ts`, its API routes and the page `Kehadiran siswa`. The orchestrator asked for two parts: steps 1 to 3, then report and stop, because the migration becomes final; steps 4 to 6 after the answer. One local commit per step, no push, tag, release or deploy.
+PLAN phase C, **step 3**: session packages. `packages.ts` is to be the one place that works out lots, uses and debt. The orchestrator asked for two parts: steps 1 to 3, then report and stop, because the migration becomes final; steps 4 to 6 after the answer. One local commit per step, no push, tag, release or deploy.
 
 Settled: months before a leave that were never billed can still be billed with `Buat tagihan` (SPEC §6.10). The user was told twice and did not object.
 

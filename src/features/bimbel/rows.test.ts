@@ -5,7 +5,8 @@ import { issueLateFees } from './latefees'
 import { pay } from './payments'
 import { addMonths } from './periods'
 import { findRequest, sendBill } from './requests'
-import { addDays } from './time'
+import { deleteLesson, lessonDay, lessonStrip, lessonStudents, saveLesson } from './student-attendance'
+import { addDays, weekdayOf } from './time'
 import { listTransfers, waitingInvoices } from './transfers'
 import { api, currentMonth, newBranch, newProgram, setRules, withSql } from './test-support'
 
@@ -125,5 +126,50 @@ it('TC-34, TC-35: 1,000 students with a year of invoices: the late fee and the s
     within('the first bill sent', sends[0]!, 47, 10)
     within('a bill of a sum 998 others were sent', sends[998]!, 2_042, 10)
     within('finding a transfer', find, 14, 0)
+  })
+}, 60_000)
+
+it('TC-37: 1,000 students with a year of attendance: a day, the days above it and a tap read what they show', async () => {
+  const a = await api()
+  const branch = await newBranch(a, 'SBY')
+  const program = await newProgram(a, 'Bulanan', [{ name: 'SPP', planType: 'recurring', params: { dueDay: 31 }, amount: 250000 }])
+  const { today } = await currentMonth(a)
+  await withSql((sql) => {
+    const admin = sql.exec<{ id: number }>("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").one().id
+    const upTo = (n: number) => `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${n})`
+    // 40 teachers with 25 students each; every student has a lesson a week, 200 on each of five days, today among them.
+    sql.exec(`${upTo(40)} INSERT INTO users (id, username, password_hash, role, active) SELECT 1000 + i, 'guru' || i, 'x', 'member', 1 FROM n`)
+    sql.exec(`${upTo(40)} INSERT INTO bimbel_teachers (id, name, active, user_id) SELECT i, 'Guru ' || i, 1, 1000 + i FROM n`)
+    sql.exec(`${upTo(1000)} INSERT INTO bimbel_students (id, branch_id, name, birth_date, parent_name, parent_phone, grade, registered_on, teacher_id) SELECT i, ?, 'Siswa ' || i, '2015-01-01', 'Ibu', '6281234567890', 3, '2020-01-01', 1 + i % 40 FROM n`, branch)
+    sql.exec(`${upTo(1000)} INSERT INTO bimbel_enrollments (id, student_id, program_id, branch_id, start_on) SELECT i, i, ?, ?, '2020-01-01' FROM n`, program.id, branch)
+    sql.exec(`${upTo(1000)} INSERT INTO bimbel_sessions (branch_id, teacher_id, student_id, weekday, start_min, end_min) SELECT ?, 1 + i % 40, i, 1 + (? + i / 40 % 5) % 7, 480 + 60 * (i / 200), 540 + 60 * (i / 200) FROM n`, branch, weekdayOf(today) - 1)
+    // A year, today not yet: 50 lessons each, seven days apart, on the student's own weekday.
+    sql.exec(`${upTo(50)} INSERT INTO bimbel_student_attendance (branch_id, enrollment_id, date, start_min, status, teacher_id) SELECT ?, x.student_id, date(?, ((x.weekday - ? + 7) % 7 - 7 * i) || ' days'), x.start_min, 'hadir', x.teacher_id FROM n, bimbel_sessions x`, branch, today, weekdayOf(today))
+    sql.exec('ANALYZE').toArray()
+
+    const teacher = sql.exec<{ user_id: number }>('SELECT t.user_id FROM bimbel_sessions x JOIN bimbel_teachers t ON t.id = x.teacher_id WHERE x.weekday = ? LIMIT 1', weekdayOf(today)).one().user_id
+    const day = counted(sql, s => lessonDay(s, admin, branch, null)), all = counted(sql, s => lessonDay(s, admin, null, null)), past = counted(sql, s => lessonDay(s, admin, branch, addDays(today, -7)))
+    expect([day.result, past.result]).toMatchObject([{ rows: { length: 200 } }, { rows: { length: 200 } }])
+    const strip = counted(sql, s => lessonStrip(s, admin, branch))
+    const own = counted(sql, s => lessonDay(s, teacher, null, null)), ownStrip = counted(sql, s => lessonStrip(s, teacher, null))
+    expect(own.result).toMatchObject({ rows: { length: 5 } })
+    const pick = counted(sql, s => lessonStudents(s, admin, branch, today, 'siswa 99'))
+    const row = (own.result as { rows: { enrollmentId: number; startMin: number }[] }).rows[0]!
+    const body = { enrollmentId: row.enrollmentId, date: today, startMin: row.startMin, status: 'hadir' }
+    const tap = counted(sql, s => saveLesson(s, teacher, body)), again = counted(sql, s => saveLesson(s, teacher, body))
+    const saved = (tap.result as { rows: { lesson: { id: number } }[] }).rows[0]!.lesson.id
+    const gone = counted(sql, s => deleteLesson(s, teacher, saved))
+    within('the day of a branch, 200 lessons', day, 1_700, 0)
+    within('the same day in all branches', all, 2_900, 0)
+    within('a day that is recorded', past, 2_900, 0)
+    within('the eight days above it', strip, 3_000, 0)
+    within('the day of a teacher', own, 270, 0)
+    within('the eight days of a teacher', ownStrip, 100, 0)
+    within('a tap', tap, 51, 5)
+    within('the same tap again', again, 27, 0)
+    for (const count of [day, all, past, strip, own, ownStrip, tap, gone]) for (const query of count.queries.filter(query => /^\s*(SELECT|UPDATE|DELETE)/.test(query.text))) {
+      const plan = sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query.text}`, ...query.values).toArray().map(step => step.detail)
+      expect(plan.filter(step => /^SCAN (x|a|s|e|t|u|f|bimbel_s|bimbel_e)/.test(step)), query.text).toEqual([])
+    }
   })
 }, 60_000)

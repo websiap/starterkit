@@ -348,10 +348,12 @@ New: today only teachers have attendance (section 8). Who was at a lesson is rec
 
 - **Who** (decision 24): a teacher for the own students, today and up to 7 days back ("Guru hanya bisa mencatat sampai 7 hari ke belakang. Minta Admin Cabang."); a branch admin for the whole branch and the central admin for all, any past day. Own students are those assigned to the teacher and those in the teacher's own sessions in the schedule. Within the same reach they correct or delete a record, whoever made it; a change or deletion by an admin is audited. Another student answers 404.
 - **A teacher never sees an amount in rupiah**, here or anywhere: not a price, a balance or an invoice. The number of sessions left or owed is not an amount.
-- **Which program**: the schedule names a student, not a program. With several active programs the row starts with the one last recorded for that student at that hour, else the one that counts sessions or visits, else the oldest; it can be changed in the row, and the record moves with it.
+- **Which program**: the schedule names a student, not a program. With several active programs the row starts with the one last recorded for that student at that hour (in the last 60 days), else the one that counts sessions or visits, else the oldest; it can be changed in the row, and the record moves with it.
 - `Sesi tambahan` records a lesson outside the schedule: student, program, date, start time. A group session names no student in the schedule, so its row only has `Tambah siswa`, which opens the same form with its hour.
+- A new record is under the teacher who records it; for an admin under the one in the schedule, else the one picked with a group session, else the student's own.
+- The answer to a write holds the student's rows of that day, and the page puts them in place: it does not load the day again.
 - The schedule keeps no history: an older day lists the slots of today's schedule, plus everything recorded on that day.
-- Refused: the same enrollment, date and time twice ("Kehadiran sesi ini sudah dicatat."); a future date ("Kehadiran tidak bisa dicatat untuk tanggal yang akan datang."); a day before the enrollment started or after it ended ("Siswa tidak ikut program ini di tanggal itu."); a day in a leave ("Siswa sedang cuti di tanggal ini."); billed attendance (section 6.16; a teacher reads "Kehadiran ini sudah ditagih. Hubungi Admin Cabang.", without the invoice).
+- A tap that is sent twice, or by two people at once, saves one record: it says what the attendance is, not what to add. Refused is a second lesson typed in for the same hour, and one in another program of the same student at that hour ("Kehadiran sesi ini sudah dicatat."); a future date ("Kehadiran tidak bisa dicatat untuk tanggal yang akan datang."); a day before the enrollment started or after it ended ("Siswa tidak ikut program ini di tanggal itu."); a day in a leave ("Siswa sedang cuti di tanggal ini."); billed attendance (section 6.16; a teacher reads "Kehadiran ini sudah ditagih. Hubungi Admin Cabang.", without the invoice).
 
 ### 6.15 Session packages (C)
 
@@ -428,6 +430,10 @@ Limits: 5,000,000 rows read and 100,000 written per day. Rows written include in
 | Sending a bill with a unique code | 47; 2,042 when 998 other open requests ask for the same sum | 10 |
 | Finding a transfer by its amount | 14 | 0 |
 | The report `Saldo siswa`, 1,000 students with 3 ledger rows each | 6,002 (the whole ledger once) | 0 |
+| A day of `Kehadiran siswa`, a branch with 1,000 students and 200 lessons that day, a year of attendance | 1,802 before anybody is recorded, 3,003 after | 0 |
+| The eight days above it, once per visit | 3,023 | 0 |
+| The same two for a teacher with 25 students and 5 lessons | 224 and 100 | 0 |
+| One tap | 51 | 5 |
 | The upgrade | about 39 per old bill | about 18 per old bill with one receipt |
 
 - 1,000 students: the billing day writes about 11,000 rows, and all of them paying on one day about 16,000 more. The run is a small part of the daily limit.

@@ -791,6 +791,51 @@ export type KioskState =
 export type KioskDevice = { id: number; name: string; branchId: number; branchName: string; approvedBy: string | null; createdAt: string; lastSeenAt: string | null; revoked: boolean }
 export type KioskLookup = { agent: string; createdAt: string; expiresAt: string }
 
+// ---------- Student attendance ----------
+
+export type LessonStatus = 'hadir' | 'izin' | 'alpa'
+export const LESSON_LABEL: Record<LessonStatus, string> = { hadir: 'Hadir', izin: 'Izin', alpa: 'Alpa' }
+/** How many days back a teacher may record; admins may always. */
+export const TEACHER_DAYS = 7
+
+/** What a record does to the student's sessions: taken from a package, owed, or billed (then it is locked). */
+export type LessonEffect = 'paket' | 'hutang' | 'ditagih'
+export type Lesson = { id: number; status: LessonStatus; note: string; effect: LessonEffect | null }
+export type LessonProgram = { enrollmentId: number; name: string }
+export type LessonRow = {
+  startMin: number; /** Null for a lesson outside the schedule. */ endMin: number | null; extra: boolean; teacherId: number | null; teacherName: string | null
+  /** Null for a group session: the schedule names nobody. */
+  student: { id: number; name: string } | null
+  /** What the student can attend that day; `enrollmentId` is the one of the record, or the one to start with. */
+  programs: LessonProgram[]; enrollmentId: number | null; /** Nothing to attend, because of a leave. */ onLeave: boolean; lesson: Lesson | null
+}
+export type LessonDay = { date: string; rows: LessonRow[] }
+export type LessonStrip = { today: string; days: { date: string; lessons: boolean; /** A scheduled student is not recorded yet. */ waiting: boolean }[] }
+export type LessonStudent = { id: number; name: string; grade: number; programs: LessonProgram[] }
+/** What a write answers: the student's rows of that day as they are now. */
+export type LessonSaved = LessonDay & { studentId: number }
+export type LessonInput = { enrollmentId: number; date: string; startMin: number; status: LessonStatus; /** Null keeps the one that is there. */ note: string | null; teacherId: number | null; fresh: boolean }
+
+const LONG_NOTE = 'Catatan paling banyak 200 karakter.'
+export const lessonNote = (value: unknown): string | BimbelError => text(value, 200, true) ?? invalid(LONG_NOTE, { note: LONG_NOTE })
+
+export function parseLesson(value: unknown): LessonInput | BimbelError {
+  const input = asRecord(value)
+  const enrollmentId = parseId(input?.enrollmentId)
+  if (!input || enrollmentId === null) return invalid('Pilih programnya.', { enrollmentId: 'Pilih programnya.' })
+  const date = dateValue(input.date)
+  if (!date) return invalid('Tanggal wajib diisi.', { date: 'Tanggal wajib diisi.' })
+  const startMin = intValue(input.startMin, 0, 1439)
+  if (startMin === null) return invalid('Jam mulai wajib diisi.', { startMin: 'Jam mulai wajib diisi.' })
+  const status = input.status as LessonStatus
+  if (typeof status !== 'string' || !Object.hasOwn(LESSON_LABEL, status)) return invalid('Pilih Hadir, Izin, atau Alpa.', { status: 'Pilih Hadir, Izin, atau Alpa.' })
+  const note = input.note === undefined ? null : lessonNote(input.note)
+  if (isError(note)) return note
+  const teacherId = input.teacherId == null ? null : parseId(input.teacherId)
+  if (teacherId === null && input.teacherId != null) return invalid('Guru tidak valid.')
+  return { enrollmentId, date, startMin, status, note, teacherId, fresh: input.fresh === true }
+}
+
 // ---------- Dashboards (phase 8) ----------
 
 export type BranchCard = {

@@ -23,6 +23,7 @@ import * as requests from './requests'
 import * as rules from './rules'
 import * as schedule from './schedule'
 import * as staff from './staff'
+import * as lessons from './student-attendance'
 import * as students from './students'
 import * as teachers from './teachers'
 import * as transfers from './transfers'
@@ -142,6 +143,13 @@ const plugin = definePlugin({
     bimbelCashVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => cash.voidCash(sql, userId, id, input)),
     bimbelCashReport: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => cash.report(sql, userId, branchId, bulan)),
     bimbelCashExport: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => cash.exportCsv(sql, userId, branchId, bulan)),
+
+    bimbelLessonDay: read(({ sql }: RpcContext, userId: number, branchId: number | null, date: string | null) => lessons.lessonDay(sql, userId, branchId, date)),
+    bimbelLessonStrip: read(({ sql }: RpcContext, userId: number, branchId: number | null) => lessons.lessonStrip(sql, userId, branchId)),
+    bimbelLessonStudents: read(({ sql }: RpcContext, userId: number, branchId: number | null, date: string | null, q: string) => lessons.lessonStudents(sql, userId, branchId, date, q)),
+    bimbelLessonSave: write(({ sql }: RpcContext, userId: number, input: unknown) => lessons.saveLesson(sql, userId, input)),
+    bimbelLessonChange: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => lessons.changeLesson(sql, userId, id, input)),
+    bimbelLessonDelete: write(({ sql }: RpcContext, userId: number, id: number) => lessons.deleteLesson(sql, userId, id)),
 
     bimbelScan: write((ctx: RpcContext, userId: number, input: unknown) => attendance.scan(ctx.sql, userId, input)),
     bimbelAttendanceSave: write(({ sql }: RpcContext, userId: number, branchId: number | null, teacherId: number, input: unknown) => attendance.saveAttendance(sql, userId, branchId, teacherId, input)),
