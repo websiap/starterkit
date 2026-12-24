@@ -84,15 +84,21 @@ function decide(sql: SqlStorage, userId: number, access: Access, line: Line, fro
   return rule
 }
 
-/** Applies a decided change: the line, its history, and the audit rows of cancellations and voids. Returns false when the line changed meanwhile. */
+/**
+ * Applies a decided change: the line, its history, and the audit rows of cancellations and voids. Those two also get a
+ * row in the append-only resto_item_events; every other step is added to the line's own `history`, as
+ * `[from, to, actor, at, settled]`, in the same write. Returns false when the line changed meanwhile.
+ */
 function apply(sql: SqlStorage, access: Access, userId: number, line: Line, rule: Rule, reason: string | null, now: Date): boolean {
   const at = now.toISOString()
-  const changed = sql.exec(`UPDATE resto_bill_items SET status = ?, status_reason = ?, status_changed_by = ?, status_changed_at = ?, sent_at = CASE WHEN ? THEN ? ELSE sent_at END
-    WHERE id = ? AND status = ? RETURNING id`, rule.to, reason, userId, at, rule.submit ? 1 : 0, at, line.id, rule.from).toArray()
-  if (!changed.length) return false
   const settled = line.bill_status === 'PAID'
-  sql.exec('INSERT INTO resto_item_events (item_id, from_status, to_status, actor_user_id, at, reason, settled) VALUES (?, ?, ?, ?, ?, ?, ?)', line.id, rule.from, rule.to, userId, at, reason, settled ? 1 : 0)
-  if (rule.to === 'CANCELED' || rule.to === 'VOID') {
+  const ended = rule.to === 'CANCELED' || rule.to === 'VOID'
+  const changed = sql.exec(`UPDATE resto_bill_items SET status = ?, status_reason = ?, status_changed_by = ?, status_changed_at = ?, sent_at = CASE WHEN ? THEN ? ELSE sent_at END,
+      history = CASE WHEN ? THEN history ELSE json_insert(history, '$[#]', json_array(?, ?, ?, ?, ?)) END
+    WHERE id = ? AND status = ? RETURNING id`, rule.to, reason, userId, at, rule.submit ? 1 : 0, at, ended ? 1 : 0, rule.from, rule.to, userId, at, settled ? 1 : 0, line.id, rule.from).toArray()
+  if (!changed.length) return false
+  if (ended) {
+    sql.exec('INSERT INTO resto_item_events (item_id, from_status, to_status, actor_user_id, at, reason, settled) VALUES (?, ?, ?, ?, ?, ?, ?)', line.id, rule.from, rule.to, userId, at, reason, settled ? 1 : 0)
     const action = rule.to === 'CANCELED' ? 'item.cancel' : settled ? 'item.void_paid' : 'item.void'
     writeAudit(sql, { companyId: access.companyId, outletId: access.outletId, actorUserId: userId, entity: 'bill_item', entityId: String(line.id), action, reason: reason ?? undefined, detail: `${line.bill_number}: ${line.product_name} ×${line.qty}` })
   }

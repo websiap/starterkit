@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { settleBill } from '@/features/resto/settlement'
-import { api, inMain, inStorage, rivalCompany } from './test-helpers'
+import { api, inMain, inStorage, itemHistory, rivalCompany } from './test-helpers'
 import { actions, addItem, audit, base, bill, co, getBill, key, make, setStatus, table, tea, world, type Bill, type World } from './test-world'
 
 type Receipt = {
@@ -513,8 +513,8 @@ describe('the whole postpaid dine-in run (AC-05)', () => {
     await api(`${base(w.a)}/items/${nasi.id}/status`, w.staff.waiter.cookie, 'POST', { from: 'READY', to: 'DELIVERED' })
     await settle(w, b.id, { payments: [pay('CASH', 26000)] })
     await close(w, b.id)
-    const log = await inMain(sql => sql.exec<{ item_id: number; to_status: string; actor_user_id: number }>('SELECT item_id, to_status, actor_user_id FROM resto_item_events ORDER BY id').toArray())
-    expect(log.filter(e => e.item_id === teh.id).map(e => [e.to_status, e.actor_user_id])).toEqual([['SENT', w.staff.cashier.id], ['IN_PREP', w.staff.kitchen.id], ['READY', w.staff.kitchen.id], ['DELIVERED', w.staff.waiter.id]])
+    const log = await inMain(sql => itemHistory(sql, teh.id))
+    expect(log.map(e => [e.to_status, e.actor_user_id])).toEqual([['SENT', w.staff.cashier.id], ['IN_PREP', w.staff.kitchen.id], ['READY', w.staff.kitchen.id], ['DELIVERED', w.staff.waiter.id]])
     expect((await actions()).filter(a => a === 'bill.settle' || a === 'bill.close')).toEqual(['bill.settle', 'bill.close'])
     const board = (await api<{ bills: Bill[] }>(`${base(w.a)}/bills`, w.staff.cashier.cookie)).body.bills
     expect(board.map(x => x.id)).toEqual([other.id]) // the table is still taken by the other bill

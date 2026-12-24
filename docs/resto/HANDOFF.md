@@ -9,7 +9,7 @@ Making the app sellable (from 2026-12-24). Steps 0–18 of [PLAN.md](PLAN.md) ar
 All of it is committed and pushed to `origin/usecase/resto` (84 test files, 842 passed, 1 skipped; `check` and `init-project --check` clean):
 
 - The release-review fixes (double orders and dropped quantities on slow networks, cash in/out idempotency, full transaction CSV, sound on kitchen and waiter screens).
-- Supervisor void of delivered lines on unpaid bills; PB1, service charge, rounding, and discounts (step 16, `resto_0014`); full-bill refunds (step 17, `resto_0015`); fewer rows written per order (step 18, `resto_0016`). Rules in SPEC.md, "Charges, discounts, and refunds".
+- Supervisor void of delivered lines on unpaid bills; PB1, service charge, rounding, and discounts (step 16, `resto_0014`); full-bill refunds (step 17, `resto_0015`); fewer rows written per order (step 18, `resto_0016`, `resto_0017`: kitchen and serving history now lives on the line). Rules in SPEC.md, "Charges, discounts, and refunds".
 - Not released: the latest tag, `resto/v0.2.0`, has none of this. Nothing was deployed.
 
 All planned steps (0–15) of [PLAN.md](PLAN.md) plus the 2026-12-13 UX & kiosk overhaul are complete, verified (`bun run check`, `bun run init-project --check`, `bun run test` — 80 files, 814 passed, 1 skipped), committed, and pushed to `origin/usecase/resto`:
@@ -34,7 +34,7 @@ Open findings:
 - Report date presets use the device's timezone, not the outlet's.
 - Pairing allows 30 pending codes; `readScreenSlideImage` does not check that the outlet is active; a quantity set from a second device can overwrite the first.
 - `SPEC.md` does not cover the kiosk screens, and `spec.html` predates revision 2.
-- Free Plan: about 890 three-line orders a day by rows written (PLAN step 18). Requests and rows read per order were not estimated.
+- Free Plan: about 1,200 three-line orders a day by rows written (PLAN step 18). Requests and rows read per order were not estimated.
 
 ## Good to know
 

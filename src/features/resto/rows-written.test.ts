@@ -10,8 +10,8 @@ import { key, table, tea, world } from './test-world'
 // The Free Plan allows 100,000 rows written a day, so rows per order decide how many orders a day an outlet can take on
 // it. An index, a trigger, or a log row on the order path costs one or more rows per line and works in every other test.
 
-/** One order of three lines, cooked in two kitchen steps, delivered line by line, paid in cash, and closed: 112 rows. */
-const LIMIT = 120
+/** One order of three lines, cooked in two kitchen steps, delivered line by line, paid in cash, and closed: 82 rows. */
+const LIMIT = 90
 
 describe('rows written by one order', () => {
   it('stays within what the Free Plan figure in docs/resto/PLAN.md assumes', async () => {

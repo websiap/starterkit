@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { api, inMain, member, rivalCompany } from './test-helpers'
+import { api, inMain, itemHistory, member, rivalCompany } from './test-helpers'
 import { actions, addItem, audit, base, bill, co, getBill, make, newBill, setStatus, table, tea, world, type Bill, type World } from './test-world'
 
 type FW = World & { grill: number; sate: number; kitchen2: { id: number; cookie: string } }
@@ -37,7 +37,7 @@ const move = (w: FW, cookie: string, itemId: number, from: string, to: string, r
 const submit = (w: FW, billId: number, cookie = w.staff.cashier.cookie, outletId = w.a) => api<{ bill: Bill }>(`${base(outletId)}/bills/${billId}/submit`, cookie, 'POST', {})
 const queue = (w: FW, cookie: string, query = '', outletId = w.a) => api<{ stations: { id: number; name: string }[]; items: Item[] }>(`${base(outletId)}/queue${query}`, cookie)
 const ready = (w: FW, cookie: string, outletId = w.a) => api<{ groups: Group[] }>(`${base(outletId)}/ready`, cookie)
-const events = (itemId: number) => inMain(sql => sql.exec<{ from_status: string; to_status: string; actor_user_id: number; at: string; reason: string | null; settled: number }>('SELECT from_status, to_status, actor_user_id, at, reason, settled FROM resto_item_events WHERE item_id = ? ORDER BY id', itemId).toArray())
+const events = (itemId: number) => inMain(sql => itemHistory(sql, itemId))
 const itemStatus = async (w: FW, billId: number, itemId: number) => (await getBill(w, billId)).items.find(i => i.id === itemId)!.status
 
 type Who = 'cashier' | 'supervisor' | 'boss' | 'waiter' | 'kitchen' | 'kitchen2'
@@ -269,7 +269,7 @@ describe('submitting a bill', () => {
     const refused = await submit(w, b.id)
     expect(refused.status).toBe(409)
     expect((await getBill(w, b.id)).items.map(i => i.status)).toEqual(['ADDED', 'ADDED'])
-    expect(await inMain(sql => sql.exec('SELECT 1 FROM resto_item_events').toArray().length)).toBe(0)
+    for (const line of (await getBill(w, b.id)).items) expect(await events(line.id)).toHaveLength(0)
     await setStatus('resto_bills', b.id, 'PAID')
     expect((await submit(w, b.id)).status).toBe(200)
     expect((await getBill(w, b.id)).items.map(i => i.status)).toEqual(['SENT', 'READY'])
@@ -281,7 +281,7 @@ describe('submitting a bill', () => {
     await addItem(w, b.id, tea(w))
     const results = await Promise.all([submit(w, b.id), submit(w, b.id, w.staff.supervisor.cookie), submit(w, b.id, w.boss.cookie)])
     expect(results.map(r => r.status).sort()).toEqual([200, 409, 409])
-    expect(await inMain(sql => sql.exec('SELECT 1 FROM resto_item_events').toArray().length)).toBe(1)
+    expect(await events((await getBill(w, b.id)).items[0].id)).toHaveLength(1)
   })
 
   it('is for cashier-level roles of the outlet, and refuses canceled bills', async () => {
@@ -682,12 +682,14 @@ describe('integrity in the database', () => {
     const w = await kitchenWorld()
     const { item } = await fresh(w, 'SENT')
     await move(w, w.staff.kitchen.cookie, item.id, 'SENT', 'IN_PREP')
+    await move(w, w.staff.supervisor.cookie, item.id, 'IN_PREP', 'VOID', 'gosong') // only cancellations and voids are rows
     await inMain(sql => {
       expect(() => sql.exec("UPDATE resto_item_events SET to_status = 'READY'")).toThrow()
       expect(() => sql.exec('DELETE FROM resto_item_events')).toThrow()
       expect(() => sql.exec("INSERT INTO resto_item_events (item_id, from_status, to_status, actor_user_id, at, settled) VALUES (999999, 'SENT', 'IN_PREP', 1, 'x', 0)")).toThrow()
       expect(() => sql.exec("INSERT INTO resto_item_events (item_id, from_status, to_status, actor_user_id, at, settled) VALUES (?, 'SENT', 'FLYING', 1, 'x', 0)", item.id)).toThrow()
     })
-    expect(await events(item.id)).toHaveLength(1)
+    expect((await events(item.id)).map(e => e.to_status)).toEqual(['IN_PREP', 'VOID'])
+    expect(await inMain(sql => sql.exec('SELECT 1 FROM resto_item_events').toArray().length)).toBe(1)
   })
 })

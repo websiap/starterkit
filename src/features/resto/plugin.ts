@@ -601,6 +601,13 @@ const plugin = definePlugin({
   DROP TABLE resto_live_events;
   DROP INDEX resto_bill_items_station;`,
     },
+    {
+      // The steps of cooking and serving live on the line, which each of them rewrites anyway, so they cost no extra
+      // row. Cancellations and voids stay in resto_item_events (append-only; reports and shifts read them). Events of
+      // earlier steps stay there too.
+      name: 'resto_0017_history_on_line',
+      sql: `ALTER TABLE resto_bill_items ADD COLUMN history TEXT NOT NULL DEFAULT '[]';`,
+    },
   ],
   rowlessTables: ['resto_screen_pairings'],
   /** Pings are answered by the runtime, so an idle socket never wakes the object. */

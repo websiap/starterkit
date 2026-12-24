@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { api, inMain } from './test-helpers'
+import { api, inMain, itemHistory } from './test-helpers'
 import { addItem, audit, base, key, table, tea, world, type Bill, type World } from './test-world'
 
 // The one-screen cashier (SPEC "Cashier screen (rev 2)", AC-19 and AC-20): the first tap creates the bill, Simpan
@@ -13,8 +13,8 @@ const pay = (w: World, billId: number, amount: number, k = key()) =>
   api<{ bill: Bill } & Failure>(`${base(w.a)}/bills/${billId}/pay`, w.staff.cashier.cookie, 'POST', { key: k, payments: amount ? [{ method: 'CASH', amount }] : [] })
 const count = (table: string, where = '1 = 1', ...params: SqlStorageValue[]) =>
   inMain(sql => sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`, ...params).one().n)
-const events = (billId: number) => inMain(sql => sql.exec<{ to_status: string }>(
-  'SELECT e.to_status FROM resto_item_events e JOIN resto_bill_items i ON i.id = e.item_id WHERE i.bill_id = ? ORDER BY e.id', billId).toArray().map(e => e.to_status))
+const events = (billId: number) => inMain(sql => sql.exec<{ id: number }>('SELECT id FROM resto_bill_items WHERE bill_id = ? ORDER BY id', billId).toArray()
+  .flatMap(line => itemHistory(sql, line.id)).map(e => e.to_status))
 const rice = (w: World, qty = 1) => ({ productId: w.rice, qty })
 
 describe('the first tap creates the bill (AC-19)', () => {

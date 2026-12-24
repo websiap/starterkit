@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { api, createOutlet, flow, inMain, seed } from './test-helpers'
+import { api, createOutlet, flow, inMain, itemHistory, seed } from './test-helpers'
 import { actions, addItem, audit, base, bill, getBill, key, table, tea, world, type Bill, type World } from './test-world'
 
 // Outlet flow options (SPEC "Outlet flow options", AC-21). The shared fixture runs every outlet on the full flow, so the
@@ -23,8 +23,7 @@ const advance = (w: World, cookie: string, to: string, items: { id: number; from
   api<{ items: { id: number; billId: number; status: string }[] } & Failure>(`${base(w.a)}/items/advance`, cookie, 'POST', { to, items })
 const settle = (w: World, billId: number, amount: number) =>
   api<{ bill: Bill } & Failure>(`${base(w.a)}/bills/${billId}/settle`, w.staff.cashier.cookie, 'POST', { key: key(), payments: [{ method: 'CASH', amount }] })
-const events = (itemId: number) => inMain(sql => sql.exec<{ from_status: string; to_status: string; actor_user_id: number; at: string }>(
-  'SELECT from_status, to_status, actor_user_id, at FROM resto_item_events WHERE item_id = ? ORDER BY id', itemId).toArray())
+const events = (itemId: number) => inMain(sql => itemHistory(sql, itemId))
 const steps = async (itemId: number) => (await events(itemId)).map(e => `${e.from_status}>${e.to_status}`)
 const occupied = async (w: World) => (await api<{ tables: { label: string }[] }>(`${base(w.a)}/tables/occupied`, w.staff.cashier.cookie)).body.tables.map(t => t.label)
 

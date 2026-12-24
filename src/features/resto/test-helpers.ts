@@ -111,3 +111,12 @@ export async function rivalCompany(admin: string, username = 'rival') {
 /** Runs `fn` inside the main Durable Object with its storage (transactions included), for calls that need an injected clock. */
 export const inStorage = <T>(fn: (storage: DurableObjectStorage) => T | Promise<T>) =>
   runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage))
+
+export type ItemStep = { from_status: string; to_status: string; actor_user_id: number; at: string; reason: string | null; settled: number }
+
+/** Every step a line went through, oldest first: the ones kept on the line, then its cancellation or void. */
+export const itemHistory = (sql: SqlStorage, itemId: number): ItemStep[] => [
+  ...(JSON.parse(sql.exec<{ history: string }>('SELECT history FROM resto_bill_items WHERE id = ?', itemId).one().history) as [string, string, number, string, number][])
+    .map(([from_status, to_status, actor_user_id, at, settled]) => ({ from_status, to_status, actor_user_id, at, reason: null, settled })),
+  ...sql.exec<ItemStep>('SELECT from_status, to_status, actor_user_id, at, reason, settled FROM resto_item_events WHERE item_id = ? ORDER BY id', itemId).toArray(),
+]
