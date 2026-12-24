@@ -12,12 +12,12 @@ import type { Workspace } from '@/ui/shared'
 import { ROLE_LABELS, type BillSummary, type Checklist, type MeCompany, type MeOutlet, type OutletReport, type OutletScreen } from '../contract'
 import { useMe } from './ActiveOutlet'
 import { rupiah } from './format'
+import { today } from './dates'
 import { activeOutlet, setMe } from './navState'
 import { METHOD_LABELS } from './cashier/PaymentDialog'
 import { useCurrentShift } from './shift/ShiftDialogs'
 import RestoHome from './RestoHome'
 
-const today = () => new Date().toLocaleDateString('en-CA')
 const ONLINE_MS = 3 * 60_000
 
 /** `/app`: the Beranda of the outlet last opened, or the outlet picker and setup when there is none. */
@@ -62,7 +62,7 @@ function Today({ outlet, onSetup }: { outlet: MeOutlet; onSetup: () => void }) {
   const base = `/api/resto/outlets/${outlet.id}`
   const open = useQuery<{ bills: BillSummary[] }>({ queryKey: [`${base}/bills`], enabled: selling, refetchInterval: 30_000 })
   const shift = useCurrentShift(outlet.id)
-  const date = today()
+  const date = today(outlet.timezone)
   const report = useQuery<OutletReport>({ queryKey: [`${base}/reports?from=${date}&to=${date}`], enabled: managing })
   const screens = useQuery<{ screens: OutletScreen[] }>({ queryKey: [`${base}/screens`], enabled: managing, refetchInterval: 30_000 })
   const checklist = useQuery<{ checklist: Checklist }>({ queryKey: [`${base}/checklist`], enabled: managing })

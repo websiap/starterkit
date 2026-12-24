@@ -11,6 +11,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import type { CompanyReport as Report } from '../../contract'
 import { rupiah } from '../format'
+import { useMe } from '../ActiveOutlet'
 import { RangeFields, TotalsView, useRange } from './parts'
 
 const ALL = 'all'
@@ -18,7 +19,8 @@ const ALL = 'all'
 /** Consolidated sales of a company with a breakdown per outlet. Company admins only (the server enforces it). */
 export default function CompanyReport() {
   const { companyId } = useParams()
-  const range = useRange()
+  // A company's outlets may sit in different timezones; the first one's day is the closest to what all of them call today.
+  const range = useRange(useMe().data?.companies.find(c => c.id === Number(companyId))?.outlets[0]?.timezone)
   const [outlet, setOutlet] = useState(ALL)
   const base = `/api/resto/companies/${companyId}`
   const all = useQuery<Report>({ queryKey: [`${base}/reports?from=${range.from}&to=${range.to}`], enabled: range.valid })

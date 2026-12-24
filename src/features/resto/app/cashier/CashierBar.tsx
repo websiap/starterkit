@@ -7,6 +7,7 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Skeleton } from '@/ui/components/skeleton'
+import { today } from '../dates'
 import type { BillSummary, CustomerDisplayConfig, MeOutlet, OutletReport } from '../../contract'
 import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
@@ -59,7 +60,7 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
     {shown === 'open-shift' && <OpenShiftDialog outletId={outlet.id} onDone={() => setShown(null)} onClose={() => setShown(null)} />}
     {shown === 'shift' && current && <QuickDialog title={`Shift ${current.number}`} description={`Dibuka ${time(current.openedAt)} dengan modal ${rupiah(current.openingFloat)}.`}
       page={`${o}/shift`} pageLabel="Rekap dan tutup shift" onClose={() => setShown(null)}>
-      {managing && <TodaySales outletId={outlet.id} />}
+      {managing && <TodaySales outletId={outlet.id} timeZone={outlet.timezone} />}
       {!!shift.data?.recap?.movements.length && <div className="space-y-1"><div className="text-xs font-medium text-muted-foreground">Kas terakhir</div>
         <ul className="divide-y text-sm">{shift.data.recap.movements.slice(-5).map((m) => <li key={m.id} className="flex justify-between gap-2 py-1.5">
           <span>{m.kind === 'IN' ? 'Masuk' : 'Keluar'} · {m.reason}</span><span className="tabular-nums">{rupiah(m.amount)}</span></li>)}</ul></div>}
@@ -98,8 +99,8 @@ function OpenOrders({ outletId, bills, onPick }: { outletId: number; bills: Bill
   </li>)}</ul>
 }
 
-function TodaySales({ outletId }: { outletId: number }) {
-  const date = new Date().toLocaleDateString('en-CA')
+function TodaySales({ outletId, timeZone }: { outletId: number; timeZone: string }) {
+  const date = today(timeZone)
   const report = useQuery<OutletReport>({ queryKey: [`/api/resto/outlets/${outletId}/reports?from=${date}&to=${date}`], staleTime: 0 })
   if (report.isPending) return <Skeleton className="h-24 w-full" />
   if (report.isError) return <p className="text-sm text-destructive">{report.error.message}</p>

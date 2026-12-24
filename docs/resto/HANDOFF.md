@@ -31,7 +31,6 @@ Open findings:
 - Promo slides are BLOBs in the Durable Object (up to 12 MB per outlet), against the media rule in `AGENTS.md`. Since `resto_0018` they are stored in 40,000-byte pieces, so every statement of a backup is under Cloudflare's 100 KB. The app has no restore; production is restored with point-in-time recovery (README).
 - Kiosk actions are audited under the manager who paired the screen, with nothing that names the screen.
 - The shift recap's paid voids are not limited in time.
-- Report date presets use the device's timezone, not the outlet's.
 - Pairing allows 30 pending codes; `readScreenSlideImage` does not check that the outlet is active.
 - `SPEC.md` does not cover the kiosk screens, and `spec.html` predates revision 2.
 - Free Plan: about 1,200 three-line orders a day by rows written (PLAN step 18). Requests and rows read per order were not estimated.

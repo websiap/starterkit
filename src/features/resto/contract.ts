@@ -13,7 +13,7 @@ export type RestoError = { error: string; status: number; current?: unknown }
 /** The outlet and role the current user acts as. `outletId` is absent for company-level scope. */
 export type Access = { companyId: number; outletId?: number; role: RestoRole }
 
-export type MeOutlet = { id: number; code: string; name: string; active: boolean; role: RestoRole; flow: OutletFlow }
+export type MeOutlet = { id: number; code: string; name: string; timezone: string; active: boolean; role: RestoRole; flow: OutletFlow }
 export type MeCompany = { id: number; name: string; admin: boolean; outlets: MeOutlet[] }
 export type Me = { companies: MeCompany[] }
 

@@ -14,6 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/ui/components/skeleton'
 import { queryClient, request } from '@/ui/shared'
 import type { Bill, BillItem, MenuProduct, OutletModifier, RestoRole, ServiceType, Table } from '../../contract'
+import { useMe } from '../ActiveOutlet'
+import { today } from '../dates'
 import OutletGate from '../OutletGate'
 import { rupiah } from '../format'
 import { useFallbackInterval } from '../live'
@@ -154,7 +156,8 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
   }, [current, live])
 
   const myShift = useCurrentShift(outletId).data?.recap?.shift
-  const staleShift = myShift && myShift.businessDate < new Date().toLocaleDateString('en-CA')
+  const timeZone = useMe().data?.companies.flatMap((c) => c.outlets).find((o) => o.id === outletId)?.timezone
+  const staleShift = myShift && myShift.businessDate < today(timeZone)
     ? new Date(`${myShift.businessDate}T12:00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' }) : null
   const error = menu.error ?? mods.error ?? (billId !== null ? bill.error : null)
 

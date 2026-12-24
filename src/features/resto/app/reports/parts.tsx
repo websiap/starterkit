@@ -5,26 +5,10 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import type { PaymentMethod, Totals } from '../../contract'
+import { presetRanges, today } from '../dates'
 import { rupiah } from '../format'
 import { METHOD_LABELS } from '../cashier/PaymentDialog'
 import { csvText } from './csv'
-
-const localDate = (date: Date) => date.toLocaleDateString('en-CA') // YYYY-MM-DD in device local time
-const today = () => localDate(new Date())
-
-function presetRanges() {
-  const now = new Date()
-  const t = localDate(now)
-  const yest = new Date(now); yest.setDate(now.getDate() - 1)
-  const week = new Date(now); week.setDate(now.getDate() - 6)
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-  return [
-    { label: 'Hari ini', from: t, to: t },
-    { label: 'Kemarin', from: localDate(yest), to: localDate(yest) },
-    { label: '7 hari', from: localDate(week), to: t },
-    { label: 'Bulan ini', from: localDate(monthStart), to: t },
-  ]
-}
 
 /** Downloads rows as a UTF-8 BOM CSV file that opens cleanly in Excel and Google Sheets. */
 export function downloadCsv(filename: string, rows: (string | number)[][]) {
@@ -39,15 +23,21 @@ export function downloadCsv(filename: string, rows: (string | number)[][]) {
   URL.revokeObjectURL(url)
 }
 
-/** The date range of a report, defaulting to today. Dates are the outlet-local business dates the server stores. */
-export function useRange(initial?: { from: string | null; to: string | null }) {
-  const [from, setFrom] = useState(initial?.from ?? today())
-  const [to, setTo] = useState(initial?.to ?? today())
-  return { from, to, setFrom, setTo, valid: /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= to }
+/**
+ * The date range of a report, defaulting to today. Dates are the outlet-local business dates the server stores, so
+ * `timeZone` is the outlet's; the default follows it even when it arrives after the first render.
+ */
+export function useRange(timeZone: string | undefined, initial?: { from: string | null; to: string | null }) {
+  const [pickedFrom, setFrom] = useState(initial?.from ?? null)
+  const [pickedTo, setTo] = useState(initial?.to ?? null)
+  const day = today(timeZone)
+  const from = pickedFrom ?? day
+  const to = pickedTo ?? day
+  return { from, to, day, setFrom, setTo, valid: /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= to }
 }
 
 export function RangeFields({ range }: { range: ReturnType<typeof useRange> }) {
-  const presets = presetRanges()
+  const presets = presetRanges(range.day)
   return <div className="space-y-2.5">
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Rentang tanggal cepat">
       {presets.map((p) => {

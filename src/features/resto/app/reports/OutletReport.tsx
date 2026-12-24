@@ -29,7 +29,7 @@ function View({ company, outlet }: { company: MeCompany; outlet: MeOutlet }) {
   const outletId = outlet.id
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const range = useRange({ from: params.get('from'), to: params.get('to') })
+  const range = useRange(outlet.timezone, { from: params.get('from'), to: params.get('to') })
   const shiftId = params.get('shiftId')
   const cashierId = params.get('cashierId')
   const canAllOutlets = company.admin && company.outlets.length > 1
