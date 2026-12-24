@@ -608,6 +608,21 @@ const plugin = definePlugin({
       name: 'resto_0017_history_on_line',
       sql: `ALTER TABLE resto_bill_items ADD COLUMN history TEXT NOT NULL DEFAULT '[]';`,
     },
+    {
+      // A backup writes each value as one SQL literal, and Cloudflare's SQLite refuses statements over 100 KB: slides
+      // are kept in pieces of 40,000 bytes (80 KB in hex).
+      name: 'resto_0018_slide_chunks',
+      sql: `CREATE TABLE resto_display_slide_chunks (
+    slide_id INTEGER NOT NULL REFERENCES resto_display_slides(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY (slide_id, seq)
+  ) WITHOUT ROWID;
+  INSERT INTO resto_display_slide_chunks (slide_id, seq, data)
+    WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x < 37)
+    SELECT s.id, n.x, substr(s.data, n.x * 40000 + 1, 40000) FROM resto_display_slides s JOIN n ON n.x * 40000 < length(s.data);
+  ALTER TABLE resto_display_slides DROP COLUMN data;`,
+    },
   ],
   rowlessTables: ['resto_screen_pairings'],
   /** Pings are answered by the runtime, so an idle socket never wakes the object. */

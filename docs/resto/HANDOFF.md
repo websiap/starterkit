@@ -28,7 +28,7 @@ The open findings below: the user has not decided which to fix before selling.
 Open findings:
 
 - The customer display has one active bill per outlet: two cashiers overwrite each other's.
-- Promo slides are BLOBs in the Durable Object (up to 12 MB per outlet), against the media rule in `AGENTS.md`. A backup writes each as one SQL literal (up to 3 MB), over the 100 KB statement limit, so it likely could not be restored as written (inferred, not tested; the app has no restore).
+- Promo slides are BLOBs in the Durable Object (up to 12 MB per outlet), against the media rule in `AGENTS.md`. Since `resto_0018` they are stored in 40,000-byte pieces, so every statement of a backup is under Cloudflare's 100 KB. The app has no restore; production is restored with point-in-time recovery (README).
 - Kiosk actions are audited under the manager who paired the screen, with nothing that names the screen.
 - The shift recap's paid voids are not limited in time.
 - Report date presets use the device's timezone, not the outlet's.

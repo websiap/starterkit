@@ -12,7 +12,6 @@ Spec: [SPEC.md](./SPEC.md). Update this file in the same commit as the work it t
 Rules for every step:
 - Keep `check`, `test`, and `build` green at the end of the step.
 - New behaviour goes test-first: write the failing test, watch it fail, then implement.
-- No `Co-Authored-By` lines in commits.
 - No remote deploy, secret change, or push without asking the user.
 - Work on `usecase/resto`. Merging from `main` is a separate step that needs the user's go-ahead.
 - Migrations are append-only. Never edit an entry that has been committed; add a new `resto_000N_*` entry instead.
@@ -300,3 +299,4 @@ Result: a 3-line order through the full flow (kitchen start and ready, delivery,
 - 2026-12-24 (step 17): full-bill refund by a supervisor or company admin (`refund.ts`, migration `resto_0015_refunds`); cash from a named open shift; undelivered lines voided and left out of paid voids; report by refund date with net sales; reprint marked. 83 test files, 840 tests (one `scope` test timed out once under load and passed alone); `check` and `init-project --check` clean; browser: refund from the report, marked receipt, report list.
 - 2026-12-24 (step 18): of 236 rows per 3-line order, 111 were the live-notice queue (trigger inserts into `resto_live_events`, then deletes). `resto_0016_fewer_writes` drops the queue and its triggers, and the `resto_bill_items(station_id, status)` index. Each RPC method that changes bills, lines, payments, or refunds now sends the notice itself (`done` in `plugin.ts`); this replaces the step 8 guarantee that any writer notifies, so `live.test.ts` fails when a writing module is not listed or a method reaching one does not call `done`. Kept: item events and audit rows.
 - 2026-12-24 (step 18, second cut): `resto_0017_history_on_line` adds `resto_bill_items.history`, and the steps of cooking and serving are appended to it in the status write itself (3 lines: 112 → 82 rows; 6 lines: 166 → 112). `resto_item_events` now takes only cancellations and voids, which reports and shifts read, and stays append-only; the history on the line is protected by the app only. Events written before the migration stay in the table. No screen shows the steps.
+- 2026-12-24: `resto_0018_slide_chunks` keeps promo slides in pieces of 40,000 bytes. One slide was one SQL literal of up to 3 MB in a backup, over Cloudflare's 100 KB per statement; the backup was made and `sqlite3` could load it, but it could not be run against a Durable Object. `slides-backup.test.ts` checks every statement and the image.

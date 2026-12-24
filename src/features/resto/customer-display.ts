@@ -19,6 +19,8 @@ import { authorize, notFound } from './scope'
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 const SEEN_EVERY_MS = 60_000
+/** Bytes of a slide per row, so a backup's statement for one row stays under Cloudflare's 100 KB (resto_0018). */
+const SLIDE_CHUNK = 40_000
 const HASH = /^[a-f0-9]{64}$/
 const DEFAULT_WELCOME = 'Selamat datang! Terima kasih sudah berkunjung.'
 const now = () => new Date().toISOString()
@@ -133,9 +135,12 @@ export function addDisplaySlide(storage: Storage, state: DurableObjectState, use
     if (count >= MAX_DISPLAY_SLIDES) return { error: `Maksimal ${MAX_DISPLAY_SLIDES} gambar slideshow per outlet.`, status: 400 }
     const maxOrder = sql.exec<{ m: number | null }>('SELECT max(sort_order) AS m FROM resto_display_slides WHERE outlet_id = ?', outletId).one().m ?? -1
     const row = sql.exec<{ id: number; sort_order: number }>(
-      'INSERT INTO resto_display_slides (outlet_id, mime, data, sort_order) VALUES (?, ?, ?, ?) RETURNING id, sort_order',
-      outletId, mime, bytes, maxOrder + 1,
+      'INSERT INTO resto_display_slides (outlet_id, mime, sort_order) VALUES (?, ?, ?) RETURNING id, sort_order',
+      outletId, mime, maxOrder + 1,
     ).one()
+    for (let seq = 0; seq * SLIDE_CHUNK < bytes.length; seq++) {
+      sql.exec('INSERT INTO resto_display_slide_chunks (slide_id, seq, data) VALUES (?, ?, ?)', row.id, seq, bytes.slice(seq * SLIDE_CHUNK, (seq + 1) * SLIDE_CHUNK))
+    }
     return { slide: { id: row.id, sortOrder: row.sort_order } }
   })
   if (!('error' in result)) notifyOutlet(state, outletId)
@@ -178,12 +183,21 @@ export function deleteDisplaySlide(storage: Storage, state: DurableObjectState, 
   return result
 }
 
+/** The image of a slide of this outlet, put together from its pieces. */
+function slideImage(sql: SqlStorage, outletId: number, slideId: number): { mime: string; data: Uint8Array } | RestoError {
+  const slide = sql.exec<{ mime: string }>('SELECT mime FROM resto_display_slides WHERE id = ? AND outlet_id = ?', slideId, outletId).toArray()[0]
+  if (!slide) return notFound
+  const chunks = sql.exec<{ data: ArrayBuffer }>('SELECT data FROM resto_display_slide_chunks WHERE slide_id = ? ORDER BY seq', slideId).toArray().map(c => new Uint8Array(c.data))
+  const data = new Uint8Array(chunks.reduce((sum, c) => sum + c.length, 0))
+  chunks.reduce((at, c) => { data.set(c, at); return at + c.length }, 0)
+  return { mime: slide.mime, data }
+}
+
 /** Reads a slide image for an authenticated outlet member. */
 export function readOutletSlideImage(sql: SqlStorage, userId: number, outletId: number, slideId: number): { mime: string; data: Uint8Array } | RestoError {
   const scope = authorize(sql, userId, { outletId }, 'cashier')
   if ('error' in scope) return scope
-  const row = sql.exec<{ mime: string; data: ArrayBuffer }>('SELECT mime, data FROM resto_display_slides WHERE id = ? AND outlet_id = ?', slideId, outletId).toArray()[0]
-  return row ? { mime: row.mime, data: new Uint8Array(row.data) } : notFound
+  return slideImage(sql, outletId, slideId)
 }
 
 /** Reads a slide image for a paired customer screen. */
@@ -191,8 +205,7 @@ export function readScreenSlideImage(sql: SqlStorage, tokenHash: string, slideId
   if (!HASH.test(tokenHash)) return { error: 'Layar belum dipasangkan.', status: 401 }
   const screen = sql.exec<{ outlet_id: number }>('SELECT outlet_id FROM resto_screens WHERE token_hash = ? AND kind = ? AND revoked_at IS NULL', tokenHash, 'customer').toArray()[0]
   if (!screen) return { error: 'Layar pelanggan belum dipasangkan atau sudah dicabut.', status: 401 }
-  const row = sql.exec<{ mime: string; data: ArrayBuffer }>('SELECT mime, data FROM resto_display_slides WHERE id = ? AND outlet_id = ?', slideId, screen.outlet_id).toArray()[0]
-  return row ? { mime: row.mime, data: new Uint8Array(row.data) } : notFound
+  return slideImage(sql, screen.outlet_id, slideId)
 }
 
 /** Live payload for a paired customer display screen. Updates last_seen_at at most once per minute. */
