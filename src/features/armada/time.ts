@@ -50,3 +50,31 @@ export function addMonths(month: string, count: number): string {
 
 /** `[start, end)` of a month in the office's zone. */
 export const monthRange = (month: string, timeZone: string) => ({ start: dayStart(`${month}-01`, timeZone), end: dayStart(`${addMonths(month, 1)}-01`, timeZone) })
+
+// Texts for people, in the office's zone
+
+const parts = (ms: number, timeZone: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('id-ID', { timeZone, ...options }).format(ms)
+/** `09.00` */
+export const clockText = (ms: number, timeZone: string) => wallOf(ms, timeZone).slice(11).replace(':', '.')
+/** `Rab, 10 Mar 2027` */
+export const dayText = (ms: number, timeZone: string) => parts(ms, timeZone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+export const momentText = (ms: number, timeZone: string) => `${dayText(ms, timeZone)}, ${clockText(ms, timeZone)}`
+/** `Rab, 10 Mar 2027, 09.00–12.00`, or both days when it ends on another one. An end at 00.00 belongs to the day before as 24.00. */
+export function rangeText(start: number, end: number, timeZone: string): string {
+  const midnight = clockText(end, timeZone) === '00.00' && end > start
+  const last = midnight ? end - 1 : end, until = midnight ? '24.00' : clockText(end, timeZone)
+  return dayOf(start, timeZone) === dayOf(last, timeZone)
+    ? `${momentText(start, timeZone)}–${until}`
+    : `${momentText(start, timeZone)} – ${dayText(last, timeZone)}, ${until}`
+}
+/** `1 hari 2 jam 30 menit` */
+export function durationText(ms: number): string {
+  const minutes = Math.round(ms / MINUTE)
+  const pieces = [[Math.floor(minutes / 1440), 'hari'], [Math.floor(minutes / 60) % 24, 'jam'], [minutes % 60, 'menit']] as const
+  return pieces.filter(([count]) => count > 0).map(([count, unit]) => `${count} ${unit}`).join(' ') || '0 menit'
+}
+
+/** Moves a wall-clock time by `ms`. The office's zones have no daylight saving, so clock time and real time run alike. */
+export const addWall = (wall: string, ms: number) => new Date(Date.parse(`${wall}:00Z`) + ms).toISOString().slice(0, 16)
+/** The next full hour on the office's clock: 08.10 → 09.00. */
+export const nextHour = (now: number, timeZone: string) => addWall(`${wallOf(now, timeZone).slice(0, 13)}:00`, HOUR)

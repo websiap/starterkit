@@ -1,6 +1,6 @@
 # Armada: build plan
 
-Status: phase 2, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 3, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -40,10 +40,10 @@ Exit: an admin adds an employee and cars; the employee signs in with a phone num
 
 ### 2. Booking a car
 
-- [ ] The shown status, in TypeScript and as SQL, tested against each other; `overlap.ts`; `armadaFreeCars`.
-- [ ] `armadaCreateBooking` with every condition of SPEC 6 and the first history line; own list and detail; cancelling by the booker; deleting a car, now that bookings can refuse it.
-- [ ] `/app/pesan`: three steps, duration buttons, the way back after a collision, "Pesan Ulang".
-- [ ] `/app/pesanan` with tabs, and the detail page with history.
+- [x] The shown status, in TypeScript and as SQL, tested against each other; `overlap.ts`; `armadaFreeCars`.
+- [x] `armadaCreateBooking` with every condition of SPEC 6 and the first history line; own list and detail; cancelling by the booker; deleting a car, now that bookings can refuse it.
+- [x] `/app/pesan`: three steps, duration buttons, the way back after a collision, "Pesan Ulang".
+- [x] `/app/pesanan` with tabs, and the detail page with history.
 
 Exit: an employee books a free car, sees it waiting, and cancels it; a second booking of the same time is refused. Tests: TC-04, TC-05, TC-06, TC-07, TC-08, TC-10, TC-11, TC-12, TC-13, TC-23.
 
@@ -99,3 +99,4 @@ Email and reminders, car photos, drivers, a log of real kilometres, maintenance 
 - 2026-12-25: the earlier app studied; six questions answered and the time zone setting added (user). SPEC and this plan written (f9202bd67).
 - 2026-12-25: SPEC approved with its proposals as decisions; no prototypes (user).
 - 2026-12-25: phase 1 built. The starter's "Pengguna" page writes "Member", not the project's "Pegawai": its text is fixed there (reported, not worked around).
+- 2026-12-25: a plate is unique without its spaces (review of phase 1): `armada_0002_plate_unspaced`. Phase 2 built.

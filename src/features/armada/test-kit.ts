@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { vi } from 'vitest'
 import { database } from '@/server/db'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
-import type { Car } from './contract'
+import type { BookingDetail, Car } from './contract'
 
 // Helpers for the plugin's tests only (never imported by the Worker).
 
@@ -53,3 +53,14 @@ export async function newCar(o: Office, over: Record<string, unknown> = {}): Pro
 }
 
 export const errorOf = async (response: Response) => ({ status: response.status, error: (await response.json<{ error?: string }>()).error })
+
+/** Times are the office's wall clock. */
+export const bookingBody = (car: { id: number }, start: string, end: string, over: Record<string, unknown> = {}) =>
+  ({ car_id: car.id, start, end, purpose: 'dinas', destination: 'Bandung', distance_km: 120, ...over })
+
+/** Books through the API, as the admin unless a cookie is given. */
+export async function newBooking(o: Office, car: { id: number }, start: string, end: string, over: Record<string, unknown> = {}, cookie = o.admin): Promise<BookingDetail> {
+  const response = await o.post('/api/armada/bookings', bookingBody(car, start, end, over), cookie)
+  if (response.status !== 201) throw new Error(`booking failed: ${response.status} ${await response.text()}`)
+  return response.json<BookingDetail>()
+}

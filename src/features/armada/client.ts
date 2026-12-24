@@ -1,9 +1,11 @@
-import { Car, Home } from 'lucide-react'
+import { CalendarPlus, Car, ClipboardList, Home } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
+    { area: 'app', path: '/app/pesan', label: 'Pesan Mobil', shortLabel: 'Pesan', icon: CalendarPlus, order: 1 },
+    { area: 'app', path: '/app/pesanan', label: 'Pesanan Saya', shortLabel: 'Pesanan', icon: ClipboardList, order: 2 },
     { area: 'admin', path: '/admin/mobil', label: 'Mobil', icon: Car, order: 5 },
   ],
 })

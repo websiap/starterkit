@@ -1,6 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import * as bookings from './bookings'
 import * as cars from './cars'
-import type { CarInput } from './contract'
+import type { BookingInput, CarInput } from './contract'
 
 // Shared office cars: cars, bookings, approval, calendar, report (docs/armada/SPEC.md).
 const plugin = definePlugin({
@@ -61,11 +62,21 @@ const plugin = definePlugin({
   CREATE INDEX armada_notifications_user ON armada_notifications(user_id, id);
   CREATE INDEX armada_notifications_unread ON armada_notifications(user_id) WHERE read_at IS NULL;`,
     },
+    {
+      // 'B1234XY' and 'B 1234 XY' are one plate.
+      name: 'armada_0002_plate_unspaced',
+      sql: "CREATE UNIQUE INDEX armada_cars_plate_unspaced ON armada_cars(replace(plate, ' ', ''));",
+    },
   ],
   rpc: {
     armadaListCars: read(({ sql }: RpcContext, search: string) => cars.listCars(sql, search)),
     armadaSaveCar: write(({ storage }: RpcContext, input: CarInput, id?: number) => cars.saveCar(storage, input, id)),
     armadaDeleteCar: write(({ storage }: RpcContext, id: number) => cars.deleteCar(storage, id)),
+    armadaFreeCars: read(({ sql }: RpcContext, times: { start: string; end: string }) => bookings.freeCars(sql, times)),
+    armadaListOwnBookings: read(({ sql }: RpcContext, userId: number, search: string) => bookings.listOwnBookings(sql, userId, search)),
+    armadaGetBooking: read(({ sql }: RpcContext, userId: number, id: number) => bookings.getBooking(sql, userId, id)),
+    armadaCreateBooking: write(({ storage }: RpcContext, userId: number, input: BookingInput) => bookings.createBooking(storage, userId, input)),
+    armadaCancelBooking: write(({ storage }: RpcContext, userId: number, id: number, note: string | null) => bookings.cancelBooking(storage, userId, id, note)),
   },
 })
 export default plugin

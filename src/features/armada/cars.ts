@@ -31,7 +31,7 @@ export function saveCar(storage: DurableObjectStorage, input: CarInput, id?: num
   const { sql } = storage
   return storage.transactionSync(() => {
     if (id !== undefined && !getCar(sql, id)) return noCar()
-    if (sql.exec('SELECT 1 FROM armada_cars WHERE plate = ? AND id IS NOT ?', input.plate, id ?? null).toArray().length) return conflict('Nomor polisi sudah dipakai mobil lain.')
+    if (sql.exec("SELECT 1 FROM armada_cars WHERE replace(plate, ' ', '') = replace(?, ' ', '') AND id IS NOT ?", input.plate, id ?? null).toArray().length) return conflict('Nomor polisi sudah dipakai mobil lain.')
     const values = [input.name, input.plate, input.seats, input.fuel, JSON.stringify(input.features), input.notes, Number(input.available)]
     const row = id === undefined
       ? sql.exec<CarRow>(`INSERT INTO armada_cars (name, plate, seats, fuel, features, notes, available, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${CAR_COLUMNS}`, ...values, new Date(now).toISOString()).one()

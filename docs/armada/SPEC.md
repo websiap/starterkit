@@ -68,7 +68,7 @@ One plugin, `armada`. Its tables start with `armada_`. Instants are UTC ISO stri
 |---|---|
 | `id` | integer key |
 | `name` | 1–100 characters |
-| `plate` | unique; stored in capitals with single spaces (`b 1234  xy` → `B 1234 XY`); 1–15 characters |
+| `plate` | stored in capitals with single spaces (`b 1234  xy` → `B 1234 XY`); 1–15 characters; unique without its spaces (`B1234XY` is the same plate) |
 | `seats` | whole number, 1–60 |
 | `fuel` | `bensin`, `solar`, `listrik`, `hibrida`, or null |
 | `features` | JSON list out of a fixed set: AC, Radio, Bluetooth, USB |
@@ -312,7 +312,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 |---|---|
 | TC-01 | `0812-3456-7890`, `+62 812 3456 7890`, and `6281234567890` sign in to one account; signup is refused and its setting cannot be saved. |
 | TC-02 | A member gets 403 on every admin route, and 404 for reading, cancelling, or finishing another person's booking. |
-| TC-03 | A plate that differs only in capitals or spaces is refused; seats outside 1–60 are refused. |
+| TC-03 | A plate that differs only in capitals or spaces (`b 1234 xy`, `B1234XY`) is refused; seats outside 1–60 are refused. |
 | TC-04 | A car without bookings is deleted; one with bookings is not. |
 | TC-05 | With the clock at 00.30 WIB, a booking for 01.00 "today" is accepted and lands on that WIB day in the calendar; the same holds in WIT at 00.30 WIT. |
 | TC-06 | One wall-clock time gives instants one hour apart in WIB and WITA; changing the setting keeps stored instants. |
