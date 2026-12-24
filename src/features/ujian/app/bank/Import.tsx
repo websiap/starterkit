@@ -3,7 +3,7 @@
 // saved before the teacher has seen it.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, Download, FileUp, Library, Loader2, Pencil, X } from 'lucide-react'
+import { AlertCircle, Download, FileUp, Library, Loader2, Pencil, Sparkles, X } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
@@ -24,6 +24,7 @@ import { Editor } from './Editor'
 import { useFiles } from './TextArea'
 import type { Draft } from './types'
 import { uploadFile } from './upload'
+import { Write, useAi } from './Write'
 
 const SAMPLE = `Bacaan untuk soal 1-2:
 Kopi luwak berasal dari biji kopi yang dimakan luwak.
@@ -63,7 +64,7 @@ export default function ImportPage() {
 function Reader({ page }: { page: BankPage }) {
   const { bank } = page, navigate = useNavigate(), files = useFiles(), picker = useRef<HTMLInputElement>(null)
   // From text the list follows the text; from a sheet it is kept here, and each question can be corrected in the editor.
-  const [text, setText] = useState(''), [sheet, setSheet] = useState<Found | null>(null), [pictures, setPictures] = useState<Map<string, Blob>>(new Map()), [busy, setBusy] = useState(''), [error, setError] = useState(''), [editing, setEditing] = useState<number | null>(null)
+  const [text, setText] = useState(''), [sheet, setSheet] = useState<Found | null>(null), [pictures, setPictures] = useState<Map<string, Blob>>(new Map()), [busy, setBusy] = useState(''), [error, setError] = useState(''), [editing, setEditing] = useState<number | null>(null), ai = useAi(), [writing, setWriting] = useState(false), [written, setWritten] = useState(false)
   const parsed = useMemo(() => parseQuestions(text), [text]), found = sheet ?? parsed, { questions, passages } = found
   const bypass = useUnsaved(questions.length > 0, busy !== '')
   const urls = useMemo(() => new Map([...pictures].map(([name, blob]) => [name, URL.createObjectURL(blob)])), [pictures])
@@ -116,7 +117,8 @@ function Reader({ page }: { page: BankPage }) {
         <input ref={picker} type="file" accept=".docx,.xlsx" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void read(file) }} />
         <Button variant="ghost" size="sm" onClick={() => void template().catch(failed)}><Download />Unduh contoh Excel</Button>
         {sheet ? <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm"><span className="flex-1">Soal dibaca dari Excel. Perbaiki di sini lewat tombol Ubah, atau perbaiki berkasnya lalu pilih lagi.</span><Button variant="outline" size="sm" onClick={() => setSheet(null)}>Ganti sumber</Button></div>
-          : <div className="space-y-2"><div className="flex items-end justify-between"><Label htmlFor="import-text">Atau tempel teks</Label>{!text && <Button variant="ghost" size="sm" onClick={() => setText(SAMPLE)}>Pakai contoh</Button>}</div>
+          : <div className="space-y-2"><div className="flex items-end justify-between gap-2"><Label htmlFor="import-text">Atau tempel teks</Label><span className="flex flex-wrap justify-end gap-1">{!text && <Button variant="ghost" size="sm" onClick={() => setText(SAMPLE)}>Pakai contoh</Button>}{ai && <Button variant="outline" size="sm" disabled={!!busy} onClick={() => setWriting(true)}><Sparkles />Buat soal dari materi</Button>}</span></div>
+            {written && text && <p role="note" className="rounded-md bg-warning/10 px-3 py-2 text-sm">Soal ini ditulis AI, yang bisa keliru. Periksa setiap soal dan kuncinya sebelum menyimpan.</p>}
             <Textarea id="import-text" className="max-h-[60svh] min-h-72 bg-card font-mono md:text-xs" spellCheck={false} disabled={!!busy} placeholder={'1. Pertanyaan\nA. Pilihan\nB. Pilihan\nKunci: B'} value={text} onChange={event => { setText(event.target.value); setError('') }} />
             {pictures.size > 0 && <p className="text-xs text-muted-foreground">Gambar dari Word tertulis sebagai ![](file:gambar-001). Biarkan tandanya, supaya gambarnya ikut.</p>}</div>}
         {!files && <p role="note" className="rounded-md bg-muted px-3 py-2 text-sm">{NO_FILES} Soal tanpa gambar tetap bisa diimpor.</p>}
@@ -129,6 +131,7 @@ function Reader({ page }: { page: BankPage }) {
         {bad > 0 && <p className="text-sm text-muted-foreground">Soal yang bermasalah tidak ikut disimpan. {sheet ? 'Tekan Ubah untuk memperbaikinya.' : 'Perbaiki teksnya, hasilnya langsung berubah.'}</p>}
         <FileUrl value={name => urls.get(name) ?? `/api/ujian/banks/${bank.id}/files/${name}`}><List found={found} problem={problem} edit={sheet ? setEditing : null} drop={at => change(at, null)} /></FileUrl></>}</section>
     </div>
+    {writing && <Write bank={bank.id} onClose={() => setWriting(false)} onDone={made => { setText(old => old.trim() ? `${old.trimEnd()}\n\n${made}` : made); setWritten(true); setError('') }} />}
     {edited && <Editor key={editing} page={page} start={{ ...edited, id: null, passage_id: null, audio_id: null, audio_plays: 0, active: true } as Draft} number={edited.n} onClose={() => setEditing(null)} step={() => null} onNew={() => {}}
       keep={draft => { const question = { type: draft.type, body: draft.body, content: draft.content as FoundQuestion['content'], explanation: draft.explanation, points: draft.points, tags: draft.tags, passage: edited.passage }; change(editing!, { ...question, n: edited.n, problem: problemOf(question) }); setEditing(null) }} />}
   </div>

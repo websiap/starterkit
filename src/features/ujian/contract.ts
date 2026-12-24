@@ -112,10 +112,13 @@ export type ItemFigures = {
   options: { t: string; ok: boolean; chosen: number; idle: boolean }[] | null
   check: 'gap' | 'hard' | null
 }
+/** What AI can write: the types the import box reads. */
+export const AI_TYPES = ['single', 'multiple', 'short', 'blank', 'essay'] as const
+export type Suggestion = { attempt: number; points: number; reason: string }
 /** What the cards show. Only admins get them (SPEC 13). */
 export type LoginCard = { id: number; number: string; name: string; group: string; pin: string }
 
-export const LIMITS = { body: 10_000, passage: 20_000, explanation: 5_000, rubric: 5_000, option: 2_000, answer: 200, essay: 20_000, examQuestions: 200, bankQuestions: 1_000, importRows: 200, importTotal: 2_000 } as const
+export const LIMITS = { body: 10_000, passage: 20_000, explanation: 5_000, rubric: 5_000, option: 2_000, answer: 200, essay: 20_000, examQuestions: 200, bankQuestions: 1_000, importRows: 200, importTotal: 2_000, aiMaterial: 20_000, aiQuestions: 20, aiAnswers: 20 } as const
 
 /** Drafts that would lose something: titles of one's own exams, and how many belong to others. */
 export type Used = { titles: string[]; others: number }

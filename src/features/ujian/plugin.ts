@@ -1,4 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import * as ai from './ai'
 import * as attempts from './attempts'
 import * as banks from './banks'
 import { isError } from './contract'
@@ -114,6 +115,10 @@ const plugin = definePlugin({
     ujianKeyCorrect: change(results.correctExamKey),
     ujianEssays: look(results.essayPage),
     ujianEssayGrade: change(results.gradeEssays),
+
+    ujianAi: read(ai.aiOn),
+    ujianAiBank: read(ai.aiForBank),
+    ujianAiEssays: read(ai.aiForEssays),
 
     ujianLogin: change(participants.login),
     ujianLogout: change(participants.logout),

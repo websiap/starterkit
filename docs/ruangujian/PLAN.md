@@ -1,6 +1,6 @@
 # RuangUjian: build plan
 
-Status: phase 9, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 10, step 1 (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -112,8 +112,8 @@ Exit: a teacher sees which questions to repair, and a school prints what it need
 
 ### 9. AI help
 
-- [ ] Settings (provider, model, encrypted key) and the client (`usecase/sapabot` `agent/client.ts`, without tools and tiers).
-- [ ] Questions from a text into the import preview; suggested essay scores.
+- [x] Settings (provider, model, encrypted key) and the client (`usecase/sapabot` `agent/client.ts`, without tools and tiers).
+- [x] Questions from a text into the import preview; suggested essay scores.
 
 Exit: with a key the buttons show and only suggest; without one nothing shows. Tests: TC-33.
 
@@ -184,6 +184,11 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - **"Daya beda" uses attempts with a complete score**: with ungraded essays it says "Menunggu koreksi uraian".
 - **Cards are printed for everybody, one group, or people picked in the list**; the inactive get none. Whoever may watch a session may print its attendance list; for an open session nobody has entered yet, it has 25 empty rows.
 - **The recap starts a new page for each group**, sorted by name, with those who did not take part, the average, and a place for the exam owner's signature.
+- **AI writes questions as import text**, not as a list, so the teacher corrects them in the same box; that is why it offers five types. They are added below what the box already holds.
+- **AI has a switch of its own** ("Pakai bantuan AI") besides provider, model, and key. Providers: Anthropic, OpenAI, Google, xAI, or another address that speaks OpenAI's language. Changing the provider or address deletes the saved key.
+- **A refused key, an unknown model, and an empty quota have messages of their own**, because an admin can do something about them; everything else says "AI tidak menjawab".
+- **A suggested score is only saved with "Pakai", Enter, or an own number**; leaving the field does not save it. It is rounded to quarters.
+- **There is no limit on how often staff ask AI**; the provider's own spending limit is the place for that.
 
 ## Progress log
 
@@ -197,3 +202,4 @@ Chosen by the agent on 2026-12-25, for the user to confirm or change. Those that
 - 2026-12-25: phase 6. The tab Hasil: release, essays, figures, everybody's best, one person's answers, who never came, and an Excel file with three sheets; the participant's result with ranking, key, and explanations; correcting a key. In Chromium: three participants handed in all nine types, two essays were graded with names hidden, the result was announced, and it was read on a phone at 360 px.
 - 2026-12-25: phase 7. Import from text, `.docx`, and `.xlsx` with a preview, and a template with an example of every type. In Chromium: a Word file of 40 questions with automatic numbering, a picture, a power, and an equation; one line corrected, all 40 saved with the picture uploaded; then the template itself, one question changed in the editor. The Word file was made by a script after Word's format, not by Word itself.
 - 2026-12-25: phase 8. Item analysis in the tab Hasil, and the print pages. TC-36 in Chromium, printed to PDF: 45 cards on 6 pages, an attendance list of 70 on 3, and a recap of two groups, no row cut and the table heading repeated on every page. The import of phase 7 now also saves nothing when a later passage has no title.
+- 2026-12-25: phase 9. AI help: settings with an encrypted key, questions from a text into the import box, and suggested essay scores. Tests replace the provider; in Chromium at 1280 and 360 px this app's AI answers were replaced, so no real provider has been asked yet.

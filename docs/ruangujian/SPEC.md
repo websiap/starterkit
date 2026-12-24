@@ -321,7 +321,7 @@ Per question, over submitted attempts (first tries only), computed when opened:
 
 **AI** is off until an admin fills in a provider, model, and API key (stored encrypted). Without them the buttons are not shown.
 
-- **Buat soal dari materi**: up to 20,000 characters of text, up to 20 questions, chosen types. The result opens in the import preview; nothing is saved until the teacher saves it.
+- **Buat soal dari materi**: up to 20,000 characters of text, up to 20 questions, chosen from the five types the import text knows (single, multiple, short, blank, essay). The result opens in the import preview; nothing is saved until the teacher saves it.
 - **Sarankan nilai uraian**: a suggested score and one sentence of reason, for one answer or for up to 20 ungraded answers of a question. It fills the field as a suggestion; only the teacher's save counts.
 - Names, numbers, and groups are never sent. Text from the material or an answer is data, not instructions; a suggestion outside 0 to the maximum is dropped.
 - "AI tidak menjawab. Coba lagi, atau isi sendiri." The call is made in the Worker, outside the write lock.
