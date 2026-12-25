@@ -150,6 +150,9 @@ function SidebarProvider({
   )
 }
 
+/** Whether a click landed on a link or on something inside one (its icon, its label). */
+export const inLink = (target: EventTarget) => (target as Element).closest("a[href]") !== null
+
 function Sidebar({
   side = "left",
   variant = "sidebar",
@@ -198,7 +201,14 @@ function Sidebar({
             <SheetTitle>Sidebar</SheetTitle>
             <SheetDescription>Displays the mobile sidebar.</SheetDescription>
           </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
+          {/* Choosing a link closes the sheet, the current page's too. Enter on a link is a click as well, and a click in a
+              menu opened from the sidebar (the account menu) reaches this handler through React's tree. */}
+          <div
+            className="flex h-full w-full flex-col"
+            onClick={(event) => { if (inLink(event.target)) setOpenMobile(false) }}
+          >
+            {children}
+          </div>
         </SheetContent>
       </Sheet>
     )
