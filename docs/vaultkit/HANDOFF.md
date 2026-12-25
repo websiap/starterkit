@@ -4,8 +4,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
 
 ## Where things stand
 
-- Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`. Last release `vaultkit/v0.5.0` (PLAN stage 1, the web vault).
-- **PLAN stage 2 is built, committed, not pushed and not released:** page protection as response headers, import (`/app/import`), export
+- Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`. Release `vaultkit/v0.6.0` (PLAN stage 2); before it `v0.5.0` (stage 1, the web vault).
+- **PLAN stage 2 is done and in v0.6.0:** page protection as response headers, import (`/app/import`), export
   (`/app/export`), change of the master password (`/app/security`), and the rest of the stage 2 Bitwarden API (bulk, partial, purge, trash
   cleanup, password, KDF, stamp, key rotation). It needs migration `vaultkit_0004_trash` (one index).
 - Proven: `bun run check`, `init-project --check`, the full suite; browser at 360 px and 1280 px (dev server) and on a production build
@@ -13,11 +13,13 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
 - **Not proven:** a password change, KDF change, or key rotation started in an official app (only the CLI was tried, which has none of
   them; the API was called by a script with real keys). A real Chrome export file (the test file has its columns). Items the Android app made on
   the deploy, opened on the web (open since stage 1).
-- **Next**: the user approves the push and the release (next minor after `v0.5.0`), upgrades the deploy
+- **Next**: the user upgrades the deploy to v0.6.0
   (`https://vaultkit.websiap-dev.workers.dev`), and tries an import there. Then PLAN stage 3 (two-step login, devices).
 
 ## Good to know
 
+- The first unlock, login, or write after the upgrade to v0.6.0 deletes for good what has been in the trash for 30 days: restore what is still needed
+  before upgrading.
 - After the upgrade a web page that was open before it cannot save until the vault is opened again (it sends no stamp); it says so.
 - Dev: `bun run dev -- --port 5188 --strictPort`. Local admin: `admin@vaultkit.test` / `Password123!@#` (its vault's master
   password, local only: `kopi pagi di teras belakang`). The local vault holds test items, three of them forged on purpose:

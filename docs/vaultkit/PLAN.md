@@ -188,10 +188,12 @@ Needs open decision 3. Option: Workers KV instead of R2 (no payment card; 25 MB 
 
 ### Last. Release (only with the user's go-ahead)
 - [x] `vaultkit/v0.5.0`: stage 1, the web vault (user, 2026-12-25).
-- [ ] Tag the next version (the next minor after `vaultkit/v0.5.0`) per AGENTS.md "Releasing a project".
+- [x] `vaultkit/v0.6.0`: stage 2, import, export, change of the master password, the rest of the API (user, 2026-12-26).
+- [ ] Tag the next version (the next minor after `vaultkit/v0.6.0`) per AGENTS.md "Releasing a project".
 
 ## Log
 
+- 2026-12-26: Release `vaultkit/v0.6.0` approved (user): stage 2.
 - 2026-12-26: Stage 2 built. Choices made on the way, all in SPEC: every web write of encrypted data names the vault's stamp (a page that opened
   the vault before a key rotation would otherwise save items nobody can open); duplicates compare everything a person sees, not name and
   user name; the trash is cleaned on writes, unlocks, and logins instead of by an alarm; `rotate-user-keys` (no proof of the password) is
