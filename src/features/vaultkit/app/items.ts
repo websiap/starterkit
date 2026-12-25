@@ -3,7 +3,7 @@
 // show (passkeys, custom fields, match settings, fields it does not know) keeps its bytes.
 import { decryptText, decryptWith, encryptText, sha256B64, vaultKey, type VaultKey } from './crypto'
 
-type Json = Record<string, unknown>
+export type Json = Record<string, unknown>
 export type RawCipher = Json & {
   id: string; type: number; folderId: string | null; favorite: boolean; reprompt: number; revisionDate: string; deletedDate: string | null
 }
@@ -42,18 +42,18 @@ export const KINDS: Record<number, Kind> = {
   ] },
 }
 
-const OTHER: [part: string, label: string][] = [['bankAccount', 'Rekening bank'], ['passport', 'Paspor'], ['driversLicense', 'SIM']]
+export const OTHER: [part: string, label: string][] = [['bankAccount', 'Rekening bank'], ['passport', 'Paspor'], ['driversLicense', 'SIM']]
 export const kindLabel = (raw: RawCipher) => KINDS[raw.type]?.label ?? OTHER.find(([part]) => raw[part])?.[1] ?? 'Jenis lain'
 
 /** An item in the list. `problem`: why the web cannot read it (it is listed, and never saved over). */
 export type Item = { raw: RawCipher; name: string; username: string; websites: string[]; problem: string | null }
 
-const isObject = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value)
-const objects = (value: unknown): Json[] => Array.isArray(value) ? value.filter(isObject) : []
-const has = (value: unknown) => value !== null && value !== undefined && value !== ''
+export const isObject = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value)
+export const objects = (value: unknown): Json[] => Array.isArray(value) ? value.filter(isObject) : []
+export const has = (value: unknown) => value !== null && value !== undefined && value !== ''
 
 /** The key of an item's values: its own (wrapped by the user key) or, without one, the user key. */
-async function keyOf(raw: RawCipher, userKey: VaultKey): Promise<VaultKey> {
+export async function keyOf(raw: RawCipher, userKey: VaultKey): Promise<VaultKey> {
   return has(raw.key) ? vaultKey(await decryptWith(String(raw.key), userKey)) : userKey
 }
 const text = async (value: unknown, key: VaultKey) => has(value) ? decryptText(String(value), key) : ''

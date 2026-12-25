@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { LockKeyhole } from 'lucide-react'
-import type { VaultStatus } from '@/features/vaultkit/contract'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -10,10 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Label } from '@/ui/components/label'
 import { confirmMasterPassword, unlock, useVault } from './session'
 
-type Active = Extract<VaultStatus, { exists: true }>
-
-/** The master password field and its button: runs `onPassword`, shows its error, and forgets what was typed. */
-function MasterForm({ id, submit, busyLabel, onPassword }: { id: string; submit: string; busyLabel: string; onPassword: (password: string) => Promise<void> }) {
+/** One password field and its button (the master password, or a file's): runs `onPassword`, shows its error, and forgets what was typed. */
+export function MasterForm({ id, label = 'Master password', submit, busyLabel, onPassword }: { id: string; label?: string; submit: string; busyLabel: string; onPassword: (password: string) => Promise<void> }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -24,7 +21,7 @@ function MasterForm({ id, submit, busyLabel, onPassword }: { id: string; submit:
     event.preventDefault()
     event.stopPropagation()
     if (busy) return
-    if (!password) { setError('Isi master password.'); return }
+    if (!password) { setError(`Isi ${label.toLowerCase()}.`); return }
     setBusy(true)
     setError('')
     try { await onPassword(password) } catch (problem) {
@@ -36,7 +33,7 @@ function MasterForm({ id, submit, busyLabel, onPassword }: { id: string; submit:
 
   return <form className="space-y-4" onSubmit={onSubmit} noValidate>
     <div className="space-y-2">
-      <Label htmlFor={id}>Master password</Label>
+      <Label htmlFor={id}>{label}</Label>
       <PasswordInput ref={field} id={id} value={password} onChange={event => setPassword(event.target.value)} autoComplete="off" autoFocus disabled={busy}
         aria-invalid={error !== ''} aria-describedby={error ? `${id}-error` : undefined} />
     </div>
@@ -45,33 +42,33 @@ function MasterForm({ id, submit, busyLabel, onPassword }: { id: string; submit:
   </form>
 }
 
-export function Unlock({ status }: { status: Active }) {
+export function Unlock({ next = '/app' }: { next?: string }) {
   const { reason } = useVault()
   return <Card className="max-w-md">
     <CardHeader>
       <CardTitle className="flex items-center gap-2"><LockKeyhole className="size-5" aria-hidden /> Brankas terkunci</CardTitle>
       <CardDescription>
-        {reason === 'idle' ? 'Terkunci otomatis karena tidak dipakai. ' : ''}Isi master password untuk membuka isinya. Master password tidak dikirim ke server.
+        {reason === 'idle' ? 'Terkunci otomatis karena tidak dipakai. ' : reason === 'changed' ? 'Master password atau kunci brankas ini sudah diganti. ' : ''}Isi master password untuk membuka isinya. Master password tidak dikirim ke server.
       </CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
       {reason === 'session'
-        ? <Alert role="alert"><AlertDescription><span>Sesi akun Anda berakhir. <a className="font-medium underline" href="/login?next=%2Fapp">Masuk lagi</a> untuk membuka brankas.</span></AlertDescription></Alert>
-        : <MasterForm id="unlock" submit="Buka brankas" busyLabel="Membuka…" onPassword={password => unlock(password, status)} />}
+        ? <Alert role="alert"><AlertDescription><span>Sesi akun Anda berakhir. <a className="font-medium underline" href={`/login?next=${encodeURIComponent(next)}`}>Masuk lagi</a> untuk membuka brankas.</span></AlertDescription></Alert>
+        : <MasterForm id="unlock" submit="Buka brankas" busyLabel="Membuka…" onPassword={unlock} />}
       <p className="text-xs text-muted-foreground">Lupa master password? Tidak ada yang bisa memulihkannya. Periksa lembar darurat Anda.</p>
     </CardContent>
   </Card>
 }
 
 /** Bitwarden's "master password re-prompt" of an item. */
-export function Reprompt({ status, open, onClose, onPassed }: { status: Active; open: boolean; onClose: () => void; onPassed: () => void }) {
+export function Reprompt({ open, onClose, onPassed }: { open: boolean; onClose: () => void; onPassed: () => void }) {
   return <Dialog open={open} onOpenChange={next => { if (!next) onClose() }}>
     <DialogContent>
       <DialogHeader>
         <DialogTitle>Item ini dijaga</DialogTitle>
         <DialogDescription>Isi master password sekali lagi untuk melihat isinya.</DialogDescription>
       </DialogHeader>
-      <MasterForm id="reprompt" submit="Lihat item" busyLabel="Memeriksa…" onPassword={async password => { await confirmMasterPassword(password, status); onPassed() }} />
+      <MasterForm id="reprompt" submit="Lihat item" busyLabel="Memeriksa…" onPassword={async password => { await confirmMasterPassword(password); onPassed() }} />
     </DialogContent>
   </Dialog>
 }

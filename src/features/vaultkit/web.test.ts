@@ -12,8 +12,11 @@ const keys = { masterPasswordHash: HASH, key: enc(1), kdf: 0, kdfIterations: 600
 type Cipher = Record<string, unknown> & { id: string; revisionDate: string; deletedDate: string | null }
 type Folder = { id: string; name: string }
 
-const web = (cookie: string | undefined, path: string, method = 'GET', body?: unknown) =>
-  call(`/api/vaultkit${path}`, { method, cookie, ...(body === undefined ? {} : { body: body as Record<string, unknown> }) })
+/** A call of the web vault as the page makes it: a write carries the stamp the vault was opened with. */
+const web = async (cookie: string | undefined, path: string, method = 'GET', body?: unknown, stamp?: string) => {
+  const opened = stamp ?? (cookie && method !== 'GET' ? (await (await call('/api/vaultkit/vault', { cookie })).json<{ stamp?: string }>()).stamp : undefined)
+  return call(`/api/vaultkit${path}`, { method, cookie, headers: opened ? { 'X-Vault-Stamp': opened } : {}, ...(body === undefined ? {} : { body: body as Record<string, unknown> }) })
+}
 const vaultOf = async (cookie: string) => (await web(cookie, '/vault')).json<{ ciphers: Cipher[]; folders: Folder[] }>()
 
 const form = async (fields: Record<string, string>, ip?: string) => {
@@ -51,7 +54,7 @@ describe('web vault: unlock', () => {
     const wrong = await web(cookie, '/unlock', 'POST', { masterPasswordHash: WRONG })
     expect(wrong.status).toBe(400)
     expect(await wrong.json()).toEqual({ error: 'Master password salah.' })
-    expect(await (await web(cookie, '/unlock', 'POST', { masterPasswordHash: HASH })).json()).toEqual({ key: enc(1) })
+    expect(await (await web(cookie, '/unlock', 'POST', { masterPasswordHash: HASH })).json()).toEqual({ key: enc(1), stamp: expect.any(String) })
     expect(JSON.stringify(await (await web(cookie, '/vault')).json())).not.toContain(enc(1))
     expect((await web(cookie, '/unlock', 'POST', {})).status).toBe(400)
   })

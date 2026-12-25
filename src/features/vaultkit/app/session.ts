@@ -2,14 +2,14 @@
 // Locking drops them, and every component that shows plaintext unmounts because it renders from this state.
 import { useSyncExternalStore } from 'react'
 import type { VaultStatus } from '@/features/vaultkit/contract'
-import { request, RequestError } from '@/ui/shared'
+import { RequestError, send } from '@/ui/shared'
 import { unlockWith, encryptText, type VaultKey } from './crypto'
 import { openFolder, openItem, sealForm, type Folder, type Form, type Item, type RawCipher, type RawFolder } from './items'
 
-type Active = Extract<VaultStatus, { exists: true }>
-export type OpenVault = { key: VaultKey; items: Item[]; folders: Folder[]; loadedAt: number }
+/** `stamp`: the vault's security stamp when it was opened. Every write names it, so nothing sealed with a replaced key is stored. */
+export type OpenVault = { key: VaultKey; stamp: string; items: Item[]; folders: Folder[]; loadedAt: number }
 /** `reason`: why it locked, when the person did not ask for it. */
-export type VaultState = { vault: OpenVault | null; reason: 'idle' | 'session' | null }
+export type VaultState = { vault: OpenVault | null; reason: 'idle' | 'session' | 'changed' | null }
 
 let state: VaultState = { vault: null, reason: null }
 const listeners = new Set<() => void>()
@@ -39,7 +39,7 @@ function drop(reason: VaultState['reason']) {
 }
 /** Locks the vault here and in this browser's other tabs. */
 export function lock() { drop(null); channel?.postMessage('lock') }
-channel?.addEventListener('message', event => { if (event.data === 'lock') drop(null) })
+channel?.addEventListener('message', event => { if (event.data === 'lock') drop(null); if (event.data === 'changed') drop('changed') })
 
 /** Locks after inactivity. The clock is compared, not a timer trusted: time asleep counts. */
 function watch() {
@@ -67,38 +67,50 @@ function watch() {
 
 // ---- Server ----
 
-/** A call of the web vault. An ended session, or a vault that was turned off, locks it. */
-async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  try { return await request<T>(`/api/vaultkit${path}`, method, body) } catch (error) {
-    if (error instanceof RequestError && (error.status === 401 || error.status === 403)) drop(error.status === 401 ? 'session' : null)
-    throw error
-  }
+/**
+ * A call of the web vault. An ended session, a vault that was turned off, or a replaced master password or key locks it. `stamp`
+ * comes from the same open vault as the key that sealed `body`.
+ */
+async function api<T>(path: string, method = 'GET', body?: unknown, stamp?: string): Promise<T> {
+  const form = body instanceof FormData
+  const response = await send(`/api/vaultkit${path}`, {
+    method, headers: { ...(form ? {} : { 'Content-Type': 'application/json' }), ...(stamp ? { 'X-Vault-Stamp': stamp } : {}) },
+    body: body === undefined ? undefined : form ? body : JSON.stringify(body),
+  })
+  const data = await response.json().catch(() => undefined) as (T & { error?: string; relock?: boolean }) | undefined
+  if (response.ok && data !== undefined) return data
+  if (response.status === 401 || response.status === 403) drop(response.status === 401 ? 'session' : null)
+  if (data?.relock) drop('changed')
+  throw new RequestError(data?.error || 'Permintaan gagal. Coba lagi.', response.status, data ?? {})
 }
 
-type RawVault = { ciphers: RawCipher[]; folders: RawFolder[] }
-async function load(key: VaultKey): Promise<OpenVault> {
+type RawVault = { stamp: string; ciphers: RawCipher[]; folders: RawFolder[] }
+async function load({ key, stamp }: Pick<OpenVault, 'key' | 'stamp'>): Promise<OpenVault> {
   const raw = await api<RawVault>('/vault')
+  if (raw.stamp !== stamp) { drop('changed'); throw new Error('Master password atau kunci brankas ini baru saja diganti. Buka lagi brankasnya.') }
   const [items, folders] = await Promise.all([Promise.all(raw.ciphers.map(cipher => openItem(cipher, key))), Promise.all(raw.folders.map(folder => openFolder(folder, key)))])
-  return { key, items, folders: sorted(folders), loadedAt: Date.now() }
+  return { key, stamp, items, folders: sorted(folders), loadedAt: Date.now() }
 }
 const sorted = (folders: Folder[]) => [...folders].sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base', numeric: true }))
 
-/** The user key, for the right master password only; the server counts wrong ones. */
-async function userKey(password: string, status: Active): Promise<VaultKey> {
+/** The user key, for the right master password only; the server counts wrong ones. The KDF is asked anew: another device may have changed it. */
+async function userKey(password: string): Promise<Pick<OpenVault, 'key' | 'stamp'>> {
+  const status = await api<VaultStatus>('/status')
+  if (!status.exists) throw new Error('Brankas belum diaktifkan.')
   if (status.kdf.kdf !== 0) throw new Error('Brankas ini memakai Argon2id, yang belum bisa dibuka di web. Buka dengan aplikasi Bitwarden.')
   const unlocking = await unlockWith(password, status.email, status.kdf.kdfIterations)
-  const { key } = await api<{ key: string }>('/unlock', 'POST', { masterPasswordHash: unlocking.hash })
-  return unlocking.open(key).catch(() => { throw new Error('Kunci brankas tidak bisa dibuka. Coba lagi, atau pakai aplikasi Bitwarden.') })
+  const { key, stamp } = await api<{ key: string; stamp: string }>('/unlock', 'POST', { masterPasswordHash: unlocking.hash })
+  return { stamp, key: await unlocking.open(key).catch(() => { throw new Error('Kunci brankas tidak bisa dibuka. Coba lagi, atau pakai aplikasi Bitwarden.') }) }
 }
 
-export async function unlock(password: string, status: Active) {
-  const vault = await load(await userKey(password, status))
+export async function unlock(password: string) {
+  const vault = await load(await userKey(password))
   set({ vault, reason: null })
   watch()
 }
 
 /** Asks the master password again for an item that wants it (Bitwarden's re-prompt). Throws when it is wrong. */
-export const confirmMasterPassword = async (password: string, status: Active) => { await userKey(password, status) }
+export const confirmMasterPassword = async (password: string) => { await userKey(password) }
 
 const open = () => { if (!state.vault) throw new Error('Brankas terkunci. Buka lagi, lalu ulangi.'); return state.vault }
 /** Changes the open vault; does nothing when it was locked (or opened anew) while a request ran. */
@@ -109,7 +121,7 @@ function change(key: VaultKey, update: (vault: OpenVault) => Partial<OpenVault>)
 /** Fetches the vault again. Answers what is open afterwards. */
 export async function reload(): Promise<OpenVault> {
   const before = open()
-  const next = await load(before.key)
+  const next = await load(before)
   // A save that finished meanwhile is newer than what this answer holds: keep it, the next reload catches up.
   if (state.vault === before) change(before.key, () => next)
   return open()
@@ -123,11 +135,11 @@ async function put(raw: RawCipher, key: VaultKey) {
 
 /** Saves a form as a new item (`raw` null) or over the revision that was opened. */
 export async function saveItem(raw: RawCipher | null, before: Form | null, next: Form): Promise<Item> {
-  const { key } = open()
+  const { key, stamp } = open()
   const body = await sealForm(raw, before, next, key)
   return put(raw
-    ? await api<RawCipher>(`/ciphers/${raw.id}`, 'PUT', { ...body, lastKnownRevisionDate: raw.revisionDate })
-    : await api<RawCipher>('/ciphers', 'POST', body), key)
+    ? await api<RawCipher>(`/ciphers/${raw.id}`, 'PUT', { ...body, lastKnownRevisionDate: raw.revisionDate }, stamp)
+    : await api<RawCipher>('/ciphers', 'POST', body, stamp), key)
 }
 
 export async function moveItem(id: string, to: 'trash' | 'restore') {
@@ -142,9 +154,9 @@ export async function deleteItem(id: string) {
 }
 
 export async function saveFolder(id: string | null, name: string) {
-  const { key } = open()
+  const { key, stamp } = open()
   const body = { name: await encryptText(name, key) }
-  const folder = await openFolder(await api<RawFolder>(id ? `/folders/${id}` : '/folders', id ? 'PUT' : 'POST', body), key)
+  const folder = await openFolder(await api<RawFolder>(id ? `/folders/${id}` : '/folders', id ? 'PUT' : 'POST', body, stamp), key)
   change(key, vault => ({ folders: sorted([...vault.folders.filter(other => other.id !== folder.id), folder]) }))
 }
 
@@ -155,4 +167,11 @@ export async function deleteFolder(id: string) {
     folders: vault.folders.filter(folder => folder.id !== id),
     items: vault.items.map(item => item.raw.folderId === id ? { ...item, raw: { ...item.raw, folderId: null } } : item),
   }))
+}
+
+/** Stores a sealed import in one write; `opened` is the vault whose key sealed it. The list is loaded again by the caller. */
+export async function sendImport(body: unknown, opened: OpenVault) {
+  const form = new FormData()
+  form.set('data', new File([JSON.stringify(body)], 'import.json', { type: 'application/json' }))
+  return api<{ ciphers: number; folders: number }>('/import', 'POST', form, opened.stamp)
 }

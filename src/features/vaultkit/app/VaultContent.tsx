@@ -2,9 +2,9 @@
 // The open vault: the list with its search and filters, and the item, form, and folder panels over it. What is typed in
 // the search and which item is open stay in this component, never in the URL.
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
-import { AtSign, CircleHelp, Copy, CreditCard, FolderCog, IdCard, KeyRound, NotebookText, Pencil, Plus, RefreshCw, RotateCcw, Search, ShieldCheck, Star, Terminal, Trash2 } from 'lucide-react'
+import { AtSign, CircleHelp, Copy, CreditCard, FileUp, FolderCog, IdCard, KeyRound, NotebookText, Pencil, Plus, RefreshCw, RotateCcw, Search, ShieldCheck, Star, Terminal, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import type { VaultStatus } from '@/features/vaultkit/contract'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { DetailDrawer } from '@/ui/DetailDrawer'
 import { EmptyState } from '@/ui/page'
@@ -24,7 +24,6 @@ import { AUTOLOCK_MINUTES, autolockMinutes, deleteItem, moveItem, reload, setAut
 import { parseTotp, totpCode } from './totp'
 import { Reprompt } from './Unlock'
 
-type Active = Extract<VaultStatus, { exists: true }>
 const ICONS: Record<number, typeof KeyRound> = { [LOGIN]: KeyRound, [NOTE]: NotebookText, [CARD]: CreditCard, [IDENTITY]: IdCard, [SSH]: Terminal }
 const CREATABLE = [LOGIN, NOTE, CARD, IDENTITY]
 const PAGE = 100
@@ -36,7 +35,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : 'Ga
 
 type Editing = { raw: RawCipher | null; form: Form; extras: boolean }
 
-export function VaultContent({ vault, status }: { vault: OpenVault; status: Active }) {
+export function VaultContent({ vault }: { vault: OpenVault }) {
   const [filter, setFilter] = useState(EVERYTHING)
   const [limit, setLimit] = useState(PAGE)
   const [asking, setAsking] = useState<string | null>(null) // an item that wants the master password again
@@ -150,7 +149,7 @@ export function VaultContent({ vault, status }: { vault: OpenVault; status: Acti
     {shown.length === 0
       ? filtered ? <EmptyState icon={Search} title="Tidak ada item yang cocok" description="Ubah kata pencarian atau saringannya." action={<Button type="button" variant="outline" onClick={() => narrow({ ...EVERYTHING, trash: filter.trash })}>Hapus saringan</Button>} />
         : filter.trash ? <EmptyState icon={Trash2} title="Sampah kosong" description="Item yang Anda hapus disimpan di sini dulu, jadi masih bisa dipulihkan." />
-          : <EmptyState icon={KeyRound} title="Brankas masih kosong" description="Simpan kata sandi pertama Anda. Catatan rahasia, kartu, dan identitas juga bisa." action={<Button type="button" onClick={() => setEditing({ raw: null, form: newForm(LOGIN, null), extras: false })}><Plus /> Tambah login</Button>} />
+          : <EmptyState icon={KeyRound} title="Brankas masih kosong" description="Simpan kata sandi pertama Anda, atau impor dari Chrome atau Bitwarden." action={<div className="flex flex-wrap justify-center gap-2"><Button type="button" onClick={() => setEditing({ raw: null, form: newForm(LOGIN, null), extras: false })}><Plus /> Tambah login</Button><Button asChild variant="outline"><Link to="/app/import"><FileUp /> Impor data</Link></Button></div>} />
       : <ul className="divide-y rounded-lg border">
         {shown.slice(0, limit).map(item => {
           const Icon = ICONS[item.raw.type] ?? CircleHelp
@@ -177,7 +176,7 @@ export function VaultContent({ vault, status }: { vault: OpenVault; status: Acti
     {shown.length > limit && <Button type="button" variant="outline" className="w-full" onClick={() => setLimit(limit + PAGE)}>Tampilkan lebih banyak ({shown.length - limit} lagi)</Button>}
     <Autolock />
 
-    <Reprompt status={status} open={asking !== null} onClose={() => setAsking(null)} onPassed={() => { setViewing(asking); setAsking(null) }} />
+    <Reprompt open={asking !== null} onClose={() => setAsking(null)} onPassed={() => { setViewing(asking); setAsking(null) }} />
     {viewed && !editing && <ItemDrawer key={viewed.raw.id} item={viewed} vault={vault} folder={folderName(viewed.raw.folderId)} onClose={() => setViewing(null)}
       onEdit={detail => setEditing(edit(viewed.raw, detail))} onTrash={() => void trash(viewed)} onRestore={() => void restore(viewed)} onDelete={() => setDeleting(viewed)} />}
     {editing && <ItemForm key={editing.raw ? `${editing.raw.id} ${editing.raw.revisionDate}` : 'new'} raw={editing.raw} initial={editing.form} folders={vault.folders} passkeysOrFields={editing.extras}

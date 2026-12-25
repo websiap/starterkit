@@ -72,6 +72,9 @@ export const decryptText = async (value: string, key: VaultKey) => new TextDecod
 export const encryptEncString = async (plain: Bytes, key: Bytes) => encryptWith(plain, await vaultKey(key))
 export const decryptEncString = async (value: string, key: Bytes) => decryptWith(value, await vaultKey(key))
 
+/** The key of a password-protected export. Bitwarden uses the salt's text as it is, without decoding it. */
+export const makeFileKey = async (password: string, salt: string, iterations: number) => vaultKey(await stretch(await pbkdf2(bytes(password), bytes(salt), iterations)))
+
 /** SHA-256 in base64: the `uriChecksum` of a login's website. */
 export const sha256B64 = async (value: string) => toB64(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(value))))
 

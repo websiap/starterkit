@@ -22,14 +22,14 @@ async function world() {
   const email = loginName('owner')
   await call('/api/vaultkit/setup', { method: 'POST', cookie, body: await makeVaultKeys(PASSWORD, email, ITERATIONS) })
   const unlocking = await unlockWith(PASSWORD, email, ITERATIONS)
-  const { key: wrapped } = await (await call('/api/vaultkit/unlock', { method: 'POST', cookie, body: { masterPasswordHash: unlocking.hash } })).json<{ key: string }>()
+  const { key: wrapped, stamp } = await (await call('/api/vaultkit/unlock', { method: 'POST', cookie, body: { masterPasswordHash: unlocking.hash } })).json<{ key: string; stamp: string }>()
   const { exports } = await import('cloudflare:workers')
   const token = await (await exports.default.fetch('http://example.com/identity/connect/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'password', username: email, password: unlocking.hash, scope: 'api offline_access', client_id: 'cli' }),
   })).json<{ access_token: string }>()
   const auth = { Authorization: `Bearer ${token.access_token}` }
-  const web = async (path: string, method = 'GET', body?: Record<string, unknown>) => (await call(`/api/vaultkit${path}`, { method, cookie, ...(body ? { body } : {}) })).json<RawCipher>()
+  const web = async (path: string, method = 'GET', body?: Record<string, unknown>) => (await call(`/api/vaultkit${path}`, { method, cookie, headers: { 'X-Vault-Stamp': stamp }, ...(body ? { body } : {}) })).json<RawCipher>()
   const client = async (path: string, method = 'GET', body?: Record<string, unknown>) => (await call(`/api${path}`, { method, headers: auth, ...(body ? { body } : {}) })).json<RawCipher>()
   return { web, client, userKey: await unlocking.open(wrapped) }
 }

@@ -20,3 +20,4 @@ export async function DELETE(c: Context<Env>) {
   if (!account) return unauthorized(c)
   return await database(c.env).vaultkitDeleteCipher(account.id, c.req.param('id')!) === 'ok' ? c.body(null, 200) : errorModel(c, 'Item tidak ditemukan.', 404)
 }
+export { ITEM_UPLOAD as upload } from '@/features/vaultkit/http'

@@ -15,5 +15,5 @@ export async function POST(c: Context<Env>) {
   if ('limited' in attempt) return c.json({ error: attempt.limited }, 429)
   if (typeof hash !== 'string' || hash.length > 200 || !await verifyPassword(hash, attempt.passwordHash)) return invalid(c, 'Master password salah.')
   await db.vaultkitWebUnlockPassed(userId)
-  return c.json({ key: attempt.key })
+  return c.json({ key: attempt.key, stamp: attempt.stamp })
 }

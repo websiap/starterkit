@@ -50,7 +50,24 @@ export type VaultStatus = { exists: false } | {
 }
 
 /** Why a session route of the web vault refuses: `missing` also for another account's record. */
-export type WebRefusal = 'no-vault' | 'disabled' | 'missing' | 'stale' | 'not-trashed'
+export type WebRefusal = 'no-vault' | 'disabled' | 'missing' | 'stale' | 'not-trashed' | 'relock' | 'full'
+
+/** Limits of one account (SPEC "Limits per account"); the trash counts too. */
+export const MAX_ITEMS = 10_000
+export const MAX_FOLDERS = 2_000
+/** The JSON of one item, and of one import or key rotation (a call to the Durable Object carries at most 32 MB). */
+export const MAX_ITEM_BYTES = 512 * 1024
+export const MAX_IMPORT_BYTES = 24 * 1024 * 1024
+/** How long the trash keeps an item. */
+export const TRASH_MS = 30 * 24 * 3600 * 1000
+
+/** Folders (their names) and items to add. `folder`: the place in `folders`, `folderId`: a folder the vault already has. */
+export type ImportInput = { folders: string[]; ciphers: { folder: number | null; folderId: string | null; data: string }[] }
+
+/** What proves a master password and what it replaces: the account's row as it was when the password was checked. */
+export type Proof = { passwordHash: string; key: string; stamp: string }
+/** What a new master password or KDF stores. */
+export type NewSecret = KdfParams & { passwordHash: string; key: string }
 
 /**
  * The revision a save was made from. `exact` (the web, which sends back the date it read) refuses any other; a Bitwarden

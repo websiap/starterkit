@@ -40,7 +40,7 @@ export default function VaultPage() {
   /** Opens the new vault with the password just made, so it is not asked twice. */
   async function onSetup(password: string) {
     const next = await load()
-    if (next?.exists) await unlock(password, next).catch(() => toast.success('Brankas aktif. Buka dengan master password Anda.'))
+    if (next?.exists) await unlock(password).catch(() => toast.success('Brankas aktif. Buka dengan master password Anda.'))
     window.scrollTo(0, 0) // the form that was filled in stood lower on the page
   }
 
@@ -51,8 +51,8 @@ export default function VaultPage() {
     {status && !status.exists && <div className="max-w-2xl space-y-6">{checklist}<Setup email={email} onDone={onSetup} onPrint={sheet.print} /></div>}
     {status?.exists && <>
       {status.disabled ? <Alert variant="destructive" role="alert"><AlertDescription>Brankas ini dinonaktifkan. Hubungi admin untuk mengaktifkannya lagi.</AlertDescription></Alert>
-        : vault ? <VaultContent vault={vault} status={status} />
-          : <Unlock status={status} />}
+        : vault ? <VaultContent vault={vault} />
+          : <Unlock />}
       {checklist && <div className="max-w-2xl">{checklist}</div>}
     </>}
   </div>

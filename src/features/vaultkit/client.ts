@@ -1,4 +1,4 @@
-import { LockKeyhole, Smartphone } from 'lucide-react'
+import { FileUp, LockKeyhole, Smartphone } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { LockButton } from './app/LockButton'
 import { lock } from './app/session'
@@ -7,6 +7,7 @@ export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Brankas', icon: LockKeyhole, order: 0 },
     { area: 'app', path: '/app/connect', label: 'Hubungkan aplikasi', icon: Smartphone, order: 10 },
+    { area: 'app', path: '/app/import', label: 'Impor data', icon: FileUp, order: 20 },
   ],
   header: { app: LockButton },
   session: user => { if (!user) lock() },

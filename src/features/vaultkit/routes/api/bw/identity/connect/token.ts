@@ -26,7 +26,8 @@ export async function POST(c: Context<Env>) {
     if (!account || !valid) return identityError(c, 'Username or password is incorrect. Try again')
     await db.vaultkitLoginPassed(email, client)
     const refreshToken = randomToken()
-    await db.vaultkitSaveRefreshToken(await sha256Hex(refreshToken), account.id, Date.now() + REFRESH_TOKEN_MS)
+    const saved = await db.vaultkitSaveRefreshToken(await sha256Hex(refreshToken), account.id, Date.now() + REFRESH_TOKEN_MS, account.security_stamp)
+    if (!saved) return identityError(c, 'Username or password is incorrect. Try again')
     return tokenResponse(c, account, refreshToken)
   }
   if (field('grant_type') === 'refresh_token') {

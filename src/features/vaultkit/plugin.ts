@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { KnownRevision, SetupInput } from './contract'
+import type { ImportInput, KnownRevision, NewSecret, Proof, SetupInput } from './contract'
 import * as vault from './server'
 import { ADOPT_SPIKE_VAULT } from './server'
 
@@ -83,6 +83,10 @@ const plugin = definePlugin({
   ALTER TABLE vaultkit_accounts ADD COLUMN disabled_at TEXT;
   CREATE UNIQUE INDEX vaultkit_accounts_user ON vaultkit_accounts(user_id) WHERE user_id IS NOT NULL;
   ${ADOPT_SPIKE_VAULT}`,
+  }, {
+    // Finds what the trash has kept for 30 days without reading every item (SPEC "Trash"). Only trashed items have an entry.
+    name: 'vaultkit_0004_trash',
+    sql: 'CREATE INDEX vaultkit_ciphers_trash ON vaultkit_ciphers(account_id, deleted_at) WHERE deleted_at IS NOT NULL',
   }],
   rpc: {
     vaultkitSetup: write(({ sql }: RpcContext, userId: number, input: SetupInput) => vault.setup(sql, userId, input)),
@@ -91,29 +95,44 @@ const plugin = definePlugin({
     vaultkitLoginPassed: write(({ sql }: RpcContext, email: string, client: string) => vault.loginPassed(sql, email, client)),
     vaultkitAccountByEmail: read(({ sql }: RpcContext, email: string) => vault.accountByEmail(sql, email)),
     vaultkitAccount: read(({ sql }: RpcContext, id: string) => vault.accountById(sql, id)),
-    vaultkitSaveRefreshToken: write(({ sql }: RpcContext, tokenHash: string, accountId: string, expiresAt: number) =>
-      vault.saveRefreshToken(sql, tokenHash, accountId, expiresAt)),
+    vaultkitSaveRefreshToken: write(({ sql }: RpcContext, tokenHash: string, accountId: string, expiresAt: number, stamp: string) =>
+      vault.saveRefreshToken(sql, tokenHash, accountId, expiresAt, stamp)),
     vaultkitRefreshTokenAccount: read(({ sql }: RpcContext, tokenHash: string) => vault.refreshTokenAccount(sql, tokenHash)),
-    vaultkitSetUserKeyId: write(({ sql }: RpcContext, accountId: string, userKeyId: string) => vault.setUserKeyId(sql, accountId, userKeyId)),
+    vaultkitSetUserKeyId: write(({ sql }: RpcContext, who: vault.Bearer, userKeyId: string) => vault.forBearer(sql, who, id => vault.setUserKeyId(sql, id, userKeyId))),
     vaultkitVault: read(({ sql }: RpcContext, accountId: string) => vault.vault(sql, accountId)),
     vaultkitCipher: read(({ sql }: RpcContext, accountId: string, id: string) => vault.cipher(sql, accountId, id)),
-    vaultkitSaveCipher: write(({ sql }: RpcContext, accountId: string, id: string | null, folderId: string | null, data: string, known: KnownRevision | null) =>
-      vault.saveCipher(sql, accountId, id, folderId, data, known)),
+    vaultkitSaveCipher: write(({ sql }: RpcContext, who: vault.Bearer, id: string | null, folderId: string | null, data: string, known: KnownRevision | null) =>
+      vault.forBearer(sql, who, account => vault.saveCipher(sql, account, id, folderId, data, known))),
     vaultkitTrashCipher: write(({ sql }: RpcContext, accountId: string, id: string, trashed: boolean) => vault.setTrashed(sql, accountId, id, trashed)),
     vaultkitDeleteCipher: write(({ sql }: RpcContext, accountId: string, id: string) => vault.deleteCipher(sql, accountId, id)),
-    vaultkitSaveFolder: write(({ sql }: RpcContext, accountId: string, id: string | null, name: string) => vault.saveFolder(sql, accountId, id, name)),
+    vaultkitSaveFolder: write(({ sql }: RpcContext, who: vault.Bearer, id: string | null, name: string) => vault.forBearer(sql, who, account => vault.saveFolder(sql, account, id, name))),
+    vaultkitPartialCipher: write(({ sql }: RpcContext, accountId: string, id: string, change: { folderId?: string | null; favorite?: boolean }) => vault.setPartial(sql, accountId, id, change)),
+    vaultkitBulk: write(({ storage }: RpcContext, accountId: string, ids: string[], change: vault.Bulk) => vault.bulk(storage, accountId, ids, change)),
+    vaultkitImport: write(({ sql, storage }: RpcContext, who: vault.Bearer, input: ImportInput) => vault.forBearer(sql, who, account => vault.importVault(storage, account, input))),
+    vaultkitSetName: write(({ sql }: RpcContext, accountId: string, name: string) => vault.setName(sql, accountId, name)),
+    // Actions that ask for the master password: count the try, let the Worker check the hash, then change only what was checked.
+    vaultkitProofAttempt: write(({ storage }: RpcContext, accountId: string) => vault.proofAttempt(storage, accountId)),
+    vaultkitProofPassed: write(({ sql }: RpcContext, accountId: string) => vault.proofPassed(sql, accountId)),
+    vaultkitChangeSecret: write(({ storage }: RpcContext, accountId: string, proof: Proof, next: NewSecret) => vault.changeSecret(storage, accountId, proof, next)),
+    vaultkitChangeStamp: write(({ storage }: RpcContext, accountId: string, proof: Proof) => vault.changeStamp(storage, accountId, proof)),
+    vaultkitRotateKeys: write(({ storage }: RpcContext, accountId: string, proof: Proof, next: vault.Rotation) => vault.rotateKeys(storage, accountId, proof, next)),
+    vaultkitPurge: write(({ storage }: RpcContext, accountId: string, proof: Proof) => vault.purge(storage, accountId, proof)),
     vaultkitDeleteFolder: write(({ sql }: RpcContext, accountId: string, id: string) => vault.deleteFolder(sql, accountId, id)),
     // The web vault: the same operations for the vault of a signed-in starter account.
     vaultkitWebUnlockAttempt: write(({ storage }: RpcContext, userId: number) => vault.unlockAttempt(storage, userId)),
     vaultkitWebUnlockPassed: write(({ sql }: RpcContext, userId: number) => vault.unlockPassed(sql, userId)),
     vaultkitWebVault: read(({ sql }: RpcContext, userId: number) => vault.forUser(sql, userId, account => vault.vault(sql, account))),
-    vaultkitWebSaveCipher: write(({ sql }: RpcContext, userId: number, id: string | null, folderId: string | null, data: string, known: KnownRevision | null) =>
-      vault.forUser(sql, userId, account => vault.saveCipher(sql, account, id, folderId, data, known) ?? 'missing')),
+    vaultkitWebSaveCipher: write(({ sql }: RpcContext, userId: number, stamp: string, id: string | null, folderId: string | null, data: string, known: KnownRevision | null) =>
+      vault.forUser(sql, userId, account => vault.saveCipher(sql, account, id, folderId, data, known) ?? 'missing', stamp)),
+    vaultkitWebImport: write(({ sql, storage }: RpcContext, userId: number, stamp: string, input: ImportInput) =>
+      vault.forUser(sql, userId, account => vault.importVault(storage, account, input), stamp)),
+    vaultkitWebChangeSecret: write(({ sql, storage }: RpcContext, userId: number, proof: Proof, next: NewSecret) =>
+      vault.forUser(sql, userId, account => ({ stamp: vault.changeSecret(storage, account, proof, next) }), proof.stamp)),
     vaultkitWebTrashCipher: write(({ sql }: RpcContext, userId: number, id: string, trashed: boolean) =>
       vault.forUser(sql, userId, account => vault.setTrashed(sql, account, id, trashed) ?? 'missing')),
     vaultkitWebDeleteCipher: write(({ sql }: RpcContext, userId: number, id: string) => vault.forUser(sql, userId, account => vault.deleteCipher(sql, account, id, true))),
-    vaultkitWebSaveFolder: write(({ sql }: RpcContext, userId: number, id: string | null, name: string) =>
-      vault.forUser(sql, userId, account => vault.saveFolder(sql, account, id, name) ?? 'missing')),
+    vaultkitWebSaveFolder: write(({ sql }: RpcContext, userId: number, stamp: string, id: string | null, name: string) =>
+      vault.forUser(sql, userId, account => vault.saveFolder(sql, account, id, name) ?? 'missing', stamp)),
     vaultkitWebDeleteFolder: write(({ sql }: RpcContext, userId: number, id: string) =>
       vault.forUser(sql, userId, account => vault.deleteFolder(sql, account, id) ? 'ok' as const : 'missing' as const)),
   },

@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import type { Account, CipherRow, FolderRow } from './contract'
+import { MAX_IMPORT_BYTES, MAX_ITEM_BYTES, type Account, type CipherRow, type FolderRow } from './contract'
 import { verifyAccessToken } from './crypto'
 
 // Request and response helpers of the vault API: the shapes Bitwarden clients expect (camelCase, with the PascalCase
@@ -16,7 +16,7 @@ export const SERVER_VERSION = '2026.6.0'
  */
 export const baseUrl = (c: Context<Env>) => new URL(c.req.url).origin
 
-export function errorModel(c: Context<Env>, message: string, status: 400 | 401 | 403 | 404 | 409 | 429 = 400) {
+export function errorModel(c: Context<Env>, message: string, status: 400 | 401 | 403 | 404 | 409 | 413 | 429 = 400) {
   return c.json({ message, validationErrors: null, object: 'error', ErrorModel: { Message: message, Object: 'error' } }, status)
 }
 
@@ -33,6 +33,9 @@ export async function bearerAccount(c: Context<Env>): Promise<Account | null> {
   const account = await database(c.env).vaultkitAccount(claims.sub)
   return account && account.security_stamp === claims.sstamp ? account : null
 }
+
+/** The account for a write that must not outlive its token (`forBearer`). */
+export const bearerOf = (account: Account) => ({ id: account.id, stamp: account.security_stamp })
 
 export const unauthorized = (c: Context<Env>) => c.json({ message: 'Unauthorized', object: 'error' }, 401)
 
@@ -143,6 +146,25 @@ export function configResponse(c: Context<Env>) {
     object: 'config',
   }
 }
+
+/**
+ * What the routes that take items export: the starter then lets a body through up to here, a little above what the route itself
+ * takes, so the 413 has the shape clients read (`tooLarge`) instead of the starter's.
+ */
+export const ITEM_UPLOAD = { maxSize: MAX_IMPORT_BYTES + 8 * 1024 * 1024 }
+
+/** The JSON body as an object, null when it is not one, or `too-large` over `limit` bytes. */
+export async function limitedBody(c: Context<Env>, limit = MAX_ITEM_BYTES): Promise<Record<string, unknown> | null | 'too-large'> {
+  if (Number(c.req.header('Content-Length') ?? 0) > limit) return 'too-large'
+  const bytes = await c.req.arrayBuffer().catch(() => null)
+  if (!bytes) return null
+  if (bytes.byteLength > limit) return 'too-large'
+  try {
+    const body = JSON.parse(new TextDecoder().decode(bytes)) as unknown
+    return body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : null
+  } catch { return null }
+}
+export const tooLarge = (c: Context<Env>) => errorModel(c, 'Data yang dikirim terlalu besar.', 413)
 
 /** The JSON body as an object, or null. */
 export async function jsonBody(c: Context<Env>): Promise<Record<string, unknown> | null> {
