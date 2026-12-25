@@ -37,5 +37,7 @@ export function useSheet(email: string) {
     try { localStorage.setItem(key, '1') } catch { /* private mode */ }
     setPrinted(true)
   }
-  return { printed, print }
+  /** The sheet on paper no longer counts (a new master password). */
+  const reset = () => { try { localStorage.removeItem(key) } catch { /* private mode */ } setPrinted(false) }
+  return { printed, print, reset }
 }

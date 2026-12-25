@@ -4,6 +4,8 @@
 // RSA-2048 private key (PKCS#8) is wrapped by the user key. Ported from scripts/register.ts (the spike's dev tool).
 
 export const DEFAULT_ITERATIONS = 600_000
+/** Bitwarden's own minimum for a master password. */
+export const MASTER_MIN = 12
 const text = new TextEncoder()
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -114,5 +116,18 @@ export async function unlockWith(password: string, email: string, iterations: nu
   return {
     hash: toB64(await pbkdf2(masterKey, bytes(password), 1)),
     open: async (protectedKey: string) => vaultKey(await decryptWith(protectedKey, wrapping)),
+    /**
+     * The same user key wrapped with `password` instead, and that password's hash. The result is opened again from nothing but
+     * the new password before it is given out: once stored, it is the only way to the vault.
+     */
+    async rewrap(protectedKey: string, password: string, nextIterations: number) {
+      const userKey = await decryptWith(protectedKey, wrapping)
+      if (userKey.length !== 64) throw new Error('Kunci harus 64 byte.')
+      const nextMaster = await masterKeyOf(password, email, nextIterations)
+      const key = await encryptEncString(userKey, await stretch(nextMaster))
+      const again = await openUserKey(key, password, email, nextIterations)
+      if (toB64(again) !== toB64(userKey)) throw new Error('Kunci baru tidak bisa dibuka lagi. Tidak ada yang diubah.')
+      return { hash: toB64(await pbkdf2(nextMaster, bytes(password), 1)), key }
+    },
   }
 }

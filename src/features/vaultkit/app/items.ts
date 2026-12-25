@@ -1,6 +1,7 @@
 // Items of the vault in the browser: opens Bitwarden's cipher JSON with the user key and turns a form back into it. An
 // edit starts from the JSON the server gave and replaces only the values that changed, so everything the web does not
 // show (passkeys, custom fields, match settings, fields it does not know) keeps its bytes.
+import { TRASH_MS } from '@/features/vaultkit/contract'
 import { decryptText, decryptWith, encryptText, sha256B64, vaultKey, type VaultKey } from './crypto'
 
 export type Json = Record<string, unknown>
@@ -188,6 +189,9 @@ export function filterItems(items: Item[], filter: Filter): Item[] {
       && words.every(word => haystack.includes(word))
   }).sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base', numeric: true }))
 }
+
+/** Whole days before the server deletes an item in the trash for good (SPEC "Trash"); 0 means at the next cleanup. */
+export const trashDaysLeft = (deletedDate: string, now = Date.now()) => Math.max(0, Math.ceil((Date.parse(deletedDate) + TRASH_MS - now) / 86_400_000))
 
 /** A website as a link to open, only for http and https (`example.com` counts as https). */
 export function websiteLink(uri: string): string | null {

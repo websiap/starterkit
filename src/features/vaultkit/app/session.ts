@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import type { VaultStatus } from '@/features/vaultkit/contract'
 import { RequestError, send } from '@/ui/shared'
-import { unlockWith, encryptText, type VaultKey } from './crypto'
+import { DEFAULT_ITERATIONS, unlockWith, encryptText, type VaultKey } from './crypto'
 import { openFolder, openItem, sealForm, type Folder, type Form, type Item, type RawCipher, type RawFolder } from './items'
 
 /** `stamp`: the vault's security stamp when it was opened. Every write names it, so nothing sealed with a replaced key is stored. */
@@ -114,6 +114,39 @@ export const confirmMasterPassword = async (password: string) => { await userKey
 
 /** The vault as it is on the server now, for the right master password only (an export). The open one stays as it is. */
 export const openFresh = async (password: string): Promise<OpenVault> => load(await userKey(password))
+
+/** Whether a failed call may still have been done by the server: no answer, or not one from the app. */
+export const unanswered = (error: unknown) => error instanceof TypeError || error instanceof RequestError && error.status >= 500
+
+/**
+ * Changes the master password; the user key stays, so the open vault stays open here. Other tabs lock. Throws when the old
+ * password still counts; `unsure` when no answer came and the check afterwards failed too.
+ */
+export async function changeMasterPassword(current: string, next: string): Promise<'changed' | 'unsure'> {
+  const { key, stamp } = open()
+  const status = await api<VaultStatus>('/status')
+  if (!status.exists || status.kdf.kdf !== 0) throw new Error('Master password brankas ini hanya bisa diganti di aplikasi Bitwarden.')
+  const unlocking = await unlockWith(current, status.email, status.kdf.kdfIterations)
+  const now = await api<{ key: string; stamp: string }>('/unlock', 'POST', { masterPasswordHash: unlocking.hash }).catch(error => {
+    throw error instanceof RequestError && error.status === 400 ? new Error('Master password sekarang salah.') : error
+  })
+  const kdfIterations = Math.max(status.kdf.kdfIterations, DEFAULT_ITERATIONS)
+  const wrapped = await unlocking.rewrap(now.key, next, kdfIterations)
+  let changed: string
+  try {
+    changed = (await api<{ stamp: string }>('/password', 'POST', { currentPasswordHash: unlocking.hash, newPasswordHash: wrapped.hash, kdfIterations, key: wrapped.key }, stamp)).stamp
+  } catch (error) {
+    if (!unanswered(error)) throw error
+    // Ask the server which password counts, instead of guessing.
+    try { changed = (await api<{ stamp: string }>('/unlock', 'POST', { masterPasswordHash: wrapped.hash })).stamp } catch (second) {
+      if (second instanceof RequestError && second.status === 400) throw new Error('Koneksi terputus, dan master password belum berganti. Yang lama masih berlaku. Coba lagi.')
+      return 'unsure'
+    }
+  }
+  change(key, () => ({ stamp: changed }))
+  channel?.postMessage('changed')
+  return 'changed'
+}
 
 const open = () => { if (!state.vault) throw new Error('Brankas terkunci. Buka lagi, lalu ulangi.'); return state.vault }
 /** Changes the open vault; does nothing when it was locked (or opened anew) while a request ran. */

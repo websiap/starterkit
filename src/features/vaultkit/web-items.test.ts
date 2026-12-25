@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call, loginName } from '../../../tests/helpers'
 import { decryptText, encryptText, encryptWith, makeVaultKeys, sha256B64, unlockWith, vaultKey, type VaultKey } from './app/crypto'
 import { DEFAULT_OPTIONS, generatePassword, KINDS as CHARS } from './app/generator'
-import { CARD, emptyForm, filterItems, LOGIN, NOTE, openDetail, openFolder, openItem, sealForm, SSH, websiteLink, type RawCipher } from './app/items'
+import { CARD, emptyForm, filterItems, LOGIN, NOTE, openDetail, openFolder, openItem, sealForm, SSH, trashDaysLeft, websiteLink, type RawCipher } from './app/items'
 import { parseTotp, totpCode } from './app/totp'
 
 // The browser side of the web vault with real keys: items made on the web and through the Bitwarden API, and edits that
@@ -33,6 +33,12 @@ async function world() {
   const client = async (path: string, method = 'GET', body?: Record<string, unknown>) => (await call(`/api${path}`, { method, headers: auth, ...(body ? { body } : {}) })).json<RawCipher>()
   return { web, client, userKey: await unlocking.open(wrapped) }
 }
+
+it('counts the days an item stays in the trash', () => {
+  const day = 86_400_000
+  const at = Date.parse('2026-12-01T00:00:00.000Z')
+  expect([0, 1, 29.5, 30, 45].map(days => trashDaysLeft('2026-12-01T00:00:00.000Z', at + days * day))).toEqual([30, 29, 1, 0, 0])
+})
 
 describe('items between the web and the Bitwarden API', () => {
   it('opens an item made on the web with the user key a client has', async () => {

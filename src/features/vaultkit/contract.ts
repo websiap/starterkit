@@ -44,6 +44,26 @@ export function parseSetup(body: Record<string, unknown> | null): SetupInput | s
   return { ...kdf, passwordHash, key: body.key, privateKey: keys.encryptedPrivateKey, publicKey: keys.publicKey }
 }
 
+/** The client's master-password hash (base64 of 32 bytes; some room for other clients). */
+export const isPasswordHash = (value: unknown): value is string => typeof value === 'string' && value.length >= 20 && value.length <= 200
+/** A user key wrapped by a master password: AES-CBC with a MAC. Anything else could not be opened again. */
+export const isWrappedKey = (value: unknown): value is string => isEncString(value) && /^2\.[^|]+\|[^|]+\|[^|]+$/.test(value)
+
+/** The body of POST /api/vaultkit/password, or why it is refused. */
+export function parsePasswordChange(body: Record<string, unknown> | null): { currentHash: string; newHash: string; key: string; kdf: KdfParams } | string {
+  if (!body) return 'Body tidak valid.'
+  const { currentPasswordHash, newPasswordHash, key } = body
+  if (!isPasswordHash(currentPasswordHash)) return 'Master password sekarang salah.'
+  if (!isPasswordHash(newPasswordHash)) return 'Hash master password baru tidak valid.'
+  if (newPasswordHash === currentPasswordHash) return 'Master password baru harus berbeda dari yang sekarang.'
+  if (!isWrappedKey(key)) return 'Kunci terenkripsi tidak valid.'
+  if (body.kdfIterations === undefined) return 'Iterasi KDF tidak valid.'
+  const kdf = parseKdf(body)
+  if (typeof kdf === 'string') return kdf
+  if (kdf.kdf !== 0) return 'Brankas hanya mendukung PBKDF2.'
+  return { currentHash: currentPasswordHash, newHash: newPasswordHash, key, kdf }
+}
+
 /** `GET /api/vaultkit/status`: whether the signed-in account has a vault, and what it holds. */
 export type VaultStatus = { exists: false } | {
   exists: true; disabled: boolean; email: string; kdf: KdfParams; createdAt: string; revisionDate: string; items: number; folders: number; apps: number

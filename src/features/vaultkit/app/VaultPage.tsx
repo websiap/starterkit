@@ -16,14 +16,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { Checkbox } from '@/ui/components/checkbox'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
-import { makeVaultKeys } from './crypto'
+import { makeVaultKeys, MASTER_MIN } from './crypto'
 import { unlock, useVault } from './session'
 import { useSheet, useStatus } from './status'
 import { Unlock } from './Unlock'
 import { VaultContent } from './VaultContent'
-
-/** Bitwarden's own minimum for a master password. */
-const MASTER_MIN = 12
 
 export default function VaultPage() {
   const { user } = useOutletContext<Workspace>()

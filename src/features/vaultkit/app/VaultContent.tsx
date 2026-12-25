@@ -19,7 +19,7 @@ import { copyText } from './copy'
 import { Folders } from './Folders'
 import { ItemDetail } from './ItemDetail'
 import { ItemForm, newForm } from './ItemForm'
-import { CARD, filterItems, IDENTITY, kindLabel, KINDS, LOGIN, NOTE, openDetail, SSH, type Detail, type Filter, type Form, type Item, type RawCipher } from './items'
+import { CARD, filterItems, IDENTITY, kindLabel, KINDS, LOGIN, NOTE, openDetail, SSH, trashDaysLeft, type Detail, type Filter, type Form, type Item, type RawCipher } from './items'
 import { AUTOLOCK_MINUTES, autolockMinutes, deleteItem, moveItem, reload, setAutolockMinutes, type OpenVault } from './session'
 import { parseTotp, totpCode } from './totp'
 import { Reprompt } from './Unlock'
@@ -145,10 +145,10 @@ export function VaultContent({ vault }: { vault: OpenVault }) {
       </div>
     </div>
 
-    <p className="text-sm text-muted-foreground" role="status">{shown.length} item{filter.trash ? ' di sampah.' : ''}</p>
+    <p className="text-sm text-muted-foreground" role="status">{shown.length} item{filter.trash ? ' di sampah. Item dihapus permanen setelah 30 hari di sini.' : ''}</p>
     {shown.length === 0
       ? filtered ? <EmptyState icon={Search} title="Tidak ada item yang cocok" description="Ubah kata pencarian atau saringannya." action={<Button type="button" variant="outline" onClick={() => narrow({ ...EVERYTHING, trash: filter.trash })}>Hapus saringan</Button>} />
-        : filter.trash ? <EmptyState icon={Trash2} title="Sampah kosong" description="Item yang Anda hapus disimpan di sini dulu, jadi masih bisa dipulihkan." />
+        : filter.trash ? <EmptyState icon={Trash2} title="Sampah kosong" description="Item yang Anda hapus disimpan di sini selama 30 hari, jadi masih bisa dipulihkan." />
           : <EmptyState icon={KeyRound} title="Brankas masih kosong" description="Simpan kata sandi pertama Anda, atau impor dari Chrome atau Bitwarden." action={<div className="flex flex-wrap justify-center gap-2"><Button type="button" onClick={() => setEditing({ raw: null, form: newForm(LOGIN, null), extras: false })}><Plus /> Tambah login</Button><Button asChild variant="outline"><Link to="/app/import"><FileUp /> Impor data</Link></Button></div>} />
       : <ul className="divide-y rounded-lg border">
         {shown.slice(0, limit).map(item => {
@@ -159,7 +159,7 @@ export function VaultContent({ vault }: { vault: OpenVault }) {
               <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2"><span className="truncate text-sm font-medium">{item.name}</span>{item.raw.favorite && <><Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-hidden /><span className="sr-only">Favorit</span></>}</span>
-                <span className="block truncate text-xs text-muted-foreground">{item.username || kindLabel(item.raw)}</span>
+                <span className="block truncate text-xs text-muted-foreground">{item.raw.deletedDate ? trashText(item.raw.deletedDate) : item.username || kindLabel(item.raw)}</span>
               </span>
               {item.problem && <Badge variant="outline">Tidak terbaca</Badge>}
             </button>
@@ -186,6 +186,8 @@ export function VaultContent({ vault }: { vault: OpenVault }) {
     {managingFolders && <Folders folders={vault.folders} onClose={() => setManagingFolders(false)} />}
   </div>
 }
+
+const trashText = (deletedDate: string) => { const days = trashDaysLeft(deletedDate); return days ? `Dihapus permanen dalam ${days} hari` : 'Segera dihapus permanen' }
 
 const edit = (raw: RawCipher, detail: Detail): Editing => ({ raw, form: detail.form, extras: detail.passkeys > 0 || detail.custom.length > 0 })
 

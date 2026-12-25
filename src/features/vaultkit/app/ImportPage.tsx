@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CircleCheck, FileUp } from 'lucide-react'
 import { MAX_FOLDERS, MAX_ITEMS } from '@/features/vaultkit/contract'
-import { RequestError, useUnsaved } from '@/ui/shared'
+import { useUnsaved } from '@/ui/shared'
 import { PageHeader } from '@/ui/page'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -15,7 +15,7 @@ import { Label } from '@/ui/components/label'
 import { amount, Gate, Lines, message, StepTitle, typeCounts } from './Gate'
 import { chosen, decodeFile, planImport, readImport, sealImport, type Parsed, type Plan, type Protected } from './import-file'
 import { typeLabel } from './plain'
-import { reload, sendImport, type OpenVault } from './session'
+import { reload, sendImport, unanswered, type OpenVault } from './session'
 import { MasterForm } from './Unlock'
 
 export default function ImportPage() {
@@ -118,8 +118,7 @@ function Preview({ vault, plan, notice, onCancel, onDone, onUnknown }: {
       return onDone(result.ciphers, result.folders)
     } catch (problem) {
       // Without an answer nobody knows whether it was saved: compare with the vault as it is now.
-      const unknown = problem instanceof TypeError || problem instanceof RequestError && problem.status >= 500
-      if (unknown) try { await onUnknown(); return setDone(null) } catch { return stop('Koneksi terputus sebelum ada jawaban, jadi belum pasti apakah item sudah masuk. Periksa brankas setelah internet tersambung, sebelum mengimpor lagi.') }
+      if (unanswered(problem)) try { await onUnknown(); return setDone(null) } catch { return stop('Koneksi terputus sebelum ada jawaban, jadi belum pasti apakah item sudah masuk. Periksa brankas setelah internet tersambung, sebelum mengimpor lagi.') }
       stop(message(problem))
     }
   }
