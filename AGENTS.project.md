@@ -28,6 +28,12 @@ Reading order: `docs/vaultkit/HANDOFF.md`, `docs/vaultkit/SPEC.md`, `docs/vaultk
   storage, the URL, a request, or a log. An edit goes through `sealForm` (`app/items.ts`), which starts from the server's
   JSON and replaces only what changed; never build a cipher from the form alone. Web routes are session routes under
   `/api/vaultkit/**` (`web-routes.ts`); a write sends the `revisionDate` it read.
+- **The vault's stamp** (SPEC). A web write that stores encrypted data sends the stamp its key was opened with (`X-Vault-Stamp`, `forUser(..., stamp)`);
+  a Bearer write goes through `forBearer`. A new write path without it could store items under a replaced key, which nobody can open.
+- **What replaces the master password or the key** goes through `proofAttempt`, the Worker's hash check, and `replaceSecret` (`server.ts`): one
+  statement that applies only to the row that was checked. Test the refused cases first (`password.test.ts`, `api.test.ts`).
+- **Files** (`app/plain.ts`, `app/import-file.ts`, `app/export-file.ts`) are read and made in the browser only. Whatever a file loses is named to the
+  person, never dropped silently. Property names the web does not know are shown, their values are not sent.
 - Access tokens are HS256 JWTs (clients decode them), keyed by HKDF of `AUTH_PEPPER` (info `vaultkit-jwt`); no own
   secret. Rotating `AUTH_PEPPER` signs every client out.
 - Cipher JSON is stored whole (`vaultkit_ciphers.data`) minus server-computed fields (`cipherData`), so new client

@@ -1,43 +1,41 @@
 # Handoff: VaultKit (`usecase/vaultkit`)
 
-Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md). Updated 2026-12-25.
+Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md). Updated 2026-12-26.
 
 ## Where things stand
 
-- Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`. Release `vaultkit/v0.5.0` (the web vault, PLAN
-  stage 1); before it `v0.4.0` (accounts tied to the starter). The user's deploy `https://vaultkit.websiap-dev.workers.dev` runs v0.2.1 or later.
-- **PLAN stage 1 (web vault) is done and in v0.5.0.** The owner opens and manages the
-  vault at `/app` without a Bitwarden app: unlock and lock, automatic lock, list with search and filters, view, copy, create,
-  edit, folders, favourites, trash, TOTP codes, password generator. `/app/connect` holds the app set-up help. Both APIs restore
-  from the trash and refuse stale saves; sign-in tries are limited.
-- `bun run check`, `bun run init-project --check`, and the full test suite pass. Tried in a browser (360 px and 1280 px),
-  on a production build, and with the `bw` CLI both ways.
-- **Not proven:** that the web opens the items the Android app made on the deploy (expected: field by field with their own
-  key, like the CLI's; SPEC "What the web can read"). An item it cannot open is listed as "Item tidak terbaca" and is never
-  saved over.
-- **Needs the starter** (reported to the user, not made): a way for a project to set response headers on SPA pages, for
-  `frame-ancestors 'none'` / `X-Frame-Options` (SPEC "Pages' protection").
-- **Next**: the user upgrades the deploy to v0.5.0. Then open the vault on the deploy's web and check the
-  Android items. Then PLAN stage 2 (import, export, change the master password).
+- Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`. Last release `vaultkit/v0.5.0` (PLAN stage 1, the web vault).
+- **PLAN stage 2 is built, committed, not pushed and not released:** page protection as response headers, import (`/app/import`), export
+  (`/app/export`), change of the master password (`/app/security`), and the rest of the stage 2 Bitwarden API (bulk, partial, purge, trash
+  cleanup, password, KDF, stamp, key rotation). It needs migration `vaultkit_0004_trash` (one index).
+- Proven: `bun run check`, `init-project --check`, the full suite; browser at 360 px and 1280 px (dev server) and on a production build
+  (headers, blocked framing, import of 3,000 items); `bw` CLI 2026.11.2 both ways, also after a new password (web and API) and a key rotation.
+- **Not proven:** a password change, KDF change, or key rotation started in an official app (only the CLI was tried, which has none of
+  them; the API was called by a script with real keys). A real Chrome export file (the test file has its columns). Items the Android app made on
+  the deploy, opened on the web (open since stage 1).
+- **Next**: the user approves the push and the release (next minor after `v0.5.0`), upgrades the deploy
+  (`https://vaultkit.websiap-dev.workers.dev`), and tries an import there. Then PLAN stage 3 (two-step login, devices).
 
 ## Good to know
 
+- After the upgrade a web page that was open before it cannot save until the vault is opened again (it sends no stamp); it says so.
 - Dev: `bun run dev -- --port 5188 --strictPort`. Local admin: `admin@vaultkit.test` / `Password123!@#` (its vault's master
   password, local only: `kopi pagi di teras belakang`). The local vault holds test items, three of them forged on purpose:
   an unreadable one, a passport (type 8), and an SSH key.
+- Try destructive things (password change, purge, big imports) in a separate copy with its own data: `git worktree add --detach <folder>`,
+  `bun install`, `bun scripts/setup-dev-vars.mjs`, `bunx vite build`, `bunx vite preview --port 5190`.
 - Clients refuse `http://`, so put the HTTPS proxy in front: make a cert (command at the top of
-  `src/features/vaultkit/scripts/https-proxy.mjs`), then `bun src/features/vaultkit/scripts/https-proxy.mjs`.
-- CLI: `npm i @bitwarden/cli` in a scratch folder, then run it with `BITWARDENCLI_APPDATA_DIR=<folder>/data
-  NODE_EXTRA_CA_CERTS=<cert>`, `bw config server https://localhost:9443`. The CLI prints "decryption operation failed" for the
-  forged unreadable item; that is expected.
+  `src/features/vaultkit/scripts/https-proxy.mjs`), then `bun src/features/vaultkit/scripts/https-proxy.mjs <port>`.
+- CLI: `npm i @bitwarden/cli` in a scratch folder. Always set `BITWARDENCLI_APPDATA_DIR=<folder>/data` and
+  `NODE_EXTRA_CA_CERTS=<cert>`, then `bw config server https://localhost:9443`. `bw import` wants UUIDs as ids in a JSON file, and
+  `bitwardenpasswordprotected` asks for the file's password on a terminal only. The CLI's bundle (`build/bw.js`) is the best reference for file formats.
 - The page policy (CSP) is only in the built app: `bun run dev` does not show what it blocks. Check a new outside resource
   with `bun run preview` (not next to `dev`).
 - This machine (WSL) crashed when the suite ran as four parallel processes: run it as shards one after the other
   (`bunx vitest run --shard=1/6 --maxWorkers=2`, ...), and nothing heavy beside it.
-- The starter's phone sidebar stays open after choosing a page (seen at 360 px); that is the starter's, not changed here.
 - A vault is turned on from `/app` by a signed-in starter account (`POST /api/vaultkit/setup`); Bitwarden's "Create account"
   answers 403.
-- The deploy: migration `vaultkit_0003_accounts` gives its only admin the vault's email, so after the upgrade from v0.2.1 the
+- The deploy: migration `vaultkit_0003_accounts` gives its only admin the vault's email, so after an upgrade from v0.2.1 the
   user signs in to `/login` with that email and their account password.
 - `bun run dev` answers `OPTIONS` itself (Vite CORS), so preflight bugs only show in tests, `preview`, or a deploy.
-- NodeWarden source for protocol shapes: `~/.opensrc/repos/github.com/shuaiplus/NodeWarden/main` (reference only, LGPL).
+- NodeWarden (`shuaiplus/NodeWarden`, LGPL) for protocol shapes: clone it to a scratch folder; reference only.

@@ -151,10 +151,18 @@ function readRow(row: CsvRow, names: string[], bitwarden: boolean): PlainItem | 
     if (['url', 'username', 'password', 'totp'].some(name => get(name).trim())) return 'Catatan ini punya isian login, jadi jenisnya tidak jelas.'
     return readItem({ ...shared, type: 2, secureNote: { type: 0 } }, new Set())
   }
-  // Several websites are one CSV row inside the value.
-  const sites = url ? parseCsv(url, ',')[0] : undefined
-  const uris = (sites && !sites.problem ? sites.values : [url]).map(uri => uri.trim()).filter(Boolean).map(uri => ({ uri }))
+  const uris = websites(url).map(uri => ({ uri }))
   return readItem({ ...shared, type: 1, login: { username: get('username'), password: get('password'), totp: get('totp'), uris } }, new Set())
+}
+
+/**
+ * The websites of a Bitwarden CSV: one CSV row inside the value. Bitwarden's own export joins them without quotes, so there a
+ * comma counts only when an address follows it, not in the middle of one (`?a=1,2`).
+ */
+function websites(value: string): string[] {
+  const row = value.includes('"') ? parseCsv(value, ',')[0] : undefined
+  const parts = row && !row.problem ? row.values : value.split(/,(?=\s*(?:[a-z][a-z0-9+.-]*:\/\/|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/:?#,]|\s*$)))/i)
+  return parts.map(uri => uri.trim()).filter(Boolean)
 }
 
 /** The custom fields of a Bitwarden CSV, `name: value` per line. A line without that shape continues the value before it: values can have line breaks. */

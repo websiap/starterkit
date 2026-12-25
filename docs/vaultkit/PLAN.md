@@ -122,32 +122,33 @@ SPEC "Web vault". Plugin `src/features/vaultkit/`.
 - [x] Browser: item crypto (own key or user key), edits that keep unknown fields, TOTP, password generator.
 - [x] Browser: unlock, lock, automatic lock; list, search, filters, view, forms, folders, trash.
 - [x] `/app/connect`; checklist without "connect an app"; texts that said only the apps can read the vault.
-- [x] CSP `<meta>` in `src/project/head.tsx`.
-- [ ] needs the starter first: response headers for SPA pages (`frame-ancestors`, `X-Frame-Options`), SPEC "Pages' protection".
+- [x] CSP `<meta>` in `src/project/head.tsx` (replaced by the headers below).
+- [x] Response headers for SPA pages (`frame-ancestors`, `X-Frame-Options`), SPEC "Pages' protection": `src/project/filters.ts`, the
+  starter's filter `spa.headers`. Proven on a production build.
 
 Exit: the owner manages the vault at `/app` without a Bitwarden app. Tests: W-01 to W-08. Browser: W-09. **Client
 check**: W-10.
 
 ### Stage 2. Import, export, change the master password, complete the API
-- [ ] Web: import Bitwarden JSON and Chrome CSV; export; change the master password.
-- [ ] Ciphers API: partial, bulk move/delete/restore, purge, 30-day trash cleanup (alarm or on write).
-- [ ] Import (`api/ciphers/import`) exporting `upload = { maxSize: 32 MB }`; a test sends a 1 MB JSON import.
+- [x] Web: import Bitwarden JSON and CSV and Chrome CSV; export; change the master password.
+- [x] Ciphers API: partial, bulk move/delete/restore, purge, 30-day trash cleanup (on write, unlock, and login).
+- [x] Import (`api/ciphers/import`) exporting `upload` (24 MB counts); a test sends a 1 MB JSON import.
   Folders and items in one write.
-- [ ] Account: profile update, keys, verify password, change master password, KDF change (PBKDF2 only, Argon2id
+- [x] Account: profile update, keys, verify password, change master password, KDF change (PBKDF2 only, Argon2id
   refused), security stamp, key rotation (same `upload` limit). Each password-type change rotates the stamp.
-- [ ] Prelogin for an unknown email answers the default KDF parameters (test).
-- [ ] 413/415 from the starter under `/api/bw`: check how the CLI shows them; answer in `ErrorModel` shape if needed.
-- [ ] Limits per account (open decision 5).
-- [ ] Contract tests per endpoint. **Client check** (`bw import`, `bw edit`, password change then re-login).
-- [ ] Compatibility tests (no shared Bitwarden conformance suite exists; see Log 2026-12-15). Written by us in Vitest:
+- [x] Prelogin for an unknown email answers the default KDF parameters (test).
+- [x] 413/415 from the starter under `/api/bw`: check how the CLI shows them; answer in `ErrorModel` shape if needed.
+- [x] Limits per account (open decision 5): 10,000 items.
+- [x] Contract tests per endpoint. **Client check** (`bw import`, `bw export`, password change then re-login, key rotation). Only the CLI was tried;
+  a rotation or password change started in an official app was not.
+- [x] Compatibility tests (no shared Bitwarden conformance suite exists; see Log 2026-12-15). Written by us in Vitest:
   - request shapes from the official clients' models (`bitwarden/android` `network/.../model/*JsonRequest.kt`,
-    `bitwarden/clients` request classes), one fixture per client, the sealed `data` blob included (today it is refused;
-    the official server stores it);
+    `bitwarden/clients` request classes), one fixture per client, the sealed `data` blob included;
   - the cases NodeWarden's `scripts/vault-compatibility.test.ts` found (revision dates in whole seconds and stale
     `lastKnownRevisionDate` (done in stage 1), blank passkey metadata, login aliases on sync, bulk ops only on owned
     items, concurrent saves, no resurrection after delete, linked field IDs on import), with the idea credited, not the
     code copied;
-  - a scripted `bw` CLI run against local dev (HTTPS proxy) for the end-to-end path.
+  - a `bw` CLI run (HTTPS proxy) for the end-to-end path: done by hand on 2026-12-26, not kept as a script.
 
 ### Stage 3. Two-step login and devices
 TOTP only.
@@ -191,6 +192,10 @@ Needs open decision 3. Option: Workers KV instead of R2 (no payment card; 25 MB 
 
 ## Log
 
+- 2026-12-26: Stage 2 built. Choices made on the way, all in SPEC: every web write of encrypted data names the vault's stamp (a page that opened
+  the vault before a key rotation would otherwise save items nobody can open); duplicates compare everything a person sees, not name and
+  user name; the trash is cleaned on writes, unlocks, and logins instead of by an alarm; `rotate-user-keys` (no proof of the password) is
+  not served. Found with the CLI: Bitwarden's own CSV export writes `https://x/?a=1,2` in a way its own import splits in two; ours does not.
 - 2026-12-25: Release `vaultkit/v0.5.0` approved (user): the web vault.
 - 2026-12-25: Stage 1 built and tried locally: browser at 360 px and 1280 px (W-09), `bw` CLI both ways (W-10), and the
   page policy on a production build. Not proven: items made by the Android app on the user's deploy, and a real sealed

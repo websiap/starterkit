@@ -83,6 +83,13 @@ describe('files of browsers and Bitwarden CSV', () => {
     expect(file.problems).toEqual([{ where: 'Baris 5', reason: expect.stringContaining('card') }])
   })
 
+  it('splits the websites of a Bitwarden CSV, not a comma inside one', () => {
+    const sites = (value: string) => (parsed(`type,name,login_uri\n${csvLine(['login', 'A', value])}`).items[0]!.item.login as { uris: { uri: string }[] }).uris.map(({ uri }) => uri)
+    expect(sites('https://a.example/?a=1,2')).toEqual(['https://a.example/?a=1,2'])
+    expect(sites('https://a.example/?a=1,2,androidapp://com.b,c.example, d.example/x')).toEqual(['https://a.example/?a=1,2', 'androidapp://com.b', 'c.example', 'd.example/x'])
+    expect(sites('"https://a.example/?a=1,b.example",https://c.example')).toEqual(['https://a.example/?a=1,b.example', 'https://c.example'])
+  })
+
   it('refuses other files with the reason', () => {
     expect(() => readImport('nama,kunci\na,b')).toThrow(/kolom/i)
     expect(() => readImport('')).toThrow(/kosong/)
