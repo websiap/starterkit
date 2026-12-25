@@ -704,6 +704,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`), a bottom navigation bar on phones (`mobileNav`) | `src/project/config.ts` (`ProjectConfig`) |
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
+| Response headers of the SPA pages (no framing by other sites, a Content-Security-Policy) | the filter `spa.headers` |
 | Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |
 | The public header and footer, the 404 page | `src/project/public.tsx` (`Layout`, `NotFound`) |
 | Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |
@@ -734,6 +735,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | `auth.passwordVerifiers` | extra stored-hash formats (`matches`, `verify`); a match is rehashed after login | none |
 | `auth.loginPasswordValid` | whether a typed password (login, current password) is plausible; `password` | `passwordMinLength` (12)–128 characters |
 | `auth.homeAfterLogin` | where a signed-in user lands; `user` | `/app` |
+| `spa.headers` | extra response headers of `/app`, `/admin`, the account screens, and other `spaPage()` pages; `path` | none |
 
 ```ts
 // src/project/filters.ts

@@ -1,7 +1,14 @@
 import type { Context } from 'hono'
 import type { JSX } from 'hono/jsx/jsx-runtime'
+import { applyFilter } from './filters'
 import type { Env } from './types'
 import { t } from '@/locale'
+
+// Sets the theme class before first paint so dark mode never flashes light. In the <head> of every SPA page
+// (src/renderer.tsx). Keep the storage key in step with THEME_KEY in src/ui/theme.ts (not imported here: that file pulls in React).
+export const THEME_SCRIPT = `try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`
+/** The script's source for a Content-Security-Policy without 'unsafe-inline' (filter `spa.headers`); tests/areas.test.ts keeps it in step. */
+export const THEME_SCRIPT_HASH = "'sha256-N5qgnrX/vJm+xrqPrhqaNrli7Bkl6QRsXAEIH2WvTUE='"
 
 // Loading indicator for the SPA shell, also used by the router's HydrateFallback (src/ui/Shell.tsx).
 // Inline so it is styled before the external stylesheet arrives. Its colors are CSS variables with the starter's
@@ -27,7 +34,8 @@ const embeddedSettings = (c: Context<Env>) => JSON.stringify(c.get('publicSettin
  * vite-ssr-components finds client entries by scanning source files for `<Script src="...">`.
  */
 export function spaPage(c: Context<Env>, script: JSX.Element) {
-  c.header('Cache-Control', 'no-store')
+  for (const [name, value] of Object.entries(applyFilter('spa.headers', {}, c.req.path))) c.header(name, value)
+  c.header('Cache-Control', 'no-store') // after the filter: the page holds settings and is never cached
   c.set('spa', true)
   return c.render(<>
     <style dangerouslySetInnerHTML={{ __html: loadingCss }} />
