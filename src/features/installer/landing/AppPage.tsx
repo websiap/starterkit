@@ -25,7 +25,7 @@ export function AppPage({ site, offer, app: { page, screenshots } }: { site: Sit
   const audience = page.audience.length > 0 && <div class="catatan"><h2>Untuk siapa</h2><Points items={page.audience} /></div>
   const unchecked = !page.data_sent_version && !page.data_sent.length
   return <>
-    <nav class="jejak" aria-label="Lokasi halaman"><a href="/#aplikasi">Aplikasi</a> / {title}</nav>
+    <nav class="jejak" aria-label="Lokasi halaman"><a href="/aplikasi">Aplikasi</a> / {title}</nav>
     <section class="section app-atas"><div class={first?.kind === 'laptop' ? 'dua dua-lebar' : 'dua'}>
       <div>
         <h1>{title}</h1>

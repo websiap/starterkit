@@ -114,5 +114,5 @@ export function Deleted({ withdrawn }: { withdrawn?: string }) {
 export const Missing = () => <section class="judul">
   <h1>Halaman tidak ditemukan</h1>
   <p class="lede">Alamatnya mungkin salah, atau halamannya sudah tidak ada.</p>
-  <div class="actions"><a class="button" href="/">Ke halaman depan</a><a class="button button-quiet" href="/#aplikasi">Lihat semua aplikasi</a></div>
+  <div class="actions"><a class="button" href="/">Ke halaman depan</a><a class="button button-quiet" href="/aplikasi">Lihat semua aplikasi</a></div>
 </section>

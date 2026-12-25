@@ -10,6 +10,7 @@ import { mediaUrl, type Offer } from '../contract'
 import { catalog } from '../releases'
 import type { SiteInfo } from '../site'
 import { AppPage } from './AppPage'
+import { Apps, entriesOf, filtersOf } from './Apps'
 import { brief, type PublicApp } from './apps'
 import { Landing } from './Landing'
 import { About, Deleted, Missing, Privacy, Terms } from './Legal'
@@ -77,6 +78,23 @@ export async function home(c: Context<Env>) {
 }
 const byUsecase = (apps: PublicApp[]) => new Map(apps.map(app => [app.usecase, app]))
 
+const crumbs = (c: Context<Env>, ...steps: [name: string, path: string][]) => ({
+  '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+  itemListElement: steps.map(([name, path], index) => ({ '@type': 'ListItem', position: index + 1, name, item: absoluteUrl(c, path) })),
+})
+
+export async function appList(c: Context<Env>) {
+  const [state, member] = await Promise.all([publicState(c), signedIn(c)])
+  const { releases, tags } = await offersOf(c, state)
+  const site = siteOf(c, state.info, member)
+  return show(c, site, {
+    title: `Semua aplikasi | ${site.title}`,
+    description: 'Daftar aplikasi untuk usaha, sekolah, masjid, komunitas, dan keluarga. Cari menurut kebutuhan, dan lihat mana yang bisa dipasang tanpa kartu.',
+    path: '/aplikasi',
+    jsonLd: crumbs(c, ['Aplikasi', '/aplikasi']),
+  }, <Apps site={site} entries={entriesOf(releases, byUsecase(state.apps))} tags={tags} filters={filtersOf(name => c.req.query(name), tags)} />)
+}
+
 export async function appPage(c: Context<Env>) {
   const usecase = c.req.param('usecase')
   const [state, member] = await Promise.all([publicState(c), signedIn(c)])
@@ -92,10 +110,7 @@ export async function appPage(c: Context<Env>) {
     description: app.page.tagline ?? brief(offer.description, 160) ?? `${offer.title}, dipasang di akun Cloudflare Anda sendiri.`,
     path,
     image: picture && mediaUrl(picture),
-    jsonLd: { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Aplikasi', item: absoluteUrl(c, '/') },
-      { '@type': 'ListItem', position: 2, name: offer.title, item: absoluteUrl(c, path) },
-    ] },
+    jsonLd: crumbs(c, ['Aplikasi', '/aplikasi'], [offer.title, path]),
   }, <AppPage site={site} offer={offer} app={app} />)
 }
 
@@ -165,5 +180,5 @@ export async function publicPaths(c: Context<Env>): Promise<string[]> {
   const state = await publicState(c)
   const site = siteOf(c, state.info, false)
   const { releases } = await offersOf(c, state)
-  return ['/', ...Object.entries(STATIC_PAGES).filter(([, page]) => page.content(site, state)).map(([path]) => path), ...releases.map(offer => `/aplikasi/${offer.usecase}`)]
+  return ['/', '/aplikasi', ...Object.entries(STATIC_PAGES).filter(([, page]) => page.content(site, state)).map(([path]) => path), ...releases.map(offer => `/aplikasi/${offer.usecase}`)]
 }

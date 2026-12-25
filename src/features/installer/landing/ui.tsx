@@ -93,7 +93,7 @@ export function Frame({ site, children }: { site: Site; children?: Child }) {
     <header class="bar">
       <a class="mark" href="/" aria-label={`${title}, beranda`}>{mark(151, 32)}</a>
       <nav class="bar-nav" aria-label="Navigasi utama">
-        <a href="/#aplikasi">Aplikasi</a>
+        <a href="/aplikasi">Aplikasi</a>
         <a href="/kenapa-cloudflare">Kenapa Cloudflare</a>
         <a href="/data-anda">Data Anda</a>
         <a href="/#cara">Cara memasang</a>
@@ -113,7 +113,7 @@ export function Frame({ site, children }: { site: Site; children?: Child }) {
           <AskLink site={site} />
         </div>
         <nav aria-label="Aplikasi"><h2>Aplikasi</h2><ul>
-          <li><a href="/#aplikasi">Semua aplikasi</a></li>
+          <li><a href="/aplikasi">Semua aplikasi</a></li>
           <li><a href="/#cara">Cara memasang</a></li>
         </ul></nav>
         <nav aria-label="Bantuan"><h2>Bantuan</h2><ul>

@@ -10,7 +10,7 @@ import { forgetCatalog } from './releases'
 
 // The public website as visitors get it (docs/installer/website/SPEC.md, Acceptance).
 
-const NONE = ['/', '/kenapa-cloudflare', '/data-anda', '/panduan', '/biaya']
+const NONE = ['/', '/aplikasi', '/kenapa-cloudflare', '/data-anda', '/panduan', '/biaya']
 const OWNER_PAGES = ['/tentang', '/privasi', '/ketentuan']
 
 let admin = ''
@@ -82,7 +82,7 @@ describe('with nothing filled in', () => {
       for (const [, href] of page.matchAll(/href="([/#][^"]*)"/g)) {
         const [target, fragment] = href!.split('#') as [string, string?]
         if (/^\/(brand|src|app|login|signup|websiap|apple)|^\/$/.test(target) && !fragment) continue
-        const there = pages.get(target || path)
+        const there = pages.get(target.split('?')[0] || path)
         expect(there, `${path} → ${href}`).toBeDefined()
         if (fragment) expect(there, `${path} → ${href}`).toContain(`id="${fragment}"`)
       }
@@ -159,6 +159,57 @@ describe('Beranda', () => {
     expect(app).toMatch(src)
     expect(app).toContain('Menu &lt;b&gt;')
     expect(app).toContain(`property="og:image" content="http://example.com${src.exec(app)![1]}"`)
+  })
+})
+
+describe('all apps', () => {
+  const shown = async (path: string) => [...(await html(path)).matchAll(/<li[^>]*><a href="\/aplikasi\/([^"]+)"/g)].map(match => match[1])
+
+  beforeEach(async () => {
+    for (const [slug, sort, technical, pinned] of [['alat', 1, true, true], ['warung', 2, false, true], ['sekolah', 3, false, true], ['struk', 4, false, false], ['kosong', 5, false, true]] as const) {
+      await call('/api/admin/tags', { method: 'POST', cookie: admin, body: { name: `Tag ${slug}`, slug, sort, technical, pinned } })
+    }
+    await publish('resto', 'Resto', { tags: ['struk', 'warung', 'sekolah'], page: { summary: 'Kasir rumah makan' } })
+    await publish('cms', 'CMS', { tags: ['alat', 'warung'], release: files })
+    await publish('blog', 'Blog', { tags: ['sekolah'], release: files, description: 'Menulis cerita. Bisa dengan gambar.' })
+    await publish('rahasia', 'Rahasia', { tags: ['warung'], visible: false, page: { summary: 'Kasir rahasia' } })
+  })
+
+  it('lists each visible app once, technical ones in their own group at the end', async () => {
+    const page = await html('/aplikasi')
+    expect(await shown('/aplikasi')).toEqual(['blog', 'resto', 'cms'])
+    expect(page.indexOf('Untuk yang paham teknis')).toBeGreaterThan(page.indexOf('href="/aplikasi/resto"'))
+    expect(page.indexOf('Untuk yang paham teknis')).toBeLessThan(page.indexOf('href="/aplikasi/cms"'))
+    expect(page).toContain('3 aplikasi.')
+    // Only filters that find something.
+    expect([...page.matchAll(/href="\/aplikasi\?kategori=([^"]+)"/g)].map(match => match[1])).toEqual(['alat', 'warung', 'sekolah'])
+  })
+
+  it('finds by words and tag names, and combines and keeps its filters', async () => {
+    expect(await shown('/aplikasi?cari=KASIR')).toEqual(['resto'])
+    expect(await shown('/aplikasi?cari=gambar+cerita')).toEqual(['blog'])
+    expect(await shown('/aplikasi?cari=tag+struk')).toEqual(['resto'])
+    expect(await shown('/aplikasi?kategori=warung')).toEqual(['resto', 'cms'])
+    expect(await shown('/aplikasi?kategori=warung&kartu=tanpa')).toEqual(['resto'])
+    expect(await shown('/aplikasi?kategori=tidak-ada')).toHaveLength(3)
+    const page = await html('/aplikasi?cari=tag&kategori=sekolah&kartu=tanpa')
+    expect(page).toContain('1 dari 3 aplikasi.')
+    expect(page).toContain('href="/aplikasi?cari=tag&amp;kategori=warung&amp;kartu=tanpa"')
+    expect(page).toContain('href="/aplikasi?cari=tag&amp;kategori=sekolah"')
+    expect(page).toMatch(/<input[^>]+name="cari" value="tag"/)
+    expect(page).toContain('<input type="hidden" name="kategori" value="sekolah"/>')
+    expect(page).toContain('<input type="hidden" name="kartu" value="tanpa"/>')
+    expect(page).toContain('<link rel="canonical" href="http://example.com/aplikasi"/>')
+  })
+
+  it('answers kindly when nothing fits, without giving a hidden app away or running what was typed', async () => {
+    for (const query of ['cari=rahasia', 'cari=zzz', 'kategori=kosong&cari=zzz']) {
+      const page = await html(`/aplikasi?${query}`)
+      expect(page).toContain('Belum ada aplikasi yang cocok.')
+      expect(await shown(`/aplikasi?${query}`)).toEqual([])
+      expect(page).not.toMatch(/Rahasia|0 aplikasi|0 dari/)
+    }
+    expect(await html(`/aplikasi?cari=${encodeURIComponent('"><img src=x>')}`)).not.toContain('<img src=x')
   })
 })
 
@@ -264,7 +315,7 @@ describe('an app page', () => {
     }
     const page = await html('/aplikasi/jahat')
     const [, json] = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(page)!
-    expect(JSON.parse(json!).itemListElement[1].name).toBe(evil('judul'))
+    expect(JSON.parse(json!).itemListElement.map((step: { name: string; item: string }) => [step.name, step.item])).toEqual([['Aplikasi', 'http://example.com/aplikasi'], [evil('judul'), 'http://example.com/aplikasi/jahat']])
     expect(await (await call('/sitemap.xml')).text()).not.toContain('<img')
   })
 })
@@ -365,8 +416,6 @@ describe('metadata and quotas', () => {
     expect(robots).toContain('Allow: /api/media/')
     expect(robots).toContain('Sitemap: http://example.com/sitemap.xml')
     expect(robots).not.toMatch(/Disallow: \/(ap)?$/m)
-    const list = await call('/aplikasi')
-    expect([list.status, list.headers.get('location')]).toEqual([302, '/#aplikasi'])
   })
 
   it('asks for the session only with a cookie, and for the state once a minute', async () => {

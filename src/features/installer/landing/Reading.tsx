@@ -71,7 +71,7 @@ export function WhyCloudflare({ site, demos }: { site: Site; demos: boolean }) {
         'Aplikasinya harus menyimpan banyak foto, tetapi Anda tidak ingin mendaftarkan metode pembayaran.',
         'Aturan lembaga Anda mewajibkan data disimpan di Indonesia. Lokasi penyimpanannya ditentukan Cloudflare.',
       ]} />
-      <div class="actions"><a class="button" href={demos ? '/#demo' : '/#aplikasi'}>{demos ? 'Masih cocok? Coba demonya' : 'Masih cocok? Lihat aplikasinya'}</a></div>
+      <div class="actions"><a class="button" href={demos ? '/#demo' : '/aplikasi'}>{demos ? 'Masih cocok? Coba demonya' : 'Masih cocok? Lihat aplikasinya'}</a></div>
     </Section>
 
     <Help site={site} title="Belum yakin? Tanyakan dulu." />
@@ -189,7 +189,7 @@ export function Guide({ site }: { site: Site }) {
 
     <Section id="memasang" title="Pasang aplikasinya">
       <Steps steps={[
-        ['Pilih aplikasi', <>Buka halaman <a href="/#aplikasi">aplikasinya</a>, lalu tekan Pasang.</>],
+        ['Pilih aplikasi', <>Buka halaman <a href="/aplikasi">aplikasinya</a>, lalu tekan Pasang.</>],
         ['Hubungkan akun Cloudflare', 'Ikuti tombolnya ke Cloudflare, pilih akun Anda, lalu setujui izinnya. Kalau tombol itu tidak ada atau gagal, pakai cara API token: halaman Cloudflare terbuka dengan izin yang sudah diisi, Anda membuat tokennya, lalu menempelkannya di WebSIAP.'],
         ['Isi nama alamat', 'Huruf kecil, angka, dan tanda hubung, misalnya toko-anda. Nama ini tidak bisa diganti setelah dipasang.'],
         ['Tekan Pasang dan tunggu', 'Jangan tutup halamannya sampai selesai. Kalau ada langkah yang gagal, tekan Coba lagi.'],

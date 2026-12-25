@@ -172,7 +172,7 @@ function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; a
     title={app ? (app.settings?.title ?? app.latest.title ?? app.usecase) : ''}
     description={app ? `${app.usecase} · ${app.versions.length} versi di bucket` : undefined}
     dirty={dirty} busy={busy} onSubmit={() => void save()} submitLabel={busy ? 'Menyimpan…' : 'Simpan'}
-    footer={app?.settings?.visible ? <Button type="button" variant="ghost" size="sm" asChild><a href="/#aplikasi" target="_blank" rel="noreferrer"><ExternalLink />Halaman depan</a></Button> : undefined}>
+    footer={app?.settings?.visible ? <Button type="button" variant="ghost" size="sm" asChild><a href={`/aplikasi/${app.usecase}`} target="_blank" rel="noreferrer"><ExternalLink />Lihat halamannya</a></Button> : undefined}>
     {app && draft && <>
       <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
         <div className="space-y-0.5">

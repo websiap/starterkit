@@ -6,7 +6,7 @@ import { absoluteUrl, pageHead } from './page-head'
 
 // The public website (src/features/installer/landing/) has its own look: its stylesheet replaces the starter's public
 // one on these paths. Every other page keeps the starter's.
-const WEBSITE = /^\/(aplikasi\/[^/]+|kenapa-cloudflare|data-anda|panduan|biaya|tentang|privasi|ketentuan|akun-dihapus)?$/
+const WEBSITE = /^\/(aplikasi(\/[^/]+(\/perubahan)?)?|kenapa-cloudflare|data-anda|panduan|biaya|tentang|privasi|ketentuan|akun-dihapus)?$/
 export const starterStylesheet = (path: string) => !WEBSITE.test(path)
 
 export default function Head() {
