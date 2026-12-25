@@ -1,6 +1,6 @@
 # Absensi Spec
 
-Status: agreed 2026-11-08; built through phase 6 and cleaned up in phase 8 (phase 7 was not built). Progress and evidence live in [PLAN.md](./PLAN.md). Progress lives in [PLAN.md](./PLAN.md).
+Status: agreed 2026-11-08; built through phase 6 and cleaned up in phase 8 (phase 7 was not built). Progress and evidence live in [PLAN.md](./PLAN.md).
 
 Branch `usecase/absensi` rebuilds the PHP/MySQL app `taskora-absen` (and, from 2026-11-08, takes over the data and the holiday and overtime features of `zaduna-absen`) (employee attendance) on this starter. Core files stay as in `main`; everything new lives in `features/<name>/`, `routes/**`, and migrations prefixed `absensi_`. Merge `main` into this branch regularly.
 
@@ -230,7 +230,32 @@ src/features/
 
 The starter's `notes` example is deleted on this branch (migration `absensi_0007_drop_notes` drops its table). Merging `main` may report conflicts on its files: keep them deleted.
 
+## Planned: the day card (phase 18)
+
+Not built. The screens come from two mockups the user made for the old app; most of what they fix there (three taps to the camera, two buttons that are always on, a check-out refused after 08:00) does not exist here.
+
+- The home screen shows the day as steps: check-in, check-out, overtime (optional). A finished step shows its time, the active one has the only primary button. Work reports stay below it.
+- When the open check-in belongs to another date than today, the card and the photo dialog name that day ("Shift Kamis 13 Nov, masuk 21:47").
+- Overtime that is running shows as a bar with its duration. After check-out the card offers "Mulai lembur". The Lembur page stays, for the history.
+- Checking out while overtime runs offers "Selesaikan lembur sekaligus", ticked. One request closes both, or neither. The selfie is stored twice, once for each row: the triggers delete a photo with its row, so two rows must not share a key.
+
+## Planned: exceptions (phase 19)
+
+Not built. Every rule marked *proposed* follows the recommendation in the mockup and waits for the user's answer.
+
+- **Punch outside the radius.** Today it is refused. It becomes a request: the employee picks a reason (Tugas di luar kantor, Lokasi HP meleset, Lainnya; a note is required for the last) and sends the punch with its selfie, fix, and time. An admin setting turns this off, back to refusing.
+  - Requests live in their own table (`punch_requests`), not in `attendance`. So a waiting or rejected one cannot count anywhere, and the report, recap, and CSV stay as they are. The dashboard and the employee's home screen show it as waiting.
+  - Approving writes the attendance row with the **original** time, through the same rules as an ordinary punch (`evaluate`). *Proposed:* it counts as present only from then on.
+  - Rejecting needs a note, which the employee sees. *Proposed:* the day then has no attendance, and they may check in again inside the radius.
+  - While a check-in waits, the check-out is sent as a request too, wherever it happens, and both are decided together: there is no row yet to close.
+  - *Proposed:* it applies to check-in, check-out, and the start and end of overtime.
+- **No position at all** (permission denied, GPS off, a fix worse than 200 m). *Proposed:* no punch, because an admin would have nothing to judge. The employee uses "Lapor ke admin".
+- **Lapor ke admin** (`problem_reports`): what failed, how often and from when to when it was tried, the kind of device, and an optional note, filled in by the app. Also for a check-in or check-out that was forgotten. A report is not attendance: the admin makes a correction from it, or dismisses it.
+- **Perlu dicek** (`/admin/review`): requests, reports, and overtime never finished, in one list with a count in the menu. Leave keeps its own page. The count is read when a page opens, not by polling.
+- **Not planned:** employees choosing their own shift. The shift's start decides who is late, so it needs a rule against picking a later one; shifts here are also not tied to a location, as they are in the old app.
+
 ## Open questions
 
-1. Upload exception mechanism in the core middleware, only for PDF attachments (phase 4).
-3. Whether Web Push is in scope at all (phase 7).
+1. The *proposed* rules under "Planned: exceptions".
+2. Whether a minimum or an approval for overtime after the shift end is needed.
+3. How long selfies are kept (now until the account is deleted).

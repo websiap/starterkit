@@ -124,7 +124,7 @@ Rules for every step:
 ### 12. Release 0.2.0 (2026-12-24)
 - [x] Tag `absensi/v0.2.0` with phases 10 and 11 and the starter's changes since 0.1.0. The installer package was built and its catalog fields checked before tagging.
 
-### 13. Demo data and menu groups (2026-12-24, not released)
+### 13. Demo data and menu groups (2026-12-24, released in 0.3.0)
 - [x] The admin sidebar is grouped: Kehadiran, Data master, Sistem.
 - [x] `bun run seed` (SPEC, "Demo data"). Tests: `src/features/absensi/demo-data.test.ts`.
 - [x] The local import works again: since the starter's plugins, `src/server/db.ts` needs Vite, so the wrangler bridge could no longer host it. Local imports now go through `bun run dev`.
@@ -134,19 +134,19 @@ Rules for every step:
 - [x] Fixed: a check-in in the evening before a 00:00 shift was filed under that evening, 1430 minutes late, and the next one was refused.
 - [ ] `bun run seed -- --remote` against a deployed app.
 
-### 14. Leave and dashboard fixes (2026-12-26, not released)
+### 14. Leave and dashboard fixes (2026-12-26, released in 0.3.0)
 - [x] An admin can take back an approved leave, and an employee can withdraw a pending request. Before, a leave approved by mistake blocked check-in and a new request on its dates, with no way out.
 - [x] The dashboard follows each employee's own work date, so a night shift stays present after midnight, and counts nobody as "not here yet" on a Sunday or holiday.
 - [ ] Offered next (not decided): a minimum or approval for overtime, employees asking for a correction themselves, employee import from CSV, leave balances, a photo retention period.
 
-### 15. Work days per shift (2026-12-26, not released)
+### 15. Work days per shift (2026-12-26, released in 0.3.0)
 - [x] Migration `absensi_0010_work_days`: `shifts.work_days` (default Monday to Saturday, as before) and `work_day_history`.
 - [x] Late, overtime, the dashboard, the recap, and the employee's History follow the days of the employee's shift on that date.
 - [x] The shift dialog picks the days (also for a 24-hour set) and, when people already work the shift, the date a change applies from.
 - [x] Tests: `src/features/absensi/work-days.test.ts`.
 - [ ] Not built: working public holidays as ordinary days, and schedules that rotate by date.
 
-### 16. Repairs for payroll (2026-12-26, not released)
+### 16. Repairs for payroll (2026-12-26, released in 0.3.0)
 - [x] Migration `absensi_0011_admin_repairs`: `shift_hours_history`, `attendance_deletions`, `incidental_work_audit`.
 - [x] An admin can delete a row they added by mistake, with a reason that stays on record.
 - [x] An admin can fill in or change the times of incidental overtime; the recap counts sessions never finished.
@@ -155,8 +155,30 @@ Rules for every step:
 - [x] Tests: `src/features/absensi/admin-repairs.test.ts`.
 - [ ] Not built: remembering the old hours when a shift's own hours are edited.
 
+### 17. Release 0.3.0 (2026-12-26)
+- [x] Tag `absensi/v0.3.0` on `d72a87580` with phases 13 to 16. CI passed on that commit; the installer package was built and its catalog fields checked before tagging.
+
+### 18. Employee home screen (proposed, not started)
+SPEC, "Planned: the day card". From the user's mockups for the old app ("Alur Absen Pegawai" and "Saat absen tidak berjalan normal", 2026-11).
+- [ ] The day card: check-in, check-out, and overtime as steps with their times, one active button.
+- [ ] A check-out after midnight says which day's shift it closes.
+- [ ] Overtime on the home screen: a bar while it runs, "Mulai lembur" after check-out.
+- [ ] One selfie closes check-out and running overtime, in one RPC method.
+- [ ] Exit: tests for the steps and for closing both at once (also refused as a whole outside the radius); looked at on a phone-sized screen.
+
+### 19. Exceptions and "Perlu dicek" (proposed, not started)
+SPEC, "Planned: exceptions".
+- [ ] The user confirms the rules marked as proposed in SPEC.
+- [ ] Migration `absensi_0012_*`: `punch_requests`, `problem_reports`, and the photo trigger.
+- [ ] A punch outside the radius is sent with a reason and waits for an admin.
+- [ ] "Lapor ke admin" when the position or camera fails, and for a forgotten check-in or check-out.
+- [ ] `/admin/review` ("Perlu dicek") with a count in the menu; approve, reject with a note, correct from a report, fill in forgotten overtime.
+- [ ] Exit: tests that a waiting or rejected punch never reaches the report, recap, or CSV, and that an approved one gives the same row as an ordinary punch at that time.
+- [ ] Not planned: employees changing their own shift.
+
 ## Log
 
+- 2026-12-26: Released `absensi/v0.3.0`. Upgrading from 0.2.0 runs migrations `absensi_0010` and `absensi_0011`; there is no way back to 0.2.0 after them.
 - 2026-12-26: The user dropped the rule against `Co-Authored-By` lines in commits.
 - 2026-12-24: Released `absensi/v0.2.0`. Upgrading from 0.1.0 runs migration `absensi_0009`; there is no way back to 0.1.0 after it.
 
