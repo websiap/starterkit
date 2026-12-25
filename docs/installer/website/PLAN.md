@@ -1,6 +1,6 @@
 # Public website plan
 
-**Status:** all five steps done and reviewed up to step 4. Live since 2026-12-24. Left: `TC-15` and `TC-22`, and the list in the handoff. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
+**Status:** all five steps done and reviewed up to step 4. Live since 2026-12-24. Section 6 is built (2026-12-26), not reviewed, pushed, or deployed. Left: `TC-15` and `TC-22`, and the list in the handoff. [Spec](./SPEC.md) · [Handoff](../HANDOFF.md)
 
 The user allowed the build on 2026-12-24: local commits only, one per step. No push, tag, release, or deploy. Everything is in the plugin `src/features/installer/` and `src/project/`. Demos (SPEC §6) and serving the apps' font ourselves (question 11) need their own approval and are not here.
 
@@ -52,12 +52,12 @@ Tests: `TC-13`, `TC-14`. `TC-15` and `TC-22` need people and a real Cloudflare a
 
 Asked for by the user on 2026-12-26. Local commits, one per part. No migration.
 
-- [ ] App page (SPEC §3.2). Tests: `TC-29`, `TC-30`.
-- [ ] `/aplikasi` (SPEC §3.8). Tests: `TC-03`, `TC-31`.
-- [ ] Short choice on Beranda (SPEC §3.1). Tests: `TC-32`.
-- [ ] Release notes: public, member, admin (SPEC §3.9, §4.6). Tests: `TC-33` to `TC-37`.
-- [ ] Drafts for Bimbel and VaultKit in `docs/installer/content/`; the user puts them in.
-- [ ] Browser check: `TC-38`.
+- [x] App page (SPEC §3.2). Tests: `TC-29`, `TC-30`.
+- [x] `/aplikasi` (SPEC §3.8). Tests: `TC-03`, `TC-31`.
+- [x] Short choice on Beranda (SPEC §3.1). Tests: `TC-32`.
+- [x] Release notes: public, member, admin (SPEC §3.9, §4.6). Tests: `TC-33` to `TC-37`.
+- [x] Drafts for Bimbel and VaultKit in `docs/installer/content/`; the user puts them in.
+- [x] Browser check: `TC-38`.
 
 ## Progress log
 
@@ -68,3 +68,4 @@ Asked for by the user on 2026-12-26. Local commits, one per part. No migration.
 - 2026-12-24: step 4. No migration. Walked in a browser at 360 and 1280 px with password accounts. Not tried: a real Google sign-in on the way, and a real withdrawal at Cloudflare; its address answers, and refuses an unknown client.
 - 2026-12-24: step 4 reviewed, no faults.
 - 2026-12-24: step 5. 12 public, 10 member and 4 admin pages at 360 and 1280 px, with no pictures or settings: no overflow, page errors, failed requests or running animations under reduced motion; on the public and member pages Tab reaches every control and shows where it is. Without JavaScript the catalog, its folded group and every page work up to the login page, which asks for JavaScript. Beranda is about 8,300 px high at 360 (`TC-14`). A database filled by the code before 0008 (members, a Google account, installations, a vault, tags, a hidden app) kept every row unchanged. A Google account whose ten minutes passed with the page open got the Google sign-in and was not deleted.
+- 2026-12-26: section 6, local commits, no migration. Checked at 360 and 1280 px with production's catalog, stub files in the local bucket, and the Bimbel draft filled in: `/`, `/aplikasi` with filters and without JavaScript, a filled and an unfilled app page, the history, the notes in `/admin/rilis`, the WhatsApp link on: no overflow and no page errors. The upgrade form ran with the site's real notes, but its Cloudflare answers, the installation, and the file were faked in the browser. Not tried: a real upgrade, and the dates of production's files.
