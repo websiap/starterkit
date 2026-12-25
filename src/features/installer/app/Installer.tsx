@@ -10,7 +10,7 @@ import { Label } from '@/ui/components/label'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { installPath, installTarget, R2_DASHBOARD, type Catalog, type MyInstallations, type Offer } from '../contract'
+import { installPath, installTarget, R2_DASHBOARD, type Catalog, type MyInstallations, type Offer, type OfferDetail } from '../contract'
 import { AppCatalog, Requirements } from './Catalog'
 import type { Bundle } from '../deploy/bundle'
 import { relayClient } from '../deploy/cloudflare'
@@ -20,7 +20,7 @@ import { activeToken, connectionFor, isActive, selectAccount } from '../deploy/c
 import { finishOAuth } from '../deploy/oauth'
 import { Connect, CopyButton, isWanted, useAddToken, useConnections, useVault, type Wanted } from './Connect'
 import { until, useInstallerConfig } from './Accounts'
-import { canVectorize, loadRelease, probeHost, recordInstallation, resourcesNote, StepList, waitingSteps } from './Upgrade'
+import { canVectorize, loadRelease, probeHost, recordInstallation, resourcesNote, StepList, UpgradeNotes, waitingSteps } from './Upgrade'
 import { kitData, makeSecrets, secretProblem, SETUP_CODE, typedSecrets } from '../deploy/secrets'
 import { saveKit } from '../deploy/kit'
 
@@ -209,7 +209,7 @@ function InstallFlow({ wanted, offer, initialAccount, onBack }: { wanted: Wanted
 }
 
 function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, onLock }: {
-  accountId: string; token: string; picked: Offer; bundle: Bundle; name: string
+  accountId: string; token: string; picked: OfferDetail; bundle: Bundle; name: string
   busy: boolean; setBusy: (busy: boolean) => void; onLock: (locked: boolean) => void
 }) {
   const [workerName, setWorkerName] = useState(WORKER_NAME.test(name) ? name : picked.usecase)
@@ -356,7 +356,7 @@ function Configuration({ accountId, token, picked, bundle, name, busy, setBusy, 
               <AlertTitle>{installed.host} akan diperbarui dari versi {installed.version} ke {bundle.release.version}</AlertTitle>
               <AlertDescription className="space-y-1">
                 <p>Akun, data, dan rahasia yang sudah ada dipertahankan. Hanya kode aplikasi yang diganti{generated.length || typedList.length ? ', ditambah rahasia baru yang dibutuhkan versi ini' : ''}.</p>
-                {picked.notes && <p className="whitespace-pre-line">Yang baru: {picked.notes}</p>}
+                <UpgradeNotes changes={picked.changes} running={installed.version} />
               </AlertDescription>
             </Alert>}
             {needsBackup && <div className="space-y-2">

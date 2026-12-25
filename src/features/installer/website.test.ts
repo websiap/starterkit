@@ -321,6 +321,54 @@ describe('an app page', () => {
   })
 })
 
+describe('what changed in each version', () => {
+  const note = async (usecase: string, version: string, notes: string) => {
+    const response = await call(`/api/admin/releases/${usecase}/notes/${version}`, { method: 'PUT', cookie: admin, body: { notes } })
+    expect(response.status).toBe(200)
+    forgetPublicState()
+  }
+
+  it('shows notes up to the offered version, newest first, and a newer one only once it is offered', async () => {
+    const versions = ['0.9.0', '0.10.0', '0.11.0', '1.0.0']
+    await publish('resto', 'Resto', { versions, offered_version: '0.11.0' })
+    await note('resto', '0.9.0', 'CATATAN-LAMA')
+    await note('resto', '0.10.0', 'Pengantar.\n- Struk <b>lebih</b> rapi\n- Dua\n- Tiga\n- BARIS-KELIMA')
+    await note('resto', '1.0.0', 'BELUM-DITAWARKAN')
+    const history = await html('/aplikasi/resto/perubahan')
+    expect([...history.matchAll(/<h2>Versi ([\d.]+)/g)].map(match => match[1])).toEqual(['0.10.0', '0.9.0'])
+    expect(history).toContain('<p>Pengantar.</p><ul><li>Struk &lt;b&gt;lebih&lt;/b&gt; rapi</li>')
+    expect(history).toContain('Belum ada catatan untuk versi: 0.11.0.')
+    expect(history).toContain('<title>Yang baru di Resto | WebSIAP</title>')
+    expect(history).toContain('<link rel="canonical" href="http://example.com/aplikasi/resto/perubahan"/>')
+    const page = await html('/aplikasi/resto')
+    expect(page).toContain('id="baru"')
+    expect(page).toContain('href="/aplikasi/resto/perubahan"')
+    expect(page).toContain('Versi 0.10.0')
+    expect(page).not.toMatch(/CATATAN-LAMA|BARIS-KELIMA/)
+    for (const path of ['/', '/aplikasi', '/aplikasi/resto', '/aplikasi/resto/perubahan', '/api/releases', '/sitemap.xml']) expect(await (await call(path)).text(), path).not.toMatch(/BELUM-DITAWARKAN|1\.0\.0/)
+
+    await publish('resto', 'Resto', { versions })
+    expect(await html('/aplikasi/resto')).toContain('BELUM-DITAWARKAN')
+    expect(await html('/aplikasi/resto/perubahan')).toContain('BELUM-DITAWARKAN')
+  })
+
+  it('gives nothing away of a hidden app, and leads to the app page without notes', async () => {
+    await publish('rahasia', 'Rahasia', { visible: false })
+    await note('rahasia', '1.0.0', 'CATATAN-RAHASIA')
+    const stub = env.DB.get(env.DB.idFromName('main'))
+    expect(await stub.installerPublicNotes('rahasia')).toEqual({})
+    for (const usecase of ['rahasia', 'tidak-ada']) {
+      const response = await call(`/aplikasi/${usecase}/perubahan`)
+      expect(response.status).toBe(404)
+      expect(await response.text()).not.toMatch(/RAHASIA|Rahasia/)
+    }
+    await publish('resto', 'Resto')
+    expect(await html('/aplikasi/resto')).not.toMatch(/Yang baru|perubahan"/)
+    const history = await call('/aplikasi/resto/perubahan')
+    expect([history.status, history.headers.get('location')]).toEqual([302, '/aplikasi/resto'])
+  })
+})
+
 describe('what an admin fills in', () => {
   it('brings the WhatsApp help, with the right number and the app\'s name, and takes it away again', async () => {
     await publish('resto', 'Resto Bu Sri')
@@ -432,8 +480,8 @@ describe('metadata and quotas', () => {
       await waitOnExecutionContext(context)
       return text
     }
-    for (const path of ['/', '/aplikasi/resto', '/data-anda', '/']) await visit(path)
-    expect(calls).toEqual(['publicSettings', 'installerPublicState', 'publicSettings', 'publicSettings', 'publicSettings'])
+    for (const path of ['/', '/aplikasi/resto', '/data-anda', '/aplikasi/resto']) await visit(path)
+    expect(calls).toEqual(['publicSettings', 'installerPublicState', 'publicSettings', 'installerPublicNotes', 'publicSettings', 'publicSettings'])
     expect((await call('/')).headers.get('cache-control')).toBe('private, no-cache')
 
     // A visitor sees an admin's change within a minute; whoever is signed in sees it at once.

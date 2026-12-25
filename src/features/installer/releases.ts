@@ -2,7 +2,7 @@
 // <usecase>/<version>/<usecase>-<version>.json (release.json), .zip, and .zip.sha256. What members see is decided by an
 // admin (installer_apps): a usecase is listed once it is visible and has an offered version. Screenshots live in the
 // same bucket under _media/, which no release name can match.
-import { compareVersions, screenshotUrl, type AdminApp, type AppInput, type AppSettings, type Catalog, type Offer, type PublicTag, type Release } from './contract'
+import { compareVersions, screenshotUrl, type AdminApp, type AppInput, type AppSettings, type Catalog, type Offer, type OfferDetail, type PublicTag, type Release, type ReleaseChange } from './contract'
 import { DEFAULT_ICON } from './icons'
 import type { database } from '@/server/db'
 
@@ -11,9 +11,14 @@ const RELEASE_JSON = /^([a-z0-9][a-z0-9-]*)\/(\d+\.\d+\.\d+)\/\1-\2\.json$/
 export const zipKey = (usecase: string, version: string) => `${usecase}/${version}/${usecase}-${version}.zip`
 export const releaseKey = (usecase: string, version: string) => `${usecase}/${version}/${usecase}-${version}.json`
 
-/** Every version of each usecase that has a release.json, newest first. */
-export async function releaseVersions(bucket: R2Bucket, usecase?: string): Promise<Map<string, string[]>> {
-  const versions = new Map<string, string[]>()
+type VersionDate = Omit<ReleaseChange, 'notes'>
+
+/**
+ * Every version of each usecase that has a release.json, newest first, with the day that file arrived: release.json
+ * holds no date. A file uploaded again arrives after a later version's, so its date says nothing and is left out.
+ */
+export async function versionDates(bucket: R2Bucket, usecase?: string): Promise<Map<string, VersionDate[]>> {
+  const versions = new Map<string, VersionDate[]>()
   let cursor: string | undefined
   do {
     const page = await bucket.list({ prefix: usecase && `${usecase}/`, cursor, limit: 1000 })
@@ -22,14 +27,29 @@ export async function releaseVersions(bucket: R2Bucket, usecase?: string): Promi
       if (!match) continue
       const [, usecase, version] = match as unknown as [string, string, string]
       const list = versions.get(usecase)
-      if (list) list.push(version)
-      else versions.set(usecase, [version])
+      const entry = { version, date: object.uploaded.toISOString() }
+      if (list) list.push(entry)
+      else versions.set(usecase, [entry])
     }
     cursor = page.truncated ? page.cursor : undefined
   } while (cursor)
-  for (const list of versions.values()) list.sort((a, b) => compareVersions(b, a))
+  for (const list of versions.values()) {
+    list.sort((a, b) => compareVersions(b.version, a.version))
+    let earliest = '9'
+    for (const entry of list) {
+      if (entry.date! > earliest) entry.date = null
+      else earliest = entry.date!
+    }
+  }
   return versions
 }
+
+const namesOf = (list: VersionDate[] = []) => list.map(entry => entry.version)
+export const releaseVersions = async (bucket: R2Bucket, usecase?: string) => new Map([...await versionDates(bucket, usecase)].map(([name, list]) => [name, namesOf(list)]))
+
+/** The versions a member or visitor may read about: none newer than the offered one. */
+export const changesUpTo = (offered: string, versions: VersionDate[], notes: Record<string, string>): ReleaseChange[] =>
+  versions.filter(({ version }) => compareVersions(version, offered) <= 0).map(entry => ({ ...entry, notes: notes[entry.version] ?? null }))
 
 /** release.json of one version, or null when it is missing or not one the installer reads. */
 export async function readRelease(bucket: R2Bucket, usecase: string, version: string): Promise<Release | null> {
@@ -66,7 +86,15 @@ export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes?: R
   return release && toOffer(await withSize(bucket, release), settings, notes)
 }
 
+/** The offer of one usecase with what changed in every version up to it. */
+export async function offerDetail(bucket: R2Bucket, settings: AppSettings, notes: Record<string, string> = {}): Promise<OfferDetail | null> {
+  const [offer, versions] = await Promise.all([offerOf(bucket, settings, notes), versionDates(bucket, settings.usecase)])
+  return offer && { ...offer, changes: changesUpTo(offer.version, versions.get(settings.usecase) ?? [], notes) }
+}
+
 type SizedRelease = { release: Release; packageBytes: number | null }
+/** What the catalog keeps of an app: its effective release, and the versions up to it. */
+type CatalogRelease = SizedRelease & { versions: VersionDate[] }
 
 async function withSize(bucket: R2Bucket, release: Release): Promise<SizedRelease> {
   const zip = await bucket.head(zipKey(release.usecase, release.version))
@@ -98,10 +126,10 @@ export const CATALOG_TTL_MS = 5 * 60_000
 const CATALOG_KEEP_MS = 24 * 60 * 60_000
 export const CATALOG_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
 /** The key of the shared copy; no request reaches it. Raise the number when `CatalogEntry` or `Release` changes shape. */
-const SHARED_KEY = 'https://installer-catalog.invalid/1'
+const SHARED_KEY = 'https://installer-catalog.invalid/2'
 // The DOM types, loaded for the client code, do not know Cloudflare's `caches.default`.
 const sharedCache = () => (caches as unknown as { default: Cache }).default
-type CatalogEntry = { source: string; value: SizedRelease; readAt: number }
+type CatalogEntry = { source: string; value: CatalogRelease; readAt: number }
 type WaitUntil = (work: Promise<unknown>) => void
 /** This isolate's memory, by usecase. Exported for tests, which clear it to act as a new isolate. */
 export const catalogMemory = new Map<string, CatalogEntry>()
@@ -130,14 +158,14 @@ export async function forgetCatalog() {
   await sharedCache().delete(SHARED_KEY).catch(() => false)
 }
 
-/** Reads the effective release of each of `apps` and keeps the complete ones. Lists the bucket at most once, however many follow the latest. */
-async function readReleases(bucket: R2Bucket, apps: AppSettings[]): Promise<Map<string, SizedRelease>> {
+/** Reads the effective release of each of `apps` and keeps the complete ones. Lists the bucket once, for the versions and their dates. */
+async function readReleases(bucket: R2Bucket, apps: AppSettings[]): Promise<Map<string, CatalogRelease>> {
   const readAt = Date.now()
-  const found = new Map<string, SizedRelease>()
-  const versions = apps.some(app => app.follow_latest) ? await releaseVersions(bucket) : null
+  const found = new Map<string, CatalogRelease>()
+  const versions = await versionDates(bucket)
   await Promise.all(apps.map(async app => {
-    const release = app.follow_latest ? await latestCompleteRelease(bucket, app.usecase, versions?.get(app.usecase) ?? []) : await offeredRelease(bucket, app)
-    const value = release && await withSize(bucket, release)
+    const release = app.follow_latest ? await latestCompleteRelease(bucket, app.usecase, namesOf(versions.get(app.usecase))) : await offeredRelease(bucket, app)
+    const value = release && { ...await withSize(bucket, release), versions: (versions.get(app.usecase) ?? []).filter(({ version }) => compareVersions(version, release.version) <= 0) }
     if (value) found.set(app.usecase, value)
     // An incomplete release is read again, so it shows as soon as its upload finishes.
     if (value && value.packageBytes !== null) catalogMemory.set(app.usecase, { source: sourceOf(app), value, readAt })
@@ -163,10 +191,10 @@ async function refresh(bucket: R2Bucket, apps: AppSettings[]) {
 }
 
 /** The effective release of each of `apps`, by usecase, from what is kept when possible. */
-async function catalogReads(bucket: R2Bucket, apps: AppSettings[], waitUntil: WaitUntil): Promise<Map<string, SizedRelease>> {
+async function catalogReads(bucket: R2Bucket, apps: AppSettings[], waitUntil: WaitUntil): Promise<Map<string, CatalogRelease>> {
   const now = Date.now()
   if (apps.some(app => !kept(app, now))) await loadShared()
-  const found = new Map<string, SizedRelease>()
+  const found = new Map<string, CatalogRelease>()
   const missing: AppSettings[] = []
   const expired: AppSettings[] = []
   for (const app of apps) {
@@ -199,6 +227,12 @@ export async function catalog(bucket: R2Bucket, apps: AppSettings[], allTags: Pu
     .map(entry => entry.offer)
   const used = new Set(releases.flatMap(entry => entry.tags))
   return { releases, tags: allTags.filter(tag => used.has(tag.slug)) }
+}
+
+/** What changed in each version of a visible app up to the offered one, newest first, from what the catalog keeps. */
+export async function publicChanges(bucket: R2Bucket, app: AppSettings, notes: Record<string, string>, waitUntil: WaitUntil): Promise<ReleaseChange[]> {
+  const read = app.visible ? (await catalogReads(bucket, [app], waitUntil)).get(app.usecase) : undefined
+  return read ? changesUpTo(read.release.version, read.versions, notes) : []
 }
 
 type DbHandle = ReturnType<typeof database>

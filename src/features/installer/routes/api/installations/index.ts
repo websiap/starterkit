@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { jsonInput } from '@/features/auth/http'
-import { parseInstallationInput, type MyInstallations } from '../../../contract'
+import { compareVersions, parseInstallationInput, type MyInstallations } from '../../../contract'
 import { offerOf } from '../../../releases'
 import { BEARER, rateLimited } from '../../../relay'
 import { verifyInstallation } from '../../../verify'
@@ -16,7 +16,9 @@ export const GET: Handler<Env> = async c => {
   const [apps, notes] = await Promise.all([db.installerListApps(), db.installerAllNotes()])
   const offers = await Promise.all(apps.filter(app => usecases.has(app.usecase))
     .map(async app => [app.usecase, await offerOf(c.env.RELEASES, app, notes[app.usecase])] as const))
-  return c.json({ installations, offers: Object.fromEntries(offers.filter(([, offer]) => offer)) } as MyInstallations)
+  const hasHistory = ([usecase, offer]: (typeof offers)[number]) => offer && apps.some(app => app.usecase === usecase && app.visible)
+    && Object.keys(notes[usecase] ?? {}).some(version => compareVersions(version, offer.version) <= 0)
+  return c.json({ installations, offers: Object.fromEntries(offers.filter(([, offer]) => offer)), histories: offers.filter(hasHistory).map(([usecase]) => usecase) } as MyInstallations)
 }
 
 // POST /api/installations {accountId, workerName, usecase, version} with the Cloudflare token in Authorization, after

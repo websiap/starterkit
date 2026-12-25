@@ -53,7 +53,9 @@ async function sendScreenshot(usecase: string, file: File | null) {
 function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; allTags: AdminTag[]; onClose: () => void }) {
   const initialDraft = useMemo(() => app ? draftOf(app) : null, [app?.usecase, app?.settings?.updated_at])
   const [draft, setDraft] = useState<AppInput | null>(initialDraft)
-  const [notes, setNotes] = useState('')
+  // Typed notes by version, until they are saved.
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [chosenNotes, setChosenNotes] = useState<string | null>(null)
   const [tagQuery, setTagQuery] = useState('')
   const [pendingTags, setPendingTags] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -63,16 +65,18 @@ function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; a
     setDraft(initialDraft)
     setTagQuery('')
     setPendingTags({})
+    setNotes({})
+    setChosenNotes(null)
   }, [initialDraft])
 
   const version = app && draft ? (draft.follow_latest ? app.latestCompleteVersion : draft.offered_version) : null
-  const initialNotes = app && version ? app.notes[version] ?? '' : ''
-
-  // The notes field follows the version chosen.
-  useEffect(() => { setNotes(initialNotes) }, [app?.usecase, version, initialNotes])
+  const notesVersion = chosenNotes ?? version ?? app?.versions[0] ?? null
+  const savedNotes = (of: string) => app?.notes[of] ?? ''
+  const changedNotes = Object.entries(notes).filter(([of, text]) => text.trim() !== savedNotes(of).trim())
+  const withoutNotes = app?.versions.filter(of => !(notes[of] ?? savedNotes(of)).trim()) ?? []
 
   const needsVersion = !!draft && (draft.visible || draft.follow_latest) && !version
-  const dirty = !!draft && !!initialDraft && (JSON.stringify(draft) !== JSON.stringify(initialDraft) || notes.trim() !== initialNotes.trim())
+  const dirty = !!draft && !!initialDraft && (JSON.stringify(draft) !== JSON.stringify(initialDraft) || changedNotes.length > 0)
   const set = <K extends keyof AppInput>(key: K, value: AppInput[K]) => setDraft(old => old ? ({ ...old, [key]: value }) : old)
 
   const tagBySlug = useMemo(() => {
@@ -150,7 +154,7 @@ function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; a
         }
       }
       await request(`${ENDPOINT}/${app.usecase}`, 'PUT', draft)
-      if (version && notes.trim() !== (app.notes[version] ?? '')) await request(`${ENDPOINT}/${app.usecase}/notes/${version}`, 'PUT', { notes })
+      for (const [of, text] of changedNotes) await request(`${ENDPOINT}/${app.usecase}/notes/${of}`, 'PUT', { notes: text })
       toast.success(`${draft.title ?? app.latest.title ?? app.usecase} disimpan.`)
       onClose()
     } catch (error) {
@@ -201,11 +205,17 @@ function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; a
         </>}
       </div>
 
-      {version && <div className="space-y-2">
-        <Label htmlFor="notes">Catatan rilis {version}</Label>
-        <Textarea id="notes" value={notes} maxLength={APP_LIMITS.notes} rows={3} placeholder="Misalnya: tambah ekspor Excel, perbaikan login." onChange={event => setNotes(event.target.value)} />
-        <p className="text-xs text-muted-foreground">Ditampilkan kepada pengguna yang bisa memperbarui ke versi ini.</p>
-      </div>}
+      {notesVersion && <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-medium">Catatan rilis</legend>
+        <Select value={notesVersion} onValueChange={setChosenNotes}>
+          <SelectTrigger className="w-full" aria-label="Versi yang dicatat"><SelectValue /></SelectTrigger>
+          <SelectContent>{app.versions.map(entry => <SelectItem key={entry} value={entry}>{entry}{entry === version ? ' (ditawarkan)' : ''}{withoutNotes.includes(entry) ? ' · belum ada catatan' : ''}</SelectItem>)}</SelectContent>
+        </Select>
+        <Textarea aria-label={`Catatan rilis ${notesVersion}`} aria-describedby="notes-help" value={notes[notesVersion] ?? savedNotes(notesVersion)} maxLength={APP_LIMITS.notes} rows={6}
+          placeholder={'- Daftar tagihan bisa diunduh ke Excel.\n- Masuk tidak lagi gagal di HP lama.'} onChange={event => { const text = event.target.value; setNotes(old => ({ ...old, [notesVersion]: text })) }} />
+        <p id="notes-help" className="text-xs text-muted-foreground">Tulis yang terasa oleh pengguna, satu hal per baris, diawali tanda hubung. Tampil di halaman aplikasi dan sebelum memperbarui, setelah versinya ditawarkan.</p>
+        {withoutNotes.length > 0 && <p className="text-xs text-muted-foreground">Belum ada catatan: {withoutNotes.join(', ')}.</p>}
+      </fieldset>}
 
       <div className="space-y-2">
         <Label htmlFor="title">Judul</Label>
@@ -371,6 +381,7 @@ export default function Releases() {
             const badge = status(entry)
             const automatic = entry.settings?.follow_latest
             const offered = offeredOf(entry)
+            const silent = entry.versions.filter(version => !entry.notes[version]).length
             const installedCount = counts.get(entry.usecase) ?? 0
             return <button key={entry.usecase} type="button" onClick={() => setEditing(entry.usecase)} className="rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary">
               <span className="flex items-start gap-3">
@@ -378,6 +389,7 @@ export default function Releases() {
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="flex flex-wrap items-center gap-2 font-medium">{entry.settings?.title ?? entry.latest.title ?? entry.usecase}{entry.settings?.featured && <Star className="size-3.5 fill-current text-amber-500" aria-label="Unggulan" />}</span>
                   <span className="block text-xs text-muted-foreground">{entry.settings?.tags.length ? `${entry.settings.tags.map(slug => tagNameMap.get(slug) ?? slug).join(', ')} · ` : ''}{entry.usecase} · terbaru {entry.versions[0]}{offered ? ` · ditawarkan ${offered}` : ''}{installedCount > 0 ? ` · ${installedCount} terpasang` : ''}</span>
+                  {silent > 0 && <span className="block text-xs text-muted-foreground">{silent === entry.versions.length ? 'Belum ada catatan rilis' : `${silent} dari ${entry.versions.length} versi belum punya catatan`}</span>}
                   {automatic ? <span className="block text-xs text-muted-foreground">Ikuti rilis terbaru</span> : hasNewer(entry) && <span className="block text-xs text-amber-700 dark:text-amber-400">Ada versi lebih baru yang belum ditawarkan.</span>}
                 </span>
                 <Badge variant={badge.variant}>{badge.label}</Badge>

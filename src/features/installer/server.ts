@@ -191,6 +191,11 @@ export function allNotes(sql: SqlStorage): Record<string, Record<string, string>
   return cache.notes = notes
 }
 
+/** The notes of a visible app, by version, those of versions not offered yet included: the page leaves them out. */
+export function publicNotes(sql: SqlStorage, usecase: string): Record<string, string> {
+  return getApp(sql, usecase)?.visible ? allNotes(sql)[usecase] ?? {} : {}
+}
+
 /** Sets the notes of one version; empty notes remove them. */
 export function saveNotes(sql: SqlStorage, usecase: string, version: string, notes: string) {
   if (!notes) sql.exec('DELETE FROM installer_release_notes WHERE usecase = ? AND version = ?', usecase, version)

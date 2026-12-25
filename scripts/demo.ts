@@ -84,7 +84,7 @@ export default defineConfig({
             if (pathname === '/api/installer/config') return json({ oauthClientId: null })
             if (pathname === '/api/installer/vault') return json({ vault: null })
             if (pathname === '/api/releases') return json({ releases, tags })
-            if (pathname === '/api/installations') return json({ installations, offers: Object.fromEntries(releases.map(app => [app.usecase, app])) })
+            if (pathname === '/api/installations') return json({ installations, offers: Object.fromEntries(releases.map(app => [app.usecase, app])), histories: ['kasir'] })
             if (pathname === '/api/probe') {
               const site = installations.find(item => item.host === searchParams.get('host'))
               if (!site || site.usecase === 'iuran') return json({ status: null, version: null, setup: null })

@@ -1,5 +1,6 @@
-import { mediaUrl, SENT_WHEN, type AppPage as PageData, type Offer, type Screenshot } from '../contract'
+import { historyPath, mediaUrl, SENT_WHEN, type AppPage as PageData, type Offer, type ReleaseChange, type Screenshot } from '../contract'
 import { introOf, needsNoCard, type PublicApp } from './apps'
+import { Notes, VersionTitle } from './Changes'
 import { AskLink, Facts, Glyph, Help, Icon, installHref, Points, Section, type Site } from './ui'
 
 // `/aplikasi/<usecase>`: one app, before installing (docs/installer/website/SPEC.md §3.2). A part nobody filled in is
@@ -15,7 +16,8 @@ function SentTo({ page: { data_sent: rows, data_sent_version: checked }, offered
 
 const shotSize = (shot: Screenshot) => shot.kind === 'laptop' ? { width: 1200, height: 750 } : { width: 585, height: 1170 }
 
-export function AppPage({ site, offer, app: { page, screenshots } }: { site: Site; offer: Offer; app: PublicApp }) {
+/** `news`: the newest version with release notes. */
+export function AppPage({ site, offer, app: { page, screenshots }, news }: { site: Site; offer: Offer; app: PublicApp; news?: ReleaseChange }) {
   const { title } = offer
   const files = offer.r2Buckets.length > 0
   const free = needsNoCard(offer)
@@ -38,7 +40,7 @@ export function AppPage({ site, offer, app: { page, screenshots } }: { site: Sit
         </div>
         {page.demo_url && <p class="kecil">Demo berisi data contoh dan tidak perlu mendaftar.</p>}
         {closed && <p class="kecil">Pendaftaran akun baru sedang ditutup. Yang sudah punya akun tetap bisa memasang.</p>}
-        <p class="kecil">Versi {offer.version}</p>
+        <p class="kecil">Versi {offer.version}{news && <> · <a href="#baru">Yang baru</a></>}</p>
       </div>
       {first ? <figure class={`gambar-utama ${first.kind === 'laptop' ? 'lebar' : ''}`}>
         <img src={mediaUrl(first.key)} alt={first.caption} {...shotSize(first)} fetchpriority="high" />
@@ -67,6 +69,12 @@ export function AppPage({ site, offer, app: { page, screenshots } }: { site: Sit
     </Section>}
 
     {about.length > 0 && <Section id="tentang" title={`Tentang ${title}`}><div class="cerita">{about.map(paragraph => <p>{paragraph}</p>)}</div></Section>}
+
+    {news?.notes && <Section id="baru" title="Yang baru">
+      <h3 class="versi-judul"><VersionTitle change={news} /></h3>
+      <Notes text={news.notes} lines={4} />
+      <p><a class="teks-tautan" href={historyPath(offer.usecase)}>Lihat semua perubahan</a></p>
+    </Section>}
 
     <Section id="perlu" title="Yang dibutuhkan dan biayanya">
       <Facts rows={[

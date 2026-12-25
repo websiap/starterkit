@@ -145,6 +145,7 @@ const plugin = definePlugin({
     installerDeleteScreenshot: write(({ sql }: RpcContext, usecase: string, id: number) => installer.deleteScreenshot(sql, usecase, id)),
     installerPublicState: read(({ sql }: RpcContext) => installer.publicState(sql)),
     installerAllNotes: read(({ sql }: RpcContext) => installer.allNotes(sql)),
+    installerPublicNotes: read(({ sql }: RpcContext, usecase: string) => installer.publicNotes(sql, usecase)),
     installerCatalogState: read(({ sql }: RpcContext, includeNotes = false) => installer.catalogState(sql, includeNotes)),
     installerListTags: read(({ sql }: RpcContext) => installer.listTags(sql)),
     installerCreateTag: write(({ sql }: RpcContext, input: TagInput) => installer.createTag(sql, input)),

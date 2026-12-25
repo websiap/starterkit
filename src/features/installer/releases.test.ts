@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env, exports } from 'cloudflare:workers'
 import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
-import { EMPTY_PAGE, releaseSize, slugifyTag, type AdminApp, type AdminInstallation, type AdminTag, type AppInput, type AppSettings, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type Release } from './contract'
+import { changesSince, EMPTY_PAGE, releaseSize, slugifyTag, type AdminApp, type AdminInstallation, type AdminTag, type AppInput, type AppSettings, type Catalog, type InstallationsSummary, type MyInstallations, type Offer, type OfferDetail, type Release } from './contract'
 import { CLOUDFLARE_API } from './relay'
-import { catalog as readCatalog, catalogMemory, CATALOG_TTL_MS, forgetCatalog } from './releases'
+import { catalog as readCatalog, catalogMemory, CATALOG_TTL_MS, forgetCatalog, versionDates } from './releases'
 
 const release = (usecase: string, version: string, title: string | null): Release => ({
   format: 1, usecase, version, commit: 'abc', title, description: title && `${title} untuk usaha Anda.`, workerName: usecase,
@@ -124,7 +124,7 @@ describe('releases an admin manages', () => {
     expect(await versions(app('resto', { title: 'Warung' }), app('cms', { visible: false }))).toEqual(['Warung 1.10.0'])
     expect(calls).toEqual([])
     expect(await versions(app('resto', { follow_latest: false, offered_version: '1.2.0' }))).toEqual(['Resto 1.2.0'])
-    expect(calls).toEqual(['get', 'head'])
+    expect(calls).toEqual(['list', 'get', 'head'])
 
     expect(await versions(app('resto'))).toEqual(['Resto 1.11.0'])
     await publish(release('resto', '1.12.0', 'Resto'))
@@ -206,6 +206,33 @@ describe('releases an admin manages', () => {
   })
 })
 
+describe('what an upgrade brings', () => {
+  const detail = async (cookie: string) => (await call('/api/releases/resto', { cookie })).json<OfferDetail>()
+
+  it('gives a member the notes of every version between the running and the offered one, and none above', async () => {
+    const member = await accountSession(admin, 'alice')
+    const note = (version: string, cookie = admin) => call(`/api/admin/releases/resto/notes/${version}`, { method: 'PUT', cookie, body: { notes: `Catatan ${version}` } })
+    await publish(release('resto', '1.3.0', 'Resto'))
+    await save('resto', settings({ visible: false, offered_version: '1.3.0' }))
+    for (const version of ['1.0.0', '1.2.0', '1.10.0']) expect((await note(version)).status).toBe(200)
+    expect((await note('1.0.0', member)).status).toBe(403)
+    const { changes } = await detail(member)
+    expect(changes.map(({ version, notes }) => [version, notes])).toEqual([['1.3.0', null], ['1.2.0', 'Catatan 1.2.0'], ['1.0.0', 'Catatan 1.0.0']])
+    const since = (running: string) => changesSince(changes, running).map(change => change.version)
+    expect(since('1.0.0')).toEqual(['1.3.0', '1.2.0'])
+    expect(since('1.2.0')).toEqual(['1.3.0'])
+    expect(since('1.3.0')).toEqual([])
+    expect(since('0.9.0')).toEqual(['1.3.0', '1.2.0', '1.0.0'])
+  })
+
+  it('dates a version by its file, but not one that was uploaded again after a later version', () => {
+    const object = (version: string, day: number) => ({ key: `resto/${version}/resto-${version}.json`, uploaded: new Date(Date.UTC(2026, 0, day)) })
+    const bucket = { list: async () => ({ truncated: false, objects: [object('1.0.0', 9), object('1.1.0', 2), object('1.10.0', 5), object('1.2.0', 2)] }) } as unknown as R2Bucket
+    return expect(versionDates(bucket).then(found => found.get('resto')!.map(({ version, date }) => [version, date?.slice(0, 10) ?? null]))).resolves
+      .toEqual([['1.10.0', '2026-01-05'], ['1.2.0', '2026-01-02'], ['1.1.0', '2026-01-02'], ['1.0.0', null]])
+  })
+})
+
 describe('screenshots', () => {
   const upload = (usecase: string, file: File | null) => {
     const form = new FormData()
@@ -267,6 +294,15 @@ describe('installations an admin sees', () => {
     await save('resto', settings({ visible: false, offered_version: '1.2.0' })) // hidden, still offered to who runs it
     const mine = await (await call('/api/installations', { cookie: alice })).json<MyInstallations>()
     expect(mine.offers.resto).toMatchObject<Partial<Offer>>({ version: '1.2.0' })
+    // The sheet links to the public history only where it exists: a visible app with notes up to the offered version.
+    const histories = async () => (await (await call('/api/installations', { cookie: alice })).json<MyInstallations>()).histories
+    await call('/api/admin/releases/resto/notes/1.10.0', { method: 'PUT', cookie: admin, body: { notes: 'Nanti.' } })
+    await save('resto', settings({ offered_version: '1.2.0' }))
+    expect(await histories()).toEqual([])
+    await call('/api/admin/releases/resto/notes/1.0.0', { method: 'PUT', cookie: admin, body: { notes: 'Awal.' } })
+    expect(await histories()).toEqual(['resto'])
+    await save('resto', settings({ visible: false, offered_version: '1.2.0' }))
+    expect(await histories()).toEqual([])
 
     await save('resto', settings({ visible: false, follow_latest: true, offered_version: '1.2.0' }))
     expect(await catalog()).toEqual([])

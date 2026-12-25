@@ -45,6 +45,19 @@ export type Offer = Release & {
   packageBytes: number | null
 }
 
+/** One version of an app, as its history shows it. */
+export type ReleaseChange = {
+  version: string
+  /** When the version became available here (ISO), or null when that is not known. */
+  date: string | null
+  notes: string | null
+}
+/** GET /api/releases/:usecase: the offer, and every version up to it, newest first. */
+export type OfferDetail = Offer & { changes: ReleaseChange[] }
+
+/** What an upgrade from `running` brings, newest first. */
+export const changesSince = (changes: ReleaseChange[], running: string) => changes.filter(change => compareVersions(change.version, running) > 0)
+
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 /** The catalog card's size line: the compressed Worker, and the whole download (its static assets too) when known. */
@@ -145,8 +158,8 @@ export type InstallationInput = { accountId: string; workerName: string; usecase
 /** What the server records once Cloudflare confirmed the input. */
 export type InstallationRecord = InstallationInput & { accountName: string; host: string }
 
-/** GET /api/installations: the member's apps, and the offered release of each of their usecases (hidden ones too). */
-export type MyInstallations = { installations: Installation[]; offers: Record<string, Offer> }
+/** GET /api/installations: the member's apps, the offered release of each of their usecases (hidden ones too), and the usecases with a public history. */
+export type MyInstallations = { installations: Installation[]; offers: Record<string, Offer>; histories: string[] }
 
 export const TAG_LIMITS = { slug: 40, name: 40, maxPerApp: 10 } as const
 export const TAG_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
@@ -284,6 +297,9 @@ export function parseScreenshotInput(value: unknown): { data: ScreenshotInput } 
   if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return { error: 'Urutan gambar harus berupa bilangan bulat.' }
   return { data: { caption: clean, kind, sort } }
 }
+
+/** The public page with what changed in each version of an app. */
+export const historyPath = (usecase: string) => `/aplikasi/${usecase}/perubahan`
 
 /** The public URL of a file under `_media/`. Every upload has a new name, so it never changes. */
 export const mediaUrl = (key: string) => `/api/media/${key.replace(/^_media\//, '')}`

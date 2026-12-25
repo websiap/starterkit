@@ -6,12 +6,13 @@ import { brandOf } from '@/features/brand/brand'
 import { siteTitle } from '@/features/site/title'
 import { database } from '@/server/db'
 import type { Env } from '@/server/types'
-import { mediaUrl, type Offer } from '../contract'
-import { catalog } from '../releases'
+import { historyPath, mediaUrl, type AppSettings, type Offer } from '../contract'
+import { catalog, publicChanges } from '../releases'
 import type { SiteInfo } from '../site'
 import { AppPage } from './AppPage'
 import { Apps, entriesOf, filtersOf } from './Apps'
 import { brief, type PublicApp } from './apps'
+import { Changes } from './Changes'
 import { Landing } from './Landing'
 import { About, Deleted, Missing, Privacy, Terms } from './Legal'
 import { Costs, Guide, WhyCloudflare, YourData } from './Reading'
@@ -22,9 +23,11 @@ import { Frame, type Site } from './ui'
 type PublicState = Awaited<ReturnType<ReturnType<typeof database>['installerPublicState']>>
 
 export const STATE_TTL_MS = 60_000
+/** Release notes by usecase, kept as long as the state. Only apps of the state are asked for, so it stays small. */
+const keptNotes = new Map<string, { value: Record<string, string>; readAt: number }>()
 let kept: { value: PublicState; readAt: number } | null = null
 /** For tests, which start each one with an empty database. */
-export const forgetPublicState = () => { kept = null }
+export const forgetPublicState = () => { kept = null; keptNotes.clear() }
 
 /**
  * The visible apps, tags, and site facts, kept in this isolate for a minute. Somebody with a session cookie (an admin
@@ -36,6 +39,16 @@ async function publicState(c: Context<Env>): Promise<PublicState> {
   const value = await database(c.env).installerPublicState()
   kept = { value, readAt: now }
   return value
+}
+
+async function changesOf(c: Context<Env>, app: AppSettings) {
+  const now = Date.now()
+  let notes = keptNotes.get(app.usecase)
+  if (!notes || now >= notes.readAt + STATE_TTL_MS || sessionToken(c)) {
+    notes = { value: await database(c.env).installerPublicNotes(app.usecase), readAt: now }
+    keptNotes.set(app.usecase, notes)
+  }
+  return publicChanges(c.env.RELEASES, app, notes.value, work => c.executionCtx.waitUntil(work))
 }
 
 async function signedIn(c: Context<Env>) {
@@ -95,15 +108,37 @@ export async function appList(c: Context<Env>) {
   }, <Apps site={site} entries={entriesOf(releases, byUsecase(state.apps))} tags={tags} filters={filtersOf(name => c.req.query(name), tags)} />)
 }
 
-export async function appPage(c: Context<Env>) {
-  const usecase = c.req.param('usecase')
+/** The app an address names, with what changed in it, or null when visitors may not see it. */
+async function appOf(c: Context<Env>, state: PublicState) {
+  const app = state.apps.find(entry => entry.usecase === c.req.param('usecase'))
+  const offer: Offer | undefined = app && (await offersOf(c, state)).releases.find(entry => entry.usecase === app.usecase)
+  return app && offer ? { app, offer, changes: await changesOf(c, app) } : null
+}
+
+export async function appChanges(c: Context<Env>) {
   const [state, member] = await Promise.all([publicState(c), signedIn(c)])
   const site = siteOf(c, state.info, member)
-  const app = state.apps.find(entry => entry.usecase === usecase)
-  const offer: Offer | undefined = app && (await offersOf(c, state)).releases.find(entry => entry.usecase === usecase)
-  if (!app || !offer) return missing(c, site)
+  const found = await appOf(c, state)
+  if (!found) return missing(c, site)
+  const { offer, changes } = found
+  if (!changes.some(change => change.notes)) return c.redirect(`/aplikasi/${offer.usecase}`)
+  const path = historyPath(offer.usecase)
+  return show(c, site, {
+    title: `Yang baru di ${offer.title} | ${site.title}`,
+    description: `Apa yang berubah di setiap versi ${offer.title}, dari yang terbaru.`,
+    path,
+    jsonLd: crumbs(c, ['Aplikasi', '/aplikasi'], [offer.title, `/aplikasi/${offer.usecase}`], ['Yang baru', path]),
+  }, <Changes site={site} offer={offer} changes={changes} />)
+}
+
+export async function appPage(c: Context<Env>) {
+  const [state, member] = await Promise.all([publicState(c), signedIn(c)])
+  const site = siteOf(c, state.info, member)
+  const found = await appOf(c, state)
+  if (!found) return missing(c, site)
+  const { app, offer, changes } = found
   const summary = (app.page.summary ?? brief(offer.description, 80))?.replace(/\.$/, '')
-  const path = `/aplikasi/${usecase}`
+  const path = `/aplikasi/${offer.usecase}`
   const picture = app.screenshot_key ?? app.screenshots[0]?.key
   return show(c, site, {
     title: `${offer.title}${summary ? `: ${summary}` : ''} | ${site.title}`,
@@ -111,7 +146,7 @@ export async function appPage(c: Context<Env>) {
     path,
     image: picture && mediaUrl(picture),
     jsonLd: crumbs(c, ['Aplikasi', '/aplikasi'], [offer.title, path]),
-  }, <AppPage site={site} offer={offer} app={app} />)
+  }, <AppPage site={site} offer={offer} app={app} news={changes.find(change => change.notes)} />)
 }
 
 type Static = { title: string; description: string; /** Null: the page does not exist yet. */ content: (site: Site, state: PublicState) => Child | null }

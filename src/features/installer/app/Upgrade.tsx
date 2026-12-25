@@ -7,7 +7,8 @@ import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Label } from '@/ui/components/label'
 import { PasswordInput } from '@/ui/PasswordInput'
-import { canExportBackup, type Installation, type InstallationInput, type Offer, type Probe } from '../contract'
+import { date } from '@/ui/shared'
+import { canExportBackup, type Installation, type InstallationInput, type OfferDetail, type Probe, changesSince, type ReleaseChange } from '../contract'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
 import { relayClient } from '../deploy/cloudflare'
 import { activeToken, connectionFor } from '../deploy/connections'
@@ -23,8 +24,8 @@ import { getJson, useConnections } from './Connect'
 // and recording the result in "Aplikasi saya".
 
 /** The version an admin offers now (a newer one may have arrived since the page loaded), checked against its checksum. */
-export async function loadRelease(usecase: string): Promise<{ offer: Offer; bundle: Bundle }> {
-  const offer = await getJson<Offer>(`/api/releases/${encodeURIComponent(usecase)}`)
+export async function loadRelease(usecase: string): Promise<{ offer: OfferDetail; bundle: Bundle }> {
+  const offer = await getJson<OfferDetail>(`/api/releases/${encodeURIComponent(usecase)}`)
   const response = await fetch(`/api/releases/${offer.usecase}/${offer.version}/zip`)
   if (!response.ok) throw new Error('Gagal mengunduh rilis. Coba lagi.')
   const bytes = new Uint8Array(await response.arrayBuffer())
@@ -34,6 +35,24 @@ export async function loadRelease(usecase: string): Promise<{ offer: Offer; bund
   if (unsupported.length) throw new Error(`Aplikasi ini memakai binding yang belum didukung installer: ${unsupported.join(', ')}.`)
   vectorizeIndexes(bundle, offer.usecase) // throws when release.json lacks an index's shape
   return { offer, bundle }
+}
+
+/** The notes of every version an upgrade passes, newest first; nothing when none has any. */
+export function UpgradeNotes({ changes, running }: { changes: ReleaseChange[]; running: string }) {
+  const passed = changesSince(changes, running)
+  const noted = passed.filter(change => change.notes)
+  if (!noted.length) return null
+  const silent = passed.filter(change => !change.notes)
+  return <section className="space-y-3" aria-label="Yang baru">
+    <p className="text-sm font-medium">Yang baru sejak versi {running}</p>
+    <ul className="max-h-80 space-y-3 overflow-y-auto rounded-lg border p-3" tabIndex={0} aria-label="Catatan tiap versi">
+      {noted.map(change => <li key={change.version} className="space-y-1 text-sm">
+        <p className="font-medium">Versi {change.version}{change.date && <span className="ml-2 font-normal text-muted-foreground">{date.format(new Date(change.date))}</span>}</p>
+        <p className="whitespace-pre-line text-muted-foreground wrap-anywhere">{change.notes}</p>
+      </li>)}
+    </ul>
+    {silent.length > 0 && <p className="text-xs text-muted-foreground">Belum ada catatan untuk versi: {silent.map(change => change.version).join(', ')}.</p>}
+  </section>
 }
 
 /** What the release sets up in the member's account besides the Worker, in Indonesian; '' when nothing. */
@@ -111,7 +130,7 @@ function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Instal
   const token = activeToken(accountId)!
   const cf = useMemo(() => relayClient(token), [token])
   const queryClient = useQueryClient()
-  const [plan, setPlan] = useState<{ offer: Offer; bundle: Bundle; installed: Installed } | null>(null)
+  const [plan, setPlan] = useState<{ offer: OfferDetail; bundle: Bundle; installed: Installed } | null>(null)
   const [problem, setProblem] = useState('')
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [backedUp, setBackedUp] = useState(false)
@@ -206,7 +225,7 @@ function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Instal
   const started = Object.values(steps).some(step => step.state !== 'waiting')
   return <form className="space-y-5" onSubmit={run}>
     <div className="flex items-center gap-3 text-lg font-medium"><span>v{installed.version}</span><ArrowRight className="size-4 text-muted-foreground" /><span>v{release.version}</span></div>
-    {offer.notes && <div className="space-y-1"><p className="text-sm font-medium">Yang baru</p><p className="text-sm whitespace-pre-line text-muted-foreground">{offer.notes}</p></div>}
+    <UpgradeNotes changes={offer.changes} running={installed.version} />
     <p className="text-sm text-muted-foreground">Akun, data, dan rahasia yang sudah ada dipertahankan. Hanya kode aplikasi yang diganti{toType.length ? ', ditambah rahasia baru yang dibutuhkan versi ini' : ''}.</p>
     {resources && <p className="text-sm text-muted-foreground">{resources}</p>}
 

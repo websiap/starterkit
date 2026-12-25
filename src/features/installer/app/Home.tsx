@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useBlocker, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, ArrowUpCircle, BarChart3, ChevronRight, CircleAlert, DatabaseBackup, ExternalLink, Globe, KeyRound, PackagePlus, SlidersHorizontal, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpCircle, BarChart3, ChevronRight, CircleAlert, DatabaseBackup, ExternalLink, Globe, History, KeyRound, PackagePlus, SlidersHorizontal, UserRound } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -12,7 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { Skeleton } from '@/ui/components/skeleton'
 import { DetailDrawer, DetailItem, DetailList, useViewParam } from '@/ui/DetailDrawer'
 import { date, request, type Workspace } from '@/ui/shared'
-import { compareVersions, installationStatus, type Installation, type MyInstallations, type Offer, type Probe, type UninstallResult } from '../contract'
+import { compareVersions, historyPath, installationStatus, type Installation, type MyInstallations, type Offer, type Probe, type UninstallResult } from '../contract'
 import { activeToken, type Account } from '../deploy/connections'
 import { syncCustomDomain } from '../deploy/domain'
 import { AccountBar, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
@@ -150,7 +150,7 @@ function EmptyApps() {
   </Card>
 }
 
-function AppSheet({ installation, offer, onClose, onForget, onUninstalled }: { installation: Installation | undefined; offer?: Offer; onClose: () => void; onForget: (installation: Installation) => void; onUninstalled: (installation: Installation, result: UninstallResult) => void }) {
+function AppSheet({ installation, offer, history, onClose, onForget, onUninstalled }: { installation: Installation | undefined; offer?: Offer; /** Whether visitors can read what changed per version. */ history: boolean; onClose: () => void; onForget: (installation: Installation) => void; onUninstalled: (installation: Installation, result: UninstallResult) => void }) {
   const [params, setParams] = useSearchParams()
   const probe = useQuery<Probe>({ queryKey: installation ? probeKey(installation) : ['installer:none'], enabled: !!installation })
   const [busy, setBusy] = useState(false)
@@ -212,6 +212,9 @@ function AppSheet({ installation, offer, onClose, onForget, onUninstalled }: { i
           {task('pemakaian')}
           {task('domain')}
           {task('admin')}
+          {history && <Button asChild variant="ghost" className="h-auto min-h-12 w-full justify-start gap-3 rounded-none px-3 py-3 focus-visible:ring-inset"><a href={historyPath(installation.usecase)} target="_blank" rel="noreferrer">
+            <History className="text-muted-foreground" /><span className="min-w-0 flex-1">Riwayat perubahan</span><ExternalLink className="text-muted-foreground" />
+          </a></Button>}
         </div>
         <section className="space-y-2">
           <h2 className="text-sm font-medium">Cadangan &amp; pemulihan</h2>
@@ -321,7 +324,7 @@ export default function Home() {
         </section>)}
       </>}
 
-    <AppSheet installation={viewed} offer={viewed ? offers[viewed.usecase] : undefined} onForget={setForgetting} onClose={closeSheet}
+    <AppSheet installation={viewed} offer={viewed ? offers[viewed.usecase] : undefined} history={!!viewed && !!installations.data?.histories.includes(viewed.usecase)} onForget={setForgetting} onClose={closeSheet}
       onUninstalled={(installation, result) => {
         closeSheet()
         toast.success(`${addressOf(installation)} sudah dihapus.`, { description: uninstallSummary(installation, result) || undefined, duration: 20000, closeButton: true })
