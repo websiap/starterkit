@@ -31,7 +31,7 @@ async function fetchToken(email: string, password: string) {
   }))
 }
 
-/** The vault of `me@example.test`: a starter account (the first admin, `loginName('me')`) turns it on from /app/vault. */
+/** The vault of `me@example.test`: a starter account (the first admin, `loginName('me')`) turns it on from /app. */
 async function register() {
   const { cookie } = await bootstrapAdmin('me')
   return call('/api/vaultkit/setup', {

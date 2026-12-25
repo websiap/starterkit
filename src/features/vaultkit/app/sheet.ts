@@ -1,4 +1,4 @@
-// The emergency sheet of /app/vault: a page to print and keep somewhere safe. It holds what a person needs to reach the
+// The emergency sheet of /app: a page to print and keep somewhere safe. It holds what a person needs to reach the
 // vault again (email, server URL) and a blank line to write the master password by hand. Never the password itself.
 
 const escape = (value: string) => value.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)

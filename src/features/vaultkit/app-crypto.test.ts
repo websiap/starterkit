@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { accountSession, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
 import { decryptEncString, makeVaultKeys, openUserKey } from './app/crypto'
 
-// The browser side of /app/vault: keys made from a master password open a vault the server accepts, and the same
+// The browser side of /app: keys made from a master password open a vault the server accepts, and the same
 // password unwraps them again, as a Bitwarden client does. 100,000 iterations keep the test fast (setup accepts it).
 
 const PASSWORD = 'correct horse battery staple'

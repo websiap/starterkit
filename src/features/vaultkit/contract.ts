@@ -27,7 +27,7 @@ export type RegisterInput = KdfParams & {
   publicKey: string
 }
 
-/** What `/app/vault` sends to turn a vault on: the client-made keys of RegisterInput, without email and name. */
+/** What `/app` sends to turn a vault on: the client-made keys of RegisterInput, without email and name. */
 export type SetupInput = Omit<RegisterInput, 'email' | 'name'>
 
 /** The vault keys in a setup body (Bitwarden's register shape), or why they are refused. PBKDF2 only (SPEC). */

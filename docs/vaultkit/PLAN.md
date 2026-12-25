@@ -116,13 +116,13 @@ Steps 1 to 3 above keep their numbers, and their open client checks still stand.
 ### Stage 1. Daily use on the web
 SPEC "Web vault". Plugin `src/features/vaultkit/`.
 - [x] Find out what Android's `data` field holds (SPEC "What the web can read").
-- [ ] Server: session routes under `/api/vaultkit/**`, stale-save check (web and `lastKnownRevisionDate`), restore in both
+- [x] Server: session routes under `/api/vaultkit/**`, stale-save check (web and `lastKnownRevisionDate`), restore in both
   APIs, delete for good from the trash only.
-- [ ] Token endpoint and unlock rate limits (`reserveAttemptKeys`, keys `vaultkit:`).
-- [ ] Browser: item crypto (own key or user key), edits that keep unknown fields, TOTP, password generator.
-- [ ] Browser: unlock, lock, automatic lock; list, search, filters, view, forms, folders, trash.
-- [ ] `/app/connect`; checklist without "connect an app"; texts that said only the apps can read the vault.
-- [ ] CSP `<meta>` in `src/project/head.tsx`.
+- [x] Token endpoint and unlock rate limits (`reserveAttemptKeys`, keys `vaultkit:`).
+- [x] Browser: item crypto (own key or user key), edits that keep unknown fields, TOTP, password generator.
+- [x] Browser: unlock, lock, automatic lock; list, search, filters, view, forms, folders, trash.
+- [x] `/app/connect`; checklist without "connect an app"; texts that said only the apps can read the vault.
+- [x] CSP `<meta>` in `src/project/head.tsx`.
 - [ ] needs the starter first: response headers for SPA pages (`frame-ancestors`, `X-Frame-Options`), SPEC "Pages' protection".
 
 Exit: the owner manages the vault at `/app` without a Bitwarden app. Tests: W-01 to W-08. Browser: W-09. **Client
@@ -190,6 +190,10 @@ Needs open decision 3. Option: Workers KV instead of R2 (no payment card; 25 MB 
 
 ## Log
 
+- 2026-12-25: Stage 1 built and tried locally: browser at 360 px and 1280 px (W-09), `bw` CLI both ways (W-10), and the
+  page policy on a production build. Not proven: items made by the Android app on the user's deploy, and a real sealed
+  blob. The tests for the server rules were written before the code, but a crash of the machine cut off the run that should
+  have shown them failing.
 - 2026-12-25: Web vault approved (user): SPEC's non-goal "a web vault" is reversed, and the open steps are regrouped into
   stages 1 to 6. The sealed `data` format was read from the official sources: it needs an account key scheme VaultKit does
   not offer, so the "likely cause" noted on 2026-12-15 (null `name` with an EncString `data`) matches no known format.

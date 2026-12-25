@@ -21,9 +21,13 @@ Reading order: `docs/vaultkit/HANDOFF.md`, `docs/vaultkit/SPEC.md`, `docs/vaultk
 - **A vault belongs to one starter account** (`vaultkit_accounts.user_id`, cascade on delete). Accounts sign in by
   email (`login: 'email'`); the vault's email is the account's and is the KDF salt. The account password opens
   `/app`; the master password (never sent, client-side KDF) opens the vault. A vault is turned on only from
-  `/app/vault` (`app/crypto.ts` makes the keys in the browser); Bitwarden's "Create account" answers 403. Login,
+  `/app` (`app/crypto.ts` makes the keys in the browser); Bitwarden's "Create account" answers 403. Login,
   refresh, and Bearer checks find accounts through `accountByEmail`/`accountById` in `server.ts`, which refuse an
   unlinked or disabled vault and an inactive starter account.
+- **Web vault** (`/app`, SPEC "Web vault"). The user key and plaintext live only in the memory of `app/session.ts`, never in
+  storage, the URL, a request, or a log. An edit goes through `sealForm` (`app/items.ts`), which starts from the server's
+  JSON and replaces only what changed; never build a cipher from the form alone. Web routes are session routes under
+  `/api/vaultkit/**` (`web-routes.ts`); a write sends the `revisionDate` it read.
 - Access tokens are HS256 JWTs (clients decode them), keyed by HKDF of `AUTH_PEPPER` (info `vaultkit-jwt`); no own
   secret. Rotating `AUTH_PEPPER` signs every client out.
 - Cipher JSON is stored whole (`vaultkit_ciphers.data`) minus server-computed fields (`cipherData`), so new client

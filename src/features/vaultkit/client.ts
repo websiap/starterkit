@@ -1,8 +1,18 @@
-import { LockKeyhole } from 'lucide-react'
+import { LockKeyhole, Smartphone } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { LockButton } from './app/LockButton'
+import { lock } from './app/session'
 
 export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Brankas', icon: LockKeyhole, order: 0 },
+    { area: 'app', path: '/app/connect', label: 'Hubungkan aplikasi', icon: Smartphone, order: 10 },
   ],
+  header: { app: LockButton },
+  session: user => { if (!user) lock() },
+  logout: async (_user, next) => {
+    const done = await next()
+    if (done) lock()
+    return done
+  },
 })

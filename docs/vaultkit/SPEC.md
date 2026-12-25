@@ -87,13 +87,16 @@ extension can read an open vault as well.
 - The user key is held as a non-extractable WebCrypto key. Keys and plaintext live in the page's memory only: never in
   localStorage, sessionStorage, IndexedDB, the URL, logs, or requests. The open item's id is not in the URL either.
 - **Kunci** (top bar of every `/app` page), logout (in any tab of this browser), leaving the page, a reload, an ended
-  session, and inactivity all lock the vault and drop the keys and plaintext. Inactivity: 5 minutes by default; the owner
+  session, and inactivity all lock the vault and drop the keys and plaintext (an unsaved form too; typing counts as activity). Inactivity: 5 minutes by default; the owner
   picks 1, 5, 15, 30, or 60 minutes, kept per browser in localStorage (a preference, not a secret). Time asleep counts.
 
 ### Items
 
-- List with search (name, username, website), and filters by type, folder, favourite, and trash. The list decrypts names,
-  usernames, and websites only; secrets are decrypted when an item is opened.
+- List with search (name, username, website), and filters by type, folder, favourite, and trash; 100 rows, then "Tampilkan
+  lebih banyak". The list decrypts names, usernames, and websites only; secrets are decrypted when an item is opened or
+  copied. It is fetched again by a button, and on return to the tab after a minute (live updates: stage 4).
+- A new item is encrypted with the user key, without a key of its own, which every client reads. An item that has its own
+  key keeps it.
 - Open an item to view, reveal, and copy its fields. Copied text stays on the clipboard (the browser gives no reliable
   way to clear it later). Website links open only for `http` and `https`.
 - Create, edit, and move to trash: login, secure note, card, identity. SSH keys can be viewed, renamed, and moved, and
@@ -103,7 +106,8 @@ extension can read an open vault as well.
   `steam://`. A secret that cannot be read says so.
 - Password generator: length 8 to 64 (default 20), upper case, lower case, digits, symbols, without look-alikes; uses
   `crypto.getRandomValues` without modulo bias.
-- An item with Bitwarden's "master password re-prompt" asks for the master password again each time it is opened.
+- An item with Bitwarden's "master password re-prompt" asks for the master password again each time it is opened, and has no
+  quick copy in the list. Its name and username still show there, as in the official apps.
 - Folders: create, rename, delete (its items stay, without a folder). Trash: restore, delete for good (typed as a
   confirmation dialog; only an item that is in the trash).
 
@@ -124,6 +128,7 @@ Found from the official sources on 2026-12-25 (`bitwarden/sdk-internal`, `bitwar
 - The rule in `cipher-routes.ts` that accepts a null `name` with an *EncString* `data` matches no format in these
   sources. The items Android made on the deploy therefore most likely are field by field with their own key; this is
   confirmed only when the user opens them on the web.
+- The `bw` CLI 2026.11.2 gives the items it makes their own key too, and the web opens and edits them (tried 2026-12-25).
 - An item the web cannot read (a sealed blob, an unknown EncString type, a wrong key) is **listed as "Item tidak
   terbaca"** with its reason, never hidden. It cannot be edited on the web, so it is never overwritten; it can be put in
   the trash and restored. When only some field fails, the rest is shown and editing is off as well.
@@ -146,7 +151,8 @@ Found from the official sources on 2026-12-25 (`bitwarden/sdk-internal`, `bitwar
 
 - `src/project/head.tsx` adds a Content-Security-Policy `<meta>` to the SPA pages (built app only; Vite's dev server needs
   inline scripts): scripts, connections, and forms only to this origin, no plugins, no `<base>`. Styles allow inline (the
-  UI library sets them). It also sets `referrer: no-referrer`.
+  UI library sets them). Checked on a production build: the pages work, an inline script and a request to another origin
+  are blocked. It also sets `referrer: no-referrer`.
 - **Needs the starter** (not possible from a project): response headers on the SPA pages. `frame-ancestors 'none'` /
   `X-Frame-Options: DENY` (another site can frame `/app` and trick clicks) does not work from a `<meta>`, and the policy
   should also cover the inline scripts above it. Wanted: a slot such as a filter `spa.headers` in `spaPage` (default:
@@ -288,6 +294,8 @@ Each one has its old behaviour as the default and is made on `main` first (AGENT
 
 A larger body limit needs no change: see "Body size".
 
+3. Open: response headers on SPA pages ("Pages' protection").
+
 WebSocket upgrades under a `serverApi` prefix already work (server-manager's agents).
 
 ## Compatibility
@@ -296,7 +304,7 @@ Target: Bitwarden clients of the last 12 months. Each release records which clie
 
 | Client | Result |
 |---|---|
-| `bw` CLI 2026.11.2 | ✅ local (spike 2026-12-14): login, sync, create, edit, trash, fresh-client decrypt |
+| `bw` CLI 2026.11.2 | ✅ local (spike 2026-12-14): login, sync, create, edit, trash, fresh-client decrypt. ✅ local (2026-12-25): opens items and folders made on the web, its own items open and are edited on the web, a stale edit is refused, trash and restore |
 | Firefox extension 2026.11.1 | ✅ v0.1.0 and v0.2.x deploys (2026-12-15), at `/api/bw` and at the root: login, create item, sync. Works before the CORS change (Firefox lets an extension with host permission skip CORS). |
 | Chrome extension | not tried; preflight passes in tests since v0.3.0 (CORS headers) |
 | Android | ✅ v0.2.1 deploy (2026-12-15), server URL at the root: login, sync, create item (v0.2.0 refused it: null `name` with encrypted `data`). Version not recorded yet. |

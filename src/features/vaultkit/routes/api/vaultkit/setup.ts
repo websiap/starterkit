@@ -11,7 +11,7 @@ const REFUSED = {
   'no-email': ['Akun ini belum punya email.', 400],
 } as const
 
-// /app/vault turns the signed-in account's vault on with keys its browser made from the master password.
+// /app turns the signed-in account's vault on with keys its browser made from the master password.
 export async function POST(c: Context<Env>) {
   const input = parseSetup(await jsonBody(c))
   if (typeof input === 'string') return c.json({ error: input }, 400)

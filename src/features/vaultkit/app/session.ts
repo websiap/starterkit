@@ -106,11 +106,13 @@ function change(key: VaultKey, update: (vault: OpenVault) => Partial<OpenVault>)
   if (state.vault?.key === key) set({ ...state, vault: { ...state.vault, ...update(state.vault) } })
 }
 
-export async function reload() {
+/** Fetches the vault again. Answers what is open afterwards. */
+export async function reload(): Promise<OpenVault> {
   const before = open()
   const next = await load(before.key)
   // A save that finished meanwhile is newer than what this answer holds: keep it, the next reload catches up.
   if (state.vault === before) change(before.key, () => next)
+  return open()
 }
 
 async function put(raw: RawCipher, key: VaultKey) {
