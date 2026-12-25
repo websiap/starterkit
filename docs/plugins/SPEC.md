@@ -202,8 +202,17 @@ Declared and typed in one place, `src/server/filters.ts`:
 | `auth.passwordVerifiers` | extra stored-hash formats (`matches`, `verify`); a match is rehashed after login | none | absensi (bcrypt imports) |
 | `auth.loginPasswordValid` | whether a typed password is plausible enough to check; `password` | `passwordMinLength` (12)–128 characters | absensi (short old passwords) |
 | `auth.homeAfterLogin` | where a signed-in user lands; `user` | `/app` | ulaslink (admins to `/admin`) |
+| `spa.headers` | extra response headers of the SPA pages (`/app`, `/admin`, the account screens, other `spaPage()` pages), as name and value; `path` | none | vaultkit (no framing, a Content-Security-Policy) |
 
 Filters run in plugin order, then the project's (`src/project/filters.ts`). Each receives the value the previous one returned. A disabled plugin's filters do not run.
+
+`spa.headers` does not reach server-rendered pages (a route sets its own with `c.header`), redirects, or the API, and `Cache-Control` stays `no-store`. Return the headers received plus your own, and leave a path that is framed on purpose (a preview inside `/admin`) as it was:
+
+```ts
+'spa.headers': (headers, path) => path === '/tv' ? headers : { ...headers, 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" },
+```
+
+A policy that restricts scripts must allow the starter's one inline script, which sets the theme before first paint: `script-src 'self' ${THEME_SCRIPT_HASH}` (from `@/server/spa`). It also needs `style-src 'self' 'unsafe-inline'`. Send such a policy only from the built app (`!import.meta.env.DEV`): Vite's dev server uses inline scripts and a socket of its own.
 
 To add one: declare it in `FilterMap` with its value type and context, call `applyFilter(name, oldValue, ...context)` where the starter decides the value, and keep the default equal to the old behaviour. Add it on `main`, for a project that needs it. Then sync.
 
