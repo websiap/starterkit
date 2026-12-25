@@ -1,4 +1,5 @@
-import { localTime, periodHolidays, startDate, OPEN_WINDOW_MS } from '@/features/attendance/server'
+import { localTime, periodHolidays, startDate } from '@/features/attendance/server'
+import { OPEN_WINDOW_MS } from '@/features/attendance/contract'
 import { getSettings } from '@/features/attendance/config'
 import { monthDays, periodAt, periodOf, weeklyDaysOff } from '@/features/attendance/month'
 import type { LeaveType } from '@/features/leave/contract'
@@ -35,7 +36,7 @@ export function monthRecap(sql: SqlStorage, requested: string | undefined, now: 
   const past = pastWorkDays(sql, from)
   const attendance = byUser(sql.exec<Punches>('SELECT user_id, date, check_in_at, check_out_at, late, late_min, early_min, overtime_min FROM attendance WHERE date BETWEEN ? AND ? ORDER BY date', from, to).toArray())
   const leaves = byUser(sql.exec<Leave>(`SELECT user_id, type, start_date, end_date FROM leave_requests WHERE status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date`, to, from).toArray())
-  const sessions = byUser(sql.exec<{ user_id: number; start_at: string; end_at: string }>('SELECT user_id, start_at, end_at FROM incidental_work WHERE date BETWEEN ? AND ? AND start_at IS NOT NULL AND end_at IS NOT NULL', from, to).toArray())
+  const sessions = byUser(sql.exec<{ user_id: number; start_at: string; end_at: string | null }>('SELECT user_id, start_at, end_at FROM incidental_work WHERE date BETWEEN ? AND ? AND start_at IS NOT NULL', from, to).toArray())
   const employees = sql.exec<{ user_id: number; username: string; name: string; position: string; active: number; joined_on: string | null; created_at: string; work_days: string | null; first: string | null }>(
     `SELECT employees.user_id, users.username, employees.name, employees.position, users.active, employees.joined_on, employees.created_at, shifts.work_days,
       (SELECT min(date) FROM attendance WHERE attendance.user_id = employees.user_id) AS first
@@ -52,7 +53,8 @@ export function monthRecap(sql: SqlStorage, requested: string | undefined, now: 
       user_id: employee.user_id, username: employee.username, name: employee.name, position: employee.position, active,
       work_days: 0, present: 0, present_day_off: 0, late: 0, late_min: 0, early_min: 0, no_check_out: 0,
       leave: { annual: 0, sick: 0, special: 0 }, missing: 0, overtime_min: 0,
-      incidental_min: incidental.reduce((sum, session) => sum + Math.max(0, Math.round((Date.parse(session.end_at) - Date.parse(session.start_at)) / 60_000)), 0),
+      incidental_min: incidental.reduce((sum, session) => sum + (session.end_at === null ? 0 : Math.max(0, Math.round((Date.parse(session.end_at) - Date.parse(session.start_at)) / 60_000))), 0),
+      incidental_open: incidental.filter((session) => session.end_at === null && session.start_at < forgottenBefore).length,
     }
     const until = active ? today : punches.at(-1)?.date ?? ''
     const daysOff = weeklyDaysOff({ current: employee.work_days ?? DEFAULT_WORK_DAYS, past: past.get(employee.user_id) ?? [] }, period)
@@ -80,7 +82,7 @@ export function monthRecap(sql: SqlStorage, requested: string | undefined, now: 
 /** The recap as CSV, minutes as plain numbers so a spreadsheet can compute with them. */
 export const recapCsv = ({ rows }: MonthRecap): string => toCsv([
   ['Username', 'Nama', 'Jabatan', 'Status akun', 'Hari kerja', 'Hadir', 'Hadir di hari libur', 'Terlambat (kali)', 'Terlambat (menit)', 'Pulang cepat (menit)', 'Tanpa check-out',
-    'Cuti tahunan (hari)', 'Sakit (hari)', 'Izin khusus (hari)', 'Tanpa catatan (hari)', 'Lembur (menit)', 'Lembur insidental (menit)'],
+    'Cuti tahunan (hari)', 'Sakit (hari)', 'Izin khusus (hari)', 'Tanpa catatan (hari)', 'Lembur (menit)', 'Lembur insidental (menit)', 'Lembur insidental belum selesai'],
   ...rows.map((row) => [row.username, row.name, row.position, row.active ? 'Aktif' : 'Nonaktif', row.work_days, row.present, row.present_day_off, row.late, row.late_min, row.early_min, row.no_check_out,
-    row.leave.annual, row.leave.sick, row.leave.special, row.missing, row.overtime_min, row.incidental_min]),
+    row.leave.annual, row.leave.sick, row.leave.special, row.missing, row.overtime_min, row.incidental_min, row.incidental_open]),
 ])

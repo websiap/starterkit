@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Download, Eye, Image as ImageIcon, MoreHorizontal, Pencil, Plus, FileText } from 'lucide-react'
+import { Download, Eye, Image as ImageIcon, MoreHorizontal, Pencil, Plus, FileText, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { clock, dayOf, duration, shortDate } from '@/features/attendance/app/format'
 import { formatMinutes } from '@/features/attendance/hours'
@@ -10,7 +10,7 @@ import { periodAt } from '@/features/attendance/month'
 import { EmployeeChip, PeriodFilter, usePeriod } from '@/features/common/PeriodFilter'
 import type { Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
-import { EXPORT_MAX_ROWS, type ReportRow } from '@/features/reports/contract'
+import { EXPORT_MAX_ROWS, type Deletion, type ReportRow } from '@/features/reports/contract'
 import { useSettings } from '@/features/attendance/admin/useSettings'
 import type { Settings } from '@/features/attendance/contract'
 import type { Shift } from '@/features/shifts/contract'
@@ -22,6 +22,7 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { todayIn, type DateRange } from '@/ui/period'
 import { CorrectionDialog, type CorrectionTarget } from './CorrectionDialog'
+import { DeleteManualDialog, type DeleteTarget } from './DeleteManualDialog'
 
 const FACETS: Facet[] = [
   { id: 'status', title: 'Status', options: [{ value: 'on_time', label: 'Tepat waktu' }, { value: 'late', label: 'Terlambat' }] },
@@ -42,6 +43,9 @@ function ReportsTable({ settings, period, today }: { settings: Settings; period:
   const employees = useQuery<ListPage<Employee>>({ queryKey: ['/api/admin/employees?size=100'] })
   const shifts = useQuery<ListPage<Shift>>({ queryKey: ['/api/admin/shifts?size=100'] })
   const [correcting, setCorrecting] = useState<{ target: CorrectionTarget } | null>(null)
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null)
+  const range = new URLSearchParams(Object.entries(table.extra).filter(([, value]) => value) as [string, string][]).toString()
+  const deleted = useQuery<Deletion[]>({ queryKey: [`/api/admin/reports/deleted?${range}`] })
 
   const time = clock(settings.timezone)
   const at = (iso: string | null) => iso ? time.format(new Date(iso)) : '–'
@@ -81,10 +85,20 @@ function ReportsTable({ settings, period, today }: { settings: Settings; period:
         <DropdownMenuContent align="end" className="w-44">
           <DropdownMenuItem asChild><Link to={`/admin/reports/${r.id}`}><Eye />Lihat detail</Link></DropdownMenuItem>
           <DropdownMenuItem disabled={!ready} onSelect={() => setCorrecting({ target: { id: r.id, name: r.name, check_in_at: r.check_in_at, check_out_at: r.check_out_at } })}><Pencil />Koreksi</DropdownMenuItem>
+          {r.manual && <DropdownMenuItem variant="destructive" onSelect={() => setDeleting({ id: r.id, name: r.name, date: r.date })}><Trash2 />Hapus</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>} />
     <p className="text-xs text-muted-foreground">Ekspor CSV memakai filter di atas dan memuat paling banyak {EXPORT_MAX_ROWS.toLocaleString('id-ID')} baris; persempit rentang tanggal bila lebih banyak. Shift adalah shift karyawan saat ini, bukan saat absen itu dicatat.</p>
 
+    {deleted.data && deleted.data.length > 0 && <details className="rounded-xl border bg-card p-4 text-sm">
+      <summary className="cursor-pointer font-medium">Absensi manual yang dihapus ({deleted.data.length})</summary>
+      <ul className="mt-3 divide-y">{deleted.data.map((row) => <li key={row.id} className="space-y-0.5 py-2">
+        <p><span className="font-medium">{row.name}</span> · {shortDate.format(dayOf(row.date))}, <span className="tabular-nums">{at(row.check_in_at)} – {row.check_out_at ? at(row.check_out_at) : 'belum pulang'}</span></p>
+        <p className="break-words text-muted-foreground">Dihapus {row.admin ?? 'admin yang sudah dihapus'} pada {shortDate.format(new Date(row.created_at))}: {row.note}</p>
+      </li>)}</ul>
+    </details>}
+
+    {deleting && <DeleteManualDialog target={deleting} onClose={() => setDeleting(null)} onDone={(message) => { toast.success(message); setDeleting(null) }} />}
     {correcting && employees.data && <CorrectionDialog target={correcting.target} employees={employees.data.items} timezone={settings.timezone}
       onClose={() => setCorrecting(null)} onDone={(message) => { toast.success(message); setCorrecting(null) }} />}
   </div>

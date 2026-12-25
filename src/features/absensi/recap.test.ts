@@ -51,7 +51,7 @@ describe('monthly recap', () => {
       user_id: aliceId, username: 'alice', name: 'alice', position: '', active: true,
       work_days: 9, // the 2nd to the 12th without Sunday the 8th and the holiday on the 10th
       present: 6, present_day_off: 1, late: 1, late_min: 30, early_min: 15, no_check_out: 1,
-      leave: { annual: 2, sick: 1, special: 0 }, missing: 1, overtime_min: 585, incidental_min: 90,
+      leave: { annual: 2, sick: 1, special: 0 }, missing: 1, overtime_min: 585, incidental_min: 90, incidental_open: 1,
     })
     // Nothing recorded at all: every past work day is missing, today is not.
     expect(rowOf(recap, bobId)).toMatchObject({ work_days: 8, present: 0, missing: 8 })
@@ -122,8 +122,8 @@ describe('monthly recap', () => {
     const { aliceId } = await seeded()
     const lines = recapCsv(await run((sql) => { sql.exec(`UPDATE employees SET name = '=1+1' WHERE user_id = ?`, aliceId); return monthRecap(sql, '2026-11', NOW) })).trimEnd().split('\r\n')
     expect(lines).toHaveLength(3)
-    expect(lines[0]!.split(',')).toHaveLength(17)
-    expect(lines[1]).toBe(`alice,'=1+1,,Aktif,9,6,1,1,30,15,1,2,1,0,1,585,90`)
+    expect(lines[0]!.split(',')).toHaveLength(18)
+    expect(lines[1]).toBe(`alice,'=1+1,,Aktif,9,6,1,1,30,15,1,2,1,0,1,585,90,1`)
   })
 
   it('reads only the month, not the whole history', async () => {

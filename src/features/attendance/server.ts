@@ -3,13 +3,13 @@ import type { ListPage } from '@/features/list/contract'
 import { isEnrolled, verifyFace } from '@/features/face/server'
 import { activeLeave, leaveBlockMessage } from '@/features/leave/server'
 import { holidayName } from '@/features/holidays/server'
-import { workRuleOf } from '@/features/shifts/rules'
+import { shiftOn, workRuleOf } from '@/features/shifts/rules'
 import { dayOffLabel, isWorkDay, workDaysOn } from '@/features/shifts/work-days'
 import { getSettings } from '@/features/attendance/config'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { minutesSince, shiftDate, workHours, type Hours, type ShiftTimes } from './hours'
+import { minutesSince, shiftDate, toMinutes, workHours, type Hours, type ShiftTimes } from './hours'
 import { periodAt, periodOf, weeklyDaysOff } from './month'
-import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type MonthContext, type AttendanceRow, type Period, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
+import { MAX_ACCURACY_M, OPEN_WINDOW_MS, distanceMeters, type AttendanceRecord, type MonthContext, type AttendanceRow, type Period, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
 
 // Runs inside the Db Durable Object. Every function takes the current time so tests can control it.
 // Durable Object SQL is synchronous, so each check-then-write below is atomic (no `await` in between).
@@ -17,8 +17,6 @@ import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type MonthContex
 type RecordRow = Omit<AttendanceRecord, 'late' | 'check_in_photo' | 'check_out_photo'> & { late: number; check_in_photo: number; check_out_photo: number }
 type Profile = { id: number; name: string; shift_name: string | null; start_time: string | null; end_time: string | null }
 
-/** A check-in older than this is no longer "open": a forgotten check-out must not block tomorrow. Covers overnight shifts. */
-export const OPEN_WINDOW_MS = 20 * 60 * 60 * 1000
 const RECORD_FROM = 'attendance LEFT JOIN locations ON locations.id = attendance.location_id'
 const RECORD_COLUMNS = `attendance.id AS id, attendance.date, attendance.check_in_at, attendance.check_in_lat, attendance.check_in_lng, attendance.late,
   attendance.location_id, locations.name AS location_name, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng,
@@ -46,8 +44,6 @@ export function localTime(now: Date, timeZone: string): { date: string; minutes:
   return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) }
 }
 
-const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
-
 /**
  * Late when the check-in is more than `tolerance` minutes after the shift start. A day shift compares on the same day, so
  * 20:30 against an 08:00 start is late. A shift that ends the next day (end before start) compares on a 24-hour circle, so
@@ -70,11 +66,11 @@ export const shiftOf = (profile: Profile | null): ShiftTimes | null => profile?.
 
 /**
  * The hours a row was recorded under, so a later change of the shift (or of the employee's shift) does not rewrite it. Rows from
- * before migration absensi_0009 do not know them and use the employee's current shift.
+ * before migration absensi_0009 do not know them and use the shift the employee had on that date.
  */
 export function recordedShift(sql: SqlStorage, attendanceId: number, userId: number): ShiftTimes | null {
-  const row = sql.exec<{ shift_start: string | null; shift_end: string | null }>('SELECT shift_start, shift_end FROM attendance WHERE id = ?', attendanceId).one()
-  return row.shift_start && row.shift_end ? { start_time: row.shift_start, end_time: row.shift_end } : shiftOf(profileOf(sql, userId))
+  const row = sql.exec<{ date: string; shift_start: string | null; shift_end: string | null }>('SELECT date, shift_start, shift_end FROM attendance WHERE id = ?', attendanceId).one()
+  return row.shift_start && row.shift_end ? { start_time: row.shift_start, end_time: row.shift_end } : shiftOn(sql, userId, row.date)
 }
 
 export function locationsOf(sql: SqlStorage, employeeId: number): WorkLocation[] {
@@ -134,13 +130,13 @@ export const dayOffName = (sql: SqlStorage, userId: number, date: string): strin
  * The late flag and work-time minutes of the employee's row dated `date` for the hours in `shift`. `outAt` is null while the check-in is open.
  * A day off (`dayOffName`) is never late, and the whole stay counts as overtime.
  */
-export function evaluate(sql: SqlStorage, userId: number, shift: ShiftTimes | null, date: string, inAt: Date, outAt: Date | null): Hours & { late: boolean } {
+export function evaluate(sql: SqlStorage, userId: number, shift: ShiftTimes | null, date: string, inAt: Date, outAt: Date | null): Hours & { late: boolean; day_off: boolean } {
   const settings = getSettings(sql)
   const dayOff = dayOffName(sql, userId, date) !== null
   const minutesOf = (at: Date) => { const local = localTime(at, settings.timezone); return minutesSince(date, local.date, local.minutes) }
   const inMinutes = minutesOf(inAt)
   const hours = workHours({ shift, dayOff, inMinutes, outMinutes: outAt ? minutesOf(outAt) : null })
-  return { ...hours, late: !dayOff && shift !== null && isLate(inMinutes, shift, settings.late_tolerance_min) }
+  return { ...hours, day_off: dayOff, late: !dayOff && shift !== null && isLate(inMinutes, shift, settings.late_tolerance_min) }
 }
 
 /** `photoKey` is the R2 key of the selfie, already stored by the caller. */

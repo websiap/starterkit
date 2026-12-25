@@ -117,7 +117,7 @@ function ShiftDialog({ shift, onClose, onDone }: { shift?: Shift; onClose: () =>
     {daysChanged && <div className="space-y-2">
       <Label htmlFor="shift-days-from">Hari kerja ini berlaku sejak</Label>
       <Input id="shift-days-from" name="work_days_from" type="date" required max={today} defaultValue={today} aria-describedby="shift-days-from-help" />
-      <p id="shift-days-from-help" className="text-xs text-muted-foreground">Rekap sebelum tanggal ini tetap memakai hari kerja lama. Telat dan lembur pada absensi yang sudah tercatat tidak dihitung ulang.</p>
+      <p id="shift-days-from-help" className="text-xs text-muted-foreground">Rekap sebelum tanggal ini tetap memakai hari kerja lama. Bila tanggalnya sudah lewat, tekan Hitung ulang di Rekap bulanan supaya telat dan lembur yang sudah tercatat ikut disesuaikan.</p>
     </div>}
   </FormDialog>
 }

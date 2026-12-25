@@ -2,6 +2,7 @@ import { isId, isIsoDate, plainObject, text } from '@/features/common/contract'
 import type { ReportKind } from '@/features/attendance/contract'
 import type { LeaveType } from '@/features/leave/contract'
 import type { Period } from '@/features/attendance/contract'
+import type { Hours } from '@/features/attendance/hours'
 import type { Timezone } from '@/features/common/time'
 
 // Shared by client and server: no React, Hono, or database imports.
@@ -52,6 +53,8 @@ export type ReportRow = {
   report_start: boolean
   report_end: boolean
   corrected: boolean
+  /** An admin added it and it holds nothing of the employee's own, so it can be deleted. */
+  manual: boolean
 }
 
 /** One employee's monthly period. Days are counted like on the employee's own history page. */
@@ -80,8 +83,19 @@ export type RecapRow = {
   overtime_min: number
   /** Finished "lembur insidental" sessions; kept apart from `overtime_min`, which may overlap them. */
   incidental_min: number
+  /** Incidental sessions never finished (older than the open window). They add nothing to `incidental_min` until an admin fills in the end. */
+  incidental_open: number
 }
 export type MonthRecap = Period & { /** The month of the period today falls in. */ current: string; /** Today's local date. */ today: string; rows: RecapRow[] }
+
+/** What a row says about the day, apart from its times. */
+export type Outcome = Hours & { late: boolean }
+export type RecomputeChange = { id: number; name: string; date: string; before: Outcome; after: Outcome }
+/** The rows of a period whose stored outcome no longer follows from today's holidays and work days. */
+export type RecomputePreview = Period & { changes: RecomputeChange[] }
+
+/** A row an admin had added and then deleted. */
+export type Deletion = { id: number; date: string; name: string; check_in_at: string; check_out_at: string | null; admin: string | null; note: string; created_at: string }
 
 export type AuditEntry = {
   id: number
@@ -121,6 +135,8 @@ export type ReportDetail = {
   reports: { kind: ReportKind; note: string; created_at: string }[]
   corrected_at: string | null
   corrected_by: string | null
+  /** See `ReportRow`. */
+  manual: boolean
   audit: AuditEntry[]
 }
 
@@ -133,12 +149,14 @@ export const EXPORT_MAX_ROWS = 5000
 export const CORRECTION_NOTE_MAX = 500
 export const MAX_SHIFT_HOURS = 24
 const LOCAL_DATETIME = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/
-const isLocalDateTime = (value: unknown): value is string => typeof value === 'string' && LOCAL_DATETIME.test(value) && isIsoDate(value.slice(0, 10))
+export const isLocalDateTime = (value: unknown): value is string => typeof value === 'string' && LOCAL_DATETIME.test(value) && isIsoDate(value.slice(0, 10))
+
+export const parseReason = (value: unknown): string | null => text(value, CORRECTION_NOTE_MAX, true)
 
 export function parseCorrection(value: unknown): CorrectionFields | null {
   const input = plainObject(value)
   if (!input) return null
-  const note = text(input.note, CORRECTION_NOTE_MAX, true)
+  const note = parseReason(input.note)
   const { check_in, check_out } = input
   if (!note || !isLocalDateTime(check_in) || (check_out !== null && !isLocalDateTime(check_out))) return null
   return { check_in, check_out, note }

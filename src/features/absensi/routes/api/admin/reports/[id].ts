@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { idParam, invalidId, respond } from '@/features/common/http'
 import { jsonInput } from '@/features/auth/http'
-import { CORRECTION_NOTE_MAX, parseCorrection } from '@/features/reports/contract'
+import { CORRECTION_NOTE_MAX, parseCorrection, parseReason } from '@/features/reports/contract'
 import { isFailure } from '@/features/common/contract'
 import { emptyPhotoTrash } from '@/features/files/server'
 import { database } from '@/server/db'
@@ -21,4 +21,13 @@ export const PUT: Handler<Env> = async (c) => {
   const result = await database(c.env).absensiUpdateCorrection(c.get('user').id, id, fields)
   if (!isFailure(result) && fields.check_out === null) await emptyPhotoTrash(c.env) // the dropped check-out selfie
   return respond(c, result)
+}
+
+/** Deletes a row an admin had added (not an employee's own attendance), with `{ note }` as the reason. */
+export const DELETE: Handler<Env> = async (c) => {
+  const id = idParam(c)
+  if (id === null) return invalidId(c)
+  const note = parseReason((await jsonInput(c))?.note)
+  if (!note) return c.json({ error: `Isi alasan penghapusan (maks. ${CORRECTION_NOTE_MAX} karakter).` }, 400)
+  return respond(c, await database(c.env).absensiDeleteManual(c.get('user').id, id, note))
 }

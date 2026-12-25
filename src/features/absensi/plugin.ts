@@ -17,10 +17,11 @@ import { emptyPhotoTrash } from '@/features/files/server'
 import * as trash from '@/features/files/trash'
 import * as leave from '@/features/leave/server'
 import * as overtime from '@/features/overtime/server'
-import type { OvertimePhotoKind, OvertimeStart } from '@/features/overtime/contract'
+import type { OvertimeCorrection, OvertimePhotoKind, OvertimeStart } from '@/features/overtime/contract'
 import * as reports from '@/features/reports/server'
 import { monthRecap } from '@/features/reports/recap'
 import * as corrections from '@/features/reports/corrections'
+import { applyRecompute, previewRecompute } from '@/features/reports/recompute'
 import type { CorrectionFields, NewCorrection } from '@/features/reports/contract'
 import type { LeaveInput } from '@/features/leave/contract'
 
@@ -278,6 +279,43 @@ const plugin = definePlugin({
     PRIMARY KEY (user_id, until)
   ) WITHOUT ROWID;`,
     },
+    {
+      // `shift_hours_history`: the hours an employee worked up to and including `until`, before they moved to another shift, for rows
+      // an admin adds afterwards (shifts/rules.ts).
+      // `attendance_deletions`: what an admin deleted (only rows an admin had added), because `attendance_audit` goes with its row.
+      // `incidental_work_audit`: like `attendance_audit`, for the times of incidental overtime.
+      name: 'absensi_0011_admin_repairs',
+      sql: `CREATE TABLE shift_hours_history (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    until TEXT NOT NULL CHECK(until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    start_time TEXT NOT NULL CHECK(start_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    end_time TEXT NOT NULL CHECK(end_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    PRIMARY KEY (user_id, until)
+  ) WITHOUT ROWID;
+  CREATE TABLE attendance_deletions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    check_in_at TEXT NOT NULL,
+    check_out_at TEXT,
+    admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    note TEXT NOT NULL CHECK(length(note) BETWEEN 1 AND 500),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX attendance_deletions_date ON attendance_deletions(date);
+  CREATE TABLE incidental_work_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    incidental_id INTEGER NOT NULL REFERENCES incidental_work(id) ON DELETE CASCADE,
+    admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    note TEXT NOT NULL CHECK(length(note) BETWEEN 1 AND 500),
+    before_start TEXT,
+    before_end TEXT,
+    after_start TEXT NOT NULL,
+    after_end TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX incidental_work_audit_row ON incidental_work_audit(incidental_id);`,
+    },
   ],
   rpc: {
     absensiListShifts: read(({ sql }, search: string) => shifts.listShifts(sql, search)),
@@ -316,12 +354,18 @@ const plugin = definePlugin({
     absensiMonthRecap: read(({ sql }, month?: string) => monthRecap(sql, month, new Date())),
     absensiCreateCorrection: write(({ storage }, adminId: number, input: NewCorrection) => corrections.createCorrection(storage, adminId, input, new Date())),
     absensiUpdateCorrection: write(({ storage }, adminId: number, id: number, fields: CorrectionFields) => corrections.updateCorrection(storage, adminId, id, fields, new Date())),
+    absensiDeleteManual: write(({ storage }, adminId: number, id: number, note: string) => corrections.deleteManual(storage, adminId, id, note)),
+    absensiListDeletions: read(({ sql }, search: string) => corrections.listDeletions(sql, search)),
+    absensiPreviewRecompute: read(({ sql }, month?: string) => previewRecompute(sql, month, new Date())),
+    absensiApplyRecompute: write(({ storage }, adminId: number, month?: string) => applyRecompute(storage, adminId, month, new Date())),
     absensiLeaveAttachmentKey: read(({ sql }, viewer: { id: number; admin: boolean }, id: number) => leave.attachmentKey(sql, viewer, id)),
     absensiTodayOvertime: read(({ sql }, userId: number) => overtime.getTodayOvertime(sql, userId, new Date())),
     absensiStartOvertime: write(({ sql }, userId: number, position: Position, photoKey: string, input: OvertimeStart, face?: unknown) => overtime.startOvertime(sql, userId, position, photoKey, input, new Date(), face)),
     absensiFinishOvertime: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => overtime.finishOvertime(sql, userId, position, photoKey, new Date(), face)),
     absensiListMyOvertime: read(({ sql }, userId: number, search: string) => overtime.listMyOvertime(sql, userId, search)),
     absensiListAllOvertime: read(({ sql }, search: string) => overtime.listAllOvertime(sql, search)),
+    absensiGetOvertime: read(({ sql }, id: number) => overtime.getOvertime(sql, id)),
+    absensiCorrectOvertime: write(({ storage }, adminId: number, id: number, fields: OvertimeCorrection) => overtime.correctOvertime(storage, adminId, id, fields, new Date())),
     absensiOvertimePhotoKey: read(({ sql }, viewer: { id: number; admin: boolean }, id: number, kind: OvertimePhotoKind) => overtime.overtimePhotoKey(sql, viewer, id, kind)),
     absensiListMyAttendance: read(({ sql }, userId: number, search: string) => attendance.listMyAttendance(sql, userId, search)),
     absensiPhotoTrash: read(({ sql }) => trash.photoTrash(sql)),

@@ -1,6 +1,6 @@
-import { distanceMeters } from '@/features/attendance/contract'
+import { OPEN_WINDOW_MS, distanceMeters } from '@/features/attendance/contract'
 import { addDays, shiftDate } from '@/features/attendance/hours'
-import { localTime, OPEN_WINDOW_MS } from '@/features/attendance/server'
+import { localTime } from '@/features/attendance/server'
 import { isId, isIsoDate, type Failure } from '@/features/common/contract'
 import { holidayName } from '@/features/holidays/server'
 import type { ListPage } from '@/features/list/contract'
@@ -71,16 +71,22 @@ export function getDashboard(sql: SqlStorage, now: Date): DashboardSummary {
   return summary
 }
 
-type Row = Omit<ReportRow, 'late' | 'check_in_photo' | 'check_out_photo' | 'report_start' | 'report_end' | 'corrected'> & {
-  late: number; check_in_photo: number; check_out_photo: number; report_start: number; report_end: number; corrected: number
+type Row = Omit<ReportRow, 'late' | 'check_in_photo' | 'check_out_photo' | 'report_start' | 'report_end' | 'corrected' | 'manual'> & {
+  late: number; check_in_photo: number; check_out_photo: number; report_start: number; report_end: number; corrected: number; manual: number
 }
 
+/**
+ * A row an admin added and the employee never touched: no punch of theirs and no work report. Only such a row can be deleted.
+ * The coordinates come first: they settle it for a real check-in without reading another table.
+ */
+export const IS_MANUAL = `(attendance.check_in_lat IS NULL AND attendance.check_out_lat IS NULL AND attendance.check_in_photo IS NULL AND attendance.check_out_photo IS NULL
+  AND EXISTS (SELECT 1 FROM attendance_audit WHERE attendance_id = attendance.id AND before_in IS NULL) AND NOT EXISTS (SELECT 1 FROM work_reports WHERE attendance_id = attendance.id))`
 const FROM = 'attendance JOIN users ON users.id = attendance.user_id JOIN employees ON employees.user_id = attendance.user_id LEFT JOIN shifts ON shifts.id = employees.shift_id LEFT JOIN locations ON locations.id = attendance.location_id'
 // `attendance.id AS id` makes the list's tie-break `ORDER BY ..., id` unambiguous across the joined tables.
 const COLUMNS = `attendance.id AS id, attendance.user_id, users.username, employees.name, shifts.name AS shift_name, attendance.date, attendance.check_in_at, attendance.check_out_at,
   attendance.late, attendance.late_min, attendance.early_min, attendance.overtime_min, locations.name AS location_name, attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo,
   EXISTS (SELECT 1 FROM work_reports WHERE attendance_id = attendance.id AND kind = 'start') AS report_start,
-  EXISTS (SELECT 1 FROM work_reports WHERE attendance_id = attendance.id AND kind = 'end') AS report_end, attendance.corrected_at IS NOT NULL AS corrected`
+  EXISTS (SELECT 1 FROM work_reports WHERE attendance_id = attendance.id AND kind = 'end') AS report_end, attendance.corrected_at IS NOT NULL AS corrected, ${IS_MANUAL} AS manual`
 const REPORT_LIST: ListSpec = {
   search: "(employees.name || ' ' || users.username)",
   sort: { date: 'attendance.date', name: 'employees.name COLLATE NOCASE', check_in_at: 'attendance.check_in_at', check_out_at: 'attendance.check_out_at', late: 'attendance.late' },
@@ -105,7 +111,7 @@ function extraFilters(params: URLSearchParams): { where: string; params: SqlStor
   return { where: where.join(' AND ') || '1 = 1', params: values }
 }
 
-const toRow = (row: Row): ReportRow => ({ ...row, late: row.late === 1, check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, report_start: row.report_start === 1, report_end: row.report_end === 1, corrected: row.corrected === 1 })
+const toRow = (row: Row): ReportRow => ({ ...row, late: row.late === 1, check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, report_start: row.report_start === 1, report_end: row.report_end === 1, corrected: row.corrected === 1, manual: row.manual === 1 })
 
 /** `search` is the raw query string: q, sort, page, size, status, punch, from, to, employee, shift. */
 export function listReports(sql: SqlStorage, search: string): ListPage<ReportRow> {
@@ -121,11 +127,11 @@ export function getReport(sql: SqlStorage, id: number): ReportDetail | Failure {
     location_id: number | null; location_name: string | null; latitude: number | null; longitude: number | null; radius_m: number | null
     check_in_at: string; check_in_lat: number | null; check_in_lng: number | null; late: number; late_min: number; early_min: number; overtime_min: number
     check_out_at: string | null; check_out_lat: number | null; check_out_lng: number | null
-    check_in_photo: number; check_out_photo: number; check_in_face: number | null; check_out_face: number | null; corrected_at: string | null; corrected_by: string | null
+    check_in_photo: number; check_out_photo: number; check_in_face: number | null; check_out_face: number | null; corrected_at: string | null; corrected_by: string | null; manual: number
   }>(`SELECT attendance.id, attendance.date, attendance.user_id, users.username, employees.name, employees.position, shifts.name AS shift_name, shifts.start_time, shifts.end_time,
       attendance.location_id, locations.name AS location_name, locations.latitude, locations.longitude, locations.radius_m,
       attendance.check_in_at, attendance.check_in_lat, attendance.check_in_lng, attendance.late, attendance.late_min, attendance.early_min, attendance.overtime_min, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng,
-      attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo, attendance.check_in_face, attendance.check_out_face, attendance.corrected_at, corrector.username AS corrected_by
+      attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo, attendance.check_in_face, attendance.check_out_face, attendance.corrected_at, corrector.username AS corrected_by, ${IS_MANUAL} AS manual
     FROM ${FROM} LEFT JOIN users corrector ON corrector.id = attendance.corrected_by WHERE attendance.id = ?`, id).toArray()[0]
   if (!row) return { error: 'Data absensi tidak ditemukan.', status: 404 }
   const center = row.latitude !== null && row.longitude !== null ? { latitude: row.latitude, longitude: row.longitude } : null
@@ -140,7 +146,7 @@ export function getReport(sql: SqlStorage, id: number): ReportDetail | Failure {
     check_out_at: row.check_out_at, check_out_lat: row.check_out_lat, check_out_lng: row.check_out_lng, check_out_distance_m: away(row.check_out_lat, row.check_out_lng),
     check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, check_in_face: row.check_in_face, check_out_face: row.check_out_face,
     reports: sql.exec<ReportDetail['reports'][number]>('SELECT kind, note, created_at FROM work_reports WHERE attendance_id = ? ORDER BY kind DESC', id).toArray(),
-    corrected_at: row.corrected_at, corrected_by: row.corrected_by,
+    corrected_at: row.corrected_at, corrected_by: row.corrected_by, manual: row.manual === 1,
     audit: sql.exec<AuditEntry>(`SELECT attendance_audit.id, attendance_audit.created_at, users.username AS admin, attendance_audit.note, attendance_audit.before_in, attendance_audit.before_out, attendance_audit.after_in, attendance_audit.after_out
       FROM attendance_audit LEFT JOIN users ON users.id = attendance_audit.admin_id WHERE attendance_audit.attendance_id = ? ORDER BY attendance_audit.id DESC`, id).toArray(),
   }

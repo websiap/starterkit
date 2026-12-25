@@ -1,4 +1,5 @@
 import { plainObject, text } from '@/features/common/contract'
+import { isLocalDateTime, parseReason } from '@/features/reports/contract'
 
 // Shared by client and server: no React, Hono, or database imports.
 // "Lembur insidental": overtime the employee starts and finishes on their own, with a selfie and a GPS fix each time (the old
@@ -18,7 +19,11 @@ export type OvertimeRecord = {
   start_photo: boolean
   end_photo: boolean
 }
-export type AdminOvertime = OvertimeRecord & { user_id: number; username: string; name: string }
+export type AdminOvertime = OvertimeRecord & { user_id: number; username: string; name: string; /** An admin changed its times. */ corrected: boolean }
+export type OvertimeAudit = { id: number; created_at: string; admin: string | null; note: string; before_start: string | null; before_end: string | null; after_start: string; after_end: string | null }
+export type OvertimeDetail = AdminOvertime & { audit: OvertimeAudit[] }
+/** Times are wall-clock in the app timezone, `YYYY-MM-DDTHH:MM`. */
+export type OvertimeCorrection = { start: string; end: string | null; note: string }
 
 export const OVERTIME_LIMITS = { instruction: 500, detail: 500 } as const
 export const OVERTIME_PHOTO_KINDS = ['start', 'end'] as const
@@ -32,4 +37,12 @@ export function parseOvertimeStart(value: unknown): OvertimeStart | null {
   const instruction = text(input.instruction, OVERTIME_LIMITS.instruction, true)
   const detail = text(input.detail ?? '', OVERTIME_LIMITS.detail)
   return instruction && detail !== null ? { instruction, detail } : null
+}
+
+export function parseOvertimeCorrection(value: unknown): OvertimeCorrection | null {
+  const input = plainObject(value)
+  if (!input) return null
+  const note = parseReason(input.note)
+  const { start, end } = input
+  return note && isLocalDateTime(start) && (end === null || isLocalDateTime(end)) ? { start, end, note } : null
 }

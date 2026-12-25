@@ -9,7 +9,7 @@ export type ShiftTimes = { start_time: string; end_time: string }
 
 export const NO_HOURS: Hours = { late_min: 0, early_min: 0, overtime_min: 0 }
 
-const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+export const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 
 /** A listed holiday, or a day of the week outside the shift's work days. */
 export const isDayOff = (date: string, holiday: boolean, workDays: string = DEFAULT_WORK_DAYS) => holiday || !isWorkDay(workDays, date)

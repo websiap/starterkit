@@ -146,6 +146,15 @@ Rules for every step:
 - [x] Tests: `src/features/absensi/work-days.test.ts`.
 - [ ] Not built: working public holidays as ordinary days, and schedules that rotate by date.
 
+### 16. Repairs for payroll (2026-12-26, not released)
+- [x] Migration `absensi_0011_admin_repairs`: `shift_hours_history`, `attendance_deletions`, `incidental_work_audit`.
+- [x] An admin can delete a row they added by mistake, with a reason that stays on record.
+- [x] An admin can fill in or change the times of incidental overtime; the recap counts sessions never finished.
+- [x] "Hitung ulang" in the recap applies a late holiday or backdated work days to stored minutes, after a preview.
+- [x] A row added for an earlier date uses the shift the employee had then.
+- [x] Tests: `src/features/absensi/admin-repairs.test.ts`.
+- [ ] Not built: remembering the old hours when a shift's own hours are edited.
+
 ## Log
 
 - 2026-12-26: The user dropped the rule against `Co-Authored-By` lines in commits.

@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { formatMinutes } from '@/features/attendance/hours'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink, MapPin, Pencil } from 'lucide-react'
+import { ArrowLeft, ExternalLink, MapPin, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { clock, dayOf, duration, longDate } from '@/features/attendance/app/format'
 import type { ListPage } from '@/features/list/contract'
@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { Skeleton } from '@/ui/components/skeleton'
 import { date } from '@/ui/shared'
 import { CorrectionDialog } from './CorrectionDialog'
+import { DeleteManualDialog } from './DeleteManualDialog'
 
 const stamp = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })
 const map = (lat: number, lng: number) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`
@@ -50,6 +51,8 @@ export default function ReportDetail() {
   const settings = useSettings()
   const employees = useQuery<ListPage<Employee>>({ queryKey: ['/api/admin/employees?size=100'] })
   const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const navigate = useNavigate()
   const timeZone = settings?.timezone ?? 'Asia/Jakarta'
 
   if (error) return <div className="space-y-4"><Button variant="ghost" asChild><Link to="/admin/reports"><ArrowLeft />Kembali ke laporan</Link></Button><Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert></div>
@@ -65,7 +68,10 @@ export default function ReportDetail() {
         <p className="text-sm text-muted-foreground">{data.shift ? `Shift ${data.shift.name} (${data.shift.start_time}–${data.shift.end_time}), saat ini` : 'Belum ada shift'}{data.check_out_at ? ` · durasi ${duration(data.check_in_at, data.check_out_at)}` : ' · belum pulang'}</p>
         <p className="text-sm text-muted-foreground">Telat {formatMinutes(data.late_min)} · Pulang cepat {formatMinutes(data.early_min)} · Lembur {formatMinutes(data.overtime_min)}</p>
       </div>
-      <Button onClick={() => setEditing(true)} disabled={!settings || !employees.data}><Pencil />Koreksi waktu</Button>
+      <div className="flex flex-wrap gap-2">
+        {data.manual && <Button variant="outline" onClick={() => setDeleting(true)}><Trash2 />Hapus</Button>}
+        <Button onClick={() => setEditing(true)} disabled={!settings || !employees.data}><Pencil />Koreksi waktu</Button>
+      </div>
     </div>
 
     <div className="grid gap-4 md:grid-cols-2">
@@ -96,12 +102,13 @@ export default function ReportDetail() {
             <p className="font-medium">{entry.admin ?? 'Admin dihapus'} <span className="font-normal text-muted-foreground">· {date.format(new Date(entry.created_at))} {clock(timeZone).format(new Date(entry.created_at))}</span></p>
             <p className="mt-1 break-words">{entry.note}</p>
             <p className="mt-2 text-xs text-muted-foreground tabular-nums">
-              {entry.before_in === null ? 'Dibuat manual' : `Sebelumnya ${clock(timeZone).format(new Date(entry.before_in))} – ${entry.before_out ? clock(timeZone).format(new Date(entry.before_out)) : 'belum pulang'}`}
-              {' → '}Sekarang {clock(timeZone).format(new Date(entry.after_in))} – {entry.after_out ? clock(timeZone).format(new Date(entry.after_out)) : 'belum pulang'}
+              {entry.before_in === entry.after_in && entry.before_out === entry.after_out ? 'Waktu masuk dan pulang tidak berubah.' : <>{entry.before_in === null ? 'Dibuat manual' : `Sebelumnya ${clock(timeZone).format(new Date(entry.before_in))} – ${entry.before_out ? clock(timeZone).format(new Date(entry.before_out)) : 'belum pulang'}`}
+              {' → '}Sekarang {clock(timeZone).format(new Date(entry.after_in))} – {entry.after_out ? clock(timeZone).format(new Date(entry.after_out)) : 'belum pulang'}</>}
             </p>
           </li>)}</ol>}
     </section>
 
+    {deleting && <DeleteManualDialog target={{ id: data.id, name: data.employee.name, date: data.date }} onClose={() => setDeleting(false)} onDone={(message) => { toast.success(message); navigate('/admin/reports', { replace: true }) }} />}
     {editing && settings && employees.data && <CorrectionDialog target={{ id: data.id, name: data.employee.name, check_in_at: data.check_in_at, check_out_at: data.check_out_at }} employees={employees.data.items} timezone={settings.timezone}
       onClose={() => setEditing(false)} onDone={(message) => { toast.success(message); setEditing(false) }} />}
   </div>

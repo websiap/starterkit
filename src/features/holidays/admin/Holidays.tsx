@@ -50,7 +50,7 @@ export default function Holidays() {
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Hari libur</h1>
-        <p className="text-sm text-muted-foreground">Pada hari libur, dan di luar hari kerja shift, tidak ada keterlambatan, dan seluruh jam kerja dihitung sebagai lembur. Absen tetap boleh. Absensi yang sudah tercatat tidak berubah.</p>
+        <p className="text-sm text-muted-foreground">Pada hari libur, dan di luar hari kerja shift, tidak ada keterlambatan, dan seluruh jam kerja dihitung sebagai lembur. Absen tetap boleh. Untuk tanggal yang sudah lewat, tekan Hitung ulang di Rekap bulanan supaya absensi yang sudah tercatat ikut disesuaikan.</p>
       </div>
       <Button onClick={() => setDialog({ kind: 'form' })}><Plus />Tambah hari libur</Button>
     </div>

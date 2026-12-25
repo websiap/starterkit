@@ -13,8 +13,8 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 **Admins (`/admin`):**
 
 - **Dashboard**: today's present, late, on leave, off, and not here yet, with who has not checked in.
-- **Laporan**: attendance per day with filters (dates, employee, shift, status), a detail page (both punches, distance from the location, selfies, work reports, audit trail), a CSV export, and audited corrections (add a row, change times, with a required reason).
-- **Rekap bulanan**: one line per employee for a month (present, late, leave, days without a record, overtime), with a CSV export for payroll.
+- **Laporan**: attendance per day with filters (dates, employee, shift, status), a detail page (both punches, distance from the location, selfies, work reports, audit trail), a CSV export, and audited corrections (add a row, change times, delete a row an admin added; the times of incidental overtime too), each with a required reason.
+- **Rekap bulanan**: one line per employee for a month (present, late, leave, days without a record, overtime), with a CSV export for payroll. "Hitung ulang" applies a holiday entered late, or changed work days, to attendance already recorded, after showing what would change.
 - **Demo data**: `bun run seed` fills an app without employees with about three months of fictional data (`bun run seed -- --help`; `bun run dev` must be running).
 - **Karyawan, Shift, Lokasi**: master data. A shift has its hours and its work days (Monday to Friday, every day, ...); a change of days applies from a date, so older recaps stay as they were. A new employee gets a temporary password and a profile (shift, work locations) in one step; **Reset data wajah** lets them register again.
 - **Izin**: approve or reject a request, and take back an approval given by mistake. **Pengguna**: accounts. Admins do **not** check in.

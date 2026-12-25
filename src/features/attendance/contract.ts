@@ -91,6 +91,8 @@ export type MonthContext = Period & {
 
 export type Position = { latitude: number; longitude: number; /** Meters, from the browser; null when unknown. */ accuracy: number | null }
 
+/** A check-in older than this is no longer "open": a forgotten check-out must not block tomorrow. Covers overnight shifts. */
+export const OPEN_WINDOW_MS = 20 * 60 * 60 * 1000
 /** Positions less accurate than this are refused, so a weak indoor fix cannot pass or fail a geofence by chance. */
 export const MAX_ACCURACY_M = 200
 

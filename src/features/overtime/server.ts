@@ -1,22 +1,25 @@
 import type { Failure } from '@/features/common/contract'
 import { isId, isIsoDate } from '@/features/common/contract'
-import { OPEN_WINDOW_MS, geofence, localTime, locationsOf, profileOf } from '@/features/attendance/server'
-import type { Position } from '@/features/attendance/contract'
+import { geofence, localTime, locationsOf, profileOf } from '@/features/attendance/server'
+import { OPEN_WINDOW_MS, type Position } from '@/features/attendance/contract'
 import { verifyFace } from '@/features/face/server'
 import type { ListPage } from '@/features/list/contract'
 import { getSettings } from '@/features/attendance/config'
+import { resolveTimes } from '@/features/reports/corrections'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import type { AdminOvertime, OvertimePhotoKind, OvertimeRecord, OvertimeStart } from './contract'
+import type { AdminOvertime, OvertimeAudit, OvertimeCorrection, OvertimeDetail, OvertimePhotoKind, OvertimeRecord, OvertimeStart } from './contract'
 
 // Runs inside the Db Durable Object. One session per employee per local date, like the old app.
 
-type Row = Omit<AdminOvertime, 'start_photo' | 'end_photo'> & { start_photo: number; end_photo: number }
+type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
+type Row = Omit<AdminOvertime, 'start_photo' | 'end_photo' | 'corrected'> & { start_photo: number; end_photo: number; corrected: number }
 
 const FROM = 'incidental_work JOIN users ON users.id = incidental_work.user_id LEFT JOIN employees ON employees.user_id = incidental_work.user_id'
 const NAME = 'COALESCE(employees.name, users.username)'
 // `incidental_work.id AS id` makes the list's tie-break `ORDER BY ..., id` unambiguous across the joined tables.
 const COLUMNS = `incidental_work.id AS id, incidental_work.user_id, users.username, ${NAME} AS name, incidental_work.date, incidental_work.instruction, incidental_work.detail,
-  incidental_work.start_at, incidental_work.end_at, incidental_work.start_photo IS NOT NULL AS start_photo, incidental_work.end_photo IS NOT NULL AS end_photo`
+  incidental_work.start_at, incidental_work.end_at, incidental_work.start_photo IS NOT NULL AS start_photo, incidental_work.end_photo IS NOT NULL AS end_photo,
+  EXISTS (SELECT 1 FROM incidental_work_audit WHERE incidental_id = incidental_work.id) AS corrected`
 const OVERTIME_LIST: ListSpec = {
   search: `(${NAME} || ' ' || users.username || ' ' || incidental_work.instruction)`,
   sort: { date: 'incidental_work.date', name: `${NAME} COLLATE NOCASE`, start_at: 'incidental_work.start_at', end_at: 'incidental_work.end_at' },
@@ -27,8 +30,8 @@ const OVERTIME_LIST: ListSpec = {
 const notEmployee: Failure = { error: 'Akun Anda belum terdaftar sebagai karyawan. Hubungi admin.', status: 403 }
 const noLocation: Failure = { error: 'Anda belum ditugaskan di lokasi kerja. Hubungi admin.', status: 403 }
 
-const toAdmin = (row: Row): AdminOvertime => ({ ...row, start_photo: row.start_photo === 1, end_photo: row.end_photo === 1 })
-const toOwn = (row: Row): OvertimeRecord => { const { user_id, username, name, ...own } = toAdmin(row); void user_id; void username; void name; return own }
+const toAdmin = (row: Row): AdminOvertime => ({ ...row, start_photo: row.start_photo === 1, end_photo: row.end_photo === 1, corrected: row.corrected === 1 })
+const toOwn = (row: Row): OvertimeRecord => { const { user_id, username, name, corrected, ...own } = toAdmin(row); void user_id; void username; void name; void corrected; return own }
 
 /** Filters beyond the shared list parameters: `from` and `to` (local dates), `employee` (user id). Malformed values are ignored. */
 function extraFilters(params: URLSearchParams): { where: string; params: SqlStorageValue[] } {
@@ -110,6 +113,37 @@ export function listAllOvertime(sql: SqlStorage, search: string): ListPage<Admin
   const params = new URLSearchParams(search)
   const page = listPage<Row>(sql, FROM, COLUMNS, OVERTIME_LIST, parseListQuery(params, OVERTIME_LIST), extraFilters(params))
   return { items: page.items.map(toAdmin), total: page.total }
+}
+
+const missing: Failure = { error: 'Data lembur tidak ditemukan.', status: 404 }
+
+/** One session with its corrections, newest first (admin routes only). */
+export function getOvertime(sql: SqlStorage, id: number): OvertimeDetail | Failure {
+  const row = sql.exec<Row>(`SELECT ${COLUMNS} FROM ${FROM} WHERE incidental_work.id = ?`, id).toArray()[0]
+  if (!row) return missing
+  return { ...toAdmin(row), audit: sql.exec<OvertimeAudit>(`SELECT incidental_work_audit.id, incidental_work_audit.created_at, users.username AS admin, note, before_start, before_end, after_start, after_end
+    FROM incidental_work_audit LEFT JOIN users ON users.id = incidental_work_audit.admin_id WHERE incidental_id = ? ORDER BY incidental_work_audit.id DESC`, id).toArray() }
+}
+
+/** An admin fills in the end an employee forgot, or changes the times. The old and new times and the reason are kept; fixes and selfies stay. */
+export function correctOvertime(storage: Storage, adminId: number, id: number, fields: OvertimeCorrection, now: Date): OvertimeDetail | Failure {
+  const { sql } = storage
+  const row = sql.exec<{ user_id: number; start_at: string | null; end_at: string | null }>('SELECT user_id, start_at, end_at FROM incidental_work WHERE id = ?', id).toArray()[0]
+  if (!row) return missing
+  const { timezone } = getSettings(sql)
+  const times = resolveTimes(timezone, fields.start, fields.end, now, { start: 'mulai', end: 'selesai' })
+  if ('error' in times) return times
+  if (row.end_at !== null && !times.outAt) return { error: 'Lembur yang sudah selesai tidak bisa dibuka kembali. Isi waktu selesai.', status: 422 }
+  const start = times.inAt.toISOString()
+  const end = times.outAt?.toISOString() ?? null
+  if (start === row.start_at && end === row.end_at) return { error: 'Tidak ada perubahan waktu.', status: 422 }
+  const { date } = localTime(times.inAt, timezone)
+  if (sql.exec('SELECT 1 FROM incidental_work WHERE user_id = ? AND date = ? AND id <> ?', row.user_id, date, id).toArray().length) return { error: 'Karyawan itu sudah punya lembur insidental pada tanggal tersebut.', status: 409 }
+  storage.transactionSync(() => {
+    sql.exec('UPDATE incidental_work SET date = ?, start_at = ?, end_at = ? WHERE id = ?', date, start, end, id)
+    sql.exec('INSERT INTO incidental_work_audit (incidental_id, admin_id, note, before_start, before_end, after_start, after_end) VALUES (?, ?, ?, ?, ?, ?, ?)', id, adminId, fields.note, row.start_at, row.end_at, start, end)
+  })
+  return getOvertime(sql, id)
 }
 
 /** R2 key of a stored selfie of a session, or null when the session, the image, or the permission is missing. Owners and admins may read it. */
