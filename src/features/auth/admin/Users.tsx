@@ -13,12 +13,12 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
-import { pinOf, secretWord } from '@/app.config'
+import { pinOf, roleLabel, roleTitle, secretWord } from '@/app.config'
 import { CreateUserDialog, DeleteUserDialog, RenameUserDialog, ResetPasswordDialog } from './UserDialogs'
 import { t } from '@/locale'
 
 const FACETS: Facet[] = [
-  { id: 'role', title: t('Peran'), options: [{ value: 'admin', label: t('Admin') }, { value: 'member', label: t('Member') }] },
+  { id: 'role', title: t('Peran'), options: [{ value: 'admin', label: roleTitle('admin') }, { value: 'member', label: roleTitle('member') }] },
   { id: 'status', title: t('Status'), options: [{ value: 'active', label: t('Aktif') }, { value: 'inactive', label: t('Nonaktif') }] },
 ]
 const FACET_IDS = FACETS.map((facet) => facet.id)
@@ -41,7 +41,7 @@ export default function Users() {
   /** With member PINs the other role signs in with the other kind, so the dialog asks for a new one (an account without a password has none to replace). */
   function changeRole(user: AuthUser, role: AuthRole) {
     if (pinOf('member') && user.has_password !== false) setDialog({ kind: 'role', user, role })
-    else void change(user, { role }, t('Peran {username} diubah ke {role}.', { username: user.username, role: role === 'admin' ? t('Admin') : t('Member') }))
+    else void change(user, { role }, t('Peran {username} diubah ke {role}.', { username: user.username, role: roleTitle(role) }))
   }
   function done(message: string, target?: AuthUser) {
     toast.success(message); setDialog(null)
@@ -51,7 +51,7 @@ export default function Users() {
 
   const columns: Column<AuthUser>[] = [
     { id: 'username', header: t('Pengguna'), sortable: true, cell: (u) => <div className="min-w-0 leading-tight"><div className="flex items-center gap-2 font-medium"><span className="break-words">{u.display_name || u.username}</span>{u.id === me.id && <Badge variant="outline">{t('Anda')}</Badge>}</div>{u.email && <p className="break-words text-sm text-muted-foreground">{u.email}</p>}</div> },
-    { id: 'role', header: t('Peran'), sortable: true, cell: (u) => <Badge variant={u.role === 'admin' ? 'default' : 'secondary'}>{u.role === 'admin' ? t('Admin') : t('Member')}</Badge> },
+    { id: 'role', header: t('Peran'), sortable: true, cell: (u) => <Badge variant={u.role === 'admin' ? 'default' : 'secondary'}>{roleTitle(u.role)}</Badge> },
     { id: 'status', header: t('Status'), sortable: true, cell: (u) => <span className="flex flex-wrap items-center gap-1.5">
       <Badge variant={u.active ? 'outline' : 'destructive'}>{u.active ? t('Aktif') : t('Nonaktif')}</Badge>
       {u.must_change_password && <Badge variant="secondary">{pinOf(u.role) ? t('Wajib ganti PIN') : t('Wajib ganti sandi')}</Badge>}
@@ -62,7 +62,7 @@ export default function Users() {
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">{t('Pengguna')}</h1><p className="text-sm text-muted-foreground">{googleOnly ? t('Member masuk melalui Google. Untuk menerima member baru, buka pendaftaran publik. Akun dengan kata sandi hanya tersedia untuk admin.') : t('Buat akun dengan {secret} sementara, ubah peran, nonaktifkan, atau hapus.', { secret: pinOf('member') ? t('PIN atau kata sandi') : t('kata sandi') })}</p></div>
-      <Button onClick={() => setDialog({ kind: 'create' })}><Plus />{googleOnly ? t('Tambah admin') : t('Tambah pengguna')}</Button>
+      <Button onClick={() => setDialog({ kind: 'create' })}><Plus />{googleOnly ? t('Tambah {role}', { role: roleLabel('admin') }) : t('Tambah pengguna')}</Button>
     </div>
 
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={(u) => u.id} searchPlaceholder={t('Cari nama, email, atau username…')} empty={t('Belum ada pengguna.')}
@@ -77,8 +77,8 @@ export default function Users() {
               <DropdownMenuSubTrigger disabled={self}><Shield />{t('Ubah peran')}</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuRadioGroup value={u.role} onValueChange={(role) => { if (role !== u.role) changeRole(u, role as AuthRole) }}>
-                  <DropdownMenuRadioItem value="member">{t('Member')}</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="admin">{t('Admin')}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="member">{roleTitle('member')}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="admin">{roleTitle('admin')}</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
