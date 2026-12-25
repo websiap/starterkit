@@ -4,20 +4,29 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 ## Where the work stands (2026-12-26)
 
-- **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`.
-- **Built, not pushed, not deployed:** app pages that show the app first, `/aplikasi` with search and filters, a short choice on `/`, and what changed per version for visitors, members, and admins ([PLAN](./website/PLAN.md) §6, [SPEC](./website/SPEC.md) §3.1, §3.2, §3.8, §3.9, §4.6). No migration. The user reviews it, then decides on push and deploy; ask for each.
+- **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`. Everything is committed and pushed; nothing is half-done.
+- **Current goal:** put the new app pages live: pages that show the app first, `/aplikasi` with search and filters, a short choice on `/`, and what changed per version for visitors, members, and admins ([PLAN](./website/PLAN.md) §6, [SPEC](./website/SPEC.md) §3.1, §3.2, §3.8, §3.9, §4.6). No migration.
+- **Pushed, not deployed:** the 8 commits up to `e6d1a55e13` are on `origin/usecase/installer`. GitHub ran no CI for that push, because its last commit had `[skip ci]`; the commit of this handoff starts CI for the whole branch.
+- **Production** still runs `5fe6897b08` (Worker version `0c0a680c`, deployed 2026-12-24) on `websiap.my.id`: the website of steps 1 to 5. Migration `installer_0008_app_pages` is applied and frozen: an older version refuses to start, so fix forward, no `wrangler rollback`; another column needs a new migration.
+- **Also waiting for the deploy:** `/panduan` explains signing up at Cloudflare and the workers.dev address step by step; still without pictures.
+- **Checked locally (2026-12-26), all passed:** `bun run check`, the whole test suite, `bun run init-project --check`, and the pages in a browser at 360 and 1280 px. Not tried: a real upgrade on Cloudflare with the new notes, and the dates of production's files.
 - **Drafts to enter by hand:** [content/](./content/README.md): the whole Bimbel page with screenshots, and the release notes of Bimbel and VaultKit. Nothing of it is on the live site.
-- **Checked (2026-12-26):** `bun run check`, the whole test suite, `bun run init-project --check`, and the pages in a browser at 360 and 1280 px. Not tried: a real upgrade on Cloudflare with the new notes.
-- **Before that:** the public website (steps 1 to 5) is reviewed and live. Migration `installer_0008_app_pages` is frozen: another column needs a new migration.
-- **Production (2026-12-24):** `websiap.my.id` runs `5fe6897b08` (Worker version `0c0a680c`): the website, the profile-page way to delete an account, and the backup chunk limit from `main`. The user downloaded a backup before the first deploy of that day (`54595936b9`), not before this one (no new migration). Migration 0008 is applied, so an older version refuses to start: fix forward, no `wrangler rollback`. Checked signed out: 40 pages at 360 px and 10 at 1280 px, the font from our own address, 33 apps and 16 tags as before. Nobody signed in there yet.
-- **Not deployed yet:** `/panduan` explains signing up at Cloudflare and the workers.dev address step by step; still without pictures.
 - **Browser Run binding:** releases with a `browser` binding (Keepit) can be installed (`browserBinding` in `deploy/script.ts`). Tested against the in-memory account only, not yet with a real install.
 - **Catalog cache:** `/` and `GET /api/releases` keep what they read from R2 (`catalogReads` in `releases.ts`) in the isolate and in Cloudflare's cache per data center, refreshed in the background after 5 minutes. Admin choices show at once. Installing always reads the bucket.
 
 ## Next
 
-0. After the review and a deploy: enter the drafts of [content/](./content/README.md), choose featured apps and icons in `/admin/rilis` (production has no featured app), and look at the dates in a history: they are the days the files reached R2, so versions uploaded together share one.
-   Later, a decision for the starter: let a project carry its notes in `src/project/installer.json`, copied into `release.json` by `scripts/release.ts`, so that nobody has to paste them (website SPEC, open question 16).
+First: **CI must pass** on the last commit of `usecase/installer`. Then the user downloads a backup and decides on the deploy. Deploying, tagging, and releasing each need the user's explicit approval.
+
+Open for the user:
+
+- Which apps are featured in `/admin/rilis` (production has none, so `/` picks in turns from the categories).
+- The 6 released but hidden apps: show them or keep them hidden.
+- Release notes from the starter's release script: a project writes them in `src/project/installer.json`, and `scripts/release.ts` on `main` copies them into `release.json` (website SPEC, open question 16). Not built.
+- Entering the drafts at `/admin/rilis` after the deploy: who reads and enters them. Look at the dates in a history then: they are the days the files reached R2, so versions uploaded together share one.
+
+After that:
+
 1. Only the user can do these; empty ones keep their part off the site:
    - `/admin/settings`: **Bantuan WhatsApp** (number, hours, days chats are kept), **Tentang & Kontak** (name, city, email, story), **Privasi, Ketentuan, dan lisensi** (days backups are kept, publish both pages after a legal reading, license, address of the code).
    - `/admin/rilis`: page texts, screenshots and **Dikirim ke mana** per app. `/admin/tag`: which groups are technical.
