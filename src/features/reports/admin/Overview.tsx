@@ -35,12 +35,12 @@ export default function Overview() {
   const { user } = useOutletContext<Workspace>()
   const { data, error } = useQuery<DashboardSummary>({ queryKey: ['/api/admin/dashboard'], refetchInterval: 60_000 })
   const { data: stats } = useQuery<UserStats>({ queryKey: ['/api/admin/users/stats'] })
-  const day = (query = '') => `/admin/reports?from=${data?.date ?? ''}&to=${data?.date ?? ''}${query}`
+  const day = (query = '') => `/admin/reports?from=${data?.from ?? ''}&to=${data?.to ?? ''}${query}`
 
   return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-      <p className="text-sm text-muted-foreground">Halo, {user.username}. {data ? <>Ringkasan {longDate.format(dayOf(data.date))}, dari {data.total} karyawan aktif.</> : 'Memuat ringkasan hari ini…'}</p>
+      <p className="text-sm text-muted-foreground">Halo, {user.username}. {data ? <>Ringkasan {longDate.format(dayOf(data.date))}, dari {data.total} karyawan aktif.{data.day_off && ` Hari ini libur: ${data.day_off}.`}</> : 'Memuat ringkasan hari ini…'}</p>
     </div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
 
@@ -48,15 +48,15 @@ export default function Overview() {
       <Tile to={day()} label="Hadir" value={data?.present} hint={data ? `${data.still_in} belum pulang` : undefined} icon={UserCheck} />
       <Tile to={day('&status=late')} label="Terlambat" value={data?.late} icon={Clock} />
       <Tile to="/admin/leave?status=approved" label="Izin hari ini" value={data?.on_leave} icon={CalendarOff} />
-      <Tile to="/admin/employees" label="Belum hadir" value={data?.absent} icon={UserX} />
+      <Tile to="/admin/employees" label="Belum hadir" value={data?.absent} hint={data && data.off > 0 ? `${data.off} libur` : undefined} icon={UserX} />
     </div>
 
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardHeader><CardTitle>Belum hadir hari ini</CardTitle><CardDescription>Belum check-in dan tidak sedang izin. Jam shift bisa saja belum dimulai.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Belum hadir hari ini</CardTitle><CardDescription>Belum check-in, tidak sedang izin, dan tidak libur. Jam shift bisa saja belum dimulai.</CardDescription></CardHeader>
         <CardContent>
           {!data && !error && <Skeleton className="h-24" />}
-          {data && data.absent_list.length === 0 && <p className="text-sm text-muted-foreground">Semua karyawan aktif sudah hadir atau sedang izin.</p>}
+          {data && data.absent_list.length === 0 && <p className="text-sm text-muted-foreground">Tidak ada: karyawan aktif sudah hadir, sedang izin, atau libur.</p>}
           {data && data.absent_list.length > 0 && <>
             <ul className="divide-y text-sm" aria-label="Karyawan yang belum hadir">
               {data.absent_list.map((employee) => <li key={employee.user_id} className="flex items-center justify-between gap-3 py-2">

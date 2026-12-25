@@ -1,5 +1,6 @@
 import { distanceMeters } from '@/features/attendance/contract'
-import { localTime } from '@/features/attendance/server'
+import { addDays, shiftDate } from '@/features/attendance/hours'
+import { dayOffName, localTime, OPEN_WINDOW_MS } from '@/features/attendance/server'
 import { isId, isIsoDate, type Failure } from '@/features/common/contract'
 import type { ListPage } from '@/features/list/contract'
 import { getSettings } from '@/features/attendance/config'
@@ -9,34 +10,57 @@ import { toCsv } from './csv'
 
 // Runs inside the Db Durable Object. Admin routes only.
 
-/** Employees counted in the dashboard and report: those whose account is active. */
-const ACTIVE = 'users.active = 1'
 const ABSENT_LIST_MAX = 50
 
-/** Today's numbers for the dashboard. Every date is the local date in the app timezone. */
+type Punch = { user_id: number; date: string; check_in_at: string; check_out_at: string | null; late: number }
+
+/**
+ * The numbers for the dashboard, over the employees whose account is active. Each is looked at on their own work date, by the rules
+ * of their home screen (`getToday`): at 01:00 someone on the 22:00 shift still belongs to yesterday, and an open check-in counts
+ * whatever its date. Nobody is "not here yet" on a day off, and a day off wins over leave, as in `monthDays`.
+ */
 export function getDashboard(sql: SqlStorage, now: Date): DashboardSummary {
   const { timezone } = getSettings(sql)
-  const { date } = localTime(now, timezone)
-  const count = (query: string, ...params: SqlStorageValue[]) => sql.exec<{ n: number }>(query, ...params).one().n
-  const employees = 'employees JOIN users ON users.id = employees.user_id'
-  const todays = 'attendance.user_id = employees.user_id AND attendance.date = ?'
-  const onLeaveToday = `EXISTS (SELECT 1 FROM leave_requests WHERE leave_requests.user_id = employees.user_id AND leave_requests.status = 'approved' AND leave_requests.start_date <= ? AND leave_requests.end_date >= ?)`
-  const noAttendance = `NOT EXISTS (SELECT 1 FROM attendance WHERE ${todays})`
-  const total = count(`SELECT count(*) AS n FROM ${employees} WHERE ${ACTIVE}`)
-  const present = count(`SELECT count(*) AS n FROM ${employees} WHERE ${ACTIVE} AND EXISTS (SELECT 1 FROM attendance WHERE ${todays})`, date)
-  const late = count(`SELECT count(*) AS n FROM ${employees} WHERE ${ACTIVE} AND EXISTS (SELECT 1 FROM attendance WHERE ${todays} AND attendance.late = 1)`, date)
-  const stillIn = count(`SELECT count(*) AS n FROM ${employees} WHERE ${ACTIVE} AND EXISTS (SELECT 1 FROM attendance WHERE ${todays} AND attendance.check_out_at IS NULL)`, date)
-  const onLeave = count(`SELECT count(*) AS n FROM ${employees} WHERE ${ACTIVE} AND ${noAttendance} AND ${onLeaveToday}`, date, date, date)
-  const absentList = sql.exec<DashboardSummary['absent_list'][number]>(`SELECT employees.user_id, employees.name, shifts.name AS shift, shifts.start_time
-    FROM ${employees} LEFT JOIN shifts ON shifts.id = employees.shift_id
-    WHERE ${ACTIVE} AND ${noAttendance} AND NOT ${onLeaveToday}
-    ORDER BY shifts.start_time IS NULL, shifts.start_time, employees.name COLLATE NOCASE LIMIT ?`, date, date, date, ABSENT_LIST_MAX).toArray()
-  return {
-    date, timezone, total, present, late, still_in: stillIn, on_leave: onLeave,
-    absent: total - present - onLeave,
-    pending_leave: count(`SELECT count(*) AS n FROM leave_requests WHERE status = 'pending'`),
-    absent_list: absentList,
+  const { date, minutes } = localTime(now, timezone)
+  const employees = sql.exec<{ user_id: number; name: string; shift: string | null; start_time: string | null; end_time: string | null }>(
+    `SELECT employees.user_id, employees.name, shifts.name AS shift, shifts.start_time, shifts.end_time
+    FROM employees JOIN users ON users.id = employees.user_id LEFT JOIN shifts ON shifts.id = employees.shift_id
+    WHERE users.active = 1 ORDER BY shifts.start_time IS NULL, shifts.start_time, employees.name COLLATE NOCASE`).toArray()
+
+  // A check-in still open (OPEN_WINDOW_MS) can be dated two days back: 04:30 yesterday for a shift that began the evening before.
+  const openSince = new Date(now.getTime() - OPEN_WINDOW_MS).toISOString()
+  const open = new Map<number, Punch>()
+  const byDate = new Map<string, Punch>()
+  for (const punch of sql.exec<Punch>('SELECT user_id, date, check_in_at, check_out_at, late FROM attendance WHERE date BETWEEN ? AND ?', addDays(date, -2), addDays(date, 1))) {
+    byDate.set(`${punch.user_id} ${punch.date}`, punch)
+    if (punch.check_out_at === null && punch.check_in_at >= openSince && punch.check_in_at > (open.get(punch.user_id)?.check_in_at ?? '')) open.set(punch.user_id, punch)
   }
+  const leaves = sql.exec<{ user_id: number; start_date: string; end_date: string }>(
+    `SELECT user_id, start_date, end_date FROM leave_requests WHERE status = 'approved' AND start_date <= ? AND end_date >= ?`, addDays(date, 1), addDays(date, -1)).toArray()
+  const daysOff = new Map([-1, 0, 1].map((offset) => addDays(date, offset)).map((day) => [day, dayOffName(sql, day)]))
+
+  const summary: DashboardSummary = {
+    date, from: date, to: date, timezone, day_off: daysOff.get(date) ?? null, total: employees.length, present: 0, late: 0, still_in: 0, on_leave: 0, off: 0, absent: 0,
+    pending_leave: sql.exec<{ n: number }>(`SELECT count(*) AS n FROM leave_requests WHERE status = 'pending'`).one().n,
+    absent_list: [],
+  }
+  for (const { user_id, name, shift, start_time, end_time } of employees) {
+    const workDate = shiftDate(date, minutes, start_time && end_time ? { start_time, end_time } : null)
+    const punch = open.get(user_id) ?? byDate.get(`${user_id} ${workDate}`)
+    if (punch) {
+      summary.present++
+      if (punch.late === 1) summary.late++
+      if (punch.check_out_at === null) summary.still_in++
+      if (punch.date < summary.from) summary.from = punch.date
+      if (punch.date > summary.to) summary.to = punch.date
+    } else if (daysOff.get(workDate)) summary.off++
+    else if (leaves.some((leave) => leave.user_id === user_id && leave.start_date <= workDate && workDate <= leave.end_date)) summary.on_leave++
+    else {
+      summary.absent++
+      if (summary.absent_list.length < ABSENT_LIST_MAX) summary.absent_list.push({ user_id, name, shift, start_time })
+    }
+  }
+  return summary
 }
 
 type Row = Omit<ReportRow, 'late' | 'check_in_photo' | 'check_out_photo' | 'report_start' | 'report_end' | 'corrected'> & {

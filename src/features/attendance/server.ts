@@ -107,8 +107,7 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   const profile = profileOf(sql, userId)
   // Around midnight the shift may belong to yesterday or tomorrow (`shiftDate`): the record, leave, and day off of that day count.
   const workDate = shiftDate(date, minutes, shiftOf(profile))
-  const dayOff = holidayName(sql, workDate) ?? (isDayOff(workDate, false) ? 'Hari Minggu' : null)
-  const base = { date, day_off: dayOff, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
+  const base = { date, day_off: dayOffName(sql, workDate), late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
   if (!profile) return { ...base, employee: null, record: null, leave: null, face: { required: settings.require_face, enrolled: false } }
   return {
     ...base,
@@ -122,6 +121,9 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
     face: { required: settings.require_face, enrolled: isEnrolled(sql, userId) },
   }
 }
+
+/** Why nobody has to work on `date`: the holiday's name or the Sunday, or null on a work day. */
+export const dayOffName = (sql: SqlStorage, date: string): string | null => holidayName(sql, date) ?? (isDayOff(date, false) ? 'Hari Minggu' : null)
 
 export const isHoliday = (sql: SqlStorage, date: string): boolean => sql.exec('SELECT 1 FROM holidays WHERE date = ?', date).toArray().length > 0
 

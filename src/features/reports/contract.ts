@@ -10,7 +10,12 @@ export type DashboardSummary = {
   /** Today's local date, and the zone it was computed in. */
   date: string
   timezone: Timezone
-  /** Active employees. The four counts below partition them: present, on leave (and not present), and not here yet. */
+  /** The dates of the check-ins counted in `present` (and always `date`): around midnight a shift may belong to yesterday or tomorrow. */
+  from: string
+  to: string
+  /** Why today is a day off (a holiday's name or "Hari Minggu"), or null on a work day. */
+  day_off: string | null
+  /** Active employees, each in exactly one of `present`, `off`, `on_leave`, and `absent`. */
   total: number
   present: number
   /** Subset of `present`. */
@@ -18,9 +23,11 @@ export type DashboardSummary = {
   /** Subset of `present`: checked in, not out yet. */
   still_in: number
   on_leave: number
+  /** Not present, because the day of their shift is a day off. */
+  off: number
   absent: number
   pending_leave: number
-  /** The first employees who have neither checked in nor an approved leave today. */
+  /** The first employees who have neither checked in nor an approved leave, on a day they have to work. */
   absent_list: { user_id: number; name: string; shift: string | null; start_time: string | null }[]
 }
 

@@ -7,17 +7,17 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 - **Absen**: a clock, a status line, and four tiles: Check In, Laporan Awal, Laporan Akhir, Check Out. A punch needs a position inside one of the employee's work locations (geofence, within a 200 m GPS accuracy) and a selfie. Late is decided by the server from the shift and a tolerance. The two work reports (photo and note) are optional and never block check-out.
 - **Riwayat**: a month at a time, with the selfies and reports.
 - **Lembur**: start and finish incidental overtime with an instruction, a selfie, and a GPS fix. Time after the shift end and on Sundays or holidays is counted automatically on the attendance history.
-- **Izin**: file a leave request (annual, sick, special; up to 90 days; optional image attachment) and follow its status. Approved leave blocks check-in on the days it covers.
+- **Izin**: file a leave request (annual, sick, special; up to 90 days; optional image attachment) and follow its status; a pending request can be withdrawn. Approved leave blocks check-in on the days it covers.
 - **Akun → Wajah saya**: register a face (once, camera only, with consent). Used only when the admin requires face verification.
 
 **Admins (`/admin`):**
 
-- **Dashboard**: today's present, late, on leave, and not here yet, with who has not checked in.
+- **Dashboard**: today's present, late, on leave, off, and not here yet, with who has not checked in.
 - **Laporan**: attendance per day with filters (dates, employee, shift, status), a detail page (both punches, distance from the location, selfies, work reports, audit trail), a CSV export, and audited corrections (add a row, change times, with a required reason).
 - **Rekap bulanan**: one line per employee for a month (present, late, leave, days without a record, overtime), with a CSV export for payroll.
 - **Demo data**: `bun run seed` fills an app without employees with about three months of fictional data (`bun run seed -- --help`; `bun run dev` must be running).
 - **Karyawan, Shift, Lokasi**: master data. A new employee gets a temporary password and a profile (shift, work locations) in one step; **Reset data wajah** lets them register again.
-- **Izin**: approve or reject once (a decision is final). **Pengguna**: accounts. Admins do **not** check in.
+- **Izin**: approve or reject a request, and take back an approval given by mistake. **Pengguna**: accounts. Admins do **not** check in.
 - **Pengaturan**: late tolerance, timezone (WIB, WITA, WIT), **allow picking a photo** (off: the camera is the only way), and **require face verification** (off: a selfie is enough; on: check-in and check-out must match the registered face). They are declared in `src/features/attendance/settings.ts` and edited in the "Absensi" card of `/admin/settings`; code reads them through `getSettings(sql)` in `src/features/attendance/config.ts`.
 
 ## Set it up
@@ -46,12 +46,12 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 - **Photos and face data are personal data.** A face is stored as 128 numbers (never an image), only in its own table, never returned by any API, and deleted with a reset or the account. Selfies and attachments are served only to their owner and admins.
 - **Deleting an account deletes its history** (attendance, leave, reports, face data). Prefer **Nonaktifkan**. The account's photos are deleted from R2 with it, for good.
 - **The backup file holds no photos.** They stay in the R2 bucket; copy it separately if you need them (the Backup page says so).
-- **Not built:** push notifications, scheduled location tracking, a live map, a PWA, cancelling a pending leave request, leave balances, PDF attachments (images only), logging in with a face (login stays username and password), and any import of taskora's data. Data from the older `zaduna-absen` app can be imported once (see below).
+- **Not built:** push notifications, scheduled location tracking, a live map, a PWA, leave balances, PDF attachments (images only), logging in with a face (login stays username and password), and any import of taskora's data. Data from the older `zaduna-absen` app can be imported once (see below).
 
 ## Working on this branch
 ## Working on this branch
 
-- Everything Absensi adds to the starter is one plugin, `src/features/absensi/` (migrations `absensi_*`, the 43 `Db` methods `absensi*`, routes, pages, the bottom-tab layout of `/app` in `app/BottomNavLayout.tsx`, and the tests). The code of each part stays in its own folder: `src/features/{attendance,common,employees,face,files,holidays,leave,legacy,locations,overtime,reports,shifts}`.
+- Everything Absensi adds to the starter is one plugin, `src/features/absensi/` (migrations `absensi_*`, the 46 `Db` methods `absensi*`, routes, pages, the bottom-tab layout of `/app` in `app/BottomNavLayout.tsx`, and the tests). The code of each part stays in its own folder: `src/features/{attendance,common,employees,face,files,holidays,leave,legacy,locations,overtime,reports,shifts}`.
 - `src/project/`: the app name, the starter plugins it turns off (`home`, `notes`: Absensi serves `/`, `/app`, and `/admin` itself, and `absensi_0007_drop_notes` drops the notes table), the blue theme (`head.tsx`, `theme.css`, `public.css`), the login filters for bcrypt hashes imported from the old app (`filters.ts`), and the `FILES` binding (`env.d.ts`).
 - To take starter updates: `bun run sync-main`. No file from `main` is edited, so the merge does not conflict outside the shared files.
 

@@ -88,6 +88,32 @@ describe('own history', () => {
   })
 })
 
+describe('withdrawing a request', () => {
+  const withdraw = (cookie: string, id: number | string) => call(`/api/leave/${id}`, { method: 'DELETE', cookie })
+
+  it('removes a pending request with its attachment and frees the dates', async () => {
+    const { alice } = await setupTeam()
+    const leave = await filed(alice, { attachment: jpegDataUrl() })
+    expect(await leaveFiles()).toBe(1)
+    expect((await withdraw(alice, leave.id)).status).toBe(200)
+    expect(await leaveFiles()).toBe(0)
+    expect((await (await call('/api/leave', { cookie: alice })).json<ListPage<LeaveRequest>>()).total).toBe(0)
+    expect((await withdraw(alice, leave.id)).status).toBe(404)
+    expect((await submit(alice)).status).toBe(201)
+  })
+
+  it('is only for the owner, and only before the decision', async () => {
+    const { admin, alice, bob } = await setupTeam()
+    const leave = await filed(alice)
+    expect((await withdraw(bob, leave.id)).status).toBe(404)
+    expect((await withdraw(admin, leave.id)).status).toBe(404)
+    expect((await call(`/api/leave/${leave.id}`, { method: 'DELETE' })).status).toBe(401)
+    expect((await withdraw(alice, 'abc')).status).toBe(400)
+    await decide(admin, leave.id, 'approved')
+    expect((await withdraw(alice, leave.id)).status).toBe(409)
+  })
+})
+
 describe('admin review', () => {
   it('lists with employee names and filters by status and search', async () => {
     const { admin, alice, bob } = await setupTeam()
@@ -112,6 +138,23 @@ describe('admin review', () => {
     expect((await decide(admin, 999, 'approved')).status).toBe(404)
     for (const status of ['pending', 'maybe', undefined, 1]) expect((await decide(admin, leave.id, status)).status).toBe(400)
     expect((await call('/api/admin/leave/abc', { method: 'PUT', cookie: admin, body: { status: 'approved' } })).status).toBe(400)
+  })
+
+  it('takes back an approval, which frees the dates for check-in and a new request', async () => {
+    const { admin, alice, aliceId } = await setupTeam()
+    const cancel = (cookie: string, id: number | string) => call(`/api/admin/leave/${id}/approval`, { method: 'DELETE', cookie })
+    const leave = await filed(alice)
+    expect((await cancel(admin, leave.id)).status).toBe(409) // still pending: there is no approval
+    await decide(admin, leave.id, 'approved')
+    expect((await cancel(alice, leave.id)).status).toBe(403)
+    const cancelled = await cancel(admin, leave.id)
+    expect(cancelled.status).toBe(200)
+    expect(await cancelled.json<AdminLeaveRequest>()).toMatchObject({ id: leave.id, status: 'rejected', decided_at: expect.any(String) })
+    expect((await cancel(admin, leave.id)).status).toBe(409)
+    expect((await cancel(admin, 999)).status).toBe(404)
+    expect((await cancel(admin, 'abc')).status).toBe(400)
+    expect(await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => checkIn(state.storage.sql, aliceId, near, 'attendance/test.jpg', at('03:00', '2026-11-09')))).not.toHaveProperty('error')
+    expect((await submit(alice)).status).toBe(201)
   })
 
   it('keeps the admin routes admin-only', async () => {

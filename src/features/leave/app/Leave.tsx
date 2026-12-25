@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Clock, FileText, Paperclip, Plus, X, type LucideIcon } from 'lucide-react'
+import { Check, Clock, FileText, Paperclip, Plus, Undo2, X, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { dayOf, shortDate } from '@/features/attendance/app/format'
 import { fileToJpegDataUrl } from '@/features/attendance/app/image'
@@ -10,6 +10,7 @@ import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { ATTACHMENT } from '@/features/files/contract'
 import { daysInclusive, LEAVE_LIMITS, LEAVE_STATUS_LABEL, LEAVE_TYPES, leaveTypeLabel, type LeaveList, type LeaveRequest, type LeaveStatus } from '@/features/leave/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
@@ -35,7 +36,7 @@ function LeaveDialog({ today, onClose, onDone }: { today: string; onClose: () =>
   const [start, setStart] = useState(today)
   const [end, setEnd] = useState(today)
   const days = start && end && end >= start ? daysInclusive(start, end) : 0
-  return <FormDialog title="Ajukan izin" description="Admin akan meninjau pengajuan Anda. Pengajuan yang sudah diputuskan tidak bisa diubah."
+  return <FormDialog title="Ajukan izin" description="Admin akan meninjau pengajuan Anda. Selama belum diputuskan, pengajuan bisa ditarik kembali."
     submit="Kirim pengajuan" busyLabel="Mengirim…" onClose={onClose}
     onSubmit={async (data) => {
       const file = data.get('attachment')
@@ -76,6 +77,12 @@ export default function Leave() {
   const { data, error } = useQuery<LeaveList>({ queryKey: ['/api/leave?size=100'] })
   const { data: status } = useQuery<TodayStatus>({ queryKey: ['/api/attendance/today'] })
   const [open, setOpen] = useState(false)
+  const [withdrawing, setWithdrawing] = useState<LeaveRequest | null>(null)
+
+  async function withdraw(leave: LeaveRequest) {
+    try { await request(`/api/leave/${leave.id}`, 'DELETE'); toast.success('Pengajuan izin ditarik.') }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menarik pengajuan.') }
+  }
 
   return <div className="space-y-6 pt-3">
     <div className="flex items-center justify-between gap-3">
@@ -94,8 +101,21 @@ export default function Leave() {
         </div>
         <p className="mt-3 text-sm break-words">{leave.reason}</p>
         {leave.has_attachment && <a href={`/api/leave/${leave.id}/attachment`} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-sm text-primary hover:underline"><Paperclip className="size-4" />Lihat lampiran</a>}
+        {leave.status === 'pending' && <div className="mt-3 flex justify-end"><Button variant="outline" size="sm" onClick={() => setWithdrawing(leave)}><Undo2 />Tarik pengajuan</Button></div>}
       </li>)}
     </ul>}
     {open && status && <LeaveDialog today={status.date} onClose={() => setOpen(false)} onDone={() => setOpen(false)} />}
+    <AlertDialog open={withdrawing !== null} onOpenChange={(next) => { if (!next) setWithdrawing(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Tarik pengajuan ini?</AlertDialogTitle>
+          <AlertDialogDescription>{withdrawing && `${leaveTypeLabel(withdrawing.type)}, ${period(withdrawing.start_date, withdrawing.end_date)}. `}Pengajuan dan lampirannya dihapus. Anda bisa mengajukan lagi kapan saja.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { if (withdrawing) void withdraw(withdrawing) }}>Tarik pengajuan</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
 }

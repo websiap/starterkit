@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState } from 'react'
-import { Check, MoreHorizontal, Paperclip, X } from 'lucide-react'
+import { Check, MoreHorizontal, Paperclip, Undo2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { StatusBadge, period } from '@/features/leave/app/Leave'
 import { LEAVE_TYPES, leaveTypeLabel, type AdminLeaveRequest } from '@/features/leave/contract'
@@ -29,6 +29,7 @@ const columns: Column<AdminLeaveRequest>[] = [
 export default function Leave() {
   const table = useDataTable<AdminLeaveRequest>({ endpoint: '/api/admin/leave', facets: FACET_IDS, defaultSort: '-created_at' })
   const [rejecting, setRejecting] = useState<AdminLeaveRequest | null>(null)
+  const [cancelling, setCancelling] = useState<AdminLeaveRequest | null>(null)
 
   // Open on the requests that wait for a decision. Once only: clearing the filter afterwards is the admin's choice.
   const started = useRef(false)
@@ -43,19 +44,25 @@ export default function Leave() {
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan keputusan.') }
   }
 
+  async function cancelApproval(leave: AdminLeaveRequest) {
+    try { await request(`/api/admin/leave/${leave.id}/approval`, 'DELETE'); toast.success(`Persetujuan izin ${leave.name} dibatalkan.`) }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal membatalkan persetujuan.') }
+  }
+
   return <div className="space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Izin</h1><p className="text-sm text-muted-foreground">Tinjau pengajuan cuti dan izin. Pengajuan yang disetujui memblokir check-in karyawan pada tanggal tersebut. Keputusan tidak bisa diubah.</p></div>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Izin</h1><p className="text-sm text-muted-foreground">Tinjau pengajuan cuti dan izin. Pengajuan yang disetujui memblokir check-in karyawan pada tanggal tersebut. Persetujuan yang keliru bisa dibatalkan.</p></div>
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={(l) => l.id} searchPlaceholder="Cari nama atau username…" empty="Belum ada pengajuan izin."
       actions={(l) => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk izin ${l.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuContent align="end" className="w-56">
           {l.status === 'pending' && <>
             <DropdownMenuItem onSelect={() => void decide(l, 'approved')}><Check />Setujui</DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => setRejecting(l)}><X />Tolak</DropdownMenuItem>
           </>}
-          {l.status === 'pending' && l.has_attachment && <DropdownMenuSeparator />}
+          {l.status === 'approved' && <DropdownMenuItem variant="destructive" onSelect={() => setCancelling(l)}><Undo2 />Batalkan persetujuan</DropdownMenuItem>}
+          {l.status !== 'rejected' && l.has_attachment && <DropdownMenuSeparator />}
           {l.has_attachment && <DropdownMenuItem asChild><a href={`/api/leave/${l.id}/attachment`} target="_blank" rel="noreferrer"><Paperclip />Lihat lampiran</a></DropdownMenuItem>}
-          {l.status !== 'pending' && !l.has_attachment && <p className="px-2 py-1.5 text-xs text-muted-foreground">Sudah diputuskan.</p>}
+          {l.status === 'rejected' && !l.has_attachment && <p className="px-2 py-1.5 text-xs text-muted-foreground">Sudah diputuskan.</p>}
         </DropdownMenuContent>
       </DropdownMenu>} />
 
@@ -68,6 +75,19 @@ export default function Leave() {
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={() => { if (rejecting) void decide(rejecting, 'rejected') }}>Tolak</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <AlertDialog open={cancelling !== null} onOpenChange={(open) => { if (!open) setCancelling(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Batalkan persetujuan izin {cancelling?.name}?</AlertDialogTitle>
+          <AlertDialogDescription>Status izin {cancelling && period(cancelling.start_date, cancelling.end_date)} menjadi Ditolak, dan karyawan bisa check-in atau mengajukan lagi pada tanggal itu. Hari kerja yang sudah lewat tanpa absen menjadi &ldquo;Tanpa catatan&rdquo; di rekap.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { if (cancelling) void cancelApproval(cancelling) }}>Batalkan persetujuan</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

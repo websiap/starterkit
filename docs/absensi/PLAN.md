@@ -135,6 +135,11 @@ Rules for every step:
 - [x] Fixed: a check-in in the evening before a 00:00 shift was filed under that evening, 1430 minutes late, and the next one was refused.
 - [ ] `bun run seed -- --remote` against a deployed app.
 
+### 14. Leave and dashboard fixes (2026-12-26, not released)
+- [x] An admin can take back an approved leave, and an employee can withdraw a pending request. Before, a leave approved by mistake blocked check-in and a new request on its dates, with no way out.
+- [x] The dashboard follows each employee's own work date, so a night shift stays present after midnight, and counts nobody as "not here yet" on a Sunday or holiday.
+- [ ] Offered next (not decided): work days per shift (only Sunday is a day off now), a minimum or approval for overtime, employees asking for a correction themselves, employee import from CSV, leave balances, a photo retention period.
+
 ## Log
 
 - 2026-12-24: Released `absensi/v0.2.0`. Upgrading from 0.1.0 runs migration `absensi_0009`; there is no way back to 0.1.0 after it.

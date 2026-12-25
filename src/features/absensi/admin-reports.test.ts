@@ -61,6 +61,42 @@ describe('dashboard', () => {
     expect(await run((sql) => getDashboard(sql, at('04:00', '2026-11-10')))).toMatchObject({ present: 0, on_leave: 0, absent: 3 })
   })
 
+  it('keeps a night shift present after midnight, until it checks out', async () => {
+    const team = await setupTeam()
+    await run((sql) => sql.exec("UPDATE shifts SET start_time = '22:00', end_time = '06:00'"))
+    await run((sql) => checkIn(sql, team.aliceId, here, PHOTO, at('14:55', '2026-11-10'))) // Tuesday 21:55 local
+    const evening = await run((sql) => getDashboard(sql, at('16:00', '2026-11-10')))
+    expect(evening).toMatchObject({ date: '2026-11-10', from: '2026-11-10', to: '2026-11-10', present: 1, still_in: 1, absent: 1 })
+    // Wednesday 01:00: bob, who did not come, is still missing from yesterday's shift.
+    const night = await run((sql) => getDashboard(sql, at('18:00', '2026-11-10')))
+    expect(night).toMatchObject({ date: '2026-11-11', from: '2026-11-10', to: '2026-11-11', present: 1, still_in: 1, absent: 1 })
+    expect(night.absent_list.map((employee) => employee.name)).toEqual(['bob'])
+    // 06:30: the shift is over, but alice has not checked out.
+    expect(await run((sql) => getDashboard(sql, at('23:30', '2026-11-10')))).toMatchObject({ present: 1, still_in: 1 })
+    await run((sql) => checkOut(sql, team.aliceId, here, PHOTO, at('23:40', '2026-11-10')))
+    expect(await run((sql) => getDashboard(sql, at('23:45', '2026-11-10')))).toMatchObject({ present: 0, still_in: 0, absent: 2 })
+  })
+
+  it('counts a check-in in the evening before a 00:00 shift', async () => {
+    const team = await setupTeam()
+    await run((sql) => sql.exec("UPDATE shifts SET start_time = '00:00', end_time = '08:00'"))
+    await run((sql) => checkIn(sql, team.aliceId, here, PHOTO, at('16:50', '2026-11-10'))) // Tuesday 23:50 local
+    expect(await run((sql) => getDashboard(sql, at('16:55', '2026-11-10')))).toMatchObject({ date: '2026-11-10', from: '2026-11-10', to: '2026-11-11', present: 1, late: 0, absent: 1 })
+  })
+
+  it('calls nobody missing on a Sunday or a holiday', async () => {
+    const team = await setupTeam()
+    await run((sql) => sql.exec("INSERT INTO holidays (date, name) VALUES ('2026-11-10', 'Hari Pahlawan')"))
+    await run((sql) => checkIn(sql, team.aliceId, here, PHOTO, at('03:00', '2026-11-08')))
+    expect(await run((sql) => getDashboard(sql, at('04:00', '2026-11-08')))).toMatchObject({ day_off: 'Hari Minggu', total: 2, present: 1, off: 1, absent: 0, absent_list: [] })
+    expect(await run((sql) => getDashboard(sql, at('04:00', '2026-11-10')))).toMatchObject({ day_off: 'Hari Pahlawan', present: 0, off: 2, absent: 0 })
+    expect(await run((sql) => getDashboard(sql, at('04:00', '2026-11-11')))).toMatchObject({ day_off: null, off: 0, absent: 2 })
+    // Monday 01:00 still belongs to Sunday's night shift, and Sunday 01:00 to Saturday's.
+    await run((sql) => sql.exec("UPDATE shifts SET start_time = '22:00', end_time = '06:00'"))
+    expect(await run((sql) => getDashboard(sql, at('18:00', '2026-11-15')))).toMatchObject({ day_off: null, off: 2, absent: 0 })
+    expect(await run((sql) => getDashboard(sql, at('18:00', '2026-11-14')))).toMatchObject({ day_off: 'Hari Minggu', off: 0, absent: 2 })
+  })
+
   it('is an admin endpoint', async () => {
     const { admin, alice } = await setupTeam()
     const response = await call('/api/admin/dashboard', { cookie: admin })

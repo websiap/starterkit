@@ -55,13 +55,34 @@ export function createLeave(sql: SqlStorage, userId: number, input: LeaveInput, 
   return toOwn(sql.exec<Row>(`SELECT ${COLUMNS} FROM ${FROM} WHERE leave_requests.id = ?`, id).one())
 }
 
-/** Only a pending request can be decided; a decision is final (admins who err ask the employee to file again). */
+/** Only a pending request can be decided. A wrong rejection is fixed by filing again, a wrong approval by `cancelApproval`. */
 export function decideLeave(sql: SqlStorage, adminId: number, id: number, status: 'approved' | 'rejected'): AdminLeaveRequest | Failure {
   const current = sql.exec<{ status: LeaveStatus }>('SELECT status FROM leave_requests WHERE id = ?', id).toArray()[0]
   if (!current) return missing
   if (current.status !== 'pending') return { error: 'Pengajuan ini sudah diputuskan.', status: 409 }
   sql.exec(`UPDATE leave_requests SET status = ?, decided_by = ?, decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, status, adminId, id)
   return getLeave(sql, id)!
+}
+
+/**
+ * Takes back an approval: the request becomes rejected, which frees its dates for check-in and for a new request. Separate from
+ * `decideLeave`, so an admin who clicks "Tolak" on an outdated list does not undo what another admin just approved.
+ */
+export function cancelApproval(sql: SqlStorage, adminId: number, id: number): AdminLeaveRequest | Failure {
+  const current = sql.exec<{ status: LeaveStatus }>('SELECT status FROM leave_requests WHERE id = ?', id).toArray()[0]
+  if (!current) return missing
+  if (current.status !== 'approved') return { error: 'Hanya izin yang sudah disetujui yang bisa dibatalkan.', status: 409 }
+  sql.exec(`UPDATE leave_requests SET status = 'rejected', decided_by = ?, decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, adminId, id)
+  return getLeave(sql, id)!
+}
+
+/** The employee takes back their own request while it is pending. The row goes; a trigger queues its attachment for deletion. */
+export function withdrawLeave(sql: SqlStorage, userId: number, id: number): { withdrawn: true } | Failure {
+  const current = sql.exec<{ status: LeaveStatus }>('SELECT status FROM leave_requests WHERE id = ? AND user_id = ?', id, userId).toArray()[0]
+  if (!current) return missing
+  if (current.status !== 'pending') return { error: 'Pengajuan ini sudah diputuskan. Hubungi admin untuk mengubahnya.', status: 409 }
+  sql.exec('DELETE FROM leave_requests WHERE id = ?', id)
+  return { withdrawn: true }
 }
 
 /** The approved leave covering a local date, if any. Check-in is refused on such days. */
