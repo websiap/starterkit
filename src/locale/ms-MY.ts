@@ -59,7 +59,7 @@ const catalog: Catalog = {
   'Cadangkan SETTINGS_KEY bersama database: tanpa kunci itu secret tersimpan tidak dapat dibaca kembali.': 'Sandarkan SETTINGS_KEY bersama pangkalan data: tanpa kunci itu, secret yang tersimpan tidak dapat dibaca semula.',
   'Dokumentasi resmi Google': 'Dokumentasi rasmi Google',
   'Gagal menyimpan.': 'Gagal menyimpan.',
-  'Tambah admin': 'Tambah pentadbir',
+  'Tambah {role}': 'Tambah {role}',
   'Tambah pengguna': 'Tambah pengguna',
   'Akun baru memakai {word} sementara yang wajib diganti saat masuk pertama kali.': 'Akaun baharu menggunakan {word} sementara yang wajib ditukar semasa log masuk kali pertama.',
   'Menambah…': 'Menambah…',
