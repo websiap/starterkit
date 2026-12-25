@@ -231,30 +231,6 @@ body {
   .coba > li { flex: 0 0 min(84%, 22rem); scroll-snap-align: start; }
 }
 
-/* Catalog by need: compact rows, so a phone sees the whole list. */
-.saring { display: inline-flex; align-items: center; gap: .65rem; min-height: 2.75rem; margin-bottom: 1.5rem; font-weight: 700; cursor: pointer; }
-.saring input { width: 1.35rem; height: 1.35rem; margin: 0; accent-color: var(--daun); }
-.katalog:has(.saring input:checked) li.berkas,
-.katalog:has(.saring input:checked) :is(.kelompok, .teknis):not(:has(li:not(.berkas))) { display: none; }
-.kelompok-semua { columns: 2; column-gap: 3.5rem; }
-.kelompok { break-inside: avoid; padding-bottom: 2.5rem; }
-.kelompok h3 { display: flex; align-items: center; gap: .6rem; margin: 0; padding-bottom: .75rem; border-bottom: 2px solid var(--ink); font-size: 1.1875rem; font-weight: 800; letter-spacing: -.01em; }
-.baris { list-style: none; margin: 0; padding: 0; }
-.baris li { border-bottom: 1px solid var(--kabut); }
-.baris a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem 1rem; align-items: center; padding: .8rem 0; text-decoration: none; }
-.baris b { font-weight: 700; }
-.baris a > span:not(.tanda) { grid-column: 1; color: var(--muted); font-size: .9375rem; line-height: 1.45; }
-.baris .tanda { grid-column: 2; grid-row: 1; }
-@media (hover: hover) and (pointer: fine) { .baris a:hover b { text-decoration: underline; text-underline-offset: 4px; } }
-@media (max-width: 760px) { .kelompok-semua { columns: 1; } }
-.teknis { margin-top: .5rem; border: 2px solid var(--kabut); border-radius: 18px; background: var(--white); }
-.teknis summary { display: flex; align-items: center; gap: .75rem; padding: 1.1rem 1.25rem; font-weight: 700; cursor: pointer; }
-.teknis summary::-webkit-details-marker { display: none; }
-.teknis summary::after { content: "+"; flex-shrink: 0; margin-left: auto; font-size: 1.5rem; line-height: 1; }
-.teknis[open] summary::after { content: "−"; }
-.teknis > div { padding: 0 1.25rem 1rem; }
-.teknis > div > p { margin: 0 0 .5rem; color: var(--muted); }
-
 /* App cards: Beranda's short choice and /aplikasi. One with a picture is two rows high, so the others stay compact. */
 .kartu { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); gap: 1.25rem; }
 .kartu > li { display: flex; }

@@ -43,12 +43,13 @@ const installations: Installation[] = releases.slice(0, 4).map(({ usecase, versi
   version: usecase === 'absensi' ? '1.1.0' : version, host: `${usecase}.demo.invalid`, custom_domain: null, created_at: now, updated_at: now,
 }))
 /** A page of the public website with the sample apps, or null for another path. */
-async function page(server: ViteDevServer, path: string): Promise<string | null> {
-  const [{ Frame }, { Landing }, { AppPage }, reading] = await Promise.all(['ui', 'Landing', 'AppPage', 'Reading'].map(name => server.ssrLoadModule(`/src/features/installer/landing/${name}.tsx`)))
+async function page(server: ViteDevServer, path: string, query: URLSearchParams): Promise<string | null> {
+  const [{ Frame }, { Landing }, { AppPage }, { Apps, entriesOf, filtersOf }, reading] = await Promise.all(['ui', 'Landing', 'AppPage', 'Apps', 'Reading'].map(name => server.ssrLoadModule(`/src/features/installer/landing/${name}.tsx`)))
   const site = { title: 'WebSIAP', signedIn: true, googleOnly: true, signupOpen: true, info: siteInfoOf(NO_SITE_VALUES) }
   const apps = new Map(releases.map(({ usecase }) => [usecase, { usecase, page: EMPTY_PAGE, screenshots: [], screenshot_key: null }]))
   const offer = releases.find(entry => path === `/aplikasi/${entry.usecase}`)
   const children = path === '/' ? Landing({ site, offers: releases, apps, tags })
+    : path === '/aplikasi' ? Apps({ site, entries: entriesOf(releases, apps), tags, filters: filtersOf((name: string) => query.get(name) ?? undefined, tags) })
     : offer ? AppPage({ site, offer, app: apps.get(offer.usecase) })
       : path === '/kenapa-cloudflare' ? reading.WhyCloudflare({ site, demos: false })
         : path === '/data-anda' ? reading.YourData({ site, shop: null })
@@ -93,7 +94,7 @@ export default defineConfig({
           return json({ error: 'Mode demo hanya untuk pratinjau. Tidak ada perubahan yang disimpan.' }, 403)
         }
         const landing = !/^\/app(\/|$)/.test(pathname)
-        const website = landing ? await page(server, pathname) : null
+        const website = landing ? await page(server, pathname, searchParams) : null
         if (landing && !website) return next()
         const state = searchParams.get('connection')
         const demo = connection()

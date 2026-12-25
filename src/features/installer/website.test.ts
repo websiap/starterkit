@@ -3,8 +3,9 @@ import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '@/index'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
-import { EMPTY_PAGE, installPath, installTarget, type AppPage, type Offer, type Release } from './contract'
-import { brief, introOf } from './landing/apps'
+import { EMPTY_PAGE, installPath, installTarget, type AppPage, type Offer, type PublicTag, type Release } from './contract'
+import { brief, introOf, type PublicApp } from './landing/apps'
+import { choiceOf } from './landing/Landing'
 import { forgetPublicState, STATE_TTL_MS } from './landing/page'
 import { forgetCatalog } from './releases'
 
@@ -93,7 +94,8 @@ describe('with nothing filled in', () => {
   it('stands without any app', async () => {
     const page = await html('/')
     expect(page).toContain('Belum ada aplikasi yang bisa dipasang saat ini.')
-    expect(page).not.toMatch(/class="(saring|coba|teknis|kelompok)"/)
+    expect(page).not.toMatch(/class="(kartu|coba)"|Lihat semua aplikasi \(/)
+    expect(await html('/aplikasi')).toContain('Belum ada aplikasi yang bisa dipasang saat ini.')
   })
 
   it('uses no hard words where ordinary people decide', async () => {
@@ -104,22 +106,20 @@ describe('with nothing filled in', () => {
 })
 
 describe('Beranda', () => {
-  it('lists each visible app once under its first pinned tag, technical ones last and folded', async () => {
-    for (const [slug, sort, technical] of [['alat', 1, true], ['warung', 2, false], ['sekolah', 3, false], ['lain', 0, false]] as const) {
-      await call('/api/admin/tags', { method: 'POST', cookie: admin, body: { name: `Tag ${slug}`, slug, sort, technical, pinned: slug !== 'lain' } })
-    }
-    await publish('resto', 'Resto', { tags: ['lain', 'warung', 'sekolah'] })
-    await publish('cms', 'CMS', { tags: ['alat', 'warung'], release: files })
-    await publish('blog', 'Blog', { tags: ['lain'], release: files })
-    await publish('rahasia', 'Rahasia', { tags: ['warung'], visible: false })
-    const page = await html('/?tag=sekolah')
-    const headings = [...page.matchAll(/class="kelompok"><h3>.*?<\/svg>([^<]+)<\/h3>/g)].map(match => match[1])
-    expect(headings).toEqual(['Tag warung', 'Lainnya'])
-    for (const usecase of ['resto', 'cms', 'blog']) expect(page.split(`href="/aplikasi/${usecase}"`), usecase).toHaveLength(2)
-    expect(page.indexOf('class="teknis"')).toBeLessThan(page.indexOf('href="/aplikasi/cms"'))
-    expect(page.indexOf('class="teknis"')).toBeGreaterThan(page.indexOf('href="/aplikasi/blog"'))
+  it('shows at most eight apps, featured first and then spread over the categories, and leads to all of them', async () => {
+    const entry = (usecase: string, tag: string, featured = false, r2 = false) => ({ offer: { usecase, tags: [tag], featured, r2Buckets: r2 ? files.r2Buckets : [], worker: { gzipBytes: 1, freePlan: true } } as unknown as Offer, app: {} as PublicApp })
+    const tags = [['usaha', false], ['sekolah', false], ['alat', true]].map(([slug, technical]) => ({ slug, pinned: true, technical }) as PublicTag)
+    const all = [entry('pilihan', 'alat', true), entry('u1', 'usaha', false, true), entry('u2', 'usaha'), entry('u3', 'usaha'), entry('s1', 'sekolah'), entry('a1', 'alat'), entry('x1', 'lain')]
+    const names = (list: typeof all) => choiceOf(list, tags).map(({ offer }) => offer.usecase)
+    expect(names(all)).toEqual(['pilihan', 'u2', 's1', 'u3', 'u1', 'x1', 'a1'])
+    expect(names([...all, ...Array.from({ length: 9 }, (_, index) => entry(`k${index}`, 'sekolah'))])).toEqual(['pilihan', 'u2', 's1', 'u3', 'k0', 'u1', 'k1', 'k2'])
+
+    await publish('resto', 'Resto')
+    await publish('rahasia', 'Rahasia', { visible: false })
+    const page = await html('/?tag=usaha')
+    expect(page).toContain('href="/aplikasi">Lihat semua aplikasi (1)</a>')
+    expect(page).toContain('id="aplikasi"')
     expect(page).not.toContain('Rahasia')
-    expect(page).toContain('Tampilkan yang tanpa kartu saja')
   })
 
   it('says "Tanpa kartu" only for an app that needs no payment method', async () => {
@@ -144,6 +144,7 @@ describe('Beranda', () => {
     expect(page.match(/href="https:\/\/demo\.example\.com\/"/g)).toHaveLength(1)
     expect(page).toContain('href="#demo"')
     expect(page).not.toContain('Lihat Bimbel') // the demo row holds only apps with a demo
+    expect(page.split('href="/aplikasi/resto"')).toHaveLength(2) // and the choice below does not repeat them
     expect(await html('/aplikasi/resto')).toContain('href="https://demo.example.com/"')
     expect(words(await html('/aplikasi/bimbel'))).not.toMatch(/demo/i)
   })

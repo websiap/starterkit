@@ -1,29 +1,23 @@
 import { mediaUrl, type Offer, type PublicTag } from '../contract'
-import { appHref, Glyph, Help, Icon, Section, Steps, tight, type Site } from './ui'
+import { AppCard, entriesOf, mainTag, type Entry } from './Apps'
 import { brief, needsNoCard, type PublicApp } from './apps'
+import { appHref, Glyph, Help, Icon, Section, Steps, tight, type Site } from './ui'
 
 // Beranda (`/`): understand it, look at the apps, know the whole effort before making an account
 // (docs/installer/website/SPEC.md §3.1). It must read right with no picture, no demo, and no app at all.
 
-type Entry = { offer: Offer; app: PublicApp }
+const CHOICE = 8
 
-export const CardBadge = ({ offer }: { offer: Offer }) => needsNoCard(offer) ? <span class="tanda tanda-bebas">Tanpa kartu</span> : null
-
-function Row({ offer, app }: Entry) {
-  const text = app.page.summary ?? brief(offer.description, 80)
-  return <li class={needsNoCard(offer) ? undefined : 'berkas'}><a href={appHref(offer.usecase)}><b>{offer.title}</b><CardBadge offer={offer} />{text && <span>{text}</span>}</a></li>
-}
-
-/** The apps by their first pinned tag, in the tags' order; technical tags together, and the rest in one last group. */
-function groupsOf(entries: Entry[], tags: PublicTag[]) {
-  const pinned = tags.filter(tag => tag.pinned)
-  const tagOf = ({ offer }: Entry) => offer.tags.map(slug => pinned.find(tag => tag.slug === slug)).find(tag => tag !== undefined)
-  const ordered = entries.toSorted((a, b) => Number(needsNoCard(b.offer)) - Number(needsNoCard(a.offer)))
-  const byTag = Map.groupBy(ordered, tagOf)
-  const groups = pinned.filter(tag => !tag.technical && byTag.has(tag)).map(tag => ({ name: tag.name, icon: tag.icon as string, entries: byTag.get(tag)! }))
-  const rest = byTag.get(undefined)
-  if (rest) groups.push({ name: groups.length ? 'Lainnya' : 'Semua aplikasi', icon: 'app-window', entries: rest })
-  return { groups, technical: ordered.filter(entry => tagOf(entry)?.technical) }
+/**
+ * A short choice from `entries` (in the catalog's order): featured apps, then one from each pinned tag in turn, the ones
+ * without a payment method first. Technical apps only fill what is left.
+ */
+export function choiceOf(entries: Entry[], tags: PublicTag[]): Entry[] {
+  const others = entries.filter(({ offer }) => !offer.featured).toSorted((a, b) => Number(needsNoCard(b.offer)) - Number(needsNoCard(a.offer)))
+  const byTag = Map.groupBy(others, entry => mainTag(entry, tags))
+  const groups = tags.filter(tag => !tag.technical && byTag.has(tag)).map(tag => byTag.get(tag)!)
+  const turns = Array.from({ length: Math.max(0, ...groups.map(group => group.length)) }, (_, turn) => groups.flatMap(group => group[turn] ?? [])).flat()
+  return [...entries.filter(({ offer }) => offer.featured), ...turns, ...byTag.get(undefined) ?? [], ...others.filter(entry => mainTag(entry, tags)?.technical)].slice(0, CHOICE)
 }
 
 /** Real screens of up to two apps, when an admin uploaded any. */
@@ -42,12 +36,12 @@ function Phones({ entries }: { entries: Entry[] }) {
   </figure>
 }
 
-function FeaturedCard({ offer, app }: Entry) {
+function DemoCard({ offer, app }: Entry) {
   return <li>
     {app.screenshot_key && <img src={mediaUrl(app.screenshot_key)} alt={`Tampilan ${offer.title}`} width="1200" height="750" loading="lazy" />}
     <div class="coba-isi">
       <h3><Icon icon={offer.icon} />{offer.title}</h3>
-      {needsNoCard(offer) ? <CardBadge offer={offer} /> : <span class="tanda">Perlu metode pembayaran</span>}
+      {needsNoCard(offer) ? <span class="tanda tanda-bebas">Tanpa kartu</span> : <span class="tanda">Perlu metode pembayaran</span>}
       {(app.page.tagline ?? offer.description) && <p>{app.page.tagline ?? brief(offer.description, 160)}</p>}
       <div class="coba-aksi">
         {app.page.demo_url && <a class="button button-small" href={app.page.demo_url} target="_blank" rel="noopener">Coba demo<span class="sr-only"> {offer.title}</span></a>}
@@ -58,12 +52,10 @@ function FeaturedCard({ offer, app }: Entry) {
 }
 
 export function Landing({ site, offers, apps, tags }: { site: Site; offers: Offer[]; apps: Map<string, PublicApp>; tags: PublicTag[] }) {
-  const entries = offers.map(offer => ({ offer, app: apps.get(offer.usecase)! }))
-  const { groups, technical } = groupsOf(entries, tags)
+  const entries = entriesOf(offers, apps)
   const featured = entries.filter(({ offer }) => offer.featured).sort((a, b) => Number(needsNoCard(b.offer)) - Number(needsNoCard(a.offer)))
   const demos = featured.filter(({ app }) => app.page.demo_url)
-  const cards = demos.length ? demos : featured
-  const withFiles = entries.some(({ offer }) => !needsNoCard(offer))
+  const choice = choiceOf(entries.filter(entry => !demos.includes(entry)), tags)
   const look = demos.length ? { href: '#demo', label: 'Coba demonya' } : { href: '#aplikasi', label: 'Lihat aplikasinya' }
   const phones = Phones({ entries: featured })
   return <>
@@ -80,10 +72,16 @@ export function Landing({ site, offers, apps, tags }: { site: Site; offers: Offe
       {phones}
     </section>
 
-    {cards.length > 0 && <Section id="demo" title={demos.length ? 'Coba dulu, pasang belakangan' : 'Beberapa untuk dilihat dulu'}
-      lede={demos.length ? 'Aplikasi ini bisa dibuka tanpa mendaftar. Isinya data contoh, jadi silakan tekan apa saja.' : 'Buka halamannya untuk melihat apa isinya, apa yang dibutuhkan, dan berapa biayanya.'}>
-      <ul class="coba" tabindex={0} aria-label={demos.length ? 'Aplikasi dengan demo' : 'Aplikasi pilihan'}>{cards.map(entry => <FeaturedCard {...entry} />)}</ul>
+    {demos.length > 0 && <Section id="demo" title="Coba dulu, pasang belakangan" lede="Aplikasi ini bisa dibuka tanpa mendaftar. Isinya data contoh, jadi silakan tekan apa saja.">
+      <ul class="coba" tabindex={0} aria-label="Aplikasi dengan demo">{demos.map(entry => <DemoCard {...entry} />)}</ul>
     </Section>}
+
+    <Section id="aplikasi" title={demos.length ? 'Aplikasi lainnya' : 'Aplikasi apa yang Anda perlukan?'}
+      lede={!entries.length ? 'Belum ada aplikasi yang bisa dipasang saat ini.'
+        : 'Label “Tanpa kartu” berarti cukup akun Cloudflare gratis. Untuk yang lain, misalnya yang menyimpan foto atau berkas, Cloudflare meminta metode pembayaran.'}>
+      {choice.length > 0 && <ul class="kartu">{choice.map(entry => <AppCard {...entry} />)}</ul>}
+      {entries.length > 0 && <p class="actions"><a class="button" href="/aplikasi">Lihat semua aplikasi ({entries.length})</a></p>}
+    </Section>
 
     <section id="privasi" class="why privasi" aria-labelledby="privasi-judul"><div class="why-inner">
       <div class="section-head">
@@ -98,20 +96,6 @@ export function Landing({ site, offers, apps, tags }: { site: Site; offers: Offe
       <p class="janji">Kami pun belum Anda kenal. Karena itu isi aplikasi Anda tidak dikumpulkan di server kami. Setiap keluarga atau usaha menyimpannya di akun Cloudflare masing-masing.</p>
       <p class="lanjut">Tetap jaga kata sandinya: kata sandi yang lemah atau celah di aplikasi masih bisa membuka data Anda. <a class="teks-tautan" href="/data-anda">Lihat di mana data Anda dan siapa yang bisa melihatnya</a></p>
     </div></section>
-
-    <Section id="aplikasi" className="section katalog" title="Semua aplikasi, menurut kebutuhan"
-      lede={!entries.length ? 'Belum ada aplikasi yang bisa dipasang saat ini.'
-        : withFiles ? 'Label “Tanpa kartu” berarti cukup akun Cloudflare gratis. Untuk aplikasi lain, misalnya yang menyimpan foto atau berkas, Cloudflare meminta metode pembayaran.'
-          : 'Semua aplikasi ini cukup memakai akun Cloudflare gratis, tanpa kartu.'}>
-      {withFiles && entries.some(({ offer }) => needsNoCard(offer)) && <label class="saring"><input type="checkbox" />Tampilkan yang tanpa kartu saja</label>}
-      <div class="kelompok-semua">
-        {groups.map(group => <section class="kelompok"><h3><Icon icon={group.icon} size={22} />{group.name}</h3><ul class="baris">{group.entries.map(entry => <Row {...entry} />)}</ul></section>)}
-      </div>
-      {technical.length > 0 && <details class="teknis" id="teknis">
-        <summary><Glyph name="code" /><span>Untuk yang paham teknis</span></summary>
-        <div><p>Alat untuk pengembang dan pengelola server.</p><ul class="baris">{technical.map(entry => <Row {...entry} />)}</ul></div>
-      </details>}
-    </Section>
 
     <Section id="kios" title="Punya kios sendiri, bukan menyewa lapak" lede="Aplikasi berjalan di Cloudflare, atas nama Anda. Tidak ada langganan ke WebSIAP, dan kalau WebSIAP tutup, aplikasi Anda tetap berjalan. Gantinya, Anda menyiapkan kiosnya sekali di awal.">
       <p><a class="teks-tautan" href="/kenapa-cloudflare">Kenapa Cloudflare, dan kapan tidak cocok</a></p>
@@ -155,7 +139,7 @@ export function Landing({ site, offers, apps, tags }: { site: Site; offers: Offe
     <section class="closing" aria-labelledby="akhir-judul">
       <h2 id="akhir-judul">{tight('Mulai dari melihat-lihat.')}</h2>
       <p>{demos.length ? 'Coba demonya dulu. Kalau cocok, baru pasang.' : 'Baca dulu apa isinya dan apa yang dibutuhkan. Kalau cocok, baru pasang.'}</p>
-      <a class="button button-on-dark" href={look.href}>{look.label}</a>
+      <a class="button button-on-dark" href={demos.length ? '#demo' : '/aplikasi'}>{demos.length ? look.label : 'Lihat semua aplikasi'}</a>
     </section>
   </>
 }
