@@ -108,8 +108,29 @@ Decisions 1–2 (SPEC). Each sub-step is one or more `vaultkit:` commits, test-f
 - [ ] SPEC (People and accounts, Data), HANDOFF, `AGENTS.project.md` updated. Release `vaultkit/v0.4.0` with the
   user's go-ahead; the user upgrades the deploy and signs in to `/login` by email.
 
-### 4. Complete vault API
-- [ ] Ciphers: partial, trash/restore, bulk move/delete/restore, purge, 30-day trash cleanup (alarm or on write).
+## Stages from 2026-12-25
+
+The user set this order (web vault first). The open work of the earlier steps 4 to 9 is spread over it; nothing was dropped.
+Steps 1 to 3 above keep their numbers, and their open client checks still stand.
+
+### Stage 1. Daily use on the web
+SPEC "Web vault". Plugin `src/features/vaultkit/`.
+- [x] Find out what Android's `data` field holds (SPEC "What the web can read").
+- [ ] Server: session routes under `/api/vaultkit/**`, stale-save check (web and `lastKnownRevisionDate`), restore in both
+  APIs, delete for good from the trash only.
+- [ ] Token endpoint and unlock rate limits (`reserveAttemptKeys`, keys `vaultkit:`).
+- [ ] Browser: item crypto (own key or user key), edits that keep unknown fields, TOTP, password generator.
+- [ ] Browser: unlock, lock, automatic lock; list, search, filters, view, forms, folders, trash.
+- [ ] `/app/connect`; checklist without "connect an app"; texts that said only the apps can read the vault.
+- [ ] CSP `<meta>` in `src/project/head.tsx`.
+- [ ] needs the starter first: response headers for SPA pages (`frame-ancestors`, `X-Frame-Options`), SPEC "Pages' protection".
+
+Exit: the owner manages the vault at `/app` without a Bitwarden app. Tests: W-01 to W-08. Browser: W-09. **Client
+check**: W-10.
+
+### Stage 2. Import, export, change the master password, complete the API
+- [ ] Web: import Bitwarden JSON and Chrome CSV; export; change the master password.
+- [ ] Ciphers API: partial, bulk move/delete/restore, purge, 30-day trash cleanup (alarm or on write).
 - [ ] Import (`api/ciphers/import`) exporting `upload = { maxSize: 32 MB }`; a test sends a 1 MB JSON import.
   Folders and items in one write.
 - [ ] Account: profile update, keys, verify password, change master password, KDF change (PBKDF2 only, Argon2id
@@ -120,49 +141,59 @@ Decisions 1–2 (SPEC). Each sub-step is one or more `vaultkit:` commits, test-f
 - [ ] Contract tests per endpoint. **Client check** (`bw import`, `bw edit`, password change then re-login).
 - [ ] Compatibility tests (no shared Bitwarden conformance suite exists; see Log 2026-12-15). Written by us in Vitest:
   - request shapes from the official clients' models (`bitwarden/android` `network/.../model/*JsonRequest.kt`,
-    `bitwarden/clients` request classes), one fixture per client;
+    `bitwarden/clients` request classes), one fixture per client, the sealed `data` blob included (today it is refused;
+    the official server stores it);
   - the cases NodeWarden's `scripts/vault-compatibility.test.ts` found (revision dates in whole seconds and stale
-    `lastKnownRevisionDate`, blank passkey metadata, login aliases on sync, bulk ops only on owned items, concurrent
-    saves, no resurrection after delete, linked field IDs on import), with the idea credited, not the code copied;
+    `lastKnownRevisionDate` (done in stage 1), blank passkey metadata, login aliases on sync, bulk ops only on owned
+    items, concurrent saves, no resurrection after delete, linked field IDs on import), with the idea credited, not the
+    code copied;
   - a scripted `bw` CLI run against local dev (HTTPS proxy) for the end-to-end path.
 
-### 5. Devices and notifications
-Needs open decision 4.
+### Stage 3. Two-step login and devices
+TOTP only.
+- [ ] TOTP: setup endpoints, challenge in the token endpoint, replay check, remember-device token, recovery code. Its
+  rate limit (SPEC "Security").
 - [ ] `vaultkit_devices` from the token endpoint (`deviceIdentifier`, `deviceName`, `deviceType`). Device list,
-  sign out one, push-token endpoints stored for later.
-- [ ] Refresh tokens bound to a device; signing a device out drops its tokens.
-- [ ] Notifications hub: WebSocket under `/api/bw/notifications/hub`, token in `access_token`, SignalR handshake,
-  JSON and MessagePack, ping. Messages for cipher, folder, send, and account changes, sent from `afterWrite`.
-- [ ] `/app/vault/devices`. **Client check** with two clients: an edit on one shows on the other without a manual sync.
+  sign out one, push-token endpoints stored for later. Refresh tokens bound to a device; signing it out drops them.
+- [ ] `/app/vault/security`, `/app/vault/devices`. **Client check**: `bw login` with a code.
 
-### 6. Attachments and Send
-Needs open decision 3.
-- [ ] R2 binding (optional per decision), `src/project/env.d.ts`, `wrangler.jsonc`.
+### Stage 4. Real-time sync
+Needs open decision 4.
+- [ ] Notifications hub: WebSocket under `/api/bw/notifications/hub`, token in `access_token`, SignalR handshake,
+  JSON and MessagePack, ping. Messages for cipher, folder, send, and account changes, sent from `afterWrite`. The web
+  vault refreshes too.
+- [ ] **Client check** with two clients: an edit on one shows on the other without a manual sync.
+
+### Stage 5. Attachments and Send
+Needs open decision 3. Option: Workers KV instead of R2 (no payment card; 25 MB per value, 1 GB in total on the free plan).
+- [ ] Storage binding (optional per decision), `src/project/env.d.ts`, `wrangler.jsonc`.
 - [ ] Attachments v2 flow: create, upload (streamed to R2, no `formData()`), download with signed token, delete.
-  Size limits. `userDeleted` and vault
-  deletion remove R2 objects. `backupNote` client slot.
-- [ ] Send: text and file, password, max access, expiry and deletion date, public access routes, rate limit.
+  Size limits. `userDeleted` and vault deletion remove the stored objects. `backupNote` client slot.
+- [ ] Send: text and file, password, max access, expiry and deletion date, public access routes, rate limit (SPEC).
 - [ ] **Client check**: `bw create attachment`, `bw send`.
 
-### 7. Two-step login, API key, rate limits
-- [ ] Login, Send-access, and TOTP rate limits (SPEC "Security") with `main`'s `reserveAttemptKeys` on
-  `auth_attempts`, keys prefixed `vaultkit:`.
-- [ ] TOTP: setup endpoints, challenge in the token endpoint, replay check, remember-device token, recovery code.
-- [ ] API key (`client_credentials` grant) for the CLI. Rotate.
-- [ ] `/app/vault/security`. **Client check**: `bw login` with a code, `bw login --apikey`.
-
-### 8. Admin and operations
+### Stage 6. Admin and operations
 - [ ] `/admin/vault`: list, disable/enable, delete with typed confirmation. `adminAccess`-aware.
 - [ ] Icons endpoint with cache and private-host refusal, following flowkit's `ssrf.ts` and its tests.
 - [ ] `src/project/installer.json` title and Indonesian description. README section for the project (client setup,
-  limits, R2, backups).
+  limits, storage, backups).
 - [ ] Full **client check** on the deployed test Worker with every client from step 2.
 
-### 9. Release (only with the user's go-ahead)
-- [ ] Tag the first complete version (next minor after the preview, e.g. `vaultkit/v0.2.0`) per AGENTS.md "Releasing a project branch".
+### Later
+- API key (`client_credentials` grant) for the CLI, rotate it; **client check** `bw login --apikey`.
+- Equivalent domains. PWA and offline use.
+- Postponed: passkey login, login approval between devices, WebDAV/S3 backup, fill-assist.
+- Not planned: organizations, SSO.
+
+### Last. Release (only with the user's go-ahead)
+- [ ] Tag the next version (the next minor after `vaultkit/v0.4.0`) per AGENTS.md "Releasing a project".
 
 ## Log
 
+- 2026-12-25: Web vault approved (user): SPEC's non-goal "a web vault" is reversed, and the open steps are regrouped into
+  stages 1 to 6. The sealed `data` format was read from the official sources: it needs an account key scheme VaultKit does
+  not offer, so the "likely cause" noted on 2026-12-15 (null `name` with an EncString `data`) matches no known format.
+  v0.2.1 also accepted wrapped, PascalCase, and string-typed ciphers; which of these fixed Android is not known.
 - 2026-12-14: Spike committed (`8a8bf3a`). The `bw` CLI works through `https://<host>/api/bw`. `bun run dev` hides
   CORS problems because Vite answers `OPTIONS` itself: check preflights in tests or on a deploy.
 - 2026-12-15: Step 3 decisions (user): the deploy's vault email becomes the admin's login email; `notes` and `mcp`

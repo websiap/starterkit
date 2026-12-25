@@ -1,11 +1,11 @@
 # VaultKit Spec
 
-Status: draft 2026-12-14, waiting for the user's review. Spike results: [SPIKE.md](./SPIKE.md). Steps: [PLAN.md](./PLAN.md).
+Status: draft 2026-12-14; the web vault (2026-12-25) is approved by the user. Spike results: [SPIKE.md](./SPIKE.md). Steps: [PLAN.md](./PLAN.md).
 
 VaultKit is a password vault for one person or a small team (up to about 20 people), on one Cloudflare Worker built on
 the starter. It speaks the Bitwarden protocol, so people use the official Bitwarden apps (browser extension, desktop,
-Android, iOS, `bw` CLI) and VaultKit only serves their data. The starter's `/app` and `/admin` manage accounts,
-devices, and the deployment.
+Android, iOS, `bw` CLI) or VaultKit's own web vault at `/app`, which needs no app or extension. The starter's `/app`
+and `/admin` also manage accounts, devices, and the deployment.
 
 The protocol follows NodeWarden (`shuaiplus/NodeWarden`, LGPL-3.0) and Vaultwarden. VaultKit is written for the
 starter, not copied. Where a file follows NodeWarden closely, its header says so and the file stays LGPL-3.0.
@@ -16,6 +16,7 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
   Vaultwarden. `https://<host>/api/bw` works too.
 - Zero knowledge: the server never sees a master password or plaintext vault data. It stores the EncStrings the
   clients send and returns them unchanged.
+- The owner opens and manages the whole vault in the browser at `/app` ("Web vault"). Connecting an app is optional.
 - One identity per person. The starter account (email + account password) signs in to `/app`. The vault inside it is
   opened with a separate master password.
 - Changes reach a person's other devices within seconds (notifications hub).
@@ -28,12 +29,13 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
 
 - Organizations, collections, sharing between people, policies, SSO, SCIM, Emergency Access. Each person has their
   own vault. A team shares by each person keeping their own copy, or through Send.
-- A web vault. People read and edit items in the Bitwarden apps. `/app` manages the account only.
-- WebAuthn (passkey login or passkey as second step), YubiKey OTP, Duo, email codes.
+- The official Bitwarden web vault. VaultKit has its own pages in the starter's look ("Web vault"). Changed on
+  2026-12-25 from "no web vault at all": the user wants to manage the data from the web, without installing anything.
+- YubiKey OTP, Duo, email codes. Postponed: passkey login, login approval between devices, backup to WebDAV or S3,
+  fill-assist.
 - Argon2id. Accounts use PBKDF2-SHA256 only (see "Management API and pages").
-- Login with device (auth requests), push to mobile through Bitwarden's relay. Mobile apps sync when opened.
-- Scheduled backups to WebDAV or S3. The starter's backup page covers the database, and the vault data in it is
-  encrypted already.
+- Push to mobile through Bitwarden's relay. Mobile apps sync when opened. The starter's backup page covers the
+  database, and the vault data in it is encrypted already.
 - More than about 20 active accounts. Every request goes through the one `Db` Durable Object.
 - Separate API, identity, or notifications hosts. Everything is one origin.
 
@@ -61,6 +63,108 @@ starter, not copied. Where a file follows NodeWarden closely, its header says so
   `users.active`.
 - The master password cannot be recovered. The vault page says so before setup and offers to download an emergency
   sheet (email, server URL, space to write the password by hand).
+
+## Web vault
+
+**Decided 2026-12-25 (user):** VaultKit's own pages at `/app`, in the starter's look. The account password (starter
+session) and the master password stay separate: while the session is valid, only the master password is asked.
+
+### Limit of a web vault
+
+The master password and the plaintext never leave the browser, but the page that asks for the master password comes from
+the server each time. **Whoever controls the Cloudflare account (or can deploy the Worker) can change that page's code
+so that it sends the master password away.** The official apps do not have this weakness: their code comes from an app
+store. Someone who does not trust the operator of the deployment should use only the official apps. A malicious browser
+extension can read an open vault as well.
+
+### Unlock and lock
+
+- The page asks for the master password. The browser derives the master key with the account's stored KDF parameters (from
+  `GET /api/vaultkit/status`), sends only the master-password hash to `POST /api/vaultkit/unlock`, and gets the wrapped
+  user key back. So a stolen session alone gets no key to guess against, and wrong guesses are limited to 5 per 15
+  minutes per vault. Wrong password: "Master password salah."; limited: "Terlalu banyak percobaan. Coba lagi nanti."
+- Argon2id vaults cannot be opened on the web ("Brankas ini memakai Argon2id..."); setup never makes one.
+- The user key is held as a non-extractable WebCrypto key. Keys and plaintext live in the page's memory only: never in
+  localStorage, sessionStorage, IndexedDB, the URL, logs, or requests. The open item's id is not in the URL either.
+- **Kunci** (top bar of every `/app` page), logout (in any tab of this browser), leaving the page, a reload, an ended
+  session, and inactivity all lock the vault and drop the keys and plaintext. Inactivity: 5 minutes by default; the owner
+  picks 1, 5, 15, 30, or 60 minutes, kept per browser in localStorage (a preference, not a secret). Time asleep counts.
+
+### Items
+
+- List with search (name, username, website), and filters by type, folder, favourite, and trash. The list decrypts names,
+  usernames, and websites only; secrets are decrypted when an item is opened.
+- Open an item to view, reveal, and copy its fields. Copied text stays on the clipboard (the browser gives no reliable
+  way to clear it later). Website links open only for `http` and `https`.
+- Create, edit, and move to trash: login, secure note, card, identity. SSH keys can be viewed, renamed, and moved, and
+  their key fields are not editable. Types the web does not know (bank account, passport, driving licence, later ones)
+  are listed with their name and can be trashed and restored, but not edited.
+- TOTP: the current code with its countdown, from plain base32, `otpauth://totp/...` (algorithm, digits, period), and
+  `steam://`. A secret that cannot be read says so.
+- Password generator: length 8 to 64 (default 20), upper case, lower case, digits, symbols, without look-alikes; uses
+  `crypto.getRandomValues` without modulo bias.
+- An item with Bitwarden's "master password re-prompt" asks for the master password again each time it is opened.
+- Folders: create, rename, delete (its items stay, without a folder). Trash: restore, delete for good (typed as a
+  confirmation dialog; only an item that is in the trash).
+
+### What the web can read
+
+Found from the official sources on 2026-12-25 (`bitwarden/sdk-internal`, `bitwarden/android`, `bitwarden/server`):
+
+- **Field by field.** Every field is an EncString of type 2. The current SDK, which Android and the newer clients use,
+  always gives an item its own 64-byte `key`, itself an EncString type 2 under the user key; older clients leave it
+  out and use the user key. The web reads both and keeps the item's key when it edits.
+- **Sealed `data`.** `CipherJsonRequest.data` on Android is the SDK's "blob": the JSON text
+  `{"format_version":1,"wrapped_cek":"<EncString>","envelope":"<base64>"}`. The envelope is a COSE_Encrypt0 message
+  (AES-256-GCM over padded CBOR) with everything in it, under a one-time key that is wrapped by the item's key, so the
+  user key does lead to it. `name` and the other fields are then null. The SDK writes it only when the account's
+  *security state version* is 2 or more. That belongs to Bitwarden's second key scheme (COSE user key, signed security
+  state), which VaultKit does not offer: it answers `securityState: null`, so clients stay on field by field. The web does
+  not decode blobs in stage 1.
+- The rule in `cipher-routes.ts` that accepts a null `name` with an *EncString* `data` matches no format in these
+  sources. The items Android made on the deploy therefore most likely are field by field with their own key; this is
+  confirmed only when the user opens them on the web.
+- An item the web cannot read (a sealed blob, an unknown EncString type, a wrong key) is **listed as "Item tidak
+  terbaca"** with its reason, never hidden. It cannot be edited on the web, so it is never overwritten; it can be put in
+  the trash and restored. When only some field fails, the rest is shown and editing is off as well.
+
+### No lost data
+
+- An edit starts from the item's full JSON as the server sent it and re-encrypts only the values that changed. Every
+  other field keeps its bytes: passkeys, custom fields, password history, URI match settings, re-prompt, archive date, and
+  fields VaultKit does not know. The view names what the form does not show (custom fields, passkeys).
+- A changed password goes to the item's password history (last 5) and sets `passwordRevisionDate`, as the official
+  clients do. A changed website gets a new `uriChecksum`: clients drop a website without a valid one when the item has its
+  own key.
+- **Stale saves.** A web write sends the `revisionDate` it read; the server refuses it with 409 when the item's is
+  different: "Item ini sudah berubah di tempat lain...". The person keeps the form, and can load the newest version. Each
+  save gets a later revision date than the one before. Bitwarden clients send `lastKnownRevisionDate`: a save more than one
+  second off is refused with 400, the official server's rule (clients may drop the fraction of a second); a client that
+  leaves it out saves as before.
+
+### Pages' protection
+
+- `src/project/head.tsx` adds a Content-Security-Policy `<meta>` to the SPA pages (built app only; Vite's dev server needs
+  inline scripts): scripts, connections, and forms only to this origin, no plugins, no `<base>`. Styles allow inline (the
+  UI library sets them). It also sets `referrer: no-referrer`.
+- **Needs the starter** (not possible from a project): response headers on the SPA pages. `frame-ancestors 'none'` /
+  `X-Frame-Options: DENY` (another site can frame `/app` and trick clicks) does not work from a `<meta>`, and the policy
+  should also cover the inline scripts above it. Wanted: a slot such as a filter `spa.headers` in `spaPage` (default:
+  no headers).
+
+### Session routes
+
+Cookie session, same Origin, JSON; never a Bearer token in the browser. The vault is the signed-in account's, checked
+in `server.ts`; another account's item answers 404, no vault 404, and a disabled vault 403 "Brankas ini dinonaktifkan."
+Items use the Bitwarden JSON shape.
+
+| Route | Purpose |
+|---|---|
+| `POST /api/vaultkit/unlock` | check the master-password hash, answer the wrapped user key |
+| `GET /api/vaultkit/vault` | all items and folders, encrypted |
+| `POST /api/vaultkit/ciphers`, `PUT/DELETE /api/vaultkit/ciphers/:id` | create, edit, delete for good (from the trash only) |
+| `PUT /api/vaultkit/ciphers/:id/trash`, `.../restore` | trash and restore |
+| `POST /api/vaultkit/folders`, `PUT/DELETE /api/vaultkit/folders/:id` | folders |
 
 ## Client setup
 
@@ -113,7 +217,8 @@ sidebar (still at `/admin/users`). "Kembali ke situs" is hidden (`siteLink: fals
 
 | Path | Who | Purpose |
 |---|---|---|
-| `/app` | member | The vault page, and the app's home. A checklist until done (vault on, emergency sheet printed in this browser, an app signed in). Turn the vault on (master password setup in the browser). Afterwards: item, folder, and signed-in app counts, server URL, client links. `/app/vault` redirects here. |
+| `/app` | member | The vault, and the app's home. Before setup: a checklist (vault on, emergency sheet printed in this browser) and the master password form. Afterwards the vault's content comes first ("Web vault"); an unfinished checklist sits under it. `/app/vault` redirects here. |
+| `/app/connect` | member | "Hubungkan aplikasi": server URL, how to set up each Bitwarden app, signed-in app count, the emergency sheet. Optional: not a step of the checklist. |
 | `/app/vault/devices` | member | Devices (name, type, last seen), sign one out. |
 | `/app/vault/security` | member | Two-step login (QR, confirm code, recovery code), API key for the CLI, delete the vault. Each action asks for the master password; the browser sends its hash. |
 | `/admin/vault` | admin | Every vault: email, created, last sync, items, devices, storage used, state. Disable/enable, delete (typed confirmation). |
@@ -152,12 +257,15 @@ The `backupNote` client slot tells admins that attachments and Send files live i
 - **Tokens.** Access tokens are HS256 JWTs (claims `sub`, `email`, `name`, `sstamp`, `device`, `premium: true`,
   `amr`), valid 1 hour. The key is HKDF of `AUTH_PEPPER` (info `vaultkit-jwt`). Refresh tokens are random 48 bytes,
   stored as SHA-256, sliding 30 days, at most 1 year. Changing the security stamp invalidates both.
-- **Rate limits.** Token endpoint: 5 failures per email+IP per 15 minutes, then 429 for 15 minutes. Send access: 20
+- **Rate limits.** Token endpoint: 5 failures per email+IP per 15 minutes, then 429 until the 15 minutes from the first
+  one are over (`main`'s window). A successful login clears the count; `refresh_token` is not counted. Web unlock: the
+  same per vault, on its own key, so neither locks the other out. Send access: 20
   per IP per minute. TOTP: 5 wrong codes lock two-step for 15 minutes. All through `main`'s `reserveAttemptKeys` and
   `clearAttemptKeys` (`src/features/auth/server.ts`) on its rowless `auth_attempts` table, with keys prefixed
   `vaultkit:`. No table of our own.
 - **Secrets at rest.** The TOTP secret is encrypted with `SETTINGS_KEY` (the starter's secret-settings key). The API
   key and recovery code are stored as hashes.
+- **Web vault.** See "Limit of a web vault" and "Pages' protection".
 - **Logs.** Never log request bodies, tokens, EncStrings, or emails with secrets. Errors log the route and status
   only.
 - **CORS.** `Access-Control-Allow-Origin: *` with no credentials (clients send `Authorization`, never cookies).
@@ -202,8 +310,24 @@ Answer before the step that needs it (PLAN marks which):
 
 1. **Decided 2026-12-14:** `login: 'email'` for starter accounts, and the vault tied 1:1 to a starter account.
 2. **Decided 2026-12-14:** vault setup only in `/app`, never from the Bitwarden app's "Create account".
-3. R2 optional: without the binding, attachments and file Sends are refused with a clear message (proposed), or
+3. (stage 5) R2 optional, or Workers KV instead: KV needs no payment card, but holds 25 MB per value and 1 GB in total on
+   the free plan. Without a binding, attachments and file Sends are refused with a clear message (proposed), or
    required.
-4. Notifications in the `Db` object (proposed, catatbareng's pattern), or a separate Durable Object (server-manager's
+4. (stage 4) Notifications in the `Db` object (proposed, catatbareng's pattern), or a separate Durable Object (server-manager's
    relay).
 5. Limits per account: items (proposed 10,000), attachment storage (proposed 1 GB), Sends (proposed 100 active).
+
+## Acceptance of the web vault (stage 1)
+
+| Id | Behaviour | Proof |
+|---|---|---|
+| W-01 | An item made with the web's crypto opens from the Bitwarden API's sync, and one made through the API opens on the web, with and without its own key | test |
+| W-02 | An edit keeps unknown fields, passkeys, custom fields, URI match, and re-prompt byte for byte | test |
+| W-03 | A stale web save answers 409 and changes nothing; a stale client save answers 400; without `lastKnownRevisionDate` it saves | test |
+| W-04 | Another account's item or folder answers 404 on every session route | test |
+| W-05 | A disabled vault answers 403; no session 401; a foreign Origin 403 | test |
+| W-06 | The sixth wrong login within 15 minutes answers 429; refresh and other addresses keep working | test |
+| W-07 | Restore works through both APIs; deleting for good needs the trash on the web | test |
+| W-08 | TOTP matches the RFC 6238 vectors, and reads `otpauth://` and `steam://` | test |
+| W-09 | Unlock, wrong password, create, edit, copy, TOTP, trash, restore, lock, automatic lock at 360 px and desktop | browser |
+| W-10 | An item made on the web opens in the `bw` CLI and the other way round | CLI |
