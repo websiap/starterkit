@@ -7,7 +7,7 @@ Panduan singkat untuk admin kantor. Armada mencatat siapa memakai mobil kantor, 
 Armada berjalan di akun Cloudflare milik kantor Anda sendiri. Paket gratisnya cukup, dan tidak perlu kartu kredit.
 
 1. Buat akun di cloudflare.com kalau belum punya.
-2. Buka websiap.my.id, masuk, lalu pilih **Armada** di daftar aplikasi. (Armada baru muncul di sana setelah versi pertamanya dirilis.)
+2. Buka websiap.my.id, masuk, lalu pilih **Armada** di daftar aplikasi.
 3. Ikuti langkahnya sampai selesai, lalu tekan **Buka aplikasi dan buat admin**. Tombol itu membuka aplikasi Anda. Simpan alamat webnya.
 
 Kalau kantor Anda punya tenaga IT yang memasang dari kode program, caranya ada di `README.md`, bagian "Deploy".

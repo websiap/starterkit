@@ -4,7 +4,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-25)
 
-- Repository and branch: `usecase/armada` in its own worktree, pushed to `origin`. No tag or release yet.
+- Repository and branch: `usecase/armada` in its own worktree, pushed to `origin`. Released: `armada/v0.1.0` (5e8c155d0); the Release workflow passed and uploaded the package for the installer. No GitHub Release, no deployed Worker.
 - Done: phases 1 to 7 of `PLAN.md` (accounts by phone number, time zone, cars; booking a car; approval, changing, finishing, switching off; calendar and home; notifications; usage report with CSV), the guide for the office (`PASANG.md`), and the catalog text (`src/project/installer.json`).
 - Current goal: none. The app is ready for the user to try.
 - Uncommitted or half-done: none.
@@ -12,9 +12,10 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Next
 
-1. The user reviews what was chosen while they were away: the text in `src/project/installer.json` and `PASANG.md` (log in `PLAN.md`).
-2. Open in phase 7: the app installed on a real phone. It needs a deployed Worker and an uploaded icon.
-3. Tag, release, and deploy only when the user asks (skill `websiap-release`). `PASANG.md` step 1 is true only after the first release.
+1. The user reviews what was chosen while they were away: the text in `src/project/installer.json` (published with v0.1.0; a change needs a new version) and `PASANG.md` (log in `PLAN.md`).
+2. Not checked yet: that websiap.my.id lists Armada, and an install from there to the end.
+3. Open in phase 7: the app installed on a real phone. It needs a deployed Worker and an uploaded icon.
+4. Tag, release, and deploy only when the user asks (skill `websiap-release`).
 
 ## What exists
 
@@ -23,6 +24,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Good to know
 
+- `scripts/release.ts` smoke-tests on port 4317. When another project answers there, run it in its own network: `unshare -rn sh -c 'ip link set lo up && exec bun scripts/release.ts'`.
 - Dev port for this project: 5310 (`bun run dev --port 5310`); other projects run on the same computer. Local account `admin` / `Password123!@#`; employees `081211112222` and `081333334444` with `Pegawai123`.
 - This repository is public. Nothing from the earlier app may be copied into it (`AGENTS.project.md`).
 - Pieces to copy from other branches, with their files: SPEC 15.

@@ -107,3 +107,4 @@ Email and reminders, car photos, drivers, a log of real kilometres, maintenance 
 - 2026-12-25: phase 6 built. The CSV has whole minutes next to the hours, so that its sum matches the table exactly (chosen while the user was away).
 - 2026-12-25: phase 7 built, except the check on a real phone. TC-31 found that links between `/app` and `/admin` pages ended on the error page (two bundles; phase 3's checks opened those pages by address): every link of the plugin is now an `AreaLink`. Chosen while the user was away: the catalog's title and description, and that the guide installs through websiap.my.id.
 - 2026-12-25: the admins' daily pages moved from `/admin` to `/app` (`semua-pesanan`, `mobil`, `pengguna`, `laporan`), and the sidebar grouped into Menu, Pengelolaan, and Sistem (user). The paths in the phases above are the old ones.
+- 2026-12-25: v0.1.0 released (tag `armada/v0.1.0`, 5e8c155d0).
