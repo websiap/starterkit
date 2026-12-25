@@ -26,6 +26,11 @@ export interface FilterMap {
   'auth.loginPasswordValid': { value: boolean; args: [password: string] }
   /** Where a signed-in user lands after login or when opening /login. Default: `/app`. */
   'auth.homeAfterLogin': { value: string; args: [user: AuthUser] }
+  /**
+   * Extra response headers of the SPA pages: /app, /admin, the account screens, and every other spaPage() page, by path.
+   * Not of server-rendered pages, redirects, or the API. `Cache-Control` stays `no-store`. Default: none.
+   */
+  'spa.headers': { value: Record<string, string>; args: [path: string] }
 }
 
 export type FilterName = keyof FilterMap
