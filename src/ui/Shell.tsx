@@ -14,7 +14,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/ui/components/avatar'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/ui/components/breadcrumb'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Separator } from '@/ui/components/separator'
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from '@/ui/components/sidebar'
+import { inLink, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from '@/ui/components/sidebar'
 import { Toaster } from '@/ui/components/sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
@@ -165,7 +165,8 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerContent>
         <DrawerHeader><DrawerTitle>{t('Lainnya')}</DrawerTitle><DrawerDescription className="sr-only">{t('Menu lain dan akun')}</DrawerDescription></DrawerHeader>
-        <div className="space-y-4 overflow-y-auto overscroll-contain px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {/* Choosing a link closes the drawer, the current page's too (the effect above sees only a change of page). */}
+        <div className="space-y-4 overflow-y-auto overscroll-contain px-2 pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={(event) => { if (inLink(event.target)) setOpen(false) }}>
           {more.map((group) => <section key={group.label}>
             <h3 className="px-3 pb-1 text-xs font-medium text-muted-foreground">{group.label}</h3>
             <ul>{group.items.map((item) => <li key={item.path}>{entry(item, row, 'bg-accent font-medium')}</li>)}</ul>
