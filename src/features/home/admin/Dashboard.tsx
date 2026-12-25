@@ -8,11 +8,12 @@ import { Button } from '@/ui/components/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { type Workspace } from '@/ui/shared'
+import { roleTitle } from '@/app.config'
 import { t } from '@/locale'
 
 const TILES: { key: keyof UserStats; label: string }[] = [
   { key: 'total', label: t('Total pengguna') },
-  { key: 'admins', label: t('Admin') },
+  { key: 'admins', label: roleTitle('admin') },
   { key: 'inactive', label: t('Nonaktif') },
   { key: 'mustChange', label: t('Wajib ganti sandi') },
 ]
