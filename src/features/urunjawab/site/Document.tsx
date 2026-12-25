@@ -48,6 +48,9 @@ export async function page(c: Context<Env>, session: Session | null, meta: Meta,
   const description = (meta.description || `${site}: komunitas tanya jawab. Cari jawaban, ajukan pertanyaan, dan bantu orang lain.`).slice(0, 300)
   const canonical = meta.canonical && origin + meta.canonical
   const person = session && { name: session.user.display_name || session.user.username, avatar: session.user.avatar_url ?? '' }
+  // The admin panel's sidebar holds moderation too.
+  const panel = session?.user.role === 'admin' ? { href: '/admin', label: 'Panel admin', icon: 'dashboard' } as const
+    : session?.counts.moderation ? { href: '/app/moderasi', label: 'Moderasi', icon: 'shield' } as const : null
   const unread = session?.counts.unread ?? 0
   const html = <html lang="id">
     <head>
@@ -73,8 +76,8 @@ export async function page(c: Context<Env>, session: Session | null, meta: Meta,
     <body class="flex min-h-svh flex-col">
       <a href="#konten" class="sr-only focus:not-sr-only focus:p-3">Langsung ke isi</a>
       <header class="sticky top-0 z-20 border-b bg-background/95 backdrop-blur">
-        <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
-          <a href="/" class="flex min-w-0 items-center gap-2 font-semibold">
+        <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 max-sm:gap-x-2">
+          <a href="/" class="flex min-w-0 items-center gap-2 font-semibold max-sm:flex-1 max-sm:basis-0">
             {logo ? <><img src={logo.light} alt={display === 'logo' ? site : ''} class="h-8 max-w-40 object-contain dark:hidden" /><img src={logo.dark} alt={display === 'logo' ? site : ''} class="hidden h-8 max-w-40 object-contain dark:block" /></>
               : <span aria-hidden="true" class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">{[...site][0]!.toUpperCase()}</span>}
             {!(logo && display === 'logo') && <span class="truncate">{site}</span>}
@@ -84,14 +87,15 @@ export async function page(c: Context<Env>, session: Session | null, meta: Meta,
             <input name="q" type="search" required aria-label="Cari pertanyaan" placeholder="Cari pertanyaan" value={meta.query ?? ''} maxlength={150}
               class="h-9 w-full min-w-0 rounded-md border border-input bg-transparent pr-3 pl-9 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30" />
           </form>
-          <nav aria-label="Menu utama" class="ml-auto flex items-center gap-1.5">
+          <nav aria-label="Menu utama" class="ml-auto flex items-center gap-1.5 max-sm:gap-0.5">
             <a href="/tag" class={`${GHOST} max-sm:hidden`}>Tag</a>
+            {panel && <a href={panel.href} aria-label={panel.label} title={panel.label} class={`${GHOST} gap-2 max-md:size-8 max-md:px-0`}><Icon name={panel.icon} /><span class="max-md:hidden">{panel.label}</span></a>}
             {person ? <>
               <a href="/app" class="relative flex size-9 items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label={`Notifikasi, ${unread} belum dibaca`}><Icon name="bell" />
                 {unread > 0 && <span class="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[0.65rem] font-semibold text-white">{unread > 99 ? '99+' : unread}</span>}</a>
               <a href="/app/tulisan" aria-label="Halaman saya" title="Halaman saya" class="rounded-full"><Avatar person={person} size="size-8" /></a>
             </> : <a href={loginPath(pathname + search)} rel="nofollow" class={GHOST}>Masuk</a>}
-            <a href="/tanya" rel="nofollow" class={`${PRIMARY} ml-1 h-8 px-3`}>Bertanya</a>
+            <a href="/tanya" rel="nofollow" class={`${PRIMARY} ml-1 h-8 px-3 max-sm:px-3`}>Bertanya</a>
           </nav>
         </div>
       </header>

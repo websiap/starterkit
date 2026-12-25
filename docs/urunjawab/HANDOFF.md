@@ -6,7 +6,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Branch `usecase/urunjawab`, pushed to origin. Released as 0.1.0 (`urunjawab/v0.1.0`, 2026-12-24) in the installer catalog; the user installs it from websiap.
 - Phases 0 to 9 of `PLAN.md` are done: the public site, the app's pages, moderation, settings, quota limits, and the install steps in `README.md`.
-- Since 0.1.0, not released: "Sunting" on the question page opens a sheet (`EditSheet` in `site/forms.tsx`); `/tanya?sunting=<id>` stays as the page.
+- Since 0.1.0, not released: "Sunting" on the question page opens a sheet (`EditSheet` in `site/forms.tsx`); `/tanya?sunting=<id>` stays as the page. The public header links admins to `/admin` and moderators to `/app/moderasi`.
 - Checks: `bun run check`, `bun run test`, and `bun run init-project --check` pass.
 
 ## Next

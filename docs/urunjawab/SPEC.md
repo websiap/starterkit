@@ -214,6 +214,8 @@ Over a limit (429): "Batas harian tercapai. Coba lagi besok." Turnstile is asked
 
 ## 10. The member's pages
 
+The header of the public pages links admins to `/admin` ("Panel admin") and other moderators to `/app/moderasi` ("Moderasi").
+
 Sidebar in `/app`: `Notifikasi` (the landing page), `Tulisan saya` (own posts by status), `Profil publik` (bio, handle, and the levels with their rights; "Bio paling banyak 300 karakter."), then, under `Moderasi`, `Antrean & laporan` and `Tag` for moderators. Admins also see `Pengelolaan` (`Ringkasan`, `Moderator`, `Pengguna`) and `Sistem` (`Pengaturan`, `Logo & aplikasi`, `Backup`).
 
 - Opening `Notifikasi` marks what it lists as read. Nobody is notified of their own action.

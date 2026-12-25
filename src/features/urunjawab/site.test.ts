@@ -31,6 +31,17 @@ describe('the public site', () => {
     for (const path of ['mine', 'notifications', 'counts', 'mod/queue', `posts/${id}`]) expect([path, (await api('', 'GET', path)).status]).toEqual([path, 401])
   })
 
+  it('links admins to their panel and moderators to moderation', async () => {
+    const { admin } = await community()
+    const budi = await person(admin, 'budi'), rina = await person(admin, 'rina')
+    await call(`/api/admin/urunjawab/moderators/${rina.id}`, { method: 'PUT', cookie: admin, body: {} })
+    const panels = async (who?: { cookie: string }) => (await open('/', who)).html.match(/href="\/(admin|app\/moderasi)"/g)
+    expect(await panels({ cookie: admin })).toEqual(['href="/admin"'])
+    expect(await panels(rina)).toEqual(['href="/app/moderasi"'])
+    expect(await panels(budi)).toBeNull()
+    expect(await panels()).toBeNull()
+  })
+
   it('offers editing in place, with the edit page as the link, only to who may edit', async () => {
     const { admin } = await community()
     const budi = await person(admin, 'budi'), sari = await person(admin, 'sari')
