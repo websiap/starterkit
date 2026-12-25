@@ -48,6 +48,17 @@ Tests: `TC-24` to `TC-28`.
 
 Tests: `TC-13`, `TC-14`. `TC-15` and `TC-22` need people and a real Cloudflare account: before launch, with the user.
 
+## 6. App pages that sell, a page with all apps, and what changed
+
+Asked for by the user on 2026-12-26. Local commits, one per part. No migration.
+
+- [ ] App page (SPEC §3.2). Tests: `TC-29`, `TC-30`.
+- [ ] `/aplikasi` (SPEC §3.8). Tests: `TC-03`, `TC-31`.
+- [ ] Short choice on Beranda (SPEC §3.1). Tests: `TC-32`.
+- [ ] Release notes: public, member, admin (SPEC §3.9, §4.6). Tests: `TC-33` to `TC-37`.
+- [ ] Drafts for Bimbel and VaultKit in `docs/installer/content/`; the user puts them in.
+- [ ] Browser check: `TC-38`.
+
 ## Progress log
 
 - 2026-12-24: step 1. Checked with the test suite and in a browser at 360 and 1280 px, on a throwaway copy with its own data.

@@ -1,6 +1,6 @@
 # WebSIAP public website: understand, try, install
 
-**Status:** the user allowed the build on 2026-12-24 (local commits only). Open questions use their recommendation until the user answers. [Plan](./PLAN.md) · [Prototype](../prototypes/index.html) · [Handoff](../HANDOFF.md)
+**Status:** the user allowed the build on 2026-12-24 (local commits only). Open questions use their recommendation until the user answers. The app pages, the app list, and the release notes (§3.2, §3.8, §3.9, §4.6) were asked for by the user on 2026-12-26. [Plan](./PLAN.md) · [Prototype](../prototypes/index.html) · [Handoff](../HANDOFF.md)
 
 The prototype is in Indonesian and shows the intent; this file wins where they differ. What is built: the plan. It replaces the landing page of [ui-ux](../ui-ux/SPEC.md) and changes [tags](../tags/SPEC.md) §4.3 (see §4.1) once approved. The member area follows [member-ux](../member-ux/SPEC.md) and does not change.
 
@@ -38,7 +38,9 @@ Admin writes go through `/api/admin/**` as today. A hidden or unknown app answer
 | Path | Page | Prototype | Data |
 |---|---|---|---|
 | `/` | Beranda | `beranda.html` | Catalog, tags, demo address, card picture, WhatsApp settings |
-| `/aplikasi/<usecase>` | One app | `aplikasi-bimbel.html` | That app's release, page data, screenshots, WhatsApp settings |
+| `/aplikasi` | Every visible app (§3.8) | none | Catalog, tags, card pictures |
+| `/aplikasi/<usecase>` | One app | `aplikasi-bimbel.html` | That app's release, page data, screenshots, release notes, WhatsApp settings |
+| `/aplikasi/<usecase>/perubahan` | What changed per version (§3.9) | none | That app's release notes and version dates |
 | `/kenapa-cloudflare` | Kenapa Cloudflare | `kenapa-cloudflare.html` | Static text, WhatsApp settings |
 | `/data-anda` | Data Anda (§3.6) | `data-anda.html` | Static text, login mode, WhatsApp settings |
 | `/panduan`, `/biaya`, `/tentang`, `/privasi`, `/ketentuan` | §3.4 | outline only | Static text; Tentang needs the owner's data |
@@ -49,18 +51,24 @@ All pages are server-rendered and work without JavaScript. They share one header
 
 In order:
 1. **Hero.** `Aplikasi milik Anda sendiri, tanpa langganan bulanan.` / `Untuk usaha kecil, sekolah, masjid, dan keluarga. Dipasang sekali di akun Cloudflare gratis milik Anda, lalu dibuka dari HP atau laptop.` The main action is the demos; the second is the steps. A line under them links to Kenapa Cloudflare.
-2. **Demos.** Featured apps with a demo address, in the admin's order; those without R2 first. On phones a row to swipe. While no app has a demo, this section shows the featured apps with `Lihat <app>` only, and the texts that say `coba demo` are left out; with no featured app it is left out. A card without a picture shows its icon beside the name, never an empty frame, and the phones in the hero appear only when a featured app has an `hp` screenshot.
-3. **Privacy.** `Catatan keluarga sebaiknya tidak dititipkan ke orang yang tidak Anda kenal`, three kinds of data (health, money, documents), what a leak means, and what WebSIAP does differently, for a visitor who does not know us either. It names no app. It links to Data Anda and says that a weak password or a fault in an app can still open one owner's data.
-4. **Catalog by need.** One group per pinned tag, one row per app (name, one line, `Tanpa kartu`). An app is listed once, under its first pinned tag. Groups of a technical tag are folded at the end under `Untuk yang paham teknis`. Apps without a pinned tag go in a last group `Lainnya`. A checkbox (CSS only) hides apps that need R2 and groups that become empty.
+2. **Demos**, only while a featured app has a demo address: those apps, in the admin's order, the ones without R2 first. On phones a row to swipe. Without any demo the section and the texts that say `coba demo` are left out. The phones in the hero appear only when a featured app has an `hp` screenshot.
+3. **A short choice** (`#aplikasi`, where old links lead): at most 8 cards of §3.8, not repeating the demos. Featured apps first; the rest taken in turns from the pinned tags that are not technical, in the tags' order, apps without a payment method first. A technical app only when it is featured or nothing else is left. Then `Lihat semua aplikasi (<number of visible apps>)` to `/aplikasi`.
+4. **Privacy.** `Catatan keluarga sebaiknya tidak dititipkan ke orang yang tidak Anda kenal`, three kinds of data (health, money, documents), what a leak means, and what WebSIAP does differently, for a visitor who does not know us either. It names no app. It links to Data Anda and says that a weak password or a fault in an app can still open one owner's data.
 5. **Kios** in one paragraph, linking to Kenapa Cloudflare, which now holds the comparison.
 6. **Steps.** Signing in to WebSIAP (§3.5), Cloudflare account and its confirmation email, permission, address and install, the app's own admin; beside them the extra step for apps with files.
 7. **WhatsApp help** (§4.3), four questions (who sees the data moved to Data Anda), closing action, footer.
 
-`Tanpa kartu` means the offered release has no `r2Buckets` and fits the free Workers plan (`worker.freePlan`). Other apps on the demo cards say `Perlu metode pembayaran`. Both are computed, never typed.
+`Tanpa kartu` means the offered release has no `r2Buckets` and fits the free Workers plan (`worker.freePlan`). Other apps on cards say `Perlu metode pembayaran`. Both are computed, never typed.
 
 ### 3.2 App page
 
-Name, tagline, labels, version; `Coba demo` (only with a demo address, opens in a new tab), `Pasang <app>` (today's install link, through login when needed); for whom; screenshots with captions; what it does; what it needs and costs (computed from the release: accounts, R2, Workers size); where its data is stored and sent (§4.4); install; WhatsApp help naming the app. A section without data is left out, so an app with nothing filled in still has a correct page from its description and release.
+In order:
+1. **Top.** Name; one sentence (the tagline, else the first sentence of the description, at most 160 characters); the payment label; `Coba demo` (only with a demo address, opens in a new tab), `Pasang <app>` (the install link, through login when needed), and `Tanya lewat WhatsApp` while the help is on; the version in small text. Beside it on a laptop, and right after the buttons on a phone: the first screenshot. Without one, `Untuk siapa`; without that too, the app's icon with what is true of every app (runs in the owner's account, no subscription, opened in a browser).
+2. **Benefits.** For whom (when a screenshot took its place above), what it does, the other screenshots, and `Tentang <app>`: the part of the description the top did not show, in short paragraphs.
+3. **Yang baru** (§3.9), only when a version has notes.
+4. **What it needs and costs** (computed from the release: accounts, R2, Workers size), **where its data is stored and sent** (§4.4), install, WhatsApp help naming the app.
+
+A section without data is left out, so a page nobody filled in shows its first sentence, the icon box, the rest of the description, and the computed parts.
 
 ### 3.3 Kenapa Cloudflare
 
@@ -148,6 +156,33 @@ Every claim and where it comes from (read 2026-12-24). Check again when one of t
 
 Signing in again later makes a new, empty account.
 
+### 3.8 All apps
+
+`/aplikasi` lists every visible app with an offered version. Featured first, then the admin's order and the title, as in the catalog. Apps whose first pinned tag is technical are a group of their own at the end, `Untuk yang paham teknis`; the others show no group headings, the categories are filters.
+
+A card has the icon, the name, one sentence (summary, else the first sentence of the description, at most 110 characters), the payment label, and the card picture when there is one, else the first laptop screenshot. Never an empty frame.
+
+Filters are query parameters, applied on the server, so the page needs no JavaScript and every result has an address to share. They combine:
+
+| Parameter | Filter | Rule |
+|---|---|---|
+| `cari` | A search form | Every word must appear in the title, summary, tagline, description, or a tag's name; capitals do not matter; cut at 60 characters |
+| `kategori` | A link per pinned tag that a visible app has, and `Semua` | The app has that tag, first or not. An unknown value is ignored |
+| `kartu=tanpa` | A link that turns it on and off, only when some app needs a payment method | §3.1 `Tanpa kartu` |
+
+The page says how many apps it shows. None found: `Belum ada aplikasi yang cocok.`, what to try, and a link to all apps. The canonical address has no query, so search engines keep one page. It is in the header, the footer, the breadcrumb of the app pages, and the sitemap.
+
+### 3.9 What changed
+
+From the release notes of §4.6. **A public page shows only a visible app, and only versions up to the offered one**: notes written ahead for a newer version stay with the admin until it is offered.
+
+- **App page:** `Yang baru`: the newest version that has notes, its date, the first 4 lines, and a link to the history. Left out without notes.
+- **`/aplikasi/<usecase>/perubahan`:** every version with notes, newest first: version, date, notes. Versions without notes are named in one line at the end, `Belum ada catatan untuk versi: …`. While no version has notes the address leads to the app page (302); a hidden or unknown app answers 404. It is linked from the app page and not in the sitemap.
+- **Member, before an upgrade** (the sheet's Pembaruan and the installer's form): the notes of all versions after the one that runs, up to the offered one, newest first. A hidden app too: whoever runs it may upgrade.
+- **Member, the app's sheet:** `Riwayat perubahan` opens the public history in a new tab, only when that page exists.
+- **Dates:** release.json has none. The date is when the version's release.json arrived in our bucket (R2's `uploaded`), which the page says: the day the version became available here. A file uploaded again gets a later date than a newer version; such a date is left out.
+- A line of notes that starts with `- ` is shown as a list item. Everything else is text, never HTML.
+
 ## 4. Data and admin
 
 ### 4.1 App page data
@@ -166,7 +201,7 @@ Migration `installer_0008_app_pages` (append only) adds to `installer_apps`:
 
 and to `installer_tags`: `technical` (`Kelompok teknis`, off by default; on for `developer`).
 
-No new group field: the pinned tags already are the groups. To match the prototype an admin puts the right pinned tag first on each app (`developer` first on CMS, Feedback, Mailbox, Memokit and VaultKit). `/?tag=` and `?kategori=` links open the full page; filtering by tag stays in `/app/pasang`. This changes tags SPEC §4.3 and TC-06.
+No new group field: the pinned tags already are the groups. To match the prototype an admin puts the right pinned tag first on each app (`developer` first on CMS, Feedback, Mailbox, Memokit and VaultKit). `/?tag=` and `/?kategori=` links open Beranda; visitors filter on `/aplikasi` (§3.8), members also in `/app/pasang`. This changes tags SPEC §4.3 and TC-06.
 
 ### 4.2 Screenshots
 
@@ -217,23 +252,32 @@ The same file, sections `Tentang & Kontak` and `Privasi, Ketentuan, dan lisensi`
 | `installer.licenseName`, `installer.licenseUrl` | The sentence about the license |
 | `installer.sourceUrl` | `Kode programnya bisa dilihat siapa saja`. Default: the public repository; empty it if that becomes private |
 
+### 4.6 Release notes
+
+The table `installer_release_notes` (migration 0002: usecase, version, at most 2,000 characters) is the only place for notes; no migration was needed. In `/admin/rilis` the editor writes the notes of any version in the bucket, not only the offered one, marks the versions that have none, and saves all changed ones together. The list says how many versions of an app have none.
+
 ## 5. Caching and metadata
 
 - One call, `installerPublicState`, gives the visible apps, the tags, and the site facts. The isolate keeps it for 60 seconds (`landing/page.tsx`). A request with a session cookie always gets the live state, which then replaces the kept one: an admin sees a change at once, visitors within a minute. So no write has to clear it, whichever way it came in (form, MCP, settings).
 - The session is asked for only when the request has a cookie. What was read from R2 keeps its own cache (`catalogReads`).
+- `/aplikasi` and its filters read nothing more than `/`: the kept state and the kept releases. Filtering is a loop over a few dozen apps.
+- An app page and its history also need that app's notes: `installerPublicNotes`, kept 60 seconds per app, asked only for an app in the kept state (an unknown address asks nothing). The object answers from memory; after it slept, one read of the notes table (about 200 rows with 6 notes for each of 33 apps).
+- Version dates come with the listing of the bucket the catalog already made for apps that follow the latest release. It is now made for every refresh: one list per 1,000 files, at most every 5 minutes per data center. With 5 busy data centers that is about 43,000 a month of the 1 million free Class A operations.
 - Pages send `Cache-Control: private, no-cache`, because the header depends on the session.
-- **At 10,000 anonymous visits a day** (one page each): 10,000 Worker requests; 10,000 calls to the `Db` object for the public settings (starter middleware) and at most 10,000 for the state, of 100,000 free. Apps, tags, and public settings come from the object's memory. The 15 site settings are single indexed reads: at most 150,000 rows if no isolate ever kept anything, 3% of the 5 million free, and far fewer in practice. No page scans a table per visit, and none writes.
+- **At 10,000 anonymous visits a day** (one page each): 10,000 Worker requests; 10,000 calls to the `Db` object for the public settings (starter middleware), at most 10,000 for the state, and at most 10,000 for notes, of 100,000 free. Apps, tags, and public settings come from the object's memory. The 15 site settings are single indexed reads: at most 150,000 rows if no isolate ever kept anything, 3% of the 5 million free, and far fewer in practice. No page scans a table per visit, and none writes.
 - Screenshots: the URL names the file, so send `max-age=31536000, immutable`; answer from `caches.default` before touching the database or R2. Load all but the first picture lazily. A first visit to Beranda makes about 6 Worker requests (page and 5 pictures), so 10,000 new visitors a day use about 60,000 of 100,000 requests. **Past about 15,000 a day, move pictures to static assets, which are not counted.**
 
 | Page | Title | Description |
 |---|---|---|
 | `/` | WebSIAP: aplikasi milik Anda sendiri, tanpa langganan bulanan | Aplikasi untuk usaha kecil, sekolah, masjid, dan keluarga. Dipasang sekali di akun Cloudflare gratis milik Anda, lalu dibuka dari HP atau laptop. |
 | `/aplikasi/<usecase>` | `<App>: <summary> \| WebSIAP` | The tagline, at most 160 characters |
+| `/aplikasi` | Semua aplikasi \| WebSIAP | Daftar aplikasi untuk usaha, sekolah, masjid, komunitas, dan keluarga. Cari menurut kebutuhan, dan lihat mana yang bisa dipasang tanpa kartu. |
+| `/aplikasi/<usecase>/perubahan` | `Yang baru di <App> \| WebSIAP` | Apa yang berubah di setiap versi `<App>`, dari yang terbaru. |
 | `/kenapa-cloudflare` | Kenapa Cloudflare? \| WebSIAP | Kenapa aplikasi WebSIAP dipasang di akun Cloudflare milik Anda, apa untungnya, apa tanggung jawabnya, dan kapan WebSIAP tidak cocok. |
 | `/data-anda` | Data Anda: di mana disimpan dan siapa yang bisa melihat \| WebSIAP | Di mana isi aplikasi Anda disimpan, apa yang dicatat WebSIAP, apa yang terbuka kalau WebSIAP bocor, dan cara mencabut izin atau menghapus semuanya. |
 | §3.4 | `<Page> \| WebSIAP` | One sentence, written with the page |
 
-Each page has one `h1`, a canonical address without query, and Open Graph title, description and picture. `/sitemap.xml` lists the static pages that exist and every visible app; `/robots.txt` keeps crawlers out of `/app`, `/admin` and `/api/` (but allows `/api/media/`) and names the sitemap. Copy both files' approach from `usecase/donations` (`sitemap.xml.tsx`, `robots.txt.tsx`, `page-head`). Cloudflare already serves its own `robots.txt` text on the domain: check after the deploy that both parts are there. The starter's renderer writes `<title>` from the site title: `setPageHead` (`src/project/page-head.ts`) gives this one request the page's title there, so `main` needs no slot.
+Each page has one `h1`, a canonical address without query, and Open Graph title, description and picture. `/sitemap.xml` lists the static pages that exist, `/aplikasi`, and every visible app; `/robots.txt` keeps crawlers out of `/app`, `/admin` and `/api/` (but allows `/api/media/`) and names the sitemap. Copy both files' approach from `usecase/donations` (`sitemap.xml.tsx`, `robots.txt.tsx`, `page-head`). Cloudflare already serves its own `robots.txt` text on the domain: check after the deploy that both parts are there. The starter's renderer writes `<title>` from the site title: `setPageHead` (`src/project/page-head.ts`) gives this one request the page's title there, so `main` needs no slot.
 
 ## 6. Demos (proposal, needs its own approval)
 
@@ -255,6 +299,9 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 
 6. **2026-12-24 (user):** the site stresses data privacy, above all for family notes: a section on Beranda after the demos, a page Data Anda, and where each app's data is stored and sent.
 7. **2026-12-24 (proposed, not confirmed):** the kiosk comparison moves to Kenapa Cloudflare and one question leaves the FAQ, so Beranda grows by only about 300 px at 360 px.
+8. **2026-12-26 (user):** the app page sells the app first; all apps have their own page; Beranda shows a short choice; visitors and members see what changed per version. Changed from the catalog by need on Beranda.
+9. **2026-12-26 (proposed, not confirmed):** the filters are plain links and a form, without a script.
+10. **2026-12-26 (proposed, not confirmed):** versions without notes are named in one line, not listed one by one.
 
 ## Acceptance
 
@@ -262,14 +309,14 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 |---|---|
 | `TC-01` | `/` contains the hero sentence with `akun Cloudflare gratis`, and none of the forbidden words of §1. |
 | `TC-02` | An app that needs no payment method shows `Tanpa kartu` on `/` and its page; one with them never does. |
-| `TC-03` | Each visible app is listed once, under its first pinned tag; technical groups come last and folded; a hidden app is nowhere. |
+| `TC-03` | `/aplikasi` lists each visible app once, technical ones in their own group at the end; a hidden app is nowhere, whatever the filter. |
 | `TC-04` | `Coba demo` is only in the HTML of an app with a demo address; without any demo no text invites to one. |
 | `TC-05` | `/aplikasi/<usecase>` answers 200 with only release data, leaves out empty sections, and answers 404 for hidden and unknown apps. |
 | `TC-06` | Each rule of §4.1 and §4.2 refuses bad input with its message; a member gets 403. |
 | `TC-07` | With help off, or on with an empty number, no page contains `wa.me` or the help block; with both set, the link holds the `62` number and the app's title. |
 | `TC-08` | An invalid number or empty message is refused with its message and changes nothing. |
 | `TC-09` | A visit without a session cookie does not ask for the session, and a second visit does not ask for the catalog state. |
-| `TC-10` | Every page has its own title, description and canonical; the sitemap lists exactly the existing static pages and visible apps. |
+| `TC-10` | Every page has its own title, description and canonical; the sitemap lists exactly the existing static pages, `/aplikasi`, and visible apps. |
 | `TC-11` | A replaced screenshot has a new URL; the old file is deleted from the bucket. |
 | `TC-12` | Migration 0008 keeps existing apps, tags and card pictures. |
 | `TC-13` | Browser check: every page at 360 and 1280 px without horizontal overflow or console errors; keyboard reaches every action; the catalog works with JavaScript off. |
@@ -288,8 +335,18 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 | `TC-26` | The last active admin cannot delete itself; one of two can. |
 | `TC-27` | A permission sent along is withdrawn at Cloudflare after the account is gone; if Cloudflare fails, the account is deleted all the same and the answer says so. |
 | `TC-28` | The account can sign up again and starts empty; an app it had installed can be recorded again by whoever manages it. |
+| `TC-29` | The app page with everything filled in has the first screenshot beside the title and not again below, benefits before needs, cost and data, and the WhatsApp link in the top part while help is on. |
+| `TC-30` | An app with nothing but a long description shows its first sentence at the top and the rest below, neither twice; no part is empty. |
+| `TC-31` | `/aplikasi` finds by title, summary, description and tag name, combines its three filters, keeps them in every filter link, ignores an unknown category, and says so kindly when nothing fits. |
+| `TC-32` | Beranda shows at most 8 apps, featured first, then spread over the categories, and the button has the number of visible apps. |
+| `TC-33` | The app page and the history show notes only up to the offered version, newest first; notes of a newer version or a hidden app are in no public answer; offering the newer version shows them. |
+| `TC-34` | Without notes there is no `Yang baru`, and the history address leads to the app page. |
+| `TC-35` | A member who upgrades sees the notes of every version after the running one up to the offered one, a hidden app's too, and none above it. |
+| `TC-36` | An admin saves notes for an old version; a member gets 403. The editor marks versions without notes. |
+| `TC-37` | A version whose file is newer than that of a later version has no date. |
+| `TC-38` | Browser check at 360 and 1280 px of `/`, `/aplikasi` with filters and without JavaScript, a filled and an unfilled app page, the history, the upgrade form, and the admin's notes. |
 
-Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to `TC-20`, `TC-23` in `website.test.ts`; `TC-24` to `TC-28` in `account.test.ts`; `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21` in `app-pages.test.ts`.
+Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to `TC-20`, `TC-23`, `TC-29` to `TC-34` in `website.test.ts`; `TC-35` to `TC-37` in `releases.test.ts`; `TC-24` to `TC-28` in `account.test.ts`; `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21` in `app-pages.test.ts`.
 
 ## Open questions
 
@@ -310,3 +367,4 @@ Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to
 | 13 | Who checks `Dikirim ke mana` for the other 32 apps? | Check the five demo apps and Silsilah before launch; the others honestly say `Belum kami periksa`. |
 | 14 | May members delete their own WebSIAP account? Today only an admin can. | Yes, build a button; until then answer requests within a fixed time, and decide how long our own backups keep deleted accounts. |
 | 15 | How long are WhatsApp help chats kept, and who can read them? | One phone, no cloud backup shared with others, and deletion after a fixed period. See question 7. |
+| 16 | Where do release notes come from in future? Today an admin types them after each release. | Let the project write them in `src/project/installer.json` and `release.json` carry them, on the starter's `main`; what an admin types wins. |
