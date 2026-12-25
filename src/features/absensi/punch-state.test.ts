@@ -61,7 +61,7 @@ describe('nearestOf and outsideWarning', () => {
 describe('earlyLeaveMinutes', () => {
   // Tuesday 2026-11-10, WIB (UTC+7). Check-in 08:00 local = 01:00Z.
   const today = (over: Partial<TodayStatus> = {}) => ({
-    record: record(), date: '2026-11-10', day_off: null, timezone: 'Asia/Jakarta' as const,
+    record: record(), date: '2026-11-10', record_day_off: false, timezone: 'Asia/Jakarta' as const,
     employee: { name: 'A', shift: { name: 'Pagi', start_time: '08:00', end_time: '17:00' }, locations: [office] }, ...over,
   })
   it('counts the minutes before the shift end, as the server stores them', () => {
@@ -70,7 +70,7 @@ describe('earlyLeaveMinutes', () => {
     expect(earlyLeaveMinutes(today(), Date.parse('2026-11-10T11:00:00Z'))).toBe(0) // overtime, not early
   })
   it('is zero on a day off, without a shift, or once checked out', () => {
-    expect(earlyLeaveMinutes(today({ day_off: 'Hari Pahlawan' }), Date.parse('2026-11-10T05:00:00Z'))).toBe(0)
+    expect(earlyLeaveMinutes(today({ record_day_off: true }), Date.parse('2026-11-10T05:00:00Z'))).toBe(0)
     expect(earlyLeaveMinutes(today({ employee: { name: 'A', shift: null, locations: [office] } }), Date.parse('2026-11-10T05:00:00Z'))).toBe(0)
     expect(earlyLeaveMinutes(today({ record: record({ check_out_at: '2026-11-10T05:00:00.000Z' }) }), Date.parse('2026-11-10T05:00:00Z'))).toBe(0)
   })

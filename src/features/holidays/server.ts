@@ -3,7 +3,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { Holiday } from './contract'
 
-// Runs inside the Db Durable Object. Admin routes only. Sundays are always a day off and are not stored here.
+// Runs inside the Db Durable Object. Admin routes only. The weekly day off of each shift is in `shifts.work_days`, not here.
 
 // `date AS id` gives the list's tie-break `ORDER BY ..., id` a column to use (the table is keyed by date and has no rowid).
 const HOLIDAY_LIST: ListSpec = {

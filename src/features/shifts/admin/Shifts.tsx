@@ -4,6 +4,9 @@ import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { SHIFT_LIMITS, SHIFT_SET_PARTS, TIME, isShiftSetParts, shiftSet, type Shift } from '@/features/shifts/contract'
+import { useSettings } from '@/features/attendance/admin/useSettings'
+import { utcToLocalInput } from '@/features/common/time'
+import { DEFAULT_WORK_DAYS, WEEKDAYS, workDaysLabel } from '@/features/shifts/work-days'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
@@ -20,6 +23,7 @@ const columns: Column<Shift>[] = [
   { id: 'name', header: 'Nama', sortable: true, cell: (s) => <span className="font-medium">{s.name}</span> },
   { id: 'start_time', header: 'Masuk', sortable: true, cell: (s) => <span className="tabular-nums">{s.start_time}</span> },
   { id: 'end_time', header: 'Pulang', sortable: true, cell: (s) => <span className="tabular-nums">{s.end_time}{s.end_time < s.start_time && <span className="ml-1 text-xs text-muted-foreground">(+1 hari)</span>}</span> },
+  { id: 'work_days', header: 'Hari kerja', cell: (s) => <span className="whitespace-nowrap">{workDaysLabel(s.work_days)}</span> },
   { id: 'employee_count', header: 'Karyawan', sortable: true, cell: (s) => <span className="tabular-nums text-muted-foreground">{s.employee_count}</span> },
 ]
 
@@ -27,6 +31,21 @@ const columns: Column<Shift>[] = [
 function duration(minutes: number): string {
   const whole = Math.round(minutes); const rest = whole % 60
   return `${whole === minutes ? '' : 'Sekitar '}${Math.floor(whole / 60)} jam${rest ? ` ${rest} menit` : ''}`
+}
+
+/** One toggle per day of the week. The days come out in week order. */
+function WorkDays({ value, onChange }: { value: string; onChange: (days: string) => void }) {
+  return <div className="space-y-2">
+    <p id="shift-days" className="text-sm leading-none font-medium">Hari kerja</p>
+    <div role="group" aria-labelledby="shift-days" aria-describedby="shift-days-help" className="grid grid-cols-7 gap-1">
+      {WEEKDAYS.map((day) => {
+        const on = value.includes(day.value)
+        return <Button key={day.value} type="button" variant={on ? 'default' : 'outline'} aria-pressed={on} aria-label={day.name} className="h-9 px-0"
+          onClick={() => onChange(WEEKDAYS.map((other) => other.value).filter((other) => (other === day.value ? !on : value.includes(other))).join(''))}>{day.short}</Button>
+      })}
+    </div>
+    <p id="shift-days-help" className="text-xs text-muted-foreground">{value ? 'Selain hari kerja, dan pada hari libur, karyawan tetap boleh absen dan seluruh jam kerjanya dihitung lembur.' : 'Pilih minimal satu hari.'}</p>
+  </div>
 }
 
 function ShiftDialog({ shift, onClose, onDone }: { shift?: Shift; onClose: () => void; onDone: (message: string) => void }) {
@@ -40,16 +59,20 @@ function ShiftDialog({ shift, onClose, onDone }: { shift?: Shift; onClose: () =>
   const [names, setNames] = useState<Record<number, string>>({})
   const set = TIME.test(start) && isShiftSetParts(parts) ? shiftSet(start, parts).map((item, index) => ({ ...item, name: names[index] ?? item.name })) : null
   const isSet = mode === 'set'
+  const [days, setDays] = useState(shift?.work_days ?? DEFAULT_WORK_DAYS)
+  const today = utcToLocalInput(new Date().toISOString(), useSettings()?.timezone ?? 'Asia/Jakarta').slice(0, 10)
+  /** New days on a shift people already work: they need a date to start from. */
+  const daysChanged = shift !== undefined && shift.employee_count > 0 && days !== shift.work_days
 
   return <FormDialog title={shift ? `Ubah shift ${shift.name}` : 'Tambah shift'}
     description={isSet ? 'Membagi 24 jam menjadi beberapa shift yang sambung-menyambung. Setelah dibuat, setiap shift bisa diubah sendiri.' : 'Jam memakai zona waktu aplikasi. Jam pulang yang lebih awal dari jam masuk berarti shift berakhir keesokan harinya.'}
-    submit={!isSet ? 'Simpan' : set ? `Buat ${parts} shift` : 'Buat shift'} busyLabel="Menyimpan…" canSubmit={!isSet || set !== null} onClose={onClose}
+    submit={!isSet ? 'Simpan' : set ? `Buat ${parts} shift` : 'Buat shift'} busyLabel="Menyimpan…" canSubmit={days !== '' && (!isSet || set !== null)} onClose={onClose}
     onSubmit={async (data) => {
       if (isSet) {
-        await request('/api/admin/shifts/set', 'POST', { start_time: start, names: set!.map((item) => item.name) })
+        await request('/api/admin/shifts/set', 'POST', { start_time: start, names: set!.map((item) => item.name), work_days: days })
         return onDone(`${parts} shift ditambahkan.`)
       }
-      const body = { name: data.get('name'), start_time: data.get('start_time'), end_time: data.get('end_time') }
+      const body = { name: data.get('name'), start_time: data.get('start_time'), end_time: data.get('end_time'), work_days: days, ...(daysChanged && { work_days_from: data.get('work_days_from') }) }
       await (shift ? request(`/api/admin/shifts/${shift.id}`, 'PUT', body) : request('/api/admin/shifts', 'POST', body))
       onDone(shift ? 'Shift diperbarui.' : 'Shift ditambahkan.')
     }}>
@@ -90,6 +113,12 @@ function ShiftDialog({ shift, onClose, onDone }: { shift?: Shift; onClose: () =>
         </ul>
       </div> : <p className="text-sm text-muted-foreground">{isShiftSetParts(parts) ? 'Isi jam mulai untuk melihat pembagiannya.' : `Jumlah shift antara ${SHIFT_SET_PARTS.min} dan ${SHIFT_SET_PARTS.max}.`}</p>}
     </>}
+    <WorkDays value={days} onChange={setDays} />
+    {daysChanged && <div className="space-y-2">
+      <Label htmlFor="shift-days-from">Hari kerja ini berlaku sejak</Label>
+      <Input id="shift-days-from" name="work_days_from" type="date" required max={today} defaultValue={today} aria-describedby="shift-days-from-help" />
+      <p id="shift-days-from-help" className="text-xs text-muted-foreground">Rekap sebelum tanggal ini tetap memakai hari kerja lama. Telat dan lembur pada absensi yang sudah tercatat tidak dihitung ulang.</p>
+    </div>}
   </FormDialog>
 }
 
@@ -105,7 +134,7 @@ export default function Shifts() {
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Shift</h1><p className="text-sm text-muted-foreground">Jam kerja yang dipakai untuk menentukan keterlambatan. Karyawan tanpa shift tidak bisa absen.</p></div>
+      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Shift</h1><p className="text-sm text-muted-foreground">Jam dan hari kerja yang dipakai untuk menentukan keterlambatan, hari libur, dan lembur. Karyawan tanpa shift tidak bisa absen.</p></div>
       <Button onClick={() => setDialog({ kind: 'form' })}><Plus />Tambah shift</Button>
     </div>
 

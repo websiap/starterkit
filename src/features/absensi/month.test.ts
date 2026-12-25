@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { monthDays, periodAt, periodOf, summarize } from '@/features/attendance/month'
+import { monthDays, periodAt, periodOf, summarize, weeklyDaysOff } from '@/features/attendance/month'
+import { DEFAULT_WORK_DAYS } from '@/features/shifts/work-days'
 import type { AttendanceRow, MonthContext } from '@/features/attendance/contract'
 
 const row = (date: string, over: Partial<AttendanceRow> = {}): AttendanceRow => ({
@@ -7,7 +8,10 @@ const row = (date: string, over: Partial<AttendanceRow> = {}): AttendanceRow => 
   check_in_photo: true, check_out_photo: true, report_start: null, report_end: null, late_min: 0, early_min: 0, overtime_min: 0, ...over,
 })
 // November 2026: the 1st, 8th, 15th, 22nd, and 29th are Sundays.
-const context = (over: Partial<MonthContext> = {}): MonthContext => ({ ...periodOf(over.month ?? '2026-11', 0), current: '2026-11', today: '2026-11-12', since: '2026-11-01', holidays: [], leave: [], ...over })
+const context = (over: Partial<MonthContext> = {}): MonthContext => {
+  const period = { ...periodOf(over.month ?? '2026-11', 0), ...over }
+  return { ...period, current: '2026-11', today: '2026-11-12', since: '2026-11-01', holidays: [], leave: [], days_off: weeklyDaysOff({ current: DEFAULT_WORK_DAYS, past: [] }, period), ...over }
+}
 const kinds = (entries: ReturnType<typeof monthDays>) => entries.map((entry) => `${entry.date.slice(8)}:${entry.kind}`)
 
 describe('monthDays', () => {
@@ -35,6 +39,11 @@ describe('monthDays', () => {
       { date: '2026-11-08', kind: 'day-off', name: 'Hari Minggu' },
       { date: '2026-11-07', kind: 'leave', type: 'sick' },
     ])
+  })
+
+  it('names whichever weekday the shift does not work', () => {
+    const entries = monthDays(context({ since: '2026-11-06', today: '2026-11-08', days_off: ['2026-11-06', '2026-11-07'] }), [])
+    expect(entries.map((entry) => entry.kind === 'day-off' && entry.name)).toEqual(['Hari Sabtu', 'Hari Jumat']) // Sunday the 8th is today, a work day
   })
 
   it('shows today when it is on leave or a day off', () => {

@@ -11,7 +11,6 @@ Spec: [SPEC.md](./SPEC.md). Update this file in the same commit as the work it t
 
 Rules for every step:
 - Keep `check`, `test`, and `build` green at the end of the step.
-- No `Co-Authored-By` lines in commits.
 - No remote deploy, secret change, bucket creation, or push without asking the user.
 - Each feature follows the starter layering: `contract.ts` → `server.ts` → `AbsensiDb` RPC → thin routes. Add tests in `tests/` for server rules (geofence, late, one check-in per day, ownership).
 
@@ -138,10 +137,18 @@ Rules for every step:
 ### 14. Leave and dashboard fixes (2026-12-26, not released)
 - [x] An admin can take back an approved leave, and an employee can withdraw a pending request. Before, a leave approved by mistake blocked check-in and a new request on its dates, with no way out.
 - [x] The dashboard follows each employee's own work date, so a night shift stays present after midnight, and counts nobody as "not here yet" on a Sunday or holiday.
-- [ ] Offered next (not decided): work days per shift (only Sunday is a day off now), a minimum or approval for overtime, employees asking for a correction themselves, employee import from CSV, leave balances, a photo retention period.
+- [ ] Offered next (not decided): a minimum or approval for overtime, employees asking for a correction themselves, employee import from CSV, leave balances, a photo retention period.
+
+### 15. Work days per shift (2026-12-26, not released)
+- [x] Migration `absensi_0010_work_days`: `shifts.work_days` (default Monday to Saturday, as before) and `work_day_history`.
+- [x] Late, overtime, the dashboard, the recap, and the employee's History follow the days of the employee's shift on that date.
+- [x] The shift dialog picks the days (also for a 24-hour set) and, when people already work the shift, the date a change applies from.
+- [x] Tests: `src/features/absensi/work-days.test.ts`.
+- [ ] Not built: working public holidays as ordinary days, and schedules that rotate by date.
 
 ## Log
 
+- 2026-12-26: The user dropped the rule against `Co-Authored-By` lines in commits.
 - 2026-12-24: Released `absensi/v0.2.0`. Upgrading from 0.1.0 runs migration `absensi_0009`; there is no way back to 0.1.0 after it.
 
 - 2026-11-08: The Durable Object class is renamed from the starter's generic `Db` to `AbsensiDb`, named after the project. Safe because nothing was deployed yet; after a first deploy the same rename needs `renamed_classes` in the Wrangler migrations. The change touches `wrangler.jsonc`, `src/server/db.ts`, `src/index.tsx`, `src/cloudflare-env.d.ts`, and the two bridge scripts, which now read the class name from `wrangler.jsonc`. Local dev data moves to `.wrangler/state/v3/do/absensi-AbsensiDb`; the old `absensi-Db` folder is left in place. `main` still says "do not rename"; changing that is a separate commit on `main`.

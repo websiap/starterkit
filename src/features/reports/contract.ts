@@ -13,7 +13,7 @@ export type DashboardSummary = {
   /** The dates of the check-ins counted in `present` (and always `date`): around midnight a shift may belong to yesterday or tomorrow. */
   from: string
   to: string
-  /** Why today is a day off (a holiday's name or "Hari Minggu"), or null on a work day. */
+  /** Why today is a day off for everyone (a holiday's name, or a weekday no active employee's shift works), or null. */
   day_off: string | null
   /** Active employees, each in exactly one of `present`, `off`, `on_leave`, and `absent`. */
   total: number
@@ -61,7 +61,7 @@ export type RecapRow = {
   name: string
   position: string
   active: boolean
-  /** Days up to today (from the employee's start) that are not a Sunday or holiday; today counts once it has attendance or leave. */
+  /** Days up to today (from the employee's start) that are not a day off (a holiday, or a weekday the shift does not work); today counts once it has attendance or leave. */
   work_days: number
   /** Days with attendance, on work days and days off. */
   present: number

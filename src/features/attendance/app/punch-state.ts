@@ -2,7 +2,7 @@
 // and what a check-out now would record. No React, so they are unit tested in tests/punch-state.test.ts.
 import { utcToLocalInput } from '@/features/common/time'
 import { distanceMeters, MAX_ACCURACY_M, type Position, type TodayStatus, type WorkLocation } from '../contract'
-import { isDayOff, minutesSince, workHours } from '../hours'
+import { minutesSince, workHours } from '../hours'
 
 export type Fix = { position: Position | null; error: string | null }
 
@@ -54,17 +54,15 @@ export function outsideWarning(nearest: Nearest | null): string | undefined {
 
 /**
  * Minutes a check-out at `now` would record as leaving early, computed as the server does (`workHours` with the employee's current
- * shift and the row's own date). The holiday list is only known for today: for an overnight row dated yesterday only Sunday counts as
- * a day off, so a check-out after a holiday night shift may be warned about wrongly. The warning never blocks anything.
+ * shift and the row's own date). The warning never blocks anything.
  */
-export function earlyLeaveMinutes(today: Pick<TodayStatus, 'record' | 'employee' | 'date' | 'day_off' | 'timezone'>, now: number): number {
+export function earlyLeaveMinutes(today: Pick<TodayStatus, 'record' | 'employee' | 'record_day_off' | 'timezone'>, now: number): number {
   const { record } = today
   const shift = today.employee?.shift
   if (!record || record.check_out_at || !shift) return 0
-  const dayOff = isDayOff(record.date, record.date === today.date && today.day_off !== null)
   const minutesOf = (iso: string) => {
     const local = utcToLocalInput(iso, today.timezone)
     return minutesSince(record.date, local.slice(0, 10), Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16)))
   }
-  return workHours({ shift, dayOff, inMinutes: minutesOf(record.check_in_at), outMinutes: minutesOf(new Date(now).toISOString()) }).early_min
+  return workHours({ shift, dayOff: today.record_day_off, inMinutes: minutesOf(record.check_in_at), outMinutes: minutesOf(new Date(now).toISOString()) }).early_min
 }

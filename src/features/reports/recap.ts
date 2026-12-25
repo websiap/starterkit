@@ -1,8 +1,9 @@
 import { localTime, periodHolidays, startDate, OPEN_WINDOW_MS } from '@/features/attendance/server'
 import { getSettings } from '@/features/attendance/config'
-import { isDayOff } from '@/features/attendance/hours'
-import { monthDays, periodAt, periodOf } from '@/features/attendance/month'
+import { monthDays, periodAt, periodOf, weeklyDaysOff } from '@/features/attendance/month'
 import type { LeaveType } from '@/features/leave/contract'
+import { pastWorkDays } from '@/features/shifts/rules'
+import { DEFAULT_WORK_DAYS } from '@/features/shifts/work-days'
 import type { MonthRecap, RecapRow } from './contract'
 import { toCsv } from './csv'
 
@@ -31,13 +32,14 @@ export function monthRecap(sql: SqlStorage, requested: string | undefined, now: 
   const { from, to } = period
   const holidays = periodHolidays(sql, period)
   const holidayDates = new Set(holidays.map((holiday) => holiday.date))
+  const past = pastWorkDays(sql, from)
   const attendance = byUser(sql.exec<Punches>('SELECT user_id, date, check_in_at, check_out_at, late, late_min, early_min, overtime_min FROM attendance WHERE date BETWEEN ? AND ? ORDER BY date', from, to).toArray())
   const leaves = byUser(sql.exec<Leave>(`SELECT user_id, type, start_date, end_date FROM leave_requests WHERE status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date`, to, from).toArray())
   const sessions = byUser(sql.exec<{ user_id: number; start_at: string; end_at: string }>('SELECT user_id, start_at, end_at FROM incidental_work WHERE date BETWEEN ? AND ? AND start_at IS NOT NULL AND end_at IS NOT NULL', from, to).toArray())
-  const employees = sql.exec<{ user_id: number; username: string; name: string; position: string; active: number; joined_on: string | null; created_at: string; first: string | null }>(
-    `SELECT employees.user_id, users.username, employees.name, employees.position, users.active, employees.joined_on, employees.created_at,
+  const employees = sql.exec<{ user_id: number; username: string; name: string; position: string; active: number; joined_on: string | null; created_at: string; work_days: string | null; first: string | null }>(
+    `SELECT employees.user_id, users.username, employees.name, employees.position, users.active, employees.joined_on, employees.created_at, shifts.work_days,
       (SELECT min(date) FROM attendance WHERE attendance.user_id = employees.user_id) AS first
-    FROM employees JOIN users ON users.id = employees.user_id ORDER BY employees.name COLLATE NOCASE, employees.id`).toArray()
+    FROM employees JOIN users ON users.id = employees.user_id LEFT JOIN shifts ON shifts.id = employees.shift_id ORDER BY employees.name COLLATE NOCASE, employees.id`).toArray()
   const forgottenBefore = new Date(now.getTime() - OPEN_WINDOW_MS).toISOString()
 
   const rows: RecapRow[] = []
@@ -53,10 +55,11 @@ export function monthRecap(sql: SqlStorage, requested: string | undefined, now: 
       incidental_min: incidental.reduce((sum, session) => sum + Math.max(0, Math.round((Date.parse(session.end_at) - Date.parse(session.start_at)) / 60_000)), 0),
     }
     const until = active ? today : punches.at(-1)?.date ?? ''
-    const context = { from, to, today: until, since: startDate(employee, timezone), holidays, leave: leaves.get(employee.user_id) ?? [] }
+    const daysOff = weeklyDaysOff({ current: employee.work_days ?? DEFAULT_WORK_DAYS, past: past.get(employee.user_id) ?? [] }, period)
+    const context = { from, to, days_off: daysOff, today: until, since: startDate(employee, timezone), holidays, leave: leaves.get(employee.user_id) ?? [] }
     for (const day of monthDays(context, punches)) {
       if (day.kind === 'day-off') continue
-      const dayOff = isDayOff(day.date, holidayDates.has(day.date))
+      const dayOff = holidayDates.has(day.date) || daysOff.includes(day.date)
       if (!dayOff) row.work_days++
       if (day.kind === 'leave') row.leave[day.type]++
       else if (day.kind === 'missing') row.missing++

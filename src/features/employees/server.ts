@@ -1,6 +1,9 @@
 import { isFailure, type Failure } from '@/features/common/contract'
+import { getSettings } from '@/features/attendance/config'
+import { localTime } from '@/features/attendance/server'
 import { createUser } from '@/features/auth/server'
 import type { ListPage } from '@/features/list/contract'
+import { leaveShift } from '@/features/shifts/rules'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { parseCreateEmployee, parseEmployeeProfile, type Employee, type EmployeeProfile } from './contract'
 
@@ -83,13 +86,17 @@ export async function createEmployee(storage: Storage, pepper: string, token: st
   }
 }
 
-export function updateEmployee(storage: Storage, id: number, value: unknown): Employee | Failure {
+/** A new shift with other work days applies from today: the days before keep the old ones (shifts/rules.ts). */
+export function updateEmployee(storage: Storage, id: number, value: unknown, now: Date): Employee | Failure {
   const profile = parseEmployeeProfile(value)
   if (!profile) return invalid
   const { sql } = storage
   const bad = checkReferences(sql, profile)
   if (bad) return bad
   return storage.transactionSync(() => {
+    const old = sql.exec<{ user_id: number; shift_id: number | null }>('SELECT user_id, shift_id FROM employees WHERE id = ?', id).toArray()[0]
+    // A first shift says nothing about the time before it, so it applies to all of it.
+    if (old && old.shift_id !== null && old.shift_id !== profile.shift_id) leaveShift(sql, old.user_id, old.shift_id, localTime(now, getSettings(sql).timezone).date)
     const updated = sql.exec(`UPDATE employees SET name = ?, position = ?, phone = ?, address = ?, joined_on = ?, shift_id = ?, base_salary = ?,
       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? RETURNING id`, profile.name, profile.position, profile.phone, profile.address, profile.joined_on, profile.shift_id, profile.base_salary, id).toArray()
     if (!updated.length) return missing

@@ -264,10 +264,24 @@ const plugin = definePlugin({
     INSERT INTO photo_trash (key) SELECT OLD.end_photo WHERE OLD.end_photo IS NOT NULL;
   END;`,
     },
+    {
+      // The days of the week a shift works (shifts/work-days.ts). Until now every shift worked Monday to Saturday, which stays the default.
+      // `work_day_history` holds the days that applied to an employee up to and including `until`, before a change,
+      // and the shift they came from (no foreign key: that shift may be deleted). See shifts/rules.ts.
+      name: 'absensi_0010_work_days',
+      sql: `ALTER TABLE shifts ADD COLUMN work_days TEXT NOT NULL DEFAULT '123456' CHECK(length(work_days) BETWEEN 1 AND 7 AND work_days NOT GLOB '*[^0-6]*');
+  CREATE TABLE work_day_history (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    until TEXT NOT NULL CHECK(until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    work_days TEXT NOT NULL CHECK(length(work_days) BETWEEN 1 AND 7 AND work_days NOT GLOB '*[^0-6]*'),
+    shift_id INTEGER NOT NULL,
+    PRIMARY KEY (user_id, until)
+  ) WITHOUT ROWID;`,
+    },
   ],
   rpc: {
     absensiListShifts: read(({ sql }, search: string) => shifts.listShifts(sql, search)),
-    absensiSaveShift: write(({ sql }, input: ShiftInput, id?: number) => shifts.saveShift(sql, input, id)),
+    absensiSaveShift: write(({ storage }, input: ShiftInput, id?: number) => shifts.saveShift(storage, input, id, new Date())),
     absensiCreateShiftSet: write(({ storage }, inputs: ShiftInput[]) => shifts.createShiftSet(storage, inputs)),
     absensiDeleteShift: write(({ sql }, id: number) => shifts.deleteShift(sql, id)),
     /** The import from the old app and the demo data (scripts/deliver.mjs). A deployed Worker has no route to it. */
@@ -281,7 +295,7 @@ const plugin = definePlugin({
     absensiDeleteLocation: write(({ sql }, id: number) => locations.deleteLocation(sql, id)),
     absensiListEmployees: read(({ sql }, search: string) => employees.listEmployees(sql, search)),
     absensiCreateEmployee: write(({ env, storage }, token: string | null, input: unknown) => employees.createEmployee(storage, env.AUTH_PEPPER, token, input)),
-    absensiUpdateEmployee: write(({ storage }, id: number, input: unknown) => employees.updateEmployee(storage, id, input)),
+    absensiUpdateEmployee: write(({ storage }, id: number, input: unknown) => employees.updateEmployee(storage, id, input, new Date())),
     absensiTodayStatus: read(({ sql }, userId: number) => attendance.getToday(sql, userId, new Date())),
     absensiCheckIn: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => attendance.checkIn(sql, userId, position, photoKey, new Date(), face)),
     absensiCheckOut: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => attendance.checkOut(sql, userId, position, photoKey, new Date(), face)),

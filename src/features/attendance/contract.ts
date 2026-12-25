@@ -49,8 +49,10 @@ export type TodayStatus = {
   record: AttendanceRecord | null
   late_tolerance_min: number
   timezone: Timezone
-  /** Why today is a day off (a holiday's name, or `Hari Minggu`), or null on a work day. Nothing is late then, and the whole stay counts as overtime. */
+  /** Why today is a day off (a holiday's name, or the weekday the shift does not work, `Hari Minggu`), or null on a work day. Nothing is late then, and the whole stay counts as overtime. */
   day_off: string | null
+  /** The same for the date of `record`, which may be yesterday's or tomorrow's. False without a record. */
+  record_day_off: boolean
   /** Approved leave covering today. Check-in is refused while it lasts. */
   leave: { type: LeaveType; end_date: string } | null
   /** Face verification: whether punches must match the enrolled face (admin setting), and whether this employee has enrolled one. */
@@ -79,7 +81,9 @@ export type MonthContext = Period & {
    * created; never before `joined_on`. Null without an employee profile. Earlier days are not listed.
    */
   since: string | null
-  /** Listed holidays of the period (Sundays are not stored: they are always a day off). */
+  /** Dates of the period on which the employee's shift does not work, by the work days that applied then. */
+  days_off: string[]
+  /** Listed holidays of the period. */
   holidays: Holiday[]
   /** The employee's approved leave overlapping the period. */
   leave: { type: LeaveType; start_date: string; end_date: string }[]

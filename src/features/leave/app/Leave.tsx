@@ -59,7 +59,7 @@ function LeaveDialog({ today, onClose, onDone }: { today: string; onClose: () =>
     <div className="grid grid-cols-2 gap-4">
       <div className="space-y-2"><Label htmlFor="leave-start">Tanggal mulai</Label><Input id="leave-start" type="date" required value={start} onChange={(e) => { setStart(e.target.value); if (e.target.value > end) setEnd(e.target.value) }} /></div>
       <div className="space-y-2"><Label htmlFor="leave-end">Tanggal selesai</Label><Input id="leave-end" type="date" required min={start} value={end} onChange={(e) => setEnd(e.target.value)} /></div>
-      {days > 0 && <p className={`col-span-2 -mt-2 text-sm ${days > LEAVE_LIMITS.maxDays ? 'text-destructive' : 'text-muted-foreground'}`} aria-live="polite">{days} hari kalender, termasuk hari Minggu dan libur.{days > LEAVE_LIMITS.maxDays ? ` Paling lama ${LEAVE_LIMITS.maxDays} hari per pengajuan.` : ''}</p>}
+      {days > 0 && <p className={`col-span-2 -mt-2 text-sm ${days > LEAVE_LIMITS.maxDays ? 'text-destructive' : 'text-muted-foreground'}`} aria-live="polite">{days} hari kalender, termasuk hari libur.{days > LEAVE_LIMITS.maxDays ? ` Paling lama ${LEAVE_LIMITS.maxDays} hari per pengajuan.` : ''}</p>}
     </div>
     <div className="space-y-2">
       <Label htmlFor="leave-reason">Alasan</Label>

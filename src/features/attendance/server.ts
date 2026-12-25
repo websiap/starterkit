@@ -3,10 +3,12 @@ import type { ListPage } from '@/features/list/contract'
 import { isEnrolled, verifyFace } from '@/features/face/server'
 import { activeLeave, leaveBlockMessage } from '@/features/leave/server'
 import { holidayName } from '@/features/holidays/server'
+import { workRuleOf } from '@/features/shifts/rules'
+import { dayOffLabel, isWorkDay, workDaysOn } from '@/features/shifts/work-days'
 import { getSettings } from '@/features/attendance/config'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { isDayOff, minutesSince, shiftDate, workHours, type Hours, type ShiftTimes } from './hours'
-import { periodAt, periodOf } from './month'
+import { minutesSince, shiftDate, workHours, type Hours, type ShiftTimes } from './hours'
+import { periodAt, periodOf, weeklyDaysOff } from './month'
 import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type MonthContext, type AttendanceRow, type Period, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
 
 // Runs inside the Db Durable Object. Every function takes the current time so tests can control it.
@@ -107,8 +109,9 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   const profile = profileOf(sql, userId)
   // Around midnight the shift may belong to yesterday or tomorrow (`shiftDate`): the record, leave, and day off of that day count.
   const workDate = shiftDate(date, minutes, shiftOf(profile))
-  const base = { date, day_off: dayOffName(sql, workDate), late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
-  if (!profile) return { ...base, employee: null, record: null, leave: null, face: { required: settings.require_face, enrolled: false } }
+  const base = { date, day_off: dayOffName(sql, userId, workDate), late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
+  if (!profile) return { ...base, employee: null, record: null, record_day_off: false, leave: null, face: { required: settings.require_face, enrolled: false } }
+  const record = currentRecord(sql, userId, workDate, now)
   return {
     ...base,
     employee: {
@@ -116,24 +119,24 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
       shift: profile.shift_name ? { name: profile.shift_name, start_time: profile.start_time!, end_time: profile.end_time! } : null,
       locations: locationsOf(sql, profile.id),
     },
-    record: currentRecord(sql, userId, workDate, now),
+    record,
+    record_day_off: record !== null && dayOffName(sql, userId, record.date) !== null,
     leave: activeLeave(sql, userId, workDate),
     face: { required: settings.require_face, enrolled: isEnrolled(sql, userId) },
   }
 }
 
-/** Why nobody has to work on `date`: the holiday's name or the Sunday, or null on a work day. */
-export const dayOffName = (sql: SqlStorage, date: string): string | null => holidayName(sql, date) ?? (isDayOff(date, false) ? 'Hari Minggu' : null)
-
-export const isHoliday = (sql: SqlStorage, date: string): boolean => sql.exec('SELECT 1 FROM holidays WHERE date = ?', date).toArray().length > 0
+/** Why the employee does not have to work on `date`: the holiday's name, or the weekday their shift did not work then. Null on a work day. */
+export const dayOffName = (sql: SqlStorage, userId: number, date: string): string | null =>
+  holidayName(sql, date) ?? (isWorkDay(workDaysOn(workRuleOf(sql, userId), date), date) ? null : dayOffLabel(date))
 
 /**
- * The late flag and work-time minutes of a row dated `date` for the hours in `shift`. `outAt` is null while the check-in is open.
- * A Sunday or listed holiday is never late, and the whole stay counts as overtime.
+ * The late flag and work-time minutes of the employee's row dated `date` for the hours in `shift`. `outAt` is null while the check-in is open.
+ * A day off (`dayOffName`) is never late, and the whole stay counts as overtime.
  */
-export function evaluate(sql: SqlStorage, shift: ShiftTimes | null, date: string, inAt: Date, outAt: Date | null): Hours & { late: boolean } {
+export function evaluate(sql: SqlStorage, userId: number, shift: ShiftTimes | null, date: string, inAt: Date, outAt: Date | null): Hours & { late: boolean } {
   const settings = getSettings(sql)
-  const dayOff = isDayOff(date, isHoliday(sql, date))
+  const dayOff = dayOffName(sql, userId, date) !== null
   const minutesOf = (at: Date) => { const local = localTime(at, settings.timezone); return minutesSince(date, local.date, local.minutes) }
   const inMinutes = minutesOf(inAt)
   const hours = workHours({ shift, dayOff, inMinutes, outMinutes: outAt ? minutesOf(outAt) : null })
@@ -160,7 +163,7 @@ export function checkIn(sql: SqlStorage, userId: number, position: Position, pho
   if ('error' in fence) return fence
   const verified = settings.require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  const hours = evaluate(sql, shift, date, now, null)
+  const hours = evaluate(sql, userId, shift, date, now, null)
   const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, check_in_face, late, late_min, shift_start, shift_end)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null,
     hours.late ? 1 : 0, hours.late_min, shift.start_time, shift.end_time).one().id
@@ -180,7 +183,7 @@ export function checkOut(sql: SqlStorage, userId: number, position: Position, ph
   if ('error' in fence) return fence
   const verified = getSettings(sql).require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  const hours = evaluate(sql, recordedShift(sql, current.id, userId), current.date, new Date(current.check_in_at), now)
+  const hours = evaluate(sql, userId, recordedShift(sql, current.id, userId), current.date, new Date(current.check_in_at), now)
   sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ?, check_out_face = ?, early_min = ?, overtime_min = ? WHERE id = ?',
     now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null, hours.early_min, hours.overtime_min, current.id)
   return recordById(sql, current.id)
@@ -220,11 +223,12 @@ export function monthContext(sql: SqlStorage, userId: number, requested: string 
   const period = requested === undefined ? current : periodOf(requested, endDay)
   const { from, to } = period
   const profile = sql.exec<{ joined_on: string | null; created_at: string }>('SELECT joined_on, created_at FROM employees WHERE user_id = ?', userId).toArray()[0]
-  if (!profile) return { ...period, current: current.month, today, since: null, holidays: [], leave: [] }
+  if (!profile) return { ...period, current: current.month, today, since: null, days_off: [], holidays: [], leave: [] }
   const first = sql.exec<{ date: string | null }>('SELECT min(date) AS date FROM attendance WHERE user_id = ?', userId).one().date
   const since = startDate({ ...profile, first }, timezone)
   return {
     ...period, current: current.month, today, since,
+    days_off: weeklyDaysOff(workRuleOf(sql, userId), period),
     holidays: periodHolidays(sql, period),
     leave: sql.exec<MonthContext['leave'][number]>(`SELECT type, start_date, end_date FROM leave_requests WHERE user_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date`, userId, to, from)
       .toArray().map(({ type, start_date, end_date }) => ({ type, start_date, end_date })),

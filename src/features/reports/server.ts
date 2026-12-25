@@ -1,8 +1,11 @@
 import { distanceMeters } from '@/features/attendance/contract'
 import { addDays, shiftDate } from '@/features/attendance/hours'
-import { dayOffName, localTime, OPEN_WINDOW_MS } from '@/features/attendance/server'
+import { localTime, OPEN_WINDOW_MS } from '@/features/attendance/server'
 import { isId, isIsoDate, type Failure } from '@/features/common/contract'
+import { holidayName } from '@/features/holidays/server'
 import type { ListPage } from '@/features/list/contract'
+import { pastWorkDays } from '@/features/shifts/rules'
+import { DEFAULT_WORK_DAYS, dayOffLabel, isWorkDay, workDaysOn } from '@/features/shifts/work-days'
 import { getSettings } from '@/features/attendance/config'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { EXPORT_MAX_ROWS, type AuditEntry, type DashboardSummary, type ReportDetail, type ReportRow } from './contract'
@@ -22,8 +25,8 @@ type Punch = { user_id: number; date: string; check_in_at: string; check_out_at:
 export function getDashboard(sql: SqlStorage, now: Date): DashboardSummary {
   const { timezone } = getSettings(sql)
   const { date, minutes } = localTime(now, timezone)
-  const employees = sql.exec<{ user_id: number; name: string; shift: string | null; start_time: string | null; end_time: string | null }>(
-    `SELECT employees.user_id, employees.name, shifts.name AS shift, shifts.start_time, shifts.end_time
+  const employees = sql.exec<{ user_id: number; name: string; shift: string | null; start_time: string | null; end_time: string | null; work_days: string | null }>(
+    `SELECT employees.user_id, employees.name, shifts.name AS shift, shifts.start_time, shifts.end_time, shifts.work_days
     FROM employees JOIN users ON users.id = employees.user_id LEFT JOIN shifts ON shifts.id = employees.shift_id
     WHERE users.active = 1 ORDER BY shifts.start_time IS NULL, shifts.start_time, employees.name COLLATE NOCASE`).toArray()
 
@@ -37,14 +40,19 @@ export function getDashboard(sql: SqlStorage, now: Date): DashboardSummary {
   }
   const leaves = sql.exec<{ user_id: number; start_date: string; end_date: string }>(
     `SELECT user_id, start_date, end_date FROM leave_requests WHERE status = 'approved' AND start_date <= ? AND end_date >= ?`, addDays(date, 1), addDays(date, -1)).toArray()
-  const daysOff = new Map([-1, 0, 1].map((offset) => addDays(date, offset)).map((day) => [day, dayOffName(sql, day)]))
+  const holidays = new Map([-1, 0, 1].map((offset) => addDays(date, offset)).map((day) => [day, holidayName(sql, day)]))
+  const past = pastWorkDays(sql, addDays(date, -1))
+  const worksOn = (employee: { user_id: number; work_days: string | null }, day: string) =>
+    isWorkDay(workDaysOn({ current: employee.work_days ?? DEFAULT_WORK_DAYS, past: past.get(employee.user_id) ?? [] }, day), day)
+  const nobodyWorks = employees.length > 0 && !employees.some((employee) => worksOn(employee, date))
 
   const summary: DashboardSummary = {
-    date, from: date, to: date, timezone, day_off: daysOff.get(date) ?? null, total: employees.length, present: 0, late: 0, still_in: 0, on_leave: 0, off: 0, absent: 0,
+    date, from: date, to: date, timezone, day_off: holidays.get(date) ?? (nobodyWorks ? dayOffLabel(date) : null), total: employees.length, present: 0, late: 0, still_in: 0, on_leave: 0, off: 0, absent: 0,
     pending_leave: sql.exec<{ n: number }>(`SELECT count(*) AS n FROM leave_requests WHERE status = 'pending'`).one().n,
     absent_list: [],
   }
-  for (const { user_id, name, shift, start_time, end_time } of employees) {
+  for (const employee of employees) {
+    const { user_id, name, shift, start_time, end_time } = employee
     const workDate = shiftDate(date, minutes, start_time && end_time ? { start_time, end_time } : null)
     const punch = open.get(user_id) ?? byDate.get(`${user_id} ${workDate}`)
     if (punch) {
@@ -53,7 +61,7 @@ export function getDashboard(sql: SqlStorage, now: Date): DashboardSummary {
       if (punch.check_out_at === null) summary.still_in++
       if (punch.date < summary.from) summary.from = punch.date
       if (punch.date > summary.to) summary.to = punch.date
-    } else if (daysOff.get(workDate)) summary.off++
+    } else if (holidays.get(workDate) || !worksOn(employee, workDate)) summary.off++
     else if (leaves.some((leave) => leave.user_id === user_id && leave.start_date <= workDate && workDate <= leave.end_date)) summary.on_leave++
     else {
       summary.absent++

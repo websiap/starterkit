@@ -2,6 +2,8 @@
 // Late, early-leave, and overtime minutes of one attendance row, ported from the old app's Penghitung class but done in
 // minutes on one continuous timeline, so a shift that ends after midnight needs no special cases.
 
+import { DEFAULT_WORK_DAYS, isWorkDay } from '@/features/shifts/work-days'
+
 export type Hours = { late_min: number; early_min: number; overtime_min: number }
 export type ShiftTimes = { start_time: string; end_time: string }
 
@@ -9,8 +11,8 @@ export const NO_HOURS: Hours = { late_min: 0, early_min: 0, overtime_min: 0 }
 
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 
-/** A Sunday is always a day off; any other day is one only when it is on the holiday list. */
-export const isDayOff = (date: string, holiday: boolean) => holiday || new Date(`${date}T00:00:00Z`).getUTCDay() === 0
+/** A listed holiday, or a day of the week outside the shift's work days. */
+export const isDayOff = (date: string, holiday: boolean, workDays: string = DEFAULT_WORK_DAYS) => holiday || !isWorkDay(workDays, date)
 
 /** Minutes from local midnight of `date` to the local wall-clock moment (`atDate`, `atMinutes`). Later days give more than 1440. */
 export const minutesSince = (date: string, atDate: string, atMinutes: number) =>

@@ -6,7 +6,7 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 
 - **Absen**: a clock, a status line, and four tiles: Check In, Laporan Awal, Laporan Akhir, Check Out. A punch needs a position inside one of the employee's work locations (geofence, within a 200 m GPS accuracy) and a selfie. Late is decided by the server from the shift and a tolerance. The two work reports (photo and note) are optional and never block check-out.
 - **Riwayat**: a month at a time, with the selfies and reports.
-- **Lembur**: start and finish incidental overtime with an instruction, a selfie, and a GPS fix. Time after the shift end and on Sundays or holidays is counted automatically on the attendance history.
+- **Lembur**: start and finish incidental overtime with an instruction, a selfie, and a GPS fix. Time after the shift end and on days off (holidays, and weekdays the shift does not work) is counted automatically on the attendance history.
 - **Izin**: file a leave request (annual, sick, special; up to 90 days; optional image attachment) and follow its status; a pending request can be withdrawn. Approved leave blocks check-in on the days it covers.
 - **Akun → Wajah saya**: register a face (once, camera only, with consent). Used only when the admin requires face verification.
 
@@ -16,7 +16,7 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 - **Laporan**: attendance per day with filters (dates, employee, shift, status), a detail page (both punches, distance from the location, selfies, work reports, audit trail), a CSV export, and audited corrections (add a row, change times, with a required reason).
 - **Rekap bulanan**: one line per employee for a month (present, late, leave, days without a record, overtime), with a CSV export for payroll.
 - **Demo data**: `bun run seed` fills an app without employees with about three months of fictional data (`bun run seed -- --help`; `bun run dev` must be running).
-- **Karyawan, Shift, Lokasi**: master data. A new employee gets a temporary password and a profile (shift, work locations) in one step; **Reset data wajah** lets them register again.
+- **Karyawan, Shift, Lokasi**: master data. A shift has its hours and its work days (Monday to Friday, every day, ...); a change of days applies from a date, so older recaps stay as they were. A new employee gets a temporary password and a profile (shift, work locations) in one step; **Reset data wajah** lets them register again.
 - **Izin**: approve or reject a request, and take back an approval given by mistake. **Pengguna**: accounts. Admins do **not** check in.
 - **Pengaturan**: late tolerance, timezone (WIB, WITA, WIT), **allow picking a photo** (off: the camera is the only way), and **require face verification** (off: a selfie is enough; on: check-in and check-out must match the registered face). They are declared in `src/features/attendance/settings.ts` and edited in the "Absensi" card of `/admin/settings`; code reads them through `getSettings(sql)` in `src/features/attendance/config.ts`.
 

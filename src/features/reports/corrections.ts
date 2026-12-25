@@ -39,7 +39,7 @@ export function createCorrection(storage: Storage, adminId: number, input: NewCo
   const date = shiftDate(local.date, local.minutes, shift)
   if (sql.exec('SELECT 1 FROM attendance WHERE user_id = ? AND date = ?', input.user_id, date).toArray().length) return taken
   const id = storage.transactionSync(() => {
-    const hours = evaluate(sql, shift, date, times.inAt, times.outAt)
+    const hours = evaluate(sql, input.user_id, shift, date, times.inAt, times.outAt)
     const created = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, check_in_at, late, late_min, early_min, overtime_min, check_out_at, corrected_by, corrected_at, shift_start, shift_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       input.user_id, date, times.inAt.toISOString(), hours.late ? 1 : 0, hours.late_min, hours.early_min, hours.overtime_min, times.outAt?.toISOString() ?? null, adminId, now.toISOString(), shift?.start_time ?? null, shift?.end_time ?? null).one().id
     sql.exec('INSERT INTO attendance_audit (attendance_id, admin_id, note, before_in, before_out, after_in, after_out) VALUES (?, ?, ?, NULL, NULL, ?, ?)',
@@ -68,7 +68,7 @@ export function updateCorrection(storage: Storage, adminId: number, id: number, 
   const date = local.date === before.date && dated === shiftDate(before.date, before.minutes, shift) ? row.date : dated
   if (date !== row.date && sql.exec('SELECT 1 FROM attendance WHERE user_id = ? AND date = ? AND id <> ?', row.user_id, date, id).toArray().length) return taken
   storage.transactionSync(() => {
-    const hours = evaluate(sql, shift, date, times.inAt, times.outAt)
+    const hours = evaluate(sql, row.user_id, shift, date, times.inAt, times.outAt)
     sql.exec('UPDATE attendance SET date = ?, check_in_at = ?, late = ?, late_min = ?, early_min = ?, overtime_min = ?, check_out_at = ?, corrected_by = ?, corrected_at = ?, shift_start = ?, shift_end = ? WHERE id = ?',
       date, inIso, hours.late ? 1 : 0, hours.late_min, hours.early_min, hours.overtime_min, outIso, adminId, now.toISOString(), shift?.start_time ?? null, shift?.end_time ?? null, id)
     // Without a check-out there is no punch left to describe: drop its fix, selfie, and face distance (the old times stay in the audit trail).

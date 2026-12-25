@@ -24,7 +24,7 @@ const columns: Column<Holiday>[] = [
 ]
 
 function HolidayDialog({ holiday, onClose, onDone }: { holiday?: Holiday; onClose: () => void; onDone: (message: string) => void }) {
-  return <FormDialog title={holiday ? 'Ubah hari libur' : 'Tambah hari libur'} description="Hari Minggu otomatis libur dan tidak perlu ditambahkan."
+  return <FormDialog title={holiday ? 'Ubah hari libur' : 'Tambah hari libur'} description="Libur mingguan (seperti hari Minggu) mengikuti hari kerja di halaman Shift dan tidak perlu ditambahkan."
     submit="Simpan" busyLabel="Menyimpan…" onClose={onClose}
     onSubmit={async (data) => {
       if (holiday) await request(`/api/admin/holidays/${holiday.date}`, 'PUT', { name: data.get('name') })
@@ -50,7 +50,7 @@ export default function Holidays() {
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Hari libur</h1>
-        <p className="text-sm text-muted-foreground">Pada hari libur dan hari Minggu tidak ada keterlambatan, dan seluruh jam kerja dihitung sebagai lembur. Absen tetap boleh. Absensi yang sudah tercatat tidak berubah.</p>
+        <p className="text-sm text-muted-foreground">Pada hari libur, dan di luar hari kerja shift, tidak ada keterlambatan, dan seluruh jam kerja dihitung sebagai lembur. Absen tetap boleh. Absensi yang sudah tercatat tidak berubah.</p>
       </div>
       <Button onClick={() => setDialog({ kind: 'form' })}><Plus />Tambah hari libur</Button>
     </div>

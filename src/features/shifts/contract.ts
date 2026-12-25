@@ -1,4 +1,5 @@
-import { plainObject, text } from '@/features/common/contract'
+import { isIsoDate, plainObject, text } from '@/features/common/contract'
+import { parseWorkDays } from './work-days'
 
 export type Shift = {
   id: number
@@ -7,11 +8,18 @@ export type Shift = {
   start_time: string
   /** HH:MM. Earlier than `start_time` means the shift ends the next day. */
   end_time: string
+  /** The days of the week it works (work-days.ts). */
+  work_days: string
   created_at: string
   employee_count: number
 }
 
-export type ShiftInput = Pick<Shift, 'name' | 'start_time' | 'end_time'>
+export type ShiftInput = Pick<Shift, 'name' | 'start_time' | 'end_time'> & {
+  /** Left out: Monday to Saturday for a new shift, unchanged for an existing one. */
+  work_days?: string
+  /** Changing `work_days` of an existing shift: the first date the new days apply to. Default: today. */
+  work_days_from?: string
+}
 
 export const SHIFT_LIMITS = { name: 100 } as const
 export const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -22,7 +30,10 @@ export function parseShift(value: unknown): ShiftInput | null {
   const name = text(input.name, SHIFT_LIMITS.name, true)
   const { start_time, end_time } = input
   if (!name || typeof start_time !== 'string' || typeof end_time !== 'string' || !TIME.test(start_time) || !TIME.test(end_time) || start_time === end_time) return null
-  return { name, start_time, end_time }
+  const work_days = input.work_days === undefined ? undefined : parseWorkDays(input.work_days)
+  const { work_days_from } = input
+  if (work_days === null || (work_days_from !== undefined && !isIsoDate(work_days_from))) return null
+  return { name, start_time, end_time, work_days, work_days_from }
 }
 
 /** Into how many shifts a set can divide 24 hours. */
@@ -51,11 +62,13 @@ export function shiftSet(start: string, parts: number): ShiftInput[] {
   return starts.map((minutes, index) => ({ name: names[index]!, start_time: clock(minutes), end_time: clock(starts[(index + 1) % parts]!) }))
 }
 
-/** A set to create: the start of the first shift and a name for each. The hours are computed here, so a set never has a gap. */
+/** A set to create: the start of the first shift, a name for each, and the work days they share. The hours are computed here, so a set never has a gap. */
 export function parseShiftSet(value: unknown): ShiftInput[] | null {
   const input = plainObject(value)
   if (!input || typeof input.start_time !== 'string' || !TIME.test(input.start_time) || !Array.isArray(input.names)) return null
   const names = input.names.map((name) => text(name, SHIFT_LIMITS.name, true))
   if (!isShiftSetParts(names.length) || names.some((name) => !name)) return null
-  return shiftSet(input.start_time, names.length).map((shift, index) => ({ ...shift, name: names[index]! }))
+  const work_days = input.work_days === undefined ? undefined : parseWorkDays(input.work_days)
+  if (work_days === null) return null
+  return shiftSet(input.start_time, names.length).map((shift, index) => ({ ...shift, name: names[index]!, work_days }))
 }
