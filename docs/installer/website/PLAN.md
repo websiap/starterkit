@@ -60,6 +60,9 @@ Asked for by the user on 2026-12-26. Local commits, one per part. No migration. 
 - [x] The user enters both drafts on the live site (2026-12-26: Bimbel's page and notes, VaultKit's notes).
 - [x] VaultKit's page: texts, data sent, and pictures in `docs/installer/content/vaultkit.md`.
 - [ ] The user enters VaultKit's page on the live site.
+- [x] A one-line summary for the 31 other apps, and `scripts/enter-draft.ts` for several apps at once.
+- [ ] The user enters the summaries on the live site.
+- [ ] Whole drafts, one commit each, in this order: resto, absensi, school-payment, lms, silsilah, sebarayat.
 - [x] Browser check: `TC-38`.
 
 ## Progress log
@@ -74,3 +77,4 @@ Asked for by the user on 2026-12-26. Local commits, one per part. No migration. 
 - 2026-12-26: section 6, local commits, no migration. Checked at 360 and 1280 px with production's catalog, stub files in the local bucket, and the Bimbel draft filled in: `/`, `/aplikasi` with filters and without JavaScript, a filled and an unfilled app page, the history, the notes in `/admin/rilis`, the WhatsApp link on: no overflow and no page errors. The upgrade form ran with the site's real notes, but its Cloudflare answers, the installation, and the file were faked in the browser. Not tried: a real upgrade, and the dates of production's files.
 - 2026-12-26: `scripts/enter-draft.ts`. Tried in a terminal against a throwaway copy with its own data: a first run over an admin's own choices, a second run without changes, a wrong password, a refusal, Ctrl-C and a failure halfway and the run after it, and the resulting pages at 360 and 1280 px. Not tried: the live site.
 - 2026-12-26: the draft of VaultKit's page, from tag `vaultkit/v0.6.0` with an invented vault imported through its own page. Entered into a throwaway installer twice; the second run changed nothing. Checked at 360 and 1280 px.
+- 2026-12-26: summaries for 31 apps, each checked against the app's latest tag. The script takes several apps or `--semua`; tried in a terminal against a throwaway installer with all 33 apps: a refusal, a failure and Ctrl-C halfway, an app somebody else changed during the run, all drafts at once, and a second run without changes.

@@ -9,6 +9,7 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `vaultkit.md` | the whole page of VaultKit, checked against tag `vaultkit/v0.6.0`, and notes for its seven versions |
 | `vaultkit/*.webp` | its screenshots, in the order to upload them |
 | `vaultkit/contoh-isi.json` | invented vault contents, for new screenshots only: never uploaded to the installer |
+| the 31 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
@@ -16,12 +17,16 @@ Read a draft before entering it. A text describes one version: when a newer vers
 
 ```sh
 bun scripts/enter-draft.ts bimbel --url https://websiap.my.id
+bun scripts/enter-draft.ts resto absensi lms --url https://websiap.my.id   # several apps
+bun scripts/enter-draft.ts --semua --url https://websiap.my.id             # every draft in this folder
 ```
 
-Without `--url` it goes to the local dev server (`http://localhost:5173`; add `--url http://localhost:<port>` for another port). It checks the whole draft, asks for the admin username and password (not shown, not stored), lists what will change, and saves only after you type `ya`. It signs out at the end.
+Without `--url` it goes to the local dev server (`http://localhost:5173`; add `--url http://localhost:<port>` for another port). It checks every chosen draft, asks for the admin username and password (not shown, not stored), lists what will change, and saves only after you type `ya`: one sign-in and one `ya` for all apps. It signs out at the end.
 
 - It changes only what the draft holds. Tags, icon, featured, shown or hidden, the offered version, and the demo address of a draft without one stay as they are. A text an admin wrote is listed as a replacement (`old -> new`, or `DIGANTI`).
 - Running it again changes nothing, or continues after a failure. A picture counts as entered when its content, or its caption and kind, is already there: to replace a picture, delete the old one at `/admin/rilis` first.
+- With several apps it saves one app after the other. Before each it checks that nobody changed that app since the list was shown. At the first failure, or Ctrl-C, it stops and tells what is saved and what is not.
+- An app that has no release at the site is listed and skipped.
 - It never deletes a picture. Pictures the draft does not have are listed and stay, and the first one on the page stays the large one.
 - Notes for a version the installer does not have are listed and skipped.
 

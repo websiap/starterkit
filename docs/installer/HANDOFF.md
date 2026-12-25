@@ -4,17 +4,18 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 ## Where the work stands (2026-12-26)
 
-- **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`. Pushed up to `b63fa143a8`; nothing is half-done.
+- **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`. Pushed up to `b63fa143a8`; later commits are local.
 - **Current goal:** fill the app pages on the live site ([PLAN](./website/PLAN.md) §6, [SPEC](./website/SPEC.md) §3.2, §3.9).
 - **Production** runs `f67d49df93`, deployed by the user on 2026-12-26. The user entered both drafts there the same day with `scripts/enter-draft.ts`: Bimbel's page with 7 pictures and its notes, and VaultKit's release notes. **VaultKit's page texts and pictures are not entered yet**: they were written after that. Migration `installer_0008_app_pages` is applied and frozen: an older version refuses to start, so fix forward, no `wrangler rollback`; another column needs a new migration.
-- **Committed, not pushed:** the whole draft of VaultKit's page ([content/vaultkit.md](./content/vaultkit.md), 7 pictures, and `contoh-isi.json`, the invented vault they were taken from). Nothing to deploy: the script reads it from this folder.
-- **Checked locally (2026-12-26), all passed:** `bun run check`, the whole test suite, `bun run init-project --check`; the script entered VaultKit's draft into a throwaway installer that already had its notes, a second run changed nothing, and the page is right at 360 and 1280 px. Not tried: a real upgrade on Cloudflare with the new notes.
+- **Committed, not pushed:** the whole draft of VaultKit's page ([content/vaultkit.md](./content/vaultkit.md)), a one-line summary for the 31 other apps (`content/<app>.md`), and `scripts/enter-draft.ts` for several apps in one run. Nothing to deploy: the script reads the drafts from this folder.
+- **Being written: whole drafts**, one app and one commit at a time, in this order: resto, absensi, school-payment, lms, silsilah, sebarayat. Done: none yet. Next: **resto**. Each needs what `bimbel.md` and `vaultkit.md` have: texts, *Dikirim ke mana* with evidence from the code, 5 to 7 pictures with invented data, notes for every version. A bug found in an app is reported to the user, not fixed.
+- **Checked locally (2026-12-26), all passed:** `bun run check`, the whole test suite, `bun run init-project --check`, and the script against a throwaway installer with all 33 apps. Not tried: a real upgrade on Cloudflare with the new notes.
 - **Browser Run binding:** releases with a `browser` binding (Keepit) can be installed (`browserBinding` in `deploy/script.ts`). Tested against the in-memory account only, not yet with a real install.
 - **Catalog cache:** `/` and `GET /api/releases` keep what they read from R2 (`catalogReads` in `releases.ts`) in the isolate and in Cloudflare's cache per data center, refreshed in the background after 5 minutes. Admin choices show at once. Installing always reads the bucket.
 
 ## Next
 
-First, by the user, after reading [content/vaultkit.md](./content/vaultkit.md): `bun scripts/enter-draft.ts vaultkit --url https://websiap.my.id`. It lists the changes before saving; the notes are there already, so only texts and pictures should be listed. Then look at the page, and at the dates in both histories: they are the days the files reached R2, so versions uploaded together share one.
+First, by the user, after reading [content/vaultkit.md](./content/vaultkit.md): `bun scripts/enter-draft.ts vaultkit --url https://websiap.my.id`. It lists the changes before saving; the notes are there already, so only texts and pictures should be listed. The summaries of all apps can go in the same run: `bun scripts/enter-draft.ts --semua --url https://websiap.my.id`. Then look at the page, and at the dates in both histories: they are the days the files reached R2, so versions uploaded together share one.
 
 Pushing, deploying, tagging, and releasing each need the user's explicit approval.
 

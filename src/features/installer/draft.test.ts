@@ -8,6 +8,8 @@ import { EMPTY_PAGE, type AdminApp, type AppSettings, type Release, type Screens
 // scripts/enter-draft.ts: what it reads from docs/installer/content/ and what it would change.
 
 const files = Object.keys(import.meta.glob('/docs/installer/content/*/*', { query: '?url' }))
+const drafts = Object.entries(import.meta.glob<string>(['/docs/installer/content/*.md', '!**/README.md'], { query: '?raw', import: 'default', eager: true }))
+  .map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1, -3), text] as const)
 const read = (usecase: string, text: string): Draft => {
   const parsed = parseDraft(usecase, text)
   if ('problems' in parsed) throw new Error(parsed.problems.join('\n'))
@@ -27,6 +29,14 @@ const app = (change: Partial<AdminApp> = {}): AdminApp => ({
 const shot = (id: number, caption: string, kind: Screenshot['kind'] = 'hp'): Screenshot => ({ id, key: `_media/bimbel/${id}.webp`, caption, kind, sort: id })
 
 group('reading a draft', () => {
+  it.each(drafts)('reads the draft of %s, with a summary and pictures that exist', (usecase, text) => {
+    const { page, pictures } = read(usecase, text)
+    expect(page.summary).toBeTruthy()
+    for (const { file } of pictures) expect(files).toContain(`/docs/installer/content/${file}`)
+    // A picture nobody entered in the table would be forgotten at the installer.
+    expect(files.filter(file => file.startsWith(`/docs/installer/content/${usecase}/`) && /\.(png|jpe?g|webp)$/.test(file)).length).toBe(pictures.length)
+  })
+
   it('reads the whole Bimbel draft, and its pictures exist', () => {
     const { page, notes, pictures } = read('bimbel', bimbel)
     expect(Object.keys(page).sort()).toEqual(['audience', 'data_sent', 'data_sent_version', 'features', 'summary', 'tagline'])
