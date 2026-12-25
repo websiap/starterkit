@@ -38,11 +38,19 @@ group('reading a draft', () => {
     for (const { file } of pictures) expect(files).toContain(`/docs/installer/content/${file}`)
   })
 
-  it('reads a draft with only release notes', () => {
+  it('reads the whole VaultKit draft, and its pictures exist', () => {
     const { page, notes, pictures } = read('vaultkit', vaultkit)
-    expect([page, pictures]).toEqual([{}, []])
+    expect(page.data_sent_version).toBe('0.6.0')
+    expect(page.data_sent!.map(row => row.when)).toEqual(['nyala', 'nyala'])
+    expect(page.features!.join('\n')).toContain('bukan buatan Bitwarden')
     expect(Object.keys(notes)).toHaveLength(7)
     expect(notes['0.6.0']).toMatch(/^Sebelum memperbarui, buka Sampah[^]*dua langkah\.$/)
+    expect(pictures).toHaveLength(7)
+    for (const { file } of pictures) expect(files).toContain(`/docs/installer/content/${file}`)
+  })
+
+  it('reads a draft with only release notes', () => {
+    expect(read('kasir', '# Catatan rilis\n\n## 1.0.0\n\n```text\n- Versi pertama.\n```\n')).toEqual({ page: {}, notes: { '1.0.0': '- Versi pertama.' }, pictures: [] })
   })
 
   it('tells every problem at once', () => {

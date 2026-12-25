@@ -6,7 +6,9 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 |---|---|
 | `bimbel.md` | the whole page of Bimbel, checked against tag `bimbel/v0.5.0`, and notes for its six versions |
 | `bimbel/*.webp` | its screenshots, in the order to upload them |
-| `vaultkit.md` | notes for the seven versions of VaultKit |
+| `vaultkit.md` | the whole page of VaultKit, checked against tag `vaultkit/v0.6.0`, and notes for its seven versions |
+| `vaultkit/*.webp` | its screenshots, in the order to upload them |
+| `vaultkit/contoh-isi.json` | invented vault contents, for new screenshots only: never uploaded to the installer |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
@@ -54,3 +56,9 @@ Enforced by `src/features/installer/contract.ts` (`PAGE_LIMITS`, `APP_LIMITS`).
 - Say what must be done **before** upgrading first.
 - Leave out what cannot be proved from the tag: no numbers of users, no testimonials, no demo that does not exist.
 - Take screenshots from the released tag with its example data, never from a real installation.
+
+## Example contents for VaultKit
+
+VaultKit encrypts in the browser, so a script on the server cannot fill a vault. `vaultkit/contoh-isi.json` is an unencrypted Bitwarden export with 28 items in 5 folders. To take new screenshots: run a throwaway copy of the tag with its own data, make an account with an `example.com` address, turn the vault on, and choose the file at **Impor data**.
+
+Every value in it is invented: `example.com` and `.test` addresses, random passwords that open nothing, the public test numbers for cards, and zeros for other numbers. Keep it so: never put a real account, name, or key in it.

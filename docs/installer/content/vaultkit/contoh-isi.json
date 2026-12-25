@@ -1,0 +1,567 @@
+{
+  "encrypted": false,
+  "folders": [
+    {
+      "id": "fd792401-fd6e-4971-8777-fa7fedd028e7",
+      "name": "Belanja"
+    },
+    {
+      "id": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "name": "Keluarga"
+    },
+    {
+      "id": "ecb99f1a-d497-4b80-86f6-fbf24ce154dc",
+      "name": "Keuangan"
+    },
+    {
+      "id": "2cbd3f3a-a93c-4d30-824a-e6b9732ea556",
+      "name": "Sekolah anak"
+    },
+    {
+      "id": "bcf71e36-072c-4324-86dd-56c0e011ca30",
+      "name": "Toko"
+    }
+  ],
+  "items": [
+    {
+      "id": "599007ef-6632-4b08-84aa-a3662f6dd33c",
+      "folderId": "fd792401-fd6e-4971-8777-fa7fedd028e7",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Belanja bulanan",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://belanja.example.com"
+          }
+        ],
+        "username": "keluarga@example.com",
+        "password": "#DBg6ELspL!kPrSR@7",
+        "totp": null
+      }
+    },
+    {
+      "id": "68136b9b-42e8-4eb2-87fc-2705babc8a47",
+      "folderId": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Email keluarga",
+      "notes": null,
+      "favorite": true,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://email.example.com"
+          }
+        ],
+        "username": "keluarga@example.com",
+        "password": "SF72%b%ku2XMVftepB",
+        "totp": "MNXW45DPNAWWK3LBNFWA"
+      }
+    },
+    {
+      "id": "d4bf5b73-df57-4cb0-8921-feb4c2cc6aec",
+      "folderId": "bcf71e36-072c-4324-86dd-56c0e011ca30",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Email toko",
+      "notes": null,
+      "favorite": true,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://email.example.com"
+          }
+        ],
+        "username": "toko@example.com",
+        "password": "tFspqrgxFQ2dB@wM*V",
+        "totp": "MNXW45DPNAWWK3LBNFWC25DPNNXQ"
+      }
+    },
+    {
+      "id": "ed78f1b6-26d0-4608-8307-95f9e8226337",
+      "folderId": "ecb99f1a-d497-4b80-86f6-fbf24ce154dc",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Internet banking",
+      "notes": null,
+      "favorite": true,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://bank.example.com"
+          }
+        ],
+        "username": "contoh01",
+        "password": "s9Z%ZJKRLTzPwtnk*M",
+        "totp": "MNXW45DPNAWWEYLONM"
+      }
+    },
+    {
+      "id": "0982a052-0284-49d6-887c-a34a0844e6da",
+      "folderId": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Internet rumah",
+      "notes": "Nomor pelanggan: 0000000000",
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://internet.example.com"
+          }
+        ],
+        "username": "keluarga@example.com",
+        "password": "DuN9kw9Fx7LejdAC?D",
+        "totp": null
+      }
+    },
+    {
+      "id": "72f3770d-27fb-4051-80c2-ace7b1dcea91",
+      "folderId": "bcf71e36-072c-4324-86dd-56c0e011ca30",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Kasir toko",
+      "notes": null,
+      "favorite": true,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://kasir.example.com"
+          }
+        ],
+        "username": "toko@example.com",
+        "password": "azjLWes7#De!rzSXfZ",
+        "totp": null
+      }
+    },
+    {
+      "id": "62599e4b-7df5-4384-8938-1a427295ccfc",
+      "folderId": "2cbd3f3a-a93c-4d30-824a-e6b9732ea556",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Kursus bahasa",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://kursus.example.com"
+          }
+        ],
+        "username": "keluarga@example.com",
+        "password": "DWCq5ta4kup4PnW4hA",
+        "totp": null
+      }
+    },
+    {
+      "id": "7cfab3b2-1266-4f92-8624-b14a227dbe4b",
+      "folderId": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Langganan film",
+      "notes": "Dipakai bersama serumah.",
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://film.example.com"
+          }
+        ],
+        "username": "keluarga@example.com",
+        "password": "xMybj3328!y-@kJEf7",
+        "totp": null
+      }
+    },
+    {
+      "id": "327aa952-5da6-4ea9-8840-46ffe0ee5133",
+      "folderId": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Listrik",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://listrik.example.com"
+          }
+        ],
+        "username": "000000000000",
+        "password": "2ywT4vyywF53AAN+Bd",
+        "totp": null
+      }
+    },
+    {
+      "id": "4b90ab69-bd30-42ff-8265-6e81a8f0cfa7",
+      "folderId": "bcf71e36-072c-4324-86dd-56c0e011ca30",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Marketplace penjual",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://penjual.example.com"
+          }
+        ],
+        "username": "toko@example.com",
+        "password": "5pS?2A6U5pkNp*?4+T",
+        "totp": "MNXW45DPNAWXAZLONJ2WC3A"
+      }
+    },
+    {
+      "id": "3ef79362-5bfc-42fa-80c4-43201beae8ce",
+      "folderId": "bcf71e36-072c-4324-86dd-56c0e011ca30",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Media sosial toko",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://sosial.example.com"
+          }
+        ],
+        "username": "toko@example.com",
+        "password": "p5tAgdRBmpBX5nka92",
+        "totp": "MNXW45DPNAWXG33TNFQWY"
+      }
+    },
+    {
+      "id": "40d610c8-a3b6-4cf8-8fb1-85b30979687f",
+      "folderId": "ecb99f1a-d497-4b80-86f6-fbf24ce154dc",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Pajak",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://pajak.example.com"
+          }
+        ],
+        "username": "000000000000000",
+        "password": "Q#SP!h3?5KN5jvCYqA",
+        "totp": null
+      }
+    },
+    {
+      "id": "d4e88aff-df35-4155-86a7-352e3a567c6b",
+      "folderId": "bcf71e36-072c-4324-86dd-56c0e011ca30",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Pemasok kemasan",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://kemasan.example.com"
+          }
+        ],
+        "username": "toko@example.com",
+        "password": "W!*yT9ksb#6RqU!t?U",
+        "totp": null
+      }
+    },
+    {
+      "id": "3e90c597-b7b8-4fcc-8f75-087953ae99d9",
+      "folderId": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Penyimpanan foto",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://foto.example.com"
+          }
+        ],
+        "username": "keluarga@example.com",
+        "password": "fd4pD*RvbNBAFu2qJ9",
+        "totp": "MNXW45DPNAWWM33UN4"
+      }
+    },
+    {
+      "id": "6d8fe923-a989-43f0-8a01-d5b2a9355a0f",
+      "folderId": "fd792401-fd6e-4971-8777-fa7fedd028e7",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Pesan tiket",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://tiket.example.com"
+          }
+        ],
+        "username": "keluarga@example.com",
+        "password": "Cw7D7Hx2M+feGxA+dF",
+        "totp": null
+      }
+    },
+    {
+      "id": "75f17b71-bee1-40e6-8c8d-160085ee3e10",
+      "folderId": "2cbd3f3a-a93c-4d30-824a-e6b9732ea556",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Portal sekolah",
+      "notes": null,
+      "favorite": true,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://sekolah.example.com"
+          }
+        ],
+        "username": "wali.contoh",
+        "password": "z*KK54yxdnnL4q2u@+",
+        "totp": null
+      }
+    },
+    {
+      "id": "139eea37-217b-4450-844e-0e090d4919d2",
+      "folderId": "2cbd3f3a-a93c-4d30-824a-e6b9732ea556",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Tabungan sekolah",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://tabungan.example.com"
+          }
+        ],
+        "username": "wali.contoh",
+        "password": "5D+s@7AdUK+u*j5Xbz",
+        "totp": null
+      }
+    },
+    {
+      "id": "a2ca8d3c-0916-4b26-86f5-c4855203fc58",
+      "folderId": "fd792401-fd6e-4971-8777-fa7fedd028e7",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Toko online",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://toko-online.example.com"
+          }
+        ],
+        "username": "keluarga@example.com",
+        "password": "Uw2k?GXUJL7+AFALWW",
+        "totp": null
+      }
+    },
+    {
+      "id": "913758a4-a88e-43d8-8cba-08aa7fdd5372",
+      "folderId": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Wi-Fi rumah",
+      "notes": "Kata sandi di atas untuk pengaturan router.",
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://router.test"
+          }
+        ],
+        "username": "RumahContoh",
+        "password": "nYMqWLF#!sg4mpAhxH",
+        "totp": null
+      }
+    },
+    {
+      "id": "d2c84b7c-18e8-40fa-8d6d-3d4086f2a969",
+      "folderId": "bcf71e36-072c-4324-86dd-56c0e011ca30",
+      "type": 1,
+      "reprompt": 0,
+      "name": "Wi-Fi toko",
+      "notes": null,
+      "favorite": false,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://router-toko.test"
+          }
+        ],
+        "username": "TokoContoh",
+        "password": "%?2WzG8MqdEmkX+T#C",
+        "totp": null
+      }
+    },
+    {
+      "id": "147fb678-4c7a-400a-8fa3-69212e9bc5d9",
+      "folderId": "ecb99f1a-d497-4b80-86f6-fbf24ce154dc",
+      "type": 3,
+      "reprompt": 0,
+      "name": "Kartu debit",
+      "notes": null,
+      "favorite": false,
+      "card": {
+        "cardholderName": "NAMA CONTOH",
+        "brand": "Visa",
+        "number": "4111111111111111",
+        "expMonth": "12",
+        "expYear": "2030",
+        "code": "123"
+      }
+    },
+    {
+      "id": "4893c9ff-2bf3-4bd2-8a12-e80caa74f090",
+      "folderId": "ecb99f1a-d497-4b80-86f6-fbf24ce154dc",
+      "type": 3,
+      "reprompt": 0,
+      "name": "Kartu kredit",
+      "notes": null,
+      "favorite": false,
+      "card": {
+        "cardholderName": "NAMA CONTOH",
+        "brand": "Mastercard",
+        "number": "5555555555554444",
+        "expMonth": "12",
+        "expYear": "2030",
+        "code": "123"
+      }
+    },
+    {
+      "id": "b482add4-f97d-4bc4-8b68-79bbcda86776",
+      "folderId": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "type": 4,
+      "reprompt": 0,
+      "name": "Data Ayah",
+      "notes": null,
+      "favorite": false,
+      "identity": {
+        "title": null,
+        "firstName": "Ayah",
+        "middleName": null,
+        "lastName": "Contoh",
+        "address1": "Jl. Contoh No. 1",
+        "address2": null,
+        "address3": null,
+        "city": "Kota Contoh",
+        "state": null,
+        "postalCode": "00000",
+        "country": "ID",
+        "company": null,
+        "email": "keluarga@example.com",
+        "phone": "0800-0000-0000",
+        "ssn": null,
+        "username": null,
+        "passportNumber": null,
+        "licenseNumber": null
+      }
+    },
+    {
+      "id": "0f0861d9-fa73-4455-8ebf-8581c4130af4",
+      "folderId": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "type": 4,
+      "reprompt": 0,
+      "name": "Data Ibu",
+      "notes": null,
+      "favorite": false,
+      "identity": {
+        "title": null,
+        "firstName": "Ibu",
+        "middleName": null,
+        "lastName": "Contoh",
+        "address1": "Jl. Contoh No. 1",
+        "address2": null,
+        "address3": null,
+        "city": "Kota Contoh",
+        "state": null,
+        "postalCode": "00000",
+        "country": "ID",
+        "company": null,
+        "email": "keluarga@example.com",
+        "phone": "0800-0000-0000",
+        "ssn": null,
+        "username": null,
+        "passportNumber": null,
+        "licenseNumber": null
+      }
+    },
+    {
+      "id": "39845364-05e2-468b-8ef0-abc3625f7782",
+      "folderId": "bcf71e36-072c-4324-86dd-56c0e011ca30",
+      "type": 2,
+      "reprompt": 0,
+      "name": "Kode alarm toko",
+      "notes": "Kode contoh: 0000\nMatikan dalam 30 detik setelah pintu dibuka.",
+      "favorite": false,
+      "secureNote": {
+        "type": 0
+      }
+    },
+    {
+      "id": "0a53351f-7fef-49d6-8100-eee7819c9545",
+      "folderId": "633f90bd-356b-4a8e-8ef0-61680119030f",
+      "type": 2,
+      "reprompt": 0,
+      "name": "Kode brankas rumah",
+      "notes": "Kode contoh: 00-00-00",
+      "favorite": false,
+      "secureNote": {
+        "type": 0
+      }
+    },
+    {
+      "id": "30549d1b-974a-4688-8f33-79546d5c18c3",
+      "folderId": "ecb99f1a-d497-4b80-86f6-fbf24ce154dc",
+      "type": 2,
+      "reprompt": 0,
+      "name": "Nomor polis asuransi",
+      "notes": "Nomor contoh: POLIS-000000\nTelepon klaim: 0800-0000-0000",
+      "favorite": false,
+      "secureNote": {
+        "type": 0
+      }
+    },
+    {
+      "id": "a431423b-f80e-4f24-847f-cc9d227ec56a",
+      "folderId": null,
+      "type": 2,
+      "reprompt": 0,
+      "name": "Kunci cadangan",
+      "notes": "Dititipkan ke tetangga sebelah kiri.",
+      "favorite": false,
+      "secureNote": {
+        "type": 0
+      }
+    }
+  ]
+}
