@@ -65,7 +65,7 @@ export function CarSheet({ car, onClose }: { car: Car | null; onClose: () => voi
       <Switch id="car-available" checked={form.available} onCheckedChange={(available) => set({ available })} />
     </div>
     {car && !form.available && <OpenBookings carId={car.id} />}
-    {car && <AreaLink to={`/admin/pesanan?tab=all&car=${car.id}`} className="inline-block text-sm text-primary hover:underline">Lihat semua pesanan mobil ini</AreaLink>}
+    {car && <AreaLink to={`/app/semua-pesanan?tab=all&car=${car.id}`} className="inline-block text-sm text-primary hover:underline">Lihat semua pesanan mobil ini</AreaLink>}
   </FormSheet>
 }
 

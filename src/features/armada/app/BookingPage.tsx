@@ -29,7 +29,7 @@ export default function BookingPage() {
   const back = { to: '/app/pesanan', label: 'Pesanan Saya' }
   if (error) return <div className="space-y-6"><PageHeader back={back} title="Pesanan" /><Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert></div>
   if (!booking) return <div className="space-y-6"><PageHeader back={back} title={<Skeleton className="h-8 w-48" />} /><Skeleton className="h-64 w-full" /></div>
-  return <Detail booking={booking} url={url} back={booking.own ? back : { to: '/admin/pesanan', label: 'Semua Pesanan' }} />
+  return <Detail booking={booking} url={url} back={booking.own ? back : { to: '/app/semua-pesanan', label: 'Semua Pesanan' }} />
 }
 
 function Detail({ booking, url, back }: { booking: BookingDetail; url: string; back: { to: string; label: string } }) {

@@ -9,10 +9,10 @@ Everything is one plugin, `src/features/armada/`. The project shows one app (`ar
 1. Run it (`bun run dev`, or `bun run deploy`; see [Deploy](#deploy)). It needs no R2, alarm, or secret beyond the starter's.
 2. Create the first admin on `/setup`. A login is a phone number (`0812…`, `+62 812…`, and `62812…` are one account); a name with letters works too.
 3. Choose the time zone in `/admin/settings`, "Pemesanan": WIB, WITA, or WIT. Do it before the first booking: changing it later moves the clock reading of the bookings there are.
-4. Add the cars on `/admin/mobil`.
-5. Add the accounts on `/admin/users`, each with a name and a temporary password. Public signup is off.
+4. Add the cars on `/app/mobil`.
+5. Add the accounts on `/app/pengguna`, each with a name and a temporary password. Public signup is off.
 
-**Daily use**: `/app/pesan` books a car in three steps, `/app/pesanan` lists one's own bookings, `/app/kalender` is everybody's calendar. Admins answer requests on `/admin/pesanan` and read the monthly usage, with a CSV, on `/admin/laporan`.
+**Daily use**: `/app/pesan` books a car in three steps, `/app/pesanan` lists one's own bookings, `/app/kalender` is everybody's calendar. Admins answer requests on `/app/semua-pesanan` and read the monthly usage, with a CSV, on `/app/laporan`.
 
 What to know before changing it:
 

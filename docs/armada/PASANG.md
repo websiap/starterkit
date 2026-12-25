@@ -36,7 +36,7 @@ Mobil yang masuk bengkel jangan dihapus. Buka mobilnya dan matikan **Tersedia**.
 
 ## 5. Buat akun pegawai
 
-Buka **Pengguna**, lalu **Tambah pengguna**. Isi nomor telepon, nama, dan kata sandi sementara. Pilih peran **Member** untuk pegawai atau **Admin** untuk pengelola. Isi selalu namanya, karena nama itu yang tampil di kalender.
+Buka **Pengguna**, lalu **Tambah pengguna**. Isi nomor telepon, nama, dan kata sandi sementara. Pilih peran **Pegawai** untuk pegawai atau **Admin** untuk pengelola. Isi selalu namanya, karena nama itu yang tampil di kalender.
 
 Kirim alamat aplikasi, nomor telepon, dan kata sandi sementara itu ke pegawai. Saat pertama masuk, ia diminta membuat kata sandi sendiri.
 

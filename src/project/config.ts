@@ -7,10 +7,16 @@ export default {
   appName: 'Armada',
   // The armada plugin serves `/`, `/app`, and `/admin` itself.
   disabled: ['home', 'notes', 'mcp'],
-  // One app to the user: employees see their pages, admins also "Pengelolaan".
+  // One app to the user: employees see their pages, admins also "Pengelolaan" and "Sistem".
   areas: 'combined',
   mobileNav: { primary: ['/app', '/app/pesan', '/app/pesanan', '/app/kalender'] },
-  nav: { order: ['/admin/pesanan', '/admin/mobil', '/admin/laporan', '/admin/users'] },
+  nav: {
+    // The armada plugin shows the users page at /app/pengguna.
+    hide: ['/admin/users'],
+    group: { '/admin/settings': 'Sistem', '/admin/brand': 'Sistem', '/admin/backup': 'Sistem' },
+  },
+  // Armada has no page at this path, which turns the starter's off.
+  replace: { '/admin/users': 'armada' },
   roleLabels: { admin: 'Admin', member: 'Pegawai' },
   // Accounts sign in with their phone number, stored as digits (`62…`) in `users.username` (SPEC 2).
   username: { label: 'Nomor telepon', hint: 'Contoh: 0812 3456 7890. Disimpan sebagai 6281234567890.', inputMode: 'tel', normalize: loginName },

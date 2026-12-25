@@ -22,7 +22,7 @@ export default function Home() {
   return <div className="space-y-6">
     <PageHeader title={`Halo, ${user.display_name || user.username}`} description="Pemesanan mobil kantor." actions={<Button asChild><AreaLink to="/app/pesan"><CalendarPlus />Pesan Mobil</AreaLink></Button>} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
-    {!!data?.waiting && <AreaLink to="/admin/pesanan" className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm font-medium hover:bg-warning/10">
+    {!!data?.waiting && <AreaLink to="/app/semua-pesanan" className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm font-medium hover:bg-warning/10">
       <ClipboardCheck className="size-5 text-warning" />{data.waiting} pesanan menunggu persetujuan</AreaLink>}
     <Card>
       <CardHeader><CardTitle>Pesanan Anda</CardTitle></CardHeader>

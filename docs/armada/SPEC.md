@@ -52,7 +52,7 @@ Roles are the starter's: `admin` ("Admin") and `member` ("Pegawai"). Access is d
 
 ### Accounts
 
-- An admin makes each account on the starter's "Pengguna" page: phone number, display name, role, and a temporary password that must be changed at the first sign-in.
+- An admin makes each account on the starter's "Pengguna" page (served at `/app/pengguna`): phone number, display name, role, and a temporary password that must be changed at the first sign-in.
 - The phone number is the starter's username, stored as digits: `0812…`, `+62 812…`, and `62812…` are one account (`6281234567890`). A value with letters passes as typed, so the first admin may use a plain name. Label "Nomor telepon", phone keyboard.
 - Public signup is off, and its setting is hidden.
 - Passwords have at least 8 characters, and a session in use lasts 30 days.
@@ -196,7 +196,7 @@ A collision at the save returns to step 2 with the message and a fresh list; not
 
 **Pesan Ulang** opens this form with the same car, duration, purpose, destination, distance, and booker, and an empty start. A car that is not free or not available for the new time is simply not offered.
 
-### Pesanan Saya (`/app/pesanan`) and Semua Pesanan (`/admin/pesanan`)
+### Pesanan Saya (`/app/pesanan`) and Semua Pesanan (`/app/semua-pesanan`, admins)
 
 - Tabs: Menunggu, Disetujui, Selesai, Ditolak, Dibatalkan, Kedaluwarsa, Semua. The first two show their number. Newest booking first; sort by start; paged.
 - "Semua Pesanan" adds search by booker and car, and filters by car and purpose. Its first tab is the approval queue, earliest start first, with "Setujui" and "Tolak" on each row.
@@ -224,7 +224,7 @@ One page for the booker and admins: every field, the allowed actions, and the hi
 
 This runs in the plugin's `afterWrite` hook after the starter's `updateUser`, and touches only bookings whose booker is inactive, so running it twice changes nothing more.
 
-## 9. Cars (`/admin/mobil`, admins)
+## 9. Cars (`/app/mobil`, admins)
 
 List with search and a filter on availability; add and change in a side sheet; a car's own bookings on its detail.
 
@@ -249,6 +249,8 @@ List with search and a filter on availability; add and change in a side sheet; a
 
 `/` and `/admin` lead to `/app`.
 
+The sidebar has three groups: "Menu" for everyone (Beranda, Pesan Mobil, Pesanan Saya, Kalender), and for admins "Pengelolaan" (Semua Pesanan, Mobil, Pengguna, Laporan), all under `/app`, and "Sistem" (Pengaturan, Logo & aplikasi, Backup), the starter's pages under `/admin`. An employee who opens an admin page's address gets the 404 page.
+
 ## 12. Notifications
 
 A bell in the top bar with the unread number, and a list; each entry opens its booking and is then read. "Tandai semua dibaca". Written in the transaction of the change; nobody is told of their own action.
@@ -263,7 +265,7 @@ A bell in the top bar with the unread number, and a list; each entry opens its b
 
 A rejection or cancellation shows its reason. The number refreshes when a page opens and when the window gets the focus again, at most once a minute; there is no timer and no socket.
 
-## 13. Usage report (`/admin/laporan`, admins)
+## 13. Usage report (`/app/laporan`, admins)
 
 Pick a month; one row per car (cars without use included) and a total:
 
