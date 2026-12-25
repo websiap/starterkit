@@ -4,16 +4,16 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-25)
 
-- Branch `usecase/urunjawab`, pushed to origin. Released as 0.1.0 (`urunjawab/v0.1.0`, 2026-12-24) in the installer catalog; the user installs it from websiap.
+- Branch `usecase/urunjawab`, pushed to origin. Released as 0.1.1 (`urunjawab/v0.1.1`, 2026-12-25) in the installer catalog; the user installs it from websiap.
 - Phases 0 to 9 of `PLAN.md` are done: the public site, the app's pages, moderation, settings, quota limits, and the install steps in `README.md`.
-- Since 0.1.0, not released: "Sunting" on the question page opens a sheet (`EditSheet` in `site/forms.tsx`); `/tanya?sunting=<id>` stays as the page. The public header links admins to `/admin` and moderators to `/app/moderasi`.
+- New in 0.1.1: "Sunting" on the question page opens a sheet (`EditSheet` in `site/forms.tsx`); `/tanya?sunting=<id>` stays as the page. The public header links admins to `/admin` and moderators to `/app/moderasi`.
 - Checks: `bun run check`, `bun run test`, and `bun run init-project --check` pass.
 
 ## Next
 
 1. The user's first install from websiap. Setup steps: `README.md`, "UrunJawab".
 2. After it, check by hand what tests cannot: a real Google login by a new member, and Turnstile with the site's own keys (Cloudflare's test keys worked locally, 2026-12-24).
-3. Fixes from that install go into 0.1.1; tag only when asked.
+3. Fixes from that install go into 0.1.2; tag only when asked.
 
 ## What exists
 

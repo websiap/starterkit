@@ -1,6 +1,6 @@
 # UrunJawab: build plan
 
-Status: released as 0.1.0 (`urunjawab/v0.1.0`); next, install it and try Google login (2026-12-24). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: released as 0.1.1 (`urunjawab/v0.1.1`); next, install it and try Google login (2026-12-25). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -141,3 +141,4 @@ Exit: ready for a first deploy. Tests: TC-27, TC-28.
 - 2026-12-24: 0.1.0 tagged at `b14b8d0b97` and uploaded to the installer catalog (user asked).
 - 2026-12-25: editing from the question page opens a sheet; the edit page stays for new tabs and "Sunting dan kirim lagi". Tried in the browser at 1280 and 360 px.
 - 2026-12-25: the public header links admins to the admin panel and moderators to moderation.
+- 2026-12-25: 0.1.1 tagged at `070e8cc761` for the installer catalog (user asked).
