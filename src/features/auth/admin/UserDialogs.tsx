@@ -9,7 +9,7 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { request } from '@/ui/shared'
 import { NewPasswordField } from '@/ui/NewPasswordField'
-import { LOGIN, NORMALIZE_USERNAME, PROJECT, USERNAME_LABEL, pinOf, secretLabel, secretWord } from '@/app.config'
+import { LOGIN, NORMALIZE_USERNAME, PROJECT, USERNAME_LABEL, pinOf, roleLabel, roleTitle, secretLabel, secretWord } from '@/app.config'
 import { t } from '@/locale'
 import { rich } from '@/ui/rich'
 
@@ -49,8 +49,8 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
 export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { adminOnly?: boolean; onClose: () => void; onDone: Done }) {
   const [login, setLogin] = useState('')
   const [role, setRole] = useState<AuthRole>(adminOnly ? 'admin' : 'member')
-  return <FormDialog title={adminOnly ? t('Tambah admin') : t('Tambah pengguna')} description={t('Akun baru memakai {word} sementara yang wajib diganti saat masuk pertama kali.', { word: secretWord(role) })}
-    submit={adminOnly ? t('Tambah admin') : t('Tambah pengguna')} busyLabel={t('Menambah…')} onClose={onClose}
+  return <FormDialog title={adminOnly ? t('Tambah {role}', { role: roleLabel('admin') }) : t('Tambah pengguna')} description={t('Akun baru memakai {word} sementara yang wajib diganti saat masuk pertama kali.', { word: secretWord(role) })}
+    submit={adminOnly ? t('Tambah {role}', { role: roleLabel('admin') }) : t('Tambah pengguna')} busyLabel={t('Menambah…')} onClose={onClose}
     onSubmit={async (data) => {
       await request('/api/admin/users', 'POST', { username: String(data.get('username')), password: data.get('password'), role, display_name: data.get('display_name') })
       onDone(t('Pengguna {username} ditambahkan.', { username: String(data.get('username')) }))
@@ -74,7 +74,7 @@ export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { admin
       <Label htmlFor="new-role">{t('Peran')}</Label>
       <Select name="role" value={role} onValueChange={(value) => setRole(value as AuthRole)}>
         <SelectTrigger id="new-role" className="w-full"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value="member">{t('Member')}</SelectItem><SelectItem value="admin">{t('Admin')}</SelectItem></SelectContent>
+        <SelectContent><SelectItem value="member">{roleTitle('member')}</SelectItem><SelectItem value="admin">{roleTitle('admin')}</SelectItem></SelectContent>
       </Select>
     </div>}
     <div className="space-y-2">
@@ -115,11 +115,11 @@ export function ResetPasswordDialog({ user, newRole, onClose, onDone }: { newRol
   const pin = pinOf(role)
   const [word, label] = [secretWord(role), secretLabel(role)]
   const name = user.display_name || user.username
-  return <FormDialog title={newRole ? t('Ubah peran {name} ke {role}', { name, role: newRole === 'admin' ? t('Admin') : t('Member') }) : t('Reset {word} {name}', { word, name })} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}{newRole && `${t('Peran ini masuk dengan {word}.', { word })} `}{t('{label} sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.', { label })}</>}
+  return <FormDialog title={newRole ? t('Ubah peran {name} ke {role}', { name, role: roleTitle(newRole) }) : t('Reset {word} {name}', { word, name })} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}{newRole && `${t('Peran ini masuk dengan {word}.', { word })} `}{t('{label} sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.', { label })}</>}
     submit={newRole ? t('Ubah peran') : t('Reset {word}', { word })} busyLabel={t('Menyimpan…')} onClose={onClose}
     onSubmit={async (data) => {
       await request(`/api/admin/users/${user.id}`, 'PUT', { password: data.get('password'), ...(newRole ? { role: newRole } : {}) })
-      onDone(newRole ? t('Peran {name} diubah ke {role}.', { name, role: newRole === 'admin' ? t('Admin') : t('Member') }) : t('{label} {name} direset.', { label, name }))
+      onDone(newRole ? t('Peran {name} diubah ke {role}.', { name, role: roleTitle(newRole) }) : t('{label} {name} direset.', { label, name }))
     }}>
     <div className="space-y-2">
       <Label htmlFor="reset-password">{t('{label} sementara baru', { label })}</Label>
