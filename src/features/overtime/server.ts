@@ -1,7 +1,6 @@
-import type { Failure } from '@/features/common/contract'
-import { isId, isIsoDate } from '@/features/common/contract'
-import { geofence, localTime, locationsOf, profileOf } from '@/features/attendance/server'
-import { OPEN_WINDOW_MS, type Position } from '@/features/attendance/contract'
+import { isFailure, isId, isIsoDate, type Failure } from '@/features/common/contract'
+import { checkOut, geofence, localTime, locationsOf, profileOf } from '@/features/attendance/server'
+import { OPEN_WINDOW_MS, type AttendanceRecord, type Position } from '@/features/attendance/contract'
 import { verifyFace } from '@/features/face/server'
 import type { ListPage } from '@/features/list/contract'
 import { getSettings } from '@/features/attendance/config'
@@ -97,6 +96,20 @@ export function finishOvertime(sql: SqlStorage, userId: number, position: Positi
   if (verified && 'error' in verified) return verified
   sql.exec('UPDATE incidental_work SET end_at = ?, end_lat = ?, end_lng = ?, end_photo = ?, end_face = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null, current.id)
   return byId(sql, current.id)
+}
+
+/** Checks out and finishes the running overtime at the same moment, or does neither. `photoKey` and `overtimeKey` are two copies of one selfie. */
+export function checkOutWithOvertime(storage: Storage, userId: number, position: Position, photoKey: string, overtimeKey: string, now: Date, face?: unknown): AttendanceRecord | Failure {
+  const { sql } = storage
+  const running = currentOvertime(sql, userId, localTime(now, getSettings(sql).timezone).date, now)
+  if (!running || running.end_at) return { error: 'Tidak ada lembur yang sedang berjalan. Muat ulang halaman, lalu check-out lagi.', status: 409 }
+  return storage.transactionSync(() => {
+    const record = checkOut(sql, userId, position, photoKey, now, face)
+    if (isFailure(record)) return record
+    const finished = finishOvertime(sql, userId, position, overtimeKey, now, face)
+    if (isFailure(finished)) throw new Error(finished.error) // the same checks just passed; undo the check-out rather than keep half
+    return record
+  })
 }
 
 /** The caller's own sessions, newest first. `search` is the raw query string (q matches the date, e.g. `2026-11`; sort, page, size, punch). */

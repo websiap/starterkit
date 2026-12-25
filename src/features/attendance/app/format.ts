@@ -1,6 +1,12 @@
 /** Formats for the attendance pages. Times are shown in the app timezone, not the device's. */
 export const clock = (timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 export const clockWithSeconds = (timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+/** `Kam 21:47`, for a shift that runs past midnight. */
+export function weekdayClock(timeZone: string) {
+  const day = new Intl.DateTimeFormat('id-ID', { timeZone, weekday: 'short' })
+  const time = clock(timeZone)
+  return { format: (date: Date) => `${day.format(date)} ${time.format(date)}` }
+}
 export const longDate = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 export const shortDate = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 export const monthTitle = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })

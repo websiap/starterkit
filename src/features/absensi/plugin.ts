@@ -337,6 +337,7 @@ const plugin = definePlugin({
     absensiTodayStatus: read(({ sql }, userId: number) => attendance.getToday(sql, userId, new Date())),
     absensiCheckIn: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => attendance.checkIn(sql, userId, position, photoKey, new Date(), face)),
     absensiCheckOut: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => attendance.checkOut(sql, userId, position, photoKey, new Date(), face)),
+    absensiCheckOutWithOvertime: write(({ storage }, userId: number, position: Position, photoKey: string, overtimeKey: string, face?: unknown) => overtime.checkOutWithOvertime(storage, userId, position, photoKey, overtimeKey, new Date(), face)),
     absensiEnrollFace: write(({ sql }, userId: number, descriptor: number[]) => face.enrollFace(sql, userId, descriptor)),
     absensiResetFace: write(({ sql }, userId: number) => face.resetFace(sql, userId)),
     absensiAttendancePhotoKey: read(({ sql }, viewer: { id: number; admin: boolean }, attendanceId: number, kind: PhotoKind) => attendance.photoKey(sql, viewer, attendanceId, kind)),

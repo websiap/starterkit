@@ -4,16 +4,16 @@ Updated 2026-12-26. Requirements: [SPEC.md](./SPEC.md). Step status: [PLAN.md](.
 
 ## Where the work stands
 
-- Phases 0 to 6 and 8 to 17 are done; phase 7 was skipped on purpose.
-- Latest tag: `absensi/v0.3.0` (2026-12-26, commit `d72a87580`), with phases 13 to 16. Nothing built since is unreleased.
-- Phases 18 (employee home screen) and 19 (exceptions and "Perlu dicek") are written down in SPEC and PLAN, not started. The user has not confirmed the rules marked *proposed* in SPEC.
+- Phases 0 to 6 and 8 to 18 are done; phase 7 was skipped on purpose.
+- Latest tag: `absensi/v0.3.0` (2026-12-26, commit `d72a87580`), with phases 13 to 16.
+- Phase 18 (the day card on the employee's home screen, check-out that finishes overtime) and the starter up to `f549529e7` are on `usecase/absensi`: pushed, **not released**. No new migration.
+- Phase 19 (exceptions and "Perlu dicek") is written down in SPEC and PLAN, not started. The user has not confirmed the rules marked *proposed* in SPEC.
 
 ## Next
 
-1. Merge the starter (`bun run sync-main`): its four commits up to `f549529e7` are not in this branch. GitHub Actions merged and tested them, but its push failed.
-2. Phase 18, then the answers for phase 19.
-3. Trial at one office with real Android and iPhone devices, on a real deploy with R2. Watch CPU time, false face rejections, and GPS.
-4. Before selling: a license, a privacy policy with a photo retention period, and a user guide.
+1. The user's answers for phase 19, then build it.
+2. Trial at one office with real Android and iPhone devices, on a real deploy with R2. Watch CPU time, false face rejections, and GPS.
+3. Before selling: a license, a privacy policy with a photo retention period, and a user guide.
 
 ## Good to know
 

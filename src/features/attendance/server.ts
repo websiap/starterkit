@@ -7,7 +7,7 @@ import { shiftOn, workRuleOf } from '@/features/shifts/rules'
 import { dayOffLabel, isWorkDay, workDaysOn } from '@/features/shifts/work-days'
 import { getSettings } from '@/features/attendance/config'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { minutesSince, shiftDate, toMinutes, workHours, type Hours, type ShiftTimes } from './hours'
+import { addDays, minutesSince, shiftDate, toMinutes, workHours, type Hours, type ShiftTimes } from './hours'
 import { periodAt, periodOf, weeklyDaysOff } from './month'
 import { MAX_ACCURACY_M, OPEN_WINDOW_MS, distanceMeters, type AttendanceRecord, type MonthContext, type AttendanceRow, type Period, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
 
@@ -99,14 +99,20 @@ function currentRecord(sql: SqlStorage, userId: number, date: string, now: Date)
   return row ? toRecord(row) : null
 }
 
+/** The attendance dated `date`, if it was closed less than 12 hours ago. */
+function closedShift(sql: SqlStorage, userId: number, date: string, now: Date): TodayStatus['previous'] {
+  return sql.exec<{ date: string; check_in_at: string; check_out_at: string }>('SELECT date, check_in_at, check_out_at FROM attendance WHERE user_id = ? AND date = ? AND check_out_at >= ?',
+    userId, date, new Date(now.getTime() - 12 * 3_600_000).toISOString()).toArray()[0] ?? null
+}
+
 export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatus {
   const settings = getSettings(sql)
   const { date, minutes } = localTime(now, settings.timezone)
   const profile = profileOf(sql, userId)
   // Around midnight the shift may belong to yesterday or tomorrow (`shiftDate`): the record, leave, and day off of that day count.
   const workDate = shiftDate(date, minutes, shiftOf(profile))
-  const base = { date, day_off: dayOffName(sql, userId, workDate), late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
-  if (!profile) return { ...base, employee: null, record: null, record_day_off: false, leave: null, face: { required: settings.require_face, enrolled: false } }
+  const base = { date, work_date: workDate, day_off: dayOffName(sql, userId, workDate), late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
+  if (!profile) return { ...base, employee: null, record: null, record_day_off: false, previous: null, leave: null, face: { required: settings.require_face, enrolled: false } }
   const record = currentRecord(sql, userId, workDate, now)
   return {
     ...base,
@@ -117,6 +123,7 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
     },
     record,
     record_day_off: record !== null && dayOffName(sql, userId, record.date) !== null,
+    previous: record ? null : closedShift(sql, userId, addDays(workDate, -1), now),
     leave: activeLeave(sql, userId, workDate),
     face: { required: settings.require_face, enrolled: isEnrolled(sql, userId) },
   }

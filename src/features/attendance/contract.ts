@@ -45,6 +45,8 @@ export type TodayStatus = {
   }
   /** Today's local date. */
   date: string
+  /** The date a check-in now belongs to: yesterday's or tomorrow's around midnight, when that day's shift is the one on. */
+  work_date: string
   /** The open check-in if there is one (it may have started before midnight on an overnight shift), otherwise today's record. */
   record: AttendanceRecord | null
   late_tolerance_min: number
@@ -53,6 +55,8 @@ export type TodayStatus = {
   day_off: string | null
   /** The same for the date of `record`, which may be yesterday's or tomorrow's. False without a record. */
   record_day_off: boolean
+  /** Without a `record`: the attendance of the day before `work_date` if it was closed in the last 12 hours, so someone who just finished a night shift sees that it is complete. */
+  previous: { date: string; check_in_at: string; check_out_at: string } | null
   /** Approved leave covering today. Check-in is refused while it lasts. */
   leave: { type: LeaveType; end_date: string } | null
   /** Face verification: whether punches must match the enrolled face (admin setting), and whether this employee has enrolled one. */

@@ -2,7 +2,7 @@
 // Pieces shared by the two punch screens (Absen and Lembur): the device position, the location line, and the one primary action.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle, Loader, MapPin, RotateCcw, ScanFace, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Loader, MapPin, RotateCcw, ScanFace, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import type { Blocker, Fix, Nearest } from './punch-state'
 
@@ -55,13 +55,5 @@ export function PrimaryAction({ label, icon: Icon, blocker, onClick, onRetry }: 
         {blocker.kind === 'face' && <Button variant="outline" size="sm" asChild><Link to="/app/face"><ScanFace />Daftarkan wajah</Link></Button>}
       </div>
     </div>}
-  </div>
-}
-
-/** Replaces the primary action once the day's (or the session's) punches are complete. */
-export function DoneCard({ title, detail }: { title: string; detail?: string }) {
-  return <div className="flex items-start gap-3 rounded-2xl border border-green-200 bg-green-50 p-4 dark:border-green-900 dark:bg-green-950" role="status">
-    <CheckCircle className="mt-0.5 size-6 shrink-0 text-green-700 dark:text-green-400" aria-hidden />
-    <div><p className="font-semibold text-green-800 dark:text-green-300">{title}</p>{detail && <p className="text-sm text-green-800/80 dark:text-green-300/80">{detail}</p>}</div>
   </div>
 }

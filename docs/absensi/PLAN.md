@@ -158,13 +158,13 @@ Rules for every step:
 ### 17. Release 0.3.0 (2026-12-26)
 - [x] Tag `absensi/v0.3.0` on `d72a87580` with phases 13 to 16. CI passed on that commit; the installer package was built and its catalog fields checked before tagging.
 
-### 18. Employee home screen (proposed, not started)
-SPEC, "Planned: the day card". From the user's mockups for the old app ("Alur Absen Pegawai" and "Saat absen tidak berjalan normal", 2026-11).
-- [ ] The day card: check-in, check-out, and overtime as steps with their times, one active button.
-- [ ] A check-out after midnight says which day's shift it closes.
-- [ ] Overtime on the home screen: a bar while it runs, "Mulai lembur" after check-out.
-- [ ] One selfie closes check-out and running overtime, in one RPC method.
-- [ ] Exit: tests for the steps and for closing both at once (also refused as a whole outside the radius); looked at on a phone-sized screen.
+### 18. Employee home screen (2026-12-26, not released)
+SPEC, "The day card". From the user's mockups for the old app ("Alur Absen Pegawai" and "Saat absen tidak berjalan normal", 2026-11).
+- [x] The day card: check-in, check-out, and overtime as steps with their times, one active button.
+- [x] A check-out after midnight says which day's shift it closes; after a night shift the screen says it is complete.
+- [x] Overtime on the home screen: its duration while it runs, "Mulai lembur" after check-out.
+- [x] One selfie closes check-out and running overtime, in one RPC method (`absensiCheckOutWithOvertime`).
+- [x] Tests: `src/features/absensi/day-card.test.ts`, `punch-state.test.ts`.
 
 ### 19. Exceptions and "Perlu dicek" (proposed, not started)
 SPEC, "Planned: exceptions".

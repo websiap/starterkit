@@ -4,7 +4,7 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 
 **Employees (`/app`, mobile-first):**
 
-- **Absen**: a clock, a status line, and four tiles: Check In, Laporan Awal, Laporan Akhir, Check Out. A punch needs a position inside one of the employee's work locations (geofence, within a 200 m GPS accuracy) and a selfie. Late is decided by the server from the shift and a tolerance. The two work reports (photo and note) are optional and never block check-out.
+- **Absen**: the day as steps (check-in, check-out, incidental overtime) with one button for the next one. Around midnight it names the shift a punch belongs to, and a check-out can finish running overtime with the same selfie. A punch needs a position inside one of the employee's work locations (geofence, within a 200 m GPS accuracy) and a selfie. Late is decided by the server from the shift and a tolerance. The two work reports (photo and note) are optional and never block check-out.
 - **Riwayat**: a month at a time, with the selfies and reports.
 - **Lembur**: start and finish incidental overtime with an instruction, a selfie, and a GPS fix. Time after the shift end and on days off (holidays, and weekdays the shift does not work) is counted automatically on the attendance history.
 - **Izin**: file a leave request (annual, sick, special; up to 90 days; optional image attachment) and follow its status; a pending request can be withdrawn. Approved leave blocks check-in on the days it covers.

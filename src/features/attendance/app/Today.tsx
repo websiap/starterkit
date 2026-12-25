@@ -2,21 +2,25 @@
 import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Camera, CheckCircle, FileText, LogIn, LogOut, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Camera, CheckCircle, FileText, LogIn, LogOut, Timer, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { REPORT_NOTE_MAX, type TodayStatus } from '@/features/attendance/contract'
 import { REPORT, SELFIE } from '@/features/files/contract'
 import { leaveTypeLabel } from '@/features/leave/contract'
+import type { OvertimeRecord } from '@/features/overtime/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
+import { Checkbox } from '@/ui/components/checkbox'
+import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request, type Workspace } from '@/ui/shared'
 import { formatMinutes } from '../hours'
-import { clock, clockWithSeconds, dayOf, duration, longDate, shortDate } from './format'
+import { DayCard, PreviousShift } from './DayCard'
+import { clock, clockWithSeconds, dayOf, duration, longDate, shortDate, weekdayClock } from './format'
 import type { ImageLimits } from './image'
 import { PhotoDialog } from './PhotoDialog'
-import { DoneCard, LocationLine, PrimaryAction, usePosition } from './Punch'
+import { LocationLine, PrimaryAction, usePosition } from './Punch'
 import { blockerOf, earlyLeaveMinutes, nearestOf, outsideWarning, stepOf } from './punch-state'
 
 function useNow(): number {
@@ -52,11 +56,14 @@ function ReportRow({ label, icon: Icon, sent, open, onSend }: { label: string; i
 export default function Today() {
   const { user } = useOutletContext<Workspace>()
   const { data: today, error } = useQuery<TodayStatus>({ queryKey: ['/api/attendance/today'] })
+  // The same query as the Lembur page.
+  const { data: extra } = useQuery<{ record: OvertimeRecord | null }>({ queryKey: ['/api/overtime/today'], enabled: Boolean(today?.employee) })
   const ready = Boolean(today?.employee?.shift && today.employee.locations.length)
   const fix = usePosition(ready)
   const now = useNow()
   const [pending, setPending] = useState<Pending | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [finishOvertime, setFinishOvertime] = useState(true)
 
   if (error) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!today) return <Skeleton className="h-96" />
@@ -73,10 +80,15 @@ export default function Today() {
   const nearest = nearestOf(fix.position, employee.locations)
   const blocker = blockerOf({ needShift: true, hasShift: employee.shift !== null, locations: employee.locations.length, needsFace: today.face.required && !today.face.enrolled, fix })
   const early = open && confirming ? earlyLeaveMinutes(today, now) : 0
-  const status = step === 'check-in' ? { text: 'Anda belum check-in hari ini.', tone: 'text-muted-foreground' }
-    : step === 'leave' ? { text: `${leaveTypeLabel(today.leave!.type)} sampai ${shortDate.format(dayOf(today.leave!.end_date))}. Check-in tidak diperlukan.`, tone: 'text-foreground' }
-    : record!.late ? { text: 'Anda tercatat terlambat hari ini.', tone: 'text-destructive' }
-    : { text: 'Anda tercatat masuk tepat waktu.', tone: 'text-green-700 dark:text-green-400' }
+  // The day of the shift on the card, which around midnight is not today, nor always the one a new check-in would belong to.
+  const shiftDay = record?.date ?? today.work_date
+  const isOff = shiftDay === today.work_date ? today.day_off !== null : today.record_day_off
+  const dayOff = isOff ? `${shiftDay === today.date ? 'Hari ini libur' : 'Shift ini jatuh pada hari libur'}${shiftDay === today.work_date ? ` (${today.day_off})` : ''}` : null
+  const overtime = extra?.record ?? null
+  const running = overtime?.start_at && !overtime.end_at ? overtime.start_at : null
+  const closing = open && running !== null && finishOvertime
+  /** Set when the open check-in belongs to another date, so nobody takes this check-out for today's. */
+  const otherShift = open && record!.date !== today.date ? `Untuk shift ${longDate.format(dayOf(record!.date))}, masuk ${weekdayClock(zone).format(new Date(record!.check_in_at))}.` : null
 
   /** Sends the photo (and position for a punch). Failures are thrown so the dialog can show them next to the photo. */
   async function submit(kind: Pending, photo: string, note: string, face: number[] | null) {
@@ -85,38 +97,26 @@ export default function Today() {
       toast.success('Laporan terkirim.')
     } else {
       if (!fix.position) throw new Error('Lokasi belum terbaca. Tunggu sebentar lalu coba lagi.')
-      await request(`/api/attendance/${kind}`, 'POST', { latitude: fix.position.latitude, longitude: fix.position.longitude, accuracy: fix.position.accuracy, photo, ...(face ? { face } : {}) })
-      toast.success(kind === 'check-in' ? 'Check-in berhasil dicatat.' : 'Check-out berhasil. Selamat beristirahat!')
+      await request(`/api/attendance/${kind}`, 'POST', { latitude: fix.position.latitude, longitude: fix.position.longitude, accuracy: fix.position.accuracy, photo, ...(face ? { face } : {}), ...(kind === 'check-out' && closing ? { finish_overtime: true } : {}) })
+      toast.success(kind === 'check-in' ? 'Check-in berhasil dicatat.' : closing ? 'Check-out berhasil, lembur selesai. Selamat beristirahat!' : 'Check-out berhasil. Selamat beristirahat!')
     }
     setPending(null)
   }
 
   return <div className="space-y-6 pt-3">
-    <div>
-      <h1 className="text-2xl font-bold">Halo, {employee.name}!</h1>
-      <p className="text-muted-foreground">{employee.shift ? `Shift ${employee.shift.name}, ${employee.shift.start_time}–${employee.shift.end_time}` : 'Selamat datang kembali.'}</p>
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0"><h1 className="text-2xl font-bold break-words">Halo, {employee.name}!</h1><p className="text-sm text-muted-foreground">{longDate.format(dayOf(today.date))}</p></div>
+      <p className="shrink-0 pt-0.5 text-2xl font-bold tabular-nums" aria-label="Jam sekarang">{clockWithSeconds(zone).format(now)}</p>
     </div>
 
-    <section className="rounded-3xl bg-card p-6 text-center shadow-sm" aria-label="Status absen">
-      <p className="text-5xl font-bold tabular-nums" aria-label="Jam sekarang">{clockWithSeconds(zone).format(now)}</p>
-      <p className="mt-2 text-sm text-muted-foreground">{longDate.format(dayOf(today.date))}</p>
-      <p className={`mt-4 font-semibold ${status.tone}`}>{status.text}</p>
-      {record && <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-        Masuk {clock(zone).format(new Date(record.check_in_at))}
-        {record.check_out_at ? ` · Pulang ${clock(zone).format(new Date(record.check_out_at))}` : ''}
-        {' · '}{duration(record.check_in_at, record.check_out_at ?? now)}
-      </p>}
-      {record?.location_name && <p className="text-xs text-muted-foreground">{record.location_name}</p>}
-    </section>
-
-    {today.day_off && step !== 'leave' && <Notice>{`Hari ini libur (${today.day_off}). Tidak ada keterlambatan, dan seluruh jam kerja Anda dihitung sebagai lembur.`}</Notice>}
-
-    {step === 'done' && <DoneCard title="Terima kasih, absensi hari ini lengkap." detail={record!.early_min > 0 || record!.overtime_min > 0 ? [record!.early_min > 0 && `Pulang cepat ${formatMinutes(record!.early_min)}`, record!.overtime_min > 0 && `Lembur ${formatMinutes(record!.overtime_min)}`].filter(Boolean).join(' · ') : undefined} />}
-    {(step === 'check-in' || step === 'check-out') && <div className="space-y-3">
-      {!blocker && <LocationLine nearest={nearest} />}
-      <PrimaryAction label={step === 'check-in' ? 'Check In' : 'Check Out'} icon={step === 'check-in' ? LogIn : LogOut} blocker={blocker} onRetry={fix.retry}
-        onClick={() => step === 'check-in' ? setPending('check-in') : setConfirming(true)} />
-    </div>}
+    {today.previous && step === 'check-in' && <PreviousShift previous={today.previous} timezone={zone} />}
+    {dayOff && step !== 'leave' && <Notice>{`${dayOff}. Tidak ada keterlambatan, dan seluruh jam kerja Anda dihitung sebagai lembur.`}</Notice>}
+    {step === 'leave' ? <Notice>{`${leaveTypeLabel(today.leave!.type)} sampai ${shortDate.format(dayOf(today.leave!.end_date))}. Check-in tidak diperlukan.`}</Notice>
+      : <DayCard today={today} overtime={overtime} now={now} action={step === 'done' ? null : <div className="space-y-3">
+          {!blocker && <LocationLine nearest={nearest} />}
+          <PrimaryAction label={step === 'check-in' ? 'Check In' : 'Check Out'} icon={step === 'check-in' ? LogIn : LogOut} blocker={blocker} onRetry={fix.retry}
+            onClick={() => { if (step === 'check-in') setPending('check-in'); else { setFinishOvertime(true); setConfirming(true) } }} />
+        </div>} />}
 
     {step !== 'leave' && <section className="rounded-2xl bg-card px-4 pt-3 pb-1 shadow-sm" aria-labelledby="reports-title">
       <h2 id="reports-title" className="font-semibold">Laporan kerja <span className="font-normal text-muted-foreground">· opsional</span></h2>
@@ -133,10 +133,15 @@ export default function Today() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Check-out sekarang?</AlertDialogTitle>
-          <AlertDialogDescription>Check-out tidak bisa dibatalkan. Perubahan setelahnya hanya bisa dilakukan admin.</AlertDialogDescription>
+          <AlertDialogDescription>{otherShift && <strong className="font-medium text-foreground">{otherShift} </strong>}Check-out tidak bisa dibatalkan. Perubahan setelahnya hanya bisa dilakukan admin.</AlertDialogDescription>
         </AlertDialogHeader>
         {early > 0 && <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"><TriangleAlert />
           <AlertDescription className="text-inherit"><p>Shift Anda selesai pukul {employee.shift?.end_time}. Check-out sekarang akan tercatat <strong>pulang cepat {formatMinutes(early)}</strong>.</p></AlertDescription></Alert>}
+        {running && <div className="flex items-start gap-3 rounded-xl bg-primary/10 p-3">
+          <Checkbox id="finish-overtime" checked={finishOvertime} onCheckedChange={(checked) => setFinishOvertime(checked === true)} className="mt-0.5" aria-describedby="finish-overtime-help" />
+          <div className="space-y-1"><Label htmlFor="finish-overtime"><Timer className="size-4 text-primary" aria-hidden />Selesaikan lembur sekaligus</Label>
+            <p id="finish-overtime-help" className="text-sm text-muted-foreground">Lembur sejak {clock(zone).format(new Date(running))} ({duration(running, now)}) ditutup dengan foto yang sama. Hapus centang bila lembur masih lanjut.</p></div>
+        </div>}
         {record?.report_end == null && <p className="text-sm text-muted-foreground">Laporan akhir belum dikirim. Setelah check-out, laporan tidak bisa dikirim lagi.</p>}
         <AlertDialogFooter>
           {/* On a phone the footer stacks in reverse, so the primary action ends up on top and Batal at the bottom. */}
@@ -148,6 +153,7 @@ export default function Today() {
     </AlertDialog>
 
     {pending && <PhotoDialog allowUpload={today.allow_photo_upload} face={today.face.required && (pending === 'check-in' || pending === 'check-out')} {...DIALOGS[pending]}
+      {...(pending === 'check-out' ? { description: [otherShift, DIALOGS['check-out'].description, closing && 'Lembur Anda ikut diselesaikan.'].filter(Boolean).join(' ') } : {})}
       warning={pending === 'check-in' || pending === 'check-out' ? outsideWarning(nearest) : undefined}
       onCancel={() => setPending(null)} onConfirm={(photo, note, face) => submit(pending, photo, note, face)} />}
   </div>

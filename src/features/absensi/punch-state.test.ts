@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockerOf, earlyLeaveMinutes, nearestOf, outsideWarning, stepOf, type Fix } from '@/features/attendance/app/punch-state'
+import { blockerOf, earlyLeaveMinutes, nearestOf, outsideWarning, overtimeStepOf, stepOf, type Fix } from '@/features/attendance/app/punch-state'
 import type { AttendanceRecord, TodayStatus, WorkLocation } from '@/features/attendance/contract'
 
 const record = (over: Partial<AttendanceRecord> = {}): AttendanceRecord => ({
@@ -20,6 +20,16 @@ describe('stepOf', () => {
   })
   it('keeps the punch already made on a leave day', () => {
     expect(stepOf({ record: record(), leave: { type: 'sick', end_date: '2026-11-12' } })).toBe('check-out')
+  })
+})
+
+describe('overtimeStepOf', () => {
+  it('is offered once the shift is over, and shown while it runs whatever the step', () => {
+    expect(overtimeStepOf('check-in', null)).toBe('later')
+    expect(overtimeStepOf('check-out', null)).toBe('later')
+    expect(overtimeStepOf('done', null)).toBe('offer')
+    expect(overtimeStepOf('check-in', { end_at: null })).toBe('running')
+    expect(overtimeStepOf('done', { end_at: '2026-11-10T12:00:00.000Z' })).toBe('done')
   })
 })
 

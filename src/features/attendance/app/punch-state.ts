@@ -1,6 +1,7 @@
 // Pure helpers for the employee punch screens (Absen and Lembur): which step comes next, why it cannot be taken yet,
 // and what a check-out now would record. No React, so they are unit tested in tests/punch-state.test.ts.
 import { utcToLocalInput } from '@/features/common/time'
+import type { OvertimeRecord } from '@/features/overtime/contract'
 import { distanceMeters, MAX_ACCURACY_M, type Position, type TodayStatus, type WorkLocation } from '../contract'
 import { minutesSince, workHours } from '../hours'
 
@@ -13,6 +14,12 @@ export function stepOf(today: Pick<TodayStatus, 'record' | 'leave'>): Step {
   if (today.record?.check_out_at) return 'done'
   if (today.record) return 'check-out'
   return today.leave ? 'leave' : 'check-in'
+}
+
+/** The overtime line of the day card. `offer`: the shift is over and nothing was started; before that it is only mentioned (`later`). */
+export function overtimeStepOf(step: Step, overtime: Pick<OvertimeRecord, 'end_at'> | null): 'running' | 'done' | 'offer' | 'later' {
+  if (overtime) return overtime.end_at ? 'done' : 'running'
+  return step === 'done' ? 'offer' : 'later'
 }
 
 export type BlockerKind = 'no-shift' | 'no-location' | 'face' | 'gps-error' | 'gps-wait' | 'gps-weak'
