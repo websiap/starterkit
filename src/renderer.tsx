@@ -3,6 +3,7 @@ import { jsxRenderer, useRequestContext } from 'hono/jsx-renderer'
 import { Link, ViteClient } from 'vite-ssr-components/hono'
 import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
+import { THEME_SCRIPT } from '@/server/spa'
 import type { Env } from '@/server/types'
 import { LANG } from '@/locale'
 
@@ -18,9 +19,6 @@ type ProjectHeadModule = { default: ProjectHead; starterStylesheet?: (path: stri
 const projectHead = Object.values(import.meta.glob<ProjectHeadModule>('/src/project/head.tsx', { eager: true }))[0]
 const ProjectHead = projectHead?.default
 
-// Sets the theme class before first paint so dark mode never flashes light. Keep the storage key in step with THEME_KEY in src/ui/theme.ts (not imported here: that file pulls in React).
-const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`
-
 export const renderer = jsxRenderer(({ children }) => {
   const c = useRequestContext<Env>()
   const path = c.req.path
@@ -32,7 +30,7 @@ export const renderer = jsxRenderer(({ children }) => {
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
         <title>{siteTitle(c.get('publicSettings'))}</title>
-        {spa && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
+        {spa && <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />}
         <ViteClient />
         {(projectHead?.starterStylesheet?.(path) ?? true) && (spa ? <Link href="/src/ui/style.css" rel="stylesheet" /> : <Link href="/src/style.css" rel="stylesheet" />)}
         <BrandHead settings={c.get('publicSettings')} />
