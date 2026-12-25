@@ -31,6 +31,17 @@ describe('the public site', () => {
     for (const path of ['mine', 'notifications', 'counts', 'mod/queue', `posts/${id}`]) expect([path, (await api('', 'GET', path)).status]).toEqual([path, 401])
   })
 
+  it('offers editing in place, with the edit page as the link, only to who may edit', async () => {
+    const { admin } = await community()
+    const budi = await person(admin, 'budi'), sari = await person(admin, 'sari')
+    const id = await ask(budi), reply = await answer(sari, id)
+    const edits = async (who?: { cookie: string }) => [...(await open(PATH, who)).html.matchAll(/href="\/tanya\?sunting=(\d+)" data-edit="(\d+)"/g)].map(([, page, sheet]) => [Number(page), Number(sheet)])
+    expect(await edits(budi)).toEqual([[id, id]])
+    // Under her answer, and in place of the answer form.
+    expect(await edits(sari)).toEqual([[reply, reply], [reply, reply]])
+    expect(await edits()).toEqual([])
+  })
+
   it('shows a waiting question to its author and moderators only (TC-02)', async () => {
     const { admin } = await community()
     const newcomer = await person(admin, 'baru', { approved: false }), sari = await person(admin, 'sari')

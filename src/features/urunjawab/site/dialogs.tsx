@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The dialogs of the question page and the profile: delete, close, report, withdraw approval.
+// The dialogs of the question page and the profile: edit, delete, close, report, withdraw approval.
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { Button } from '@/ui/components/button'
@@ -9,16 +9,19 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Textarea } from '@/ui/components/textarea'
 import { request } from '@/ui/shared'
-import { CLOSE_REASONS, LIMITS, REPORT_REASONS } from '../contract'
+import { CLOSE_REASONS, LIMITS, REPORT_REASONS, type EditablePost } from '../contract'
 import type { Similar } from '../queries'
 import { act } from './act'
+import { EditSheet } from './forms'
 
 type Open =
   | { kind: 'remove' | 'removeComment' | 'withdraw'; id: number }
+  | { kind: 'edit'; post: EditablePost; createTag: boolean }
   | { kind: 'close'; id: number; title: string }
   | { kind: 'report'; target: { post_id: number } | { comment_id: number } }
 let show: (dialog: Open) => void = () => {}
-export const openDialog = (dialog: Open) => show(dialog)
+let opener: Element | null = null
+export const openDialog = (dialog: Open) => { opener = document.activeElement; show(dialog) }
 
 const CONFIRM = {
   remove: { title: 'Hapus tulisan ini?', description: 'Tulisan tidak akan terlihat lagi. Moderator masih bisa memulihkannya.', label: 'Hapus', run: (id: number) => act(`posts/${id}`, 'DELETE', 'Tulisan dihapus.') },
@@ -30,7 +33,9 @@ export function Dialogs({ onError }: { onError: (error: unknown) => void }) {
   const [open, setOpen] = useState<Open | null>(null)
   useEffect(() => { show = setOpen }, [])
   if (!open) return null
-  const close = () => setOpen(null)
+  // The dialogs have no trigger of their own, so the focus goes back by hand.
+  const close = () => { setOpen(null); setTimeout(() => { if (opener instanceof HTMLElement) opener.focus({ preventScroll: true }) }) }
+  if (open.kind === 'edit') return <EditSheet post={open.post} createTag={open.createTag} onClose={close} />
   if (open.kind === 'close') return <CloseDialog {...open} onClose={close} onError={onError} />
   if (open.kind === 'report') return <ReportDialog target={open.target} onClose={close} onError={onError} />
   const { title, description, label, run } = CONFIRM[open.kind]

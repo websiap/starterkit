@@ -24,7 +24,7 @@ function Actions({ post, data, next }: Of & { post: PostView }) {
   const act = (icon: Parameters<typeof Icon>[0]['name'], label: string, attributes: Record<string, string | number>) =>
     <Control signedIn={signedIn} next={next} data={attributes}><Icon name={icon} />{label}</Control>
   return <div class="-ml-2 flex flex-wrap">
-    {post.can.edit && <a class={ACTION} href={`/tanya?sunting=${post.id}`}><Icon name="pencil" />Sunting</a>}
+    {post.can.edit && <a class={ACTION} href={`/tanya?sunting=${post.id}`} data-edit={post.id}><Icon name="pencil" />Sunting</a>}
     {post.can.remove && act('trash', 'Hapus', { 'data-remove': post.id })}
     {post.status === 'deleted' && rights?.moderate && act('undo', 'Pulihkan', { 'data-restore': post.id })}
     {post.kind === 'question' && rights?.close && post.status === 'published' && (question.closed_reason
@@ -89,7 +89,7 @@ function AnswerPlace({ data, next }: Of) {
   if (data.question.status !== 'published') return null
   if (data.question.closed_reason) return <p class={EMPTY}>Pertanyaan ini sudah ditutup.</p>
   if (!data.rights) return <div class={`${EMPTY} space-y-4`}><p>Tahu jawabannya? Masuk untuk ikut menjawab.</p><a class={PRIMARY} rel="nofollow" href={loginPath(next)}>Masuk untuk menjawab</a></div>
-  if (data.own_answer) return <p class={EMPTY}>Kamu sudah menjawab pertanyaan ini. <a class={LINK} href={`/tanya?sunting=${data.own_answer}`}>Sunting jawabanmu yang ada.</a></p>
+  if (data.own_answer) return <p class={EMPTY}>Kamu sudah menjawab pertanyaan ini. <a class={LINK} href={`/tanya?sunting=${data.own_answer}`} data-edit={data.own_answer}>Sunting jawabanmu yang ada.</a></p>
   return <div id="uj-form" />
 }
 

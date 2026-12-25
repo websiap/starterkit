@@ -23,7 +23,7 @@ export type Meta = {
 }
 /** What the client entry (entry.tsx) reads from `#uj-data`. */
 export type PageData =
-  | { page: 'question'; id: number; title: string; form: AnswerForm | null }
+  | { page: 'question'; id: number; title: string; createTag: boolean; form: AnswerForm | null }
   | { page: 'ask'; title: string; approved: boolean; createTag: boolean; turnstile: string }
   | { page: 'edit'; id: number; createTag: boolean }
   | { page: 'other' }

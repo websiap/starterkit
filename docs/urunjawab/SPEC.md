@@ -144,7 +144,7 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 
 **Editing and deleting**
 
-- Authors edit their own posts. Each edit of a published post stores the replaced version as a revision, except the author's own edits within 5 minutes of the last change. Members see the history at `/t/<id>/riwayat`.
+- Authors edit their own posts. On the question page "Sunting" opens a sheet over it; `/tanya?sunting=<id>` is the same form as a page (a new tab, and "Sunting dan kirim lagi"). Each edit of a published post stores the replaced version as a revision, except the author's own edits within 5 minutes of the last change. Members see the history at `/t/<id>/riwayat`.
 - An edit based on an old version is refused (409): "Tulisan ini sudah diubah orang lain. Muat ulang lalu coba lagi."
 - An author deletes a question only while it has no published answers: "Pertanyaan yang sudah dijawab tidak bisa dihapus." An accepted answer cannot be deleted by its author: "Jawaban yang diterima tidak bisa dihapus."
 - Deleting only hides the post (`deleted`); a moderator can restore it. When a moderator deletes the accepted answer, the question has no accepted answer any more, also after the answer is restored: the asker accepts again. Comments are deleted by their author or a moderator and cannot be edited.

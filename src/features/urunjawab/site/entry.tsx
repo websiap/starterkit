@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Toaster } from '@/ui/components/sonner'
 import { request } from '@/ui/shared'
 import { takeFlash } from '../app/flash'
+import type { EditablePost } from '../contract'
 import { nf } from '../format'
 import { act } from './act'
 import { Dialogs, openDialog } from './dialogs'
@@ -52,6 +53,16 @@ document.addEventListener('click', async event => {
   if (!button || !name || button.disabled) return
   button.disabled = true
   try { await ACTIONS[name]!(button, Number(button.dataset[name])) } catch (error) { say(error) } finally { button.disabled = false }
+})
+// "Sunting" is a link to the edit page. A plain click edits in a sheet here; a new tab still gets the page.
+let loading = false
+document.addEventListener('click', async event => {
+  const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-edit]')
+  if (!link || data.page !== 'question' || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  if (loading) return
+  loading = true
+  try { openDialog({ kind: 'edit', post: await request<EditablePost>(`/api/urunjawab/posts/${link.dataset.edit}`), createTag: data.createTag }) } catch (error) { say(error) } finally { loading = false }
 })
 document.addEventListener('submit', async event => {
   const form = event.target as HTMLFormElement

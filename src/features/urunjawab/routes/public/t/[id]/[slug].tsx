@@ -21,5 +21,5 @@ export const GET: Handler<Env> = async c => {
   return page(c, session, {
     title: question.title, description: plainText(question.body) || question.title, canonical: data.page > 1 ? `${path}?halaman=${data.page}` : path,
     noindex: question.status !== 'published', jsonLd: qaPage(url.origin, data),
-  }, <QuestionBody data={data} />, { page: 'question', id: question.id, title: question.title, form: answers ? { approved: rights?.approved ?? false, turnstile } : null })
+  }, <QuestionBody data={data} />, { page: 'question', id: question.id, title: question.title, createTag: rights?.createTag ?? false, form: answers ? { approved: rights?.approved ?? false, turnstile } : null })
 }

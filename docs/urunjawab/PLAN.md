@@ -139,3 +139,4 @@ Exit: ready for a first deploy. Tests: TC-27, TC-28.
 - 2026-12-24: phase 9: rows read measured with 50,000 questions. Search and similar questions read 100,000 rows for common words, the admin totals and the sitemap the whole table; all are bounded now (`rows.test.ts`). Every page visited as every role at 1280 and 360 px (TC-28); install steps in `README.md`.
 - 2026-12-24: pushed; sidebar grouped as in the prototypes (`Moderasi`, `Pengelolaan`, `Sistem`); Turnstile tried with Cloudflare's test keys; a 0.1.0 package built locally, not tagged.
 - 2026-12-24: 0.1.0 tagged at `b14b8d0b97` and uploaded to the installer catalog (user asked).
+- 2026-12-25: editing from the question page opens a sheet; the edit page stays for new tabs and "Sunting dan kirim lagi". Tried in the browser at 1280 and 360 px.

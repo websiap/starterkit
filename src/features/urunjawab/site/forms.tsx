@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Writing: the ask page, the edit page, and the answer form, with one Markdown editor (docs/urunjawab/SPEC.md, section 5).
+// Writing: the ask page, the edit page and sheet, and the answer form, with one Markdown editor (docs/urunjawab/SPEC.md, section 5).
 import { Bold, Code, Eye, Link as LinkIcon, List, SquareCode, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
 import { ACTION, LINK, REVIEW_NOTE, TAG } from '../app/styles'
 import { flash } from '../app/flash'
@@ -22,7 +23,8 @@ const TOOLS = [
   { icon: SquareCode, label: 'Blok kode', before: '\n```\n', after: '\n```\n' }, { icon: LinkIcon, label: 'Tautan', before: '[', after: '](https://)' }, { icon: List, label: 'Daftar', before: '\n- ', after: '' },
 ] as const
 
-function Editor({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+function Editor({ id, value, onChange, placeholder, tall = false }: { id: string; value: string; onChange: (value: string) => void; placeholder?: string; tall?: boolean }) {
+  const height = tall ? 'min-h-[45svh]' : 'min-h-48'
   const [preview, setPreview] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   function wrap(before: string, after: string) {
@@ -37,9 +39,9 @@ function Editor({ id, value, onChange, placeholder }: { id: string; value: strin
       {TOOLS.map(({ icon: Icon, label, before, after }) => <button key={label} type="button" className={ACTION} aria-label={label} title={label} disabled={preview} onClick={() => wrap(before, after)}><Icon /></button>)}
       <button type="button" className={`${ACTION} ml-auto`} aria-pressed={preview} onClick={() => setPreview(!preview)}><Eye />Pratinjau</button>
     </div>
-    {preview && <div className="min-h-48 px-3 py-2">{value.trim() ? <Suspense fallback={<p className="text-sm text-muted-foreground">Memuat…</p>}><Preview source={value} /></Suspense> : <p className="text-sm text-muted-foreground">Belum ada isi.</p>}</div>}
+    {preview && <div className={`${height} px-3 py-2`}>{value.trim() ? <Suspense fallback={<p className="text-sm text-muted-foreground">Memuat…</p>}><Preview source={value} /></Suspense> : <p className="text-sm text-muted-foreground">Belum ada isi.</p>}</div>}
     <textarea id={id} ref={box} rows={9} value={value} hidden={preview} onChange={event => onChange(event.target.value)} maxLength={LIMITS.body[1]} placeholder={placeholder}
-      className="block w-full resize-y bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm" />
+      className={`${height} block w-full resize-y bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm`} />
   </div>
 }
 
@@ -123,29 +125,40 @@ export function EditPage({ id, createTag }: { id: number; createTag: boolean }) 
   if (error) return <p role="alert" className="text-sm text-destructive">{error}</p>
   return post ? <EditForm post={post} createTag={createTag} /> : <p role="status" className="text-sm text-muted-foreground">Memuat…</p>
 }
-function EditForm({ post, createTag }: { post: EditablePost; createTag: boolean }) {
+/** What the edit page and the edit sheet share. `onSaved` runs before the page changes. */
+function useEditing(post: EditablePost, createTag: boolean, sheet = false, onSaved?: () => void) {
   const question = post.kind === 'question'
   const [title, setTitle] = useState(post.title)
   const [body, setBody] = useState(post.body)
   const [tags, setTags] = useState(post.tags)
-  const { busy, send } = useSending(title !== post.title || body !== post.body || tags.join() !== post.tags.join())
-  const back = postPath(post)
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    void send(async () => {
-      const saved = await request<Saved>(`/api/urunjawab/posts/${post.id}`, 'PUT', { body, updated_at: post.updated_at, ...(question ? { title, tags } : {}) })
-      flash(saved.status === 'pending' ? MESSAGES.pending : 'Perubahan disimpan.')
-      return questionPath({ id: saved.question_id, slug: saved.slug }, question ? null : post.id)
-    })
-  }
-  return <form className="space-y-6" onSubmit={submit}>
-    <h1 className="text-2xl font-semibold tracking-tight">{question ? 'Sunting pertanyaan' : 'Sunting jawaban'}</h1>
+  const dirty = title !== post.title || body !== post.body || tags.join() !== post.tags.join()
+  const { busy, send } = useSending(dirty)
+  const save = () => void send(async () => {
+    const saved = await request<Saved>(`/api/urunjawab/posts/${post.id}`, 'PUT', { body, updated_at: post.updated_at, ...(question ? { title, tags } : {}) })
+    flash(saved.status === 'pending' ? MESSAGES.pending : 'Perubahan disimpan.')
+    onSaved?.()
+    return questionPath({ id: saved.question_id, slug: saved.slug }, question ? null : post.id)
+  })
+  const fields = <>
     {!post.mine && <p className="rounded-lg bg-muted px-3 py-2 text-sm">Ini tulisan orang lain. Penulisnya diberi tahu, dan versi sebelumnya tersimpan di riwayat.</p>}
-    {question ? <TitleField value={title} onChange={setTitle} /> : <p className="text-sm text-muted-foreground">Untuk pertanyaan <a className={LINK} href={back}>{post.question.title}</a></p>}
-    <div className="space-y-2"><Label htmlFor="isi">{question ? 'Isi pertanyaan' : 'Isi jawaban'}</Label><Editor id="isi" value={body} onChange={setBody} /></div>
+    {question ? <TitleField value={title} onChange={setTitle} /> : !sheet && <p className="text-sm text-muted-foreground">Untuk pertanyaan <a className={LINK} href={postPath(post)}>{post.question.title}</a></p>}
+    <div className="space-y-2"><Label htmlFor="isi">{question ? 'Isi pertanyaan' : 'Isi jawaban'}</Label><Editor id="isi" value={body} onChange={setBody} tall={sheet} /></div>
     {question && <TagField tags={tags} onChange={setTags} createTag={createTag} />}
-    <div className="flex gap-2"><Button disabled={busy}>Simpan perubahan</Button><Button variant="ghost" asChild><a href={back}>Batal</a></Button></div>
+  </>
+  return { heading: question ? 'Sunting pertanyaan' : 'Sunting jawaban', fields, dirty, busy, save }
+}
+function EditForm({ post, createTag }: { post: EditablePost; createTag: boolean }) {
+  const { heading, fields, busy, save } = useEditing(post, createTag)
+  return <form className="space-y-6" onSubmit={event => { event.preventDefault(); save() }}>
+    <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
+    {fields}
+    <div className="flex gap-2"><Button disabled={busy}>Simpan perubahan</Button><Button variant="ghost" asChild><a href={postPath(post)}>Batal</a></Button></div>
   </form>
+}
+/** Editing over the question page. It closes once saved: an answer being written may still keep the page from loading again. */
+export function EditSheet({ post, createTag, onClose }: { post: EditablePost; createTag: boolean; onClose: () => void }) {
+  const { heading, fields, dirty, busy, save } = useEditing(post, createTag, true, onClose)
+  return <FormSheet open wide onOpenChange={onClose} title={heading} dirty={dirty} busy={busy} onSubmit={save} submitLabel="Simpan perubahan">{fields}</FormSheet>
 }
 
 const TitleField = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => <div className="space-y-2">
