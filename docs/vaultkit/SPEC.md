@@ -1,6 +1,7 @@
 # VaultKit Spec
 
-Status: draft 2026-12-14; the web vault (2026-12-25) is approved by the user. Spike results: [SPIKE.md](./SPIKE.md). Steps: [PLAN.md](./PLAN.md).
+Status: draft 2026-12-14; the web vault (2026-12-25) and stage 2 (2026-12-26: import, export, change the master password, the rest of the API)
+are approved by the user. Spike results: [SPIKE.md](./SPIKE.md). Steps: [PLAN.md](./PLAN.md).
 
 VaultKit is a password vault for one person or a small team (up to about 20 people), on one Cloudflare Worker built on
 the starter. It speaks the Bitwarden protocol, so people use the official Bitwarden apps (browser extension, desktop,
@@ -149,14 +150,13 @@ Found from the official sources on 2026-12-25 (`bitwarden/sdk-internal`, `bitwar
 
 ### Pages' protection
 
-- `src/project/head.tsx` adds a Content-Security-Policy `<meta>` to the SPA pages (built app only; Vite's dev server needs
-  inline scripts): scripts, connections, and forms only to this origin, no plugins, no `<base>`. Styles allow inline (the
-  UI library sets them). Checked on a production build: the pages work, an inline script and a request to another origin
-  are blocked. It also sets `referrer: no-referrer`.
-- **Needs the starter** (not possible from a project): response headers on the SPA pages. `frame-ancestors 'none'` /
-  `X-Frame-Options: DENY` (another site can frame `/app` and trick clicks) does not work from a `<meta>`, and the policy
-  should also cover the inline scripts above it. Wanted: a slot such as a filter `spa.headers` in `spaPage` (default:
-  no headers).
+- `src/project/filters.ts` (the starter's filter `spa.headers`) sends these headers with every SPA page (`/app`, `/admin`, the
+  account screens). Changed on 2026-12-26 from a `<meta>` policy, which could not forbid framing and did not cover the inline
+  script above it.
+- Always: `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `frame-ancestors 'none'`, so no site can frame the vault.
+- In the built app, the whole Content-Security-Policy: scripts, connections, and forms only to this origin (plus the starter's
+  theme script by its hash), no plugins, no `<base>`. Styles allow inline (the UI library sets them). Vite's dev server needs
+  inline scripts and its own socket, so `bun run dev` sends only `frame-ancestors`.
 
 ### Session routes
 
@@ -166,11 +166,85 @@ Items use the Bitwarden JSON shape.
 
 | Route | Purpose |
 |---|---|
-| `POST /api/vaultkit/unlock` | check the master-password hash, answer the wrapped user key |
+| `POST /api/vaultkit/unlock` | check the master-password hash, answer the wrapped user key and the vault's stamp |
 | `GET /api/vaultkit/vault` | all items and folders, encrypted |
 | `POST /api/vaultkit/ciphers`, `PUT/DELETE /api/vaultkit/ciphers/:id` | create, edit, delete for good (from the trash only) |
 | `PUT /api/vaultkit/ciphers/:id/trash`, `.../restore` | trash and restore |
 | `POST /api/vaultkit/folders`, `PUT/DELETE /api/vaultkit/folders/:id` | folders |
+| `POST /api/vaultkit/import` | folders and items in one write ("Import on the web") |
+| `POST /api/vaultkit/password` | change the master password |
+
+### Import on the web (`/app/import`, "Impor data")
+
+- Needs the open vault. The file is read, opened, and encrypted in this browser; the server gets EncStrings only. The file's
+  name, content, and password are never sent or stored. Locking drops the preview.
+- **Files:** Bitwarden JSON; Bitwarden JSON with a file password (PBKDF2, 5,000 to 2,000,000 iterations, the official
+  import's range); Bitwarden CSV; CSV of Chrome and browsers with the same columns (`url`, `username`, `password`). The format
+  is found from the content, not from the file name. Refused with the reason: an *account-restricted* encrypted JSON (only the
+  account that made it can open it), an Argon2id file (not supported on the web; use the Bitwarden app), another CSV, a file that
+  is not UTF-8 or UTF-16, one over 20 MB.
+- **CSV:** columns in any order and letter case; comma, semicolon, or tab; quoted values with line breaks and doubled
+  quotes; CRLF, LF, CR; a BOM. A row whose number of columns differs from the header, or whose quote never closes, is not
+  imported and is listed with its line number: guessing could put a password in the wrong field.
+- **Preview first:** the number of items per type, the folders (new, or an existing one with the same name), the rows that
+  cannot be read with the reason, what the file has that VaultKit does not keep, and likely duplicates.
+- **Duplicates:** an item is a duplicate when everything a person sees is equal: type, name, user name, password, TOTP, notes,
+  websites, and custom fields, compared with the items outside the trash and with earlier rows of the file. Skipping one (the
+  default) loses nothing. An item with the same name but another password is not a duplicate.
+- Kept from JSON: custom fields (with `linkedId`), password history (last 5), passkeys, match settings, re-prompt, favourite,
+  archive date, all eight types. Properties the web does not know are not sent, because it cannot tell whether they are secret;
+  the preview counts them. Items marked as deleted in the file are listed and left out. An organization export's collections become folders.
+- **One write, all or nothing.** The server checks every item and folder first. When no answer arrives, the page loads the vault again
+  and compares again, so what did arrive shows up as duplicates instead of being added twice.
+- Afterwards the page says how many came in, and that the plain file must be deleted (also from the bin and the download list).
+
+### Export on the web (`/app/export`, "Ekspor data")
+
+- Asks the master password again, whatever the format, and fetches the vault anew.
+- **Default: Bitwarden's password-protected JSON**, with its own file password (typed twice, at least 12 characters): PBKDF2 with 600,000
+  iterations, readable by VaultKit, the `bw` CLI, and the Bitwarden apps. Plain JSON and CSV need a tick under a warning that
+  anyone with the file can read every password.
+- The file is made in the browser. Before the download the page says how many items are in it and lists what is not: items in the trash
+  (as in Bitwarden's own export), items that cannot be read, single values that cannot be read, and for CSV every item
+  that is not a login or a note, plus passkeys and password history. Attachments do not exist yet.
+- Fields VaultKit does not know are exported opened, item keys never.
+
+### Change the master password (`/app/security`, "Keamanan")
+
+- Current password, new one twice, the same strength rules as turning the vault on, and not equal to the current one.
+- **The user key stays**, only its wrapping changes, so no item is written. Replacing the user key is key rotation, which only the
+  Bitwarden apps do.
+- The browser unwraps the user key with the current password, wraps it with the new one, and **opens the result again** with the new password before
+  it sends anything. PBKDF2 iterations become at least 600,000.
+- `POST /api/vaultkit/password` carries the current hash, the new hash, the iterations, the new wrapped key, and the stamp. The server verifies the current hash
+  (the counter of unlocking: 5 wrong ones per 15 minutes) and then replaces hash, KDF values, wrapped key, and security
+  stamp in one statement that applies only while the verified hash, the old wrapped key, and the stamp are still the stored ones. A wrong password, a refused body, or another change at the same time (409)
+  leaves the old password working.
+- When no answer arrives, the page tries the new password once and says which password works, or that it does not know.
+- Every app is signed out (new stamp, refresh tokens deleted). A login that was running with the old password gets no refresh token. Other tabs lock; an open
+  vault in another browser locks at its next request.
+- The page then asks to print a new emergency sheet; the checklist's step opens again.
+
+### The vault's stamp
+
+The security stamp changes with the master password, the KDF, a key rotation, and "sign out everywhere". Each web write that stores encrypted data sends the stamp the
+vault was opened with, in the header `X-Vault-Stamp`; another one answers 409 and the page locks. The same check runs in the write itself for Bearer calls (401). Without it a browser that
+opened the vault before a key rotation would save items under the old key, which nobody can open.
+
+### Trash
+
+An item is deleted for good 30 days after it was put in the trash, never earlier: exactly 30 days counts, one millisecond less does not. The cleanup runs with the
+vault's own writes, web unlocks, and app logins, so it needs no alarm; an item can stay longer in a vault nobody uses. A disabled vault is not cleaned. The trash
+list says so and shows the days left per item. Restoring an item starts over.
+
+### Limits per account
+
+**Decided 2026-12-26 (default taken, open decision 5):** 10,000 items, the trash included, and 2,000 folders. Creating or importing past them is refused as a whole
+("Brankas penuh: ..."). One item is at most 512 KB, one import or key rotation at most 24 MB.
+
+**Rows written** (Free Plan: 100,000 a day). SQLite counts a table row and each index entry: a new item is 3 (row, primary key, account), a new
+folder 3, a change of an item 1, a move to the trash 2, plus 1 for the account's revision date. **An import of 1,000 items into 10 folders writes about 3,031 rows**, measured in a
+test; 10,000 items write about 30,000. A change of the master password writes 1 row and the deleted refresh tokens; a key rotation 1 per item and folder.
 
 ## Client setup
 
@@ -199,8 +273,9 @@ Send access, attachment download with its token, icons) answers 401 without a to
 | Config | `GET api/config`, `GET config`, `GET api/version` | `environment` reports `<base>/api`, `<base>/identity`, … |
 | Identity | `POST identity/accounts/prelogin[/password]`, `POST identity/connect/token` (`password`, `refresh_token`, `client_credentials`), `POST identity/connect/revocation` | Form-urlencoded. OAuth errors `{ error, error_description, ErrorModel }`. Two-step challenge per Bitwarden. Prelogin for an unknown email answers the default KDF parameters, like a real account, so it does not reveal who has a vault. |
 | Account | `GET api/accounts/password-hint` (stub), `GET api/accounts/profile`, `PUT api/accounts/profile`, `GET api/accounts/revision-date`, `GET/POST api/accounts/keys`, `POST api/accounts/key-management/user-key-id`, `POST api/accounts/verify-password`, `POST api/accounts/password` (change master password), `POST api/accounts/kdf`, `POST api/accounts/security-stamp`, `POST api/accounts/api-key`, `POST api/accounts/rotate-api-key`, `POST api/accounts/key-management/rotate-user-account-keys` | Password and KDF changes rotate the security stamp: every other device is signed out. `kdf` refuses Argon2id (v1). |
+| Account, stage 2 | as above | Every one that takes the master-password hash shares web unlock's counter (429 after 5 wrong ones). `password` and `kdf` take Bitwarden's new shape (`authenticationData`, `unlockData`) and the older one; salt must be the email, both KDFs must agree, and `password` cannot change the KDF. `keys` (POST) is refused: every vault has its key pair, as on the official server. `profile` stores the name; a password hint is not kept. Key rotation must name every item (the trash too) and every folder exactly once, keep the public key and the KDF, and is refused as a whole otherwise. The newer `key-management/rotate-user-keys` is not served: it carries no proof of the master password. |
 | Sync | `GET api/sync` | profile, folders, ciphers, sends, `domains: null`, `policies: []`, user decryption options |
-| Ciphers | `GET/POST api/ciphers`, `POST api/ciphers/create`, `GET/PUT/POST api/ciphers/:id`, `PUT api/ciphers/:id/partial`, `PUT api/ciphers/:id/delete`, `PUT api/ciphers/:id/restore`, `DELETE api/ciphers/:id`, `PUT api/ciphers/move`, `PUT api/ciphers/delete`, `PUT api/ciphers/restore`, `POST api/ciphers/purge`, `POST api/ciphers/import` | Cipher JSON stored whole, minus server-computed fields. Trash kept 30 days. `import` and key rotation export `upload = { maxSize: 32 MB }` (see "Body size"). |
+| Ciphers | `GET/POST api/ciphers`, `POST api/ciphers/create`, `GET/PUT/POST api/ciphers/:id`, `PUT api/ciphers/:id/partial`, `PUT api/ciphers/:id/delete`, `PUT api/ciphers/:id/restore`, `DELETE api/ciphers/:id`, `PUT api/ciphers/move`, `PUT api/ciphers/delete`, `PUT api/ciphers/restore`, `POST api/ciphers/purge`, `POST api/ciphers/import` | Cipher JSON stored whole, minus server-computed fields, the SDK's sealed `data` included. Trash kept 30 days ("Trash"). Bulk routes ignore ids the account does not own; `PUT delete` trashes, `POST delete` and `DELETE ciphers` delete for good, as on the official server. `move` to a folder the account does not own answers 404. `purge` needs the master-password hash and removes items and folders. |
 | Folders | `GET/POST api/folders`, `GET/PUT/DELETE api/folders/:id` | |
 | Attachments | `POST api/ciphers/:id/attachment/v2`, upload `POST api/ciphers/:id/attachment/:aid`, `GET api/ciphers/:id/attachment/:aid`, `DELETE api/ciphers/:id/attachment/:aid`, download `GET attachments/:cid/:aid?token=` | R2 `vaultkit/<account>/<attachment>`. Signed short-lived download token. Max 100 MB per file (Worker request limit). The upload streams the multipart file part to R2; it never calls `formData()`, which would hold the whole file in the Worker's 128 MB of memory. |
 | Send | `GET/POST api/sends`, `POST api/sends/file/v2`, upload, `GET/PUT/DELETE api/sends/:id`, `PUT api/sends/:id/remove-password`, public `POST api/sends/access/:accessId`, `POST api/sends/:id/access/file/:fileId` | Public access needs no token. Rate limited per IP. |
@@ -210,8 +285,8 @@ Send access, attachment download with its token, icons) answers 401 without a to
 | Icons | `GET icons/:domain/icon.png` | Fetches the site's favicon, caches it with the Cache API for 7 days. Private hosts refused, following `origin/usecase/flowkit:src/features/flowkit/apps/ssrf.ts` and its tests (copied, not imported). |
 
 Anything else answers 404 with Bitwarden's `ErrorModel` shape. Clients tolerate it for features VaultKit lacks.
-The starter's own 413 and 415 answers (`{ error: 'Konten terlalu besar.' }`) reach these paths too: check how clients
-show them, and answer them in `ErrorModel` shape (`serverApi.error` or the route) if they do not.
+The starter's own 413 (`{ error }`) has no `message`, so clients show an empty error. The routes that take items therefore raise the starter's limit and
+answer 413 in `ErrorModel` shape themselves ("Body size"). 415 does not occur: the starter does not check the Content-Type under `serverApi`.
 
 ## Management API and pages
 
@@ -225,14 +300,16 @@ sidebar (still at `/admin/users`). "Kembali ke situs" is hidden (`siteLink: fals
 |---|---|---|
 | `/app` | member | The vault, and the app's home. Before setup: a checklist (vault on, emergency sheet printed in this browser) and the master password form. Afterwards the vault's content comes first ("Web vault"); an unfinished checklist sits under it. `/app/vault` redirects here. |
 | `/app/connect` | member | "Hubungkan aplikasi": server URL, how to set up each Bitwarden app, signed-in app count, the emergency sheet. Optional: not a step of the checklist. |
+| `/app/import`, `/app/export` | member | "Impor data", "Ekspor data". |
+| `/app/security` | member | "Keamanan": change the master password. Stage 3 adds two-step login here (was `/app/vault/security`). |
 | `/app/vault/devices` | member | Devices (name, type, last seen), sign one out. |
-| `/app/vault/security` | member | Two-step login (QR, confirm code, recovery code), API key for the CLI, delete the vault. Each action asks for the master password; the browser sends its hash. |
+| `/app/security`, later | member | Two-step login (QR, confirm code, recovery code), API key for the CLI, delete the vault. Each action asks for the master password; the browser sends its hash. |
 | `/admin/vault` | admin | Every vault: email, created, last sync, items, devices, storage used, state. Disable/enable, delete (typed confirmation). |
 | `/api/vaultkit/**` | as above | The routes behind those pages, through `database(env).vaultkit*()` RPC methods. |
 
 The master-password crypto in the browser (`src/features/vaultkit/app/crypto.ts`) is PBKDF2-SHA256 with 600,000
 iterations, HKDF stretching, AES-256-CBC + HMAC-SHA256 EncStrings (type 2), and an RSA-2048 key pair. It is the same
-scheme the spike's `bw` CLI check used. Every action in `/app/vault/security` derives the master-password hash in the
+scheme the spike's `bw` CLI check used. Every action in `/app/security` derives the master-password hash in the
 browser with the account's KDF parameters, so v1 keeps every account on PBKDF2: `POST api/accounts/kdf` accepts a
 new PBKDF2 iteration count and refuses Argon2id with a 400 `ErrorModel`. Supporting Argon2id later means Argon2 in
 the browser (WASM) first. The server only stores the parameters.
@@ -277,9 +354,9 @@ The `backupNote` client slot tells admins that attachments and Send files live i
   only.
 - **CORS.** `Access-Control-Allow-Origin: *` with no credentials (clients send `Authorization`, never cookies).
   Allowed headers include Bitwarden's client headers (`cors.allowHeaders` in `plugin.ts`, NodeWarden's list).
-- **Body size.** Import and key rotation may send several MB. Those route files export `upload = { maxSize: 32 MB }`:
-  the starter raises the body limit for any route that exports it (`src/index.tsx`) and skips the Content-Type check
-  under `serverApi`, so JSON passes. No `main` change; a test proves a 1 MB import is accepted. Others keep 512 KB.
+- **Body size.** Import and key rotation take up to 24 MB (changed on 2026-12-26 from 32 MB: a call to the Durable Object carries at most 32 MB, and the Worker holds the body twice
+  while it parses). The item routes take 512 KB. Under `/api/bw` these files export `upload` a little above that, so the starter's limit does not answer first and the route's own 413 has
+  Bitwarden's shape. The web import sends its JSON as a file part of a `multipart/form-data` body, which the starter asks of session routes with an `upload`.
 - **Backups.** The starter's dump holds encrypted vault rows, emails, and metadata (counts, dates). Short-lived token
   tables are left out. The backup page already warns that the file is sensitive. Because refresh tokens are left out,
   a restore signs every client out: people log in again with their master password.
@@ -294,7 +371,7 @@ Each one has its old behaviour as the default and is made on `main` first (AGENT
 
 A larger body limit needs no change: see "Body size".
 
-3. Open: response headers on SPA pages ("Pages' protection").
+3. Done (PR #36): filter `spa.headers`, response headers on SPA pages ("Pages' protection").
 
 WebSocket upgrades under a `serverApi` prefix already work (server-manager's agents).
 
@@ -324,7 +401,7 @@ Answer before the step that needs it (PLAN marks which):
    required.
 4. (stage 4) Notifications in the `Db` object (proposed, catatbareng's pattern), or a separate Durable Object (server-manager's
    relay).
-5. Limits per account: items (proposed 10,000), attachment storage (proposed 1 GB), Sends (proposed 100 active).
+5. Limits per account: items **decided 2026-12-26**, 10,000 ("Limits per account"); attachment storage (stage 5, proposed 1 GB), Sends (stage 5, proposed 100 active).
 
 ## Acceptance of the web vault (stage 1)
 
@@ -340,3 +417,23 @@ Answer before the step that needs it (PLAN marks which):
 | W-08 | TOTP matches the RFC 6238 vectors, and reads `otpauth://` and `steam://` | test |
 | W-09 | Unlock, wrong password, create, edit, copy, TOTP, trash, restore, lock, automatic lock at 360 px and desktop | browser |
 | W-10 | An item made on the web opens in the `bw` CLI and the other way round | CLI |
+
+## Acceptance of stage 2
+
+| Id | Behaviour | Proof |
+|---|---|---|
+| X-01 | `/app`, `/admin`, and `/login` answer with the frame, referrer, and policy headers; the built app works with them, and an inline script, another origin, and framing are blocked | test, browser (build) |
+| X-02 | CSV: quotes, line breaks, BOM, column order, separators, wrong rows with their line, browser and Bitwarden columns | test |
+| X-03 | JSON: plain and with a file password; account-restricted, Argon2id, and a wrong password refused with the reason; unknown properties never sent | test |
+| X-04 | Duplicates are found against the vault and inside the file; the same name with another password is not one | test |
+| X-05 | An import is one write: one bad item, a full vault, or an old stamp changes nothing; another account's folder is never linked; rows written as stated | test |
+| X-06 | An exported file (protected, plain, CSV) imports again with the same content; unreadable and left-out items are named | test |
+| X-07 | Password change: wrong current password, sixth try, bad body, old stamp, and a change at the same moment leave the old password working and the key unchanged | test |
+| X-08 | After a password change the new password opens the same items, the old one is refused, old access and refresh tokens end, a login that was running gets none | test |
+| X-09 | API: partial, bulk move, delete, restore, purge, import, and folders touch only the account's own records | test |
+| X-10 | API: password, KDF (Argon2id refused), stamp, verify, keys, profile | test |
+| X-11 | Key rotation with a missing, extra, doubled, or stale item or folder changes nothing; a full one replaces all in one write | test |
+| X-12 | The trash keeps an item for 30 days minus a millisecond and deletes it at 30 days, only in that account | test |
+| X-13 | Prelogin for an unknown email answers the default KDF; 413 has Bitwarden's shape; requests in each client's shape are accepted | test |
+| X-14 | Import, export, and password change at 360 px and desktop | browser |
+| X-15 | `bw import`, `bw export`, an exported file imported by the CLI, login with the new password after a change on the web and through the API | CLI |
