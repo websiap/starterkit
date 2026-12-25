@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { AttendanceRecord, Position } from '@/features/attendance/contract'
-import { formatMinutes, isDayOff, minutesSince, workHours } from '@/features/attendance/hours'
+import { formatMinutes, isDayOff, minutesSince, shiftDate, workHours } from '@/features/attendance/hours'
 import { checkIn, checkOut } from '@/features/attendance/server'
 import type { Failure } from '@/features/common/contract'
 import type { Employee } from '@/features/employees/contract'
@@ -40,6 +40,25 @@ describe('workHours', () => {
     expect(workHours({ shift: day, dayOff: true, inMinutes: hm('09:00'), outMinutes: hm('13:30') })).toEqual({ late_min: 0, early_min: 0, overtime_min: 270 })
     expect(workHours({ shift: null, dayOff: true, inMinutes: hm('09:00'), outMinutes: hm('10:00') }).overtime_min).toBe(60)
     expect(workHours({ shift: day, dayOff: true, inMinutes: hm('09:00'), outMinutes: null })).toEqual({ late_min: 0, early_min: 0, overtime_min: 0 })
+  })
+
+  it('dates a check-in by the day its shift begins, on both sides of midnight', () => {
+    const dateOf = (time: string, start_time: string, end_time: string) => shiftDate('2026-11-09', hm(time), { start_time, end_time })
+    // A shift from midnight: the evening before is early for the next day's.
+    expect(dateOf('23:50', '00:00', '08:00')).toBe('2026-11-10')
+    expect(dateOf('20:00', '00:00', '08:00')).toBe('2026-11-10')
+    expect(dateOf('19:59', '00:00', '08:00')).toBe('2026-11-09')
+    expect(dateOf('00:05', '00:00', '08:00')).toBe('2026-11-09')
+    expect(dateOf('08:30', '00:00', '08:00')).toBe('2026-11-09')
+    expect(dateOf('23:30', '01:00', '04:00')).toBe('2026-11-10')
+    // No other shift changes: a morning shift, one still running in the evening, and one that ends at or after midnight.
+    expect(dateOf('23:50', '08:00', '16:00')).toBe('2026-11-09')
+    expect(dateOf('23:50', '01:00', '23:55')).toBe('2026-11-09')
+    expect(dateOf('15:50', '16:00', '00:00')).toBe('2026-11-09')
+    expect(dateOf('21:50', '22:00', '06:00')).toBe('2026-11-09')
+    expect(dateOf('00:20', '22:00', '06:00')).toBe('2026-11-08')
+    expect(shiftDate('2026-12-31', hm('23:50'), { start_time: '00:00', end_time: '08:00' })).toBe('2027-01-01')
+    expect(shiftDate('2026-11-09', hm('23:50'), null)).toBe('2026-11-09')
   })
 
   it('has nothing to compare without a shift', () => {

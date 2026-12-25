@@ -6,7 +6,7 @@ Updated 2026-12-24. Requirements: [SPEC.md](./SPEC.md). Step status: [PLAN.md](.
 
 - Phases 0 to 6 and 8 to 11 are built; phase 7 was skipped on purpose.
 - Phases 10 (fixes before selling) and 11 (monthly recap) are released as `absensi/v0.2.0`.
-- Phase 13 (grouped admin menu, `bun run seed`, filters on one row, period end day) is committed on `usecase/absensi`: **not pushed, not released**. The user postponed the release (it would be `absensi/v0.2.1`).
+- Phase 13 (grouped admin menu, `bun run seed`, filters on one row, period end day, 24-hour shift set, midnight shift fix) is on `usecase/absensi`: pushed, **not released**. The user postponed the release (it would be `absensi/v0.3.0`).
 - Latest tag: `absensi/v0.2.0` (2026-12-24). `absensi/v0.1.0` has none of phases 10 and 11 and lacks later starter fixes, such as the account lockout fix.
 
 ## Next

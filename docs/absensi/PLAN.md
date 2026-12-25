@@ -131,6 +131,8 @@ Rules for every step:
 - [x] The local import works again: since the starter's plugins, `src/server/db.ts` needs Vite, so the wrangler bridge could no longer host it. Local imports now go through `bun run dev`.
 - [x] Laporan and Lembur: all filters on one row, dates as one button (`src/features/common/PeriodFilter.tsx`).
 - [x] Period end day (user, 2026-12-24: their office closes on the 24th, so 25–24). Closing a period, which would freeze its numbers after payday, was offered and left for later.
+- [x] A shift set that divides 24 hours (user, 2026-12-24). A set that stays linked, a handover overlap, and rotating schedules were offered or mentioned and left for later.
+- [x] Fixed: a check-in in the evening before a 00:00 shift was filed under that evening, 1430 minutes late, and the next one was refused.
 - [ ] `bun run seed -- --remote` against a deployed app.
 
 ## Log

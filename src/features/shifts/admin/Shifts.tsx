@@ -3,12 +3,13 @@ import { useState } from 'react'
 import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
-import { SHIFT_LIMITS, type Shift } from '@/features/shifts/contract'
+import { SHIFT_LIMITS, SHIFT_SET_PARTS, TIME, isShiftSetParts, shiftSet, type Shift } from '@/features/shifts/contract'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { DataTable, type Column } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { request } from '@/ui/shared'
@@ -22,22 +23,73 @@ const columns: Column<Shift>[] = [
   { id: 'employee_count', header: 'Karyawan', sortable: true, cell: (s) => <span className="tabular-nums text-muted-foreground">{s.employee_count}</span> },
 ]
 
+/** `480` → `8 jam`, `288` → `4 jam 48 menit`; a length that is no whole minute is marked as rounded. */
+function duration(minutes: number): string {
+  const whole = Math.round(minutes); const rest = whole % 60
+  return `${whole === minutes ? '' : 'Sekitar '}${Math.floor(whole / 60)} jam${rest ? ` ${rest} menit` : ''}`
+}
+
 function ShiftDialog({ shift, onClose, onDone }: { shift?: Shift; onClose: () => void; onDone: (message: string) => void }) {
-  return <FormDialog title={shift ? `Ubah shift ${shift.name}` : 'Tambah shift'} description="Jam memakai zona waktu aplikasi. Jam pulang yang lebih awal dari jam masuk berarti shift berakhir keesokan harinya."
-    submit="Simpan" busyLabel="Menyimpan…" onClose={onClose}
+  const [mode, setMode] = useState<'one' | 'set'>('one')
+  const [start, setStart] = useState('07:00')
+  const [quick, setQuick] = useState(3)
+  /** A typed number of parts; it wins over the quick choice until it is cleared. */
+  const [typed, setTyped] = useState('')
+  const parts = typed === '' ? quick : Number(typed)
+  /** Names the admin typed, by position; the others follow the hours. */
+  const [names, setNames] = useState<Record<number, string>>({})
+  const set = TIME.test(start) && isShiftSetParts(parts) ? shiftSet(start, parts).map((item, index) => ({ ...item, name: names[index] ?? item.name })) : null
+  const isSet = mode === 'set'
+
+  return <FormDialog title={shift ? `Ubah shift ${shift.name}` : 'Tambah shift'}
+    description={isSet ? 'Membagi 24 jam menjadi beberapa shift yang sambung-menyambung. Setelah dibuat, setiap shift bisa diubah sendiri.' : 'Jam memakai zona waktu aplikasi. Jam pulang yang lebih awal dari jam masuk berarti shift berakhir keesokan harinya.'}
+    submit={!isSet ? 'Simpan' : set ? `Buat ${parts} shift` : 'Buat shift'} busyLabel="Menyimpan…" canSubmit={!isSet || set !== null} onClose={onClose}
     onSubmit={async (data) => {
+      if (isSet) {
+        await request('/api/admin/shifts/set', 'POST', { start_time: start, names: set!.map((item) => item.name) })
+        return onDone(`${parts} shift ditambahkan.`)
+      }
       const body = { name: data.get('name'), start_time: data.get('start_time'), end_time: data.get('end_time') }
       await (shift ? request(`/api/admin/shifts/${shift.id}`, 'PUT', body) : request('/api/admin/shifts', 'POST', body))
       onDone(shift ? 'Shift diperbarui.' : 'Shift ditambahkan.')
     }}>
-    <div className="space-y-2">
-      <Label htmlFor="shift-name">Nama shift</Label>
-      <Input id="shift-name" name="name" required maxLength={SHIFT_LIMITS.name} defaultValue={shift?.name} autoComplete="off" />
-    </div>
-    <div className="grid grid-cols-2 gap-4">
-      <div className="space-y-2"><Label htmlFor="shift-start">Jam masuk</Label><Input id="shift-start" name="start_time" type="time" required defaultValue={shift?.start_time ?? '08:00'} /></div>
-      <div className="space-y-2"><Label htmlFor="shift-end">Jam pulang</Label><Input id="shift-end" name="end_time" type="time" required defaultValue={shift?.end_time ?? '16:00'} /></div>
-    </div>
+    {!shift && <Tabs value={mode} onValueChange={(value) => setMode(value as 'one' | 'set')}>
+      <TabsList className="w-full"><TabsTrigger value="one">Satu shift</TabsTrigger><TabsTrigger value="set">Set 24 jam</TabsTrigger></TabsList>
+    </Tabs>}
+    {!isSet && <>
+      <div className="space-y-2">
+        <Label htmlFor="shift-name">Nama shift</Label>
+        <Input id="shift-name" name="name" required maxLength={SHIFT_LIMITS.name} defaultValue={shift?.name} autoComplete="off" />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2"><Label htmlFor="shift-start">Jam masuk</Label><Input id="shift-start" name="start_time" type="time" required defaultValue={shift?.start_time ?? '08:00'} /></div>
+        <div className="space-y-2"><Label htmlFor="shift-end">Jam pulang</Label><Input id="shift-end" name="end_time" type="time" required defaultValue={shift?.end_time ?? '16:00'} /></div>
+      </div>
+    </>}
+    {isSet && <>
+      <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-4">
+        <div className="space-y-2"><Label htmlFor="set-start">Mulai</Label><Input id="set-start" type="time" required value={start} onChange={(event) => setStart(event.target.value)} /></div>
+        <div className="space-y-2">
+          <p id="set-parts" className="text-sm leading-none font-medium">Dibagi</p>
+          <div role="group" aria-labelledby="set-parts" className="flex gap-2">
+            {[2, 3].map((count) => <Button key={count} type="button" variant={typed === '' && count === quick ? 'default' : 'outline'} aria-pressed={typed === '' && count === quick} aria-label={`${count} shift`} className="h-9 w-12 px-0"
+              onClick={() => { setQuick(count); setTyped(''); setNames({}) }}>{count}</Button>)}
+            <Input type="number" inputMode="numeric" min={SHIFT_SET_PARTS.min} max={SHIFT_SET_PARTS.max} step={1} aria-label="Jumlah shift lainnya" placeholder="Lainnya" className="min-w-0 flex-1"
+              value={typed} onChange={(event) => { setTyped(event.target.value); setNames({}) }} />
+          </div>
+        </div>
+      </div>
+      {set ? <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">{duration(1440 / parts)} per shift. Nama bisa diubah.</p>
+        {/* Many shifts scroll here, so the buttons below stay on the screen. The padding keeps the focus ring visible. */}
+        <ul className="-m-1 max-h-[45vh] space-y-2 overflow-y-auto p-1">
+          {set.map((item, index) => <li key={index} className="flex items-center gap-3">
+            <Input aria-label={`Nama shift ${index + 1}`} required maxLength={SHIFT_LIMITS.name} autoComplete="off" className="min-w-0 flex-1" value={item.name} onChange={(event) => setNames({ ...names, [index]: event.target.value })} />
+            <span className="w-40 shrink-0 text-sm tabular-nums">{item.start_time} – {item.end_time}{item.end_time < item.start_time && <span className="ml-1 text-xs text-muted-foreground">(+1 hari)</span>}</span>
+          </li>)}
+        </ul>
+      </div> : <p className="text-sm text-muted-foreground">{isShiftSetParts(parts) ? 'Isi jam mulai untuk melihat pembagiannya.' : `Jumlah shift antara ${SHIFT_SET_PARTS.min} dan ${SHIFT_SET_PARTS.max}.`}</p>}
+    </>}
   </FormDialog>
 }
 

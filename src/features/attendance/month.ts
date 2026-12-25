@@ -40,7 +40,7 @@ const dayBefore = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - 8
 
 /**
  * Newest first. A day with attendance always shows it, even on leave or a day off. Days after today, and days before `since`, are left
- * out. Today is never called missing, because it is not over (it still shows when it is a day off or on leave). A day off wins over
+ * out, unless they have attendance (the check-in at 23:50 for tomorrow's 00:00 shift). Today is never called missing, because it is not over (it still shows when it is a day off or on leave). A day off wins over
  * leave, so a Sunday inside a week of leave shows as the Sunday it is.
  */
 export function monthDays<Row extends { date: string } = AttendanceRow>(context: Omit<MonthContext, 'month' | 'current'>, rows: Row[]): DayEntry<Row>[] {
@@ -48,9 +48,9 @@ export function monthDays<Row extends { date: string } = AttendanceRow>(context:
   const holidays = new Map(context.holidays.map((holiday) => [holiday.date, holiday.name]))
   const entries: DayEntry<Row>[] = []
   for (let date = context.to; date >= context.from; date = dayBefore(date)) {
-    if (date > context.today) continue
     const row = byDate.get(date)
     if (row) { entries.push({ date, kind: 'attendance', row }); continue }
+    if (date > context.today) continue
     if (context.since === null || date < context.since) continue
     const holiday = holidays.get(date)
     if (holiday !== undefined || isDayOff(date, false)) { entries.push({ date, kind: 'day-off', name: holiday ?? 'Hari Minggu' }); continue }

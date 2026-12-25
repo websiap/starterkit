@@ -62,8 +62,10 @@ export function updateCorrection(storage: Storage, adminId: number, id: number, 
   if (inIso === row.check_in_at && outIso === row.check_out_at) return { error: 'Tidak ada perubahan waktu.', status: 422 }
   const shift = recordedShift(sql, id, row.user_id)
   const local = localTime(times.inAt, timezone)
-  // A check-in that stays on its calendar day keeps the row's date, whatever rule dated it; one moved to another day is dated anew.
-  const date = local.date === localTime(new Date(row.check_in_at), timezone).date ? row.date : shiftDate(local.date, local.minutes, shift)
+  const before = localTime(new Date(row.check_in_at), timezone)
+  const dated = shiftDate(local.date, local.minutes, shift)
+  // A check-in that stays on its calendar day and in the same shift keeps the row's date, whatever rule dated it; any other is dated anew.
+  const date = local.date === before.date && dated === shiftDate(before.date, before.minutes, shift) ? row.date : dated
   if (date !== row.date && sql.exec('SELECT 1 FROM attendance WHERE user_id = ? AND date = ? AND id <> ?', row.user_id, date, id).toArray().length) return taken
   storage.transactionSync(() => {
     const hours = evaluate(sql, shift, date, times.inAt, times.outAt)

@@ -32,6 +32,10 @@ export function saveShift(sql: SqlStorage, input: ShiftInput, id?: number): Shif
   return updated.length ? getShift(sql, id)! : missing
 }
 
+/** Creates every shift of a set, or none. Afterwards they are ordinary shifts, changed one by one. */
+export const createShiftSet = (storage: DurableObjectStorage, inputs: ShiftInput[]): Shift[] =>
+  storage.transactionSync(() => inputs.map((input) => saveShift(storage.sql, input) as Shift))
+
 /** A shift that employees still use cannot be deleted. */
 export function deleteShift(sql: SqlStorage, id: number): { deleted: true } | Failure {
   const used = sql.exec<{ total: number }>('SELECT count(*) AS total FROM employees WHERE shift_id = ?', id).one().total

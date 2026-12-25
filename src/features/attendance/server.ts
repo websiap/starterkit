@@ -105,7 +105,7 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   const settings = getSettings(sql)
   const { date, minutes } = localTime(now, settings.timezone)
   const profile = profileOf(sql, userId)
-  // After midnight an overnight shift still belongs to yesterday: its record, leave, and day off are the ones that count.
+  // Around midnight the shift may belong to yesterday or tomorrow (`shiftDate`): the record, leave, and day off of that day count.
   const workDate = shiftDate(date, minutes, shiftOf(profile))
   const dayOff = holidayName(sql, workDate) ?? (isDayOff(workDate, false) ? 'Hari Minggu' : null)
   const base = { date, day_off: dayOff, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }

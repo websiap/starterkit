@@ -4,7 +4,7 @@ import type { Employee } from '@/features/employees/contract'
 import type { Location } from '@/features/locations/contract'
 import { settingsFromListing } from '@/features/attendance/contract'
 import type { SettingsMap } from '@/features/settings/contract'
-import type { Shift } from '@/features/shifts/contract'
+import { SHIFT_SET_PARTS, shiftSet, type Shift } from '@/features/shifts/contract'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './test-helpers'
 import { saveSettings } from './team'
 
@@ -44,6 +44,37 @@ describe('shifts', () => {
       { name: 'Tanpa jam' },
     ]) expect((await call('/api/admin/shifts', { method: 'POST', cookie, body })).status).toBe(400)
     expect((await call('/api/admin/shifts/abc', { method: 'PUT', cookie, body: shiftBody })).status).toBe(400)
+  })
+
+  it('creates a set that covers 24 hours, all or nothing', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const post = (body: unknown) => call('/api/admin/shifts/set', { method: 'POST', cookie, body })
+    const response = await post({ start_time: '08:00', names: ['Pagi', 'Sore', 'Malam'] })
+    expect(response.status).toBe(201)
+    const times = (shifts: Shift[]) => shifts.map((s) => `${s.name} ${s.start_time}-${s.end_time}`)
+    expect(times((await response.json<{ items: Shift[] }>()).items)).toEqual(['Pagi 08:00-16:00', 'Sore 16:00-00:00', 'Malam 00:00-08:00'])
+    for (const body of [
+      { start_time: '24:00', names: ['A', 'B'] }, { start_time: '08:00', names: ['A'] }, { start_time: '08:00', names: Array(13).fill('A') },
+      { start_time: '08:00', names: ['A', ' '] }, { start_time: '08:00', names: ['A', 'x'.repeat(101)] }, { start_time: '08:00', names: 'AB' }, { start_time: '08:00' },
+    ]) expect((await post(body)).status, JSON.stringify(body)).toBe(400)
+    expect((await list<Shift>('/api/admin/shifts', cookie)).total).toBe(3)
+    expect((await call('/api/admin/shifts/set', { method: 'POST', body: { start_time: '08:00', names: ['A', 'B'] } })).status).toBe(401)
+  })
+
+  it('divides the day into equal shifts that follow each other', () => {
+    for (let parts: number = SHIFT_SET_PARTS.min; parts <= SHIFT_SET_PARTS.max; parts++) {
+      const set = shiftSet('07:30', parts)
+      expect(set).toHaveLength(parts)
+      set.forEach((shift, index) => expect(shift.end_time).toBe(set[(index + 1) % parts]!.start_time))
+    }
+    // 24 hours do not divide by 7 into whole minutes: 3 h 25 or 26 min each.
+    expect(shiftSet('00:00', 7).map((s) => s.start_time)).toEqual(['00:00', '03:26', '06:51', '10:17', '13:43', '17:09', '20:34'])
+    const names = (start: string, parts: number) => shiftSet(start, parts).map((s) => s.name).join(' ')
+    expect(names('07:00', 3)).toBe('Pagi Siang Malam')
+    expect(names('22:00', 3)).toBe('Malam Pagi Siang')
+    expect(names('00:00', 3)).toBe('Malam Pagi Siang')
+    expect(names('19:00', 2)).toBe('Malam Pagi')
+    expect(names('06:00', 4)).toBe('Shift 1 Shift 2 Shift 3 Shift 4')
   })
 
   it('refuses to delete a shift that employees use', async () => {

@@ -187,6 +187,22 @@ describe('check-out', () => {
     expect(ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('17:20', '2026-11-15'))))).toMatchObject({ date: '2026-11-15', late: false, late_min: 0 })
   })
 
+  it('files a check-in just before a midnight shift under the day that shift begins', async () => {
+    const { userId } = await setup({ shift: { name: 'Malam', start_time: '00:00', end_time: '08:00' } })
+    // 16:50Z is 23:50 WIB on the 9th: 10 minutes early for the shift of the 10th.
+    const first = ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('16:50'))))
+    expect(first).toMatchObject({ date: '2026-11-10', late: false, late_min: 0 })
+    expect((await run((sql) => getToday(sql, userId, at('16:55')))).record).toMatchObject({ id: first.id, check_out_at: null })
+    expect(ok(await run((sql) => checkOut(sql, userId, near, PHOTO, at('01:05', '2026-11-10'))))).toMatchObject({ early_min: 0, overtime_min: 5 })
+    // The same evening: the next shift, not a second check-in for the 10th.
+    expect((await run((sql) => getToday(sql, userId, at('16:50', '2026-11-10')))).record).toBeNull()
+    expect(ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('16:50', '2026-11-10'))))).toMatchObject({ date: '2026-11-11', late: false })
+    expect(ok(await run((sql) => checkOut(sql, userId, near, PHOTO, at('01:00', '2026-11-11'))))).toMatchObject({ early_min: 0, overtime_min: 0 })
+    // Saturday 23:50 is the Sunday shift: a day off, all of it overtime.
+    expect(ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('16:50', '2026-11-14'))))).toMatchObject({ date: '2026-11-15', late: false })
+    expect(ok(await run((sql) => checkOut(sql, userId, near, PHOTO, at('01:00', '2026-11-15'))))).toMatchObject({ overtime_min: 490 })
+  })
+
   it('counts a check-out by the shift the check-in was recorded under', async () => {
     const { userId } = await setup()
     ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:00'))))

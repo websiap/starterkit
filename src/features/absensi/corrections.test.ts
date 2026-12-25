@@ -143,6 +143,21 @@ describe('correcting an existing row', () => {
     expect((await (await correct(admin, row.id, { check_in: `${evening}T22:00`, check_out: `${morning}T06:00`, note: 'Jam masuk' })).json<ReportDetail>()).date).toBe(evening)
   })
 
+  it('files a row just before a midnight shift under the next day, and can move one dated before that rule', async () => {
+    const { admin, aliceId } = await setupTeam()
+    await reshift('00:00', '08:00')
+    const evening = day(4); const morning = day(3)
+    const row = await (await create(admin, { user_id: aliceId, check_in: `${evening}T23:50`, check_out: `${morning}T08:00`, note: 'Lupa absen' })).json<ReportDetail>()
+    expect(row).toMatchObject({ date: morning, late: false, late_min: 0 })
+    // As version 0.2.0 stored it: under the evening. Moving the check-in to midnight dates it right.
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => { state.storage.sql.exec('UPDATE attendance SET date = ?, late = 1, late_min = 1430 WHERE id = ?', evening, row.id) })
+    const fixed = await (await correct(admin, row.id, { check_in: `${morning}T00:00`, check_out: `${morning}T08:00`, note: 'Salah tanggal' })).json<ReportDetail>()
+    expect(fixed).toMatchObject({ date: morning, late: false, late_min: 0 })
+    // The same calendar day but another shift: dated anew.
+    expect((await (await correct(admin, row.id, { check_in: `${evening}T23:50`, check_out: `${morning}T08:00`, note: 'x' })).json<ReportDetail>()).date).toBe(morning)
+    expect((await (await correct(admin, row.id, { check_in: `${evening}T07:00`, check_out: `${evening}T08:00`, note: 'x' })).json<ReportDetail>()).date).toBe(evening)
+  })
+
   it('reopens a row when the check-out is removed, dropping that punch’s fix and selfie', async () => {
     const { admin, alice, record } = await punched()
     const reopened = await (await correct(admin, record.id, { check_in: utcToLocalInput(record.check_in_at, 'Asia/Jakarta'), check_out: null, note: 'Check-out keliru' })).json<ReportDetail>()

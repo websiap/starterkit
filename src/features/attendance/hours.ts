@@ -19,14 +19,22 @@ export const minutesSince = (date: string, atDate: string, atMinutes: number) =>
 /** Whether the shift ends the next day (end before start). */
 const isOvernight = (shift: ShiftTimes) => toMinutes(shift.end_time) < toMinutes(shift.start_time)
 
+/** How long before its start a shift just after midnight can be checked in to on the evening before. */
+const EARLY_MIN = 4 * 60
+
+const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+
 /**
- * The date a check-in at the local moment (`date`, `minutes`) belongs to. After midnight but before an overnight shift ends,
- * that is the day before, when the shift began: someone 2 hours late for a 22:00 shift is late for yesterday's, and must be able
- * to check in again tonight.
+ * The date a check-in at the local moment (`date`, `minutes`) belongs to: the day its shift begins.
+ * - After midnight but before an overnight shift ends, that is the day before: someone 2 hours late for a 22:00 shift is late for
+ *   yesterday's, and must be able to check in again tonight.
+ * - Late in the evening, for a shift that starts at or soon after midnight, it is the day after: 23:50 is 10 minutes early for
+ *   tomorrow's 00:00 shift, not a day late for today's.
  */
 export function shiftDate(date: string, minutes: number, shift: ShiftTimes | null): string {
-  if (!shift || !isOvernight(shift) || minutes >= toMinutes(shift.end_time)) return date
-  return new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+  if (!shift) return date
+  if (isOvernight(shift)) return minutes < toMinutes(shift.end_time) ? addDays(date, -1) : date
+  return minutes > toMinutes(shift.end_time) && minutes >= toMinutes(shift.start_time) + 1440 - EARLY_MIN ? addDays(date, 1) : date
 }
 
 /**

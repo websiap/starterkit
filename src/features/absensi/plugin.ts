@@ -268,6 +268,7 @@ const plugin = definePlugin({
   rpc: {
     absensiListShifts: read(({ sql }, search: string) => shifts.listShifts(sql, search)),
     absensiSaveShift: write(({ sql }, input: ShiftInput, id?: number) => shifts.saveShift(sql, input, id)),
+    absensiCreateShiftSet: write(({ storage }, inputs: ShiftInput[]) => shifts.createShiftSet(storage, inputs)),
     absensiDeleteShift: write(({ sql }, id: number) => shifts.deleteShift(sql, id)),
     /** The import from the old app and the demo data (scripts/deliver.mjs). A deployed Worker has no route to it. */
     absensiImportLegacy: write(({ storage }, batch: unknown) => legacy.importBatch(storage, batch)),

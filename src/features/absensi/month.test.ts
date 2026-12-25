@@ -22,6 +22,10 @@ describe('monthDays', () => {
     expect(kinds(entries)).toEqual(['12:attendance', '11:missing'])
   })
 
+  it('shows the check-in made this evening for a shift that begins at midnight', () => {
+    expect(kinds(monthDays(context({ since: '2026-11-12' }), [row('2026-11-13')]))).toEqual(['13:attendance'])
+  })
+
   it('names holidays and Sundays, and puts a day off before leave', () => {
     const entries = monthDays(context({ since: '2026-11-07', holidays: [{ date: '2026-11-10', name: 'Hari Pahlawan' }], leave: [{ type: 'sick', start_date: '2026-11-07', end_date: '2026-11-09' }] }), [])
     expect(entries).toEqual([

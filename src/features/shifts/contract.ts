@@ -24,3 +24,38 @@ export function parseShift(value: unknown): ShiftInput | null {
   if (!name || typeof start_time !== 'string' || typeof end_time !== 'string' || !TIME.test(start_time) || !TIME.test(end_time) || start_time === end_time) return null
   return { name, start_time, end_time }
 }
+
+/** Into how many shifts a set can divide 24 hours. */
+export const SHIFT_SET_PARTS = { min: 2, max: 12 } as const
+export const isShiftSetParts = (parts: number) => Number.isInteger(parts) && parts >= SHIFT_SET_PARTS.min && parts <= SHIFT_SET_PARTS.max
+
+const clock = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+
+/** Default names. Two or three shifts are named by the time of day, starting from the one that begins closest to 07:00; more are numbered. */
+function defaultNames(starts: number[]): string[] {
+  const names = starts.length === 2 ? ['Pagi', 'Malam'] : starts.length === 3 ? ['Pagi', 'Siang', 'Malam'] : null
+  if (!names) return starts.map((_, index) => `Shift ${index + 1}`)
+  const fromSeven = starts.map((start) => Math.abs((start - 7 * 60 + 720 + 1440) % 1440 - 720))
+  const morning = fromSeven.indexOf(Math.min(...fromSeven))
+  return starts.map((_, index) => names[(index - morning + names.length) % names.length]!)
+}
+
+/**
+ * `parts` shifts of equal length, one after another, that together cover 24 hours from `start` (HH:MM). Where 24 hours do not divide
+ * into whole minutes (7, 11), the boundaries are rounded, so lengths differ by a minute but there is still no gap.
+ */
+export function shiftSet(start: string, parts: number): ShiftInput[] {
+  const first = Number(start.slice(0, 2)) * 60 + Number(start.slice(3))
+  const starts = Array.from({ length: parts }, (_, index) => (first + Math.round((index * 1440) / parts)) % 1440)
+  const names = defaultNames(starts)
+  return starts.map((minutes, index) => ({ name: names[index]!, start_time: clock(minutes), end_time: clock(starts[(index + 1) % parts]!) }))
+}
+
+/** A set to create: the start of the first shift and a name for each. The hours are computed here, so a set never has a gap. */
+export function parseShiftSet(value: unknown): ShiftInput[] | null {
+  const input = plainObject(value)
+  if (!input || typeof input.start_time !== 'string' || !TIME.test(input.start_time) || !Array.isArray(input.names)) return null
+  const names = input.names.map((name) => text(name, SHIFT_LIMITS.name, true))
+  if (!isShiftSetParts(names.length) || names.some((name) => !name)) return null
+  return shiftSet(input.start_time, names.length).map((shift, index) => ({ ...shift, name: names[index]! }))
+}
