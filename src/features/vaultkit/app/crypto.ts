@@ -1,4 +1,4 @@
-// Bitwarden's key scheme in the browser (WebCrypto only), for /app/vault. The master password never leaves the page:
+// Bitwarden's key scheme in the browser (WebCrypto only), for the vault page (/app). The master password never leaves the page:
 // master key = PBKDF2-SHA256(password, email, iterations); the server gets PBKDF2(master key, password, 1); the 64-byte
 // user key is wrapped as EncString type 2 (AES-256-CBC + HMAC-SHA256) by the master key stretched with HKDF-Expand; the
 // RSA-2048 private key (PKCS#8) is wrapped by the user key. Ported from scripts/register.ts (the spike's dev tool).
@@ -8,7 +8,11 @@ const text = new TextEncoder()
 
 type Bytes = Uint8Array<ArrayBuffer>
 const bytes = (value: string): Bytes => new Uint8Array(text.encode(value))
-const toB64 = (value: Uint8Array) => btoa(String.fromCharCode(...value))
+const toB64 = (value: Uint8Array) => {
+  let binary = ''
+  for (const byte of value) binary += String.fromCharCode(byte) // no spread: a long note has too many bytes for arguments
+  return btoa(binary)
+}
 const fromB64 = (value: string): Bytes => Uint8Array.from(atob(value), char => char.charCodeAt(0))
 const concat = (...parts: Uint8Array[]): Bytes => {
   const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0))
@@ -34,25 +38,42 @@ async function stretch(masterKey: Bytes): Promise<Bytes> {
 
 const masterKeyOf = (password: string, email: string, iterations: number) => pbkdf2(bytes(password), bytes(email.trim().toLowerCase()), iterations)
 
-/** EncString type 2 of `plain` under a 64-byte key (32 to encrypt, 32 to authenticate). */
-export async function encryptEncString(plain: Bytes, key: Bytes): Promise<string> {
+/** A 64-byte Bitwarden key (32 bytes to encrypt, 32 to authenticate) that WebCrypto holds: its bytes cannot be read back. */
+export type VaultKey = { enc: CryptoKey; mac: CryptoKey }
+
+export async function vaultKey(raw: Bytes): Promise<VaultKey> {
+  if (raw.length !== 64) throw new Error('Kunci harus 64 byte.')
+  return {
+    enc: await crypto.subtle.importKey('raw', raw.slice(0, 32), 'AES-CBC', false, ['encrypt', 'decrypt']),
+    mac: await crypto.subtle.importKey('raw', raw.slice(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']),
+  }
+}
+
+/** EncString type 2 of `plain`. */
+export async function encryptWith(plain: Bytes, key: VaultKey): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(16))
-  const aes = await crypto.subtle.importKey('raw', key.slice(0, 32), 'AES-CBC', false, ['encrypt'])
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, aes, plain))
-  const mac = await hmac(key.slice(32), concat(iv, ct))
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, key.enc, plain))
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key.mac, concat(iv, ct)))
   return `2.${toB64(iv)}|${toB64(ct)}|${toB64(mac)}`
 }
 
-/** The plaintext of an EncString type 2 under a 64-byte key. Throws when the MAC does not match (wrong key). */
-export async function decryptEncString(value: string, key: Bytes): Promise<Bytes> {
+/** The plaintext of an EncString type 2. Throws on another type and when the MAC does not match (wrong key, changed data). */
+export async function decryptWith(value: string, key: VaultKey): Promise<Bytes> {
   const match = /^2\.([^|]+)\|([^|]+)\|([^|]+)$/.exec(value)
   if (!match) throw new Error('Bukan EncString tipe 2.')
   const [iv, ct, mac] = [fromB64(match[1]!), fromB64(match[2]!), fromB64(match[3]!)]
-  const expected = await hmac(key.slice(32), concat(iv, ct))
-  if (expected.length !== mac.length || expected.some((byte, i) => byte !== mac[i])) throw new Error('Kata sandi utama salah.')
-  const aes = await crypto.subtle.importKey('raw', key.slice(0, 32), 'AES-CBC', false, ['decrypt'])
-  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aes, ct))
+  if (!await crypto.subtle.verify('HMAC', key.mac, mac, concat(iv, ct))) throw new Error('Kunci salah atau data berubah.')
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key.enc, ct))
 }
+
+export const encryptText = (value: string, key: VaultKey) => encryptWith(bytes(value), key)
+export const decryptText = async (value: string, key: VaultKey) => new TextDecoder('utf-8', { fatal: true }).decode(await decryptWith(value, key))
+
+export const encryptEncString = async (plain: Bytes, key: Bytes) => encryptWith(plain, await vaultKey(key))
+export const decryptEncString = async (value: string, key: Bytes) => decryptWith(value, await vaultKey(key))
+
+/** SHA-256 in base64: the `uriChecksum` of a login's website. */
+export const sha256B64 = async (value: string) => toB64(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(value))))
 
 /** The master-password hash the server checks, in base64. */
 export async function masterPasswordHash(password: string, email: string, iterations = DEFAULT_ITERATIONS): Promise<string> {
@@ -78,4 +99,17 @@ export async function makeVaultKeys(password: string, email: string, iterations 
 /** The 64-byte user key from its wrapped form (`Key`), with the master password. Throws on a wrong password. */
 export async function openUserKey(protectedKey: string, password: string, email: string, iterations = DEFAULT_ITERATIONS): Promise<Bytes> {
   return decryptEncString(protectedKey, await stretch(await masterKeyOf(password, email, iterations)))
+}
+
+/**
+ * What unlocking needs from a master password, derived once: the hash that proves it to the server, and `open`, which
+ * unwraps the user key the server then gives.
+ */
+export async function unlockWith(password: string, email: string, iterations: number) {
+  const masterKey = await masterKeyOf(password, email, iterations)
+  const wrapping = await vaultKey(await stretch(masterKey))
+  return {
+    hash: toB64(await pbkdf2(masterKey, bytes(password), 1)),
+    open: async (protectedKey: string) => vaultKey(await decryptWith(protectedKey, wrapping)),
+  }
 }
