@@ -1,4 +1,5 @@
-import type { Account, CipherRow, FolderRow, SetupInput, VaultStatus } from './contract'
+import { clearAttemptKeys, reserveAttemptKeys } from '@/features/auth/server'
+import type { Account, CipherRow, FolderRow, KdfParams, KnownRevision, SetupInput, VaultStatus } from './contract'
 
 // Runs inside the Db Durable Object. Every query filters by account, so another account's record answers like a
 // missing one. Each write bumps the account's revision date: Bitwarden clients compare it to decide whether to sync.
@@ -11,10 +12,6 @@ function touch(sql: SqlStorage, accountId: string, at = now()) {
   sql.exec('UPDATE vaultkit_accounts SET revision_date = ? WHERE id = ?', at, accountId)
 }
 
-/**
- * Creates an account. While the vault is a spike only the first account may register (`closed` after that); invites
- * replace this rule later.
- */
 /**
  * Links vaults made before they belonged to starter accounts (migration vaultkit_0003_accounts). The only admin without
  * an email takes the only vault's email when that is the whole picture (the spike's deploy); then each unlinked vault
@@ -50,13 +47,14 @@ export function setup(sql: SqlStorage, userId: number, input: SetupInput): 'ok' 
 
 /** The vault of starter account `userId`, for the vault page (/app). */
 export function status(sql: SqlStorage, userId: number): VaultStatus {
-  const row = sql.exec<{ id: string; email: string; created_at: string; revision_date: string }>(
-    'SELECT id, email, created_at, revision_date FROM vaultkit_accounts WHERE user_id = ?', userId).toArray()[0]
+  const row = sql.exec<KdfParams & { id: string; email: string; created_at: string; revision_date: string; disabled_at: string | null }>(
+    `SELECT ${ACCOUNT_COLUMNS}, disabled_at FROM vaultkit_accounts WHERE user_id = ?`, userId).toArray()[0]
   if (!row) return { exists: false }
   const count = (table: string) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${table} WHERE account_id = ?${table === 'vaultkit_ciphers' ? ' AND deleted_at IS NULL' : ''}`, row.id).one().n
   // Apps signed in: each Bitwarden client keeps one live refresh token (onboarding's "connect an app" step).
   const apps = sql.exec<{ n: number }>('SELECT count(*) AS n FROM vaultkit_refresh_tokens WHERE account_id = ? AND expires_at >= ?', row.id, Date.now()).one().n
-  return { exists: true, email: row.email, createdAt: row.created_at, revisionDate: row.revision_date, items: count('vaultkit_ciphers'), folders: count('vaultkit_folders'), apps }
+  const kdf = { kdf: row.kdf, kdfIterations: row.kdfIterations, kdfMemory: row.kdfMemory, kdfParallelism: row.kdfParallelism }
+  return { exists: true, disabled: row.disabled_at !== null, email: row.email, kdf, createdAt: row.created_at, revisionDate: row.revision_date, items: count('vaultkit_ciphers'), folders: count('vaultkit_folders'), apps }
 }
 
 // A vault may log in only while it belongs to an active starter account and is not disabled. Every login, refresh, and
@@ -73,6 +71,41 @@ export function accountByEmail(sql: SqlStorage, email: string): Account | null {
 export function accountById(sql: SqlStorage, id: string): Account | null {
   return sql.exec<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vaultkit_accounts WHERE id = ? AND ${MAY_LOG_IN}`, id).toArray()[0] ?? null
 }
+
+/**
+ * The web vault's calls come with a starter session: runs `run` with the vault of account `userId`, or says why not. The
+ * session itself (an active account) is checked before the route.
+ */
+export function forUser<T>(sql: SqlStorage, userId: number, run: (accountId: string) => T): T | 'no-vault' | 'disabled' {
+  const row = sql.exec<{ id: string; disabled_at: string | null }>('SELECT id, disabled_at FROM vaultkit_accounts WHERE user_id = ?', userId).toArray()[0]
+  return !row ? 'no-vault' : row.disabled_at !== null ? 'disabled' : run(row.id)
+}
+
+type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
+const MAX_IP_ATTEMPTS = 50
+// Five tries per email and address; and a ceiling per address, so one caller cannot fill the table with made-up emails.
+const loginKeys = (email: string, client: string) => [`vaultkit:login:${client}:${email}`, `vaultkit:client:${client}`] as const
+const unlockKey = (accountId: string) => `vaultkit:unlock:${accountId}`
+
+/** Counts a login attempt with a master password and finds its vault; `limited` after too many wrong ones. */
+export function loginAttempt(storage: Storage, email: string, client: string): { limited: string } | { account: Account | null } {
+  const [login, address] = loginKeys(email, client)
+  const limited = storage.transactionSync(() => reserveAttemptKeys(storage.sql, [login, [address, MAX_IP_ATTEMPTS]]))
+  return limited ? { limited: limited.error } : { account: accountByEmail(storage.sql, email) }
+}
+
+export const loginPassed = (sql: SqlStorage, email: string, client: string) => clearAttemptKeys(sql, [...loginKeys(email, client)])
+
+/** Counts an attempt to unlock on the web and gives what the check needs; `limited` after too many wrong ones. */
+export function unlockAttempt(storage: Storage, userId: number): { limited: string } | { passwordHash: string; key: string } | 'no-vault' | 'disabled' {
+  return forUser(storage.sql, userId, id => {
+    const limited = storage.transactionSync(() => reserveAttemptKeys(storage.sql, [unlockKey(id)]))
+    if (limited) return { limited: limited.error }
+    return storage.sql.exec<{ passwordHash: string; key: string }>('SELECT password_hash AS passwordHash, key FROM vaultkit_accounts WHERE id = ?', id).one()
+  })
+}
+
+export const unlockPassed = (sql: SqlStorage, userId: number) => { forUser(sql, userId, id => clearAttemptKeys(sql, [unlockKey(id)])) }
 
 /** Stores a refresh token by its SHA-256 (hex), dropping the expired ones. */
 export function saveRefreshToken(sql: SqlStorage, tokenHash: string, accountId: string, expiresAt: number) {
@@ -109,13 +142,19 @@ export function cipher(sql: SqlStorage, accountId: string, id: string): CipherRo
   return sql.exec<CipherRow>('SELECT id, folder_id, data, created_at, updated_at, deleted_at FROM vaultkit_ciphers WHERE id = ? AND account_id = ?', id, accountId).toArray()[0] ?? null
 }
 
+/** Now, or just after `previous`: two changes of an item never share a revision date, which tells them apart. */
+const after = (previous: string | undefined) => new Date(Math.max(Date.now(), previous ? Date.parse(previous) + 1 : 0)).toISOString()
+
 /**
  * Creates a cipher when `id` is null, otherwise replaces one the account owns. `data` is the client's JSON, stored
- * as is. A folder of another account is dropped (the item lands in "No folder"), as Bitwarden does.
+ * as is. A folder of another account is dropped (the item lands in "No folder"), as Bitwarden does. With `known`, an item
+ * that changed since then is left alone (`stale`).
  */
-export function saveCipher(sql: SqlStorage, accountId: string, id: string | null, folderId: string | null, data: string): CipherRow | null {
+export function saveCipher(sql: SqlStorage, accountId: string, id: string | null, folderId: string | null, data: string, known: KnownRevision | null = null): CipherRow | 'stale' | null {
   const folder = ownsFolder(sql, accountId, folderId) ? folderId : null
-  const at = now()
+  const current = id === null ? null : cipher(sql, accountId, id)
+  if (current && known && Math.abs(Date.parse(current.updated_at) - known.date) > (known.exact ? 0 : 1000)) return 'stale'
+  const at = after(current?.updated_at)
   const row = id === null
     ? sql.exec<CipherRow>(`INSERT INTO vaultkit_ciphers (id, account_id, folder_id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
         RETURNING id, folder_id, data, created_at, updated_at, deleted_at`, crypto.randomUUID(), accountId, folder, data, at, at).toArray()[0]
@@ -125,14 +164,25 @@ export function saveCipher(sql: SqlStorage, accountId: string, id: string | null
   return row ?? null
 }
 
-/** Moves a cipher to the trash (`soft`) or deletes it. */
-export function deleteCipher(sql: SqlStorage, accountId: string, id: string, soft: boolean): boolean {
-  const at = now()
-  const done = soft
-    ? sql.exec('UPDATE vaultkit_ciphers SET deleted_at = ?, updated_at = ? WHERE id = ? AND account_id = ? RETURNING id', at, at, id, accountId).toArray().length !== 0
-    : sql.exec('DELETE FROM vaultkit_ciphers WHERE id = ? AND account_id = ? RETURNING id', id, accountId).toArray().length !== 0
-  if (done) touch(sql, accountId, at)
-  return done
+/** Moves a cipher to the trash, or back out of it. */
+export function setTrashed(sql: SqlStorage, accountId: string, id: string, trashed: boolean): CipherRow | null {
+  const current = cipher(sql, accountId, id)
+  if (!current) return null
+  const at = after(current.updated_at)
+  const row = sql.exec<CipherRow>(`UPDATE vaultkit_ciphers SET deleted_at = ?, updated_at = ? WHERE id = ? AND account_id = ?
+    RETURNING id, folder_id, data, created_at, updated_at, deleted_at`, trashed ? at : null, at, id, accountId).one()
+  touch(sql, accountId, at)
+  return row
+}
+
+/** Deletes a cipher for good. `trashedOnly` (the web): only one that is in the trash. */
+export function deleteCipher(sql: SqlStorage, accountId: string, id: string, trashedOnly = false): 'ok' | 'missing' | 'not-trashed' {
+  const current = cipher(sql, accountId, id)
+  if (!current) return 'missing'
+  if (trashedOnly && current.deleted_at === null) return 'not-trashed'
+  sql.exec('DELETE FROM vaultkit_ciphers WHERE id = ? AND account_id = ?', id, accountId)
+  touch(sql, accountId)
+  return 'ok'
 }
 
 export function saveFolder(sql: SqlStorage, accountId: string, id: string | null, name: string): FolderRow | null {

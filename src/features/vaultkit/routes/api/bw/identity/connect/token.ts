@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { clientKey } from '@/features/auth/http'
 import type { Account } from '@/features/vaultkit/contract'
 import { ACCESS_TOKEN_SECONDS, randomToken, sha256Hex, signAccessToken, verifyPassword } from '@/features/vaultkit/crypto'
 import { accountKeys, baseUrl, identityError, kdfResponse, userDecryptionOptions } from '@/features/vaultkit/http'
@@ -8,16 +9,22 @@ import { accountKeys, baseUrl, identityError, kdfResponse, userDecryptionOptions
 const REFRESH_TOKEN_MS = 30 * 24 * 3600 * 1000
 
 // OAuth token endpoint (form-urlencoded): `password` signs in with the master-password hash, `refresh_token` renews
-// the access token. 2FA, devices, and rate limits come later.
+// the access token. Wrong passwords are limited per email and address (SPEC
+// "Security"); a refresh is not counted. 2FA and devices come later.
 export async function POST(c: Context<Env>) {
   const form = c.req.header('Content-Type')?.includes('json') ? await c.req.json().catch(() => ({})) : await c.req.parseBody()
   const field = (name: string) => typeof form[name] === 'string' ? form[name] as string : ''
   const db = database(c.env)
 
   if (field('grant_type') === 'password') {
-    const account = await db.vaultkitAccountByEmail(field('username').trim().toLowerCase())
+    const email = field('username').trim().toLowerCase().slice(0, 320)
+    const client = clientKey(c)
+    const attempt = await db.vaultkitLoginAttempt(email, client)
+    if ('limited' in attempt) return identityError(c, attempt.limited, 'invalid_grant', 429)
+    const { account } = attempt
     const valid = await verifyPassword(field('password'), account?.password_hash ?? null)
     if (!account || !valid) return identityError(c, 'Username or password is incorrect. Try again')
+    await db.vaultkitLoginPassed(email, client)
     const refreshToken = randomToken()
     await db.vaultkitSaveRefreshToken(await sha256Hex(refreshToken), account.id, Date.now() + REFRESH_TOKEN_MS)
     return tokenResponse(c, account, refreshToken)

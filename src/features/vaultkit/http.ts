@@ -95,7 +95,7 @@ export function profileResponse(account: Account) {
 }
 
 /** The fields a client sends that the server computes itself; never stored. */
-const COMPUTED = ['id', 'organizationId', 'collectionIds', 'creationDate', 'revisionDate', 'deletedDate', 'lastKnownRevisionDate', 'object', 'edit', 'viewPassword', 'attachments', 'permissions']
+const COMPUTED = ['id', 'organizationId', 'collectionIds', 'creationDate', 'revisionDate', 'deletedDate', 'lastKnownRevisionDate', 'organizationUseTotp', 'object', 'edit', 'viewPassword', 'attachments', 'permissions']
 
 /** The client's cipher JSON without server-computed fields, for storage. */
 export function cipherData(body: Record<string, unknown>): string {
@@ -117,7 +117,7 @@ export function cipherResponse(row: CipherRow) {
     creationDate: row.created_at,
     revisionDate: row.updated_at,
     deletedDate: row.deleted_at,
-    archivedDate: null,
+    archivedDate: typeof data.archivedDate === 'string' ? data.archivedDate : null,
     edit: true,
     viewPassword: true,
     permissions: { delete: true, restore: true },

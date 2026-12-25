@@ -7,5 +7,5 @@ import { bearerAccount, errorModel, unauthorized } from '@/features/vaultkit/htt
 export async function PUT(c: Context<Env>) {
   const account = await bearerAccount(c)
   if (!account) return unauthorized(c)
-  return await database(c.env).vaultkitDeleteCipher(account.id, c.req.param('id')!, true) ? c.body(null, 200) : errorModel(c, 'Item tidak ditemukan.', 404)
+  return await database(c.env).vaultkitTrashCipher(account.id, c.req.param('id')!, true) ? c.body(null, 200) : errorModel(c, 'Item tidak ditemukan.', 404)
 }

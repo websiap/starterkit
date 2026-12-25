@@ -18,5 +18,5 @@ export const POST = PUT
 export async function DELETE(c: Context<Env>) {
   const account = await bearerAccount(c)
   if (!account) return unauthorized(c)
-  return await database(c.env).vaultkitDeleteCipher(account.id, c.req.param('id')!, false) ? c.body(null, 200) : errorModel(c, 'Item tidak ditemukan.', 404)
+  return await database(c.env).vaultkitDeleteCipher(account.id, c.req.param('id')!) === 'ok' ? c.body(null, 200) : errorModel(c, 'Item tidak ditemukan.', 404)
 }

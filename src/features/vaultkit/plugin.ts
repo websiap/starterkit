@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { SetupInput } from './contract'
+import type { KnownRevision, SetupInput } from './contract'
 import * as vault from './server'
 import { ADOPT_SPIKE_VAULT } from './server'
 
@@ -87,6 +87,8 @@ const plugin = definePlugin({
   rpc: {
     vaultkitSetup: write(({ sql }: RpcContext, userId: number, input: SetupInput) => vault.setup(sql, userId, input)),
     vaultkitStatus: read(({ sql }: RpcContext, userId: number) => vault.status(sql, userId)),
+    vaultkitLoginAttempt: write(({ storage }: RpcContext, email: string, client: string) => vault.loginAttempt(storage, email, client)),
+    vaultkitLoginPassed: write(({ sql }: RpcContext, email: string, client: string) => vault.loginPassed(sql, email, client)),
     vaultkitAccountByEmail: read(({ sql }: RpcContext, email: string) => vault.accountByEmail(sql, email)),
     vaultkitAccount: read(({ sql }: RpcContext, id: string) => vault.accountById(sql, id)),
     vaultkitSaveRefreshToken: write(({ sql }: RpcContext, tokenHash: string, accountId: string, expiresAt: number) =>
@@ -95,11 +97,25 @@ const plugin = definePlugin({
     vaultkitSetUserKeyId: write(({ sql }: RpcContext, accountId: string, userKeyId: string) => vault.setUserKeyId(sql, accountId, userKeyId)),
     vaultkitVault: read(({ sql }: RpcContext, accountId: string) => vault.vault(sql, accountId)),
     vaultkitCipher: read(({ sql }: RpcContext, accountId: string, id: string) => vault.cipher(sql, accountId, id)),
-    vaultkitSaveCipher: write(({ sql }: RpcContext, accountId: string, id: string | null, folderId: string | null, data: string) =>
-      vault.saveCipher(sql, accountId, id, folderId, data)),
-    vaultkitDeleteCipher: write(({ sql }: RpcContext, accountId: string, id: string, soft: boolean) => vault.deleteCipher(sql, accountId, id, soft)),
+    vaultkitSaveCipher: write(({ sql }: RpcContext, accountId: string, id: string | null, folderId: string | null, data: string, known: KnownRevision | null) =>
+      vault.saveCipher(sql, accountId, id, folderId, data, known)),
+    vaultkitTrashCipher: write(({ sql }: RpcContext, accountId: string, id: string, trashed: boolean) => vault.setTrashed(sql, accountId, id, trashed)),
+    vaultkitDeleteCipher: write(({ sql }: RpcContext, accountId: string, id: string) => vault.deleteCipher(sql, accountId, id)),
     vaultkitSaveFolder: write(({ sql }: RpcContext, accountId: string, id: string | null, name: string) => vault.saveFolder(sql, accountId, id, name)),
     vaultkitDeleteFolder: write(({ sql }: RpcContext, accountId: string, id: string) => vault.deleteFolder(sql, accountId, id)),
+    // The web vault: the same operations for the vault of a signed-in starter account.
+    vaultkitWebUnlockAttempt: write(({ storage }: RpcContext, userId: number) => vault.unlockAttempt(storage, userId)),
+    vaultkitWebUnlockPassed: write(({ sql }: RpcContext, userId: number) => vault.unlockPassed(sql, userId)),
+    vaultkitWebVault: read(({ sql }: RpcContext, userId: number) => vault.forUser(sql, userId, account => vault.vault(sql, account))),
+    vaultkitWebSaveCipher: write(({ sql }: RpcContext, userId: number, id: string | null, folderId: string | null, data: string, known: KnownRevision | null) =>
+      vault.forUser(sql, userId, account => vault.saveCipher(sql, account, id, folderId, data, known) ?? 'missing')),
+    vaultkitWebTrashCipher: write(({ sql }: RpcContext, userId: number, id: string, trashed: boolean) =>
+      vault.forUser(sql, userId, account => vault.setTrashed(sql, account, id, trashed) ?? 'missing')),
+    vaultkitWebDeleteCipher: write(({ sql }: RpcContext, userId: number, id: string) => vault.forUser(sql, userId, account => vault.deleteCipher(sql, account, id, true))),
+    vaultkitWebSaveFolder: write(({ sql }: RpcContext, userId: number, id: string | null, name: string) =>
+      vault.forUser(sql, userId, account => vault.saveFolder(sql, account, id, name) ?? 'missing')),
+    vaultkitWebDeleteFolder: write(({ sql }: RpcContext, userId: number, id: string) =>
+      vault.forUser(sql, userId, account => vault.deleteFolder(sql, account, id) ? 'ok' as const : 'missing' as const)),
   },
 })
 export default plugin

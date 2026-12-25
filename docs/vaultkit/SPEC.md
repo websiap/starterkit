@@ -258,7 +258,8 @@ The `backupNote` client slot tells admins that attachments and Send files live i
   `amr`), valid 1 hour. The key is HKDF of `AUTH_PEPPER` (info `vaultkit-jwt`). Refresh tokens are random 48 bytes,
   stored as SHA-256, sliding 30 days, at most 1 year. Changing the security stamp invalidates both.
 - **Rate limits.** Token endpoint: 5 failures per email+IP per 15 minutes, then 429 until the 15 minutes from the first
-  one are over (`main`'s window). A successful login clears the count; `refresh_token` is not counted. Web unlock: the
+  one are over (`main`'s window). A successful login clears the count; `refresh_token` is not counted. One
+  address may try at most 50 times in that window over all emails. Web unlock: the
   same per vault, on its own key, so neither locks the other out. Send access: 20
   per IP per minute. TOTP: 5 wrong codes lock two-step for 15 minutes. All through `main`'s `reserveAttemptKeys` and
   `clearAttemptKeys` (`src/features/auth/server.ts`) on its rowless `auth_attempts` table, with keys prefixed

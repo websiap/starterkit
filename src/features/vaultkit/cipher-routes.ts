@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { isEncString } from './contract'
+import { isEncString, type KnownRevision } from './contract'
 import { bearerAccount, cipherData, cipherResponse, errorModel, jsonBody, unauthorized } from './http'
 
 type Json = Record<string, unknown>
@@ -31,6 +31,16 @@ export function cipherInput(body: Json | null): Json | string {
   return { ...cipher, type }
 }
 
+export const folderOf = (body: Json) => typeof body.folderId === 'string' && body.folderId ? body.folderId : null
+
+/** The revision the body says it was edited from (`lastKnownRevisionDate`), null without one, or why it is refused. */
+export function knownRevision(body: Json, exact: boolean): KnownRevision | string | null {
+  const value = body.lastKnownRevisionDate
+  if (value === undefined || value === null) return null
+  const date = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isNaN(date) ? 'lastKnownRevisionDate bukan tanggal' : { date, exact }
+}
+
 // Shared by the cipher routes: create (`id` null) or replace one cipher from the client's JSON.
 export async function saveCipher(c: Context<Env>, id: string | null) {
   const account = await bearerAccount(c)
@@ -38,7 +48,10 @@ export async function saveCipher(c: Context<Env>, id: string | null) {
   const body = cipherInput(await jsonBody(c))
   if (typeof body === 'string') return errorModel(c, `Item tidak valid: ${body}.`)
   if (body.organizationId) return errorModel(c, 'Organisasi belum didukung.')
-  const folderId = typeof body.folderId === 'string' && body.folderId ? body.folderId : null
-  const row = await database(c.env).vaultkitSaveCipher(account.id, id, folderId, cipherData(body))
+  // The official server's rule: a client that says which revision it edited may not replace a newer one.
+  const known = id === null ? null : knownRevision(body, false)
+  if (typeof known === 'string') return errorModel(c, `Item tidak valid: ${known}.`)
+  const row = await database(c.env).vaultkitSaveCipher(account.id, id, folderOf(body), cipherData(body), known)
+  if (row === 'stale') return errorModel(c, 'Item ini sudah berubah di tempat lain, jadi tidak disimpan. Sinkronkan brankas, lalu edit lagi.')
   return row ? c.json(cipherResponse(row)) : errorModel(c, 'Item tidak ditemukan.', 404)
 }
