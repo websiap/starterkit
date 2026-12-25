@@ -1,14 +1,15 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { isEncString, MAX_FOLDERS, MAX_ITEM_BYTES, MAX_ITEMS, type ImportInput, type KnownRevision } from './contract'
-import { bearerAccount, bearerOf, cipherData, cipherResponse, errorModel, limitedBody, tooLarge, unauthorized } from './http'
+import { isEncString, MAX_FOLDERS, MAX_ITEM_BYTES, MAX_ITEMS, type CipherRow, type ImportInput, type KnownRevision } from './contract'
+import { bearerAccount, bearerOf, cipherData, cipherResponse, errorModel, jsonBody, limitedBody, tooLarge, unauthorized } from './http'
+import type { Bulk } from './server'
 
 type Json = Record<string, unknown>
 const isObject = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value)
 
 /** Keys with a lowercase first letter, at every depth (`Login.Uris` → `login.uris`). Values are left as they are. */
-function camelKeys(value: unknown): unknown {
+export function camelKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(camelKeys)
   if (!isObject(value)) return value
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key.charAt(0).toLowerCase() + key.slice(1), camelKeys(inner)]))
@@ -100,3 +101,18 @@ export async function saveCipher(c: Context<Env>, id: string | null) {
   if (row === 'stale') return errorModel(c, 'Item ini sudah berubah di tempat lain, jadi tidak disimpan. Sinkronkan brankas, lalu edit lagi.')
   return row ? c.json(cipherResponse(row)) : errorModel(c, 'Item tidak ditemukan.', 404)
 }
+
+/** One change of many items (`{ ids }`). Answers the rows a restore gives back. */
+export async function changeMany(c: Context<Env>, change: (body: Json) => Bulk | null) {
+  const account = await bearerAccount(c)
+  if (!account) return unauthorized(c)
+  const body = camelKeys(await jsonBody(c) ?? {}) as Json
+  const ids = body.ids
+  if (!Array.isArray(ids) || ids.length > MAX_ITEMS || !ids.every(id => typeof id === 'string')) return errorModel(c, 'Daftar item tidak valid.')
+  const what = change(body)
+  if (!what) return errorModel(c, 'Folder tidak valid.')
+  const rows = await database(c.env).vaultkitBulk(account.id, ids as string[], what)
+  if (!rows) return errorModel(c, 'Folder tidak ditemukan.', 404)
+  return what === 'restore' ? c.json(listOf(rows)) : c.body(null, 200)
+}
+export const listOf = (rows: CipherRow[]) => ({ data: rows.map(cipherResponse), object: 'list', continuationToken: null })
