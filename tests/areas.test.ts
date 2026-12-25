@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Hono } from 'hono'
 import { jsx } from 'hono/jsx'
 import type { JSX } from 'hono/jsx/jsx-runtime'
 import { renderer } from '@/renderer'
-import { applyFilter } from '@/server/filters'
+import { applyFilter, setFilters, type FilterFns } from '@/server/filters'
 import type { AuthUser } from '@/features/auth/contract'
-import { spaPage } from '@/server/spa'
+import { THEME_SCRIPT, THEME_SCRIPT_HASH, spaPage } from '@/server/spa'
 import type { Env } from '@/server/types'
 import { accountSession, bootstrapAdmin, call } from './helpers'
 
@@ -84,5 +84,41 @@ describe('spaPage', () => {
     expect(text).toContain('/src/ui/style.css')
     expect(text).not.toContain('/src/style.css')
     expect(text).toContain("localStorage.getItem('theme')")
+  })
+})
+
+describe('spa.headers', () => {
+  // Without the filters of the build's plugins and project, which may set these very headers.
+  let build: readonly FilterFns[] = []
+  beforeEach(() => { build = setFilters([]) })
+  afterEach(() => { setFilters(build) })
+
+  it('adds nothing by default', async () => {
+    const { headers } = await call('/setup')
+    expect(headers.get('cache-control')).toBe('no-store')
+    for (const name of ['content-security-policy', 'x-frame-options', 'referrer-policy']) expect(headers.get(name)).toBeNull()
+  })
+
+  it('sets the headers of the areas and the account screens, by path, and of no other response', async () => {
+    const { cookie } = await bootstrapAdmin()
+    setFilters([
+      { 'spa.headers': headers => ({ ...headers, 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'public' }) },
+      { 'spa.headers': (headers, path) => path.startsWith('/admin') ? { ...headers, 'X-Frame-Options': 'DENY' } : headers },
+    ])
+    const frame = async (path: string, session = cookie) => (await call(path, { cookie: session })).headers.get('x-frame-options')
+    expect(await frame('/app')).toBe('SAMEORIGIN')
+    expect(await frame('/admin/users')).toBe('DENY')
+    expect(await frame('/login', '')).toBe('SAMEORIGIN')
+    const app = await call('/app', { cookie })
+    expect(app.headers.get('referrer-policy')).toBe('no-referrer')
+    expect(app.headers.get('cache-control')).toBe('no-store') // the shell holds settings: never cached, whatever a filter says
+    expect(await frame('/api/auth/me')).toBeNull()
+    expect(await frame('/tidak-ada')).toBeNull()
+  })
+
+  it('gives the hash that lets a policy without unsafe-inline run the theme script', async () => {
+    expect(await (await call('/setup')).text()).toContain(`<script>${THEME_SCRIPT}</script>`)
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(THEME_SCRIPT))
+    expect(THEME_SCRIPT_HASH).toBe(`'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`)
   })
 })
