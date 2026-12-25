@@ -1,5 +1,5 @@
 import { mediaUrl, type Offer, type PublicTag } from '../contract'
-import { AppCard, entriesOf, mainTag, type Entry } from './Apps'
+import { AppCard, entriesOf, mainTag, pictureOf, type Entry } from './Apps'
 import { brief, needsNoCard, type PublicApp } from './apps'
 import { appHref, Glyph, Help, Icon, Section, Steps, tight, type Site } from './ui'
 
@@ -7,17 +7,22 @@ import { appHref, Glyph, Help, Icon, Section, Steps, tight, type Site } from './
 // (docs/installer/website/SPEC.md §3.1). It must read right with no picture, no demo, and no app at all.
 
 const CHOICE = 8
+const COLUMNS = 4 // on a laptop
 
 /**
  * A short choice from `entries` (in the catalog's order): featured apps, then one from each pinned tag in turn, the ones
- * without a payment method first. Technical apps only fill what is left.
+ * without a payment method first. Technical apps only fill what is left. A full choice ends where a row does: a card with
+ * a picture takes two places, so the last ones may be left out.
  */
 export function choiceOf(entries: Entry[], tags: PublicTag[]): Entry[] {
   const others = entries.filter(({ offer }) => !offer.featured).toSorted((a, b) => Number(needsNoCard(b.offer)) - Number(needsNoCard(a.offer)))
   const byTag = Map.groupBy(others, entry => mainTag(entry, tags))
   const groups = tags.filter(tag => !tag.technical && byTag.has(tag)).map(tag => byTag.get(tag)!)
   const turns = Array.from({ length: Math.max(0, ...groups.map(group => group.length)) }, (_, turn) => groups.flatMap(group => group[turn] ?? [])).flat()
-  return [...entries.filter(({ offer }) => offer.featured), ...turns, ...byTag.get(undefined) ?? [], ...others.filter(entry => mainTag(entry, tags)?.technical)].slice(0, CHOICE)
+  const choice = [...entries.filter(({ offer }) => offer.featured), ...turns, ...byTag.get(undefined) ?? [], ...others.filter(entry => mainTag(entry, tags)?.technical)].slice(0, CHOICE)
+  const places = () => choice.length + choice.filter(({ app }) => pictureOf(app)).length
+  if (choice.length === CHOICE) while (places() % COLUMNS && choice.length > COLUMNS) choice.pop()
+  return choice
 }
 
 /** Real screens of up to two apps, when an admin uploaded any. */

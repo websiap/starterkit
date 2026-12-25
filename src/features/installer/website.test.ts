@@ -107,12 +107,15 @@ describe('with nothing filled in', () => {
 
 describe('Beranda', () => {
   it('shows at most eight apps, featured first and then spread over the categories, and leads to all of them', async () => {
-    const entry = (usecase: string, tag: string, featured = false, r2 = false) => ({ offer: { usecase, tags: [tag], featured, r2Buckets: r2 ? files.r2Buckets : [], worker: { gzipBytes: 1, freePlan: true } } as unknown as Offer, app: {} as PublicApp })
+    const entry = (usecase: string, tag: string, featured = false, r2 = false) => ({ offer: { usecase, tags: [tag], featured, r2Buckets: r2 ? files.r2Buckets : [], worker: { gzipBytes: 1, freePlan: true } } as unknown as Offer, app: { screenshot_key: null, screenshots: [] } as unknown as PublicApp })
     const tags = [['usaha', false], ['sekolah', false], ['alat', true]].map(([slug, technical]) => ({ slug, pinned: true, technical }) as PublicTag)
     const all = [entry('pilihan', 'alat', true), entry('u1', 'usaha', false, true), entry('u2', 'usaha'), entry('u3', 'usaha'), entry('s1', 'sekolah'), entry('a1', 'alat'), entry('x1', 'lain')]
     const names = (list: typeof all) => choiceOf(list, tags).map(({ offer }) => offer.usecase)
     expect(names(all)).toEqual(['pilihan', 'u2', 's1', 'u3', 'u1', 'x1', 'a1'])
     expect(names([...all, ...Array.from({ length: 9 }, (_, index) => entry(`k${index}`, 'sekolah'))])).toEqual(['pilihan', 'u2', 's1', 'u3', 'k0', 'u1', 'k1', 'k2'])
+    // A card with a picture takes two places: one app fewer, so that the last row is full.
+    const pictured = all.map((item, index) => index ? item : { ...item, app: { ...item.app, screenshot_key: 'a.webp' } })
+    expect(names([...pictured, ...Array.from({ length: 9 }, (_, index) => entry(`k${index}`, 'sekolah'))])).toHaveLength(7)
 
     await publish('resto', 'Resto')
     await publish('rahasia', 'Rahasia', { visible: false })

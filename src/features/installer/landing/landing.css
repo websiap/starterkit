@@ -316,7 +316,7 @@ body {
 .versi-tanggal { margin-left: .75rem; font-size: .9375rem; font-weight: 500; color: var(--muted); }
 .isi-catatan { max-width: 42rem; overflow-wrap: anywhere; }
 .isi-catatan p { margin: 0 0 .5rem; }
-.isi-catatan ul { margin: 0 0 .5rem; padding-left: 1.25rem; }
+.isi-catatan ul { margin: 0 0 .5rem; padding-left: 1.25rem; list-style: disc; }
 .isi-catatan li { margin: .25rem 0; }
 .kecil { margin: 1rem 0 0; font-size: .9375rem; color: var(--muted); }
 .layar { list-style: none; display: flex; gap: 1.25rem; overflow-x: auto; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter) 1rem; scroll-snap-type: x proximity; scroll-padding: 0 var(--gutter); }

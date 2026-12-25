@@ -12,8 +12,11 @@ export const entriesOf = (offers: Offer[], apps: Map<string, PublicApp>): Entry[
 /** The tag that decides where an app belongs: the first one on it that is a filter. */
 export const mainTag = ({ offer }: Entry, tags: PublicTag[]) => offer.tags.map(slug => tags.find(tag => tag.slug === slug && tag.pinned)).find(tag => tag !== undefined)
 
+/** The picture on a card. A card with one is as tall as two without (`landing.css`, `.ada-gambar`). */
+export const pictureOf = (app: PublicApp) => app.screenshot_key ?? app.screenshots.find(shot => shot.kind === 'laptop')?.key
+
 export function AppCard({ offer, app }: Entry) {
-  const picture = app.screenshot_key ?? app.screenshots.find(shot => shot.kind === 'laptop')?.key
+  const picture = pictureOf(app)
   const text = oneLine(app.page, offer.description)
   return <li class={picture ? 'ada-gambar' : undefined}><a href={appHref(offer.usecase)}>
     {picture && <img src={mediaUrl(picture)} alt="" width="1200" height="750" loading="lazy" />}
