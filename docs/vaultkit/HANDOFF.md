@@ -1,43 +1,43 @@
 # Handoff: VaultKit (`usecase/vaultkit`)
 
-Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md). Updated 2026-12-15.
+Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md). Updated 2026-12-25.
 
 ## Where things stand
 
-- Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`. Releases: `vaultkit/v0.1.0` (spike),
-  `v0.2.0` (server URL at the root), `v0.2.1` (other clients' cipher shapes), `v0.3.0` (CORS headers, PR #23), `v0.4.0` (PLAN step 3:
-  accounts tied to the starter).
-  The user's deploy `https://vaultkit.websiap-dev.workers.dev` runs v0.2.1 or later: Firefox extension and Android
-  log in, sync, and create items (SPEC "Compatibility").
-- `main` changes made for VaultKit: `serverApi.rootPaths` (PRs #21, #22), `serverApi.cors.allowHeaders` (PR #23),
-  `authScreens` (PR #24).
-- PLAN step 3 (accounts tied to the starter) is done, steps 3.1–3.6, released as v0.4.0:
-  sign-in by email, `notes` and `mcp` disabled, vault turned on from `/app/vault`, registration from clients closed,
-  disabled accounts refused at once. Checked locally: the page turns a vault on, and the official `bw` CLI logs in
-  to it at the root URL and creates and reads an item.
-- Single-owner UI done (SPEC "Management API and pages"): areas combined, `home` disabled,
-  `/` → `/app`, the vault page moved from `/app/vault` to `/app` with an onboarding checklist, users page out of the
-  sidebar. `/setup` and the login's forgotten-password line use the project's own text (`authScreens` in
-  `src/project/config.ts`, added on `main` in PR #24).
-- `bun run check` and `bun run test` pass.
-- **Next**: the user upgrades the deploy and signs in to
-  `/login` with the vault's email and their account password, then tries Chrome. Then PLAN step 4.
+- Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`. Last release `vaultkit/v0.4.0` (accounts tied to the
+  starter). The user's deploy `https://vaultkit.websiap-dev.workers.dev` runs v0.2.1 or later.
+- **PLAN stage 1 (web vault) is built and committed locally, not pushed, not released.** The owner opens and manages the
+  vault at `/app` without a Bitwarden app: unlock and lock, automatic lock, list with search and filters, view, copy, create,
+  edit, folders, favourites, trash, TOTP codes, password generator. `/app/connect` holds the app set-up help. Both APIs restore
+  from the trash and refuse stale saves; sign-in tries are limited.
+- `bun run check`, `bun run init-project --check`, and the full test suite pass. Tried in a browser (360 px and 1280 px),
+  on a production build, and with the `bw` CLI both ways.
+- **Not proven:** that the web opens the items the Android app made on the deploy (expected: field by field with their own
+  key, like the CLI's; SPEC "What the web can read"). An item it cannot open is listed as "Item tidak terbaca" and is never
+  saved over.
+- **Needs the starter** (reported to the user, not made): a way for a project to set response headers on SPA pages, for
+  `frame-ancestors 'none'` / `X-Frame-Options` (SPEC "Pages' protection").
+- **Next**: the user reviews, then push and release. After the upgrade: open the vault on the deploy's web and check the
+  Android items. Then PLAN stage 2 (import, export, change the master password).
 
 ## Good to know
 
-- Dev: `bun run dev -- --port 5188 --strictPort`. Local admin: `admin@vaultkit.test` / `Password123!@#` (its vault's master password,
-  local only: `kopi pagi di teras belakang`). Clients refuse `http://`, so put the HTTPS proxy in front:
-  make a cert (command at the top of `src/features/vaultkit/scripts/https-proxy.mjs`), then
-  `bun src/features/vaultkit/scripts/https-proxy.mjs`.
-- CLI: `npm i @bitwarden/cli` in a scratch folder (used `/tmp/vk-bw`), then run it with
-  `BITWARDENCLI_APPDATA_DIR=/tmp/vk-bw/data NODE_EXTRA_CA_CERTS=/tmp/vk-cert.pem`,
-  `bw config server https://localhost:9443` (or `.../api/bw`). `/tmp` is wiped on reboot: reinstall the CLI and remake the cert
-  if they are gone.
-- Since step 3.2 a vault is turned on from `/app/vault` by a signed-in starter account (`POST /api/vaultkit/setup`);
-  Bitwarden's "Create account" answers 403. Accounts sign in by email (`login: 'email'`).
-- Local data: admin `admin@vaultkit.test` with a vault (above). The spike's vault `spike@vaultkit.test` belongs to no
-  account and cannot log in; ignore it.
-- The deploy at `vaultkit.websiap-dev.workers.dev`: migration `vaultkit_0003_accounts` gives its only admin the vault's
-  email, so after the upgrade the user signs in to `/login` with that email and their account password.
+- Dev: `bun run dev -- --port 5188 --strictPort`. Local admin: `admin@vaultkit.test` / `Password123!@#` (its vault's master
+  password, local only: `kopi pagi di teras belakang`). The local vault holds test items, three of them forged on purpose:
+  an unreadable one, a passport (type 8), and an SSH key.
+- Clients refuse `http://`, so put the HTTPS proxy in front: make a cert (command at the top of
+  `src/features/vaultkit/scripts/https-proxy.mjs`), then `bun src/features/vaultkit/scripts/https-proxy.mjs`.
+- CLI: `npm i @bitwarden/cli` in a scratch folder, then run it with `BITWARDENCLI_APPDATA_DIR=<folder>/data
+  NODE_EXTRA_CA_CERTS=<cert>`, `bw config server https://localhost:9443`. The CLI prints "decryption operation failed" for the
+  forged unreadable item; that is expected.
+- The page policy (CSP) is only in the built app: `bun run dev` does not show what it blocks. Check a new outside resource
+  with `bun run preview` (not next to `dev`).
+- This machine (WSL) crashed when the suite ran as four parallel processes: run it as shards one after the other
+  (`bunx vitest run --shard=1/6 --maxWorkers=2`, ...), and nothing heavy beside it.
+- The starter's phone sidebar stays open after choosing a page (seen at 360 px); that is the starter's, not changed here.
+- A vault is turned on from `/app` by a signed-in starter account (`POST /api/vaultkit/setup`); Bitwarden's "Create account"
+  answers 403.
+- The deploy: migration `vaultkit_0003_accounts` gives its only admin the vault's email, so after the upgrade from v0.2.1 the
+  user signs in to `/login` with that email and their account password.
 - `bun run dev` answers `OPTIONS` itself (Vite CORS), so preflight bugs only show in tests, `preview`, or a deploy.
-- NodeWarden source for protocol shapes: `~/.opensrc/repos/github.com/shuaiplus/NodeWarden/main`.
+- NodeWarden source for protocol shapes: `~/.opensrc/repos/github.com/shuaiplus/NodeWarden/main` (reference only, LGPL).
