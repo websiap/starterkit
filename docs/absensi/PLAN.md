@@ -158,7 +158,7 @@ Rules for every step:
 ### 17. Release 0.3.0 (2026-12-26)
 - [x] Tag `absensi/v0.3.0` on `d72a87580` with phases 13 to 16. CI passed on that commit; the installer package was built and its catalog fields checked before tagging.
 
-### 18. Employee home screen (2026-12-26, not released)
+### 18. Employee home screen (2026-12-26, released in 0.4.0)
 SPEC, "The day card". From the user's mockups for the old app ("Alur Absen Pegawai" and "Saat absen tidak berjalan normal", 2026-11).
 - [x] The day card: check-in, check-out, and overtime as steps with their times, one active button.
 - [x] A check-out after midnight says which day's shift it closes; after a night shift the screen says it is complete.
@@ -166,7 +166,7 @@ SPEC, "The day card". From the user's mockups for the old app ("Alur Absen Pegaw
 - [x] One selfie closes check-out and running overtime, in one RPC method (`absensiCheckOutWithOvertime`).
 - [x] Tests: `src/features/absensi/day-card.test.ts`, `punch-state.test.ts`.
 
-### 19. Exceptions and "Perlu dicek" (2026-12-26, not released)
+### 19. Exceptions and "Perlu dicek" (2026-12-26, released in 0.4.0)
 SPEC, "Exceptions".
 - [x] The user agreed to the four rules (approval before it counts; a rejected day is empty and may be tried again; for check-in, check-out, and overtime; no punch without a position).
 - [x] Migration `absensi_0012_exceptions`: `punch_requests`, `problem_reports`, and the photo trigger.
@@ -178,8 +178,13 @@ SPEC, "Exceptions".
 - [ ] Not tried: a real phone; rejecting, and a waiting overtime end, in the browser (covered by tests of the API only).
 - [ ] Not planned: employees changing their own shift.
 
+### 20. Release 0.4.0 (2026-12-26)
+- [x] Tag `absensi/v0.4.0` on `f5af9a03c` with phases 18 and 19 and the starter up to `f549529e7`. CI passed on that commit; the installer package was built and its catalog fields checked before tagging.
+- [ ] Not tried: a real phone, and an upgrade of an installed 0.3.0.
+
 ## Log
 
+- 2026-12-26: Released `absensi/v0.4.0`. Upgrading from 0.3.0 runs migration `absensi_0012`; there is no way back to 0.3.0 after it.
 - 2026-12-26: Released `absensi/v0.3.0`. Upgrading from 0.2.0 runs migrations `absensi_0010` and `absensi_0011`; there is no way back to 0.2.0 after them.
 - 2026-12-26: The user dropped the rule against `Co-Authored-By` lines in commits.
 - 2026-12-24: Released `absensi/v0.2.0`. Upgrading from 0.1.0 runs migration `absensi_0009`; there is no way back to 0.1.0 after it.

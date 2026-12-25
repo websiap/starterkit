@@ -4,16 +4,14 @@ Updated 2026-12-26. Requirements: [SPEC.md](./SPEC.md). Step status: [PLAN.md](.
 
 ## Where the work stands
 
-- Phases 0 to 6 and 8 to 19 are done; phase 7 was skipped on purpose.
-- Latest tag: `absensi/v0.3.0` (2026-12-26, commit `d72a87580`), with phases 13 to 16.
-- Phase 18 (the day card on the employee's home screen, check-out that finishes overtime) and the starter up to `f549529e7` are on `usecase/absensi`: pushed, **not released**.
-- Phase 19 (punches outside the area that an admin approves, "Lapor ke admin", and "Perlu dicek") is committed, **not released**. Check with `git status` whether it is pushed. It adds migration `absensi_0012_exceptions`.
+- Phases 0 to 6 and 8 to 20 are done; phase 7 was skipped on purpose.
+- Latest tag: `absensi/v0.4.0` (2026-12-26, commit `f5af9a03c`), with phases 18 (the day card) and 19 (punches outside the area that an admin approves, "Lapor ke admin", "Perlu dicek"). Everything built so far is released.
+- Nothing is half-done.
 
 ## Next
 
-1. Release phases 18 and 19 when the user asks (0.4.0: there is a new migration).
-2. Trial at one office with real Android and iPhone devices, on a real deploy with R2. Watch CPU time, false face rejections, and GPS.
-3. Before selling: a license, a privacy policy with a photo retention period, and a user guide.
+1. Trial at one office with real Android and iPhone devices, on a real deploy with R2. Watch CPU time, false face rejections, and GPS.
+2. Before selling: a license, a privacy policy with a photo retention period, and a user guide.
 
 ## Good to know
 
