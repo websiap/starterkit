@@ -112,6 +112,9 @@ export async function unlock(password: string) {
 /** Asks the master password again for an item that wants it (Bitwarden's re-prompt). Throws when it is wrong. */
 export const confirmMasterPassword = async (password: string) => { await userKey(password) }
 
+/** The vault as it is on the server now, for the right master password only (an export). The open one stays as it is. */
+export const openFresh = async (password: string): Promise<OpenVault> => load(await userKey(password))
+
 const open = () => { if (!state.vault) throw new Error('Brankas terkunci. Buka lagi, lalu ulangi.'); return state.vault }
 /** Changes the open vault; does nothing when it was locked (or opened anew) while a request ran. */
 function change(key: VaultKey, update: (vault: OpenVault) => Partial<OpenVault>) {

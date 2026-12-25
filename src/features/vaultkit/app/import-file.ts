@@ -157,8 +157,8 @@ function readRow(row: CsvRow, names: string[], bitwarden: boolean): PlainItem | 
   return readItem({ ...shared, type: 1, login: { username: get('username'), password: get('password'), totp: get('totp'), uris } }, new Set())
 }
 
-/** `name: value` per line. A line without that shape continues the value before it: values can have line breaks. */
-function customFields(value: string): Json[] {
+/** The custom fields of a Bitwarden CSV, `name: value` per line. A line without that shape continues the value before it: values can have line breaks. */
+export function customFields(value: string): { name: string; value: string; type: number }[] {
   const fields: { name: string; value: string; type: number }[] = []
   for (const line of value === '' ? [] : value.split(/\r\n|\r|\n/)) {
     const at = line.lastIndexOf(': ')
