@@ -47,8 +47,11 @@ export const secretWord = (role: 'admin' | 'member' | undefined) => pinOf(role) 
 /** `secretWord` at the start of a label: "Kata sandi" or "PIN". */
 export const secretLabel = (role: 'admin' | 'member' | undefined) => pinOf(role) ? 'PIN' : t('Kata sandi')
 
-/** The account menu's name for a role (ProjectConfig `roleLabels`). */
+/** A role's name in the account menu and inside a sentence: "admin", or the project's (ProjectConfig `roleLabels`). */
 export const roleLabel = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role] ?? (role === 'admin' ? t('admin') : t('member'))
+
+/** `roleLabel` standing alone (a badge, an option): "Admin", or the project's name as written. */
+export const roleTitle = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role] ?? (role === 'admin' ? t('Admin') : t('Member'))
 
 /** Where the installed app opens (ProjectConfig `startUrl`). */
 export const START_URL = PROJECT.startUrl ?? '/app'
