@@ -1,4 +1,5 @@
 import { plainObject, text } from '@/features/common/contract'
+import type { WaitingOpening } from '@/features/review/contract'
 import { isLocalDateTime, parseReason } from '@/features/reports/contract'
 
 // Shared by client and server: no React, Hono, or database imports.
@@ -19,6 +20,8 @@ export type OvertimeRecord = {
   start_photo: boolean
   end_photo: boolean
 }
+/** `waiting`: a start without a `record` yet (with the end sent after it), or the end of `record`, that an admin still has to approve. */
+export type OvertimeToday = { date: string; record: OvertimeRecord | null; waiting: { start: WaitingOpening | null; finish: { id: number; at: string } | null } }
 export type AdminOvertime = OvertimeRecord & { user_id: number; username: string; name: string; /** An admin changed its times. */ corrected: boolean }
 export type OvertimeAudit = { id: number; created_at: string; admin: string | null; note: string; before_start: string | null; before_end: string | null; after_start: string; after_end: string | null }
 export type OvertimeDetail = AdminOvertime & { audit: OvertimeAudit[] }

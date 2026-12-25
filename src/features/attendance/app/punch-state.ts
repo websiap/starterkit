@@ -7,19 +7,21 @@ import { minutesSince, workHours } from '../hours'
 
 export type Fix = { position: Position | null; error: string | null }
 
-/** The one thing the home screen asks the employee to do next. `leave`: approved leave covers today and nothing was punched. */
-export type Step = 'check-in' | 'check-out' | 'done' | 'leave'
+/** The one thing the home screen asks the employee to do next. `leave`: approved leave covers today and nothing was punched. `waiting`: everything was sent, and an admin still has to approve it. */
+export type Step = 'check-in' | 'check-out' | 'done' | 'leave' | 'waiting'
 
-export function stepOf(today: Pick<TodayStatus, 'record' | 'leave'>): Step {
+export function stepOf(today: Pick<TodayStatus, 'record' | 'leave'> & Partial<Pick<TodayStatus, 'waiting'>>): Step {
   if (today.record?.check_out_at) return 'done'
-  if (today.record) return 'check-out'
+  if (today.record) return today.waiting?.check_out ? 'waiting' : 'check-out'
+  if (today.waiting?.check_in) return today.waiting.check_in.closing ? 'waiting' : 'check-out'
   return today.leave ? 'leave' : 'check-in'
 }
 
 /** The overtime line of the day card. `offer`: the shift is over and nothing was started; before that it is only mentioned (`later`). */
-export function overtimeStepOf(step: Step, overtime: Pick<OvertimeRecord, 'end_at'> | null): 'running' | 'done' | 'offer' | 'later' {
+export function overtimeStepOf(step: Step, overtime: Pick<OvertimeRecord, 'end_at'> | null, waiting = false): 'running' | 'done' | 'offer' | 'later' | 'waiting' {
+  if (waiting) return 'waiting'
   if (overtime) return overtime.end_at ? 'done' : 'running'
-  return step === 'done' ? 'offer' : 'later'
+  return step === 'done' || step === 'waiting' ? 'offer' : 'later'
 }
 
 export type BlockerKind = 'no-shift' | 'no-location' | 'face' | 'gps-error' | 'gps-wait' | 'gps-weak'
@@ -28,8 +30,8 @@ export type Blocker = { kind: BlockerKind; message: string }
 /**
  * Why the punch button cannot be pressed yet, or null when it can. Mirrors what the server refuses (no shift, no location,
  * no enrolled face while it is required, a fix worse than MAX_ACCURACY_M), so the employee learns it before taking a selfie.
- * Being outside the radius is deliberately not a blocker: GPS can be off by more than a small radius, so the employee may
- * still try, and the server decides (see `outsideWarning`).
+ * Being outside the radius is not a blocker: the punch is then sent to an admin, or refused by the server when the setting
+ * does not allow that (see `outsideWarning`).
  */
 export function blockerOf(input: { needShift: boolean; hasShift: boolean; locations: number; needsFace: boolean; fix: Fix }): Blocker | null {
   const { fix } = input
@@ -53,10 +55,10 @@ export function nearestOf(position: Position | null, locations: WorkLocation[]):
   return { ...best!, inside: best!.distance <= best!.location.radius_m }
 }
 
-/** Shown in the photo dialog when the fix is outside every radius: the punch will probably be refused. */
-export function outsideWarning(nearest: Nearest | null): string | undefined {
+/** Shown in the photo dialog when the fix is outside every radius. `allowed`: an admin may approve it; otherwise the punch will probably be refused. */
+export function outsideWarning(nearest: Nearest | null, allowed = false): string | undefined {
   if (!nearest || nearest.inside) return undefined
-  return `Menurut GPS, Anda ${Math.round(nearest.distance)} m dari ${nearest.location.name} (radius ${nearest.location.radius_m} m). Absen kemungkinan ditolak. Bila Anda sudah di lokasi, tunggu GPS lebih akurat lalu coba.`
+  return `Menurut GPS, Anda ${Math.round(nearest.distance)} m dari ${nearest.location.name} (radius ${nearest.location.radius_m} m). ${allowed ? 'Absen ini dikirim ke admin dan baru dihitung setelah disetujui.' : 'Absen kemungkinan ditolak.'} Bila Anda sudah di lokasi, tunggu GPS lebih akurat lalu coba.`
 }
 
 /**

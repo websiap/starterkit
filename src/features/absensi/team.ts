@@ -51,6 +51,7 @@ const SETTING_KEYS = {
   timezone: 'attendance.timezone',
   allow_photo_upload: 'attendance.allowPhotoUpload',
   require_face: 'attendance.requireFace',
+  allow_outside: 'attendance.allowOutside',
   period_end_day: 'attendance.periodEndDay',
 } as const
 

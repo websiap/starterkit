@@ -6,6 +6,8 @@ import { holidayName } from '@/features/holidays/server'
 import { shiftOn, workRuleOf } from '@/features/shifts/rules'
 import { dayOffLabel, isWorkDay, workDaysOn } from '@/features/shifts/work-days'
 import { getSettings } from '@/features/attendance/config'
+import type { Outside, Requested } from '@/features/review/contract'
+import { addRequest, forgottenCheckOut, submissions, waitingClosing, waitingOpening } from '@/features/review/requests'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { addDays, minutesSince, shiftDate, toMinutes, workHours, type Hours, type ShiftTimes } from './hours'
 import { periodAt, periodOf, weeklyDaysOff } from './month'
@@ -78,13 +80,24 @@ export function locationsOf(sql: SqlStorage, employeeId: number): WorkLocation[]
     FROM employee_locations JOIN locations ON locations.id = employee_locations.location_id WHERE employee_locations.employee_id = ? ORDER BY locations.name`, employeeId).toArray()
 }
 
-/** The assigned location the position falls inside (the nearest one if several), or a failure naming the closest. */
-export function geofence(locations: WorkLocation[], position: Position): { location: WorkLocation } | Failure {
+type Place = { location: WorkLocation; distance: number }
+
+/**
+ * What becomes of a punch at `position`, measured against the nearest assigned location: recorded (`ask` false), sent to an admin
+ * (outside its radius, with a reason, when the setting allows it), or refused. A weak fix is always refused: it proves nothing either way.
+ */
+export function admit(sql: SqlStorage, locations: WorkLocation[], position: Position, outside: Outside | null): Place & { ask: boolean } | Failure {
+  const place = nearestPlace(locations, position)
+  if ('error' in place) return place
+  if (place.distance <= place.location.radius_m) return { ...place, ask: false }
+  if (outside && getSettings(sql).allow_outside) return { ...place, ask: true }
+  return { error: `Anda di luar radius lokasi kerja. Terdekat: ${place.location.name}, ${Math.round(place.distance)} m dari titik (radius ${place.location.radius_m} m).`, status: 403 }
+}
+
+/** The assigned location nearest to the position, or a failure when the fix is too weak to say. */
+export function nearestPlace(locations: WorkLocation[], position: Position): Place | Failure {
   if (position.accuracy !== null && position.accuracy > MAX_ACCURACY_M) return { error: `Sinyal GPS terlalu lemah (akurasi ${Math.round(position.accuracy)} m). Pindah ke tempat terbuka lalu coba lagi.`, status: 422 }
-  const measured = locations.map((location) => ({ location, distance: distanceMeters(position, location) })).sort((a, b) => a.distance - b.distance)
-  const nearest = measured[0]!
-  if (nearest.distance > nearest.location.radius_m) return { error: `Anda di luar radius lokasi kerja. Terdekat: ${nearest.location.name}, ${Math.round(nearest.distance)} m dari titik (radius ${nearest.location.radius_m} m).`, status: 403 }
-  return { location: nearest.location }
+  return locations.map((location) => ({ location, distance: distanceMeters(position, location) })).sort((a, b) => a.distance - b.distance)[0]!
 }
 
 function recordById(sql: SqlStorage, id: number): AttendanceRecord {
@@ -111,8 +124,8 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   const profile = profileOf(sql, userId)
   // Around midnight the shift may belong to yesterday or tomorrow (`shiftDate`): the record, leave, and day off of that day count.
   const workDate = shiftDate(date, minutes, shiftOf(profile))
-  const base = { date, work_date: workDate, day_off: dayOffName(sql, userId, workDate), late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
-  if (!profile) return { ...base, employee: null, record: null, record_day_off: false, previous: null, leave: null, face: { required: settings.require_face, enrolled: false } }
+  const base = { date, work_date: workDate, day_off: dayOffName(sql, userId, workDate), late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload, allow_outside: settings.allow_outside }
+  if (!profile) return { ...base, employee: null, record: null, record_day_off: false, previous: null, leave: null, face: { required: settings.require_face, enrolled: false }, waiting: { check_in: null, check_out: null }, forgotten: null, submissions: [] }
   const record = currentRecord(sql, userId, workDate, now)
   return {
     ...base,
@@ -126,6 +139,9 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
     previous: record ? null : closedShift(sql, userId, addDays(workDate, -1), now),
     leave: activeLeave(sql, userId, workDate),
     face: { required: settings.require_face, enrolled: isEnrolled(sql, userId) },
+    waiting: { check_in: record ? null : waitingOpening(sql, userId, 'check-in', workDate, now), check_out: record && !record.check_out_at ? waitingClosing(sql, 'attendance_id', record.id) : null },
+    forgotten: forgottenCheckOut(sql, userId, now),
+    submissions: submissions(sql, userId, now),
   }
 }
 
@@ -146,9 +162,31 @@ export function evaluate(sql: SqlStorage, userId: number, shift: ShiftTimes | nu
   return { ...hours, day_off: dayOff, late: !dayOff && shift !== null && isLate(inMinutes, shift, settings.late_tolerance_min) }
 }
 
-/** `photoKey` is the R2 key of the selfie, already stored by the caller. */
-/** `face` is the descriptor the browser computed from the selfie; it is checked only when the admin setting requires face verification. */
-export function checkIn(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown): AttendanceRecord | Failure {
+/** One punch as it is stored. `photo` is an R2 key; `face` the distance to the enrolled face, when it was verified. */
+export type PunchFacts = { at: Date; latitude: number; longitude: number; photo: string; face: number | null }
+
+/** Writes a check-in: now, or later with its original time when an admin approves it (features/review). */
+export function insertAttendance(sql: SqlStorage, input: PunchFacts & { userId: number; date: string; locationId: number | null; shift: ShiftTimes | null }): number {
+  const hours = evaluate(sql, input.userId, input.shift, input.date, input.at, null)
+  return sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, check_in_face, late, late_min, shift_start, shift_end)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, input.userId, input.date, input.locationId, input.at.toISOString(), input.latitude, input.longitude, input.photo, input.face,
+    hours.late ? 1 : 0, hours.late_min, input.shift?.start_time ?? null, input.shift?.end_time ?? null).one().id
+}
+
+/** Writes the check-out of a row, with the minutes that follow from the hours the row was recorded under. */
+export function closeAttendance(sql: SqlStorage, id: number, punch: PunchFacts): void {
+  const row = sql.exec<{ user_id: number; date: string; check_in_at: string }>('SELECT user_id, date, check_in_at FROM attendance WHERE id = ?', id).one()
+  const hours = evaluate(sql, row.user_id, recordedShift(sql, id, row.user_id), row.date, new Date(row.check_in_at), punch.at)
+  sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ?, check_out_face = ?, early_min = ?, overtime_min = ? WHERE id = ?',
+    punch.at.toISOString(), punch.latitude, punch.longitude, punch.photo, punch.face, hours.early_min, hours.overtime_min, id)
+}
+
+/**
+ * `photoKey` is the R2 key of the selfie, already stored by the caller. `face` is the descriptor the browser computed from the
+ * selfie; it is checked only when the admin setting requires face verification. With `outside` a punch outside every radius is
+ * sent to an admin instead of being refused.
+ */
+export function checkIn(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown, outside: Outside | null = null): AttendanceRecord | Requested | Failure {
   const profile = profileOf(sql, userId)
   if (!profile) return notEmployee
   const shift = shiftOf(profile)
@@ -162,34 +200,37 @@ export function checkIn(sql: SqlStorage, userId: number, position: Position, pho
   if (leave) return { error: leaveBlockMessage(leave), status: 409 }
   const existing = currentRecord(sql, userId, date, now)
   if (existing) return existing.check_out_at ? { error: 'Anda sudah check-in dan check-out hari ini.', status: 409 } : { error: 'Anda sudah check-in. Lakukan check-out terlebih dahulu.', status: 409 }
-  const fence = geofence(locations, position)
-  if ('error' in fence) return fence
+  if (waitingOpening(sql, userId, 'check-in', date, now)) return { error: 'Check-in Anda sudah dikirim dan menunggu persetujuan admin.', status: 409 }
+  const place = admit(sql, locations, position, outside)
+  if ('error' in place) return place
   const verified = settings.require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  const hours = evaluate(sql, userId, shift, date, now, null)
-  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, check_in_face, late, late_min, shift_start, shift_end)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null,
-    hours.late ? 1 : 0, hours.late_min, shift.start_time, shift.end_time).one().id
-  return recordById(sql, id)
+  if (place.ask) return addRequest(sql, { userId, kind: 'check-in', date, now, position, place, outside, photo: photoKey, face: verified?.distance ?? null, shift })
+  return recordById(sql, insertAttendance(sql, { userId, date, locationId: place.location.id, shift, at: now, latitude: position.latitude, longitude: position.longitude, photo: photoKey, face: verified?.distance ?? null }))
 }
 
-export function checkOut(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown): AttendanceRecord | Failure {
+/** Closes the open check-in. While that check-in itself waits for an admin, the check-out is sent after it, wherever it happens: there is no row to close yet. */
+export function checkOut(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown, outside: Outside | null = null): AttendanceRecord | Requested | Failure {
   const profile = profileOf(sql, userId)
   if (!profile) return notEmployee
   const locations = locationsOf(sql, profile.id)
   if (!locations.length) return noLocation
-  const { date } = localTime(now, getSettings(sql).timezone)
+  const settings = getSettings(sql)
+  const { date } = localTime(now, settings.timezone)
   const current = currentRecord(sql, userId, date, now)
-  if (!current) return { error: 'Anda belum check-in hari ini.', status: 409 }
-  if (current.check_out_at) return { error: 'Anda sudah check-out hari ini.', status: 409 }
-  const fence = geofence(locations, position)
-  if ('error' in fence) return fence
-  const verified = getSettings(sql).require_face ? verifyFace(sql, userId, face) : null
+  const opening = current && !current.check_out_at ? null : waitingOpening(sql, userId, 'check-in', date, now)
+  if (opening?.closing || (current && !current.check_out_at && waitingClosing(sql, 'attendance_id', current.id))) return { error: 'Check-out Anda sudah dikirim dan menunggu persetujuan admin.', status: 409 }
+  if (!opening && !current) return { error: 'Anda belum check-in hari ini.', status: 409 }
+  if (!opening && current?.check_out_at) return { error: 'Anda sudah check-out hari ini.', status: 409 }
+  const place = opening ? nearestPlace(locations, position) : admit(sql, locations, position, outside)
+  if ('error' in place) return place
+  const verified = settings.require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  const hours = evaluate(sql, userId, recordedShift(sql, current.id, userId), current.date, new Date(current.check_in_at), now)
-  sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ?, check_out_face = ?, early_min = ?, overtime_min = ? WHERE id = ?',
-    now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null, hours.early_min, hours.overtime_min, current.id)
-  return recordById(sql, current.id)
+  const request = { userId, kind: 'check-out', now, position, place, outside, photo: photoKey, face: verified?.distance ?? null } as const
+  if (opening) return addRequest(sql, { ...request, date: opening.date, opensId: opening.id })
+  if ('ask' in place && place.ask) return addRequest(sql, { ...request, date: current!.date, attendanceId: current!.id })
+  closeAttendance(sql, current!.id, { at: now, latitude: position.latitude, longitude: position.longitude, photo: photoKey, face: verified?.distance ?? null })
+  return recordById(sql, current!.id)
 }
 
 /** The caller's own history. `search` is the raw query string (q matches the date, e.g. `2026-11`; sort, page, size, status), plus `from` and `to` (local dates; ignored when malformed). */
@@ -226,7 +267,7 @@ export function monthContext(sql: SqlStorage, userId: number, requested: string 
   const period = requested === undefined ? current : periodOf(requested, endDay)
   const { from, to } = period
   const profile = sql.exec<{ joined_on: string | null; created_at: string }>('SELECT joined_on, created_at FROM employees WHERE user_id = ?', userId).toArray()[0]
-  if (!profile) return { ...period, current: current.month, today, since: null, days_off: [], holidays: [], leave: [] }
+  if (!profile) return { ...period, current: current.month, today, since: null, days_off: [], holidays: [], leave: [], waiting: [] }
   const first = sql.exec<{ date: string | null }>('SELECT min(date) AS date FROM attendance WHERE user_id = ?', userId).one().date
   const since = startDate({ ...profile, first }, timezone)
   return {
@@ -235,6 +276,7 @@ export function monthContext(sql: SqlStorage, userId: number, requested: string 
     holidays: periodHolidays(sql, period),
     leave: sql.exec<MonthContext['leave'][number]>(`SELECT type, start_date, end_date FROM leave_requests WHERE user_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date`, userId, to, from)
       .toArray().map(({ type, start_date, end_date }) => ({ type, start_date, end_date })),
+    waiting: sql.exec<{ date: string }>("SELECT date FROM punch_requests WHERE user_id = ? AND kind = 'check-in' AND status = 'pending' AND date BETWEEN ? AND ? ORDER BY date", userId, from, to).toArray().map(({ date }) => date),
   }
 }
 

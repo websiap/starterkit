@@ -9,6 +9,7 @@ import type { Location } from '@/features/locations/contract'
 import type { AdminOvertime, OvertimeRecord } from '@/features/overtime/contract'
 import { finishOvertime, getTodayOvertime, listAllOvertime, overtimePhotoKey, startOvertime } from '@/features/overtime/server'
 import type { Shift } from '@/features/shifts/contract'
+import type { Requested } from '@/features/review/contract'
 import { PASSWORD, bootstrapAdmin, call, cookieOf, jpegDataUrl } from './test-helpers'
 
 const CENTER = { latitude: -6.2, longitude: 106.816666 }
@@ -41,8 +42,8 @@ async function setup(withLocation = true) {
 }
 
 const run = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage.sql))
-const ok = (result: OvertimeRecord | Failure) => { expect(isFailure(result)).toBe(false); return result as OvertimeRecord }
-const failure = (result: OvertimeRecord | Failure, status: number, message?: RegExp) => {
+const ok = (result: OvertimeRecord | Requested | Failure) => { expect(result).not.toHaveProperty('requested'); expect(isFailure(result)).toBe(false); return result as OvertimeRecord }
+const failure = (result: OvertimeRecord | Requested | Failure, status: number, message?: RegExp) => {
   expect(result).toMatchObject({ status })
   if (message) expect((result as Failure).error).toMatch(message)
 }

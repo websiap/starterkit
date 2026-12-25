@@ -40,6 +40,13 @@ const declaration = defineSettings({
       description: 'Bawaannya mati: cukup selfie. Jika dinyalakan, karyawan mendaftarkan wajahnya sendiri (menu Akun → Wajah saya; admin bisa mereset di halaman Karyawan). Pencocokan dihitung di browser karyawan, jadi ini mencegah titip absen biasa, bukan kontrol keamanan penuh.',
       default: false,
     },
+    'attendance.allowOutside': {
+      section: 'attendance',
+      type: 'boolean',
+      label: 'Terima absen di luar area dengan persetujuan admin',
+      description: 'Bawaannya menyala: karyawan yang berada di luar radius bisa mengirim absen dengan alasan dan foto. Absen itu baru dihitung setelah Anda setujui di halaman Perlu dicek. Jika dimatikan, absen di luar radius langsung ditolak.',
+      default: true,
+    },
     'attendance.allowPhotoUpload': {
       section: 'attendance',
       type: 'boolean',

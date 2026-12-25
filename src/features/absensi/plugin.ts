@@ -23,6 +23,8 @@ import { monthRecap } from '@/features/reports/recap'
 import * as corrections from '@/features/reports/corrections'
 import { applyRecompute, previewRecompute } from '@/features/reports/recompute'
 import type { CorrectionFields, NewCorrection } from '@/features/reports/contract'
+import * as review from '@/features/review/server'
+import type { Outside, ProblemDecision, ProblemInput, RequestDecision } from '@/features/review/contract'
 import type { LeaveInput } from '@/features/leave/contract'
 
 const plugin = definePlugin({
@@ -316,6 +318,73 @@ const plugin = definePlugin({
   );
   CREATE INDEX incidental_work_audit_row ON incidental_work_audit(incidental_id);`,
     },
+    {
+      // Exceptions (features/review). `punch_requests`: punches made outside every radius, which an admin approves before they become
+      // attendance or overtime. `opens_id` is the waiting check-in (or start of overtime) a check-out was sent after; `attendance_id`
+      // and `incidental_id` the row a punch closes, or became part of. `photo` is null once the photo moved to that row.
+      // `problem_reports`: what an employee could not do or forgot, for an admin to correct. `at` is when they say it happened.
+      // The indexes with a WHERE keep the count on every admin page to the rows that still wait.
+      name: 'absensi_0012_exceptions',
+      sql: `CREATE TABLE punch_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('check-in', 'check-out', 'overtime-start', 'overtime-finish')),
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    at TEXT NOT NULL,
+    latitude REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+    longitude REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+    accuracy REAL,
+    location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+    distance_m INTEGER NOT NULL CHECK(distance_m >= 0),
+    reason TEXT CHECK(reason IS NULL OR reason IN ('duty', 'gps', 'other')),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 500),
+    photo TEXT,
+    face REAL,
+    shift_start TEXT,
+    shift_end TEXT,
+    instruction TEXT NOT NULL DEFAULT '' CHECK(length(instruction) <= 500),
+    detail TEXT NOT NULL DEFAULT '' CHECK(length(detail) <= 500),
+    opens_id INTEGER REFERENCES punch_requests(id) ON DELETE CASCADE,
+    attendance_id INTEGER REFERENCES attendance(id) ON DELETE CASCADE,
+    incidental_id INTEGER REFERENCES incidental_work(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TEXT,
+    decision_note TEXT NOT NULL DEFAULT '' CHECK(length(decision_note) <= 500),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE UNIQUE INDEX punch_requests_one_waiting ON punch_requests(user_id, kind, date) WHERE status = 'pending';
+  CREATE INDEX punch_requests_waiting ON punch_requests(id) WHERE status = 'pending' AND opens_id IS NULL;
+  CREATE INDEX punch_requests_user ON punch_requests(user_id, at);
+  CREATE INDEX punch_requests_decided ON punch_requests(decided_at);
+  CREATE UNIQUE INDEX punch_requests_opens ON punch_requests(opens_id);
+  CREATE INDEX punch_requests_attendance ON punch_requests(attendance_id);
+  CREATE INDEX punch_requests_incidental ON punch_requests(incidental_id);
+  CREATE TRIGGER punch_requests_photo_deleted AFTER DELETE ON punch_requests WHEN OLD.photo IS NOT NULL BEGIN
+    INSERT INTO photo_trash (key) VALUES (OLD.photo);
+  END;
+  CREATE TABLE problem_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    problem TEXT NOT NULL CHECK(problem IN ('location', 'camera', 'face', 'forgot-in', 'forgot-out', 'other')),
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    at TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 500),
+    message TEXT NOT NULL DEFAULT '' CHECK(length(message) <= 300),
+    attempts INTEGER NOT NULL DEFAULT 1 CHECK(attempts BETWEEN 1 AND 9999),
+    first_at TEXT,
+    last_at TEXT,
+    device TEXT NOT NULL DEFAULT '' CHECK(length(device) <= 100),
+    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'resolved', 'dismissed')),
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TEXT,
+    decision_note TEXT NOT NULL DEFAULT '' CHECK(length(decision_note) <= 500),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX problem_reports_user ON problem_reports(user_id, id);
+  CREATE INDEX problem_reports_open ON problem_reports(id) WHERE status = 'open';
+  CREATE INDEX incidental_work_open ON incidental_work(date) WHERE end_at IS NULL;`,
+    },
   ],
   rpc: {
     absensiListShifts: read(({ sql }, search: string) => shifts.listShifts(sql, search)),
@@ -335,9 +404,9 @@ const plugin = definePlugin({
     absensiCreateEmployee: write(({ env, storage }, token: string | null, input: unknown) => employees.createEmployee(storage, env.AUTH_PEPPER, token, input)),
     absensiUpdateEmployee: write(({ storage }, id: number, input: unknown) => employees.updateEmployee(storage, id, input, new Date())),
     absensiTodayStatus: read(({ sql }, userId: number) => attendance.getToday(sql, userId, new Date())),
-    absensiCheckIn: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => attendance.checkIn(sql, userId, position, photoKey, new Date(), face)),
-    absensiCheckOut: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => attendance.checkOut(sql, userId, position, photoKey, new Date(), face)),
-    absensiCheckOutWithOvertime: write(({ storage }, userId: number, position: Position, photoKey: string, overtimeKey: string, face?: unknown) => overtime.checkOutWithOvertime(storage, userId, position, photoKey, overtimeKey, new Date(), face)),
+    absensiCheckIn: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown, outside: Outside | null = null) => attendance.checkIn(sql, userId, position, photoKey, new Date(), face, outside)),
+    absensiCheckOut: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown, outside: Outside | null = null) => attendance.checkOut(sql, userId, position, photoKey, new Date(), face, outside)),
+    absensiCheckOutWithOvertime: write(({ storage }, userId: number, position: Position, photoKey: string, overtimeKey: string, face?: unknown, outside: Outside | null = null) => overtime.checkOutWithOvertime(storage, userId, position, photoKey, overtimeKey, new Date(), face, outside)),
     absensiEnrollFace: write(({ sql }, userId: number, descriptor: number[]) => face.enrollFace(sql, userId, descriptor)),
     absensiResetFace: write(({ sql }, userId: number) => face.resetFace(sql, userId)),
     absensiAttendancePhotoKey: read(({ sql }, viewer: { id: number; admin: boolean }, attendanceId: number, kind: PhotoKind) => attendance.photoKey(sql, viewer, attendanceId, kind)),
@@ -361,13 +430,20 @@ const plugin = definePlugin({
     absensiApplyRecompute: write(({ storage }, adminId: number, month?: string) => applyRecompute(storage, adminId, month, new Date())),
     absensiLeaveAttachmentKey: read(({ sql }, viewer: { id: number; admin: boolean }, id: number) => leave.attachmentKey(sql, viewer, id)),
     absensiTodayOvertime: read(({ sql }, userId: number) => overtime.getTodayOvertime(sql, userId, new Date())),
-    absensiStartOvertime: write(({ sql }, userId: number, position: Position, photoKey: string, input: OvertimeStart, face?: unknown) => overtime.startOvertime(sql, userId, position, photoKey, input, new Date(), face)),
-    absensiFinishOvertime: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => overtime.finishOvertime(sql, userId, position, photoKey, new Date(), face)),
+    absensiStartOvertime: write(({ sql }, userId: number, position: Position, photoKey: string, input: OvertimeStart, face?: unknown, outside: Outside | null = null) => overtime.startOvertime(sql, userId, position, photoKey, input, new Date(), face, outside)),
+    absensiFinishOvertime: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown, outside: Outside | null = null) => overtime.finishOvertime(sql, userId, position, photoKey, new Date(), face, outside)),
     absensiListMyOvertime: read(({ sql }, userId: number, search: string) => overtime.listMyOvertime(sql, userId, search)),
     absensiListAllOvertime: read(({ sql }, search: string) => overtime.listAllOvertime(sql, search)),
     absensiGetOvertime: read(({ sql }, id: number) => overtime.getOvertime(sql, id)),
     absensiCorrectOvertime: write(({ storage }, adminId: number, id: number, fields: OvertimeCorrection) => overtime.correctOvertime(storage, adminId, id, fields, new Date())),
     absensiOvertimePhotoKey: read(({ sql }, viewer: { id: number; admin: boolean }, id: number, kind: OvertimePhotoKind) => overtime.overtimePhotoKey(sql, viewer, id, kind)),
+    absensiReview: read(({ sql }) => review.listReview(sql, new Date())),
+    absensiReviewDecided: read(({ sql }) => review.listDecided(sql)),
+    absensiReviewCount: read(({ sql }) => review.countReview(sql, new Date())),
+    absensiDecideRequest: write(({ storage }, adminId: number, id: number, decision: RequestDecision) => review.decideRequest(storage, adminId, id, decision, new Date())),
+    absensiRequestPhotoKey: read(({ sql }, viewer: { id: number; admin: boolean }, id: number) => review.requestPhotoKey(sql, viewer, id)),
+    absensiCreateProblem: write(({ sql }, userId: number, input: ProblemInput) => review.createProblem(sql, userId, input, new Date())),
+    absensiDecideProblem: write(({ sql }, adminId: number, id: number, decision: ProblemDecision) => review.decideProblem(sql, adminId, id, decision, new Date())),
     absensiListMyAttendance: read(({ sql }, userId: number, search: string) => attendance.listMyAttendance(sql, userId, search)),
     absensiPhotoTrash: read(({ sql }) => trash.photoTrash(sql)),
     absensiForgetPhotoTrash: write(({ sql }, lastId: number) => trash.forgetPhotoTrash(sql, lastId)),

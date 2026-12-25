@@ -1,12 +1,14 @@
 import { isFailure, isId, isIsoDate, type Failure } from '@/features/common/contract'
-import { checkOut, geofence, localTime, locationsOf, profileOf } from '@/features/attendance/server'
+import { admit, checkOut, localTime, nearestPlace, locationsOf, profileOf, type PunchFacts } from '@/features/attendance/server'
 import { OPEN_WINDOW_MS, type AttendanceRecord, type Position } from '@/features/attendance/contract'
 import { verifyFace } from '@/features/face/server'
 import type { ListPage } from '@/features/list/contract'
 import { getSettings } from '@/features/attendance/config'
+import type { Outside, Requested } from '@/features/review/contract'
+import { addRequest, waitingClosing, waitingOpening } from '@/features/review/requests'
 import { resolveTimes } from '@/features/reports/corrections'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import type { AdminOvertime, OvertimeAudit, OvertimeCorrection, OvertimeDetail, OvertimePhotoKind, OvertimeRecord, OvertimeStart } from './contract'
+import type { AdminOvertime, OvertimeAudit, OvertimeCorrection, OvertimeDetail, OvertimePhotoKind, OvertimeRecord, OvertimeStart, OvertimeToday } from './contract'
 
 // Runs inside the Db Durable Object. One session per employee per local date, like the old app.
 
@@ -56,13 +58,31 @@ export function currentOvertime(sql: SqlStorage, userId: number, date: string, n
   return row ? toOwn(row) : null
 }
 
-export function getTodayOvertime(sql: SqlStorage, userId: number, now: Date): { date: string; record: OvertimeRecord | null } {
+export function getTodayOvertime(sql: SqlStorage, userId: number, now: Date): OvertimeToday {
   const { date } = localTime(now, getSettings(sql).timezone)
-  return { date, record: currentOvertime(sql, userId, date, now) }
+  const record = currentOvertime(sql, userId, date, now)
+  return { date, record, waiting: { start: record ? null : waitingOpening(sql, userId, 'overtime-start', date, now), finish: record && !record.end_at ? waitingClosing(sql, 'incidental_id', record.id) : null } }
 }
 
-/** Starts today's session. The place, the selfie, and (when required) the face are checked like a check-in. */
-export function startOvertime(sql: SqlStorage, userId: number, position: Position, photoKey: string, input: OvertimeStart, now: Date, face?: unknown): OvertimeRecord | Failure {
+/** Sessions of the last 45 days that can no longer be finished by the employee, oldest first. Their end is filled in by an admin. */
+export function unfinishedOvertime(sql: SqlStorage, now: Date): AdminOvertime[] {
+  const since = new Date(now.getTime() - 45 * 86_400_000).toISOString().slice(0, 10)
+  return sql.exec<Row>(`SELECT ${COLUMNS} FROM ${FROM} WHERE incidental_work.end_at IS NULL AND incidental_work.date >= ? AND incidental_work.start_at < ?
+      AND NOT EXISTS (SELECT 1 FROM punch_requests WHERE incidental_id = incidental_work.id AND status = 'pending') ORDER BY incidental_work.date LIMIT 100`,
+    since, new Date(now.getTime() - OPEN_WINDOW_MS).toISOString()).toArray().map(toAdmin)
+}
+
+/** Writes the start of a session: now, or later with its original time when an admin approves it (features/review). */
+export const insertSession = (sql: SqlStorage, input: PunchFacts & { userId: number; date: string } & OvertimeStart): number =>
+  sql.exec<{ id: number }>(`INSERT INTO incidental_work (user_id, date, instruction, detail, start_at, start_lat, start_lng, start_photo, start_face)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, input.userId, input.date, input.instruction, input.detail, input.at.toISOString(), input.latitude, input.longitude, input.photo, input.face).one().id
+
+export function closeSession(sql: SqlStorage, id: number, punch: PunchFacts): void {
+  sql.exec('UPDATE incidental_work SET end_at = ?, end_lat = ?, end_lng = ?, end_photo = ?, end_face = ? WHERE id = ?', punch.at.toISOString(), punch.latitude, punch.longitude, punch.photo, punch.face, id)
+}
+
+/** Starts today's session. The place, the selfie, and (when required) the face are checked like a check-in, and `outside` works the same. */
+export function startOvertime(sql: SqlStorage, userId: number, position: Position, photoKey: string, input: OvertimeStart, now: Date, face?: unknown, outside: Outside | null = null): OvertimeRecord | Requested | Failure {
   const profile = profileOf(sql, userId)
   if (!profile) return notEmployee
   const locations = locationsOf(sql, profile.id)
@@ -71,16 +91,17 @@ export function startOvertime(sql: SqlStorage, userId: number, position: Positio
   const { date } = localTime(now, settings.timezone)
   const existing = currentOvertime(sql, userId, date, now)
   if (existing) return { error: existing.end_at ? 'Anda sudah menyelesaikan lembur insidental hari ini.' : 'Lembur insidental Anda sedang berjalan. Selesaikan terlebih dahulu.', status: 409 }
-  const fence = geofence(locations, position)
-  if ('error' in fence) return fence
+  if (waitingOpening(sql, userId, 'overtime-start', date, now)) return { error: 'Lembur Anda sudah dikirim dan menunggu persetujuan admin.', status: 409 }
+  const place = admit(sql, locations, position, outside)
+  if ('error' in place) return place
   const verified = settings.require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  const id = sql.exec<{ id: number }>(`INSERT INTO incidental_work (user_id, date, instruction, detail, start_at, start_lat, start_lng, start_photo, start_face)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, date, input.instruction, input.detail, now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null).one().id
-  return byId(sql, id)
+  if (place.ask) return addRequest(sql, { userId, kind: 'overtime-start', date, now, position, place, outside, photo: photoKey, face: verified?.distance ?? null, ...input })
+  return byId(sql, insertSession(sql, { userId, date, ...input, at: now, latitude: position.latitude, longitude: position.longitude, photo: photoKey, face: verified?.distance ?? null }))
 }
 
-export function finishOvertime(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown): OvertimeRecord | Failure {
+/** Finishes the running session, or sends the end after a start that still waits for an admin (as in `checkOut`). */
+export function finishOvertime(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown, outside: Outside | null = null): OvertimeRecord | Requested | Failure {
   const profile = profileOf(sql, userId)
   if (!profile) return notEmployee
   const locations = locationsOf(sql, profile.id)
@@ -88,28 +109,44 @@ export function finishOvertime(sql: SqlStorage, userId: number, position: Positi
   const settings = getSettings(sql)
   const { date } = localTime(now, settings.timezone)
   const current = currentOvertime(sql, userId, date, now)
-  if (!current || !current.start_at) return { error: 'Anda belum memulai lembur insidental.', status: 409 }
-  if (current.end_at) return { error: 'Anda sudah menyelesaikan lembur insidental.', status: 409 }
-  const fence = geofence(locations, position)
-  if ('error' in fence) return fence
+  const opening = current && !current.end_at ? null : waitingOpening(sql, userId, 'overtime-start', date, now)
+  if (opening?.closing || (current && !current.end_at && waitingClosing(sql, 'incidental_id', current.id))) return { error: 'Akhir lembur Anda sudah dikirim dan menunggu persetujuan admin.', status: 409 }
+  if (!opening && !current?.start_at) return { error: 'Anda belum memulai lembur insidental.', status: 409 }
+  if (!opening && current?.end_at) return { error: 'Anda sudah menyelesaikan lembur insidental.', status: 409 }
+  const place = opening ? nearestPlace(locations, position) : admit(sql, locations, position, outside)
+  if ('error' in place) return place
   const verified = settings.require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  sql.exec('UPDATE incidental_work SET end_at = ?, end_lat = ?, end_lng = ?, end_photo = ?, end_face = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null, current.id)
-  return byId(sql, current.id)
+  const request = { userId, kind: 'overtime-finish', now, position, place, outside, photo: photoKey, face: verified?.distance ?? null } as const
+  if (opening) return addRequest(sql, { ...request, date: opening.date, opensId: opening.id })
+  if ('ask' in place && place.ask) return addRequest(sql, { ...request, date: current!.date, incidentalId: current!.id })
+  closeSession(sql, current!.id, { at: now, latitude: position.latitude, longitude: position.longitude, photo: photoKey, face: verified?.distance ?? null })
+  return byId(sql, current!.id)
 }
 
-/** Checks out and finishes the running overtime at the same moment, or does neither. `photoKey` and `overtimeKey` are two copies of one selfie. */
-export function checkOutWithOvertime(storage: Storage, userId: number, position: Position, photoKey: string, overtimeKey: string, now: Date, face?: unknown): AttendanceRecord | Failure {
+/** Undoes the transaction it is thrown in. */
+class Refused extends Error { constructor(readonly failure: Failure) { super(failure.error) } }
+
+/**
+ * Checks out and finishes the running overtime at the same moment, or does neither. `photoKey` and `overtimeKey` are two copies of
+ * one selfie. Either half may be sent to an admin instead of recorded (`outside`, or an opening that still waits).
+ */
+export function checkOutWithOvertime(storage: Storage, userId: number, position: Position, photoKey: string, overtimeKey: string, now: Date, face?: unknown, outside: Outside | null = null): AttendanceRecord | Requested | Failure {
   const { sql } = storage
-  const running = currentOvertime(sql, userId, localTime(now, getSettings(sql).timezone).date, now)
-  if (!running || running.end_at) return { error: 'Tidak ada lembur yang sedang berjalan. Muat ulang halaman, lalu check-out lagi.', status: 409 }
-  return storage.transactionSync(() => {
-    const record = checkOut(sql, userId, position, photoKey, now, face)
-    if (isFailure(record)) return record
-    const finished = finishOvertime(sql, userId, position, overtimeKey, now, face)
-    if (isFailure(finished)) throw new Error(finished.error) // the same checks just passed; undo the check-out rather than keep half
-    return record
-  })
+  const { record, waiting } = getTodayOvertime(sql, userId, now)
+  if (record ? record.end_at !== null || waiting.finish : !waiting.start || waiting.start.closing) return { error: 'Tidak ada lembur yang sedang berjalan. Muat ulang halaman, lalu check-out lagi.', status: 409 }
+  try {
+    return storage.transactionSync(() => {
+      const result = checkOut(sql, userId, position, photoKey, now, face, outside)
+      if (isFailure(result)) throw new Refused(result)
+      const finished = finishOvertime(sql, userId, position, overtimeKey, now, face, outside)
+      if (isFailure(finished)) throw new Refused(finished)
+      return result
+    })
+  } catch (error) {
+    if (error instanceof Refused) return error.failure
+    throw error
+  }
 }
 
 /** The caller's own sessions, newest first. `search` is the raw query string (q matches the date, e.g. `2026-11`; sort, page, size, punch). */

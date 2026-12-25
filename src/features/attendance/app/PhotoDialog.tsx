@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect, useState } from 'react'
-import { Camera, CheckCircle, ImageUp, Loader, RotateCcw, Send, TriangleAlert } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Camera, CheckCircle, ImageUp, Loader, MessageSquareWarning, RotateCcw, Send, TriangleAlert } from 'lucide-react'
 import { describePhoto, loadFaceApi } from '@/features/face/app/faceapi'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -19,7 +19,7 @@ type FaceState = { kind: 'idle' } | { kind: 'checking' } | { kind: 'ok'; descrip
  * With `face`, the photo must hold exactly one clear face: its descriptor is computed here, from the very picture that is sent,
  * and handed to `onConfirm`. `onConfirm` may throw: the message is shown here and the photo stays, so a retry needs no new picture.
  */
-export function PhotoDialog({ allowUpload, face = false, facing, limits, title, description, submit, note: noteField, warning, onCancel, onConfirm }: {
+export function PhotoDialog({ allowUpload, face = false, facing, limits, title, description, submit, note: noteField, warning, children, blocked = false, onReport, onCancel, onConfirm }: {
   allowUpload: boolean
   /** Require one recognizable face in the photo and send its descriptor along. */
   face?: boolean
@@ -31,6 +31,11 @@ export function PhotoDialog({ allowUpload, face = false, facing, limits, title, 
   note?: { label: string; max: number; required?: boolean; placeholder?: string }
   /** A caution shown above the camera, for example a GPS fix outside the radius. It never blocks sending. */
   warning?: string
+  /** More fields under the picture; sending waits while `blocked`. */
+  children?: ReactNode
+  blocked?: boolean
+  /** Offered when the camera cannot open or the face is not recognized. */
+  onReport?: (problem: 'camera' | 'face', message: string) => void
   onCancel: () => void
   onConfirm: (photo: string, note: string, face: number[] | null) => Promise<void>
 }) {
@@ -72,7 +77,9 @@ export function PhotoDialog({ allowUpload, face = false, facing, limits, title, 
   }
 
   const noteMissing = noteField?.required === true && !note.trim()
-  const sendable = photo !== null && !busy && !(face && faceState.kind !== 'ok') && !noteMissing
+  const sendable = photo !== null && !busy && !blocked && !(face && faceState.kind !== 'ok') && !noteMissing
+
+  const stuck = !photo && cameraMessage && !allowUpload ? { problem: 'camera', message: cameraMessage } as const : faceState.kind === 'error' ? { problem: 'face', message: faceState.message } as const : null
 
   async function send() {
     if (!photo || !sendable) return
@@ -81,7 +88,7 @@ export function PhotoDialog({ allowUpload, face = false, facing, limits, title, 
   }
 
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
-    <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
+    <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] overflow-y-auto sm:max-w-sm">
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
       {warning && <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"><TriangleAlert /><AlertDescription className="text-inherit">{warning}</AlertDescription></Alert>}
       <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted">
@@ -100,6 +107,7 @@ export function PhotoDialog({ allowUpload, face = false, facing, limits, title, 
         <Textarea id="photo-note" rows={2} maxLength={noteField.max} value={note} placeholder={noteField.placeholder} required={noteField.required} aria-describedby={noteMissing ? 'photo-note-help' : undefined} onChange={(event) => setNote(event.target.value)} disabled={busy} />
         {noteMissing && <p id="photo-note-help" className="text-xs text-muted-foreground">Wajib diisi sebelum dikirim.</p>}
       </div>}
+      {children}
       {shown && <Alert variant="destructive" role="alert"><AlertDescription>{shown}</AlertDescription></Alert>}
       <DialogFooter className="gap-2 sm:flex-col">
         {photo ? <>
@@ -112,6 +120,7 @@ export function PhotoDialog({ allowUpload, face = false, facing, limits, title, 
             <input type="file" accept="image/*" capture={facing} className="sr-only" onChange={(event) => { void pick(event.target.files?.[0]); event.target.value = '' }} />
           </label></Button>}
         </>}
+        {stuck && onReport && <Button variant="outline" onClick={() => onReport(stuck.problem, stuck.message)} disabled={busy}><MessageSquareWarning />Lapor ke admin</Button>}
         <Button variant="ghost" onClick={onCancel} disabled={busy}>Batal</Button>
       </DialogFooter>
     </DialogContent>

@@ -166,14 +166,16 @@ SPEC, "The day card". From the user's mockups for the old app ("Alur Absen Pegaw
 - [x] One selfie closes check-out and running overtime, in one RPC method (`absensiCheckOutWithOvertime`).
 - [x] Tests: `src/features/absensi/day-card.test.ts`, `punch-state.test.ts`.
 
-### 19. Exceptions and "Perlu dicek" (proposed, not started)
-SPEC, "Planned: exceptions".
-- [ ] The user confirms the rules marked as proposed in SPEC.
-- [ ] Migration `absensi_0012_*`: `punch_requests`, `problem_reports`, and the photo trigger.
-- [ ] A punch outside the radius is sent with a reason and waits for an admin.
-- [ ] "Lapor ke admin" when the position or camera fails, and for a forgotten check-in or check-out.
-- [ ] `/admin/review` ("Perlu dicek") with a count in the menu; approve, reject with a note, correct from a report, fill in forgotten overtime.
-- [ ] Exit: tests that a waiting or rejected punch never reaches the report, recap, or CSV, and that an approved one gives the same row as an ordinary punch at that time.
+### 19. Exceptions and "Perlu dicek" (2026-12-26, not released)
+SPEC, "Exceptions".
+- [x] The user agreed to the four rules (approval before it counts; a rejected day is empty and may be tried again; for check-in, check-out, and overtime; no punch without a position).
+- [x] Migration `absensi_0012_exceptions`: `punch_requests`, `problem_reports`, and the photo trigger.
+- [x] A punch outside the radius is sent with a reason and waits for an admin; the setting `attendance.allowOutside` turns it off.
+- [x] "Lapor ke admin" when the position, camera, or face check fails, and for a forgotten check-in or check-out.
+- [x] `/admin/review` ("Perlu dicek"): approve, reject with a note, correct from a report, fill in forgotten overtime. The count stands in the top bar, not in the menu: the starter's sidebar has no place for one.
+- [x] Exit: `src/features/absensi/review.test.ts` shows that a waiting or rejected punch never reaches the report, recap, or CSV, and that an approved one gives the same row as an ordinary punch at that time.
+- [x] Looked at in a browser with a stand-in GPS, camera, and face: a check-in and check-out from outside, approved together; a report turned into a correction; both dialogs on a 375 × 667 screen.
+- [ ] Not tried: a real phone; rejecting, and a waiting overtime end, in the browser (covered by tests of the API only).
 - [ ] Not planned: employees changing their own shift.
 
 ## Log

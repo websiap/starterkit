@@ -10,6 +10,7 @@ import type { Holiday } from '@/features/holidays/contract'
 import type { ListPage } from '@/features/list/contract'
 import type { Location } from '@/features/locations/contract'
 import type { Shift } from '@/features/shifts/contract'
+import type { Requested } from '@/features/review/contract'
 import { PASSWORD, bootstrapAdmin, call } from './test-helpers'
 
 const CENTER = { latitude: -6.2, longitude: 106.816666 }
@@ -94,7 +95,7 @@ async function setup() {
 }
 
 const run = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage.sql))
-const ok = (result: AttendanceRecord | Failure) => { expect(result).not.toHaveProperty('error'); return result as AttendanceRecord }
+const ok = (result: AttendanceRecord | Requested | Failure) => { expect(result).not.toHaveProperty('requested'); expect(result).not.toHaveProperty('error'); return result as AttendanceRecord }
 const minutesOf = (id: number) => run((sql) => sql.exec<{ late: number; late_min: number; early_min: number; overtime_min: number }>('SELECT late, late_min, early_min, overtime_min FROM attendance WHERE id = ?', id).one())
 
 describe('holidays API', () => {

@@ -1,6 +1,7 @@
 import { plainObject } from '@/features/common/contract'
 import type { Holiday } from '@/features/holidays/contract'
 import type { LeaveType } from '@/features/leave/contract'
+import type { Submission, WaitingOpening } from '@/features/review/contract'
 import type { SettingsMap } from '@/features/settings/contract'
 import type { Timezone } from '@/features/common/time'
 
@@ -63,6 +64,14 @@ export type TodayStatus = {
   face: { required: boolean; enrolled: boolean }
   /** Whether the selfie dialog may offer picking a photo besides the live camera (admin setting). */
   allow_photo_upload: boolean
+  /** Whether a punch outside every radius may be sent to an admin with a reason (admin setting) instead of being refused. */
+  allow_outside: boolean
+  /** Punches that wait for an admin: a check-in without a `record` yet (with the check-out sent after it), and the check-out of `record`. */
+  waiting: { check_in: WaitingOpening | null; check_out: { id: number; at: string } | null }
+  /** A check-in of the last week that was never closed and that no report was sent about. */
+  forgotten: { date: string; check_in_at: string } | null
+  /** What the employee sent to the admin in the last week, newest first. */
+  submissions: Submission[]
 }
 
 /** `YYYY-MM`, as the history page keeps it in the URL. */
@@ -91,6 +100,8 @@ export type MonthContext = Period & {
   holidays: Holiday[]
   /** The employee's approved leave overlapping the period. */
   leave: { type: LeaveType; start_date: string; end_date: string }[]
+  /** Dates of the period with a check-in that waits for an admin. */
+  waiting: string[]
 }
 
 export type Position = { latitude: number; longitude: number; /** Meters, from the browser; null when unknown. */ accuracy: number | null }
@@ -140,6 +151,8 @@ export type Settings = {
    * person who tampers with the app can still send numbers of their own.
    */
   require_face: boolean
+  /** Whether a punch outside every radius may be sent to an admin (features/review) instead of being refused. On by default. */
+  allow_outside: boolean
   /** Last day of the monthly period (1–28), or 0 for the end of the month. */
   period_end_day: number
 }
@@ -158,6 +171,7 @@ export function settingsFromListing(listing: SettingsMap): Settings {
     timezone: value<Timezone>('attendance.timezone', 'Asia/Jakarta'),
     allow_photo_upload: value('attendance.allowPhotoUpload', false),
     require_face: value('attendance.requireFace', false),
+    allow_outside: value('attendance.allowOutside', true),
     period_end_day: endDayOf(value('attendance.periodEndDay', 'last')),
   }
 }

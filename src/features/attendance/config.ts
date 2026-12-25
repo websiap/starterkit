@@ -9,6 +9,7 @@ export function getSettings(sql: SqlStorage): Settings {
     timezone: getSetting(sql, 'attendance.timezone') as Settings['timezone'],
     allow_photo_upload: getSetting(sql, 'attendance.allowPhotoUpload'),
     require_face: getSetting(sql, 'attendance.requireFace'),
+    allow_outside: getSetting(sql, 'attendance.allowOutside'),
     period_end_day: endDayOf(getSetting(sql, 'attendance.periodEndDay')),
   }
 }

@@ -1,3 +1,4 @@
+import type { OutsideReason, PunchKind } from '@/features/review/contract'
 import { isId, isIsoDate, plainObject, text } from '@/features/common/contract'
 import type { ReportKind } from '@/features/attendance/contract'
 import type { LeaveType } from '@/features/leave/contract'
@@ -16,18 +17,22 @@ export type DashboardSummary = {
   to: string
   /** Why today is a day off for everyone (a holiday's name, or a weekday no active employee's shift works), or null. */
   day_off: string | null
-  /** Active employees, each in exactly one of `present`, `off`, `on_leave`, and `absent`. */
+  /** Active employees, each in exactly one of `present`, `waiting`, `off`, `on_leave`, and `absent`. */
   total: number
   present: number
   /** Subset of `present`. */
   late: number
   /** Subset of `present`: checked in, not out yet. */
   still_in: number
+  /** Checked in outside the work area; an admin has not decided yet. */
+  waiting: number
   on_leave: number
   /** Not present, because the day of their shift is a day off. */
   off: number
   absent: number
   pending_leave: number
+  /** Things on the page Perlu dicek. */
+  review: number
   /** The first employees who have neither checked in nor an approved leave, on a day they have to work. */
   absent_list: { user_id: number; name: string; shift: string | null; start_time: string | null }[]
 }
@@ -137,6 +142,8 @@ export type ReportDetail = {
   corrected_by: string | null
   /** See `ReportRow`. */
   manual: boolean
+  /** The punches of this row that were made outside the work area and approved by an admin. */
+  approvals: { id: number; kind: PunchKind; reason: OutsideReason | null; note: string; decided_by: string | null; decided_at: string }[]
   audit: AuditEntry[]
 }
 

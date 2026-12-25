@@ -49,7 +49,7 @@ export function weeklyDaysOff(rule: WorkRule, { from, to }: Pick<Period, 'from' 
  * out, unless they have attendance (the check-in at 23:50 for tomorrow's 00:00 shift). Today is never called missing, because it is not over (it still shows when it is a day off or on leave). A day off wins over
  * leave, so a Sunday off inside a week of leave shows as the Sunday it is.
  */
-export function monthDays<Row extends { date: string } = AttendanceRow>(context: Omit<MonthContext, 'month' | 'current'>, rows: Row[]): DayEntry<Row>[] {
+export function monthDays<Row extends { date: string } = AttendanceRow>(context: Omit<MonthContext, 'month' | 'current' | 'waiting'>, rows: Row[]): DayEntry<Row>[] {
   const byDate = new Map(rows.map((row) => [row.date, row]))
   const holidays = new Map(context.holidays.map((holiday) => [holiday.date, holiday.name]))
   const daysOff = new Set(context.days_off)

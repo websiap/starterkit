@@ -9,6 +9,7 @@ import { clock, dayOf, duration, longDate } from '@/features/attendance/app/form
 import type { ListPage } from '@/features/list/contract'
 import type { Employee } from '@/features/employees/contract'
 import { FACE_MATCH_THRESHOLD } from '@/features/face/contract'
+import { PUNCH_LABELS, outsideLabel } from '@/features/review/contract'
 import type { ReportDetail as Detail } from '@/features/reports/contract'
 import { useSettings } from '@/features/attendance/admin/useSettings'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -78,6 +79,15 @@ export default function ReportDetail() {
       <Punch title="Masuk" id={data.id} kind="in" at={data.check_in_at} lat={data.check_in_lat} lng={data.check_in_lng} distance={data.check_in_distance_m} radius={data.location?.radius_m ?? null} photo={data.check_in_photo} face={data.check_in_face} timeZone={timeZone} late={data.late} />
       <Punch title="Pulang" id={data.id} kind="out" at={data.check_out_at} lat={data.check_out_lat} lng={data.check_out_lng} distance={data.check_out_distance_m} radius={data.location?.radius_m ?? null} photo={data.check_out_photo} face={data.check_out_face} timeZone={timeZone} />
     </div>
+
+    {data.approvals.length > 0 && <section className="space-y-3" aria-labelledby="approvals">
+      <h2 id="approvals" className="text-lg font-semibold">Absen di luar area yang disetujui</h2>
+      <ul className="space-y-3">{data.approvals.map((item) => <li key={item.id} className="rounded-xl border bg-card p-4 text-sm">
+        <p className="font-medium">{PUNCH_LABELS[item.kind]}{item.reason ? `: ${outsideLabel(item.reason)}` : ', dikirim bersama check-in'}</p>
+        {item.note && <p className="mt-1 break-words italic">“{item.note}”</p>}
+        <p className="mt-1 text-xs text-muted-foreground">Disetujui {item.decided_by ?? 'admin yang sudah dihapus'}, {date.format(new Date(item.decided_at))}</p>
+      </li>)}</ul>
+    </section>}
 
     <section className="space-y-3" aria-labelledby="work-reports">
       <h2 id="work-reports" className="text-lg font-semibold">Laporan kerja</h2>

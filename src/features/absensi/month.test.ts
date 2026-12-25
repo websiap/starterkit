@@ -10,7 +10,7 @@ const row = (date: string, over: Partial<AttendanceRow> = {}): AttendanceRow => 
 // November 2026: the 1st, 8th, 15th, 22nd, and 29th are Sundays.
 const context = (over: Partial<MonthContext> = {}): MonthContext => {
   const period = { ...periodOf(over.month ?? '2026-11', 0), ...over }
-  return { ...period, current: '2026-11', today: '2026-11-12', since: '2026-11-01', holidays: [], leave: [], days_off: weeklyDaysOff({ current: DEFAULT_WORK_DAYS, past: [] }, period), ...over }
+  return { ...period, current: '2026-11', today: '2026-11-12', since: '2026-11-01', holidays: [], leave: [], waiting: [], days_off: weeklyDaysOff({ current: DEFAULT_WORK_DAYS, past: [] }, period), ...over }
 }
 const kinds = (entries: ReturnType<typeof monthDays>) => entries.map((entry) => `${entry.date.slice(8)}:${entry.kind}`)
 

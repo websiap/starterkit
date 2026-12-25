@@ -4,6 +4,7 @@ import { localTime } from '@/features/attendance/server'
 import { isId, isIsoDate, type Failure } from '@/features/common/contract'
 import { holidayName } from '@/features/holidays/server'
 import type { ListPage } from '@/features/list/contract'
+import { countReview, waitingCheckIns } from '@/features/review/server'
 import { pastWorkDays } from '@/features/shifts/rules'
 import { DEFAULT_WORK_DAYS, dayOffLabel, isWorkDay, workDaysOn } from '@/features/shifts/work-days'
 import { getSettings } from '@/features/attendance/config'
@@ -42,13 +43,15 @@ export function getDashboard(sql: SqlStorage, now: Date): DashboardSummary {
     `SELECT user_id, start_date, end_date FROM leave_requests WHERE status = 'approved' AND start_date <= ? AND end_date >= ?`, addDays(date, 1), addDays(date, -1)).toArray()
   const holidays = new Map([-1, 0, 1].map((offset) => addDays(date, offset)).map((day) => [day, holidayName(sql, day)]))
   const past = pastWorkDays(sql, addDays(date, -1))
+  const waiting = waitingCheckIns(sql, addDays(date, -2), addDays(date, 1), now)
   const worksOn = (employee: { user_id: number; work_days: string | null }, day: string) =>
     isWorkDay(workDaysOn({ current: employee.work_days ?? DEFAULT_WORK_DAYS, past: past.get(employee.user_id) ?? [] }, day), day)
   const nobodyWorks = employees.length > 0 && !employees.some((employee) => worksOn(employee, date))
 
   const summary: DashboardSummary = {
-    date, from: date, to: date, timezone, day_off: holidays.get(date) ?? (nobodyWorks ? dayOffLabel(date) : null), total: employees.length, present: 0, late: 0, still_in: 0, on_leave: 0, off: 0, absent: 0,
+    date, from: date, to: date, timezone, day_off: holidays.get(date) ?? (nobodyWorks ? dayOffLabel(date) : null), total: employees.length, present: 0, late: 0, still_in: 0, waiting: 0, on_leave: 0, off: 0, absent: 0,
     pending_leave: sql.exec<{ n: number }>(`SELECT count(*) AS n FROM leave_requests WHERE status = 'pending'`).one().n,
+    review: countReview(sql, now),
     absent_list: [],
   }
   for (const employee of employees) {
@@ -61,7 +64,8 @@ export function getDashboard(sql: SqlStorage, now: Date): DashboardSummary {
       if (punch.check_out_at === null) summary.still_in++
       if (punch.date < summary.from) summary.from = punch.date
       if (punch.date > summary.to) summary.to = punch.date
-    } else if (holidays.get(workDate) || !worksOn(employee, workDate)) summary.off++
+    } else if (waiting.some((request) => request.user_id === user_id && (request.open || request.date === workDate))) summary.waiting++
+    else if (holidays.get(workDate) || !worksOn(employee, workDate)) summary.off++
     else if (leaves.some((leave) => leave.user_id === user_id && leave.start_date <= workDate && workDate <= leave.end_date)) summary.on_leave++
     else {
       summary.absent++
@@ -147,6 +151,8 @@ export function getReport(sql: SqlStorage, id: number): ReportDetail | Failure {
     check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, check_in_face: row.check_in_face, check_out_face: row.check_out_face,
     reports: sql.exec<ReportDetail['reports'][number]>('SELECT kind, note, created_at FROM work_reports WHERE attendance_id = ? ORDER BY kind DESC', id).toArray(),
     corrected_at: row.corrected_at, corrected_by: row.corrected_by, manual: row.manual === 1,
+    approvals: sql.exec<ReportDetail['approvals'][number]>(`SELECT punch_requests.id, punch_requests.kind, punch_requests.reason, punch_requests.note, users.username AS decided_by, punch_requests.decided_at
+      FROM punch_requests LEFT JOIN users ON users.id = punch_requests.decided_by WHERE punch_requests.attendance_id = ? AND punch_requests.status = 'approved' ORDER BY punch_requests.id`, id).toArray(),
     audit: sql.exec<AuditEntry>(`SELECT attendance_audit.id, attendance_audit.created_at, users.username AS admin, attendance_audit.note, attendance_audit.before_in, attendance_audit.before_out, attendance_audit.after_in, attendance_audit.after_out
       FROM attendance_audit LEFT JOIN users ON users.id = attendance_audit.admin_id WHERE attendance_audit.attendance_id = ? ORDER BY attendance_audit.id DESC`, id).toArray(),
   }

@@ -45,7 +45,7 @@ export default function Overview() {
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
 
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Tile to={day()} label="Hadir" value={data?.present} hint={data ? `${data.still_in} belum pulang` : undefined} icon={UserCheck} />
+      <Tile to={day()} label="Hadir" value={data?.present} hint={data ? [`${data.still_in} belum pulang`, data.waiting > 0 && `${data.waiting} menunggu persetujuan`].filter(Boolean).join(', ') : undefined} icon={UserCheck} />
       <Tile to={day('&status=late')} label="Terlambat" value={data?.late} icon={Clock} />
       <Tile to="/admin/leave?status=approved" label="Izin hari ini" value={data?.on_leave} icon={CalendarOff} />
       <Tile to="/admin/employees" label="Belum hadir" value={data?.absent} hint={data && data.off > 0 ? `${data.off} libur` : undefined} icon={UserX} />
@@ -69,12 +69,20 @@ export default function Overview() {
         </CardContent>
       </Card>
 
+      <div className="space-y-4">
+      <Card>
+        <CardHeader><CardTitle>Perlu dicek</CardTitle><CardDescription>{data ? (data.review ? `${data.review} hal menunggu: absen di luar area, laporan karyawan, atau lembur yang belum diselesaikan.` : 'Tidak ada yang menunggu.') : 'Memuat…'}</CardDescription></CardHeader>
+        <CardContent>
+          <Link to="/admin/review" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">Buka Perlu dicek<ArrowRight className="size-4" /></Link>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader><CardTitle>Izin menunggu keputusan</CardTitle><CardDescription>{data ? `${data.pending_leave} pengajuan perlu ditinjau.` : 'Memuat…'}</CardDescription></CardHeader>
         <CardContent>
           <Link to="/admin/leave?status=pending" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">Tinjau pengajuan<ArrowRight className="size-4" /></Link>
         </CardContent>
       </Card>
+      </div>
     </div>
 
     <section className="space-y-3" aria-label="Pengguna">

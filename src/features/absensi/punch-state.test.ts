@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blockerOf, earlyLeaveMinutes, nearestOf, outsideWarning, overtimeStepOf, stepOf, type Fix } from '@/features/attendance/app/punch-state'
+import { deviceName } from '@/features/review/app/device'
 import type { AttendanceRecord, TodayStatus, WorkLocation } from '@/features/attendance/contract'
 
 const record = (over: Partial<AttendanceRecord> = {}): AttendanceRecord => ({
@@ -20,6 +21,23 @@ describe('stepOf', () => {
   })
   it('keeps the punch already made on a leave day', () => {
     expect(stepOf({ record: record(), leave: { type: 'sick', end_date: '2026-11-12' } })).toBe('check-out')
+  })
+})
+
+describe('punches that wait for an admin', () => {
+  const opening = { id: 1, date: '2026-11-10', at: '2026-11-10T01:00:00.000Z', closing: null }
+  const closing = { id: 2, at: '2026-11-10T10:00:00.000Z' }
+  it('still asks for the check-out after a waiting check-in, and for nothing once that was sent too', () => {
+    expect(stepOf({ record: null, leave: null, waiting: { check_in: opening, check_out: null } })).toBe('check-out')
+    expect(stepOf({ record: null, leave: null, waiting: { check_in: { ...opening, closing }, check_out: null } })).toBe('waiting')
+    expect(stepOf({ record: record(), leave: null, waiting: { check_in: null, check_out: closing } })).toBe('waiting')
+    expect(overtimeStepOf('waiting', null)).toBe('offer')
+    expect(overtimeStepOf('check-out', { end_at: null }, true)).toBe('waiting')
+  })
+  it('names the device without sending the user agent', () => {
+    expect(deviceName('Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36')).toBe('Android · Chrome')
+    expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1')).toBe('iPhone/iPad · Safari')
+    expect(deviceName('')).toBe('Perangkat lain · peramban lain')
   })
 })
 

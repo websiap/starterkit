@@ -62,8 +62,8 @@ const OTHER: Record<Exclude<DayEntry['kind'], 'attendance'>, string> = {
 }
 
 /** A day without attendance, one compact line: a day off, approved leave, or a work day with nothing recorded. */
-function OtherDay({ entry }: { entry: Exclude<DayEntry, { kind: 'attendance' }> }) {
-  const label = entry.kind === 'day-off' ? `Libur · ${entry.name}` : entry.kind === 'leave' ? leaveTypeLabel(entry.type) : 'Tanpa catatan absen'
+function OtherDay({ entry, waiting }: { entry: Exclude<DayEntry, { kind: 'attendance' }>; waiting: boolean }) {
+  const label = entry.kind === 'day-off' ? `Libur · ${entry.name}` : entry.kind === 'leave' ? leaveTypeLabel(entry.type) : waiting ? 'Menunggu persetujuan admin' : 'Tanpa catatan absen'
   return <li className="flex items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3 shadow-sm">
     <span className="font-medium capitalize">{compactDate.format(dayOf(entry.date))}</span>
     <span className={`truncate rounded-full px-3 py-1 text-xs font-semibold ${OTHER[entry.kind]}`}>{label}</span>
@@ -122,7 +122,7 @@ export default function History() {
     {entries && entries.length > 0 && <ul className="space-y-3" aria-label={`Riwayat absen ${label}`}>
       {entries.map((entry) => entry.kind === 'attendance'
         ? <AttendanceCard key={entry.date} row={entry.row} openId={today ? (today.record?.id ?? null) : undefined} at={at} />
-        : <OtherDay key={entry.date} entry={entry} />)}
+        : <OtherDay key={entry.date} entry={entry} waiting={context!.waiting.includes(entry.date)} />)}
     </ul>}
   </div>
 }

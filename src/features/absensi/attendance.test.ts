@@ -8,6 +8,7 @@ import type { Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
 import type { Location } from '@/features/locations/contract'
 import type { Shift } from '@/features/shifts/contract'
+import type { Requested } from '@/features/review/contract'
 import { PASSWORD, bootstrapAdmin, call, cookieOf, jpegDataUrl } from './test-helpers'
 import { saveSettings } from './team'
 
@@ -44,8 +45,8 @@ async function setup(extra: { shift?: Record<string, unknown>; extraLocations?: 
 
 const run = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage.sql))
 const rows = (sql: string) => run((s) => s.exec<{ n: number }>(`SELECT count(*) AS n FROM ${sql}`).one().n)
-const ok = (result: AttendanceRecord | Failure) => { expect(result).not.toHaveProperty('error'); return result as AttendanceRecord }
-const failure = (result: AttendanceRecord | Failure, status: number, message?: RegExp) => {
+const ok = (result: AttendanceRecord | Requested | Failure) => { expect(result).not.toHaveProperty('requested'); expect(result).not.toHaveProperty('error'); return result as AttendanceRecord }
+const failure = (result: AttendanceRecord | Requested | Failure, status: number, message?: RegExp) => {
   expect(result).toMatchObject({ status })
   if (message) expect((result as Failure).error).toMatch(message)
 }

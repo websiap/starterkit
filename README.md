@@ -4,7 +4,7 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 
 **Employees (`/app`, mobile-first):**
 
-- **Absen**: the day as steps (check-in, check-out, incidental overtime) with one button for the next one. Around midnight it names the shift a punch belongs to, and a check-out can finish running overtime with the same selfie. A punch needs a position inside one of the employee's work locations (geofence, within a 200 m GPS accuracy) and a selfie. Late is decided by the server from the shift and a tolerance. The two work reports (photo and note) are optional and never block check-out.
+- **Absen**: the day as steps (check-in, check-out, incidental overtime) with one button for the next one. Around midnight it names the shift a punch belongs to, and a check-out can finish running overtime with the same selfie. A punch needs a position (within a 200 m GPS accuracy) and a selfie. Outside the employee's work locations it is sent with a reason and counts once an admin approves it (a setting can refuse it instead). **Lapor ke admin** reports a punch that failed or was forgotten. Late is decided by the server from the shift and a tolerance. The two work reports (photo and note) are optional and never block check-out.
 - **Riwayat**: a month at a time, with the selfies and reports.
 - **Lembur**: start and finish incidental overtime with an instruction, a selfie, and a GPS fix. Time after the shift end and on days off (holidays, and weekdays the shift does not work) is counted automatically on the attendance history.
 - **Izin**: file a leave request (annual, sick, special; up to 90 days; optional image attachment) and follow its status; a pending request can be withdrawn. Approved leave blocks check-in on the days it covers.
@@ -13,6 +13,7 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 **Admins (`/admin`):**
 
 - **Dashboard**: today's present, late, on leave, off, and not here yet, with who has not checked in.
+- **Perlu dicek**: punches from outside the area to approve or reject, problems employees reported, and overtime never finished. The number waiting stands in the top bar.
 - **Laporan**: attendance per day with filters (dates, employee, shift, status), a detail page (both punches, distance from the location, selfies, work reports, audit trail), a CSV export, and audited corrections (add a row, change times, delete a row an admin added; the times of incidental overtime too), each with a required reason.
 - **Rekap bulanan**: one line per employee for a month (present, late, leave, days without a record, overtime), with a CSV export for payroll. "Hitung ulang" applies a holiday entered late, or changed work days, to attendance already recorded, after showing what would change.
 - **Demo data**: `bun run seed` fills an app without employees with about three months of fictional data (`bun run seed -- --help`; `bun run dev` must be running).

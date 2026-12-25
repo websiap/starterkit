@@ -48,7 +48,9 @@ Migrations are named `absensi_0001_*`, appended after the starter's. Times are s
 | `work_reports` | `laporan_kerja` | Photo + note, linked to an attendance row; `kind` start or end |
 | `holidays` | `tb_libur` (zaduna) | `date` PK, `name`. The weekly day off of each shift is in `shifts.work_days`. |
 | `incidental_work` | `tb_simks` (zaduna) | "Lembur insidental": one session per `(user_id, date)` with `instruction`, `detail`, start and end time, fix, selfie, and face distance. |
-| `settings` (the starter's settings engine, `docs/settings/SPEC.md`) | `pengaturan_aplikasi` | Rows for `attendance.lateToleranceMin` (15), `attendance.timezone` (`Asia/Jakarta`), `attendance.requireFace` (off), `attendance.allowPhotoUpload` (off). A missing row means the default declared in `features/attendance/settings.ts`. |
+| `settings` (the starter's settings engine, `docs/settings/SPEC.md`) | `pengaturan_aplikasi` | Rows for `attendance.lateToleranceMin` (15), `attendance.timezone` (`Asia/Jakarta`), `attendance.requireFace` (off), `attendance.allowPhotoUpload` (off), `attendance.allowOutside` (on). A missing row means the default declared in `features/attendance/settings.ts`. |
+| `punch_requests` | – | A punch outside the radius that waits for an admin, or its decision (see "Exceptions"). |
+| `problem_reports` | – | "Lapor ke admin": a punch that failed or was forgotten, and how it was handled. |
 | `location_pings` | `pelacakan_lokasi` + `log_lokasi` | The two old tables hold the same data; merged. Phase 7. |
 
 The old global `jam_masuk` / `jam_pulang` settings are dropped: the shift is the only source of work hours. An employee without a shift cannot check in.
@@ -144,7 +146,7 @@ A one-time import from the old app's phpMyAdmin dump, run by an admin: `bun scri
 
 ## Attendance rules
 
-- **Check-in** needs coordinates, a selfie (from phase 3), and an assigned location. The server computes the haversine distance to **every** assigned location and accepts if any is within its radius. (The old code only looked at one arbitrary assignment.) The matched `location_id` is stored.
+- **Check-in** needs coordinates, a selfie (from phase 3), and an assigned location. The server computes the haversine distance to **every** assigned location and accepts if any is within its radius. Outside every radius the punch is sent to an admin with a reason (see "Exceptions"), or refused when the setting is off. (The old code only looked at one arbitrary assignment.) The matched `location_id` is stored.
 - **Late** = check-in local time is later than `shift.start_time + late_tolerance_min`. The server decides, never the client. (The old code never set `status_masuk` on check-in.) A day shift compares on the same day; a shift that ends the next day (end before start) compares on a 24-hour circle, so 01:00 against a 22:00 start is late.
 - **Shift set** (`/admin/shifts`, "Tambah shift", "Set 24 jam"; API `POST /api/admin/shifts/set`): from a start time and a number of parts (2 or 3 by button, or typed, 2 to 12), the form creates equal shifts (rounded to the minute) that together cover 24 hours. The server computes the hours. The shifts are not linked afterwards: each is changed and deleted on its own. Overlap for a handover and rotating schedules are not built.
 - **Overnight shifts**: a check-in after midnight but before the shift ends belongs to the day the shift began (`shiftDate` in `hours.ts`). Someone who arrives at 00:20 for a 22:00 shift is late for yesterday's row and can check in again tonight. A shift that starts at or soon after midnight has the opposite case: a check-in up to 4 hours before its start, on the evening before, belongs to the next day (23:50 is early for tomorrow's 00:00 shift). Approved leave and days off are looked up on that same date, and an admin's correction is dated by the same rule. Up to version 0.2.0 such an evening check-in was filed under the evening's date, about 24 hours late; stored rows are not changed, and an admin repairs one by correcting its check-in to 00:00.
@@ -210,6 +212,7 @@ Collected here so they are not scattered:
 - There are no leave balances or notifications. An approval taken back shows as a plain "Ditolak"; who approved it first is not kept.
 - Employees see their newest 100 leave requests (no paging); pickers in admin dialogs list at most 100 shifts, locations, and employees.
 - Leave attachments are images only.
+- Nobody is notified: an admin sees a waiting punch or report only when they open the app, and the employee sees the answer on their home screen.
 - Imported history has no photos, and employees must register their face again (the old app had none).
 - bcrypt for imported accounts runs in JavaScript (see "Import from zaduna-absen"); its cost on Workers is unmeasured.
 - Attendance rows from before migration `absensi_0008` have zero late, early, and overtime minutes.
@@ -227,6 +230,7 @@ src/features/
   leave/       contract.ts server.ts app/ admin/
   holidays/    contract.ts server.ts admin/
   overtime/    contract.ts server.ts http.ts app/ admin/   (lembur insidental)
+  review/      contract.ts requests.ts server.ts app/ admin/   (punches outside the area, reports to the admin, "Perlu dicek")
   legacy/      contract.ts server.ts          (one-time import batches, no routes)
   reports/     contract.ts server.ts recap.ts admin/   (summary, detail, monthly recap, CSV)
   attendance/settings.ts config.ts   (the four attendance settings; edited in the starter's /admin/settings)
@@ -235,23 +239,23 @@ src/features/
 
 The starter's `notes` example is deleted on this branch (migration `absensi_0007_drop_notes` drops its table). Merging `main` may report conflicts on its files: keep them deleted.
 
-## Planned: exceptions (phase 19)
+## Exceptions and "Perlu dicek" (phase 19, 2026-12-26)
 
-Not built. Every rule marked *proposed* follows the recommendation in the mockup and waits for the user's answer.
+The user agreed to these rules on 2026-12-26.
 
-- **Punch outside the radius.** Today it is refused. It becomes a request: the employee picks a reason (Tugas di luar kantor, Lokasi HP meleset, Lainnya; a note is required for the last) and sends the punch with its selfie, fix, and time. An admin setting turns this off, back to refusing.
-  - Requests live in their own table (`punch_requests`), not in `attendance`. So a waiting or rejected one cannot count anywhere, and the report, recap, and CSV stay as they are. The dashboard and the employee's home screen show it as waiting.
-  - Approving writes the attendance row with the **original** time, through the same rules as an ordinary punch (`evaluate`). *Proposed:* it counts as present only from then on.
-  - Rejecting needs a note, which the employee sees. *Proposed:* the day then has no attendance, and they may check in again inside the radius.
-  - While a check-in waits, the check-out is sent as a request too, wherever it happens, and both are decided together: there is no row yet to close.
-  - *Proposed:* it applies to check-in, check-out, and the start and end of overtime.
-- **No position at all** (permission denied, GPS off, a fix worse than 200 m). *Proposed:* no punch, because an admin would have nothing to judge. The employee uses "Lapor ke admin".
-- **Lapor ke admin** (`problem_reports`): what failed, how often and from when to when it was tried, the kind of device, and an optional note, filled in by the app. Also for a check-in or check-out that was forgotten. A report is not attendance: the admin makes a correction from it, or dismisses it.
-- **Perlu dicek** (`/admin/review`): requests, reports, and overtime never finished, in one list with a count in the menu. Leave keeps its own page. The count is read when a page opens, not by polling.
+- **Punch outside the radius.** The employee picks a reason (Tugas di luar kantor, Lokasi HP meleset, Lainnya; a note is required for the last) and sends the punch with its selfie, fix, and time. It becomes a request that waits for an admin. The setting `attendance.allowOutside` (on by default) turns this off: such a punch is then refused.
+  - It applies to check-in, check-out, and the start and end of incidental overtime.
+  - Requests live in their own table (`punch_requests`), not in `attendance`. So a waiting or rejected one cannot count anywhere: the report, recap, and CSV never see it. The dashboard, the employee's home screen, and History show it as waiting.
+  - **Approving** writes the row with the **original** time, through the same rules as an ordinary punch (`evaluate`). It counts as present only from then on. The report's detail page shows the reason and who approved it.
+  - **Rejecting** needs a note, which the employee reads on the home screen. After a rejected check-in the day has no attendance, and they may check in again inside the radius. A decision is final; an admin can still correct times.
+  - While a check-in waits, the check-out is sent as a request too, wherever it happens, and both are decided together: there is no row yet to close. The admin's page sends the id of the check-out it showed (`closing_id`), so nobody approves one they have not seen.
+- **No position at all** (permission denied, GPS off, a fix worse than 200 m): no punch, because an admin would have nothing to judge. The employee uses "Lapor ke admin".
+- **Lapor ke admin** (`problem_reports`, `POST /api/problems`): what failed, the message shown, how often and from when to when it was tried, the kind of device ("Android · Chrome", never the whole user agent), and a note. Also for a check-in or check-out that was forgotten, with the time the employee says. A report is not attendance: the admin makes a correction from it (the form starts with that time), or closes it with a note.
+- **Perlu dicek** (`/admin/review`): requests, reports, and incidental overtime never finished (last 45 days), in one list, with the last 50 decided requests. The number waiting stands in the top bar of every admin page and on the dashboard; the starter's sidebar has no place for a count. It is read when a page opens and after a change, not by polling. Leave keeps its own page.
+- Request photos are served by `GET /api/requests/:id/photo` to the employee and admins. Approving moves the photo key to the attendance row; a rejected request keeps its photo until the account is deleted.
 - **Not planned:** employees choosing their own shift. The shift's start decides who is late, so it needs a rule against picking a later one; shifts here are also not tied to a location, as they are in the old app.
 
 ## Open questions
 
-1. The *proposed* rules under "Planned: exceptions".
-2. Whether a minimum or an approval for overtime after the shift end is needed.
-3. How long selfies are kept (now until the account is deleted).
+1. Whether a minimum or an approval for overtime after the shift end is needed.
+2. How long selfies are kept (now until the account is deleted).
