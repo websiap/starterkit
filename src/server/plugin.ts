@@ -208,7 +208,7 @@ export type ProjectConfig = {
    * deletes accounts, and the server refuses the request.
    */
   deleteOwnAccount?: boolean
-  /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
+  /** What the account menu, the users page, and the dashboard call each role. Default: the role itself (`admin`, `member`). */
   roleLabels?: Partial<Record<AuthRole, string>>
   /**
    * Paths whose page or route the named plugin serves instead of the plugin that serves them in the starter:
