@@ -1,6 +1,6 @@
 # Drafts for the app pages
 
-Texts, screenshots, and release notes to put on websiap.my.id by hand. **Nothing here is read by the app**, and nothing here is on the live site until an admin enters it.
+Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read by the app**, and nothing here is on the live site until an admin enters it, with the script below or by hand.
 
 | File | Holds |
 |---|---|
@@ -10,7 +10,22 @@ Texts, screenshots, and release notes to put on websiap.my.id by hand. **Nothing
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
-## Entering a draft
+## Entering a draft with the script
+
+```sh
+bun scripts/enter-draft.ts bimbel --url https://websiap.my.id
+```
+
+Without `--url` it goes to the local dev server (`http://localhost:5173`; add `--url http://localhost:<port>` for another port). It checks the whole draft, asks for the admin username and password (not shown, not stored), lists what will change, and saves only after you type `ya`. It signs out at the end.
+
+- It changes only what the draft holds. Tags, icon, featured, shown or hidden, the offered version, and the demo address of a draft without one stay as they are. A text an admin wrote is listed as a replacement (`old -> new`, or `DIGANTI`).
+- Running it again changes nothing, or continues after a failure. A picture counts as entered when its content, or its caption and kind, is already there: to replace a picture, delete the old one at `/admin/rilis` first.
+- It never deletes a picture. Pictures the draft does not have are listed and stay, and the first one on the page stays the large one.
+- Notes for a version the installer does not have are listed and skipped.
+
+What the script reads: a text in the fenced block under its `##` heading (the field's name at `/admin/rilis`, or a version), one item per line for the two lists, the first table and the line "Diperiksa pada versi" under *Dikirim ke mana*, and the table under *Tangkapan layar*. A fenced block under any other heading stops it, so a misspelled heading is not lost.
+
+## Entering a draft by hand
 
 1. Sign in as an admin, open `/admin/rilis`, and choose the app. Everything below is in the sheet that opens.
 2. **Catatan rilis**: choose a version in the list, paste its text, then choose the next one. One save stores them all. Visitors see a note only for the offered version and older ones, so notes for a newer version can wait there.

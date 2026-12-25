@@ -4,26 +4,25 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 ## Where the work stands (2026-12-26)
 
-- **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`. Everything is committed and pushed; nothing is half-done.
-- **Current goal:** put the new app pages live: pages that show the app first, `/aplikasi` with search and filters, a short choice on `/`, and what changed per version for visitors, members, and admins ([PLAN](./website/PLAN.md) §6, [SPEC](./website/SPEC.md) §3.1, §3.2, §3.8, §3.9, §4.6). No migration.
-- **Pushed, not deployed:** the 8 commits up to `e6d1a55e13` are on `origin/usecase/installer`. GitHub ran no CI for that push, because its last commit had `[skip ci]`; the commit of this handoff starts CI for the whole branch.
-- **Production** still runs `5fe6897b08` (Worker version `0c0a680c`, deployed 2026-12-24) on `websiap.my.id`: the website of steps 1 to 5. Migration `installer_0008_app_pages` is applied and frozen: an older version refuses to start, so fix forward, no `wrangler rollback`; another column needs a new migration.
-- **Also waiting for the deploy:** `/panduan` explains signing up at Cloudflare and the workers.dev address step by step; still without pictures.
-- **Checked locally (2026-12-26), all passed:** `bun run check`, the whole test suite, `bun run init-project --check`, and the pages in a browser at 360 and 1280 px. Not tried: a real upgrade on Cloudflare with the new notes, and the dates of production's files.
-- **Drafts to enter by hand:** [content/](./content/README.md): the whole Bimbel page with screenshots, and the release notes of Bimbel and VaultKit. Nothing of it is on the live site.
+- **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`. Nothing is half-done.
+- **Current goal:** fill the new app pages on the live site ([PLAN](./website/PLAN.md) §6, [SPEC](./website/SPEC.md) §3.1, §3.2, §3.8, §3.9, §4.6).
+- **Production** runs `f67d49df93`, deployed by the user on 2026-12-26: the new app pages, `/aplikasi`, the short choice on `/`, what changed per version, and `/panduan` step by step (still without pictures). **The drafts are not entered there yet**, so Bimbel has no screenshots. Migration `installer_0008_app_pages` is applied and frozen: an older version refuses to start, so fix forward, no `wrangler rollback`; another column needs a new migration.
+- **Committed, not pushed:** `scripts/enter-draft.ts`, which enters a draft of [content/](./content/README.md) into a running installer. It is only a script: nothing to deploy.
+- **Checked locally (2026-12-26), all passed:** `bun run check`, the whole test suite, `bun run init-project --check`, and the script against a throwaway copy with its own data. Never run against the live site. Not tried either: a real upgrade on Cloudflare with the new notes, and the dates of production's files.
 - **Browser Run binding:** releases with a `browser` binding (Keepit) can be installed (`browserBinding` in `deploy/script.ts`). Tested against the in-memory account only, not yet with a real install.
 - **Catalog cache:** `/` and `GET /api/releases` keep what they read from R2 (`catalogReads` in `releases.ts`) in the isolate and in Cloudflare's cache per data center, refreshed in the background after 5 minutes. Admin choices show at once. Installing always reads the bucket.
 
 ## Next
 
-First: **CI must pass** on the last commit of `usecase/installer`. Then the user downloads a backup and decides on the deploy. Deploying, tagging, and releasing each need the user's explicit approval.
+First, by the user, after reading the drafts: `bun scripts/enter-draft.ts bimbel --url https://websiap.my.id`, then the same with `vaultkit`. It asks for the admin account and lists the changes before saving. Then look at the page, and at the dates in the history: they are the days the files reached R2, so versions uploaded together share one.
+
+Pushing, deploying, tagging, and releasing each need the user's explicit approval.
 
 Open for the user:
 
 - Which apps are featured in `/admin/rilis` (production has none, so `/` picks in turns from the categories).
 - The 6 released but hidden apps: show them or keep them hidden.
 - Release notes from the starter's release script: a project writes them in `src/project/installer.json`, and `scripts/release.ts` on `main` copies them into `release.json` (website SPEC, open question 16). Not built.
-- Entering the drafts at `/admin/rilis` after the deploy: who reads and enters them. Look at the dates in a history then: they are the days the files reached R2, so versions uploaded together share one.
 
 After that:
 
@@ -43,6 +42,7 @@ After that:
 - `src/features/installer/tools.ts`: MCP tools (`installer.listInstallations`, `installer.listAdminInstallations`, `installer.listReleases`, `installer.saveRelease`, `installer.saveReleaseNotes`, `installer.removeReleaseScreenshot`, `installer.listTags`, `installer.createTag`, `installer.updateTag`, `installer.deleteTag`, `installer.listApps`, `installer.setAppTags`).
 - `src/features/installer/landing/`: the public website. `page.tsx` decides which pages exist, what they read, and their `<head>`; `Landing.tsx` (`/`), `Apps.tsx` (`/aplikasi`, the cards), `AppPage.tsx`, `Changes.tsx` (`/aplikasi/<app>/perubahan`), `Reading.tsx` (explanations), `Legal.tsx` (pages only the owner can publish), `ui.tsx` (header, footer, help). Tests: `website.test.ts`.
 - Release notes: `changesSince` (`contract.ts`) picks what an upgrade passes; `versionDates`, `publicChanges`, and `offerDetail` (`releases.ts`) keep notes of versions not offered out of every answer; `keptNotes` caches them for 60 seconds.
+- `scripts/enter-draft.ts`: enters a draft through the admin API; `scripts/lib/app-draft.ts` reads, checks, and compares (`draft.test.ts`).
 - `app/Installer.tsx`: the install form; `?app=<usecase>&pasang=1` (`installPath` in `contract.ts`) opens it straight from an app's public page.
 - `account.ts`, `revoke.ts`, `app/DeleteAccount.tsx` (`/app/profile?hapus=1`): a member deletes their own account (website SPEC §3.7). Tests: `account.test.ts`, which also fails when a new table keeps rows of a deleted member.
 - `app/ProfilePage.tsx`: the starter's profile page with **Hapus akun** below it (`replace` in `src/project/config.ts`); not in the account menu.
