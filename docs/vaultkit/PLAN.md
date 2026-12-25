@@ -186,10 +186,12 @@ Needs open decision 3. Option: Workers KV instead of R2 (no payment card; 25 MB 
 - Not planned: organizations, SSO.
 
 ### Last. Release (only with the user's go-ahead)
-- [ ] Tag the next version (the next minor after `vaultkit/v0.4.0`) per AGENTS.md "Releasing a project".
+- [x] `vaultkit/v0.5.0`: stage 1, the web vault (user, 2026-12-25).
+- [ ] Tag the next version (the next minor after `vaultkit/v0.5.0`) per AGENTS.md "Releasing a project".
 
 ## Log
 
+- 2026-12-25: Release `vaultkit/v0.5.0` approved (user): the web vault.
 - 2026-12-25: Stage 1 built and tried locally: browser at 360 px and 1280 px (W-09), `bw` CLI both ways (W-10), and the
   page policy on a production build. Not proven: items made by the Android app on the user's deploy, and a real sealed
   blob. The tests for the server rules were written before the code, but a crash of the machine cut off the run that should

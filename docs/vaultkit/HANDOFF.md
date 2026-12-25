@@ -4,9 +4,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
 
 ## Where things stand
 
-- Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`. Last release `vaultkit/v0.4.0` (accounts tied to the
-  starter). The user's deploy `https://vaultkit.websiap-dev.workers.dev` runs v0.2.1 or later.
-- **PLAN stage 1 (web vault) is built and committed locally, not pushed, not released.** The owner opens and manages the
+- Branch `usecase/vaultkit`, worktree `../websiap-starterkit-vaultkit`. Release `vaultkit/v0.5.0` (the web vault, PLAN
+  stage 1); before it `v0.4.0` (accounts tied to the starter). The user's deploy `https://vaultkit.websiap-dev.workers.dev` runs v0.2.1 or later.
+- **PLAN stage 1 (web vault) is done and in v0.5.0.** The owner opens and manages the
   vault at `/app` without a Bitwarden app: unlock and lock, automatic lock, list with search and filters, view, copy, create,
   edit, folders, favourites, trash, TOTP codes, password generator. `/app/connect` holds the app set-up help. Both APIs restore
   from the trash and refuse stale saves; sign-in tries are limited.
@@ -17,7 +17,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
   saved over.
 - **Needs the starter** (reported to the user, not made): a way for a project to set response headers on SPA pages, for
   `frame-ancestors 'none'` / `X-Frame-Options` (SPEC "Pages' protection").
-- **Next**: the user reviews, then push and release. After the upgrade: open the vault on the deploy's web and check the
+- **Next**: the user upgrades the deploy to v0.5.0. Then open the vault on the deploy's web and check the
   Android items. Then PLAN stage 2 (import, export, change the master password).
 
 ## Good to know
