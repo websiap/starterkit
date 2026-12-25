@@ -282,7 +282,18 @@ body {
 .app-atas { padding-top: 1.5rem; padding-bottom: 3rem; border-top: 0; }
 .app-atas h1, .judul h1 { margin: 0; font-size: clamp(2.375rem, 4.9vw, 3.75rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.06; text-wrap: balance; }
 .app-atas .lede { margin-top: 1rem; }
-.app-atas .tanda-semua { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
+.app-atas .tanda-semua { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0 0; }
+.app-atas .actions { align-items: center; margin-top: 1.5rem; }
+.app-atas .dua { align-items: center; }
+/* The first screenshot stands beside the title, whole on a laptop screen. */
+.dua-lebar { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+.gambar-utama { justify-self: center; width: min(100%, 17rem); margin: 0; }
+.gambar-utama.lebar { width: 100%; max-width: 44rem; }
+.gambar-utama img { display: block; width: 100%; height: auto; border: 2px solid var(--ink); border-radius: 18px; background: var(--white); }
+.gambar-utama figcaption { margin-top: .6rem; font-size: .8125rem; color: var(--muted); text-align: center; }
+.sekilas { display: grid; gap: 1.25rem; }
+.ikon-besar { display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border: 2px solid var(--ink); border-radius: 18px; background: #fbe6e4; color: var(--action); }
+@media (max-width: 900px) { .dua-lebar { grid-template-columns: minmax(0, 1fr); } .gambar-utama:not(.lebar) { width: min(100%, 15rem); } }
 .kecil { margin: 1rem 0 0; font-size: .9375rem; color: var(--muted); }
 .layar { list-style: none; display: flex; gap: 1.25rem; overflow-x: auto; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter) 1rem; scroll-snap-type: x proximity; scroll-padding: 0 var(--gutter); }
 .layar li { flex: none; width: 15rem; scroll-snap-align: start; }
@@ -318,6 +329,7 @@ body {
 @media (max-width: 760px) { .dua.sama { grid-template-columns: minmax(0, 1fr); } }
 .tegas { max-width: 46rem; margin: 1.75rem 0 0; }
 .kotak-data { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); border: 2px solid var(--ink); border-radius: 18px; background: var(--white); }
+.kotak-data.satu { grid-template-columns: minmax(0, 1fr); }
 .kotak-data > div { padding: 1.4rem; }
 .kotak-data > div + div { border-left: 2px solid var(--kabut); }
 .kotak-data h3 { display: flex; align-items: center; gap: .6rem; margin: 0 0 .6rem; font-size: 1.0625rem; font-weight: 800; }

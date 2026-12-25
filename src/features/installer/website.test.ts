@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '@/index'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { EMPTY_PAGE, installPath, installTarget, type AppPage, type Offer, type Release } from './contract'
-import { brief } from './landing/apps'
+import { brief, introOf } from './landing/apps'
 import { forgetPublicState, STATE_TTL_MS } from './landing/page'
 import { forgetCatalog } from './releases'
 
@@ -46,6 +46,14 @@ async function publish(usecase: string, title: string, { release, page, versions
   } })
   if (!response.ok) throw new Error(await response.text())
   forgetPublicState()
+}
+/** Uploads a picture for the app's page. */
+function picture(usecase: string, fields: { caption: string; kind: string }) {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(fields)) body.set(key, value)
+  body.set('file', new File([new Uint8Array([1])], 'x.webp', { type: 'image/webp' }))
+  forgetPublicState()
+  return exports.default.fetch(new Request(`http://example.com/api/admin/releases/${usecase}/screenshots`, { method: 'POST', body, headers: { Origin: 'http://example.com', Cookie: admin } }))
 }
 const files = { r2Buckets: [{ binding: 'FILES', bucketName: 'berkas' }] }
 async function html(path: string, cookie = '') {
@@ -142,9 +150,7 @@ describe('Beranda', () => {
 
   it('shows uploaded pictures at addresses that never change', async () => {
     await publish('resto', 'Resto', { featured: true })
-    const form = (fields: Record<string, string>) => { const body = new FormData(); for (const [key, value] of Object.entries(fields)) body.set(key, value); body.set('file', new File([new Uint8Array([1])], 'x.webp', { type: 'image/webp' })); return body }
-    const upload = (path: string, body: FormData) => exports.default.fetch(new Request(`http://example.com${path}`, { method: 'POST', body, headers: { Origin: 'http://example.com', Cookie: admin } }))
-    expect((await upload('/api/admin/releases/resto/screenshots', form({ caption: 'Menu <b>', kind: 'hp' }))).status).toBe(201)
+    expect((await picture('resto', { caption: 'Menu <b>', kind: 'hp' })).status).toBe(201)
     forgetPublicState()
     const [page, app] = [await html('/'), await html('/aplikasi/resto')]
     const src = /src="(\/api\/media\/resto\/[0-9a-f-]{36}\.webp)"/
@@ -163,6 +169,33 @@ describe('an app page', () => {
     for (const text of ['Catat les.', 'Untuk siapa', 'Pemilik bimbel', 'Yang bisa dilakukan', 'Absen siswa', '<title>Bimbel: Tagihan les | WebSIAP</title>']) expect(page).toContain(text)
     expect(page).toContain(`href="/login?next=${encodeURIComponent('/app/pasang?app=bimbel&pasang=1')}"`)
     expect(await html('/aplikasi/bimbel', admin)).toContain('href="/app/pasang?app=bimbel&amp;pasang=1"')
+  })
+
+  it('puts the first picture beside the title and what the app does before what it asks', async () => {
+    await publish('bimbel', 'Bimbel', { page: { audience: ['Pemilik bimbel'], features: ['Absen siswa'], data_sent_version: '1.0.0' } })
+    for (const [caption, kind] of [['Beranda', 'laptop'], ['Jadwal', 'hp']]) expect((await picture('bimbel', { caption: caption!, kind: kind! })).status).toBe(201)
+    await settings('installer-whatsapp', { 'installer.whatsappOn': true, 'installer.whatsappNumber': '081234567890' })
+    const page = await html('/aplikasi/bimbel')
+    const top = page.slice(page.indexOf('<h1'), page.indexOf('id="fitur"'))
+    expect(top).toContain('alt="Beranda"')
+    expect(top).toContain('Tanya lewat WhatsApp')
+    expect(page.split('alt="Beranda"')).toHaveLength(2)
+    expect(page.split('alt="Jadwal"')).toHaveLength(2)
+    const order = ['Pasang Bimbel', 'alt="Beranda"', 'Absen siswa', 'Pemilik bimbel', 'alt="Jadwal"', 'id="perlu"', 'id="data"'].map(text => page.indexOf(text))
+    expect(order).toEqual(order.toSorted((a, b) => a - b))
+    expect(order).not.toContain(-1)
+  })
+
+  it('opens with the first sentence of a long description and keeps the rest for below', async () => {
+    await publish('resto', 'Resto', { description: 'Kasir untuk warung. Pesanan masuk ke dapur. Stok ikut berkurang. Laporan tiap hari.' })
+    const page = await html('/aplikasi/resto')
+    expect(page).toContain('<p class="lede">Kasir untuk warung.</p>')
+    expect(page).toContain('<p>Pesanan masuk ke dapur. Stok ikut berkurang.</p><p>Laporan tiap hari.</p>')
+    expect(page).not.toMatch(/<h2[^>]*>(Untuk siapa|Yang bisa dilakukan|Tampilan lainnya|Yang baru)/)
+    const long = `${'kata '.repeat(40)}akhir.`
+    expect(introOf(null, long)).toEqual({ lede: brief(long, 160), about: [long] })
+    expect(introOf('Pembuka.', 'Satu. Dua.')).toEqual({ lede: 'Pembuka.', about: ['Satu. Dua.'] })
+    expect(introOf(null, null)).toEqual({ lede: null, about: [] })
   })
 
   it('is missing for a hidden or unknown app, which no public answer gives away', async () => {

@@ -44,6 +44,10 @@ export const installHref = (usecase: string, signedIn: boolean) => {
 const whatsappHref = (help: NonNullable<SiteInfo['help']>, app?: string) =>
   `https://wa.me/${help.number}?text=${encodeURIComponent(help.message.replaceAll('{aplikasi}', app ?? 'aplikasi WebSIAP'))}`
 
+/** The question on WhatsApp as a plain link, or nothing while the help is off. */
+export const AskLink = ({ site: { info: { help } }, app }: { site: Site; app?: string }) =>
+  help ? <a class="tautan-wa" href={whatsappHref(help, app)} target="_blank" rel="noopener"><Glyph name="message-circle" size={18} />Tanya lewat WhatsApp</a> : null
+
 /** The WhatsApp block, or nothing while the help is off. */
 export function Help({ site: { info: { help } }, title, app, children }: { site: Site; title: string; app?: string; children?: Child }) {
   if (!help) return null
@@ -106,7 +110,7 @@ export function Frame({ site, children }: { site: Site; children?: Child }) {
         <div class="kaki-merek">
           <span class="mark">{mark(132, 28)}</span>
           <p>Aplikasi yang berjalan di akun Cloudflare milik Anda sendiri.</p>
-          {info.help && <a class="tautan-wa" href={whatsappHref(info.help)} target="_blank" rel="noopener"><Glyph name="message-circle" size={18} />Tanya lewat WhatsApp</a>}
+          <AskLink site={site} />
         </div>
         <nav aria-label="Aplikasi"><h2>Aplikasi</h2><ul>
           <li><a href="/#aplikasi">Semua aplikasi</a></li>
