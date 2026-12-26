@@ -521,7 +521,7 @@ export default function ImageEditor() {
     <div className="min-h-screen bg-background text-foreground">
       {/* Header */}
       <header className="border-b border-border bg-card/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:flex-nowrap">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-semibold">
               س
@@ -533,7 +533,7 @@ export default function ImageEditor() {
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="hidden items-center rounded-lg border border-border bg-muted/40 p-0.5 sm:inline-flex" role="tablist" aria-label="Jenis output">
+            <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5" role="tablist" aria-label="Jenis output">
               <a
                 href={`/${buildQueryString(range)}`}
                 className="rounded-md bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-xs"
