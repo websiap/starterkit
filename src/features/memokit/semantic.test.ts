@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setVectorStoreDouble, type VectorStore } from './vectors'
-import { bootstrapAdmin, call } from '../../../tests/helpers'
+import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { dumpChunks } from '@/features/backup/dump'
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
@@ -26,10 +26,15 @@ function fakeStore() {
   const vectors = new Map<string, { values: number[]; user_id: number; space_id: number | null }>()
   const events: string[] = []
   const topKs: number[] = []
+  const embedded: string[] = []
+  const removed: string[] = []
+  const hooks: { embed?: () => Promise<void>; remove?: () => void } = {}
   let broken = false
   const store: VectorStore = {
     async embed(texts) {
       if (broken) throw new Error('Workers AI unavailable')
+      embedded.push(...texts)
+      await hooks.embed?.()
       return texts.map(embedding)
     },
     async upsert(items) {
@@ -37,7 +42,9 @@ function fakeStore() {
       for (const item of items) vectors.set(item.id, { values: item.values, user_id: item.user_id, space_id: item.space_id })
     },
     async remove(ids) {
+      hooks.remove?.()
       events.push('remove')
+      removed.push(...ids)
       for (const id of ids) vectors.delete(id)
     },
     async query(values, userId, spaceId, topK) {
@@ -49,10 +56,18 @@ function fakeStore() {
     },
   }
   setVectorStoreDouble(store)
-  return { vectors, events, topKs, fail(value: boolean) { broken = value } }
+  return { vectors, events, topKs, embedded, removed, hooks, fail(value: boolean) { broken = value } }
 }
 
 afterEach(() => setVectorStoreDouble(null))
+
+const runAlarm = () => runInDurableObject(main(), instance => instance.alarm())
+async function setSemantic(cookie: string, on: boolean) {
+  const saved = await call('/api/admin/settings/memokit', { method: 'PUT', cookie, body: { changes: { 'memokit.semanticSearch': on } } })
+  expect(saved.status).toBe(200)
+}
+const status = async (cookie: string) => (await call('/api/memokit/status', { cookie })).json<{ index: string; indexed: number; pending: number }>()
+const queued = () => sql(db => db.exec<{ n: number }>('SELECT count(*) n FROM mk_vector_deletes').one().n)
 
 async function setup() {
   const { cookie, user } = await bootstrapAdmin()
@@ -287,4 +302,155 @@ describe('Memokit semantic search and maintenance', () => {
     expect(hits.items.slice(0, 2).map(item => item.entity_type).sort()).toEqual(['chunk', 'memory'])
     expect(hits.items.some(item => item.id === first.id)).toBe(true)
   })
+})
+
+describe('the index while semantic search is off', () => {
+  it('is emptied, also of vectors no row points to, and filled again when turned on', async () => {
+    const { cookie } = await setup()
+    const store = fakeStore()
+    const edited = await createMemory(cookie, 'Resep roti tawar.')
+    await createMemory(cookie, 'Kucing Oren.')
+    await call('/api/memokit/docs', { method: 'POST', cookie, body: { slug: 'panduan', title: 'Panduan', content: 'Cara membuat roti.' } })
+    await sync(cookie)
+    expect(store.vectors.size).toBe(3)
+
+    // The edit drops the row of the vector; turning off before the next sync must still remove the vector.
+    await call(`/api/memokit/memories/${edited.id}`, { cookie, method: 'PATCH', body: { content: 'Resep roti gandum.' } })
+    await setSemantic(cookie, false)
+    store.embedded.length = 0
+    expect(['emptying', 'empty']).toContain((await status(cookie)).index)
+    await runAlarm()
+    expect(store.vectors.size).toBe(0)
+    expect(await status(cookie)).toMatchObject({ index: 'empty', indexed: 0, pending: 0 })
+
+    await createMemory(cookie, 'Catatan baru.')
+    await runAlarm()
+    expect(store.embedded).toEqual([])
+    expect(store.vectors.size).toBe(0)
+    expect((await recall(cookie, { query: 'roti' })).mode).toBe('fts')
+
+    await setSemantic(cookie, true)
+    await runAlarm()
+    expect(store.vectors.size).toBe(4)
+    expect(await status(cookie)).toMatchObject({ index: 'on', indexed: 4, pending: 0 })
+  })
+
+  it('is emptied in bounded steps that go on where a failure stopped them', async () => {
+    const { cookie } = await setup()
+    const store = fakeStore()
+    await createMemory(cookie, 'Pertama')
+    await sql(db => db.exec("UPDATE sqlite_sequence SET seq=1500 WHERE name='mk_memories'"))
+    const last = await createMemory(cookie, 'Terakhir')
+    await sync(cookie)
+    let calls = 0
+    store.hooks.remove = () => { if (++calls === 4) throw new Error('Vectorize unavailable') }
+    await setSemantic(cookie, false)
+
+    await runAlarm()
+    expect(store.removed).toHaveLength(300)
+    expect(await status(cookie)).toMatchObject({ index: 'emptying' })
+    expect(store.vectors.has(`m:${last.id}`)).toBe(true)
+    const wait = await runInDurableObject(main(), async (_, state) => (await state.storage.getAlarm())! - Date.now())
+    expect(wait).toBeGreaterThan(0)
+
+    await runAlarm()
+    expect(store.removed).toHaveLength(1300)
+    await runAlarm()
+    expect(store.removed).toHaveLength(last.id)
+    expect(new Set(store.removed).size).toBe(last.id)
+    expect(store.vectors.size).toBe(0)
+    expect((await status(cookie)).index).toBe('empty')
+    const dump = await sql(db => [...dumpChunks(db, { appName: 'Memokit', username: 'owner', now: new Date() })].join(''))
+    expect(dump).not.toContain('index-sweep')
+  })
+
+  it('is indexed again after off-on halfway, and emptied from the start after off-on-off', async () => {
+    const { cookie } = await setup()
+    const store = fakeStore()
+    const first = await createMemory(cookie, 'Pertama')
+    await sql(db => db.exec("UPDATE sqlite_sequence SET seq=150 WHERE name='mk_memories'"))
+    const last = await createMemory(cookie, 'Terakhir')
+    await sync(cookie)
+    let calls = 0
+    store.hooks.remove = () => { if (++calls === 2) throw new Error('Vectorize unavailable') }
+    await setSemantic(cookie, false)
+    await runAlarm()
+    expect([...store.vectors.keys()]).toEqual([`m:${last.id}`])
+
+    await setSemantic(cookie, true)
+    await sync(cookie)
+    expect([...store.vectors.keys()].sort()).toEqual([`m:${first.id}`, `m:${last.id}`].sort())
+
+    await setSemantic(cookie, false)
+    await setSemantic(cookie, true)
+    await setSemantic(cookie, false)
+    await runAlarm()
+    expect(store.vectors.size).toBe(0)
+    expect(await status(cookie)).toMatchObject({ index: 'empty', indexed: 0 })
+  })
+
+  it('sends no further batch when turned off during a sync, and removes what that sync still stored', async () => {
+    const { cookie } = await setup()
+    const store = fakeStore()
+    await sql(db => { for (let n = 0; n < 40; n++) db.exec(`INSERT INTO mk_memories(user_id,content,normalized_hash,memory_type,valid_from,created_at,updated_at) SELECT id,?,?,'note','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z' FROM users`, `Catatan ${n}`, `h${n}`) })
+    store.hooks.embed = () => setSemantic(cookie, false)
+    await sync(cookie)
+    expect(store.embedded).toHaveLength(32)
+    await runAlarm()
+    expect(store.vectors.size).toBe(0)
+    expect(store.embedded).toHaveLength(32)
+    expect((await status(cookie)).index).toBe('empty')
+  })
+
+  it('stays empty when a note or an account is deleted, with nothing left in the queue', async () => {
+    const { cookie } = await setup()
+    const store = fakeStore()
+    const other = await accountSession(cookie)
+    const { user } = await (await call('/api/auth/me', { cookie: other })).json<{ user: { id: number } }>()
+    const mine = await createMemory(cookie, 'Milik admin')
+    await createMemory(other, 'Milik anggota')
+    await sync(cookie)
+    await runAlarm()
+    expect(store.vectors.size).toBe(2)
+
+    await setSemantic(cookie, false)
+    // Before the emptying ran, and after it.
+    expect((await call(`/api/admin/users/${user.id}`, { method: 'DELETE', cookie })).status).toBe(200)
+    await runAlarm()
+    expect(store.vectors.size).toBe(0)
+    store.removed.length = 0
+    expect((await call(`/api/memokit/memories/${mine.id}`, { method: 'DELETE', cookie })).status).toBe(200)
+    expect(await queued()).toBe(1)
+    await runAlarm()
+    expect(await queued()).toBe(0)
+    expect(store.removed).toEqual([])
+  })
+
+  it('is emptied after an update from 0.1.6, where it was off already', async () => {
+    const { cookie } = await setup()
+    const store = fakeStore()
+    const indexed = await createMemory(cookie, 'Terindeks')
+    const edited = await createMemory(cookie, 'Lama')
+    await sync(cookie)
+    // As 0.1.6 left it: the setting off, one row kept, one vector whose row an edit dropped, and no sweep recorded.
+    await setSemantic(cookie, false)
+    await sql(db => db.exec("UPDATE mk_memories SET content='Baru' WHERE id=?", edited.id))
+    expect([...store.vectors.keys()].sort()).toEqual([`m:${indexed.id}`, `m:${edited.id}`].sort())
+    await runAlarm()
+    expect(store.vectors.size).toBe(0)
+    expect(await (await call(`/api/memokit/memories/${indexed.id}`, { cookie })).json()).toMatchObject({ content: 'Terindeks' })
+  })
+})
+
+it('masks a secret stored before its pattern was known, in strict mode too, without stopping the sync', async () => {
+  const { cookie } = await setup()
+  const store = fakeStore()
+  const old = await createMemory(cookie, 'Catatan lama')
+  await sql(db => db.exec("UPDATE mk_memories SET content='Kata sandi wifi rumah adalah melati123' WHERE id=?", old.id))
+  expect((await call('/api/admin/settings/memokit', { method: 'PUT', cookie, body: { changes: { 'memokit.privacyMode': 'strict' } } })).status).toBe(200)
+  await sync(cookie)
+  expect(store.vectors.has(`m:${old.id}`)).toBe(true)
+  expect(store.embedded.join()).not.toContain('melati123')
+  await call(`/api/memokit/memories/${old.id}?reason=wrong`, { method: 'DELETE', cookie })
+  expect(await (await call('/api/memokit/tombstones', { cookie })).text()).not.toContain('melati123')
 })

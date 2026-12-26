@@ -3,7 +3,7 @@ import type { RpcContext } from '@/server/plugin'
 import { fail, isFailure, parseSearch, sha256, type Failure, type Hit, type Hits, type Memory } from './contract'
 import { orphans, rebuildLinks } from './knowledge'
 import { searchFts, vectorHits } from './server'
-import { protect } from './privacy'
+import { mask, protect } from './privacy'
 import { documentText, vectorStore, type VectorStore } from './vectors'
 
 /** Vectorize returns its top-K neighbours, relevant or not; `memokit.semanticMinScore` drops the noise. */
@@ -12,6 +12,8 @@ const TOP_K = 50
 const FILTERED_TOP_K = 100
 const BATCH_SIZE = 32
 const MAX_BATCHES = 10
+/** Ids removed per call while the index is emptied. */
+const SWEEP_SIZE = 100
 const DAY = 86_400_000
 const rows = <T extends Record<string, SqlStorageValue>>(ctx: RpcContext, query: string, ...args: (string | number | null)[]) => ctx.sql.exec<T>(query, ...args).toArray()
 type PendingRow = { vector_id: string; user_id: number; space_id: number | null; entity_type: 'memory' | 'chunk'; entity_id: number; content: string; heading: string }
@@ -36,8 +38,64 @@ function startRun(ctx: RpcContext, uid: number, kind: 'vector_sync' | 'dream_cyc
 function finishRun(ctx: RpcContext, run: Run, status: 'ok' | 'error', summary: unknown): void {
   ctx.sql.exec('UPDATE mk_maintenance_runs SET status=?,summary_json=?,finished_at=? WHERE id=?', status, JSON.stringify(summary), new Date().toISOString(), run.id)
 }
-function schedule(ctx: RpcContext, delay = 1000): void {
-  void ctx.storage.setAlarm(Date.now() + delay)
+/** Runs the alarm within `delay`. An earlier alarm stays: a save or a settings change during a run asked for it. */
+async function schedule(ctx: RpcContext, delay = 1000): Promise<void> {
+  const due = Date.now() + delay
+  const current = await ctx.storage.getAlarm()
+  if (current === null || current > due) await ctx.storage.setAlarm(due)
+}
+const semanticOn = (ctx: RpcContext) => getSetting(ctx.sql, 'memokit.semanticSearch')
+
+/**
+ * Emptying the index while `memokit.semanticSearch` is off. The sweep removes every id this database ever gave out
+ * (AUTOINCREMENT never reuses one), not only those in `mk_vectors`: an edit drops its row there before the vector is
+ * replaced, and an interrupted sync stores vectors without a row. Progress is in the object's key-value storage, which
+ * backups leave out: a restored database starts over. The first sync after turning on deletes it.
+ */
+const SWEEP = 'memokit:index-sweep'
+type Sweep = { memory: number; chunk: number; done: boolean }
+const sweepState = (ctx: RpcContext) => ctx.storage.kv.get<Sweep>(SWEEP)
+
+/** Inside the write lock: the next ids to remove, or null when the index is empty or the setting is on again. */
+function nextSweep(ctx: RpcContext): { ids: string[]; dropped: number; next: Sweep } | null {
+  if (semanticOn(ctx)) return null
+  const at = sweepState(ctx) ?? { memory: 1, chunk: 1, done: false }
+  if (!at.done) {
+    const last = new Map(rows<{ name: string; seq: number }>(ctx, "SELECT name,seq FROM sqlite_sequence WHERE name IN ('mk_memories','mk_doc_chunks')").map(row => [row.name, row.seq]))
+    const next = { ...at }
+    const ids: string[] = []
+    while (ids.length < SWEEP_SIZE && next.memory <= (last.get('mk_memories') ?? 0)) ids.push(`m:${next.memory++}`)
+    while (ids.length < SWEEP_SIZE && next.chunk <= (last.get('mk_doc_chunks') ?? 0)) ids.push(`c:${next.chunk++}`)
+    if (ids.length) {
+      // Forget the rows before the vectors go: if this stops halfway and the setting is turned on, they are indexed again.
+      const dropped = rows(ctx, 'DELETE FROM mk_vectors WHERE vector_id IN (SELECT value FROM json_each(?)) RETURNING vector_id', JSON.stringify(ids)).length
+      return { ids, dropped, next }
+    }
+    ctx.storage.kv.put(SWEEP, { ...at, done: true } satisfies Sweep)
+  }
+  // Nothing is indexed while the setting is off, so a record deleted since has no vector.
+  ctx.sql.exec('DELETE FROM mk_vector_deletes')
+  return null
+}
+
+/** One bounded round of emptying. `remaining` asks for another. */
+async function emptyIndex(ctx: RpcContext): Promise<{ deleted: number; remaining: boolean }> {
+  const store = vectorStore(ctx.env)
+  if (!store) return { deleted: 0, remaining: false }
+  return serialized(ctx.sql, async () => {
+    let deleted = 0
+    for (let batch = 0; batch < MAX_BATCHES; batch++) {
+      const sweep = await ctx.write(() => nextSweep(ctx))
+      if (!sweep) return { deleted, remaining: false }
+      await store.remove(sweep.ids)
+      await ctx.write(() => {
+        ctx.sql.exec('DELETE FROM mk_vector_deletes WHERE vector_id IN (SELECT value FROM json_each(?))', JSON.stringify(sweep.ids))
+        ctx.storage.kv.put(SWEEP, sweep.next)
+      })
+      deleted += sweep.dropped
+    }
+    return { deleted, remaining: true }
+  })
 }
 function pendingDeletes(ctx: RpcContext): string[] {
   return rows<{ vector_id: string }>(ctx, 'SELECT vector_id FROM mk_vector_deletes ORDER BY queued_at,vector_id LIMIT ?', BATCH_SIZE).map(row => row.vector_id)
@@ -66,7 +124,7 @@ function pendingCount(ctx: RpcContext, uid: number): number {
     (SELECT count(*) FROM mk_doc_chunks c LEFT JOIN mk_vectors v ON v.vector_id='c:'||c.id WHERE c.user_id=? AND v.vector_id IS NULL) n`, uid, uid, uid).one().n
 }
 
-async function syncInternal(ctx: RpcContext, uid: number, store: VectorStore, enabled: boolean): Promise<{ upserted: number; deleted: number }> {
+async function syncInternal(ctx: RpcContext, uid: number, store: VectorStore): Promise<{ upserted: number; deleted: number }> {
   return serialized(ctx.sql, async () => {
     const run = await ctx.write(() => startRun(ctx, uid, 'vector_sync'))
     let upserted = 0
@@ -80,16 +138,18 @@ async function syncInternal(ctx: RpcContext, uid: number, store: VectorStore, en
           deleted += deletes.length
           continue
         }
-        if (!enabled) break
-        const raw = await ctx.write(() => pendingRows(ctx, uid))
+        // Asked again for each batch: once the setting is off, no further text is sent.
+        const raw = await ctx.write(() => {
+          if (!semanticOn(ctx)) return []
+          const pending = pendingRows(ctx, uid)
+          // From here the index holds vectors again, so the next time off starts a new sweep.
+          if (pending.length && sweepState(ctx)) ctx.storage.kv.delete(SWEEP)
+          return pending
+        })
         const items = await pendingItems(raw)
         if (!items.length) break
-        const mode = await ctx.write(() => getSetting(ctx.sql, 'memokit.privacyMode'))
-        const safeItems = items.map(item => protect(item.embedding_text, mode))
-        if (safeItems.some(isFailure)) throw new Error('Memori ditolak karena mengandung rahasia atau kunci API.')
-        const texts = safeItems.flatMap(item => isFailure(item) ? [] : [item.value])
-        if (texts.length !== items.length) throw new Error('Data embedding tidak valid.')
-        const embeddings = await store.embed(texts, 'document')
+        // Masked in strict mode too: refusing a text stored before a pattern was known would stop the whole sync.
+        const embeddings = await store.embed(items.map(item => mask(item.embedding_text)), 'document')
         if (embeddings.length !== items.length || embeddings.some(vector => vector.length !== 256 || vector.some(value => !Number.isFinite(value)))) {
           throw new Error('Workers AI mengembalikan jumlah vektor yang tidak sesuai.')
         }
@@ -114,16 +174,15 @@ async function syncInternal(ctx: RpcContext, uid: number, store: VectorStore, en
         upserted += items.length - stale.length
       }
       const pending = await ctx.write(() => {
-        const count = enabled ? pendingCount(ctx, uid) : ctx.sql.exec<{ n: number }>('SELECT count(*) n FROM mk_vector_deletes').one().n
+        const count = semanticOn(ctx) ? pendingCount(ctx, uid) : 0
         finishRun(ctx, run, 'ok', { upserted, deleted, pending: count })
         return count
       })
-      if (pending) schedule(ctx)
-      else schedule(ctx, DAY)
+      await schedule(ctx, pending ? 1000 : DAY)
       return { upserted, deleted }
     } catch (error) {
       await ctx.write(() => finishRun(ctx, run, 'error', { upserted, deleted, error: 'Sinkronisasi vektor gagal.' }))
-      schedule(ctx, 3_600_000)
+      await schedule(ctx, 3_600_000)
       throw error
     }
   })
@@ -188,21 +247,29 @@ function fuseRanked(fts: Hit[], vector: Hit[], limit: number): Hit[] {
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit).map(entry => entry.hit)
 }
 
-/** Incrementally drains deletes before upserts, with bounded external calls per invocation. */
+/** Incrementally drains deletes before upserts, with bounded external calls per invocation; empties the index while the setting is off. */
 export async function syncVectors(ctx: RpcContext, uid: number): Promise<{ upserted: number; deleted: number } | Failure> {
-  const enabled = await ctx.write(() => getSetting(ctx.sql, 'memokit.semanticSearch'))
+  const enabled = await ctx.write(() => semanticOn(ctx))
   if (!Number.isSafeInteger(uid) || uid < 1) return fail('Pengguna tidak valid.')
-  const hasDeletes = await ctx.write(() => pendingDeletes(ctx).length > 0)
-  if (!enabled && !hasDeletes) return { upserted: 0, deleted: 0 }
+  if (!enabled) {
+    try {
+      const { deleted, remaining } = await emptyIndex(ctx)
+      if (remaining) await schedule(ctx)
+      return { upserted: 0, deleted }
+    } catch {
+      await schedule(ctx, 3_600_000)
+      return fail('Indeks pencarian belum bisa dikosongkan. Akan dicoba lagi dalam satu jam.', 503)
+    }
+  }
   const store = vectorStore(ctx.env)
   if (!store) {
     const run = await ctx.write(() => startRun(ctx, uid, 'vector_sync'))
     await ctx.write(() => finishRun(ctx, run, 'error', { error: 'Layanan pencarian semantik (Workers AI / Vectorize) belum aktif di lingkungan ini.' }))
-    schedule(ctx, DAY)
+    await schedule(ctx, DAY)
     return fail('Layanan pencarian semantik (Workers AI / Vectorize) belum aktif di lingkungan ini.', 503)
   }
   try {
-    return await syncInternal(ctx, uid, store, enabled)
+    return await syncInternal(ctx, uid, store)
   } catch {
     return fail('Sinkronisasi vektor gagal. Pekerjaan tertunda akan dicoba lagi.', 503)
   }
@@ -235,29 +302,40 @@ export async function dreamCycle(ctx: RpcContext, uid: number): Promise<{ orphan
       rebuildLinks(ctx.sql, uid)
       return { orphans: orphans(ctx.sql, uid), near_duplicates: nearDuplicateCandidates(ctx, uid) }
     })
-    const vectors = vectorStore(ctx.env) ? await syncVectors(ctx, uid) : { upserted: 0, deleted: 0 }
+    // While the setting is off, the alarm empties the index; there is nothing to do per user.
+    const vectors = vectorStore(ctx.env, ctx.sql) ? await syncVectors(ctx, uid) : { upserted: 0, deleted: 0 }
     await ctx.write(() => finishRun(ctx, run, 'ok', { orphan_candidates: maintenance.orphans.length, near_duplicates: maintenance.near_duplicates, vectors }))
     return { ...maintenance, vectors }
   } catch {
     await ctx.write(() => finishRun(ctx, run, 'error', { error: 'Siklus perawatan gagal dijalankan.' }))
-    schedule(ctx, 3_600_000)
+    await schedule(ctx, 3_600_000)
     return fail('Siklus perawatan gagal dijalankan.', 503)
   }
 }
 
 export function vectorStatus(ctx: RpcContext, uid: number) {
   const enabled = Boolean(vectorStore(ctx.env, ctx.sql))
-  const pending = pendingCount(ctx, uid)
+  const on = semanticOn(ctx)
+  const pending = on ? pendingCount(ctx, uid) : 0
+  const index = on ? 'on' : !vectorStore(ctx.env) ? 'off' : sweepState(ctx)?.done ? 'empty' : 'emptying'
   const indexed = ctx.sql.exec<{ n: number }>('SELECT count(*) n FROM mk_vectors WHERE user_id=?', uid).one().n
   const lastRun = ctx.sql.exec<{ kind: string; status: string; summary_json: string; finished_at: string }>(
     'SELECT kind,status,summary_json,finished_at FROM mk_maintenance_runs WHERE user_id=? ORDER BY finished_at DESC,kind ASC LIMIT 1', uid).toArray()[0] ?? null
   const lastDream = ctx.sql.exec<{ summary_json: string }>("SELECT summary_json FROM mk_maintenance_runs WHERE user_id=? AND kind='dream_cycle' AND status='ok' ORDER BY id DESC LIMIT 1", uid).toArray()[0]
   const near_duplicates = lastDream ? JSON.parse(lastDream.summary_json).near_duplicates ?? [] : []
-  return { enabled, pending, indexed, lastRun, orphans: orphans(ctx.sql, uid), near_duplicates }
+  return { enabled, index, pending, indexed, lastRun, orphans: orphans(ctx.sql, uid), near_duplicates }
 }
 
-/** The Durable Object alarm drains queued work and runs the dream cycle daily. */
+/** The Durable Object alarm drains queued work and runs the dream cycle daily. While the setting is off, it empties the index first. */
 export async function alarm(ctx: RpcContext): Promise<void> {
+  let retry = false, remaining = false
+  if (!semanticOn(ctx)) {
+    try {
+      if ((await emptyIndex(ctx)).remaining) return await schedule(ctx)
+    } catch {
+      retry = true
+    }
+  }
   const state = await ctx.write(() => ({
     users: rows<{ user_id: number; last: string | null }>(ctx, `SELECT owner.user_id,
       (SELECT max(finished_at) FROM mk_maintenance_runs WHERE user_id=owner.user_id AND kind='dream_cycle') last
@@ -265,7 +343,6 @@ export async function alarm(ctx: RpcContext): Promise<void> {
     hasDeletes: pendingDeletes(ctx).length > 0,
     enabled: Boolean(vectorStore(ctx.env, ctx.sql)),
   }))
-  let retry = false, remaining = false
   for (const { user_id: uid, last } of state.users) {
     if (!last || Date.parse(last) + DAY <= Date.now()) {
       const cycle = await dreamCycle(ctx, uid)
@@ -277,13 +354,17 @@ export async function alarm(ctx: RpcContext): Promise<void> {
     if (state.enabled && pendingCount(ctx, uid)) remaining = true
   }
   // A deleted account may have no remaining rows to drive a per-user sync.
-  const store = vectorStore(ctx.env)
+  const store = vectorStore(ctx.env, ctx.sql)
   if (state.hasDeletes && store && !retry) {
     const ids = pendingDeletes(ctx)
-    if (ids.length) {
-      await store.remove(ids)
-      await ctx.write(() => { for (const id of ids) ctx.sql.exec('DELETE FROM mk_vector_deletes WHERE vector_id=?', id) })
-      remaining ||= pendingDeletes(ctx).length > 0
+    try {
+      if (ids.length) {
+        await store.remove(ids)
+        await ctx.write(() => { for (const id of ids) ctx.sql.exec('DELETE FROM mk_vector_deletes WHERE vector_id=?', id) })
+        remaining ||= pendingDeletes(ctx).length > 0
+      }
+    } catch {
+      retry = true
     }
   }
   if (remaining || state.users.length || retry) {
@@ -291,12 +372,12 @@ export async function alarm(ctx: RpcContext): Promise<void> {
       const next = user.last ? Date.parse(user.last) + DAY - Date.now() : DAY
       return next > 0 ? Math.min(delay, next) : delay
     }, DAY)
-    schedule(ctx, retry ? 3_600_000 : remaining ? 1000 : due)
+    await schedule(ctx, retry ? 3_600_000 : remaining ? 1000 : due)
   }
 }
 
 /** Called inside the DO write lock, after relevant record writes; coalesces work into one alarm. */
-const scheduledWrites = ['memokitCreateMemory', 'memokitUpdateMemory', 'memokitForgetMemory', 'memokitSaveDoc', 'memokitDeleteDoc', 'memokitDeleteSpace', 'memokitImportData', 'saveSettings', 'deleteUser']
+const scheduledWrites = ['memokitCreateMemory', 'memokitUpdateMemory', 'memokitForgetMemory', 'memokitSaveDoc', 'memokitDeleteDoc', 'memokitDeleteSpace', 'memokitImportData', 'saveSettings', 'deleteUser', 'authDeleteAccount']
 export function afterWrite(ctx: RpcContext, method: string, _result: unknown): void {
-  if (scheduledWrites.includes(method) && !isFailure(_result)) schedule(ctx)
+  if (scheduledWrites.includes(method) && !isFailure(_result)) void ctx.storage.setAlarm(Date.now() + 1000)
 }

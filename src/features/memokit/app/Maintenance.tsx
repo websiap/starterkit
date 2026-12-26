@@ -12,7 +12,7 @@ import { useOutletContext, Link } from 'react-router-dom'
 import { LOCALE } from '@/locale'
 
 type Status = {
-  enabled: boolean; pending: number; indexed: number
+  enabled: boolean; index: 'on' | 'off' | 'emptying' | 'empty'; pending: number; indexed: number
   lastRun: { kind: string; status: string; summary_json: string; finished_at: string } | null
   orphans: { id: number; content: string }[]
   near_duplicates: { first_id: number; second_id: number; similarity: number }[]
@@ -21,7 +21,11 @@ type ImportResult = { imported: number; skipped: number; redacted: boolean }
 const ENDPOINT = '/api/memokit'
 
 export default function Maintenance() {
-  const { data, error } = useQuery<Status>({ queryKey: [`${ENDPOINT}/status`] })
+  const { data, error } = useQuery<Status>({
+    queryKey: [`${ENDPOINT}/status`],
+    // Emptying goes on in the background; show its end without a reload.
+    refetchInterval: query => query.state.data?.index === 'emptying' ? 15_000 : false,
+  })
   const { user } = useOutletContext<Workspace>()
   const [jsonl, setJsonl] = useState('')
   const [failure, setFailure] = useState('')
@@ -68,7 +72,10 @@ export default function Maintenance() {
         <div className="rounded-md bg-muted p-3"><dt className="text-xs text-muted-foreground">Sudah diindeks</dt><dd className="font-medium">{data.indexed}</dd></div>
         <div className="rounded-md bg-muted p-3"><dt className="text-xs text-muted-foreground">Menunggu</dt><dd className="font-medium">{data.pending}</dd></div>
       </dl> : !error && <p role="status">Memuat status…</p>}
-      {data && !data.enabled && <p className="text-sm text-muted-foreground">Pencarian semantik belum aktif. Pencarian kata kunci tetap tersedia.</p>}
+      {data && !data.enabled && <p className="text-sm text-muted-foreground">{
+        data.index === 'emptying' ? 'Pencarian semantik dimatikan. Isi indeks sedang dihapus sedikit demi sedikit. Anda tidak perlu menunggu di halaman ini. Catatan dan dokumen Anda tetap ada.'
+          : data.index === 'empty' ? 'Pencarian semantik dimatikan dan indeksnya sudah kosong. Pencarian kata kunci tetap tersedia. Jika dinyalakan lagi di Pengaturan, indeks diisi ulang secara otomatis.'
+            : 'Pencarian semantik belum aktif. Pencarian kata kunci tetap tersedia.'}</p>}
       {data?.lastRun && <p className="text-sm text-muted-foreground">Terakhir: {data.lastRun.kind === 'dream_cycle' ? 'Siklus perawatan' : 'Sinkronisasi vektor'} — {data.lastRun.status === 'ok' ? 'berhasil' : 'gagal'} ({new Date(data.lastRun.finished_at).toLocaleString(LOCALE)})</p>}
       {user.role === 'admin' && <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" disabled={busy || !data?.enabled} onClick={() => trigger('sync')}><RefreshCw />Sinkronkan vektor</Button>

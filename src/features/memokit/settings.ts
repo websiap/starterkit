@@ -6,11 +6,11 @@ const declaration = defineSettings({
     'memokit.privacyMode': {
       section: 'memokit', type: 'select', default: 'mask', label: 'Jika terdeteksi rahasia',
       options: [{ value: 'mask', label: 'Samarkan rahasia' }, { value: 'strict', label: 'Tolak penyimpanan' }],
-      description: 'Filter bekerja sebelum data disimpan dan diindeks. Tidak semua rahasia bisa terdeteksi.',
+      description: 'Kata sandi, PIN, dan kunci API yang dikenali disamarkan atau ditolak sebelum disimpan. Tidak semuanya bisa dikenali, jadi sebaiknya jangan menyimpan kata sandi di sini. Catatan lama tidak diubah.',
     },
     'memokit.semanticSearch': {
-      section: 'memokit', type: 'boolean', default: true, label: 'Pencarian semantik',
-      description: 'Gunakan Workers AI dan Vectorize. Jika layanan tidak tersedia, pencarian tetap memakai kata kunci.',
+      section: 'memokit', type: 'boolean', default: true, label: 'Pencarian semantik (menurut arti)',
+      description: 'Isi catatan dan dokumen semua akun dikirim ke Workers AI, lalu disimpan sebagai indeks di Vectorize. Keduanya ada di akun Cloudflare Anda. Jika dimatikan: teks baru tidak dikirim lagi, isi indeks dihapus sedikit demi sedikit secara otomatis, dan pencarian memakai kata kunci. Catatan dan dokumen Anda tetap ada. Jika dinyalakan lagi: indeks diisi ulang dari semua catatan dan dokumen. Lihat kemajuannya di menu Perawatan.',
     },
     'memokit.semanticMinScore': {
       section: 'memokit', type: 'number', default: 0.5, min: 0, max: 1, step: 0.01, label: 'Ambang kemiripan semantik',
