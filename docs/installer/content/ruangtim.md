@@ -13,7 +13,7 @@ Evidence: `src/features/ruangtim/client.ts` (Tugas Saya, Pesan, Jadwal Saya), `a
 ## Kalimat pembuka
 
 ```text
-Siapa mengerjakan apa, kapan selesai, dan apa kabarnya, semua terlihat di satu tempat. Pekerjaan tidak lagi tercecer di banyak grup chat.
+Siapa mengerjakan apa, kapan selesai, dan apa kabarnya, semua terlihat di satu tempat.
 ```
 
 ## Untuk siapa
@@ -31,7 +31,7 @@ Pemimpin tim yang ingin tahu pekerjaan mana yang terlambat
 Buat ruang untuk tiap tim dan proyek; isinya hanya terlihat anggotanya dan administrator
 Catat tugas dengan penanggung jawab, tenggat, ceklis, dan berkas
 Geser tugas di papan dari antrean sampai selesai
-Mengobrol di ruang atau berdua, dengan berkas dan pesan suara
+Mengobrol di ruang atau berdua, dengan berkas dan suara; administrator bisa menjangkau semua obrolan
 Kirim pengumuman, lalu tahu siapa yang sudah membacanya
 Atur jadwal dan rapat, juga yang berulang
 Ajukan pertanyaan rutin, misalnya "Ada kendala hari ini?"
@@ -39,7 +39,7 @@ Simpan dokumen dan berkas tiap ruang, sampai 25 MB per berkas
 Lihat tugas yang selesai dan terlambat per orang
 Undang orang dengan tautan; orang luar tidak bisa mendaftar sendiri
 Baca papan dan obrolan terakhir tanpa internet; menulis tetap perlu internet
-Coba dulu dengan data contoh, lalu hapus sekaligus
+Belum ada notifikasi di HP: pesan dan tugas baru hanya terlihat saat aplikasi dibuka
 ```
 
 ## Alamat demo

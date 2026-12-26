@@ -37,6 +37,8 @@ Buat voucher, flash sale, dan tambahan yang ditawarkan saat checkout
 Pembeli yang sudah lunas bisa memberi bintang dan ulasan; Anda bisa membalas
 Lihat jumlah kunjungan, klik tiap blok, dan penjualan
 Salin produk digital dari akun lynk.id Anda; filenya Anda unggah sendiri
+Satu pesanan untuk satu produk; belum ada keranjang belanja atau pengembalian uang
+Periksa pesanan baru di Beranda; Anda belum tentu mendapat email saat ada yang membeli
 Wajib punya server email: tanpa itu toko belum bisa menerima pesanan
 ```
 

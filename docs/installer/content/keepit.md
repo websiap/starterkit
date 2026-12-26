@@ -36,7 +36,8 @@ Kelompokkan dengan tag dan daftar
 Undang orang lain yang punya akun untuk melihat atau mengisi satu daftar
 Pindahkan bookmark dari browser atau dari Karakeep
 Nyalakan AI untuk memberi tag dan ringkasan otomatis; awalnya mati
-Di laptop Anda bisa menyimpan tautan, mencari, membuka, dan menghapus
+Di laptop Anda hanya bisa menyimpan tautan, mencari, membuka, menghapus, dan mengimpor
+Sebagian situs menolak dibaca; yang tersimpan hanya alamat dan judulnya
 Aplikasi Karakeep berbahasa Inggris dan dibuat pihak lain
 ```
 
