@@ -414,4 +414,10 @@ export const migrations = [
   );
   CREATE UNIQUE INDEX event_mail_templates_scope ON event_mail_templates(COALESCE(event_id, 0), kind);`,
   },
+  {
+    // Nobody joins the team by signing up: src/project/settings.overrides.ts hides the setting, so it cannot be turned on
+    // again, and this removes the value of an app where an admin had turned it on. Existing accounts stay.
+    name: 'event_0013_close_signup',
+    sql: `DELETE FROM settings WHERE key = 'auth.publicSignup';`,
+  },
 ]

@@ -27,7 +27,7 @@ import { invalidateEventCache } from './cache'
 // checkout, and check-in. Migrations are named `event_*` and RPC methods start with `event`.
 const plugin = definePlugin({
   name: 'event',
-  after: ['auth'],
+  after: ['auth', 'settings'],
   migrations,
   rowlessTables: ['event_rate', 'event_checkin_sessions'],
   // Asks Duitku about overdue transactions, expires overdue orders, sends emails, and waits for the next deadline.
