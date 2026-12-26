@@ -227,6 +227,8 @@ const catalog: Catalog = {
   'Kata sandi Anda': 'Kata laluan anda',
   'Memeriksa…': 'Menyemak…',
   'Unduhan dimulai. Jika tidak mulai dalam beberapa detik, ulangi.': 'Muat turun telah bermula. Jika tidak bermula dalam beberapa saat, cuba semula.',
+  'Foto dan file tidak ikut': 'Foto dan fail tidak disertakan',
+  'Foto dan file yang tersimpan di aplikasi ini tidak ada di dalam file backup. Semuanya tetap tersimpan di akun Cloudflare pemilik aplikasi. Simpan juga file aslinya.': 'Foto dan fail yang disimpan dalam aplikasi ini tiada dalam fail sandaran. Semuanya kekal dalam akaun Cloudflare pemilik aplikasi. Simpan juga fail asalnya.',
   'Memulihkan production': 'Memulihkan pangkalan data produksi',
   'Untuk mengembalikan database production setelah kesalahan, gunakan point-in-time recovery dari Cloudflare (hingga 30 hari ke belakang), bukan file ini.': 'Untuk memulihkan pangkalan data produksi selepas berlaku kesilapan, gunakan point-in-time recovery daripada Cloudflare (sehingga 30 hari ke belakang), bukan fail ini.',
   'Backup': 'Sandaran',

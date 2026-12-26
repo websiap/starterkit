@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useOutletContext } from 'react-router-dom'
 import { ChevronRight, Download, Info, ShieldAlert } from 'lucide-react'
 import { you } from '@/app.config'
+import { backupNotes } from '@/features/backup/admin/notes'
 import type { BackupInfo, BackupMode } from '@/features/backup/contract'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -20,8 +21,6 @@ import { rich } from '@/ui/rich'
 
 const ENDPOINT = '/api/admin/backup'
 const number = new Intl.NumberFormat(LOCALE)
-/** Notes from plugins (`backupNote` in a client): what this file leaves out, such as uploaded files. */
-const notes = clients.flatMap(client => client.backupNote ? [client.backupNote] : [])
 
 function size(bytes: number) {
   if (bytes < 1024) return `${number.format(bytes)} B`
@@ -145,7 +144,7 @@ export default function Backup() {
       </CardContent>
     </Card>
 
-    {notes.map((Note, index) => <Note key={index} />)}
+    {backupNotes(clients, data?.files ?? false).map((Note, index) => <Note key={index} />)}
 
     <Alert role="note">
       <Info aria-hidden />
