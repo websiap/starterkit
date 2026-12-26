@@ -19,6 +19,14 @@ No Waku runtime or RSC. No copying source secrets, local databases, deployment t
 - Branding, gate and encrypted provider configuration preserve source validation, logo size limits, admin password confirmation, connection testing and previous-webhook-key grace period. Admin overrides take precedence over per-site `BRAND` seed and defaults.
 - Deployment uses the starter Vite Worker build and emits site-specific Wrangler configs. Separate Worker/DO per institution; never reuse a source deployed Ledger namespace automatically. Imports are explicit, authenticated and idempotent.
 
+## Rules since 0.1.1
+
+- **Where a gate leads** (`targets.ts`, decided in the Durable Object for the page, `/api/infaq`, the payment, and the status page): an address in `?link=` counts only when it is exactly the URL of an active material, or its host is that of `homeUrl` or of a listed host (setting `infaq.hosts`). Hosts compare with ports and without `www.`; addresses with userinfo, a backslash, or control characters are refused. A refused address behaves like none: `homeUrl`, or `/links` when that is empty. The status page checks the stored address again, because 0.1.0 stored any.
+- **Archived materials** are closed: `/l/<id>` says so (404), no payment or voucher is taken (410), and no public answer names the address, also not through `?link=` with that exact address. A paid payment keeps its content; an unpaid one of an archived material shows none.
+- **Brand defaults**: neutral for a new database (`DEFAULT_BRAND`); a database in use before 0.1.1 keeps `LEGACY_BRAND` as its base (`infaq.brand_base`, set once by a migration). `/favicon.ico` and `/apple-touch-icon.png` are routes, not files, for the same reason.
+- **Email to Duitku**: only POP sends one. Without one, POP is refused (503) and QRIS works; no default address is ever sent for a new install.
+- **Limits** (`limits.ts`, the starter's attempts table, 15-minute window, per IPv4 address or IPv6 /64): 200 created payments, 20 wrong voucher codes. Not limited: the webhook, the payment status.
+
 ## Verification
 
 Typecheck and production build; focused existing/adapted payment, settings, reporting, auth/access and deployment checks. Exercise real local Hono routes in workerd for setup/login, links, vouchers, payment creation errors, webhook rejection, reports/export, branding and import. Browser proof for public gate, skip/link navigation, status and authenticated admin surfaces. Gateway network calls use isolated deterministic test doubles only in checks; no fake payment fallback in application code. Live Duitku settlement and production deployment remain unverified unless credentials and authorization are supplied.

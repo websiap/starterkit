@@ -25,3 +25,6 @@ Implementation layout: one plugin, `src/features/infaqlink/`: domain modules `*.
 
 No production deployment or real Duitku settlement attempted. Protocol checks use isolated test spies, never application fallbacks. Local browser testing created admin `infaq-check`, a material, voucher, voucher transaction, imported material and a changed tagline in the new InfaqLink local database only. Source repository/data/secrets remain untouched. Browser control returned to user; restoring its original `http://localhost:5173/admin` failed because that server was unavailable.
 
+## Progress log
+
+- 2026-12-27: 0.1.1 prepared, not tagged: open redirect, archived materials, neutral brand defaults, limits, voucher message (rules in SPEC, "Rules since 0.1.1"). A database made with the 0.1.0 code was opened with the new code in a browser. No call to a real Duitku.
