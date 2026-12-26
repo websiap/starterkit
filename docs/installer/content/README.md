@@ -35,7 +35,9 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `event/contoh-isi.mjs`, `event/contoh-sampul-*.jpg` | an invented community with drawn covers, for new screenshots (the app's own `bun run seed:demo` stops, because its event dates have passed) |
 | `kioslink.md`, `kioslink/*.webp` | the whole page, checked against tag `kioslink/v0.2.0`, notes for its two versions, and its screenshots |
 | `kioslink/contoh-isi.mjs`, `kioslink/contoh-*.jpg` | an invented seller of digital goods with drawn pictures and four weeks of orders, for new screenshots |
-| the 18 other `<app>.md` | only the summary so far, with the tag it was checked against |
+| `keepit.md`, `keepit/*.webp` | the whole page, checked against tag `keepit/v0.3.0`, notes for its four versions, and its screenshots |
+| `keepit/contoh-isi.mjs`, `keepit/contoh-foto.jpg` | invented bookmarks at addresses that do not exist, and a drawn picture, for new screenshots |
+| the 17 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
