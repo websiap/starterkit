@@ -146,6 +146,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-26**: Public signup closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count (an account reads every conversation and lead and writes to customers). Test: `closed-signup.test.ts`. Release notes for 0.1.3 written; they also describe auto replies, which that version would carry.
 - **2026-12-24**: Released `sapabot/v0.1.2` (steps 8.3, 8.4, and 8.11a) at `880969eb42`, before the menus, by the user's decision.
 - **2026-12-23**: Step 8.11 built: an empty page offers a menu with replies for the kind of business, switched off until the gaps are filled. Checked in the browser at 1280 and 375 px on a copy of the local data. Steps 8.5 to 8.11 are done; no real account was used.
 - **2026-12-23**: Step 8.10 built: the Inbox names the fixed reply behind a message, shows the label of a typed number and why a send failed; the AI knows which answers were not its own; menus start no analysis and no follow-up. Checked in the browser at 1280, 768, and 375 px on a copy of the local data, with a stand-in for GOWA: no sideways scroll any more.

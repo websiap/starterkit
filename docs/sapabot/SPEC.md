@@ -26,7 +26,7 @@ Follow `AGENTS.md`: import from `main`; copy patterns and tests from sibling `us
 
 | Area | Source | What to Reuse |
 |---|---|---|
-| Auth, roles, sessions, Google login | `main` (`src/features/auth`) | Full multi-user `admin` / `member` auth (replaces Forja's HTTP Basic Auth). |
+| Auth, roles, sessions, Google login | `main` (`src/features/auth`) | Full multi-user `admin` / `member` auth (replaces Forja's HTTP Basic Auth). Public signup is closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count; only an admin adds staff. |
 | Encrypted secrets & settings UI | `main` (`src/features/settings`) | `defineSettings` with `type: 'secret'` encrypted via `SETTINGS_KEY` (replaces plaintext D1 settings & manual `wrangler secret` for provider/channel keys). |
 | Outgoing SMTP email + outbox | `main` (`src/features/mail`) | Handoff email notifications to owner (with optional Resend fallback if needed). |
 | Backup & restore + WriteLock | `main` (`src/features/backup`, `src/server/lock.ts`) | Automatic SQLite backup; `rowlessTables` for derived vector tracking. |

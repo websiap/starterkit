@@ -2,16 +2,19 @@
 
 Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sapabot/PLAN.md`.
 
-## Where the work stands (2026-12-24)
+## Where the work stands (2026-12-26)
 
 - **Branch and worktree**: `usecase/sapabot` at `../websiap-starterkit-sapabot`.
 - **Released**: `sapabot/v0.1.2`, tagged on 2026-12-24 (`880969eb42`): WhatsApp customers who hide their number (step 8.11a; SPEC section 5), not tried with a real account yet. It also holds steps 8.3 and 8.4, but no page for them. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.1` (`d3aeb1ab87`) and `sapabot/v0.1.0` (`32d0cea164`). None has a GitHub Release.
 - **Current goal**: "Balasan otomatis", fixed replies and menus without AI (SPEC section 7, approved by the user on 2026-12-23 with decisions 11 to 13; PLAN Phase 8).
-- **Done, not pushed, not released**: the commits after `880969eb42` (steps 8.5 to 8.11, one commit per step).
+- **Done, committed, not pushed**: Public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account reads every conversation and lead; an admin adds staff on `/admin/users`. The notes of 0.1.3 are in `src/project/release-notes.md`.
+- **Pushed, not released**: the commits after `880969eb42` (steps 8.5 to 8.11, one commit per step).
   With them, replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox names them. An empty page offers an example per kind of business.
-- **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass.
+- **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass (2026-12-26).
 
 ## Next
+
+The user decides whether 0.1.3 is released from this branch before step 8.12: it would carry auto replies, which no real account has tried, and its notes describe them. It brings new migrations, so there is no way back to v0.1.2.
 
 PLAN step 8.12: try everything with the user's own Telegram, WhatsApp Cloud API, and GOWA accounts (TC-34), raise the Graph API version, and update `installer.json`. It cannot start without those accounts, and sends real messages: ask first.
 
