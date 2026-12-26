@@ -2,8 +2,12 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
+import { FilesNote, backupNotes } from '@/features/backup/admin/notes'
+import { hasBucket } from '@/features/backup/bucket'
 import { ROWLESS_TABLES, backupFileName } from '@/features/backup/dump'
 import { lockOf } from '@/server/db'
+import wrangler from '../wrangler.jsonc?raw'
+import { bucketNames } from '../scripts/lib/r2'
 import { PASSWORD, accountSession, bootstrapAdmin, call } from './helpers'
 
 const member = (admin: string) => accountSession(admin)
@@ -37,6 +41,28 @@ describe('GET /api/admin/backup', () => {
     // The starter's two, plus any short-lived tables a project adds to ROWLESS_TABLES.
     expect(info.excludedRows).toEqual(ROWLESS_TABLES.filter(name => info.tables.some(table => table.name === name)))
     expect(info.excludedRows).toEqual(expect.arrayContaining(['auth_sessions', 'auth_attempts']))
+  })
+})
+
+describe('the note about uploaded files', () => {
+  it('knows whether the Worker binds a bucket, whichever way this project is set up', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { files } = await (await call('/api/admin/backup', { cookie })).json<{ files: boolean }>()
+    expect(files).toBe(bucketNames(JSON.parse(wrangler.replace(/^\s*\/\/.*$/gm, ''))).length > 0)
+  })
+
+  it('finds a bucket under any name, and takes no other binding for one', () => {
+    class R2Bucket {}
+    expect(hasBucket({ DB: env.DB, AUTH_PEPPER: 'x', PHOTOS: new R2Bucket() })).toBe(true)
+    expect(hasBucket({ DB: env.DB, AUTH_PEPPER: 'R2Bucket', LIMIT: 5, OFF: null, MISSING: undefined })).toBe(false)
+  })
+
+  it('shows the default only for an app with a bucket and no note of its own', () => {
+    const [A, B] = [() => null, () => null]
+    expect(backupNotes([{}], false)).toEqual([])
+    expect(backupNotes([{}], true)).toEqual([FilesNote])
+    expect(backupNotes([{ backupNote: A }, {}, { backupNote: B }], true)).toEqual([A, B])
+    expect(backupNotes([{ backupNote: A }], false)).toEqual([A])
   })
 })
 
