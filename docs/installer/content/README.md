@@ -9,7 +9,7 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `vaultkit.md` | the whole page of VaultKit, checked against tag `vaultkit/v0.6.0`, and notes for its seven versions |
 | `vaultkit/*.webp` | its screenshots, in the order to upload them |
 | `vaultkit/contoh-isi.json` | invented vault contents, for new screenshots only: never uploaded to the installer |
-| `resto.md`, `resto/*.webp` | the whole page, checked against tag `resto/v0.3.0`, notes for its three versions, and its screenshots |
+| `resto.md`, `resto/*.webp` | the whole page, checked against tag `resto/v0.3.1`, notes for its four versions, and its screenshots |
 | `contoh.mjs`, `resto/contoh-isi.mjs` | scripts that fill a throwaway copy of an app with invented data, for new screenshots: local addresses only |
 | `school-payment.md`, `school-payment/*.webp` | the whole page, checked against tag `school-payment/v0.8.1`, notes for its eleven versions, and its screenshots |
 | `school-payment/contoh-isi.mjs`, `school-payment/contoh-bukti.png` | finishes the example data of the app (`bun run seed`) for the screenshots; the proof of transfer is a drawing |
@@ -74,7 +74,7 @@ Enforced by `src/features/installer/contract.ts` (`PAGE_LIMITS`, `APP_LIMITS`).
 
 ## Taking screenshots again
 
-1. Put the tag in a throwaway folder (`git archive resto/v0.3.0 | tar xf - -C <folder>`), run `bun install --frozen-lockfile` and `bun run dev --port 5181 --strictPort` there. It has its own empty data. Never use an app's own worktree or a real installation.
+1. Put the tag in a throwaway folder (`git archive resto/v0.3.1 | tar xf - -C <folder>`), run `bun install --frozen-lockfile` and `bun run dev --port 5181 --strictPort` there. It has its own empty data. Never use an app's own worktree or a real installation.
 2. Fill it: `bun docs/installer/content/<app>/contoh-isi.mjs http://localhost:5181`. The script makes the local admin account, and refuses a database that already has contents and any address that is not local.
 3. Laptop pictures are 1200×750; phone pictures are 390×780 at 1.5 times the size (585×1170). WebP, Indonesian browser, light colors.
 
