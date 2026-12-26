@@ -74,13 +74,14 @@ function InboxOf({ products }: { products: ProductSummary[] }) {
   const byId = new Map(products.map(item => [item.id, item]))
   const id = Number(selected) || null
 
-  return <div className="-mx-5 -mb-12 -mt-5 flex h-[calc(100dvh-3.5rem)] min-h-0 md:-m-8">
+  // The app's <main> grows with its widest content: `contain` keeps long names and unbroken text from widening the page.
+  return <div className="-mx-5 -mb-12 -mt-5 flex [contain:inline-size] break-words h-[calc(100dvh-3.5rem)] min-h-0 md:-m-8">
     <section aria-label="Daftar percakapan" className={cn('flex w-full min-w-0 flex-col border-r lg:w-[340px] lg:shrink-0', id && 'hidden lg:flex')}>
       <div className="space-y-3 border-b p-3">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Produk">
           <Chip active={!product} onClick={() => setProduct('')}>Semua produk{counts?.total ? ` · ${counts.total}` : ''}</Chip>
           {products.map(item => <Chip key={item.id} active={product?.id === item.id} onClick={() => setProduct(item.slug)}>
-            <ProductMark product={item} className="size-4 text-[9px]" />{item.name}{counts?.products[item.id] ? ` · ${counts.products[item.id]}` : ''}
+            <ProductMark product={item} className="size-4 text-[9px]" /><span className="min-w-0 truncate">{item.name}</span>{counts?.products[item.id] ? ` · ${counts.products[item.id]}` : ''}
           </Chip>)}
         </div>
         <div className="relative">
@@ -112,12 +113,12 @@ function InboxOf({ products }: { products: ProductSummary[] }) {
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return <button type="button" aria-pressed={active} onClick={onClick}
-    className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary">{children}</button>
+    className="flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary">{children}</button>
 }
 
 function ProductChip({ product }: { product?: ProductSummary }) {
   if (!product) return null
-  return <span className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: `color-mix(in srgb, ${product.color} 14%, transparent)`, color: product.color }}>
+  return <span className="max-w-40 shrink-0 truncate rounded-full px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: `color-mix(in srgb, ${product.color} 14%, transparent)`, color: product.color }}>
     {product.name}
   </span>
 }
@@ -211,7 +212,7 @@ function ThreadPane({ id, products, onBack }: { id: number; products: Map<number
       <ol className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" aria-label="Pesan" aria-live="polite">
         {data.messages.map(message => <StaffMessage key={message.id} message={message} visitor={data.visitor.name} productSlug={product?.slug} />)}
         {pending.filter(item => !shown.has(item.clientId)).map(item => <li key={item.clientId} className={cn('ml-auto max-w-[80%] space-y-1 text-right', item.failed && 'opacity-90')}>
-          <p className={cn('inline-block whitespace-pre-wrap rounded-xl px-3 py-2 text-left text-sm opacity-70', item.internal ? 'border border-amber-300 bg-amber-50 text-amber-950' : 'bg-primary text-primary-foreground')}>{item.body}</p>
+          <p className={cn('inline-block max-w-full whitespace-pre-wrap rounded-xl px-3 py-2 text-left text-sm opacity-70', item.internal ? 'border border-amber-300 bg-amber-50 text-amber-950' : 'bg-primary text-primary-foreground')}>{item.body}</p>
           <p className="text-xs text-muted-foreground">
             {item.failed
               ? <button type="button" className="inline-flex items-center gap-1 text-destructive underline"
@@ -263,17 +264,17 @@ function StaffMessage({ message, visitor, productSlug }: { message: Message; vis
   const who = message.role === 'visitor' ? visitor : message.role === 'ai' ? 'Asisten AI' : message.role === 'note' ? `${message.author} · catatan internal` : message.author
   return <li className={cn('max-w-[80%] space-y-1', mine && 'ml-auto text-right')}>
     <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">{who}</span> · <time dateTime={new Date(message.created_at).toISOString()}>{time.format(new Date(message.created_at))}</time></p>
-    <p className={cn('inline-block whitespace-pre-wrap rounded-xl px-3 py-2 text-left text-sm',
+    <p className={cn('inline-block max-w-full whitespace-pre-wrap rounded-xl px-3 py-2 text-left text-sm',
       message.role === 'note' ? 'border border-amber-300 bg-amber-50 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100'
         : message.role === 'staff' ? 'bg-primary text-primary-foreground' : 'bg-muted')}>{message.body}</p>
     {message.cards.length > 0 && <ul className="space-y-1 text-xs">{message.cards.map(card => card.type === 'source'
-      ? <li key={`s${card.article_id}`}><a href={`/p/${productSlug}/bantuan/artikel/${card.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
-          <FileText className="size-3.5" aria-hidden="true" />Sumber: {card.title}</a></li>
+      ? <li key={`s${card.article_id}`}><a href={`/p/${productSlug}/bantuan/artikel/${card.slug}`} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 underline-offset-2 hover:underline">
+          <FileText className="size-3.5" aria-hidden="true" /><span className="min-w-0">Sumber: {card.title}</span></a></li>
       : card.type === 'page'
-      ? <li key={`w${card.page_id}`}><a href={card.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
-          <Globe className="size-3.5" aria-hidden="true" />Sumber: {card.title}</a></li>
-      : <li key={`p${card.post_id}${card.action}`}><Link to={`${workspacePath(productSlug ?? '', 'masukan')}?view=${card.post_id}`} className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
-          <Lightbulb className="size-3.5" aria-hidden="true" />{{ created: 'Membuat', voted: 'Mendukung', commented: 'Mengomentari' }[card.action]} masukan: {card.title}</Link></li>)}</ul>}
+      ? <li key={`w${card.page_id}`}><a href={card.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 underline-offset-2 hover:underline">
+          <Globe className="size-3.5" aria-hidden="true" /><span className="min-w-0">Sumber: {card.title}</span></a></li>
+      : <li key={`p${card.post_id}${card.action}`}><Link to={`${workspacePath(productSlug ?? '', 'masukan')}?view=${card.post_id}`} className="inline-flex max-w-full items-center gap-1 underline-offset-2 hover:underline">
+          <Lightbulb className="size-3.5" aria-hidden="true" /><span className="min-w-0">{{ created: 'Membuat', voted: 'Mendukung', commented: 'Mengomentari' }[card.action]} masukan: {card.title}</span></Link></li>)}</ul>}
   </li>
 }
 

@@ -31,7 +31,7 @@ export function PostSheet({ product, boards, id, ids, onClose, onOpen }: { produ
   return <>
     <DetailDrawer open={id !== null} onOpenChange={open => { if (!open) onClose() }} loading={post.isPending} error={post.error?.message} onRetry={() => void post.refetch()}
       title={data?.title ?? 'Masukan'} status={data && <StatusBadge status={data.status} />}
-      subtitle={data && <>{data.board.name} · {SOURCE_LABELS[data.source]} · {data.author?.name ?? 'Tanpa penulis'} · {date.format(new Date(data.created_at))}</>}
+      subtitle={data && <>{data.board.name} · {SOURCE_LABELS[data.source]} · <span className="[overflow-wrap:anywhere]">{data.author?.name ?? 'Tanpa penulis'}</span> · {date.format(new Date(data.created_at))}</>}
       onPrevious={at > 0 ? () => onOpen(ids[at - 1]!) : undefined} onNext={at >= 0 && at < ids.length - 1 ? () => onOpen(ids[at + 1]!) : undefined}
       actions={data && <div className="flex flex-wrap items-center gap-2">
         <select aria-label="Status" className={selectClass} value={data.status} onChange={event => void update({ status: event.target.value })}>
@@ -47,7 +47,7 @@ export function PostSheet({ product, boards, id, ids, onClose, onOpen }: { produ
         {data.board.is_public && data.merged_into === null && <Button variant="ghost" size="sm" asChild><a href={`/p/${product.slug}/masukan/${data.slug}`} target="_blank" rel="noreferrer"><ExternalLink />Portal</a></Button>}
         <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setRemoving(true)}><Trash2 />Hapus</Button>
       </div>}>
-      {data && <div className="space-y-6 p-4 sm:p-6">
+      {data && <div className="space-y-6 break-words p-4 sm:p-6">
         <div className="flex gap-6 text-sm">
           <span><b className="tabular-nums">{data.vote_count}</b> suara</span>
           <span><b className="tabular-nums">{data.comment_count}</b> komentar</span>
@@ -87,8 +87,8 @@ function Comments({ product, post }: { product: ProductSummary; post: PostDetail
   const remove = (comment: Comment) => request(`/api/feedback/comments/${comment.id}?productId=${product.id}`, 'DELETE').catch(failed)
   const top = post.comments.filter(comment => comment.parent_id === null)
   const view = (comment: Comment) => <div className={`rounded-md p-3 ${comment.internal ? 'border border-amber-300 bg-amber-50 dark:bg-amber-950/30' : 'border'}`}>
-    <div className="flex items-center gap-2 text-sm">
-      <b>{comment.author.name}</b>
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <b className="min-w-0">{comment.author.name}</b>
       {comment.author.kind === 'staff' && !comment.internal && <span className="rounded-full bg-primary px-2 text-xs font-semibold text-primary-foreground">Tim</span>}
       {comment.internal && <span className="rounded-full bg-amber-200 px-2 text-xs font-semibold text-amber-900">Catatan internal</span>}
       {comment.post_id !== post.id && <span className="text-xs text-muted-foreground">dari masukan yang digabung</span>}

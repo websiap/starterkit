@@ -567,8 +567,8 @@ function MessageBubble({ message, onArticle }: { message: Message; onArticle: (i
   return <li className={`max-w-[85%] space-y-0.5 ${mine ? 'ml-auto text-right' : ''}`}>
     {who && <p className="text-xs font-medium text-muted-foreground">{who}</p>}
     {message.role === 'ai'
-      ? <div className="fb-prose inline-block rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-left text-[15px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(message.body) }} />
-      : <p className={`inline-block whitespace-pre-wrap px-3 py-2 text-left ${mine ? 'rounded-2xl rounded-br-md bg-primary text-primary-foreground' : 'rounded-2xl rounded-bl-md bg-muted'}`}>{message.body}</p>}
+      ? <div className="fb-prose inline-block max-w-full rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-left text-[15px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(message.body) }} />
+      : <p className={`inline-block max-w-full whitespace-pre-wrap px-3 py-2 text-left ${mine ? 'rounded-2xl rounded-br-md bg-primary text-primary-foreground' : 'rounded-2xl rounded-bl-md bg-muted'}`}>{message.body}</p>}
     <Cards cards={message.cards} onArticle={onArticle} />
     <p className="text-[11px] text-muted-foreground">{ago(message.created_at)}</p>
   </li>
@@ -579,7 +579,7 @@ function TurnBubble({ turn, onArticle }: { turn: Turn; onArticle: (id: number) =
   return <li className="max-w-[85%] space-y-0.5">
     <p className="text-xs font-medium text-muted-foreground">{product.assistant ?? 'Asisten'} · AI</p>
     {turn.text
-      ? <div className="fb-prose inline-block rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-[15px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(turn.text) }} />
+      ? <div className="fb-prose inline-block max-w-full rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-[15px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(turn.text) }} />
       : <p className="inline-flex items-center gap-1 rounded-2xl rounded-bl-md bg-muted px-3 py-3" aria-label="Asisten sedang mengetik">
           {[0, 150, 300].map(delay => <span key={delay} className="size-1.5 animate-bounce rounded-full bg-foreground/50" style={{ animationDelay: `${delay}ms` }} />)}
         </p>}

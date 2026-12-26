@@ -74,7 +74,7 @@ export async function portalPage(c: Context<Env>, product: Product, meta: Meta, 
       <Link href="/src/features/feedback/portal/portal.css" rel="stylesheet" />
       <style dangerouslySetInnerHTML={{ __html: `:root{--primary:${color};--primary-foreground:#fff;--ring:${color}}` }} />
     </head>
-    <body class="min-h-screen bg-background font-sans text-foreground antialiased">
+    <body class="min-h-screen bg-background font-sans text-foreground antialiased break-words">
       <header style={`background:color-mix(in srgb, ${color} 12%, white)`}>
         <div class="mx-auto max-w-6xl px-4 pt-5">
           <div class="flex flex-wrap items-center gap-3">

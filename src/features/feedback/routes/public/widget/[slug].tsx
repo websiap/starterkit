@@ -36,7 +36,7 @@ export const GET: Handler<Env> = async (c) => {
       <Link href="/src/features/feedback/widget/widget.css" rel="stylesheet" />
       <style dangerouslySetInnerHTML={{ __html: `:root{--primary:${color};--primary-foreground:#fff;--ring:${color}}` }} />
     </head>
-    <body class="h-dvh overflow-hidden bg-background font-sans text-foreground antialiased">
+    <body class="h-dvh overflow-hidden break-words bg-background font-sans text-foreground antialiased">
       <div id="fw-root" class="h-full" />
       <script id="fw-data" type="application/json" dangerouslySetInnerHTML={{ __html: scriptJson(data) }} />
       <Script src="/src/features/feedback/widget/boot.ts" />

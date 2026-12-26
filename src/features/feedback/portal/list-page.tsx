@@ -32,7 +32,7 @@ export async function listPage(c: Context<Env>, boardSlug: string | null) {
   const boardName = new Map(boards.map(item => [item.id, item.name]))
   const total = boards.reduce((sum, item) => sum + item.post_count, 0)
   const filtered = Boolean(query.search || query.status || query.cursor)
-  const body = <div class="grid gap-8 md:grid-cols-[220px_minmax(0,1fr)]">
+  const body = <div class="grid grid-cols-1 gap-8 md:grid-cols-[220px_minmax(0,1fr)]">
     <nav aria-label="Papan" class="flex gap-1 overflow-x-auto md:flex-col">
       {[{ slug: null, name: 'Semua masukan', post_count: total }, ...boards].map(item =>
         <a href={portalPath(product.slug, item.slug ? `/papan/${item.slug}` : '/')} aria-current={(board?.slug ?? null) === item.slug ? 'page' : undefined}
