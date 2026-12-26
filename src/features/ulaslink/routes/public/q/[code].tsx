@@ -5,6 +5,7 @@ import { httpUrl } from '@/features/ulaslink/contract'
 import { escapeHtml, scriptJson } from '@/features/ulaslink/html'
 import { mapsApiKey } from '@/features/ulaslink/maps'
 import { verifyQrCode } from '@/features/ulaslink/qr'
+import { countScan } from '@/features/ulaslink/scan'
 import { sessionToken } from '@/features/auth/http'
 
 export const GET: Handler<Env> = async c => {
@@ -20,15 +21,10 @@ export const GET: Handler<Env> = async c => {
   const db = database(c.env)
   const business = await db.ulaslinkGetBusinessByQrCode(code)
   if (business) {
-    try {
-      c.executionCtx.waitUntil(db.ulaslinkRecordScan(business.id).catch((err: unknown) => console.error(err)))
-    } catch {
-      // executionCtx unavailable
-    }
-    if (!business.gating_enabled && httpUrl(business.google_review_url)) {
-      return c.redirect(business.google_review_url, 302)
-    }
-    return c.redirect(`/r/${business.slug}`, 302)
+    // /r counts its own visits, so a scan that goes on to it is not counted here.
+    if (business.gating_enabled || !httpUrl(business.google_review_url)) return c.redirect(`/r/${business.slug}`, 302)
+    countScan(c, business.id)
+    return c.redirect(business.google_review_url, 302)
   }
 
   // Blank QR code

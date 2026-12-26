@@ -3,6 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { httpUrl } from '@/features/ulaslink/contract'
 import { escapeHtml, scriptJson } from '@/features/ulaslink/html'
+import { countScan } from '@/features/ulaslink/scan'
 import { normalizeWhatsapp } from '@/features/ulaslink/server'
 
 export const GET: Handler<Env> = async c => {
@@ -12,6 +13,8 @@ export const GET: Handler<Env> = async c => {
   const business = await database(c.env).ulaslinkGetBusinessBySlug(slug)
   // Saving refuses other addresses; checked again because a restored backup can hold anything.
   if (!business || !httpUrl(business.google_review_url)) return c.text('Halaman tidak ditemukan', 404)
+  // Also counts who comes from a /q code with Review Gating on: /q leaves that visit to this page.
+  countScan(c, business.id)
 
   if (!business.gating_enabled || !business.whatsapp_contact) {
     return c.redirect(business.google_review_url, 302)

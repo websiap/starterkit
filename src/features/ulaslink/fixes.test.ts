@@ -63,3 +63,53 @@ describe('values in hand-written HTML', () => {
   })
 })
 
+describe('scan counts', () => {
+  const count = async () => (await (await call('/api/businesses', { cookie: admin })).json<BusinessWithStats[]>())[0]!.scan_count
+  const counted = (expected: number) => vi.waitFor(async () => expect(await count()).toBe(expected))
+  /** Opens `path` like a phone does: follows the redirects that stay on this site. */
+  async function visit(path: string) {
+    const response = await call(path)
+    const next = response.headers.get('location')
+    return next?.startsWith('/') ? call(next) : response
+  }
+
+  it('counts the card of "Cetak QR" (/r/<slug>), with Review Gating off and on', async () => {
+    const { id, slug } = await addBusiness()
+    expect((await visit(`/r/${slug}`)).headers.get('location')).toBe(GOOGLE)
+    await counted(1)
+    await call(`/api/businesses/${id}`, { method: 'PUT', cookie: admin, body: { gatingEnabled: true } })
+    expect((await visit(`/r/${slug}`)).status).toBe(200)
+    await counted(2)
+  })
+
+  it('counts a /q code exactly once, also when it leads to /r', async () => {
+    const code = await signQrCode('12345678', env.QR_SECRET)
+    const { id } = await addBusiness({ qrCode: code })
+    await visit(`/q/${code}`)
+    await counted(1)
+    await call(`/api/businesses/${id}`, { method: 'PUT', cookie: admin, body: { gatingEnabled: true } })
+    expect((await visit(`/q/${code}`)).status).toBe(200)
+    await counted(2)
+    // A second count of the same visit would be stored by the time this later one is.
+    await visit(`/q/${code}`)
+    await counted(3)
+  })
+
+  it('does not count a HEAD request', async () => {
+    const code = await signQrCode('12345678', env.QR_SECRET)
+    const { slug } = await addBusiness({ qrCode: code })
+    for (const path of [`/q/${code}`, `/r/${slug}`]) expect((await call(path, { method: 'HEAD' })).status).toBe(302)
+    await visit(`/q/${code}`)
+    await counted(1)
+  })
+
+  it('sends the customer on when counting fails', async () => {
+    const { slug } = await addBusiness()
+    await runInDurableObject(database(env), (_, state) => { state.storage.sql.exec('DROP TABLE scan_events') })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await call(`/r/${slug}`)).headers.get('location')).toBe(GOOGLE)
+    await vi.waitFor(() => expect(error).toHaveBeenCalled())
+    error.mockRestore()
+  })
+})
+
