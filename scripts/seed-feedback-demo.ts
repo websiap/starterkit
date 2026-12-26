@@ -1,4 +1,4 @@
-// Demo data for the feedback plugin (usecase/feedback): the prototype's two products, Kasir Pintar and RestoKu, with
+// Demo data for the feedback plugin (usecase/feedback): the prototype's two products, Kasir Belugro and Tumpiru, with
 // posts on their boards, votes from many guests, statuses, team comments, internal notes, help articles, changelog
 // entries, widget conversations, and widget domains for local test pages (http://localhost:5300 and :5301). Goes through the app's own API, so counts stay consistent.
 //
@@ -48,24 +48,24 @@ type ReleaseSeed = { version: string; title: string; body: string; posts: string
 type ConversationSeed = { page: string; messages: string[]; replies?: string[]; note?: string; end?: 'closed' | 'snoozed' }
 
 const CONVERSATIONS: Record<string, ConversationSeed[]> = {
-  'kasir-pintar': [
+  'kasir-belugro': [
     { page: '/langganan', messages: ['Saya kepotong dua kali untuk langganan bulan ini, bisa dikembalikan?'], note: 'Cek di dashboard pembayaran, transaksi 2 Des.' },
     { page: '/produk', messages: ['Cara impor produk dari Excel gimana?'], replies: ['Unduh templat di menu Produk, lalu Impor. Isi nama, harga, stok, dan barcode, lalu unggah filenya.'], end: 'snoozed' },
     { page: '/laporan', messages: ['Laporan bulanan bisa diekspor?'], replies: ['Bisa, dari Laporan lalu tombol Ekspor (Excel atau PDF).'], end: 'closed' },
   ],
-  restoku: [
+  tumpiru: [
     { page: '/meja', messages: ['QR meja tidak bisa dibuka pelanggan sejak tadi siang, tolong dicek.'] },
     { page: '/kasir', messages: ['Bisa bagi tagihan per orang?'], replies: ['Bisa. Buka pesanan meja, tekan Bagi tagihan, lalu pilih item untuk tiap orang atau bagi rata.'], end: 'closed' },
   ],
 }
 
 /** The local test pages the manual pass embeds the widget in. */
-const WIDGET_DOMAINS: Record<string, string> = { 'kasir-pintar': 'http://localhost:5300', restoku: 'http://localhost:5301' }
+const WIDGET_DOMAINS: Record<string, string> = { 'kasir-belugro': 'http://localhost:5300', tumpiru: 'http://localhost:5301' }
 
 const PRODUCTS: { slug: string; name: string; color: string; posts: Seed[]; collections: string[]; articles: ArticleSeed[]; releases: ReleaseSeed[] }[] = [
-  { slug: 'kasir-pintar', name: 'Kasir Pintar', color: '#990f3d', posts: [
+  { slug: 'kasir-belugro', name: 'Kasir Belugro', color: '#990f3d', posts: [
     { board: 0, title: 'Cetak struk lewat printer Bluetooth 58 mm', body: 'Kami pakai printer thermal kecil di kasir. Sekarang harus lewat PDF dulu, lama kalau antre.', status: 'progress', votes: 48,
-      comments: ['Sama, printer Epson TM-P20 juga.'], team: 'Sedang dikerjakan, target rilis awal Januari.', note: 'Vendor SDK printer sudah dikontrak.', duplicate: 'Struk langsung ke printer bluetooth' },
+      comments: ['Sama, printer saku kami juga.'], team: 'Sedang dikerjakan, target rilis awal Januari.', note: 'Vendor SDK printer sudah dikontrak.', duplicate: 'Struk langsung ke printer bluetooth' },
     { board: 0, title: 'Laporan laba harian dikirim ke WhatsApp', body: 'Setiap tutup toko, ringkasan omzet dan laba dikirim otomatis ke WA pemilik.', status: 'planned', votes: 35, source: 'widget' },
     { board: 1, title: 'Stok minus setelah retur barang', body: 'Retur barang dari pelanggan malah mengurangi stok, bukan menambah.', status: 'done', votes: 21, team: 'Sudah diperbaiki di versi 2.14.' },
     { board: 2, title: 'Pencarian produk bisa pakai barcode sebagian', body: 'Kadang barcode rusak, ingin bisa ketik 4 digit terakhir.', status: 'review', votes: 9 },
@@ -87,7 +87,7 @@ const PRODUCTS: { slug: string; name: string; color: string; posts: Seed[]; coll
   ],
   releases: [{ version: 'Versi 2.14', title: 'Retur barang kembali ke stok', body: 'Retur dari pelanggan sekarang **menambah** stok, dan ada pilihan "Barang rusak" agar tidak kembali ke stok.',
     posts: ['Stok minus setelah retur barang'] }] },
-  { slug: 'restoku', name: 'RestoKu', color: '#1f5f8b', posts: [
+  { slug: 'tumpiru', name: 'Tumpiru', color: '#1f5f8b', posts: [
     { board: 0, title: 'Reservasi meja lewat link WhatsApp', body: 'Pelanggan pilih jam dan jumlah orang dari link yang kami bagikan.', status: 'planned', votes: 22 },
     { board: 0, title: 'Struk dapur terpisah per stasiun', body: 'Minuman ke bar, makanan ke dapur.', status: 'progress', votes: 17, source: 'widget' },
     { board: 1, title: 'Menu habis masih bisa dipesan lewat QR meja', body: 'Sudah ditandai habis tapi pelanggan tetap bisa pesan.', status: 'review', votes: 8 },
@@ -170,9 +170,15 @@ async function seedReleases(seed: (typeof PRODUCTS)[number], id: number) {
 }
 
 async function seedConversations(seed: (typeof PRODUCTS)[number], id: number) {
-  const product = (await ok<{ id: number; widget_domains: string }[]>('/api/admin/feedback/products')).find(item => item.id === id)!
+  const product = (await ok<{ id: number; widget_domains: string; ai_enabled: boolean }[]>('/api/admin/feedback/products')).find(item => item.id === id)!
   if (!product.widget_domains.trim()) await ok(`/api/admin/feedback/products/${id}`, 'PUT', { widgetDomains: WIDGET_DOMAINS[seed.slug] })
   if ((await ok<{ items: unknown[] }>(`/api/feedback/inbox?productId=${id}&filter=all`)).items.length) { console.log(`${seed.slug}: sudah ada percakapan, dilewati.`); return }
+  // The seed plays both sides itself: with a provider set, the AI would answer (and call that provider) meanwhile.
+  if (product.ai_enabled) await ok(`/api/admin/feedback/products/${id}`, 'PUT', { aiEnabled: false })
+  try { await playConversations(seed) } finally { if (product.ai_enabled) await ok(`/api/admin/feedback/products/${id}`, 'PUT', { aiEnabled: true }) }
+}
+
+async function playConversations(seed: (typeof PRODUCTS)[number]) {
   const items = CONVERSATIONS[seed.slug] ?? []
   for (const item of items) {
     const visitor = guest()

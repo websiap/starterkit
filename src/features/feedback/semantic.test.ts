@@ -54,8 +54,8 @@ afterEach(() => setVectorStoreDouble(null))
 async function setup() {
   const { cookie } = await bootstrapAdmin()
   const create = async (name: string, slug: string) => (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name, slug } })).json<Product>()
-  const product = await create('Kasir Pintar', 'kasir-pintar')
-  const other = await create('RestoKu', 'restoku')
+  const product = await create('Kasir Belugro', 'kasir-belugro')
+  const other = await create('Tumpiru', 'tumpiru')
   const collection = async (productId: number) => (await (await call(`/api/feedback/help?productId=${productId}`, { cookie })).json<{ collections: Collection[] }>()).collections[0]!
   const article = async (productId: number, title: string, body: string, extra: Record<string, unknown> = {}) =>
     (await (await call('/api/feedback/help/articles', { method: 'POST', cookie, body: { productId, collectionId: (await collection(productId)).id, title, summary: '', body, status: 'published', aiAllowed: true, ...extra } })).json<{ id: number }>()).id

@@ -15,8 +15,8 @@ const token = () => `h${String(++tokens).padStart(4, '0')}`.padEnd(43, 'x')
 async function setup() {
   const { cookie } = await bootstrapAdmin()
   const create = async (name: string, slug: string) => (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name, slug } })).json<Product>()
-  const product = await create('Kasir Pintar', 'kasir-pintar')
-  const other = await create('RestoKu', 'restoku')
+  const product = await create('Kasir Belugro', 'kasir-belugro')
+  const other = await create('Tumpiru', 'tumpiru')
   const center = await (await call(`/api/feedback/help?productId=${product.id}`, { cookie })).json<{ collections: Collection[] }>()
   return { cookie, product, other, mulai: center.collections[0]! }
 }
@@ -70,7 +70,7 @@ describe('help center', () => {
     const draft = await (await article(cookie, product.id, { collectionId: mulai.id, title: 'Menambah kasir kedua', body: 'Langganan tim.', status: 'draft' })).json<Article>()
     // Another product's article never shows here.
     const elsewhere = await (await call(`/api/feedback/help?productId=${other.id}`, { cookie })).json<{ collections: Collection[] }>()
-    await article(cookie, other.id, { collectionId: elsewhere.collections[0]!.id, title: 'Langganan RestoKu', body: 'Langganan restoran.' })
+    await article(cookie, other.id, { collectionId: elsewhere.collections[0]!.id, title: 'Langganan Tumpiru', body: 'Langganan restoran.' })
     expect((await article(cookie, other.id, { collectionId: mulai.id, title: 'Salah produk' })).status).toBe(404)
 
     const chunks = await inObject('main', storage => storage.sql.exec<{ heading: string }>("SELECT heading FROM fb_chunks WHERE source_id = ? ORDER BY position", printer.id).toArray())
@@ -91,24 +91,24 @@ describe('help center', () => {
     expect(await search('public', 'usb')).toEqual([])
     expect(await search('ai', 'usb')).toEqual([printer.id])
 
-    const hits = await (await visitor('kasir-pintar', null, '/articles?q=usb')).json<{ hits: HelpHit[] }>()
+    const hits = await (await visitor('kasir-belugro', null, '/articles?q=usb')).json<{ hits: HelpHit[] }>()
     expect(hits.hits).toEqual([])
-    expect((await visitor('kasir-pintar', null, `/articles/${printer.id}`)).status).toBe(404)
+    expect((await visitor('kasir-belugro', null, `/articles/${printer.id}`)).status).toBe(404)
   })
 
   it('records one helpful answer per visitor, and a new answer moves the count', async () => {
     const { cookie, product, mulai } = await setup()
     const created = await (await article(cookie, product.id, { collectionId: mulai.id, title: 'Impor produk dari Excel', body: 'Unduh templat.' })).json<Article>()
     const [a, b] = [token(), token()]
-    const answer = (who: string, helpful: unknown) => visitor('kasir-pintar', who, `/articles/${created.id}/helpful`, { method: 'POST', body: { helpful } })
+    const answer = (who: string, helpful: unknown) => visitor('kasir-belugro', who, `/articles/${created.id}/helpful`, { method: 'POST', body: { helpful } })
     expect(await (await answer(a, true)).json()).toEqual({ helpful: true, helpful_yes: 1, helpful_no: 0 })
     expect(await (await answer(b, true)).json()).toEqual({ helpful: true, helpful_yes: 2, helpful_no: 0 })
     expect(await (await answer(a, false)).json()).toEqual({ helpful: false, helpful_yes: 1, helpful_no: 1 })
     expect((await answer(a, 'ya')).status).toBe(400)
-    expect((await (await visitor('kasir-pintar', a, `/articles/${created.id}`)).json<Article>()).helpful).toBe(false)
-    expect((await (await visitor('kasir-pintar', null, `/articles/${created.id}`)).json<Article>()).helpful).toBeNull()
+    expect((await (await visitor('kasir-belugro', a, `/articles/${created.id}`)).json<Article>()).helpful).toBe(false)
+    expect((await (await visitor('kasir-belugro', null, `/articles/${created.id}`)).json<Article>()).helpful).toBeNull()
     // The article of one product is not found through another.
-    expect((await visitor('restoku', a, `/articles/${created.id}/helpful`, { method: 'POST', body: { helpful: true } })).status).toBe(404)
+    expect((await visitor('tumpiru', a, `/articles/${created.id}/helpful`, { method: 'POST', body: { helpful: true } })).status).toBe(404)
 
     await call(`/api/feedback/help/articles/${created.id}`, { method: 'PUT', cookie, body: { productId: product.id, collectionId: mulai.id, title: 'Impor', status: 'draft', aiAllowed: true } })
     expect((await answer(b, false)).status).toBe(404)

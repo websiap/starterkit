@@ -35,14 +35,14 @@ afterEach(() => { vi.restoreAllMocks() })
 
 async function setup({ ai = false } = {}) {
   const { cookie } = await bootstrapAdmin()
-  const product = await (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Kasir Pintar', slug: 'kasir-pintar' } })).json<Product>()
+  const product = await (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Kasir Belugro', slug: 'kasir-belugro' } })).json<Product>()
   await call('/api/admin/settings/feedback-ai', { method: 'PUT', cookie, body: { changes: { 'feedback.aiBaseUrl': BASE, 'feedback.aiApiKey': 'sk-test-0123456789', 'feedback.aiModel': 'fake-1' } } })
   await call(`/api/admin/feedback/products/${product.id}`, { method: 'PUT', cookie, body: { aiEnabled: ai } })
   const boards = await (await call(`/api/feedback/boards?productId=${product.id}`, { cookie })).json<Board[]>()
   const collection = (await (await call(`/api/feedback/help?productId=${product.id}`, { cookie })).json<{ collections: Collection[] }>()).collections[0]!
   const article = (await (await call('/api/feedback/help/articles', { method: 'POST', cookie, body: { productId: product.id, collectionId: collection.id,
     title: 'Mencetak struk', summary: '', body: 'Sambungkan printer lewat Bluetooth di menu Perangkat.', status: 'published', aiAllowed: true } })).json<{ id: number }>()).id
-  const post = (await (await call('/api/feedback/v/kasir-pintar/posts', { method: 'POST', headers: { 'X-Feedback-Visitor': 'v'.repeat(43) },
+  const post = (await (await call('/api/feedback/v/kasir-belugro/posts', { method: 'POST', headers: { 'X-Feedback-Visitor': 'v'.repeat(43) },
     body: { boardId: boards[0]!.id, title: 'Struk via WhatsApp', body: 'Kirim struk ke WhatsApp pelanggan.' } })).json<{ id: number }>()).id
   return { cookie, product, boards, article, post }
 }

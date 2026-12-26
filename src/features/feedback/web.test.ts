@@ -39,7 +39,7 @@ afterEach(() => {
 
 async function setup() {
   const { cookie } = await bootstrapAdmin()
-  const product = await (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Kasir Pintar', slug: 'kasir-pintar' } })).json<Product>()
+  const product = await (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Kasir Belugro', slug: 'kasir-belugro' } })).json<Product>()
   return { cookie, product }
 }
 
@@ -106,7 +106,7 @@ describe('crawling a site', () => {
       '/robots.txt': { type: 'text/plain', body: `User-agent: *\nDisallow: /admin\nSitemap: ${ORIGIN}/peta.xml` },
       '/peta.xml': { type: 'application/xml', body: `<sitemapindex><sitemap><loc>${ORIGIN}/peta-1.xml</loc></sitemap></sitemapindex>` },
       '/peta-1.xml': { type: 'application/xml', body: `<urlset><url><loc>${ORIGIN}/harga</loc></url><url><loc>${ORIGIN}/admin/rahasia</loc></url><url><loc>https://other.test/a</loc></url></urlset>` },
-      '/': html('Kasir Pintar', '<h1>Kasir Pintar</h1><p>Aplikasi kasir.</p><a href="/printer">Printer</a> <a href="/lama">Lama</a> <a href="/data.json">Data</a> <a href="/keluar">Keluar</a> <a href="/kosong">Kosong</a>'),
+      '/': html('Kasir Belugro', '<h1>Kasir Belugro</h1><p>Aplikasi kasir.</p><a href="/printer">Printer</a> <a href="/lama">Lama</a> <a href="/data.json">Data</a> <a href="/keluar">Keluar</a> <a href="/kosong">Kosong</a>'),
       '/harga': html('Harga', '<h2>Paket Pro</h2><p>Paket Pro seharga 99 ribu per bulan termasuk printer struk.</p>'),
       '/printer': html('Printer struk', '<h2>Bluetooth</h2><p>Nyalakan printer lalu buka Pengaturan, Printer, Cari.</p><a href="/harga">Harga</a>'),
       '/lama': { status: 301, location: '/printer' },
@@ -208,8 +208,8 @@ describe('crawling a site', () => {
 
   it('answers a site of another product like a missing one', async () => {
     const { cookie, product } = await setup()
-    const other = await (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'RestoKu', slug: 'restoku' } })).json<Product>()
-    serve({ '/': html('Beranda', '<p>Selamat datang di Kasir Pintar.</p>') })
+    const other = await (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Tumpiru', slug: 'tumpiru' } })).json<Product>()
+    serve({ '/': html('Beranda', '<p>Selamat datang di Kasir Belugro.</p>') })
     const created = await (await addSite(cookie, product.id, ORIGIN)).json<WebSite>()
     await crawl()
     expect((await call(`/api/admin/feedback/web/${created.id}?productId=${other.id}`, { cookie })).status).toBe(404)

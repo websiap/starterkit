@@ -51,7 +51,7 @@ afterEach(() => { vi.restoreAllMocks() })
 
 async function setup({ ai = true }: { ai?: boolean } = {}) {
   const { cookie, user } = await bootstrapAdmin()
-  const product = await (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Kasir Pintar', slug: 'kasir-pintar' } })).json<Product>()
+  const product = await (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Kasir Belugro', slug: 'kasir-belugro' } })).json<Product>()
   const saved = await call('/api/admin/settings/feedback-ai', { method: 'PUT', cookie, body: { changes: { 'feedback.aiBaseUrl': BASE, 'feedback.aiApiKey': 'sk-test-0123456789', 'feedback.aiModel': 'fake-1' } } })
   expect(saved.status).toBe(200)
   expect((await call(`/api/admin/feedback/products/${product.id}`, { method: 'PUT', cookie, body: { aiEnabled: ai } })).status).toBe(200)
@@ -60,7 +60,7 @@ async function setup({ ai = true }: { ai?: boolean } = {}) {
 }
 
 const visitor = (visitorToken: string, path: string, options: { method?: string; body?: unknown } = {}) =>
-  call(`/api/feedback/v/kasir-pintar${path}`, { ...options, headers: { 'X-Feedback-Visitor': visitorToken } })
+  call(`/api/feedback/v/kasir-belugro${path}`, { ...options, headers: { 'X-Feedback-Visitor': visitorToken } })
 
 const events = (text: string) => text.split('\n\n').filter(part => part.startsWith('data: ')).map(part => JSON.parse(part.slice(6)) as AgentEvent)
 
@@ -93,7 +93,7 @@ describe('AI turns', () => {
     expect(threadOf(list!).conversation.status).toBe('ai')
     expect(list).toContainEqual({ t: 'card', card: { type: 'source', article_id: article.id, slug: article.slug, title: 'Menghubungkan printer struk' } })
     expect(requests[0]!.model).toBe('fake-1')
-    expect(requests[0]!.messages[0]!.content).toContain('Kasir Pintar')
+    expect(requests[0]!.messages[0]!.content).toContain('Kasir Belugro')
     expect(JSON.stringify(requests[1]!.messages)).toContain('Buka Pengaturan')
 
     const saved = await thread(visitorToken, threadOf(list!).conversation.id)

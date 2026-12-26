@@ -17,13 +17,13 @@ const token = () => `u${String(++tokens).padStart(4, '0')}`.padEnd(43, 'x')
 async function setup() {
   const { cookie } = await bootstrapAdmin()
   const create = async (name: string, slug: string) => (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name, slug } })).json<Product>()
-  const a = await create('Kasir Pintar', 'kasir-pintar')
-  const b = await create('RestoKu', 'restoku')
+  const a = await create('Kasir Belugro', 'kasir-belugro')
+  const b = await create('Tumpiru', 'tumpiru')
   const conversation = async (slug: string) => {
     const response = await call(`/api/feedback/v/${slug}/conversations`, { method: 'POST', body: { body: 'Halo', clientId: `usage-${tokens}-abcdef` }, headers: { 'X-Feedback-Visitor': token() } })
     return (await response.json<{ thread: VisitorThread } | VisitorThread>() as VisitorThread).conversation.id
   }
-  return { cookie, a, b, conversations: { a: await conversation('kasir-pintar'), b: await conversation('restoku') } }
+  return { cookie, a, b, conversations: { a: await conversation('kasir-belugro'), b: await conversation('tumpiru') } }
 }
 
 type Run = { product: number; conversation: number; at: number; model?: string; status?: string; handoff?: 0 | 1; tokensIn?: number; tokensOut?: number }

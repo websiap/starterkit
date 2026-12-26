@@ -1,6 +1,6 @@
 import type { FallbackRoute } from '@/server/types'
 
-/** A portal path with a trailing slash (`/p/kasir-pintar/`, as printed in install guides) goes to its address without it. */
+/** A portal path with a trailing slash (`/p/kasir-belugro/`, as printed in install guides) goes to its address without it. */
 export const GET: FallbackRoute['GET'] = async (c) => {
   const path = c.req.path
   if (!/^\/p\/[a-z0-9-]+(\/[^/]+)*\/$/.test(path)) return null

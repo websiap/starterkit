@@ -5,8 +5,8 @@ import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 async function setup() {
   const { cookie } = await bootstrapAdmin()
   const create = async (name: string, slug: string) => (await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name, slug } })).json<Product>()
-  const product = await create('Kasir Pintar', 'kasir-pintar')
-  const other = await create('RestoKu', 'restoku')
+  const product = await create('Kasir Belugro', 'kasir-belugro')
+  const other = await create('Tumpiru', 'tumpiru')
   const boards = await (await call(`/api/feedback/boards?productId=${product.id}`, { cookie })).json<Board[]>()
   const post = async (productId: number, boardId: number, title: string) =>
     (await call('/api/feedback/posts', { method: 'POST', cookie, body: { productId, boardId, title } })).json<PostDetail>()
@@ -29,9 +29,9 @@ describe('changelog', () => {
     expect(created.posts.map(item => item.id).sort()).toEqual([one.id, two.id].sort())
 
     // Drafts stay off the portal.
-    expect((await call('/p/kasir-pintar/rilis')).status).toBe(200)
-    expect(await (await call('/p/kasir-pintar/rilis')).text()).not.toContain('Retur lebih rapi')
-    expect((await call('/p/kasir-pintar/rilis/retur-lebih-rapi')).status).toBe(404)
+    expect((await call('/p/kasir-belugro/rilis')).status).toBe(200)
+    expect(await (await call('/p/kasir-belugro/rilis')).text()).not.toContain('Retur lebih rapi')
+    expect((await call('/p/kasir-belugro/rilis/retur-lebih-rapi')).status).toBe(404)
 
     const publish = (who: string, body: object) => call(`/api/admin/feedback/changelog/${created.id}/publish`, { method: 'POST', cookie: who, body: { productId: product.id, ...body } })
     expect((await publish(member, { markDone: true })).status).toBe(403)
@@ -47,11 +47,11 @@ describe('changelog', () => {
     expect((await call(`/api/feedback/changelog/${created.id}?productId=${product.id}`, { method: 'DELETE', cookie: member })).status).toBe(403)
     expect((await (await save(cookie)).json<ChangelogEntry>()).posts.map(item => item.id)).toEqual([one.id])
 
-    const page = await (await call('/p/kasir-pintar/rilis')).text()
+    const page = await (await call('/p/kasir-belugro/rilis')).text()
     expect(page).toContain('Retur lebih rapi')
     expect(page).toContain('<strong>menambah</strong>')
-    expect((await call('/p/kasir-pintar/rilis/retur-lebih-rapi')).status).toBe(200)
-    expect((await call('/p/restoku/rilis/retur-lebih-rapi')).status).toBe(404)
+    expect((await call('/p/kasir-belugro/rilis/retur-lebih-rapi')).status).toBe(200)
+    expect((await call('/p/tumpiru/rilis/retur-lebih-rapi')).status).toBe(404)
   })
 
   it('publishes without touching posts when asked, and a deleted post leaves the entry', async () => {

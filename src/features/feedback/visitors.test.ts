@@ -11,7 +11,7 @@ const token = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8
 function products(db: SqlStorage) {
   const make = (slug: string) => db.exec<{ id: number }>(`INSERT INTO fb_products (slug, name, position, created_at, updated_at)
     VALUES (?, ?, 1, 0, 0) RETURNING id`, slug, slug).one().id
-  return [make('kasir-pintar'), make('restoku')] as const
+  return [make('kasir-belugro'), make('tumpiru')] as const
 }
 
 describe('visitor tokens', () => {

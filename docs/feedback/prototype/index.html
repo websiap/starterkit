@@ -222,15 +222,15 @@ const S = {
   cur: 'kasir',
   role: 'admin',
   products: [
-    {id:'kasir', name:'Kasir Pintar', color:'#990f3d', archived:false,
+    {id:'kasir', name:'Kasir Belugro', color:'#990f3d', archived:false,
       app:{title:'Dasbor toko', who:'Toko Rina Jaya', kpis:[['Omzet hari ini','Rp 3.482.000'],['Transaksi','127'],['Produk hampir habis','8']], tryText:'"printer bluetooth bisa?", "aplikasi keluar sendiri saat sinkron", atau "saya minta refund, kepotong dua kali"'},
       me:{name:'Rina', kind:'SSO', email:'rina@tokorinajaya.id'},
       usage:{today:128, month:3410, tokens:'1,9 jt', handoff:'6%', fail:2},
-      set:{...defaultSet('Kasir Pintar'), domains:'https://app.kasirpintar.id', name:'Asisten Kasir Pintar', ssoSet:true, ssoLogin:'https://app.kasirpintar.id/masuk',
+      set:{...defaultSet('Kasir Belugro'), domains:'https://app.belugro.example', name:'Asisten Kasir Belugro', ssoSet:true, ssoLogin:'https://app.belugro.example/masuk',
         rules:[{t:'Pengembalian dana', w:'Pelanggan meminta uang kembali atau terpotong ganda'},{t:'Hapus akun', w:'Pelanggan ingin menghapus akun atau data tokonya'},{t:'Akses akun', w:'Tidak bisa masuk karena email atau nomor HP berubah'}]},
       boards: defaultBoards(),
       posts: [
-        {id:1, board:'fitur', title:'Cetak struk lewat printer Bluetooth 58 mm', body:'Kami pakai printer thermal kecil di kasir. Sekarang harus lewat PDF dulu, lama kalau antre.', status:'progress', votes:48, voted:false, author:'Rina (Toko Rina Jaya)', when:'3 minggu lalu', source:'portal', comments:[{who:'Dimas', body:'Sama, printer Epson TM-P20 juga.', when:'2 minggu lalu'},{who:'Sari', team:true, body:'Sedang dikerjakan, target rilis awal Januari.', when:'4 hari lalu'}], notes:[{who:'Sari', body:'Vendor SDK printer sudah dikontrak.'}]},
+        {id:1, board:'fitur', title:'Cetak struk lewat printer Bluetooth 58 mm', body:'Kami pakai printer thermal kecil di kasir. Sekarang harus lewat PDF dulu, lama kalau antre.', status:'progress', votes:48, voted:false, author:'Rina (Toko Rina Jaya)', when:'3 minggu lalu', source:'portal', comments:[{who:'Dimas', body:'Sama, printer saku kami juga.', when:'2 minggu lalu'},{who:'Sari', team:true, body:'Sedang dikerjakan, target rilis awal Januari.', when:'4 hari lalu'}], notes:[{who:'Sari', body:'Vendor SDK printer sudah dikontrak.'}]},
         {id:2, board:'fitur', title:'Laporan laba harian dikirim ke WhatsApp', body:'Setiap tutup toko, ringkasan omzet dan laba dikirim otomatis ke WA pemilik.', status:'planned', votes:35, voted:false, author:'Budi', when:'1 bulan lalu', source:'widget', comments:[], notes:[]},
         {id:3, board:'bug', title:'Stok minus setelah retur barang', body:'Retur barang dari pelanggan malah mengurangi stok, bukan menambah.', status:'done', votes:21, voted:false, author:'Ayu', when:'2 bulan lalu', source:'agent', comments:[{who:'Sari', team:true, body:'Sudah diperbaiki di versi 2.14.', when:'3 minggu lalu'}], notes:[]},
         {id:4, board:'perbaikan', title:'Pencarian produk bisa pakai barcode sebagian', body:'Kadang barcode rusak, ingin bisa ketik 4 digit terakhir.', status:'review', votes:9, voted:false, author:'Hendra', when:'5 hari lalu', source:'portal', comments:[], notes:[]},
@@ -248,11 +248,11 @@ const S = {
       ],
       changelog: [{id:'c1', ver:'Versi 2.14', date:'12 November 2026', title:'Retur barang kembali ke stok', body:'Retur dari pelanggan sekarang menambah stok, dan ada pilihan "Barang rusak" agar tidak kembali ke stok.', posts:[3], status:'published'}],
     },
-    {id:'restoku', name:'RestoKu', color:'#1f5f8b', archived:false,
+    {id:'tumpiru', name:'Tumpiru', color:'#1f5f8b', archived:false,
       app:{title:'Dasbor restoran', who:'Warung Bu Sri', kpis:[['Pesanan hari ini','86'],['Meja terisi','12 / 20'],['Menu habis','3']], tryText:'"cara split bill?", "menu habis masih bisa dipesan", atau "saya minta refund"'},
       me:{name:'Sri', kind:'Tamu', email:''},
       usage:{today:41, month:960, tokens:'0,6 jt', handoff:'11%', fail:0},
-      set:{...defaultSet('RestoKu'), domains:'https://app.restoku.id', greeting:'Halo! Ada kendala di restoran hari ini?',
+      set:{...defaultSet('Tumpiru'), domains:'https://app.tumpiru.example', greeting:'Halo! Ada kendala di restoran hari ini?',
         rules:[{t:'Pengembalian dana', w:'Pelanggan meminta uang kembali'},{t:'Ganti pemilik', w:'Restoran berpindah pemilik atau badan usaha'}]},
       boards: defaultBoards(),
       posts: [
@@ -275,14 +275,14 @@ const S = {
       {role:'visitor', body:'Saya kepotong dua kali untuk langganan bulan ini, bisa dikembalikan?', when:'09.12'},
       {role:'ai', body:'Maaf atas kendalanya. Pengembalian dana perlu dicek oleh tim kami, jadi percakapan ini saya teruskan ke tim. Mereka akan membalas di sini.', when:'09.12'},
       {role:'sys', body:'Diteruskan ke tim', when:'09.12'}]},
-    {id:104, product:'restoku', visitor:{name:'Andi (Kopi Senja)', kind:'Tamu', email:'', page:'/meja', since:'kemarin'}, status:'open', reason:'Diminta pengguna', unread:true, msgs:[
+    {id:104, product:'tumpiru', visitor:{name:'Andi (Kopi Senja)', kind:'Tamu', email:'', page:'/meja', since:'kemarin'}, status:'open', reason:'Diminta pengguna', unread:true, msgs:[
       {role:'visitor', body:'QR meja tidak bisa dibuka pelanggan sejak tadi siang, tolong dicek orang.', when:'09.40'},
       {role:'ai', body:'Baik, saya teruskan ke tim. Mereka akan membalas di percakapan ini.', when:'09.40'},
       {role:'sys', body:'Diteruskan ke tim', when:'09.40'}]},
     {id:102, product:'kasir', visitor:{name:'Tamu #4821', kind:'Tamu', email:'', page:'/produk', since:'hari ini'}, status:'ai', unread:false, msgs:[
       {role:'visitor', body:'Cara impor produk dari Excel gimana?', when:'10.03'},
       {role:'ai', body:'Unduh templat di menu Produk, lalu Impor. Isi nama, harga, stok, dan barcode, lalu unggah filenya. Satu file paling banyak 5 000 baris.', cards:[{type:'src', id:'a3'}], when:'10.03'}]},
-    {id:105, product:'restoku', visitor:{name:'Tamu #902', kind:'Tamu', email:'', page:'/kasir', since:'hari ini'}, status:'ai', unread:false, msgs:[
+    {id:105, product:'tumpiru', visitor:{name:'Tamu #902', kind:'Tamu', email:'', page:'/kasir', since:'hari ini'}, status:'ai', unread:false, msgs:[
       {role:'visitor', body:'Bisa bagi tagihan per orang?', when:'10.20'},
       {role:'ai', body:'Bisa. Buka pesanan meja, tekan Bagi tagihan, lalu pilih item untuk tiap orang atau bagi rata.', cards:[{type:'src', id:'r2'}], when:'10.20'}]},
     {id:103, product:'kasir', visitor:{name:'Hendra', kind:'SSO', email:'hendra@warunghendra.id', page:'/laporan', since:'Juni 2025'}, status:'closed', unread:false, msgs:[
@@ -492,7 +492,7 @@ function aiPlan(pr, text) {
     if (/retur|stok/.test(t)) return {steps:['Mencari di pusat bantuan', read('a2')], reply:'Retur dicatat dari Transaksi: pilih struk, lalu Retur. Barang yang diretur kembali ke stok otomatis, kecuali kamu pilih "Barang rusak". Masalah stok minus setelah retur sudah diperbaiki di versi 2.14.', cards:[{type:'src', id:'a2'}]}
     if (/impor|excel/.test(t)) return {steps:['Mencari di pusat bantuan', read('a3')], reply:'Unduh templat di menu Produk, lalu Impor. Isi nama, harga, stok, dan barcode, lalu unggah filenya. Satu file paling banyak 5 000 baris.', cards:[{type:'src', id:'a3'}]}
   }
-  if (pr.id === 'restoku') {
+  if (pr.id === 'tumpiru') {
     if (/split|bagi tagihan|pisah/.test(t)) return {steps:['Mencari di pusat bantuan', read('r2')], reply:'Buka pesanan meja, tekan Bagi tagihan, lalu pilih item untuk tiap orang atau bagi rata.', cards:[{type:'src', id:'r2'}]}
     if (/habis/.test(t)) return {steps:['Mencari di pusat bantuan', read('r3'), 'Mencari masukan serupa'], reply:'Menu ditandai habis dari Menu, geser tombol Tersedia. Ada laporan bahwa menu habis masih bisa dipesan lewat QR meja; tim sedang meninjaunya, dan dukunganmu sudah saya tambahkan.', cards:[{type:'src', id:'r3'}, {type:'voted', id:13}], vote:13}
     if (/\bqr\b|meja/.test(t)) return {steps:['Mencari di pusat bantuan', read('r1')], reply:'QR tiap meja dicetak dari menu Meja, lalu Cetak QR. Pesanan dari QR masuk ke layar kasir dan dapur.', cards:[{type:'src', id:'r1'}]}
@@ -714,7 +714,7 @@ function viewProdukDetail(id, tab) {
     <div class="two f"><div><label for="sb">Jarak bawah (px)</label><input type="number" id="sb" min="0" value="${s.bottom}" data-set="bottom"></div><div><label for="ss">Jarak samping (px)</label><input type="number" id="ss" min="0" value="${s.side}" data-set="side"></div></div>
     <div class="f"><label>Saat ditutup pengguna</label>${seg('close', [['none','Tidak bisa ditutup'],['collapse','Jadi tab Bantuan'],['hide','Sembunyikan sampai muat ulang']])}</div>
     <div class="f"><label for="sg">Sapaan</label><input type="text" id="sg" value="${esc(s.greeting)}" data-set="greeting"></div>
-    <div class="f"><label for="sd">Domain yang boleh memasang widget</label><textarea id="sd" data-set="domains" style="min-height:64px">${esc(s.domains)}</textarea><p class="tiny mut" style="margin-top:4px">Satu alamat per baris, khusus produk ini; boleh wildcard seperti <code>https://*.produkanda.id</code>. Dipakai untuk header frame-ancestors.</p></div></div>
+    <div class="f"><label for="sd">Domain yang boleh memasang widget</label><textarea id="sd" data-set="domains" style="min-height:64px">${esc(s.domains)}</textarea><p class="tiny mut" style="margin-top:4px">Satu alamat per baris, khusus produk ini; boleh wildcard seperti <code>https://*.produkanda.example</code>. Dipakai untuk header frame-ancestors.</p></div></div>
     <div class="grp"><h3>Kode pemasangan</h3><pre id="snip">${esc(snippet(p))}</pre><button class="btn sm" data-act="copy">Salin kode</button></div></div>
     <div><div class="prev" id="prev"><div class="hostbar" style="padding:10px 14px"><b class="small">Pratinjau di aplikasi ${esc(p.name)}</b></div><div id="prevl"></div></div></div></div>`
   else if (tab === 'ai') body = `<div class="grp" style="max-width:720px"><label class="sw"><input type="checkbox" data-set="ai" ${s.ai ? 'checked' : ''}> Asisten menjawab pesan baru di produk ini</label>
@@ -727,7 +727,7 @@ function viewProdukDetail(id, tab) {
     <form data-form="rule" class="rule" style="flex-wrap:wrap"><input type="text" id="rt" placeholder="Judul, misalnya: Faktur pajak" required style="flex:1 1 180px" aria-label="Judul aturan"><input type="text" id="rw" placeholder="Kapan berlaku" required style="flex:2 1 220px" aria-label="Kapan berlaku"><button class="btn sm">Tambah</button></form></div>`
   else body = `<div class="grp" style="max-width:720px"><h3>Masuk dari aplikasi ${esc(p.name)}</h3><p class="small mut">Server aplikasi menandatangani token JWT pendek (HS256, berlaku paling lama 10 menit) dengan rahasia ini, lalu widget mengirimnya lewat <code>identify</code>. Rahasia tiap produk berbeda.</p>
     <div class="f" style="margin-top:14px"><label>Rahasia SSO</label>${s.ssoSet ? `<p><span class="chip s-progress">Sudah diatur</span> <button class="btn sm" data-act="sso-new">Buat rahasia baru</button></p><p class="tiny mut" style="margin-top:6px">Rahasia tidak pernah ditampilkan lagi setelah disimpan.</p>` : `<p><span class="chip s-review">Belum diatur, SSO mati</span> <button class="btn sm pri" data-act="sso-new">Buat rahasia</button></p>`}</div>
-    <div class="f"><label for="sl">Alamat masuk aplikasi</label><input type="text" id="sl" value="${esc(s.ssoLogin)}" data-set="ssoLogin" placeholder="https://app.produkanda.id/masuk"><p class="tiny mut" style="margin-top:4px">Dipakai portal untuk tombol "Masuk lewat aplikasi".</p></div>
+    <div class="f"><label for="sl">Alamat masuk aplikasi</label><input type="text" id="sl" value="${esc(s.ssoLogin)}" data-set="ssoLogin" placeholder="https://app.produkanda.example/masuk"><p class="tiny mut" style="margin-top:4px">Dipakai portal untuk tombol "Masuk lewat aplikasi".</p></div>
     <pre>{ "sub": "id-pengguna-di-aplikasi", "name": "Rina", "email": "rina@contoh.id", "exp": &lt;sekarang + 600&gt; }</pre></div>`
   return shell('produk', `<span class="logo" style="display:inline-grid;vertical-align:middle;margin-right:10px;background:${p.color}" aria-hidden="true">${letter(p)}</span>${esc(p.name)}`, `<div class="pane"><nav class="tabs" aria-label="Pengaturan produk" style="margin-bottom:18px;display:inline-flex">${PTABS.map(([k, t]) => `<a href="#produk/${p.id}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>${body}</div>`,
     {sub:`<a href="#produk">← Semua produk</a> · Perubahan langsung terlihat. Di aplikasi sungguhan setiap tab punya tombol Simpan.`})
@@ -757,8 +757,8 @@ function viewPengguna() {
 }
 function newProductDialog() {
   layer.insertAdjacentHTML('beforeend', `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="npr"><div><h2 id="npr">Produk baru</h2>
-  <form data-form="newproduct" style="margin-top:14px"><div class="f"><label for="prn">Nama</label><input type="text" id="prn" required maxlength="40" placeholder="Misalnya: Absensi Mudah"></div>
-  <div class="f"><label for="prs">Slug</label><input type="text" id="prs" required pattern="[a-z0-9\\-]{2,30}" placeholder="absensi-mudah"><p class="tiny mut" style="margin-top:4px">Huruf kecil, angka, dan tanda hubung.</p></div>
+  <form data-form="newproduct" style="margin-top:14px"><div class="f"><label for="prn">Nama</label><input type="text" id="prn" required maxlength="40" placeholder="Misalnya: Hadirumi"></div>
+  <div class="f"><label for="prs">Slug</label><input type="text" id="prs" required pattern="[a-z0-9\\-]{2,30}" placeholder="hadirumi"><p class="tiny mut" style="margin-top:4px">Huruf kecil, angka, dan tanda hubung.</p></div>
   <div class="f"><label>Warna</label><div class="colors" role="group" aria-label="Warna">${COLORS.map((c, i) => `<button type="button" data-act="npcolor" data-id="${c}" style="--c:${c}" aria-pressed="${i === 2}" aria-label="Warna ${c}"></button>`).join('')}</div></div>
   <p class="small mut">Produk baru langsung punya tiga papan (Saran fitur, Laporan bug, Perbaikan), satu koleksi bantuan, dan AI menyala.</p>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-act="closedlg">Batal</button><button class="btn pri">Buat produk</button></div></form></div></div>`)
