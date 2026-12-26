@@ -3,6 +3,7 @@ import { Button } from '@/ui/components/button'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/ui/components/sheet'
 import { t } from '@/locale'
 import { rich } from '@/ui/rich'
+import { NewGoogleMembers } from './NewGoogleMembers'
 
 export default function GoogleGuide() {
   const callback = `${window.location.origin}/api/auth/google/callback`
@@ -23,7 +24,7 @@ export default function GoogleGuide() {
       <li>{rich('Pada {field}, tambahkan URL berikut persis, termasuk protokol dan port bila ada:', { field: <strong>Authorized redirect URIs</strong> })}<code className="mt-2 block break-all rounded border p-3 select-all">{callback}</code><p className="mt-2">{t('Tambahkan URL localhost dan produksi secara terpisah bila memakai keduanya. Produksi harus HTTPS. Alur server ini tidak memerlukan Authorized JavaScript origins.')}</p></li>
       <li>{rich('Klik Create. Salin {id} dan {secret}. Simpan secret dengan aman saat ditampilkan; Google tidak menampilkannya kembali setelah dialog pembuatan ditutup. Jangan membagikan atau memasukkannya ke Git.', { id: <strong>Client ID</strong>, secret: <strong>Client Secret</strong> })}</li>
       <li>{t('Tutup panduan ini, lalu isi Client ID dan Client Secret pada form Login Google. Aktifkan login Google dan klik Simpan. Secret disimpan terenkripsi dan hanya status tersimpan yang ditampilkan.')}</li>
-      <li>{rich('Untuk menerima pengguna baru, aktifkan {setting} pada Akun & Login. Akun Google baru menjadi member, bukan admin. Akun lama tidak digabung otomatis berdasarkan email.', { setting: <strong>{t('Pendaftaran publik')}</strong> })}</li>
+      <li className="space-y-2"><NewGoogleMembers /><p>{t('Akun Google baru menjadi member, bukan admin. Akun lama yang memakai kata sandi tidak ikut tersambung ke Google.')}</p></li>
     </ol>
     <p>{rich('Jika muncul {code}, cocokkan Authorized redirect URIs dengan URL di atas. Jika akses ditolak saat Testing, periksa daftar Test users. Jika secret hilang, buat secret pengganti di Google lalu simpan nilai baru di Pengaturan.', { code: <code>redirect_uri_mismatch</code> })}</p>
     <p>{t('Cadangkan SETTINGS_KEY bersama database: tanpa kunci itu secret tersimpan tidak dapat dibaca kembali.')}</p>
