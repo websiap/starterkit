@@ -2,9 +2,10 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { customerHash } from '@/features/shopkit/http'
-import { priceRange } from '@/features/shopkit/format'
+import { minimumTotal, priceRange, rupiah } from '@/features/shopkit/format'
 import { plainText, renderMarkdown } from '@/features/shopkit/markdown'
-import { selection } from '@/features/shopkit/picker'
+import { offerOf } from '@/features/shopkit/feed'
+import { selection, startChoice } from '@/features/shopkit/picker'
 import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
 import { PUBLIC_STORE_CACHE_CONTROL } from '@/features/shopkit/cache'
 import { productJsonLd } from '@/features/shopkit/json-ld'
@@ -18,11 +19,14 @@ export const GET: Handler<Env> = async (c) => {
   if (!page) return storeNotFound(c, `/produk/${slug}`, 'Produk tidak ditemukan', 'Produk ini tidak ada atau tidak lagi dijual.')
   const { product, category } = page
   const range = selection(product, product.groups.map(() => null), 1)
+  // A combination in the address (the product feed's links) has its price in this HTML: Google compares the two.
+  const chosen = startChoice(product.groups, c.req.query('v'))
+  const picked = selection(product, chosen, product.minQty), offer = picked.combo && offerOf(product, picked.combo)
   const [main, ...rest] = product.images
   return storePage(c, {
     title: page.seo.title, description: page.seo.description || plainText(page.description), path: `/produk/${product.slug}`, tags: true, noindex: page.seo.noindex, image: main,
     cacheControl: hash ? 'private, no-store' : PUBLIC_STORE_CACHE_CONTROL,
-    jsonLd: productJsonLd(c.req.url, { name: product.name, slug: product.slug, images: product.images, min: range.min, max: range.max, rating: page.reviews?.total ?? null }),
+    jsonLd: productJsonLd(c.req.url, { name: product.name, slug: product.slug, images: product.images, min: range.min, max: range.max, offer, rating: page.reviews?.total ?? null }),
   }, <div class="space-y-8">
     <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
       <a href="/" class="hover:text-foreground">Beranda</a><span>/</span>
@@ -44,7 +48,9 @@ export const GET: Handler<Env> = async (c) => {
           {page.reviews && <a href="#ulasan" class="inline-block text-sm hover:underline"><Rating total={page.reviews.total} /></a>}
         </div>
         <Island page="product">
-          <p class="text-2xl font-semibold">{priceRange(range.min, range.max)}</p>
+          <p class="flex flex-wrap items-baseline gap-x-3"><span class="text-2xl font-semibold">{picked.price !== undefined ? rupiah(picked.price) : priceRange(range.min, range.max)}</span>
+            {picked.price !== undefined && picked.compareAt != null && picked.compareAt > picked.price && <span class="text-muted-foreground line-through">{rupiah(picked.compareAt)}</span>}</p>
+          {picked.price !== undefined && product.minQty > 1 && <p class="text-sm text-muted-foreground">{minimumTotal(product.minQty, picked.price)}</p>}
         </Island>
       </div>
     </div>
@@ -62,5 +68,5 @@ export const GET: Handler<Env> = async (c) => {
       <ReviewItems page={page.reviews.latest} />
       {page.reviews.latest.next !== null && <a href={`/produk/${product.slug}/ulasan`} class="inline-block rounded-md border px-4 py-2 text-sm hover:bg-muted">Lihat semua {page.reviews.total.count} ulasan</a>}
     </section>}
-  </div>, { data: { product } })
+  </div>, { data: { product, chosen } })
 }

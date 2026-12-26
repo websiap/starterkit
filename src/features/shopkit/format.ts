@@ -39,3 +39,6 @@ export const poTime = (ms: number, timeZone: string) => new Intl.DateTimeFormat(
 
 /** "31 Jan 2027" for a YYYY-MM-DD date. */
 export const dateLabel = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+/** What the smallest order of a product with Jumlah Minimal costs; the product feed names this price. */
+export const minimumTotal = (minQty: number, price: number) => `Minimal beli ${minQty}: ${rupiah(price * minQty)}`

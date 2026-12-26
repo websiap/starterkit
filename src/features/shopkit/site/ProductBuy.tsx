@@ -4,7 +4,7 @@ import { Minus, Plus, ShoppingCart } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { cn } from '@/ui/utils'
-import { preorderLabel, priceRange, rupiah } from '../format'
+import { minimumTotal, preorderLabel, priceRange, rupiah } from '../format'
 import { optionAvailable, selection, type StoreProduct } from '../picker'
 import { matches } from '../pricing'
 import { itemId } from '../tracking'
@@ -12,8 +12,8 @@ import { addToCart } from './cart'
 import { isLeaving, leave, track } from './track'
 
 /** The product page's buy box: variation buttons, price and stock for the choice, quantity, and the two buy buttons. */
-export function ProductBuy({ product }: { product: StoreProduct }) {
-  const [chosen, setChosen] = useState<(number | null)[]>(() => product.groups.map((g) => (g.options.length === 1 ? g.options[0]!.ref : null)))
+export function ProductBuy({ product, start }: { product: StoreProduct; start: (number | null)[] }) {
+  const [chosen, setChosen] = useState(start)
   const [qty, setQty] = useState(product.minQty)
   const [missing, setMissing] = useState(false)
   const picked = selection(product, chosen, qty)
@@ -61,6 +61,7 @@ export function ProductBuy({ product }: { product: StoreProduct }) {
           <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">Hemat {Math.round((1 - picked.price / picked.compareAt) * 100)}%</span>
         </>}
       </div>
+      {picked.price !== undefined && product.minQty > 1 && <p className="text-sm text-muted-foreground">{minimumTotal(product.minQty, selection(product, chosen, product.minQty).price ?? picked.price)}</p>}
       {tiers.length > 0 && <ul className="flex flex-wrap gap-2 pt-1 text-xs">{tiers.map((t) => <li key={t.minQty} className="rounded-md border bg-muted/50 px-2 py-1">Beli ≥ {t.minQty}: <span className="font-semibold">{rupiah(t.price)}</span></li>)}</ul>}
     </div>
 

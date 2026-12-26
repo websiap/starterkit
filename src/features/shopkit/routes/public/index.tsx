@@ -18,7 +18,7 @@ export const GET: Handler<Env> = async (c) => {
     </div>
     {body}
   </section>
-  return storePage(c, { title: store, path: '/', tags: true, cacheControl: PUBLIC_STORE_CACHE_CONTROL }, <div class="space-y-10">
+  return storePage(c, { title: store, path: '/', tags: true, googleVerification: home.verification, cacheControl: PUBLIC_STORE_CACHE_CONTROL }, <div class="space-y-10">
     <section class="rounded-2xl bg-gradient-to-br from-primary/15 via-primary/5 to-transparent px-6 py-10 sm:px-10 sm:py-14">
       <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">{store}</h1>
       <p class="mt-2 max-w-xl text-muted-foreground">Pilih produk, masukkan ke keranjang, dan bayar dengan transfer bank.</p>

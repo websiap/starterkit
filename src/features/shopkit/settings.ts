@@ -6,6 +6,7 @@ import { DEFAULT_REGION_SOURCE } from './region-data'
 import { WEIGHT_ROUNDING } from './shipping'
 import { GOOGLE_ID, META_ID, TIKTOK_ID, TRACKING_MODES } from './tracking'
 import { UNIQUE_CODE_MODES } from './payment'
+import { VERIFICATION } from './feed'
 
 const section = 'shopkit'
 
@@ -109,6 +110,13 @@ const declaration = defineSettings({
     'shopkit.trackingMode': {
       section, type: 'select', label: 'Kapan pelacakan dimulai', default: 'ask', hidden: true,
       options: [{ value: 'ask', label: TRACKING_MODES.ask }, { value: 'direct', label: TRACKING_MODES.direct }],
+    },
+    // Apps > Google Merchant (feeds.ts). Not public: whoever has the token can read the feed.
+    'shopkit.feed': { section, type: 'boolean', label: 'Google Merchant', default: false, hidden: true },
+    'shopkit.feedToken': { section, type: 'text', label: 'Alamat feed', default: '', maxLength: 32, hidden: true },
+    'shopkit.googleVerification': {
+      section, type: 'text', label: 'Kode verifikasi Google', default: '', maxLength: 100, hidden: true,
+      validate: (value) => (!value || VERIFICATION.test(value) ? null : 'Tempel kode dari Google, atau seluruh tag <meta>-nya.'),
     },
     'shopkit.resellerSignup': { section, type: 'boolean', label: 'Pendaftaran Reseller', default: false, hidden: true, public: true },
   },

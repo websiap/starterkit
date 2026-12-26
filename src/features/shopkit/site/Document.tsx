@@ -11,6 +11,8 @@ import { whatsappLink } from '../format'
 import { trackingNames, type PageTracking } from '../tracking'
 
 export type Meta = { title: string; description?: string; path: string; noindex?: boolean; image?: string | null; cacheControl?: string
+  /** Proves to Google that the store is the seller's (Apps > Google Merchant); on the home page only. */
+  googleVerification?: string
   /** Structured data for search engines (schema.org). */
   jsonLd?: object
   /**
@@ -57,6 +59,7 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
       <title>{title}</title>
       {description && <meta name="description" content={description} />}
       {meta.noindex && <meta name="robots" content="noindex" />}
+      {meta.googleVerification && <meta name="google-site-verification" content={meta.googleVerification} />}
       <meta property="og:title" content={meta.title} />
       {description && <meta property="og:description" content={description} />}
       <meta property="og:type" content="website" />

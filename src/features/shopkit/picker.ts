@@ -1,6 +1,7 @@
 // The storefront's variation picker: what a buyer may choose and what it costs. Pure, shared by the product page's
 // island and its tests; the server re-prices every cart and order with pricing.ts, so this only shapes the screen.
 import type { PreOrder } from './contract'
+import { comboOf } from './checkout-link'
 import type { ReviewTotal } from './review'
 import { buyerPrice, combinations, matches, priceFor, type Combo, type Group, type Opts, type PriceRule, type ResellerRule } from './pricing'
 
@@ -28,7 +29,7 @@ export type Selection = {
   buyable?: boolean
 }
 
-const stockOf = (product: Buyable, combo: Combo) => product.stock.find((rule) => matches(rule.opts, combo))?.stock ?? 0
+export const stockOf = (product: Pick<Buyable, 'stock'>, combo: Combo) => product.stock.find((rule) => matches(rule.opts, combo))?.stock ?? 0
 
 /** A combination can be bought: it has a price, and stock unless stock is not tracked or backorders are allowed. */
 const available = (product: Buyable, combo: Combo) =>
@@ -45,6 +46,16 @@ export function selection(product: Buyable, chosen: (number | null)[], qty: numb
   const rule = buyerPrice(product.priceRules, product.resellerRules, combo, Math.max(1, qty))
   const stock = product.trackStock ? stockOf(product, combo) : null
   return { combo, ...range, price: rule?.price, compareAt: rule?.compareAt ?? null, stock, buyable: available(product, combo) }
+}
+
+/**
+ * What is chosen when the product page opens: the combination of its address (`?v=0:2,1:5`, as in checkout links and the
+ * product feed) when it exists, else the only option of each group that has just one.
+ */
+export function startChoice(groups: Group[], v = ''): (number | null)[] {
+  const combo = v ? comboOf(v) : null
+  if (combo?.length === groups.length && combo.every((ref, i) => groups[i]!.options.some((o) => o.ref === ref))) return combo
+  return groups.map((g) => (g.options.length === 1 ? g.options[0]!.ref : null))
 }
 
 /** Whether option `ref` of group `group` leads to a combination that can be bought, given the other groups' choices. */

@@ -8,16 +8,18 @@ of [PLAN.md](PLAN.md) are done; its log says what each step built and where. Pha
 
 **Current goal: Paket A, "promosi dan kepercayaan"** (SPEC.md, "Paket A", approved by the user on 2026-12-27 with all five
 recommendations; PLAN.md, Phase 15). Built and pushed: 15a (Lacak), 15b (Checkout Links), 15c (sitemap and robots), 15d to
-15f (Rating & Review: server side, store, admin). Committed locally, not pushed: Refund Ditolak may be reviewed, 15g
-(tracking, base), and 15h (tracking, shop events). That is all the user asked for, so the work stopped there; nothing half-done. Four new
+15f (Rating & Review: server side, store, admin), 15g and 15h (tracking). Committed locally, not pushed: 15i (product feed for Google
+Merchant, Meta, and TikTok). That is all the user asked for, so the work stopped there; nothing half-done. Four new
 migrations since 0.1.1: `shopkit_0039_tracking_url`, `shopkit_0040_reviews`, `shopkit_0041_review_template`, `shopkit_0042_tracked_at`.
 
-Last run (2026-12-27): `check` passes; full test run: 1,140 passed, 8 skipped.
+Last run (2026-12-27): `check` passes; full test run: 1,153 passed, 8 skipped.
 Seen in Chromium at 1280 and 360 px, on a throwaway copy: a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; the menus of limited staff accounts; the feature off;
-tracking from the product page to one Purchase, with made-up ids and nothing sent (PLAN's log, 15g and 15h).
+tracking from the product page to one Purchase, with made-up ids and nothing sent (PLAN's log, 15g and 15h);
+Apps > Google Merchant, and a product page opened from a feed link.
 Two test shards at once need `--maxWorkers=3` each; with the default they overload an 8-core computer and time out.
-Not checked: real ids at Meta, TikTok, and Google (15j; their test views show what arrives), Google reading the product's structured data, the "Order Dikirim" email arriving with its link, a real resi, and a search
+Not checked: real ids at Meta, TikTok, and Google (15j; their test views show what arrives); Google, Meta, or TikTok reading the feed (only
+that it is well-formed XML with Google's fields); the feed's CPU time on Cloudflare (numbers and fallback in PLAN's log, 15i); Google reading the product's structured data, the "Order Dikirim" email arriving with its link, a real resi, and a search
 engine reading the sitemap of a deployed store (all need a deployed store).
 
 Tracking (Apps > Pelacakan) does nothing until an id is filled in. Its tag libraries read more than they are told, so a page that shows
@@ -25,7 +27,8 @@ or takes a buyer's data never says `tags: true` (SPEC "Pelacakan"). To check it 
 fbevents.js, events.js (and the `static/` files it asks for), and gtag/js once, answer every request that is not to the store yourself,
 and start Chromium with `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE localhost"`: requests made while a page closes are not intercepted.
 
-Rating & Review is off by default (Pengaturan > General, Fitur).
+Rating & Review is off by default (Pengaturan > General, Fitur). So is the feed (Apps > Google Merchant); its address holds a token, so
+never paste a real one in a log, a commit, or a report. A price on the product page and in the feed come from one function (`offerOf`, `feed.ts`).
 
 **Lacak, which couriers are proved** (each courier's own site, opened on 2026-12-27 with the made-up number CONTOH0012345678, desktop and
 phone; nobody tried a real resi, so no page with a real status was seen):
@@ -38,8 +41,8 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **PLAN.md, Phase 15, step 15i** (product feed), once the user says to go on. The next migration number is `shopkit_0043`. The feed's
-   item ids are `itemId` in `tracking.ts`: the tags send the same.
+1. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user says to go on: it needs the user's accounts at Google, Meta,
+   and TikTok, and an explicit go for a deploy. The next migration number is `shopkit_0043`.
 2. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
 3. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
    is fetched "otomatis, sekali, saat Home toko baru dibuka", and three points of "What does not work yet" are gone.
@@ -86,7 +89,7 @@ copy, and orders store full region names so code changes cannot break them.
 - A new `/api/admin/shopkit` route needs a rule in `permissions.ts`; without one, limited staff are refused.
 - Product lists are cached in Durable Object memory (`cache.ts`); searches are not, and pages may be a minute old.
 - Review writes change the stars on cached cards (`refreshStars` in `cache.ts`); a new place that shows cards must be in that list.
-- The sitemap (and later the feed) has its own cache that orders do not clear: `NON_DISCOVERY_WRITES` in `cache.ts`. A new menu needs its
+- The sitemap and the feed have their own cache that orders do not clear: `NON_DISCOVERY_WRITES` in `cache.ts`. A new menu needs its
   group and place in `src/project/config.ts` too.
 - A new write that changes orders or stock outside a `write(...)` method (the alarm, `steps`) must call
   `invalidateStorefrontCache` itself: `afterWrite` does not run for it.

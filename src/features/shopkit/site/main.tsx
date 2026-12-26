@@ -54,9 +54,9 @@ const root = document.getElementById('shopkit-root')
 const island = document.getElementById('shopkit-data')
 const reviews = document.getElementById('shopkit-reviews')
 if (island || root) {
-  const data = JSON.parse(island?.textContent || '{}') as { product?: StoreProduct; bundle?: StoreBundle; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; po?: PoListView; recover?: Parameters<typeof RecoverCart>[0]['data'] }
+  const data = JSON.parse(island?.textContent || '{}') as { product?: StoreProduct; chosen?: (number | null)[]; bundle?: StoreBundle; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; po?: PoListView; recover?: Parameters<typeof RecoverCart>[0]['data'] }
   const screens: Record<string, () => ReactNode> = {
-    product: () => <ProductBuy product={data.product!} />,
+    product: () => <ProductBuy product={data.product!} start={data.chosen!} />,
     bundle: () => <BundleBuy bundle={data.bundle!} />,
     cart: () => <CartPage />,
     checkout: () => <CheckoutPage turnstileKey={data.turnstile ?? ''} />,

@@ -7,6 +7,7 @@ import type { PageLink, StaticPage } from './page'
 import type { StoreCard } from './picker'
 import type { StorePo } from './po'
 import type { ReviewTotal, StoreReviews } from './review'
+import type { FeedReport, FeedSettings } from './feed'
 import type { SitemapEntry } from './sitemap'
 import type { Tracking } from './tracking'
 import type { StoreHome, StoreList, StoreProductPage } from './storefront'
@@ -19,6 +20,7 @@ export type StorefrontCache = {
   general?: GeneralSettings
   footerPages?: PageLink[]
   tracking?: Tracking
+  feed?: FeedSettings
   home?: Omit<StoreHome, 'po'>
   bundles?: StoreBundleCard[]
   /** Published PO List periods shown in the store, with their times: readers leave out those not open now. */
@@ -130,8 +132,8 @@ const NON_DISCOVERY_WRITES = new Set([
   'shopkitSavePo', 'shopkitActPo', 'shopkitFollowPo', 'shopkitDeletePo',
 ])
 
-/** What search engines (and later product catalogs) fetch, apart from the storefront's cache: orders do not clear it. */
-type DiscoveryCache = { sitemap?: { at: number; entries: SitemapEntry[] } }
+/** What search engines and product catalogs fetch, apart from the storefront's cache: orders do not clear it. */
+type DiscoveryCache = { sitemap?: { at: number; entries: SitemapEntry[] }; feed?: { at: number; origin: string; report: FeedReport; file: Uint8Array } }
 const discoveries = new WeakMap<SqlStorage, DiscoveryCache>()
 
 export function discoveryCacheOf(sql: SqlStorage): DiscoveryCache {

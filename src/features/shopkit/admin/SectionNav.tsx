@@ -47,6 +47,7 @@ export const DESIGN_LINKS: SectionLink[] = [
 export const APP_LINKS: SectionLink[] = [
   { to: '/admin/app/checkoutLinks', label: 'Checkout Links' },
   { to: '/admin/app/tracking', label: 'Pelacakan' },
+  { to: '/admin/app/googleShopping', label: 'Google Merchant' },
 ]
 
 /** Order's pages. */

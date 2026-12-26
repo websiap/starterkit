@@ -92,6 +92,15 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
     expect([await status('tracking'), await status('tracking', 'PUT', ids), await status('general', 'PUT', {})]).toEqual([200, 200, 403])
   })
 
+  it('TC-28: only settings.marketing sees and changes the product feed', async () => {
+    const all = async () => [await status('feed'), await status('feed', 'PUT', { on: true, verification: '' }), await status('feed/token', 'POST', {})]
+    await limit(['settings.general', 'settings.payment', 'product.view', 'product.edit', 'design.pages'])
+    expect(await all()).toEqual([403, 403, 403])
+    expect(pageAllowed({ full: false, permissions: ['product.view', 'settings.general'] }, '/admin/app/googleShopping')).toBe(false)
+    await limit(['settings.marketing'])
+    expect(await all()).toEqual([200, 200, 200])
+  })
+
   it('hides cost prices without product.cost and keeps them when that staff saves the product', async () => {
     const priceRules = [{ opts: [], minQty: 1, price: 50_000, compareAt: null, cost: 30_000 }]
     const { product, order } = await readyStore(owner, 10, { priceRules })

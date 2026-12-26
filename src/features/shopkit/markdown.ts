@@ -30,7 +30,7 @@ export const renderPage = (source: string) => pageMd.render(source)
 
 /** Plain text of markdown for a meta description: marks removed, whitespace folded, cut at a word. */
 export function plainText(source: string, limit = 160): string {
-  const text = source.replace(/```[\s\S]*?```/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#>*_`~|-]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const text = source.replace(/```[\s\S]*?```/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*(?:>|[-+]\s)\s*/gm, ' ').replace(/-{2,}|[#*_`~|]+/g, ' ').replace(/\s+/g, ' ').trim()
   if (text.length <= limit) return text
   const cut = text.slice(0, limit)
   const at = cut.lastIndexOf(' ')

@@ -17,6 +17,7 @@ import type { ApplicationDecision, ApplicationInput, ApplicationStatus, SignupFo
 import * as payments from './payments'
 import * as online from './online'
 import * as orders from './orders'
+import * as feeds from './feeds'
 import * as marketing from './marketing'
 import * as orderAdmin from './order-admin'
 import * as expiry from './expiry'
@@ -155,6 +156,10 @@ const plugin = definePlugin({
     /** What every storefront page needs, in one call; `tags`: the page may run tracking tags. */
     shopkitPageFrame: read(({ sql }: RpcContext, tags: boolean) => ({ general: general.general(sql), pages: pages.footerPages(sql), tracking: tags ? marketing.storeTracking(sql) : null })),
     shopkitCountPurchase: write(({ storage }: RpcContext, number: string, secret: string) => marketing.countPurchase(storage, number, secret)),
+    shopkitFeedFile: read(({ sql }: RpcContext, token: string, origin: string) => feeds.feedFile(sql, token, origin)),
+    shopkitFeed: read(({ sql }: RpcContext, origin: string) => ({ ...feeds.feedSettings(sql), ...feeds.feedReport(sql, origin) })),
+    shopkitSaveFeed: write(({ storage }: RpcContext, actorId: number, input: unknown) => feeds.saveFeed(storage, actorId, input)),
+    shopkitRenewFeed: write(({ sql }: RpcContext, actorId: number) => feeds.renewFeed(sql, actorId)),
     shopkitTracking: read(({ sql }: RpcContext) => marketing.trackingSettings(sql)),
     shopkitSaveTracking: write(({ storage }: RpcContext, actorId: number, input: unknown) => marketing.saveTracking(storage, actorId, input)),
     shopkitStorePage: read(({ sql }: RpcContext, slug: string) => pages.storePageBySlug(sql, slug)),

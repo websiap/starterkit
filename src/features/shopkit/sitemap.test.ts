@@ -78,7 +78,7 @@ describe('/sitemap.xml', () => {
     const response = await call('/robots.txt')
     expect(response.headers.get('Content-Type')).toMatch(/^text\/plain/)
     const text = await response.text()
-    expect(text.split('\n')).toEqual(['User-agent: *', ...['/admin', '/api/', '/akun', '/checkout', '/invoice/', '/keranjang', '/feed/'].map((p) => `Disallow: ${p}`), '', 'Sitemap: http://example.com/sitemap.xml', ''])
+    expect(text.split('\n')).toEqual(['User-agent: *', ...['/admin', '/api/', '/akun', '/checkout', '/invoice/', '/keranjang'].map((p) => `Disallow: ${p}`), '', 'Sitemap: http://example.com/sitemap.xml', ''])
   })
 })
 

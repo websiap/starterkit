@@ -234,7 +234,7 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
 - [x] 15h. **Tracking, shop events.** ViewContent to AddPaymentInfo in the islands; `orders.tracked_at`, claiming a purchase in one write (in
       `NON_STOREFRONT_WRITES`), marking drafts and old orders; `/terima-kasih`.
       Exit: a purchase on phone and laptop counts once. Tests: TC-20, TC-21 (browser).
-- [ ] 15i. **Feed.** `feed.ts` (pure: product to items, reasons for leaving out), `/feed/:token.xml`, `/admin/app/googleShopping` with the
+- [x] 15i. **Feed.** `feed.ts` (pure: product to items, reasons for leaving out), `/feed/:token.xml`, `/admin/app/googleShopping` with the
       verification code; `/produk/:slug?v=` renders the combination's price on the server. Measure CPU and size with 500 products and
       with 2,000 items, then set the limit.
       Before building: `/robots.txt` closes `/feed/` (15c). Check in the documentation of Google, Meta, and TikTok whether their feed
@@ -688,3 +688,19 @@ payment gateway (Duitku).
   Purchase once with a phone and a laptop on the same invoice, and none from staff's browser; no buyer
   data, order number, or secret in any address, body, or referrer. GA4 sends what it holds when a page closes, which Playwright's
   routing does not see: the check also logs `fetch`, `sendBeacon`, XHR, and images as they are called.
+- 2026-12-27: 15i (product feed). `feed.ts` (pure), `feeds.ts` (Durable Object), `/feed/<token>.xml`, `/admin/app/googleShopping`, three hidden
+  settings, no migration. `/produk/:slug?v=` chooses the combination on the server and in the buy box (`startChoice`), and its structured
+  data comes from the feed's own `offerOf`. `plainText` no longer drops hyphens inside words ("38-42"), which the page descriptions had too.
+  **Measured** locally (production build in workerd on an 8-core Mac, CPU of the whole process, 500 products with 4 combinations and 3
+  images = 2,000 items): 800-character descriptions, 3.4 MB: rebuild 35 to 37 ms, from memory 7 ms, of which about 2 ms is any request.
+  1,000 products with 5,000-character descriptions, 3.9 MB: rebuild 50 to 55 ms, from memory 7 ms. Before the description was cut at 1,000
+  characters: 12.7 MB, 70 to 74 ms and 13 ms. Rows: 12,026 (20,497 with lists of ids instead of ranges). **Estimated, not measured**: the
+  same on Cloudflare's own computers, and whether the Free Plan's 10 ms hold inside a Durable Object; local workerd enforces neither.
+  So 2,000 stays, and about 500 items is the fallback (TC-29, 15j).
+  **robots.txt** no longer closes `/feed/`. Google: "Don't block the user-agents "Googlebot" and "AdsBot-Google" from the directory containing
+  your product data source" (https://support.google.com/merchants/answer/14991445). Meta does not answer it: neither
+  https://developers.facebook.com/documentation/ads-commerce/catalog/guides/scheduled-feeds nor its crawler page
+  (https://developers.facebook.com/documentation/sharing/webmasters/web-crawlers) says whether the catalog's fetcher obeys robots.txt.
+  Neither does TikTok, which only lists addresses to let through
+  (https://ads.tiktok.com/help/article/list-of-catalog-product-issues-and-suggested-actions).
+  Price for a Jumlah Minimal: Google asks for the price of the smallest quantity (https://support.google.com/merchants/answer/6324371).

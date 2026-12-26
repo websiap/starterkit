@@ -549,7 +549,8 @@ and `/terima-kasih`. Never on `/invoice/…`, `/akun/…`, `/konfirmasi`, `/chec
   public Halaman Tambahan. Products, bundles, and pages have their last change. Left out: hidden, link-only, and archived products,
   those with "hide from search" or without a price, sold-out ones while the store hides them, PO List pages, reviews pages, and
   searches. At most 50,000 addresses, the limit of the format.
-- `/robots.txt`: names the sitemap and keeps `/admin`, `/api/`, `/akun`, `/checkout`, `/invoice/`, `/keranjang`, and `/feed/` out.
+- `/robots.txt`: names the sitemap and keeps `/admin`, `/api/`, `/akun`, `/checkout`, `/invoice/`, and `/keranjang` out. `/feed/` stays open: Google Merchant asks
+  not to block the feed's folder (sources in PLAN's log, 15i). The feed itself answers `X-Robots-Tag: noindex`.
 - Always on; no setting. Addresses come from the request, so a store on two domains answers each with its own.
 
 ### Google Merchant (product feed)
@@ -559,7 +560,8 @@ holds, which products are left out and why, and **Kode verifikasi Google** (the 
 Berdu's Google Webmaster; a `<meta>` on the home page).
 
 **Address.** `/feed/<32 random characters>.xml`. Berdu protects its feed with a password; an address nobody can guess does the
-same and fits in one field at Google, Meta, and TikTok. Off or a wrong address answers 404 before any product is read.
+same and fits in one field at Google, Meta, and TikTok. Off or a wrong address answers 404 before any product is read. The address
+is made the first time the feed is turned on, stays while it is off, and is kept in no shared cache (`no-store`).
 
 **Contents.** RSS 2.0 with Google's `g:` fields, which Meta's catalog also reads. One item per combination that has a price:
 
@@ -568,7 +570,7 @@ same and fits in one field at Google, Meta, and TikTok. Off or a wrong address a
 | `id` | `P-7gFhC` without variations, `P-7gFhC-2-5` with (the option ids); the same ids the tracking events send |
 | `item_group_id` | `P-7gFhC`, only with variations |
 | `title` | Product name, with variations also "· L, Hitam"; at most 150 characters |
-| `description` | The description as plain text, or the name when empty; at most 5,000 characters |
+| `description` | The description as plain text, or the name when empty; at most 1,000 characters (Google allows 5,000 but shows the first 160 to 500; longer ones made the file 13 MB) |
 | `link` | `/produk/:slug`, with variations `?v=0:2,1:5` (the notation of checkout links), which opens with that combination chosen |
 | `image_link`, `additional_image_link` | The first image, then the others |
 | `price`, `sale_price` | Harga coret and price, or only the price. With Jumlah Minimal above 1: the total for that quantity |
@@ -583,7 +585,11 @@ same and fits in one field at Google, Meta, and TikTok. Off or a wrong address a
   only when the store hides sold-out products.
 - **Never in it**: reseller prices, cost prices, stock counts, SKUs, tags, and staff notes.
 - The product page answers a `?v=` address with that combination's price already in the HTML, because Google compares the two.
-- At most 2,000 items; the page says when some are left out. The number is measured in the build and may go up.
+- A Pre Order whose date has passed counts as one without a coming date. A price of 0 counts as no price. A combination whose stock
+  is below the Jumlah Minimal is `out_of_stock`: nobody can order it.
+- The product page shows "Minimal beli 3: Rp150.000" for a Jumlah Minimal above 1, and its structured data (schema.org) has the
+  same price and availability as the feed. An address with a combination that does not exist opens the plain page.
+- At most 2,000 items, the newest products first; the page says when some are left out. Measured (PLAN's log, 15i).
 
 ### Checkout Links
 
@@ -643,18 +649,20 @@ Rows for a store with 500 products, 3 images and 4 combinations each. Limits: 5,
 | Tracking | Ids are in the HTML, the same for everyone, so pages stay publicly cached | 0; per counted order 1 written, 1 request, and the page `/terima-kasih` |
 | `/sitemap.xml` | 1 hour in the browser, in the Worker's memory, and in the Durable Object's | Measured: 517 per rebuild with 500 products, and about 500 more for each automatic catalog |
 | `/robots.txt` | 1 hour in the browser | 0 |
-| The feed | Durable Object memory, up to 1 hour | About 7,500 per rebuild |
+| The feed | Durable Object memory, up to 1 hour | Measured: 12,026 per rebuild with 500 products and 2,000 items |
 | Checkout Links, Lacak | | 0 for links; the few courier rows for Lacak |
 
 - The sitemap and feed have their own cache. A write to products, categories, catalogs, bundles, pages, or settings clears it. **An
   order does not** (`NON_DISCOVERY_WRITES` in `cache.ts` lists such writes; one not listed clears it), so stock in the feed may be
   an hour old; catalogs fetch it about once a day. The Worker's copy of the sitemap is not cleared by a write: a new product is
   in it within an hour, or two when a browser or crawler also kept its copy.
-- Memory is lost when the Durable Object sleeps. Three services fetching the feed every hour, always rebuilt, read 540,000
-  rows a day: 11% of the limit. Only holders of the address can cause it.
+- Memory is lost when the Durable Object sleeps. Three services fetching the feed every hour, always rebuilt, read 866,000
+  rows a day: 17% of the limit. Only holders of the address can cause it.
 - 100,000 visits a day add no rows. 1,000 orders and 200 reviews a day write about 2,200 rows more.
 - Workers Free allows 10 ms of CPU per request, and Cloudflare's pages do not say plainly whether that also holds inside a
-  Durable Object. Building a 2,000-item feed is therefore measured before the limit of 2,000 is final.
+  Durable Object (its own limits page gives 30 seconds, without setting Free apart). Building the feed happens there, and takes 35 to
+  50 ms on a computer with 2,000 items; the Worker only passes the finished file on. TC-29 settles it on a deployed store. If the
+  10 ms do hold there, the limit has to go down to about 500 items (`FEED_LIMIT`).
 
 ### Decisions (2026-12-27)
 

@@ -48,7 +48,7 @@ export function parseCheckoutLink(search: string): { lines: CartLine[]; coupon: 
 }
 
 /** `0:2,1:5` → `[2, 5]`: every group from 0 up must have one option. Null when it does not. */
-function comboOf(v: string): number[] | null {
+export function comboOf(v: string): number[] | null {
   if (!v.trim()) return []
   const picked = new Map<number, number>()
   for (const pair of v.split(',')) {

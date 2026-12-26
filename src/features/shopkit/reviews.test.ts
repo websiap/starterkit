@@ -328,7 +328,7 @@ describe('reviews', () => {
 
   it('TC-10: the structured data has a rating only with a shown review, and the page\'s numbers', async () => {
     const orders = [await store.order(1), await store.order(1, '203.0.113.51'), await store.order(1, '203.0.113.52')], { code, slug } = store.product, path = `/produk/${slug}`
-    expect(jsonLd(await html(path))).toEqual({ '@context': 'https://schema.org', '@type': 'Product', name: 'Kaos', url: `http://example.com${path}`, offers: { '@type': 'Offer', priceCurrency: 'IDR', price: 50_000 } })
+    expect(jsonLd(await html(path))).toEqual({ '@context': 'https://schema.org', '@type': 'Product', name: 'Kaos', url: `http://example.com${path}`, offers: { '@type': 'Offer', priceCurrency: 'IDR', price: 50_000, availability: 'https://schema.org/InStock' } })
     for (const [i, order] of orders.entries()) { await deliver(order); await review(order, code, { rating: [5, 5, 4][i] }) }
     const page = await html(path)
     expect(jsonLd(page).aggregateRating).toEqual({ '@type': 'AggregateRating', ratingValue: '4.7', reviewCount: 3 })
