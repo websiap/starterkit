@@ -4,7 +4,9 @@ import type { ProjectConfig } from '@/server/plugin'
 import { loginName } from '../features/donations/whatsapp'
 
 export default {
-  appName: 'Donasi',
+  // Only what people read. The technical names stay `donasi`/`donations` (the Worker, its class, the buckets), so an
+  // installed app upgrades in place. The session cookie follows this name; src/project/worker.ts accepts the old one.
+  appName: 'RuangDerma',
   // One app for the team: CS at /app (donation queue, reports), administrators also manage campaigns, bank accounts and
   // the starter's admin pages (Pengguna, Pengaturan, Backup). Donors have no accounts: they give as guests. The
   // donations plugin serves `/`, `/app` and `/admin` itself.

@@ -46,3 +46,20 @@ describe('joining the team', () => {
     expect(await (await html('/')).text()).toContain('Yayasan Amal')
   })
 })
+
+describe('a session from before the app was renamed', () => {
+  it('stays signed in, and signing out or in again replaces its cookie', async () => {
+    const { cookie } = await bootstrapAdmin('6281100000001')
+    const token = cookie.split('=')[1]!, old = `donasi_session=${token}`
+    expect(cookie).toBe(`ruangderma_session=${token}`)
+    const page = await html('/app', `lain=1; ${old}`)
+    expect([page.status, page.headers.getSetCookie()]).toEqual([200, []])
+    expect((await html('/app', 'donasi_session=salah')).headers.get('location')).toBe('/login?next=%2Fapp')
+    // The newer cookie wins, whatever the old one says.
+    expect((await html('/app', `donasi_session=salah; ${cookie}`)).status).toBe(200)
+    expect((await html('/app', `${old}; ruangderma_session=salah`)).status).toBe(302)
+    const out = await call('/api/auth/logout', { method: 'POST', cookie: old, body: {} })
+    expect(out.headers.getSetCookie()).toEqual([expect.stringMatching(/^ruangderma_session=;.*Max-Age=0/), expect.stringMatching(/^donasi_session=;.*Max-Age=0/)])
+    expect((await html('/app', old)).status).toBe(302)
+  })
+})
