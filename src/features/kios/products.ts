@@ -1,6 +1,7 @@
 // Digital products (SPEC 5, 7): SQL behind the product form, the product block's menu, and the product page.
 // Runs only inside the Durable Object. The input arrives read by `parseProduct` in the route.
 import type { Block, Written } from './contract'
+import { flashOf, saveFlash, stopFlash } from './flashes'
 import { toBlock, unusedKeys } from './pages'
 import type { Product, ProductCard, ProductFile, ProductInput, Question } from './product'
 
@@ -22,16 +23,16 @@ export function filesOf(sql: SqlStorage, productId: number): ProductFile[] {
     .map((f) => (f.kind === 'upload' ? { kind: 'upload', name: f.name, key: f.file_key!, size: f.size! } : { kind: 'link', name: f.name, url: f.url! }))
 }
 
-export const cardOf = (r: ProductRow): ProductCard => ({
+const cardOf = (sql: SqlStorage, r: ProductRow): ProductCard => ({
   code: r.code, title: r.title, imageKey: r.image_key ?? '', priceType: r.price_type, price: r.price, comparePrice: r.compare_price,
-  minPrice: r.min_price, stock: r.stock, layout: r.layout,
+  minPrice: r.min_price, stock: r.stock, layout: r.layout, flash: flashOf(sql, r.id),
 })
 
 function productOf(sql: SqlStorage, r: ProductRow): Product & { blockId: number | null; pageId: number | null } {
   const block = sql.exec<{ id: number; page_id: number; show_from: number | null; show_until: number | null }>(
     'SELECT id, page_id, show_from, show_until FROM kios_blocks WHERE product_id = ?', r.id).toArray()[0]
   return {
-    ...cardOf(r), id: r.id, description: r.description, suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
+    ...cardOf(sql, r), id: r.id, description: r.description, suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
     buttonLabel: r.button_label, successMessage: r.success_message, askName: r.ask_name, askPhone: r.ask_phone,
     questions: JSON.parse(r.questions) as Question[], files: filesOf(sql, r.id), deleted: r.deleted_at !== null,
     showFrom: block?.show_from ?? null, showUntil: block?.show_until ?? null, blockId: block?.id ?? null, pageId: block?.page_id ?? null,
@@ -74,6 +75,7 @@ export function addProduct(sql: SqlStorage, pageId: number, input: ProductInput)
     suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, ...fields(input)).one()
   writeFiles(sql, id, input.files)
+  saveFlash(sql, id, input.flash)
   const position = sql.exec<{ p: number }>('SELECT coalesce(max(position), -1) + 1 AS p FROM kios_blocks WHERE page_id = ?', pageId).one().p
   const block = sql.exec<Parameters<typeof toBlock>[0]>(`INSERT INTO kios_blocks (page_id, type, position, show_from, show_until, product_id)
     VALUES (?, 'product', ?, ?, ?, ?) RETURNING id, page_id, type, position, visible, highlight, wiggle, show_from, show_until, data, product_id`,
@@ -87,11 +89,18 @@ export function updateProduct(sql: SqlStorage, id: number, input: ProductInput):
   if (!before) return null
   sql.exec(`UPDATE kios_products SET ${SET}, updated_at = ? WHERE id = ?`, ...fields(input), Date.now(), id)
   writeFiles(sql, id, input.files)
+  saveFlash(sql, id, input.flash)
   sql.exec('UPDATE kios_blocks SET show_from = ?, show_until = ?, updated_at = ? WHERE product_id = ?', input.showFrom, input.showUntil, Date.now(), id)
   return { ok: true, value: getProduct(sql, id)!, unusedKeys: unusedKeys(sql, keysOf(before)) }
 }
 
-/** Duplicating a product block makes a new product: new code, same fields and files, stock copied (SPEC 5). */
+/** "Hentikan flash sale": the product with its selling price back. Null: no such product; false: no sale to stop. */
+export function stopProductFlash(sql: SqlStorage, id: number): Product | false | null {
+  if (!getProduct(sql, id)) return null
+  return stopFlash(sql, id) ? getProduct(sql, id) : false
+}
+
+/** Duplicating a product block makes a new product: new code, same fields and files, stock copied (SPEC 5), no flash sale (SPEC 17). */
 export function duplicateProduct(sql: SqlStorage, productId: number): number {
   const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_products (code, title, description, image_key, price_type, price, compare_price, min_price,
     suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message)
@@ -113,7 +122,7 @@ export function cardsOf(sql: SqlStorage, productIds: number[]): Map<number, Prod
   const cards = new Map<number, ProductCard>()
   for (const id of productIds) {
     const r = row(sql, 'id = ? AND deleted_at IS NULL', id)
-    if (r) cards.set(id, cardOf(r))
+    if (r) cards.set(id, cardOf(sql, r))
   }
   return cards
 }
@@ -133,6 +142,6 @@ export function productPage(sql: SqlStorage, code: string): ProductPage | null {
     `SELECT b.show_from, b.show_until FROM kios_blocks b JOIN kios_pages g ON g.id = b.page_id
      WHERE b.product_id = ? AND b.visible = 1 AND g.visible = 1`, r.id).toArray()[0]
   if (!block) return null
-  return { ...cardOf(r), id: r.id, description: r.description, buttonLabel: r.button_label, suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
+  return { ...cardOf(sql, r), id: r.id, description: r.description, buttonLabel: r.button_label, suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
     askName: r.ask_name, askPhone: r.ask_phone, questions: JSON.parse(r.questions) as Question[], showFrom: block.show_from, showUntil: block.show_until }
 }

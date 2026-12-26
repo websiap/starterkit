@@ -68,8 +68,8 @@ export type Block = {
 export type Profile = { name: string; about: string; avatarKey: string; bannerKey: string; social: SocialLink[]; theme: Theme }
 
 /** What the editor at /admin/halaman reads. */
-/** The editor's data; `products` names each product block's product (deleted products are left out). */
-export type Editor = { pages: Page[]; blocks: Block[]; products: Record<number, { title: string; code: string; price: string }> }
+/** The editor's data; `products` names each product block's product (deleted products are left out); `zone`: the store's time zone. */
+export type Editor = { pages: Page[]; blocks: Block[]; products: Record<number, { title: string; code: string; price: string }>; zone: string }
 
 /** A block's short name in lists; '' when it has none of its own (the pages show its type instead). */
 export function blockName(type: BlockType, data: Record<string, unknown>, productTitle: string | null): string {

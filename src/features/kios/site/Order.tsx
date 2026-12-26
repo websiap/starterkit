@@ -2,12 +2,12 @@
 // on the server in the creator's theme; site/checkout.ts adds the live summary, the order request, and "Sudah Transfer".
 import { raw } from 'hono/html'
 import type { ProductView } from '../contract'
-import { METHOD_LABELS, methodsFor, quote, STATUS_LABELS, type CheckoutProduct, type PublicOrder, type ShopState } from '../order'
+import { checkoutProduct, METHOD_LABELS, methodsFor, quote, STATUS_LABELS, type PublicOrder, type ShopState } from '../order'
 import { rp } from '../product'
 import { formatTime } from '../time'
 import { runningVouchers, voucherValue } from '../voucher'
 import { initialsOf } from '../theme'
-import { mediaUrl, productPath } from './Storefront'
+import { FlashBox, mediaUrl, productPath } from './Storefront'
 
 /** Data for site/checkout.ts, safe inside a <script> element. */
 const json = (value: unknown) => raw(JSON.stringify(value).replace(/</g, '\\u003c'))
@@ -25,13 +25,11 @@ function Field({ id, label, required, ...input }: { id: string; label: string; r
   return <div class="k-field"><label for={id}>{label}{required && ' *'}</label><input id={id} name={id} required={required} {...input} /></div>
 }
 
-export function CheckoutView({ data, name }: { data: ProductView & { product: NonNullable<ProductView['product']> }; name: string }) {
+export function CheckoutView({ data, name, now }: { data: ProductView & { product: NonNullable<ProductView['product']> }; name: string; now: number }) {
   const { product, shop, profile } = data
-  const vouchers = runningVouchers(data)
-  const checkout: CheckoutProduct = {
-    code: product.code, title: product.title, priceType: product.priceType, price: product.price, minPrice: product.minPrice, stock: product.stock,
-    maxPerOrder: product.maxPerOrder, askName: product.askName, askPhone: product.askPhone, questions: product.questions,
-  }
+  const checkout = checkoutProduct(product, now)
+  const { sale } = checkout
+  const vouchers = sale ? [] : runningVouchers(data)
   const soldOut = product.stock === 0
   const first = quote(checkout, { quantity: 1, amount: product.priceType === 'pwyw' ? product.suggestedPrice : null })
   const total = first.ok ? first.value.total : 0
@@ -41,11 +39,12 @@ export function CheckoutView({ data, name }: { data: ProductView & { product: No
     <Back href={productPath(product.code)} profile={profile} name={name} />
     <form class="k-card k-checkout" id="k-checkout" novalidate>
       <h1>Checkout</h1>
-      <div class="k-line">
+      <div class="k-line" id="k-line">
         {product.imageKey ? <img src={mediaUrl(product.imageKey)} alt="" /> : <span class="k-noimage" aria-hidden="true" />}
-        <div><b>{product.title}</b><span class="k-muted">{product.priceType === 'pwyw' ? 'Bayar sesukamu' : product.price ? rp(product.price) : 'Gratis'}</span></div>
+        <div><b>{product.title}</b><span class="k-muted" id="k-unit">{product.priceType === 'pwyw' ? 'Bayar sesukamu' : checkout.price ? rp(checkout.price) : 'Gratis'}{sale && <s>{rp(sale.normalPrice)}</s>}</span></div>
         {max > 1 && <input id="quantity" name="quantity" type="number" min="1" max={max} value="1" inputmode="numeric" aria-label="Jumlah" class="k-qty" />}
       </div>
+      {sale && <FlashBox sale={sale} now={now} />}
       {product.priceType === 'pwyw' && <Field id="amount" label={`Mau bayar berapa?${product.minPrice ? ` (minimal ${rp(product.minPrice)})` : ''}`}
         inputmode="numeric" value={String(product.suggestedPrice)} autocomplete="off" />}
       <h2>Data pembeli</h2>
@@ -54,7 +53,7 @@ export function CheckoutView({ data, name }: { data: ProductView & { product: No
       {product.askName !== 'off' && <Field id="name" label={ASK_LABEL.name} required={product.askName === 'required'} autocomplete="name" maxlength="80" />}
       {product.askPhone !== 'off' && <Field id="phone" label={ASK_LABEL.phone} required={product.askPhone === 'required'} type="tel" autocomplete="tel" maxlength="20" />}
       {product.questions.map((q, i) => <Field id={`q${i}`} label={q.label} required={q.required} maxlength="500" />)}
-      {!(product.priceType === 'fixed' && product.price === 0) && <>
+      {!(product.priceType === 'fixed' && product.price === 0) && <div class="k-voucher-box" id="k-voucher-box" hidden={!!sale}>
         <h2>Voucher</h2>
         <div class="k-voucher-row">
           <input id="voucher" placeholder="Kode voucher" aria-label="Kode voucher" autocomplete="off" autocapitalize="characters" maxlength={20} />
@@ -64,7 +63,7 @@ export function CheckoutView({ data, name }: { data: ProductView & { product: No
         {vouchers.length > 0 && <div class="k-voucher-chips">
           {vouchers.map((v) => <button type="button" class="k-chip" data-voucher={v.code}><b>{v.code}</b> {voucherValue(v)}</button>)}
         </div>}
-      </>}
+      </div>}
       <h2>Ringkasan</h2>
       <dl class="k-summary" id="k-summary" aria-live="polite">
         <div><dt>Subtotal</dt><dd data-sum="subtotal">{rp(total)}</dd></div>
@@ -85,6 +84,8 @@ export function CheckoutView({ data, name }: { data: ProductView & { product: No
         : !shop.open ? <p class="k-closed">Toko belum menerima pesanan.</p>
         : <button type="submit" class="k-cta" id="k-buy" data-label={product.buttonLabel}>{product.buttonLabel} - {total ? rp(total) : 'Gratis'}</button>}
     </form>
+    {/* For a sale that starts while the page is open (site/checkout.ts). */}
+    {product.priceType === 'fixed' && product.price > 0 && <template id="k-flash-new"><p class="k-flash" id="k-flash"><b>Flash Sale</b> <span>Berakhir dalam <span class="k-flash-left" data-left /></span><span data-quota /></p></template>}
     <script type="application/json" id="k-data">{json({ product: checkout, shop, suggested: product.suggestedPrice })}</script>
     <p class="k-foot">dibuat dengan Kioslink</p>
   </>

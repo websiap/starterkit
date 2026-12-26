@@ -1,6 +1,8 @@
 // Checkout, orders, and payment settings (SPEC 8, 9, 10): types, rules, and messages. Browser-safe: the checkout
 // script shows the same totals and errors the Durable Object decides with (orders.ts).
 import { isAddress } from '@/features/mail/contract'
+import { atMoment, FLASH_MESSAGES, type FlashSale, type RunningSale } from './flash'
+import { whole } from './number'
 import { rp, type AskMode, type Question } from './product'
 import { normalizeCode, VOUCHER_MESSAGES, voucherDiscount, type VoucherTerms } from './voucher'
 
@@ -40,6 +42,7 @@ export const ORDER_MESSAGES = {
   phone: 'Nomor telepon tidak valid.',
   quantity: 'Jumlah tidak valid.',
   maxPerOrder: (n: number) => `Maksimal ${n} per pesanan.`,
+  changed: 'Harga berubah. Periksa lagi sebelum memesan.',
   minimum: (n: number) => `Minimal pembayaran ${rp(n)}.`,
   amount: 'Nominal pembayaran tidak valid.',
   onlineMinimum: `Pembayaran online minimal ${rp(ONLINE_MIN)}.`,
@@ -56,10 +59,19 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 const PHONE = /^\+?[\d\s-]{6,20}$/
 
-/** What checkout needs of a product. */
+/** What checkout needs of a product, with the price of the moment. */
 export type CheckoutProduct = {
   code: string; title: string; priceType: 'fixed' | 'pwyw'; price: number; minPrice: number; stock: number | null
   maxPerOrder: number | null; askName: AskMode; askPhone: AskMode; questions: Question[]
+  /** The flash sale running now: the price is its price. A scheduled sale never reaches the page. */
+  sale: RunningSale | null
+}
+
+/** A product as the checkout sells it at a moment. Picks its fields: the result is printed in the page. */
+export function checkoutProduct(product: Omit<CheckoutProduct, 'sale'> & { comparePrice: number | null; flash: FlashSale | null }, now: number): CheckoutProduct {
+  const p = atMoment(product, now)
+  return { code: p.code, title: p.title, priceType: p.priceType, price: p.price, minPrice: p.minPrice, stock: p.stock, maxPerOrder: p.maxPerOrder,
+    askName: p.askName, askPhone: p.askPhone, questions: p.questions, sale: p.sale }
 }
 
 /** The checkout form as the buyer sends it. No price but a `pwyw` amount. */
@@ -68,6 +80,8 @@ export type CheckoutInput = {
   method: 'online' | 'transfer' | ''; consent: boolean
   /** The voucher code the buyer applied, uppercase; '' for none (SPEC 12: one per order). */
   voucher: string
+  /** The total the page showed; the order is refused when the server's differs (SPEC 17). Null: not said. Without the unique code. */
+  expectedTotal: number | null
 }
 
 /** Reads the form; anything malformed becomes a value the checks below refuse. */
@@ -83,6 +97,7 @@ export function readCheckout(raw: unknown): CheckoutInput {
     method: r.method === 'online' || r.method === 'transfer' ? r.method : '',
     consent: r.consent === true,
     voucher: normalizeCode(r.voucher).slice(0, 40),
+    expectedTotal: whole(r.expectedTotal),
   }
 }
 
@@ -126,7 +141,9 @@ export function checkCheckout(product: CheckoutProduct, shop: ShopState, input: 
   const q = quote(product, input, voucher)
   if (!q.ok) return q
   if (voucher && q.value.subtotal < voucher.minTotal) return { ok: false, error: VOUCHER_MESSAGES.minimum(voucher.minTotal) }
+  if (product.sale && input.voucher) return { ok: false, error: FLASH_MESSAGES.voucher }
   if (product.stock !== null && input.quantity > product.stock) return { ok: false, error: M.stock }
+  if (product.sale && product.sale.left !== null && input.quantity > product.sale.left) return { ok: false, error: FLASH_MESSAGES.left(product.sale.left) }
   if (!isAddress(input.email) || input.email.length > L.email) return { ok: false, error: M.email }
   if (product.askName === 'required' && !input.name) return { ok: false, error: M.required('Nama') }
   if (input.name.length > L.name) return { ok: false, error: M.tooLong('Nama', L.name) }
@@ -225,6 +242,8 @@ export type OrderList = { items: OrderRow[]; total: number; counts: Record<Order
 export type OrderDetail = PublicOrder & {
   name: string; phone: string; answers: { label: string; answer: string }[]; voucherCode: string; note: string
   report: (TransferReport & { at: number }) | null; stockShort: number; events: OrderEvent[]
+  /** An item's price came from a flash sale. */
+  flashSale: boolean
 }
 
 export type OrderFilter = { tab: OrderTab; q: string; product: number | null; from: string; to: string; page: number }

@@ -1,6 +1,8 @@
 // Digital products (SPEC 7): the form's fields, their rules and messages, and how a price reads. Browser-safe; the
 // Worker's route (product-input.ts) also checks that uploaded files are in R2 and takes their size from there.
 import { MEDIA_KEY } from './contract'
+import { readFlashSale, type FlashInput, type FlashSale } from './flash'
+import { whole } from './number'
 
 export const PRODUCT_LAYOUTS = { default: 'Biasa', grid: 'Grid', besar: 'Gambar besar', ringkas: 'Ringkas' } as const
 export type ProductLayout = keyof typeof PRODUCT_LAYOUTS
@@ -54,13 +56,15 @@ export type ProductInput = {
   askName: AskMode; askPhone: AskMode; questions: Question[]; files: ProductFile[]
   /** The product block's show window (SPEC 7 lists it in the form). */
   showFrom: number | null; showUntil: number | null
+  /** The sale that has not ended, or null for none (SPEC 17). */
+  flash: FlashInput | null
 }
 
 /** A product as the editor reads it back. */
-export type Product = ProductInput & { id: number; code: string; deleted: boolean }
+export type Product = Omit<ProductInput, 'flash'> & { id: number; code: string; deleted: boolean; flash: FlashSale | null }
 
-/** What a storefront needs of a product: no files, no questions' answers. */
-export type ProductCard = Pick<Product, 'code' | 'title' | 'imageKey' | 'priceType' | 'price' | 'comparePrice' | 'minPrice' | 'stock' | 'layout'>
+/** What a storefront needs of a product: no files, no questions' answers. `flash` may be only scheduled: pages show `atMoment` of it. */
+export type ProductCard = Pick<Product, 'code' | 'title' | 'imageKey' | 'priceType' | 'price' | 'comparePrice' | 'minPrice' | 'stock' | 'layout' | 'flash'>
 
 const rupiah = new Intl.NumberFormat('id-ID')
 export const rp = (n: number) => `Rp${rupiah.format(n)}`
@@ -73,17 +77,11 @@ export function priceText(p: Pick<Product, 'priceType' | 'price' | 'minPrice'>):
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
-/** A whole number of rupiah or a count; '' and null are null; anything else is NaN. */
-const whole = (v: unknown): number | null => {
-  if (v === null || v === undefined || v === '') return null
-  const n = typeof v === 'string' && /^\d{1,12}$/.test(v.trim()) ? Number(v.trim()) : v
-  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : NaN
-}
 const HTTP = /^https?:\/\/[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/i
 export const DIGITAL_KEY = /^d-[0-9a-f]{32}$/
 
 /** Checks a product's fields. The show window is read apart (`readWindow`), and uploads in R2 by the route. */
-export function parseProduct(raw: unknown): { ok: true; value: ProductInput } | { ok: false; error: string } {
+export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value: ProductInput } | { ok: false; error: string } {
   const r = isRecord(raw) ? raw : {}
   const fail = (error: string) => ({ ok: false, error }) as const
   const M = PRODUCT_MESSAGES
@@ -134,6 +132,9 @@ export function parseProduct(raw: unknown): { ok: true; value: ProductInput } | 
     minPrice = min; suggestedPrice = suggested
   }
 
+  const flash = readFlashSale(r.flash, { priceType, price }, now)
+  if (!flash.ok) return flash
+
   const stock = whole(r.stock)
   if (stock !== null && (Number.isNaN(stock) || stock > PRODUCT_LIMITS.stock)) return fail(M.stock)
   const maxPerOrder = whole(r.maxPerOrder)
@@ -156,6 +157,6 @@ export function parseProduct(raw: unknown): { ok: true; value: ProductInput } | 
   }
   return { ok: true, value: {
     title, description, imageKey, priceType, price, comparePrice, minPrice, suggestedPrice, stock, maxPerOrder, buttonLabel, successMessage,
-    layout: layout as ProductLayout, askName: askName as AskMode, askPhone: askPhone as AskMode, questions, files, showFrom: null, showUntil: null,
+    layout: layout as ProductLayout, askName: askName as AskMode, askPhone: askPhone as AskMode, questions, files, showFrom: null, showUntil: null, flash: flash.value,
   } }
 }

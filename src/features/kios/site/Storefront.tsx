@@ -6,6 +6,7 @@ import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
 import { blockShows } from '../blocks'
+import { atMoment, countdownText, type RunningSale } from '../flash'
 import type { ImageBlockData, LinkBlockData, Profile, ProductView, Storefront, TextBlockData, VideoBlockData } from '../contract'
 import { priceText, rp, type ProductCard } from '../product'
 import { SOCIAL_KINDS, socialHref } from '../profile'
@@ -16,8 +17,8 @@ import { runningVouchers, voucherValue } from '../voucher'
 export const mediaUrl = (key: string) => `/media/${key}`
 export const pagePath = (page: { slug: string; home: boolean }) => (page.home ? '/' : `/h/${page.slug}`)
 
-/** `script`: the page loads site/checkout.ts (checkout and order pages only). */
-type Meta = { title: string; description?: string; path: string; cacheControl: string; noindex?: boolean; theme: Theme; script?: boolean }
+/** `script`: the page loads site/checkout.ts (checkout, order pages, Area Pembeli) or site/produk.ts (a product on flash sale). */
+type Meta = { title: string; description?: string; path: string; cacheControl: string; noindex?: boolean; theme: Theme; script?: 'checkout' | 'product' }
 
 /**
  * The document of every storefront page: its own small stylesheet (site/store.css), no app bundle, and the creator's
@@ -45,7 +46,8 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child) {
       <BrandHead settings={settings} />
       <ViteClient />
       <Link href="/src/features/kios/site/store.css" rel="stylesheet" />
-      {meta.script && <Script src="/src/features/kios/site/checkout.ts" />}
+      {meta.script === 'checkout' && <Script src="/src/features/kios/site/checkout.ts" />}
+      {meta.script === 'product' && <Script src="/src/features/kios/site/produk.ts" />}
     </head>
     <body>
       <main class="k-main">{body}</main>
@@ -84,27 +86,40 @@ const classes = (...names: (string | false | undefined)[]) => names.filter(Boole
 
 export const productPath = (code: string) => `/p/${code}`
 
+/** A product card with the price of the moment it is shown (`atMoment`). */
+type CardNow = Omit<ProductCard, 'flash'> & { sale: RunningSale | null }
+type ProductsNow = Record<number, CardNow>
+
+/** The product page's and checkout's box of a running flash sale: the countdown (site/flash.ts) and the units left. */
+export function FlashBox({ sale, now }: { sale: RunningSale; now: number }) {
+  return <p class="k-flash" id="k-flash" data-ends={sale.endsAt}>
+    <b>Flash Sale</b> <span>Berakhir dalam <span class="k-flash-left" data-left>{countdownText(sale.endsAt - now)}</span></span>
+    {sale.left !== null && <span data-quota>Sisa {sale.left} dengan harga flash sale</span>}
+  </p>
+}
+
 /** A product's price: the price (or pay-what-you-want), and the higher compare price struck through. */
 function Price({ product }: { product: Pick<ProductCard, 'priceType' | 'price' | 'minPrice' | 'comparePrice'> }) {
   return <span class="k-price">{priceText(product)}{product.priceType === 'fixed' && product.comparePrice !== null && <s>{rp(product.comparePrice)}</s>}</span>
 }
 
 /** A product block in its layout (SPEC 7): default, grid (two per row), besar (large image), ringkas (a button). */
-function ProductBlock({ product, effects }: { product: ProductCard; effects: (base: string) => string }) {
+function ProductBlock({ product, effects }: { product: CardNow; effects: (base: string) => string }) {
   const soldOut = product.stock === 0
   const image = product.imageKey ? <img src={mediaUrl(product.imageKey)} alt="" loading="lazy" /> : <span class="k-noimage" aria-hidden="true" />
-  const info = <span class="k-info"><b>{product.title}</b><Price product={product} />{soldOut && <span class="k-soldout">Stok habis</span>}</span>
+  const tag = product.sale && <span class="k-flash-tag">Flash Sale</span>
+  const info = <span class="k-info"><b>{product.title}</b><Price product={product} />{tag}{soldOut && <span class="k-soldout">Stok habis</span>}</span>
   const attrs = { href: productPath(product.code), 'data-product': product.title.toLowerCase() }
-  if (product.layout === 'ringkas') return <a class={effects('k-button k-ringkas')} {...attrs}><span>{product.title}</span><Price product={product} /></a>
+  if (product.layout === 'ringkas') return <a class={effects('k-button k-ringkas')} {...attrs}><span>{product.title} {tag}</span><Price product={product} /></a>
   return <a class={effects(`k-product k-product-${product.layout}`)} {...attrs}>{image}{info}</a>
 }
 
 /** A block, marked with its id for the click beacon. */
-function Block(props: { block: Storefront['blocks'][number]; profile: Profile; products: Storefront['products'] }) {
+function Block(props: { block: Storefront['blocks'][number]; profile: Profile; products: ProductsNow }) {
   return <div class="k-block" data-block={props.block.id}><BlockBody {...props} /></div>
 }
 
-function BlockBody({ block, profile, products }: { block: Storefront['blocks'][number]; profile: Profile; products: Storefront['products'] }) {
+function BlockBody({ block, profile, products }: { block: Storefront['blocks'][number]; profile: Profile; products: ProductsNow }) {
   const effects = (base: string) => classes(base, block.highlight && 'k-highlight', block.wiggle && 'k-wiggle')
   switch (block.type) {
     case 'text': {
@@ -142,7 +157,7 @@ function BlockBody({ block, profile, products }: { block: Storefront['blocks'][n
 }
 
 /** Groups consecutive grid products, so they show two per row. */
-function rows(blocks: Storefront['blocks'], products: Storefront['products']) {
+function rows(blocks: Storefront['blocks'], products: ProductsNow) {
   const isGrid = (b: Storefront['blocks'][number]) => b.productId !== null && products[b.productId]?.layout === 'grid'
   const out: Storefront['blocks'][] = []
   for (const b of blocks) {
@@ -164,7 +179,8 @@ const beacon = (kind: 'page' | 'product', target: number) => `(()=>{if(self!==to
 /** A storefront page: header, tabs (when more than one page shows), and the blocks showing now. */
 export function StorefrontPage({ data, name, now }: { data: Storefront & { page: NonNullable<Storefront['page']> }; name: string; now: number }) {
   const blocks = data.blocks.filter((b) => blockShows({ visible: true, show_from: b.showFrom, show_until: b.showUntil }, now))
-  const hasProducts = blocks.some((b) => b.productId !== null && data.products[b.productId])
+  const products: ProductsNow = Object.fromEntries(Object.entries(data.products).map(([id, p]) => [id, atMoment(p, now)]))
+  const hasProducts = blocks.some((b) => b.productId !== null && products[b.productId])
   return <>
     <Header profile={data.profile} name={name} />
     {data.pages.length > 1 && <nav class="k-tabs" aria-label="Halaman">
@@ -172,9 +188,9 @@ export function StorefrontPage({ data, name, now }: { data: Storefront & { page:
     </nav>}
     {hasProducts && <div class="k-search" role="search"><label class="sr-only" for="k-search">Cari produk</label><input id="k-search" type="search" placeholder="Cari produk..." autocomplete="off" /></div>}
     <div class="k-blocks">
-      {blocks.length ? rows(blocks, data.products).map((row) => row.length > 1 || (row[0].productId !== null && data.products[row[0].productId]?.layout === 'grid')
-        ? <div class="k-grid">{row.map((b) => <Block block={b} profile={data.profile} products={data.products} />)}</div>
-        : <Block block={row[0]} profile={data.profile} products={data.products} />) : <p class="k-empty">Belum ada isi di halaman ini.</p>}
+      {blocks.length ? rows(blocks, products).map((row) => row.length > 1 || (row[0].productId !== null && products[row[0].productId]?.layout === 'grid')
+        ? <div class="k-grid">{row.map((b) => <Block block={b} profile={data.profile} products={products} />)}</div>
+        : <Block block={row[0]} profile={data.profile} products={products} />) : <p class="k-empty">Belum ada isi di halaman ini.</p>}
       {hasProducts && <p id="k-none" class="k-empty" hidden>Produk tidak ditemukan.</p>}
     </div>
     {hasProducts && <script>{raw(SEARCH)}</script>}
@@ -188,8 +204,9 @@ export function NotFound({ data, name }: { data: Storefront; name: string }) {
 }
 
 /** A product page (`/p/:code`): image, title, price, stock, description, and the buy button (SPEC 7, 8). */
-export function ProductPageView({ data, name }: { data: ProductView & { product: NonNullable<ProductView['product']> }; name: string }) {
-  const { product, profile, shop } = data
+export function ProductPageView({ data, name, now }: { data: ProductView & { product: NonNullable<ProductView['product']> }; name: string; now: number }) {
+  const { profile, shop } = data
+  const product = atMoment(data.product, now)
   const soldOut = product.stock === 0
   return <>
     <a class="k-back" href="/">
@@ -200,8 +217,9 @@ export function ProductPageView({ data, name }: { data: ProductView & { product:
       <div class="k-detail-body">
         <h1>{product.title}</h1>
         <p class="k-detail-price"><Price product={product} /></p>
+        {product.sale && <FlashBox sale={product.sale} now={now} />}
         {product.stock !== null && <p class={soldOut ? 'k-soldout' : 'k-stock'}>{soldOut ? 'Stok habis' : `Sisa ${product.stock}`}</p>}
-        {!(product.priceType === 'fixed' && product.price === 0) && runningVouchers(data).map((v) =>
+        {!product.sale && !(product.priceType === 'fixed' && product.price === 0) && runningVouchers(data).map((v) =>
           <p class="k-voucher">Pakai voucher <b>{v.code}</b>: potongan {voucherValue(v)}{v.minTotal ? `, minimal belanja ${rp(v.minTotal)}` : ''}.</p>)}
         {product.description && <><h2>Deskripsi</h2><p class="k-description">{product.description}</p></>}
       </div>

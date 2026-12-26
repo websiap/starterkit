@@ -18,6 +18,13 @@ export function dayStart(day: string, zone: string): number {
   return utc - offsetOf(utc, zone)
 }
 
+/** An instant as a `datetime-local` value in a time zone, and back (null when it is not one). */
+export const toLocalTime = (at: number, zone: string) => new Date(at + offsetOf(at, zone)).toISOString().slice(0, 16)
+export function fromLocalTime(value: string, zone: string): number | null {
+  const utc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? Date.parse(`${value.slice(0, 16)}Z`) : NaN
+  return Number.isNaN(utc) ? null : utc - offsetOf(utc, zone)
+}
+
 /** `17 Des 2026 14.05 WIB`-style text for emails and pages. */
 export const formatTime = (at: number, zone: string) =>
   new Intl.DateTimeFormat('id-ID', { timeZone: zone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(at)

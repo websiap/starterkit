@@ -4,6 +4,7 @@
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/server'
 import type { Result } from './contract'
+import { atMoment, FLASH_MESSAGES } from './flash'
 import { productPage } from './products'
 import { dayOf } from './time'
 import { termsOf, VOUCHER_MESSAGES, voucherRuns, type ShownVoucher, type Voucher, type VoucherInput, type VoucherList, type VoucherTerms } from './voucher'
@@ -84,6 +85,7 @@ export function checkVoucher(storage: Pick<DurableObjectStorage, 'sql' | 'transa
     const { sql } = storage
     const product = productPage(sql, productCode)
     if (!product) return null
+    if (atMoment(product, Date.now()).sale) return { ok: false, error: FLASH_MESSAGES.voucher, status: 422 }
     if (reserveAttemptKeys(sql, [[`kios-voucher:${clientKey}`, VOUCHER_ATTEMPTS]])) return { ok: false, error: VOUCHER_MESSAGES.limited, status: 429 }
     const found = voucherFor(sql, code, product.id)
     return found.ok ? { ok: true, value: found.value.terms } : { ok: false, error: found.error, status: 422 }

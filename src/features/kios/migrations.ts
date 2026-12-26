@@ -236,4 +236,24 @@ export const migrations = [
   ) WITHOUT ROWID;
   CREATE INDEX kios_orders_paid ON kios_orders(paid_at);`,
   },
+  {
+    // Flash sales (SPEC 17). `sold` counts units of orders that hold them; a late payment may pass the quota, so no CHECK
+    // compares the two. `sale_id` names the sale an item's price came from.
+    name: 'kios_0008_flash_sales',
+    sql: `
+  CREATE TABLE kios_flash_sales (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES kios_products(id),
+    price INTEGER NOT NULL CHECK(price >= 1000),
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    quota INTEGER CHECK(quota IS NULL OR quota >= 1),
+    sold INTEGER NOT NULL DEFAULT 0 CHECK(sold >= 0),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK(ends_at > starts_at)
+  );
+  CREATE INDEX kios_flash_sales_product ON kios_flash_sales(product_id, ends_at);
+  ALTER TABLE kios_order_items ADD COLUMN sale_id INTEGER;`,
+  },
 ]

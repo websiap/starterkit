@@ -40,6 +40,7 @@ const plugin = definePlugin({
     kiosGetProduct: read(({ sql }: RpcContext, id: number) => products.getProduct(sql, id)),
     kiosAddProduct: write(({ sql }: RpcContext, pageId: number, input: ProductInput) => products.addProduct(sql, pageId, input)),
     kiosUpdateProduct: write(({ sql }: RpcContext, id: number, input: ProductInput) => products.updateProduct(sql, id, input)),
+    kiosStopFlashSale: write(({ sql }: RpcContext, id: number) => products.stopProductFlash(sql, id)),
     kiosProductView: read(({ sql }: RpcContext, code: string) => productView(sql, code)),
     kiosReorderBlocks: write(({ sql }: RpcContext, pageId: number, ids: number[]) => pages.reorderBlocks(sql, pageId, ids)),
     kiosPaymentSettings: read(({ sql }: RpcContext) => payments.paymentSettings(sql)),

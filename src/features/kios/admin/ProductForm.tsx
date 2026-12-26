@@ -15,40 +15,49 @@ import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Textarea } from '@/ui/components/textarea'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
 import { request, send, useUnsaved } from '@/ui/shared'
 import {
   ASK_MODES, DEFAULT_BUTTON, PRODUCT_LAYOUTS, PRODUCT_LIMITS, PRODUCT_MESSAGES, parseProduct,
   type AskMode, type Product, type ProductFile, type ProductLayout, type Question,
 } from '../product'
+import type { Editor } from '../contract'
+import { FLASH_STATES, flashState, type FlashSale } from '../flash'
+import { formatTime, fromLocalTime, toLocalTime } from '../time'
 import { fromLocal, toLocal } from './BlockForm'
 import { ImageField } from './ImageField'
 
 const API = '/api/admin/kios/produk'
 type Saved = Product & { blockId: number | null; pageId: number | null }
 
+/** A flash sale as typed; `sale` is the saved one, for its state and units sold. Times are epoch milliseconds. */
+type FlashForm = { price: string; startsAt: number | null; endsAt: number | null; quota: string; sale: FlashSale | null }
 /** The form's values: numbers as typed, so an empty field stays empty. */
 type Form = {
   title: string; description: string; imageKey: string; files: ProductFile[]
   priceType: 'fixed' | 'pwyw'; price: string; comparePrice: string; minPrice: string; suggestedPrice: string
   stock: string; maxPerOrder: string; buttonLabel: string; showFrom: number | null; showUntil: number | null
   successMessage: string; layout: ProductLayout; askName: AskMode; askPhone: AskMode; questions: Question[]
+  flash: FlashForm | null
 }
 const EMPTY: Form = {
   title: '', description: '', imageKey: '', files: [], priceType: 'fixed', price: '0', comparePrice: '', minPrice: '0', suggestedPrice: '',
   stock: '', maxPerOrder: '', buttonLabel: DEFAULT_BUTTON, showFrom: null, showUntil: null, successMessage: '', layout: 'default',
-  askName: 'required', askPhone: 'off', questions: [],
+  askName: 'required', askPhone: 'off', questions: [], flash: null,
 }
 const str = (n: number | null) => (n === null ? '' : String(n))
 const formOf = (p: Product): Form => ({
   ...p, price: str(p.price), comparePrice: str(p.comparePrice), minPrice: str(p.minPrice), suggestedPrice: str(p.suggestedPrice),
   stock: str(p.stock), maxPerOrder: str(p.maxPerOrder),
+  flash: p.flash && { price: str(p.flash.price), startsAt: p.flash.startsAt, endsAt: p.flash.endsAt, quota: str(p.flash.quota), sale: p.flash },
 })
 /** Digits only: "49.000" and "Rp49000" both read 49000. */
 const digits = (v: string) => v.replace(/\D/g, '')
 const bodyOf = (f: Form) => ({
   ...f, price: digits(f.price) || 0, comparePrice: digits(f.comparePrice) || null, minPrice: digits(f.minPrice) || 0,
   suggestedPrice: digits(f.suggestedPrice) || null, stock: digits(f.stock) || null, maxPerOrder: digits(f.maxPerOrder) || null,
+  flash: f.flash && f.priceType === 'fixed' ? { price: digits(f.flash.price) || null, startsAt: f.flash.startsAt, endsAt: f.flash.endsAt, quota: digits(f.flash.quota) || null } : null,
 })
 const size = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
 
@@ -77,6 +86,8 @@ export default function ProductForm() {
   const navigate = useNavigate()
   const editing = id !== undefined
   const { data, error } = useQuery<Saved>({ queryKey: [`${API}/${id}`], enabled: editing })
+  const zone = useQuery<Editor>({ queryKey: ['/api/admin/kios/halaman'] }).data?.zone
+  const [stopping, setStopping] = useState(false)
   const [form, setForm] = useState<Form | null>(editing ? null : EMPTY)
   const [saved, setSaved] = useState(JSON.stringify(EMPTY))
   const [busy, setBusy] = useState(false)
@@ -91,11 +102,12 @@ export default function ProductForm() {
   const leave = () => { bypass.current = true; setLinks(null); navigate(back) }
 
   if (error) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
-  if (!form) return <div className="space-y-4"><Skeleton className="h-8 w-48" /><Skeleton className="h-64 w-full" /></div>
+  if (!form || !zone) return <div className="space-y-4"><Skeleton className="h-8 w-48" /><Skeleton className="h-64 w-full" /></div>
 
   const set = (changes: Partial<Form>) => setForm((f) => f && { ...f, ...changes })
   const setFile = (i: number, changes: Partial<ProductFile>) => set({ files: form.files.map((f, j) => (j === i ? { ...f, ...changes } as ProductFile : f)) })
   const setQuestion = (i: number, changes: Partial<Question>) => set({ questions: form.questions.map((q, j) => (j === i ? { ...q, ...changes } : q)) })
+  const setFlash = (changes: Partial<FlashForm>) => set({ flash: form.flash && { ...form.flash, ...changes } })
   const pageId = Number(params.get('halaman')) || null
   const back = `/admin/halaman${(data?.pageId ?? pageId) ? `?halaman=${data?.pageId ?? pageId}` : ''}`
 
@@ -134,6 +146,14 @@ export default function ProductForm() {
         setLinks({ code: product.code })
       }
     } catch (e) { setFailure(e instanceof Error ? e.message : 'Gagal menyimpan.'); window.scrollTo({ top: 0, behavior: 'smooth' }) } finally { setBusy(false) }
+  }
+
+  /** "Hentikan flash sale": at once, keeping the form's other unsaved changes. */
+  async function stopFlash() {
+    const product = await request<Product>(`${API}/${id}/flash-sale`, 'DELETE')
+    set({ flash: null })
+    setSaved(JSON.stringify(formOf(product)))
+    toast.success('Flash sale dihentikan. Harga kembali normal.')
   }
 
   const origin = window.location.origin
@@ -178,6 +198,26 @@ export default function ProductForm() {
             <Field id="p-suggested" label="Saran (Rp)"><Input id="p-suggested" inputMode="numeric" value={f.suggestedPrice} onChange={(e) => set({ suggestedPrice: e.target.value })} /></Field>
           </div>}
       </Section>
+      {f.priceType === 'fixed' && <Section title="Flash sale" description={`Harga lebih rendah untuk waktu terbatas, menurut zona waktu toko (${zone}).`}>
+        {!f.flash
+          ? <Button type="button" variant="outline" onClick={() => set({ flash: { price: '', startsAt: null, endsAt: null, quota: '', sale: null } })}><Plus />Tambah flash sale</Button>
+          : <>
+            {f.flash.sale && <p className="flex flex-wrap items-center gap-2 text-sm">
+              <Badge variant="secondary">{FLASH_STATES[flashState(f.flash.sale, Date.now())]}</Badge>
+              <span className="text-muted-foreground">{formatTime(f.flash.sale.startsAt, zone)} sampai {formatTime(f.flash.sale.endsAt, zone)} · terjual {f.flash.sale.sold}{f.flash.sale.quota !== null && ` dari ${f.flash.sale.quota}`}</span>
+            </p>}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="p-flash-price" label="Harga flash sale (Rp)"><Input id="p-flash-price" inputMode="numeric" value={f.flash.price} onChange={(e) => setFlash({ price: e.target.value })} /></Field>
+              <Field id="p-flash-quota" label="Kuota (opsional)" hint="Kosong berarti tanpa batas."><Input id="p-flash-quota" inputMode="numeric" value={f.flash.quota} onChange={(e) => setFlash({ quota: e.target.value })} /></Field>
+              <Field id="p-flash-start" label="Mulai"><Input id="p-flash-start" type="datetime-local" value={f.flash.startsAt === null ? '' : toLocalTime(f.flash.startsAt, zone)} onChange={(e) => setFlash({ startsAt: fromLocalTime(e.target.value, zone) })} /></Field>
+              <Field id="p-flash-end" label="Berakhir"><Input id="p-flash-end" type="datetime-local" value={f.flash.endsAt === null ? '' : toLocalTime(f.flash.endsAt, zone)} onChange={(e) => setFlash({ endsAt: fromLocalTime(e.target.value, zone) })} /></Field>
+            </div>
+            <p className="text-xs text-muted-foreground">Voucher tidak berlaku untuk produk ini selama flash sale berjalan.</p>
+            {f.flash.sale
+              ? <Button type="button" variant="outline" onClick={() => setStopping(true)}>Hentikan flash sale</Button>
+              : <Button type="button" variant="outline" onClick={() => set({ flash: null })}>Batalkan flash sale</Button>}
+          </>}
+      </Section>}
       <Section title="Jumlah dan tombol">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="p-stock" label="Stok" hint="Kosong berarti tanpa batas."><Input id="p-stock" inputMode="numeric" value={f.stock} onChange={(e) => set({ stock: e.target.value })} /></Field>
@@ -219,6 +259,8 @@ export default function ProductForm() {
         <Button type="button" disabled={busy || uploading || (editing && !dirty)} onClick={() => void save()}>{busy && <Loader2 className="animate-spin" />}{editing ? 'Simpan' : 'Tambah Produk'}</Button>
       </div>
     </div>
+    <ConfirmDialog open={stopping} onOpenChange={setStopping} title="Hentikan flash sale?" destructive confirmLabel="Hentikan"
+      description="Harga jual kembali berlaku sekarang. Pesanan yang sudah dibuat tetap memakai harga flash sale." onConfirm={stopFlash} />
     <Dialog open={links !== null} onOpenChange={(open) => { if (!open) leave() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Produk disimpan</DialogTitle><DialogDescription>Bagikan link ini ke calon pembeli.</DialogDescription></DialogHeader>

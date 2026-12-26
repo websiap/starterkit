@@ -1,5 +1,6 @@
 // Pages and blocks: the SQL and rules behind /admin/halaman (SPEC 5). Runs only inside the Durable Object.
 // The block data arrives already read by `readBlockData` (blocks.ts) in the route; positions and pages are checked here.
+import { getSetting } from '@/features/settings/server'
 import { priceText } from './product'
 import { duplicateProduct, softDeleteProduct } from './products'
 import { LIMITS, MESSAGES, type Block, type BlockAction, type BlockInput, type BlockType, type Editor, type Page, type Written } from './contract'
@@ -33,6 +34,7 @@ export function editor(sql: SqlStorage): Editor {
     products: Object.fromEntries(sql.exec<{ id: number; title: string; code: string; price_type: 'fixed' | 'pwyw'; price: number; min_price: number }>(
       'SELECT id, title, code, price_type, price, min_price FROM kios_products WHERE deleted_at IS NULL').toArray()
       .map((p) => [p.id, { title: p.title, code: p.code, price: priceText({ priceType: p.price_type, price: p.price, minPrice: p.min_price }) }])),
+    zone: getSetting(sql, 'kios.timezone'),
   }
 }
 

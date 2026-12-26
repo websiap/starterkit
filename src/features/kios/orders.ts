@@ -6,11 +6,12 @@ import { nextMailDue } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
 import { blockShows } from './blocks'
+import { countFlash } from './flashes'
 import { invalidateStorefront } from './cache'
 import { queueCreatorPaid, queueCreatorReported, queueOrderCreated, queueOrderPaid } from './emails'
 import {
-  actionsFor, checkCheckout, ORDER_LIMITS, ORDER_MESSAGES, ORDER_PAGE_SIZE, ORDER_TABS, pickUniqueCode, STATUS_LABELS, METHOD_LABELS, toCsv,
-  UNIQUE_CODE_MAX, type BankSnapshot, type CheckoutInput, type OrderAction, type OrderDetail, type OrderFilter, type OrderList, type OrderRow,
+  actionsFor, checkCheckout, checkoutProduct, quote, ORDER_LIMITS, ORDER_MESSAGES, ORDER_PAGE_SIZE, ORDER_TABS, pickUniqueCode, STATUS_LABELS, METHOD_LABELS, toCsv,
+  UNIQUE_CODE_MAX, type BankSnapshot, type CheckoutInput, type CheckoutProduct, type OrderAction, type OrderDetail, type OrderFilter, type OrderList, type OrderRow,
   type OrderStatus, type OrderTab, type PaymentMethod, type PublicOrder, type TransferReport,
 } from './order'
 import { listBankAccounts, shopState } from './payments'
@@ -20,7 +21,8 @@ import { voucherFor } from './vouchers'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type AlarmStorage = Storage & Pick<DurableObjectStorage, 'getAlarm' | 'setAlarm' | 'deleteAlarm'>
-export type Failure = { ok: false; error: string; status: 404 | 409 | 422 | 429 }
+/** `product`: with a changed price, the product as it sells now, for the open checkout page. */
+export type Failure = { ok: false; error: string; status: 404 | 409 | 422 | 429; product?: CheckoutProduct }
 const fail = (error: string, status: Failure['status'] = 422): Failure => ({ ok: false, error, status })
 
 export type OrderRowDb = {
@@ -28,10 +30,10 @@ export type OrderRowDb = {
   voucher_code: string; unique_code: number; total: number; method: PaymentMethod; bank: string | null; status: OrderStatus; report: string | null
   note: string; stock_held: number; stock_short: number; expires_at: number | null; paid_at: number | null; created_at: number
 }
-type ItemRow = { product_id: number; code: string | null; title: string; price: number; quantity: number; success_message: string | null }
+type ItemRow = { product_id: number; code: string | null; title: string; price: number; quantity: number; success_message: string | null; sale_id: number | null }
 
 const orderRow = (sql: SqlStorage, number: string) => sql.exec<OrderRowDb>('SELECT * FROM kios_orders WHERE number = ?', number).toArray()[0]
-const itemsOf = (sql: SqlStorage, orderId: number) => sql.exec<ItemRow>(`SELECT i.product_id, p.code, i.title, i.price, i.quantity, p.success_message
+const itemsOf = (sql: SqlStorage, orderId: number) => sql.exec<ItemRow>(`SELECT i.product_id, p.code, i.title, i.price, i.quantity, i.sale_id, p.success_message
   FROM kios_order_items i LEFT JOIN kios_products p ON p.id = i.product_id WHERE i.order_id = ? ORDER BY i.id`, orderId).toArray()
 
 function publicOf(sql: SqlStorage, o: OrderRowDb): PublicOrder {
@@ -74,9 +76,13 @@ function takeStock(sql: SqlStorage, productId: number, quantity: number): number
   return quantity - taken
 }
 
+/** Gives back what an expired or cancelled order holds: stock, and its units of a flash sale's quota (SPEC 17). */
 function releaseStock(sql: SqlStorage, o: Pick<OrderRowDb, 'id' | 'stock_held'>) {
   if (!o.stock_held) return
-  for (const item of itemsOf(sql, o.id)) sql.exec('UPDATE kios_products SET stock = stock + ? WHERE id = ? AND stock IS NOT NULL', item.quantity, item.product_id)
+  for (const item of itemsOf(sql, o.id)) {
+    sql.exec('UPDATE kios_products SET stock = stock + ? WHERE id = ? AND stock IS NOT NULL', item.quantity, item.product_id)
+    if (item.sale_id !== null) countFlash(sql, item.sale_id, -item.quantity)
+  }
   sql.exec('UPDATE kios_orders SET stock_held = 0 WHERE id = ?', o.id)
 }
 
@@ -84,7 +90,10 @@ function releaseStock(sql: SqlStorage, o: Pick<OrderRowDb, 'id' | 'stock_held'>)
 export function markPaid(sql: SqlStorage, o: OrderRowDb, detail: string, origin: string, now: number, notifyCreator: boolean) {
   if (o.status === 'paid') return
   let short = 0
-  if (!o.stock_held) for (const item of itemsOf(sql, o.id)) short += takeStock(sql, item.product_id, item.quantity)
+  if (!o.stock_held) for (const item of itemsOf(sql, o.id)) {
+    short += takeStock(sql, item.product_id, item.quantity)
+    if (item.sale_id !== null) countFlash(sql, item.sale_id, item.quantity)
+  }
   sql.exec(`UPDATE kios_orders SET status = 'paid', paid_at = ?, stock_held = 1, stock_short = stock_short + ?, updated_at = ? WHERE id = ?`, now, short, now, o.id)
   event(sql, o.id, 'paid', detail, now)
   if (short) event(sql, o.id, 'stock', `Stok kurang ${short} saat pembayaran diterima`, now)
@@ -95,16 +104,21 @@ export function markPaid(sql: SqlStorage, o: OrderRowDb, detail: string, origin:
 
 /**
  * Creates an order from the checkout form (SPEC 8). Null: the product is missing, deleted, hidden, or outside its
- * window (404, TC-07). A total of 0 is paid at once (method `free`).
+ * window (404, TC-07). A total of 0 is paid at once (method `free`). The price is the one of this moment (a flash
+ * sale's while it runs); when the buyer saw another total, nothing is written and the new price is answered (SPEC 17).
  */
 export function createOrder(storage: Storage, code: string, input: CheckoutInput, clientKey: string, origin: string, now = Date.now()):
   { ok: true; value: { number: string; secret: string } } | Failure | null {
   const { sql } = storage
   return storage.transactionSync(() => {
-    const product = productPage(sql, code)
-    if (!product || !blockShows({ visible: true, show_from: product.showFrom, show_until: product.showUntil }, now)) return null
-    const voucher = input.voucher ? voucherFor(sql, input.voucher, product.id, now) : null
+    const page = productPage(sql, code)
+    if (!page || !blockShows({ visible: true, show_from: page.showFrom, show_until: page.showUntil }, now)) return null
+    const product = { ...checkoutProduct(page, now), id: page.id }
+    // During a sale the voucher is not looked up: checkCheckout refuses it, after the total the buyer saw is compared.
+    const voucher = input.voucher && !product.sale ? voucherFor(sql, input.voucher, product.id, now) : null
     if (voucher && !voucher.ok) return fail(voucher.error)
+    const seen = quote(product, input, voucher?.value.terms ?? null)
+    if (seen.ok && input.expectedTotal !== null && seen.value.total !== input.expectedTotal) return { ...fail(ORDER_MESSAGES.changed, 409), product: checkoutProduct(page, now) }
     const checked = checkCheckout(product, shopState(sql), input, voucher?.value.terms ?? null)
     if (!checked.ok) return fail(checked.error)
     const limited = reserveAttemptKeys(sql, [[`kios-order:${clientKey}`, ORDER_LIMITS.client], [`kios-order-email:${input.email}`, ORDER_LIMITS.email]])
@@ -114,6 +128,8 @@ export function createOrder(storage: Storage, code: string, input: CheckoutInput
       const updated = sql.exec('UPDATE kios_products SET stock = stock - ? WHERE id = ? AND stock >= ? RETURNING id', q.quantity, product.id, q.quantity).toArray()
       if (!updated.length) return fail(ORDER_MESSAGES.stock, 409)
     }
+    // The quota was checked above and nothing can write in between.
+    if (product.sale) countFlash(sql, product.sale.id, q.quantity)
     const free = q.method === 'free'
     const transfer = q.method === 'transfer'
     const base = q.subtotal - q.discount
@@ -130,7 +146,7 @@ export function createOrder(storage: Storage, code: string, input: CheckoutInput
     number, secret, input.email, product.askName === 'off' ? '' : input.name, product.askPhone === 'off' ? '' : input.phone, JSON.stringify(answers),
     q.subtotal, q.discount, q.discount ? input.voucher : '', q.discount ? voucher!.value.id : null, uniqueCode, base + uniqueCode, q.method, bank && JSON.stringify(bank), free ? 'paid' : 'pending', expiresAt,
     free ? now : null, now, now).one()
-    sql.exec('INSERT INTO kios_order_items (order_id, product_id, title, price, quantity) VALUES (?, ?, ?, ?, ?)', id, product.id, product.title, q.unit, q.quantity)
+    sql.exec('INSERT INTO kios_order_items (order_id, product_id, title, price, quantity, sale_id) VALUES (?, ?, ?, ?, ?, ?)', id, product.id, product.title, q.unit, q.quantity, product.sale?.id ?? null)
     event(sql, id, 'created', `Pesanan dibuat (${METHOD_LABELS[q.method]})`, now)
     const order = publicOf(sql, orderRow(sql, number)!)
     if (free) {
@@ -228,6 +244,7 @@ export function getOrderDetail(sql: SqlStorage, number: string): OrderDetail | n
   return {
     ...publicOf(sql, o), name: o.name, phone: o.phone, answers: JSON.parse(o.answers) as OrderDetail['answers'], voucherCode: o.voucher_code,
     note: o.note, report: o.report ? JSON.parse(o.report) as OrderDetail['report'] : null, stockShort: o.stock_short,
+    flashSale: itemsOf(sql, o.id).some((i) => i.sale_id !== null),
     events: sql.exec<{ type: string; detail: string; at: number }>('SELECT type, detail, at FROM kios_order_events WHERE order_id = ? ORDER BY id', o.id).toArray(),
   }
 }

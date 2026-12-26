@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 11, step 11.1. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 12, step 12.1. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -115,10 +115,10 @@ Exit: the user approved the requirements. Tests: none (documents).
 
 Reuse: `kios` itself for the pattern (stock taken and released in `orders.ts`, `runningVouchers` in `voucher.ts` for data cached with its dates, `time.ts`); shopkit:`orders.ts` (`expectedTotal`, answer 409 with fresh numbers) and its `checkout.test.ts`; event:`app/tickets/status.ts` (scheduled, running, ended, sold out as one label). No branch has a flash sale or a countdown for a price.
 
-- [ ] 11.1 The total the buyer saw goes with every order; a different one answers 409 and the checkout shows the new total. TC-28 for an ordinary price change.
-- [ ] 11.2 Migration `kios_0008_flash_sales`; pure rules in `flash.ts` (form, state at a moment, price at a moment); quota taken and released next to stock; voucher refused.
-- [ ] 11.3 Product form section with "Hentikan flash sale"; mark in the order detail.
-- [ ] 11.4 Cards, product page, checkout, countdown; cache time cut at the start and end of a sale.
+- [x] 11.1 The total the buyer saw goes with every order; a different one answers 409 and the checkout shows the new total. TC-28 for an ordinary price change.
+- [x] 11.2 Migration `kios_0008_flash_sales`; pure rules in `flash.ts` (form, state at a moment, price at a moment); quota taken and released next to stock; voucher refused.
+- [x] 11.3 Product form section with "Hentikan flash sale"; mark in the order detail.
+- [x] 11.4 Cards, product page, checkout, countdown; cache time cut at the start and end of a sale.
 
 Exit: a price drops and returns by itself at the set times, and no buyer pays a price they did not see. Tests: TC-26, TC-27, TC-28, TC-29, TC-30, TC-31.
 
@@ -213,3 +213,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-17: Released `kioslink/v0.1.0` (user asked).
 - 2026-12-26: Draft of version 2 (user asked: flash sale, add-ons, reviews, Meta Pixel and GA4, import from lynk.id): SPEC sections 16 to 24 and phases 10 to 16. Documents only. lynk.id's Open API read again from its official documentation, without a key. Not approved yet.
 - 2026-12-26: The user approved version 2 with changes: the creator chooses whether visitors are asked before tracking, and formatted descriptions come in before the import (phase 13, later phases moved by one). No prototypes.
+- 2026-12-26: Phase 11, flash sale (TC-26 to TC-31): `flash.ts` (rules, price at a moment), `flashes.ts`, `expectedTotal` with every order, countdown, cache time cut at a sale's start and end. Checked in the browser at 360 px and desktop, also a price change and the end of a sale while the checkout is open.

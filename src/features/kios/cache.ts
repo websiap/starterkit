@@ -3,6 +3,15 @@
 /** Browsers and shared caches may keep a storefront page a minute, and serve it stale while refetching. */
 export const PUBLIC_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
 
+/** How long a page with that header may be shown: `max-age` and then the stale time. */
+const PAGE_LIFE = 360_000
+
+/** The header of a page whose price changes at `change`: it never outlives that moment (SPEC 17). */
+export function cacheControlUntil(change: number | null, now: number): string {
+  if (change === null || change - now >= PAGE_LIFE) return PUBLIC_CACHE_CONTROL
+  return `public, max-age=${Math.min(60, Math.max(0, Math.floor((change - now) / 1000)))}`
+}
+
 const MAX_ENTRIES = 50
 const caches = new WeakMap<SqlStorage, Map<string, unknown>>()
 

@@ -3,15 +3,16 @@
 // applies (order.ts); the server computes them again and decides.
 import { checkCheckout, methodsFor, quote, readCheckout, type CheckoutProduct, type ShopState } from '../order'
 import { rp } from '../product'
+import { countdown } from './flash'
 import { normalizeCode, VOUCHER_MESSAGES, type VoucherTerms } from '../voucher'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null
 
-async function post(url: string, body: unknown): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string }> {
+async function post(url: string, body: unknown): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string; value?: Record<string, unknown> }> {
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const value = await r.json().catch(() => ({})) as Record<string, unknown>
-    return r.ok ? { ok: true, value } : { ok: false, error: typeof value.error === 'string' ? value.error : 'Terjadi kesalahan. Coba lagi.' }
+    return r.ok ? { ok: true, value } : { ok: false, error: typeof value.error === 'string' ? value.error : 'Terjadi kesalahan. Coba lagi.', value }
   } catch {
     return { ok: false, error: 'Koneksi terputus. Periksa internet, lalu coba lagi.' }
   }
@@ -26,7 +27,9 @@ function showError(message: string) {
 }
 
 function checkout(form: HTMLFormElement) {
-  const { product, shop } = JSON.parse($('k-data')!.textContent!) as { product: CheckoutProduct; shop: ShopState }
+  const data = JSON.parse($('k-data')!.textContent!) as { product: CheckoutProduct; shop: ShopState }
+  const { shop } = data
+  let { product } = data
   const button = $<HTMLButtonElement>('k-buy')
   const voucherInput = $<HTMLInputElement>('voucher'), voucherNote = $('k-voucher-note')
   /** The voucher the server accepted for this product; the order write checks it again. */
@@ -38,6 +41,7 @@ function checkout(form: HTMLFormElement) {
     method: form.querySelector<HTMLInputElement>('input[name="method"]:checked')?.value ?? '', consent: $<HTMLInputElement>('consent')?.checked === true,
     voucher: applied?.code ?? '',
   })
+  let stopCountdown = () => {}
   const set = (key: string, text: string) => { const el = form.querySelector(`[data-sum="${key}"]`); if (el) el.textContent = text }
 
   function note(text: string, error = false) {
@@ -68,6 +72,38 @@ function checkout(form: HTMLFormElement) {
     const unique = form.querySelector<HTMLElement>('[data-sum="unique"]')
     if (unique) unique.hidden = !(total > 0 && shop.uniqueCode && form.querySelector<HTMLInputElement>('input[name="method"]:checked')?.value === 'transfer')
     if (button) button.textContent = `${button.dataset.label} - ${total ? rp(total) : 'Gratis'}`
+  }
+
+  /** Shows a product whose price changed (SPEC 17) without losing what the buyer typed. Vouchers do not go with a flash sale. */
+  function sell(next: CheckoutProduct) {
+    product = next
+    stopCountdown()
+    const { sale } = product
+    const unit = $('k-unit')
+    if (unit && product.priceType === 'fixed') {
+      unit.textContent = product.price ? rp(product.price) : 'Gratis'
+      if (sale) unit.insertAdjacentElement('beforeend', Object.assign(document.createElement('s'), { textContent: rp(sale.normalPrice) }))
+    }
+    $('k-flash')?.remove()
+    if (sale) {
+      const flash = $<HTMLTemplateElement>('k-flash-new')!.content.firstElementChild!.cloneNode(true) as HTMLElement
+      flash.dataset.ends = String(sale.endsAt)
+      const left = flash.querySelector('[data-quota]')!
+      if (sale.left === null) left.remove()
+      else left.textContent = `Sisa ${sale.left} dengan harga flash sale`
+      $('k-line')!.insertAdjacentElement('afterend', flash)
+    }
+    const box = $('k-voucher-box')
+    if (box) box.hidden = !!sale
+    if (sale) { applied = null; note(''); if (voucherInput) voucherInput.value = '' }
+    summary()
+    watchSale()
+  }
+
+  /** At the countdown's end the selling price is back; the server still decides the price of the order. */
+  function watchSale() {
+    const { sale } = product, flash = $('k-flash')
+    if (sale && flash) stopCountdown = countdown(flash, () => { sell({ ...product, price: sale.normalPrice, sale: null }); showError('Flash sale sudah berakhir. Harga kembali normal.') })
   }
 
   /** "Pakai": asks the server whether the code fits this product; an empty code removes the voucher. True when applied. */
@@ -106,7 +142,7 @@ function checkout(form: HTMLFormElement) {
     button.disabled = true
     const label = button.textContent
     button.textContent = 'Memproses...'
-    const result = await post('/api/kios/pesanan', { code: product.code, ...data })
+    const result = await post('/api/kios/pesanan', { code: product.code, ...data, expectedTotal: checked.value.total })
     if (result.ok) {
       const { number, secret } = result.value as { number: string; secret: string }
       const page = `/pesanan/${number}?s=${secret}`
@@ -117,9 +153,11 @@ function checkout(form: HTMLFormElement) {
     }
     button.disabled = false
     button.textContent = label
+    if (result.value?.product) sell(result.value.product as CheckoutProduct)
     showError(result.error)
   })
   summary()
+  watchSale()
 }
 
 function report(form: HTMLFormElement) {

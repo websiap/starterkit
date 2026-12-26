@@ -85,6 +85,7 @@ function OrderDrawer({ number, onClose }: { number: string | null; onClose: () =
           {order.phone && <DetailItem label="Telepon">{order.phone}</DetailItem>}
           <DetailItem label="Produk">{order.items.map((i) => `${i.title} × ${i.quantity}`).join(', ')}</DetailItem>
           <DetailItem label="Subtotal">{rp(order.subtotal)}</DetailItem>
+          {order.flashSale && <DetailItem label="Harga"><Badge variant="secondary">Flash Sale</Badge></DetailItem>}
           {order.discount > 0 && <DetailItem label="Diskon">{rp(order.discount)}{order.voucherCode && ` (${order.voucherCode})`}</DetailItem>}
           {order.uniqueCode > 0 && <DetailItem label="Kode unik">{order.uniqueCode}</DetailItem>}
           <DetailItem label="Total"><b>{order.total ? rp(order.total) : 'Gratis'}</b></DetailItem>
