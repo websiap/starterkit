@@ -9,6 +9,7 @@ export type SettingOverride = {
   default?: string | number | boolean | string[]
   label?: string
   description?: string
+  /** Takes it off the settings page and fixes it at its default: a saved value is ignored (`Registry.fixed`). */
   hidden?: boolean
 }
 export type SettingOverrides = Record<string, SettingOverride>
@@ -18,6 +19,12 @@ export type Registry = {
   /** Sorted by `order`, then `id`. Each lists its setting keys in declaration order. */
   sections: RegisteredSection[]
   settings: Record<SettingKey, SettingDefinition>
+  /**
+   * Settings the project hides in its overrides: always at their default, whatever the database holds. A value saved
+   * before, or brought by a restored backup, would otherwise rule with no admin able to see or change it. Not the ones
+   * whose own declaration says `hidden` (a plugin writes those), nor a disabled plugin's.
+   */
+  fixed: ReadonlySet<string>
 }
 
 const KEY = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/
@@ -70,6 +77,7 @@ export function buildRegistry(modules: Record<string, { default: SettingsDeclara
     }
   }
 
+  const fixed = new Set<string>()
   for (const [key, override] of Object.entries(overrides)) {
     const definition = settings[key]
     if (!definition) throw new Error(`Override for unknown setting "${key}".`)
@@ -82,6 +90,7 @@ export function buildRegistry(modules: Record<string, { default: SettingsDeclara
     const merged = { ...definition, ...override } as SettingDefinition
     checkDefault(key, merged)
     settings[key] = merged
+    if (override.hidden && !definition.hidden) fixed.add(key)
   }
 
   const off = new Set(disabled)
@@ -110,7 +119,7 @@ export function buildRegistry(modules: Record<string, { default: SettingsDeclara
   const sorted = [...sections.values()]
     .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map(({ file: _file, ...section }) => section)
-  return { sections: sorted, settings }
+  return { sections: sorted, settings, fixed }
 }
 
 const modules = import.meta.glob<{ default: SettingsDeclaration }>('/src/features/*/settings.ts', { eager: true })
