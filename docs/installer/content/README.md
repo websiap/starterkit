@@ -27,7 +27,9 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `bukuwarga/contoh-isi.mjs`, `bukuwarga/contoh-bukti-*.png` | an invented RT with half a year of dues, for new screenshots; the proofs of transfer are drawings |
 | `donations.md`, `donations/*.webp` | the whole page, checked against tag `donations/v0.2.2`, notes for its four versions, and its screenshots |
 | `donations/contoh-isi.mjs`, `donations/contoh-sampul-*.jpg`, `donations/contoh-bukti.png` | an invented foundation with drawn covers, for new screenshots (the app's own `bun run seed` names real banks) |
-| the 22 other `<app>.md` | only the summary so far, with the tag it was checked against |
+| `shopkit.md`, `shopkit/*.webp` | the whole page, checked against tag `shopkit/v0.1.0`, the note for its only version, and its screenshots |
+| `shopkit/contoh-isi.mjs`, `shopkit/contoh-produk-*.jpg`, `shopkit/contoh-bukti.png` | an invented shop with drawn products and invented regions, for new screenshots |
+| the 21 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
