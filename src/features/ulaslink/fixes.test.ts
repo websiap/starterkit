@@ -6,6 +6,7 @@ import type { UserStats } from '@/features/auth/contract'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { activeOwners, type BusinessWithStats } from './contract'
 import { escapeHtml, scriptJson } from './html'
+import { rupiah } from './public/shops'
 import { signQrCode } from './qr'
 
 let admin = ''
@@ -137,3 +138,49 @@ describe('active owners', () => {
   })
 })
 
+describe('public pages', () => {
+  const TOKOPEDIA = 'https://www.tokopedia.com/kartu-kita'
+  const SHOPEE = 'https://shopee.co.id/kartu-kita'
+
+  it('sell nothing while no shop is filled in', async () => {
+    await save('site', { 'site.title': 'Ulasan Kita' })
+    await save('card-shop', { 'ulaslink.cardPrice': 'Rp49.000' })
+    for (const path of ['/', '/faq', '/tidak-ada']) {
+      const page = await text(path)
+      expect(page).toContain('Ulasan Kita')
+      expect(page).toContain('href="/login"')
+      expect(page).not.toMatch(/ulaslink(?!\/)|tokopedia|shopee|pesan|Rp ?\d|og-image/i)
+    }
+    expect((await call('/pesan')).status).toBe(404)
+    expect(await text('/sitemap.xml')).not.toContain('/pesan')
+  })
+
+  it('sell the cards of the shops that are filled in, under the name of the site', async () => {
+    await save('site', { 'site.title': 'Ulasan Kita' })
+    await save('card-shop', { 'ulaslink.tokopediaUrl': TOKOPEDIA })
+    for (const path of ['/', '/faq']) expect(await text(path)).toContain('Pesan Kartu Ulasan Kita')
+    expect(await text('/faq')).toContain('Pilih Tokopedia di halaman Pesan Kartu')
+    expect(await text('/sitemap.xml')).toContain('<loc>http://example.com/pesan</loc>')
+    const order = await text('/pesan')
+    expect(order).toContain(`href="${TOKOPEDIA}"`)
+    expect(order).not.toMatch(/shopee|per kartu|"offers"/i)
+
+    await save('card-shop', { 'ulaslink.tokopediaUrl': '', 'ulaslink.shopeeUrl': SHOPEE, 'ulaslink.cardPrice': 'Rp75.000' })
+    const other = await text('/pesan')
+    expect(other).toContain(`href="${SHOPEE}"`)
+    expect(other).not.toContain('Tokopedia')
+    expect(other).toContain('Rp75.000 per kartu')
+    expect(other).toContain('"price":"75000"')
+  })
+
+  it('refuse a shop address that is not http(s)', async () => {
+    for (const address of ['javascript:alert(1)', 'tokopedia.com/kartu-kita']) {
+      for (const setting of ['ulaslink.tokopediaUrl', 'ulaslink.shopeeUrl']) expect((await save('card-shop', { [setting]: address })).status).toBe(422)
+    }
+    expect((await call('/pesan')).status).toBe(404)
+  })
+
+  it('read an amount only from a price text that is one', () => {
+    expect(['Rp49.000', 'Rp 1.250.000', '49000', 'mulai Rp49.000', 'Rp49rb', ''].map(rupiah)).toEqual(['49000', '1250000', '49000', null, null, null])
+  })
+})

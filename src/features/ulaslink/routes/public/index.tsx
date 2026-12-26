@@ -1,6 +1,8 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
+import { siteTitle } from '@/features/site/title'
 import { PublicShell } from '@/features/ulaslink/public/Shell'
+import { cardShop } from '@/features/ulaslink/public/shops'
 
 const steps = [
   { n: '1', title: 'Tap atau scan', body: 'Pelanggan cukup menempelkan smartphone ke kartu NFC atau scan QR Code di meja, kasir, atau counter.' },
@@ -16,12 +18,36 @@ const features = [
 
 const categories = ['Cafe & Restoran', 'Salon & Barbershop', 'Klinik', 'Hotel', 'Toko', 'Bengkel', 'Jasa Profesional', 'UMKM']
 
+/** The front page while no shop is filled in: what the site is for, and the way in. */
+function PlainHome({ name, origin }: { name: string; origin: string }) {
+  const explanation = 'Pelanggan memindai kode QR atau menempelkan HP ke stiker NFC, lalu halaman ulasan Google usaha Anda langsung terbuka.'
+  return (
+    <PublicShell
+      title={name}
+      description={explanation}
+      jsonLd={{ '@context': 'https://schema.org', '@type': 'WebSite', name, url: origin }}
+    >
+      <main id="main" class="faq-hero plain-home">
+        <h1>{name}</h1>
+        <p class="faq-sub">{explanation}</p>
+        <div class="hero-actions">
+          <a class="cta-primary" href="/login">Masuk</a>
+          <a class="cta-ghost" href="/faq">Pertanyaan umum</a>
+        </div>
+      </main>
+    </PublicShell>
+  )
+}
+
 export const GET: Handler<Env> = (c) => {
   const origin = new URL(c.req.url).origin
+  const name = siteTitle(c.get('publicSettings'))
+  if (!cardShop(c.get('publicSettings'))) return c.render(<PlainHome name={name} origin={origin} />)
+
   const organizationJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
-    name: 'UlasLink',
+    name,
     url: origin,
     logo: `${origin}/logo.svg`,
     description: 'Kartu pintar NFC dan QR Code yang mengarahkan pelanggan langsung ke halaman Google Review bisnis Anda.',
@@ -29,9 +55,8 @@ export const GET: Handler<Env> = (c) => {
 
   return c.render(
     <PublicShell
-      title="UlasLink — Kartu NFC & QR untuk Google Review"
+      title={`${name} — Kartu NFC & QR untuk Google Review`}
       description="Kartu pintar NFC dan QR Code yang mengarahkan pelanggan langsung ke halaman Google Review bisnis Anda. Kelola banyak bisnis dari satu dashboard."
-      canonicalUrl={`${origin}/`}
       jsonLd={organizationJsonLd}
     >
       <main id="main">
@@ -41,7 +66,7 @@ export const GET: Handler<Env> = (c) => {
             <h1>Satu tap NFC atau scan QR, ulasan Google datang sendiri.</h1>
             <p class="lede">Pelanggan cukup tap kartu NFC atau scan QR Code, langsung diarahkan ke halaman Google Review bisnis Anda — tidak perlu diminta atau diingatkan berulang.</p>
             <div class="hero-actions">
-              <a class="cta-primary" href="/pesan">Pesan Kartu UlasLink</a>
+              <a class="cta-primary" href="/pesan">Pesan Kartu {name}</a>
               <a class="cta-ghost" href="#cara-kerja">Lihat cara kerjanya</a>
             </div>
             <ul class="hero-facts">
@@ -111,7 +136,7 @@ export const GET: Handler<Env> = (c) => {
         <section class="categories">
           <p class="eyebrow eyebrow-dark">Kategori bisnis</p>
           <h2>Cocok untuk berbagai bisnis lokal</h2>
-          <p class="categories-sub">Dari kafe hingga klinik, setiap bisnis yang melayani pelanggan tatap muka bisa memanfaatkan kartu UlasLink.</p>
+          <p class="categories-sub">Dari kafe hingga klinik, setiap bisnis yang melayani pelanggan tatap muka bisa memanfaatkan kartu {name}.</p>
           <div class="category-grid">
             {categories.map((category, index) => (
               <div class="category-card">
@@ -124,7 +149,7 @@ export const GET: Handler<Env> = (c) => {
 
         <section class="final-cta">
           <h2>Siap kumpulkan lebih banyak ulasan Google?</h2>
-          <p>Pesan kartu NFC + QR UlasLink untuk bisnis Anda hari ini.</p>
+          <p>Pesan kartu NFC + QR {name} untuk bisnis Anda hari ini.</p>
           <a class="cta-primary" href="/pesan">Pesan Kartu Sekarang</a>
         </section>
       </main>

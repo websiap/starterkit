@@ -8,9 +8,8 @@ export const Layout = ({ children }: { children: Child }) => <>{children}</>
 export function NotFound() {
   return (
     <PublicShell
-      title="Halaman tidak ditemukan — UlasLink"
+      title="Halaman tidak ditemukan"
       description="Halaman yang Anda cari tidak ditemukan."
-      canonicalUrl="https://ulaslink.my.id/404"
     >
       <main id="main" class="faq-hero" style="min-height: 55vh; display: grid; place-content: center;">
         <p class="eyebrow">404 / TIDAK DITEMUKAN</p>

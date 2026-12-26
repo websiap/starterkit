@@ -25,7 +25,7 @@ h1, h2, h3 { margin: 0; font-family: 'Fraunces', Georgia, serif; font-weight: 60
 .skip-link { position: absolute; top: 0; left: -9999px; z-index: 50; padding: .6rem 1rem; background: var(--gold); color: #fff; font-weight: 600; }
 .skip-link:focus { left: 1rem; top: 1rem; }
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem var(--pad-x); border-bottom: 1px solid var(--paper-line); background: var(--paper); }
-.wordmark { display: inline-flex; align-items: center; color: var(--ink); font-family: 'Fraunces', serif; font-size: 1.15rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.wordmark { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-family: 'Fraunces', serif; font-size: 1.15rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .wordmark:hover, .nav-link:hover { color: var(--gold); }
 .topnav { display: flex; align-items: center; gap: 1.5rem; }
 .nav-link, .footer-nav a { text-decoration: none; }
@@ -100,6 +100,9 @@ footer { padding: 2.5rem var(--pad-x) 1.5rem; background: var(--ink); color: var
 .faq-hero, .order-hero { padding: clamp(3rem, 7vw, 5rem) var(--pad-x) clamp(2.5rem, 5vw, 4rem); background: var(--paper); color: var(--ink); text-align: center; border-bottom: 1px solid var(--paper-line); }
 .faq-hero h1, .order-hero h1 { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.02em; }
 .faq-sub, .order-intro { max-width: 48ch; margin: 1rem auto 0; color: var(--text-soft); font-size: clamp(1rem, 1.3vw, 1.08rem); line-height: 1.65; }
+.plain-home { display: grid; min-height: 60vh; align-content: center; justify-items: center; }
+.plain-home h1 { max-width: 20ch; overflow-wrap: anywhere; }
+.plain-home .hero-actions { justify-content: center; margin-top: 2rem; }
 .faq-list { display: flex; max-width: 720px; flex-direction: column; gap: .8rem; margin: 0 auto; padding: clamp(2.5rem, 5vw, 3.5rem) var(--pad-x) clamp(2rem, 4vw, 3rem); }
 .faq-item { overflow: hidden; border: 1px solid var(--paper-line); border-radius: 12px; background: var(--surface); transition: box-shadow .18s ease; }
 .faq-item[open] { box-shadow: 0 14px 30px rgb(21 101 199 / .08); }

@@ -1,37 +1,37 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
+import { siteTitle } from '@/features/site/title'
 import { PublicShell } from '@/features/ulaslink/public/Shell'
-
-const marketplaces = [
-  { name: 'Tokopedia', href: 'https://www.tokopedia.com/ulaslink', label: 'Beli di Tokopedia' },
-  { name: 'Shopee', href: 'https://shopee.co.id/ulaslink', label: 'Beli di Shopee' },
-]
-const price = 'Rp49.000'
+import { cardShop, rupiah } from '@/features/ulaslink/public/shops'
 
 export const GET: Handler<Env> = (c) => {
-  const origin = new URL(c.req.url).origin
+  const shop = cardShop(c.get('publicSettings'))
+  if (!shop) return c.notFound()
+  const { shops, price } = shop
+  const name = siteTitle(c.get('publicSettings'))
+  const amount = rupiah(price)
   const productJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
-    name: 'Kartu UlasLink NFC + QR',
+    name: `Kartu ${name} NFC + QR`,
     description: 'Kartu NFC dan QR Code untuk mengarahkan pelanggan ke halaman Google Review bisnis.',
-    brand: { '@type': 'Brand', name: 'UlasLink' },
-    offers: { '@type': 'Offer', price: '49000', priceCurrency: 'IDR', availability: 'https://schema.org/InStock', url: marketplaces[0].href },
+    brand: { '@type': 'Brand', name },
+    // An offer needs an amount: a price text that is not one (or none) leaves it out.
+    ...(amount && { offers: { '@type': 'Offer', price: amount, priceCurrency: 'IDR', availability: 'https://schema.org/InStock', url: shops[0]!.href } }),
   }
 
   return c.render(
     <PublicShell
-      title="Pesan Kartu UlasLink"
-      description="Pesan kartu UlasLink dengan NFC dan QR Code untuk mengarahkan pelanggan ke Google Review bisnis Anda."
-      canonicalUrl={`${origin}/pesan`}
+      title={`Pesan Kartu ${name}`}
+      description={`Pesan kartu ${name} dengan NFC dan QR Code untuk mengarahkan pelanggan ke Google Review bisnis Anda.`}
       jsonLd={productJsonLd}
     >
       <main id="main">
         <section class="order-hero">
-          <p class="eyebrow eyebrow-dark">Pesan UlasLink</p>
-          <h1>Pesan Kartu UlasLink</h1>
-          <p class="order-intro">UlasLink adalah kartu NFC + QR untuk membantu pelanggan mengakses halaman Google Review bisnis Anda.</p>
-          <p class="order-price"><span>Mulai dari</span> {price}<small>per kartu</small></p>
+          <p class="eyebrow eyebrow-dark">Pesan {name}</p>
+          <h1>Pesan Kartu {name}</h1>
+          <p class="order-intro">{name} adalah kartu NFC + QR untuk membantu pelanggan mengakses halaman Google Review bisnis Anda.</p>
+          {price && <p class="order-price"><span>Mulai dari</span> {price}<small>per kartu</small></p>}
         </section>
 
         <section class="order-section">
@@ -72,13 +72,13 @@ export const GET: Handler<Env> = (c) => {
           <p class="eyebrow eyebrow-dark">Pilih marketplace</p>
           <h2>Beli kartu Anda</h2>
           <div class="marketplace-grid">
-            {marketplaces.map((marketplace, index) => (
+            {shops.map((marketplace, index) => (
               <article class="marketplace-card">
                 <span class="category-marker" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                 <h3>{marketplace.name}</h3>
-                <p>{price} per kartu.</p>
+                {price && <p>{price} per kartu.</p>}
                 <a class="cta-primary marketplace-cta" href={marketplace.href} target="_blank" rel="noopener noreferrer">
-                  {marketplace.label}
+                  Beli di {marketplace.name}
                 </a>
               </article>
             ))}
