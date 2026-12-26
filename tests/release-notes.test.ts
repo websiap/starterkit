@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { missingNotes, releaseNotes, RELEASE_NOTES_FILE, RELEASE_NOTES_MAX } from '../scripts/lib/release-notes'
+import { INSTALLER_FILE, missingNotes, notesToRelease, releaseNotes, RELEASE_NOTES_FILE, RELEASE_NOTES_MAX } from '../scripts/lib/release-notes'
 
 const FILE = `Catatan untuk penulis.
 
@@ -44,6 +44,32 @@ describe('releaseNotes', () => {
     const text = `## 1.1.0\n${'a'.repeat(RELEASE_NOTES_MAX)}\n## 1.0.0\n${'a'.repeat(RELEASE_NOTES_MAX + 1)}`
     expect(releaseNotes(text, '1.1.0')).toHaveLength(RELEASE_NOTES_MAX)
     expect(() => releaseNotes(text, '1.0.0')).toThrow(`${RELEASE_NOTES_MAX + 1} characters`)
+  })
+})
+
+// The rule of both scripts/release.ts (files on disk) and scripts/tag-release.ts (files of a commit).
+describe('notesToRelease', () => {
+  const reader = (files: Record<string, string>) => (path: string) => files[path] ?? null
+  const listed = { [INSTALLER_FILE]: '{ "title": "Kasir" }' }
+
+  it('gives the notes of the version, for an app of the catalog and for another project', () => {
+    expect(notesToRelease(reader({ ...listed, [RELEASE_NOTES_FILE]: FILE }), '0.3.0')).toBe('- Versi lama')
+    expect(notesToRelease(reader({ [RELEASE_NOTES_FILE]: FILE }), '0.3.0')).toBe('- Versi lama')
+  })
+
+  it('refuses an app of the catalog without the file, the section, or a text in it', () => {
+    expect(() => notesToRelease(reader(listed), '1.0.0')).toThrow(missingNotes('1.0.0'))
+    expect(() => notesToRelease(reader({ ...listed, [RELEASE_NOTES_FILE]: FILE }), '1.0.0')).toThrow(missingNotes('1.0.0'))
+    expect(() => notesToRelease(reader({ ...listed, [RELEASE_NOTES_FILE]: '## 1.0.0\n \n## 0.9.0\n- a' }), '1.0.0')).toThrow(missingNotes('1.0.0'))
+  })
+
+  it('counts an empty installer.json as an app of the catalog', () => {
+    expect(() => notesToRelease(reader({ [INSTALLER_FILE]: '' }), '1.0.0')).toThrow(missingNotes('1.0.0'))
+  })
+
+  it('gives null for a project without installer.json that has no notes', () => {
+    expect(notesToRelease(reader({}), '1.0.0')).toBeNull()
+    expect(notesToRelease(reader({ [RELEASE_NOTES_FILE]: FILE }), '1.0.0')).toBeNull()
   })
 })
 
