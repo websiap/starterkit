@@ -169,16 +169,18 @@ export function renderVideoFrame(
 
   // 2. Active verse phase
   const track = tracks[frame.verseIndex] ?? tracks[0]
+  // Without a cover, the first frame is the picture apps show for the video: the text is there from the start.
+  const opening = frame.verseIndex === 0 && !cover.enabled
 
 function easeInOut(t: number): number {
   const c = Math.max(0, Math.min(1, t))
   return c * c * (3 - 2 * c)
 }
 
-function verseFadeOpacity(localMs: number, durationMs: number, hasNext: boolean): number {
+function verseFadeOpacity(localMs: number, durationMs: number, fadesIn: boolean, hasNext: boolean): number {
   const fadeInMs = Math.min(380, durationMs * 0.25)
   const fadeOutMs = Math.min(320, durationMs * 0.22)
-  if (fadeInMs > 0 && localMs < fadeInMs) {
+  if (fadesIn && fadeInMs > 0 && localMs < fadeInMs) {
     return easeInOut(localMs / fadeInMs)
   }
   if (hasNext && fadeOutMs > 0 && localMs > durationMs - fadeOutMs) {
@@ -191,7 +193,7 @@ function verseFadeOpacity(localMs: number, durationMs: number, hasNext: boolean)
   if (state.textMode === 'per_verse' || (state.textMode === 'highlight' && tracks.length === 1)) {
     const fadeAlpha =
       tracks.length > 1 || cover.enabled
-        ? verseFadeOpacity(frame.localMs, track.durationMs, frame.verseIndex < tracks.length - 1)
+        ? verseFadeOpacity(frame.localMs, track.durationMs, !opening, frame.verseIndex < tracks.length - 1)
         : 1
     renderImageToCanvas(canvas, {
       surah: state.surah,
@@ -222,7 +224,7 @@ function verseFadeOpacity(localMs: number, durationMs: number, hasNext: boolean)
   }
 
   // Mode C: Phrases follow recitation (locked layout, smooth word fade-in + golden glow, smooth phrase transitions)
-  renderPhraseFrame(canvas, state, animatedDesign, track, frame.verseIndex, frame.localMs)
+  renderPhraseFrame(canvas, state, animatedDesign, track, frame.verseIndex, frame.localMs, opening)
   applyMovingShimmerAndBgVideo(canvas, state, globalProgress)
 }
 
@@ -293,6 +295,7 @@ function smoothstep(t: number): number {
  * - Per-word smooth fade-in (180ms) at its exact timing
  * - Per-word golden glow & smooth color blend while recited
  * - Smooth phrase-level fade-in/fade-out between phrases and verses
+ * - `opening`: the first phrase of a video without a cover is complete from its first frame (only the glow follows)
  */
 function renderPhraseFrame(
   canvas: HTMLCanvasElement,
@@ -301,6 +304,7 @@ function renderPhraseFrame(
   track: VerseVideoTrack,
   verseIndex: number,
   localMs: number,
+  opening: boolean,
 ): void {
   // Steady background, photo/overlay, logo, social block, and required source footer
   renderImageToCanvas(canvas, {
@@ -356,8 +360,9 @@ function renderPhraseFrame(
   const fadeInMs = Math.min(200, pDur * 0.25)
   const maxSafeFadeOut = Math.max(0, pEnd - lastWordStart - 60)
   const fadeOutMs = Math.min(180, pDur * 0.2, maxSafeFadeOut)
+  const openingPhrase = opening && activePhraseIdx === 0
   let phraseAlpha = 1
-  if (fadeInMs > 0 && localMs - pStart < fadeInMs) {
+  if (!openingPhrase && fadeInMs > 0 && localMs - pStart < fadeInMs) {
     phraseAlpha = smoothstep((localMs - pStart) / fadeInMs)
   } else if (hasNext && fadeOutMs > 0 && pEnd - localMs < fadeOutMs) {
     phraseAlpha = smoothstep((pEnd - localMs) / fadeOutMs)
@@ -506,7 +511,7 @@ function renderPhraseFrame(
       const wordDur = Math.max(60, wEnd - wStart)
       const wordFadeMs = Math.min(160, Math.max(40, wordDur * 0.45))
       let wordAlpha = 1
-      if (state.wordByWord) {
+      if (state.wordByWord && !openingPhrase) {
         if (localMs < wStart) {
           wordAlpha = 0
         } else {

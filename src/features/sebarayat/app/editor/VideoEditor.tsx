@@ -46,7 +46,7 @@ import {
   type VerseRange,
 } from '../../lib/reference'
 import { loadSavedDesign, saveDesign } from '../../editor/designStorage'
-import { encodeVideoClientSide, type EncodeProgress, type EncodeResult } from '../../editor/encodeVideo'
+import { encodeVideoClientSide, VideoUnsupportedError, type EncodeProgress, type EncodeResult } from '../../editor/encodeVideo'
 import { loadQcfPages } from '../../editor/qcf'
 import {
   ASPECT_RATIOS,
@@ -77,6 +77,7 @@ import {
   type SocialPlatform,
 } from '../../editor/socialIcons'
 import { DEFAULT_QCF_FONT_BASE_URL, DEFAULT_SOURCE_CREDIT } from '../../settings'
+import { COPY, loadLang } from './i18n'
 
 const STORAGE_LOGO_KEY = 'sebarayat.customLogo'
 const surahCache = new Map<number, SurahData>()
@@ -150,6 +151,7 @@ export default function VideoEditor() {
   const [verseDurationsMs, setVerseDurationsMs] = useState<number[]>([])
   const [wordTimingsByVerse, setWordTimingsByVerse] = useState<WordTiming[][]>([])
   const [audioStatus, setAudioStatus] = useState<string | null>(null)
+  const [audioLoading, setAudioLoading] = useState(false)
 
   // Tap-sync overrides for phrase mode (verse 0)
   const [tapSyncActive, setTapSyncActive] = useState(false)
@@ -257,6 +259,7 @@ export default function VideoEditor() {
     let active = true
     stopPlayback()
     setResult(null)
+    setAudioLoading(true)
     setAudioStatus(`Memuat murottal ${activeReciter.name}… 0/${selectedVerses.length} ayat`)
 
     ;(async () => {
@@ -330,6 +333,7 @@ export default function VideoEditor() {
       setAudioBuffers(decoded)
       setVerseDurationsMs(durations)
       setWordTimingsByVerse(timings)
+      setAudioLoading(false)
       setPlayheadMs(0)
       setAudioStatus(
         decoded.some(Boolean)
@@ -508,7 +512,9 @@ export default function VideoEditor() {
         body: JSON.stringify({ kind: 'video_export' }),
       }).catch(() => {})
     } catch (err) {
-      setEncodeError(err instanceof Error ? err.message : 'Gagal membuat video. Coba kualitas 720p atau browser Chrome/Safari terbaru.')
+      console.error('sebarayat: video export failed', err)
+      const t = COPY[loadLang()]
+      setEncodeError(err instanceof VideoUnsupportedError ? t.videoUnsupported : t.videoFailed)
     } finally {
       setEncoding(null)
     }
@@ -584,9 +590,9 @@ export default function VideoEditor() {
     <div className="min-h-screen bg-background text-foreground">
       {/* Header */}
       <header className="border-b border-border bg-card/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground font-semibold">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:flex-nowrap">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-semibold">
               س
             </div>
             <div>
@@ -696,7 +702,8 @@ export default function VideoEditor() {
             <button
               type="button"
               onClick={handleCreateVideo}
-              disabled={!renderState}
+              // Until the recitation is loaded the video would be silent, or carry that of the verse before.
+              disabled={!renderState || audioLoading}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-95 disabled:opacity-50"
             >
               <Video className="size-4" />

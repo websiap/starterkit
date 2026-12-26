@@ -1,5 +1,15 @@
 export type UiLang = 'id' | 'en'
 
+const STORAGE_LANG_KEY = 'sebarayat.lang'
+
+export function loadLang(): UiLang {
+  try { return localStorage.getItem(STORAGE_LANG_KEY) === 'en' ? 'en' : 'id' } catch { return 'id' }
+}
+
+export function saveLang(lang: UiLang): void {
+  try { localStorage.setItem(STORAGE_LANG_KEY, lang) } catch { /* ignore */ }
+}
+
 export const COPY: Record<UiLang, Record<string, string>> = {
   id: {
     subtitle: 'Bagikan nasihat Al-Qur’an dalam satu gambar.',
@@ -40,6 +50,8 @@ export const COPY: Record<UiLang, Record<string, string>> = {
     socialTitle: 'Akun media sosial',
     logoTitle: 'Logo di atas ayat',
     footerNote: 'Font Arab: Mushaf Madinah (QCF v2, KFGQPC). Gambar dibuat langsung di perangkat Anda.',
+    videoUnsupported: 'Browser ini tidak bisa membuat video. Buka halaman ini di Chrome, Edge, atau Safari versi terbaru, lalu coba lagi.',
+    videoFailed: 'Video gagal dibuat. Tutup aplikasi atau tab lain, pilih kualitas 720P, lalu coba lagi. Jika masih gagal, buka halaman ini di Chrome, Edge, atau Safari versi terbaru.',
   },
   en: {
     subtitle: 'Share Quranic reminders in a single image.',
@@ -80,5 +92,7 @@ export const COPY: Record<UiLang, Record<string, string>> = {
     socialTitle: 'Social media accounts',
     logoTitle: 'Logo above the verse',
     footerNote: 'Arabic font: Madinah Mushaf (QCF v2, KFGQPC). Images are made on your device.',
+    videoUnsupported: 'This browser cannot make videos. Open this page in the latest Chrome, Edge, or Safari, then try again.',
+    videoFailed: 'The video could not be made. Close other apps or tabs, choose 720P quality, then try again. If it still fails, open this page in the latest Chrome, Edge, or Safari.',
   },
 }

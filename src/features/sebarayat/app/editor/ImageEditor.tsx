@@ -69,10 +69,9 @@ import {
   type SocialPlatform,
 } from '../../editor/socialIcons'
 import { DEFAULT_QCF_FONT_BASE_URL, DEFAULT_SOURCE_CREDIT } from '../../settings'
-import { COPY, type UiLang } from './i18n'
+import { COPY, loadLang, saveLang, type UiLang } from './i18n'
 
 const STORAGE_LOGO_KEY = 'sebarayat.customLogo'
-const STORAGE_LANG_KEY = 'sebarayat.lang'
 const surahCache = new Map<number, SurahData>()
 
 async function fetchSurah(n: number): Promise<SurahData> {
@@ -97,9 +96,7 @@ export default function ImageEditor() {
     (typeof settings['sebarayat.sourceCredit'] === 'string' && settings['sebarayat.sourceCredit'].trim()) ||
     DEFAULT_SOURCE_CREDIT
 
-  const [lang, setLang] = useState<UiLang>(() => {
-    try { return localStorage.getItem(STORAGE_LANG_KEY) === 'en' ? 'en' : 'id' } catch { return 'id' }
-  })
+  const [lang, setLang] = useState<UiLang>(loadLang)
   const t = COPY[lang]
 
   const [step, setStep] = useState<'verses' | 'look' | 'social'>('verses')
@@ -310,7 +307,7 @@ export default function ImageEditor() {
   function toggleLang() {
     const next: UiLang = lang === 'id' ? 'en' : 'id'
     setLang(next)
-    try { localStorage.setItem(STORAGE_LANG_KEY, next) } catch { /* ignore */ }
+    saveLang(next)
   }
 
   function applyRange(next: VerseRange) {
@@ -525,8 +522,8 @@ export default function ImageEditor() {
       {/* Header */}
       <header className="border-b border-border bg-card/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground font-semibold">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-semibold">
               س
             </div>
             <div>
