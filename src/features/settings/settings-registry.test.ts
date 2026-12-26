@@ -84,6 +84,14 @@ describe('overrides', () => {
     expect(files.site.default.settings['site.title']).toMatchObject({ default: 'Starter', label: 'Judul' })
   })
 
+  it('fixes at its default what the project hides, not what the declaration hides itself or a disabled plugin has', () => {
+    const declared = { default: defineSettings({ sections: [siteSection], settings: { 'site.version': { section: 'site', type: 'number', label: 'Versi', default: 0, hidden: true } } }) }
+    const overrides = { 'auth.publicSignup': { hidden: true }, 'auth.minLength': { hidden: false } }
+    expect([...buildRegistry(modules, overrides).fixed]).toEqual(['auth.publicSignup'])
+    expect([...buildRegistry({ '/x/settings.ts': declared }, { 'site.version': { hidden: true, default: 1 } }).fixed]).toEqual([])
+    expect([...buildRegistry(modules, {}, ['auth']).fixed]).toEqual([])
+  })
+
   it('rejects an override of an unknown key', () => {
     expect(() => buildRegistry(modules, { 'site.nope': { label: 'x' } })).toThrow(/site\.nope/)
   })

@@ -14,6 +14,8 @@ export type AuthUser = {
   must_change_password: boolean
   active: boolean
   created_at: string
+  /** Added by an admin with a Google email (`email`) and not signed in yet. Only in the users list and the answer to adding it. */
+  google_waiting?: true
 }
 
 export type AuthError = { error: string; status: number; code?: 'registration_closed' }
@@ -33,4 +35,6 @@ export const DELETE_WORD = t('HAPUS')
 export type DeleteAccountInput = { id: number; confirm: string; password?: string }
 export type DeleteAccountResult = { success: true; id: number } | AuthError
 export type CreateUserInput = { username: string; password: string; role: AuthRole; display_name?: string }
+/** A member added by its Google email, in Google-only mode: the first Google login with that address takes the account over. */
+export type CreateGoogleUserInput = { google_email: string; display_name?: string }
 export type UpdateUserInput = { display_name?: string; role?: AuthRole; active?: boolean; password?: string }
