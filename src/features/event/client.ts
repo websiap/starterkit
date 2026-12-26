@@ -1,7 +1,9 @@
 import { BarChart3, CalendarDays, CreditCard, LayoutDashboard, Mail, MapPin, Palette, Percent } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { BackupNote } from './admin/BackupNote'
 
 export default defineClient({
+  backupNote: BackupNote,
   nav: [
     { area: 'app', path: '/app', label: 'Dasbor', icon: LayoutDashboard, order: 0 },
     { area: 'app', path: '/app/acara', label: 'Acara', icon: CalendarDays, order: 10 },
