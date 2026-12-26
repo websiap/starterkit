@@ -71,6 +71,7 @@ Rules for every step:
 
 ## Log
 
+- 2026-12-27: Ready for 0.1.3: the Backup page says what the file leaves out (`backupNote`); an email whose files are gone after a restore shows its text and names what is missing (`lost_files`, SPEC "R2") instead of a JSON error; the front page and other texts say the inbox is shared. No migration and no changed default since v0.1.2.
 - 2026-12-26: Released `mailbox/v0.1.2` at `56bc042de3` (closed signup, and the starter's changes since v0.1.1).
 - 2026-12-26: Public signup closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count (an account sees the whole inbox). Test: `closed-signup.test.ts`. Release notes for 0.1.2 written.
 - 2026-11-22: Decided with the user: several accounts (each owns its aliases), start with no imported data, Worker name `mailbox`.

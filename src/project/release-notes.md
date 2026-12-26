@@ -1,5 +1,16 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.1.3
+Versi ini menjelaskan apa yang tidak ikut di file backup, dan memperbaiki tampilan email yang lampirannya sudah tidak ada.
+
+- Halaman Backup kini menjelaskan bahwa lampiran, email asli (file .eml), dan tampilan email dengan gambar dan warna tidak ikut di file backup. Yang ikut adalah teks emailnya. Di sana juga ada cara menyimpan lampiran penting.
+- Setelah data dipulihkan, sebuah email bisa kehilangan lampiran dan tampilan aslinya. Dulu email seperti itu menampilkan pesan kesalahan. Sekarang teksnya tetap bisa dibaca, dan aplikasi memberi tahu apa yang sudah tidak ada.
+- Halaman depan dulu menyebut "Kotak email pribadi". Itu keliru: semua orang yang punya akun membaca email yang sama. Tulisannya sekarang "Kotak email bersama".
+
+Yang perlu Anda lakukan: kalau ada lampiran penting, buka emailnya dan unduh lampirannya ke komputer Anda. File backup tidak menyimpannya.
+
+Email, alamat, dan pengaturan Anda tidak berubah. Anda bisa kembali ke versi 0.1.2 kapan saja.
+
 ## 0.1.2
 Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu dari menu Backup. Isinya antara lain akun, alamat, label, dan teks email, tetapi bukan lampirannya.
 

@@ -85,7 +85,9 @@ mail/<email_id>/body.html
 mail/<email_id>/att/<attachment_id>
 ```
 
-Rows store the full key, so files are found by the row, never by guessing a path. Deleting an email, an alias, or a purged batch deletes its keys after the rows. The starter's backup covers the database only. R2 objects are not in it; the README says so.
+Rows store the full key, so files are found by the row, never by guessing a path. Deleting an email, an alias, or a purged batch deletes its keys after the rows. The starter's backup covers the database only. R2 objects are not in it; the plugin's `backupNote` (`admin/BackupNote.tsx`) says so on the Backup page, and how to keep an important attachment.
+
+**Files gone.** The app has no restore of its own. A point-in-time recovery, or the backup file loaded elsewhere, brings back rows, never files: a message deleted for good after that moment returns as text only. `GET /emails/:id` therefore lists the message's folder in the bucket (one R2 `list` per opening, a Class A operation: 1 million a month are free) and answers `lost_files` (`raw`, `html`, or attachment ids). The reading pane then shows the stored text instead of the HTML, names what is gone, and offers no dead download. When the bucket cannot answer, nothing is called gone.
 
 ## Reading mail safely
 
@@ -133,7 +135,7 @@ One app (`areas: 'combined'` in `src/project/config.ts`): a single sidebar, ever
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/emails?folder=&alias=&label=&q=&cursor=` | list, newest first, cursor paging (50 per page). `folder` is `inbox`, `starred`, `archive`, `trash`, or `all` (everything outside the trash; the default when `label` or `q` is given). `q` is words, all required, matched by prefix over sender, subject, and text (FTS5) |
-| GET | `/emails/:id` | details, attachments, labels; marks read for everyone (`marked_read` says whether this call did) |
+| GET | `/emails/:id` | details, attachments, labels; marks read for everyone (`marked_read` says whether this call did); `lost_files` names files no longer in the bucket |
 | PATCH | `/emails/:id` | `read`, `starred`, `archived`, `trashed` (booleans), `addLabel`, `removeLabel` (label ids) |
 | DELETE | `/emails/:id` | delete for good (from trash) |
 | PATCH, DELETE | `/emails/bulk` | `{ ids, patch }` / `{ ids }` for 1 to 500 ids, one statement per id inside one write (no `IN` lists, so no parameter limit). A missing id is skipped; delete only takes the trashed ones |

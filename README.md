@@ -46,7 +46,7 @@ Good to know:
 
 - **Workers Paid is recommended.** Parsing a large HTML message can exceed the Free plan's 10 ms of CPU and fail now and then. A message that fails after its raw file was stored still shows up in the inbox, with what is known, and its `.eml` can be downloaded.
 - **Accounts own nothing.** Deleting an account keeps the mail, the aliases, the labels, and the files.
-- **Backups do not include R2.** The backup file holds the database (aliases, mail text, labels), not the raw messages, HTML bodies, or attachments in the bucket. Back those up separately if they matter.
+- **Backups do not include R2.** The backup file holds the database (aliases, mail text, labels), not the raw messages, HTML bodies, or attachments in the bucket. Back those up separately if they matter; the Backup page says so too. A message whose files are gone (after a restore) still opens as text and names what is missing.
 - **Refusals are final.** `setReject` is a permanent SMTP error: an unknown address, a disabled alias, or the daily limit of auto-created aliases bounces the message for good.
 - **Mail is hostile input.** Bodies are served only from `/api/mailbox/emails/:id/body` under a strict CSP and shown in a sandboxed iframe; remote images stay blocked until the reader asks.
 - Trashed mail is deleted for good after `mailbox.trashRetentionDays` (default 30), with its files.
