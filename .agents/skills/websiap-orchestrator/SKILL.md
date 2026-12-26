@@ -83,7 +83,7 @@ The commits exist, the tree is clean, no file outside the task changed, and the 
 
 ## Rules
 
-- Push, tag, release, deploy, and deletion wait for the user's word, for each project by name. Then the worker does it, with the project's own skill (`websiap-release`).
+- Push, tag, release, deploy, and deletion wait for the user's word, for each project by name. Then the worker does it, with the project's own skill (`websiap-release`). When you ask for a release, show the exact text of that version's notes in the question.
 - A change that belongs in the starter is made once, on `main`, by one worker in its own worktree, and reaches the projects by syncing (`websiap-sync-upstream`). Do not let two projects each build it.
 - When a worker's work is accepted, and nothing more is planned for it: `hc kill w-<project>`, then `hc rm w-<project>`. Never close a terminal you did not start.
 
