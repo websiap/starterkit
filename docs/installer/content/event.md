@@ -1,6 +1,6 @@
 # Acara: draft for its page
 
-Checked against tag `event/v0.3.1` (`7dd7eb0462`) on 2026-12-26. The release notes are from the tags `event/v0.1.0` to `v0.3.1` and the commits between them. How to enter it: `README.md`.
+Checked against tag `event/v0.3.2` (`27f193a850`) on 2026-12-26. The release notes are the ones in the tag (`src/project/release-notes.md`). How to enter it: `README.md`.
 
 ## Ringkasan satu baris
 
@@ -47,48 +47,48 @@ Leave empty: there is no demo.
 
 ## Dikirim ke mana
 
-Tick "Sudah diperiksa, tidak ada layanan lain". Diperiksa pada versi: `0.3.1`.
+Tick "Sudah diperiksa, tidak ada layanan lain". Diperiksa pada versi: `0.3.2`.
 
 | Layanan | Data yang dikirim | Kapan |
 |---|---|---|
-| Google Fonts | Alamat internet (IP) perangkat pengunjung, peserta, dan tim Anda, untuk mengambil bentuk huruf. | Selalu |
 | WhatsApp | Saat Anda menghubungi pemesan: nomor, nama, dan tautan pesanannya. Saat dibagikan: judul dan tautan acara. | Saat tombolnya ditekan |
 | Duitku (pembayaran online) | Nama, email, nomor telepon, kode pesanan, dan jumlah yang dibayar pemesan. | Hanya kalau Anda nyalakan |
 | Server email pilihan Anda | Alamat email pemesan dan isi email: rincian pesanan, tautan tiket, dan pembatalan. | Hanya kalau Anda nyalakan |
 | Google (masuk dengan akun Google) | Permintaan masuk tim. Google mengirim balik nama, email, dan alamat foto profil. | Hanya kalau Anda nyalakan |
 | Asisten AI yang disambungkan | Profil akun yang menyambungkan: nama, email, dan perannya. Data acara dan peserta tidak ikut. | Hanya kalau Anda nyalakan |
 
-Where each one is in the tag (`git show event/v0.3.1:<file>`):
+Where each one is in the tag (`git show event/v0.3.2:<file>`):
 
 | Service | Evidence |
 |---|---|
-| Google Fonts | `src/ui/style.css:1`, also on the public pages (`src/features/event/site/site.css:2`). Seen in a browser on the front page, an event, an order, a ticket, the check-in page, and the team's pages; nothing else outside the app was asked for. |
-| WhatsApp | links with the text filled in: `src/features/event/app/orders/OrderSheet.tsx:34`, `app/orders/BulkOrderSheet.tsx:199`, `app/PublishDialog.tsx:47`, `site/OrderPage.tsx:73`. The app sends nothing by itself. |
+| WhatsApp | links with the text filled in: `src/features/event/app/orders/OrderSheet.tsx:34`, `app/orders/BulkOrderSheet.tsx:199`, `app/PublishDialog.tsx:47`, `site/OrderPage.tsx:73`; on the front page (`routes/public/index.tsx:23`) a link without text to the organizer's own number. The app sends nothing by itself. |
 | Duitku | `src/features/event/duitku.ts:11-12`, `site/PaymentStep.tsx:43` (its payment window is loaded from Duitku); works only after the merchant code and key are filled in (`settings.ts`) |
-| Email server | `src/features/mail/smtp.ts:140`; off by default in `src/features/mail/settings.ts:11`. Which emails: `ORDER_MAIL_LABELS` in `src/features/event/contract.ts:587`, to the buyer only. |
-| Google sign-in | `src/features/auth/routes/api/auth/google/[action].ts:29,38,46`; off by default in `src/features/auth/settings.ts` |
-| AI assistants | off by default in `src/features/mcp/settings.ts`. The only tool of an enabled plugin is `auth.me` (`src/features/auth/tools.ts`); the event plugin has none, and `notes` is disabled in `src/project/config.ts`. |
+| Email server | `src/features/mail/smtp.ts:141`; off by default in `src/features/mail/settings.ts:12`. Which emails: `ORDER_MAIL_LABELS` in `src/features/event/contract.ts:590`, to the buyer only. |
+| Google sign-in | `src/features/auth/routes/api/auth/google/[action].ts:30,39,47`; off by default in `src/features/auth/settings.ts:23`. The profile picture is loaded from Google in `src/ui/Shell.tsx:109`. |
+| AI assistants | off by default in `src/features/mcp/settings.ts:9`. The only tool of an enabled plugin is `auth.me` (`src/features/auth/tools.ts`); the event plugin has none, and `notes` is disabled in `src/project/config.ts`. |
 
-Not outside services: the QR codes are drawn and read in the browser, and pictures are stored in the owner's own Cloudflare account. The links to a map, a website, Instagram, or an online meeting are the ones the organizer types; they open only when somebody presses them. Searched with `grep -rnE "https?://|fetch\("` over `src`.
+Not outside services: the letters come from the app itself since 0.3.2 (`src/ui/style.css:5`, also on the public pages; seen in a browser: the front page, an event, an order, a ticket, the check-in page, and the team's pages ask for nothing outside the app); the QR codes are drawn and read in the browser, and pictures are stored in the owner's own Cloudflare account. The links to a map, a website, Instagram, or an online meeting are the ones the organizer types; they open only when somebody presses them. Searched with `grep -rnE "https?://|fetch\("` over `src`.
 
 **Payment method at Cloudflare:** needed. `wrangler.jsonc` binds an R2 bucket, `acara-files` (covers, gallery, logos).
 
 ## What does not work yet
 
 - A bank transfer is checked by a person. **Saya sudah bayar** is only the buyer's word: there is no place for a picture of the proof. Look at the account before marking an order paid.
-- An unpaid order holds its tickets for a time (24 hours by default) and is then cancelled by itself. The buyer can already open the ticket, marked **BELUM LUNAS**; the check-in refuses it unless the organizer allows unpaid orders in.
+- An unpaid order holds its tickets for a time (24 hours by default) and is then cancelled by itself. The buyer can already open and print the ticket, marked **BELUM LUNAS**; the check-in refuses it unless the organizer allows unpaid orders in.
 - Online payment through Duitku was tested only with imitated answers, never with Duitku itself (`docs/event/HANDOFF.md`, "Open items"). The page does not promise it. Try it in Duitku's test mode first.
 - A refund is only written down. The money goes back outside the app.
 - Order emails need the organizer's own email server and were not tried with a real one. Without them the buyer must keep the link of the order, or look it up with the order code and the email or number.
 - Whoever has the link of an order sees the names and the tickets. A copied ticket is not stopped by itself: the second scan only answers that this participant already checked in, and the helper decides.
-- **Petugas** accounts see every order and participant with email and number. **Pendaftaran publik** must stay off (it is off by default): a stranger who signs up becomes Petugas.
+- **Petugas** accounts see every order and participant with email and number. Since 0.3.2 only an admin makes them. An app where **Pendaftaran publik** was once on may still have accounts of strangers: look at the list in **Pengguna**.
+- In the login mode "Google-only untuk pengguna" no new Petugas can be added. The way out: set **Mode login** in **Pengaturan** back to "Password dan Google (opsional)", then make the account in **Pengguna**. The guide for Google sign-in, and **Pengguna** in that mode, still tell the admin to turn on **Pendaftaran publik**, which is gone.
+- The price on a card of the front page ("Mulai Rp...") leaves out taxes and fees, also for an event that shows its prices with them.
 - Scanning needs internet. The camera was not tried on a real iPhone, nor the USB mode with a real scanner.
 - No seat numbers and no waiting list. Built for up to a few thousand participants per event.
-- A backup file holds no pictures; the app does not say so.
+- A backup file holds no pictures (covers, gallery, logos). The backup page says so since 0.3.2: keep the original files.
 
 ## Tangkapan layar
 
-Taken from the tag with an invented community (`event/contoh-isi.mjs`). The covers are drawings, and the bank account is made of zeros. In `2-transfer-hp` the address of the order was replaced by one at example.com, because the copy ran on a local address.
+Taken with an invented community (`event/contoh-isi.mjs`): picture 6 from tag `event/v0.3.2`, the others from `event/v0.3.1`. All eight were taken again from `event/v0.3.2` and compared: only the summary looks different (it counts tickets and products apart), so the others stayed. The covers are drawings, and the bank account is made of zeros. In `2-transfer-hp` the address of the order was replaced by one at example.com, because the copy ran on a local address.
 
 | File | Kind | Caption |
 |---|---|---|
@@ -97,11 +97,26 @@ Taken from the tag with an invented community (`event/contoh-isi.mjs`). The cove
 | `event/3-tiket-hp.webp` | hp | Tiket peserta dengan kode QR |
 | `event/4-pesanan-laptop.webp` | laptop | Semua pesanan, termasuk transfer yang perlu Anda periksa |
 | `event/5-checkin-hp.webp` | hp | Di pintu masuk: berapa peserta yang sudah hadir |
-| `event/6-ringkasan-laptop.webp` | laptop | Daftar langkah sampai acara siap dibuka |
+| `event/6-ringkasan-laptop.webp` | laptop | Langkah sampai acara siap dibuka, dan mana yang sudah selesai |
 | `event/7-tiket-laptop.webp` | laptop | Jenis tiket dan barang yang dijual, dengan jumlah terjual |
 | `event/8-depan-laptop.webp` | laptop | Halaman depan dengan semua acara yang akan datang |
 
 # Catatan rilis
+
+## 0.3.2
+
+```text
+Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu.
+
+Penting: orang luar tidak bisa lagi mendaftar sendiri menjadi Petugas. Dulu ada pengaturan "Pendaftaran publik", yang awalnya mati. Kalau pengaturan itu menyala, siapa pun yang mendaftar bisa melihat semua pesanan dan peserta, termasuk email dan nomornya. Sekarang pengaturan itu dihapus dan pendaftaran selalu tertutup. Hanya admin yang bisa menambah akun tim.
+
+Yang perlu Anda lakukan: kalau "Pendaftaran publik" pernah menyala, buka menu Pengguna dan periksa daftar akun. Akun yang sudah ada tidak dihapus otomatis. Nonaktifkan akun yang tidak Anda kenal.
+
+Kalau tim Anda memakai mode login "Google-only untuk pengguna": Petugas baru tidak bisa lagi ditambahkan di mode itu, jadi buka Pengaturan, ubah "Mode login" ke "Password dan Google (opsional)", lalu buat akunnya di menu Pengguna.
+
+- Harga "Mulai Rp..." di halaman depan kini hanya dihitung dari tiket yang masih bisa dibeli, bukan dari barang seperti kaos.
+- Halaman backup kini menjelaskan bahwa gambar tidak ikut di dalam file.
+```
 
 ## 0.3.1
 

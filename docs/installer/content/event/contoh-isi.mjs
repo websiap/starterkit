@@ -1,7 +1,6 @@
 // Fills a throwaway copy of Acara with an invented community, for the screenshots of event.md:
 //   bun docs/installer/content/event/contoh-isi.mjs http://localhost:5181
-// The app's own `bun run seed:demo` names a real bank, real places, and phone numbers that somebody may have, so it is
-// not used here. The covers are drawings, the addresses are example.com, and the phone numbers start with 0800, which
+// The app's own `bun run seed:demo` stops, because its event dates have passed, so it is not used here. The covers are drawings, the addresses are example.com, and the phone numbers start with 0800, which
 // no mobile phone has.
 import { readFileSync } from 'node:fs'
 import { site } from '../contoh.mjs'
