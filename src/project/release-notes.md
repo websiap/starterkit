@@ -7,6 +7,8 @@ Penting: orang luar tidak bisa lagi mendaftar sendiri menjadi Petugas. Dulu ada 
 
 Yang perlu Anda lakukan: kalau "Pendaftaran publik" pernah menyala, buka menu Pengguna dan periksa daftar akun. Akun yang sudah ada tidak dihapus otomatis. Nonaktifkan akun yang tidak Anda kenal.
 
+Kalau tim Anda memakai mode login "Google-only untuk pengguna": Petugas baru tidak bisa lagi ditambahkan di mode itu, jadi buka Pengaturan, ubah "Mode login" ke "Password dan Google (opsional)", lalu buat akunnya di menu Pengguna.
+
 - Harga "Mulai Rp..." di halaman depan kini hanya dihitung dari tiket yang masih bisa dibeli, bukan dari barang seperti kaos.
 - Halaman backup kini menjelaskan bahwa gambar tidak ikut di dalam file.
 

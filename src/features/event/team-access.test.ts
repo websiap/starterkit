@@ -36,6 +36,20 @@ describe('joining the team', () => {
     expect((await call('/api/acara', { cookie: await accountSession(cookie, 'petugas') })).status).toBe(200)
   })
 
+  it('takes a new Petugas in Google-only mode only after the admin switches the login mode back (release notes 0.3.2)', async () => {
+    const { cookie } = await bootstrapAdmin()
+    // A Petugas who joined through Google before the upgrade.
+    await set('auth.publicSignup', true)
+    expect(await google('lama')).toHaveProperty('token')
+    await inMain((sql) => { sql.exec("DELETE FROM settings WHERE key = 'auth.publicSignup'") })
+    await set('auth.loginMode', 'google-only')
+    const add = () => call('/api/admin/users', { method: 'POST', cookie, body: { username: 'petugas', password: PASSWORD, role: 'member' } })
+    expect((await add()).status).toBe(403)
+    expect((await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.loginMode': 'password' } } })).status).toBe(200)
+    expect((await call('/api/acara', { cookie: await accountSession(cookie, 'petugas') })).status).toBe(200)
+    expect(await google('lama')).toHaveProperty('token')
+  })
+
   it('closes at the upgrade where it was open, and the accounts stay (event_0013_close_signup)', async () => {
     const { cookie } = await bootstrapAdmin()
     const staff = await accountSession(cookie, 'petugas')
