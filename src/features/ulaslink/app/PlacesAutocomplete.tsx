@@ -4,7 +4,7 @@ import { Search } from 'lucide-react'
 import { Label } from '@/ui/components/label'
 
 interface Props {
-  apiKey?: string | null
+  apiKey: string
   onSelect: (place: { name: string; reviewUrl: string; address?: string }) => void
 }
 
@@ -12,6 +12,8 @@ declare global {
   interface Window {
     __googleMapsLoading?: boolean
     __gmapsReady?: () => void
+    /** Google calls it when it refuses the key. */
+    gm_authFailure?: () => void
     google?: {
       maps?: {
         importLibrary?: (library: string) => Promise<{
@@ -24,19 +26,21 @@ declare global {
   }
 }
 
+const MANUAL = 'Isi nama dan link ulasan sendiri di bawah.'
+
+/** The Google Maps search box. Shown only with a key; the form under it works without this. */
 export function PlacesAutocomplete({ apiKey, onSelect }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [hint, setHint] = useState<string>('Pilih dari saran Google Maps agar nama dan link ulasan otomatis terisi.')
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    if (!apiKey) {
-      setHint('Fitur pencarian Maps otomatis belum diaktifkan (GOOGLE_MAPS_API_KEY belum diset di server). Anda dapat mengisi nama dan link ulasan secara manual di bawah.')
-      return
-    }
-
     let unmounted = false
     setLoading(true)
+    window.gm_authFailure = () => {
+      setLoading(false)
+      setHint(`Google menolak kunci Google Maps situs ini. ${MANUAL}`)
+    }
 
     function loadScript(cb: () => void) {
       if (window.google?.maps?.importLibrary) return cb()
@@ -53,12 +57,15 @@ export function PlacesAutocomplete({ apiKey, onSelect }: Props) {
         cb()
       }
       const script = document.createElement('script')
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey!)}&loading=async&v=weekly&callback=${cbName}`
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&loading=async&v=weekly&callback=${cbName}`
       script.async = true
       script.onerror = () => {
+        // Forget the failed script, so opening the page again tries once more.
+        window.__googleMapsLoading = false
+        script.remove()
         if (!unmounted) {
           setLoading(false)
-          setHint('Gagal memuat Google Maps API. Silakan isi form nama dan link secara manual.')
+          setHint(`Google Maps tidak bisa dibuka. ${MANUAL}`)
         }
       }
       document.head.appendChild(script)
@@ -96,20 +103,22 @@ export function PlacesAutocomplete({ apiKey, onSelect }: Props) {
             onSelect({ name, reviewUrl, address })
           } catch (err) {
             console.error('Fetch place fields failed:', err)
+            setHint(`Data usaha itu tidak bisa diambil dari Google Maps. ${MANUAL}`)
           }
         })
 
         autocomplete.addEventListener('gmp-error', () => {
-          setHint('Pencarian Maps gagal. Silakan isi form nama dan link review secara manual.')
+          setHint(`Pencarian Google Maps gagal. ${MANUAL}`)
         })
       } catch (err) {
         console.error('Init PlaceAutocompleteElement failed:', err)
-        setHint('Widget pencarian Maps tidak dapat diinisialisasi. Silakan isi form manual.')
+        setHint(`Pencarian Google Maps tidak bisa ditampilkan. ${MANUAL}`)
       }
     })
 
     return () => {
       unmounted = true
+      delete window.gm_authFailure
     }
   }, [apiKey])
 
@@ -122,13 +131,7 @@ export function PlacesAutocomplete({ apiKey, onSelect }: Props) {
         {loading && <span className="text-xs text-muted-foreground animate-pulse">Memuat Maps…</span>}
       </div>
 
-      <div ref={containerRef} className="min-h-[44px]">
-        {!apiKey && (
-          <div className="text-xs text-muted-foreground italic">
-            Pencarian otomatis tidak aktif (tanpa API key). Gunakan input manual di bawah.
-          </div>
-        )}
-      </div>
+      <div ref={containerRef} className="min-h-[44px]" />
 
       <p className="text-xs text-muted-foreground">{hint}</p>
     </div>

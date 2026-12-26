@@ -69,13 +69,13 @@ export default function NewBusiness() {
       )}
 
       {/* Widget Pencarian Otomatis Maps */}
-      <PlacesAutocomplete
+      {apiKey && <PlacesAutocomplete
         apiKey={apiKey}
         onSelect={({ name: placeName, reviewUrl }) => {
           setName(placeName)
           setGoogleReviewUrl(reviewUrl)
         }}
-      />
+      />}
 
       <Card>
         <CardHeader>
@@ -106,7 +106,7 @@ export default function NewBusiness() {
                 placeholder="https://g.page/r/.../review atau https://search.google.com/local/writereview?placeid=..."
               />
               <p className="text-xs text-muted-foreground">
-                Terisi otomatis dari pencarian Maps di atas atau salin manual dari dashboard Google Bisnis Anda.
+                {apiKey ? 'Terisi otomatis dari pencarian di atas, atau salin' : 'Salin'} link ulasan dari Profil Bisnis Google Anda.
               </p>
             </div>
 

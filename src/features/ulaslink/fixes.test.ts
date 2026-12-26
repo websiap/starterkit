@@ -113,3 +113,13 @@ describe('scan counts', () => {
   })
 })
 
+describe('Google Maps key', () => {
+  const key = async () => (await (await call('/api/places-config', { cookie: admin })).json<{ apiKey: string | null }>()).apiKey
+
+  it('gives Tambah Bisnis the saved key, or null without one', async () => {
+    expect(await key()).toBeNull()
+    await save('integrations', { 'ulaslink.googleMapsApiKey': 'kunci-contoh' })
+    expect(await key()).toBe('kunci-contoh')
+  })
+})
+
