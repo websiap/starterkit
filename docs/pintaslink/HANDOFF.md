@@ -5,15 +5,14 @@ Updated 2026-12-26.
 ## Where the work stands
 
 - A personal tool for the owner, not a product for others. Contract: [SPEC.md](SPEC.md). Steps: [PLAN.md](PLAN.md).
-- Phases 1 to 4 are built (links, redirect, QR codes, counting, analytics), and phase 5 up to the deploy (MCP tools, README). Pushed on `usecase/pintaslink` and released up to `pintaslink/v0.1.2`. **Not deployed.** The web installer lists it through `src/project/installer.json`; `v0.1.0` is the same app without that file, so it is not listed.
+- Phases 1 to 4 are built (links, redirect, QR codes, counting, analytics), and phase 5 up to the deploy (MCP tools, README). Pushed on `usecase/pintaslink` and released up to `pintaslink/v0.1.3`, tagged on 2026-12-26 at `9f4c27aae0`; the Release workflow passed and uploaded the installer package. No GitHub Release, no deploy. The web installer lists it through `src/project/installer.json`; `v0.1.0` is the same app without that file, so it is not listed.
 - Branch made from `origin/main` at `55b7076ad`, worktree `../websiap-starterkit-pintaslink`.
-- **Done, committed, not pushed, not released**: Public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account sees and changes all links. The notes of 0.1.3 are in `src/project/release-notes.md`; that version also carries the starter's changes since v0.1.2, with new migrations, so there is no way back to v0.1.2.
+- **New in v0.1.3**: Public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account sees and changes all links. It also carries the starter's changes since v0.1.2, with new migrations, so there is no way back to v0.1.2.
 - An admin adds a person on `/admin/users`, the menu Pengguna. It is in the sidebar since 2026-12-26 (approved by the user); before, `nav.hide` left it out.
 - Checks: `bun run check`, all tests, and `bun run init-project --check` pass (2026-12-26).
 
 ## Next
 
-0. Push, and release `pintaslink/v0.1.3` when the user asks (skill `websiap-release`).
 1. The owner chooses the short domain. It is inside every QR code, so this comes before printing.
 2. With the owner's OK: `bun run deploy`, add the custom domain, set **Pengaturan → Link pendek**.
 3. Turn on MCP and connect Claude: only the MCP Inspector has been tried (it passed), and the starter has never been verified with the real Claude or ChatGPT.
