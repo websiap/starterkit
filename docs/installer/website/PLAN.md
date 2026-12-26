@@ -64,6 +64,7 @@ Asked for by the user on 2026-12-26. Local commits, one per part. No migration. 
 - [ ] The user enters the summaries on the live site.
 - [x] Whole drafts, one commit each: resto, school-payment, lms, silsilah, sebarayat, mizwala, absensi.
 - [x] Browser check: `TC-38`.
+- [x] Notes that arrive with the release (SPEC §4.6, `TC-39`): the installer reads them. The starter's half (`scripts/release.ts`) is made on `main`.
 
 ## Progress log
 
@@ -78,3 +79,4 @@ Asked for by the user on 2026-12-26. Local commits, one per part. No migration. 
 - 2026-12-26: `scripts/enter-draft.ts`. Tried in a terminal against a throwaway copy with its own data: a first run over an admin's own choices, a second run without changes, a wrong password, a refusal, Ctrl-C and a failure halfway and the run after it, and the resulting pages at 360 and 1280 px. Not tried: the live site.
 - 2026-12-26: the draft of VaultKit's page, from tag `vaultkit/v0.6.0` with an invented vault imported through its own page. Entered into a throwaway installer twice; the second run changed nothing. Checked at 360 and 1280 px.
 - 2026-12-26: summaries for 31 apps, each checked against the app's latest tag. The script takes several apps or `--semua`; tried in a terminal against a throwaway installer with all 33 apps: a refusal, a failure and Ctrl-C halfway, an app somebody else changed during the run, all drafts at once, and a second run without changes.
+- 2026-12-26: notes from the release, no migration. Checked at 360 and 1280 px on a throwaway copy with made packages (one with HTML in its text, one under an admin's text, one of a wrong shape): the history, the upgrade form (its Cloudflare answers and the installation faked in the browser), `/admin/rilis`. Not tried: a package built by the starter's new release script.

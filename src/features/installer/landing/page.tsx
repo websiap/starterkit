@@ -23,7 +23,7 @@ import { Frame, type Site } from './ui'
 type PublicState = Awaited<ReturnType<ReturnType<typeof database>['installerPublicState']>>
 
 export const STATE_TTL_MS = 60_000
-/** Release notes by usecase, kept as long as the state. Only apps of the state are asked for, so it stays small. */
+/** The admin's release notes by usecase, kept as long as the state. Only apps of the state are asked for, so it stays small. */
 const keptNotes = new Map<string, { value: Record<string, string>; readAt: number }>()
 let kept: { value: PublicState; readAt: number } | null = null
 /** For tests, which start each one with an empty database. */
@@ -48,7 +48,8 @@ async function changesOf(c: Context<Env>, app: AppSettings) {
     notes = { value: await database(c.env).installerPublicNotes(app.usecase), readAt: now }
     keptNotes.set(app.usecase, notes)
   }
-  return publicChanges(c.env.RELEASES, app, notes.value, work => c.executionCtx.waitUntil(work))
+  const changes = await publicChanges(c.env.RELEASES, [app], { [app.usecase]: notes.value }, work => c.executionCtx.waitUntil(work))
+  return changes.get(app.usecase) ?? []
 }
 
 async function signedIn(c: Context<Env>) {

@@ -117,6 +117,15 @@ group('what changes', () => {
     expect(full.skipped).toHaveLength(6)
   })
 
+  it('leaves out a note the site already shows from the release, unless an admin wrote another', () => {
+    const versions = (packageNotes?: Record<string, string>, notes: Record<string, string> = {}) => changesFor(draft, app({ packageNotes, notes })).notes.map(note => note.version)
+    const all = Object.keys(draft.notes)
+    expect(versions()).toEqual(all) // a site from before the field
+    expect(versions(draft.notes)).toEqual([])
+    expect(versions({ '0.5.0': draft.notes['0.5.0']!, '0.4.0': 'Lain.' })).toEqual(all.filter(version => version !== '0.5.0'))
+    expect(versions(draft.notes, { '0.5.0': 'Dari admin.' })).toEqual(['0.5.0'])
+  })
+
   it('skips notes and a check for a version the installer does not have', () => {
     const changes = changesFor(draft, app({ versions: ['0.4.0', '0.3.0', '0.2.1', '0.2.0', '0.1.0'] }))
     expect(changes.notes.map(note => note.version)).not.toContain('0.5.0')

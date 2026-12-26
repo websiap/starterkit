@@ -2,7 +2,7 @@
 // limits, and compared with what an installer has. Pure: text in, changes out. Used by scripts/enter-draft.ts and
 // src/features/installer/draft.test.ts.
 import {
-  APP_LIMITS, EMPTY_PAGE, PAGE_LIMITS, parseAppInput, parseAppPage, parseScreenshotInput, SCREENSHOT_LIMITS, SENT_WHEN, VERSION,
+  APP_LIMITS, EMPTY_PAGE, PAGE_LIMITS, parseAppInput, parseAppPage, parseScreenshotInput, SCREENSHOT_LIMITS, SENT_WHEN, shownNotes, VERSION,
   type AdminApp, type AppInput, type AppPage, type DataSent, type Screenshot,
 } from '../../src/features/installer/contract'
 import { DEFAULT_ICON } from '../../src/features/installer/icons'
@@ -156,7 +156,7 @@ export function changesFor(draft: Draft, app: AdminApp, hashes: Map<string, stri
 
   const notes: Changes['notes'] = []
   for (const [version, text] of Object.entries(draft.notes)) {
-    const old = (app.notes[version] ?? '').trim()
+    const old = shownNotes(app.notes[version], app.packageNotes?.[version]) ?? ''
     if (!app.versions.includes(version)) skipped.push(`Catatan ${version}: versi itu tidak ada di WebSIAP.`)
     else if (old !== text) notes.push({ version, old, new: text })
   }

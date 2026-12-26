@@ -254,7 +254,12 @@ The same file, sections `Tentang & Kontak` and `Privasi, Ketentuan, dan lisensi`
 
 ### 4.6 Release notes
 
-The table `installer_release_notes` (migration 0002: usecase, version, at most 2,000 characters) is the only place for notes; no migration was needed. In `/admin/rilis` the editor writes the notes of any version in the bucket, not only the offered one, marks the versions that have none, and saves all changed ones together. The list says how many versions of an app have none.
+Notes come from two places, and `shownNotes` (`contract.ts`) decides for every page, list, form, and MCP answer: **the admin's text for that version when it is not empty, else the text that came with the release, else none.** Clearing the admin's text brings the release's back.
+
+- **The release:** a project writes `src/project/release-notes.md`, one `## <version>` section per version; `scripts/release.ts` puts the section of the released version in `release.json` as `notes: string | null`. A release is not trusted for shape: a missing `notes` (older releases), one that is not a string, or one over 2,000 characters counts as none (`parsePackageNotes`). It is plain text, escaped like the admin's.
+- **The admin:** the table `installer_release_notes` (migration 0002: usecase, version, at most 2,000 characters). No migration was needed.
+
+ In `/admin/rilis` the editor writes the notes of any version in the bucket, not only the offered one, marks the versions that have none in either place, and saves all changed ones together. Where only the release has a text, the editor shows it as `Catatan dari rilis, sedang dipakai`, with a button that copies it into the field. The list says how many versions of an app have none. `installer.listReleases` (MCP) and `GET /api/admin/releases` give both: `notes` (the admin's) and `packageNotes` (the releases').
 
 ## 5. Caching and metadata
 
@@ -262,6 +267,7 @@ The table `installer_release_notes` (migration 0002: usecase, version, at most 2
 - The session is asked for only when the request has a cookie. What was read from R2 keeps its own cache (`catalogReads`).
 - `/aplikasi` and its filters read nothing more than `/`: the kept state and the kept releases. Filtering is a loop over a few dozen apps.
 - An app page and its history also need that app's notes: `installerPublicNotes`, kept 60 seconds per app, asked only for an app in the kept state (an unknown address asks nothing). The object answers from memory; after it slept, one read of the notes table (about 200 rows with 6 notes for each of 33 apps).
+- The notes inside the releases: a published `release.json` does not change, so each is read once and then kept in the isolate and in Cloudflare's cache for 30 days, by the file's etag (`readPackageNotes` in `releases.ts`). A file uploaded again has a new etag and is read again. An app page or history with 7 versions reads the bucket 9 times for that app when nothing is kept (1 list, 7 `release.json`, 1 size of the zip; 11 when the app follows the latest release, which checks its zip and checksum) and **0 times** when warm, also in a new isolate of the same data center. The refresh after 5 minutes costs 3 (or 5) as before. The first visit of an admin to `/admin/rilis` in a data center reads every version once: about 200 for 33 apps with 6 versions each, of the 1,000 a request may make and the 10 million free a month. One that fails is left out and read at the next visit.
 - Version dates come with the listing of the bucket the catalog already made for apps that follow the latest release. It is now made for every refresh: one list per 1,000 files, at most every 5 minutes per data center. With 5 busy data centers that is about 43,000 a month of the 1 million free Class A operations.
 - Pages send `Cache-Control: private, no-cache`, because the header depends on the session.
 - **At 10,000 anonymous visits a day** (one page each): 10,000 Worker requests; 10,000 calls to the `Db` object for the public settings (starter middleware), at most 10,000 for the state, and at most 10,000 for notes, of 100,000 free. Apps, tags, and public settings come from the object's memory. The 15 site settings are single indexed reads: at most 150,000 rows if no isolate ever kept anything, 3% of the 5 million free, and far fewer in practice. No page scans a table per visit, and none writes.
@@ -302,6 +308,7 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 8. **2026-12-26 (user):** the app page sells the app first; all apps have their own page; Beranda shows a short choice; visitors and members see what changed per version. Changed from the catalog by need on Beranda.
 9. **2026-12-26 (proposed, not confirmed):** the filters are plain links and a form, without a script.
 10. **2026-12-26 (proposed, not confirmed):** versions without notes are named in one line, not listed one by one.
+11. **2026-12-26 (user):** release notes arrive with the release; what an admin writes wins (§4.6). Answers question 16, with a file of its own instead of `installer.json`.
 
 ## Acceptance
 
@@ -345,8 +352,9 @@ Each page has one `h1`, a canonical address without query, and Open Graph title,
 | `TC-36` | An admin saves notes for an old version; a member gets 403. The editor marks versions without notes. |
 | `TC-37` | A version whose file is newer than that of a later version has no date. |
 | `TC-38` | Browser check at 360 and 1280 px of `/`, `/aplikasi` with filters and without JavaScript, a filled and an unfilled app page, the history, the upgrade form, and the admin's notes. |
+| `TC-39` | A version shows the admin's text, else the release's, else none, on the app page, the history, the offer, the upgrade, and in the catalog; clearing the admin's text brings the release's back. An old release and a wrong shape count as none. A warm visit reads nothing from the bucket. |
 
-Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to `TC-20`, `TC-23`, `TC-29` to `TC-34` in `website.test.ts`; `TC-35` to `TC-37` in `releases.test.ts`; `TC-24` to `TC-28` in `account.test.ts`; `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21` in `app-pages.test.ts`.
+Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to `TC-20`, `TC-23`, `TC-29` to `TC-34` in `website.test.ts`; `TC-35` to `TC-37` in `releases.test.ts`; `TC-39` in `package-notes.test.ts`; `TC-24` to `TC-28` in `account.test.ts`; `TC-06`, `TC-08`, `TC-11`, `TC-12`, `TC-21` in `app-pages.test.ts`.
 
 ## Open questions
 
@@ -367,4 +375,4 @@ Where they are proven: `TC-01` to `TC-05`, `TC-07`, `TC-09`, `TC-10`, `TC-16` to
 | 13 | Who checks `Dikirim ke mana` for the other 32 apps? | Check the five demo apps and Silsilah before launch; the others honestly say `Belum kami periksa`. |
 | 14 | May members delete their own WebSIAP account? Today only an admin can. | Yes, build a button; until then answer requests within a fixed time, and decide how long our own backups keep deleted accounts. |
 | 15 | How long are WhatsApp help chats kept, and who can read them? | One phone, no cloud backup shared with others, and deletion after a fixed period. See question 7. |
-| 16 | Where do release notes come from in future? Today an admin types them after each release. | Let the project write them in `src/project/installer.json` and `release.json` carry them, on the starter's `main`; what an admin types wins. |
+| 16 | Where do release notes come from in future? | Answered by the user on 2026-12-26: from the release, see decision 11. |

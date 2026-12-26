@@ -73,7 +73,7 @@ describe('installer MCP tools', () => {
     expect(updated.tag).toMatchObject({ slug: 'keuangan', name: 'Keuangan Usaha', icon: 'banknote', sort: 5, pinned: true })
 
     // Release listing, publish, partial update, notes, and screenshot removal via MCP
-    await putRelease(makeRelease('resto', '1.0.0'))
+    await putRelease({ ...makeRelease('resto', '1.0.0'), notes: 'Dari rilis.' })
     await putRelease(makeRelease('resto', '1.2.0'))
     await putRelease(makeRelease('resto', '1.3.0'), false) // incomplete: not selected by follow_latest
 
@@ -108,6 +108,7 @@ describe('installer MCP tools', () => {
 
     const afterNotes = await data<{ apps: AdminApp[] }>(adminCaller, 'installer.listReleases')
     expect(afterNotes.apps[0]!.notes).toEqual({ '1.2.0': 'Perbaikan cetak struk.' })
+    expect(afterNotes.apps[0]!.packageNotes).toEqual({ '1.0.0': 'Dari rilis.' })
     expect(afterNotes.apps[0]!.settings?.screenshot_key).toBeNull()
 
     // setAppTags + listApps + listAdminInstallations

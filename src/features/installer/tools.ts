@@ -182,6 +182,7 @@ const releaseSchema: ToolSchema = {
       required: ['gzipBytes', 'freePlan'],
       additionalProperties: false,
     },
+    notes: { ...nullableString, description: 'The notes that came with this release.' },
   },
   required: ['format', 'usecase', 'version', 'commit', 'title', 'description', 'workerName', 'migrations', 'secrets', 'r2Buckets', 'durableObjects', 'worker'],
   additionalProperties: false,
@@ -195,9 +196,10 @@ const adminAppSchema: ToolSchema = {
     latest: releaseSchema,
     latestCompleteVersion: nullableString,
     settings: { anyOf: [appSchema, { type: 'null' }] },
-    notes: { type: 'object', additionalProperties: { type: 'string' } },
+    notes: { type: 'object', additionalProperties: { type: 'string' }, description: 'Notes an admin wrote, by version. They win over packageNotes.' },
+    packageNotes: { type: 'object', additionalProperties: { type: 'string' }, description: 'Notes that came with the releases, by version, shown where notes has no text.' },
   },
-  required: ['usecase', 'versions', 'latest', 'latestCompleteVersion', 'settings', 'notes'],
+  required: ['usecase', 'versions', 'latest', 'latestCompleteVersion', 'settings', 'notes', 'packageNotes'],
   additionalProperties: false,
 }
 
@@ -340,7 +342,7 @@ export default {
   }),
 
   'installer.listReleases': defineTool<Record<string, never>, { apps: AdminApp[] }>({
-    description: 'List every release usecase in the R2 bucket with its versions, latest complete version, admin settings, and release notes. Admin only.',
+    description: 'List every release usecase in the R2 bucket with its versions, latest complete version, admin settings, and release notes: those an admin wrote (notes) and those that came with the release (packageNotes). A version shows the first, else the second; only a version in neither has no notes. Admin only.',
     kind: 'read',
     access: 'admin',
     hints: { idempotent: true },
@@ -403,7 +405,7 @@ export default {
   }),
 
   'installer.saveReleaseNotes': defineTool<{ usecase: string; version: string; notes: string }, { saved: true }>({
-    description: 'Set or clear release notes for one version in the R2 bucket (empty string removes notes). Admin only.',
+    description: 'Set or clear release notes for one version in the R2 bucket (an empty string removes the text an admin wrote, and the notes that came with the release show again). Admin only.',
     kind: 'write',
     access: 'admin',
     hints: { destructive: false, idempotent: true },

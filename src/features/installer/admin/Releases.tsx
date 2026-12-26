@@ -16,7 +16,7 @@ import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
 import { queryClient, request, RequestError } from '@/ui/shared'
-import { APP_LIMITS, EMPTY_PAGE, screenshotUrl, slugifyTag, TAG_LIMITS, type AdminApp, type AdminTag, type AppInput, type InstallationsSummary } from '../contract'
+import { APP_LIMITS, EMPTY_PAGE, screenshotUrl, shownNotes, slugifyTag, TAG_LIMITS, type AdminApp, type AdminTag, type AppInput, type InstallationsSummary } from '../contract'
 import { APP_ICONS, DEFAULT_ICON, DEFAULT_TAG_ICON, type AppIconKey } from '../icons'
 import { AppIcon, AppIconSvg } from '../app/AppIcon'
 import { AppPageFields } from './AppPageFields'
@@ -73,7 +73,9 @@ function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; a
   const notesVersion = chosenNotes ?? version ?? app?.versions[0] ?? null
   const savedNotes = (of: string) => app?.notes[of] ?? ''
   const changedNotes = Object.entries(notes).filter(([of, text]) => text.trim() !== savedNotes(of).trim())
-  const withoutNotes = app?.versions.filter(of => !(notes[of] ?? savedNotes(of)).trim()) ?? []
+  const withoutNotes = app?.versions.filter(of => !shownNotes(notes[of] ?? savedNotes(of), app.packageNotes?.[of])) ?? []
+  const packageText = notesVersion ? app?.packageNotes?.[notesVersion] : undefined
+  const ownText = notesVersion ? notes[notesVersion] ?? savedNotes(notesVersion) : ''
 
   const needsVersion = !!draft && (draft.visible || draft.follow_latest) && !version
   const dirty = !!draft && !!initialDraft && (JSON.stringify(draft) !== JSON.stringify(initialDraft) || changedNotes.length > 0)
@@ -211,9 +213,14 @@ function ReleaseEditorSheet({ app, allTags, onClose }: { app: AdminApp | null; a
           <SelectTrigger className="w-full" aria-label="Versi yang dicatat"><SelectValue /></SelectTrigger>
           <SelectContent>{app.versions.map(entry => <SelectItem key={entry} value={entry}>{entry}{entry === version ? ' (ditawarkan)' : ''}{withoutNotes.includes(entry) ? ' · belum ada catatan' : ''}</SelectItem>)}</SelectContent>
         </Select>
-        <Textarea aria-label={`Catatan rilis ${notesVersion}`} aria-describedby="notes-help" value={notes[notesVersion] ?? savedNotes(notesVersion)} maxLength={APP_LIMITS.notes} rows={6}
-          placeholder={'- Daftar tagihan bisa diunduh ke Excel.\n- Masuk tidak lagi gagal di HP lama.'} onChange={event => { const text = event.target.value; setNotes(old => ({ ...old, [notesVersion]: text })) }} />
-        <p id="notes-help" className="text-xs text-muted-foreground">Tulis yang terasa oleh pengguna, satu hal per baris, diawali tanda hubung. Tampil di halaman aplikasi dan sebelum memperbarui, setelah versinya ditawarkan.</p>
+        {packageText && !ownText.trim() && <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+          <p className="text-xs font-medium">Catatan dari rilis, sedang dipakai</p>
+          <p className="max-h-48 overflow-y-auto text-sm whitespace-pre-line text-muted-foreground wrap-anywhere">{packageText}</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => setNotes(old => ({ ...old, [notesVersion]: packageText }))}>Salin untuk diubah</Button>
+        </div>}
+        <Textarea aria-label={`Catatan rilis ${notesVersion}`} aria-describedby="notes-help" value={ownText} maxLength={APP_LIMITS.notes} rows={6}
+          placeholder={packageText ? undefined : '- Daftar tagihan bisa diunduh ke Excel.\n- Masuk tidak lagi gagal di HP lama.'} onChange={event => { const text = event.target.value; setNotes(old => ({ ...old, [notesVersion]: text })) }} />
+        <p id="notes-help" className="text-xs text-muted-foreground">Tulis yang terasa oleh pengguna, satu hal per baris, diawali tanda hubung. Tampil di halaman aplikasi dan sebelum memperbarui, setelah versinya ditawarkan.{packageText && (ownText.trim() ? ' Kosongkan untuk kembali memakai catatan dari rilis.' : ' Yang Anda tulis di sini menggantikan catatan dari rilis.')}</p>
         {withoutNotes.length > 0 && <p className="text-xs text-muted-foreground">Belum ada catatan: {withoutNotes.join(', ')}.</p>}
       </fieldset>}
 
@@ -381,7 +388,7 @@ export default function Releases() {
             const badge = status(entry)
             const automatic = entry.settings?.follow_latest
             const offered = offeredOf(entry)
-            const silent = entry.versions.filter(version => !entry.notes[version]).length
+            const silent = entry.versions.filter(version => !shownNotes(entry.notes[version], entry.packageNotes?.[version])).length
             const installedCount = counts.get(entry.usecase) ?? 0
             return <button key={entry.usecase} type="button" onClick={() => setEditing(entry.usecase)} className="rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary">
               <span className="flex items-start gap-3">

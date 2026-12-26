@@ -42,14 +42,14 @@ Without `--url` it goes to the local dev server (`http://localhost:5173`; add `-
 - With several apps it saves one app after the other. Before each it checks that nobody changed that app since the list was shown. At the first failure, or Ctrl-C, it stops and tells what is saved and what is not.
 - An app that has no release at the site is listed and skipped.
 - It never deletes a picture. Pictures the draft does not have are listed and stay, and the first one on the page stays the large one.
-- Notes for a version the installer does not have are listed and skipped.
+- Notes for a version the installer does not have are listed and skipped. A note the site already shows, because it came with the release, is not entered again.
 
 What the script reads: a text in the fenced block under its `##` heading (the field's name at `/admin/rilis`, or a version), one item per line for the two lists, the first table and the line "Diperiksa pada versi" under *Dikirim ke mana*, and the table under *Tangkapan layar*. A fenced block under any other heading stops it, so a misspelled heading is not lost.
 
 ## Entering a draft by hand
 
 1. Sign in as an admin, open `/admin/rilis`, and choose the app. Everything below is in the sheet that opens.
-2. **Catatan rilis**: choose a version in the list, paste its text, then choose the next one. One save stores them all. Visitors see a note only for the offered version and older ones, so notes for a newer version can wait there.
+2. **Catatan rilis**: choose a version in the list, paste its text, then choose the next one. A version that shows "Catatan dari rilis" needs nothing, unless you want another text: yours replaces it, and clearing yours brings it back. One save stores them all. Visitors see a note only for the offered version and older ones, so notes for a newer version can wait there.
 3. **Halaman aplikasi**: copy each text into the field with the same name. *Untuk siapa* and *Yang bisa dilakukan* take one item per line.
 4. **Dikirim ke mana**: add one row per service, choose *Kapan*, tick **Sudah diperiksa, tidak ada layanan lain**, and set **Diperiksa pada versi** to the version in the draft. Without the tick the page says the list is not finished.
 5. Save. Then upload the screenshots one by one, in the order of their numbers, with the caption and kind (HP or Laptop) from the draft. The first one is the large picture at the top of the page.

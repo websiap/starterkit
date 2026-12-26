@@ -303,6 +303,11 @@ describe('installations an admin sees', () => {
     expect(await histories()).toEqual(['resto'])
     await save('resto', settings({ visible: false, offered_version: '1.2.0' }))
     expect(await histories()).toEqual([])
+    // Notes that came with a release count too, those of an older version as well.
+    await call('/api/admin/releases/resto/notes/1.0.0', { method: 'PUT', cookie: admin, body: { notes: '' } })
+    await publish({ ...release('resto', '1.0.0', 'Resto'), notes: 'Dari rilis.' })
+    await save('resto', settings({ offered_version: '1.2.0' }))
+    expect(await histories()).toEqual(['resto'])
 
     await save('resto', settings({ visible: false, follow_latest: true, offered_version: '1.2.0' }))
     expect(await catalog()).toEqual([])

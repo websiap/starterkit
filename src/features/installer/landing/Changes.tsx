@@ -9,7 +9,7 @@ const DAY = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'Asi
 export const VersionTitle = ({ change: { version, date } }: { change: ReleaseChange }) =>
   <>Versi {version}{date && <time class="versi-tanggal" datetime={date}>{DAY.format(new Date(date))}</time>}</>
 
-/** An admin's plain text: a line that starts with "- " is a list item, any other a paragraph. */
+/** The plain text of an admin or a release: a line that starts with "- " is a list item, any other a paragraph. */
 export function Notes({ text, lines = Infinity }: { text: string; lines?: number }) {
   const rows = text.split('\n').map(line => line.trim()).filter(Boolean)
   const blocks: { list: boolean; rows: string[] }[] = []

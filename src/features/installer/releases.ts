@@ -2,7 +2,7 @@
 // <usecase>/<version>/<usecase>-<version>.json (release.json), .zip, and .zip.sha256. What members see is decided by an
 // admin (installer_apps): a usecase is listed once it is visible and has an offered version. Screenshots live in the
 // same bucket under _media/, which no release name can match.
-import { compareVersions, screenshotUrl, type AdminApp, type AppInput, type AppSettings, type Catalog, type Offer, type OfferDetail, type PublicTag, type Release, type ReleaseChange } from './contract'
+import { compareVersions, parsePackageNotes, screenshotUrl, shownNotes, type AdminApp, type AppInput, type AppSettings, type Catalog, type Offer, type OfferDetail, type PublicTag, type Release, type ReleaseChange } from './contract'
 import { DEFAULT_ICON } from './icons'
 import type { database } from '@/server/db'
 
@@ -11,7 +11,8 @@ const RELEASE_JSON = /^([a-z0-9][a-z0-9-]*)\/(\d+\.\d+\.\d+)\/\1-\2\.json$/
 export const zipKey = (usecase: string, version: string) => `${usecase}/${version}/${usecase}-${version}.zip`
 export const releaseKey = (usecase: string, version: string) => `${usecase}/${version}/${usecase}-${version}.json`
 
-type VersionDate = Omit<ReleaseChange, 'notes'>
+/** `etag` names the content of the version's release.json. */
+type VersionDate = Omit<ReleaseChange, 'notes'> & { etag: string }
 
 /**
  * Every version of each usecase that has a release.json, newest first, with the day that file arrived: release.json
@@ -27,7 +28,7 @@ export async function versionDates(bucket: R2Bucket, usecase?: string): Promise<
       if (!match) continue
       const [, usecase, version] = match as unknown as [string, string, string]
       const list = versions.get(usecase)
-      const entry = { version, date: object.uploaded.toISOString() }
+      const entry = { version, date: object.uploaded.toISOString(), etag: object.etag }
       if (list) list.push(entry)
       else versions.set(usecase, [entry])
     }
@@ -47,15 +48,63 @@ export async function versionDates(bucket: R2Bucket, usecase?: string): Promise<
 const namesOf = (list: VersionDate[] = []) => list.map(entry => entry.version)
 export const releaseVersions = async (bucket: R2Bucket, usecase?: string) => new Map([...await versionDates(bucket, usecase)].map(([name, list]) => [name, namesOf(list)]))
 
-/** The versions a member or visitor may read about: none newer than the offered one. */
-export const changesUpTo = (offered: string, versions: VersionDate[], notes: Record<string, string>): ReleaseChange[] =>
-  versions.filter(({ version }) => compareVersions(version, offered) <= 0).map(entry => ({ ...entry, notes: notes[entry.version] ?? null }))
+// The notes inside each version's release.json. A history needs those of many versions, and a published release.json
+// does not change, so each is read once: kept in this isolate's memory, with a copy in Cloudflare's cache for the next
+// one. The key holds the file's etag, so a file uploaded again is read again and nothing has to be forgotten. A version
+// without notes is kept too, as null.
+const NOTES_KEY = 'https://installer-catalog.invalid/notes/1'
+const NOTES_KEEP_S = 30 * 24 * 60 * 60
+const packageNotes = new Map<string, string | null>()
+const notesKey = (usecase: string, version: string, etag: string) => `${usecase}/${version}/${etag}`
+/** For tests, to act as a new isolate; with `shared`, as one in a new data center. */
+export async function forgetPackageNotes(shared = true) {
+  packageNotes.clear()
+  if (shared) await sharedCache().delete(NOTES_KEY)
+}
 
-/** release.json of one version, or null when it is missing or not one the installer reads. */
+/** By usecase and version, the notes that came with those of `apps` that have any. One that cannot be read now counts as without, until the next visit. */
+async function readPackageNotes(bucket: R2Bucket, apps: Map<string, VersionDate[]>): Promise<Record<string, Record<string, string>>> {
+  const all = [...apps].flatMap(([usecase, versions]) => versions.map(({ version, etag }) => ({ usecase, version, key: notesKey(usecase, version, etag) })))
+  const unknown = () => all.filter(({ key }) => !packageNotes.has(key))
+  if (unknown().length) {
+    const shared = await sharedCache().match(NOTES_KEY).then(found => found?.json() as Promise<[string, string | null][]> | undefined).catch(() => null)
+    for (const [key, text] of shared ?? []) packageNotes.set(key, text)
+  }
+  const missing = unknown()
+  if (missing.length) {
+    await Promise.all(missing.map(async ({ usecase, version, key }) => {
+      try {
+        packageNotes.set(key, (await readRelease(bucket, usecase, version))?.notes ?? null)
+      } catch (error) {
+        console.error(`Reading the notes of ${usecase} ${version} failed.`, error)
+      }
+    }))
+    await sharedCache().put(NOTES_KEY, Response.json([...packageNotes], { headers: { 'Cache-Control': `max-age=${NOTES_KEEP_S}` } })).catch(() => undefined)
+  }
+  const found: Record<string, Record<string, string>> = {}
+  for (const { usecase, version, key } of all) {
+    const text = packageNotes.get(key)
+    if (text) (found[usecase] ??= {})[version] = text
+  }
+  return found
+}
+
+/** By usecase, the versions a member or visitor may read about: none newer than the offered one. `notes`: the admin's. */
+async function changesUpTo(bucket: R2Bucket, apps: { release: Release; versions: VersionDate[] }[], notes: Record<string, Record<string, string>>): Promise<Map<string, ReleaseChange[]>> {
+  const readable = new Map(apps.map(({ release, versions }) => [release.usecase, versions.filter(({ version }) => compareVersions(version, release.version) <= 0)]))
+  const fromPackage = await readPackageNotes(bucket, readable)
+  return new Map([...readable].map(([usecase, versions]) =>
+    [usecase, versions.map(({ version, date }) => ({ version, date, notes: shownNotes(notes[usecase]?.[version], fromPackage[usecase]?.[version]) }))]))
+}
+
+/** release.json of one version, its notes checked, or null when it is missing or not one the installer reads. */
 export async function readRelease(bucket: R2Bucket, usecase: string, version: string): Promise<Release | null> {
   const object = await bucket.get(releaseKey(usecase, version))
   const release = object ? await object.json<Release>().catch(() => null) : null
-  return release?.format === 1 && release.usecase === usecase && release.version === version ? release : null
+  if (release?.format !== 1 || release.usecase !== usecase || release.version !== version) return null
+  const notes = parsePackageNotes(release.notes)
+  packageNotes.set(notesKey(usecase, version, object!.etag), notes)
+  return { ...release, notes }
 }
 
 export async function releaseChecksum(bucket: R2Bucket, usecase: string, version: string): Promise<string | undefined> {
@@ -89,7 +138,9 @@ export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes?: R
 /** The offer of one usecase with what changed in every version up to it. */
 export async function offerDetail(bucket: R2Bucket, settings: AppSettings, notes: Record<string, string> = {}): Promise<OfferDetail | null> {
   const [offer, versions] = await Promise.all([offerOf(bucket, settings, notes), versionDates(bucket, settings.usecase)])
-  return offer && { ...offer, changes: changesUpTo(offer.version, versions.get(settings.usecase) ?? [], notes) }
+  if (!offer) return null
+  const changes = await changesUpTo(bucket, [{ release: offer, versions: versions.get(offer.usecase) ?? [] }], { [offer.usecase]: notes })
+  return { ...offer, changes: changes.get(offer.usecase)! }
 }
 
 type SizedRelease = { release: Release; packageBytes: number | null }
@@ -111,7 +162,7 @@ function toOffer({ release, packageBytes }: SizedRelease, settings: AppSettings,
     featured: settings.featured,
     icon: settings.icon ?? DEFAULT_ICON,
     screenshot: settings.screenshot_key ? screenshotUrl(settings.usecase, settings.screenshot_key) : null,
-    notes: notes?.[release.version] ?? null,
+    notes: shownNotes(notes?.[release.version], release.notes),
   }
 }
 
@@ -126,7 +177,7 @@ export const CATALOG_TTL_MS = 5 * 60_000
 const CATALOG_KEEP_MS = 24 * 60 * 60_000
 export const CATALOG_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
 /** The key of the shared copy; no request reaches it. Raise the number when `CatalogEntry` or `Release` changes shape. */
-const SHARED_KEY = 'https://installer-catalog.invalid/2'
+const SHARED_KEY = 'https://installer-catalog.invalid/3'
 // The DOM types, loaded for the client code, do not know Cloudflare's `caches.default`.
 const sharedCache = () => (caches as unknown as { default: Cache }).default
 type CatalogEntry = { source: string; value: CatalogRelease; readAt: number }
@@ -229,24 +280,26 @@ export async function catalog(bucket: R2Bucket, apps: AppSettings[], allTags: Pu
   return { releases, tags: allTags.filter(tag => used.has(tag.slug)) }
 }
 
-/** What changed in each version of a visible app up to the offered one, newest first, from what the catalog keeps. */
-export async function publicChanges(bucket: R2Bucket, app: AppSettings, notes: Record<string, string>, waitUntil: WaitUntil): Promise<ReleaseChange[]> {
-  const read = app.visible ? (await catalogReads(bucket, [app], waitUntil)).get(app.usecase) : undefined
-  return read ? changesUpTo(read.release.version, read.versions, notes) : []
+/** By usecase, what changed in each version of the visible ones of `apps` up to the offered one, newest first, from what the catalog keeps. */
+export async function publicChanges(bucket: R2Bucket, apps: AppSettings[], notes: Record<string, Record<string, string>>, waitUntil: WaitUntil): Promise<Map<string, ReleaseChange[]>> {
+  const reads = await catalogReads(bucket, apps.filter(app => app.visible), waitUntil)
+  return changesUpTo(bucket, [...reads.values()], notes)
 }
 
 type DbHandle = ReturnType<typeof database>
 
-/** Every usecase in the RELEASES bucket with its versions, latest release, saved settings, and notes. */
+/** Every usecase in the RELEASES bucket with its versions, latest release, saved settings, and notes: the admin's and the packages'. */
 export async function listAdminApps(bucket: R2Bucket, db: DbHandle): Promise<AdminApp[]> {
-  const [versions, apps, notes] = await Promise.all([releaseVersions(bucket), db.installerListApps(), db.installerAllNotes()])
+  const [versions, apps, notes] = await Promise.all([versionDates(bucket), db.installerListApps(), db.installerAllNotes()])
   const settings = new Map(apps.map(app => [app.usecase, app]))
-  const listed = await Promise.all([...versions].map(async ([usecase, list]) => {
+  const listed = await Promise.all([...versions].map(async ([usecase, dated]) => {
+    const list = namesOf(dated)
     const complete = await latestCompleteRelease(bucket, usecase, list)
     const release = complete?.version === list[0] ? complete : await readRelease(bucket, usecase, list[0]!) ?? complete
     return release ? { usecase, versions: list, latest: release, latestCompleteVersion: complete?.version ?? null, settings: settings.get(usecase) ?? null, notes: notes[usecase] ?? {} } satisfies AdminApp : null
   }))
-  return listed.filter(app => app !== null).sort((a, b) => a.usecase.localeCompare(b.usecase))
+  const packageNotes = await readPackageNotes(bucket, versions)
+  return listed.filter(app => app !== null).map(app => ({ ...app, packageNotes: packageNotes[app.usecase] ?? {} })).sort((a, b) => a.usecase.localeCompare(b.usecase))
 }
 
 /** Validates the selected version against the RELEASES bucket and saves the admin's release configuration. */
@@ -266,7 +319,7 @@ export async function saveAdminApp(bucket: R2Bucket, db: DbHandle, usecase: stri
   return db.installerSaveApp(usecase, next)
 }
 
-/** Saves release notes for a specific version that exists in the RELEASES bucket; empty notes remove them. */
+/** Saves release notes for a specific version that exists in the RELEASES bucket; empty notes remove them, which brings the package's back. */
 export async function saveAdminNotes(bucket: R2Bucket, db: DbHandle, usecase: string, version: string, notes: string): Promise<{ saved: true } | { error: string }> {
   if (!await readRelease(bucket, usecase, version)) return { error: 'Rilis tidak ditemukan.' }
   await db.installerSaveNotes(usecase, version, notes)

@@ -26,6 +26,8 @@ export type Release = {
   /** Vectorize indexes the release needs, by binding (absent in older releases): what wrangler.json cannot hold. */
   vectorize?: VectorizeIndex[]
   worker: { gzipBytes: number; freePlan: boolean }
+  /** What this version changed, from the project's src/project/release-notes.md (absent in older releases). Plain text. */
+  notes?: string | null
 }
 
 /**
@@ -39,7 +41,7 @@ export type Offer = Release & {
   icon: AppIconKey
   /** The screenshot's URL, or null. */
   screenshot: string | null
-  /** The admin's release notes for this version, or null. */
+  /** This version's release notes (shownNotes), or null. */
   notes: string | null
   /** Bytes of the release zip (Worker, static assets, and release files), or null when the zip is missing. */
   packageBytes: number | null
@@ -336,6 +338,15 @@ export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'follow
 
 export const APP_LIMITS = { title: 80, description: 500, notes: 2000 } as const
 
+/** The notes a version shows: the admin's text, else the text that came with the release, else none. */
+export const shownNotes = (admin: string | undefined, fromPackage: string | null | undefined): string | null => admin?.trim() || fromPackage || null
+
+/** `notes` of a release.json, which is not trusted for shape: null unless it is text within the limit. */
+export function parsePackageNotes(value: unknown): string | null {
+  const text = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : ''
+  return text.length <= APP_LIMITS.notes ? text || null : null
+}
+
 export function parseTagList(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null
   const cleanTags: string[] = []
@@ -370,8 +381,11 @@ export function parseAppInput(value: unknown): AppInput | null {
   return { visible, offered_version, follow_latest, title: cleanTitle, description: cleanDescription, sort, featured, icon, tags: cleanTags }
 }
 
-/** One usecase in the admin's release list: what the bucket has, and the admin's choices (null: never saved). */
-export type AdminApp = { usecase: string; versions: string[]; latest: Release; latestCompleteVersion: string | null; settings: AppSettings | null; notes: Record<string, string> }
+/**
+ * One usecase in the admin's release list: what the bucket has, and the admin's choices (null: never saved). `notes`
+ * are the admin's by version, `packageNotes` those that came with the releases (absent from a site older than them).
+ */
+export type AdminApp = { usecase: string; versions: string[]; latest: Release; latestCompleteVersion: string | null; settings: AppSettings | null; notes: Record<string, string>; packageNotes?: Record<string, string> }
 
 /** GET /api/admin/installations. */
 export type AdminInstallation = Installation & { username: string }
