@@ -12,8 +12,6 @@ const TOP_K = 50
 const FILTERED_TOP_K = 100
 const BATCH_SIZE = 32
 const MAX_BATCHES = 10
-/** Ids removed per call while the index is emptied. */
-const SWEEP_SIZE = 100
 const DAY = 86_400_000
 const rows = <T extends Record<string, SqlStorageValue>>(ctx: RpcContext, query: string, ...args: (string | number | null)[]) => ctx.sql.exec<T>(query, ...args).toArray()
 type PendingRow = { vector_id: string; user_id: number; space_id: number | null; entity_type: 'memory' | 'chunk'; entity_id: number; content: string; heading: string }
@@ -64,8 +62,8 @@ function nextSweep(ctx: RpcContext): { ids: string[]; dropped: number; next: Swe
     const last = new Map(rows<{ name: string; seq: number }>(ctx, "SELECT name,seq FROM sqlite_sequence WHERE name IN ('mk_memories','mk_doc_chunks')").map(row => [row.name, row.seq]))
     const next = { ...at }
     const ids: string[] = []
-    while (ids.length < SWEEP_SIZE && next.memory <= (last.get('mk_memories') ?? 0)) ids.push(`m:${next.memory++}`)
-    while (ids.length < SWEEP_SIZE && next.chunk <= (last.get('mk_doc_chunks') ?? 0)) ids.push(`c:${next.chunk++}`)
+    while (ids.length < BATCH_SIZE && next.memory <= (last.get('mk_memories') ?? 0)) ids.push(`m:${next.memory++}`)
+    while (ids.length < BATCH_SIZE && next.chunk <= (last.get('mk_doc_chunks') ?? 0)) ids.push(`c:${next.chunk++}`)
     if (ids.length) {
       // Forget the rows before the vectors go: if this stops halfway and the setting is turned on, they are indexed again.
       const dropped = rows(ctx, 'DELETE FROM mk_vectors WHERE vector_id IN (SELECT value FROM json_each(?)) RETURNING vector_id', JSON.stringify(ids)).length

@@ -238,7 +238,7 @@ Memokit uses the starter's `src/features/mcp/` plugin (`/mcp`, OAuth 2.0 + PKCE,
 
 **Actions**:
 - **Vector sync**: runs in batches (up to 32 items per batch) via DO `alarm` (scheduled when new writes occur or periodically) or manual button. Processes `mk_vector_deletes` first, then embeds unindexed/changed `mk_memories` and `mk_doc_chunks` via Workers AI and upserts to Vectorize with metadata `{ user_id, space_id, entity_type }`.
-- **Semantic search off**: turning `memokit.semanticSearch` off empties the index of this app. The alarm removes every id the database ever gave out (100 per call, 10 calls per round, a second between rounds; an hour after a failure) and continues where it stopped (progress in the object's key-value storage, not in backups). A sync asks for the setting again before each batch, so no text is sent after it. Turning it on fills the index again. `/app/maintenance` and `GET /api/memokit/status` (`index`: `on`, `emptying`, `empty`, `off`) show the state.
+- **Semantic search off**: turning `memokit.semanticSearch` off empties the index of this app. The alarm removes every id the database ever gave out (32 per call, 10 calls per round, a second between rounds; an hour after a failure) and continues where it stopped (progress in the object's key-value storage, not in backups). A sync asks for the setting again before each batch, so no text is sent after it. Turning it on fills the index again. `/app/maintenance` and `GET /api/memokit/status` (`index`: `on`, `emptying`, `empty`, `off`) show the state.
 - **Dream cycle**:
   1. Recomputes `decay_score` for unpinned memories based on age, importance, and `access_count`.
   2. Rebuilds `mk_doc_links` from `[[doc-slug]]` references.
