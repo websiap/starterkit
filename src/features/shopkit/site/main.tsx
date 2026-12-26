@@ -17,6 +17,7 @@ import type { PoListView } from '../po'
 import { PoFill } from './PoFill'
 import { PoPay } from './PoPay'
 import { ProductBuy } from './ProductBuy'
+import { countPurchase } from './purchase'
 import { ResellerSignup, type ResellerIsland } from './ResellerSignup'
 import { ReviewForms } from './ReviewForms'
 
@@ -50,9 +51,10 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-c
 }
 
 const root = document.getElementById('shopkit-root')
+const island = document.getElementById('shopkit-data')
 const reviews = document.getElementById('shopkit-reviews')
-if (root || reviews) {
-  const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; bundle?: StoreBundle; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; po?: PoListView; recover?: Parameters<typeof RecoverCart>[0]['data'] }
+if (island || root) {
+  const data = JSON.parse(island?.textContent || '{}') as { product?: StoreProduct; bundle?: StoreBundle; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; po?: PoListView; recover?: Parameters<typeof RecoverCart>[0]['data'] }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
     bundle: () => <BundleBuy bundle={data.bundle!} />,
@@ -72,6 +74,7 @@ if (root || reviews) {
     reseller: () => <ResellerSignup data={data.reseller!} />,
   }
   const toaster = <Toaster position="top-center" richColors />
+  if (data.invoice) void countPurchase(data.invoice)
   if (root) createRoot(root).render(<>{screens[root.dataset.page ?? '']?.()}{toaster}</>)
   // Beri Ulasan stands lower on the invoice page than its other actions, which a page may not have.
   if (reviews) createRoot(reviews).render(<><ReviewForms data={data.invoice!} />{!root && toaster}</>)

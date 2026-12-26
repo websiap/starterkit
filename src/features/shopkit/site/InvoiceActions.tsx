@@ -13,7 +13,7 @@ import { compressImage } from '../image'
 import { REFUND_REASON_MAX, type StoreInvoice } from '../order'
 import { BANKS } from '../payment'
 
-export type InvoiceIsland = Pick<StoreInvoice, 'number' | 'can' | 'accounts' | 'total' | 'name' | 'reviews'> & { secret: string; today: string
+export type InvoiceIsland = Pick<StoreInvoice, 'number' | 'can' | 'accounts' | 'total' | 'name' | 'reviews' | 'count'> & { secret: string; today: string
   /** The buyer just came back from Duitku's page. */
   returned: boolean }
 

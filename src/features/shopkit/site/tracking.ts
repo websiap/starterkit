@@ -2,7 +2,8 @@
 // requested from Meta, TikTok, or Google before the visitor's choice (or the store's "Langsung" without a refusal) allows
 // it. On Checkout this script runs twice: beside the form, where it only asks and opens the frame, and in that frame, where
 // the tags load. Built on kioslink's site/lacak.ts.
-import { CHOICE_KEY, choiceText, mayTrack, readChoice, TAG_FRAME, trackingNames, type Choice, type PageTracking } from '../tracking'
+import { CHOICE_KEY, choiceText, EVENT_NAMES, mayTrack, PURCHASE_KEY, readChoice, TAG_FRAME, trackingNames, type Choice, type PageTracking, type TrackedEvent, type TrackedPurchase } from '../tracking'
+import { LEAVE, TRACK } from './track'
 
 type Queue = ((...args: unknown[]) => void) & { queue: unknown[]; callMethod?: (...args: unknown[]) => void; push?: unknown; loaded?: boolean; version?: string }
 type TikTok = unknown[] & Record<string, (...args: unknown[]) => void> & { methods?: string[]; _i?: Record<string, unknown>; _t?: Record<string, number>; _o?: Record<string, object> }
@@ -53,10 +54,47 @@ function googleAnalytics(id: string) {
 // gtag.js reads the `arguments` object itself, not an array.
 function gtag(..._: unknown[]) { w.dataLayer!.push(arguments) }
 
+/** One moment, in each service's own words. The same event id goes to Meta and TikTok; a purchase has the server's. */
+function send(event: TrackedEvent) {
+  const names = EVENT_NAMES[event.event], id = event.event === 'purchase' ? event.id : crypto.randomUUID()
+  if (event.event === 'search') {
+    w.fbq?.('track', names.meta, { search_string: event.search }, { eventID: id })
+    w.ttq?.track!(names.tiktok, { search_string: event.search }, { event_id: id })
+    if (config.google) gtag('event', names.google, { search_term: event.search })
+    return
+  }
+  const { items, value } = event, content_type = event.group ? 'product_group' : 'product'
+  w.fbq?.('track', names.meta, {
+    currency: 'IDR', value, content_type, content_ids: items.map((i) => i.id), content_name: items.map((i) => i.name).join(', '),
+    contents: items.map((i) => ({ id: i.id, quantity: i.quantity, item_price: i.price })),
+  }, { eventID: id })
+  w.ttq?.track!(names.tiktok, {
+    currency: 'IDR', value, content_type, contents: items.map((i) => ({ content_id: i.id, content_type, content_name: i.name, quantity: i.quantity, price: i.price })),
+  }, { event_id: id })
+  if (config.google) gtag('event', names.google, {
+    currency: 'IDR', value, ...(event.event === 'purchase' && { transaction_id: id }),
+    items: items.map((i) => ({ item_id: i.id, item_name: i.name, quantity: i.quantity, price: i.price })),
+  })
+}
+
+/** What this page is about, sent when tags start: a visitor who agrees later is still looking at it. */
+const about: TrackedEvent[] = []
+function tell(event: TrackedEvent) {
+  if (event.event === 'view' || event.event === 'checkout') about.push(event)
+  if (!frame) { if (started) send(event) }
+  else if (frameReady) toFrame(event)
+  else waiting.push(event)
+}
+const toFrame = (event: TrackedEvent) => frame!.contentWindow!.postMessage({ [TRACK]: event }, location.origin)
+
 /** Checkout's tags, in a page of their own. The address keeps the campaign, which the tags read. */
-let frame: HTMLIFrameElement | null = null
+let frame: HTMLIFrameElement | null = null, frameReady = false
+/** Events for a frame whose script is not there yet. */
+let waiting: TrackedEvent[] = []
 function openFrame() {
   frame = Object.assign(document.createElement('iframe'), { src: TAG_FRAME + location.search, title: 'Pelacakan', hidden: true, tabIndex: -1 })
+  frameReady = false
+  waiting = [...about]
   document.body.appendChild(frame)
 }
 
@@ -68,6 +106,7 @@ function start() {
   if (config.meta) metaPixel(config.meta)
   if (config.tiktok) tiktokPixel(config.tiktok)
   if (config.google) googleAnalytics(config.google)
+  about.forEach(send)
 }
 
 /** Removes what the tags stored in this browser: their cookies, on this host and on every domain above it, and TikTok's session. */
@@ -78,6 +117,18 @@ function forget() {
   for (const store of [() => localStorage, () => sessionStorage]) {
     try { const s = store(); for (const key of Object.keys(s)) if (/^(tt_|_tt|ttcsid)/.test(key)) s.removeItem(key) } catch { /* storage closed: nothing kept */ }
   }
+}
+
+/** `/terima-kasih`: the order the invoice page left for this page, taken once. Opened again, only the way back stays. */
+function takePurchase(): TrackedPurchase | null {
+  const back = document.getElementById('shopkit-thanks-back')
+  const stored = back && sessionStorage.getItem(PURCHASE_KEY)
+  if (!stored) return null
+  sessionStorage.setItem(PURCHASE_KEY, 'null')
+  // Back through the history: the order's address holds its secret, so it is nowhere on this page.
+  back.hidden = false
+  back.addEventListener('click', () => history.back())
+  return JSON.parse(stored) as TrackedPurchase | null
 }
 
 const BAR = 'shopkit-consent'
@@ -130,7 +181,11 @@ function ask() {
 
 // Any other page shown in a frame (staff's preview) neither asks nor tracks.
 if (config.place === 'frame') {
-  if (self !== top && mayTrack(choice(), config.mode)) start()
+  if (self !== top && mayTrack(choice(), config.mode)) {
+    start()
+    addEventListener('message', (event) => { if (event.source === parent && event.origin === location.origin && event.data?.[TRACK]) send(event.data[TRACK] as TrackedEvent) })
+    parent.postMessage(TRACK, location.origin)
+  }
 } else if (self === top) {
   // Listening on the window, before any tag does: TikTok's reports every click, the one on "Tolak" too.
   addEventListener('click', (event) => {
@@ -144,6 +199,17 @@ if (config.place === 'frame') {
     scrollTo({ top: 0 })
     document.getElementById(BAR)!.focus({ preventScroll: true })
   })
+  addEventListener(TRACK, (event) => tell((event as CustomEvent<TrackedEvent>).detail))
+  addEventListener(LEAVE, (event) => { if (started) event.preventDefault() })
+  addEventListener('message', (event) => {
+    if (!frame || event.source !== frame.contentWindow || event.data !== TRACK) return
+    frameReady = true
+    waiting.splice(0).forEach(toFrame)
+  })
+  const words = location.pathname === '/produk' ? new URLSearchParams(location.search).get('q')?.trim() : ''
+  if (words) about.push({ event: 'search', search: words })
+  const counted = takePurchase()
+  if (counted) about.push({ event: 'purchase', ...counted })
   const run = () => {
     const c = choice()
     if (mayTrack(c, config.mode)) start()

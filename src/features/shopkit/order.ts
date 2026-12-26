@@ -9,6 +9,7 @@ import { isPaymentMethod, type PaymentMethod, type UniqueCodeMode } from './paym
 import type { ShippingOption } from './shipping'
 import type { TrackingLink } from './tracking-link'
 import type { OrderLabel } from './label'
+import type { TrackingMode } from './tracking'
 
 export type PaymentStatus = 'unpaid' | 'confirmable' | 'processing' | 'cod' | 'failed' | 'paid' | 'rejected' | 'cancelled' | 'expired'
   | 'refund_requested' | 'refunded' | 'refund_rejected' | 'awaiting_shipping_cost'
@@ -376,6 +377,8 @@ export type StoreInvoice = {
   digital: { ready: boolean; emailed: boolean; products: { name: string; note: string; files: { kind: 'file' | 'link'; name: string; url: string; size: number | null }[] }[] } | null
   /** Beri Ulasan: the products the buyer reviewed or may review now. */
   reviews: OrderReview[]
+  /** The store's tracking mode while this order may still count as a purchase; null otherwise (tracking.ts). */
+  count: TrackingMode | null
 }
 
 export type PaymentReport = { transferDate: string; accountId: number; fromBank: string; fromName: string; amount: number }

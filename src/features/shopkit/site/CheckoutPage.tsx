@@ -3,7 +3,7 @@
 // prices everything again when the order is made; this page shows what it will charge.
 import { openPayment } from './online'
 import { ONLINE_MIN, PAYMENT_METHODS, type PaymentMethod } from '../payment'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -23,6 +23,8 @@ import type { ShippingOption } from '../shipping'
 import { campaignSearch, parseCheckoutLink } from '../checkout-link'
 import { readCart, writeCart, type CartLine } from './cart'
 import { DistrictSearch } from './DistrictSearch'
+import { itemId } from '../tracking'
+import { isLeaving, leave, track } from './track'
 import { useTurnstile } from './turnstile'
 
 type Form = { email: string; name: string; phone: string; district: District | null; address: string; postalCode: string; dropship: boolean; dropName: string; dropPhone: string; note: string; newsletter: boolean }
@@ -52,6 +54,9 @@ export function RecoverCart({ data }: { data: { token: string; lines: CartLine[]
   }, [data])
   return <p className="py-16 text-center text-muted-foreground">Menyiapkan keranjang…</p>
 }
+/** What is in the cart, as the tracking tags are told. */
+const bought = (cart: PricedCart) => cart.lines.filter((l) => !l.problem).map((l) => ({ id: itemId(l.code, l.combo), name: l.name, quantity: l.qty, price: l.price }))
+
 const STEP_OF: Record<string, 1 | 2 | 3> = { shipping: 2, payment: 3, coupon: 3 }
 const optionKey = (o: ShippingOption) => (o.pickup ? 'pickup' : o.courierId === null ? 'digital' : `courier:${o.courierId}`)
 
@@ -133,6 +138,13 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
   const reload = () => load(form.district?.code ?? null, { shipping, payment, coupon, email: form.email })
   useEffect(() => { void reload() }, [form.district?.code, shipping, payment, coupon, load]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const opened = useRef(false)
+  useEffect(() => {
+    if (opened.current || !preview?.cart.ready) return
+    opened.current = true
+    track({ event: 'checkout', value: preview.cart.subtotal, items: bought(preview.cart) })
+  }, [preview])
+
   if (lines.length === 0) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
     <p className="text-lg font-medium">Keranjang masih kosong</p>
     <Button asChild><a href="/produk">Lihat produk</a></Button>
@@ -172,6 +184,7 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
   }
 
   async function submit() {
+    if (isLeaving()) return
     if (!checkBuyer()) { setStep(1); return }
     if (!option) { setErrors({ shipping: 'Pilih metode pengiriman.' }); setStep(2); return }
     if (!payment) { setErrors({ payment: 'Pilih metode pembayaran.' }); setStep(3); return }
@@ -188,8 +201,9 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
       const body = await response.json().catch(() => ({})) as Partial<OrderCreated> & { errors?: Record<string, string>; error?: string; cart?: PricedCart }
       if (response.status === 201 && body.url) { if (!po) { writeCart([]); localStorage.removeItem(ABANDONED_KEY) }
         // Straight on to Duitku; when that fails, the invoice has Bayar Sekarang.
+        track({ event: 'payment', value: total, items: bought(preview!.cart) })
         const pay = payment === 'online' && option.cost !== null ? await openPayment(body.number!, body.secret!).catch(() => null) : null
-        window.location.href = pay ?? body.url
+        leave(pay ?? body.url)
         return
       }
       captcha.reset()

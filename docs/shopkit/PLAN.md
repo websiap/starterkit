@@ -231,7 +231,7 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
       may run" option, off by default, and pages without it send `Referrer-Policy`.
       Exit: with made-up ids nothing is requested before Izinkan, and no private page can hold a tag. Tests: TC-17, TC-18, TC-19, TC-28
       for this page.
-- [ ] 15h. **Tracking, shop events.** ViewContent to AddPaymentInfo in the islands; `orders.tracked_at`, claiming a purchase in one write (in
+- [x] 15h. **Tracking, shop events.** ViewContent to AddPaymentInfo in the islands; `orders.tracked_at`, claiming a purchase in one write (in
       `NON_STOREFRONT_WRITES`), marking drafts and old orders; `/terima-kasih`.
       Exit: a purchase on phone and laptop counts once. Tests: TC-20, TC-21 (browser).
 - [ ] 15i. **Feed.** `feed.ts` (pure: product to items, reasons for leaving out), `/feed/:token.xml`, `/admin/app/googleShopping` with the
@@ -681,3 +681,10 @@ payment gateway (Duitku).
   Hence the frame `/checkout/pelacakan`. TikTok's stub from the donations branch was not TikTok's; the one here follows its base code.
   TikTok's own list of standard events names the purchase event `Purchase` (help article "Standard Events and Parameters"), with
   `content_id`, `content_type`, `content_name`, `quantity`, `price` in `contents`, and `value`, `currency` ("Custom events").
+- 2026-12-27: 15h (tracking, shop events). `site/track.ts` (islands say what happened; nobody listens on a page without tags),
+  `site/purchase.ts`, `shopkitCountPurchase`, `/terima-kasih`, migration `shopkit_0042_tracked_at` (default 0, so no row is rewritten).
+  TC-21 in Chromium with the real tag libraries, all other hosts closed: nothing before Izinkan or after Tolak; each event of the
+  table once, from search to a paid bank transfer at 360 px (at 1280 px: a bundle, and agreeing in the middle of Checkout);
+  Purchase once with a phone and a laptop on the same invoice, and none from staff's browser; no buyer
+  data, order number, or secret in any address, body, or referrer. GA4 sends what it holds when a page closes, which Playwright's
+  routing does not see: the check also logs `fetch`, `sendBeacon`, XHR, and images as they are called.

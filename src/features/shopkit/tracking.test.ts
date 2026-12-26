@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { storefrontCacheOf } from './cache'
 import type { GeneralSettings } from './contract'
 import type { OrderCreated } from './order'
 import { readyStore } from './order.sample'
-import { choiceText, mayTrack, readChoice, TAG_FRAME, trackingNames, type PageTracking, type Tracking } from './tracking'
+import { BUYER } from './order.sample'
+import { inMain, restored } from './po.sample'
+import { choiceText, countsNow, itemId, mayTrack, PURCHASE_AGE, readChoice, TAG_FRAME, THANKS, trackingNames, type PageTracking, type TrackedPurchase, type Tracking } from './tracking'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 // Apps > Pelacakan: TC-17 (nothing without ids), TC-18 (one HTML for everybody, still cached), TC-19 (never on a buyer's
@@ -23,9 +26,9 @@ async function get(path: string, cookie?: string) {
 const TAGGED = {
   'index.tsx': '/', 'produk/index.tsx': '/produk', 'produk/[slug].tsx': '/produk/kaos', 'produk/[slug]/ulasan.tsx': '/produk/kaos/ulasan', 'kategori/[slug].tsx': '/kategori/atasan',
   'katalog/[slug].tsx': '/katalog/pilihan', 'paket/index.tsx': '/paket', 'paket/[slug].tsx': '/paket/paket-hemat', 'halaman/[slug].tsx': '/halaman/cara-order',
-  'keranjang.tsx': '/keranjang', 'checkout.tsx': '/checkout',
+  'keranjang.tsx': '/keranjang', 'checkout.tsx': '/checkout', 'terima-kasih.tsx': THANKS,
 }
-const NEVER_CACHED = ['/keranjang', '/checkout']
+const NEVER_CACHED = ['/keranjang', '/checkout', THANKS]
 
 beforeEach(async () => {
   admin = (await bootstrapAdmin()).cookie
@@ -119,5 +122,100 @@ describe('tracking', () => {
     expect([mayTrack(null, 'ask'), mayTrack(null, 'direct'), mayTrack('no', 'ask'), mayTrack('no', 'direct'), mayTrack('yes', 'ask')]).toEqual([false, true, false, false, true])
     const day = 86_400_000, stored = choiceText('no', 1_000)
     expect([readChoice(stored, 1_000 + 179 * day), readChoice(stored, 1_000 + 180 * day), readChoice(null, 1), readChoice('{', 1), readChoice('{"choice":"maybe","at":1}', 2)]).toEqual(['no', null, null, null, null])
+  })
+})
+
+describe('counting a purchase (TC-20)', () => {
+  const act = async (number: string, body: unknown) => expect((await send(`orders/${number}/payment`, 'POST', body)).status).toBe(200)
+  const claim = (o: { number: string; secret: string }) => call(`/api/shopkit/invoice/${o.number}/purchase`, { method: 'POST', body: { secret: o.secret } })
+  const count = async (o: { number: string; secret: string }) => { const r = await claim(o); expect(r.status).toBe(200); return (await r.json<{ purchase: TrackedPurchase | null }>()).purchase }
+  const mode = async (o: { number: string; secret: string }) => (await (await call(`/api/shopkit/invoice/${o.number}?s=${o.secret}`)).json<{ count: string | null }>()).count
+  const set = (column: string, value: number | string | null, number: string) => inMain((sql) => { sql.exec(`UPDATE shopkit_orders SET ${column} = ? WHERE number = ?`, value, number) })
+
+  it('once, when it is paid: the first answer says what to send, and nothing about whose order it is', async () => {
+    await save({})
+    expect([await mode(order), await count(order)]).toEqual([null, null]) // unpaid
+    await act(order.number, { action: 'paid' })
+    expect(await mode(order)).toBe('ask')
+    const total = await inMain((sql) => sql.exec<{ total: number }>('SELECT total FROM shopkit_orders WHERE number = ?', order.number).one().total)
+    const purchase = await count(order)
+    expect(purchase).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), value: total, items: [{ id: store.product.code, name: 'Kaos', quantity: 1, price: 50_000 }] })
+    expect(JSON.stringify(purchase)).not.toMatch(new RegExp([order.number, order.secret, ...Object.values(BUYER).filter((v) => typeof v === 'string' && v)].join('|')))
+    expect([await count(order), await mode(order)]).toEqual([null, null])
+    // Neither a refund nor being paid again counts it a second time.
+    await act(order.number, { action: 'refund', mode: 'total', reason: 'Batal' })
+    expect(await count(order)).toBeNull()
+  })
+
+  it('once, also when two browsers ask at the same time', async () => {
+    await save({ mode: 'direct' })
+    await act(order.number, { action: 'paid' })
+    const answers = await Promise.all([1, 2, 3, 4].map(() => count(order)))
+    expect(answers.filter(Boolean)).toHaveLength(1)
+  })
+
+  it('at Bisa Dikonfirmasi, Terbayar, and Bayar di Tempat, and at no other status', async () => {
+    await save({})
+    for (const [status, counts] of [['confirmable', true], ['paid', true], ['cod', true], ['unpaid', false], ['awaiting_shipping_cost', false], ['processing', false], ['rejected', false], ['cancelled', false], ['expired', false], ['refunded', false], ['refund_requested', false]] as const) {
+      await set('payment_status', status, order.number); await set('tracked_at', null, order.number)
+      expect([status, !!await count(order)]).toEqual([status, counts])
+    }
+    await set('payment_status', 'cod', order.number); await set('tracked_at', null, order.number); await set('total', null, order.number)
+    expect(await count(order)).toBeNull() // its shipping is still to be filled in
+  })
+
+  it('not with a wrong secret or number, an old order, one from staff, or without ids', async () => {
+    await save({})
+    await act(order.number, { action: 'paid' })
+    for (const wrong of [{ ...order, secret: 'x' }, { ...order, secret: '' }, { ...order, number: 'TB-9' }]) expect((await claim(wrong)).status).toBe(404)
+    await save({ meta: '', tiktok: '', google: '' })
+    expect([await mode(order), await count(order)]).toEqual([null, null])
+    await save({})
+    const made = await inMain((sql) => sql.exec<{ at: number }>('SELECT created_at AS at FROM shopkit_orders WHERE number = ?', order.number).one().at)
+    await set('created_at', made - PURCHASE_AGE - 60_000, order.number)
+    expect(await count(order)).toBeNull()
+    await set('created_at', made, order.number)
+    expect(await count(order)).not.toBeNull() // none of those marked it
+
+    // Duplikat makes a draft; Tetapkan Order makes it an order of the staff's.
+    const draft = await (await send(`orders/${order.number}/duplicate`, 'POST', {})).json<{ number: string }>()
+    const final = await send(`drafts/${draft.number}/finalize`, 'POST', { email: '', phone: '0813 2222 1111', reduceStock: false })
+    expect([final.status, final.ok ? '' : await final.clone().text()]).toEqual([201, ''])
+    const { number } = await final.json<{ number: string }>()
+    const secret = await inMain((sql) => sql.exec<{ secret: string }>('SELECT secret FROM shopkit_orders WHERE number = ?', number).one().secret)
+    await act(number, { action: 'paid' })
+    expect([await mode({ number, secret }), await count({ number, secret })]).toEqual([null, null])
+  })
+
+  it('staff who open the invoice do not count it; the page itself carries no ids', async () => {
+    await save({})
+    await act(order.number, { action: 'paid' })
+    const page = async (cookie?: string) => (await get(`/invoice/${order.number}?s=${order.secret}`, cookie)).text
+    expect(await page()).toContain('"count":"ask"')
+    expect(await page(admin)).toContain('"count":null')
+    expect(await page()).not.toMatch(TRACE)
+  })
+
+  it('stays counted in a restored backup, and is not a storefront change', async () => {
+    await save({})
+    await act(order.number, { action: 'paid' })
+    await get('/')
+    const before = await inMain(storefrontCacheOf)
+    await count(order)
+    expect(await inMain((sql) => storefrontCacheOf(sql) === before)).toBe(true)
+    const at = (sql: SqlStorage) => sql.exec<{ at: number | null }>('SELECT tracked_at AS at FROM shopkit_orders WHERE number = ?', order.number).one().at
+    const kept = await inMain(at)
+    expect(kept).toBeGreaterThan(0)
+    expect(await restored(at)).toBe(kept)
+  })
+
+  it('names items as the product feed will, and /terima-kasih names nobody', async () => {
+    expect([itemId('P-7gFhC', []), itemId('P-7gFhC', [2, 5])]).toEqual(['P-7gFhC', 'P-7gFhC-2-5'])
+    expect(countsNow({ payment_status: 'paid', total: 1, created_at: 0, tracked_at: 0 }, 1)).toBe(false) // from before this feature
+    await save({})
+    const page = await get(`${THANKS}?n=${order.number}`)
+    expect([page.status, page.config]).toEqual([200, IDS])
+    expect(page.text).toContain('Kembali ke pesanan')
+    expect(page.text).not.toMatch(new RegExp(`${order.secret}|/invoice/|noindex.*${order.number}`))
   })
 })

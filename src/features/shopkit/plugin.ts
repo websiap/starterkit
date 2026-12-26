@@ -154,6 +154,7 @@ const plugin = definePlugin({
     shopkitOrderPages: write(({ storage }: RpcContext, ids: number[]) => pages.orderPages(storage, ids)),
     /** What every storefront page needs, in one call; `tags`: the page may run tracking tags. */
     shopkitPageFrame: read(({ sql }: RpcContext, tags: boolean) => ({ general: general.general(sql), pages: pages.footerPages(sql), tracking: tags ? marketing.storeTracking(sql) : null })),
+    shopkitCountPurchase: write(({ storage }: RpcContext, number: string, secret: string) => marketing.countPurchase(storage, number, secret)),
     shopkitTracking: read(({ sql }: RpcContext) => marketing.trackingSettings(sql)),
     shopkitSaveTracking: write(({ storage }: RpcContext, actorId: number, input: unknown) => marketing.saveTracking(storage, actorId, input)),
     shopkitStorePage: read(({ sql }: RpcContext, slug: string) => pages.storePageBySlug(sql, slug)),

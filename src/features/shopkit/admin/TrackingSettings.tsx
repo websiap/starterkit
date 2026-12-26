@@ -86,6 +86,10 @@ function Form({ initial }: { initial: Tracking }) {
         </Card>
       </div>
       <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+        <Side title="Angka pembelian">
+          <p className="text-sm text-muted-foreground">Purchase terhitung sekali per order, saat pembeli membuka invoice setelah mengirim Konfirmasi Pembayaran, setelah order Terbayar, atau saat memilih Bayar di Tempat.</p>
+          <p className="text-sm text-muted-foreground">Angkanya tidak akan sama dengan Laporan Penjualan: pengunjung bisa menolak, dan order yang belakangan ditolak atau direfund tetap terhitung. Order dari staf tidak dihitung.</p>
+        </Side>
         <Side title="Data pembeli">
           <p className="text-sm text-muted-foreground">Toko tidak pernah mengirim nama, email, telepon, alamat, atau nomor order. Halaman invoice dan akun tidak memuat pelacakan, dan di Checkout pelacakan berjalan terpisah dari formulir pembeli.</p>
           <p className="text-sm text-muted-foreground">Biarkan "Automatic Advanced Matching" mati di Meta dan TikTok. Fitur itu mencari email dan telepon di halaman, dan toko ini tidak memberikannya.</p>

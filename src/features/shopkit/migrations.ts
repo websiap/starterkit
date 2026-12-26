@@ -926,4 +926,10 @@ Kalau sempat, beri bintang dan ulasan untuk pesanan #{{ order_id }} di sini:
 
 Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_templates`,
   },
+  {
+    // When an order was counted as a purchase for the tracking tags. 0, the default, never counts: orders from before this,
+    // and any insert that does not say otherwise (staff's drafts). Checkout writes NULL. No row is rewritten.
+    name: 'shopkit_0042_tracked_at',
+    sql: 'ALTER TABLE shopkit_orders ADD COLUMN tracked_at INTEGER DEFAULT 0;',
+  },
 ]

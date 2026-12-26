@@ -494,12 +494,16 @@ changes it; withdrawing also removes the services' cookies. A refusal holds in b
 | Moment | Meta | TikTok | GA4 |
 |---|---|---|---|
 | A page with tags opens | `PageView` | page view | `page_view` |
-| Product or bundle page | `ViewContent` | `ViewContent` | `view_item` |
+| Product or bundle page (a bundle is one item, under its own code) | `ViewContent` | `ViewContent` | `view_item` |
 | Search on `/produk` | `Search` | `Search` | `search` |
 | Tambah ke Keranjang, Beli Sekarang | `AddToCart` | `AddToCart` | `add_to_cart` |
 | Checkout opens with items | `InitiateCheckout` | `InitiateCheckout` | `begin_checkout` |
 | Buat Pesanan succeeded | `AddPaymentInfo` | `AddPaymentInfo` | `add_payment_info` |
 | Purchase counts (below) | `Purchase` | `Purchase` | `purchase` |
+
+TikTok's names are from its help article "Standard Events and Parameters" (read 2026-12-27): it is `Purchase`, not the older
+`CompletePayment`. A visitor who agrees while looking at a page still sends what that page shows; what they did before is not sent.
+A product is named by the feed's `id`; before a variation is chosen by its code alone, as `product_group`.
 
 Sent with it: product code and name, quantity, price, total, `IDR`, the search words, and an event id. Never the email, name,
 phone, address, note, coupon, order number, or secret. Meta's automatic button data and Google's ad signals are off. The help
@@ -522,10 +526,11 @@ In short: the order is Bisa Dikonfirmasi, Terbayar, or Bayar di Tempat when the 
 confirm would lose most transfers, since the buyer has left by then. The value is the order's total. A later rejection or
 refund does not take it back. So these numbers never equal Laporan Penjualan, which stays the true count; the page says so.
 
-**Once per order.** The invoice page asks the server to count the order; the Durable Object marks it (`shopkit_orders.tracked_at`) and
-answers what to send only the first time, whatever the browser or device. If that one browser then blocks the tag, the
+**Once per order.** The invoice page asks the server to count the order; the Durable Object marks it (`shopkit_orders.tracked_at`:
+null until then, 0 for never) and answers what to send only the first time, whatever the browser or device. If that one browser then blocks the tag, the
 purchase is lost rather than counted twice. Not counted: orders from staff drafts, orders older than 30 days, and every order
-made before this feature (orders do not record that they came from a draft, so Tetapkan Order and the migration mark them).
+made before this feature: 0 is the column's default, and only checkout writes null. A browser signed in as staff never counts one
+either: staff open buyers' invoices, and would take the buyer's purchase.
 Nothing is asked, and nothing marked, when tracking is not allowed in that browser.
 
 **Where tags run.** `/`, `/produk`, product, review, category, catalog, and bundle pages, `/halaman/:slug`, `/keranjang`, `/checkout`,
@@ -533,6 +538,7 @@ and `/terima-kasih`. Never on `/invoice/…`, `/akun/…`, `/konfirmasi`, `/chec
 
 - The invoice's address holds the order's secret, and all three tags send the page's address. So the invoice page opens
   `/terima-kasih` once, with a **Kembali ke pesanan** button; the amount and items go through `sessionStorage`, not the address.
+  The purchase's event id is random, and the same at all three.
 - Every storefront page without tags sends `Referrer-Policy: strict-origin`, or the next page's tag would read the secret (or a
   reset or recovery link) as the page the visitor came from.
 - `storePage` runs tags only for a page that says `tags`, and `tracking.test.ts` holds the list.

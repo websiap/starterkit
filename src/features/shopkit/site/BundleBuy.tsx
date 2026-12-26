@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ImageIcon, Minus, Plus, ShoppingCart } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -8,6 +8,7 @@ import { bundleTotal, type StoreBundle } from '../bundle'
 import { priceRange, rupiah } from '../format'
 import { optionAvailable, selection, type StoreProduct } from '../picker'
 import { addBundleToCart } from './cart'
+import { isLeaving, leave, track } from './track'
 
 type Pick = { on: boolean; code: string | null; chosen: (number | null)[] }
 const fresh = (p: StoreProduct): Pick['chosen'] => p.groups.map((g) => (g.options.length === 1 ? g.options[0]!.ref : null))
@@ -41,14 +42,20 @@ export function BundleBuy({ bundle }: { bundle: StoreBundle }) {
   const high = cost(sum((s) => s.price ?? s.max ?? 0))
   const normal = complete ? sum((s) => s.price ?? 0) : 0
 
+  // The services see the bundle as one item, under its own code.
+  const tell = (event: 'view' | 'cart', quantity: number) => track({ event, value: low * quantity, items: [{ id: bundle.code, name: bundle.name, quantity, price: low }] })
+  useEffect(() => tell('view', 1), []) // eslint-disable-line react-hooks/exhaustive-deps
+
   function buy(go: boolean) {
     if (!complete) {
       setMissing(true)
       toast.error(`Lengkapi pilihan ${priced.filter((a) => !a.s.combo).map((a) => bundle.groups[a.g]!.name).join(' dan ')} dulu.`)
       return
     }
+    if (isLeaving()) return
     addBundleToCart(bundle.code, priced.map((a) => ({ group: a.g, code: a.product.code, combo: a.s.combo! })), qty)
-    if (go) { window.location.href = '/keranjang'; return }
+    tell('cart', qty)
+    if (go) { leave('/keranjang'); return }
     toast.success('Masuk keranjang.', { description: `${bundle.name} · ${qty} paket`, action: { label: 'Lihat', onClick: () => { window.location.href = '/keranjang' } } })
   }
 

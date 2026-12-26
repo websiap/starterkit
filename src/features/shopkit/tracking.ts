@@ -37,3 +37,35 @@ export function readChoice(stored: string | null, now: number): Choice | null {
 }
 /** A refusal always holds; without a choice the mode decides. */
 export const mayTrack = (choice: Choice | null, mode: TrackingMode) => choice === 'yes' || (choice === null && mode === 'direct')
+
+/** An item's id at the services: `P-7gFhC`, or `P-7gFhC-2-5` for a combination (its option ids). The product feed uses the same. */
+export const itemId = (code: string, combo: readonly number[]) => [code, ...combo].join('-')
+export type TrackedItem = { id: string; name: string; quantity: number; price: number }
+/** `group`: the item stands for every combination of a product, before one is chosen. */
+type Goods = { value: number; items: TrackedItem[]; group?: boolean }
+/** What the store tells the tags besides the visit. Never anything about the buyer. */
+export type TrackedEvent = { event: 'search'; search: string } | ({ event: 'view' | 'cart' | 'checkout' | 'payment' } & Goods) | ({ event: 'purchase'; id: string } & Goods)
+/** An order as the server counts it, once: `id` is random, so it leads to no order. */
+export type TrackedPurchase = { id: string; value: number; items: TrackedItem[] }
+
+/** The moment's name at each service (SPEC, "Events"). TikTok's: its help article "Standard Events and Parameters". */
+export const EVENT_NAMES: Record<TrackedEvent['event'], { meta: string; tiktok: string; google: string }> = {
+  view: { meta: 'ViewContent', tiktok: 'ViewContent', google: 'view_item' },
+  search: { meta: 'Search', tiktok: 'Search', google: 'search' },
+  cart: { meta: 'AddToCart', tiktok: 'AddToCart', google: 'add_to_cart' },
+  checkout: { meta: 'InitiateCheckout', tiktok: 'InitiateCheckout', google: 'begin_checkout' },
+  payment: { meta: 'AddPaymentInfo', tiktok: 'AddPaymentInfo', google: 'add_payment_info' },
+  purchase: { meta: 'Purchase', tiktok: 'Purchase', google: 'purchase' },
+}
+
+/** The invoice page leaves a counted order here for `/terima-kasih`: no address holds it. */
+export const PURCHASE_KEY = 'shopkit.pembelian'
+export const THANKS = '/terima-kasih'
+/** An order is counted within this time of being made. */
+export const PURCHASE_AGE = 30 * 86_400_000
+/**
+ * Whether an order counts as a purchase now: the buyer reported the transfer, or it is paid, or Bayar di Tempat; and it
+ * was not counted. `tracked_at`: null until then; 0 for an order that never counts (from staff, or before this feature).
+ */
+export const countsNow = (order: { payment_status: string; total: number | null; created_at: number; tracked_at: number | null }, now: number) =>
+  ['confirmable', 'paid', 'cod'].includes(order.payment_status) && order.total !== null && order.tracked_at === null && now - order.created_at < PURCHASE_AGE

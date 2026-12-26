@@ -111,6 +111,7 @@ const NON_STOREFRONT_WRITES = new Set([
   'shopkitFillPo',
   'shopkitWantPo',
   'shopkitReducePo',
+  'shopkitCountPurchase',
   // These change the stars themselves (refreshStars).
   'shopkitSaveReview',
   'shopkitDeleteReview',

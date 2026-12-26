@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Minus, Plus, ShoppingCart } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -7,7 +7,9 @@ import { cn } from '@/ui/utils'
 import { preorderLabel, priceRange, rupiah } from '../format'
 import { optionAvailable, selection, type StoreProduct } from '../picker'
 import { matches } from '../pricing'
+import { itemId } from '../tracking'
 import { addToCart } from './cart'
+import { isLeaving, leave, track } from './track'
 
 /** The product page's buy box: variation buttons, price and stock for the choice, quantity, and the two buy buttons. */
 export function ProductBuy({ product }: { product: StoreProduct }) {
@@ -23,6 +25,11 @@ export function ProductBuy({ product }: { product: StoreProduct }) {
       .filter((r, i, all) => all.findIndex((x) => x.minQty === r.minQty) === i)
     : [], [picked.combo?.join(), product.priceRules])
 
+  useEffect(() => {
+    const price = picked.price ?? picked.min ?? 0
+    track({ event: 'view', value: price, group: !picked.combo, items: [{ id: itemId(product.code, picked.combo ?? []), name: product.name, quantity: 1, price }] })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   function choose(group: number, ref: number) {
     const next = chosen.map((value, i) => (i === group ? (value === ref ? null : ref) : value))
     setChosen(next)
@@ -31,9 +38,11 @@ export function ProductBuy({ product }: { product: StoreProduct }) {
 
   function buy(go: boolean) {
     if (!picked.combo) { setMissing(true); toast.error(`Pilih ${product.groups.filter((_, i) => chosen[i] === null).map((g) => g.name).join(' dan ')} dulu.`); return }
-    if (!picked.buyable) return
+    if (!picked.buyable || isLeaving()) return
     const total = addToCart(product.code, picked.combo, qty, maxQty)
-    if (go) { window.location.href = '/keranjang'; return }
+    const price = picked.price ?? 0
+    track({ event: 'cart', value: price * qty, items: [{ id: itemId(product.code, picked.combo), name: product.name, quantity: qty, price }] })
+    if (go) { leave('/keranjang'); return }
     toast.success('Masuk keranjang.', { description: `${product.name} · ${total} item`, action: { label: 'Lihat', onClick: () => { window.location.href = '/keranjang' } } })
   }
 

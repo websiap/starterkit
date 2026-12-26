@@ -21,6 +21,7 @@ import { REFUND_REASON_MAX, type CheckoutChoice, type CheckoutInput, type Checko
 import { onlineReady } from './duitku'
 import { applyUniqueCode, ONLINE_MIN, pickUniqueCode, type UniqueCodeMode } from './payment'
 import { rupiah } from './format'
+import { countMode } from './marketing'
 import { listBankAccounts } from './payments'
 import { poCheckout } from './po-list'
 import { matches, priceFor } from './pricing'
@@ -157,8 +158,8 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
 
     const orderId = sql.exec<{ id: number }>(`INSERT INTO shopkit_orders (number, secret, email, name, phone, district, region_label, address, postal_code,
       dropship_name, dropship_phone, note, newsletter, courier_id, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method,
-      unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, expires_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, expires_at, created_at, updated_at, tracked_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) RETURNING id`, // tracked_at: may still count as a purchase (tracking.ts)
     number, secret, input.email, input.name, input.phone, digitalOnly ? '' : input.district, region, digitalOnly ? '' : input.address, digitalOnly ? '' : input.postalCode,
     digitalOnly ? null : input.dropshipper?.name ?? null, digitalOnly ? null : input.dropshipper?.phone ?? null, input.note, +input.newsletter, option!.courierId, +option!.pickup,
     option!.name, option!.estimate, cost, cart.grams + gifts.reduce((sum, g) => sum + g.grams, 0), input.payment, applied.uniqueCode, cart.subtotal, discount,
@@ -196,7 +197,7 @@ type OrderRow = {
   email: string; name: string; phone: string; address: string; region_label: string; postal_code: string; dropship_name: string | null; dropship_phone: string | null
   note: string; shipping_name: string; shipping_estimate: string; pickup: number; payment_method: StoreInvoice['paymentMethod']
   subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; grams: number
-  stock_status: 'reduced' | 'not_reduced'; refund_reason: string | null; refund_amount: number | null
+  stock_status: 'reduced' | 'not_reduced'; refund_reason: string | null; refund_amount: number | null; tracked_at: number | null
 }
 
 /** The invoice page's order, for whoever holds its secret link. Null when the number or secret is wrong. */
@@ -238,6 +239,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     can: { pay: row.payment_method === 'online' && row.payment_status === 'unpaid' && onlineReady(sql), report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
     digital: invoiceDigital(sql, row),
     reviews: orderReviews(sql, row),
+    count: countMode(sql, row),
   }
 }
 

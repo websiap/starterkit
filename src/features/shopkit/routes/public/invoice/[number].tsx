@@ -1,6 +1,7 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { sessionToken } from '@/features/auth/http'
 import { orderReadyLabel, preorderLabel, rupiah, whatsappLink } from '@/features/shopkit/format'
 import { BUYER_PAYMENT_LABELS, PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS, type StoreInvoice } from '@/features/shopkit/order'
 import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
@@ -27,7 +28,9 @@ export const GET: Handler<Env> = async (c) => {
   const waiting = invoice.paymentStatus === 'unpaid'
   const whatsapp = whatsappLink(general.storePhone, `Halo, saya mau tanya pesanan #${invoice.number}.`)
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: general.timezone }).format(Date.now())
-  const island: InvoiceIsland = { number: invoice.number, secret: c.req.query('s') ?? '', can: invoice.can, accounts: invoice.accounts, total: invoice.total, name: invoice.name, reviews: invoice.reviews, today, returned: c.req.query('bayar') !== undefined }
+  const island: InvoiceIsland = { number: invoice.number, secret: c.req.query('s') ?? '', can: invoice.can, accounts: invoice.accounts, total: invoice.total, name: invoice.name, reviews: invoice.reviews,
+    // Staff look at buyers' invoices too: the buyer's browser counts the purchase, not theirs.
+    count: sessionToken(c) ? null : invoice.count, today, returned: c.req.query('bayar') !== undefined }
   const report = invoice.payment
   const copy = (value: string, label = 'Salin') => <button type="button" data-copy={value} class="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted">{label}</button>
 

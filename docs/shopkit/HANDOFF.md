@@ -8,19 +8,22 @@ of [PLAN.md](PLAN.md) are done; its log says what each step built and where. Pha
 
 **Current goal: Paket A, "promosi dan kepercayaan"** (SPEC.md, "Paket A", approved by the user on 2026-12-27 with all five
 recommendations; PLAN.md, Phase 15). Built and pushed: 15a (Lacak), 15b (Checkout Links), 15c (sitemap and robots), 15d to
-15f (Rating & Review: server side, store, admin). Committed locally, not pushed: Refund Ditolak may be reviewed, and 15g
-(tracking, base). Three new migrations since 0.1.1: `shopkit_0039_tracking_url`, `shopkit_0040_reviews`,
-`shopkit_0041_review_template`.
+15f (Rating & Review: server side, store, admin). Committed locally, not pushed: Refund Ditolak may be reviewed, 15g
+(tracking, base), and 15h (tracking, shop events). That is all the user asked for, so the work stopped there; nothing half-done. Four new
+migrations since 0.1.1: `shopkit_0039_tracking_url`, `shopkit_0040_reviews`, `shopkit_0041_review_template`, `shopkit_0042_tracked_at`.
 
-Last run (2026-12-27): `check` passes; full test run: 1,133 passed, 8 skipped.
+Last run (2026-12-27): `check` passes; full test run: 1,140 passed, 8 skipped.
 Seen in Chromium at 1280 and 360 px, on a throwaway copy: a guest writes, changes, and deletes a review on the invoice page; stars on
-cards and the product page; staff hide with a reason, reply, and show again; the menus of limited staff accounts; the feature off.
-Not checked: Google reading the product's structured data, the "Order Dikirim" email arriving with its link, a real resi, and a search
+cards and the product page; staff hide with a reason, reply, and show again; the menus of limited staff accounts; the feature off;
+tracking from the product page to one Purchase, with made-up ids and nothing sent (PLAN's log, 15g and 15h).
+Two test shards at once need `--maxWorkers=3` each; with the default they overload an 8-core computer and time out.
+Not checked: real ids at Meta, TikTok, and Google (15j; their test views show what arrives), Google reading the product's structured data, the "Order Dikirim" email arriving with its link, a real resi, and a search
 engine reading the sitemap of a deployed store (all need a deployed store).
 
 Tracking (Apps > Pelacakan) does nothing until an id is filled in. Its tag libraries read more than they are told, so a page that shows
 or takes a buyer's data never says `tags: true` (SPEC "Pelacakan"). To check it in a browser without sending anything: download
-fbevents.js, events.js (and the `static/` files it asks for), and gtag/js once, and answer every request that is not to the store yourself.
+fbevents.js, events.js (and the `static/` files it asks for), and gtag/js once, answer every request that is not to the store yourself,
+and start Chromium with `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE localhost"`: requests made while a page closes are not intercepted.
 
 Rating & Review is off by default (Pengaturan > General, Fitur).
 
@@ -35,7 +38,8 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **PLAN.md, Phase 15, step 15h** (tracking, shop events; approved). The next migration number is `shopkit_0042`.
+1. **PLAN.md, Phase 15, step 15i** (product feed), once the user says to go on. The next migration number is `shopkit_0043`. The feed's
+   item ids are `itemId` in `tracking.ts`: the tags send the same.
 2. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
 3. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
    is fetched "otomatis, sekali, saat Home toko baru dibuka", and three points of "What does not work yet" are gone.
