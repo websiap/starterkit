@@ -41,13 +41,12 @@ import {
   MAX_IMAGE_VERSES,
   parseQueryReference,
   parseReference,
-  type SurahData,
   type SurahMeta,
+  type VerseData,
   type VerseRange,
 } from '../../lib/reference'
 import { loadSavedDesign, saveDesign } from '../../editor/designStorage'
 import { encodeVideoClientSide, VideoUnsupportedError, type EncodeProgress, type EncodeResult } from '../../editor/encodeVideo'
-import { loadQcfPages } from '../../editor/qcf'
 import {
   ASPECT_RATIOS,
   BACKGROUND_PRESETS,
@@ -78,19 +77,10 @@ import {
 } from '../../editor/socialIcons'
 import { DEFAULT_QCF_FONT_BASE_URL, DEFAULT_SOURCE_CREDIT } from '../../settings'
 import { COPY, loadLang } from './i18n'
+import { useVerses } from './useVerses'
+import { clearCanvas, VersesNotice } from './VersesNotice'
 
 const STORAGE_LOGO_KEY = 'sebarayat.customLogo'
-const surahCache = new Map<number, SurahData>()
-
-async function fetchSurah(n: number): Promise<SurahData> {
-  const cached = surahCache.get(n)
-  if (cached) return cached
-  const res = await fetch(`/data/surah/${n}.json`)
-  if (!res.ok) throw new Error(`Gagal memuat surah ${n}`)
-  const data = (await res.json()) as SurahData
-  surahCache.set(n, data)
-  return data
-}
 
 function formatClock(ms: number): string {
   const sec = Math.max(0, Math.floor(ms / 1000))
@@ -103,6 +93,8 @@ export default function VideoEditor() {
   const title = useSiteTitle()
   const settings = usePublicSettings()
   const { dark, setTheme } = useTheme()
+  const [lang] = useState(loadLang)
+  const t = COPY[lang]
 
   const qcfBaseUrl =
     (typeof settings['sebarayat.qcfFontBaseUrl'] === 'string' && settings['sebarayat.qcfFontBaseUrl'].trim()) ||
@@ -115,6 +107,7 @@ export default function VideoEditor() {
   const [surahs, setSurahs] = useState<SurahMeta[]>([])
   const [curated, setCurated] = useState<CuratedVerse[]>([])
   const [reciters, setReciters] = useState<Reciter[]>([])
+  const [recitersSettled, setRecitersSettled] = useState(false)
   const [reciterSlug, setReciterSlug] = useState('alafasy')
   const [themeFilter, setThemeFilter] = useState<'all' | CuratedTheme>('all')
   const [listOpen, setListOpen] = useState(false)
@@ -124,8 +117,7 @@ export default function VideoEditor() {
   )
   const [refInput, setRefInput] = useState('')
   const [refNote, setRefNote] = useState<string | null>(null)
-  const [surahData, setSurahData] = useState<SurahData | null>(null)
-  const [loadedPages, setLoadedPages] = useState<Set<number>>(() => new Set())
+  const { surahData, selectedVerses, status, retry } = useVerses(range, qcfBaseUrl)
   const [design, setDesign] = useState<ImageDesign>(() => loadSavedDesign())
 
   // Video options
@@ -151,7 +143,8 @@ export default function VideoEditor() {
   const [verseDurationsMs, setVerseDurationsMs] = useState<number[]>([])
   const [wordTimingsByVerse, setWordTimingsByVerse] = useState<WordTiming[][]>([])
   const [audioStatus, setAudioStatus] = useState<string | null>(null)
-  const [audioLoading, setAudioLoading] = useState(false)
+  // What the loaded recitation belongs to
+  const [audioFor, setAudioFor] = useState<{ verses: VerseData[]; reciter: Reciter; timingSource: string } | null>(null)
 
   // Tap-sync overrides for phrase mode (verse 0)
   const [tapSyncActive, setTapSyncActive] = useState(false)
@@ -162,7 +155,10 @@ export default function VideoEditor() {
   const [playheadMs, setPlayheadMs] = useState(0)
   const [encoding, setEncoding] = useState<EncodeProgress | null>(null)
   const [encodeError, setEncodeError] = useState<string | null>(null)
-  const [result, setResult] = useState<EncodeResult | null>(null)
+  const [lastResult, setResult] = useState<(EncodeResult & { filename: string; verses: VerseData[] }) | null>(null)
+
+  // A video finished after the person went on to another verse is not offered as that of the new one.
+  const result = lastResult?.verses === selectedVerses ? lastResult : null
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const audioCtxRef = useRef<AudioContext | null>(null)
@@ -194,6 +190,7 @@ export default function VideoEditor() {
         }
       })
       .catch(() => {})
+      .finally(() => { if (active) setRecitersSettled(true) })
 
     try {
       const savedLogo = localStorage.getItem(STORAGE_LOGO_KEY)
@@ -217,41 +214,12 @@ export default function VideoEditor() {
     setTapMarksMs([])
   }, [range])
 
-  // Fetch surah JSON
-  useEffect(() => {
-    let active = true
-    fetchSurah(range.surah)
-      .then((data) => { if (active) setSurahData(data) })
-      .catch(() => {})
-    return () => { active = false }
-  }, [range.surah])
-
-  const selectedVerses = useMemo(() => {
-    if (!surahData || surahData.s !== range.surah) return []
-    return surahData.verses.filter((v) => v.a >= range.from && v.a <= range.to)
-  }, [surahData, range])
-
   const activeReciter = reciters.find((r) => r.slug === reciterSlug) ?? reciters[0] ?? null
 
-  // Load QCF v2 fonts
-  useEffect(() => {
-    if (selectedVerses.length === 0) return
-    const pages = new Set<number>()
-    for (const v of selectedVerses) {
-      pages.add(v.p)
-      for (const w of v.w) pages.add(w[1])
-    }
-    let active = true
-    loadQcfPages(qcfBaseUrl, [...pages]).then((okPages) => {
-      if (!active) return
-      setLoadedPages((prev) => {
-        const next = new Set(prev)
-        for (const p of okPages) next.add(p)
-        return next
-      })
-    })
-    return () => { active = false }
-  }, [selectedVerses, qcfBaseUrl])
+  // Until then a video would be silent, or carry the recitation of the verse before.
+  const audioReady = activeReciter
+    ? audioFor?.verses === selectedVerses && audioFor.reciter === activeReciter && audioFor.timingSource === timingSource
+    : recitersSettled
 
   // Fetch & decode per-verse MP3 audio + optional Quran.com word timings
   useEffect(() => {
@@ -259,7 +227,7 @@ export default function VideoEditor() {
     let active = true
     stopPlayback()
     setResult(null)
-    setAudioLoading(true)
+    setAudioFor(null)
     setAudioStatus(`Memuat murottal ${activeReciter.name}… 0/${selectedVerses.length} ayat`)
 
     ;(async () => {
@@ -333,7 +301,7 @@ export default function VideoEditor() {
       setAudioBuffers(decoded)
       setVerseDurationsMs(durations)
       setWordTimingsByVerse(timings)
-      setAudioLoading(false)
+      setAudioFor({ verses: selectedVerses, reciter: activeReciter, timingSource })
       setPlayheadMs(0)
       setAudioStatus(
         decoded.some(Boolean)
@@ -362,8 +330,9 @@ export default function VideoEditor() {
 
   const totalMs = useMemo(() => totalVideoDurationMs(tracks, cover), [tracks, cover])
 
+  // Null while a verse or a font it needs is missing, and then nothing can be drawn, played, or made
   const renderState = useMemo<VideoRenderState | null>(() => {
-    if (!surahData || tracks.length === 0) return null
+    if (!surahData || status !== 'ready') return null
     return {
       surah: range.surah,
       surahName: surahData.name,
@@ -371,7 +340,6 @@ export default function VideoEditor() {
       from: range.from,
       to: range.to,
       tracks,
-      loadedQcfPages: loadedPages,
       sourceCredit,
       siteTitle: title,
       design,
@@ -389,7 +357,7 @@ export default function VideoEditor() {
     surahData,
     tracks,
     range,
-    loadedPages,
+    status,
     sourceCredit,
     title,
     design,
@@ -407,9 +375,10 @@ export default function VideoEditor() {
   // Render preview canvas whenever playhead or state changes
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas || !renderState) return
-    renderVideoFrame(canvas, renderState, playheadMs, previewCoverOnly)
-  }, [renderState, playheadMs, previewCoverOnly])
+    if (!canvas) return
+    if (renderState) renderVideoFrame(canvas, renderState, playheadMs, previewCoverOnly)
+    else clearCanvas(canvas, ASPECT_RATIOS[design.ratio])
+  }, [renderState, design.ratio, playheadMs, previewCoverOnly])
 
   function stopPlayback() {
     if (rafRef.current !== null) {
@@ -498,14 +467,15 @@ export default function VideoEditor() {
   }
 
   async function handleCreateVideo() {
-    if (!renderState) return
+    if (!renderState || !audioReady || encoding) return
+    const ayahPart = range.from === range.to ? String(range.from) : `${range.from}-${range.to}`
     stopPlayback()
     setEncodeError(null)
     setResult(null)
     setEncoding({ stage: 'preparing', percent: 1 })
     try {
       const res = await encodeVideoClientSide(renderState, audioBuffers, quality, setEncoding)
-      setResult(res)
+      setResult({ ...res, filename: `sebarayat-${range.surah}-${ayahPart}.${res.extension}`, verses: selectedVerses })
       fetch('/api/sebarayat/hit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -513,7 +483,6 @@ export default function VideoEditor() {
       }).catch(() => {})
     } catch (err) {
       console.error('sebarayat: video export failed', err)
-      const t = COPY[loadLang()]
       setEncodeError(err instanceof VideoUnsupportedError ? t.videoUnsupported : t.videoFailed)
     } finally {
       setEncoding(null)
@@ -522,19 +491,17 @@ export default function VideoEditor() {
 
   function handleDownloadVideo() {
     if (!result) return
-    const ayahPart = range.from === range.to ? String(range.from) : `${range.from}-${range.to}`
     const url = URL.createObjectURL(result.blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `sebarayat-${range.surah}-${ayahPart}.${result.extension}`
+    a.download = result.filename
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 5000)
   }
 
   async function handleShareVideo() {
     if (!result) return
-    const ayahPart = range.from === range.to ? String(range.from) : `${range.from}-${range.to}`
-    const file = new File([result.blob], `sebarayat-${range.surah}-${ayahPart}.${result.extension}`, { type: result.mimeType })
+    const file = new File([result.blob], result.filename, { type: result.mimeType })
     if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
       try {
         await navigator.share({ files: [file], title })
@@ -637,13 +604,14 @@ export default function VideoEditor() {
       <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start">
         {/* Left: Video preview & transport */}
         <section className="space-y-3 lg:sticky lg:top-6">
-          <div className="flex items-center justify-center rounded-xl border border-border bg-muted/40 p-3">
+          <div className="relative flex items-center justify-center rounded-xl border border-border bg-muted/40 p-3">
             <canvas
               ref={canvasRef}
               aria-label={surahData ? `Pratinjau video ${formatReferenceLabel(surahData.name, range.surah, range.from, range.to)}` : 'Pratinjau video ayat'}
-              className="max-h-[62vh] w-auto max-w-full rounded-lg shadow-md"
+              className={`max-h-[62vh] w-auto max-w-full rounded-lg shadow-md ${renderState ? '' : 'bg-muted'}`}
               style={{ aspectRatio: `${ratioInfo.w} / ${ratioInfo.h}` }}
             />
+            <VersesNotice status={status} lang={lang} onRetry={retry} />
           </div>
 
           {audioStatus && <p className="text-center text-xs text-muted-foreground">{audioStatus}</p>}
@@ -653,8 +621,9 @@ export default function VideoEditor() {
             <button
               type="button"
               onClick={() => togglePlayback(false)}
+              disabled={!renderState}
               aria-label={playing ? 'Jeda pratinjau' : 'Putar pratinjau dengan audio'}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"
             >
               {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
             </button>
@@ -702,8 +671,7 @@ export default function VideoEditor() {
             <button
               type="button"
               onClick={handleCreateVideo}
-              // Until the recitation is loaded the video would be silent, or carry that of the verse before.
-              disabled={!renderState || audioLoading}
+              disabled={!renderState || !audioReady}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-95 disabled:opacity-50"
             >
               <Video className="size-4" />

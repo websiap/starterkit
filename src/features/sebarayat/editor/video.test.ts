@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { fakeFonts } from './fontFake'
 import { encodeVideoClientSide, VideoUnsupportedError } from './encodeVideo'
 import { defaultVideoCover, renderVideoFrame, type VerseVideoTrack, type VideoRenderState } from './renderVideoFrame'
 import type { ImageDesign } from './renderImage'
+import { loadQcfPage } from './qcf'
 import { chooseVideoPlan } from './videoPlan'
 import { withWebmDuration } from './webmDuration'
 
@@ -98,7 +100,7 @@ function videoState(changes: Partial<VideoRenderState> = {}): VideoRenderState {
     wordTimings: [0, 1, 2, 3].map((i) => ({ startMs: i * 1000, endMs: (i + 1) * 1000 })) as VerseVideoTrack['wordTimings'],
   })
   return {
-    surah: 1, surahName: 'S', surahArabic: 'S', from: 1, to: 2, tracks: [track(1), track(2)], loadedQcfPages: new Set([1]),
+    surah: 1, surahName: 'S', surahArabic: 'S', from: 1, to: 2, tracks: [track(1), track(2)],
     sourceCredit: 'credit', siteTitle: 'site', design: DESIGN, bgImage: null, bgVideo: null, logoImage: null,
     textMode: 'per_verse', wordByWord: true, wordGlow: true, perPhraseTranslation: true, movingBg: false,
     cover: defaultVideoCover(), ...changes,
@@ -123,6 +125,11 @@ function drawnAt(state: VideoRenderState, timeMs: number): Record<string, number
 }
 
 describe('the first frame of a video', () => {
+  beforeAll(async () => {
+    fakeFonts()
+    await loadQcfPage('https://fonts.test', 1)
+  })
+
   it('shows the verse, and the next verse still fades in', () => {
     const state = videoState()
     expect(drawnAt(state, 0)).toMatchObject({ w1a: 1, w1d: 1, t1a: 1 })

@@ -4,7 +4,7 @@ import {
   type WordTiming,
 } from '../lib/phrases'
 import { formatReferenceLabel, type VerseData } from '../lib/reference'
-import { qcfFontFamily } from './qcf'
+import { qcfFont } from './qcf'
 import {
   ASPECT_RATIOS,
   BACKGROUND_PRESETS,
@@ -61,7 +61,6 @@ export type VideoRenderState = {
   from: number
   to: number
   tracks: VerseVideoTrack[]
-  loadedQcfPages: Set<number>
   sourceCredit: string
   siteTitle: string
   design: ImageDesign
@@ -114,7 +113,7 @@ export function renderVideoFrame(
   timeMs: number,
   forceCover = false,
 ): void {
-  const { design, tracks, cover, loadedQcfPages, bgImage, bgVideo, logoImage } = state
+  const { design, tracks, cover, bgImage, bgVideo, logoImage } = state
   if (tracks.length === 0) return
 
   const coverMs = cover.enabled ? Math.round(cover.durationSec * 1000) : 0
@@ -154,7 +153,6 @@ export function renderVideoFrame(
       from: state.from,
       to: cover.content === 'first' ? state.from : state.to,
       verses: coverVerses,
-      loadedQcfPages,
       sourceCredit: state.sourceCredit,
       siteTitle: state.siteTitle,
       design: coverDesign,
@@ -202,7 +200,6 @@ function verseFadeOpacity(localMs: number, durationMs: number, fadesIn: boolean,
       from: track.verse.a,
       to: track.verse.a,
       verses: [track.verse],
-      loadedQcfPages,
       sourceCredit: state.sourceCredit,
       siteTitle: state.siteTitle,
       design: animatedDesign,
@@ -314,7 +311,6 @@ function renderPhraseFrame(
     from: track.verse.a,
     to: track.verse.a,
     verses: [],
-    loadedQcfPages: state.loadedQcfPages,
     sourceCredit: state.sourceCredit,
     siteTitle: state.siteTitle,
     design: { ...design, showReference: false, showSurahCalligraphy: false },
@@ -379,22 +375,9 @@ function renderPhraseFrame(
   const transMaxW = Math.max(240, w - design.translationMargin * 2)
 
   // Build ALL tokens of the active phrase upfront so layout is 100% locked
-  const canQcf = v.w.length > 0 && v.w.every((word) => state.loadedQcfPages.has(word[1]))
-  const allTokens: Array<{ text: string; fontFamily: string; wordIndex: number }> = []
-  if (canQcf) {
-    for (let wi = phrase.startWord; wi <= phrase.endWord && wi < v.w.length; wi++) {
-      allTokens.push({ text: v.w[wi][0], fontFamily: qcfFontFamily(v.w[wi][1]), wordIndex: wi })
-    }
-  } else {
-    const rawWords = v.u.split(/\s+/).filter(Boolean)
-    rawWords.push(`﴿${toArabicDigits(v.a)}﴾`)
-    for (let wi = phrase.startWord; wi <= phrase.endWord && wi < rawWords.length; wi++) {
-      allTokens.push({
-        text: rawWords[wi],
-        fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif',
-        wordIndex: wi,
-      })
-    }
+  const allTokens: Array<{ text: string; page: number; wordIndex: number }> = []
+  for (let wi = phrase.startWord; wi <= phrase.endWord && wi < v.w.length; wi++) {
+    allTokens.push({ text: v.w[wi][0], page: v.w[wi][1], wordIndex: wi })
   }
 
   // Translation segment for active phrase
@@ -429,7 +412,7 @@ function renderPhraseFrame(
     let curW: number[] = []
     let sum = 0
     for (const tok of allTokens) {
-      ctx.font = `${arabicSize}px "${tok.fontFamily}", serif`
+      ctx.font = qcfFont(tok.page, arabicSize)
       const tw = ctx.measureText(tok.text).width
       const gap = curT.length > 0 ? spaceW : 0
       if (curT.length > 0 && sum + gap + tw > arabicMaxW) {
@@ -547,7 +530,7 @@ function renderPhraseFrame(
           ctx.shadowOffsetY = 0
         }
 
-        ctx.font = `${arabicSize}px "${tok.fontFamily}", serif`
+        ctx.font = qcfFont(tok.page, arabicSize)
         ctx.fillText(tok.text, cursorX, y)
       }
 
@@ -610,29 +593,11 @@ function overlayBgVideoBehind(
   void state
 }
 
-type HighlightToken = { text: string; fontFamily: string; verseIndex: number }
+type HighlightToken = { text: string; page: number; verseIndex: number }
 type TransWord = { text: string; verseIndex: number }
 
-function toArabicDigits(n: number): string {
-  const digits = '٠١٢٣٤٥٦٧٨٩'
-  return String(n).replace(/\d/g, (d) => digits[Number(d)] ?? d)
-}
-
-function tokensForAllVerses(tracks: readonly VerseVideoTrack[], loadedQcfPages: Set<number>): HighlightToken[] {
-  const out: HighlightToken[] = []
-  for (let vi = 0; vi < tracks.length; vi++) {
-    const v = tracks[vi].verse
-    const canQcf = v.w.length > 0 && v.w.every((w) => loadedQcfPages.has(w[1]))
-    if (canQcf) {
-      for (const w of v.w) out.push({ text: w[0], fontFamily: qcfFontFamily(w[1]), verseIndex: vi })
-    } else {
-      for (const word of v.u.split(/\s+/).filter(Boolean)) {
-        out.push({ text: word, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif', verseIndex: vi })
-      }
-      out.push({ text: `﴿${toArabicDigits(v.a)}﴾`, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif', verseIndex: vi })
-    }
-  }
-  return out
+function tokensForAllVerses(tracks: readonly VerseVideoTrack[]): HighlightToken[] {
+  return tracks.flatMap((t, verseIndex) => t.verse.w.map((w) => ({ text: w[0], page: w[1], verseIndex })))
 }
 
 function wrapArabicTokens(
@@ -647,7 +612,7 @@ function wrapArabicTokens(
   let curW: number[] = []
   let sum = 0
   for (const tok of tokens) {
-    ctx.font = `${fontSize}px "${tok.fontFamily}", serif`
+    ctx.font = qcfFont(tok.page, fontSize)
     const w = ctx.measureText(tok.text).width
     const gap = curT.length > 0 ? spaceW : 0
     if (curT.length > 0 && sum + gap + w > maxWidth) {
@@ -724,7 +689,6 @@ function renderHighlightFrame(
     from: state.from,
     to: state.to,
     verses: [],
-    loadedQcfPages: state.loadedQcfPages,
     sourceCredit: state.sourceCredit,
     siteTitle: state.siteTitle,
     design: { ...design, showReference: false, showSurahCalligraphy: false },
@@ -747,7 +711,7 @@ function renderHighlightFrame(
   const arabicMaxW = Math.max(240, w - design.arabicMargin * 2)
   const transMaxW = Math.max(240, w - design.translationMargin * 2)
 
-  const arabicTokens = tokensForAllVerses(state.tracks, state.loadedQcfPages)
+  const arabicTokens = tokensForAllVerses(state.tracks)
   const transWords = design.showTranslation ? transWordsForAllVerses(state.tracks) : []
 
   // Auto-shrink so the continuous Arabic + translation paragraphs fit inside availableH
@@ -841,7 +805,7 @@ function renderHighlightFrame(
         ctx.shadowBlur = 0
         ctx.shadowOffsetY = 0
       }
-      ctx.font = `${arabicSize}px "${tok.fontFamily}", serif`
+      ctx.font = qcfFont(tok.page, arabicSize)
       ctx.fillText(tok.text, cursorX, y)
       cursorX -= line.widths[j] + gap
     }

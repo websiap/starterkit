@@ -1,6 +1,6 @@
 import type { WordRange } from '../lib/excerpt'
 import { formatReferenceLabel, type VerseData } from '../lib/reference'
-import { qcfFontFamily } from './qcf'
+import { qcfFont } from './qcf'
 import {
   drawSocialIcon,
   type SocialDisplayStyle,
@@ -379,7 +379,6 @@ export type RenderPayload = {
   from: number
   to: number
   verses: VerseData[]
-  loadedQcfPages: Set<number>
   sourceCredit: string
   siteTitle: string
   design: ImageDesign
@@ -393,34 +392,14 @@ export type RenderPayload = {
 
 type ArabicToken = {
   text: string
-  fontFamily: string
-  isQcf: boolean
-}
-
-function toArabicDigits(n: number): string {
-  const digits = '٠١٢٣٤٥٦٧٨٩'
-  return String(n).replace(/\d/g, (d) => digits[Number(d)] ?? d)
+  page: number
 }
 
 function buildArabicTokens(
   verses: VerseData[],
-  loadedQcfPages: Set<number>,
   excerpt: WordRange | null,
 ): ArabicToken[] {
-  const tokens: ArabicToken[] = []
-  for (const v of verses) {
-    const canUseQcf = v.w.length > 0 && v.w.every((w) => loadedQcfPages.has(w[1]))
-    if (canUseQcf) {
-      for (const w of v.w) {
-        tokens.push({ text: w[0], fontFamily: qcfFontFamily(w[1]), isQcf: true })
-      }
-    } else {
-      for (const word of v.u.split(/\s+/).filter(Boolean)) {
-        tokens.push({ text: word, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif', isQcf: false })
-      }
-      tokens.push({ text: `﴿${toArabicDigits(v.a)}﴾`, fontFamily: '"Amiri", "Traditional Arabic", "Geeza Pro", serif', isQcf: false })
-    }
-  }
+  const tokens = verses.flatMap((v) => v.w.map((w): ArabicToken => ({ text: w[0], page: w[1] })))
   if (!excerpt) return tokens
   return tokens.slice(excerpt.start, excerpt.end + 1)
 }
@@ -438,7 +417,7 @@ function measureArabicLines(
   let curW = 0
 
   for (const token of tokens) {
-    ctx.font = `${fontSize}px "${token.fontFamily}", serif`
+    ctx.font = qcfFont(token.page, fontSize)
     const w = ctx.measureText(token.text).width
     const gap = curTokens.length > 0 ? spaceW : 0
     if (curTokens.length > 0 && curW + gap + w > maxWidth) {
@@ -557,7 +536,6 @@ export function renderImageToCanvas(canvas: HTMLCanvasElement, payload: RenderPa
   const {
     design,
     verses,
-    loadedQcfPages,
     surah,
     surahName,
     surahArabic,
@@ -607,7 +585,7 @@ export function renderImageToCanvas(canvas: HTMLCanvasElement, payload: RenderPa
   const arabicMaxW = Math.max(240, w - design.arabicMargin * 2)
   const transMaxW = Math.max(240, w - design.translationMargin * 2)
 
-  const arabicTokens = buildArabicTokens(verses, loadedQcfPages, arabicExcerpt)
+  const arabicTokens = buildArabicTokens(verses, arabicExcerpt)
   const fullTranslationWords = verses
     .map((v) => (verses.length > 1 ? `(${v.a}) ${v.t}` : v.t))
     .join(' ')
@@ -766,7 +744,7 @@ export function renderImageToCanvas(canvas: HTMLCanvasElement, payload: RenderPa
 
     for (let j = 0; j < line.tokens.length; j++) {
       const tok = line.tokens[j]
-      ctx.font = `${arabicSize}px "${tok.fontFamily}", serif`
+      ctx.font = qcfFont(tok.page, arabicSize)
       ctx.fillText(tok.text, cursorX, y)
       cursorX -= line.widths[j] + gap
     }

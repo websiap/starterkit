@@ -42,7 +42,6 @@ import {
   type SurahMeta,
   type VerseRange,
 } from '../../lib/reference'
-import { loadQcfPages } from '../../editor/qcf'
 import { loadSavedDesign, saveDesign } from '../../editor/designStorage'
 import {
   ASPECT_RATIOS,
@@ -60,6 +59,7 @@ import {
   type TextAlign,
   type TranslationFontKey,
   type VerticalPos,
+  type RenderPayload,
 } from '../../editor/renderImage'
 import {
   SOCIAL_META,
@@ -70,19 +70,10 @@ import {
 } from '../../editor/socialIcons'
 import { DEFAULT_QCF_FONT_BASE_URL, DEFAULT_SOURCE_CREDIT } from '../../settings'
 import { COPY, loadLang, saveLang, type UiLang } from './i18n'
+import { useVerses } from './useVerses'
+import { clearCanvas, VersesNotice } from './VersesNotice'
 
 const STORAGE_LOGO_KEY = 'sebarayat.customLogo'
-const surahCache = new Map<number, SurahData>()
-
-async function fetchSurah(n: number): Promise<SurahData> {
-  const cached = surahCache.get(n)
-  if (cached) return cached
-  const res = await fetch(`/data/surah/${n}.json`)
-  if (!res.ok) throw new Error(`Gagal memuat surah ${n}`)
-  const data = (await res.json()) as SurahData
-  surahCache.set(n, data)
-  return data
-}
 
 export default function ImageEditor() {
   const title = useSiteTitle()
@@ -111,10 +102,8 @@ export default function ImageEditor() {
   )
   const [refInput, setRefInput] = useState('')
   const [refNote, setRefNote] = useState<string | null>(null)
-  const [surahData, setSurahData] = useState<SurahData | null>(null)
+  const { surahData, selectedVerses, status, retry } = useVerses(range, qcfBaseUrl)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [loadedPages, setLoadedPages] = useState<Set<number>>(() => new Set())
-  const [fontLoading, setFontLoading] = useState(false)
   const [design, setDesign] = useState<ImageDesign>(() => loadSavedDesign())
   const [copied, setCopied] = useState(false)
 
@@ -125,7 +114,7 @@ export default function ImageEditor() {
   const [bgPhotoName, setBgPhotoName] = useState<string | null>(null)
   const [logoImage, setLogoImage] = useState<HTMLImageElement | null>(null)
 
-  // Word-range excerpts (reset when verse range changes)
+  // Word-range excerpts (applyRange resets them together with the range)
   const [arabicExcerpt, setArabicExcerpt] = useState<WordRange | null>(null)
   const [arabicAnchor, setArabicAnchor] = useState<number | null>(null)
   const [transExcerpt, setTransExcerpt] = useState<WordRange | null>(null)
@@ -175,32 +164,13 @@ export default function ImageEditor() {
     return () => obs.disconnect()
   }, [])
 
-  // Sync URL query & reset excerpts when verse range changes
+  // Sync URL query
   useEffect(() => {
     const next = buildQueryString(range)
     if (window.location.search !== next) {
       window.history.replaceState(null, '', `${window.location.pathname}${next}`)
     }
-    setArabicExcerpt(null)
-    setArabicAnchor(null)
-    setTransExcerpt(null)
-    setTransAnchor(null)
   }, [range])
-
-  // Fetch selected surah JSON
-  useEffect(() => {
-    let active = true
-    setLoadError(null)
-    fetchSurah(range.surah)
-      .then((data) => { if (active) setSurahData(data) })
-      .catch(() => { if (active) setLoadError('Data ayat gagal dimuat. Coba lagi beberapa saat.') })
-    return () => { active = false }
-  }, [range.surah])
-
-  const selectedVerses = useMemo(() => {
-    if (!surahData || surahData.s !== range.surah) return []
-    return surahData.verses.filter((v) => v.a >= range.from && v.a <= range.to)
-  }, [surahData, range])
 
   // Flatten Arabic & translation words for excerpt selector
   const arabicWordList = useMemo(() => {
@@ -230,40 +200,16 @@ export default function ImageEditor() {
   const arabicCheck = useMemo(() => checkArabicExcerpt(arabicWordList, arabicExcerpt), [arabicWordList, arabicExcerpt])
   const transCheck = useMemo(() => checkTranslationExcerpt(transWordList, transExcerpt), [transWordList, transExcerpt])
 
-  // Load QCF v2 fonts for pages touched by selectedVerses
-  useEffect(() => {
-    if (selectedVerses.length === 0) return
-    const pages = new Set<number>()
-    for (const v of selectedVerses) {
-      pages.add(v.p)
-      for (const w of v.w) pages.add(w[1])
-    }
-    let active = true
-    setFontLoading(true)
-    loadQcfPages(qcfBaseUrl, [...pages]).then((okPages) => {
-      if (!active) return
-      setLoadedPages((prev) => {
-        const next = new Set(prev)
-        for (const p of okPages) next.add(p)
-        return next
-      })
-      setFontLoading(false)
-    })
-    return () => { active = false }
-  }, [selectedVerses, qcfBaseUrl])
-
-  // Render main canvas + mirror to floating mini preview when visible
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas || !surahData || selectedVerses.length === 0) return
-    renderImageToCanvas(canvas, {
+  // What the picture shows; null while a verse or a font it needs is missing, and then nothing can be drawn or exported
+  const picture = useMemo<RenderPayload | null>(() => {
+    if (!surahData || status !== 'ready') return null
+    return {
       surah: range.surah,
       surahName: surahData.name,
       surahArabic: surahData.arabic,
       from: range.from,
       to: range.to,
       verses: selectedVerses,
-      loadedQcfPages: loadedPages,
       sourceCredit,
       siteTitle: title,
       design,
@@ -271,29 +217,22 @@ export default function ImageEditor() {
       logoImage,
       arabicExcerpt,
       translationExcerpt: transExcerpt,
-    })
+    }
+  }, [surahData, status, selectedVerses, range, sourceCredit, title, design, bgImage, logoImage, arabicExcerpt, transExcerpt])
+
+  // Render main canvas + mirror to floating mini preview when visible
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    if (picture) renderImageToCanvas(canvas, picture)
+    else clearCanvas(canvas, ASPECT_RATIOS[design.ratio])
 
     const mini = miniCanvasRef.current
     if (mini && showMini) {
-      mini.width = canvas.width
-      mini.height = canvas.height
-      const mctx = mini.getContext('2d')
-      mctx?.drawImage(canvas, 0, 0)
+      clearCanvas(mini, { w: canvas.width, h: canvas.height })
+      mini.getContext('2d')?.drawImage(canvas, 0, 0)
     }
-  }, [
-    surahData,
-    selectedVerses,
-    loadedPages,
-    range,
-    sourceCredit,
-    title,
-    design,
-    bgImage,
-    logoImage,
-    arabicExcerpt,
-    transExcerpt,
-    showMini,
-  ])
+  }, [picture, design.ratio, showMini])
 
   const filteredCurated = useMemo(
     () => (themeFilter === 'all' ? curated : curated.filter((c) => c.theme === themeFilter)),
@@ -312,6 +251,10 @@ export default function ImageEditor() {
 
   function applyRange(next: VerseRange) {
     setRange(next)
+    setArabicExcerpt(null)
+    setArabicAnchor(null)
+    setTransExcerpt(null)
+    setTransAnchor(null)
     if (next.clamped === 'max') {
       setRefNote(`Maksimal ${MAX_IMAGE_VERSES} ayat per gambar. Disesuaikan ke ${next.surah}:${next.from}–${next.to}.`)
     } else if (next.clamped) {
@@ -366,8 +309,16 @@ export default function ImageEditor() {
     }).catch(() => {})
   }
 
+  /** The picture of exactly the verses chosen now, drawn anew: the preview may still show the one before. */
+  function drawPicture(): HTMLCanvasElement | null {
+    if (!picture) return null
+    const canvas = document.createElement('canvas')
+    renderImageToCanvas(canvas, picture)
+    return canvas
+  }
+
   function handleDownloadPng() {
-    const canvas = canvasRef.current
+    const canvas = drawPicture()
     if (!canvas) return
     const ayahPart = range.from === range.to ? String(range.from) : `${range.from}-${range.to}`
     const link = document.createElement('a')
@@ -378,7 +329,7 @@ export default function ImageEditor() {
   }
 
   async function handleShare() {
-    const canvas = canvasRef.current
+    const canvas = drawPicture()
     if (!canvas) return
     const caption = buildCaption()
     const ayahPart = range.from === range.to ? String(range.from) : `${range.from}-${range.to}`
@@ -583,16 +534,17 @@ export default function ImageEditor() {
             </div>
           )}
 
-          <div ref={previewBoxRef} className="flex items-center justify-center rounded-xl border border-border bg-muted/40 p-3">
+          <div ref={previewBoxRef} className="relative flex items-center justify-center rounded-xl border border-border bg-muted/40 p-3">
             <canvas
               ref={canvasRef}
               onPointerDown={onCanvasPointerDown}
               onPointerMove={onCanvasPointerMove}
               onPointerUp={onCanvasPointerUp}
               aria-label={surahData ? `Pratinjau gambar ${formatReferenceLabel(surahData.name, range.surah, range.from, range.to)}` : 'Pratinjau gambar ayat'}
-              className={`max-h-[66vh] w-auto max-w-full rounded-lg shadow-md ${bgImage ? 'cursor-grab active:cursor-grabbing touch-none' : ''}`}
+              className={`max-h-[66vh] w-auto max-w-full rounded-lg shadow-md ${picture ? '' : 'bg-muted'} ${bgImage ? 'cursor-grab active:cursor-grabbing touch-none' : ''}`}
               style={{ aspectRatio: `${ratioInfo.w} / ${ratioInfo.h}` }}
             />
+            <VersesNotice status={status} lang={lang} onRetry={retry} />
           </div>
 
           <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -610,7 +562,7 @@ export default function ImageEditor() {
             <button
               type="button"
               onClick={handleDownloadPng}
-              disabled={selectedVerses.length === 0}
+              disabled={!picture}
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground shadow-sm hover:opacity-95 disabled:opacity-50 sm:text-sm"
             >
               <Download className="size-4" />
@@ -619,7 +571,7 @@ export default function ImageEditor() {
             <button
               type="button"
               onClick={handleShare}
-              disabled={selectedVerses.length === 0}
+              disabled={!picture}
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium hover:bg-accent disabled:opacity-50 sm:text-sm"
             >
               <Share2 className="size-4" />
@@ -636,9 +588,6 @@ export default function ImageEditor() {
             </button>
           </div>
 
-          {fontLoading && (
-            <p className="text-center text-xs text-muted-foreground">Memuat font Mushaf Madinah…</p>
-          )}
         </section>
 
         {/* Right: 3-step controls */}
@@ -1332,9 +1281,10 @@ export default function ImageEditor() {
         >
           <canvas
             ref={miniCanvasRef}
-            className="h-24 w-auto rounded"
+            className={`h-24 w-auto rounded ${picture ? '' : 'bg-muted'}`}
             style={{ aspectRatio: `${ratioInfo.w} / ${ratioInfo.h}` }}
           />
+          <VersesNotice status={status} lang={lang} compact />
         </button>
       )}
 
