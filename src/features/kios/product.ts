@@ -1,11 +1,12 @@
 // Digital products (SPEC 7): the form's fields, their rules and messages, and how a price reads. Browser-safe; the
 // Worker's route (product-input.ts) also checks that uploaded files are in R2 and takes their size from there.
 import { readAddons, type Addon } from './addon'
-import { MEDIA_KEY } from './contract'
+import { MEDIA_KEY, MESSAGES } from './contract'
 import { FILE_LIMITS, FILE_MESSAGES, readFiles, type ProductFile } from './files'
 import { readFlashSale, type FlashInput, type FlashSale } from './flash'
 import { whole } from './number'
 import type { ReviewTotal } from './review'
+import { parseVideo } from './video'
 
 export const PRODUCT_LAYOUTS = { default: 'Biasa', grid: 'Grid', besar: 'Gambar besar', ringkas: 'Ringkas' } as const
 export type ProductLayout = keyof typeof PRODUCT_LAYOUTS
@@ -51,6 +52,8 @@ export type Question = { label: string; required: boolean; choices?: string[] }
 /** A product as the form sends it once the route has read it (uploads checked in R2). The description is HTML, sanitised there (SPEC 25). */
 export type ProductInput = {
   title: string; description: string; imageKey: string
+  /** A YouTube or TikTok address, '' for none (SPEC 26). */
+  videoUrl: string
   priceType: 'fixed' | 'pwyw'; price: number; comparePrice: number | null; minPrice: number; suggestedPrice: number
   stock: number | null; maxPerOrder: number | null; buttonLabel: string; successMessage: string; layout: ProductLayout
   askName: AskMode; askPhone: AskMode; questions: Question[]; files: ProductFile[]
@@ -106,6 +109,8 @@ export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value:
   if (description.length > PRODUCT_LIMITS.description) return fail(M.descriptionTooLong)
   const imageKey = text(r.imageKey)
   if (imageKey && !MEDIA_KEY.test(imageKey)) return fail(M.image)
+  const videoUrl = text(r.videoUrl)
+  if (videoUrl && !parseVideo(videoUrl)) return fail(MESSAGES.video)
 
   const read = readFiles(r.files)
   if (!read.ok) return read
@@ -166,7 +171,7 @@ export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value:
     questions.push(question)
   }
   return { ok: true, value: {
-    title, description, imageKey, priceType, price, comparePrice, minPrice, suggestedPrice, stock, maxPerOrder, buttonLabel, successMessage,
+    title, description, imageKey, videoUrl, priceType, price, comparePrice, minPrice, suggestedPrice, stock, maxPerOrder, buttonLabel, successMessage,
     layout: layout as ProductLayout, askName: askName as AskMode, askPhone: askPhone as AskMode, questions, files, showFrom: null, showUntil: null, flash: flash.value, addons: addons.value, addonRequired, showReviews: r.showReviews !== false, showSold: r.showSold === true,
   } }
 }

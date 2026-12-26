@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { blockShows, parseVideo, readBlockData, readWindow } from './blocks'
+import { blockShows, readBlockData, readWindow } from './blocks'
+import { parseVideo } from './video'
 import { MESSAGES } from './contract'
 
 const error = (result: { ok: boolean; error?: string }) => (result.ok ? null : result.error)

@@ -19,6 +19,7 @@ Beranda shows these steps, with the first product, until they are done.
 Optional:
 
 - **Flash sales and add-ons** are set in the product form. A sale's price is checked when the order is written, not only when the page is shown.
+- **Questions for the buyer** are free text or a list to choose from. A product can show a video (YouTube, TikTok) and how many units were sold.
 - **Import from lynk.id** (Halaman Saya > Impor): needs the creator's own lynk.id API key, which is used for that import and not stored. Imported products start hidden.
 - **Meta Pixel and GA4** (Pengaturan > Pelacakan iklan): ids only. By default a visitor is asked first; "Langsung" starts at once. Tags never run on the order page, in Area Pembeli, or in `/admin`.
 - Storefront pages send a Content-Security-Policy (`src/features/kios/site/policy.ts`): a new script, frame, or outside host on them needs a change there.

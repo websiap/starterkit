@@ -1,44 +1,13 @@
 // Rules of the basic blocks (SPEC 5). Runs in the Durable Object and the Worker (the text block is sanitized with
 // HTMLRewriter); the editor shows the messages it returns.
-import { LIMITS, LINK_LAYOUTS, MEDIA_KEY, MESSAGES, type BasicBlockType, type BlockData, type LinkLayout, type Result, type VideoBlockData } from './contract'
+import { LIMITS, LINK_LAYOUTS, MEDIA_KEY, MESSAGES, type BasicBlockType, type BlockData, type LinkLayout, type Result } from './contract'
 import { formHtml, typedHtml } from './description'
 import { hasContent, sanitizeHtml } from './sanitize'
+import { httpUrl, parseVideo } from './video'
 
 type Raw = Record<string, unknown>
 const fail = (error: string) => ({ ok: false, error }) as const
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
-
-/** An http(s) address with a host, as given, or null. */
-export function httpUrl(value: unknown): string | null {
-  const raw = text(value)
-  if (raw.length > LIMITS.url || !/^https?:\/\//i.test(raw) || /[\u0000-\u001f\u007f\s]/.test(raw)) return null
-  try {
-    const url = new URL(raw)
-    return url.hostname && !url.username && !url.password ? raw : null
-  } catch { return null }
-}
-
-/** The provider and id of a YouTube or TikTok video address, or null. */
-export function parseVideo(value: unknown): Omit<VideoBlockData, 'url'> | null {
-  const raw = httpUrl(value)
-  if (!raw) return null
-  const url = new URL(raw)
-  const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, '')
-  const youtubeId = /^[\w-]{11}$/
-  if (host === 'youtu.be') {
-    const id = url.pathname.slice(1)
-    return youtubeId.test(id) ? { provider: 'youtube', videoId: id } : null
-  }
-  if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-    const id = url.pathname === '/watch' ? url.searchParams.get('v') ?? '' : /^\/(?:embed|shorts|live)\/([^/]+)\/?$/.exec(url.pathname)?.[1] ?? ''
-    return youtubeId.test(id) ? { provider: 'youtube', videoId: id } : null
-  }
-  if (host === 'tiktok.com') {
-    const id = /^\/@[\w.-]+\/video\/(\d{8,25})\/?$/.exec(url.pathname)?.[1] ?? /^\/embed(?:\/v2)?\/(\d{8,25})\/?$/.exec(url.pathname)?.[1]
-    return id ? { provider: 'tiktok', videoId: id } : null
-  }
-  return null
-}
 
 /** The key of an image stored by the upload route, '' when none was given, or null. */
 function fileKey(value: unknown): string | null {

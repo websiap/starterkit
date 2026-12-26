@@ -55,7 +55,7 @@ const read = async <T>(path: string) => (await call(path, { cookie: admin })).js
 describe('a store of v0.1.0', () => {
   it('keeps its products, prices, orders, and vouchers (TC-55)', async () => {
     const product = await read<Product>('/api/admin/kios/produk/1')
-    expect(product).toMatchObject({ title: 'E-Book Lama', price: 49000, comparePrice: 80000, stock: 7, successMessage: 'Selamat belajar', flash: null, addons: [], addonRequired: false, showReviews: true, showSold: false, sold: null })
+    expect(product).toMatchObject({ title: 'E-Book Lama', price: 49000, comparePrice: 80000, stock: 7, successMessage: 'Selamat belajar', flash: null, addons: [], addonRequired: false, showReviews: true, showSold: false, sold: null, videoUrl: '' })
     expect(product.files).toHaveLength(2)
     const page = await (await call('/p/zshilbxdat31')).text()
     expect(page).toContain('Rp49.000')

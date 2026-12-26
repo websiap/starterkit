@@ -103,7 +103,7 @@ export function mapBlock(raw: Raw): { ok: true; product: Omit<ProductInput, 'ima
   const fields = isRecord(raw.buyer_fields) ? raw.buyer_fields : {}
   const asks = (field: string) => isRecord(fields[field]) && fields[field].required === true
   return { ok: true, imageUrl: typeof raw.image_url === 'string' ? raw.image_url : '', notes, product: {
-    title: cut(name, PRODUCT_LIMITS.title), description: typeof raw.description === 'string' ? raw.description : '', ...price,
+    title: cut(name, PRODUCT_LIMITS.title), videoUrl: '', description: typeof raw.description === 'string' ? raw.description : '', ...price,
     stock: unlimited ? null : 0, maxPerOrder: limit ? Math.min(limit, PRODUCT_LIMITS.maxPerOrder) : null,
     buttonLabel: DEFAULT_BUTTON, successMessage: '', layout: 'default', askName: asks('name') ? 'required' : 'on', askPhone: asks('phone') ? 'required' : 'off',
     questions, files: [], showFrom: null, showUntil: null, flash: null, addons, addonRequired: mustChoose && addons.length > 0, showReviews: true, showSold: false,

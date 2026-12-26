@@ -6,6 +6,7 @@ import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
 import { blockShows } from '../blocks'
+import { parseVideo, type Video } from '../video'
 import { atMoment, countdownText, type RunningSale } from '../flash'
 import type { ImageBlockData, LinkBlockData, Profile, ProductView, Storefront, TextBlockData, VideoBlockData } from '../contract'
 import { priceText, rp, soldText, type ProductCard } from '../product'
@@ -134,6 +135,14 @@ function ProductBlock({ product, effects }: { product: CardNow; effects: (base: 
   return <a class={effects(`k-product k-product-${product.layout}`)} {...attrs}>{image}{info}</a>
 }
 
+/** The embed of a video block and of a product's video; the page's policy allows these two hosts (policy.ts). */
+function VideoFrame({ video, title, class: name }: { video: Video; title: string; class: string }) {
+  const src = video.provider === 'youtube' ? `https://www.youtube-nocookie.com/embed/${video.videoId}` : `https://www.tiktok.com/embed/v2/${video.videoId}`
+  return <div class={classes(name, video.provider === 'tiktok' && 'k-tiktok')}>
+    <iframe src={src} title={title} loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen />
+  </div>
+}
+
 /** A block, marked with its id for the click beacon. */
 function Block(props: { block: Storefront['blocks'][number]; profile: Profile; products: ProductsNow }) {
   return <div class="k-block" data-block={props.block.id}><BlockBody {...props} /></div>
@@ -162,10 +171,7 @@ function BlockBody({ block, profile, products }: { block: Storefront['blocks'][n
     }
     case 'video': {
       const d = block.data as VideoBlockData
-      const src = d.provider === 'youtube' ? `https://www.youtube-nocookie.com/embed/${d.videoId}` : `https://www.tiktok.com/embed/v2/${d.videoId}`
-      return <div class={effects(d.provider === 'tiktok' ? 'k-video k-tiktok' : 'k-video')}>
-        <iframe src={src} title="Video" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen />
-      </div>
+      return <VideoFrame video={d} title="Video" class={effects('k-video')} />
     }
     case 'social':
       return <Social profile={profile} />
@@ -224,12 +230,14 @@ export function ProductPageView({ data, name, now }: { data: ProductView & { pro
   const { profile, shop } = data
   const product = atMoment(data.product, now)
   const soldOut = product.stock === 0
+  const video = parseVideo(product.videoUrl)
   return <>
     <a class="k-back" href="/">
       {profile.avatarKey ? <img src={mediaUrl(profile.avatarKey)} alt="" /> : <span aria-hidden="true">{initialsOf(name)}</span>}{name}
     </a>
     <article class="k-detail">
       {product.imageKey && <img src={mediaUrl(product.imageKey)} alt={product.title} />}
+      {video && <VideoFrame video={video} title={`Video ${product.title}`} class="k-video" />}
       <div class="k-detail-body">
         <h1>{product.title}</h1>
         <p class="k-detail-price"><Price product={product} /></p>

@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 18), approved on 2026-12-26: phase 18 is being built; 16.5 waits for the user, then the release. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 18), approved on 2026-12-26: all phases built; 16.5 waits for the user, then the release. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -189,8 +189,8 @@ Reuse: `product.ts` and `order.ts` rules, the review counters on `kios_products`
 
 - [x] 18.1 Choice questions: form, checkout, server check, import.
 - [x] 18.2 Units sold: migration `kios_0014_sold`, counted where an order becomes paid.
-- [ ] 18.3 Product video: migration `kios_0015_product_video`, one embed for block and product.
-- [ ] 18.4 Browser check (TC-70), release notes.
+- [x] 18.3 Product video: migration `kios_0015_product_video`, one embed for block and product.
+- [x] 18.4 Browser check (TC-70), release notes.
 
 Exit: a creator asks a choice, shows units sold, and adds a video, and existing products look as before. Tests: TC-66, TC-67, TC-68, TC-69, TC-70.
 
@@ -234,3 +234,5 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: Phase 16, Meta Pixel and GA4 (TC-43 to TC-47, TC-61 to TC-63): `tracking.ts`, `site/{policy,inline,lacak}.ts`, `/terima-kasih`, settings section Pelacakan iklan. Checked in the browser on the built app with made-up ids: every request in both modes, after a refusal, and after switching; store, videos, checkout, Area Pembeli, and previews without a policy error. Duitku's own page was not opened. 16.5 waits for the user.
 - 2026-12-26: Phase 17, end to end. TC-55: a store made with v0.1.0 itself opened with version 2, everything read back the same, and `upgrade.test.ts` with its rows. TC-56 on that store: flash sale with add-on bought by transfer and downloaded at 360 px, confirmed and answered on desktop. README, installer text, `src/project/release-notes.md` (0.2.0).
 - 2026-12-26: The text block keeps typed line breaks, like descriptions (user decided; TC-65): `typedHtml` in `readBlockData`, `formHtml` for blocks of version 1, `text-block.test.ts`. No migration. Block names in lists show `&` instead of `&amp;`. Checked in the browser at 360 px and desktop. The lynk.id import makes product blocks only, so it is not affected. Last change of version 2.
+- 2026-12-26: Pushed at the user's request (`d2f1029c3`), CI passed. 14.5 done by the orchestrator with a real key.
+- 2026-12-26: Phase 18, three additions to 0.2.0 (TC-66 to TC-70): `choices` in a question, `sold_count` counted where an order becomes paid, `video.ts` (address rules moved out of `blocks.ts`, so browser scripts load them without the sanitiser). Checked on the built app with a store upgraded from v0.1.0: form, card, product page with the video playing its preview, checkout, order at 360 px; form and order details at desktop; no policy violation.

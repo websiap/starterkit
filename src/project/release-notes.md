@@ -8,6 +8,9 @@ Versi ini melengkapi penjualan produk digital. Data toko yang sudah ada tetap ut
 - Ulasan pembeli: pembeli memberi bintang dan ulasan dari Area Pembeli. Anda bisa membalas atau menyembunyikannya di menu Ulasan.
 - Deskripsi produk boleh memakai HTML: tebal, daftar, link, dan gambar.
 - Blok teks kini menampilkan ganti baris seperti yang Anda ketik. Blok yang sudah ada tidak berubah sampai teksnya Anda ubah.
+- Pertanyaan pilihan: pembeli memilih jawaban dari daftar yang Anda buat, bukan hanya mengetik bebas.
+- Jumlah terjual: tampilkan "12 terjual" di halaman dan kartu produk. Nyalakan per produk di formulir produk. Pesanan lunas yang lama ikut dihitung.
+- Video produk: tambahkan link YouTube atau TikTok, dan videonya diputar di halaman produk.
 - Impor produk digital dari lynk.id memakai kunci API Anda.
 - Meta Pixel dan Google Analytics di Pengaturan > Pelacakan iklan. Bawaannya, pengunjung ditanya dulu sebelum pelacakan dimulai.
 

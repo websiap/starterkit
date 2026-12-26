@@ -2,6 +2,7 @@ import { env, exports } from 'cloudflare:workers'
 import { env as testEnv, runInDurableObject } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Editor } from './contract'
+import { MESSAGES } from './contract'
 import { DEFAULT_BUTTON, PRODUCT_MESSAGES, type Product } from './product'
 import { forgetStorefront } from './public-cache'
 import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
@@ -66,6 +67,24 @@ describe('digital products', () => {
     expect(page.text).toContain('<p>40 resep harian.<br>\nLengkap.</p>')
     // Files and links are for buyers only: never on a public page.
     expect(store.text + page.text).not.toContain('drive.google.com')
+  })
+
+  it('plays a video on the product page, and keeps the image on the card (TC-69)', async () => {
+    const imageKey = 'm-' + 'ab'.repeat(16) + '.webp'
+    const { product, block } = await added({ imageKey, videoUrl: ' https://youtu.be/dQw4w9WgXcQ?si=abc ' })
+    expect(product.videoUrl).toBe('https://youtu.be/dQw4w9WgXcQ?si=abc')
+    const page = await call(`/p/${product.code}`), text = await page.text()
+    expect(text).toMatch(new RegExp(`<img src="/media/${imageKey}"[^>]*/><div class="k-video"><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"`))
+    expect(page.headers.get('Content-Security-Policy')).toMatch(/frame-src [^;]*https:\/\/www\.youtube-nocookie\.com/)
+    for (const path of ['/', `/p/${product.code}/checkout`]) { const other = (await html(path)).text; expect(other).toContain(imageKey); expect(other).not.toContain('<iframe') }
+    const copy = await (await action(block.id, { kind: 'duplicate' })).json<{ productId: number }>()
+    expect((await (await call(`/api/admin/kios/produk/${copy.productId}`, { cookie: admin })).json<Saved>()).videoUrl).toBe(product.videoUrl)
+    const save = async (videoUrl: string) => expect((await call(`/api/admin/kios/produk/${product.id}`, { method: 'PUT', cookie: admin, body: { ...product, videoUrl } })).status).toBe(200)
+    await save('https://www.tiktok.com/@kios.rina/video/7301234567890123456')
+    expect((await html(`/p/${product.code}`)).text).toContain('<div class="k-video k-tiktok"><iframe src="https://www.tiktok.com/embed/v2/7301234567890123456"')
+    await save('')
+    expect((await html(`/p/${product.code}`)).text).not.toContain('<iframe')
+    for (const videoUrl of ['https://vimeo.com/1', 'youtube', 'javascript:alert(1)', 'https://youtube.com/watch?v=x"><script>']) expect(await refused({ videoUrl }), videoUrl).toBe(MESSAGES.video)
   })
 
   it('shows free, pay-what-you-want, sold out, and grid products', async () => {

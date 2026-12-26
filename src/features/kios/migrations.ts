@@ -350,4 +350,9 @@ export const migrations = [
     SELECT i.product_id, sum(i.quantity) AS units FROM kios_orders o JOIN kios_order_items i ON i.order_id = o.id WHERE o.status = 'paid' GROUP BY i.product_id
   ) s WHERE s.product_id = kios_products.id;`,
   },
+  {
+    // A product's video (SPEC 26): the address as typed, '' for none.
+    name: 'kios_0015_product_video',
+    sql: "ALTER TABLE kios_products ADD COLUMN video_url TEXT NOT NULL DEFAULT '' CHECK(length(video_url) <= 2000);",
+  },
 ]

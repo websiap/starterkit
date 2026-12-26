@@ -45,14 +45,14 @@ const newKey = () => --lastKey
 type QuestionForm = { label: string; required: boolean; choices: string | null }
 /** The form's values: numbers as typed, so an empty field stays empty. */
 type Form = {
-  title: string; description: string; imageKey: string; files: ProductFile[]
+  title: string; description: string; imageKey: string; videoUrl: string; files: ProductFile[]
   priceType: 'fixed' | 'pwyw'; price: string; comparePrice: string; minPrice: string; suggestedPrice: string
   stock: string; maxPerOrder: string; buttonLabel: string; showFrom: number | null; showUntil: number | null
   successMessage: string; layout: ProductLayout; askName: AskMode; askPhone: AskMode; questions: QuestionForm[]
   flash: FlashForm | null; addons: AddonForm[]; addonRequired: boolean; showReviews: boolean; showSold: boolean
 }
 const EMPTY: Form = {
-  title: '', description: '', imageKey: '', files: [], priceType: 'fixed', price: '0', comparePrice: '', minPrice: '0', suggestedPrice: '',
+  title: '', description: '', imageKey: '', videoUrl: '', files: [], priceType: 'fixed', price: '0', comparePrice: '', minPrice: '0', suggestedPrice: '',
   stock: '', maxPerOrder: '', buttonLabel: DEFAULT_BUTTON, showFrom: null, showUntil: null, successMessage: '', layout: 'default',
   askName: 'required', askPhone: 'off', questions: [], flash: null, addons: [], addonRequired: false, showReviews: true, showSold: false,
 }
@@ -160,6 +160,7 @@ export default function ProductForm() {
       </Alert>}
       <Section title="Rincian">
         <Field id="p-image" label="Gambar" hint="JPG, PNG, WebP, atau GIF, maksimal 2 MB."><ImageField id="p-image" value={f.imageKey} onChange={(imageKey) => set({ imageKey })} onError={setFailure} /></Field>
+        <Field id="p-video" label="Video (opsional)" hint="Link YouTube atau TikTok. Diputar di halaman produk. Kartu produk tetap memakai gambar."><Input id="p-video" inputMode="url" placeholder="https://www.youtube.com/watch?v=" value={f.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} /></Field>
         <Field id="p-title" label="Judul"><Input id="p-title" maxLength={PRODUCT_LIMITS.title} value={f.title} onChange={(e) => set({ title: e.target.value })} /></Field>
         <Field id="p-description" label="Deskripsi (boleh HTML)" hint="Tanpa tag, teks tampil persis seperti diketik. Skrip, iframe, dan form dibuang saat disimpan."><HtmlField id="p-description" value={f.description} onChange={(description) => set({ description })} onError={setFailure} /></Field>
       </Section>

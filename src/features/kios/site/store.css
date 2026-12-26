@@ -143,6 +143,7 @@ a { color: inherit; }
   font-size: .75rem; color: var(--k-button); }
 .k-detail { border-radius: var(--k-radius); background: #fff; color: #1f2a24; overflow: hidden; box-shadow: 0 1px 6px rgb(0 0 0 / .1); }
 .k-detail > img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.k-detail > .k-video { border-radius: 0; } .k-detail > img + .k-video { margin-top: .5rem; }
 .k-detail-body { padding: 1rem 1.125rem 1.25rem; display: grid; gap: .5rem; }
 .k-detail h1 { margin: 0; font-size: 1.25rem; line-height: 1.3; overflow-wrap: anywhere; }
 .k-detail-price, .k-stock, .k-detail .k-soldout { margin: 0; }
@@ -254,7 +255,7 @@ a { color: inherit; }
 
 /* Reviews (SPEC 19) */
 .k-rating { font-size: .8125rem; font-weight: 500; white-space: nowrap; } .k-rating b { color: #b7791f; font-weight: 400; } .k-rating small { font-size: inherit; opacity: .7; }
-.k-sold { font-size: .8125rem; opacity: .7; } .k-detail .k-sold { margin: 0; font-size: .875rem; }
+.k-sold { font-size: .8125rem; opacity: .7; } .k-detail-body > p:has(.k-rating-link) { margin: 0; } .k-detail .k-sold { margin: 0; font-size: .875rem; }
 .k-rating-link { text-decoration: none; } .k-rating-link .k-rating { font-size: .9375rem; }
 .k-review-card { display: grid; gap: .875rem; scroll-margin-top: 1rem; } .k-review-card h2:first-child { margin: 0; padding: 0; border: 0; }
 .k-review-card > .k-link { justify-self: start; }
