@@ -4,9 +4,9 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands (2026-12-26)
 
-- Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. Origin has the tags `silsilah/v0.1.1` and `silsilah/v0.2.0` (`silsilah/v0.1.0` exists only as a local tag); no GitHub Release. The app is visible in the installer catalog; the user keeps it visible. One install exists: the team's test install on v0.1.0.
-- **v0.2.0 is released** (2026-12-24, ffed9f1): built and in the installer's bucket. No Worker was deployed.
-- **Committed here, not pushed and not in a release**: three display faults of v0.2.0, found while taking screenshots. No migration, no change of data or access.
+- Branch `usecase/silsilah`, worktree `~/Projects/websiap-starterkit-silsilah`. Origin has the tags `silsilah/v0.1.1`, `silsilah/v0.2.0`, and `silsilah/v0.2.1` (`silsilah/v0.1.0` exists only as a local tag); no GitHub Release. The app is visible in the installer catalog; the user keeps it visible. One install exists: the team's test install on v0.1.0.
+- **v0.2.1 is released** (2026-12-26, the user's permission): `silsilah/v0.2.1` at f4683ea. CI (run 51875914545) and the Release workflow (run 51878989479) passed, including the upload to the installer's bucket. No Worker was deployed. Nothing is unpushed.
+- v0.2.1 fixes three display faults of v0.2.0. No migration, no change of data or access.
   - The tree's sheet was always 420 px high. It now takes the screen's height that the header leaves (`TreePage.tsx`, a grid), and `.canvas-frame` in `tree.css` sets no size.
   - The view button ("Fokus") fell out of its box on a phone; its menu and the "Hubungan" list are now limited by the sheet (`cqw`, `cqh`), not by the screen.
   - The share link's pages have the app's look (`STYLE` in `shared-view.tsx`). What they show is unchanged.
@@ -26,9 +26,10 @@ Not proven: a real phone. A tab of 1.8 GB may be closed by a phone with little m
 
 ## Next
 
-1. The user decides on pushing the display fixes and a release with them (v0.2.1); then the screenshots in the installer's catalog can be taken again.
-2. Try the release as a real install: a fresh one from the catalog, and the update of the team's v0.1.0 test install (its R2 photos are not carried over), on a real phone.
+1. Take the screenshots in the installer's catalog again, from v0.2.1.
+2. Try v0.2.1 as a real install: a fresh one from the catalog, and the update of the team's v0.1.0 test install (its R2 photos are not carried over), on a real phone.
 3. The user decides the two open points below on large trees.
+4. Later: remove the empty band above the fan view (`.family-explorer` in `tree.css` starts 96 px down, 76 px on a phone): room for a toolbar of HERITG that this app does not have.
 
 Not checked: nothing ran on real Cloudflare or a real phone (upload time of 3,000 photos over a mobile network is unknown; the page must stay open); PNG or SVG export of a large tree with photos; updating an install that still has R2 was only read in the installer's code. The HERITG repository now answers 404, so the 32 MB named for the original app is the limit the port brought with it, not checked again.
 
@@ -36,7 +37,6 @@ Proposed to the user, not built (bigger layout changes):
 - A "Bagikan" button on the tree page (the share link is now under Anggota).
 - Invite from Anggota itself, instead of the starter's Pengguna page.
 - On an empty tree, a first form that asks only for a name, then offers father, mother, and siblings one after another.
-- The fan view keeps an empty band above it (`.family-explorer` starts 96 px down, 76 px on a phone): room for a toolbar of HERITG that this app does not have.
 
 Migration `silsilah_0005_photos` is reviewed and frozen.
 
