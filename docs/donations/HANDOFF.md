@@ -4,7 +4,7 @@ RuangDerma ("Donasi" until 0.2.2) is the app of `usecase/donations`, worktree `.
 
 ## Where the work stands (2026-12-26)
 
-Version **0.2.3 is prepared and committed locally: not pushed, not tagged**. The latest release is `donations/v0.2.2`.
+Version **0.2.3 is released**: tag `donations/v0.2.3` on `19d4fb4628`; the Release workflow passed. In it:
 
 - **Name**: `appName` and the installer title are RuangDerma. Technical names stay. The starter names the session cookie after the app, so `src/project/worker.ts` (now `main` in `wrangler.jsonc`) still accepts `donasi_session`. Backup files are now called `backup-ruangderma-...`; nothing reads that name.
 - **Signing up is closed**: `auth.publicSignup` is hidden (`src/project/settings.overrides.ts`), and migration `donations_0027_close_signup` deletes a saved value. It covers new Google accounts too. Existing accounts stay.
@@ -16,10 +16,9 @@ Checked: typecheck, all tests, `init-project --check`; a real 0.2.2 app with dat
 
 ## Next
 
-1. Push, then release `donations/v0.2.3` (skill `websiap-release`: build the package first and check `notes` in `release.json`). Only when the user asks.
-2. The app's page in the installer still describes 0.2.2: its name, "Pendaftaran publik", the Bagikan limitation, and esm.sh and Google Fonts under "Dikirim ke mana".
-3. Duitku (PLAN phase 4), modelled on `usecase/event`. Needs a Duitku merchant account with sandbox access from the user.
-4. PLAN phases 10 and 11. Phases 12 and 13 stay optional.
+1. The app's page in the installer still describes 0.2.2: its name, "Pendaftaran publik", the Bagikan limitation, and esm.sh and Google Fonts under "Dikirim ke mana".
+2. Duitku (PLAN phase 4), modelled on `usecase/event`. Needs a Duitku merchant account with sandbox access from the user.
+3. PLAN phases 10 and 11. Phases 12 and 13 stay optional.
 
 ## Known, not fixed
 
@@ -49,6 +48,7 @@ Migration `donations_0025_scope` dropped the tables of the features removed on 2
 
 ## Good to know
 
+- `scripts/release.ts` deletes `dist/` and its smoke test opens this folder's `.wrangler/state`: build a package in a fresh clone of the commit.
 - Isolated browser-check state: `rm -rf /tmp/donations-ephemeral-state`, then `bunx vite --config vite.ephemeral.ts --port 5193`, then `bun run seed -- --url http://localhost:5193 --yes`. Never seed or reset the shared `.wrangler/state` (the user tests there).
 - `bun run seed` makes the admin (named "Admin Donasi"), two CS accounts (`6281200000002`, `6281200000003`), three bank accounts, categories, 15 campaigns (all eight variants, IDR and MYR, every lifecycle state) and about 90 guest checkouts that are left pending, reported, given a proof, confirmed or reversed. Every donation is dated today: no API accepts a past date since imports went away.
 - chrome-devtools-axi: `resize` does not change the viewport; use `emulate --viewport "1440x900x1"`. `screenshot` may print BROWSER_ERROR and still save the file. Element refs go stale after every action: re-snapshot before each click. Logging in through the form is fiddly; `eval` a `fetch('/api/auth/login', …)` instead.
