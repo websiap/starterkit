@@ -80,7 +80,7 @@ declare module '@/features/settings/define' {
 | `description` | no | Help text under the input |
 | `default` | yes, except `secret` | Value used while no valid row exists |
 | `public` | no, default `false` | Readable without login. Not allowed on `secret` (type error) |
-| `hidden` | no, default `false` | Not shown in the form. Still readable by the server |
+| `hidden` | no, default `false` | Not shown in the form. Still readable by the server, with its stored value (unlike one a project hides through an override) |
 | `validate` | no | `(value) => string \| null`. Extra rule after the built-in checks. Returns an error message in the app's language or `null` |
 
 ### Types and built-in validation
@@ -103,6 +103,7 @@ Validation lives in `src/features/settings/contract.ts` (pure, shared by client 
 - Optional file `src/project/settings.overrides.ts`, loaded with `import.meta.glob('/src/project/settings.overrides.ts', { eager: true })` (empty when absent; the old place `src/settings.overrides.ts` is refused). The starter never ships this file, so merges never conflict on it.
 - Its default export maps existing keys to partial overrides of `default`, `label`, `description`, `hidden` only. The type forbids other fields.
 - An override for an unknown key throws at import, as does an override of any field other than the four above, or of the `default` of a secret. An overridden `default` must pass the setting's own validation; otherwise the registry throws.
+- `hidden: true` in an override fixes the setting at its default (`Registry.fixed`): `stateOf` and `getSecret` ignore a stored row. Settings hidden by their own declaration and those of a disabled plugin still read the stored row.
 
 ## Storage
 
