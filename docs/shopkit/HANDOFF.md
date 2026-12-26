@@ -2,8 +2,8 @@
 
 ## Status (2026-12-26)
 
-Branch `usecase/shopkit`. Released: `shopkit/v0.1.0` (`cc30da1d86`). **Version 0.1.1 is ready but not pushed or tagged**: three
-fixes in local commits, no migration, notes in `src/project/release-notes.md`.
+Branch `usecase/shopkit`. Released: `shopkit/v0.1.0` (`cc30da1d86`) and `shopkit/v0.1.1` (`1a49621359`, 2026-12-26; its Release
+workflow passed). 0.1.1 is three fixes, no migration, notes in `src/project/release-notes.md`:
 
 1. A new store gets its region data by itself when staff first open Home (`syncRegions(ctx, first)`), and Home names a missing
    list or courier with a button (`admin/DeliveryNotice.tsx`). A buyer reads a clear message at checkout.
@@ -20,8 +20,7 @@ tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
 
 ## Next
 
-1. Push, then tag `shopkit/v0.1.1` (skill `websiap-release`), when the user says so. The installer's page for Shopkit
-   (`docs/installer/content/shopkit.md`, another branch) then needs changes: the region list is fetched "otomatis, sekali, saat
+1. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list is fetched "otomatis, sekali, saat
    Home toko baru dibuka", and three points of "What does not work yet" are gone.
 2. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
    (2026-12-22). The keys are only in one computer's local database; enter them again in Pengaturan aplikasi after a deploy.

@@ -598,3 +598,4 @@ payment gateway (Duitku).
   what is missing (`DeliveryNotice`), `CheckoutPreview.delivers` tells the buyer, and the public kecamatan search answers 503
   uncached without data. (2) `sendsEmail` decides every email promise on buyer pages. (3) Checkout says what Checkout Tertinggal
   keeps; the alarm now removes it after 30 days (before, only the next record or a visit to the list did). No migration.
+- 2026-12-26: released as `shopkit/v0.1.1` at `1a49621359`.
