@@ -175,3 +175,4 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
 - 2026-12-26: Public signup closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved
   before does not count (signup proves no address, and lists are shared by address). The login page now says how to get an
   account, for whoever comes from the app's "Sign up". Test: `closed-signup.test.ts`. Release notes for 0.3.1 written.
+- 2026-12-26: Released for the installer, tag `keepit/v0.3.1`.
