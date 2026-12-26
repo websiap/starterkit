@@ -1,7 +1,9 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env, exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import type { Board, Product, ProductSummary } from '@/features/feedback/contract'
+import { AI_STATE_LABELS, aiState, type AdminProduct, type Board, type Product, type ProductSummary } from '@/features/feedback/contract'
+import seedSource from '../../../scripts/seed-feedback-demo.ts?raw'
+import productsSource from './app/Products.tsx?raw'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
@@ -19,22 +21,22 @@ const boardsOf = async (cookie: string, productId: number) =>
 describe('products', () => {
   it('starts with the three default boards and the settings defaults, and keeps its slug', async () => {
     const { cookie } = await bootstrapAdmin()
-    const product = await createProduct(cookie, 'Kasir Pintar', 'kasir-pintar')
-    expect(product).toMatchObject({ slug: 'kasir-pintar', name: 'Kasir Pintar', ai_enabled: true, sso_configured: false, archived_at: null })
+    const product = await createProduct(cookie, 'Kasir Belugro', 'kasir-belugro')
+    expect(product).toMatchObject({ slug: 'kasir-belugro', name: 'Kasir Belugro', ai_enabled: true, sso_configured: false, archived_at: null })
     expect(product.settings).toMatchObject({ color: '#2563eb', portalTitle: 'Masukan & Bantuan', allowGuests: true, launcherAlign: 'right' })
     expect((await boardsOf(cookie, product.id)).map(board => board.name)).toEqual(['Saran fitur', 'Laporan bug', 'Perbaikan'])
 
-    const taken = await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Lain', slug: 'kasir-pintar' } })
+    const taken = await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Lain', slug: 'kasir-belugro' } })
     expect(taken.status).toBe(409)
-    const badSlug = await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Lain', slug: 'Kasir Pintar' } })
+    const badSlug = await call('/api/admin/feedback/products', { method: 'POST', cookie, body: { name: 'Lain', slug: 'Kasir Belugro' } })
     expect(badSlug.status).toBe(400)
 
     const changed = await call(`/api/admin/feedback/products/${product.id}`, { method: 'PUT', cookie, body: {
-      name: 'Kasir Pintar Pro', widgetDomains: 'https://app.kasirpintar.id\nhttps://*.kasirpintar.id/\n', settings: { greeting: 'Hai!' },
+      name: 'Kasir Belugro Pro', widgetDomains: 'https://app.belugro.example\nhttps://*.belugro.example/\n', settings: { greeting: 'Hai!' },
     } })
     expect(changed.status).toBe(200)
     const saved = await changed.json<Product>()
-    expect(saved).toMatchObject({ slug: 'kasir-pintar', name: 'Kasir Pintar Pro', widget_domains: 'https://app.kasirpintar.id\nhttps://*.kasirpintar.id' })
+    expect(saved).toMatchObject({ slug: 'kasir-belugro', name: 'Kasir Belugro Pro', widget_domains: 'https://app.belugro.example\nhttps://*.belugro.example' })
     // A later patch keeps the settings it does not name.
     expect(saved.settings).toMatchObject({ greeting: 'Hai!', color: '#2563eb' })
 
@@ -45,7 +47,7 @@ describe('products', () => {
 
   it('keeps the SSO secret write-only and encrypted', async () => {
     const { cookie } = await bootstrapAdmin()
-    const product = await createProduct(cookie, 'RestoKu', 'restoku')
+    const product = await createProduct(cookie, 'Tumpiru', 'tumpiru')
     const secret = 'a'.repeat(40)
     expect((await call(`/api/admin/feedback/products/${product.id}/sso`, { method: 'PUT', cookie, body: { secret: 'pendek' } })).status).toBe(400)
     const set = await call(`/api/admin/feedback/products/${product.id}/sso`, { method: 'PUT', cookie, body: { secret } })
@@ -61,34 +63,51 @@ describe('products', () => {
 
   it('archives a product: gone from the staff list and the public, still listed for admins', async () => {
     const { cookie } = await bootstrapAdmin()
-    const product = await createProduct(cookie, 'RestoKu', 'restoku')
+    const product = await createProduct(cookie, 'Tumpiru', 'tumpiru')
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
     const form = new FormData()
     form.set('file', new File([png], 'logo.png', { type: 'image/png' }))
     const logo = await exports.default.fetch(new Request(`http://example.com/api/admin/feedback/products/${product.id}/logo`, { method: 'POST', headers: { Origin: 'http://example.com', Cookie: cookie }, body: form }))
     expect(logo.status).toBe(200)
-    expect((await call('/p/restoku/logo')).headers.get('Content-Type')).toBe('image/png')
+    expect((await call('/p/tumpiru/logo')).headers.get('Content-Type')).toBe('image/png')
 
     await call(`/api/admin/feedback/products/${product.id}/archive`, { method: 'PUT', cookie, body: { archived: true } })
     expect(await (await call('/api/feedback/products', { cookie })).json<ProductSummary[]>()).toEqual([])
-    expect((await call('/p/restoku/logo')).status).toBe(404)
+    expect((await call('/p/tumpiru/logo')).status).toBe(404)
     expect((await (await call('/api/admin/feedback/products', { cookie })).json<Product[]>())[0]!.archived_at).not.toBeNull()
   })
 
   it('is managed by admins only; members read the product list', async () => {
     const { cookie } = await bootstrapAdmin()
-    await createProduct(cookie, 'RestoKu', 'restoku')
+    await createProduct(cookie, 'Tumpiru', 'tumpiru')
     const member = await accountSession(cookie, 'sari')
     expect((await call('/api/admin/feedback/products', { method: 'POST', cookie: member, body: { name: 'X', slug: 'xx' } })).status).toBe(403)
-    expect((await (await call('/api/feedback/products', { cookie: member })).json<ProductSummary[]>()).map(p => p.slug)).toEqual(['restoku'])
+    expect((await (await call('/api/feedback/products', { cookie: member })).json<ProductSummary[]>()).map(p => p.slug)).toEqual(['tumpiru'])
+  })
+})
+
+describe('the AI’s state in the product list', () => {
+  it('says "AI belum diatur" until a provider, its key, and a model are set, though the switch starts on', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { id } = await createProduct(cookie, 'Kasir Belugro', 'kasir-belugro')
+    const label = async () => AI_STATE_LABELS[aiState((await (await call('/api/admin/feedback/products', { cookie })).json<AdminProduct[]>())[0]!)]
+    const provider = (changes: Record<string, string>) => call('/api/admin/settings/feedback-ai', { method: 'PUT', cookie, body: { changes } })
+    const patch = (body: unknown) => call(`/api/admin/feedback/products/${id}`, { method: 'PUT', cookie, body })
+    expect(await label()).toBe('AI belum diatur')
+    expect((await provider({ 'feedback.aiBaseUrl': 'https://fake-ai.test/v1', 'feedback.aiApiKey': 'sk-test-0123456789' })).status).toBe(200)
+    expect(await label()).toBe('AI belum diatur')
+    await patch({ aiModel: 'fake-1' })
+    expect(await label()).toBe('AI hidup')
+    await patch({ aiEnabled: false })
+    expect(await label()).toBe('AI mati')
   })
 })
 
 describe('boards', () => {
   it('answers 404 for a board of another product', async () => {
     const { cookie } = await bootstrapAdmin()
-    const kasir = await createProduct(cookie, 'Kasir Pintar', 'kasir-pintar')
-    const resto = await createProduct(cookie, 'RestoKu', 'restoku')
+    const kasir = await createProduct(cookie, 'Kasir Belugro', 'kasir-belugro')
+    const resto = await createProduct(cookie, 'Tumpiru', 'tumpiru')
     const [restoBoard] = await boardsOf(cookie, resto.id)
     const input = { name: 'Baru', description: '', isPublic: true, acceptsPosts: true }
     expect((await call(`/api/admin/feedback/boards/${restoBoard!.id}`, { method: 'PUT', cookie, body: { productId: kasir.id, ...input } })).status).toBe(404)
@@ -100,7 +119,7 @@ describe('boards', () => {
 
   it('creates, renames, reorders, and deletes only an empty board', async () => {
     const { cookie } = await bootstrapAdmin()
-    const product = await createProduct(cookie, 'Kasir Pintar', 'kasir-pintar')
+    const product = await createProduct(cookie, 'Kasir Belugro', 'kasir-belugro')
     const created = await (await call('/api/admin/feedback/boards', { method: 'POST', cookie, body: { productId: product.id, name: 'Saran fitur', isPublic: false } })).json<Board>()
     expect(created).toMatchObject({ slug: 'saran-fitur-2', is_public: false, position: 4 })
     const renamed = await (await call(`/api/admin/feedback/boards/${created.id}`, { method: 'PUT', cookie, body: { productId: product.id, name: 'Internal', isPublic: false, acceptsPosts: false } })).json<Board>()
@@ -120,7 +139,7 @@ describe('boards', () => {
 describe('feedback_0001_core', () => {
   it('lets an admin delete a staff account that wrote a post and a comment; both keep their rows', async () => {
     const { cookie } = await bootstrapAdmin()
-    const product = await createProduct(cookie, 'Kasir Pintar', 'kasir-pintar')
+    const product = await createProduct(cookie, 'Kasir Belugro', 'kasir-belugro')
     await accountSession(cookie, 'sari')
     const [board] = await boardsOf(cookie, product.id)
     const userId = await sql(db => {
@@ -140,7 +159,7 @@ describe('feedback_0001_core', () => {
 
   it('indexes post titles for search, kept in step with the post', async () => {
     const { cookie } = await bootstrapAdmin()
-    const product = await createProduct(cookie, 'Kasir Pintar', 'kasir-pintar')
+    const product = await createProduct(cookie, 'Kasir Belugro', 'kasir-belugro')
     const [board] = await boardsOf(cookie, product.id)
     const hits = await sql(db => {
       db.exec(`INSERT INTO fb_posts (product_id, board_id, slug, title, body, status_changed_at, source, created_at, updated_at)
@@ -151,5 +170,11 @@ describe('feedback_0001_core', () => {
       return { before, after }
     })
     expect(hits).toEqual({ before: 1, after: 0 })
+  })
+})
+
+describe('demo names', () => {
+  it('are invented: no real product of someone else in the demo data or the form’s example', () => {
+    expect(seedSource + productsSource).not.toMatch(/kasir.?pintar|resto.?ku|absensi.?mudah|epson/i)
   })
 })

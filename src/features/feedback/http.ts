@@ -126,11 +126,14 @@ export const VISITOR_LIMITS = {
   identify: [60, 60 * 60 * 1000],
 } as const satisfies Record<string, readonly [number, number]>
 
-/** Whether the AI answers in this product: switched on for it, and a provider and a model are set. */
+type AiConfig = { baseUrl: string; apiKey: string; model: string }
+/** Whether a provider, its key, and a model for this product are set. */
+export const aiReady = (config: AiConfig, product: Pick<Product, 'ai_model'>) => !!(config.baseUrl && config.apiKey && (product.ai_model || config.model))
+
+/** Whether the AI answers in this product: switched on for it, and ready. */
 export async function aiOn(c: Context<Env>, product: Product) {
   if (!product.ai_enabled) return false
-  const config = await database(c.env).feedbackAiConfig()
-  return !!(config.baseUrl && config.apiKey && (product.ai_model || config.model))
+  return aiReady(await database(c.env).feedbackAiConfig(), product)
 }
 
 /**

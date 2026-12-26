@@ -2,11 +2,15 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { jsonInput } from '@/features/auth/http'
 import { database } from '@/server/db'
-import { parseProductCreate } from '@/features/feedback/contract'
-import { invalid } from '@/features/feedback/http'
+import { parseProductCreate, type AdminProduct } from '@/features/feedback/contract'
+import { aiReady, invalid } from '@/features/feedback/http'
 
-/** Every product, archived ones included. */
-export const GET: Handler<Env> = async (c) => c.json(await database(c.env).feedbackProducts())
+/** Every product, archived ones included, each with whether its AI is set up. */
+export const GET: Handler<Env> = async (c) => {
+  const db = database(c.env)
+  const [products, config] = await Promise.all([db.feedbackProducts(), db.feedbackAiConfig()])
+  return c.json(products.map((product): AdminProduct => ({ ...product, ai_ready: aiReady(config, product) })))
+}
 
 /** `{ name, slug, color }`: a new product with its default boards. The slug never changes afterwards. */
 export const POST: Handler<Env> = async (c) => {

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Bot, CheckCircle2, CircleDollarSign, Coins, Hand, Settings, TriangleAlert, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { AI_USAGE_PERIODS, type AiPrice, type AiUsagePeriod, type AiUsageReport, type Product, type SemanticStatus, SEMANTIC_DIMENSIONS, usageCost } from '@/features/feedback/contract'
+import { AI_STATE_LABELS, AI_USAGE_PERIODS, aiState, type AdminProduct, type AiPrice, type AiUsagePeriod, type AiUsageReport, type SemanticStatus, SEMANTIC_DIMENSIONS, usageCost } from '@/features/feedback/contract'
 import { BarChart } from '@/ui/BarChart'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
@@ -32,12 +32,13 @@ export default function AiPage() {
   // While the index catches up (or empties), the page follows it.
   const state = useQuery<AiResponse>({ queryKey: [usageKey(days)], placeholderData: keepPreviousData,
     refetchInterval: query => semanticBusy(query.state.data?.semantic) ? 5000 : false })
-  const products = useQuery<Product[]>({ queryKey: ['/api/admin/feedback/products'] })
+  const products = useQuery<AdminProduct[]>({ queryKey: ['/api/admin/feedback/products'] })
   const data = state.data
   const report = data?.report
   const live = (products.data ?? []).filter(product => product.archived_at === null)
 
-  return <div className="space-y-6">
+  // The app's <main> grows with its widest content: `contain` lets the wide tables scroll instead of widening the page.
+  return <div className="space-y-6 [contain:inline-size]">
     <PageHeader title="Asisten AI" description="Satu penyedia model untuk semua produk, dan pemakaian AI di semua produk. Nyalakan per produk di bagian Asisten AI produknya." />
     {state.error && <p role="alert" className="text-destructive">{state.error.message}</p>}
     <ProviderCard data={data} />
@@ -152,7 +153,7 @@ function DailyChart({ report, productId, metric }: { report: AiUsageReport; prod
   return <BarChart data={data} label={`${METRICS[metric]} per hari`} format={metric === 'cost' ? formatUsd : formatCompact} empty="Belum ada jawaban AI di periode ini." />
 }
 
-function ProductTable({ report, products }: { report: AiUsageReport | undefined; products: Product[] }) {
+function ProductTable({ report, products }: { report: AiUsageReport | undefined; products: AdminProduct[] }) {
   return <Card>
     <CardHeader><CardTitle>Per produk</CardTitle><CardDescription>Pemakaian tiap produk pada periode ini, dan jawaban 24 jam terakhir dibanding batas hariannya.</CardDescription></CardHeader>
     <CardContent className="overflow-x-auto">
@@ -168,7 +169,7 @@ function ProductTable({ report, products }: { report: AiUsageReport | undefined;
           const limit = report?.limits.find(row => row.product_id === product.id)
           return <tr key={product.id} className="border-b last:border-0">
             <td className="py-2"><a href={`/app/produk/${product.slug}/ai`} className="hover:underline">{product.name}</a></td>
-            <td className="max-w-48 truncate py-2">{product.ai_enabled ? (product.ai_model ?? 'Bawaan') : <span className="text-muted-foreground">AI mati</span>}</td>
+            <td className="max-w-48 truncate py-2">{aiState(product) === 'on' ? (product.ai_model ?? 'Bawaan') : <span className="text-muted-foreground">{AI_STATE_LABELS[aiState(product)]}</span>}</td>
             <td className="py-2 text-right tabular-nums">{formatNumber(sum.turns)}</td>
             <td className="py-2 text-right tabular-nums">{formatNumber(sum.handoffs)}</td>
             <td className="py-2 text-right tabular-nums">{formatNumber(sum.failures)}</td>

@@ -153,6 +153,13 @@ export type Product = {
   updated_at: number
 }
 
+/** A product in the admins' list. `ai_ready`: a provider, its key, and a model for this product are set. */
+export type AdminProduct = Product & { ai_ready: boolean }
+
+/** What the AI really does in a product: the switch alone does not say it (`ai_enabled` starts on). */
+export const aiState = ({ ai_enabled, ai_ready }: Pick<AdminProduct, 'ai_enabled' | 'ai_ready'>): 'on' | 'off' | 'not-set' => !ai_enabled ? 'off' : ai_ready ? 'on' : 'not-set'
+export const AI_STATE_LABELS = { on: 'AI hidup', off: 'AI mati', 'not-set': 'AI belum diatur' } as const
+
 /** What the staff pages (product list, workspace, Inbox) need of every product. */
 export type ProductSummary = Pick<Product, 'id' | 'slug' | 'name' | 'archived_at' | 'logo_version'> & { color: string }
 
@@ -263,7 +270,7 @@ export type PostSort = (typeof POST_SORTS)[number]
 
 export const POST_LIMITS = { titleMin: 5, title: 120, body: 5000, comment: 2000, similar: 5, page: 30, bulk: 100, editWindowMs: 15 * 60 * 1000, query: 100 } as const
 
-/** Who wrote a post or comment, as pages show it. */
+/** Who wrote a post or comment, as pages show it. A visitor never gets a team member's sign-in name (`staffName`). */
 export type Author = { kind: 'visitor'; name: string; deleted: boolean } | { kind: 'staff'; name: string; deleted: boolean }
 
 /** A post in a list (portal or staff). `voted`: the viewing visitor voted on it or on a post merged into it. */
@@ -634,7 +641,7 @@ export type Message = {
   conversation_id: number
   seq: number
   role: MessageRole
-  /** The staff member's name for `staff` and `note` ("Mantan anggota tim" when the account is gone). */
+  /** The staff member's name for `staff` and `note` ("Mantan anggota tim" when the account is gone); for a visitor never the sign-in name (`staffName`). */
   author: string | null
   client_id: string | null
   body: string

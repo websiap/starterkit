@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Boxes, Plus } from 'lucide-react'
 import { Link, Navigate, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { DEFAULT_COLOR, LIMITS, slugify, type Product, type ProductSummary } from '@/features/feedback/contract'
+import { AI_STATE_LABELS, DEFAULT_COLOR, LIMITS, aiState, slugify, type AdminProduct, type Product, type ProductSummary } from '@/features/feedback/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
@@ -40,7 +40,7 @@ function StaffProducts() {
 }
 
 function AdminProducts() {
-  const { data: products, error } = useQuery<Product[]>({ queryKey: ['/api/admin/feedback/products'] })
+  const { data: products, error } = useQuery<AdminProduct[]>({ queryKey: ['/api/admin/feedback/products'] })
   const [params, setParams] = useSearchParams()
   const creating = params.get('baru') === '1'
   const setCreating = (open: boolean) => setParams(current => { const next = new URLSearchParams(current); if (open) next.set('baru', '1'); else next.delete('baru'); return next }, { replace: true })
@@ -59,8 +59,10 @@ function AdminProducts() {
   return <div className="space-y-6">
     <PageHeader title="Produk" description={DESCRIPTION}
       actions={<Button onClick={() => setCreating(true)}><Plus className="size-4" />Produk baru</Button>} />
+    {live.some(product => aiState(product) === 'not-set') && <p role="status" className="max-w-3xl rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+      Asisten AI belum bisa menjawab karena penyedia AI belum diatur. Sampai diatur, semua pesan langsung ke tim. <a href="/admin/feedback/ai" className="font-medium underline underline-offset-2">Atur asisten AI</a></p>}
     {live.length
-      ? <ProductGrid products={live.map(product => ({ product: summaryOf(product), badges: [product.ai_enabled ? 'AI hidup' : 'AI mati', product.sso_configured ? 'SSO aktif' : 'Tanpa SSO'] }))} />
+      ? <ProductGrid products={live.map(product => ({ product: summaryOf(product), badges: [AI_STATE_LABELS[aiState(product)], product.sso_configured ? 'SSO aktif' : 'Tanpa SSO'] }))} />
       : <EmptyState icon={Boxes} title="Buat produk pertama" description="Setiap produk punya portal, widget, pusat bantuan, dan penggunanya sendiri."
           action={<Button onClick={() => setCreating(true)}>Produk baru</Button>} />}
     {archived.length > 0 && <section className="space-y-3">
@@ -127,18 +129,18 @@ function NewProductDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       <form onSubmit={submit} className="space-y-4" noValidate>
         <DialogHeader>
           <DialogTitle>Produk baru</DialogTitle>
-          <DialogDescription>Produk baru langsung punya tiga papan (Saran fitur, Laporan bug, Perbaikan) dan AI menyala.</DialogDescription>
+          <DialogDescription>Produk baru langsung punya tiga papan (Saran fitur, Laporan bug, Perbaikan). Asisten AI menjawab lebih dulu kalau penyedia AI sudah diatur; kalau belum, semua pesan ke tim.</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
           <Label htmlFor="product-name">Nama</Label>
-          <Input id="product-name" autoFocus required maxLength={LIMITS.productName} placeholder="Misalnya: Absensi Mudah" value={name}
+          <Input id="product-name" autoFocus required maxLength={LIMITS.productName} placeholder="Misalnya: Hadirumi" value={name}
             aria-invalid={!!errors.name} aria-describedby={errors.name ? 'product-name-error' : undefined}
             onChange={event => { setName(event.target.value); if (!slugTouched) setSlug(slugify(event.target.value)) }} />
           {errors.name && <p id="product-name-error" className="text-sm text-destructive">{errors.name}</p>}
         </div>
         <div className="space-y-2">
           <Label htmlFor="product-slug">Slug</Label>
-          <Input id="product-slug" required maxLength={LIMITS.slug} placeholder="absensi-mudah" value={slug}
+          <Input id="product-slug" required maxLength={LIMITS.slug} placeholder="hadirumi" value={slug}
             aria-invalid={!!errors.slug} aria-describedby="product-slug-hint"
             onChange={event => { setSlug(event.target.value.toLowerCase()); setSlugTouched(true) }} />
           <p id="product-slug-hint" className={errors.slug ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
