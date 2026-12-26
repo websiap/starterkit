@@ -28,10 +28,9 @@ function ticketOf(row: TicketRow, tiers: TicketTier[], sold: number, taxFeeIds: 
   return { ...row, ...flags, tiers, sold, tax_fee_ids: taxFeeIds }
 }
 
-/** Every category of the event with its tickets, in display order. */
-export function listTickets(sql: SqlStorage, eventId: number): TicketCategory[] | null {
+/** Every category of the event with its tickets, in display order. `sold`: units per ticket, when the caller has them or needs none. */
+export function listTickets(sql: SqlStorage, eventId: number, sold = soldByTicket(sql, eventId)): TicketCategory[] | null {
   if (!timezoneOf(sql, eventId)) return null
-  const sold = soldByTicket(sql, eventId)
   const tiers = new Map<number, TicketTier[]>()
   for (const tier of sql.exec<Omit<TicketTier, 'hidden'> & { id: number; ticket_type_id: number; hidden: number }>(`SELECT t.id, t.ticket_type_id, t.name, t.price, t.quantity, t.hidden FROM event_ticket_tiers t
       JOIN event_ticket_types y ON y.id = t.ticket_type_id WHERE y.event_id = ? ORDER BY t.sort, t.id`, eventId).toArray()) {

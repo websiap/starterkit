@@ -15,10 +15,14 @@ export type SetupStep = {
   action: string
 }
 
+/** "2 jenis tiket · 1 produk". */
+export const ticketCounts = (event: Pick<EventDetail, 'ticket_count' | 'product_count'>) =>
+  [event.ticket_count > 0 && `${event.ticket_count} jenis tiket`, event.product_count > 0 && `${event.product_count} produk`].filter(Boolean).join(' · ') || 'Belum ada tiket'
+
 export function setupSteps(event: EventDetail): SetupStep[] {
   const steps: SetupStep[] = [{
     id: 'tickets', title: 'Tambah tiket', todo: 'Atur tiket yang dijual dan harganya.',
-    done: `${event.ticket_count} jenis tiket`, complete: event.ticket_count > 0, blocking: true, path: 'tiket', action: 'Tambah tiket',
+    done: ticketCounts(event), complete: event.ticket_count + event.product_count > 0, blocking: true, path: 'tiket', action: 'Tambah tiket',
   }]
   if (event.kind === 'recurring') steps.push({
     id: 'schedule', title: 'Atur jadwal', todo: 'Tambahkan tanggal dan jam untuk acara berulang ini.',

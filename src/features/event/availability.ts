@@ -117,3 +117,25 @@ export function publicTicket(ticket: TicketType, override: DateOverride | undefi
 
 /** The date's seats left, or null without a capacity. */
 export const dateRemaining = (capacity: number | null, held: Held) => capacity === null ? null : Math.max(0, capacity - held.dateTickets)
+
+/** The tiers a buyer can take now or once the ones before them sell out. */
+export const openTiers = (tiers: PublicTier[]) => tiers.filter((tier) => tier.state !== 'sold_out')
+
+/** The lowest price of a way into an event, per kind of price; null when there is none of that kind. */
+export type EntryPrices = { free: boolean; donation: number | null; paid: number | null }
+
+/** Over tickets on sale now or announced for later. Products are extras, not a way in. Null: no ticket can be bought. */
+export function entryPrices(tickets: PublicTicket[]): EntryPrices | null {
+  const prices: EntryPrices = { free: false, donation: null, paid: null }
+  let any = false
+  for (const ticket of tickets) {
+    if (ticket.kind !== 'ticket' || (ticket.state !== 'available' && ticket.state !== 'not_started')) continue
+    any = true
+    if (ticket.price_type === 'donation') { prices.donation = min(prices.donation, ticket.min_donation); continue }
+    for (const price of ticket.price_type === 'tiered' ? openTiers(ticket.tiers).map((tier) => tier.price) : [ticket.price]) {
+      if (price === 0) prices.free = true
+      else prices.paid = min(prices.paid, price)
+    }
+  }
+  return any ? prices : null
+}

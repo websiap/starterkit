@@ -17,6 +17,7 @@ import type { EventDetail, EventSummary, EventTab } from '../contract'
 import { CreateEventDialog } from './CreateEventDialog'
 import { errorMessage, EventStatusBadge, formatDay, formatTime, useCanManage } from './format'
 import { TIMEZONES } from '../recurrence'
+import { ticketCounts } from './setup'
 
 const TABS: { id: EventTab; label: string; empty: string }[] = [
   { id: 'mendatang', label: 'Mendatang', empty: 'Belum ada acara mendatang' },
@@ -102,7 +103,7 @@ function EventCard({ event, actions }: { event: EventSummary; actions: ReactNode
         <p className="flex items-center gap-2"><CalendarDays className="size-4 shrink-0" />{when}</p>
         {event.kind === 'recurring' && <p className="flex items-center gap-2"><Repeat className="size-4 shrink-0" />Berulang · {event.date_count} jadwal</p>}
         <p className="flex items-center gap-2">{event.location_type === 'online' ? <><Video className="size-4 shrink-0" />Online</> : <><MapPin className="size-4 shrink-0" />{event.venue_name || 'Lokasi belum diisi'}</>}</p>
-        <p className="flex items-center gap-2"><Ticket className="size-4 shrink-0" />{event.ticket_count === 0 ? 'Belum ada tiket' : `${event.ticket_count} jenis tiket`}</p>
+        <p className="flex items-center gap-2"><Ticket className="size-4 shrink-0" />{ticketCounts(event)}</p>
       </div>
     </div>
   </div>

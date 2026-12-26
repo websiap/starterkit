@@ -1,5 +1,6 @@
 // Dates and money as the organizer and buyers read them, in the event's time zone. Pure: used by server-rendered
 // pages and both React bundles.
+import type { EntryPrices } from './availability'
 import { fromUtc, TIMEZONES, type Timezone } from './recurrence'
 
 const formats = new Map<string, Intl.DateTimeFormat>()
@@ -42,3 +43,11 @@ export function fromNow(instant: string, now = Date.now()) {
 const rupiahFormat = new Intl.NumberFormat('id-ID')
 /** "Rp50.000" */
 export const rupiah = (value: number) => `Rp${rupiahFormat.format(value)}`
+
+/** What getting in costs, on the organizer page: "Gratis", "Ada tiket gratis", "Donasi mulai Rp10.000", "Mulai Rp125.000". */
+export function entryLabel({ free, donation, paid }: EntryPrices): string {
+  if (free) return paid === null ? 'Gratis' : 'Ada tiket gratis'
+  if (donation === 0) return 'Donasi bebas'
+  if (paid === null) return `Donasi mulai ${rupiah(donation!)}`
+  return `Mulai ${rupiah(donation === null ? paid : Math.min(donation, paid))}`
+}

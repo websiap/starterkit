@@ -27,7 +27,8 @@ const SUMMARY = `e.id, e.slug, e.title, e.status, e.kind, e.location_type, e.ven
     (SELECT max(starts_at) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active')) AS next_starts_at,
   (SELECT max(ends_at) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active') AS last_ends_at,
   (SELECT count(*) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active') AS date_count,
-  (SELECT count(*) FROM event_ticket_types t WHERE t.event_id = e.id) AS ticket_count`
+  (SELECT count(*) FROM event_ticket_types t WHERE t.event_id = e.id AND t.kind = 'ticket') AS ticket_count,
+  (SELECT count(*) FROM event_ticket_types t WHERE t.event_id = e.id AND t.kind = 'product') AS product_count`
 
 const TABS: Record<EventTab, string> = {
   mendatang: `e.status != 'archived' AND (last_ends_at IS NULL OR last_ends_at >= ?1)`,

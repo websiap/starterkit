@@ -3,13 +3,15 @@
 // and time-sensitive views (events, tickets, organizer page) also carry a short 15s TTL so hold expiries and
 // sales-window boundaries stay fresh even between writes while absorbing viral ticket-launch bursts.
 import type { OrganizerDesign, OrganizerPage, PublicEvent } from './contract'
-import type { PublicCategory } from './checkout'
+import type { HeldRow, PublicCategory } from './checkout'
 
 export const PUBLIC_EVENT_PAGE_CACHE_CONTROL = 'public, max-age=30, stale-while-revalidate=120'
 export const PUBLIC_EVENT_API_CACHE_CONTROL = 'public, max-age=15, stale-while-revalidate=60'
 export const PUBLIC_TICKETS_API_CACHE_CONTROL = 'public, max-age=10, stale-while-revalidate=30'
 
 export const DO_PUBLIC_TTL_MS = 15_000
+/** Held units change with a write (which clears the cache) or when a hold lapses; this only bounds what a payment alarm changes. */
+export const DO_STOCK_TTL_MS = 5 * 60_000
 const MAX_MAP_ENTRIES = 200
 
 type Timed<T> = { value: T; expiresAt: number }
@@ -19,6 +21,8 @@ export type EventPublicCache = {
   organizerPage?: Timed<OrganizerPage> & { title: string }
   events: Map<string, Timed<PublicEvent | null>>
   tickets: Map<string, Timed<PublicCategory[] | null>>
+  /** Held units per event, for the prices on the organizer page. */
+  stock: Map<number, Timed<HeldRow[]>>
 }
 
 const caches = new WeakMap<SqlStorage, EventPublicCache>()
@@ -26,7 +30,7 @@ const caches = new WeakMap<SqlStorage, EventPublicCache>()
 export function eventCacheOf(sql: SqlStorage): EventPublicCache {
   let entry = caches.get(sql)
   if (!entry) {
-    entry = { events: new Map(), tickets: new Map() }
+    entry = { events: new Map(), tickets: new Map(), stock: new Map() }
     caches.set(sql, entry)
   }
   return entry

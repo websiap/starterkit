@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { siteTitle } from '@/features/site/title'
 import { database } from '@/server/db'
-import { formatDay, formatTime, rupiah } from '@/features/event/format'
+import { entryLabel, formatDay, formatTime } from '@/features/event/format'
 import { TIMEZONES } from '@/features/event/recurrence'
 import { publicPage } from '@/features/event/site/Document'
 import { PUBLIC_EVENT_PAGE_CACHE_CONTROL } from '@/features/event/cache'
@@ -48,7 +48,7 @@ export const GET: Handler<Env> = async (c) => {
               {event.kind === 'recurring' && event.date_count > 1 ? ` · ${event.date_count} jadwal` : ''}
             </p>
             <p class="text-sm text-muted-foreground">{event.location_type === 'online' ? 'Online' : event.venue_name || ' '}</p>
-            {event.from_price !== null && <p class="mt-auto pt-2 text-sm font-medium">{event.from_price === 0 ? 'Gratis' : `Mulai ${rupiah(event.from_price)}`}</p>}
+            {event.prices && <p class="mt-auto pt-2 text-sm font-medium">{entryLabel(event.prices)}</p>}
           </div>
         </a>)}
       </section>}

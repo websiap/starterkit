@@ -7,7 +7,7 @@ import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { cn } from '@/ui/utils'
 import type { PublicCategory } from '../checkout'
-import type { PublicTicket } from '../availability'
+import { openTiers, type PublicTicket } from '../availability'
 import { describePromo, type PublicDate, type PublicEvent, type PublicPromo, type ReserveItem } from '../contract'
 import { formatDay, formatShortDay, formatTime, rupiah } from '../format'
 import { fromUtc, TIMEZONES } from '../recurrence'
@@ -189,8 +189,9 @@ function TicketRow({ ticket, event, cart, change, setAmount }: {
   // With "harga termasuk pajak & biaya", prices show what one unit costs in the end.
   const inclusive = event.price_display === 'inclusive'
   const shown = (unit: number) => rupiah(inclusive ? unitWithCharges(unit, ticket.charges) : unit)
+  const onSale = openTiers(ticket.tiers)
   const price = ticket.price_type === 'free' ? 'Gratis' : ticket.price_type === 'donation' ? (ticket.min_donation ? `Donasi, min. ${rupiah(ticket.min_donation)}` : 'Donasi bebas')
-    : ticket.price_type === 'tiered' ? `Mulai ${shown(Math.min(...ticket.tiers.map((t) => t.price)))}` : shown(ticket.price)
+    : ticket.price_type === 'tiered' ? `Mulai ${shown(Math.min(...(onSale.length ? onSale : ticket.tiers).map((t) => t.price)))}` : shown(ticket.price)
   const chargeNote = ticket.charges.length > 0 && ticket.price_type !== 'free'
     ? inclusive ? 'Termasuk pajak & biaya' : `+ ${ticket.charges.map((c) => `${c.name} ${describeRate(c)}`).join(', ')}` : null
 

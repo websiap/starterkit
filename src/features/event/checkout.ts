@@ -2,7 +2,7 @@
 // Object. Every check that guards stock and the writes that depend on it run synchronously in one call, so two buyers
 // can never take the same last seat.
 import { eventSettings, normalizePhone, type Promo, type AttendeeInput, type DetailsInput, type PaymentMethod, type PublicPayment, type OrderStatus, type OrganizerPage, type PublicDate, type PublicEvent, type PublicOrder, type ReserveInput, type TicketType } from './contract'
-import { dateRemaining, groupLimit, groupProblem, groupsLeft, publicTicket, type DateOverride, type Held, type PublicTicket } from './availability'
+import { dateRemaining, entryPrices, groupLimit, groupProblem, groupsLeft, publicTicket, type DateOverride, type EntryPrices, type Held, type PublicTicket } from './availability'
 import { activeGroups } from './groups'
 import { duitkuReady, DUITKU_URLS } from './duitku'
 import { HOLDS, WAITING } from './holds'
@@ -16,7 +16,7 @@ import { insertCharges, orderCharges, rulesByTicket } from './taxes'
 import { listTickets } from './tickets'
 import type { Timezone } from './recurrence'
 import { getSetting } from '@/features/settings/read'
-import { DO_PUBLIC_TTL_MS, eventCacheOf, setBounded } from './cache'
+import { DO_PUBLIC_TTL_MS, DO_STOCK_TTL_MS, eventCacheOf, setBounded } from './cache'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
@@ -39,25 +39,40 @@ function sameSecret(a: string, b: string) {
 export type EventRow = { id: number; slug: string; title: string; description: string; category: string; kind: 'single' | 'recurring'; status: PublicEvent['status']; timezone: Timezone
   location_type: 'venue' | 'online'; venue_name: string; venue_address: string; maps_url: string; online_url: string; online_note: string; cover_key: string | null; design: string; settings: string }
 
-/** The units each ticket, tier, and the date hold for a date of an event. */
-export function heldFor(sql: SqlStorage, eventId: number, dateId: number, now: string): Held {
-  const rows = (dateFilter: boolean) => sql.exec<{ ticket_type_id: number; tier_id: number | null; kind: string; units: number }>(
-    `SELECT i.ticket_type_id, i.tier_id, i.kind, SUM(i.quantity - i.cancelled) AS units FROM event_order_items i JOIN event_orders o ON o.id = i.order_id
-     WHERE o.event_id = ? ${dateFilter ? 'AND o.date_id = ?' : ''} AND ${HOLDS} GROUP BY i.ticket_type_id, i.tier_id, i.kind`,
-    ...(dateFilter ? [eventId, dateId, now] : [eventId, now])).toArray()
-  const scope = new Map(sql.exec<{ id: number; quantity_scope: string }>('SELECT id, quantity_scope FROM event_ticket_types WHERE event_id = ?', eventId).toArray().map((t) => [t.id, t.quantity_scope]))
-  const held: Held = { ticket: new Map(), tier: new Map(), dateTickets: 0, onDate: new Map() }
-  for (const [perDate, list] of [[true, rows(true)], [false, rows(false)]] as const) {
-    for (const row of list) {
-      if (perDate && row.kind === 'ticket') held.dateTickets += row.units
-      if (perDate) held.onDate.set(row.ticket_type_id, (held.onDate.get(row.ticket_type_id) ?? 0) + row.units)
-      if ((scope.get(row.ticket_type_id) === 'per_date') !== perDate) continue
-      held.ticket.set(row.ticket_type_id, (held.ticket.get(row.ticket_type_id) ?? 0) + row.units)
-      if (row.tier_id !== null) held.tier.set(row.tier_id, (held.tier.get(row.tier_id) ?? 0) + row.units)
-    }
+/** Units held per date, ticket, and tier; `until` is when the first of them lapses (null: none does). */
+export type HeldRow = { date_id: number; ticket_type_id: number; tier_id: number | null; kind: string; quantity_scope: string; units: number; until: string | null }
+
+const heldRows = (sql: SqlStorage, eventId: number, now: string) => sql.exec<HeldRow>(
+  `SELECT o.date_id, i.ticket_type_id, i.tier_id, i.kind, t.quantity_scope, SUM(i.quantity - i.cancelled) AS units, min(CASE WHEN o.status != 'completed' THEN o.reserved_until END) AS until
+   FROM event_order_items i JOIN event_orders o ON o.id = i.order_id JOIN event_ticket_types t ON t.id = i.ticket_type_id
+   WHERE o.event_id = ? AND ${HOLDS} GROUP BY o.date_id, i.ticket_type_id, i.tier_id, i.kind`, eventId, now).toArray()
+
+/** What each date holds, from the event's held rows: a ticket counted in total counts its units of every date. */
+function heldByDate(rows: HeldRow[]): (dateId: number) => Held {
+  const add = (map: Map<number, number>, id: number, units: number) => map.set(id, (map.get(id) ?? 0) + units)
+  const total: Pick<Held, 'ticket' | 'tier'> = { ticket: new Map(), tier: new Map() }
+  const byDate = new Map<number, HeldRow[]>()
+  for (const row of rows) {
+    byDate.set(row.date_id, [...byDate.get(row.date_id) ?? [], row])
+    if (row.quantity_scope === 'per_date') continue
+    add(total.ticket, row.ticket_type_id, row.units)
+    if (row.tier_id !== null) add(total.tier, row.tier_id, row.units)
   }
-  return held
+  return (dateId) => {
+    const held: Held = { ticket: new Map(total.ticket), tier: new Map(total.tier), dateTickets: 0, onDate: new Map() }
+    for (const row of byDate.get(dateId) ?? []) {
+      if (row.kind === 'ticket') held.dateTickets += row.units
+      add(held.onDate, row.ticket_type_id, row.units)
+      if (row.quantity_scope !== 'per_date') continue
+      add(held.ticket, row.ticket_type_id, row.units)
+      if (row.tier_id !== null) add(held.tier, row.tier_id, row.units)
+    }
+    return held
+  }
 }
+
+/** The units each ticket, tier, and the date hold for a date of an event. */
+export const heldFor = (sql: SqlStorage, eventId: number, dateId: number, now: string): Held => heldByDate(heldRows(sql, eventId, now))(dateId)
 
 function eventBySlug(sql: SqlStorage, slug: string) {
   return sql.exec<EventRow>('SELECT * FROM events WHERE slug = ?', slug).toArray()[0] ?? null
@@ -419,6 +434,43 @@ export function rateAllowed(sql: SqlStorage, key: string, limit: number, windowM
   return true
 }
 
+/** The event's held rows, kept until a write, the next hold that lapses, or a few minutes: the front page asks for every event. */
+function cachedHeldRows(sql: SqlStorage, eventId: number, now: string): HeldRow[] {
+  const { stock } = eventCacheOf(sql)
+  const nowMs = Date.parse(now)
+  const hit = stock.get(eventId)
+  if (hit && hit.expiresAt > nowMs) return hit.value
+  const value = heldRows(sql, eventId, now)
+  const expiresAt = Math.min(nowMs + DO_STOCK_TTL_MS, ...value.flatMap((row) => row.until ? [Date.parse(row.until)] : []))
+  setBounded(stock, eventId, { value, expiresAt })
+  return value
+}
+
+/** What getting into an event costs, over the tickets a visitor can buy on its coming dates (the rules of `publicTickets`). */
+function eventPrices(sql: SqlStorage, eventId: number, now: string, heldRowsOf: typeof heldRows): EntryPrices | null {
+  // No sold counts: they read every order, and what is left comes from the held units.
+  const tickets = (listTickets(sql, eventId, new Map()) ?? []).filter((category) => !category.hidden).flatMap((category) => category.tickets)
+    .filter((ticket) => ticket.kind === 'ticket' && !ticket.hidden && !ticket.requires_promo)
+  if (!tickets.length) return null
+  const dates = sql.exec<{ id: number; capacity: number | null }>(`SELECT id, capacity FROM event_dates WHERE event_id = ? AND status = 'active' AND ends_at > ? ORDER BY starts_at LIMIT 400`, eventId, now).toArray()
+  const overrides = new Map<number, Map<number, DateOverride>>()
+  for (const row of sql.exec<{ date_id: number; ticket_type_id: number; hidden: number; price: number | null; quantity: number | null }>(`SELECT o.date_id, o.ticket_type_id, o.hidden, o.price, o.quantity
+      FROM event_date_tickets o JOIN event_dates d ON d.id = o.date_id WHERE d.event_id = ?`, eventId)) {
+    const ofDate = overrides.get(row.date_id) ?? new Map<number, DateOverride>()
+    overrides.set(row.date_id, ofDate.set(row.ticket_type_id, { hidden: row.hidden === 1, price: row.price, quantity: row.quantity }))
+  }
+  const groups = activeGroups(sql, eventId)
+  const limited = groups.length > 0 || dates.some((date) => date.capacity !== null) || tickets.some((ticket) => ticket.quantity !== null || ticket.tiers.some((tier) => tier.quantity !== null))
+    || [...overrides.values()].some((ofDate) => [...ofDate.values()].some((override) => override.quantity !== null))
+  const heldOn = heldByDate(limited ? heldRowsOf(sql, eventId, now) : [])
+  return entryPrices(dates.flatMap((date) => {
+    const held = heldOn(date.id)
+    const left = dateRemaining(date.capacity, held)
+    const groupLeft = groupsLeft(groups, held)
+    return tickets.flatMap((ticket) => publicTicket(ticket, overrides.get(date.id)?.get(ticket.id), held, left, Date.parse(now), groupLimit(ticket.id, groups, groupLeft)) ?? [])
+  }))
+}
+
 /** The organizer page: live events with upcoming dates first, then past ones. */
 export function organizerPage(sql: SqlStorage, title: string, explicitNow?: string): OrganizerPage {
   const nowMs = Date.now()
@@ -427,16 +479,14 @@ export function organizerPage(sql: SqlStorage, title: string, explicitNow?: stri
   if (cache?.organizerPage && cache.organizerPage.title === title && cache.organizerPage.expiresAt > nowMs) {
     return cache.organizerPage.value
   }
-  const rows = sql.exec<OrganizerPage['upcoming'][number]>(`SELECT * FROM (SELECT e.id, e.slug, e.title, e.status, e.kind, e.location_type, e.venue_name, e.cover_key, e.timezone,
+  const rows = sql.exec<Omit<OrganizerPage['upcoming'][number], 'prices'>>(`SELECT * FROM (SELECT e.id, e.slug, e.title, e.status, e.kind, e.location_type, e.venue_name, e.cover_key, e.timezone,
       (SELECT min(starts_at) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active' AND d.ends_at > ?1) AS next_starts_at,
       (SELECT max(ends_at) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active') AS last_ends_at,
-      (SELECT count(*) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active' AND d.ends_at > ?1) AS date_count,
-      (SELECT min(CASE t.price_type WHEN 'paid' THEN t.price WHEN 'tiered' THEN (SELECT min(price) FROM event_ticket_tiers r WHERE r.ticket_type_id = t.id) ELSE 0 END)
-        FROM event_ticket_types t WHERE t.event_id = e.id AND t.hidden = 0 AND t.requires_promo = 0) AS from_price
+      (SELECT count(*) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active' AND d.ends_at > ?1) AS date_count
     FROM events e WHERE e.status = 'live') ORDER BY next_starts_at IS NULL, next_starts_at, last_ends_at DESC LIMIT 200`, now).toArray()
   const result: OrganizerPage = {
     title,
-    upcoming: rows.filter((e) => e.next_starts_at !== null),
+    upcoming: rows.filter((e) => e.next_starts_at !== null).map((e) => ({ ...e, prices: eventPrices(sql, e.id, now, cache ? cachedHeldRows : heldRows) })),
     past: rows.filter((e) => e.next_starts_at === null && e.last_ends_at !== null).slice(0, 20).map(({ id, slug, title: t, last_ends_at, timezone }) => ({ id, slug, title: t, last_ends_at, timezone })),
   }
   if (cache) cache.organizerPage = { title, value: result, expiresAt: nowMs + DO_PUBLIC_TTL_MS }

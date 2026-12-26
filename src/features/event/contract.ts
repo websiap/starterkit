@@ -1,6 +1,7 @@
 // Shared by the browser and the server: no React, Hono, or database imports. Times travel as UTC ISO strings; forms
 // send local times (`YYYY-MM-DDTHH:MM` in the event's time zone) and the server converts them (recurrence.ts).
 import { dayValue, isTimezone, parseRule, type RecurrenceRule, type Timezone } from './recurrence'
+import type { EntryPrices } from './availability'
 import type { TaxFeeKind, TaxFeeRule } from './pricing'
 import { CHECKED, CONDITION_TYPES, CHOICE_TYPES, QUESTION_TYPES, type Answers, type Question, type QuestionType } from './answers'
 
@@ -29,7 +30,9 @@ export type EventSummary = {
   next_starts_at: string | null
   last_ends_at: string | null
   date_count: number
+  /** Ticket types that let someone in; `product_count` are the extras (shirts, parking). */
   ticket_count: number
+  product_count: number
 }
 
 export type EventDetail = EventSummary & {
@@ -481,7 +484,7 @@ export type PublicOrder = {
   payment: PublicPayment
 }
 
-export type OrganizerPage = { title: string; upcoming: (Omit<EventSummary, 'ticket_count'> & { from_price: number | null })[]; past: Pick<EventSummary, 'id' | 'slug' | 'title' | 'last_ends_at' | 'timezone'>[] }
+export type OrganizerPage = { title: string; upcoming: (Omit<EventSummary, 'ticket_count' | 'product_count'> & { prices: EntryPrices | null })[]; past: Pick<EventSummary, 'id' | 'slug' | 'title' | 'last_ends_at' | 'timezone'>[] }
 
 // Per-event settings (Pengaturan acara > Checkout, Pembayaran), stored as JSON on the event.
 

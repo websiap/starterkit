@@ -6,7 +6,7 @@ export function priceLabel(ticket: Pick<TicketType, 'price_type' | 'price' | 'mi
   if (ticket.price_type === 'free') return 'Gratis'
   if (ticket.price_type === 'donation') return ticket.min_donation ? `Donasi, min. ${rupiah(ticket.min_donation)}` : 'Donasi bebas'
   if (ticket.price_type === 'tiered') {
-    const prices = ticket.tiers.map((tier) => tier.price)
+    const prices = ticket.tiers.filter((tier) => !tier.hidden).map((tier) => tier.price)
     return prices.length ? `Mulai ${rupiah(Math.min(...prices))}` : 'Harga belum diatur'
   }
   return rupiah(ticket.price)
