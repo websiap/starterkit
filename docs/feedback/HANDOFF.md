@@ -27,6 +27,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   `FeedbackAgent` Durable Object), `portal/`, `widget/`, `app/` (staff pages), `admin/`.
 - `staff-name.ts`: the only place that turns a team account into a name. A new read of `users` for a visitor goes
   through it with the product's name.
+- Display names and Google: a Google sign-in fills `display_name` from the Google profile unless somebody set one
+  (`display_name_custom`, `src/features/auth/server.ts`), so visitors see that name. An emptied name comes back at the
+  next Google sign-in; to show only the product, set the product's name as the display name (the notes say so).
 - `aiState` (`contract.ts`) with `ai_ready` (`GET /api/admin/feedback/products`): what the AI really does in a product.
 - Production: `https://feedback.websiap-dev.workers.dev`, the user's own install, with test data on "Websiap".
 
