@@ -63,7 +63,7 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-0
 - [x] Rate limits (per visitor, and per IP at five times those; 429 sentences; also the public similar-post search) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
 - [x] MCP tools: `list_products`, `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,
       `create_board` (`tools.ts`, keys `feedback.<tool>`, `create_board` admin only; boards by id in `list_posts`)
-- [x] Demo seed for local dev (Kasir Pintar and RestoKu from the prototype: boards, posts, votes; later phases add
+- [x] Demo seed for local dev (Kasir Belugro and Tumpiru from the prototype: boards, posts, votes; later phases add
       articles, changelog, rules, conversations); local data only. `SEED_USER=admin SEED_PASSWORD=... bun run seed:demo
       [url]` (`scripts/seed-feedback-demo.ts`, the `usecase/event` approach: through the API, guests on fake IPs; a
       product that already has posts is skipped)
@@ -89,7 +89,7 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-0
 - [x] MCP tools: `search_help`, `get_article`, `create_article`, `update_article`, `list_changelog`, `draft_changelog`,
       `publish_changelog`
 - [x] Manual pass: write three articles, search them from the portal, publish a changelog entry that closes two posts.
-      Done in Playwright (articles on Kasir Pintar Pro, the release on RestoKu, whose posts the seed made), no console
+      Done in Playwright (articles on Kasir Belugro Pro, the release on Tumpiru, whose posts the seed made), no console
       errors; the guest's "Ya" stays marked after a reload
 
 ## Phase 3: widget and Inbox (people only)
@@ -101,8 +101,8 @@ Status: spec, plan, and prototype written 2026-12-02; spec reviewed by 2026-12-0
       `postMessage` with origin checks both ways, unread badge, queue API
 - [x] `/widget/<slug>`: its own document (boot script, then the full widget), not `spaPage()`; with `frame-ancestors` from the product's widget domains (wildcard subdomains); small boot script for the hidden state, full widget on first open; tabs Beranda, Bantuan, Masukan, Pesan
 - [x] One widget-origin matcher for the loader, the iframe's `postMessage` check, and `frame-ancestors`; tests: the
-      wildcard matches `https://a.kasirpintar.id`, not `https://kasirpintar.id`, `https://evilkasirpintar.id`, or
-      `http://a.kasirpintar.id`
+      wildcard matches `https://a.belugro.example`, not `https://belugro.example`, `https://evilbelugro.example`, or
+      `http://a.belugro.example`
 - [x] SSO: JWT verify (HS256, `exp`, `aud` = slug), identify, claim guest data (conversations, posts, comments by
       update; votes and article votes insert-or-ignore, recount; test: a guest's post stays editable after identify),
       logout; tests with expired, too-long (`exp` over 10 minutes), forged, non-HS256, and other-product
@@ -395,7 +395,7 @@ fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same w
   `Db`; `/admin` redirect; slug fixed; `postMessage` origin checks and JWT `aud`; ticket key from `SETTINGS_KEY`;
   deleting a visitor's data; FTS stores its own text; per-IP limits looser; new posts start in `review`.
 - 2026-12-03: open questions answered: one domain per deploy (no product domains, no `portal_host`), wildcard widget
-  domains, AI off until phase 4, demo seed from the prototype's Kasir Pintar and RestoKu.
+  domains, AI off until phase 4, demo seed from the prototype's Kasir Belugro and Tumpiru.
 - 2026-12-03: second review: tokens per browser (`fb_visitor_tokens`, created on the first write), staff never vote,
   article votes table, message `client_id`, agent runs and rules in `feedback_0004_agent`, R2 and `FeedbackAgent` moved
   to the phases that use them, one wildcard origin matcher, JWT `alg` and `exp` checks, `review` posts public, AI
@@ -498,3 +498,9 @@ fb_chunks     source = 'web', source_id = fb_web_pages.id (written in the same w
   post, kept a follow-up from recording it again, and recorded its tokens apart (the Inbox and the daily limit
   unchanged). The v0.5.1 agent fixes held in the widget: one card for a vote and a comment, no second vote or
   repeated comment after "iya tolong dicatat", "kamu" throughout.
+- 2026-12-27: 0.6.3 prepared (small fixes, no new migration of this plugin): visitors no longer get the team's sign-in
+  names (`staff-name.ts`; the public changelog read has no author at all); the product list says "AI belum diatur"
+  until a provider, its key, and a model are set (`ai_ready`, `aiState`); the Inbox, the AI page, the post drawer, the
+  portal, and the widget no longer widen or clip with long names and unbroken text; the demo products are Kasir Belugro
+  and Tumpiru (invented; web search and DNS found no product of that name), and the seed keeps the AI off while it
+  plays conversations. Tried on 0.6.2 data upgraded to this version.
