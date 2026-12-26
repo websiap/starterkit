@@ -84,6 +84,7 @@ export type ClientPlugin = {
   /**
    * A note on the admin Backup page, after the download form: what the file leaves out and how to keep it (files in
    * R2, say). It renders its own block (an `Alert role="note"`); notes show in client order.
+   * It takes the place of the starter's default note for an app with an R2 bucket.
    */
   backupNote?: ComponentType
   /**
