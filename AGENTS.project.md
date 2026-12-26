@@ -1,6 +1,6 @@
-# Project notes: donations
+# Project notes: RuangDerma (`usecase/donations`)
 
-Fundraising app, focused like `usecase/event`: **campaigns, donations and payments**. One organization per deployment; campaigns are run by its internal team. Only the team has accounts (Admin and CS); donors give as guests. Scope is fixed by SPEC's "Scope" section (user decision 2026-11-23): do not add CRM-like features (contacts, follow-up, verification, fundraisers, embeds, tracking, imports) unless the user asks.
+RuangDerma is a fundraising app, focused like `usecase/event`: **campaigns, donations and payments**. One organization per deployment; campaigns are run by its internal team. Only the team has accounts (Admin and CS); donors give as guests. Scope is fixed by SPEC's "Scope" section (user decision 2026-11-23): do not add CRM-like features (contacts, follow-up, verification, fundraisers, embeds, tracking, imports) unless the user asks.
 
 Read in this order: [docs/donations/HANDOFF.md](docs/donations/HANDOFF.md) (where the work stands), this file, [docs/donations/SPEC.md](docs/donations/SPEC.md), [docs/donations/DESIGN.md](docs/donations/DESIGN.md), [docs/donations/PLAN.md](docs/donations/PLAN.md).
 
@@ -41,7 +41,10 @@ Same constants as `tests/helpers.ts` (`bootstrapAdmin`, `PASSWORD`); no new secr
 - **External effects need both switches:** the `DONATIONS_EFFECTS_ENABLED` environment flag and the database pause. A restored database never resumes sends by itself.
 - **Access is checked in `server.ts`** for every list, detail, count, and export: campaigns, bank accounts and reversals are administrator work (`adminActor`); the donation queue and reports are open to every active team account (`actorOf`). Without a session, 401/403.
 - **No DonasiAja migration** (user decision 2026-11-23). Legacy evidence stays outside the repository; never commit donor records, dumps, password hashes, credentials, or private documents.
-- **Browser packages load lazily by dynamic `import()` from esm.sh** with the exact version pinned in the URL (user decision 2026-11-22, correcting the earlier mis-captured record). They are not npm dependencies in `bun.lock`. Applies to `write-excel-file` and the receipt QR alike.
+- **No code from another site** (user decision 2026-12-26, replacing esm.sh). A browser-only package (`write-excel-file`, `uqr`) is a dependency with an exact version, loaded by dynamic `import()` where it is used so the main bundles do not carry it. Turnstile's script, which an administrator turns on, is the only exception.
+- **The name is RuangDerma only where people read it** (user decision 2026-12-26). "Donasi" stays the word for a gift. The branch, the plugin, the Worker `donasi`, `DonasiDb`, the buckets, migrations, routes and invoice numbers never change: installed apps depend on them. The session cookie does follow the name (the starter derives it), so `src/project/worker.ts` still accepts `donasi_session`.
+- **Only an administrator makes accounts.** Every account sees the donors and may mark a donation paid, so `auth.publicSignup` stays hidden and off (`src/project/settings.overrides.ts`).
+- **Release notes:** every release adds a section to `src/project/release-notes.md`.
 - **Reference branches:** `usecase/event` for workspace and payment-screen interactions and the Duitku integration; `usecase/infaqlink` and `usecase/qris-bridge` for payments, webhooks, and alarms. Reuse ideas, not their domain tables.
 - **Language exception:** `docs/donations/spec-interactive.html` and the prototypes in `docs/donations/prototypes/` are written in Indonesian, as presentation aids for Indonesian-speaking stakeholders (prototype code comments stay English). It is not a source of truth: the English markdown documents are, and they win on any disagreement. Every other doc follows the English rule in AGENTS.md.
 - **Handoff:** at the end of every session, or when work stops mid-step, rewrite `docs/donations/HANDOFF.md` (replace it, do not append) in the same commit as the work.

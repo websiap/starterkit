@@ -1,4 +1,4 @@
-# Fundraising application requirements
+# RuangDerma: application requirements
 
 ## Scope (user decision, 2026-11-23)
 
@@ -9,6 +9,8 @@ In scope:
 - Campaigns: categories, story and updates, cover, the eight form variants, target, deadline, unique code, publish/archive, the public listing and campaign page.
 - Donations: guest checkout (donors have **no accounts**), the private invoice link, transfer proof and report, the public receipt (kuitansi), the donor and prayer list.
 - Payments: manual bank transfer confirmed by the team, and Duitku (PLAN phase 4, not built yet).
+- The app is called **RuangDerma** (user decision 2026-12-26; "Donasi" before). "Donasi" stays the word for a gift, and the technical names stay `donasi`/`donations`.
+- Joining the team: only an administrator makes accounts. Signing up is always closed, by password and through Google (user decision 2026-12-26).
 - The team: administrators (campaigns, bank accounts, settings, users, backup, reversals) and CS members (the donation queue, confirming transfers, reports). Every CS sees every donation; there is no per-campaign assignment. A CS contacts a donor through a `wa.me` link from the donation's detail.
 - Reports with XLSX export, spam limit and Turnstile, the floating WhatsApp button, timezone/currency/brand/receipt settings.
 
