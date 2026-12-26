@@ -3,6 +3,8 @@
 //
 //   1. fetch origin; list the usecases whose `origin/usecase/<name>` has commits after its latest tag, or no tag yet;
 //   2. pick one or more, then patch, minor or major for each (a first release starts from 0.0.0);
+//      show the release notes that commit has for the version (scripts/lib/release-notes.ts), and ask when an app of
+//      the installer (src/project/installer.json) has none;
 //   3. confirm the summary; then, one tag at a time: a lightweight tag on the tip of `origin/usecase/<name>`, push only
 //      that tag, and check that the remote tag points at that commit.
 //
@@ -11,6 +13,7 @@
 // moved, and no GitHub Release is published (AGENTS.md, "Releasing a project branch"). --dry-run stops at the summary.
 import { spawnSync } from 'node:child_process'
 import { cancel, confirm, intro, isCancel, log, multiselect, note, outro, select } from '@clack/prompts'
+import { missingNotes, releaseNotes, RELEASE_NOTES_FILE } from './lib/release-notes'
 
 type Version = [number, number, number]
 type Bump = 'patch' | 'minor' | 'major'
@@ -83,6 +86,15 @@ function usecases(): Usecase[] {
   })
 }
 
+/** The notes for `version` in the commit to tag. A mistake in the file stops here: the build would refuse it after the tag. */
+function notesAt(usecase: Usecase, version: string): string | null {
+  try {
+    return releaseNotes(git(['show', `${usecase.commit}:${RELEASE_NOTES_FILE}`], { allowFail: true }), version)
+  } catch (error) {
+    return fail(`${usecase.name} (${short(usecase.commit)}): ${(error as Error).message}`)
+  }
+}
+
 function actionsUrl(): string | undefined {
   const match = /github\.com[:/](.+?)(?:\.git)?$/.exec(git(['remote', 'get-url', 'origin']))
   return match ? `https://github.com/${match[1]}/actions/workflows/release.yml` : undefined
@@ -118,7 +130,15 @@ for (const usecase of picked) {
     initialValue: usecase.latest ? 'patch' : 'minor',
     options: (['patch', 'minor', 'major'] as const).map(kind => ({ value: kind, label: `${kind} → ${show(bump(from, kind))}` })),
   }))
-  plan.push({ usecase, tag: `${usecase.name}/v${show(bump(from, kind))}` })
+  const version = show(bump(from, kind))
+  const notes = notesAt(usecase, version)
+  if (notes) note(notes, `${usecase.name}: release notes for ${version}`)
+  // Only the installer shows notes: an app it does not list needs none.
+  else if (git(['ls-tree', '--name-only', usecase.commit, 'src/project/installer.json'])) {
+    log.warn(`${usecase.name} (${short(usecase.commit)}): ${missingNotes(version)}`)
+    if (!dryRun && !stopIfCancelled(await confirm({ message: `${usecase.name}: release ${version} without notes?`, initialValue: false }))) { cancel('Nothing pushed.'); process.exit(0) }
+  }
+  plan.push({ usecase, tag: `${usecase.name}/v${version}` })
 }
 
 // A remote tag is never moved; a local one is reused only when it already points at the same commit.
