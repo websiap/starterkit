@@ -159,7 +159,8 @@ All tables live in `Db` (`MemokitDb`) with prefix `mk_` and migrations `memokit_
 - Invalid `memory_type`: `Tipe memori tidak valid.`
 - Invalid `importance` (outside `0`–`1`): `Nilai kepentingan harus antara 0 sampai 1.`
 - Too many tags (>20) or invalid tag length: `Maksimal 20 tag, masing-masing 1–40 karakter.`
-- **Privacy filter**: before saving, indexing or embedding, scan user text on all paths (including documents, MCP, API and import) for known secret patterns (OpenAI/Anthropic/GitHub/Cloudflare/AWS keys, `Bearer` tokens, private key blocks, `.env` `SECRET`/`PASSWORD`/`TOKEN` assignments).
+- **Privacy filter**: before saving, indexing or embedding, scan user text on all paths (including documents, MCP, API and import) for known secret patterns (OpenAI/Anthropic/GitHub/Cloudflare/AWS keys, `Bearer` tokens, private key blocks, `.env` `SECRET`/`PASSWORD`/`TOKEN` assignments) and for passwords, PINs, and similar codes in ordinary Indonesian, Malay, and English sentences (`spoken-secrets.ts`).
+  - A sentence is masked only when it has a name (`kata sandi`, `PIN`, `kode akses`, ...), a link (`adalah`, `itu`, `yaitu`, `:`, `=`, ...), and a value that looks like a secret (digits, letters with digits or symbols, a quoted word, or a lone word after `kata sandi:`). Masking cannot be undone, so an unclear case stays as typed; `privacy.test.ts` lists both sides. Text stored earlier is not rewritten; it is masked before embedding, in both modes.
   - In `mask` mode (default, admin setting `memokit.privacyMode`): replace matched secret with `[RAHASIA_DISEMBUNYIKAN]` and record `redacted: true` in the response.
   - In `strict` mode: reject the write with `400` and `Memori ditolak karena mengandung rahasia atau kunci API.`
 - **Tombstone check**: normalize content (lowercase, NFKC, collapse whitespace, strip punctuation) and hash with SHA-256. If a tombstone exists for `(user_id, normalized_hash)`, refuse create/update/import with `409`: `Memori ini pernah ditolak dan ada di Daftar Tolak. Hapus dari Daftar Tolak terlebih dahulu jika ingin menyimpannya lagi.`
@@ -237,6 +238,7 @@ Memokit uses the starter's `src/features/mcp/` plugin (`/mcp`, OAuth 2.0 + PKCE,
 
 **Actions**:
 - **Vector sync**: runs in batches (up to 32 items per batch) via DO `alarm` (scheduled when new writes occur or periodically) or manual button. Processes `mk_vector_deletes` first, then embeds unindexed/changed `mk_memories` and `mk_doc_chunks` via Workers AI and upserts to Vectorize with metadata `{ user_id, space_id, entity_type }`.
+- **Semantic search off**: turning `memokit.semanticSearch` off empties the index of this app. The alarm removes every id the database ever gave out (100 per call, 10 calls per round, a second between rounds; an hour after a failure) and continues where it stopped (progress in the object's key-value storage, not in backups). A sync asks for the setting again before each batch, so no text is sent after it. Turning it on fills the index again. `/app/maintenance` and `GET /api/memokit/status` (`index`: `on`, `emptying`, `empty`, `off`) show the state.
 - **Dream cycle**:
   1. Recomputes `decay_score` for unpinned memories based on age, importance, and `access_count`.
   2. Rebuilds `mk_doc_links` from `[[doc-slug]]` references.
@@ -297,5 +299,6 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-15 | Personal API keys under `/api/v1/memokit/*`: `read` key succeeds on GET/recall and gets 403 on writes; `write` key mutates own data; revoked key gets 401. |
 | TC-16 | Browser check: `/app`, detail drawer, `/app/spaces`, `/app/docs`, `/app/graph`, `/app/maintenance`, and `/app/api-keys` work cleanly at desktop width and 360 px. |
 | TC-17 | `recall` drops Vectorize neighbours below the `memokit.semanticMinScore` cosine floor (default `0.5`, admin-tunable), so a query unrelated to the stored memories returns `total: 0` rather than padding the list. |
+| TC-18 | Turning semantic search off empties the index in bounded steps that survive a failure, off-on-off, edits, and deleted notes or accounts, also after an update from 0.1.6; turning it on fills it again. |
 
 Plus: `bun run init-project --check`, `bun run check`, and `bun run test` pass.
