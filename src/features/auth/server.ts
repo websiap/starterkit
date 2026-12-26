@@ -4,12 +4,12 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { applyFilter } from '@/server/filters'
 import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, pinOf, secretLabel, secretWord, sessionDays } from '@/app.config'
 import { DELETE_WORD } from './contract'
-import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, DeleteAccountResult, SessionStatus, UpdateUserInput, UserStats } from './contract'
+import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthUser, AuthUserResult, AuthUsersResult, CreateGoogleUserInput, CreateUserInput, DeleteAccountResult, SessionStatus, UpdateUserInput, UserStats } from './contract'
 import { t } from '@/locale'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 // `email` is a project's login identifier; profile_email stores Google's verified contact email separately.
-type UserRow = Omit<AuthUser, 'must_change_password' | 'active' | 'email' | 'has_password'> & { must_change_password: number; active: number; display_name_custom: number; profile_email: string; email?: string | null; password_hash?: string }
+type UserRow = Omit<AuthUser, 'must_change_password' | 'active' | 'email' | 'has_password' | 'google_waiting'> & { must_change_password: number; active: number; display_name_custom: number; profile_email: string; email?: string | null; password_hash?: string; google_waiting?: string | null }
 type Credentials = UserRow & { password_hash: string }
 
 /**
@@ -52,8 +52,8 @@ export function accountName(user: { username: string; email?: string | null }): 
 }
 
 function publicUser(user: UserRow, passwordEnabled = true): AuthUser {
-  const email = user.profile_email || user.email
-  return { id: user.id, username: accountName(user), ...(user.password_hash !== undefined ? { has_password: user.password_hash !== NO_PASSWORD } : {}), ...(user.display_name ? { display_name: user.display_name } : {}), ...(user.avatar_url ? { avatar_url: user.avatar_url } : {}), ...(email ? { email } : {}), role: user.role, must_change_password: passwordEnabled && user.must_change_password === 1, active: user.active === 1, created_at: user.created_at }
+  const email = user.google_waiting || user.profile_email || user.email
+  return { id: user.id, username: accountName(user), ...(user.password_hash !== undefined ? { has_password: user.password_hash !== NO_PASSWORD } : {}), ...(user.display_name ? { display_name: user.display_name } : {}), ...(user.avatar_url ? { avatar_url: user.avatar_url } : {}), ...(email ? { email } : {}), role: user.role, must_change_password: passwordEnabled && user.must_change_password === 1, active: user.active === 1, created_at: user.created_at, ...(user.google_waiting ? { google_waiting: true } : {}) }
 }
 
 /** A valid username, lowercased, or null. For plugins that create accounts. */
@@ -471,8 +471,19 @@ function recordGoogleEmail(sql: SqlStorage, userId: number, address: string, own
 }
 
 /**
+ * The account that waits for the first Google login with `address` (`addGoogleMember`). Only a member account that
+ * nobody can open yet: one with a password or a Google identity is somebody's already.
+ */
+const waitingAccount = (sql: SqlStorage, address: string) => sql.exec<Credentials>(`SELECT users.* FROM auth_google_waiting
+  JOIN users ON users.id = auth_google_waiting.user_id
+  WHERE auth_google_waiting.email = ? AND users.role = 'member' AND users.password_hash = ?
+    AND NOT EXISTS (SELECT 1 FROM auth_google_identities WHERE user_id = users.id)`, address, NO_PASSWORD).toArray()[0]
+
+/**
  * The Worker has already checked Google userinfo and email_verified. The account is the one Google's `sub` belongs to.
- * A new `sub` gets its own account, never one found by email, unless ProjectConfig `accountPerEmail` lets it join.
+ * A new `sub` takes over the account an admin added for its address, if Google is the authority for that address.
+ * Otherwise it gets its own account, never one found by email, unless ProjectConfig `accountPerEmail` lets it join.
+ * An address that matches no waiting account and one Google is not the authority for get the same answer.
  */
 export async function googleLogin(storage: Storage, sub: unknown, email: unknown, name?: unknown, picture?: unknown, hd?: unknown): Promise<AuthSessionResult> {
   const address = emailValue(email)
@@ -498,11 +509,13 @@ export async function googleLogin(storage: Storage, sub: unknown, email: unknown
       JOIN users ON users.id = auth_google_identities.user_id WHERE auth_google_identities.sub = ?`, sub).toArray()[0]
     const joined = !user && PROJECT.accountPerEmail && owned ? joinable(verifiedAccounts(storage.sql, address)) : null
     if (joined && 'error' in joined) return joined
-    if (joined) user = joined
+    const waiting = !user && !joined && owned ? waitingAccount(storage.sql, address) : undefined
+    if (joined ?? waiting) user = (joined ?? waiting)!
     if (user) {
       if (user.active !== 1) return { error: t('Akun dinonaktifkan.'), status: 403 }
       if (user.must_change_password && passwordAllowed(storage.sql, user.role)) return { error: t('Ganti kata sandi terlebih dahulu.'), status: 403 }
-      if (joined) storage.sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', sub, user.id)
+      if (joined || waiting) storage.sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', sub, user.id)
+      if (waiting) stopWaiting(storage.sql, user.id)
     } else {
       if (!storage.sql.exec("SELECT id FROM users WHERE role = 'admin' LIMIT 1").toArray().length) {
         return { error: t('Selesaikan setup admin terlebih dahulu.'), status: 403 }
@@ -572,9 +585,12 @@ export async function changePassword(storage: Storage, pepper: string, token: st
   })
 }
 
+/** The Google email an account waits for, of the `users` row in an outer query. */
+const WAITING_EMAIL = '(SELECT auth_google_waiting.email FROM auth_google_waiting WHERE auth_google_waiting.user_id = users.id)'
+
 /** The accounts table in /admin/users. `search` is the raw query string of the request. */
 const USER_LIST: ListSpec = {
-  search: `(username || ' ' || display_name || ' ' || profile_email${BY_EMAIL ? " || ' ' || coalesce(email, '')" : ''})`,
+  search: `(username || ' ' || display_name || ' ' || profile_email${BY_EMAIL ? " || ' ' || coalesce(email, '')" : ''} || ' ' || coalesce(${WAITING_EMAIL}, ''))`,
   sort: { username: `coalesce(nullif(display_name, ''), ${NAME}) COLLATE NOCASE`, role: 'role', status: 'active', created_at: 'created_at' },
   defaultSort: '-created_at',
   facets: {
@@ -589,7 +605,7 @@ export async function listUsers(storage: Storage, token: string | null, search: 
   return storage.transactionSync(() => {
     const actor = administrator(storage.sql, hash)
     if ('error' in actor) return actor
-    const columns = `id, username, display_name, profile_email, ${BY_EMAIL ? 'email, ' : ''}role, must_change_password, active, created_at`
+    const columns = `id, username, display_name, profile_email, ${BY_EMAIL ? 'email, ' : ''}role, must_change_password, active, created_at, ${WAITING_EMAIL} AS google_waiting`
     const page = listPage<UserRow>(storage.sql, 'users', columns, USER_LIST, query)
     const passwords = getSetting(storage.sql, 'auth.loginMode') !== 'google-only'
     return { items: page.items.map(user => publicUser(user, passwords || user.role === 'admin')), total: page.total }
@@ -616,7 +632,48 @@ function createInput(value: unknown): CreateUserInput | null {
   return { username, password: input.password, role: input.role, display_name: name }
 }
 
+function createGoogleInput(value: object): CreateGoogleUserInput | null {
+  const { google_email, display_name = '', role = 'member', ...rest } = value as Record<string, unknown>
+  const address = emailValue(google_email)
+  const name = displayName(display_name)
+  return address && name !== null && role === 'member' && !Object.keys(rest).length ? { google_email: address, display_name: name } : null
+}
+
+/** Whether an account has `address`: as its login, its contact email, one it proved, or one it waits for. */
+function emailTaken(sql: SqlStorage, address: string): boolean {
+  return sql.exec(`SELECT 1 FROM users WHERE profile_email = ?1${BY_EMAIL ? ' OR email = ?1' : ''}
+    UNION ALL SELECT 1 FROM auth_verified_emails WHERE email = ?1
+    UNION ALL SELECT 1 FROM auth_google_waiting WHERE email = ?1 LIMIT 1`, address).toArray().length > 0
+}
+
+const stopWaiting = (sql: SqlStorage, userId: number) => { sql.exec('DELETE FROM auth_google_waiting WHERE user_id = ?', userId) }
+
+/**
+ * In Google-only mode an admin adds a member by its Google email. The account has no password and waits: the first
+ * Google login with that address takes it over (`googleLogin`), in either login mode and while signup is closed.
+ */
+async function addGoogleMember(storage: Storage, token: string | null, value: object): Promise<AuthUserResult> {
+  const input = createGoogleInput(value)
+  if (!input) return { error: t('Isi email Google yang valid. Nama boleh kosong, paling banyak 200 karakter.'), status: 400 }
+  const tokenHash = await sessionHash(token)
+  return storage.transactionSync(() => {
+    const { sql } = storage
+    const actor = administrator(sql, tokenHash)
+    if ('error' in actor) return actor
+    if (passwordAllowed(sql, 'member')) return { error: t('Menambah pengguna dengan email Google hanya bisa saat Mode login adalah Google-only.'), status: 403 }
+    const { google_email: address, display_name: name } = input
+    if (emailTaken(sql, address)) return { error: t('Email ini sudah dipakai akun lain.'), status: 409 }
+    const created = insertUser(sql, BY_EMAIL ? address : googleUsername(sql, address), NO_PASSWORD, 'member', false)
+    if ('error' in created) return created
+    sql.exec('INSERT INTO auth_google_waiting (email, user_id) VALUES (?, ?)', address, created.id)
+    if (name) sql.exec('UPDATE users SET display_name = ?, display_name_custom = 1 WHERE id = ?', name, created.id)
+    return { user: publicUser({ ...created, display_name: name || created.display_name, google_waiting: address }, false) }
+  })
+}
+
+/** Adds an account with a temporary password, or a member by its Google email (`CreateGoogleUserInput`). */
 export async function createUser(storage: Storage, pepper: string, token: string | null, value: unknown): Promise<AuthUserResult> {
+  if (value && typeof value === 'object' && 'google_email' in value) return addGoogleMember(storage, token, value)
   const input = createInput(value)
   if (!input) return { error: pinOf('member') ? t('Isi {nameWord} yang valid, password {passwordRule} (admin) atau {memberRule} (member), dan peran admin atau member.', { nameWord: NAME_WORD, passwordRule: PASSWORD_RULE, memberRule: secretRule('member') }) : t('Isi {nameWord} yang valid, password {passwordRule}, dan peran admin atau member.', { nameWord: NAME_WORD, passwordRule: PASSWORD_RULE }), status: 400 }
   const tokenHash = await sessionHash(token)
@@ -706,10 +763,15 @@ export async function updateUser(storage: Storage, pepper: string, token: string
     // With member PINs, a role change needs the other kind: a PIN must not open an admin account. An account without a password (Google) has nothing to replace.
     const replaces = role !== user.role && !!pinOf('member') && user.password_hash !== NO_PASSWORD
     if (input.password !== undefined ? !validSecret(input.password, role) : replaces) return { error: replaces ? t('Isi {rule} baru untuk peran ini.', { rule: secretRule(role) }) : t('Isi {rule}.', { rule: secretRule(role) }), status: 400 }
+    // Whoever takes over a waiting account is known only by an address an admin typed: never an admin account.
+    const waits = storage.sql.exec('SELECT 1 FROM auth_google_waiting WHERE user_id = ?', id).toArray().length > 0
+    if (waits && !hash && role === 'admin') return { error: t('Akun ini masih menunggu login Google pertama. Ubah perannya setelah orangnya masuk.'), status: 409 }
     const active = input.active === undefined ? user.active : Number(input.active)
     if ((role !== 'admin' || active !== 1) && isLastAdmin(storage.sql, user)) return { error: t('Admin aktif terakhir tidak dapat dinonaktifkan atau diturunkan.'), status: 409 }
     storage.sql.exec(`UPDATE users SET role = ?, active = ?, password_hash = ?, must_change_password = ? WHERE id = ?`,
       role, active, hash ?? user.password_hash, hash ? 1 : user.must_change_password, id)
+    // With a password it is a normal account: a Google login no longer takes it over.
+    if (waits && hash) stopWaiting(storage.sql, id)
     // An empty name clears it: the username shows again, and a later Google login may set one.
     if (input.display_name !== undefined) storage.sql.exec('UPDATE users SET display_name = ?, display_name_custom = ? WHERE id = ?', input.display_name, input.display_name ? 1 : 0, id)
     if (role !== user.role || active !== 1 || hash) storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', id)
