@@ -150,7 +150,8 @@ a { color: inherit; }
 .k-stock { font-size: .875rem; opacity: .7; }
 .k-detail h2 { margin: .5rem 0 0; padding-top: .75rem; border-top: 1px solid rgb(0 0 0 / .1); font-size: .75rem; letter-spacing: .04em;
   text-transform: uppercase; opacity: .6; }
-.k-description { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-size: .9375rem; }
+.k-text.k-description { padding: 0; font-size: .9375rem; }
+.k-text img { max-width: 100%; height: auto; }
 .k-buy { position: sticky; bottom: 1rem; }
 .k-closed { margin: 0; padding: .75rem; border-radius: var(--k-radius); background: #fff; color: #b3382b; text-align: center; font-size: .875rem; font-weight: 500; }
 .k-cta { display: block; width: 100%; padding: .875rem 1rem; border: 2px solid var(--k-button); border-radius: var(--k-radius); background: var(--k-button);

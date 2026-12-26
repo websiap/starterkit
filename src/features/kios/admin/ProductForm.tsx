@@ -29,6 +29,7 @@ import { FLASH_STATES, flashState, type FlashSale } from '../flash'
 import { formatTime, fromLocalTime, toLocalTime } from '../time'
 import { fromLocal, toLocal } from './BlockForm'
 import { FilesField } from './FilesField'
+import { HtmlField } from './HtmlField'
 import { ImageField } from './ImageField'
 
 const API = '/api/admin/kios/produk'
@@ -149,7 +150,7 @@ export default function ProductForm() {
       <Section title="Rincian">
         <Field id="p-image" label="Gambar" hint="JPG, PNG, WebP, atau GIF, maksimal 2 MB."><ImageField id="p-image" value={f.imageKey} onChange={(imageKey) => set({ imageKey })} onError={setFailure} /></Field>
         <Field id="p-title" label="Judul"><Input id="p-title" maxLength={PRODUCT_LIMITS.title} value={f.title} onChange={(e) => set({ title: e.target.value })} /></Field>
-        <Field id="p-description" label="Deskripsi"><Textarea id="p-description" className="min-h-28" value={f.description} onChange={(e) => set({ description: e.target.value })} /></Field>
+        <Field id="p-description" label="Deskripsi (boleh HTML)" hint="Tanpa tag, teks tampil persis seperti diketik. Skrip, iframe, dan form dibuang saat disimpan."><HtmlField id="p-description" value={f.description} onChange={(description) => set({ description })} onError={setFailure} /></Field>
       </Section>
       <Section title="File atau link" description="Dikirim ke pembeli setelah membayar. Maksimal 10, ukuran file unggahan maksimal 25 MB.">
         <FilesField id="p-file" files={f.files} max={PRODUCT_LIMITS.files} tooMany={PRODUCT_MESSAGES.tooManyFiles} onError={setFailure} onBusy={busyUpload}

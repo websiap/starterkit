@@ -1,6 +1,7 @@
 // Pages and blocks: the SQL and rules behind /admin/halaman (SPEC 5). Runs only inside the Durable Object.
 // The block data arrives already read by `readBlockData` (blocks.ts) in the route; positions and pages are checked here.
 import { getSetting } from '@/features/settings/server'
+import { imagesIn } from './description'
 import { priceText } from './product'
 import { duplicateProduct, softDeleteProduct } from './products'
 import { LIMITS, MESSAGES, type Block, type BlockAction, type BlockInput, type BlockType, type Editor, type Page, type Written } from './contract'
@@ -100,15 +101,15 @@ export function deletePage(sql: SqlStorage, id: number): Written<true> | null {
 
 /** The R2 image keys a block's data points at. */
 export function imageKeys(data: Record<string, unknown>): string[] {
-  return [data.imageKey, data.thumbnailKey].filter((k): k is string => typeof k === 'string' && k !== '')
+  return [data.imageKey, data.thumbnailKey, ...(typeof data.html === 'string' ? imagesIn(data.html) : [])].filter((k): k is string => typeof k === 'string' && k !== '')
 }
 
 /** Of `keys`, those no block, product, add-on, or profile uses any more (duplicated blocks share an image). */
 export function unusedKeys(sql: SqlStorage, keys: string[]): string[] {
   return [...new Set(keys)].filter((key) => !sql.exec(
-    `SELECT 1 FROM kios_blocks WHERE json_extract(data, '$.imageKey') = ?1 OR json_extract(data, '$.thumbnailKey') = ?1
+    `SELECT 1 FROM kios_blocks WHERE json_extract(data, '$.imageKey') = ?1 OR json_extract(data, '$.thumbnailKey') = ?1 OR instr(json_extract(data, '$.html'), ?1)
      UNION ALL SELECT 1 FROM kios_profile WHERE avatar_key = ?1 OR banner_key = ?1 OR json_extract(theme, '$.bgImageKey') = ?1
-     UNION ALL SELECT 1 FROM kios_products WHERE image_key = ?1
+     UNION ALL SELECT 1 FROM kios_products WHERE image_key = ?1 OR instr(description_html, ?1)
      UNION ALL SELECT 1 FROM kios_product_files WHERE file_key = ?1
      UNION ALL SELECT 1 FROM kios_addon_files WHERE file_key = ?1 LIMIT 1`, key).toArray().length)
 }

@@ -3,6 +3,7 @@
 import type { AddonOffer } from './addon'
 import { addonsOf, offersOf, saveAddons } from './addons'
 import type { Block, Written } from './contract'
+import { imagesIn, plainToHtml } from './description'
 import type { ProductFile } from './files'
 import { flashOf, saveFlash, stopFlash } from './flashes'
 import { toBlock, unusedKeys } from './pages'
@@ -12,12 +13,12 @@ type ProductRow = {
   id: number; code: string; title: string; description: string; image_key: string | null; price_type: 'fixed' | 'pwyw'
   price: number; compare_price: number | null; min_price: number; suggested_price: number; stock: number | null
   max_per_order: number | null; button_label: string; layout: Product['layout']; ask_name: Product['askName']; ask_phone: Product['askPhone']
-  questions: string; success_message: string; deleted_at: number | null; addon_required: number
+  questions: string; success_message: string; deleted_at: number | null; addon_required: number; description_html: string | null
 }
 type FileRow = { kind: 'upload' | 'link'; name: string; file_key: string | null; url: string | null; size: number | null }
 
 const COLUMNS = `id, code, title, description, image_key, price_type, price, compare_price, min_price, suggested_price, stock,
-  max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, deleted_at, addon_required`
+  max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, deleted_at, addon_required, description_html`
 
 const row = (sql: SqlStorage, where: string, value: unknown) => sql.exec<ProductRow>(`SELECT ${COLUMNS} FROM kios_products WHERE ${where}`, value).toArray()[0]
 
@@ -25,6 +26,9 @@ export function filesOf(sql: SqlStorage, productId: number): ProductFile[] {
   return sql.exec<FileRow>('SELECT kind, name, file_key, url, size FROM kios_product_files WHERE product_id = ? ORDER BY position', productId).toArray()
     .map((f) => (f.kind === 'upload' ? { kind: 'upload', name: f.name, key: f.file_key!, size: f.size! } : { kind: 'link', name: f.name, url: f.url! }))
 }
+
+/** The description as HTML; one from version 1 is plain text and never read as HTML (TC-58). */
+const htmlOf = (r: ProductRow) => r.description_html ?? plainToHtml(r.description)
 
 const cardOf = (sql: SqlStorage, r: ProductRow): ProductCard => ({
   code: r.code, title: r.title, imageKey: r.image_key ?? '', priceType: r.price_type, price: r.price, comparePrice: r.compare_price,
@@ -35,7 +39,7 @@ function productOf(sql: SqlStorage, r: ProductRow): Product & { blockId: number 
   const block = sql.exec<{ id: number; page_id: number; show_from: number | null; show_until: number | null }>(
     'SELECT id, page_id, show_from, show_until FROM kios_blocks WHERE product_id = ?', r.id).toArray()[0]
   return {
-    ...cardOf(sql, r), id: r.id, description: r.description, suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
+    ...cardOf(sql, r), id: r.id, description: htmlOf(r), suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
     buttonLabel: r.button_label, successMessage: r.success_message, askName: r.ask_name, askPhone: r.ask_phone,
     questions: JSON.parse(r.questions) as Question[], files: filesOf(sql, r.id), addons: addonsOf(sql, r.id), addonRequired: r.addon_required === 1, deleted: r.deleted_at !== null,
     showFrom: block?.show_from ?? null, showUntil: block?.show_until ?? null, blockId: block?.id ?? null, pageId: block?.page_id ?? null,
@@ -65,16 +69,16 @@ function writeFiles(sql: SqlStorage, productId: number, files: ProductFile[]) {
 
 const fields = (p: ProductInput) => [p.title, p.description, p.imageKey || null, p.priceType, p.price, p.comparePrice, p.minPrice, p.suggestedPrice,
   p.stock, p.maxPerOrder, p.buttonLabel, p.layout, p.askName, p.askPhone, JSON.stringify(p.questions), p.successMessage, p.addonRequired ? 1 : 0] as const
-const SET = `title = ?, description = ?, image_key = ?, price_type = ?, price = ?, compare_price = ?, min_price = ?, suggested_price = ?,
+const SET = `title = ?, description_html = ?, image_key = ?, price_type = ?, price = ?, compare_price = ?, min_price = ?, suggested_price = ?,
   stock = ?, max_per_order = ?, button_label = ?, layout = ?, ask_name = ?, ask_phone = ?, questions = ?, success_message = ?, addon_required = ?`
 
-const keysOf = (p: Pick<Product, 'imageKey' | 'files' | 'addons'>) => [p.imageKey, ...[...p.files, ...p.addons.flatMap((a) => a.files)].map((f) => (f.kind === 'upload' ? f.key : ''))].filter(Boolean)
+const keysOf = (p: Pick<Product, 'imageKey' | 'files' | 'addons' | 'description'>) => [p.imageKey, ...imagesIn(p.description), ...[...p.files, ...p.addons.flatMap((a) => a.files)].map((f) => (f.kind === 'upload' ? f.key : ''))].filter(Boolean)
 
 /** Adds a product and its block at the end of a page. Null: no such page. */
 export function addProduct(sql: SqlStorage, pageId: number, input: ProductInput): Written<{ product: Product; block: Block }> | null {
   if (!sql.exec('SELECT 1 FROM kios_pages WHERE id = ?', pageId).toArray().length) return null
   const code = newCode(sql)
-  const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_products (code, title, description, image_key, price_type, price, compare_price, min_price,
+  const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_products (code, title, description_html, image_key, price_type, price, compare_price, min_price,
     suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, ...fields(input)).one()
   writeFiles(sql, id, input.files)
@@ -107,11 +111,12 @@ export function stopProductFlash(sql: SqlStorage, id: number): Product | false |
 
 /** Duplicating a product block makes a new product: new code, same fields, files, and add-ons, stock copied (SPEC 5), no flash sale (SPEC 17). */
 export function duplicateProduct(sql: SqlStorage, productId: number): number {
-  const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_products (code, title, description, image_key, price_type, price, compare_price, min_price,
+  const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_products (code, title, description_html, image_key, price_type, price, compare_price, min_price,
     suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required)
-    SELECT ?, substr(title || ' (salinan)', 1, 100), description, image_key, price_type, price, compare_price, min_price, suggested_price, stock,
+    SELECT ?, substr(title || ' (salinan)', 1, 100), description_html, image_key, price_type, price, compare_price, min_price, suggested_price, stock,
       max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required FROM kios_products WHERE id = ? RETURNING id`,
   newCode(sql), productId).one()
+  sql.exec('UPDATE kios_products SET description = (SELECT description FROM kios_products WHERE id = ?) WHERE id = ?', productId, id)
   sql.exec(`INSERT INTO kios_product_files (product_id, position, kind, name, file_key, url, size)
     SELECT ?, position, kind, name, file_key, url, size FROM kios_product_files WHERE product_id = ?`, id, productId)
   saveAddons(sql, id, addonsOf(sql, productId).map((a) => ({ ...a, id: null })))
@@ -148,7 +153,7 @@ export function productPage(sql: SqlStorage, code: string): ProductPage | null {
     `SELECT b.show_from, b.show_until FROM kios_blocks b JOIN kios_pages g ON g.id = b.page_id
      WHERE b.product_id = ? AND b.visible = 1 AND g.visible = 1`, r.id).toArray()[0]
   if (!block) return null
-  return { ...cardOf(sql, r), id: r.id, description: r.description, buttonLabel: r.button_label, suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
+  return { ...cardOf(sql, r), id: r.id, description: htmlOf(r), buttonLabel: r.button_label, suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
     askName: r.ask_name, askPhone: r.ask_phone, questions: JSON.parse(r.questions) as Question[], showFrom: block.show_from, showUntil: block.show_until,
     addons: offersOf(sql, r.id), addonRequired: r.addon_required === 1 }
 }

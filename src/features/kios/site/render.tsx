@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { cacheControlUntil } from '../cache'
+import { plainText } from '../description'
 import { atMoment, nextFlashChange } from '../flash'
 import { blockShows } from '../blocks'
 import { productViewOf, storefrontOf } from '../public-cache'
@@ -44,7 +45,7 @@ export async function renderProduct(c: Context<Env>, code: string, checkout = fa
     return storePage(c, { title: `Checkout ${product.title} · ${name}`, path: `${productPath(product.code)}/checkout`, cacheControl, noindex: true, theme, script: 'checkout' },
       <CheckoutView data={{ ...data, product }} name={name} now={now} />)
   }
-  return storePage(c, { title: `${product.title} · ${name}`, description: product.description, path: productPath(product.code), cacheControl, theme, script: atMoment(product, now).sale ? 'product' : undefined },
+  return storePage(c, { title: `${product.title} · ${name}`, description: plainText(product.description), path: productPath(product.code), cacheControl, theme, script: atMoment(product, now).sale ? 'product' : undefined },
     <ProductPageView data={{ ...data, product }} name={name} now={now} />)
 }
 

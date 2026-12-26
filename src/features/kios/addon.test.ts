@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { putSetting } from '@/features/settings/server'
 import { ADDON_MESSAGES } from './addon'
 import { invalidateStorefront } from './cache'
@@ -218,6 +218,6 @@ describe('what a buyer gets', () => {
     await save(p, { addons: [], addonRequired: false })
     expect(await env.FILES.head(KEY)).not.toBeNull()
     await save(twin, { addons: [], addonRequired: false })
-    expect(await env.FILES.head(KEY)).toBeNull()
+    await vi.waitFor(async () => expect(await env.FILES.head(KEY)).toBeNull())
   })
 })

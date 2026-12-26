@@ -55,7 +55,7 @@ describe('digital products', () => {
     expect(page.status).toBe(200)
     expect(page.text).toContain('<h1>E-Book Resep Hemat</h1>')
     expect(page.text).toContain('Sisa 5')
-    expect(page.text).toContain('40 resep harian.\nLengkap.')
+    expect(page.text).toContain('<p>40 resep harian.<br>\nLengkap.</p>')
     // Files and links are for buyers only: never on a public page.
     expect(store.text + page.text).not.toContain('drive.google.com')
   })

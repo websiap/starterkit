@@ -7,8 +7,8 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/ui/components/sheet'
-import { Textarea } from '@/ui/components/textarea'
 import type { BasicBlockType, Block } from '../contract'
+import { HtmlField } from './HtmlField'
 import { ImageField } from './ImageField'
 import { BLOCK_LABELS } from './labels'
 
@@ -58,7 +58,7 @@ export function BlockForm({ draft, onClose, onSave }: { draft: Draft | null; onC
     </>,
     text: <>
       <Field id="f-html" label="Teks (boleh HTML)" hint="Skrip, iframe, dan form dibuang saat disimpan.">
-        <Textarea id="f-html" className="min-h-48 font-mono text-xs" value={text('html')} onChange={(e) => set('html', e.target.value)} />
+        <HtmlField id="f-html" value={text('html')} onChange={(html) => set('html', html)} onError={setError} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         {input('color', 'Warna teks', { placeholder: '#1f2a24' })}

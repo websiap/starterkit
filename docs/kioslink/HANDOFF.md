@@ -5,14 +5,14 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-26)
 
 - Goal: version 2, "complete the digital product" (SPEC sections 16 to 25, PLAN phases 10 to 17), approved by the user on 2026-12-26.
-- Done: requirements and plan; phases 11 (flash sale) and 12 (add-ons).
+- Done: requirements and plan; phases 11 (flash sale), 12 (add-ons), and 13 (formatted descriptions).
 - Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, on origin's merge of `main` (`bdd37e6`) plus local commits, **not pushed**.
 - Version 1 is released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17); not deployed anywhere.
 - Checks on 2026-12-26: `bun run check` and `bun run test` pass.
 
 ## Next
 
-1. PLAN phase 13, formatted descriptions, step 13.1; then the phases in order, each finished (tests, browser check, this file) before the next.
+1. PLAN phase 14, import from lynk.id, step 14.1; then the phases in order, each finished (tests, browser check, this file) before the next.
 2. Only the user can do: 14.5 (import with their own lynk.id key), 16.5 (real Meta and GA4 ids), a real Duitku payment. Do not ask for keys.
 3. Push, deploy, or release only when the user asks. The next release also needs `src/project/release-notes.md`, new in the starter.
 
@@ -27,6 +27,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
   - Worker: `http.ts` (route helpers, `orderAnswer` delivers queued mail), `media.ts`, `product-input.ts`, admin APIs under `routes/api/admin/kios/` (also `pembayaran`, `pesanan`, `pesanan/csv`, `pesanan/:number`, `pesanan/:number/aksi`), public APIs `POST /api/kios/pesanan`, `/api/kios/pesanan/:number/transfer`, and `/api/kios/pesanan/:number/online`, Duitku's callback `/api/webhook/duitku`, the checkout's `POST /api/kios/voucher`, the beacon's `POST /api/kios/hit`, admin `/api/admin/kios/statistik` and `beranda`, admin `/api/admin/kios/voucher` and `voucher/:id`, Area Pembeli `/member` and `/member/unduh/:fileId` with `/api/kios/member/{kode,masuk,keluar}` (cookie `kios_pembeli`), admin `pembayaran/tes` (Uji koneksi), public pages `/`, `/h/:slug`, `/p/:code`, `/p/:code/checkout`, `/pesanan/:number`, `/media/:key`.
   - Flash sale: `flash.ts` (rules, `atMoment`: the price at a moment), `flashes.ts` (SQL), `site/flash.ts` (countdown), `site/produk.ts` (product page's script). Cached data holds a sale's times; every page and order asks for the price at its own moment.
   - Add-ons: `addon.ts` (rules, `chosenAddons`), `addons.ts` (SQL; ids stay when a product is saved, an ordered add-on is only marked removed), `files.ts` and `admin/FilesField.tsx` (files and links of products and add-ons).
+  - Formatted text: `description.ts` (`typedHtml`, `plainToHtml`, `plainText`, `imagesIn`), `product-input.ts` (`descriptionInput` sanitises), `admin/HtmlField.tsx`. `description_html` null means the plain text of version 1.
   - Storefront: `site/Storefront.tsx` (also the inline view and click beacon; each block sits in a `.k-block[data-block]` with `display: contents`), `site/Order.tsx` (checkout and order page), `site/checkout.ts` (their only script), `site/render.tsx`, `site/store.css`, `site/icons.tsx`, `site/fonts/`.
   - Admin: `admin/Halaman.tsx`, `admin/ProductForm.tsx`, `admin/Tampilan.tsx`, `admin/Pesanan.tsx` (`/admin/pesanan`, `?order=` opens the drawer), `admin/Pembayaran.tsx` (`/admin/settings/payment`), `admin/Voucher.tsx` (`/admin/voucher`, sidebar group "Penjualan"), `Beranda.tsx`, `Statistik.tsx` (`/admin/statistik`, `?hari=`, `?blok=`), `PeriodTabs.tsx`, `BlockForm.tsx`, `ImageField.tsx`, `labels.ts`, `AppHome.tsx`; `app/image.ts`.
   - Tests: `kios`, `blocks`, `sanitize`, `media`, `halaman`, `tampilan`, `products`, `orders`, `online`, `buyers`, `vouchers`, `stats` (`*.test.ts`).

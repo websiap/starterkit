@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 13, step 13.1. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 14, step 14.1. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -137,8 +137,8 @@ Exit: a buyer adds an extra, pays one total, and gets its files; a buyer without
 
 Reuse: `kios` `sanitize.ts` with its tests, the text block's form (`BlockForm.tsx`), `ImageField.tsx` for the upload, `unusedKeys` in `pages.ts`.
 
-- [ ] 13.1 Migration `kios_0010_descriptions` (`description_html`, null for old text); plain text to HTML in `description.ts`; sanitised in the route like the text block; page, meta description, duplicate, `unusedKeys`.
-- [ ] 13.2 One HTML field for the text block and the product form, with format buttons and image upload.
+- [x] 13.1 Migration `kios_0010_descriptions` (`description_html`, null for old text); plain text to HTML in `description.ts`; sanitised in the route like the text block; page, meta description, duplicate, `unusedKeys`.
+- [x] 13.2 One HTML field for the text block and the product form, with format buttons and image upload.
 
 Exit: a creator formats a description, and every description of version 1 looks as before. Tests: TC-57, TC-58, TC-59, TC-60.
 
@@ -215,3 +215,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: The user approved version 2 with changes: the creator chooses whether visitors are asked before tracking, and formatted descriptions come in before the import (phase 13, later phases moved by one). No prototypes.
 - 2026-12-26: Phase 11, flash sale (TC-26 to TC-31): `flash.ts` (rules, price at a moment), `flashes.ts`, `expectedTotal` with every order, countdown, cache time cut at a sale's start and end. Checked in the browser at 360 px and desktop, also a price change and the end of a sale while the checkout is open.
 - 2026-12-26: Phase 12, add-ons (TC-32 to TC-36): `addon.ts`, `addons.ts`, `files.ts` (one reader for product and add-on files), `/member/unduh/add-on/:id`. Checked in the browser at 360 px and desktop: form with an upload, required choice, order, order page, Area Pembeli download.
+- 2026-12-26: Phase 13, formatted descriptions (TC-57 to TC-60): `description.ts`, `admin/HtmlField.tsx` (also in the text block), images counted in `unusedKeys`. Checked in the browser at 360 px and desktop.

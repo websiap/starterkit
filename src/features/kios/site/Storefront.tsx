@@ -221,7 +221,7 @@ export function ProductPageView({ data, name, now }: { data: ProductView & { pro
         {product.stock !== null && <p class={soldOut ? 'k-soldout' : 'k-stock'}>{soldOut ? 'Stok habis' : `Sisa ${product.stock}`}</p>}
         {!product.sale && !(product.priceType === 'fixed' && product.price === 0 && !product.addons.some((a) => a.price > 0)) && runningVouchers(data).map((v) =>
           <p class="k-voucher">Pakai voucher <b>{v.code}</b>: potongan {voucherValue(v)}{v.minTotal ? `, minimal belanja ${rp(v.minTotal)}` : ''}.</p>)}
-        {product.description && <><h2>Deskripsi</h2><p class="k-description">{product.description}</p></>}
+        {product.description && <><h2>Deskripsi</h2><div class="k-text k-description">{raw(product.description)}</div></>}
       </div>
     </article>
     <div class="k-buy">

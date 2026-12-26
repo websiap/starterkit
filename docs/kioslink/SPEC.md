@@ -463,8 +463,9 @@ Plus: `bun run check` and `bun run test` pass.
 Section 3 already said sanitised HTML; version 1 stored and showed plain text. From version 2 a description has formatting and images.
 
 - The product form uses the text block's editor and the same sanitiser (section 5). Both forms get buttons that put tags around the selected text (Tebal, Miring, Judul, Daftar, Link) and **Sisipkan gambar**, which uploads an image (same types and size as other images).
-- A description typed without a single tag is plain text: line breaks stay, `<` and `&` show as typed.
-- A description from before version 2 is never read as HTML. It shows as it did, and the form opens it converted (line breaks as `<br>`, special characters escaped), so saving changes nothing a visitor sees.
+- A description typed without a single tag is plain text: line breaks stay, `<` and `&` show as typed. It is saved as a paragraph, so the form shows HTML the next time.
+- Line breaks typed between words stay when the description also has formatting. (The text block keeps its behaviour from version 1: there a line break needs `<br>` or a paragraph.)
+- A description from before version 2 is never read as HTML. It shows as it did, and the form opens it converted (a paragraph with line breaks as `<br>`, special characters escaped), so saving changes nothing a visitor sees.
 - Checkout, cards, emails, and the CSV do not show the description, as today. The page's meta description is its text without tags.
 - An uploaded image is removed from storage when no description or text block uses it any more.
 - At most 100.000 characters of HTML. Error: "Deskripsi maksimal 100.000 karakter."

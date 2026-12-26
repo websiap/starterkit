@@ -294,4 +294,10 @@ export const migrations = [
   ) WITHOUT ROWID;
   CREATE INDEX kios_order_addons_addon ON kios_order_addons(addon_id);`,
   },
+  {
+    // Formatted descriptions (SPEC 25), sanitised. Null: not saved since version 1, whose plain text in `description` is
+    // converted when read. It is not converted here: escaped text could pass that column's limit and stop the Worker.
+    name: 'kios_0010_descriptions',
+    sql: 'ALTER TABLE kios_products ADD COLUMN description_html TEXT CHECK(length(description_html) <= 100000);',
+  },
 ]

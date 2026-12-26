@@ -12,7 +12,7 @@ export const ASK_MODES = { required: 'Wajib', on: 'Boleh kosong', off: 'Tidak di
 export type AskMode = keyof typeof ASK_MODES
 
 export const PRODUCT_LIMITS = {
-  title: 100, description: 50_000, files: 10, price: 100_000_000,
+  title: 100, description: 100_000, files: 10, price: 100_000_000,
   stock: 1_000_000, maxPerOrder: 100, button: 30, success: 1000, questions: 5, question: 100, ...FILE_LIMITS,
 }
 export const DEFAULT_BUTTON = 'Beli Sekarang'
@@ -21,6 +21,7 @@ export const PRODUCT_MESSAGES = {
   ...FILE_MESSAGES,
   title: 'Judul wajib diisi.',
   titleTooLong: 'Judul maksimal 100 karakter.',
+  descriptionTooLong: 'Deskripsi maksimal 100.000 karakter.',
   files: 'Tambahkan minimal satu file atau link.',
   tooManyFiles: 'Maksimal 10 file dan link.',
   price: 'Harga minimal Rp1.000 atau 0 untuk gratis.',
@@ -43,7 +44,7 @@ export const PRODUCT_MESSAGES = {
 
 export type Question = { label: string; required: boolean }
 
-/** A product as the form sends it once the route has read it (uploads checked in R2). The description is plain text. */
+/** A product as the form sends it once the route has read it (uploads checked in R2). The description is HTML, sanitised there (SPEC 25). */
 export type ProductInput = {
   title: string; description: string; imageKey: string
   priceType: 'fixed' | 'pwyw'; price: number; comparePrice: number | null; minPrice: number; suggestedPrice: number
@@ -82,8 +83,8 @@ export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value:
   const title = text(r.title)
   if (!title) return fail(M.title)
   if (title.length > PRODUCT_LIMITS.title) return fail(M.titleTooLong)
-  const description = typeof r.description === 'string' ? r.description.replace(/\r\n?/g, '\n').trim() : ''
-  if (description.length > PRODUCT_LIMITS.description) return fail('Deskripsi maksimal 50.000 karakter.')
+  const description = typeof r.description === 'string' ? r.description.trim() : ''
+  if (description.length > PRODUCT_LIMITS.description) return fail(M.descriptionTooLong)
   const imageKey = text(r.imageKey)
   if (imageKey && !MEDIA_KEY.test(imageKey)) return fail(M.image)
 
