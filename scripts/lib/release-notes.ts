@@ -9,6 +9,8 @@
 
 export const RELEASE_NOTES_FILE = 'src/project/release-notes.md'
 export const RELEASE_NOTES_MAX = 2000
+/** A project with this file is an app of the installer catalog, which shows the notes of each version. */
+export const INSTALLER_FILE = 'src/project/installer.json'
 
 const HEADING = /^##(?!#)(.*)$/
 const VERSION = /^\d+\.\d+\.\d+$/
@@ -33,6 +35,16 @@ export function releaseNotes(text: string, version: string): string | null {
   if (notes && notes.length > RELEASE_NOTES_MAX) {
     throw new Error(`${RELEASE_NOTES_FILE}: the text of ${version} has ${notes.length} characters, at most ${RELEASE_NOTES_MAX} are allowed.`)
   }
+  return notes
+}
+
+/**
+ * The notes to release `version` with. An app of the catalog must have them: throws when they are missing or empty.
+ * Another project may have none (null). `read` gives a file of the commit to release, or null when it does not exist.
+ */
+export function notesToRelease(read: (path: string) => string | null, version: string): string | null {
+  const notes = releaseNotes(read(RELEASE_NOTES_FILE) ?? '', version)
+  if (!notes && read(INSTALLER_FILE) !== null) throw new Error(missingNotes(version))
   return notes
 }
 
