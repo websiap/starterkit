@@ -9,7 +9,7 @@ Versi ini menjelaskan apa yang tidak ikut di file backup, dan memperbaiki tampil
 
 Yang perlu Anda lakukan: kalau ada lampiran penting, buka emailnya dan unduh lampirannya ke komputer Anda. File backup tidak menyimpannya.
 
-Email, alamat, dan pengaturan Anda tidak berubah. Anda bisa kembali ke versi 0.1.2 kapan saja.
+Email, alamat, dan pengaturan Anda tidak berubah.
 
 ## 0.1.2
 Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu dari menu Backup. Isinya antara lain akun, alamat, label, dan teks email, tetapi bukan lampirannya.

@@ -5,7 +5,7 @@ Rewrite this file at the end of every session.
 ## Where the work stands
 
 - **2026-12-27**, branch `usecase/mailbox`, worktree `../websiap-starterkit-mailbox`. Last release: `mailbox/v0.1.2` (2026-12-26, `56bc042de3`; installer package uploaded, no GitHub Release, no deploy). All planned phases (PLAN 0 to 5) are built.
-- **Ready for 0.1.3, committed but not pushed, tagged, or built**: the notes are in `src/project/release-notes.md`. No migration and no changed default since v0.1.2, so going back to 0.1.2 works. What changed:
+- **Ready for 0.1.3, committed but not pushed, tagged, or built**: the notes are in `src/project/release-notes.md`. No migration and no changed default since v0.1.2, so the data keeps the shape 0.1.2 knows; the installer has no button for going back, so the notes do not promise it. What changed:
   - `backupNote` (`admin/BackupNote.tsx`): attachments, `.eml`, and formatted text are not in the backup, and how to keep an attachment.
   - `GET /emails/:id` answers `lost_files` (one R2 `list`, `files.ts`); the reading pane shows the text and names what is gone. Before, a restored mail showed a JSON error in the frame and dead download links. SPEC "R2".
   - The front page, the empty inbox, and the guide say the inbox is shared. Tests: `lost-files.test.ts`.
