@@ -4,11 +4,11 @@ import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
 import { defineSettings } from '@/features/settings/define'
 import { buildRegistry } from '@/features/settings/registry'
-import { adminSettings, publicSettings, readSetting, saveSettings } from '@/features/settings/server'
+import { adminSettings, getSecret, publicSettings, readSetting, saveSettings } from '@/features/settings/server'
 import { database, lockOf } from '@/server/db'
 import { SIGNUP_EDITABLE, accountSession, bootstrapAdmin, loginName } from '../../../tests/helpers'
 
-const fake = buildRegistry({
+const modules = {
   '/f/site.ts': { default: defineSettings({
     sections: [{ id: 'site', title: 'Situs', order: 0 }],
     settings: {
@@ -27,9 +27,10 @@ const fake = buildRegistry({
   }) },
   '/f/ai.ts': { default: defineSettings({
     sections: [{ id: 'ai', title: 'AI', order: 200 }],
-    settings: { 'ai.openaiKey': { section: 'ai', type: 'secret', label: 'API key' } },
+    settings: { 'ai.openaiKey': { section: 'ai', type: 'secret', label: 'API key', env: 'OPENAI_KEY_FOR_TEST' } },
   }) },
-})
+}
+const fake = buildRegistry(modules)
 
 const inMain = <R>(callback: (storage: DurableObjectStorage) => R | Promise<R>) =>
   runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage))
@@ -94,6 +95,28 @@ describe('reading', () => {
   it('throws for an unregistered key and for a secret', async () => {
     await expect(read('nope.nothing')).rejects.toThrow(/nope\.nothing/)
     await expect(read('ai.openaiKey')).rejects.toThrow(/secret/i)
+  })
+})
+
+describe('a setting the project hides', () => {
+  const hiding = buildRegistry(modules, { 'auth.publicSignup': { hidden: true }, 'ai.openaiKey': { hidden: true } })
+  const row = (key: string, value: unknown) => inMain(storage => { storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, 'now')", key, JSON.stringify(value)) })
+
+  it('ignores a value saved before, while one its declaration hides still reads what is stored', async () => {
+    const { token } = await admin()
+    await save(token, 'auth', { 'auth.publicSignup': true })
+    await row('site.internal', 7)
+    const values = () => inMain(storage => [readSetting(storage.sql, hiding, 'auth.publicSignup'), publicSettings(storage.sql, hiding)['auth.publicSignup'], readSetting(storage.sql, hiding, 'site.internal'), publicSettings(storage.sql, hiding)['site.internal']])
+    expect(await values()).toEqual([false, false, 7, 7])
+    expect(await read('auth.publicSignup')).toBe(true)
+    expect(await inMain(storage => saveSettings(storage, env, token, 'auth', { 'auth.publicSignup': true }, hiding))).toMatchObject({ status: 422 })
+    expect(await inMain(storage => adminSettings(storage, env, token, hiding))).not.toHaveProperty(['settings', 'auth.publicSignup'])
+  })
+
+  it('reads a hidden secret from the environment only', async () => {
+    await row('ai.openaiKey', 'ciphertext')
+    expect(await inMain(storage => getSecret(storage, env, 'ai.openaiKey', hiding))).toBeNull()
+    expect(await inMain(storage => getSecret(storage, { OPENAI_KEY_FOR_TEST: 'dari-env' }, 'ai.openaiKey', hiding))).toBe('dari-env')
   })
 })
 

@@ -38,7 +38,7 @@ function storedValue(definition: SettingDefinition, row: Row | undefined): { val
 export function stateOf(registry: Registry, rows: Map<string, Row>, key: string): SettingState {
   const definition = registry.settings[key as keyof Registry['settings']]!
   const row = rows.get(key)
-  const stored = storedValue(definition, row)
+  const stored = registry.fixed.has(key) ? undefined : storedValue(definition, row)
   return stored
     ? { value: stored.value, isDefault: false, updated_at: row!.updated_at, updated_by: row!.updated_by }
     : { value: (definition as { default?: unknown }).default, isDefault: true, updated_at: null, updated_by: null }
@@ -53,7 +53,7 @@ export function readSetting(sql: SqlStorage, registry: Registry, key: string): u
   return stateOf(registry, new Map(row ? [[key, row]] : []), key).value
 }
 
-/** Typed read of one setting: the saved value, or the default when nothing valid is saved. No cache; the database is in this process. */
+/** Typed read of one setting: the saved value, or the default when nothing valid is saved or the project hides it. No cache; the database is in this process. */
 export function getSetting<K extends keyof SettingValues>(sql: SqlStorage, key: K, registry: Registry = defaultRegistry): SettingValues[K] {
   return readSetting(sql, registry, key) as SettingValues[K]
 }

@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { LOGIN, PROJECT } from '@/app.config'
 import type { AuthUser } from '@/features/auth/contract'
-import { PASSWORD, STARTER_ACCOUNTS, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { SIGNUP_EDITABLE, PASSWORD, STARTER_ACCOUNTS, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 // ProjectConfig `memberPin: 6`, whatever this project sets: members sign in with six digits, admins with a password.
 const own = PROJECT.memberPin
@@ -96,7 +96,7 @@ describe.skipIf(!STARTER_ACCOUNTS || LOGIN === 'email')('ProjectConfig memberPin
     expect((await update(cookie, member.id, { role: 'member', active: false })).status).toBe(200)
   })
 
-  it('opens signup with a PIN', async () => {
+  it.skipIf(!SIGNUP_EDITABLE)('opens signup with a PIN', async () => {
     await bootstrapAdmin()
     await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => {
       state.storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('auth.publicSignup', 'true', '')")

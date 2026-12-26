@@ -20,7 +20,7 @@ type Common = {
   /** Indonesian UI label. */
   label: string
   description?: string
-  /** Not shown in the admin form. Still readable by the server. */
+  /** Not shown in the admin form; code reads and may write it (`putSetting`). Hidden by a project's override instead, it is fixed at its default. */
   hidden?: boolean
 }
 
