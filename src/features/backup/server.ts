@@ -1,6 +1,6 @@
 import { APP_NAME } from '@/app.config'
 import type { AuthError } from '@/features/auth/contract'
-import type { BackupInfo, BackupMode } from './contract'
+import type { BackupMode, DatabaseInfo } from './contract'
 import { accountName, administrator, clearAttemptKeys, reserveAttemptKeys, sessionHash, verifyPassword } from '@/features/auth/server'
 import type { Held, WriteLock } from '@/server/lock'
 import { ROWLESS_TABLES, backupFileName, dumpChunks, tableSizes } from './dump'
@@ -13,7 +13,7 @@ const wrongPassword: AuthError = { error: t('Kata sandi salah.'), status: 400 }
 const invalidTicket: AuthError = { error: t('Tiket tidak valid atau kedaluwarsa. Ulangi.'), status: 403 }
 
 /** Size and row counts for the backup page. Admins only. */
-export async function backupInfo(storage: Storage, token: string | null): Promise<BackupInfo | AuthError> {
+export async function backupInfo(storage: Storage, token: string | null): Promise<DatabaseInfo | AuthError> {
   const hash = await sessionHash(token)
   return storage.transactionSync(() => {
     const user = administrator(storage.sql, hash)
