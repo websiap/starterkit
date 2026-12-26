@@ -6,21 +6,24 @@ Read with [AGENTS.md](../../AGENTS.md) and [AGENTS.project.md](../../AGENTS.proj
 
 - **Repository & branch:** `websiap-starterkit-installer` on `usecase/installer`. `git log origin/usecase/installer..` lists what is not pushed: the page drafts of BukuWarga, Donasi, Shopkit, PintasLink, and Acara, one commit each.
 - **Current goal:** fill the app pages on the live site ([PLAN](./website/PLAN.md) §6, [SPEC](./website/SPEC.md) §3.2, §3.9).
-- **Production** runs `f67d49df93`, deployed by the user on 2026-12-26. The user entered both drafts there the same day with `scripts/enter-draft.ts`: Bimbel's page with 7 pictures and its notes, and VaultKit's release notes. **VaultKit's page texts and pictures are not entered yet**: they were written after that. Migration `installer_0008_app_pages` is applied and frozen: an older version refuses to start, so fix forward, no `wrangler rollback`; another column needs a new migration.
-- **Pushed, nothing to deploy:** the whole draft of VaultKit's page ([content/vaultkit.md](./content/vaultkit.md)), a one-line summary for the 26 other apps (`content/<app>.md`), and `scripts/enter-draft.ts` for several apps in one run. The script reads the drafts from this folder.
-- **Whole drafts from before:** resto (0.3.1), school-payment, lms, silsilah (0.2.1), sebarayat (0.1.4), mizwala, absensi (0.4.0). SebarAyat's texts, notes, and `2-gambar-hp` for 0.1.4 are to be entered again (delete the old picture with the caption "Buat dan bagikan langsung dari HP" at `/admin/rilis` first: the script takes a picture with the same caption and kind as already entered).
+- **Production** runs `58302edf83` (notes from the release), deployed by the user on 2026-12-26. Migration `installer_0008_app_pages` is applied and frozen: an older version refuses to start, so fix forward, no `wrangler rollback`; another column needs a new migration.
+- **On the live site** (checked by the orchestrator on 2026-12-26): every whole draft from before wave 2: bimbel, vaultkit, resto, school-payment, lms, silsilah, sebarayat, mizwala, absensi. One thing is missing: SebarAyat's new picture "Buat dan bagikan langsung dari HP" (`2-gambar-hp`, 0.1.4). Delete the old picture with that caption at `/admin/rilis` first: `scripts/enter-draft.ts` takes a picture with the same caption and kind as already entered.
 - **Whole drafts, wave 2, not entered on the live site:** bukuwarga (0.1.0), donations (0.2.2), shopkit (0.1.0), pintaslink (0.1.2), event (0.3.1). Each has its texts, *Dikirim ke mana* with evidence, screenshots with invented data, and notes for every tag. What does not work in an app is written in its draft and was reported, not fixed.
+- **Do not enter Donasi and Shopkit yet:** Donasi is being renamed to RuangDerma (0.2.3), and Shopkit gets 0.1.1. Both are in progress in their own folders; `donations.md` and `shopkit.md` are to be updated after that.
 - **Only a summary so far:** the 19 other apps (`grep -l "Only the summary so far" docs/installer/content/*.md`).
 - **Checked locally (2026-12-26):** `bun run check` and the whole test suite passed (972 passed, 8 skipped), and `bun run init-project --check`. Not tried: a real upgrade on Cloudflare with the new notes.
 - **Browser Run binding:** releases with a `browser` binding (Keepit) can be installed (`browserBinding` in `deploy/script.ts`). Tested against the in-memory account only, not yet with a real install.
-- **Notes from the release:** the installer shows `notes` of `release.json` where an admin wrote none (website SPEC §4.6; `package-notes.test.ts`). The starter's half (`scripts/release.ts` reads `src/project/release-notes.md`) is merged here. No built package with notes was tried yet. Not deployed: the live site ignores the field until then, and `scripts/enter-draft.ts` works with both.
+- **Notes from the release:** the installer shows `notes` of `release.json` where an admin wrote none (website SPEC §4.6; `package-notes.test.ts`). The starter's half (`scripts/release.ts` reads `src/project/release-notes.md`) is merged here. Deployed on 2026-12-26. No built package with notes was tried yet.
 - **Catalog cache:** `/` and `GET /api/releases` keep what they read from R2 (`catalogReads` in `releases.ts`) in the isolate and in Cloudflare's cache per data center, refreshed in the background after 5 minutes. Admin choices show at once. Installing always reads the bucket.
 
 ## Next
 
-First, by the user, after reading [content/vaultkit.md](./content/vaultkit.md): `bun scripts/enter-draft.ts vaultkit --url https://websiap.my.id`. It lists the changes before saving; the notes are there already, so only texts and pictures should be listed. The summaries of all apps can go in the same run: `bun scripts/enter-draft.ts --semua --url https://websiap.my.id`. Then look at the page, and at the dates in both histories: they are the days the files reached R2, so versions uploaded together share one.
+First, by the user:
 
-Then the five drafts of wave 2, after reading them: `bun scripts/enter-draft.ts bukuwarga donations shopkit pintaslink event --url https://websiap.my.id`.
+- SebarAyat's new picture: delete the old one (above), then `bun scripts/enter-draft.ts sebarayat --url https://websiap.my.id`.
+- Three drafts of wave 2, after reading them: `bun scripts/enter-draft.ts bukuwarga pintaslink event --url https://websiap.my.id`. The script lists the changes before saving. Not `--semua` for now: it would include Donasi and Shopkit.
+
+Then, when RuangDerma 0.2.3 and Shopkit 0.1.1 are tagged: check both drafts against the new tags (name, texts, evidence, pictures, notes), and only then enter them.
 
 The next work for an agent, when the user asks: a whole draft for the 19 other apps, one at a time, as [content/README.md](./content/README.md) describes.
 
@@ -60,7 +63,7 @@ After that:
 
 ## Good to know
 
-- The local data of this worktree now holds production's 33 apps and 16 tags, stub release files (they cannot be installed), and the Bimbel and VaultKit drafts.
+- The local data of this worktree holds production's 33 apps and 16 tags, stub release files (they cannot be installed), and the Bimbel and VaultKit drafts.
 - Screenshots for a draft: `contoh.mjs` and `<app>/contoh-isi.mjs` in `content/` fill a throwaway copy of the tag with invented data. An app's own seed may name real banks or places (Acara's does): read it first. Run one heavy process at a time; the computer has crashed from overload.
 - Prototype: `python3 -m http.server 8147 --bind 127.0.0.1 -d docs/installer/prototypes`, then <http://127.0.0.1:8147/>.
 - Its screenshots came from throwaway copies of the released tags (`git archive`), each with its own `.wrangler` and Vite `cacheDir`, filled through the app's API: `scripts/seed.ts` for Bimbel and Donasi, by hand for the other three. Start such dev servers one at a time, or their inspector ports clash.

@@ -90,7 +90,7 @@ Enforced by `src/features/installer/contract.ts` (`PAGE_LIMITS`, `APP_LIMITS`).
 
 1. Put the tag in a throwaway folder (`git archive resto/v0.3.1 | tar xf - -C <folder>`), run `bun install --frozen-lockfile` and `bun run dev --port 5181 --strictPort` there. It has its own empty data. Never use an app's own worktree or a real installation.
 2. Fill it: `bun docs/installer/content/<app>/contoh-isi.mjs http://localhost:5181`. The script makes the local admin account, and refuses a database that already has contents and any address that is not local.
-3. Laptop pictures are 1200×750; phone pictures are 390×780 at 1.5 times the size (585×1170). WebP, Indonesian browser, light colors.
+3. Laptop pictures are 1200×750; phone pictures are 390×780 at 1.5 times the size (585×1170). WebP, Indonesian browser, light colors. Move the mouse off the menus and rows before a picture: what is under it lights up like a second chosen item.
 
 ## Example contents for VaultKit
 
