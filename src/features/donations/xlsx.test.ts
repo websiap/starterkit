@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { excelText, xlsxBlob, xlsxLoader, type Cell, type XlsxColumn, type XlsxWriter } from './xlsx'
+import { excelText, xlsxBlob, type XlsxColumn } from './xlsx'
 
 type Donation = { invoice: string; name: string; whatsapp: string; amount: bigint; currency: 'IDR' | 'MYR'; paidAt: Date }
 const columns: XlsxColumn<Donation>[] = [
@@ -11,6 +11,25 @@ const columns: XlsxColumn<Donation>[] = [
   { header: 'Dibayar', value: row => ({ date: row.paidAt }) },
 ]
 
+/** The parts of a ZIP file by name, read from its central directory. */
+async function unzip(blob: Blob): Promise<Map<string, string>> {
+  const bytes = new Uint8Array(await blob.arrayBuffer()), view = new DataView(bytes.buffer), text = new TextDecoder()
+  let end = bytes.length - 22
+  while (view.getUint32(end, true) !== 0x06054b50) end--
+  const parts = new Map<string, string>()
+  for (let at = view.getUint32(end + 16, true), left = view.getUint16(end + 10, true); left > 0; left--) {
+    const size = view.getUint32(at + 20, true), nameLength = view.getUint16(at + 28, true), local = view.getUint32(at + 42, true)
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
+    const data = new Blob([bytes.slice(start, start + size)])
+    const stored = view.getUint16(at + 10, true) === 0
+    parts.set(text.decode(bytes.slice(at + 46, at + 46 + nameLength)),
+      await new Response(stored ? data : data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text())
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
+  }
+  return parts
+}
+const unescape = (xml: string) => xml.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, '&')
+
 describe('excelText', () => {
   it('defuses what a spreadsheet would read as a formula', () => {
     for (const value of ['=HYPERLINK("http://x")', '+62 812', '-1+1', '@SUM(A1)', '\t=1', '\r=1']) expect(excelText(value)).toBe(`'${value}`)
@@ -19,41 +38,30 @@ describe('excelText', () => {
 })
 
 describe('xlsxBlob', () => {
-  // workerd cannot fetch remote modules, so the loader is replaced here and the test checks what xlsxBlob hands
-  // the writer — the header row, the cell types (a phone number a string, money a number up to 2^53 units, larger
-  // amounts exact as text), the column widths and the sticky header. The real writer's bytes were proven in
-  // Chrome against esm.sh (phase 0 log); the formula defusal itself is covered by excelText above.
-  it('hands the writer a bold header row and typed cells, with the sheet and widths', async () => {
-    const rows: Donation[] = [
-      { invoice: 'INV-1', name: '=cmd|"/c calc"!A0', whatsapp: '6281234567890', amount: 150_000n, currency: 'IDR', paidAt: new Date('2026-11-22T03:04:00Z') },
-      { invoice: 'INV-2', name: 'Siti', whatsapp: '60123456789', amount: 1250n, currency: 'MYR', paidAt: new Date('2026-11-22T03:04:00Z') },
-      { invoice: 'INV-3', name: 'Besar', whatsapp: '6281111111111', amount: 2n ** 53n + 1n, currency: 'IDR', paidAt: new Date('2026-11-22T03:04:00Z') },
-    ]
-    let received: { data?: Cell[][]; options?: { sheet: string; columns: { width: number }[]; stickyRowsCount: number } } = {}
-    const writer: XlsxWriter = (data, options) => {
-      received = { data, options }
-      return { toBlob: () => new Blob(['stub']) }
-    }
-    xlsxLoader.current = async () => writer
-    await xlsxBlob(rows, columns, 'Donasi')
-    const data = received.data!
-    expect(data).toHaveLength(4)
-    expect(data[0]!.map(cell => (cell as { value: string }).value)).toEqual(columns.map(column => column.header))
-    expect(data[0]!.every(cell => (cell as { fontWeight?: string }).fontWeight === 'bold')).toBe(true)
-    expect(data[1]).toEqual([
-      { value: 'INV-1', type: String },
-      { value: "'=cmd|\"/c calc\"!A0", type: String }, // the formula defused before the writer sees it
-      { value: '6281234567890', type: String }, // a phone number is a string, never 6,28E+12
-      { value: 150000, type: Number, format: '#,##0' },
-      { value: 'IDR', type: String },
-      { value: new Date('2026-11-22T03:04:00Z'), type: Date, format: 'dd/mm/yyyy hh:mm' },
+  // The real writer. A file with thousands of rows is compressed in a Web Worker, which workerd does not have; one this
+  // small is not.
+  it('writes a bold, sticky header and typed cells, and no formula', async () => {
+    const paidAt = new Date('2026-11-22T03:04:00Z')
+    const parts = await unzip(await xlsxBlob([
+      { invoice: 'INV-1', name: '=cmd|"/c calc"!A0', whatsapp: '6281234567890', amount: 150_000n, currency: 'IDR', paidAt },
+      { invoice: 'INV-2', name: 'Siti', whatsapp: '60123456789', amount: 1250n, currency: 'MYR', paidAt },
+      { invoice: 'INV-3', name: 'Besar', whatsapp: '6281111111111', amount: 2n ** 53n + 1n, currency: 'IDR', paidAt },
+    ], columns, 'Donasi'))
+    const sheet = parts.get('xl/worksheets/sheet1.xml')!
+    const strings = [...(parts.get('xl/sharedStrings.xml') ?? '').matchAll(/<si>.*?<t[^>]*>(.*?)<\/t>.*?<\/si>/gs)].map(match => unescape(match[1]!))
+    const rows = [...sheet.matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map(row => [...row[1]!.matchAll(/<c ([^>]*)>.*?<v>(.*?)<\/v>.*?<\/c>/gs)]
+      .map(cell => cell[1]!.includes('t="s"') ? strings[Number(cell[2])] : Number(cell[2])))
+    const day = expect.closeTo(46348.1277, 3) // the serial number of 2026-11-22 03:04
+    expect(rows).toEqual([
+      columns.map(column => column.header),
+      ['INV-1', "'=cmd|\"/c calc\"!A0", '6281234567890', 150000, 'IDR', day], // a phone number is text, never 6,28E+12
+      ['INV-2', 'Siti', '60123456789', 12.5, 'MYR', day],
+      ['INV-3', 'Besar', '6281111111111', '9007199254740993', 'IDR', day], // above 2^53: exact as text
     ])
-    expect(data[2]!.at(3)).toMatchObject({ value: 12.5, type: Number, format: '#,##0.00' })
-    expect(data[3]!.at(3)).toMatchObject({ value: '9007199254740993', type: String }) // above 2^53: exact as text
-    expect(received.options).toEqual({ sheet: 'Donasi', columns: columns.map(() => ({ width: 18 })), stickyRowsCount: 1 })
+    expect(sheet).not.toContain('<f>')
+    expect(sheet).toContain('state="frozen"')
+    expect(parts.get('xl/workbook.xml')).toContain('name="Donasi"')
+    const styles = parts.get('xl/styles.xml')!
+    for (const wanted of ['<b/>', '#,##0.00', 'dd/mm/yyyy hh:mm']) expect(styles).toContain(wanted)
   })
-
-  // The real writer's bytes are checked in a real browser (the loader fetches esm.sh there), not in workerd: for
-  // a large archive fflate compresses in a Web Worker, which the Workers runtime does not have (ReferenceError:
-  // Worker is not defined). The file is built in the browser only.
 })

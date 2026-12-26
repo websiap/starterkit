@@ -1,5 +1,5 @@
 // The XLSX export (PLAN phase 7 item 4, DESIGN §8): the browser reads the same scoped rows the report shows, one page
-// at a time, and writes the file with `write-excel-file` (xlsx.ts, loaded from esm.sh only when someone exports). The
+// at a time, and writes the file with `write-excel-file` (xlsx.ts, loaded only when someone exports). The
 // writer escapes user text that a spreadsheet could read as a formula; phone numbers stay text cells; each money
 // column is a spreadsheet number with its currency in a column of its own.
 import type { ReportExportRow, ReportFilter } from './contract'

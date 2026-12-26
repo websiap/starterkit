@@ -7,7 +7,7 @@ import type { ReceiptConfig } from '@/features/donations/invoice'
  * minimum — the invoice id, its payment status, the amount and the campaign — and never shows donor contact data
  * or anything private. The heading, organisation, address, closing note and QR toggle are the administrator's
  * receipt settings (PLAN phase 7 item 5); labels and layout stay here, so a setting is text, never markup. The QR is
- * drawn client-side (public/kuitansi.ts, the esm.sh loader) and encodes this page's own URL, so anyone scanning a
+ * drawn client-side (public/kuitansi.ts) and encodes this page's own URL, so anyone scanning a
  * receipt lands here; the private invoice page stays behind its capability. Printing goes through the browser, which
  * also offers "save as PDF" — there is no server-side PDF renderer.
  */
