@@ -2,6 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
+import { escapeHtml } from '@/features/ulaslink/html'
 import { generateQrSvg } from '@/features/ulaslink/qr'
 
 // The printable card of one business (a page of its own, outside the /app SPA).
@@ -11,6 +12,7 @@ export const GET: Handler<Env> = async (c) => {
   if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
   const business = await database(c.env).ulaslinkGetBusiness(sessionToken(c), id)
   if (!business || 'error' in business) return c.text('Tidak ditemukan', 404)
+  const name = escapeHtml(business.name)
   const reviewUrl = new URL(`/r/${business.slug}`, new URL(c.req.url).origin).toString()
   const qrSvg = await generateQrSvg(reviewUrl)
   return c.html(`<!DOCTYPE html>
@@ -18,7 +20,7 @@ export const GET: Handler<Env> = async (c) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Desain Cetak — ${business.name}</title>
+  <title>Desain Cetak — ${name}</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #e8e8ea; display: flex; flex-direction: column; align-items: center; padding: 2rem 1rem; }
@@ -41,7 +43,7 @@ export const GET: Handler<Env> = async (c) => {
 <body>
   <div class="print-bar"><button class="btn" onclick="window.print()">Cetak / Simpan sebagai PDF</button></div>
   <div class="card">
-    <h1>${business.name}</h1>
+    <h1>${name}</h1>
     <p class="tagline">Bagaimana pengalaman Anda hari ini?</p>
     <div class="qr-wrap">${qrSvg}</div>
     <div class="stars">★★★★★</div>

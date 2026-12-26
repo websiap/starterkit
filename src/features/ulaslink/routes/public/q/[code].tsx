@@ -1,6 +1,9 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { httpUrl } from '@/features/ulaslink/contract'
+import { escapeHtml, scriptJson } from '@/features/ulaslink/html'
+import { mapsApiKey } from '@/features/ulaslink/maps'
 import { verifyQrCode } from '@/features/ulaslink/qr'
 import { sessionToken } from '@/features/auth/http'
 
@@ -22,7 +25,7 @@ export const GET: Handler<Env> = async c => {
     } catch {
       // executionCtx unavailable
     }
-    if (!business.gating_enabled) {
+    if (!business.gating_enabled && httpUrl(business.google_review_url)) {
       return c.redirect(business.google_review_url, 302)
     }
     return c.redirect(`/r/${business.slug}`, 302)
@@ -34,11 +37,8 @@ export const GET: Handler<Env> = async c => {
     return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`, 302)
   }
 
-  const publicSettings = (c.get('publicSettings') ?? {}) as Record<string, unknown>
-  const settingKey = publicSettings['ulaslink.googleMapsApiKey']
-  const apiKey = typeof settingKey === 'string' && settingKey.trim()
-    ? settingKey.trim()
-    : c.env.GOOGLE_MAPS_API_KEY || ''
+  const apiKey = mapsApiKey(c.get('publicSettings'), c.env)
+  const mapsScript = apiKey && `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`
   const html = `<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -83,7 +83,7 @@ export const GET: Handler<Env> = async c => {
       <button id="submit-btn" type="submit">Aktifkan Sekarang</button>
     </form>
   </div>
-  ${apiKey ? `<script src="https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places"></script>` : ''}
+  ${mapsScript ? `<script src="${escapeHtml(mapsScript)}"></script>` : ''}
   <script>
     const form = document.getElementById('activate-form');
     const errBox = document.getElementById('err');
@@ -111,7 +111,7 @@ export const GET: Handler<Env> = async c => {
       errBox.style.display = 'none';
 
       const payload = {
-        code: ${JSON.stringify(code)},
+        code: ${scriptJson(code)},
         name: nameInput.value.trim(),
         googleReviewUrl: urlInput.value.trim(),
         whatsappContact: document.getElementById('wa').value.trim()

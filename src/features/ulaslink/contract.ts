@@ -47,6 +47,16 @@ export type QrLookupResult =
   | { activated: true; id: string; name: string }
   | { activated: true; authorized: false }
 
+/** `value` when it is an http(s) address (never `javascript:` and the like), otherwise undefined. */
+export function httpUrl(value: string): string | undefined {
+  try {
+    const { protocol } = new URL(value)
+    return protocol === 'http:' || protocol === 'https:' ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** An account as the owners page lists it. Owners sign in with their email. */
 export type Owner = {
   id: number

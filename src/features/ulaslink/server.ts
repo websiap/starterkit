@@ -1,4 +1,5 @@
 import type { Business, BusinessWithStats, CreateBusinessInput, QrLookupResult, ScanStats, UpdateBusinessInput } from './contract'
+import { httpUrl } from './contract'
 import { sessionHash } from '@/features/auth/server'
 import { verifyQrCode } from './qr'
 
@@ -42,24 +43,14 @@ export function normalizeWebsite(value: unknown): string | null | undefined {
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   if (!trimmed) return null
-  try {
-    const url = new URL(trimmed)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? trimmed : undefined
-  } catch {
-    return undefined
-  }
+  return httpUrl(trimmed)
 }
 
 export function normalizeReviewUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   if (!trimmed) return undefined
-  try {
-    const url = new URL(trimmed)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? trimmed : undefined
-  } catch {
-    return undefined
-  }
+  return httpUrl(trimmed)
 }
 
 function generateUniqueSlug(sql: SqlStorage, name: string): string {

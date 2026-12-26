@@ -1,6 +1,8 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { httpUrl } from '@/features/ulaslink/contract'
+import { escapeHtml, scriptJson } from '@/features/ulaslink/html'
 import { normalizeWhatsapp } from '@/features/ulaslink/server'
 
 export const GET: Handler<Env> = async c => {
@@ -8,16 +10,14 @@ export const GET: Handler<Env> = async c => {
   if (!slug) return c.text('Halaman tidak ditemukan', 404)
 
   const business = await database(c.env).ulaslinkGetBusinessBySlug(slug)
-  if (!business) return c.text('Halaman tidak ditemukan', 404)
+  // Saving refuses other addresses; checked again because a restored backup can hold anything.
+  if (!business || !httpUrl(business.google_review_url)) return c.text('Halaman tidak ditemukan', 404)
 
   if (!business.gating_enabled || !business.whatsapp_contact) {
     return c.redirect(business.google_review_url, 302)
   }
 
   const waNumber = normalizeWhatsapp(business.whatsapp_contact) ?? ''
-  const escapeHtml = (str: string) =>
-    str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
-
   const safeName = escapeHtml(business.name)
   const html = `<!DOCTYPE html>
 <html lang="id">
@@ -132,10 +132,10 @@ export const GET: Handler<Env> = async c => {
   </div>
 
   <script>
-    const businessName = ${JSON.stringify(business.name)};
-    const googleReviewUrl = ${JSON.stringify(business.google_review_url)};
-    const threshold = ${JSON.stringify(business.rating_threshold)};
-    const whatsappNumber = ${JSON.stringify(waNumber)};
+    const businessName = ${scriptJson(business.name)};
+    const googleReviewUrl = ${scriptJson(business.google_review_url)};
+    const threshold = ${scriptJson(business.rating_threshold)};
+    const whatsappNumber = ${scriptJson(waNumber)};
 
     let selectedRating = 0;
     const stageRate = document.getElementById('stage-rate');
