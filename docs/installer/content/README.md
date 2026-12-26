@@ -9,7 +9,9 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `vaultkit.md` | the whole page of VaultKit, checked against tag `vaultkit/v0.6.0`, and notes for its seven versions |
 | `vaultkit/*.webp` | its screenshots, in the order to upload them |
 | `vaultkit/contoh-isi.json` | invented vault contents, for new screenshots only: never uploaded to the installer |
-| the 31 other `<app>.md` | only the summary so far, with the tag it was checked against |
+| `resto.md`, `resto/*.webp` | the whole page, checked against tag `resto/v0.3.0`, notes for its three versions, and its screenshots |
+| `contoh.mjs`, `resto/contoh-isi.mjs` | scripts that fill a throwaway copy of an app with invented data, for new screenshots: local addresses only |
+| the 30 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
@@ -61,6 +63,12 @@ Enforced by `src/features/installer/contract.ts` (`PAGE_LIMITS`, `APP_LIMITS`).
 - Say what must be done **before** upgrading first.
 - Leave out what cannot be proved from the tag: no numbers of users, no testimonials, no demo that does not exist.
 - Take screenshots from the released tag with its example data, never from a real installation.
+
+## Taking screenshots again
+
+1. Put the tag in a throwaway folder (`git archive resto/v0.3.0 | tar xf - -C <folder>`), run `bun install --frozen-lockfile` and `bun run dev --port 5181 --strictPort` there. It has its own empty data. Never use an app's own worktree or a real installation.
+2. Fill it: `bun docs/installer/content/<app>/contoh-isi.mjs http://localhost:5181`. The script makes the local admin account, and refuses a database that already has contents and any address that is not local.
+3. Laptop pictures are 1200×750; phone pictures are 390×780 at 1.5 times the size (585×1170). WebP, Indonesian browser, light colors.
 
 ## Example contents for VaultKit
 
