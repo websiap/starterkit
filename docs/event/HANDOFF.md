@@ -5,8 +5,7 @@ GelarEvent ("Acara" until 0.3.2) is the app of `usecase/event`, worktree `../web
 
 ## Where the work stands (2026-12-26)
 
-Version **0.3.3 is prepared and committed locally: not pushed, not tagged**. The latest release is `event/v0.3.2`
-(`27f193a850`).
+Version **0.3.3 is released**: tag `event/v0.3.3` on `8fa90b3cc1`; CI and the Release workflow passed.
 
 - **0.3.3 is the rename only**: `appName` and the installer title are GelarEvent; no new migration. "Acara" stays the
   word for an event, and the technical names stay (Worker `acara`, `AcaraDb`, `acara-files`, routes, order codes `AC-`).
@@ -14,14 +13,14 @@ Version **0.3.3 is prepared and committed locally: not pushed, not tagged**. The
   accepts `acara_session`; test in `team-access.test.ts`. Backup files are now called `backup-gelarevent-...`; nothing
   reads that name.
 - Checked: typecheck, all tests, `init-project --check`; a real 0.3.2 app upgraded in place in the same browser (still
-  signed in, check-in link session and its sound choice, order link, tickets), its backup loaded into a new 0.3.3
-  database with an own site name, both at 1440 and 390 wide; the release package builds, with its title and notes.
+  signed in, check-in link session and its sound choice, order link, tickets) and looked at, 1440 and 390 wide; its
+  backup loaded into a new 0.3.3 database with an own site name (requests and page titles, not looked at); the release package builds, with its title and notes.
 
 ## Next
 
-1. Push, then release `event/v0.3.3` (skill `websiap-release`). Only when the user asks.
-2. The app's page in the installer still says "Acara": its draft may follow.
-3. Every planned phase is done. What remains is in "Open items" and PLAN.md "Later": ask the user what to pick up.
+1. The app's page at the installer: the draft (`docs/installer/content/event.md` on `usecase/installer`) is updated to
+   GelarEvent and 0.3.3 in a local commit there. Entering it on the live site is the user's step.
+2. Every planned phase is done. What remains is in "Open items" and PLAN.md "Later": ask the user what to pick up.
 
 ## What exists
 
