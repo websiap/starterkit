@@ -85,6 +85,7 @@ describe('registration', () => {
       state.storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('auth.publicSignup', 'true', 'now')")
     })
     expect(await (await register('first', 'admin')).json()).toMatchObject({ user: { role: 'admin' } })
-    expect(await (await register('second')).json()).toMatchObject({ user: { role: 'member' } })
+    // A project that hides the setting ignores the saved value.
+    expect(await (await register('second')).json()).toMatchObject(SIGNUP_EDITABLE ? { user: { role: 'member' } } : { error: expect.any(String) })
   })
 })
