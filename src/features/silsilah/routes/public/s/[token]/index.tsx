@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { PublicLayout } from '@/public/layout'
 import { tokenHash } from '@/features/silsilah/share-token'
-import { NameLink, SharedFrame } from '@/features/silsilah/shared-view'
+import { Names, SharedFrame } from '@/features/silsilah/shared-view'
 
 /** A shared tree: the names, searchable. The link is the credential, so the page is never cached, indexed, or leaked in a referrer. */
 export const GET: Handler<Env> = async (c) => {
@@ -18,12 +18,12 @@ export const GET: Handler<Env> = async (c) => {
   return c.render(
     <PublicLayout>
       <SharedFrame expiresAt={view.expiresAt} title={view.title}>
-        <form method="get" style="margin:1rem 0">
-          <input aria-label="Cari nama" name="q" placeholder="Cari nama…" style="padding:0.5rem;width:100%;max-width:20rem" type="search" value={q} />
-          <button style="margin-left:0.5rem;padding:0.5rem 1rem" type="submit">Cari</button>
+        <form class="shared-search" method="get" role="search">
+          <input aria-label="Cari nama" name="q" placeholder="Cari nama…" type="search" value={q} />
+          <button class="button" type="submit">Cari</button>
         </form>
-        <p style="font-size:0.9rem;opacity:0.8">{view.total.toLocaleString('id-ID')} orang{view.total > view.people.length ? `, ${view.people.length} pertama ditampilkan` : ''}.</p>
-        <ul style="padding-left:1.25rem">{view.people.map((person) => <li><NameLink person={person} token={token} /></li>)}</ul>
+        <p class="shared-note">{view.total.toLocaleString('id-ID')} orang{view.total > view.people.length ? `, ${view.people.length} pertama ditampilkan` : ''}.</p>
+        <Names people={view.people} token={token} />
       </SharedFrame>
     </PublicLayout>,
   )

@@ -304,7 +304,7 @@
   bottom: calc(100% + 8px);
   width: 320px;
   max-width: calc(100vw - 100px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-  max-height: min(420px, calc(100dvh - 240px));
+  max-height: min(420px, calc(100cqh - 144px));
   overflow: auto;
   overscroll-behavior: contain;
   padding: 16px 8px 8px;
@@ -439,11 +439,9 @@
 }
 
 /* From HERITG shell.css: the frame, toolbar, and view switcher around the canvas. */
-.canvas-frame {
-  height: 100%;
-  position: relative;
-  width: 100%;
-}
+/* Its size comes from the page (TreePage.tsx): a height here is outside Tailwind's layers and would beat the page's
+   classes. A size container, so the menus inside fit the frame (cqw, cqh), which cuts off what leaves it. */
+.canvas-frame { container-type: size; }
 .canvas-controls {
   bottom: max(18px, env(safe-area-inset-bottom, 0px));
   display: flex;
@@ -459,12 +457,12 @@
   min-width: 0;
 }
 
-.family-view-summary { display: flex; align-items: center; gap: 8px; min-height: 44px; max-width: min(340px, calc(100vw - 340px)); padding: 0 12px; border-radius: 12px; background: var(--base); color: var(--brand-deep); box-shadow: var(--shadow-soft); font-size: 0.82rem; }
+.family-view-summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--base); color: var(--brand-deep); box-shadow: var(--shadow-soft); font-size: 0.82rem; }
 .family-view-summary > svg { flex-shrink: 0; }
 .family-view-summary-mode { font-weight: 600; white-space: nowrap; }
 .family-view-summary:hover, .family-view-summary[aria-expanded="true"] { background: var(--elevated); }
 .family-view-summary[aria-expanded="true"] .family-view-chevron { transform: rotate(180deg); }
-.family-view-options { position: absolute; bottom: calc(100% + 12px); left: 0; width: min(304px, calc(100vw - 44px)); max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-radius: 16px; background: var(--base); box-shadow: var(--shadow-soft); }
+.family-view-options { position: absolute; bottom: calc(100% + 12px); left: 0; width: min(304px, calc(100cqw - 36px)); max-height: calc(100cqh - 92px); overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-radius: 16px; background: var(--base); box-shadow: var(--shadow-soft); }
 .family-view-empty { margin: 12px 8px 4px; font-size: 0.8rem; color: var(--subtle); line-height: 1.5; }
 .family-view-options .focus-person-popover { position: static; margin-top: 8px; box-shadow: none; }
 
@@ -638,14 +636,4 @@
   object-fit: cover;
   object-position: center;
   width: 100%;
-}
-
-.sr-only {
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  padding: 0;
-  position: absolute;
-  width: 1px;
-  white-space: nowrap;
 }

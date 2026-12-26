@@ -24,7 +24,7 @@ export const GET: Handler<Env> = async (c) => {
         <NameList label="Mantan pasangan" people={view.formerPartners} token={token} />
         <NameList label="Anak" people={view.children} token={token} />
         <NameList label="Saudara" people={view.siblings} token={token} />
-        <p style="margin-top:1.5rem"><a href={`/s/${token}`}>← Semua orang</a></p>
+        <a class="shared-back" href={`/s/${token}`}>← Semua orang</a>
       </SharedFrame>
     </PublicLayout>,
   )

@@ -123,16 +123,21 @@ export default function TreePage() {
   ]
   const setLimit = (kind: keyof GenerationLimits, value: string) => setLimits((current) => ({ ...current, [kind]: value === 'all' ? null : Number(value) }))
 
-  return <div className="space-y-4">
-    <OfflineNotice />
-    <PageHeader title={title} description={`${people.length} orang · ${relationships.length} hubungan`}
-      actions={<>
-        {canEdit ? <Button onClick={() => setEditing('new')}><UserRoundPlus />Tambah orang</Button> : null}
-        <Button onClick={() => setDisplayOpen(true)} variant="outline"><SlidersVertical />Tampilan</Button>
-      </>} />
+  // The page is as high as the screen and the sheet takes what the header leaves. Around it: the shell's top bar and
+  // padding, and below, on a phone, 1rem and the bottom bar (3.5rem). The negative margin gives back the rest of the
+  // shell's bottom padding, so nothing scrolls behind the sheet. A grid, not a flex column: there Chromium takes the
+  // height of the frame as 0 in the menus' cqh.
+  return <div className="-mb-10 grid min-h-[calc(100svh-9.25rem-env(safe-area-inset-bottom))] grid-cols-1 grid-rows-[auto_1fr] gap-4 md:mb-0 md:min-h-[calc(100svh-8.5rem)]">
+    <div className="space-y-4">
+      <OfflineNotice />
+      <PageHeader title={title} description={`${people.length} orang · ${relationships.length} hubungan`}
+        actions={<>
+          {canEdit ? <Button onClick={() => setEditing('new')}><UserRoundPlus />Tambah orang</Button> : null}
+          <Button onClick={() => setDisplayOpen(true)} variant="outline"><SlidersVertical />Tampilan</Button>
+        </>} />
+    </div>
 
-    {/* On a phone the bottom bar (3.5rem) and the page header sit around the sheet: it ends above the bar. */}
-    <div className="silsilah-tree canvas-frame relative h-[calc(100svh-17rem)] min-h-[420px] overflow-hidden rounded-xl border md:h-[calc(100svh-10rem)]">
+    <div className="silsilah-tree canvas-frame min-h-[420px] overflow-hidden rounded-xl border">
       <div className={`canvas-chart-layer${mode === 'fan' && !empty ? ' is-hidden' : ''}`} aria-hidden={mode === 'fan' && !empty} inert={mode === 'fan' && !empty}>
         <SvgTreeCanvas
           actionsVisible
