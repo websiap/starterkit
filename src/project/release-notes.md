@@ -5,9 +5,9 @@ Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh back
 
 Penting: orang luar tidak bisa lagi mendaftar sendiri. Dulu ada pengaturan "Pendaftaran publik", yang awalnya mati. Kalau pengaturan itu menyala, siapa pun yang mendaftar bisa melihat, mengubah, dan menghapus semua link Anda. Sekarang pengaturan itu dihapus dan pendaftaran selalu tertutup, juga kalau dulu menyala.
 
-Yang perlu Anda lakukan: kalau "Pendaftaran publik" pernah menyala, periksa daftar akun. Halamannya tidak ada di menu, karena aplikasi ini dibuat untuk satu pemilik. Buka alamat aplikasi Anda dengan tambahan /admin/users di belakangnya, misalnya https://alamat-anda/admin/users. Akun yang sudah ada tidak dihapus otomatis. Nonaktifkan akun yang tidak Anda kenal.
+Yang perlu Anda lakukan: kalau "Pendaftaran publik" pernah menyala, buka menu Pengguna, yang sekarang tampil di menu samping, dan periksa daftar akun. Akun yang sudah ada tidak dihapus otomatis. Nonaktifkan akun yang tidak Anda kenal.
 
-Kalau Anda ingin menambah orang, admin bisa melakukannya di halaman yang sama dengan tombol "Tambah pengguna". Ingat, setiap akun bisa melihat dan mengubah semua link.
+Kalau Anda ingin menambah orang, tekan "Tambah pengguna" di halaman itu. Ingat, setiap akun bisa melihat dan mengubah semua link.
 
 - Kotak pencarian link tidak lagi menghapus spasi atau huruf saat Anda sedang mengetik.
 - Di HP, menu samping langsung tertutup setelah Anda memilih halaman.

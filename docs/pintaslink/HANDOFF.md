@@ -8,7 +8,7 @@ Updated 2026-12-26.
 - Phases 1 to 4 are built (links, redirect, QR codes, counting, analytics), and phase 5 up to the deploy (MCP tools, README). Pushed on `usecase/pintaslink` and released up to `pintaslink/v0.1.2`. **Not deployed.** The web installer lists it through `src/project/installer.json`; `v0.1.0` is the same app without that file, so it is not listed.
 - Branch made from `origin/main` at `55b7076ad`, worktree `../websiap-starterkit-pintaslink`.
 - **Done, committed, not pushed, not released**: Public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account sees and changes all links. The notes of 0.1.3 are in `src/project/release-notes.md`; that version also carries the starter's changes since v0.1.2, with new migrations, so there is no way back to v0.1.2.
-- An admin can still add a person on `/admin/users`. That page works but is not in the menu (`nav.hide` in `src/project/config.ts`), so the release notes give its address. Waiting for the user: keep it so, or remove that line to show the menu.
+- An admin adds a person on `/admin/users`, the menu Pengguna. It is in the sidebar since 2026-12-26 (approved by the user); before, `nav.hide` left it out.
 - Checks: `bun run check`, all tests, and `bun run init-project --check` pass (2026-12-26).
 
 ## Next

@@ -26,7 +26,7 @@ Public or multi-tenant service, teams and link ownership, a public guide, Bitly'
 ## 3. Accounts and access
 
 - One owner, who signs in as the starter's admin. Public signup is closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count. An admin can still add an account on `/admin/users`.
-- `areas: 'combined'`: one app, with the starter's management pages in the same sidebar. The Users page is hidden from the sidebar (`nav.hide`).
+- `areas: 'combined'`: one app, with the starter's management pages in the same sidebar. The sidebar shows them, Pengguna included, to admins only.
 - Links belong to the installation, not to an account: no owner column, no ownership checks, no per-member views. Any signed-in account would see everything. If other people ever need separate links, that is a new migration and a new section here.
 
 ## 4. Links
