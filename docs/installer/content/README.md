@@ -17,7 +17,9 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `lms/contoh-isi.mjs`, `lms/contoh-video.html` | invented courses with drawn covers, and the drawing shown in the place of YouTube's player in the screenshots |
 | `silsilah.md`, `silsilah/*.webp` | the whole page, checked against tag `silsilah/v0.2.0`, notes for its three versions, and its screenshots |
 | `silsilah/contoh-isi.mjs`, `silsilah/contoh-foto-*.jpg` | an invented family with drawn portraits, for new screenshots |
-| the 27 other `<app>.md` | only the summary so far, with the tag it was checked against |
+| `sebarayat.md`, `sebarayat/*.webp` | the whole page, checked against tag `sebarayat/v0.1.2`, notes for its three versions, and its screenshots |
+| `sebarayat/contoh-isi.mjs` | stores the app's own list of chosen verses for the screenshot of the admin's page; no verse is typed |
+| the 26 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
