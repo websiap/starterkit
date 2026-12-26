@@ -736,7 +736,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
 | A workspace switcher at the top of the sidebar (organization, outlet) | `sidebarHeader` in a plugin's `client.ts` (it receives the brand link to keep) |
-| A note on the Backup page (uploaded files are not in the file) | `backupNote` in a plugin's `client.ts` |
+| The note on the Backup page that uploaded files are not in the file (the starter shows a general one when the Worker has an R2 bucket) | `backupNote` in a plugin's `client.ts`, shown in its place |
 | A page for one task at a time (a cashier's screen): sidebar folded, no breadcrumb or search button | `focus` in a plugin's `client.ts` (a test on the path) |
 | The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
 | What each admin may do (staff permissions) | `adminAccess` in the plugin's `plugin.ts` refuses API requests; `navVisible` in its `client.ts` hides sidebar entries |
