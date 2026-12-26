@@ -1,6 +1,7 @@
 // A PO List period for tests: two resellers in Gold, two books (Buku A 40.000, Buku B 20.000), and what they and staff do.
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { expect } from 'vitest'
+import { dumpChunks } from '@/features/backup/dump'
 import type { GeneralSettings, Product } from './contract'
 import type { Customer, ResellerGroup } from './customer'
 import type { AdminOrder, OrderCreated } from './order'
@@ -15,6 +16,22 @@ export const DAY = 86_400_000
 export const dayOf = (ms: number) => dayIn(ms, 'Asia/Jakarta')
 export const main = () => env.DB.get(env.DB.idFromName('main'))
 export const inMain = <T>(fn: (sql: SqlStorage, storage: DurableObjectStorage) => T) => runInDurableObject(main(), (_i, state) => fn(state.storage.sql, state.storage))
+/** What `read` finds in a new database made from a backup of the main one. */
+export async function restored<T>(read: (sql: SqlStorage) => T): Promise<T> {
+  const dump = await inMain(backupText)
+  return runInDurableObject(env.DB.get(env.DB.idFromName('restored')), async (_i, { storage }) => {
+    await storage.deleteAll()
+    storage.transactionSync(() => {
+      storage.sql.exec('PRAGMA defer_foreign_keys = ON')
+      // `sqlite3` loads the file with foreign keys off; a Durable Object cannot, so here every table exists before the rows.
+      const lines = dump.split('\n').filter((l) => !['PRAGMA foreign_keys=OFF;', 'BEGIN TRANSACTION;', 'COMMIT;'].includes(l)).join('\n').split(/(?<=;)\n(?=CREATE |INSERT )/)
+      const isTable = (l: string) => /^(--.*\n)*CREATE TABLE /.test(l)
+      for (const l of [...lines.filter(isTable), ...lines.filter((x) => !isTable(x))]) if (l.replace(/^--.*$/gm, '').trim()) storage.sql.exec(l)
+    })
+    return read(storage.sql)
+  })
+}
+export const backupText = (sql: SqlStorage) => [...dumpChunks(sql, { appName: 'Shopkit', username: 'owner', now: new Date() })].join('')
 export const alarm = () => runDurableObjectAlarm(main())
 type Qty = [a: number, b?: number]
 

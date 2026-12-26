@@ -215,14 +215,15 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
 - [x] 15c. **Sitemap and robots.** Copy the shape of `usecase/urunjawab` and `xml()` of `usecase/blog`; the separate cache that orders do not
       clear, with the list of writes that do not; the Worker's one-hour copy.
       Exit: `/sitemap.xml` lists the public store and nothing else, and an order does not rebuild it. Tests: TC-16, TC-27 (sitemap).
-- [ ] 15d. **Reviews, server side.** Migration (`shopkit_reviews`, numbers on products), `review.ts` (pure: rules, when the form opens) and
+- [x] 15d. **Reviews, server side.** Migration (`shopkit_reviews`, numbers on products), `review.ts` (pure: rules, when the form opens) and
       `reviews.ts` (Durable Object: save, delete, hide, show, reply, `tally`), from `usecase/kioslink`, with the order's secret instead
-      of an email session; setting `shopkit.reviews`; public API under `api/shopkit/invoice/[number]/`. No screen yet.
+      of an email session; setting `shopkit.reviews`; public API under `api/shopkit/invoice/[number]/`; the admin API with
+      its permissions `review.view` and `review.moderate` (every admin route needs a rule). No screen yet.
       Exit: the rules hold through `call()` and RPC. Tests: TC-02 to TC-06, TC-08, TC-11.
 - [ ] 15e. **Reviews in the store.** Form on the invoice page, stars on cards, section on the product page, `/produk/:slug/ulasan`, JSON-LD;
       stars changed on cached cards instead of clearing the cache; the Fitur box.
       Exit: a guest reviews a delivered order and sees it on the product page; off, no trace is left. Tests: TC-01, TC-07, TC-09, TC-10.
-- [ ] 15f. **Reviews in admin.** Tab Ulasan, hide with a reason, reply; permissions `review.view` and `review.moderate`; `{{ review_link }}` and
+- [ ] 15f. **Reviews in admin.** Tab Ulasan, hide with a reason, reply, shown only with their permission; `{{ review_link }}` and
       the WhatsApp template Minta Ulasan.
       Exit: limited staff do exactly what their permission says; on phone and desktop. Tests: TC-28 for reviews; TC-01 for the tab.
 - [ ] 15g. **Tracking, base.** Settings and `/admin/app/tracking`, permission `settings.marketing`, `tracking.ts` (pure: ids, consent, item ids),
@@ -236,6 +237,8 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
 - [ ] 15i. **Feed.** `feed.ts` (pure: product to items, reasons for leaving out), `/feed/:token.xml`, `/admin/app/googleShopping` with the
       verification code; `/produk/:slug?v=` renders the combination's price on the server. Measure CPU and size with 500 products and
       with 2,000 items, then set the limit.
+      Before building: `/robots.txt` closes `/feed/` (15c). Check in the documentation of Google, Meta, and TikTok whether their feed
+      fetchers obey robots.txt, and open it if they do (`CLOSED` in `routes/public/robots.txt.tsx`, SPEC "Sitemap and robots").
       Exit: every item's price equals its page's. Tests: TC-22 to TC-26, TC-27 (feed), TC-28 for this page.
 - [ ] 15j. **Proof outside the tests.** The whole flow on phone and desktop; real ids at Meta, TikTok, and Google (their test views show the
       events); Merchant Center reads the feed from a deployed store. Needs the user's accounts and an explicit go for the deploy.
@@ -658,3 +661,7 @@ payment gateway (Duitku).
   writes that do **not** clear it, so a write added later clears it by default. Rows measured with 500 products: 517, plus about 500 for
   an automatic catalog (3,018 in all before it stopped building cards). Tests that read `/sitemap.xml` call `forgetSitemap()` first:
   the Worker's copy lives across tests.
+- 2026-12-27: 15a to 15c accepted by the user and pushed (`1be6e681a0`). 15d (reviews, server side): `review.ts`, `reviews.ts`, migration
+  `shopkit_0040_reviews`, `reviews` on `StoreInvoice`, `api/shopkit/invoice/[number]/review` (PUT, DELETE), `api/admin/shopkit/reviews`.
+  Refund Ditolak counts as "anything else", so it is closed. A product with a review was in an order, so deleting it archives it and
+  its reviews stay. `po.sample.ts` got `restored(read)`: what a restored backup holds, for any test.

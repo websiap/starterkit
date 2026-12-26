@@ -16,6 +16,7 @@ import type { FreeProduct } from './discounts'
 import { checkoutCustomer } from './customers'
 import { queueOrderMail, sendsEmail, type Notify } from './notifications'
 import { nextInvoiceNumber } from './general'
+import { orderReviews } from './reviews'
 import { REFUND_REASON_MAX, type CheckoutChoice, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
 import { onlineReady } from './duitku'
 import { applyUniqueCode, ONLINE_MIN, pickUniqueCode, type UniqueCodeMode } from './payment'
@@ -236,6 +237,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     shipments: withTracking(sql, sql.exec<{ courier: string; resi: string; at: number }>('SELECT courier, resi, created_at AS at FROM shopkit_shipments WHERE order_id = ? ORDER BY created_at, id', row.id).toArray()),
     can: { pay: row.payment_method === 'online' && row.payment_status === 'unpaid' && onlineReady(sql), report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
     digital: invoiceDigital(sql, row),
+    reviews: orderReviews(sql, row),
   }
 }
 

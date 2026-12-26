@@ -890,4 +890,29 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
     name: 'shopkit_0039_tracking_url',
     sql: `ALTER TABLE shopkit_couriers ADD COLUMN tracking_url TEXT NOT NULL DEFAULT ''`,
   },
+  {
+    // Rating & Review (reviews.ts). One review per order and product. `deleted_at`: the buyer deleted a hidden review; its
+    // texts are gone (rating 0) and the row only keeps a new one hidden. Products carry the shown reviews' number and sum.
+    name: 'shopkit_0040_reviews',
+    sql: `CREATE TABLE shopkit_reviews (
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES shopkit_products(id) ON DELETE CASCADE,
+    order_id INTEGER NOT NULL REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL CHECK(rating BETWEEN 0 AND 5),
+    body TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    reply TEXT NOT NULL DEFAULT '',
+    replied_at INTEGER,
+    hidden_reason TEXT,
+    hidden_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    hidden_at INTEGER,
+    deleted_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(order_id, product_id)
+  );
+  CREATE INDEX shopkit_reviews_product ON shopkit_reviews(product_id, hidden_at, deleted_at, id);
+  ALTER TABLE shopkit_products ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE shopkit_products ADD COLUMN review_sum INTEGER NOT NULL DEFAULT 0`,
+  },
 ]

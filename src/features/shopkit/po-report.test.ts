@@ -1,10 +1,8 @@
-import { env, runInDurableObject } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { dumpChunks } from '@/features/backup/dump'
 import { applyTransaction } from './online'
 import type { StaffMember } from './permissions'
 import type { PoPeriodReport, PoReport } from './po-report'
-import { DAY, dayOf, inMain, poShop } from './po.sample'
+import { DAY, dayOf, inMain, poShop, restored } from './po.sample'
 import { accountSession, call } from '../../../tests/helpers'
 
 const API = '/api/admin/shopkit'
@@ -146,18 +144,7 @@ it('a restored backup has the periods, lists, history, and results', async () =>
   await po.fill(shop.budi, [10]); await po.open(); await shop.pay(po, shop.budi, [8]); await finish(po)
   const tables = ['shopkit_po_periods', 'shopkit_po_items', 'shopkit_po_members', 'shopkit_po_entries', 'shopkit_po_events', 'shopkit_po_results']
   const rows = (sql: SqlStorage) => tables.map((t) => sql.exec(`SELECT * FROM ${t} ORDER BY 1, 2`).toArray())
-  const { dump, before } = await inMain((sql) => ({ dump: [...dumpChunks(sql, { appName: 'Shopkit', username: 'owner', now: new Date() })].join(''), before: rows(sql) }))
+  const before = await inMain(rows)
   expect(before.every((r) => r.length > 0)).toBe(true)
-  const restored = await runInDurableObject(env.DB.get(env.DB.idFromName('restored')), async (_i, { storage }) => {
-    await storage.deleteAll()
-    storage.transactionSync(() => {
-      storage.sql.exec('PRAGMA defer_foreign_keys = ON')
-      // `sqlite3` loads the file with foreign keys off; a Durable Object cannot, so here every table exists before the rows.
-      const lines = dump.split('\n').filter((l) => !['PRAGMA foreign_keys=OFF;', 'BEGIN TRANSACTION;', 'COMMIT;'].includes(l)).join('\n').split(/(?<=;)\n(?=CREATE |INSERT )/)
-      const isTable = (l: string) => /^(--.*\n)*CREATE TABLE /.test(l)
-      for (const l of [...lines.filter(isTable), ...lines.filter((x) => !isTable(x))]) if (l.replace(/^--.*$/gm, '').trim()) storage.sql.exec(l)
-    })
-    return rows(storage.sql)
-  })
-  expect(restored).toEqual(before)
+  expect(await restored(rows)).toEqual(before)
 })

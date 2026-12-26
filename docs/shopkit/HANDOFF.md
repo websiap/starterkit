@@ -7,12 +7,11 @@ migration, notes in `src/project/release-notes.md`). Phases 0 to 10, 12, 14 (PO 
 of [PLAN.md](PLAN.md) are done; its log says what each step built and where. Phase 11 (Import from Berdu) is put off by the user.
 
 **Current goal: Paket A, "promosi dan kepercayaan"** (SPEC.md, "Paket A", approved by the user on 2026-12-27 with all five
-recommendations; PLAN.md, Phase 15). Built: 15a (Lacak), 15b (Checkout Links), and 15c (sitemap and robots): all the user asked for, so the work
-stopped there. Committed locally, one commit per step, not pushed; nothing half-done. One new migration: `shopkit_0039_tracking_url`.
+recommendations; PLAN.md, Phase 15). Built and pushed: 15a (Lacak), 15b (Checkout Links), 15c (sitemap and robots). Built and
+committed locally, not pushed: 15d (reviews, server side; no screen yet). The user asked for 15d, 15e, and 15f, then a stop.
+Two new migrations since 0.1.1: `shopkit_0039_tracking_url`, `shopkit_0040_reviews`.
 
-Last run (2026-12-27): `check` passes; full test run: 1,105 passed, 8 skipped. Seen in Chromium on desktop and at 360 px: Lacak on the
-invoice page and in the order detail; a link made in Apps > Checkout Links opening Checkout with its items, coupon, `utm_source`,
-and `fbclid` (TC-13). `/sitemap.xml` of the dev server is valid XML (`xmllint`).
+Last run (2026-12-27): `check` passes; full test run: 1,117 passed, 8 skipped.
 Not checked: the sidebar of a limited staff account in the browser (its rules are tested), the "Order Dikirim" email arriving with its
 link, a real resi, and a search engine reading the sitemap of a deployed store.
 
@@ -27,7 +26,7 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **PLAN.md, Phase 15, step 15d** (reviews, server side; migration `shopkit_0040`), once the user says to go on.
+1. **PLAN.md, Phase 15, step 15e** (reviews in the store), then 15f (reviews in admin).
 2. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
 3. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
    is fetched "otomatis, sekali, saat Home toko baru dibuka", and three points of "What does not work yet" are gone.

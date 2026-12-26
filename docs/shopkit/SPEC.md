@@ -426,9 +426,9 @@ are most buyers, and signed-in customers, whose order list opens the same page. 
 | Terbayar, Semua Terkirim | 3 days after the last shipment (many stores never press Tandai Sampai) |
 | Terbayar, shipping Tidak Perlu (digital) | At once |
 | Bayar di Tempat, Semua Sampai | At once |
-| Anything else: unpaid, partly shipped, refund requested or done, returned, cancelled | Closed |
+| Anything else: unpaid, partly shipped, refund requested, refused, or done, returned, cancelled | Closed |
 
-A product the store refunded alone, or that is hidden or deleted, has no form. A review written before a refund stays, and can
+A product the store refunded alone, or that is hidden or deleted, has no form. A review written before that stays, and can
 still be changed or deleted. There is no last day.
 
 **What.** 1 to 5 stars, text (optional, up to 1,000 characters), and a display name (up to 40; prefilled with the buyer's
@@ -446,8 +446,8 @@ sees them, and R2 space the store pays for. The table leaves room for them.
 - **Tampilkan** again.
 - **Balas**: one public reply, up to 500 characters, which can be changed or removed.
 
-A hidden review stays hidden when the buyer changes it. When the buyer deletes it, its text is really gone, but the row
-stays, so a new one for that order and product starts hidden too. The buyer is told on the invoice page: "Ulasanmu
+A hidden review stays hidden when the buyer changes it. When the buyer deletes a review, it is really gone; of a hidden one an empty
+row stays, so a new one for that order and product starts hidden too. The buyer is told on the invoice page: "Ulasanmu
 disembunyikan toko."
 
 **Where ratings show.**

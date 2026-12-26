@@ -1,5 +1,6 @@
 // Checkout input, the order a buyer sees, and order status labels. Pure: shared by the checkout island, the routes,
 // and the Durable Object.
+import type { OrderReview } from './review'
 import type { CartInputLine, PricedCart, PricedLine } from './cart-pricing'
 import type { DiscountResult, DiscountType } from './discounts'
 import { parseCartLines } from './cart-pricing'
@@ -373,6 +374,8 @@ export type StoreInvoice = {
    * downloads (`url` is this site's download path or the link) and note. `emailed`: the store emails them too.
    */
   digital: { ready: boolean; emailed: boolean; products: { name: string; note: string; files: { kind: 'file' | 'link'; name: string; url: string; size: number | null }[] }[] } | null
+  /** Beri Ulasan: the products the buyer reviewed or may review now. */
+  reviews: OrderReview[]
 }
 
 export type PaymentReport = { transferDate: string; accountId: number; fromBank: string; fromName: string; amount: number }

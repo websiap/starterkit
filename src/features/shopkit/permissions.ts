@@ -23,6 +23,10 @@ export const PERMISSION_GROUPS = [
     { key: 'product.organize', label: 'Atur kategori, katalog, dan spesifikasi' },
     { key: 'product.bundle', label: 'Atur bundle' },
   ] },
+  { section: 'Penjualan', label: 'Ulasan', items: [
+    { key: 'review.view', label: 'Lihat ulasan', hint: 'Dengan nomor ordernya.' },
+    { key: 'review.moderate', label: 'Sembunyikan dan balas ulasan' },
+  ] },
   { section: 'Penjualan', label: 'Diskon', items: [
     { key: 'discount.view', label: 'Lihat diskon' },
     { key: 'discount.edit', label: 'Tambah dan edit diskon' },
@@ -68,7 +72,7 @@ export type StaffMember = { id: number; username: string; name: string; active: 
 
 export const can = (access: Access, ...any: Permission[]) => access.full || any.some((p) => access.permissions.includes(p))
 
-const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view' }
+const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view', review: 'review.view' }
 
 /** Known permissions once each, in list order, with the `view` that any other permission of the same records needs. */
 export function withViews(keys: readonly unknown[]): Permission[] {
@@ -114,6 +118,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'catalogs', 'staff'], ['POST', 'catalogs', ['product.organize']], ['POST', 'catalogs/preview', ['product.organize']], ['GET PUT DELETE', 'catalogs/*', ['product.organize']],
   ['GET', 'specs', 'staff'], ['POST', 'specs', ['product.organize']], ['PUT DELETE', 'specs/*', ['product.organize']],
   ['GET POST', 'bundles', ['product.bundle']], ['GET PUT DELETE', 'bundles/*', ['product.bundle']],
+  ['GET', 'reviews', ['review.view']], ['POST', 'reviews/*', ['review.moderate']],
   ['GET', 'customers', ['customer.view', 'order.create', 'discount.edit']], ['POST', 'customers', ['customer.edit']],
   ['GET', 'customers/*', ['customer.view', 'order.create']], ['PUT', 'customers/*', ['customer.edit']], ['DELETE', 'customers/*', ['customer.delete']],
   ['POST', 'customers/*/login-as', ['customer.login']], ['PUT', 'customers/*/password', ['customer.login']],
