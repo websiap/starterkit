@@ -25,7 +25,7 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `absensi/contoh-isi.mjs`, `absensi/contoh-wajah-*.jpg` | finishes the example data of the app (`bun run seed`) for the screenshots; the faces are drawings |
 | `bukuwarga.md`, `bukuwarga/*.webp` | the whole page, checked against tag `bukuwarga/v0.1.0`, the note for its only version, and its screenshots |
 | `bukuwarga/contoh-isi.mjs`, `bukuwarga/contoh-bukti-*.png` | an invented RT with half a year of dues, for new screenshots; the proofs of transfer are drawings |
-| `donations.md`, `donations/*.webp` | the whole page, checked against tag `donations/v0.2.2`, notes for its four versions, and its screenshots |
+| `donations.md`, `donations/*.webp` | the whole page of RuangDerma, checked against tag `donations/v0.2.3`, notes for its five versions, and its screenshots |
 | `donations/contoh-isi.mjs`, `donations/contoh-sampul-*.jpg`, `donations/contoh-bukti.png` | an invented foundation with drawn covers, for new screenshots (the app's own `bun run seed` names real banks) |
 | `shopkit.md`, `shopkit/*.webp` | the whole page, checked against tag `shopkit/v0.1.0`, the note for its only version, and its screenshots |
 | `shopkit/contoh-isi.mjs`, `shopkit/contoh-produk-*.jpg`, `shopkit/contoh-bukti.png` | an invented shop with drawn products and invented regions, for new screenshots |

@@ -1,4 +1,4 @@
-// Fills a throwaway copy of Donasi with an invented foundation, for the screenshots of donations.md:
+// Fills a throwaway copy of RuangDerma with an invented foundation, for the screenshots of donations.md:
 //   bun docs/installer/content/donations/contoh-isi.mjs http://localhost:5181
 // The app's own `bun run seed` names real banks and places, so it is not used here. The covers and the proof of
 // transfer are drawings, and the phone numbers start with 0800, which no mobile phone has.
