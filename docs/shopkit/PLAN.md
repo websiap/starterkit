@@ -593,3 +593,8 @@ payment gateway (Duitku).
   `refreshPoResults` stores it again after a refund, its undoing, or a late payment. One period's report is always computed live.
   Closing also records the normal price (`normal_price` on entries) to tell the discount. Screens `PoReport` and `PoPeriodReport`,
   API `po-report` and `po-report/:code` (`?format=csv|xlsx` for the file); profit is left out on the server without `product.cost`.
+- 2026-12-26: 0.1.1, three fixes after the first release. (1) A new store's Home asks `regions/sync?first=1` by itself; the server
+  runs it only without data and at most once an hour (39,000 rows written, measured with the real file). `deliveryNeeds` tells Home
+  what is missing (`DeliveryNotice`), `CheckoutPreview.delivers` tells the buyer, and the public kecamatan search answers 503
+  uncached without data. (2) `sendsEmail` decides every email promise on buyer pages. (3) Checkout says what Checkout Tertinggal
+  keeps; the alarm now removes it after 30 days (before, only the next record or a visit to the list did). No migration.

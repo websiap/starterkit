@@ -1,27 +1,31 @@
 # Shopkit handoff
 
-## Status (2026-12-25)
+## Status (2026-12-26)
 
-Branch `usecase/shopkit`, complete up to step 14f. Not pushed: branch `fix/shopkit-overdue-test`, made from it, holds a fix of the PO
-tests (they counted days in UTC and failed from 00.00 to 07.00 WIB; the app was right) and the merge of `origin/main` at `c3ff13b`.
+Branch `usecase/shopkit`. Released: `shopkit/v0.1.0` (`cc30da1d86`). **Version 0.1.1 is ready but not pushed or tagged**: three
+fixes in local commits, no migration, notes in `src/project/release-notes.md`.
 
-**PO List (Phase 14)** is complete (SPEC.md, "PO List (optional)"; PLAN.md 14 and its log): periods, List Komitmen, checkout in
-several orders, following up unpaid partners, emails, and reports. All 14 acceptance checks have tests. Seen in the browser on
-desktop and phone, except: emails (tests only, mail is off locally), "Catat tindakan", and paying a PO order online.
+1. A new store gets its region data by itself when staff first open Home (`syncRegions(ctx, first)`), and Home names a missing
+   list or courier with a button (`admin/DeliveryNotice.tsx`). A buyer reads a clear message at checkout.
+2. Buyer pages promise an email only when `sendsEmail` (`notifications.ts`) says so; otherwise "simpan alamat halaman invoice".
+3. Checkout says what Checkout Tertinggal keeps for 30 days; the alarm now really removes it then.
 
-Phases 0 to 10, Phase 12, and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
-step built and where. Phase 11 (Import from Berdu) is put off by the user. The first release is
-`shopkit/v0.1.0` (catalog text in `src/project/installer.json`). Bundle pages and a real iPhone are not in the mobile check.
+Tests: `new-store.test.ts`, `email-promise.test.ts`, `abandoned.test.ts`. Seen in the browser on a brand new store, setup to first
+order: the order on phone with mail off and on laptop with mail on. `check` and `init-project --check` are green; full test run:
+1057 passed, 8 skipped.
 
-`check` and `init-project --check` are green; full test run: 1028 passed, 8 skipped.
+Phases 0 to 10, 12, 14 (PO List), and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
+step built and where. Phase 11 (Import from Berdu) is put off by the user. Never seen in the browser: emails arriving, "Catat
+tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
 
 ## Next
 
-1. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
-   (2026-12-22, a digital order of Rp15.000): Uji Koneksi, opening the payment page, and the order becoming Terbayar
-   with its download shown after the buyer paid and came back. The keys are only in that computer's local database;
-   enter them again in Pengaturan aplikasi after a deploy.
-2. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
+1. Push, then tag `shopkit/v0.1.1` (skill `websiap-release`), when the user says so. The installer's page for Shopkit
+   (`docs/installer/content/shopkit.md`, another branch) then needs changes: the region list is fetched "otomatis, sekali, saat
+   Home toko baru dibuka", and three points of "What does not work yet" are gone.
+2. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
+   (2026-12-22). The keys are only in one computer's local database; enter them again in Pengaturan aplikasi after a deploy.
+3. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
    invoices and packing slips, or DP; research in `research/berdu-notes.md`, "Pre Order"), or
    another item from "Later" in PLAN.md. Still undecided from `websiap-nicostore`: a single-page adaptive product form,
    a generic Indonesian `docs` plugin, and an Indonesian `scripts/seed.ts`.
@@ -33,6 +37,11 @@ Known, left as is:
   report 35,000.
 - Two simultaneous Bayar Sekarang clicks can open two Duitku pages; paying online after reporting a transfer marks the
   pending report accepted.
+- A manual sync to a new region version deletes and writes everything again (estimated 60,000 to 80,000 rows written, near the Free Plan's
+  100,000 a day). `GET regions` (Pengaturan > Pengiriman and General) counts all regions: about 19,000 rows read per view.
+- Admin pages still say digital products go "lewat email" while mail is off (`DigitalFields`, `ProductForm`, the reseller approve
+  dialog). Staff who fill in the shipping cost afterwards must tell the buyer themselves: no email exists for it.
+- A store that saved its reseller form before 0.1.1 keeps the old intro, which promises an email (the release notes say so).
 
 ## Decisions from the user (2026-12-12)
 
@@ -48,6 +57,8 @@ copy, and orders store full region names so code changes cannot break them.
 
 ## Good to know
 
+- A throwaway store for browser checks: copy the files of `git ls-files` and `node_modules` to a temporary folder and run `dev` there
+  on a free port; it starts with its own empty data. Playwright's Chromium is in `~/.cache/ms-playwright`.
 - PO List sample data (2026-12-22, the WSL computer): `shopkit.poList` on, group Gold, periods "Seri Kisah Nabi,
   cetakan 3" (shown in the store), "Uji tindak lanjut" "Uji email", and "Laporan uji" (from browser checks), and "Uji variasi dan kuota kecil" (payment open, order 261222000004 for 5 of 12 unpaid), reseller Toko Buku Al Hikmah
   (alhikmah@example.com / Agen-Rahasia-1).

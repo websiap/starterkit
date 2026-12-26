@@ -77,6 +77,22 @@ describe('checkout tertinggal', () => {
     expect((await list()).items).toHaveLength(1)
   })
 
+  it('is gone after 30 days by itself, with email off and reminders off, as checkout tells the buyer', async () => {
+    const { product } = await readyStore(admin, 10)
+    await call(API, { method: 'PUT', cookie: admin, body: { reminder: 'never' } })
+    await record({ email: 'siti@example.com', name: 'Siti', phone: '', lines: [{ code: product.code, combo: [], qty: 1 }] })
+    const kept = () => inMain((sql) => sql.exec<{ at: number }>('SELECT updated_at AS at FROM shopkit_abandoned_checkouts').toArray())
+    const [{ at }] = await kept() as [{ at: number }]
+    const gone = at + 30 * 86_400_000
+    // The store's alarm is set for that moment: nobody has to open a page.
+    expect(await runInDurableObject(main(), (_i, state) => state.storage.getAlarm())).toBe(gone)
+    await runInDurableObject(main(), (_i, state) => sendReminders(state.storage, gone - 1))
+    expect(await kept()).toHaveLength(1)
+    await runInDurableObject(main(), (_i, state) => sendReminders(state.storage, gone))
+    expect(await kept()).toEqual([])
+    expect(await outbox()).toEqual([])
+  })
+
   it('ordering with the same email clears a record made elsewhere', async () => {
     const { product, order } = await readyStore(admin, 10)
     await record({ email: 'budi@example.com', name: 'Budi', phone: '', lines: [{ code: product.code, combo: [], qty: 1 }] })

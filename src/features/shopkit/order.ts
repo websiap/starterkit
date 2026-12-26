@@ -326,6 +326,10 @@ export type CheckoutChoice = { shipping: string | null; payment: PaymentMethod |
 
 export type CheckoutPreview = {
   cart: PricedCart
+  /** False while the store cannot send this cart to anyone: no region data, or no courier and no Ambil di Toko. */
+  delivers: boolean
+  /** The store emails this order's invoice (and its files, when all are digital). */
+  emailed: boolean
   /** Empty without a valid kecamatan. */
   options: ShippingOption[]
   payments: { transfer: boolean; online: boolean; cod: boolean; codNote: string; uniqueCode: UniqueCodeMode }
@@ -343,6 +347,8 @@ export type OrderCreated = { number: string; secret: string; url: string }
 export type StoreInvoiceItem = { name: string; variant: string; bundle: string | null; image: string | null; slug: string | null; qty: number; price: number; subtotal: number; preorder: PreOrder | null; refund: number | null }
 export type StoreInvoice = {
   number: string; createdAt: number; expiresAt: number | null
+  /** The store emails invoices; without that this page's address is all the buyer has. */
+  emailed: boolean
   paymentStatus: PaymentStatus; shippingStatus: ShippingStatus
   email: string; name: string; phone: string; address: string; regionLabel: string; postalCode: string
   dropshipper: { name: string; phone: string } | null; note: string
@@ -363,9 +369,9 @@ export type StoreInvoice = {
   can: { pay: boolean; report: boolean; cancel: boolean; refund: boolean }
   /**
    * The order's digital products: null without any. Until it is paid only `ready: false`; then each product's
-   * downloads (`url` is this site's download path or the link) and note.
+   * downloads (`url` is this site's download path or the link) and note. `emailed`: the store emails them too.
    */
-  digital: { ready: boolean; products: { name: string; note: string; files: { kind: 'file' | 'link'; name: string; url: string; size: number | null }[] }[] } | null
+  digital: { ready: boolean; emailed: boolean; products: { name: string; note: string; files: { kind: 'file' | 'link'; name: string; url: string; size: number | null }[] }[] } | null
 }
 
 export type PaymentReport = { transferDate: string; accountId: number; fromBank: string; fromName: string; amount: number }

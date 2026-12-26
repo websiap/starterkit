@@ -11,6 +11,7 @@ export function DistrictSearch({ id, value, onChange, invalid }: { id: string; v
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<District[]>([])
   const [loading, setLoading] = useState(false)
+  const [problem, setProblem] = useState('')
   const [active, setActive] = useState(0)
   const list = useId()
   const ready = q.replace(/\s/g, '').length >= REGION_SEARCH_MIN
@@ -21,8 +22,11 @@ export function DistrictSearch({ id, value, onChange, invalid }: { id: string; v
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(`/api/shopkit/regions?q=${encodeURIComponent(q.trim())}`)
-        if (live && response.ok) { setHits(await response.json() as District[]); setActive(0) }
-      } finally { if (live) setLoading(false) }
+        const answer = await response.json() as District[] | { error?: string }
+        if (!live) return
+        setHits(Array.isArray(answer) ? answer : []); setActive(0)
+        setProblem(Array.isArray(answer) ? '' : answer.error ?? 'Gagal mencari kecamatan. Coba lagi.')
+      } catch { if (live) { setHits([]); setProblem('Gagal mencari kecamatan. Periksa koneksi.') } } finally { if (live) setLoading(false) }
     }, 250)
     return () => { live = false; clearTimeout(timer) }
   }, [q, ready])
@@ -43,7 +47,7 @@ export function DistrictSearch({ id, value, onChange, invalid }: { id: string; v
       }} />
     {loading && <Loader2 className="absolute right-2.5 top-2.5 size-4 animate-spin text-muted-foreground" />}
     {ready && <ul id={list} role="listbox" className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-md border bg-popover p-1 text-sm shadow-md">
-      {!loading && hits.length === 0 && <li className="px-2 py-1.5 text-muted-foreground">Tidak ditemukan. Coba nama kecamatan atau kota.</li>}
+      {!loading && hits.length === 0 && <li className="px-2 py-1.5 text-muted-foreground">{problem || 'Tidak ditemukan. Coba nama kecamatan atau kota.'}</li>}
       {hits.map((hit, i) => <li key={hit.code} role="option" aria-selected={i === active} onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); pick(hit) }}
         className={cn('cursor-pointer rounded-sm px-2 py-2', i === active && 'bg-accent text-accent-foreground')}>{hit.label}</li>)}
     </ul>}

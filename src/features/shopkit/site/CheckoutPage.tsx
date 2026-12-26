@@ -16,6 +16,7 @@ import type { PricedCart, PricedLine } from '../cart-pricing'
 import type { AppliedDiscount } from '../discounts'
 import type { Account, CustomerAddress } from '../customer'
 import { formatNumber, preorderLabel, rupiah } from '../format'
+import { ABANDONED_KEEP_DAYS } from '../abandoned-cart'
 import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated } from '../order'
 import type { District } from '../region-data'
 import type { ShippingOption } from '../shipping'
@@ -144,6 +145,13 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
     {po ? <Button onClick={po.onEdit}>Kembali ke jumlah</Button> : <Button asChild><a href="/keranjang">Buka keranjang</a></Button>}
   </div>
 
+  // Said before the form: nobody should fill in an address the store cannot send to.
+  if (!preview.delivers) return <div className="mx-auto max-w-md space-y-3 py-16 text-center">
+    <p className="text-lg font-medium">Toko ini belum bisa mengirim barang</p>
+    <p className="text-sm text-muted-foreground">Pengirimannya belum disiapkan, jadi pesanan belum bisa dibuat. Hubungi toko, atau coba lagi nanti.{!po && ' Isi keranjangmu tetap tersimpan.'}</p>
+    {po ? <Button onClick={po.onEdit}>Kembali ke jumlah</Button> : <Button asChild><a href="/keranjang">Buka keranjang</a></Button>}
+  </div>
+
   const option = preview.options.find((o) => optionKey(o) === shipping)
   const discount = preview.discounts.products + preview.discounts.shipping
   const total = preview.cart.subtotal - discount + (option?.cost ?? 0)
@@ -226,7 +234,7 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
     <div className="space-y-4">
       <Step n={1} title="Data Pembeli" step={step} done={step > 1} onEdit={() => setStep(1)}
         brief={<>{form.name} · {form.phone}<br />{digitalOnly ? form.email : <>{form.address}, {form.district?.label}{form.postalCode && ` ${form.postalCode}`}</>}</>}>
-        {digitalOnly && <p className="mb-4 rounded-md bg-muted px-3 py-2 text-sm">Semua produkmu digital: tidak perlu alamat. File dan link dikirim ke email ini dan tampil di halaman invoice setelah pembayaran diterima.</p>}
+        {digitalOnly && <p className="mb-4 rounded-md bg-muted px-3 py-2 text-sm">Semua produkmu digital: tidak perlu alamat. {preview.emailed ? 'File dan link dikirim ke email ini dan tampil di halaman invoice setelah pembayaran diterima.' : 'File dan link tampil di halaman invoice setelah pembayaran diterima.'}</p>}
         {account === null && !digitalOnly && <p className="mb-4 text-sm text-muted-foreground">Sudah punya akun? <a className="text-primary hover:underline" href="/akun/masuk?next=/checkout">Masuk</a> untuk memakai alamat tersimpan.</p>}
         {!digitalOnly && account && account.addresses.length > 0 && <div className="mb-4 space-y-2">
           <p className="text-sm font-medium">Alamat tersimpan</p>
@@ -239,7 +247,7 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
           })}</div>
         </div>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <F id="email" label="Email" error={errors.email} className="sm:col-span-2" hint="Invoice dan status pesanan dikirim ke email ini.">
+          <F id="email" label="Email" error={errors.email} className="sm:col-span-2" hint={preview.emailed ? 'Invoice dikirim ke email ini.' : 'Toko ini tidak mengirim invoice lewat email. Setelah memesan, simpan alamat halaman invoice untuk melihat status pesananmu.'}>
             <Input id="email" type="email" autoComplete="email" maxLength={BUYER_LIMITS.email} value={form.email} onChange={(e) => set('email', e.target.value)} aria-invalid={!!errors.email || undefined} />
           </F>
           <F id="name" label={digitalOnly ? 'Nama' : 'Nama penerima'} error={errors.name}><Input id="name" autoComplete="name" maxLength={BUYER_LIMITS.name} value={form.name} onChange={(e) => set('name', e.target.value)} aria-invalid={!!errors.name || undefined} /></F>
@@ -271,7 +279,8 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
           </F>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={form.newsletter} onCheckedChange={(on) => set('newsletter', on === true)} />Kabari saya promo dan produk baru lewat email</label>
         </div>
-        <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" onClick={() => { if (checkBuyer()) { if (!po) recordAbandoned(form, lines); setStep(digitalOnly ? 3 : 2) } }}>{digitalOnly ? 'Lanjut ke Pembayaran' : 'Lanjut ke Pengiriman'}</Button>
+        {!po && <p id="keep-note" className="mt-5 text-xs text-muted-foreground">Kalau pesanan ini tidak selesai, nama, email, telepon, dan isi keranjangmu disimpan toko selama {ABANDONED_KEEP_DAYS} hari sejak tombol ini ditekan, supaya toko bisa menghubungimu.</p>}
+        <Button type="button" size="lg" aria-describedby={po ? undefined : 'keep-note'} className="mt-3 w-full sm:w-auto" onClick={() => { if (checkBuyer()) { if (!po) recordAbandoned(form, lines); setStep(digitalOnly ? 3 : 2) } }}>{digitalOnly ? 'Lanjut ke Pembayaran' : 'Lanjut ke Pengiriman'}</Button>
       </Step>
 
       {!digitalOnly && <Step n={2} title="Pengiriman" step={step} done={step > 2} onEdit={() => setStep(2)} brief={option ? `${option.name}${option.estimate ? ` · ${option.estimate}` : ''}` : ''}>
@@ -280,7 +289,7 @@ export function CheckoutPage({ turnstileKey = '', po }: { turnstileKey?: string;
           : <div role="radiogroup" aria-label="Metode pengiriman" className="space-y-2">{preview.options.map((o) => <Choice key={optionKey(o)} checked={shipping === optionKey(o)} onSelect={() => { setShipping(optionKey(o)); setErrors(({ shipping: _, ...r }) => r) }}
             title={o.name} note={[o.estimate, o.note].filter(Boolean).join(' · ')} image={o.image}
             right={o.cost === null ? <span className="text-xs text-muted-foreground">Dihitung oleh staf</span> : o.cost === 0 ? 'Gratis' : rupiah(o.cost)} />)}</div>}
-        {option?.cost === null && <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm">Ongkos kirim dihitung oleh staf setelah pesanan dibuat. Kamu akan dikabari total yang harus dibayar.</p>}
+        {option?.cost === null && <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm">Ongkos kirim dihitung oleh staf setelah pesanan dibuat. Totalnya tampil di halaman invoice, jadi simpan alamat halaman itu.</p>}
         {errors.shipping && <p className="mt-2 text-sm text-destructive" role="alert">{errors.shipping}</p>}
         <Button type="button" size="lg" className="mt-5 w-full sm:w-auto" disabled={!option} onClick={() => setStep(3)}>Lanjut ke Pembayaran</Button>
       </Step>}

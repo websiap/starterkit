@@ -20,7 +20,7 @@ import * as orders from './orders'
 import * as orderAdmin from './order-admin'
 import * as expiry from './expiry'
 import * as customers from './customers'
-import type { EmailTemplateInput } from './email-templates'
+import type { EmailKey, EmailTemplateInput } from './email-templates'
 import * as notifications from './notifications'
 import type { Notify } from './notifications'
 import type { WhatsappTemplateInput } from './whatsapp'
@@ -88,7 +88,7 @@ const plugin = definePlugin({
     shopkitDeleteCatalog: write(({ sql }: RpcContext, id: number) => catalogs.deleteCatalog(sql, id)),
     shopkitRegionStatus: read(({ sql }: RpcContext) => regions.regionStatus(sql)),
     shopkitSaveRegionSource: write(({ storage }: RpcContext, actorId: number, input: unknown) => regions.saveRegionSource(storage, actorId, input)),
-    shopkitSyncRegions: steps((ctx: RpcContext) => regions.syncRegions(ctx)),
+    shopkitSyncRegions: steps((ctx: RpcContext, first = false) => regions.syncRegions(ctx, first)),
     shopkitSearchDistricts: read(({ sql }: RpcContext, q: string) => regions.searchDistricts(sql, q)),
     shopkitSearchRegions: read(({ sql }: RpcContext, q: string) => regions.searchRegions(sql, q)),
     shopkitGetDistrict: read(({ sql }: RpcContext, code: string) => regions.getDistrict(sql, code)),
@@ -211,6 +211,7 @@ const plugin = definePlugin({
     shopkitDeleteDraft: write(({ sql }: RpcContext, number: string) => drafts.deleteDraft(sql, number)),
     shopkitFinalizeDraft: write((ctx: RpcContext, actorId: number, number: string, confirm: DraftFinalize, notify: Notify | null) =>
       expiry.rescheduled(ctx, drafts.finalizeDraft(ctx.storage, actorId, number, confirm, notify))),
+    shopkitSendsEmail: read(({ sql }: RpcContext, ...keys: EmailKey[]) => notifications.sendsEmail(sql, ...keys)),
     shopkitListEmailTemplates: read(({ sql }: RpcContext) => notifications.listEmailTemplates(sql)),
     shopkitSaveEmailTemplate: write(({ sql }: RpcContext, key: string, input: EmailTemplateInput) => notifications.saveEmailTemplate(sql, key, input)),
     shopkitResetEmailTemplate: write(({ sql }: RpcContext, key: string) => notifications.resetEmailTemplate(sql, key)),
@@ -230,6 +231,7 @@ const plugin = definePlugin({
     shopkitDeleteCourier: write(({ sql }: RpcContext, id: number) => couriers.deleteCourier(sql, id)),
     shopkitShippingSettings: read(({ sql }: RpcContext) => couriers.shippingSettings(sql)),
     shopkitSaveShippingSettings: write(({ storage }: RpcContext, actorId: number, input: unknown) => couriers.saveShippingSettings(storage, actorId, input)),
+    shopkitDeliveryNeeds: read(({ sql }: RpcContext) => couriers.deliveryNeeds(sql)),
     shopkitQuoteShipping: read(({ sql }: RpcContext, district: string, grams: number) => couriers.quoteShipping(sql, district, grams)),
     shopkitListStockHistory: read(({ sql }: RpcContext, search: string) => products.listStockHistory(sql, search)),
   },

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Home: sales today and this week, orders needing action, low stock, and the setup checklist while a step is left.
 import { allowed, currentAccess } from '../access-client'
+import { DeliveryNotice } from './DeliveryNotice'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, ChevronRight, Circle } from 'lucide-react'
@@ -42,6 +43,7 @@ export default function Home() {
   ]
   return <div className="space-y-6">
     <PageHeader title="Home" description={`Ringkasan ${title}.`} />
+    {figures?.delivery && <DeliveryNotice setup={figures.delivery} />}
     {!seesProducts && !seesOrders && !seesSales && <p className="text-sm text-muted-foreground">Pilih menu di samping untuk mulai bekerja.</p>}
     {seesSales && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Figure label="Penjualan hari ini" value={figures?.today ? rupiah(figures.today.total) : '…'} note={figures?.today && `${formatNumber(figures.today.orders)} order`} />

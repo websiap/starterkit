@@ -21,7 +21,7 @@ export const GET: Handler<Env> = async (c) => {
   const number = c.req.param('number') ?? ''
   const db = database(c.env)
   const [invoice, general] = await Promise.all([db.shopkitStoreInvoice(number, c.req.query('s') ?? ''), db.shopkitGeneral()])
-  if (!invoice) return storeNotFound(c, `/invoice/${number}`, 'Pesanan tidak ditemukan', 'Periksa lagi tautan invoice dari email atau halaman checkout.')
+  if (!invoice) return storeNotFound(c, `/invoice/${number}`, 'Pesanan tidak ditemukan', 'Periksa lagi alamat halamannya, atau cari pesananmu di Konfirmasi Pembayaran, di bagian bawah halaman ini.')
   const when = (ms: number) => new Intl.DateTimeFormat('id-ID', { timeZone: general.timezone, dateStyle: 'long', timeStyle: 'short' }).format(ms)
   const status = BUYER_PAYMENT_LABELS[invoice.paymentStatus] ?? PAYMENT_STATUS_LABELS[invoice.paymentStatus]
   const waiting = invoice.paymentStatus === 'unpaid'
@@ -43,6 +43,11 @@ export const GET: Handler<Env> = async (c) => {
         <span class="rounded-full bg-muted px-2.5 py-1">{invoice.pickup ? 'Ambil di Toko' : SHIPPING_STATUS_LABELS[invoice.shippingStatus]}</span>
       </div>
     </div>
+
+    {!invoice.emailed && <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/50 p-4 text-sm">
+      <p class="min-w-60 flex-1"><strong>Simpan alamat halaman ini.</strong> Toko ini tidak mengirim invoice lewat email, jadi lihat status pesananmu di sini.</p>
+      {copy(new URL(`/invoice/${encodeURIComponent(invoice.number)}?s=${island.secret}`, c.req.url).toString(), 'Salin alamat')}
+    </section>}
 
     {invoice.paymentStatus === 'awaiting_shipping_cost' && <section class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
       <h2 class="font-semibold">Menunggu ongkos kirim</h2>
@@ -108,7 +113,7 @@ export const GET: Handler<Env> = async (c) => {
     {invoice.digital && <section class="rounded-xl border bg-card p-5" id="produk-digital">
       <h2 class="font-semibold">Produk Digital</h2>
       {!invoice.digital.ready
-        ? <p class="mt-1 text-sm text-muted-foreground">File dan link produk digital muncul di sini dan dikirim ke email {invoice.email} begitu pembayaran diterima.</p>
+        ? <p class="mt-1 text-sm text-muted-foreground">File dan link produk digital muncul di sini{invoice.digital.emailed && ` dan dikirim ke email ${invoice.email}`} begitu pembayaran diterima.</p>
         : <div class="mt-3 space-y-4">{invoice.digital.products.map((p) => <div class="space-y-2">
           <p class="text-sm font-medium">{p.name}</p>
           {p.files.length > 0 && <ul class="space-y-2">{p.files.map((f) => <li>

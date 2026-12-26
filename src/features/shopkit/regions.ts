@@ -11,6 +11,11 @@ type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type SyncRow = { version: string | null; data_source: string | null; attribution: string | null; etag: string | null; synced_at: number | null; checked_at: number | null }
 
 const TIMEOUT = 15_000
+/** How long Home waits before it asks by itself again, after an attempt that brought nothing. */
+const FIRST_RETRY = 60 * 60_000
+
+/** Whether the store has region data. One row read: a sync writes every region in one transaction. */
+export const hasRegions = (sql: SqlStorage) => sql.exec('SELECT 1 FROM shopkit_regions LIMIT 1').toArray().length > 0
 
 function syncRow(sql: SqlStorage): SyncRow | undefined {
   return sql.exec<SyncRow>('SELECT version, data_source, attribution, etag, synced_at, checked_at FROM shopkit_region_sync WHERE id = 1').toArray()[0]
@@ -50,8 +55,19 @@ export type SyncResult = { changed: boolean; version: string | null } | { error:
 /**
  * Asks the wilayah app for its data version; when it differs from ours, downloads the export (sending the stored
  * ETag) and replaces every region and postal code in one transaction. The old data stays when anything fails.
+ *
+ * Replacing writes 19,400 rows, counted as about 39,000 with their indexes (measured 2026-12-26): more than a third
+ * of the Free Plan's day. So nothing is written while the version is the same, or when another request wrote it
+ * meanwhile. `first` is a new store's own attempt, made when staff open Home: it does nothing once there is data, and
+ * at most one runs per hour, however many tabs ask.
  */
-export async function syncRegions({ sql, storage, write }: Pick<RpcContext, 'sql' | 'storage' | 'write'>): Promise<SyncResult> {
+export async function syncRegions({ sql, storage, write }: Pick<RpcContext, 'sql' | 'storage' | 'write'>, first = false): Promise<SyncResult> {
+  if (first && !await write(() => {
+    const last = syncRow(sql)?.checked_at ?? null
+    if (hasRegions(sql) || (last !== null && Date.now() - last < FIRST_RETRY)) return false
+    markChecked(sql, null)
+    return true
+  })) return { changed: false, version: syncRow(sql)?.version ?? null }
   const source = getSetting(sql, 'shopkit.regionSource')
   const current = syncRow(sql)
   const fail = async (error: string): Promise<SyncResult> => { await write(() => markChecked(sql, error)); return { error } }
@@ -72,7 +88,9 @@ export async function syncRegions({ sql, storage, write }: Pick<RpcContext, 'sql
   const parsed = parseRegionExport(await response.json().catch(() => null))
   if ('error' in parsed) return fail(`Data wilayah ditolak: ${parsed.error}`)
 
-  await write(() => storage.transactionSync(() => {
+  const changed = await write(() => storage.transactionSync(() => {
+    // Another request may have finished while this one was downloading.
+    if ((syncRow(sql)?.synced_at ?? null) !== (current?.synced_at ?? null)) return false
     sql.exec('DELETE FROM shopkit_postal_codes')
     sql.exec('DELETE FROM shopkit_regions')
     for (const r of parsed.regions) sql.exec('INSERT INTO shopkit_regions (code, level, name, parent, label, search) VALUES (?, ?, ?, ?, ?, ?)', r.code, r.level, r.name, r.parent, r.label, r.search)
@@ -83,8 +101,9 @@ export async function syncRegions({ sql, storage, write }: Pick<RpcContext, 'sql
       etag = excluded.etag, synced_at = excluded.synced_at, checked_at = excluded.checked_at, last_error = NULL`,
     parsed.version, parsed.source, parsed.attribution, response.headers.get('ETag'), now, now)
     regionCache.delete(sql)
+    return true
   }))
-  return { changed: true, version: parsed.version }
+  return { changed, version: syncRow(sql)?.version ?? null }
 }
 
 type RegionRow = { code: string; level: RegionLevel; name: string; label: string; search: string }
@@ -126,9 +145,10 @@ export function getDistrict(sql: SqlStorage, code: string): District | null {
 
 /**
  * Kecamatan whose full name ("Pakis, Kabupaten Malang, Jawa Timur") holds every word of `q`, in any order. Names that
- * start with the first word come first, then by name. Empty below three letters.
+ * start with the first word come first, then by name. Empty below three letters; null without region data.
  */
-export function searchDistricts(sql: SqlStorage, q: string, limit = 20): District[] {
+export function searchDistricts(sql: SqlStorage, q: string, limit = 20): District[] | null {
+  if (!hasRegions(sql)) return null
   const index = regionIndex(sql)
   return findRegions(index, q, [3], limit).map((row) => ({
     code: row.code, name: row.name, label: row.label, postalCodes: index.postalByDistrict.get(row.code) ?? [],

@@ -289,7 +289,9 @@ picker, cart, checkout, account), following `usecase/event`'s site entry. Mobile
 **Checkout**:
 1. **Data Pembeli**: email (or signed-in customer, prefilled), Nama, Telepon (WhatsApp), region search "Kecamatan,
    Kota, Provinsi" (fuzzy, from 3 letters), Alamat, Kode Pos (select filled from the kecamatan, with "Tidak tahu"),
-   saved addresses for customers, "Kirim sebagai dropshipper" (nama, telepon), Catatan, newsletter tick.
+   saved addresses for customers, "Kirim sebagai dropshipper" (nama, telepon), Catatan, newsletter tick. Above the
+   button: what Checkout Tertinggal keeps, for how long (30 days, removed by the alarm), and why. While the store
+   cannot send goods (no region data or no courier), checkout says so instead of showing the form.
 2. **Pengiriman**: courier options from the manual rates, with price and note; "Ambil di Toko" when on; "Ongkir
    dihitung oleh staf" when that courier is chosen (the order waits in Menunggu Ongkir).
 3. **Pembayaran**: bank transfer accounts; Bayar di Tempat when on.
@@ -386,7 +388,8 @@ months without orders.
 
 ## Notifications
 
-- **Email** through the starter's `mail` plugin (own SMTP; off until configured). Templates as in Berdu, each with a
+- **Email** through the starter's `mail` plugin (own SMTP; off until configured). Buyer pages promise an email only
+  while mail works and its template is on (`sendsEmail`); otherwise they say to keep the invoice page's address. Templates as in Berdu, each with a
   subject and a body using `{{ variable }}`: Pelanggan (Selamat Sudah Mendaftar, Reset Password), Order (Invoice,
   Pembayaran Terkonfirmasi, Order Dikirim, Order Ditolak, Order Sudah Direfund, Order Refund Ditolak, Order Akan
   Expired, Peringatan Belum Dibayar), Staf (Order Baru, Konfirmasi Pembayaran). "Kirim test email". Every send is in
@@ -406,8 +409,9 @@ months without orders.
 ## Shipping
 
 - **Regions**: provinces, cities/regencies, kecamatan, and postal codes per kecamatan, from an open dataset of
-  Kemendagri codes (pick and check the license in Phase 3), loaded once into SQLite by a migration step that reads a
-  bundled asset in chunks. About 7,300 kecamatan; search uses a prefix/trigram index on a normalized name.
+  Kemendagri codes, copied from the wilayah app into SQLite. A new store fetches it by itself, once, when staff first
+  open Home (0.1.1); never for a visitor, and never over data that is there. Home names what is missing (region data,
+  a courier) with a button. About 7,300 kecamatan; search uses a prefix/trigram index on a normalized name.
 - **Rates (decided 2026-12-12): manual first.** Custom couriers with rates per region (all Indonesia, province,
   city, or kecamatan; flat or per kg), "Dihitung oleh Staf" (Menunggu Ongkir), and Ambil di Toko. The most specific
   matching region wins. Rates are computed on the server at checkout and again in the order write.

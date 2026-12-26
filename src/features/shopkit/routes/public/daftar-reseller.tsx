@@ -10,12 +10,14 @@ import { database } from '@/server/db'
  * application stands. Answers 404 while staff keep the page off.
  */
 export const GET: Handler<Env> = async (c) => {
-  const page = await database(c.env).shopkitResellerSignupPage(await customerHash(c))
+  const db = database(c.env)
+  const page = await db.shopkitResellerSignupPage(await customerHash(c))
   if (!page) return storeNotFound(c, '/daftar-reseller', 'Halaman tidak ditemukan', 'Pendaftaran reseller sedang ditutup.')
   const { form, account, group, application } = page
   const next = encodeURIComponent('/daftar-reseller')
   const box = 'rounded-xl border bg-card p-5 text-sm'
   const canApply = account && !group && application?.status !== 'pending'
+  const emailed = application?.status === 'pending' && await db.shopkitSendsEmail('customer_reseller_approved', 'customer_reseller_rejected')
   const island: ResellerIsland = { questions: form.questions, phone: account?.phone ?? '' }
   return storePage(c, { title: form.title, path: '/daftar-reseller' }, <div class="mx-auto max-w-xl space-y-5">
     <div class="space-y-2">
@@ -32,7 +34,7 @@ export const GET: Handler<Env> = async (c) => {
     {group && <section class={box}><p class="font-medium">Kamu sudah terdaftar sebagai reseller ({group}).</p>
       <p class="mt-1 text-muted-foreground">Harga reseller tampil di setiap produk selama kamu masuk ke akun.</p></section>}
     {!group && application?.status === 'pending' && <section class={box}><p class="font-medium">Pendaftaranmu sedang diperiksa.</p>
-      <p class="mt-1 text-muted-foreground">Kami kabari lewat email ke {account?.email} setelah diputuskan.</p></section>}
+      <p class="mt-1 text-muted-foreground">{emailed ? `Kami kabari lewat email ke ${account?.email} setelah diputuskan.` : 'Buka lagi halaman ini nanti untuk melihat hasilnya.'}</p></section>}
     {!group && application?.status === 'rejected' && <section class={`${box} border-amber-300 bg-amber-50`}>
       <p class="font-medium">Pendaftaran sebelumnya belum bisa kami terima.</p>
       {application.reason && <p class="mt-1">Alasan: {application.reason}</p>}

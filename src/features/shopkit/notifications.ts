@@ -32,6 +32,9 @@ function template(sql: SqlStorage, key: EmailKey): EmailTemplateView {
   return view(emailDefinition(key)!, sql.exec<Row>('SELECT key, subject, body, enabled FROM shopkit_email_templates WHERE key = ?', key).toArray()[0])
 }
 
+/** Whether the store sends all of these emails now: mail works and staff left their templates on. A page may promise them only then. */
+export const sendsEmail = (sql: SqlStorage, ...keys: EmailKey[]) => mailEnabled(sql) && keys.every((key) => template(sql, key).enabled)
+
 /** Null for an unknown template. */
 export function saveEmailTemplate(sql: SqlStorage, key: string, input: EmailTemplateInput): EmailTemplateView | null {
   const def = emailDefinition(key)

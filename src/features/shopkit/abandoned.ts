@@ -18,7 +18,7 @@ const DAY = 86_400_000
 type Row = { id: number; token: string; email: string; name: string; phone: string; items: string; subtotal: number; code: string | null; first_name: string | null
   last_name: string | null; created_at: number; updated_at: number; reminded_at: number | null }
 
-const purge = (sql: SqlStorage, now: number) => sql.exec('DELETE FROM shopkit_abandoned_checkouts WHERE updated_at < ?', now - ABANDONED_KEEP_DAYS * DAY)
+const purge = (sql: SqlStorage, now: number) => sql.exec('DELETE FROM shopkit_abandoned_checkouts WHERE updated_at <= ?', now - ABANDONED_KEEP_DAYS * DAY)
 
 /**
  * Records (or updates, by token) a checkout in progress. Answers the token the browser keeps. Nothing worth keeping
@@ -87,15 +87,18 @@ export const abandonedReminder = (sql: SqlStorage) => getSetting(sql, 'shopkit.a
 
 const delay = (sql: SqlStorage) => { const v = getSetting(sql, 'shopkit.abandonedReminder') as string; return v === 'never' ? null : Number(v) * 60_000 }
 
-/** When the next reminder is due (ms), or null. */
+/** When the next reminder or removal is due (ms), or null. */
 export function abandonedDue(sql: SqlStorage): number | null {
   const wait = delay(sql)
-  if (wait === null) return null
-  return sql.exec<{ at: number | null }>(`SELECT min(updated_at + ?) AS at FROM shopkit_abandoned_checkouts WHERE reminded_at IS NULL AND email <> ''`, wait).one().at
+  const gone = sql.exec<{ at: number | null }>('SELECT min(updated_at) + ? AS at FROM shopkit_abandoned_checkouts', ABANDONED_KEEP_DAYS * DAY).one().at
+  if (gone === null || wait === null) return gone
+  const remind = sql.exec<{ at: number | null }>(`SELECT min(updated_at + ?) AS at FROM shopkit_abandoned_checkouts WHERE reminded_at IS NULL AND email <> ''`, wait).one().at
+  return remind === null ? gone : Math.min(gone, remind)
 }
 
-/** Sends the Checkout Tertinggal emails due by `now` (inside the caller's transaction). Each record is reminded once. */
+/** Removes old records, then sends the Checkout Tertinggal emails due by `now` (inside the caller's transaction). Each record is reminded once. */
 export function sendAbandonedReminders(sql: SqlStorage, now: number) {
+  purge(sql, now) // checkout promises the buyer 30 days, also in a store nobody visits
   const wait = delay(sql)
   if (wait === null) return
   const due = sql.exec<{ id: number; token: string; email: string; name: string; items: string; subtotal: number; origin: string }>(`SELECT id, token, email, name, items, subtotal, origin

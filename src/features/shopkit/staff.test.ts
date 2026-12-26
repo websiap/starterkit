@@ -164,7 +164,7 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
     expect((await call(`/admin/order/print?type=invoice&n=${encodeURIComponent(number)}`, { cookie: member })).status).toBe(302)
     await limit([])
     expect(await status(`/admin/order/print?type=invoice&n=${encodeURIComponent(number)}`)).toBe(403)
-    expect(await (await call(`${API}/home`, { cookie: staff })).json()).toEqual({ today: null, week: null, needs: null })
+    expect(await (await call(`${API}/home`, { cookie: staff })).json()).toEqual({ today: null, week: null, needs: null, delivery: null })
 
     // Home leaks neither sales to order-only staff nor order counts to sales-only staff.
     await limit(['report.sales'])
@@ -175,6 +175,10 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
     const orderOnlyHome = await (await call(`${API}/home`, { cookie: staff })).json<{ today: unknown; week: unknown; needs: unknown }>()
     expect([orderOnlyHome.today, orderOnlyHome.week]).toEqual([null, null])
     expect(orderOnlyHome.needs).not.toBeNull()
+
+    // What delivery still misses is for staff who can fix it.
+    await limit(['settings.shipping'])
+    expect(await (await call(`${API}/home`, { cookie: staff })).json()).toEqual({ today: null, week: null, needs: null, delivery: { regions: true, courier: true } })
 
     // Every payment action needs its own permission (cancel vs refund vs payment).
     await limit(['order.cancel'])

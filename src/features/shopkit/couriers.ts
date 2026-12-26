@@ -4,8 +4,9 @@ import { registry } from '@/features/settings/registry'
 import { getSetting, putSetting } from '@/features/settings/server'
 import type { FieldErrors } from './contract'
 import { unusedMedia } from './products'
+import { hasRegions } from './regions'
 import {
-  rateFor, shippingCost, type Courier, type CourierInput, type CourierMode, type CourierRate, type CourierRateView, type CourierSummary,
+  rateFor, shippingCost, type Courier, type CourierInput, type CourierMode, type CourierRate, type CourierRateView, type CourierSummary, type DeliverySetup,
   type ShippingOption, type ShippingSettings, type WeightRounding,
 } from './shipping'
 
@@ -92,6 +93,17 @@ export function saveShippingSettings(storage: Storage, actorId: number, input: u
   if (Object.keys(errors).length) return { errors }
   storage.transactionSync(() => { for (const [key, value] of Object.entries(values)) putSetting(storage.sql, key, value, actorId) })
   return shippingSettings(storage.sql)
+}
+
+/** What a buyer of physical goods needs: region data to pick a kecamatan from, and a visible courier or Ambil di Toko. */
+export function deliverySetup(sql: SqlStorage): DeliverySetup {
+  return { regions: hasRegions(sql), courier: getSetting(sql, 'shopkit.pickup') || sql.exec('SELECT 1 FROM shopkit_couriers WHERE hidden = 0 LIMIT 1').toArray().length > 0 }
+}
+
+/** The same for Home; null for a store that sells only digital products. */
+export function deliveryNeeds(sql: SqlStorage): DeliverySetup | null {
+  const sells = (digital: 0 | 1) => sql.exec('SELECT 1 FROM shopkit_products WHERE digital = ? AND archived_at IS NULL LIMIT 1', digital).toArray().length > 0
+  return !sells(0) && sells(1) ? null : deliverySetup(sql)
 }
 
 /**

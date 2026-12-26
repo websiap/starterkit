@@ -14,7 +14,7 @@ export type AbandonedCheckout = {
   recoverUrl: string
 }
 
-/** Records older than this are dropped. */
+/** Records older than this are dropped; checkout tells the buyer so. */
 export const ABANDONED_KEEP_DAYS = 30
 export const ABANDONED_TOKEN = /^[0-9a-f]{32}$/
 

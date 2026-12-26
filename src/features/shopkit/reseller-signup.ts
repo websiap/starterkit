@@ -41,7 +41,7 @@ export const SIGNUP_LIMITS = { title: 120, intro: 3000, questions: 15, label: 20
 
 export const DEFAULT_SIGNUP_FORM: SignupForm = {
   enabled: false, title: 'Daftar Jadi Reseller',
-  intro: 'Dapatkan harga khusus reseller untuk dijual kembali. Isi formulir ini; kami kabari lewat email setelah pendaftaranmu diperiksa.',
+  intro: 'Dapatkan harga khusus reseller untuk dijual kembali. Isi formulir ini; hasilnya tampil di halaman ini setelah pendaftaranmu diperiksa.',
   questions: [
     { id: 'usaha', label: 'Nama toko atau usaha', kind: 'text', options: [], required: false },
     { id: 'rencana', label: 'Ceritakan rencana jualanmu (online, toko fisik, dll.)', kind: 'textarea', options: [], required: true },

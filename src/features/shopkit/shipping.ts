@@ -22,6 +22,9 @@ export type CourierSummary = { id: number; name: string; mode: CourierMode; hidd
 /** One choice at checkout. `cost` is null when the staff sets it later ("Dihitung oleh Staf"). */
 export type ShippingOption = { courierId: number | null; name: string; note: string; image: string | null; cost: number | null; estimate: string; pickup: boolean }
 
+/** Which of the two things checkout needs for physical goods are there: region data, and a way to get them. */
+export type DeliverySetup = { regions: boolean; courier: boolean }
+
 export type ShippingSettings = { weightRounding: WeightRounding; pickup: boolean; pickupNote: string }
 
 export const COURIER_LIMITS = { name: 60, note: 300, estimate: 40, rates: 300, price: 100_000_000 } as const

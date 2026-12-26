@@ -12,7 +12,7 @@ export const GET: Handler<Env> = async (c) => {
   const signup = c.get('publicSettings')?.['shopkit.resellerSignup'] === true
   // Never kept past the closing time.
   const seconds = Math.max(0, Math.min(60, Math.floor((po.closesAt! - Date.now()) / 1000)))
-  const steps = [signup ? 'Daftar jadi reseller.' : 'Hubungi toko untuk menjadi reseller.', 'Tunggu persetujuan toko lewat email.', 'Isi jumlah sebelum pengisian ditutup. Jumlah ini komitmen beli: bisa ditambah, tidak bisa dikurangi sendiri.', 'Bayar pada masa bayar, menjelang barang siap.']
+  const steps = [signup ? 'Daftar jadi reseller.' : 'Hubungi toko untuk menjadi reseller.', 'Tunggu persetujuan toko.', 'Isi jumlah sebelum pengisian ditutup. Jumlah ini komitmen beli: bisa ditambah, tidak bisa dikurangi sendiri.', 'Bayar pada masa bayar, menjelang barang siap.']
   return storePage(c, { title: po.name, path, description: `PO khusus reseller, dibuka sampai ${poTime(po.closesAt!, po.timeZone)}.`, image: po.products[0]?.image, cacheControl: `public, max-age=${seconds}` },
     <div class="mx-auto max-w-2xl space-y-6">
       <div class="space-y-2">

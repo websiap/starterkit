@@ -1,5 +1,6 @@
 // Laporan Penjualan: the query, the answer, and the labels. Pure: shared by the admin page, the routes, and the
 // Durable Object (reports.ts).
+import type { DeliverySetup } from './shipping'
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from './payment'
 
 /** Data (Berdu's): Produk dikurangi Diskon / Harga Total / Laba dikurangi Diskon / Jumlah Order. */
@@ -101,4 +102,7 @@ export type HomeFigures = {
   needs: { confirmable: number; unshipped: number; refund: number }
 }
 /** The figures a staff account may see; null for the others. */
-export type HomeView = { [K in keyof HomeFigures]: HomeFigures[K] | null }
+export type HomeView = { [K in keyof HomeFigures]: HomeFigures[K] | null } & {
+  /** What buyers need before they can order physical goods; also null for a store that sells only digital products. */
+  delivery: DeliverySetup | null
+}

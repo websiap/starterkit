@@ -9,12 +9,12 @@ import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/server'
 import { priceCart, type CartInputLine, type PricedCart, type PricedLine } from './cart-pricing'
 import type { FieldErrors, Product } from './contract'
-import { quoteShipping } from './couriers'
+import { deliverySetup, quoteShipping } from './couriers'
 import { customerIdOf, resellerGroupOf } from './customer-auth'
 import { priceDiscounts, type Buyer } from './discount-admin'
 import type { FreeProduct } from './discounts'
 import { checkoutCustomer } from './customers'
-import { queueOrderMail, type Notify } from './notifications'
+import { queueOrderMail, sendsEmail, type Notify } from './notifications'
 import { nextInvoiceNumber } from './general'
 import { REFUND_REASON_MAX, type CheckoutChoice, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
 import { onlineReady } from './duitku'
@@ -56,7 +56,7 @@ function paymentsOffered(sql: SqlStorage): CheckoutPreview['payments'] {
 const NO_CHOICE: CheckoutChoice = { shipping: null, payment: null, coupon: '', email: '' }
 /** The only "shipping" of an all-digital order: nothing is sent, the buyer downloads after paying. */
 export const DIGITAL_OPTION: ShippingOption = {
-  courierId: null, name: 'Produk Digital', note: 'Tanpa pengiriman: file dan link dikirim lewat email dan halaman invoice setelah dibayar.',
+  courierId: null, name: 'Produk Digital', note: 'Tanpa pengiriman: file dan link tampil di halaman invoice setelah dibayar.',
   image: null, cost: 0, estimate: '', pickup: false,
 }
 const optionFor = (options: ShippingOption[], key: string | null) =>
@@ -87,7 +87,10 @@ export function checkoutPreview(sql: SqlStorage, lines: CartInputLine[], distric
   const { result, choices } = priceDiscounts(sql, cart, option ? option.cost : null, choice.payment, discountBuyer(sql, customerHash, choice.email), choice.coupon)
   const payments = paymentsOffered(sql)
   // Bayar di Tempat needs a courier at the door: not for an order with nothing to deliver. A pre-order is paid up front.
-  return { cart, options, payments: { ...payments, cod: payments.cod && !cart.digitalOnly && !cart.preorder && !po }, discounts: result, gifts: po ? giftLines(productFinder(sql), [], result.free, group) : giftLines(find, lines, result.free, group), coupons: choices }
+  const setup = cart.digitalOnly ? null : deliverySetup(sql)
+  const delivers = !setup || (setup.regions && setup.courier)
+  const emailed = sendsEmail(sql, 'order_invoice', ...(cart.digitalOnly ? ['order_digital' as const] : []))
+  return { cart, delivers, emailed, options, payments: { ...payments, cod: payments.cod && !cart.digitalOnly && !cart.preorder && !po }, discounts: result, gifts: po ? giftLines(productFinder(sql), [], result.free, group) : giftLines(find, lines, result.free, group), coupons: choices }
 }
 
 export type CheckoutResult =
@@ -198,10 +201,10 @@ type OrderRow = {
 /** The invoice page's order, for whoever holds its secret link. Null when the number or secret is wrong. */
 function invoiceDigital(sql: SqlStorage, row: OrderRow): StoreInvoice['digital'] {
   if (row.payment_status !== 'paid') {
-    return sql.exec('SELECT 1 FROM shopkit_order_items WHERE order_id = ? AND digital = 1 LIMIT 1', row.id).toArray().length ? { ready: false, products: [] } : null
+    return sql.exec('SELECT 1 FROM shopkit_order_items WHERE order_id = ? AND digital = 1 LIMIT 1', row.id).toArray().length ? { ready: false, emailed: sendsEmail(sql, 'order_digital'), products: [] } : null
   }
   const products = orderDigital(sql, row.id)
-  return products.length ? { ready: true, products: products.map((p) => ({ name: p.name, note: p.note, files: p.files.map((f) => (f.kind === 'file'
+  return products.length ? { ready: true, emailed: sendsEmail(sql, 'order_digital'), products: products.map((p) => ({ name: p.name, note: p.note, files: p.files.map((f) => (f.kind === 'file'
     ? { kind: f.kind, name: f.name, url: downloadPath(row.number, row.secret, f.key), size: f.size }
     : { kind: f.kind, name: f.name, url: f.url, size: null })) })) } : null
 }
@@ -215,7 +218,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
     AND id IN (SELECT product_id FROM shopkit_order_items WHERE order_id = ?)`, row.id).toArray().map((r) => [r.id, r.slug]))
   const transfer = row.payment_method === 'transfer'
   return {
-    number: row.number, createdAt: row.created_at, expiresAt: row.expires_at, paymentStatus: row.payment_status, shippingStatus: row.shipping_status,
+    number: row.number, createdAt: row.created_at, expiresAt: row.expires_at, emailed: sendsEmail(sql, 'order_invoice'), paymentStatus: row.payment_status, shippingStatus: row.shipping_status,
     email: row.email, name: row.name, phone: row.phone, address: row.address, regionLabel: row.region_label, postalCode: row.postal_code,
     dropshipper: row.dropship_name ? { name: row.dropship_name, phone: row.dropship_phone ?? '' } : null, note: row.note,
     shippingName: row.shipping_name, shippingEstimate: row.shipping_estimate, pickup: !!row.pickup, paymentMethod: row.payment_method,
