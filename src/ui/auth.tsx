@@ -16,7 +16,7 @@ import { getPublicSettings } from '@/ui/site'
 import { brandOf } from '@/features/brand/brand'
 import { BrandLogo } from '@/features/brand/Logo'
 import type { AuthRole, AuthUser } from '@/features/auth/contract'
-import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PROJECT, SITE_LINK, authScreenText, pinOf, secretLabel, secretWord, you } from '@/app.config'
+import { ADDS_BY_GOOGLE, ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PROJECT, SITE_LINK, authScreenText, pinOf, secretLabel, secretWord, you } from '@/app.config'
 import { t } from '@/locale'
 import { rich } from '@/ui/rich'
 
@@ -243,7 +243,7 @@ function AuthPage() {
   return <main className="mx-auto max-w-md space-y-6 px-6 py-20">
     <ScreenLogo />
     <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{admin ? t('Masuk sebagai admin') : googleOnly ? screens['/login'].title : screen.title}</h1><p className="text-muted-foreground">{admin ? you('Gunakan {loginWord} dan kata sandi admin Anda.', 'Gunakan {loginWord} dan kata sandi adminmu.', { loginWord: LOGIN_WORD }) : googleOnly ? you('Gunakan akun Google Anda untuk masuk.', 'Gunakan akun Googlemu untuk masuk.') : screen.intro}</p></div>
-    {params.has('google_error') && <Alert variant="destructive" role="alert"><AlertDescription>{params.get('google_error') === 'registration_closed' ? t('Pendaftaran ditutup. Hubungi admin untuk membuat akun.') : t('Tidak dapat masuk dengan Google. Coba lagi atau hubungi admin.')}</AlertDescription></Alert>}
+    {params.has('google_error') && <Alert variant="destructive" role="alert"><AlertDescription>{params.get('google_error') === 'registration_closed' ? googleOnly && ADDS_BY_GOOGLE ? you('Akun Google ini belum terdaftar. Minta admin menambahkan email Google Anda, atau masuk dengan akun Google lain.', 'Akun Google ini belum terdaftar. Minta admin menambahkan email Googlemu, atau masuk dengan akun Google lain.') : t('Pendaftaran ditutup. Hubungi admin untuk membuat akun.') : t('Tidak dapat masuk dengan Google. Coba lagi atau hubungi admin.')}</AlertDescription></Alert>}
     {showGoogle && <>
       {googleError ? <Alert variant="destructive" role="alert"><AlertDescription className="space-y-3"><p>{googleError}</p><Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>{t('Coba lagi')}</Button></AlertDescription></Alert> : google === undefined ? <p role="status" className="text-sm text-muted-foreground">{t('Memeriksa login Google…')}</p> : google ? <Button variant={googleOnly ? 'default' : 'outline'} className="w-full" asChild><a href={`/api/auth/google/start?${new URLSearchParams({ next: nextPath('/login') })}`}>
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="size-5 shrink-0" aria-hidden="true" focusable="false">
@@ -254,7 +254,7 @@ function AuthPage() {
         </svg>
         {t('Masuk dengan Google')}
       </a></Button> : googleOnly ? <Alert role="alert"><AlertDescription className="space-y-3"><p>{t('Login Google belum tersedia. Coba lagi atau hubungi admin.')}</p><Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>{t('Coba lagi')}</Button></AlertDescription></Alert> : null}
-      {googleOnly && <p className="text-sm text-muted-foreground">{settings['auth.publicSignup'] ? t('Belum punya akun? Akun member akan dibuat saat pertama kali masuk dengan Google.') : t('Hanya akun terdaftar yang dapat masuk. Untuk akun baru, hubungi admin.')}</p>}
+      {googleOnly && <p className="text-sm text-muted-foreground">{settings['auth.publicSignup'] ? t('Belum punya akun? Akun member akan dibuat saat pertama kali masuk dengan Google.') : ADDS_BY_GOOGLE ? you('Belum punya akun? Minta admin menambahkan email Google Anda.', 'Belum punya akun? Minta admin menambahkan email Googlemu.') : t('Hanya akun terdaftar yang dapat masuk. Untuk akun baru, hubungi admin.')}</p>}
     </>}
     {(!googleOnly || admin) && <CredentialsForm key={String(admin)} screen={admin ? screens['/login'] : screen} role={admin || path === '/setup' ? 'admin' : 'member'} />}
     <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
