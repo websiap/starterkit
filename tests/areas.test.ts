@@ -106,10 +106,11 @@ describe('spa.headers', () => {
       { 'spa.headers': (headers, path) => path.startsWith('/admin') ? { ...headers, 'X-Frame-Options': 'DENY' } : headers },
     ])
     const frame = async (path: string, session = cookie) => (await call(path, { cookie: session })).headers.get('x-frame-options')
-    expect(await frame('/app')).toBe('SAMEORIGIN')
+    // Not /app itself: a project's plugin may serve it as a page of its own, outside the SPA.
+    expect(await frame('/app/notes')).toBe('SAMEORIGIN')
     expect(await frame('/admin/users')).toBe('DENY')
     expect(await frame('/login', '')).toBe('SAMEORIGIN')
-    const app = await call('/app', { cookie })
+    const app = await call('/app/notes', { cookie })
     expect(app.headers.get('referrer-policy')).toBe('no-referrer')
     expect(app.headers.get('cache-control')).toBe('no-store') // the shell holds settings: never cached, whatever a filter says
     expect(await frame('/api/auth/me')).toBeNull()
