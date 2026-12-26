@@ -16,12 +16,12 @@ type ProductRow = {
   price: number; compare_price: number | null; min_price: number; suggested_price: number; stock: number | null
   max_per_order: number | null; button_label: string; layout: Product['layout']; ask_name: Product['askName']; ask_phone: Product['askPhone']
   questions: string; success_message: string; deleted_at: number | null; addon_required: number; description_html: string | null; import_notes: string | null
-  show_reviews: number; review_count: number; review_sum: number
+  show_reviews: number; review_count: number; review_sum: number; show_sold: number; sold_count: number
 }
 type FileRow = { kind: 'upload' | 'link'; name: string; file_key: string | null; url: string | null; size: number | null }
 
 const COLUMNS = `id, code, title, description, image_key, price_type, price, compare_price, min_price, suggested_price, stock,
-  max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, deleted_at, addon_required, description_html, import_notes, show_reviews, review_count, review_sum`
+  max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, deleted_at, addon_required, description_html, import_notes, show_reviews, review_count, review_sum, show_sold, sold_count`
 
 const row = (sql: SqlStorage, where: string, value: unknown) => sql.exec<ProductRow>(`SELECT ${COLUMNS} FROM kios_products WHERE ${where}`, value).toArray()[0]
 
@@ -37,6 +37,7 @@ const cardOf = (sql: SqlStorage, r: ProductRow): ProductCard => ({
   code: r.code, title: r.title, imageKey: r.image_key ?? '', priceType: r.price_type, price: r.price, comparePrice: r.compare_price,
   minPrice: r.min_price, stock: r.stock, layout: r.layout, flash: flashOf(sql, r.id),
   reviews: r.show_reviews && r.review_count ? { count: r.review_count, sum: r.review_sum } : null,
+  sold: r.show_sold && r.sold_count ? r.sold_count : null,
 })
 
 function productOf(sql: SqlStorage, r: ProductRow): Product & { blockId: number | null; pageId: number | null } {
@@ -45,7 +46,7 @@ function productOf(sql: SqlStorage, r: ProductRow): Product & { blockId: number 
   return {
     ...cardOf(sql, r), id: r.id, description: htmlOf(r), suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
     buttonLabel: r.button_label, successMessage: r.success_message, askName: r.ask_name, askPhone: r.ask_phone,
-    questions: JSON.parse(r.questions) as Question[], files: filesOf(sql, r.id), addons: addonsOf(sql, r.id), addonRequired: r.addon_required === 1, showReviews: r.show_reviews === 1, deleted: r.deleted_at !== null,
+    questions: JSON.parse(r.questions) as Question[], files: filesOf(sql, r.id), addons: addonsOf(sql, r.id), addonRequired: r.addon_required === 1, showReviews: r.show_reviews === 1, showSold: r.show_sold === 1, deleted: r.deleted_at !== null,
     importNotes: r.import_notes === null ? null : JSON.parse(r.import_notes) as string[],
     showFrom: block?.show_from ?? null, showUntil: block?.show_until ?? null, blockId: block?.id ?? null, pageId: block?.page_id ?? null,
   }
@@ -73,9 +74,9 @@ function writeFiles(sql: SqlStorage, productId: number, files: ProductFile[]) {
 }
 
 const fields = (p: ProductInput) => [p.title, p.description, p.imageKey || null, p.priceType, p.price, p.comparePrice, p.minPrice, p.suggestedPrice,
-  p.stock, p.maxPerOrder, p.buttonLabel, p.layout, p.askName, p.askPhone, JSON.stringify(p.questions), p.successMessage, p.addonRequired ? 1 : 0, p.showReviews ? 1 : 0] as const
+  p.stock, p.maxPerOrder, p.buttonLabel, p.layout, p.askName, p.askPhone, JSON.stringify(p.questions), p.successMessage, p.addonRequired ? 1 : 0, p.showReviews ? 1 : 0, p.showSold ? 1 : 0] as const
 const SET = `title = ?, description_html = ?, image_key = ?, price_type = ?, price = ?, compare_price = ?, min_price = ?, suggested_price = ?,
-  stock = ?, max_per_order = ?, button_label = ?, layout = ?, ask_name = ?, ask_phone = ?, questions = ?, success_message = ?, addon_required = ?, show_reviews = ?`
+  stock = ?, max_per_order = ?, button_label = ?, layout = ?, ask_name = ?, ask_phone = ?, questions = ?, success_message = ?, addon_required = ?, show_reviews = ?, show_sold = ?`
 
 const keysOf = (p: Pick<Product, 'imageKey' | 'files' | 'addons' | 'description'>) => [p.imageKey, ...imagesIn(p.description), ...[...p.files, ...p.addons.flatMap((a) => a.files)].map((f) => (f.kind === 'upload' ? f.key : ''))].filter(Boolean)
 
@@ -84,8 +85,8 @@ export function addProduct(sql: SqlStorage, pageId: number, input: ProductInput)
   if (!sql.exec('SELECT 1 FROM kios_pages WHERE id = ?', pageId).toArray().length) return null
   const code = newCode(sql)
   const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_products (code, title, description_html, image_key, price_type, price, compare_price, min_price,
-    suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required, show_reviews)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, ...fields(input)).one()
+    suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required, show_reviews, show_sold)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, ...fields(input)).one()
   writeFiles(sql, id, input.files)
   saveFlash(sql, id, input.flash)
   saveAddons(sql, id, input.addons)
@@ -137,12 +138,12 @@ export function stopProductFlash(sql: SqlStorage, id: number): Product | false |
   return stopFlash(sql, id) ? getProduct(sql, id) : false
 }
 
-/** Duplicating a product block makes a new product: new code, same fields, files, and add-ons, stock copied (SPEC 5), no flash sale (SPEC 17). */
+/** Duplicating a product block makes a new product: new code, same fields, files, and add-ons, stock copied (SPEC 5), no flash sale (SPEC 17), nothing sold yet (SPEC 26). */
 export function duplicateProduct(sql: SqlStorage, productId: number): number {
   const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_products (code, title, description_html, image_key, price_type, price, compare_price, min_price,
-    suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required, import_notes, show_reviews)
+    suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required, import_notes, show_reviews, show_sold)
     SELECT ?, substr(title || ' (salinan)', 1, 100), description_html, image_key, price_type, price, compare_price, min_price, suggested_price, stock,
-      max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required, import_notes, show_reviews FROM kios_products WHERE id = ? RETURNING id`,
+      max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required, import_notes, show_reviews, show_sold FROM kios_products WHERE id = ? RETURNING id`,
   newCode(sql), productId).one()
   sql.exec('UPDATE kios_products SET description = (SELECT description FROM kios_products WHERE id = ?) WHERE id = ?', productId, id)
   sql.exec(`INSERT INTO kios_product_files (product_id, position, kind, name, file_key, url, size)

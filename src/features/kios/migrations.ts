@@ -341,4 +341,13 @@ export const migrations = [
     PRIMARY KEY (product_id, email)
   ) WITHOUT ROWID;`,
   },
+  {
+    // Units sold (SPEC 26): in paid orders, kept on every product so that no page sums orders. Counts those of before.
+    name: 'kios_0014_sold',
+    sql: `ALTER TABLE kios_products ADD COLUMN show_sold INTEGER NOT NULL DEFAULT 0 CHECK(show_sold IN (0, 1));
+  ALTER TABLE kios_products ADD COLUMN sold_count INTEGER NOT NULL DEFAULT 0 CHECK(sold_count >= 0);
+  UPDATE kios_products SET sold_count = s.units FROM (
+    SELECT i.product_id, sum(i.quantity) AS units FROM kios_orders o JOIN kios_order_items i ON i.order_id = o.id WHERE o.status = 'paid' GROUP BY i.product_id
+  ) s WHERE s.product_id = kios_products.id;`,
+  },
 ]

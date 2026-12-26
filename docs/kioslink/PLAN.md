@@ -188,7 +188,7 @@ Exit: both checks pass at desktop width and 360 px. Tests: TC-55, TC-56.
 Reuse: `product.ts` and `order.ts` rules, the review counters on `kios_products` (`tally` in `reviews.ts`), `parseVideo` and the video block's embed.
 
 - [x] 18.1 Choice questions: form, checkout, server check, import.
-- [ ] 18.2 Units sold: migration `kios_0014_sold`, counted where an order becomes paid.
+- [x] 18.2 Units sold: migration `kios_0014_sold`, counted where an order becomes paid.
 - [ ] 18.3 Product video: migration `kios_0015_product_video`, one embed for block and product.
 - [ ] 18.4 Browser check (TC-70), release notes.
 

@@ -109,6 +109,36 @@ describe('checkout', () => {
     expect(await refused(p.code, { answers: ['Pemula'] })).toBe(ORDER_MESSAGES.choice('Tingkat'))
   })
 
+  it('counts the units of paid orders once, and shows them only when switched on (TC-68)', async () => {
+    const { product: p, block } = await product({ price: 5000, stock: 1500, maxPerOrder: 100, addons: [{ id: null, name: 'Bonus', description: '', price: 1000, files: [] }] })
+    const sold = async (path = `/p/${p.code}`) => { forgetStorefront(); return /class="k-sold">([^<]*)</.exec(await (await call(path)).text())?.[1] }
+    const show = async (showSold: boolean, changes = {}) => expect((await call(`/api/admin/kios/produk/${p.id}`, { method: 'PUT', cookie: admin, body: { ...p, showSold, ...changes } })).status).toBe(200)
+    expect(p.showSold).toBe(false)
+    await show(true)
+    const [a, b, c] = [await ordered(p.code, { quantity: 3, addons: [p.addons[0]!.id] }), await ordered(p.code, { quantity: 2 }), await ordered(p.code, { quantity: 4 })]
+    expect([await sold(), await sold('/')]).toEqual([undefined, undefined])
+    expect((await act(a.number, 'confirm')).status).toBe(200)
+    expect((await act(a.number, 'confirm')).status).toBe(409)
+    await act(a.number, 'resend')
+    await act(b.number, 'cancel')
+    expect([await sold(), await sold('/')]).toEqual(['3 terjual', '3 terjual'])
+    // Expired, and then paid after all.
+    await inDb((s) => expireDue(s, Date.now() + 25 * 3_600_000))
+    expect(await sold()).toBe('3 terjual')
+    expect((await act(c.number, 'confirm')).status).toBe(200)
+    expect(await sold()).toBe('7 terjual')
+    // Counted while it is off too; a free order counts at once.
+    await show(false, { price: 0 })
+    await ordered(p.code, { method: '', quantity: 100 })
+    expect([await sold(), await sold('/')]).toEqual([undefined, undefined])
+    await show(true, { layout: 'ringkas' })
+    expect([await sold(), await sold('/')]).toEqual(['107 terjual', undefined])
+    const copy = await (await call(`/api/admin/kios/blok/${block.id}/aksi`, { method: 'POST', cookie: admin, body: { kind: 'duplicate' } })).json<{ productId: number }>()
+    expect(await (await call(`/api/admin/kios/produk/${copy.productId}`, { cookie: admin })).json<Product>()).toMatchObject({ showSold: true, sold: null })
+    await sqlOf((sql) => sql.exec('UPDATE kios_products SET sold_count = 1234 WHERE id = ?', p.id))
+    expect(await sold()).toBe('1.234 terjual')
+  })
+
   it('sells the last unit once, and expiry gives it back (TC-09)', async () => {
     const { product: p } = await product({ stock: 1 })
     const [a, b] = await Promise.all([order(p.code, {}, '203.0.113.7'), order(p.code, { email: 'sari@example.com' }, '203.0.113.8')])

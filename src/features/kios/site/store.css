@@ -254,6 +254,7 @@ a { color: inherit; }
 
 /* Reviews (SPEC 19) */
 .k-rating { font-size: .8125rem; font-weight: 500; white-space: nowrap; } .k-rating b { color: #b7791f; font-weight: 400; } .k-rating small { font-size: inherit; opacity: .7; }
+.k-sold { font-size: .8125rem; opacity: .7; } .k-detail .k-sold { margin: 0; font-size: .875rem; }
 .k-rating-link { text-decoration: none; } .k-rating-link .k-rating { font-size: .9375rem; }
 .k-review-card { display: grid; gap: .875rem; scroll-margin-top: 1rem; } .k-review-card h2:first-child { margin: 0; padding: 0; border: 0; }
 .k-review-card > .k-link { justify-self: start; }

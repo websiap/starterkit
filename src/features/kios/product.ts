@@ -62,6 +62,8 @@ export type ProductInput = {
   addons: Addon[]; addonRequired: boolean
   /** "Tampilkan ulasan" (SPEC 19). */
   showReviews: boolean
+  /** "Tampilkan jumlah terjual" (SPEC 26). */
+  showSold: boolean
 }
 
 /** A product as the editor reads it back. */
@@ -70,13 +72,16 @@ export type Product = Omit<ProductInput, 'flash'> & { id: number; code: string; 
   importNotes: string[] | null
   /** The shown reviews; null for none, or with "Tampilkan ulasan" off. */
   reviews: ReviewTotal | null
+  /** Units in paid orders; null for none, or with "Tampilkan jumlah terjual" off. */
+  sold: number | null
 }
 
 /** What a storefront needs of a product: no files, no questions' answers. `flash` may be only scheduled: pages show `atMoment` of it. */
-export type ProductCard = Pick<Product, 'code' | 'title' | 'imageKey' | 'priceType' | 'price' | 'comparePrice' | 'minPrice' | 'stock' | 'layout' | 'flash' | 'reviews'>
+export type ProductCard = Pick<Product, 'code' | 'title' | 'imageKey' | 'priceType' | 'price' | 'comparePrice' | 'minPrice' | 'stock' | 'layout' | 'flash' | 'reviews' | 'sold'>
 
 const rupiah = new Intl.NumberFormat('id-ID')
 export const rp = (n: number) => `Rp${rupiah.format(n)}`
+export const soldText = (n: number) => `${rupiah.format(n)} terjual`
 
 /** How a price reads on the storefront. */
 export function priceText(p: Pick<Product, 'priceType' | 'price' | 'minPrice'>): string {
@@ -162,6 +167,6 @@ export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value:
   }
   return { ok: true, value: {
     title, description, imageKey, priceType, price, comparePrice, minPrice, suggestedPrice, stock, maxPerOrder, buttonLabel, successMessage,
-    layout: layout as ProductLayout, askName: askName as AskMode, askPhone: askPhone as AskMode, questions, files, showFrom: null, showUntil: null, flash: flash.value, addons: addons.value, addonRequired, showReviews: r.showReviews !== false,
+    layout: layout as ProductLayout, askName: askName as AskMode, askPhone: askPhone as AskMode, questions, files, showFrom: null, showUntil: null, flash: flash.value, addons: addons.value, addonRequired, showReviews: r.showReviews !== false, showSold: r.showSold === true,
   } }
 }

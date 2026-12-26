@@ -129,6 +129,7 @@ describe('pembayaran online', () => {
     // The alarm finds nothing more to do either.
     await inMain((sql) => sql.exec('UPDATE kios_online_payments SET check_at = 1'))
     await runAlarm()
+    expect(await inMain((sql) => sql.exec<{ n: number }>('SELECT sold_count AS n FROM kios_products WHERE id = ?', product.id).one().n)).toBe(1)
     const paid = await detail(o)
     expect(paid).toMatchObject({ status: 'paid', method: 'online' })
     expect(paid.events.filter((e) => e.type === 'paid')).toHaveLength(1)

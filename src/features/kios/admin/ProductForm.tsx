@@ -49,12 +49,12 @@ type Form = {
   priceType: 'fixed' | 'pwyw'; price: string; comparePrice: string; minPrice: string; suggestedPrice: string
   stock: string; maxPerOrder: string; buttonLabel: string; showFrom: number | null; showUntil: number | null
   successMessage: string; layout: ProductLayout; askName: AskMode; askPhone: AskMode; questions: QuestionForm[]
-  flash: FlashForm | null; addons: AddonForm[]; addonRequired: boolean; showReviews: boolean
+  flash: FlashForm | null; addons: AddonForm[]; addonRequired: boolean; showReviews: boolean; showSold: boolean
 }
 const EMPTY: Form = {
   title: '', description: '', imageKey: '', files: [], priceType: 'fixed', price: '0', comparePrice: '', minPrice: '0', suggestedPrice: '',
   stock: '', maxPerOrder: '', buttonLabel: DEFAULT_BUTTON, showFrom: null, showUntil: null, successMessage: '', layout: 'default',
-  askName: 'required', askPhone: 'off', questions: [], flash: null, addons: [], addonRequired: false, showReviews: true,
+  askName: 'required', askPhone: 'off', questions: [], flash: null, addons: [], addonRequired: false, showReviews: true, showSold: false,
 }
 const str = (n: number | null) => (n === null ? '' : String(n))
 const formOf = (p: Product): Form => ({
@@ -247,6 +247,10 @@ export default function ProductForm() {
         <div className="space-y-1">
           <Label className="font-normal"><Checkbox checked={f.showReviews} onCheckedChange={(v) => set({ showReviews: v === true })} />Tampilkan ulasan</Label>
           <p className="text-xs text-muted-foreground">Jika dimatikan, ulasan dan bintang tidak tampil dan pembeli tidak bisa menulis ulasan. Tidak ada ulasan yang dihapus.</p>
+        </div>
+        <div className="space-y-1">
+          <Label className="font-normal"><Checkbox checked={f.showSold} onCheckedChange={(v) => set({ showSold: v === true })} />Tampilkan jumlah terjual</Label>
+          <p className="text-xs text-muted-foreground">Contoh: 12 terjual. Dihitung dari pesanan lunas, termasuk yang lama. Tidak tampil selama belum ada yang terjual.</p>
         </div>
       </Section>
       <Section title="Pertanyaan untuk pembeli" description="Email selalu ditanyakan. Maksimal 5 pertanyaan tambahan.">

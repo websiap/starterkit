@@ -8,7 +8,7 @@ import type { Env } from '@/server/types'
 import { blockShows } from '../blocks'
 import { atMoment, countdownText, type RunningSale } from '../flash'
 import type { ImageBlockData, LinkBlockData, Profile, ProductView, Storefront, TextBlockData, VideoBlockData } from '../contract'
-import { priceText, rp, type ProductCard } from '../product'
+import { priceText, rp, soldText, type ProductCard } from '../product'
 import { SOCIAL_KINDS, socialHref } from '../profile'
 import { initialsOf, themeClass, themeStyle, type Theme } from '../theme'
 import type { TrackedView, Tracking } from '../tracking'
@@ -128,7 +128,7 @@ function ProductBlock({ product, effects }: { product: CardNow; effects: (base: 
   const soldOut = product.stock === 0
   const image = product.imageKey ? <img src={mediaUrl(product.imageKey)} alt="" loading="lazy" /> : <span class="k-noimage" aria-hidden="true" />
   const tag = product.sale && <span class="k-flash-tag">Flash Sale</span>
-  const info = <span class="k-info"><b>{product.title}</b><Price product={product} />{product.reviews && <Rating total={product.reviews} />}{tag}{soldOut && <span class="k-soldout">Stok habis</span>}</span>
+  const info = <span class="k-info"><b>{product.title}</b><Price product={product} />{product.reviews && <Rating total={product.reviews} />}{product.sold !== null && <span class="k-sold">{soldText(product.sold)}</span>}{tag}{soldOut && <span class="k-soldout">Stok habis</span>}</span>
   const attrs = { href: productPath(product.code), 'data-product': product.title.toLowerCase() }
   if (product.layout === 'ringkas') return <a class={effects('k-button k-ringkas')} {...attrs}><span>{product.title} {tag}</span><Price product={product} /></a>
   return <a class={effects(`k-product k-product-${product.layout}`)} {...attrs}>{image}{info}</a>
@@ -234,6 +234,7 @@ export function ProductPageView({ data, name, now }: { data: ProductView & { pro
         <h1>{product.title}</h1>
         <p class="k-detail-price"><Price product={product} /></p>
         {product.reviews && <p><a class="k-rating-link" href="#ulasan"><Rating total={product.reviews} /></a></p>}
+        {product.sold !== null && <p class="k-sold">{soldText(product.sold)}</p>}
         {product.sale && <FlashBox sale={product.sale} now={now} />}
         {product.stock !== null && <p class={soldOut ? 'k-soldout' : 'k-stock'}>{soldOut ? 'Stok habis' : `Sisa ${product.stock}`}</p>}
         {!product.sale && !(product.priceType === 'fixed' && product.price === 0 && !product.addons.some((a) => a.price > 0)) && runningVouchers(data).map((v) =>

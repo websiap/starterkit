@@ -55,7 +55,7 @@ const read = async <T>(path: string) => (await call(path, { cookie: admin })).js
 describe('a store of v0.1.0', () => {
   it('keeps its products, prices, orders, and vouchers (TC-55)', async () => {
     const product = await read<Product>('/api/admin/kios/produk/1')
-    expect(product).toMatchObject({ title: 'E-Book Lama', price: 49000, comparePrice: 80000, stock: 7, successMessage: 'Selamat belajar', flash: null, addons: [], addonRequired: false, showReviews: true })
+    expect(product).toMatchObject({ title: 'E-Book Lama', price: 49000, comparePrice: 80000, stock: 7, successMessage: 'Selamat belajar', flash: null, addons: [], addonRequired: false, showReviews: true, showSold: false, sold: null })
     expect(product.files).toHaveLength(2)
     const page = await (await call('/p/zshilbxdat31')).text()
     expect(page).toContain('Rp49.000')
@@ -66,6 +66,16 @@ describe('a store of v0.1.0', () => {
     expect(await read<OrderDetail>(`/api/admin/kios/pesanan/${PAID[0]}`)).toMatchObject({ subtotal: 98000, discount: 9800, uniqueCode: 370, total: 88570, addons: [], items: [{ title: 'E-Book Lama', price: 49000, quantity: 2 }] })
     expect((await read<VoucherList>('/api/admin/kios/voucher')).vouchers[0]).toMatchObject({ code: 'LAMA10', value: 10, used: 1 })
     expect(await (await call(`/pesanan/${PAID[0]}?s=${PAID[1]}`)).text()).toContain('Selamat belajar')
+  })
+
+  it('counts the orders paid before the upgrade as sold (TC-68)', async () => {
+    const counts = () => inDb((s) => s.sql.exec<{ id: number; sold_count: number }>('SELECT id, sold_count FROM kios_products ORDER BY id').toArray().map((r) => r.sold_count))
+    expect(await counts()).toEqual([2, 1, 0])
+    const product = await read<Product>('/api/admin/kios/produk/1')
+    expect((await call('/api/admin/kios/produk/1', { method: 'PUT', cookie: admin, body: { ...product, showSold: true } })).status).toBe(200)
+    expect((await call(`/api/admin/kios/pesanan/${PENDING[0]}/aksi`, { method: 'POST', cookie: admin, body: { action: 'confirm' } })).status).toBe(200)
+    forgetStorefront()
+    expect(await (await call('/p/zshilbxdat31')).text()).toContain('3 terjual')
   })
 
   it('lets an old order be paid, downloaded, and reviewed (TC-55)', async () => {

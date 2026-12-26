@@ -87,6 +87,11 @@ function releaseStock(sql: SqlStorage, o: Pick<OrderRowDb, 'id' | 'stock_held'>)
   sql.exec('UPDATE kios_orders SET stock_held = 0 WHERE id = ?', o.id)
 }
 
+/** Counts the units of an order that just became paid (SPEC 26). `markPaid` and a free order call it, once each. */
+const countSold = (sql: SqlStorage, orderId: number) => {
+  for (const item of itemsOf(sql, orderId)) sql.exec('UPDATE kios_products SET sold_count = sold_count + ? WHERE id = ?', item.quantity, item.product_id)
+}
+
 /** Marks an order paid once (SPEC 9: a repeated confirmation changes nothing). Takes stock back if expiry released it. */
 export function markPaid(sql: SqlStorage, o: OrderRowDb, detail: string, origin: string, now: number, notifyCreator: boolean) {
   if (o.status === 'paid') return
@@ -96,6 +101,7 @@ export function markPaid(sql: SqlStorage, o: OrderRowDb, detail: string, origin:
     if (item.sale_id !== null) countFlash(sql, item.sale_id, item.quantity)
   }
   sql.exec(`UPDATE kios_orders SET status = 'paid', paid_at = ?, stock_held = 1, stock_short = stock_short + ?, updated_at = ? WHERE id = ?`, now, short, now, o.id)
+  countSold(sql, o.id)
   event(sql, o.id, 'paid', detail, now)
   if (short) event(sql, o.id, 'stock', `Stok kurang ${short} saat pembayaran diterima`, now)
   const paid = publicOf(sql, orderRow(sql, o.number)!)
@@ -152,6 +158,7 @@ export function createOrder(storage: Storage, code: string, input: CheckoutInput
     event(sql, id, 'created', `Pesanan dibuat (${METHOD_LABELS[q.method]})`, now)
     const order = publicOf(sql, orderRow(sql, number)!)
     if (free) {
+      countSold(sql, id)
       event(sql, id, 'paid', 'Gratis', now)
       queueOrderPaid(sql, order, secret, origin)
       queueCreatorPaid(sql, order, origin)
