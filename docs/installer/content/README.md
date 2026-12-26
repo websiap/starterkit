@@ -33,7 +33,9 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `pintaslink/contoh-isi.mjs` | invented links with a month of invented visits, for new screenshots |
 | `event.md`, `event/*.webp` | the whole page of GelarEvent (formerly Acara), checked against tag `event/v0.3.3`, notes for its seven versions, and its screenshots |
 | `event/contoh-isi.mjs`, `event/contoh-sampul-*.jpg` | an invented community with drawn covers, for new screenshots (the app's own `bun run seed:demo` stops, because its event dates have passed) |
-| the 19 other `<app>.md` | only the summary so far, with the tag it was checked against |
+| `kioslink.md`, `kioslink/*.webp` | the whole page, checked against tag `kioslink/v0.2.0`, notes for its two versions, and its screenshots |
+| `kioslink/contoh-isi.mjs`, `kioslink/contoh-*.jpg` | an invented seller of digital goods with drawn pictures and four weeks of orders, for new screenshots |
+| the 18 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
