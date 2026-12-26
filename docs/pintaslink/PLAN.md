@@ -67,6 +67,7 @@ Expiry and passwords, CSV import and export, UTM builder, QR logo, QR batches, p
 
 ## Log
 
+- 2026-12-26: Public signup closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count (an account sees and changes all links). Test: `closed-signup.test.ts`. Release notes for 0.1.3 written.
 - 2026-12-13: project named and created; routing and write cost proven with a temporary plugin (removed); documents written. The owner narrowed the scope to personal use, so ownership rules and the release to the installer were dropped.
 - 2026-12-13: phases 1 to 4 built, and phase 5 up to the deploy. The write-cost test caught a third row per visit from `AUTOINCREMENT`; ids are now worked out by the code.
 - 2026-12-13: the owner wants the app in the installer catalog after all: `installer.json` added, released as `v0.1.1` (`v0.1.0` was already out without it).
