@@ -1,6 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { NO_PASSWORD, insertAccount } from '@/features/auth/server'
 import { database } from '@/server/db'
 import plugin from './plugin'
 import { PASSWORD, accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
@@ -9,9 +10,15 @@ import { PASSWORD, accountSession, bootstrapAdmin, call } from '../../../tests/h
 const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(database(env), (_, state) => callback(state.storage.sql))
 const html = (path: string, cookie?: string) => call(path, { cookie, headers: { 'Content-Type': 'text/html' } })
 const register = () => call('/api/auth/register', { method: 'POST', body: { username: 'orang_luar', password: PASSWORD } })
-const google = (sub: string) => database(env).authGoogleLogin(sub, `${sub}@example.test`)
+const google = (sub: string, email = `${sub}@example.test`) => database(env).authGoogleLogin(sub, email)
 const users = () => inMain((sql) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM users').one().n)
 const set = (key: string, value: unknown) => inMain((sql) => { sql.exec("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, 'now')", key, JSON.stringify(value)) })
+/** A Petugas who joined by signing up with Google, when an older version still allowed it. */
+const joinedByGoogle = (sub: string) => inMain((sql) => {
+  const account = insertAccount(sql, sub, NO_PASSWORD, 'member', false)
+  if ('error' in account) throw new Error(account.error)
+  sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', sub, account.user.id)
+})
 
 describe('joining the team', () => {
   it('is closed to a stranger: by password, through Google, and on the way to connect an AI assistant', async () => {
@@ -36,32 +43,43 @@ describe('joining the team', () => {
     expect((await call('/api/acara', { cookie: await accountSession(cookie, 'petugas') })).status).toBe(200)
   })
 
-  it('takes a new Petugas in Google-only mode only after the admin switches the login mode back (release notes 0.3.2)', async () => {
+  it('takes a new Petugas in Google-only mode by their Google email, who gets in at the first Google login', async () => {
     const { cookie } = await bootstrapAdmin()
-    // A Petugas who joined through Google before the upgrade.
-    await set('auth.publicSignup', true)
-    expect(await google('lama')).toHaveProperty('token')
-    await inMain((sql) => { sql.exec("DELETE FROM settings WHERE key = 'auth.publicSignup'") })
+    await joinedByGoogle('lama')
     await set('auth.loginMode', 'google-only')
-    const add = () => call('/api/admin/users', { method: 'POST', cookie, body: { username: 'petugas', password: PASSWORD, role: 'member' } })
-    expect((await add()).status).toBe(403)
-    expect((await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.loginMode': 'password' } } })).status).toBe(200)
-    expect((await call('/api/acara', { cookie: await accountSession(cookie, 'petugas') })).status).toBe(200)
+    const add = (body: object) => call('/api/admin/users', { method: 'POST', cookie, body })
+    expect((await add({ username: 'petugas', password: PASSWORD, role: 'member' })).status).toBe(403)
+    expect(await google('baru', 'petugas@gmail.com')).toMatchObject({ code: 'registration_closed' })
+    expect((await add({ google_email: 'petugas@gmail.com', display_name: 'Rina' })).status).toBe(201)
+    const login = await google('baru', 'petugas@gmail.com')
+    expect(login).toMatchObject({ token: expect.any(String), user: { role: 'member', display_name: 'Rina' } })
+    const staff = `${cookie.split('=')[0]}=${'token' in login ? login.token : ''}`
+    expect((await call('/api/acara', { cookie: staff })).status).toBe(200)
+    expect((await call('/api/admin/users', { cookie: staff })).status).toBe(403)
+    // Nobody else comes in with it, a Petugas from before stays, and the login mode is still the same.
+    expect(await google('orang_luar')).toMatchObject({ code: 'registration_closed' })
     expect(await google('lama')).toHaveProperty('token')
+    expect(await (await call('/api/auth/settings')).json()).toMatchObject({ 'auth.loginMode': 'google-only', 'auth.publicSignup': false })
+    expect(await users()).toBe(3)
   })
 
-  it('closes at the upgrade where it was open, and the accounts stay (event_0013_close_signup)', async () => {
+  it('is closed also with a value saved when it was open, and the accounts stay (event_0013_close_signup)', async () => {
     const { cookie } = await bootstrapAdmin()
     const staff = await accountSession(cookie, 'petugas')
+    await joinedByGoogle('lama')
     await set('auth.publicSignup', true)
-    // As the old version: the saved value lets a Google login make an account.
-    expect(await google('lama')).toHaveProperty('token')
+    const closed = async () => {
+      expect((await register()).status).toBe(409)
+      expect(await google('baru')).toMatchObject({ code: 'registration_closed' })
+      expect(await users()).toBe(3)
+      expect(await google('lama')).toHaveProperty('token')
+      expect((await call('/api/acara', { cookie: staff })).status).toBe(200)
+    }
+    // The saved value, as a restored backup of an older version brings it.
+    await closed()
     await inMain((sql) => { sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('site.title', '\"Komunitas Contoh\"', 'now')"); sql.exec(plugin.migrations!.find((m) => m.name === 'event_0013_close_signup')!.sql) })
-    expect((await register()).status).toBe(409)
-    expect(await google('baru')).toMatchObject({ code: 'registration_closed' })
-    expect(await users()).toBe(3)
-    expect(await google('lama')).toHaveProperty('token')
-    expect((await call('/api/acara', { cookie: staff })).status).toBe(200)
+    expect(await inMain((sql) => sql.exec('SELECT key FROM settings').toArray())).toEqual([{ key: 'site.title' }])
+    await closed()
     expect(await (await html('/')).text()).toContain('Komunitas Contoh')
   })
 })

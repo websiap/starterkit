@@ -39,7 +39,8 @@ under a proprietary Enterprise licence. Therefore:
   attendees in. Write routes for setup and money sit under `/api/admin/` so the starter refuses members.
 
 Only a Pengelola makes accounts. Nobody joins the team by signing up, by password or through Google: the starter's
-"Pendaftaran publik" is hidden and closed.
+"Pendaftaran publik" is hidden and always closed. In the login mode Google-only a Pengelola adds a Petugas by their Google
+email on Pengguna (Gmail, or an address of a Google Workspace organization), and the first Google login opens the account.
 
 ## Organizer UX
 

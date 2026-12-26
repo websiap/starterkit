@@ -198,6 +198,11 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
       session cookie. Tried on a real 0.3.2 app: upgraded in place, and its backup loaded into a new database.
 - [x] 2026-12-26: released as `event/v0.3.3`.
 
+## Starter merged after 0.3.3
+
+- [x] 2026-12-26: the starter's PR #38. Signing up is closed whatever the database holds; in Google-only mode a Petugas is
+      added by their Google email. Not released yet.
+
 ## Later (decide when needed)
 
 Email to each attendee, reminders, messages to all attendees · waitlist with expiring

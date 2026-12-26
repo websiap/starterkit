@@ -5,25 +5,42 @@ GelarEvent ("Acara" until 0.3.2) is the app of `usecase/event`, worktree `../web
 
 ## Where the work stands (2026-12-26)
 
-Version **0.3.3 is released**: tag `event/v0.3.3` on `8fa90b3cc1`; CI and the Release workflow passed.
+The latest release is **0.3.3** (the rename): tag `event/v0.3.3` on `8fa90b3cc1`. Its page draft at the installer
+(`docs/installer/content/event.md` on `usecase/installer`) describes that version.
 
-- **0.3.3 is the rename only**: `appName` and the installer title are GelarEvent; no new migration. "Acara" stays the
-  word for an event, and the technical names stay (Worker `acara`, `AcaraDb`, `acara-files`, routes, order codes `AC-`).
-  The starter names the session cookie after the app, so `src/project/worker.ts` (now `main` in `wrangler.jsonc`) still
-  accepts `acara_session`; test in `team-access.test.ts`. Backup files are now called `backup-gelarevent-...`; nothing
-  reads that name.
-- Checked: typecheck, all tests, `init-project --check`; a real 0.3.2 app upgraded in place in the same browser (still
-  signed in, check-in link session and its sound choice, order link, tickets) and looked at, 1440 and 390 wide; its
-  backup loaded into a new 0.3.3 database with an own site name (requests and page titles, not looked at); the release package builds, with its title and notes.
+**After it, not released: the starter of 2026-12-26 is merged** (its PR #38, `f247018c06`). Committed locally, not pushed.
+
+- A setting the project hides is fixed at its default, so signing up is closed also with an old saved value, for example
+  from a restored backup. Migration `event_0013_close_signup` stays.
+- In the login mode Google-only a Pengelola adds a Petugas by their Google email on Pengguna ("Tambah pengguna"); the
+  first Google login opens the account. Only Gmail and Google Workspace addresses work. New table `auth_google_waiting`
+  (migration `auth_0007_google_waiting`), so 0.3.3 refuses an upgraded database.
+- `settings.overrides.ts` keeps only the hidden `auth.publicSignup`: the starter's own texts now fit.
+- Checked: `sync-main --verify` (typecheck, names, all tests); Pengguna in Google-only mode in a browser, 1440 and 390
+  wide. Not tried: a login with a real Google account.
 
 ## Next
 
-1. The app's page at the installer: the draft (`docs/installer/content/event.md` on `usecase/installer`) is updated to
-   GelarEvent and 0.3.3 in a local commit there. Entering it on the live site is the user's step.
-2. Every planned phase is done. What remains is in "Open items" and PLAN.md "Later": ask the user what to pick up.
+1. Push, only when the user asks.
+2. A next version needs a note. Proposal (not in `release-notes.md` yet):
+
+   > Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu.
+   >
+   > Kalau tim Anda memakai mode login "Google-only untuk pengguna": Petugas baru kini bisa ditambahkan tanpa mengubah
+   > mode login. Buka menu Pengguna, tekan "Tambah pengguna", lalu tulis email Google orangnya. Ia bisa masuk dengan
+   > Google memakai email itu. Yang bisa dipakai: alamat @gmail.com, atau email kantor atau sekolah yang dikelola Google.
+   >
+   > - Pendaftaran tetap tertutup, juga setelah backup lama dipulihkan.
+   > - Petunjuk di Pengaturan dan Pengguna tidak lagi menyuruh menyalakan "Pendaftaran publik".
+
+   The installer's draft then also needs a change: its "What does not work yet" says no Petugas can be added in that mode.
+3. Every planned phase is done. What remains is in "Open items" and PLAN.md "Later": ask the user what to pick up.
 
 ## What exists
 
+- **From 0.3.3**: only the visible name is GelarEvent; the technical names stay (Worker `acara`, `AcaraDb`, `acara-files`,
+  routes, order codes `AC-`). The starter names the session cookie after the app, so `src/project/worker.ts` (`main` in
+  `wrangler.jsonc`) still accepts `acara_session`.
 - **From 0.3.2**: nobody joins the team by signing up: `src/project/settings.overrides.ts` hides `auth.publicSignup` and
   migration `event_0013_close_signup` deletes a saved value (`team-access.test.ts`). The price on the front page's cards
   counts only tickets a visitor can buy now or later: `entryPrices` (`availability.ts`), `eventPrices` (`checkout.ts`),
@@ -140,9 +157,6 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
   hardware.
 - Duitku is only tested with mocks: try QRIS, POP, and the callback in sandbox on a deployed Worker.
 - A card's price leaves out taxes and fees, also when the event shows prices including them (the event page adds them).
-- In Google-only mode no new Petugas can be added now (the starter makes members only through public signup there); the
-  setting's description says so. Texts of the starter still tell the admin to turn on Pendaftaran publik: the Google guide,
-  and the Pengguna page in Google-only mode. They need a change on `main`.
 - An unpaid order already has a printable ticket marked BELUM LUNAS (known, the user has not decided).
 - Covers, R2, page design: phase 8. Real-device check of step 2 with many questions on a phone. Offline check-in: "Later".
 - `main` README lists usecase branches; `usecase/event` is not listed yet (a small `main` change, with
