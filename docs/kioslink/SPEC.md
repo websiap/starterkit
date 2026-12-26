@@ -232,7 +232,7 @@ All in the `kios` plugin; money and times as in section 3.
 - `kios_order_items.sale_id`: the flash sale the unit price came from, or null.
 - `kios_products.addon_required`; `kios_product_addons`: product, position, name, description, price, removed_at. `kios_addon_files`: add-on, position, kind, name, R2 key or URL, size. Files have their own table, so today's queries for product files never return an add-on's file.
 - `kios_order_addons`: (order, add-on) primary key, name and price as they were.
-- `kios_reviews`: product, email, order, rating, body, name (empty = hidden name), reply, replied_at, hidden, created_at, updated_at; (product, email) unique. `kios_products.show_reviews`, `review_count`, `review_sum` (shown reviews only).
+- `kios_reviews`: product, email, order, rating, body, name (empty = hidden name), reply, replied_at, hidden, created_at, updated_at; (product, email) unique. `kios_products.show_reviews`, `review_count`, `review_sum` (shown reviews only). `kios_review_holds`: (product, email) of a buyer who deleted a hidden review.
 - `kios_products.source_ref` (`lynk:<block_id>`, unique among products not deleted) and `import_notes` (JSON, the to-do list of an imported product).
 - `kios_products.description_html` (sanitised, null until the product is saved once in version 2); `description` keeps the plain text of before.
 - Tracking adds no table: three settings, and the choice stays in the visitor's browser.
@@ -283,6 +283,7 @@ Only from people who bought the product.
 - In Area Pembeli, each product of a paid order has **Beri Ulasan** (or **Ubah Ulasan**): 1 to 5 stars, text (≤ 1.000, optional), and a display name (≤ 40, filled in from the order) or **Sembunyikan nama**, which shows "Pembeli".
 - One review per email and product, however many orders. The buyer can change or delete it. A free order counts as a purchase.
 - A review shows at once. The creator can hide it and show it again, and give one public reply (≤ 500), which can be changed or removed. The creator cannot edit, delete, or write a review.
+- Hiding cannot be got around: a changed review stays hidden, and when a buyer deletes a hidden review, the text is really gone but their next review of that product starts hidden, until the creator shows it. The buyer is not told. (Decided 2026-12-26.)
 - The product page shows the average with one decimal, the number of reviews, and the 10 newest with their replies. "Lihat semua ulasan" opens `/p/:code/ulasan`, 20 per page (not indexed by search engines). Product cards show the stars and the number once there is one.
 - The average and the number count shown reviews only.
 - The product form has **Tampilkan ulasan** (on by default). Off hides reviews, the average, and the button in Area Pembeli; nothing is deleted. A duplicated product starts without reviews.
@@ -455,6 +456,7 @@ As in section 15: a Vitest test through `call()` or `Db` RPC, unless marked as a
 | TC-61 | The mode is "Tanya pengunjung dulu" until changed; an unknown mode is refused; the page says which mode applies. |
 | TC-62 | (browser) In "Langsung", tags load without a bar, "Pengaturan privasi" is there, and after a refusal nothing is requested on the next page. |
 | TC-63 | (browser) After switching the mode either way, an earlier refusal and an earlier agreement still hold; a visitor who never chose gets the bar only in "Tanya pengunjung dulu". |
+| TC-64 | After a buyer deletes a hidden review, its text and reply are in no table, and their next review of that product starts hidden, out of the average and number, until the creator shows it; other products and buyers are not affected. |
 
 Plus: `bun run check` and `bun run test` pass.
 

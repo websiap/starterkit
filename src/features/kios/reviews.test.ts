@@ -10,7 +10,8 @@ import { averageText, REVIEW_MESSAGES, type ReviewList } from './review'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 // Phase 15: reviews. TC-37 (buyers only, one each), TC-38 (rules, plain text), TC-39 (average and number), TC-40 (no
-// personal data in public), TC-41 (what the creator may change), TC-42 (10 newest, pages of 20, off).
+// personal data in public), TC-41 (what the creator may change), TC-42 (10 newest, pages of 20, off), TC-64 (a hidden
+// review cannot come back by writing it anew).
 const sqlOf = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => {
   const value = fn(state.storage.sql); invalidateStorefront(state.storage.sql); return value
 })
@@ -128,7 +129,7 @@ describe('reviews', () => {
       expect(await totals(), `step ${i}`).toEqual(expected)
     }
     expect(averageText({ count: 3, sum: 14 })).toBe('4,7')
-    await write(budi.cookie, { rating: 5 }); await write(ani.cookie, { rating: 4 })
+    await write(budi.cookie, { rating: 5 }); await write((await buyer('citra@example.com')).cookie, { rating: 4 })
     for (const path of ['/', `/p/${product.code}`]) expect((await page(path)).text, path).toContain('4,5 dari 5 bintang, 2 ulasan')
   })
 
@@ -168,6 +169,34 @@ describe('reviews', () => {
     expect(hidden).not.toContain('Ulasan pembeli')
     expect([(await list('?tab=hidden')).total, (await list('?tab=shown')).total, (await list('?rating=1')).total, (await list('?rating=2')).total, (await list('?product=999')).total]).toEqual([1, 0, 1, 0, 0])
     expect((await change(999, { hidden: true })).status).toBe(404)
+  })
+
+  it('starts a new review hidden after the buyer deleted a hidden one, until the creator shows it (TC-64)', async () => {
+    const [budi, ani] = [await buyer('budi@example.com'), await buyer('ani@example.com')], other = await add('Lain')
+    await buyer('budi@example.com', other.code)
+    await write(ani.cookie, { rating: 4, body: 'Ulasan Ani' })
+    await write(budi.cookie, { rating: 1, body: 'Kata kasar', name: 'Budi' })
+    await change((await list()).items[0]!.id, { hidden: true, reply: 'Balasan lama' })
+    // Twice: deleting the new one, still hidden, does not help either.
+    for (const again of ['Tulis lagi', 'Sekali lagi']) {
+      expect(await (await remove(budi.cookie)).json()).toEqual({ ok: true })
+      expect(await sqlOf((sql) => JSON.stringify(sql.exec('SELECT * FROM kios_reviews').toArray()))).not.toMatch(/Kata kasar|Balasan lama|Tulis lagi|budi@/)
+      const written = await write(budi.cookie, { rating: 2, body: again, name: 'Budi' })
+      expect([written.status, await written.json()]).toEqual([200, { ok: true }]) // the buyer is not told
+      expect((await list()).items[0]).toMatchObject({ body: again, hidden: true, reply: '' })
+      expect(await totals()).toEqual([1, 4])
+      expect((await page()).text).not.toContain(again)
+    }
+    // Only this product and this buyer.
+    await write(budi.cookie, { rating: 5, body: 'Bagus' }, other.code)
+    expect((await page(`/p/${other.code}`)).text).toContain('Bagus')
+    // Shown by the creator, it is a normal review again, also after it is deleted and written anew.
+    await change((await list(`?product=${product.id}`)).items[0]!.id, { hidden: false })
+    expect(await totals()).toEqual([2, 6])
+    await remove(budi.cookie)
+    await write(budi.cookie, { rating: 5, body: 'Baru' })
+    expect(await totals()).toEqual([2, 9])
+    expect((await page()).text).toContain('Baru')
   })
 
   it('shows the 10 newest, the rest in pages of 20, and nothing when turned off (TC-42)', async () => {

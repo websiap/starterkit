@@ -162,7 +162,7 @@ Reuse: `buyers.ts` (session, "paid order with this product"), `reserveAttemptKey
 - [x] 15.2 Area Pembeli form; product page, cards, `/p/:code/ulasan` (pages by the last id, not `OFFSET`, so a page reads 21 rows); "Tampilkan ulasan".
 - [x] 15.3 `/admin/ulasan`.
 
-Exit: a buyer's stars show on the product, and a visitor who never bought cannot write one. Tests: TC-37, TC-38, TC-39, TC-40, TC-41, TC-42.
+Exit: a buyer's stars show on the product, and a visitor who never bought cannot write one. Tests: TC-37, TC-38, TC-39, TC-40, TC-41, TC-42, TC-64.
 
 ### 16. Meta Pixel and GA4 (SPEC 20)
 
@@ -218,3 +218,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: Phase 13, formatted descriptions (TC-57 to TC-60): `description.ts`, `admin/HtmlField.tsx` (also in the text block), images counted in `unusedKeys`. Checked in the browser at 360 px and desktop.
 - 2026-12-26: Phase 14, import from lynk.id (TC-48 to TC-53): `lynk.ts`, `lynk-map.ts`, `import.ts`, `/admin/halaman/impor`. Tested with the documentation's examples and, in the browser (360 px and desktop), against a fake API. 14.5 (TC-54) waits for the user's own key.
 - 2026-12-26: Phase 15, reviews (TC-37 to TC-42): `review.ts`, `reviews.ts`, forms in Area Pembeli, `/p/:code/ulasan`, `/admin/ulasan`. Checked in the browser at 360 px and desktop: a review, the reply, stars on card and product page.
+- 2026-12-26: Reviews: a new review after deleting a hidden one starts hidden (TC-64, migration `kios_0013_review_holds`).

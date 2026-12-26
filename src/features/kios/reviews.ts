@@ -33,22 +33,24 @@ export function saveReview(storage: Storage, hash: string | null, code: string, 
     if (!bought) return null
     if (reserveAttemptKeys(sql, [[`kios-review:${clientKey}`, REVIEW_LIMITS.client]])) return { ok: false, error: REVIEW_MESSAGES.limited, status: 429 }
     const before = ownReview(sql, bought.product_id, email)
+    // A review the creator hid stays hidden when the buyer changes it, or deletes it and writes a new one.
+    const hidden = before ? before.hidden === 1 : sql.exec('DELETE FROM kios_review_holds WHERE product_id = ? AND email = ? RETURNING 1', bought.product_id, email).toArray().length > 0
     if (before) sql.exec('UPDATE kios_reviews SET rating = ?, body = ?, name = ?, updated_at = ? WHERE id = ?', input.rating, input.body, input.name, now, before.id)
-    else sql.exec('INSERT INTO kios_reviews (product_id, order_id, email, rating, body, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      bought.product_id, bought.order_id, email, input.rating, input.body, input.name, now, now)
-    // A review the creator hid stays hidden when the buyer changes it.
-    tally(sql, bought.product_id, shownRating(before), before?.hidden ? null : input.rating)
+    else sql.exec('INSERT INTO kios_reviews (product_id, order_id, email, rating, body, name, hidden, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      bought.product_id, bought.order_id, email, input.rating, input.body, input.name, hidden ? 1 : 0, now, now)
+    tally(sql, bought.product_id, shownRating(before), hidden ? null : input.rating)
     return { ok: true }
   })
 }
 
-/** Deletes the session's own review, also when the product takes no reviews any more. Null: there is none. */
+/** Deletes the session's own review for good, also when the product takes no reviews any more. Null: there is none. */
 export function deleteReview(sql: SqlStorage, hash: string | null, code: string): { ok: true } | null {
   const email = buyerEmail(sql, hash)
   const product = email ? sql.exec<{ id: number }>('SELECT id FROM kios_products WHERE code = ?', code).toArray()[0] : undefined
   const review = product && ownReview(sql, product.id, email!)
   if (!review) return null
   sql.exec('DELETE FROM kios_reviews WHERE id = ?', review.id)
+  if (review.hidden) sql.exec('INSERT OR IGNORE INTO kios_review_holds (product_id, email) VALUES (?, ?)', review.product_id, email!)
   tally(sql, review.product_id, shownRating(review), null)
   return { ok: true }
 }

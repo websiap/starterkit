@@ -331,4 +331,14 @@ export const migrations = [
   );
   CREATE INDEX kios_reviews_shown ON kios_reviews(product_id, id) WHERE hidden = 0;`,
   },
+  {
+    // Who deleted a review the creator had hidden: their next one on that product starts hidden (SPEC 19). Nothing of
+    // the deleted review is kept.
+    name: 'kios_0013_review_holds',
+    sql: `CREATE TABLE kios_review_holds (
+    product_id INTEGER NOT NULL REFERENCES kios_products(id),
+    email TEXT NOT NULL,
+    PRIMARY KEY (product_id, email)
+  ) WITHOUT ROWID;`,
+  },
 ]
