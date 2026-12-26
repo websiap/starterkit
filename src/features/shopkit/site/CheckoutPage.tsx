@@ -20,7 +20,7 @@ import { ABANDONED_KEEP_DAYS } from '../abandoned-cart'
 import { BUYER_LIMITS, type CheckoutPreview, type OrderCreated } from '../order'
 import type { District } from '../region-data'
 import type { ShippingOption } from '../shipping'
-import { parseCheckoutLink } from '../checkout-link'
+import { campaignSearch, parseCheckoutLink } from '../checkout-link'
 import { readCart, writeCart, type CartLine } from './cart'
 import { DistrictSearch } from './DistrictSearch'
 import { useTurnstile } from './turnstile'
@@ -76,7 +76,7 @@ export function CheckoutLink() {
     if (!lines.length) { setEmpty(true); return }
     writeCart(lines)
     if (coupon) sessionStorage.setItem(LINK_COUPON, coupon)
-    location.replace('/checkout')
+    location.replace(`/checkout${campaignSearch(location.search)}`)
   }, [])
   if (!empty) return <p className="py-16 text-center text-muted-foreground">Menyiapkan keranjang…</p>
   return <div className="space-y-3 py-16 text-center">

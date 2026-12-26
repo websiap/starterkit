@@ -209,7 +209,7 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
       lacak, links on the invoice page and in the order detail (shipments, returns), `{{ tracking_link }}`, the default email. Check each
       courier's address against its own site first; one that is not proved gets only its tracking page.
       Exit: an order with two shipments shows two right links to buyer and staff. Tests: TC-14, TC-15.
-- [ ] 15b. **Checkout Links.** `buildCheckoutLink` next to `parseCheckoutLink`; menu Apps with tabs (`SectionNav`, `client.ts`, `PAGES`,
+- [x] 15b. **Checkout Links.** `buildCheckoutLink` next to `parseCheckoutLink`; menu Apps with tabs (`SectionNav`, `client.ts`, `PAGES`,
       `MENUS`); the page, reusing `AddProduct` from `OrderEdit.tsx`; `/checkout/new` keeps campaign parameters.
       Exit: a link made in admin opens Checkout with its items and coupon. Tests: TC-12, TC-13 (browser), TC-28 for this page.
 - [ ] 15c. **Sitemap and robots.** Copy the shape of `usecase/urunjawab` and `xml()` of `usecase/blog`; the separate cache that orders do not
@@ -651,3 +651,6 @@ payment gateway (Duitku).
   (J&T, AnterAja, Pos Indonesia, TIKI, Ninja, Lion Parcel, SPX, ID Express), three do not (JNE, SiCepat, Wahana), so Lacak opens
   their page and copies the number. TIKI answers 403 to a headless browser, not to a normal one. Wahana's form sends
   `?noresi=`, but only with its captcha; without it every number, right or wrong, may read "Resi tidak ditemukan", so it is not used.
+- 2026-12-27: 15b (Checkout Links), browser only: no table, no new API route. Warnings come from `priceCart`, so they say what the buyer
+  will see. The menu Apps opens with this one tab; Pelacakan (15g) and Google Merchant (15i) join it in `APP_LINKS`, `PAGES`, and
+  `MENUS`. A new menu also needs its group and place in `src/project/config.ts`, or it lands beside Home.

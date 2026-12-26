@@ -7,11 +7,12 @@ migration, notes in `src/project/release-notes.md`). Phases 0 to 10, 12, 14 (PO 
 of [PLAN.md](PLAN.md) are done; its log says what each step built and where. Phase 11 (Import from Berdu) is put off by the user.
 
 **Current goal: Paket A, "promosi dan kepercayaan"** (SPEC.md, "Paket A", approved by the user on 2026-12-27 with all five
-recommendations; PLAN.md, Phase 15). Built: 15a (Lacak). The user asked for 15a, 15b, and 15c, then a stop. Committed locally, one
+recommendations; PLAN.md, Phase 15). Built: 15a (Lacak) and 15b (Checkout Links). The user asked for 15a, 15b, and 15c, then a stop. Committed locally, one
 commit per step, not pushed. One new migration: `shopkit_0039_tracking_url`.
 
-Last run: `check` passes; the full test run (in three shards) had 1,105 tests, 8 skipped. Two starter tests timed out at 5 s
-under load (`mcp/oauth`, `backup-routes`) and passed on a rerun.
+Last run: `check` passes; full test run: 1,100 passed, 8 skipped. TC-13 was seen in Chromium: a link made in Apps > Checkout Links opened
+Checkout with its two items, the coupon applied, and `utm_source` and `fbclid` still in the address, on desktop and at 360 px.
+Not seen in the browser: the menu of a limited staff account (its rules are tested).
 
 **Lacak, which couriers are proved** (each courier's own site, opened on 2026-12-27 with the made-up number CONTOH0012345678, desktop and
 phone; nobody tried a real resi, so no page with a real status was seen):
@@ -23,7 +24,7 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **PLAN.md, Phase 15, step 15b** (Checkout Links), then 15c (sitemap and robots).
+1. **PLAN.md, Phase 15, step 15c** (sitemap and robots).
 2. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
 3. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
    is fetched "otomatis, sekali, saat Home toko baru dibuka", and three points of "What does not work yet" are gone.

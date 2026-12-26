@@ -40,6 +40,11 @@ export const DESIGN_LINKS: SectionLink[] = [
   { to: '/admin/design/page', label: 'Halaman Tambahan' },
 ]
 
+/** Apps' pages. */
+export const APP_LINKS: SectionLink[] = [
+  { to: '/admin/app/checkoutLinks', label: 'Checkout Links' },
+]
+
 /** Order's pages. */
 export const ORDER_LINKS: SectionLink[] = [
   { to: '/admin/order/list', label: 'Order' },

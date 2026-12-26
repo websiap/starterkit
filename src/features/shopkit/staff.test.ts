@@ -31,6 +31,10 @@ describe('permissions', () => {
     expect(menuTarget(access, '/admin/store')).toBe('/admin/store/payment')
     expect(menuTarget(access, '/admin/order')).toBeNull()
     expect(pageAllowed(access, '/admin/backup')).toBe(false)
+    // Apps: Checkout Links picks products, so it needs Lihat produk; without it there is no menu.
+    expect(menuTarget(access, '/admin/app')).toBeNull()
+    expect(pageAllowed(access, '/admin/app/checkoutLinks')).toBe(false)
+    expect(menuTarget({ full: false, permissions: ['product.view'] }, '/admin/app')).toBe('/admin/app/checkoutLinks')
     expect(menuTarget({ full: true, permissions: [] }, '/admin/backup')).toBe('/admin/backup')
   })
 })

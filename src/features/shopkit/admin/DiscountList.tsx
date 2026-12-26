@@ -33,7 +33,7 @@ export function discountValue(d: Pick<StoredDiscount, 'type' | 'value' | 'maxAmo
   }
 }
 
-function status(d: StoredDiscount, now: number): { label: string; variant: 'default' | 'secondary' | 'outline' } {
+export function discountStatus(d: StoredDiscount, now: number): { label: string; variant: 'default' | 'secondary' | 'outline' } {
   if (!d.active) return { label: 'Nonaktif', variant: 'outline' }
   if (d.startsAt !== null && now < d.startsAt) return { label: 'Terjadwal', variant: 'secondary' }
   if (d.endsAt !== null && now >= d.endsAt) return { label: 'Berakhir', variant: 'outline' }
@@ -54,7 +54,7 @@ export default function DiscountList() {
     { id: 'period', header: 'Periode', cell: (d) => <span className="whitespace-nowrap text-xs text-muted-foreground">
       {d.startsAt === null && d.endsAt === null ? 'Selalu' : `${d.startsAt === null ? '…' : date.format(d.startsAt)} – ${d.endsAt === null ? '…' : date.format(d.endsAt)}`}</span> },
     { id: 'uses', header: 'Dipakai', cell: (d) => <span className="tabular-nums">{formatNumber(d.uses)}{d.maxUses !== null && ` / ${formatNumber(d.maxUses)}`}</span> },
-    { id: 'status', header: 'Status', cell: (d) => { const s = status(d, now); return <Badge variant={s.variant}>{s.label}</Badge> } },
+    { id: 'status', header: 'Status', cell: (d) => { const s = discountStatus(d, now); return <Badge variant={s.variant}>{s.label}</Badge> } },
   ]
   return <div className="space-y-6">
     <PageHeader title="Diskon" description="Kupon dengan kode, dan diskon otomatis yang berlaku sendiri saat syaratnya terpenuhi."

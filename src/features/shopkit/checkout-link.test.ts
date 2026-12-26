@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { parseCheckoutLink } from './checkout-link'
+import { buildCheckoutLink, campaignSearch, parseCheckoutLink } from './checkout-link'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 describe('Berdu checkout links', () => {
@@ -21,6 +21,33 @@ describe('Berdu checkout links', () => {
       'p[6][id]=P-eeeee&p[6][c]=999999',
     ].join('&'))
     expect(lines).toEqual([{ code: 'P-ddddd', combo: [], qty: 7 }, { code: 'P-eeeee', combo: [], qty: 1000 }])
+  })
+})
+
+describe('buildCheckoutLink', () => {
+  const back = (link: string) => parseCheckoutLink(new URL(link).search)
+  it("makes a link in Berdu's format that parseCheckoutLink reads back", () => {
+    const lines = [{ code: 'P-7gFhC', combo: [], qty: 1 }, { code: 'P-aaaaa', combo: [2], qty: 3 }, { code: 'P-bbbbb', combo: [1, 12], qty: 1000 }, { code: 'P-bbbbb', combo: [4, 5, 60], qty: 2 }]
+    const link = buildCheckoutLink('https://toko.example', lines, ' BUKA10 ')
+    expect(decodeURIComponent(link)).toBe('https://toko.example/checkout/new?p[0][id]=P-7gFhC&p[0][c]=1&p[1][id]=P-aaaaa&p[1][v]=0:2&p[1][c]=3'
+      + '&p[2][id]=P-bbbbb&p[2][v]=0:1,1:12&p[2][c]=1000&p[3][id]=P-bbbbb&p[3][v]=0:4,1:5,2:60&p[3][c]=2&d=BUKA10')
+    // Chat apps end a link at a space or a bracket: there are none.
+    expect(link).toMatch(/^[\w:/.?=&%,-]+$/)
+    expect(back(link)).toEqual({ lines, coupon: 'BUKA10' })
+  })
+
+  it('carries 50 lines, and a coupon with any character', () => {
+    const lines = Array.from({ length: 50 }, (_, i) => ({ code: `P-${String(i).padStart(5, 'x')}`, combo: [i + 1, i + 2, i + 3], qty: i + 1 }))
+    for (const coupon of ['', 'A&B=C #1+2%?é', 'x'.repeat(40)]) expect(back(buildCheckoutLink('https://toko.example', lines, coupon))).toEqual({ lines, coupon })
+  })
+})
+
+describe('campaignSearch', () => {
+  it('keeps where the buyer came from, and nothing else of the link', () => {
+    const link = buildCheckoutLink('https://toko.example', [{ code: 'P-7gFhC', combo: [], qty: 1 }], 'BUKA10')
+    expect(campaignSearch(`${new URL(link).search}&utm_source=ig&utm_campaign=lebaran%20%26%20thr&gclid=g1&fbclid=f1&ttclid=t1&other=1`))
+      .toBe('?utm_source=ig&utm_campaign=lebaran+%26+thr&gclid=g1&fbclid=f1&ttclid=t1')
+    expect(campaignSearch(new URL(link).search)).toBe('')
   })
 })
 

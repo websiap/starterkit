@@ -1,9 +1,26 @@
 // Berdu's checkout links, kept working for a store that moved here: `/checkout/new?p[0][id]=P-7gFhC&p[0][v]=0:2,1:2
 // &p[0][c]=1&d=BUKA10` (`v` pairs a variation group's index with its option id, `c` is the quantity, `d` a coupon).
-// Pure: the page's island turns the link into the browser's cart; prices and stock are checked as for any cart.
+// Pure: the page's island turns the link into the browser's cart; prices and stock are checked as for any cart. Staff
+// make them in Apps > Checkout Links (admin/CheckoutLinks.tsx).
 import type { CartLine } from './site/cart'
 
 export const LINK_LIMITS = { lines: 50, qty: 1000, code: 40, coupon: 40 } as const
+
+/** The link for these lines (whole products, no bundles) and coupon. Its brackets are encoded, so chat apps keep it whole. */
+export function buildCheckoutLink(origin: string, lines: Pick<CartLine, 'code' | 'combo' | 'qty'>[], coupon: string): string {
+  const parts = lines.flatMap(({ code, combo, qty }, i) => {
+    const key = (name: string) => `p%5B${i}%5D%5B${name}%5D=`
+    return [key('id') + encodeURIComponent(code), ...(combo.length ? [key('v') + combo.map((ref, group) => `${group}:${ref}`).join()] : []), key('c') + qty]
+  })
+  if (coupon.trim()) parts.push(`d=${encodeURIComponent(coupon.trim())}`)
+  return `${origin}/checkout/new?${parts.join('&')}`
+}
+
+/** The campaign parameters of a link's search ('' without any), which Checkout keeps in its address. */
+export function campaignSearch(search: string): string {
+  const kept = [...new URLSearchParams(search)].filter(([key]) => /^(utm_\w+|gclid|fbclid|ttclid)$/.test(key))
+  return kept.length ? `?${new URLSearchParams(kept)}` : ''
+}
 
 /** The cart lines and coupon of a checkout link. A line without a product code or with a broken `v` is left out. */
 export function parseCheckoutLink(search: string): { lines: CartLine[]; coupon: string } {

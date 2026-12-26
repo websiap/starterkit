@@ -1,4 +1,4 @@
-import { BadgePercent, ChartColumn, ClipboardList, Home, KeyRound, Package, Palette, Plug, Settings, ShoppingBag, Tag, Users } from 'lucide-react'
+import { BadgePercent, Blocks, ChartColumn, ClipboardList, Home, KeyRound, Package, Palette, Plug, Settings, ShoppingBag, Tag, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { getPublicSettings } from '@/ui/site'
 import { currentAccess, loadAccess } from './access-client'
@@ -21,6 +21,7 @@ export default defineClient({
     { area: 'admin', path: '/admin/discount', label: 'Diskon', icon: Tag, order: 40 },
     { area: 'admin', path: '/admin/report', label: 'Laporan', icon: ChartColumn, order: 50, href: href('/admin/report') },
     { area: 'admin', path: '/admin/design', label: 'Tampilan', icon: Palette, order: 60, href: href('/admin/design') },
+    { area: 'admin', path: '/admin/app', label: 'Apps', icon: Blocks, order: 65, href: href('/admin/app') },
     { area: 'admin', path: '/admin/store', label: 'Pengaturan', icon: Settings, order: 70, href: href('/admin/store') },
     { area: 'admin', path: '/admin/staff', label: 'Hak Akses', icon: KeyRound, order: 11, group: 'Sistem' },
     // /app itself only sends admins back here, so its one page they use is linked from this sidebar.

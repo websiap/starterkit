@@ -69,7 +69,7 @@ approved it: see "Paket A".
 | Rating & Review | Yes, optional | "Paket A". Berdu shows only a switch; the rules are our own. |
 | Facebook Pixel, Tiktok Pixel, Google Analytic | Yes, optional | "Paket A". One id each, in the browser only. |
 | Google Merchant (product feed), Google Webmaster (site verification), sitemap | Yes | "Paket A". The feed also serves Meta's and TikTok's catalogs. |
-| Checkout Links | Yes | Links are read since Phase 9; the admin page that makes them is in "Paket A". |
+| Checkout Links | Yes | Made in Apps > Checkout Links ("Paket A"). |
 | FB Conversion API | Later | Needs an access token and sends hashed buyer data. |
 | Berdu public API import | Later | Needs the seller's Berdu app id/secret; optional. |
 | Custom domain | Outside the app | Set in the Cloudflare dashboard. |
@@ -571,15 +571,17 @@ same and fits in one field at Google, Meta, and TikTok. Off or a wrong address a
 
 ### Checkout Links
 
-`/admin/app/checkoutLinks`. Reading such links exists since Phase 9 (`checkout-link.ts`, `/checkout/new`); nothing in admin makes one
-(checked 2026-12-26). The page: add products with variation and quantity (up to 50 lines, 1,000 each), a coupon code, the
-link, **Copy Teks**, and **Buka**. The link is made in the browser in Berdu's format; nothing is stored, and there is no list of
-earlier links, like Berdu.
+`/admin/app/checkoutLinks`, the first page of the menu Apps. The page: add products with variation and quantity (up to 50 lines, 1,000
+each; the same combination again raises its quantity), a coupon code, the link, **Copy Teks**, and **Buka**. The link is made in the
+browser in Berdu's format (`buildCheckoutLink`, read back by `parseCheckoutLink`), with its brackets encoded so chat apps keep it
+whole. Nothing is stored, and there is no list of earlier links, like Berdu.
 
-- It warns when a product is hidden or sold out, or a coupon is unknown, and always says that deleting a product or variation breaks
-  the link. Bundles cannot be in one (Berdu's format has no place for them).
-- `/checkout/new` keeps `utm_*`, `gclid`, `fbclid`, and `ttclid` when it opens Checkout; today they are lost, and with them where the
-  buyer came from.
+- Each line is checked by the cart's own rules (`priceCart`) and warns when a buyer would meet a problem: hidden, sold out, less stock than
+  the quantity, or below Jumlah Minimal. A warning does not stop the link.
+- A coupon that is unknown, off, not started, ended, or used up is named as such. Staff without Lihat diskon read that it is not
+  checked. The page always says that deleting a product or variation breaks the link, and that bundles cannot be in one
+  (Berdu's format has no place for them).
+- `/checkout/new` keeps `utm_*`, `gclid`, `fbclid`, and `ttclid` in the address when it opens Checkout, and nothing else of the link.
 
 ### Tracking link per courier (Lacak)
 
