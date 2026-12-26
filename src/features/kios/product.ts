@@ -1,6 +1,8 @@
 // Digital products (SPEC 7): the form's fields, their rules and messages, and how a price reads. Browser-safe; the
 // Worker's route (product-input.ts) also checks that uploaded files are in R2 and takes their size from there.
+import { readAddons, type Addon } from './addon'
 import { MEDIA_KEY } from './contract'
+import { FILE_LIMITS, FILE_MESSAGES, readFiles, type ProductFile } from './files'
 import { readFlashSale, type FlashInput, type FlashSale } from './flash'
 import { whole } from './number'
 
@@ -10,20 +12,17 @@ export const ASK_MODES = { required: 'Wajib', on: 'Boleh kosong', off: 'Tidak di
 export type AskMode = keyof typeof ASK_MODES
 
 export const PRODUCT_LIMITS = {
-  title: 100, description: 50_000, files: 10, fileName: 100, url: 2000, fileBytes: 25 * 1024 * 1024, price: 100_000_000,
-  stock: 1_000_000, maxPerOrder: 100, button: 30, success: 1000, questions: 5, question: 100,
+  title: 100, description: 50_000, files: 10, price: 100_000_000,
+  stock: 1_000_000, maxPerOrder: 100, button: 30, success: 1000, questions: 5, question: 100, ...FILE_LIMITS,
 }
 export const DEFAULT_BUTTON = 'Beli Sekarang'
 
 export const PRODUCT_MESSAGES = {
+  ...FILE_MESSAGES,
   title: 'Judul wajib diisi.',
   titleTooLong: 'Judul maksimal 100 karakter.',
   files: 'Tambahkan minimal satu file atau link.',
   tooManyFiles: 'Maksimal 10 file dan link.',
-  fileTooLarge: 'File lebih besar dari 25 MB.',
-  fileMissing: 'File tidak ditemukan. Unggah ulang.',
-  fileName: 'Nama file atau link maksimal 100 karakter.',
-  url: 'Alamat link harus diawali http:// atau https://.',
   price: 'Harga minimal Rp1.000 atau 0 untuk gratis.',
   compare: 'Harga coret harus lebih tinggi dari harga jual.',
   minPrice: 'Harga minimal tidak boleh negatif.',
@@ -42,10 +41,6 @@ export const PRODUCT_MESSAGES = {
   maxPerOrderOrder: (n: number) => `Maksimal ${n} per pesanan.`,
 } as const
 
-export type ProductFile =
-  | { kind: 'upload'; name: string; key: string; size: number }
-  | { kind: 'link'; name: string; url: string }
-
 export type Question = { label: string; required: boolean }
 
 /** A product as the form sends it once the route has read it (uploads checked in R2). The description is plain text. */
@@ -58,6 +53,8 @@ export type ProductInput = {
   showFrom: number | null; showUntil: number | null
   /** The sale that has not ended, or null for none (SPEC 17). */
   flash: FlashInput | null
+  /** Extras in the creator's order (SPEC 18); with `addonRequired` a buyer takes at least one. */
+  addons: Addon[]; addonRequired: boolean
 }
 
 /** A product as the editor reads it back. */
@@ -77,9 +74,6 @@ export function priceText(p: Pick<Product, 'priceType' | 'price' | 'minPrice'>):
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
-const HTTP = /^https?:\/\/[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/i
-export const DIGITAL_KEY = /^d-[0-9a-f]{32}$/
-
 /** Checks a product's fields. The show window is read apart (`readWindow`), and uploads in R2 by the route. */
 export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value: ProductInput } | { ok: false; error: string } {
   const r = isRecord(raw) ? raw : {}
@@ -93,24 +87,9 @@ export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value:
   const imageKey = text(r.imageKey)
   if (imageKey && !MEDIA_KEY.test(imageKey)) return fail(M.image)
 
-  const files: ProductFile[] = []
-  const given = Array.isArray(r.files) ? r.files : []
-  for (const f of given) {
-    if (!isRecord(f)) return fail(M.files)
-    const name = text(f.name)
-    if (f.kind === 'upload') {
-      const key = text(f.key), size = whole(f.size)
-      if (!DIGITAL_KEY.test(key) || size === null || Number.isNaN(size)) return fail(M.fileMissing)
-      if (size > PRODUCT_LIMITS.fileBytes) return fail(M.fileTooLarge)
-      if (name.length > PRODUCT_LIMITS.fileName) return fail(M.fileName)
-      files.push({ kind: 'upload', key, size, name: name || 'File' })
-    } else if (f.kind === 'link') {
-      const url = text(f.url)
-      if (!HTTP.test(url) || url.length > PRODUCT_LIMITS.url) return fail(M.url)
-      if (name.length > PRODUCT_LIMITS.fileName) return fail(M.fileName)
-      files.push({ kind: 'link', url, name: name || url.replace(/^https?:\/\//i, '').slice(0, PRODUCT_LIMITS.fileName) })
-    } else return fail(M.files)
-  }
+  const read = readFiles(r.files)
+  if (!read.ok) return read
+  const files = read.value
   if (!files.length) return fail(M.files)
   if (files.length > PRODUCT_LIMITS.files) return fail(M.tooManyFiles)
 
@@ -135,6 +114,10 @@ export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value:
   const flash = readFlashSale(r.flash, { priceType, price }, now)
   if (!flash.ok) return flash
 
+  const addonRequired = r.addonRequired === true
+  const addons = readAddons(r.addons, addonRequired)
+  if (!addons.ok) return addons
+
   const stock = whole(r.stock)
   if (stock !== null && (Number.isNaN(stock) || stock > PRODUCT_LIMITS.stock)) return fail(M.stock)
   const maxPerOrder = whole(r.maxPerOrder)
@@ -157,6 +140,6 @@ export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value:
   }
   return { ok: true, value: {
     title, description, imageKey, priceType, price, comparePrice, minPrice, suggestedPrice, stock, maxPerOrder, buttonLabel, successMessage,
-    layout: layout as ProductLayout, askName: askName as AskMode, askPhone: askPhone as AskMode, questions, files, showFrom: null, showUntil: null, flash: flash.value,
+    layout: layout as ProductLayout, askName: askName as AskMode, askPhone: askPhone as AskMode, questions, files, showFrom: null, showUntil: null, flash: flash.value, addons: addons.value, addonRequired,
   } }
 }

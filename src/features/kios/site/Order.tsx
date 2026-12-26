@@ -31,7 +31,9 @@ export function CheckoutView({ data, name, now }: { data: ProductView & { produc
   const { sale } = checkout
   const vouchers = sale ? [] : runningVouchers(data)
   const soldOut = product.stock === 0
-  const first = quote(checkout, { quantity: 1, amount: product.priceType === 'pwyw' ? product.suggestedPrice : null })
+  // Something here can cost money: only then is there anything for a voucher.
+  const paid = product.priceType === 'pwyw' || product.price > 0 || product.addons.some((a) => a.price > 0)
+  const first = quote(checkout, { quantity: 1, amount: product.priceType === 'pwyw' ? product.suggestedPrice : null, addons: [] })
   const total = first.ok ? first.value.total : 0
   const methods = methodsFor(shop, total)
   const max = Math.min(product.maxPerOrder ?? 100, product.stock ?? 100)
@@ -47,13 +49,21 @@ export function CheckoutView({ data, name, now }: { data: ProductView & { produc
       {sale && <FlashBox sale={sale} now={now} />}
       {product.priceType === 'pwyw' && <Field id="amount" label={`Mau bayar berapa?${product.minPrice ? ` (minimal ${rp(product.minPrice)})` : ''}`}
         inputmode="numeric" value={String(product.suggestedPrice)} autocomplete="off" />}
+      {checkout.addons.length > 0 && <fieldset class="k-addons" id="k-addons">
+        <legend>Add-on{checkout.addonRequired ? ' (pilih minimal satu)' : ' (opsional)'}</legend>
+        {checkout.addons.map((a) => <label data-addon={a.id}>
+          <input type="checkbox" name="addon" value={a.id} />
+          <span class="k-addon-text"><b>{a.name}</b>{a.description && <span class="k-muted">{a.description}</span>}</span>
+          <span class="k-addon-price">{a.price ? `+${rp(a.price)}` : 'Gratis'}</span>
+        </label>)}
+      </fieldset>}
       <h2>Data pembeli</h2>
       <Field id="email" label="Email" required type="email" autocomplete="email" />
       <p class="k-hint">File dan link produk dikirim ke email ini.</p>
       {product.askName !== 'off' && <Field id="name" label={ASK_LABEL.name} required={product.askName === 'required'} autocomplete="name" maxlength="80" />}
       {product.askPhone !== 'off' && <Field id="phone" label={ASK_LABEL.phone} required={product.askPhone === 'required'} type="tel" autocomplete="tel" maxlength="20" />}
       {product.questions.map((q, i) => <Field id={`q${i}`} label={q.label} required={q.required} maxlength="500" />)}
-      {!(product.priceType === 'fixed' && product.price === 0) && <div class="k-voucher-box" id="k-voucher-box" hidden={!!sale}>
+      {paid && <div class="k-voucher-box" id="k-voucher-box" hidden={!!sale}>
         <h2>Voucher</h2>
         <div class="k-voucher-row">
           <input id="voucher" placeholder="Kode voucher" aria-label="Kode voucher" autocomplete="off" autocapitalize="characters" maxlength={20} />
@@ -145,7 +155,8 @@ export function OrderView({ order, secret, zone, profile, name }: { order: Publi
         <div><h1>Pesanan <span class="k-nowrap">{order.number}</span></h1><p class="k-muted">{formatTime(order.createdAt, zone)}</p></div>
         <span class={`k-badge k-badge-${BADGE[order.status]}`}>{STATUS_LABELS[order.status]}</span>
       </div>
-      <ul class="k-items">{order.items.map((i) => <li><span>{i.title} × {i.quantity}</span><span>{rp(i.price * i.quantity)}</span></li>)}</ul>
+      <ul class="k-items">{order.items.map((i) => <li><span>{i.title} × {i.quantity}</span><span>{rp(i.price * i.quantity)}</span></li>)}
+        {order.addons.map((a) => <li><span>Add-on: {a.name}</span><span>{a.price ? rp(a.price) : 'Gratis'}</span></li>)}</ul>
       <dl class="k-summary">
         {order.discount > 0 && <div><dt>Diskon</dt><dd>-{rp(order.discount)}</dd></div>}
         {order.uniqueCode > 0 && <div><dt>Kode unik</dt><dd>{rp(order.uniqueCode)}</dd></div>}

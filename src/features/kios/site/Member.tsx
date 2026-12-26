@@ -1,7 +1,7 @@
 // Area Pembeli (`/member`, SPEC 11), rendered on the server in the creator's theme. Signed out: email, then the
 // emailed code (site/checkout.ts sends both). Signed in: "Pembelian Saya", paid orders' files and links first.
 import type { ProductView } from '../contract'
-import type { BuyerArea, BuyerOrder } from '../buyer'
+import type { BuyerArea, BuyerFile, BuyerOrder } from '../buyer'
 import { STATUS_LABELS } from '../order'
 import { rp } from '../product'
 import { formatTime } from '../time'
@@ -35,6 +35,14 @@ export function MemberSignIn({ profile, name }: { profile: Profile; name: string
   </>
 }
 
+function Files({ files, path }: { files: BuyerFile[]; path: string }) {
+  return <ul class="k-files">{files.map((f) => <li>
+    {f.kind === 'upload'
+      ? <a class="k-file" href={`${path}/${f.id}`} download><span>{f.name}</span><small>Unduh{f.size !== null && ` · ${size(f.size)}`}</small></a>
+      : <a class="k-file" href={f.url!} target="_blank" rel="noopener noreferrer"><span>{f.name}</span><small>Buka link</small></a>}
+  </li>)}</ul>
+}
+
 function Paid({ order, zone }: { order: BuyerOrder; zone: string }) {
   return <article class="k-card k-purchase">
     <div class="k-order-head">
@@ -45,11 +53,12 @@ function Paid({ order, zone }: { order: BuyerOrder; zone: string }) {
     {order.products.map((p) => <div class="k-purchase-product">
       {order.products.length > 1 && <h3>{p.title}{p.quantity > 1 && ` × ${p.quantity}`}</h3>}
       {p.successMessage && <p class="k-success">{p.successMessage}</p>}
-      <ul class="k-files">{p.files.map((f) => <li>
-        {f.kind === 'upload'
-          ? <a class="k-file" href={`/member/unduh/${f.id}`} download><span>{f.name}</span><small>Unduh{f.size !== null && ` · ${size(f.size)}`}</small></a>
-          : <a class="k-file" href={f.url!} target="_blank" rel="noopener noreferrer"><span>{f.name}</span><small>Buka link</small></a>}
-      </li>)}</ul>
+      <Files files={p.files} path="/member/unduh" />
+      {p.addons.map((a) => <div class="k-addon-bought">
+        <h3>Add-on: {a.name}</h3>
+        {a.description && <p class="k-success">{a.description}</p>}
+        {a.files.length > 0 && <Files files={a.files} path="/member/unduh/add-on" />}
+      </div>)}
     </div>)}
   </article>
 }

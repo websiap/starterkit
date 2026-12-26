@@ -58,3 +58,14 @@ export const buyerHash = (c: Context<Env>) => sessionHash(getCookie(c, BUYER_COO
 export function buyerCookie(c: Context<Env>, token: string | null) {
   setCookie(c, BUYER_COOKIE, token ?? '', { httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Lax', path: '/', maxAge: token ? BUYER_LIMITS.sessionDays * 86400 : 0 })
 }
+
+/** A buyer's file, streamed from R2 through the Worker and never cached; 404 for null (not theirs, or missing). */
+export async function download(c: Context<Env>, file: { key: string; name: string } | null) {
+  const object = file ? await c.env.FILES.get(file.key) : null
+  if (!file || !object) return c.text('Tidak ditemukan.', 404, { 'Cache-Control': 'no-store' })
+  const ascii = file.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+  return new Response(object.body, { headers: {
+    'Content-Type': 'application/octet-stream', 'Content-Length': String(object.size), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+    'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+  } })
+}

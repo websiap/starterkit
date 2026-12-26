@@ -17,7 +17,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import {
-  actionsFor, METHOD_LABELS, ORDER_PAGE_SIZE, ORDER_TABS, readOrderFilter, STATUS_LABELS, type OrderAction, type OrderDetail, type OrderList,
+  actionsFor, addonsText, METHOD_LABELS, ORDER_PAGE_SIZE, ORDER_TABS, readOrderFilter, STATUS_LABELS, type OrderAction, type OrderDetail, type OrderList,
   type OrderStatus, type OrderTab,
 } from '../order'
 import { rp } from '../product'
@@ -84,6 +84,7 @@ function OrderDrawer({ number, onClose }: { number: string | null; onClose: () =
           <DetailItem label="Nama">{order.name || '—'}</DetailItem>
           {order.phone && <DetailItem label="Telepon">{order.phone}</DetailItem>}
           <DetailItem label="Produk">{order.items.map((i) => `${i.title} × ${i.quantity}`).join(', ')}</DetailItem>
+          {order.addons.length > 0 && <DetailItem label="Add-on">{addonsText(order.addons)}</DetailItem>}
           <DetailItem label="Subtotal">{rp(order.subtotal)}</DetailItem>
           {order.flashSale && <DetailItem label="Harga"><Badge variant="secondary">Flash Sale</Badge></DetailItem>}
           {order.discount > 0 && <DetailItem label="Diskon">{rp(order.discount)}{order.voucherCode && ` (${order.voucherCode})`}</DetailItem>}
@@ -171,7 +172,7 @@ export default function Pesanan() {
               <p className="text-xs text-muted-foreground">{time.format(o.createdAt)}</p>
               <div className="mt-1.5 flex items-center gap-2 sm:hidden"><StatusBadge status={o.status} /><span className="tabular-nums">{o.total ? rp(o.total) : 'Gratis'}</span></div></td>
             <td className="max-w-48 truncate px-4 py-3 align-top sm:align-middle">{o.email}{o.name && <p className="truncate text-xs text-muted-foreground">{o.name}</p>}</td>
-            <td className="hidden max-w-56 truncate px-4 py-3 md:table-cell">{o.title}{o.quantity > 1 && ` × ${o.quantity}`}</td>
+            <td className="hidden max-w-56 truncate px-4 py-3 md:table-cell">{o.title}{o.quantity > 1 && ` × ${o.quantity}`}{o.addons.length > 0 && <p className="truncate text-xs text-muted-foreground">+ {o.addons.map((a) => a.name).join(', ')}</p>}</td>
             <td className="hidden whitespace-nowrap px-4 py-3 text-right tabular-nums sm:table-cell">{o.total ? rp(o.total) : 'Gratis'}</td>
             <td className="hidden px-4 py-3 sm:table-cell"><StatusBadge status={o.status} /></td>
           </tr>)}</tbody>

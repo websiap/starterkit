@@ -5,12 +5,13 @@ import { reserveAttemptKeys } from '@/features/auth/server'
 import { nextMailDue } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
+import { orderAddons } from './addons'
 import { blockShows } from './blocks'
 import { countFlash } from './flashes'
 import { invalidateStorefront } from './cache'
 import { queueCreatorPaid, queueCreatorReported, queueOrderCreated, queueOrderPaid } from './emails'
 import {
-  actionsFor, checkCheckout, checkoutProduct, quote, ORDER_LIMITS, ORDER_MESSAGES, ORDER_PAGE_SIZE, ORDER_TABS, pickUniqueCode, STATUS_LABELS, METHOD_LABELS, toCsv,
+  actionsFor, addonsText, checkCheckout, checkoutProduct, quote, ORDER_LIMITS, ORDER_MESSAGES, ORDER_PAGE_SIZE, ORDER_TABS, pickUniqueCode, STATUS_LABELS, METHOD_LABELS, toCsv,
   UNIQUE_CODE_MAX, type BankSnapshot, type CheckoutInput, type CheckoutProduct, type OrderAction, type OrderDetail, type OrderFilter, type OrderList, type OrderRow,
   type OrderStatus, type OrderTab, type PaymentMethod, type PublicOrder, type TransferReport,
 } from './order'
@@ -40,7 +41,7 @@ function publicOf(sql: SqlStorage, o: OrderRowDb): PublicOrder {
   const items = itemsOf(sql, o.id)
   return {
     number: o.number, status: o.status, method: o.method, email: o.email,
-    items: items.map((i) => ({ code: i.code ?? '', title: i.title, price: i.price, quantity: i.quantity })),
+    items: items.map((i) => ({ code: i.code ?? '', title: i.title, price: i.price, quantity: i.quantity })), addons: orderAddons(sql, o.id),
     subtotal: o.subtotal, discount: o.discount, uniqueCode: o.unique_code, total: o.total,
     bank: o.bank ? JSON.parse(o.bank) as BankSnapshot : null, expiresAt: o.expires_at, paidAt: o.paid_at, createdAt: o.created_at,
     successMessage: o.status === 'paid' ? items.map((i) => i.success_message ?? '').find(Boolean) ?? '' : '',
@@ -147,6 +148,7 @@ export function createOrder(storage: Storage, code: string, input: CheckoutInput
     q.subtotal, q.discount, q.discount ? input.voucher : '', q.discount ? voucher!.value.id : null, uniqueCode, base + uniqueCode, q.method, bank && JSON.stringify(bank), free ? 'paid' : 'pending', expiresAt,
     free ? now : null, now, now).one()
     sql.exec('INSERT INTO kios_order_items (order_id, product_id, title, price, quantity, sale_id) VALUES (?, ?, ?, ?, ?, ?)', id, product.id, product.title, q.unit, q.quantity, product.sale?.id ?? null)
+    for (const a of q.addons) sql.exec('INSERT INTO kios_order_addons (order_id, addon_id, name, price) VALUES (?, ?, ?, ?)', id, a.id, a.name, a.price)
     event(sql, id, 'created', `Pesanan dibuat (${METHOD_LABELS[q.method]})`, now)
     const order = publicOf(sql, orderRow(sql, number)!)
     if (free) {
@@ -199,11 +201,12 @@ function filterSql(sql: SqlStorage, f: OrderFilter): { where: string[]; args: un
   return { where, args }
 }
 
-type ListRow = Omit<OrderRow, 'createdAt' | 'paidAt'> & { created_at: number; paid_at: number | null }
+type ListRow = Omit<OrderRow, 'createdAt' | 'paidAt' | 'addons'> & { created_at: number; paid_at: number | null; addons: string }
 const LIST_COLUMNS = `o.number, o.email, o.name, o.total, o.method, o.status, o.created_at, o.paid_at,
   (SELECT group_concat(title, ', ') FROM kios_order_items i WHERE i.order_id = o.id) AS title,
-  (SELECT sum(quantity) FROM kios_order_items i WHERE i.order_id = o.id) AS quantity`
-const toListRow = ({ created_at, paid_at, ...r }: ListRow): OrderRow => ({ ...r, createdAt: created_at, paidAt: paid_at })
+  (SELECT sum(quantity) FROM kios_order_items i WHERE i.order_id = o.id) AS quantity,
+  (SELECT json_group_array(json_object('name', name, 'price', price)) FROM kios_order_addons a WHERE a.order_id = o.id) AS addons`
+const toListRow = ({ created_at, paid_at, addons, ...r }: ListRow): OrderRow => ({ ...r, addons: JSON.parse(addons) as OrderRow['addons'], createdAt: created_at, paidAt: paid_at })
 
 function filteredRows(sql: SqlStorage, f: OrderFilter, limit: number, offset: number) {
   const { where, args } = filterSql(sql, f)
@@ -234,8 +237,8 @@ export function exportOrders(sql: SqlStorage, f: OrderFilter): string {
   const zone = getSetting(sql, 'kios.timezone')
   const time = (at: number | null) => (at === null ? '' : new Date(at).toLocaleString('sv-SE', { timeZone: zone }))
   const { items } = filteredRows(sql, f, 10_000, 0)
-  return toCsv([['Nomor', 'Tanggal', 'Email', 'Nama', 'Produk', 'Jumlah', 'Total', 'Cara bayar', 'Status', 'Dibayar'],
-    ...items.map((o) => [o.number, time(o.createdAt), o.email, o.name, o.title, o.quantity, o.total, METHOD_LABELS[o.method], STATUS_LABELS[o.status], time(o.paidAt)])])
+  return toCsv([['Nomor', 'Tanggal', 'Email', 'Nama', 'Produk', 'Jumlah', 'Total', 'Cara bayar', 'Status', 'Dibayar', 'Add-on'],
+    ...items.map((o) => [o.number, time(o.createdAt), o.email, o.name, o.title, o.quantity, o.total, METHOD_LABELS[o.method], STATUS_LABELS[o.status], time(o.paidAt), addonsText(o.addons)])])
 }
 
 export function getOrderDetail(sql: SqlStorage, number: string): OrderDetail | null {

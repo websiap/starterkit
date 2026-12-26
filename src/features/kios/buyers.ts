@@ -78,6 +78,7 @@ export function buyerEmail(sql: SqlStorage, hash: string | null): string | null 
 
 type OrderDb = { id: number; number: string; secret: string; status: OrderStatus; total: number; created_at: number; paid_at: number | null }
 type ItemDb = { order_id: number; product_id: number; title: string; quantity: number; success_message: string }
+type AddonDb = { order_id: number; addon_id: number; product_id: number; name: string; description: string }
 type FileDb = { id: number; product_id: number; kind: 'upload' | 'link'; name: string; url: string | null; size: number | null }
 
 /** "Pembelian Saya": the session's paid orders with their products' files and links, and its unpaid orders (TC-19). */
@@ -92,11 +93,19 @@ export function buyerArea(sql: SqlStorage, hash: string | null): BuyerArea | nul
   const paidProducts = JSON.stringify([...new Set(items.filter((i) => orders.find((o) => o.id === i.order_id)?.status === 'paid').map((i) => i.product_id))])
   const files = sql.exec<FileDb>(`SELECT id, product_id, kind, name, url, size FROM kios_product_files
     WHERE product_id IN (SELECT value FROM json_each(?)) ORDER BY product_id, position`, paidProducts).toArray()
+  const paidIds = JSON.stringify(orders.filter((o) => o.status === 'paid').map((o) => o.id))
+  const addons = sql.exec<AddonDb>(`SELECT x.order_id, x.addon_id, a.product_id, x.name, a.description FROM kios_order_addons x
+    JOIN kios_product_addons a ON a.id = x.addon_id WHERE x.order_id IN (SELECT value FROM json_each(?)) ORDER BY a.position, a.id`, paidIds).toArray()
+  const addonFiles = addons.length ? sql.exec<Omit<FileDb, 'product_id'> & { addon_id: number }>(`SELECT id, addon_id, kind, name, url, size FROM kios_addon_files
+    WHERE addon_id IN (SELECT value FROM json_each(?)) ORDER BY addon_id, position`, JSON.stringify([...new Set(addons.map((a) => a.addon_id))])).toArray() : []
+  const fileView = (f: Omit<FileDb, 'product_id'>) => ({ id: f.id, kind: f.kind, name: f.name, url: f.kind === 'link' ? f.url : null, size: f.size })
   const view = (o: OrderDb): BuyerOrder => ({
     number: o.number, status: o.status, total: o.total, createdAt: o.created_at, paidAt: o.paid_at, url: `/pesanan/${o.number}?s=${o.secret}`,
     products: items.filter((i) => i.order_id === o.id).map((i) => ({
       title: i.title, quantity: i.quantity, successMessage: o.status === 'paid' ? i.success_message : '',
-      files: o.status === 'paid' ? files.filter((f) => f.product_id === i.product_id).map((f) => ({ id: f.id, kind: f.kind, name: f.name, url: f.kind === 'link' ? f.url : null, size: f.size })) : [],
+      files: o.status === 'paid' ? files.filter((f) => f.product_id === i.product_id).map(fileView) : [],
+      addons: addons.filter((a) => a.order_id === o.id && a.product_id === i.product_id)
+        .map((a) => ({ name: a.name, description: a.description, files: addonFiles.filter((f) => f.addon_id === a.addon_id).map(fileView) })),
     })),
   })
   return { email, paid: orders.filter((o) => o.status === 'paid').map(view), unpaid: orders.filter((o) => o.status !== 'paid').map(view) }
@@ -109,5 +118,15 @@ export function buyerFile(sql: SqlStorage, hash: string | null, fileId: number):
   return sql.exec<{ key: string; name: string }>(`SELECT f.file_key AS key, f.name FROM kios_product_files f
     WHERE f.id = ? AND f.kind = 'upload' AND f.file_key IS NOT NULL AND EXISTS (
       SELECT 1 FROM kios_order_items i JOIN kios_orders o ON o.id = i.order_id WHERE i.product_id = f.product_id AND o.email = ? AND o.status = 'paid')`,
+  fileId, email).toArray()[0] ?? null
+}
+
+/** An add-on's uploaded file, only for a session whose email has a paid order with that add-on (SPEC 18, TC-34). */
+export function buyerAddonFile(sql: SqlStorage, hash: string | null, fileId: number): { key: string; name: string } | null {
+  const email = buyerEmail(sql, hash)
+  if (!email) return null
+  return sql.exec<{ key: string; name: string }>(`SELECT f.file_key AS key, f.name FROM kios_addon_files f
+    WHERE f.id = ? AND f.kind = 'upload' AND f.file_key IS NOT NULL AND EXISTS (
+      SELECT 1 FROM kios_order_addons x JOIN kios_orders o ON o.id = x.order_id WHERE x.addon_id = f.addon_id AND o.email = ? AND o.status = 'paid')`,
   fileId, email).toArray()[0] ?? null
 }

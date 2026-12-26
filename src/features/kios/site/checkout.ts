@@ -37,6 +37,7 @@ function checkout(form: HTMLFormElement) {
   const value = (id: string) => $<HTMLInputElement>(id)?.value ?? ''
   const input = () => readCheckout({
     quantity: value('quantity') || '1', amount: product.priceType === 'pwyw' ? value('amount').replace(/\D/g, '') : null,
+    addons: [...form.querySelectorAll<HTMLInputElement>('input[name="addon"]:checked')].map((box) => Number(box.value)),
     email: value('email'), name: value('name'), phone: value('phone'), answers: product.questions.map((_, i) => value(`q${i}`)),
     method: form.querySelector<HTMLInputElement>('input[name="method"]:checked')?.value ?? '', consent: $<HTMLInputElement>('consent')?.checked === true,
     voucher: applied?.code ?? '',
@@ -83,6 +84,12 @@ function checkout(form: HTMLFormElement) {
     if (unit && product.priceType === 'fixed') {
       unit.textContent = product.price ? rp(product.price) : 'Gratis'
       if (sale) unit.insertAdjacentElement('beforeend', Object.assign(document.createElement('s'), { textContent: rp(sale.normalPrice) }))
+    }
+    // Add-ons may have changed with the price: their prices follow, and one no longer sold goes.
+    for (const row of form.querySelectorAll<HTMLElement>('[data-addon]')) {
+      const addon = product.addons.find((a) => a.id === Number(row.dataset.addon))
+      if (!addon) row.remove()
+      else row.querySelector('.k-addon-price')!.textContent = addon.price ? `+${rp(addon.price)}` : 'Gratis'
     }
     $('k-flash')?.remove()
     if (sale) {

@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Copy, FileUp, Link2, Loader2, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, Loader2, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -17,15 +17,18 @@ import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { PageHeader } from '@/ui/page'
-import { request, send, useUnsaved } from '@/ui/shared'
+import { request, useUnsaved } from '@/ui/shared'
 import {
   ASK_MODES, DEFAULT_BUTTON, PRODUCT_LAYOUTS, PRODUCT_LIMITS, PRODUCT_MESSAGES, parseProduct,
-  type AskMode, type Product, type ProductFile, type ProductLayout, type Question,
+  type AskMode, type Product, type ProductLayout, type Question,
 } from '../product'
+import { ADDON_LIMITS, ADDON_MESSAGES } from '../addon'
 import type { Editor } from '../contract'
+import type { ProductFile } from '../files'
 import { FLASH_STATES, flashState, type FlashSale } from '../flash'
 import { formatTime, fromLocalTime, toLocalTime } from '../time'
 import { fromLocal, toLocal } from './BlockForm'
+import { FilesField } from './FilesField'
 import { ImageField } from './ImageField'
 
 const API = '/api/admin/kios/produk'
@@ -33,24 +36,29 @@ type Saved = Product & { blockId: number | null; pageId: number | null }
 
 /** A flash sale as typed; `sale` is the saved one, for its state and units sold. Times are epoch milliseconds. */
 type FlashForm = { price: string; startsAt: number | null; endsAt: number | null; quota: string; sale: FlashSale | null }
+/** An add-on as typed; `key` keeps its place in the list while it has no id. */
+type AddonForm = { key: number; id: number | null; name: string; description: string; price: string; files: ProductFile[] }
+let lastKey = 0
+const newKey = () => --lastKey
 /** The form's values: numbers as typed, so an empty field stays empty. */
 type Form = {
   title: string; description: string; imageKey: string; files: ProductFile[]
   priceType: 'fixed' | 'pwyw'; price: string; comparePrice: string; minPrice: string; suggestedPrice: string
   stock: string; maxPerOrder: string; buttonLabel: string; showFrom: number | null; showUntil: number | null
   successMessage: string; layout: ProductLayout; askName: AskMode; askPhone: AskMode; questions: Question[]
-  flash: FlashForm | null
+  flash: FlashForm | null; addons: AddonForm[]; addonRequired: boolean
 }
 const EMPTY: Form = {
   title: '', description: '', imageKey: '', files: [], priceType: 'fixed', price: '0', comparePrice: '', minPrice: '0', suggestedPrice: '',
   stock: '', maxPerOrder: '', buttonLabel: DEFAULT_BUTTON, showFrom: null, showUntil: null, successMessage: '', layout: 'default',
-  askName: 'required', askPhone: 'off', questions: [], flash: null,
+  askName: 'required', askPhone: 'off', questions: [], flash: null, addons: [], addonRequired: false,
 }
 const str = (n: number | null) => (n === null ? '' : String(n))
 const formOf = (p: Product): Form => ({
   ...p, price: str(p.price), comparePrice: str(p.comparePrice), minPrice: str(p.minPrice), suggestedPrice: str(p.suggestedPrice),
   stock: str(p.stock), maxPerOrder: str(p.maxPerOrder),
   flash: p.flash && { price: str(p.flash.price), startsAt: p.flash.startsAt, endsAt: p.flash.endsAt, quota: str(p.flash.quota), sale: p.flash },
+  addons: p.addons.map((a) => ({ ...a, key: a.id!, price: str(a.price) })),
 })
 /** Digits only: "49.000" and "Rp49000" both read 49000. */
 const digits = (v: string) => v.replace(/\D/g, '')
@@ -58,9 +66,8 @@ const bodyOf = (f: Form) => ({
   ...f, price: digits(f.price) || 0, comparePrice: digits(f.comparePrice) || null, minPrice: digits(f.minPrice) || 0,
   suggestedPrice: digits(f.suggestedPrice) || null, stock: digits(f.stock) || null, maxPerOrder: digits(f.maxPerOrder) || null,
   flash: f.flash && f.priceType === 'fixed' ? { price: digits(f.flash.price) || null, startsAt: f.flash.startsAt, endsAt: f.flash.endsAt, quota: digits(f.flash.quota) || null } : null,
+  addons: f.addons.map(({ key: _, ...a }) => ({ ...a, price: digits(a.price) || 0 })),
 })
-const size = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
-
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return <Card><CardHeader><CardTitle className="text-base">{title}</CardTitle>{description && <CardDescription>{description}</CardDescription>}</CardHeader><CardContent className="space-y-4">{children}</CardContent></Card>
 }
@@ -68,16 +75,6 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   return <div className="space-y-2"><Label htmlFor={id}>{label}</Label>{children}{hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>
 }
 const SELECT = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs dark:bg-input/30'
-
-async function uploadFile(file: File): Promise<ProductFile> {
-  if (file.size > PRODUCT_LIMITS.fileBytes) throw new Error(PRODUCT_MESSAGES.fileTooLarge)
-  const form = new FormData()
-  form.append('file', file, file.name)
-  const response = await send('/api/admin/kios/file', { method: 'POST', body: form })
-  const data = await response.json().catch(() => ({})) as { key?: string; name?: string; size?: number; error?: string }
-  if (!response.ok || !data.key) throw new Error(response.status === 413 ? PRODUCT_MESSAGES.fileTooLarge : data.error ?? 'Gagal mengunggah file.')
-  return { kind: 'upload', key: data.key, name: data.name ?? file.name, size: data.size ?? file.size }
-}
 
 /** Add or change a digital product (SPEC 7): `/admin/halaman/produk/baru?halaman=<id>` and `/admin/halaman/produk/:id`. */
 export default function ProductForm() {
@@ -91,10 +88,11 @@ export default function ProductForm() {
   const [form, setForm] = useState<Form | null>(editing ? null : EMPTY)
   const [saved, setSaved] = useState(JSON.stringify(EMPTY))
   const [busy, setBusy] = useState(false)
-  const [uploading, setUploading] = useState(false)
+  const [uploads, setUploads] = useState(0)
+  const uploading = uploads > 0
+  const busyUpload = (on: boolean) => setUploads((n) => n + (on ? 1 : -1))
   const [failure, setFailure] = useState('')
   const [links, setLinks] = useState<{ code: string } | null>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
   useEffect(() => { if (data && !form) { setForm(formOf(data)); setSaved(JSON.stringify(formOf(data))) } }, [data, form])
   const dirty = form !== null && JSON.stringify(form) !== saved
   const bypass = useUnsaved(dirty, busy)
@@ -105,27 +103,12 @@ export default function ProductForm() {
   if (!form || !zone) return <div className="space-y-4"><Skeleton className="h-8 w-48" /><Skeleton className="h-64 w-full" /></div>
 
   const set = (changes: Partial<Form>) => setForm((f) => f && { ...f, ...changes })
-  const setFile = (i: number, changes: Partial<ProductFile>) => set({ files: form.files.map((f, j) => (j === i ? { ...f, ...changes } as ProductFile : f)) })
   const setQuestion = (i: number, changes: Partial<Question>) => set({ questions: form.questions.map((q, j) => (j === i ? { ...q, ...changes } : q)) })
+  const setAddon = (key: number, changes: Partial<AddonForm>) => set({ addons: form.addons.map((a) => (a.key === key ? { ...a, ...changes } : a)) })
+  const moveAddon = (i: number, by: number) => { const addons = [...form.addons]; [addons[i], addons[i + by]] = [addons[i + by]!, addons[i]!]; set({ addons }) }
   const setFlash = (changes: Partial<FlashForm>) => set({ flash: form.flash && { ...form.flash, ...changes } })
   const pageId = Number(params.get('halaman')) || null
   const back = `/admin/halaman${(data?.pageId ?? pageId) ? `?halaman=${data?.pageId ?? pageId}` : ''}`
-
-  async function upload(files: FileList | null) {
-    if (!files?.length) return
-    setUploading(true)
-    setFailure('')
-    try {
-      for (const file of [...files]) {
-        if (form!.files.length >= PRODUCT_LIMITS.files) throw new Error(PRODUCT_MESSAGES.tooManyFiles)
-        const added = await uploadFile(file)
-        setForm((f) => f && { ...f, files: [...f.files, added] })
-      }
-    } catch (e) { setFailure(e instanceof Error ? e.message : 'Gagal mengunggah file.') } finally {
-      setUploading(false)
-      if (fileInput.current) fileInput.current.value = ''
-    }
-  }
 
   async function save() {
     if (!form) return
@@ -169,20 +152,33 @@ export default function ProductForm() {
         <Field id="p-description" label="Deskripsi"><Textarea id="p-description" className="min-h-28" value={f.description} onChange={(e) => set({ description: e.target.value })} /></Field>
       </Section>
       <Section title="File atau link" description="Dikirim ke pembeli setelah membayar. Maksimal 10, ukuran file unggahan maksimal 25 MB.">
-        {f.files.length === 0 && <p className="text-sm text-muted-foreground">Belum ada file atau link.</p>}
-        <ul className="space-y-2">
-          {f.files.map((file, i) => <li key={i} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
-            <Badge variant="secondary">{file.kind === 'upload' ? `File · ${size(file.size)}` : 'Link'}</Badge>
-            <Input aria-label="Nama" placeholder="Nama" className="min-w-0 flex-1 basis-40" maxLength={PRODUCT_LIMITS.fileName} value={file.name} onChange={(e) => setFile(i, { name: e.target.value })} />
-            {file.kind === 'link' && <Input aria-label="Alamat link" placeholder="https://" inputMode="url" className="min-w-0 flex-[2] basis-52" value={file.url} onChange={(e) => setFile(i, { url: e.target.value })} />}
-            <Button type="button" size="icon-sm" variant="ghost" aria-label="Hapus file" onClick={() => set({ files: f.files.filter((_, j) => j !== i) })}><Trash2 /></Button>
-          </li>)}
-        </ul>
-        <div className="flex flex-wrap gap-2">
-          <input ref={fileInput} id="p-file" type="file" multiple className="sr-only" onChange={(e) => void upload(e.target.files)} />
-          <Button type="button" variant="outline" disabled={uploading || f.files.length >= PRODUCT_LIMITS.files} onClick={() => fileInput.current?.click()}>{uploading ? <Loader2 className="animate-spin" /> : <FileUp />}Unggah file</Button>
-          <Button type="button" variant="outline" disabled={f.files.length >= PRODUCT_LIMITS.files} onClick={() => set({ files: [...f.files, { kind: 'link', name: '', url: '' }] })}><Link2 />Tambah link</Button>
-        </div>
+        <FilesField id="p-file" files={f.files} max={PRODUCT_LIMITS.files} tooMany={PRODUCT_MESSAGES.tooManyFiles} onError={setFailure} onBusy={busyUpload}
+          onChange={(update) => setForm((current) => current && { ...current, files: update(current.files) })} />
+      </Section>
+      <Section title="Add-on" description="Tambahan yang bisa ikut dibeli, misalnya template atau konsultasi. Maksimal 10.">
+        {f.addons.map((a, i) => <div key={a.key} role="group" aria-label={`Add-on ${i + 1}`} className="space-y-4 rounded-lg border p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium">Add-on {i + 1}</p>
+            <div className="flex">
+              <Button type="button" size="icon-sm" variant="ghost" aria-label="Naikkan add-on" disabled={i === 0} onClick={() => moveAddon(i, -1)}><ArrowUp /></Button>
+              <Button type="button" size="icon-sm" variant="ghost" aria-label="Turunkan add-on" disabled={i === f.addons.length - 1} onClick={() => moveAddon(i, 1)}><ArrowDown /></Button>
+              <Button type="button" size="icon-sm" variant="ghost" aria-label="Hapus add-on" onClick={() => set({ addons: f.addons.filter((_, j) => j !== i) })}><Trash2 /></Button>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
+            <Field id={`p-addon-${i}-name`} label="Nama"><Input id={`p-addon-${i}-name`} maxLength={ADDON_LIMITS.name} value={a.name} onChange={(e) => setAddon(a.key, { name: e.target.value })} /></Field>
+            <Field id={`p-addon-${i}-price`} label="Harga (Rp)" hint="0 untuk gratis."><Input id={`p-addon-${i}-price`} inputMode="numeric" value={a.price} onChange={(e) => setAddon(a.key, { price: e.target.value })} /></Field>
+          </div>
+          <Field id={`p-addon-${i}-description`} label="Deskripsi (opsional)"><Textarea id={`p-addon-${i}-description`} maxLength={ADDON_LIMITS.description} value={a.description} onChange={(e) => setAddon(a.key, { description: e.target.value })} /></Field>
+          <div className="space-y-2">
+            <p className="text-sm font-medium">File atau link (opsional)</p>
+            <p className="text-xs text-muted-foreground">Dikirim hanya ke pembeli add-on ini. Tanpa file, Anda menyerahkannya sendiri.</p>
+            <FilesField id={`p-addon-${i}-file`} files={a.files} max={ADDON_LIMITS.files} tooMany={ADDON_MESSAGES.files} onError={setFailure} onBusy={busyUpload}
+              onChange={(update) => setForm((current) => current && { ...current, addons: current.addons.map((x) => (x.key === a.key ? { ...x, files: update(x.files) } : x)) })} />
+          </div>
+        </div>)}
+        {f.addons.length < ADDON_LIMITS.addons && <Button type="button" variant="outline" size="sm" onClick={() => set({ addons: [...f.addons, { key: newKey(), id: null, name: '', description: '', price: '0', files: [] }] })}><Plus />Tambah add-on</Button>}
+        {(f.addons.length > 0 || f.addonRequired) && <Label className="font-normal"><Checkbox checked={f.addonRequired} onCheckedChange={(v) => set({ addonRequired: v === true })} />Wajib pilih minimal satu</Label>}
       </Section>
       <Section title="Harga">
         <Tabs value={f.priceType} onValueChange={(v) => set({ priceType: v as Form['priceType'] })}>

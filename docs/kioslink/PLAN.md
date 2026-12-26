@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 12, step 12.1. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 13, step 13.1. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -126,10 +126,10 @@ Exit: a price drops and returns by itself at the set times, and no buyer pays a 
 
 Reuse: resto:`plugin.ts` and `bills.ts` (`resto_bill_item_modifiers`: name and price kept as they were, required, foreign and duplicate choices refused) with the cases of `bills.test.ts`; the file fields of `kios` (`ProductForm.tsx`, `media.ts`, `buyers.ts`). shopkit:`bundle.ts` was looked at and does not fit: it prices groups of whole products in a cart.
 
-- [ ] 12.1 Migration `kios_0009_addons`; rules in `addon.ts`; add-ons keep their ids when the product is saved (orders point at them), unlike product files, which are rewritten; `unusedKeys` also looks at `kios_addon_files`; duplicating copies them.
-- [ ] 12.2 `quote` and `createOrder` count add-ons; order page, emails, order detail, CSV.
-- [ ] 12.3 Product form section; checkboxes and live total at checkout.
-- [ ] 12.4 Area Pembeli: bought add-ons with their files, downloaded on a path of their own.
+- [x] 12.1 Migration `kios_0009_addons`; rules in `addon.ts`; add-ons keep their ids when the product is saved (orders point at them), unlike product files, which are rewritten; `unusedKeys` also looks at `kios_addon_files`; duplicating copies them.
+- [x] 12.2 `quote` and `createOrder` count add-ons; order page, emails, order detail, CSV.
+- [x] 12.3 Product form section; checkboxes and live total at checkout.
+- [x] 12.4 Area Pembeli: bought add-ons with their files, downloaded on a path of their own.
 
 Exit: a buyer adds an extra, pays one total, and gets its files; a buyer without it cannot reach them. Tests: TC-32, TC-33, TC-34, TC-35, TC-36.
 
@@ -214,3 +214,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: Draft of version 2 (user asked: flash sale, add-ons, reviews, Meta Pixel and GA4, import from lynk.id): SPEC sections 16 to 24 and phases 10 to 16. Documents only. lynk.id's Open API read again from its official documentation, without a key. Not approved yet.
 - 2026-12-26: The user approved version 2 with changes: the creator chooses whether visitors are asked before tracking, and formatted descriptions come in before the import (phase 13, later phases moved by one). No prototypes.
 - 2026-12-26: Phase 11, flash sale (TC-26 to TC-31): `flash.ts` (rules, price at a moment), `flashes.ts`, `expectedTotal` with every order, countdown, cache time cut at a sale's start and end. Checked in the browser at 360 px and desktop, also a price change and the end of a sale while the checkout is open.
+- 2026-12-26: Phase 12, add-ons (TC-32 to TC-36): `addon.ts`, `addons.ts`, `files.ts` (one reader for product and add-on files), `/member/unduh/add-on/:id`. Checked in the browser at 360 px and desktop: form with an upload, required choice, order, order page, Area Pembeli download.

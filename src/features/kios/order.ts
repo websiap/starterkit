@@ -1,6 +1,7 @@
 // Checkout, orders, and payment settings (SPEC 8, 9, 10): types, rules, and messages. Browser-safe: the checkout
 // script shows the same totals and errors the Durable Object decides with (orders.ts).
 import { isAddress } from '@/features/mail/contract'
+import { ADDON_MESSAGES, chosenAddons, type AddonOffer, type OrderAddon } from './addon'
 import { atMoment, FLASH_MESSAGES, type FlashSale, type RunningSale } from './flash'
 import { whole } from './number'
 import { rp, type AskMode, type Question } from './product'
@@ -65,18 +66,20 @@ export type CheckoutProduct = {
   maxPerOrder: number | null; askName: AskMode; askPhone: AskMode; questions: Question[]
   /** The flash sale running now: the price is its price. A scheduled sale never reaches the page. */
   sale: RunningSale | null
+  /** The extras on offer (SPEC 18); `addonRequired`: at least one must be taken. */
+  addons: AddonOffer[]; addonRequired: boolean
 }
 
 /** A product as the checkout sells it at a moment. Picks its fields: the result is printed in the page. */
 export function checkoutProduct(product: Omit<CheckoutProduct, 'sale'> & { comparePrice: number | null; flash: FlashSale | null }, now: number): CheckoutProduct {
   const p = atMoment(product, now)
   return { code: p.code, title: p.title, priceType: p.priceType, price: p.price, minPrice: p.minPrice, stock: p.stock, maxPerOrder: p.maxPerOrder,
-    askName: p.askName, askPhone: p.askPhone, questions: p.questions, sale: p.sale }
+    askName: p.askName, askPhone: p.askPhone, questions: p.questions, sale: p.sale, addons: p.addons, addonRequired: p.addonRequired }
 }
 
-/** The checkout form as the buyer sends it. No price but a `pwyw` amount. */
+/** The checkout form as the buyer sends it. No price but a `pwyw` amount; `addons` are ids, each counted once. */
 export type CheckoutInput = {
-  quantity: number; amount: number | null; email: string; name: string; phone: string; answers: string[]
+  quantity: number; amount: number | null; addons: number[]; email: string; name: string; phone: string; answers: string[]
   method: 'online' | 'transfer' | ''; consent: boolean
   /** The voucher code the buyer applied, uppercase; '' for none (SPEC 12: one per order). */
   voucher: string
@@ -92,6 +95,7 @@ export function readCheckout(raw: unknown): CheckoutInput {
     : typeof r.amount === 'number' ? r.amount : typeof r.amount === 'string' && /^\d{1,12}$/.test(r.amount.replace(/\./g, '')) ? Number(r.amount.replace(/\./g, '')) : NaN
   return {
     quantity, amount,
+    addons: Array.isArray(r.addons) ? [...new Set(r.addons.slice(0, 50).map((id) => whole(id) ?? NaN))] : [],
     email: text(r.email).toLowerCase(), name: text(r.name), phone: text(r.phone),
     answers: Array.isArray(r.answers) ? r.answers.slice(0, 10).map(text) : [],
     method: r.method === 'online' || r.method === 'transfer' ? r.method : '',
@@ -101,10 +105,11 @@ export function readCheckout(raw: unknown): CheckoutInput {
   }
 }
 
-export type Quote = { unit: number; quantity: number; subtotal: number; discount: number; total: number }
+/** `subtotal` is unit price × quantity plus the add-ons (SPEC 16). */
+export type Quote = { unit: number; quantity: number; addons: AddonOffer[]; subtotal: number; discount: number; total: number }
 
 /** The amounts of an order before any unique code: the server's own, from the product, the quantity, and the voucher. */
-export function quote(product: CheckoutProduct, input: Pick<CheckoutInput, 'quantity' | 'amount'>, voucher: VoucherTerms | null = null):
+export function quote(product: CheckoutProduct, input: Pick<CheckoutInput, 'quantity' | 'amount' | 'addons'>, voucher: VoucherTerms | null = null):
   { ok: true; value: Quote } | { ok: false; error: string } {
   const M = ORDER_MESSAGES
   const max = product.maxPerOrder ?? CHECKOUT_LIMITS.quantity
@@ -119,9 +124,11 @@ export function quote(product: CheckoutProduct, input: Pick<CheckoutInput, 'quan
     if (amount > 0 && amount < 1000) return { ok: false, error: M.minimum(Math.max(product.minPrice, 1000)) }
     unit = amount
   }
-  const subtotal = unit * input.quantity
+  const addons = chosenAddons(product.addons, input.addons)
+  if (!addons) return { ok: false, error: ADDON_MESSAGES.missing }
+  const subtotal = unit * input.quantity + addons.reduce((sum, a) => sum + a.price, 0)
   const discount = voucher ? voucherDiscount(voucher, subtotal) : 0
-  return { ok: true, value: { unit, quantity: input.quantity, subtotal, discount, total: subtotal - discount } }
+  return { ok: true, value: { unit, quantity: input.quantity, addons, subtotal, discount, total: subtotal - discount } }
 }
 
 /** The methods the shop offers now (SPEC 9: only configured ones; online from Rp10.000). */
@@ -144,6 +151,7 @@ export function checkCheckout(product: CheckoutProduct, shop: ShopState, input: 
   if (product.sale && input.voucher) return { ok: false, error: FLASH_MESSAGES.voucher }
   if (product.stock !== null && input.quantity > product.stock) return { ok: false, error: M.stock }
   if (product.sale && product.sale.left !== null && input.quantity > product.sale.left) return { ok: false, error: FLASH_MESSAGES.left(product.sale.left) }
+  if (product.addonRequired && !q.value.addons.length) return { ok: false, error: ADDON_MESSAGES.choose }
   if (!isAddress(input.email) || input.email.length > L.email) return { ok: false, error: M.email }
   if (product.askName === 'required' && !input.name) return { ok: false, error: M.required('Nama') }
   if (input.name.length > L.name) return { ok: false, error: M.tooLong('Nama', L.name) }
@@ -221,12 +229,15 @@ export function readPaymentSettings(raw: unknown): { ok: true; value: PaymentSet
 /** A bank account as an order keeps it, so a later change to the settings does not change what the buyer was told. */
 export type BankSnapshot = Omit<BankAccount, 'id'>
 
+/** Add-ons with their prices in one line, for emails, the order detail, and the CSV. */
+export const addonsText = (addons: OrderAddon[]) => addons.map((a) => `${a.name} (${a.price ? rp(a.price) : 'Gratis'})`).join(', ')
+
 export type OrderItem = { productId: number; code: string; title: string; price: number; quantity: number }
 export type OrderEvent = { type: string; detail: string; at: number }
 
 /** An order as the buyer's order page shows it (`/pesanan/:number?s=`): never files or links (SPEC 10). */
 export type PublicOrder = {
-  number: string; status: OrderStatus; method: PaymentMethod; email: string; items: Omit<OrderItem, 'productId'>[]
+  number: string; status: OrderStatus; method: PaymentMethod; email: string; items: Omit<OrderItem, 'productId'>[]; addons: OrderAddon[]
   subtotal: number; discount: number; uniqueCode: number; total: number; bank: BankSnapshot | null
   expiresAt: number | null; paidAt: number | null; createdAt: number; successMessage: string
 }
@@ -234,7 +245,7 @@ export type PublicOrder = {
 /** A row of /admin/pesanan. */
 export type OrderRow = {
   number: string; email: string; name: string; title: string; quantity: number; total: number; method: PaymentMethod
-  status: OrderStatus; createdAt: number; paidAt: number | null
+  status: OrderStatus; createdAt: number; paidAt: number | null; addons: OrderAddon[]
 }
 export type OrderList = { items: OrderRow[]; total: number; counts: Record<OrderTab, number>; products: { id: number; title: string }[] }
 

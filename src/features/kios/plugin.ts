@@ -70,6 +70,7 @@ const plugin = definePlugin({
     kiosDeleteVoucher: write(({ sql }: RpcContext, id: number) => vouchers.deleteVoucher(sql, id)),
     kiosCheckVoucher: write((ctx: RpcContext, productCode: string, code: string, clientKey: string) => vouchers.checkVoucher(ctx.storage, productCode, code, clientKey)),
     kiosBuyerFile: read(({ sql }: RpcContext, hash: string | null, fileId: number) => buyers.buyerFile(sql, hash, fileId)),
+    kiosBuyerAddonFile: read(({ sql }: RpcContext, hash: string | null, fileId: number) => buyers.buyerAddonFile(sql, hash, fileId)),
     kiosRecordHit: write(({ sql }: RpcContext, hit: StatHit) => stats.recordHit(sql, hit)),
     kiosStats: read(({ sql }: RpcContext, period: StatPeriod, blockId: number | null) => stats.readStats(sql, period, blockId)),
     kiosHome: read(({ sql }: RpcContext, period: StatPeriod) => stats.readHome(sql, period)),

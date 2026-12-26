@@ -256,4 +256,42 @@ export const migrations = [
   CREATE INDEX kios_flash_sales_product ON kios_flash_sales(product_id, ends_at);
   ALTER TABLE kios_order_items ADD COLUMN sale_id INTEGER;`,
   },
+  {
+    // Add-ons (SPEC 18). Their files have a table of their own, so a query for a product's files never returns one. An
+    // ordered add-on is never deleted (`removed_at`); the order keeps the name and price it had.
+    name: 'kios_0009_addons',
+    sql: `
+  ALTER TABLE kios_products ADD COLUMN addon_required INTEGER NOT NULL DEFAULT 0 CHECK(addon_required IN (0, 1));
+  CREATE TABLE kios_product_addons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES kios_products(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 300),
+    price INTEGER NOT NULL CHECK(price = 0 OR price >= 1000),
+    removed_at INTEGER
+  );
+  CREATE INDEX kios_product_addons_product ON kios_product_addons(product_id, position);
+  CREATE TABLE kios_addon_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    addon_id INTEGER NOT NULL REFERENCES kios_product_addons(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('upload', 'link')),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    file_key TEXT,
+    url TEXT,
+    size INTEGER,
+    CHECK((kind = 'upload') = (file_key IS NOT NULL AND size IS NOT NULL)),
+    CHECK((kind = 'link') = (url IS NOT NULL))
+  );
+  CREATE INDEX kios_addon_files_addon ON kios_addon_files(addon_id, position);
+  CREATE TABLE kios_order_addons (
+    order_id INTEGER NOT NULL REFERENCES kios_orders(id) ON DELETE CASCADE,
+    addon_id INTEGER NOT NULL REFERENCES kios_product_addons(id),
+    name TEXT NOT NULL,
+    price INTEGER NOT NULL CHECK(price >= 0),
+    PRIMARY KEY (order_id, addon_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX kios_order_addons_addon ON kios_order_addons(addon_id);`,
+  },
 ]

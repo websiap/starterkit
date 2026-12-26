@@ -5,7 +5,7 @@ import { isAddress } from '@/features/mail/contract'
 import { enqueueMail } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import { rp } from './product'
-import { METHOD_LABELS, type PublicOrder } from './order'
+import { addonsText, METHOD_LABELS, type PublicOrder } from './order'
 import { getProfile } from './server'
 import { formatTime } from './time'
 
@@ -24,13 +24,15 @@ function mail(to: string, subject: string, lines: string[], ref: string, sql: Sq
   enqueueMail(sql, { to, subject, text: lines.join('\n'), html: `<div style="font-family:sans-serif;font-size:15px;line-height:1.5">${html}</div>`, ref })
 }
 
-const itemsOf = (order: PublicOrder) => order.items.map((i) => `${i.title} × ${i.quantity}`).join(', ')
+/** What was ordered: the product, and its add-ons with their prices (SPEC 18), never their files. */
+const itemLines = (order: PublicOrder) => [`Produk: ${order.items.map((i) => `${i.title} × ${i.quantity}`).join(', ')}`,
+  ...(order.addons.length ? [`Add-on: ${addonsText(order.addons)}`] : [])]
 export const orderUrl = (origin: string, order: { number: string }, secret: string) => `${origin}/pesanan/${order.number}?s=${secret}`
 
 /** "Pesanan dibuat": what was ordered and how to pay. */
 export function queueOrderCreated(sql: SqlStorage, order: PublicOrder, secret: string, origin: string) {
   const zone = getSetting(sql, 'kios.timezone')
-  const lines = [`Terima kasih, pesanan ${order.number} di ${storeName(sql)} sudah kami terima.`, '', `Produk: ${itemsOf(order)}`, `Total: ${rp(order.total)}`, '']
+  const lines = [`Terima kasih, pesanan ${order.number} di ${storeName(sql)} sudah kami terima.`, '', ...itemLines(order), `Total: ${rp(order.total)}`, '']
   if (order.method === 'transfer' && order.bank) {
     lines.push('Transfer tepat sesuai total (termasuk kode unik) ke:', `${order.bank.bank} ${order.bank.number} a.n. ${order.bank.name}`, '')
     lines.push('Setelah transfer, buka halaman pesanan dan tekan "Sudah Transfer":')
@@ -44,7 +46,7 @@ export function queueOrderCreated(sql: SqlStorage, order: PublicOrder, secret: s
 export function queueOrderPaid(sql: SqlStorage, order: PublicOrder, secret: string, origin: string) {
   const lines = [
     order.total ? `Pembayaran pesanan ${order.number} di ${storeName(sql)} sudah diterima.` : `Pesanan ${order.number} di ${storeName(sql)} sudah siap.`, '',
-    `Produk: ${itemsOf(order)}`, '',
+    ...itemLines(order), '',
     `File dan link produk ada di Area Pembeli. Masuk dengan email ${order.email}, lalu masukkan kode yang dikirim ke email ini:`,
     `${origin}/member`, '', 'Detail pesanan:', orderUrl(origin, order, secret),
   ]
@@ -55,7 +57,7 @@ export function queueOrderPaid(sql: SqlStorage, order: PublicOrder, secret: stri
 /** To the creator: an order was paid (free or online; a transfer the creator confirmed needs no notice). */
 export function queueCreatorPaid(sql: SqlStorage, order: PublicOrder, origin: string) {
   for (const to of creatorEmails(sql)) {
-    mail(to, `Pesanan baru lunas: ${order.number}`, [`Pesanan ${order.number} lunas.`, '', `Produk: ${itemsOf(order)}`, `Pembeli: ${order.email}`,
+    mail(to, `Pesanan baru lunas: ${order.number}`, [`Pesanan ${order.number} lunas.`, '', ...itemLines(order), `Pembeli: ${order.email}`,
       `Total: ${order.total ? rp(order.total) : 'Gratis'}`, '', `${origin}/admin/pesanan?order=${order.number}`], `kios:order:${order.number}:creator-paid`, sql)
   }
 }

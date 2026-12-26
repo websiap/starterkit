@@ -126,6 +126,17 @@ a { color: inherit; }
 .k-voucher-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: .875rem; }
 .k-voucher-box[hidden] { display: none; }
 
+/* Add-ons (SPEC 18): the checkout's choices, and what was bought in Area Pembeli. */
+.k-addons { border: 0; margin: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
+.k-addons legend { margin-bottom: .5rem; padding: 0; font-size: .875rem; font-weight: 500; }
+.k-addons label { display: flex; align-items: flex-start; gap: .625rem; padding: .75rem; border: 1px solid rgb(0 0 0 / .15); border-radius: calc(var(--k-radius) - 4px);
+  font-size: .9375rem; cursor: pointer; }
+.k-addons label:has(:checked) { border-color: var(--k-button); box-shadow: inset 0 0 0 1px var(--k-button); }
+.k-addons input { width: 1.125rem; height: 1.125rem; margin: .1rem 0 0; accent-color: var(--k-button); flex: none; }
+.k-addon-text { flex: 1; min-width: 0; overflow-wrap: anywhere; } .k-addon-text b { font-weight: 600; } .k-addon-text .k-muted { white-space: pre-line; }
+.k-addon-price { flex: none; font-weight: 600; }
+.k-addon-bought { display: grid; gap: .5rem; padding-top: .75rem; border-top: 1px solid rgb(0 0 0 / .1); }
+
 /* The product page. */
 .k-back { display: inline-flex; align-items: center; gap: .5rem; font-size: .875rem; font-weight: 600; text-decoration: none; align-self: flex-start; }
 .k-back img, .k-back span { width: 2rem; height: 2rem; border-radius: 999px; object-fit: cover; background: #fff; display: grid; place-items: center;
