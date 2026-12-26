@@ -1,6 +1,6 @@
 # Silsilah: draft for its page
 
-Checked against tag `silsilah/v0.2.0` (`ffed9f1973`) on 2026-12-26. The release notes are from the tags `silsilah/v0.1.0` to `v0.2.0`, their spec and handoff. How to enter it: `README.md`.
+Checked against tag `silsilah/v0.2.1` (`f4683ea821`) on 2026-12-26. The release notes are from the tags `silsilah/v0.1.0` to `v0.2.1`, their spec and handoff. How to enter it: `README.md`.
 
 ## Ringkasan satu baris
 
@@ -47,29 +47,28 @@ Leave empty: there is no demo.
 
 ## Dikirim ke mana
 
-Tick "Sudah diperiksa, tidak ada layanan lain". Diperiksa pada versi: `0.2.0`.
+Tick "Sudah diperiksa, tidak ada layanan lain". Diperiksa pada versi: `0.2.1`.
 
 | Layanan | Data yang dikirim | Kapan |
 |---|---|---|
 | Google (masuk dengan akun Google) | Permintaan masuk. Google mengirim balik nama, email, dan alamat foto profil. Isi silsilah tidak ikut. | Hanya kalau Anda nyalakan |
 | Server email pilihan Anda | Alamat tujuan dan isi email uji yang dikirim admin. | Hanya kalau Anda nyalakan |
 
-Where each one is in the tag (`git show silsilah/v0.2.0:<file>`):
+Where each one is in the tag (`git show silsilah/v0.2.1:<file>`):
 
 | Service | Evidence |
 |---|---|
-| Google sign-in | `src/features/auth/routes/api/auth/google/[action].ts:30,39,47`; off by default in `src/features/auth/settings.ts:23`. The profile picture is loaded from Google in `src/ui/Shell.tsx:109` and `src/features/auth/Profile.tsx:78`. |
+| Google sign-in | `src/features/auth/routes/api/auth/google/[action].ts:30,39,47`; off by default in `src/features/auth/settings.ts:23`. The profile picture is loaded from Google in `src/ui/Shell.tsx:109` and `src/features/auth/Profile.tsx:80`. |
 | Email server | `src/features/mail/smtp.ts:141`; off by default in `src/features/mail/settings.ts:12`. Nothing in this version sends mail except the admin's test. |
 
-Not outside services: the letters come from the app itself (`src/ui/style.css:5`), the live updates use the app's own address (`src/features/silsilah/routes/api/silsilah/live.ts`), and files are read and written in the browser. `https://heritg.us/...` in `src/features/silsilah/app/transfer/portability.ts:618` is a name inside a GEDCOM file, never opened. `mcp` is disabled in `src/project/config.ts`. Searched with `grep -rnE "https?://|fetch\(|connect\("` over `src`.
+Not outside services: the letters come from the app itself (`src/ui/style.css:6`), the live updates use the app's own address (`src/features/silsilah/routes/api/silsilah/live.ts`), and files are read and written in the browser. `https://heritg.us/...` in `src/features/silsilah/app/transfer/portability.ts:618` is a name inside a GEDCOM file, never opened. `mcp` is disabled in `src/project/config.ts`. Searched with `grep -rnE "https?://|fetch\(|connect\("` over `src`.
 
 **Payment method at Cloudflare:** not needed. `wrangler.jsonc` binds only the app's own database: no R2, no AI. Since 0.2.0 the photos are in the database; 0.1.x needed R2.
 
 ## What does not work yet
 
-- The tree's area is only 420 px high on every screen, so a large family needs much moving and zooming; on a phone the button that chooses the view falls out of its box. Reported.
 - An import holds at most 3,000 people and 6,000 relationships, and cannot be undone. Neither can a merge of two people.
-- Never tried on a real phone with thousands of photos (`docs/silsilah/HANDOFF.md`).
+- Never tried on a real phone or on a real Cloudflare account; thousands of photos may be too much for a phone with little memory (`docs/silsilah/HANDOFF.md`).
 - Whoever has a shared link sees the shape of the family and the names of the dead. An admin may choose to show the living too.
 
 ## Tangkapan layar
@@ -84,8 +83,18 @@ Taken from the tag with an invented family (`silsilah/contoh-isi.mjs`). The port
 | `silsilah/4-anggota-laptop.webp` | laptop | Tentukan siapa yang boleh ikut mengisi |
 | `silsilah/5-orang-laptop.webp` | laptop | Daftar semua orang, dengan pencarian nama |
 | `silsilah/6-riwayat-hp.webp` | hp | Riwayat: siapa mengubah apa, dan tombol untuk membatalkannya |
+| `silsilah/7-tautan-hp.webp` | hp | Tautan yang dibagikan: nama orang yang masih hidup tidak terlihat |
 
 # Catatan rilis
+
+## 0.2.1
+
+```text
+- Pohon keluarga sekarang memenuhi layar, di laptop maupun HP.
+- Tombol untuk memilih tampilan pohon tidak lagi keluar dari kotaknya di HP.
+- Halaman dari tautan yang dibagikan tampil lebih rapi. Isinya tidak berubah.
+- Di HP, menu Lainnya langsung tertutup setelah Anda memilih halaman.
+```
 
 ## 0.2.0
 
