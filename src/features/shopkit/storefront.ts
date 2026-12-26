@@ -11,6 +11,8 @@ import type { SpecRow } from './spec'
 import { specOf } from './specs'
 import { bundleRule, storeBundles } from './bundles'
 import { forSale, preorderOn } from './preorder'
+import { reviewTotal, type ReviewPage, type ReviewTotal } from './review'
+import { latestReviews, reviewsOn } from './reviews'
 import type { StoreBundleCard } from './bundle'
 import type { StorePo } from './po'
 import { openStorePo } from './po-list'
@@ -26,17 +28,17 @@ const SOLD_OUT = 'p.track_stock = 1 AND p.allow_backorder = 0 AND p.stock_total 
 const CARD = `p.slug, p.name, p.price_min AS priceMin, p.price_max AS priceMax, (${SOLD_OUT}) AS soldOut,
   (SELECT key FROM shopkit_product_images i WHERE i.product_id = p.id ORDER BY position LIMIT 1) AS image,
   (SELECT max(r.compare_at) FROM shopkit_price_rules r WHERE r.product_id = p.id AND r.min_qty = 1 AND r.price = p.price_min AND r.compare_at > r.price) AS compareAt,
-  p.preorder_days AS preorderDays, p.preorder_date AS preorderDate`
+  p.preorder_days AS preorderDays, p.preorder_date AS preorderDate, p.review_count AS reviewCount, p.review_sum AS reviewSum`
 const ORDER: Record<StoreSort, string> = { terbaru: 'p.created_at DESC, p.id DESC', termurah: 'p.price_min, p.id DESC', termahal: 'p.price_max DESC, p.id DESC' }
 
 /** Products a list may show: public, priced, and not sold out when the store hides sold-out products. */
 export const listable = (sql: SqlStorage) => `p.visibility = 'public' AND p.price_min IS NOT NULL${getSetting(sql, 'shopkit.outOfStock') === 'hide' ? ` AND NOT (${SOLD_OUT})` : ''}`
 
-type CardRow = Omit<StoreCard, 'soldOut' | 'preorder'> & { soldOut: number; preorderDays: number | null; preorderDate: string | null }
-/** Row to card; the estimate only while the store offers Pre Order. */
+type CardRow = Omit<StoreCard, 'soldOut' | 'preorder' | 'rating'> & { soldOut: number; preorderDays: number | null; preorderDate: string | null; reviewCount: number; reviewSum: number }
+/** Row to card; the estimate only while the store offers Pre Order, the stars only with Rating & Review. */
 const cardOf = (sql: SqlStorage) => {
-  const on = preorderOn(sql)
-  return ({ preorderDays, preorderDate, ...row }: CardRow): StoreCard => ({ ...row, soldOut: !!row.soldOut, preorder: on ? preorderOf({ preorder_days: preorderDays, preorder_date: preorderDate }) : null })
+  const on = preorderOn(sql), stars = reviewsOn(sql)
+  return ({ preorderDays, preorderDate, reviewCount, reviewSum, ...row }: CardRow): StoreCard => ({ ...row, soldOut: !!row.soldOut, preorder: on ? preorderOf({ preorder_days: preorderDays, preorder_date: preorderDate }) : null, rating: stars ? reviewTotal(reviewCount, reviewSum) : null })
 }
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&')
 
@@ -131,6 +133,8 @@ export type StoreProductPage = {
   spec: { name: string; rows: SpecRow[] } | null
   category: { name: string; slug: string } | null
   seo: { title: string; description: string; noindex: boolean }
+  /** The shown reviews' numbers and the newest few; null without one, or while Rating & Review is off. */
+  reviews: { total: ReviewTotal; latest: ReviewPage } | null
 }
 
 /** What the browser gets of a product to choose and price it: no cost prices or SKUs; a reseller member's group prices. */
@@ -162,6 +166,7 @@ export function storeProduct(sql: SqlStorage, slug: string, resellerGroup: numbe
     spec: specOf(sql, p.specTableId),
     category,
     seo: { title: p.seoTitle || p.name, description: p.seoDescription, noindex: p.visibility === 'link' || p.seoHidden },
+    reviews: latestReviews(sql, p.id),
   }
   setBounded(cache.products, key, result)
   return result

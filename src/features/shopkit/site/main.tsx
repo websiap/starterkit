@@ -18,6 +18,7 @@ import { PoFill } from './PoFill'
 import { PoPay } from './PoPay'
 import { ProductBuy } from './ProductBuy'
 import { ResellerSignup, type ResellerIsland } from './ResellerSignup'
+import { ReviewForms } from './ReviewForms'
 
 onCartCount((count) => {
   for (const badge of document.querySelectorAll<HTMLElement>('[data-cart-count]')) {
@@ -49,7 +50,8 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-c
 }
 
 const root = document.getElementById('shopkit-root')
-if (root) {
+const reviews = document.getElementById('shopkit-reviews')
+if (root || reviews) {
   const data = JSON.parse(document.getElementById('shopkit-data')?.textContent || '{}') as { product?: StoreProduct; bundle?: StoreBundle; invoice?: InvoiceIsland; account?: Account; turnstile?: string; reseller?: ResellerIsland; po?: PoListView; recover?: Parameters<typeof RecoverCart>[0]['data'] }
   const screens: Record<string, () => ReactNode> = {
     product: () => <ProductBuy product={data.product!} />,
@@ -69,8 +71,8 @@ if (root) {
     po: () => <PoFill list={data.po!} />,
     reseller: () => <ResellerSignup data={data.reseller!} />,
   }
-  createRoot(root).render(<>
-    {screens[root.dataset.page ?? '']?.()}
-    <Toaster position="top-center" richColors />
-  </>)
+  const toaster = <Toaster position="top-center" richColors />
+  if (root) createRoot(root).render(<>{screens[root.dataset.page ?? '']?.()}{toaster}</>)
+  // Beri Ulasan stands lower on the invoice page than its other actions, which a page may not have.
+  if (reviews) createRoot(reviews).render(<><ReviewForms data={data.invoice!} />{!root && toaster}</>)
 }

@@ -6,6 +6,7 @@ import type { StoreBundleCard } from './bundle'
 import type { PageLink, StaticPage } from './page'
 import type { StoreCard } from './picker'
 import type { StorePo } from './po'
+import type { ReviewTotal, StoreReviews } from './review'
 import type { SitemapEntry } from './sitemap'
 import type { StoreHome, StoreList, StoreProductPage } from './storefront'
 
@@ -25,7 +26,10 @@ export type StorefrontCache = {
   /** Every card of a catalog, in its order, by slug. */
   catalogs: Map<string, StoreCard[]>
   pages: Map<string, StaticPage | null>
+  /** By `<reseller group or anon>:<slug>`. */
   products: Map<string, StoreProductPage | null>
+  /** The first page of a product's reviews, by slug. */
+  reviews: Map<string, StoreReviews | null>
 }
 
 const caches = new WeakMap<SqlStorage, StorefrontCache>()
@@ -33,7 +37,7 @@ const caches = new WeakMap<SqlStorage, StorefrontCache>()
 export function storefrontCacheOf(sql: SqlStorage): StorefrontCache {
   let entry = caches.get(sql)
   if (!entry) {
-    entry = { lists: new Map(), catalogs: new Map(), pages: new Map(), products: new Map() }
+    entry = { lists: new Map(), catalogs: new Map(), pages: new Map(), products: new Map(), reviews: new Map() }
     caches.set(sql, entry)
   }
   return entry
@@ -42,6 +46,18 @@ export function storefrontCacheOf(sql: SqlStorage): StorefrontCache {
 export function setBounded<K, V>(map: Map<K, V>, key: K, value: V): void {
   if (map.size >= MAX_MAP_ENTRIES && !map.has(key)) map.clear()
   map.set(key, value)
+}
+
+/**
+ * After a review changed: new stars on the cached cards, and that product's own pages forgotten. Every other page stays
+ * cached, so a busy store does not read its products again for each review.
+ */
+export function refreshStars(sql: SqlStorage, slug: string, rating: ReviewTotal | null): void {
+  const cache = storefrontCacheOf(sql)
+  const cards = [...[...cache.lists.values()].map((list) => list.items), ...cache.catalogs.values(), ...(cache.home ? [cache.home.newest, ...cache.home.catalogs.map((c) => c.items)] : [])]
+  for (const card of cards.flat()) if (card.slug === slug) card.rating = rating
+  for (const key of cache.products.keys()) if (key.endsWith(`:${slug}`)) cache.products.delete(key)
+  cache.reviews.delete(slug)
 }
 
 export function invalidateStorefrontCache(sql: SqlStorage): void {
@@ -93,6 +109,10 @@ const NON_STOREFRONT_WRITES = new Set([
   'shopkitFillPo',
   'shopkitWantPo',
   'shopkitReducePo',
+  // These change the stars themselves (refreshStars).
+  'shopkitSaveReview',
+  'shopkitDeleteReview',
+  'shopkitReviewAction',
 ])
 
 // Writes about orders, buyers, and prices for some of them. They clear the storefront cache (stock may change), but not

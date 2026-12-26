@@ -8,7 +8,12 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { whatsappLink } from '../format'
 
-export type Meta = { title: string; description?: string; path: string; noindex?: boolean; image?: string | null; cacheControl?: string }
+export type Meta = { title: string; description?: string; path: string; noindex?: boolean; image?: string | null; cacheControl?: string
+  /** Structured data for search engines (schema.org). */
+  jsonLd?: object }
+
+/** JSON inside a `<script>`: nothing in it can close the tag. */
+const scriptJson = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
 
 export const mediaUrl = (key: string) => `/media/${key}`
 
@@ -50,6 +55,7 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
       {meta.image && <meta property="og:image" content={new URL(mediaUrl(meta.image), c.req.url).toString()} />}
       <meta name="twitter:card" content={meta.image ? 'summary_large_image' : 'summary'} />
       <link rel="canonical" href={url} />
+      {meta.jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: scriptJson(meta.jsonLd) }} />}
       <BrandHead settings={settings} />
       <ViteClient />
       <Link href="/src/features/shopkit/site/site.css" rel="stylesheet" />
@@ -93,7 +99,7 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
           </div>
         </div>
       </footer>
-      {island && <script id="shopkit-data" type="application/json" dangerouslySetInnerHTML={{ __html: JSON.stringify(island.data).replace(/</g, '\\u003c') }} />}
+      {island && <script id="shopkit-data" type="application/json" dangerouslySetInnerHTML={{ __html: scriptJson(island.data) }} />}
       <Script src="/src/features/shopkit/site/main.tsx" />
     </body>
   </html>

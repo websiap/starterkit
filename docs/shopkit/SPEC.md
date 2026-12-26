@@ -453,9 +453,9 @@ disembunyikan toko."
 **Where ratings show.**
 
 - Product cards (home, lists, categories, catalogs): star, average with one decimal, and number, once there is one.
-- Product page: average and number under the name, and a section **Ulasan** with the 5 newest and their replies.
+- Product page, once there is one: average and number under the name, and a section **Ulasan** with the 5 newest and their replies.
 - `/produk/:slug/ulasan`: all, 20 per page, newest first, `noindex`.
-- Search engines: the product page carries `Product` data (JSON-LD: name, image, price range, and the rating when at least one
+- Search engines: the product page carries `Product` data (JSON-LD, also with the feature off: name, images, price range, and the rating when at least one
   review shows). The numbers equal those on the page.
 - Not on bundles, in the cart, or in the Google feed (Google takes ratings through a separate program).
 
@@ -624,7 +624,7 @@ Rows for a store with 500 products, 3 images and 4 combinations each. Limits: 5,
 | Stars on cards | The storefront cache of today | 0 more: number and sum are on the product's row, never counted for a visit |
 | Product page | Same, and 60 seconds in the browser | Up to 6 more when it is rebuilt |
 | `/produk/:slug/ulasan` | First page in Durable Object memory; 60 seconds in the browser | At most 21 reviews per page, by the last id, not `OFFSET` |
-| Saving a review | It changes the stars on the cached cards and drops only that product's page, not the whole cache | About 6 written |
+| Saving a review | It changes the stars on the cached cards and drops only that product's own pages, not the whole cache (`refreshStars`) | About 6 written |
 | Tracking | Ids are in the HTML, the same for everyone, so pages stay publicly cached | 0; per counted order 1 written, 1 request, and the page `/terima-kasih` |
 | `/sitemap.xml` | 1 hour in the browser, in the Worker's memory, and in the Durable Object's | Measured: 517 per rebuild with 500 products, and about 500 more for each automatic catalog |
 | `/robots.txt` | 1 hour in the browser | 0 |

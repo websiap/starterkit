@@ -65,7 +65,7 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
     try {
       const saved = await request<GeneralSettings>(API, 'PUT', form)
       setForm(saved); setBaseline(saved)
-      updatePublicSettings({ 'site.title': saved.storeName, 'shopkit.preorder': saved.preorder, 'shopkit.poList': saved.poList, 'shopkit.variations': saved.variations })
+      updatePublicSettings({ 'site.title': saved.storeName, 'shopkit.preorder': saved.preorder, 'shopkit.poList': saved.poList, 'shopkit.reviews': saved.reviews, 'shopkit.variations': saved.variations })
       toast.success('Pengaturan tersimpan.')
     } catch (error) {
       const fields = error instanceof RequestError ? (error.data as { errors?: Record<string, string> }).errors : undefined
@@ -141,6 +141,13 @@ function GeneralForm({ initial }: { initial: GeneralSettings }) {
               <Label htmlFor="poList" className="font-normal leading-snug">PO List</Label>
               <p className="text-xs text-muted-foreground">Reseller mengisi jumlah dulu dan membayar menjelang barang siap. Perlu minimal satu grup reseller. Dimatikan: menu PO List hilang; datanya tetap tersimpan.</p>
               {errors.poList && <p id="poList-error" className="text-xs text-destructive">{errors.poList}</p>}
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <Checkbox id="reviews" checked={form.reviews} onCheckedChange={(checked) => set('reviews')(checked === true)} />
+            <div className="space-y-1">
+              <Label htmlFor="reviews" className="font-normal leading-snug">Rating &amp; Review</Label>
+              <p className="text-xs text-muted-foreground">Pembeli memberi bintang dan ulasan di halaman invoice setelah barang sampai. Dimatikan: bintang dan ulasan hilang dari toko; datanya tetap tersimpan.</p>
             </div>
           </div>
         </Side>

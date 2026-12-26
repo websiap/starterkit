@@ -3,6 +3,7 @@ import { PO_PHASE_LABELS, type PoPhase } from '../po'
 import type { StoreBundleCard } from '../bundle'
 import type { StoreCard } from '../picker'
 import { priceRange, rupiah } from '../format'
+import { Rating } from './reviews'
 import { mediaUrl } from './Document'
 
 export function ProductCard({ product }: { product: StoreCard }) {
@@ -17,6 +18,7 @@ export function ProductCard({ product }: { product: StoreCard }) {
     </div>
     <div class="flex flex-1 flex-col gap-1 p-3">
       <h3 class="line-clamp-2 text-sm leading-snug">{product.name}</h3>
+      {product.rating && <Rating total={product.rating} class="text-xs" />}
       <p class="mt-auto font-semibold">{priceRange(product.priceMin, product.priceMax)}</p>
       {product.compareAt && <p class="text-xs text-muted-foreground line-through">{rupiah(product.compareAt)}</p>}
     </div>

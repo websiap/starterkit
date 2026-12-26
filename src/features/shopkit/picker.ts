@@ -1,6 +1,7 @@
 // The storefront's variation picker: what a buyer may choose and what it costs. Pure, shared by the product page's
 // island and its tests; the server re-prices every cart and order with pricing.ts, so this only shapes the screen.
 import type { PreOrder } from './contract'
+import type { ReviewTotal } from './review'
 import { buyerPrice, combinations, matches, priceFor, type Combo, type Group, type Opts, type PriceRule, type ResellerRule } from './pricing'
 
 /** What the product page sends the browser: no cost prices or SKUs. `stock` keeps the rules' order (first match wins). */
@@ -55,7 +56,9 @@ export function optionAvailable(product: Buyable, chosen: (number | null)[], gro
 /** A product in a storefront list. `compareAt` is the harga coret of the lowest price, when it has one. */
 export type StoreCard = { slug: string; name: string; image: string | null; priceMin: number | null; priceMax: number | null; compareAt: number | null; soldOut: boolean
   /** Pre Order estimate; null for ready stock or while the store does not offer Pre Order. */
-  preorder: PreOrder | null }
+  preorder: PreOrder | null
+  /** Its shown reviews; null without one, or while Rating & Review is off. */
+  rating: ReviewTotal | null }
 
 /** The product page's data for the island (the description is rendered on the server). */
 export type StoreProduct = Buyable & { code: string; slug: string; name: string; images: string[]; minQty: number; maxQty: number | null; wholesale: boolean; preorder: PreOrder | null }

@@ -27,7 +27,7 @@ export const GET: Handler<Env> = async (c) => {
   const waiting = invoice.paymentStatus === 'unpaid'
   const whatsapp = whatsappLink(general.storePhone, `Halo, saya mau tanya pesanan #${invoice.number}.`)
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: general.timezone }).format(Date.now())
-  const island: InvoiceIsland = { number: invoice.number, secret: c.req.query('s') ?? '', can: invoice.can, accounts: invoice.accounts, total: invoice.total, today, returned: c.req.query('bayar') !== undefined }
+  const island: InvoiceIsland = { number: invoice.number, secret: c.req.query('s') ?? '', can: invoice.can, accounts: invoice.accounts, total: invoice.total, name: invoice.name, reviews: invoice.reviews, today, returned: c.req.query('bayar') !== undefined }
   const report = invoice.payment
   const copy = (value: string, label = 'Salin') => <button type="button" data-copy={value} class="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted">{label}</button>
 
@@ -110,6 +110,11 @@ export const GET: Handler<Env> = async (c) => {
           {s.track && !s.track.direct && <p class="w-full text-xs text-muted-foreground">Lacak menyalin nomor resi. Tempel di halaman kurir.</p>}
         </li>)}
       </ul>
+    </section>}
+
+    {invoice.reviews.length > 0 && <section id="ulasan" class="scroll-mt-28 md:scroll-mt-20 rounded-xl border bg-card">
+      <h2 class="border-b p-4 font-semibold">Beri Ulasan</h2>
+      <div id="shopkit-reviews"><p class="p-4 text-sm text-muted-foreground">Aktifkan JavaScript untuk menulis ulasan.</p></div>
     </section>}
 
     {invoice.paymentStatus === 'cancelled' && <section class="rounded-xl border bg-muted/50 p-5 text-sm">Pesanan ini sudah dibatalkan.</section>}

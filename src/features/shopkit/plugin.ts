@@ -157,6 +157,7 @@ const plugin = definePlugin({
     shopkitStoreBundle: read(({ sql }: RpcContext, slug: string, customerHash: string | null) => bundles.storeBundle(sql, slug, customerAuth.resellerGroupOf(sql, customerHash))),
     shopkitSaveReview: write(({ storage }: RpcContext, number: string, secret: string, code: string, input: ReviewInput, clientKey: string) => reviews.saveReview(storage, number, secret, code, input, clientKey)),
     shopkitDeleteReview: write(({ storage }: RpcContext, number: string, secret: string, code: string) => reviews.deleteReview(storage, number, secret, code)),
+    shopkitStoreReviews: read(({ sql }: RpcContext, slug: string, before: number | null) => reviews.storeReviews(sql, slug, before)),
     shopkitListReviews: read(({ sql }: RpcContext, search: string) => reviews.listReviews(sql, search)),
     shopkitReviewAction: write(({ storage }: RpcContext, actorId: number, id: number, input: ReviewAction) => reviews.reviewAction(storage, actorId, id, input)),
     shopkitSitemap: read(({ sql }: RpcContext) => sitemapEntries(sql)),

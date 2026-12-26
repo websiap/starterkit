@@ -7,6 +7,8 @@ import { plainText, renderMarkdown } from '@/features/shopkit/markdown'
 import { selection } from '@/features/shopkit/picker'
 import { Island, mediaUrl, storeNotFound, storePage } from '@/features/shopkit/site/Document'
 import { PUBLIC_STORE_CACHE_CONTROL } from '@/features/shopkit/cache'
+import { productJsonLd } from '@/features/shopkit/json-ld'
+import { Rating, ReviewItems } from '@/features/shopkit/site/reviews'
 
 /** The product page: gallery, name, price, description on the server; the buy box is the React island. */
 export const GET: Handler<Env> = async (c) => {
@@ -20,6 +22,7 @@ export const GET: Handler<Env> = async (c) => {
   return storePage(c, {
     title: page.seo.title, description: page.seo.description || plainText(page.description), path: `/produk/${product.slug}`, noindex: page.seo.noindex, image: main,
     cacheControl: hash ? 'private, no-store' : PUBLIC_STORE_CACHE_CONTROL,
+    jsonLd: productJsonLd(c.req.url, { name: product.name, slug: product.slug, images: product.images, min: range.min, max: range.max, rating: page.reviews?.total ?? null }),
   }, <div class="space-y-8">
     <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
       <a href="/" class="hover:text-foreground">Beranda</a><span>/</span>
@@ -36,7 +39,10 @@ export const GET: Handler<Env> = async (c) => {
         </div>}
       </div>
       <div class="space-y-5">
-        <h1 class="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{product.name}</h1>
+        <div class="space-y-2">
+          <h1 class="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{product.name}</h1>
+          {page.reviews && <a href="#ulasan" class="inline-block text-sm hover:underline"><Rating total={page.reviews.total} /></a>}
+        </div>
         <Island page="product">
           <p class="text-2xl font-semibold">{priceRange(range.min, range.max)}</p>
         </Island>
@@ -50,6 +56,11 @@ export const GET: Handler<Env> = async (c) => {
       <h2 class="text-lg font-semibold">Spesifikasi</h2>
       <dl class="divide-y overflow-hidden rounded-lg border text-[15px]">{page.spec.rows.map((row) => <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 px-4 py-2.5 odd:bg-muted/40">
         <dt class="text-muted-foreground">{row.label}</dt><dd class="whitespace-pre-line">{row.value}</dd></div>)}</dl>
+    </section>}
+    {page.reviews && <section id="ulasan" class="max-w-3xl scroll-mt-28 md:scroll-mt-20 space-y-3 border-t pt-6">
+      <div class="flex flex-wrap items-baseline justify-between gap-2"><h2 class="text-lg font-semibold">Ulasan</h2><Rating total={page.reviews.total} class="text-sm" /></div>
+      <ReviewItems page={page.reviews.latest} />
+      {page.reviews.latest.next !== null && <a href={`/produk/${product.slug}/ulasan`} class="inline-block rounded-md border px-4 py-2 text-sm hover:bg-muted">Lihat semua {page.reviews.total.count} ulasan</a>}
     </section>}
   </div>, { data: { product } })
 }

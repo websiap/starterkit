@@ -19,6 +19,10 @@ export type ReviewInput = { rating: number; body: string; name: string }
 export type PublicReview = ReviewInput & { id: number; reply: string; at: number }
 /** The shown reviews' number and sum of stars. */
 export type ReviewTotal = { count: number; sum: number }
+export const reviewTotal = (count: number, sum: number): ReviewTotal | null => (count > 0 ? { count, sum } : null)
+/** One page of a product's shown reviews; `next`: the page of those before this id, null at the end. */
+export type ReviewPage = { items: PublicReview[]; next: number | null; timeZone: string }
+export type StoreReviews = ReviewPage & { product: { name: string; slug: string; image: string | null }; total: ReviewTotal | null }
 /** One product of an order on its invoice page: the buyer's review, or null when they may write one. */
 export type OrderReview = { code: string; name: string; image: string | null; review: (ReviewInput & { hidden: boolean; reply: string }) | null }
 export type AdminReview = {

@@ -4,8 +4,11 @@ import type { OrderCreated, PaymentStatus, ShippingStatus, StoreInvoice } from '
 import { PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS } from './order'
 import { BUYER, productInput, readyStore } from './order.sample'
 import { backupText, inMain, poShop, restored } from './po.sample'
-import { orderReviews } from './reviews'
+import { invalidateStorefrontCache } from './cache'
+import { productJsonLd } from './json-ld'
+import { orderReviews, storeReviews } from './reviews'
 import { averageText, HIDE_REASONS, reviewOpensAt, SHIPPED_WAIT, type ReviewList } from './review'
+import { storeCatalog, storeHome, storeList } from './storefront'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 const API = '/api/admin/shopkit'
@@ -215,6 +218,111 @@ describe('reviews', () => {
     // A copy of a product starts without reviews.
     const copy = await (await send(`products/${store.product.code}/duplicate`, 'POST', {})).json<Product>()
     expect(await totals(copy.code)).toEqual([0, 0])
+  })
+
+  const html = async (path: string) => (await call(path)).text()
+  const inCatalog = async () => { await send('catalogs', 'POST', { name: 'Pilihan', slug: 'pilihan', kind: 'manual', match: 'all', conditions: [], productIds: [store.product.id] }) }
+  const LISTS = ['/', '/produk', '/katalog/pilihan']
+  const jsonLd = (page: string) => JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(page)![1]!) as { aggregateRating?: unknown; offers: unknown }
+
+  it('TC-01: off, the store has no trace of reviews; on again, they are back', async () => {
+    await inCatalog()
+    const order = await store.order(1), path = `/produk/${store.product.slug}`, invoicePath = `/invoice/${order.number}?s=${order.secret}`
+    await deliver(order); await review(order, store.product.code, { body: 'Bahannya adem' })
+    const pages = [...LISTS, path, invoicePath]
+    const seen = async () => Object.fromEntries(await Promise.all(pages.map(async (page) => { const text = await html(page); return [page, /★|dari 5 bintang/.test(text) || /ulasan/i.test(text)] })))
+    expect(Object.values(await seen())).toEqual(pages.map(() => true))
+    expect((await call(`${path}/ulasan`)).status).toBe(200)
+    await turn(false)
+    expect(Object.values(await seen())).toEqual(pages.map(() => false))
+    expect(jsonLd(await html(path)).aggregateRating).toBeUndefined()
+    expect((await call(`${path}/ulasan`)).status).toBe(404)
+    await turn(true)
+    expect(Object.values(await seen())).toEqual(pages.map(() => true))
+    expect(await html(path)).toContain('Bahannya adem')
+  })
+
+  it('TC-05, TC-07: public pages show plain text, "Pembeli" for a hidden name, and nothing else of the buyer', async () => {
+    const [first, second] = [await store.order(1), await store.order(1, '203.0.113.51')], code = store.product.code, path = `/produk/${store.product.slug}`
+    await deliver(first); await deliver(second)
+    await review(first, code, { body: '<script>alert(1)</script> https://contoh.example', name: '<b>Budi</b>' })
+    await review(second, code, { rating: 4, body: 'Oke', name: 'Rahasia Nama', hideName: true })
+    await act200((await list('?rating=5')).items[0]!.id, { action: 'reply', reply: '<img src=x onerror=alert(2)>' })
+    for (const page of [path, `${path}/ulasan`]) {
+      const text = await html(page)
+      for (const escaped of ['&lt;script&gt;alert(1)', '&lt;b&gt;Budi', '&lt;img src=x', 'Balasan toko', '>Pembeli<']) expect(text, page).toContain(escaped)
+      for (const raw of ['<script>alert', '<b>Budi', '<img src=x', 'href="https://contoh.example']) expect(text, page).not.toContain(raw)
+    }
+    for (const page of ['/', '/produk', path, `${path}/ulasan`, `${path}/ulasan?sebelum=99`, `/api/shopkit/invoice/${first.number}`]) {
+      const text = await html(page)
+      for (const secret of [BUYER.email, BUYER.phone, '81234567890', first.number, second.number, first.secret, second.secret, 'Rahasia Nama', BUYER.address]) expect(text.includes(secret), `${page}: ${secret}`).toBe(false)
+    }
+    expect(await html(`${path}/ulasan`)).toContain('content="noindex"')
+  })
+
+  it('TC-09: a review changes the stars on cached lists without reading products again; a page reads at most 21 reviews', async () => {
+    await inCatalog(); await addProduct('Topi')
+    const orders = [await store.order(1), await store.order(1, '203.0.113.51')], { code, slug } = store.product
+    for (const order of orders) await deliver(order)
+    /** The stars on every cached list, with how often products were read for them. */
+    const look = () => inMain((sql) => {
+      let reads = 0
+      const exec = sql.exec
+      sql.exec = function (query: string, ...values: SqlStorageValue[]) { if (/shopkit_(products|price_rules|product_images)/.test(query)) reads++; return exec.call(sql, query, ...values) } as typeof sql.exec
+      try {
+        const home = storeHome(sql), cards = [...home.newest, ...home.catalogs[0]!.items, ...storeList(sql, {})!.items, ...storeList(sql, { sort: 'termurah' })!.items, ...storeCatalog(sql, 'pilihan')!.items]
+        return { reads, stars: cards.filter((c) => c.slug === slug).map((c) => c.rating), others: cards.filter((c) => c.slug !== slug).every((c) => c.rating === null) }
+      } finally { sql.exec = exec }
+    })
+    expect((await look()).reads).toBeGreaterThan(0)
+    const five = (rating: unknown) => ({ reads: 0, stars: Array(5).fill(rating), others: true })
+    expect(await look()).toEqual(five(null))
+    await review(orders[0]!, code, { rating: 5 }); expect(await look()).toEqual(five({ count: 1, sum: 5 }))
+    await review(orders[1]!, code, { rating: 2 }); expect(await look()).toEqual(five({ count: 2, sum: 7 }))
+    expect(await html(`/produk/${slug}`)).toContain('3,5 dari 5 bintang, 2 ulasan')
+    await act200((await list('?rating=2')).items[0]!.id, { action: 'hide', reason: 'spam' }); expect(await look()).toEqual(five({ count: 1, sum: 5 }))
+    expect(await html(`/produk/${slug}`)).toContain('5,0 dari 5 bintang, 1 ulasan')
+    await remove(orders[0]!, code); expect(await look()).toEqual(five(null))
+    expect(await html(`/produk/${slug}`)).not.toContain('dari 5 bintang')
+
+    // 45 reviews, from orders made up in the table.
+    await inMain((sql) => {
+      const cols = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('shopkit_orders') WHERE name NOT IN ('id', 'number')").toArray().map((r) => r.name).join()
+      for (let n = 0; n < 45; n++) {
+        const { id } = sql.exec<{ id: number }>(`INSERT INTO shopkit_orders (number, ${cols}) SELECT 'X' || ?, ${cols} FROM shopkit_orders WHERE number = ? RETURNING id`, n, orders[0]!.number).one()
+        sql.exec('INSERT INTO shopkit_reviews (product_id, order_id, rating, body, created_at, updated_at) VALUES (?, ?, 4, ?, 1, 1)', store.product.id, id, `Ulasan ke-${n}.`)
+      }
+      sql.exec('UPDATE shopkit_products SET review_count = 45, review_sum = 180 WHERE id = ?', store.product.id)
+      invalidateStorefrontCache(sql)
+    })
+    const shown = async (path: string) => [...(await html(path)).matchAll(/Ulasan ke-(\d+)\./g)].map((m) => Number(m[1]))
+    const range = (from: number, to: number) => Array.from({ length: from - to + 1 }, (_, i) => from - i)
+    expect(await shown(`/produk/${slug}`)).toEqual(range(44, 40))
+    const seen: number[][] = []
+    for (let path: string | undefined = `/produk/${slug}/ulasan`; path;) {
+      seen.push(await shown(path))
+      path = /href="([^"]*\?sebelum=\d+)"/.exec(await html(path))?.[1]
+    }
+    expect(seen).toEqual([range(44, 25), range(24, 5), range(4, 0)])
+    const cost = await inMain((sql) => {
+      const cursors: SqlStorageCursor<Record<string, SqlStorageValue>>[] = [], exec = sql.exec
+      sql.exec = function (query: string, ...values: SqlStorageValue[]) { const cursor = exec.call(sql, query, ...values); if (query.includes('FROM shopkit_reviews')) cursors.push(cursor); return cursor } as typeof sql.exec
+      try { invalidateStorefrontCache(sql); storeReviews(sql, slug, null); const first = cursors.map((c) => c.rowsRead); storeReviews(sql, slug, null); return { first, again: cursors.length } } finally { sql.exec = exec }
+    })
+    expect(cost).toEqual({ first: [21], again: 1 })
+  })
+
+  it('TC-10: the structured data has a rating only with a shown review, and the page\'s numbers', async () => {
+    const orders = [await store.order(1), await store.order(1, '203.0.113.51'), await store.order(1, '203.0.113.52')], { code, slug } = store.product, path = `/produk/${slug}`
+    expect(jsonLd(await html(path))).toEqual({ '@context': 'https://schema.org', '@type': 'Product', name: 'Kaos', url: `http://example.com${path}`, offers: { '@type': 'Offer', priceCurrency: 'IDR', price: 50_000 } })
+    for (const [i, order] of orders.entries()) { await deliver(order); await review(order, code, { rating: [5, 5, 4][i] }) }
+    const page = await html(path)
+    expect(jsonLd(page).aggregateRating).toEqual({ '@type': 'AggregateRating', ratingValue: '4.7', reviewCount: 3 })
+    expect(page).toContain('4,7 dari 5 bintang, 3 ulasan')
+    for (const { id } of (await list()).items) await act200(id, { action: 'hide', reason: 'spam' })
+    expect(jsonLd(await html(path)).aggregateRating).toBeUndefined()
+    expect(productJsonLd('https://toko.example/x', { name: 'A', slug: 'a', images: ['m-1.webp'], min: 1000, max: 3000, rating: null })).toMatchObject({ image: ['https://toko.example/media/m-1.webp'], offers: { '@type': 'AggregateOffer', lowPrice: 1000, highPrice: 3000 } })
+    expect(productJsonLd('https://toko.example/x', { name: 'A', slug: 'a', images: [], min: null, max: null, rating: null })).not.toHaveProperty('offers')
   })
 
   it('off: no form and no answer, and nothing is lost', async () => {

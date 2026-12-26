@@ -220,7 +220,7 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
       of an email session; setting `shopkit.reviews`; public API under `api/shopkit/invoice/[number]/`; the admin API with
       its permissions `review.view` and `review.moderate` (every admin route needs a rule). No screen yet.
       Exit: the rules hold through `call()` and RPC. Tests: TC-02 to TC-06, TC-08, TC-11.
-- [ ] 15e. **Reviews in the store.** Form on the invoice page, stars on cards, section on the product page, `/produk/:slug/ulasan`, JSON-LD;
+- [x] 15e. **Reviews in the store.** Form on the invoice page, stars on cards, section on the product page, `/produk/:slug/ulasan`, JSON-LD;
       stars changed on cached cards instead of clearing the cache; the Fitur box.
       Exit: a guest reviews a delivered order and sees it on the product page; off, no trace is left. Tests: TC-01, TC-07, TC-09, TC-10.
 - [ ] 15f. **Reviews in admin.** Tab Ulasan, hide with a reason, reply, shown only with their permission; `{{ review_link }}` and
@@ -665,3 +665,6 @@ payment gateway (Duitku).
   `shopkit_0040_reviews`, `reviews` on `StoreInvoice`, `api/shopkit/invoice/[number]/review` (PUT, DELETE), `api/admin/shopkit/reviews`.
   Refund Ditolak counts as "anything else", so it is closed. A product with a review was in an order, so deleting it archives it and
   its reviews stay. `po.sample.ts` got `restored(read)`: what a restored backup holds, for any test.
+- 2026-12-27: 15e (reviews in the store). `site/reviews.tsx` (server: stars and texts), `site/ReviewForms.tsx` (a second mount point,
+  `#shopkit-reviews`, on the invoice page), `routes/public/produk/[slug]/ulasan.tsx`, `json-ld.ts`. The review writes are in
+  `NON_STOREFRONT_WRITES` and change the cached cards themselves (`refreshStars`): the lists read no product again.
