@@ -1,6 +1,6 @@
 # SebarAyat: draft for its page
 
-Checked against tag `sebarayat/v0.1.2` (`985893f644`) on 2026-12-26. The release notes are from the tags `sebarayat/v0.1.0` to `v0.1.2`, their plan and handoff. How to enter it: `README.md`.
+Checked against tag `sebarayat/v0.1.4` (`5c5edc71e5`) on 2026-12-26. The release notes are from the tags `sebarayat/v0.1.0` to `v0.1.4`, their plan and handoff. How to enter it: `README.md`.
 
 ## Ringkasan satu baris
 
@@ -38,7 +38,7 @@ Unduh gambarnya, bagikan langsung dari HP, atau salin teksnya
 Buat video dengan bacaan qari; teksnya mengikuti bacaan
 Atur sendiri daftar ayat pilihan dan qari di halaman admin
 Foto, logo, dan video Anda diolah di perangkat sendiri, tidak diunggah
-Untuk membuat video, pakai Chrome atau Safari terbaru; browser lain bisa gagal
+Untuk membuat video, pakai Chrome, Edge, atau Safari terbaru; di browser lain belum tentu bisa
 ```
 
 ## Alamat demo
@@ -47,41 +47,39 @@ Leave empty: there is no demo.
 
 ## Dikirim ke mana
 
-Tick "Sudah diperiksa, tidak ada layanan lain". Diperiksa pada versi: `0.1.2`.
+Tick "Sudah diperiksa, tidak ada layanan lain". Diperiksa pada versi: `0.1.4`.
 
 | Layanan | Data yang dikirim | Kapan |
 |---|---|---|
 | Quran Foundation (huruf mushaf) | Alamat internet (IP) pengunjung dan halaman mushaf yang dibutuhkan. Foto dan logo tidak ikut. | Selalu |
 | Quran.com atau EveryAyah (suara qari) | Alamat internet (IP) pengunjung, qari, dan ayat yang dipilih di halaman video. | Selalu |
-| Google Fonts | Alamat internet (IP) perangkat yang membuka aplikasi, untuk mengambil bentuk huruf. | Selalu |
 | Google (masuk dengan akun Google) | Permintaan masuk admin. Google mengirim balik nama, email, dan alamat foto profil. | Hanya kalau Anda nyalakan |
 | Server email pilihan Anda | Alamat tujuan dan isi email uji yang dikirim admin. | Hanya kalau Anda nyalakan |
 
-Where each one is in the tag (`git show sebarayat/v0.1.2:<file>`):
+Where each one is in the tag (`git show sebarayat/v0.1.4:<file>`):
 
 | Service | Evidence |
 |---|---|
-| Quran Foundation | `src/features/sebarayat/settings.ts:3` (`verses.quran.foundation`), loaded in `src/features/sebarayat/editor/qcf.ts:25`; an admin may enter another address. |
-| Quran.com, EveryAyah | `src/features/sebarayat/app/editor/VideoEditor.tsx:274,285,306`; the addresses of the built-in reciters are in `src/features/sebarayat/lib/reciterSeed.ts`. The video page asks for the sound as soon as it opens. |
-| Google Fonts | `src/ui/style.css:1`. |
-| Google sign-in | `src/features/auth/routes/api/auth/google/[action].ts:29,38,46`; off by default in `src/features/auth/settings.ts:22`. The profile picture is loaded from Google in `src/ui/Shell.tsx:105` and `src/features/auth/Profile.tsx:77`. |
-| Email server | `src/features/mail/smtp.ts:140`; off by default in `src/features/mail/settings.ts:11`. Nothing in this version sends mail except the admin's test. |
+| Quran Foundation | `src/features/sebarayat/settings.ts:3` (`verses.quran.foundation`), loaded in `src/features/sebarayat/editor/qcf.ts:40`; an admin may enter another address. |
+| Quran.com, EveryAyah | `src/features/sebarayat/app/editor/VideoEditor.tsx:245,256,277`; the addresses of the built-in reciters are in `src/features/sebarayat/lib/reciterSeed.ts`. The video page asks for the sound as soon as it opens. |
+| Google sign-in | `src/features/auth/routes/api/auth/google/[action].ts:30,39,47`; off by default in `src/features/auth/settings.ts:23`. The profile picture is loaded from Google in `src/ui/Shell.tsx:109` and `src/features/auth/Profile.tsx:80`. |
+| Email server | `src/features/mail/smtp.ts:141`; off by default in `src/features/mail/settings.ts:12`. Nothing in this version sends mail except the admin's test. |
 
-Confirmed in the browser on 2026-12-26: `/` asked only Google Fonts and `verses.quran.foundation`; `/video` also `api.quran.com` and `verses.quran.com`. The verses and the translation are files of the app itself (`public/data`). The app counts downloads per day, without who (`src/features/sebarayat/server.ts:286`). `mcp` is disabled in `src/project/config.ts`. Searched with `grep -rnE "https?://|fetch\(|connect\("` over `src`.
+Confirmed in the browser on 2026-12-26: `/` asked only `verses.quran.foundation`; `/video` also `api.quran.com` and `verses.quran.com`. The app's own letters are its own files since 0.1.3 (`src/ui/style.css:6`), no longer from Google Fonts. The verses and the translation are files of the app itself (`public/data`). The app counts downloads per day, without who (`src/features/sebarayat/server.ts:286`). `mcp` is disabled in `src/project/config.ts`. Searched with `grep -rnE "https?://|fetch\(|connect\("` over `src`.
 
 **Payment method at Cloudflare:** not needed. `wrangler.jsonc` binds only the app's own database: no R2, no AI.
 
 ## What does not work yet
 
-- Making a video failed in the browser used for the check (Chromium without the H.264 encoder), with the English message "Unsupported codec type.". It was **not** tried in an ordinary Chrome or Safari: do that before the page goes up. *Yang bisa dilakukan* names both browsers.
-- On a phone the top of the video page is wider than the screen. Reported.
+- Videos were made for real in Chrome on Windows (0.1.3) and in Chromium. **Not tried:** Safari, iPhone, Android, Firefox, 1080p, and a long video (`docs/sebarayat/HANDOFF.md`). A browser that cannot make one says so before it starts.
+- Some browsers make a video in a newer format (VP9 or Opus) that not every app or older phone can play.
 - The access keys, donations, and paid video of `docs/sebarayat/SPEC.md` (section 6) are not built: everything is free and open.
 - Anyone who knows the address can use the editor; there is no way to close it.
 - The letters of the translation come from the visitor's device ("Inter", "Georgia", or the system's), so they can look different from the pictures.
 
 ## Tangkapan layar
 
-Taken from the tag. **No verse was typed or changed**: the Arabic text and the translation in the pictures are what the app renders itself. `@namaakun` is the app's own example of an account name. The reciter named on the video page is the first of the app's built-in list.
+`2-gambar-hp` was taken again from 0.1.4 (the front page got the Gambar/Video switch on phones); the others, taken from 0.1.2, look exactly the same in 0.1.4. **No verse was typed or changed**: the Arabic text and the translation in the pictures are what the app renders itself. `@namaakun` is the app's own example of an account name. The reciter named on the video page is the first of the app's built-in list.
 
 | File | Kind | Caption |
 |---|---|---|
@@ -94,6 +92,25 @@ Taken from the tag. **No verse was typed or changed**: the Arabic text and the t
 | `sebarayat/7-ayat-laptop.webp` | laptop | Admin mengatur sendiri daftar ayat pilihan |
 
 # Catatan rilis
+
+## 0.1.4
+
+```text
+Perbaikan penting: di versi sebelumnya, tulisan ayat bisa bertumpuk kalau huruf mushafnya belum selesai dimuat, misalnya saat internet lambat. Kalau Anda pernah membuat gambar atau video saat itu, periksa lagi hasilnya sebelum dibagikan.
+
+- Ayat sekarang hanya ditampilkan, diunduh, dibagikan, atau dijadikan video setelah huruf mushafnya siap.
+- Kalau hurufnya gagal dimuat, muncul pesan dengan tombol Coba lagi.
+```
+
+## 0.1.3
+
+```text
+- Membuat video sekarang bisa di lebih banyak browser. Kalau browser Anda tidak bisa, aplikasi memberi tahu sebelum mulai.
+- Tombol Buat video menunggu suara qari siap, jadi videonya tidak lagi tanpa suara.
+- Di HP, tombol untuk pindah antara gambar dan video sekarang ada di halaman depan, dan bagian atas halaman video pas di layar.
+- Ayat langsung terlihat di awal video.
+- Bentuk huruf menu dan tombol tidak lagi diambil dari Google.
+```
 
 ## 0.1.2
 
