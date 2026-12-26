@@ -4,6 +4,7 @@
 // posts to Selesai in the same write.
 import type { ChangelogEntry, ChangelogInput, ChangelogPost, HelpFailure } from './contract'
 import { freeSlug } from './products'
+import { staffName, type StaffAccount } from './staff-name'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type Fail = { error: HelpFailure }
@@ -12,9 +13,9 @@ const fail = (error: HelpFailure): Fail => ({ error })
 /** Who reads: the portal (published entries of a live product, posts on public boards) or staff (everything). */
 export type ChangelogScope = 'public' | 'staff'
 
-type EntryRow = Omit<ChangelogEntry, 'posts' | 'author'> & { username: string | null }
+type EntryRow = Omit<ChangelogEntry, 'posts' | 'author'> & StaffAccount
 
-const ENTRY_SELECT = `SELECT e.id, e.product_id, e.slug, e.version, e.title, e.body, e.status, e.published_at, u.username, e.created_at, e.updated_at
+const ENTRY_SELECT = `SELECT e.id, e.product_id, e.slug, e.version, e.title, e.body, e.status, e.published_at, u.username, u.display_name, e.created_at, e.updated_at
   FROM fb_changelog e JOIN fb_products pr ON pr.id = e.product_id LEFT JOIN users u ON u.id = e.created_by`
 const visible = (scope: ChangelogScope) => scope === 'public' ? "AND e.status = 'published' AND pr.archived_at IS NULL" : ''
 
@@ -24,8 +25,8 @@ function withPosts(sql: SqlStorage, rows: EntryRow[], scope: ChangelogScope): Ch
     FROM fb_changelog_posts l JOIN fb_posts p ON p.id = l.post_id JOIN fb_boards b ON b.id = p.board_id
     WHERE l.changelog_id IN (${rows.map(() => '?').join(',')}) ${scope === 'public' ? 'AND b.is_public = 1' : ''}
     ORDER BY p.vote_count DESC, p.id`, ...rows.map(row => row.id)).toArray()
-  return rows.map(({ username, ...row }) => ({
-    ...row, author: username,
+  return rows.map(({ username, display_name, ...row }) => ({
+    ...row, author: scope === 'staff' && username !== null ? staffName({ username, display_name }, null) : null,
     posts: links.filter(link => link.changelog_id === row.id).map(({ changelog_id: _id, is_public, ...post }) => ({ ...post, is_public: is_public === 1 })),
   }))
 }

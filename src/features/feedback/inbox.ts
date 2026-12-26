@@ -9,6 +9,7 @@ import { AI_LIMIT, MESSAGE_LIMITS, TEAM_REPLIES_HERE, readSettings, subjectOf, t
 import { dropConversationJobs, setConversationJob, type JobHandler } from './jobs'
 import { changed } from './live'
 import { likePattern } from './search'
+import { staffName, type StaffAccount } from './staff-name'
 import { beginTurn, cancelRuns, hasRunningRun } from './turns'
 import { ensureVisitor, findVisitor } from './visitors'
 
@@ -23,15 +24,18 @@ export type ConversationRow = {
   takeover_by: number | null; takeover_pending_since: number | null; handoff_rule_id: number | null
 }
 
-type MessageRow = Omit<Message, 'cards'> & { cards: string }
+type MessageRow = Omit<Message, 'cards' | 'author'> & StaffAccount & { cards: string }
 const MESSAGE_COLUMNS = `m.id, m.conversation_id, m.seq, m.role, m.client_id, m.body, m.cards, m.created_at,
-  CASE WHEN m.role IN ('staff', 'note') THEN COALESCE(u.username, 'Mantan anggota tim') END AS author`
+  u.username, u.display_name`
 const MESSAGE_FROM = 'fb_messages m LEFT JOIN users u ON u.id = m.author_user_id'
-function toMessage({ cards, ...row }: MessageRow): Message {
+/** `forVisitorsOf`: the product's name when a visitor reads, null for staff (`staffName`). */
+function toMessage({ cards, username, display_name, ...row }: MessageRow, forVisitorsOf: string | null): Message {
   let parsed: MessageCard[] = []
   try { parsed = JSON.parse(cards) } catch { /* stored by us; never malformed */ }
-  return { ...row, cards: parsed }
+  const author = row.role === 'staff' || row.role === 'note' ? staffName({ username, display_name }, forVisitorsOf) : null
+  return { ...row, author, cards: parsed }
 }
+const productName = (sql: SqlStorage, productId: number) => sql.exec<{ name: string }>('SELECT name FROM fb_products WHERE id = ?', productId).one().name
 
 /** The roles a visitor reads: everything but internal notes. Unread for them: what the AI, the team, or the system wrote. */
 const VISIBLE = "m.role != 'note'"
@@ -79,8 +83,9 @@ export const wakeSnoozed: JobHandler = (sql, { conversation: id }, now) => {
 const messageByClient = (sql: SqlStorage, conversationId: number, clientId: string) =>
   sql.exec<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM ${MESSAGE_FROM} WHERE m.conversation_id = ? AND m.client_id = ?`, conversationId, clientId).toArray()[0]
 
+/** A message as staff read it. */
 export const messageBySeq = (sql: SqlStorage, conversationId: number, seq: number) =>
-  toMessage(sql.exec<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM ${MESSAGE_FROM} WHERE m.conversation_id = ? AND m.seq = ?`, conversationId, seq).one())
+  toMessage(sql.exec<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM ${MESSAGE_FROM} WHERE m.conversation_id = ? AND m.seq = ?`, conversationId, seq).one(), null)
 
 // ---- Visitor side (the widget) ----
 
@@ -114,8 +119,9 @@ export function visitorThread(sql: SqlStorage, productId: number, tokenHash: str
   const row = ownConversation(sql, productId, tokenHash, id)
   if (!row) return null
   const summary = toVisitorConversation(sql.exec<VisitorConversationRow>(`${VISITOR_CONVERSATION} WHERE c.id = ?`, id).one())
+  const name = productName(sql, productId)
   const messages = sql.exec<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM ${MESSAGE_FROM} WHERE m.conversation_id = ? AND ${VISIBLE} AND m.seq > ? ORDER BY m.seq`,
-    id, after).toArray().map(toMessage)
+    id, after).toArray().map(message => toMessage(message, name))
   return { conversation: summary, messages }
 }
 
@@ -180,7 +186,7 @@ export function addVisitorMessage(storage: Storage, productId: number, tokenHash
   const row = ownConversation(sql, productId, tokenHash, id)
   if (!row || !liveSettings(sql, productId)) return fail('missing')
   const retry = messageByClient(sql, id, input.clientId)
-  if (retry) return { message: toMessage(retry), runId: null }
+  if (retry) return { message: toMessage(retry, productName(sql, productId)), runId: null }
   if (row.status === 'ai' && hasRunningRun(sql, id)) return fail('busy')
   return storage.transactionSync(() => {
     ensureVisitor(sql, productId, tokenHash, now)
@@ -270,7 +276,7 @@ export function staffThread(sql: SqlStorage, id: number, after = 0): InboxThread
   if (!row) return null
   const { page_url, page_title, handoff_reason, handoff_rule, created_at, closed_at, staff_read_seq } = row
   const takeover_pending = row.takeover_pending_since !== null
-  const messages = sql.exec<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM ${MESSAGE_FROM} WHERE m.conversation_id = ? AND m.seq > ? ORDER BY m.seq`, id, after).toArray().map(toMessage)
+  const messages = sql.exec<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM ${MESSAGE_FROM} WHERE m.conversation_id = ? AND m.seq > ? ORDER BY m.seq`, id, after).toArray().map(message => toMessage(message, null))
   return { ...toItem(row), page_url, page_title, handoff_reason, handoff_rule, takeover_pending, created_at, closed_at, staff_read_seq, visitor_panel: visitorPanel(sql, row.visitor_id), messages }
 }
 
@@ -283,7 +289,7 @@ export function staffReply(storage: Storage, userId: number, id: number, input: 
   const row = conversation(sql, id)
   if (!row) return fail('missing')
   const retry = messageByClient(sql, id, input.clientId)
-  if (retry) return toMessage(retry)
+  if (retry) return toMessage(retry, null)
   if (!input.internal && row.status === 'ai') return fail('ai')
   return storage.transactionSync(() => {
     if (!input.internal && (row.status === 'snoozed' || row.status === 'closed')) {

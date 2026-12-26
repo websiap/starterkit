@@ -25,7 +25,7 @@ export const GET: Handler<Env> = async (c) => {
         <h1 class="text-2xl font-bold">{post.title}</h1>
         <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <StatusBadge status={post.status} />
-          <span>oleh {post.author?.name ?? 'Tamu'}{post.author?.kind === 'staff' && <span class="ml-1.5 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">Tim</span>}</span>
+          <span class="min-w-0">oleh {post.author?.name ?? 'Tamu'}{post.author?.kind === 'staff' && <span class="ml-1.5 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">Tim</span>}</span>
           <span>{ago(post.created_at)}</span>
         </div>
         {post.body && <div class="mt-4"><Markdown source={post.body} /></div>}
@@ -40,8 +40,8 @@ export const GET: Handler<Env> = async (c) => {
           <p class="text-sm"><b>{comment.author.name}</b>{comment.author.kind === 'staff' && <span class="ml-1.5 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">Tim</span>} <span class="text-muted-foreground">{ago(comment.created_at)}</span></p>
           <p class="mt-1 whitespace-pre-line">{comment.deleted ? 'Komentar dihapus.' : comment.body}</p>
           {post.comments.filter(reply => reply.parent_id === comment.id).map(reply => <div class="ml-6 mt-3 border-l pl-4">
-            <p class="text-sm"><b>{reply.author.name}</b> <span class="text-muted-foreground">{ago(reply.created_at)}</span></p>
-            <p class="mt-1 whitespace-pre-line">{reply.body}</p>
+            <p class="text-sm"><b>{reply.author.name}</b>{reply.author.kind === 'staff' && <span class="ml-1.5 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">Tim</span>} <span class="text-muted-foreground">{ago(reply.created_at)}</span></p>
+            <p class="mt-1 whitespace-pre-line">{reply.deleted ? 'Komentar dihapus.' : reply.body}</p>
           </div>)}
         </div>)
         : <p class="mt-3 text-muted-foreground">Belum ada komentar.</p>}

@@ -6,6 +6,7 @@ import { POST_LIMITS, readSettings, type Author, type Comment, type CommentInput
   type PostInput, type PostPage, type PostQuery, type PostSource, type PostStatus, type PostSummary, type SimilarPost, type StaffPostPatch } from './contract'
 import { freeSlug } from './products'
 import { ftsQuery, likePattern } from './search'
+import { staffName, type StaffAccount } from './staff-name'
 import { ensureVisitor, findVisitor, type VisitorRef } from './visitors'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -117,9 +118,10 @@ export function similarPosts(sql: SqlStorage, productId: number, title: string, 
     ORDER BY p.vote_count DESC LIMIT ?`, productId, likePattern(title), POST_LIMITS.similar).toArray()
 }
 
-type AuthorRow = { kind: 'visitor' | 'staff'; visitor_exists: number; visitor_name: string | null; username: string | null }
-function author({ kind, visitor_exists, visitor_name, username }: AuthorRow): Author {
-  if (kind === 'staff') return { kind, name: username ?? 'Mantan anggota tim', deleted: username === null }
+type AuthorRow = StaffAccount & { kind: 'visitor' | 'staff'; visitor_exists: number; visitor_name: string | null }
+/** `forVisitorsOf`: the product's name when a visitor reads, null for staff (`staffName`). */
+function author({ kind, visitor_exists, visitor_name, ...account }: AuthorRow, forVisitorsOf: string | null): Author {
+  if (kind === 'staff') return { kind, name: staffName(account, forVisitorsOf), deleted: account.username === null }
   return visitor_exists ? { kind, name: visitor_name || 'Tamu', deleted: false } : { kind, name: 'Pengguna dihapus', deleted: true }
 }
 
@@ -131,9 +133,9 @@ export function getPost(sql: SqlStorage, productId: number, ref: { id: number } 
   const visible = viewer.kind === 'public' ? 'AND b.is_public = 1 AND pr.archived_at IS NULL' : ''
   const [column, value] = 'id' in ref ? ['p.id', ref.id] : ['p.slug', ref.slug]
   const visitorId = viewerId(sql, productId, viewer)
-  const row = sql.exec<SummaryRow & PostRow & AuthorRow & { board_slug: string; board_name: string; board_public: number }>(`SELECT p.*,
+  const row = sql.exec<SummaryRow & PostRow & AuthorRow & { board_slug: string; board_name: string; board_public: number; product_name: string }>(`SELECT p.*, pr.name AS product_name,
       ${votedBy(visitorId)} AS voted, b.slug AS board_slug, b.name AS board_name, b.is_public AS board_public,
-      CASE WHEN p.source IN ('staff', 'mcp') THEN 'staff' ELSE 'visitor' END AS kind, v.id IS NOT NULL AS visitor_exists, v.name AS visitor_name, u.username
+      CASE WHEN p.source IN ('staff', 'mcp') THEN 'staff' ELSE 'visitor' END AS kind, v.id IS NOT NULL AS visitor_exists, v.name AS visitor_name, u.username, u.display_name
     FROM fb_posts p JOIN fb_boards b ON b.id = p.board_id JOIN fb_products pr ON pr.id = p.product_id
     LEFT JOIN fb_visitors v ON v.id = p.author_visitor_id LEFT JOIN users u ON u.id = p.author_user_id
     WHERE p.product_id = ? AND ${column} = ? ${visible}`, productId, value).toArray()[0]
@@ -142,21 +144,22 @@ export function getPost(sql: SqlStorage, productId: number, ref: { id: number } 
   const mergedInto = row.merged_into === null ? null
     : sql.exec<{ id: number; slug: string; title: string }>('SELECT id, slug, title FROM fb_posts WHERE id = ?', row.merged_into).one()
   const comments = sql.exec<CommentRow>(`SELECT c.id, c.post_id, c.parent_id, c.author_kind AS kind, c.author_visitor_id, c.body, c.internal,
-      c.created_at, c.edited_at, c.deleted_at, v.id IS NOT NULL AS visitor_exists, v.name AS visitor_name, u.username,
+      c.created_at, c.edited_at, c.deleted_at, v.id IS NOT NULL AS visitor_exists, v.name AS visitor_name, u.username, u.display_name,
       EXISTS (SELECT 1 FROM fb_comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replied
     FROM fb_comments c LEFT JOIN fb_visitors v ON v.id = c.author_visitor_id LEFT JOIN users u ON u.id = c.author_user_id
     WHERE c.post_id IN (SELECT id FROM fb_posts WHERE id = ? OR merged_into = ?) ${viewer.kind === 'public' ? 'AND c.internal = 0' : ''}
     ORDER BY c.created_at, c.id`, row.id, row.id).toArray()
+  const forVisitorsOf = viewer.kind === 'public' ? row.product_name : null
   const own = (authorVisitor: number | null) => visitorId !== null && authorVisitor === visitorId
   return {
     id: row.id, product_id: row.product_id, board_id: row.board_id, slug: row.slug, title: row.title, body: row.body, excerpt: row.body.slice(0, 300), status: row.status,
     pinned: row.pinned === 1, vote_count: row.vote_count, comment_count: row.comment_count, source: row.source, merged_into: row.merged_into,
     created_at: row.created_at, status_changed_at: row.status_changed_at, voted: row.voted === 1,
-    author: author(row),
+    author: author(row, forVisitorsOf),
     board: { id: row.board_id, slug: row.board_slug, name: row.board_name, is_public: row.board_public === 1 },
     merged, merged_into_post: mergedInto,
     comments: comments.map((comment): Comment => ({
-      id: comment.id, post_id: comment.post_id, parent_id: comment.parent_id, author: author(comment),
+      id: comment.id, post_id: comment.post_id, parent_id: comment.parent_id, author: author(comment, forVisitorsOf),
       body: comment.deleted_at === null ? comment.body : '', internal: comment.internal === 1, created_at: comment.created_at,
       edited_at: comment.edited_at, deleted: comment.deleted_at !== null,
       mine: own(comment.author_visitor_id) && comment.kind === 'visitor' && comment.deleted_at === null && withinWindow(comment.created_at, now) && !comment.replied,

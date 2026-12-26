@@ -8,6 +8,7 @@ import { appendMessage, bump, conversation, fail, messageBySeq, type Conversatio
 import { dropConversationJobs, setConversationJob, type JobHandler } from './jobs'
 import { recount } from './posts'
 import { freeSlug } from './products'
+import { staffName, type StaffAccount } from './staff-name'
 import { findVisitor } from './visitors'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -252,12 +253,15 @@ export const timeoutRun: JobHandler = (sql, { run: runId }, now) => {
 
 // ---- Takeover and hand-off ----
 
-const userName = (sql: SqlStorage, userId: number | null) =>
-  (userId === null ? null : sql.exec<{ username: string }>('SELECT username FROM users WHERE id = ?', userId).toArray()[0]?.username) ?? 'Tim'
+/** Who took over, for the team's internal note. */
+function takerName(sql: SqlStorage, userId: number | null): string {
+  const account = userId === null ? undefined : sql.exec<StaffAccount>('SELECT username, display_name FROM users WHERE id = ?', userId).toArray()[0]
+  return account ? staffName(account, null) : 'Tim'
+}
 
 function completeTakeover(sql: SqlStorage, row: ConversationRow, now: number) {
   bump(sql, row.id, "status = 'open', takeover_pending_since = NULL, handoff_reason = 'takeover'")
-  appendMessage(sql, row, 'note', `${userName(sql, row.takeover_by)} mengambil alih dari asisten.`, now, { userId: row.takeover_by })
+  appendMessage(sql, row, 'note', `${takerName(sql, row.takeover_by)} mengambil alih dari asisten.`, now, { userId: row.takeover_by })
 }
 
 /**
