@@ -733,4 +733,10 @@ export const migrations = [
     name: 'donations_0026_featured',
     sql: `ALTER TABLE donations_campaigns ADD COLUMN featured INTEGER NOT NULL DEFAULT 0 CHECK(featured IN (0, 1));`,
   },
+  {
+    // Nobody joins the team by signing up: src/project/settings.overrides.ts hides the setting, so it cannot be turned on
+    // again, and this removes the value of an app where an admin had turned it on. Existing accounts stay.
+    name: 'donations_0027_close_signup',
+    sql: `DELETE FROM settings WHERE key = 'auth.publicSignup';`,
+  },
 ]
