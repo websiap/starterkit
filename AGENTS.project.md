@@ -24,6 +24,8 @@ Rules for this project branch (`usecase/keepit`). `AGENTS.md` (from `main`) stil
 - Input parsers are `contract.ts` functions (no zod). Every date in an answer is a `Date`, `lists.stats` a `Map`
   (superjson carries them). IDs are strings.
 - tRPC error messages are English (the app is English); our web UI and our own REST errors are Indonesian.
+- Public signup is closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before
+  does not count. Lists are shared by email and signup proves no address, so only an admin adds people.
 - API key secrets are never stored or logged: only `keyId` and an HMAC of the secret under `AUTH_PEPPER`.
 - Asset bytes live in R2 (`FILES`) under `<userId>/<assetId>`: put the object, then write the row, and delete the object
   if the row fails. Never call R2 inside `write(...)`.

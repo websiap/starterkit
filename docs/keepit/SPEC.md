@@ -180,6 +180,10 @@ Free text goes to FTS5; qualifiers become SQL.
 
 - Accounts are starter accounts with **`login: 'email'`** (`src/project/config.ts`): the app's login form asks for an
   email, and lists share by email. Migration adds `users.email` (`after: ['auth']`, as the starter's comment says).
+- Public signup is closed for good (2026-12-26, the user): `src/project/settings.overrides.ts` hides `auth.publicSignup`, so
+  a value saved before does not count. Signup proves no address, and lists are shared by address. Only admins add people,
+  on `/admin/users`. `disableSignups` is therefore always true; the app shows its "Sign up" all the same, which opens
+  `/signup` in a browser and ends on `/login`, where a line says to ask the admin (`authScreens` in `config.ts`).
 - `apiKeys.exchange({ keyName, email, password })`: checks the password like the starter's login, with the same attempt
   counters as the web login (`reserveAttemptKeys`/`clearAttemptKeys`, `activeAccount`, `verifyPassword` from
   `auth/server.ts`), so using both gives no extra tries. An account that must change its password first gets `FORBIDDEN`
@@ -411,4 +415,3 @@ admins only, and the dashboard is left out of it.
 
 - Phase 4b on a deployed Worker: whether the model takes a picture as a data URI (Cloudflare's page for it does not say),
   and whether `SCORE_MIN` (0.3, a guess) separates what fits from what does not.
-- Signups: off by default (`disableSignups: true`, admin creates accounts) unless the user wants public signup.

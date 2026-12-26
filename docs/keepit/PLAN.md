@@ -14,7 +14,7 @@ waiting for its manual pass.
 - [x] `bun run init-project keepit --app-name "Keepit"` (worktree `../websiap-starterkit-keepit`)
 - [x] `bun run init-project --check` passes
 - [x] `src/project/config.ts`: `login: 'email'`, `disabled: ['notes']`; `src/project/testing.ts` (accounts by email).
-      Public signup needs no override: the starter has it off, and an admin may turn it on
+      Public signup is closed for good since 2026-12-26 (`src/project/settings.overrides.ts`)
 - [x] Dependencies: `@trpc/server@^11`, `superjson@^2` (`@trpc/client` for tests); bundle size in the log
 - [x] Plugin skeleton: `src/features/keepit/` with `serverApi` and `rootPaths: ['api/trpc', 'api/assets']` (SPEC
       "Starter paths")
@@ -172,3 +172,6 @@ Each feature brings its tables in its own migration (`keepit_0002_...`).
   Before, every search by words read all of the user's bookmarks once more to show a page (3244): fixed. Worker size: 525 KiB
   gzip.
 - 2026-12-23: Released 4b for the installer, tag `keepit/v0.3.0`, before its manual pass: the models and Vectorize only answer on Cloudflare.
+- 2026-12-26: Public signup closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved
+  before does not count (signup proves no address, and lists are shared by address). The login page now says how to get an
+  account, for whoever comes from the app's "Sign up". Test: `closed-signup.test.ts`. Release notes for 0.3.1 written.

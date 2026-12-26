@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import superjson from 'superjson'
 import { BUSY_MESSAGE } from '@/server/lock'
-import { ORIGIN, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
+import { ORIGIN, bootstrapAdmin, loginName } from '../../../tests/helpers'
 import { appClient, failure, keyOf } from './testing'
 import { publicProcedure, router, serve, type Context } from './trpc'
 
@@ -19,13 +19,6 @@ describe('/api/trpc', () => {
     expect(config).toMatchObject({ publicUrl: ORIGIN, publicApiUrl: `${ORIGIN}/api`, auth: { disableSignups: true }, inference: { isConfigured: false } })
     expect(config).not.toHaveProperty('demoMode')
     expect(me).toEqual({ id: String(user.id), name: null, email: loginName('owner'), image: null, localUser: true })
-  })
-
-  it('follows the public signup setting', async () => {
-    const { cookie } = await bootstrapAdmin()
-    const saved = await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': true } } })
-    expect(saved.status).toBe(200)
-    expect((await appClient().config.clientConfig.query()).auth.disableSignups).toBe(false)
   })
 
   it('answers the public part of a batch without a key, and UNAUTHORIZED for the rest', async () => {

@@ -4,19 +4,26 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
 
 ## Where things stand
 
-- Worker `keepit`, class `KeepitDb`. **0.1.0 is installed** (tag `keepit/v0.1.0`) through the web installer, and the user
-  tried phases 0 to 3 there: everything normal (2026-12-23). iPhone not tried. Never change the class name or an applied
-  migration.
-- Phase 4a (tags and summaries, `keepit/v0.2.1`) is installed and tried too: normal, about 7 neurons a call.
-- **Phase 4b is built and released as `keepit/v0.3.0`, not tried yet** (2026-12-23): pictures, PDFs, semantic search. Tests pass with stand-ins for the
-  models and Vectorize; neither can be reached locally, so the real ones have not answered yet.
+- **2026-12-26**, branch `usecase/keepit`, worktree `../websiap-starterkit-keepit`. Worker `keepit`, class `KeepitDb`. Never
+  change the class name or an applied migration.
+- **Done, committed, not pushed, not released**: public signup is closed for good by `src/project/settings.overrides.ts`
+  (test: `closed-signup.test.ts`); an admin adds people on `/admin/users`. The login page says how to get an account
+  (`authScreens` in `src/project/config.ts`), because the Karakeep app's "Sign up" ends there. The notes of 0.3.1 are in
+  `src/project/release-notes.md`; that version also carries the starter's changes since v0.3.0, with new migrations
+  (`auth_0006`, `auth_0007`), so there is no way back to v0.3.0.
+- **Checks** (2026-12-26): `bun run check`, all tests, and `bun run init-project --check` pass. The page that the app's
+  "Sign up" opens was looked at in a browser at 1440 and 390 px, not from the app itself.
+- Released: 0.1.0 and 0.2.1 are installed through the web installer and tried by the user: normal, about 7 neurons a call.
+  iPhone not tried. **Phase 4b (`keepit/v0.3.0`: pictures, PDFs, semantic search) is not tried yet**: tests pass with
+  stand-ins for the models and Vectorize; neither can be reached locally, so the real ones have not answered yet.
 - The branch is on origin, where GitHub Actions merges `main` into it: pull before working. The user asks for commits,
   pushes, and releases explicitly.
 
 ## Next
 
-1. The user updates the installed Worker to `keepit/v0.3.0`. That update makes the Vectorize index, so the installer's Cloudflare
-   access needs the Vectorize permission.
+0. Push, and release `keepit/v0.3.1` when the user asks (skill `websiap-release`).
+1. The user updates the installed Worker to the newest release. An update from before 0.3.0 makes the Vectorize index, so the
+   installer's Cloudflare access needs the Vectorize permission.
 2. The manual pass in PLAN "Phase 4b". The page "AI" shows the last error. If the model refuses a picture as a data URI, fix
    `ask` in `model.ts`; if searches by meaning find too much or too little, change `SCORE_MIN` in `vectors.ts`.
 3. The `camofox` renderer when the user's server is ready; its API is in SPEC "Rendering fallback".
@@ -50,5 +57,5 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/keepit/SPEC.md`, and `docs/kee
   karakeep-app/karakeep` fetches it again on another machine). AGPL: read it for the protocol, never copy from it.
 - Local dev account: `admin@example.com` / `Password123!@#` (login is by email, so the starter's `admin` does not work).
   Create it on `/setup` when local data is new.
-- `bun run test` skips about 50 starter tests here: they need username login or the `notes` plugin.
+- `bun run test` skips 73 tests here: starter tests that need username login, open signup, or the `notes` plugin.
 - `bun scripts/keepit-compat.ts` needs the reference checkout above; it compares names only, not shapes.
