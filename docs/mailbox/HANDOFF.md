@@ -4,8 +4,8 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- **2026-12-26**, branch `usecase/mailbox`, worktree `../websiap-starterkit-mailbox`. Released: `mailbox/v0.1.0` and `mailbox/v0.1.1`. All planned phases (PLAN 0 to 5) are built.
-- **Done, committed, not pushed, not released**: Public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account sees the whole inbox; an admin adds people on `/admin/users`. The notes of 0.1.2 are in `src/project/release-notes.md`; that version also carries the starter's changes since v0.1.1, with new migrations, so there is no way back to v0.1.1.
+- **2026-12-26**, branch `usecase/mailbox`, worktree `../websiap-starterkit-mailbox`. Released: `mailbox/v0.1.2`, tagged on 2026-12-26 at `56bc042de3`; the Release workflow passed and uploaded the installer package. No GitHub Release, no deploy. Before it `mailbox/v0.1.1` and `mailbox/v0.1.0`. All planned phases (PLAN 0 to 5) are built.
+- **New in v0.1.2**: Public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account sees the whole inbox; an admin adds people on `/admin/users`. It also carries the starter's changes since v0.1.1, with new migrations, so there is no way back to v0.1.1.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass (2026-12-26). The settings page and adding a person were checked in a browser at 1440 and 390 px.
 - Telegram connects in one tap since 2026-11-23: token pasted on `/admin/telegram`, then "Hubungkan" gives `t.me` start/startgroup links and the page polls until the chat sends the code (SPEC "Telegram"). Its settings are hidden from `/admin/settings`; `/admin/telegram` is the only place to change them.
 - **Telegram per rule** (2026-11-23): a rule that stores a message may also send it to Telegram (`full`, `short`, `notify`; rich text optional); condition "Semua email" (`any`). Migration `mailbox-rules_0002_telegram` rebuilds `mailbox_rules` and, where Telegram was on, adds a last rule sending everything. Links in messages use `telegram.appUrl`, saved from the admin's requests on `/admin/telegram` (the first visit saves it): after deploying, open that page once, or links stay out.
@@ -15,7 +15,6 @@ Rewrite this file at the end of every session.
 
 ## Next
 
-0. Push, and release `mailbox/v0.1.2` when the user asks (skill `websiap-release`).
 1. **On the test deployment** (done, see above), check:
    - old mail still opens (its R2 keys are the old `<user_id>/...` ones), and a second account sees the same inbox;
    - Telegram with a real bot: the upgrade kept sending (the added rule "Semua email ke Telegram" in `/admin/rules`), each format, rich text, the link opening the mail; Hubungkan to a private chat and to a group (also on Telegram Desktop for macOS, where `startgroup` was reported broken), the test message, a forwarded message, a long one;
