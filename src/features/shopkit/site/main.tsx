@@ -34,8 +34,12 @@ for (const thumb of document.querySelectorAll<HTMLButtonElement>('[data-thumb]')
   })
 }
 
-// Copy buttons (`data-copy`): the invoice's amount and account numbers.
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+// Copy buttons (`data-copy`): the invoice's amount and account numbers. A link with it (Lacak, for a courier whose page
+// takes no number from an address) copies while it opens.
+for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-copy]')) {
+  link.addEventListener('click', () => { void navigator.clipboard.writeText(link.dataset.copy!) })
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy]')) {
   button.addEventListener('click', async () => {
     await navigator.clipboard.writeText(button.dataset.copy!)
     const label = button.textContent

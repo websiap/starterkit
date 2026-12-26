@@ -9,7 +9,7 @@ import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/server'
 import { priceCart, type CartInputLine, type PricedCart, type PricedLine } from './cart-pricing'
 import type { FieldErrors, Product } from './contract'
-import { deliverySetup, quoteShipping } from './couriers'
+import { deliverySetup, quoteShipping, withTracking } from './couriers'
 import { customerIdOf, resellerGroupOf } from './customer-auth'
 import { priceDiscounts, type Buyer } from './discount-admin'
 import type { FreeProduct } from './discounts'
@@ -233,7 +233,7 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
       from_name AS fromName, amount, proof, status FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`, row.id).toArray()[0] ?? null,
     refundReason: row.refund_reason,
     refunded: row.payment_status === 'refunded' ? row.refund_amount : null,
-    shipments: sql.exec<{ courier: string; resi: string; at: number }>('SELECT courier, resi, created_at AS at FROM shopkit_shipments WHERE order_id = ? ORDER BY created_at, id', row.id).toArray(),
+    shipments: withTracking(sql, sql.exec<{ courier: string; resi: string; at: number }>('SELECT courier, resi, created_at AS at FROM shopkit_shipments WHERE order_id = ? ORDER BY created_at, id', row.id).toArray()),
     can: { pay: row.payment_method === 'online' && row.payment_status === 'unpaid' && onlineReady(sql), report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
     digital: invoiceDigital(sql, row),
   }

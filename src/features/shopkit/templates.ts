@@ -61,7 +61,7 @@ export function orderVariables(order: AdminOrder, ctx: TemplateContext): Templat
     shipping_firstname: first, shipping_lastname: rest.join(' '), shipping_phone: order.buyer.phone,
     shipping_province: province, shipping_city: city, shipping_district: district,
     shipping_address: order.address?.line ?? '', shipping_zipcode: order.address?.postalCode ?? '',
-    tracking_code: latest?.resi ?? '', tracking_code_courier: latest?.courier ?? '',
+    tracking_code: latest?.resi ?? '', tracking_code_courier: latest?.courier ?? '', tracking_link: latest?.track?.url ?? '',
     customer_notes: order.note, staff_name: ctx.staffName,
     refund_total: order.refund?.amount != null ? rupiah(order.refund.amount) : '', refund_reason: order.refund?.note ?? '',
     // Filled by the Produk Digital email (see digital.ts), which knows the download links.

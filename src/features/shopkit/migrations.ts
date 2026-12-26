@@ -885,4 +885,9 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   );
   CREATE INDEX shopkit_po_results_period ON shopkit_po_results(period_id);`,
   },
+  {
+    // Alamat lacak: an own courier's page for a resi, with {{ tracking_code }}. '' when it has none (tracking-link.ts).
+    name: 'shopkit_0039_tracking_url',
+    sql: `ALTER TABLE shopkit_couriers ADD COLUMN tracking_url TEXT NOT NULL DEFAULT ''`,
+  },
 ]

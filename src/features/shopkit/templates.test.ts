@@ -61,14 +61,14 @@ describe('orderVariables', () => {
       paymentMethod: 'cod', paymentStatus: 'cod', total: null, uniqueCode: 0, address: null, discounts: [], discount: 0,
       shipping: { name: 'Ambil di Toko', estimate: '', cost: null, grams: 500, pickup: true }, shippingStatus: 'shipped',
       shipments: [
-        { id: 1, courier: 'JNE REG', resi: 'JNE001', items: [], actor: null, at: 1 },
-        { id: 2, courier: 'J&T', resi: 'JT002', items: [], actor: null, at: 2 },
+        { id: 1, courier: 'JNE REG', resi: 'JNE001', track: { url: 'https://contoh.id/1', direct: true }, items: [], actor: null, at: 1 },
+        { id: 2, courier: 'J&T', resi: 'JT002', track: { url: 'https://contoh.id/2', direct: true }, items: [], actor: null, at: 2 },
       ],
     }), { ...ctx, staffName: '' })
     expect(v).toMatchObject({
       order_price: 'Menunggu ongkir', shipping_cost: 'Menunggu ongkir', payment_method: 'Bayar di Tempat', processing_fee: 'Rp0',
       shipping_province: '', shipping_address: '', discounts: '', discounts_total: 'Rp0', products_minus_discounts: 'Rp100.000',
-      tracking_code: 'JT002', tracking_code_courier: 'J&T', weight: '0,5 kg', staff_name: '',
+      tracking_code: 'JT002', tracking_code_courier: 'J&T', tracking_link: 'https://contoh.id/2', weight: '0,5 kg', staff_name: '',
     })
   })
 })

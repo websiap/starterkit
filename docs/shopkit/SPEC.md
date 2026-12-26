@@ -45,7 +45,7 @@ approved it: see "Paket A".
 | Region search to kecamatan + kode pos | Yes | Open dataset loaded into SQLite (see Shipping). |
 | Courier rates for many couriers ("Kurir Indonesia") | Later | Needs a paid rate provider (e.g. Biteship). The core uses manual courier rates per region (decided 2026-12-12). |
 | Custom courier (rates per region, "Dihitung oleh Staf"), Gratis Ongkir | Yes | |
-| Online booking, pickup, live tracking, AWB print for JNE | Later / partly | Provider order API is possible later; a tracking link per courier first (promised here since 2026-12-12, not built yet: "Paket A"). |
+| Online booking, pickup, live tracking, AWB print for JNE | Later / partly | Provider order API is possible later; a tracking link per courier is there ("Paket A", Lacak). |
 | COD | Later | Only as "Bayar di Tempat" marked by staff (own delivery); no courier COD. |
 | Bank transfer with kode unik, buyer "Konfirmasi Pembayaran" with proof, staff confirm | Yes | Core. |
 | Payment gateway (Duitku/Midtrans/iPaymu) | Done (Duitku) | Pembayaran Online: Duitku's hosted page (QRIS, VA, e-wallet). |
@@ -399,8 +399,8 @@ months without orders.
 
 ## Paket A: promosi dan kepercayaan
 
-Status: **draft (2026-12-26), waiting for the user's review.** The user approved the five parts on 2026-12-26; every rule
-below is a proposal until the review. What the user should look at first is under "Decisions" and "Open questions".
+Status: **approved by the user on 2026-12-27**, with every recommendation; the answers are under "Decisions". What is built so
+far is in PLAN.md, Phase 15.
 
 Reused: the review rules and SQL of `usecase/kioslink` (`review.ts`, `reviews.ts`), its Meta Pixel and GA4 code with the
 consent bar and `/terima-kasih` (`tracking.ts`, `site/lacak.ts`), the TikTok tag of `usecase/donations` (commit `d3d878b177`,
@@ -583,17 +583,20 @@ earlier links, like Berdu.
 
 ### Tracking link per courier (Lacak)
 
-The invoice page has only **Salin resi** and admin only the number (checked 2026-12-26), though this spec promises a link.
-
 - **Known couriers** by name: JNE, J&T, SiCepat, AnterAja, Pos Indonesia, TIKI, Ninja, Lion Parcel, SPX, ID Express, Wahana. The shipment's
-  courier text decides ("JNE REG" is JNE). The list is one pure file. An address goes in only after a real resi or the
-  courier's own page has proved it: a search on 2026-12-26 found no official form for links with the number in them. A
-  courier without one opens its tracking page, and the number is copied.
-- **Own couriers**: a field **Alamat lacak** on the courier form, for example `https://contoh.id/lacak?resi={{ tracking_code }}`. It wins
-  over the known list for shipments whose courier text is that courier's name. Error: "Alamat lacak harus diawali https://."
-- An unknown courier without an address shows what it shows today.
-- **Lacak** appears beside each resi on the invoice page, and in the order detail for shipments and returns. `{{ tracking_link }}` joins
-  the variables, and the default "Order Dikirim" email uses it; templates staff saved are not changed.
+  courier text decides, by how it begins ("JNE REG" is JNE; "J&T Cargo" is another company and is not known). The list is one
+  pure file, `tracking-link.ts`.
+- **Only proved addresses hold the number.** On 2026-12-27 each courier's own site was opened with a made-up number. Eight read it from
+  the address: J&T, AnterAja, Pos Indonesia, TIKI, Ninja, Lion Parcel, SPX, and ID Express. J&T then asks for the last digits of the
+  phone number, and AnterAja, Lion Parcel, TIKI, and Pos show the number filled in, with their own button or check. JNE,
+  SiCepat, and Wahana do not: Lacak opens their tracking page and copies the number, and the invoice page says to paste it.
+- **Own couriers**: a field **Alamat lacak** on the courier form, for example `https://contoh.id/lacak?resi={{ tracking_code }}`, at most 300
+  characters. It wins over the known list for shipments whose courier text is that courier's name (capitals and extra spaces do
+  not matter). Without `{{ tracking_code }}` in it, Lacak copies the number as above. Error: "Alamat lacak harus diawali https://."
+- An unknown courier without an address, and a shipment without a resi, have no Lacak.
+- **Lacak** appears beside each resi on the invoice page, and in the order detail for shipments and returns. `{{ tracking_link }}`
+  is the link of the newest shipment, as `{{ tracking_code }}` is its number; the default "Order Dikirim" email has it on the line
+  under the number. Templates staff saved, and the WhatsApp template Info Pengiriman, are not changed.
 - The link opens in a new tab without a referrer: the invoice's address must not reach the courier.
 
 ### Access for limited staff
@@ -632,14 +635,16 @@ Rows for a store with 500 products, 3 images and 4 combinations each. Limits: 5,
 - Workers Free allows 10 ms of CPU per request, and Cloudflare's pages do not say plainly whether that also holds inside a
   Durable Object. Building a 2,000-item feed is therefore measured before the limit of 2,000 is final.
 
-### Decisions (proposed 2026-12-26, not confirmed)
+### Decisions (2026-12-27)
+
+The user confirmed 2, 3, 4, 5, and 10 one by one, as recommended, and the rest with the document.
 
 1. **The invoice link is the proof of purchase**, one review per order and product. A store owner also has that link, so a
    dishonest one could review their own goods; no self-hosted shop can prevent that, and "Ulasan" promises nothing more.
-2. **Reviews show at once**; hiding needs a reason, and a low rating is not one. (The user chose showing at once for kioslink.)
+2. **Reviews show at once**, without approval by staff; hiding needs a reason, and a low rating is not one. (As in kioslink.)
 3. **No review photos** in this version.
-4. **A Purchase counts at the buyer's payment confirmation**, not at the staff's. Berdu's rule.
-5. **Visitors are asked before tracking** unless the seller chooses otherwise. (As in kioslink.)
+4. **A Purchase counts at the buyer's payment confirmation**, not only once the order is Terbayar. Berdu's rule.
+5. **Visitors are asked before tracking** by default; the seller can change it. (As in kioslink.)
 6. **Tags may run on the checkout page, never on invoice and account pages.** (As in kioslink.)
 7. **One id per service, no server-sent events, no Tag Manager.** Berdu takes several pixels.
 8. **No Content-Security-Policy in this package.** kioslink added one; here Turnstile and other parts would need testing under it.
@@ -688,14 +693,6 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser).
 | TC-27 | An order does not rebuild the feed or sitemap; a product change does. |
 | TC-28 | Limited staff without the permission are refused by each new route and see no menu for it; `review.moderate` includes `review.view`. |
 | TC-29 | (deployed) Merchant Center reads the feed without errors in its format, and the largest feed stays within the plan's CPU limit. |
-
-### Open questions
-
-1. Does a Purchase count at the buyer's confirmation (recommended, Berdu's rule) or only when the order is Terbayar?
-2. Do reviews show at once (recommended) or only after staff approve them?
-3. Is a version without review photos fine (recommended)?
-4. Ask visitors before tracking by default (recommended), or start at once? Berdu's pages show no such choice.
-5. Is a new menu **Apps** right (recommended), or do these pages go under Pengaturan?
 
 ## Notifications
 

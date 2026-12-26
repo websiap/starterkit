@@ -4,6 +4,7 @@
 import { allowed } from '../access-client'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { SHIPMENT_LIMITS, type AdminOrder, type ShipmentView, type ShippingAction } from '@/features/shopkit/order'
 import { Button } from '@/ui/components/button'
@@ -12,6 +13,7 @@ import { Label } from '@/ui/components/label'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
 import { ShippingBadge } from './OrderStatus'
+import type { TrackingLink } from '@/features/shopkit/tracking-link'
 
 const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 export const sendShipping = (number: string, action: ShippingAction, sendEmail?: boolean) => request(`/api/admin/shopkit/orders/${encodeURIComponent(number)}/shipping`, 'POST', { ...action, sendEmail })
@@ -20,6 +22,13 @@ export const sendShipping = (number: string, action: ShippingAction, sendEmail?:
 export const canShip = (payment: string, shipping: string) => (payment === 'paid' || payment === 'cod') && ['unshipped', 'packed', 'partial'].includes(shipping)
 /** Whether Retur Barang is open: something was sent, and the order has no return yet. */
 export const canReturn = (shipping: string) => ['partial', 'shipped', 'delivered'].includes(shipping)
+
+/** Lacak: the courier's page for a resi. When that page takes no number from the address, the number is copied. */
+function TrackLink({ resi, track }: { resi: string; track: TrackingLink | null }) {
+  if (!track) return null
+  return <a href={track.url} target="_blank" rel="noopener noreferrer" aria-label={`Lacak resi ${resi}`} className="ml-2 inline-flex items-center gap-0.5 font-sans text-sm font-normal text-primary underline-offset-4 hover:underline"
+    onClick={() => { if (!track.direct) void navigator.clipboard.writeText(resi).then(() => toast.success('Nomor resi disalin. Tempel di halaman kurir.')) }}>Lacak<ExternalLink className="size-3" /></a>
+}
 
 export function OrderShippingBox({ order }: { order: AdminOrder }) {
   const [dialog, setDialog] = useState<'pack' | 'cancel_shipment' | 'delivered' | 'return_received' | null>(null)
@@ -39,7 +48,7 @@ export function OrderShippingBox({ order }: { order: AdminOrder }) {
     {order.shipments.length > 0 && <ul className="divide-y rounded-lg border text-sm">
       {order.shipments.map((shipment) => <li key={shipment.id} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2">
         <div className="min-w-0">
-          <p className="font-medium">{shipment.courier}{shipment.resi ? <span className="font-mono"> · {shipment.resi}</span> : <span className="font-normal text-muted-foreground"> · tanpa resi</span>}</p>
+          <p className="font-medium">{shipment.courier}{shipment.resi ? <span className="font-mono"> · {shipment.resi}</span> : <span className="font-normal text-muted-foreground"> · tanpa resi</span>}<TrackLink {...shipment} /></p>
           <p className="text-muted-foreground">{shipment.items.map((i) => `${i.qty} × ${names.get(i.position)}`).join(', ')}</p>
           <p className="text-xs text-muted-foreground">{time.format(new Date(shipment.at))}{shipment.actor && ` · ${shipment.actor}`}</p>
         </div>
@@ -47,7 +56,7 @@ export function OrderShippingBox({ order }: { order: AdminOrder }) {
       </li>)}
     </ul>}
     {order.return && <div className="space-y-0.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-      <p className="font-medium">Retur · {order.return.courier}{order.return.resi && <span className="font-mono"> · {order.return.resi}</span>}</p>
+      <p className="font-medium">Retur · {order.return.courier}{order.return.resi && <span className="font-mono"> · {order.return.resi}</span>}<TrackLink {...order.return} /></p>
       <p>{order.return.items.map((i) => `${i.qty} × ${names.get(i.position)}`).join(', ')}</p>
       {order.return.note && <p className="whitespace-pre-line text-amber-900/80">{order.return.note}</p>}
       <p className="text-xs text-amber-900/70">Dikirim {time.format(new Date(order.return.at))}{order.return.actor && ` · ${order.return.actor}`}

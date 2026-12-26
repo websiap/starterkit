@@ -101,7 +101,13 @@ export const GET: Handler<Env> = async (c) => {
       <ul class="space-y-2 text-sm">
         {invoice.shipments.map((s) => <li class="flex flex-wrap items-center justify-between gap-2">
           <span>{s.courier}{s.resi ? <> · <span class="font-mono">{s.resi}</span></> : ''} <span class="text-muted-foreground">({when(s.at)})</span></span>
-          {s.resi && copy(s.resi, 'Salin resi')}
+          {s.resi && <span class="flex flex-wrap items-center gap-2">
+            {copy(s.resi, 'Salin resi')}
+            {/* No referrer: this page's address holds the order's secret. */}
+            {s.track && <a href={s.track.url} target="_blank" rel="noopener noreferrer" {...(s.track.direct ? {} : { 'data-copy': s.resi })}
+              aria-label={`Lacak resi ${s.resi}`} class="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90">Lacak</a>}
+          </span>}
+          {s.track && !s.track.direct && <p class="w-full text-xs text-muted-foreground">Lacak menyalin nomor resi. Tempel di halaman kurir.</p>}
         </li>)}
       </ul>
     </section>}

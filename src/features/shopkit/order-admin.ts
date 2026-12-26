@@ -15,6 +15,7 @@ import { general } from './general'
 import { memberRules, validCombo } from './cart-pricing'
 import { buyerPrice, comboLabel, matches, priceFor, weightFor } from './pricing'
 import { getProduct, preorderOf } from './products'
+import { withTracking } from './couriers'
 import { lineGrams } from './shipping'
 import { listBankAccounts } from './payments'
 import { poHasRoom, poOfOrder } from './po-list'
@@ -154,7 +155,7 @@ export function listShipments(sql: SqlStorage, orderId: number): ShipmentView[] 
     FROM shopkit_shipments s LEFT JOIN users u ON u.id = s.actor_id WHERE s.order_id = ? ORDER BY s.created_at, s.id`, orderId).toArray()
   const items = sql.exec<{ shipment_id: number; position: number; qty: number }>(`SELECT shipment_id, position, qty FROM shopkit_shipment_items
     WHERE shipment_id IN (SELECT id FROM shopkit_shipments WHERE order_id = ?) ORDER BY position`, orderId).toArray()
-  return rows.map((r) => ({ ...r, items: items.filter((i) => i.shipment_id === r.id).map(({ position, qty }) => ({ position, qty })) }))
+  return withTracking(sql, rows.map((r) => ({ ...r, items: items.filter((i) => i.shipment_id === r.id).map(({ position, qty }) => ({ position, qty })) })))
 }
 
 export function getReturn(sql: SqlStorage, orderId: number): ReturnView | null {
@@ -163,7 +164,8 @@ export function getReturn(sql: SqlStorage, orderId: number): ReturnView | null {
      FROM shopkit_returns r LEFT JOIN users u ON u.id = r.actor_id WHERE r.order_id = ?`, orderId).toArray()[0]
   if (!row) return null
   const items = sql.exec<{ position: number; qty: number }>('SELECT position, qty FROM shopkit_return_items WHERE return_id = ? ORDER BY position', row.id).toArray()
-  return { courier: row.courier, resi: row.resi, note: row.note, items, actor: row.actor, at: row.at, receivedAt: row.received_at, restocked: !!row.restocked }
+  const { track } = withTracking(sql, [row])[0]!
+  return { courier: row.courier, resi: row.resi, track, note: row.note, items, actor: row.actor, at: row.at, receivedAt: row.received_at, restocked: !!row.restocked }
 }
 
 /** Pieces whose stock a received return already gave back, by position: Kembalikan Stok leaves them out. */

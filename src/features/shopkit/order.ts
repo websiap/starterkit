@@ -6,6 +6,7 @@ import { parseCartLines } from './cart-pricing'
 import type { FieldErrors, PreOrder } from './contract'
 import { isPaymentMethod, type PaymentMethod, type UniqueCodeMode } from './payment'
 import type { ShippingOption } from './shipping'
+import type { TrackingLink } from './tracking-link'
 import type { OrderLabel } from './label'
 
 export type PaymentStatus = 'unpaid' | 'confirmable' | 'processing' | 'cod' | 'failed' | 'paid' | 'rejected' | 'cancelled' | 'expired'
@@ -43,7 +44,7 @@ export type OrderSummary = {
 }
 
 export type OrderEvent = { type: string; detail: string; actor: string | null; at: number }
-export type ShipmentView = { id: number; courier: string; resi: string; items: { position: number; qty: number }[]; actor: string | null; at: number }
+export type ShipmentView = { id: number; courier: string; resi: string; track: TrackingLink | null; items: { position: number; qty: number }[]; actor: string | null; at: number }
 export type AdminOrderItem = {
   /** The item's place in the order; shipments name items by it. */
   position: number; shipped: number
@@ -186,7 +187,7 @@ export type ShippingAction =
 
 /** Retur Barang (`items` by position), and when it came back. */
 export type ReturnView = {
-  courier: string; resi: string; note: string; items: { position: number; qty: number }[]; actor: string | null; at: number
+  courier: string; resi: string; track: TrackingLink | null; note: string; items: { position: number; qty: number }[]; actor: string | null; at: number
   receivedAt: number | null; restocked: boolean
 }
 
@@ -364,7 +365,7 @@ export type StoreInvoice = {
   refundReason: string | null
   /** The value refunded, once Telah direfund. */
   refunded: number | null
-  shipments: { courier: string; resi: string; at: number }[]
+  shipments: { courier: string; resi: string; at: number; track: TrackingLink | null }[]
   /** What the buyer may do now. */
   can: { pay: boolean; report: boolean; cancel: boolean; refund: boolean }
   /**

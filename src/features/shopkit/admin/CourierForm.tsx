@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { COURIER_LIMITS, type Courier, type CourierInput, type CourierRateView, type RateKind } from '@/features/shopkit/shipping'
+import { TRACKING_URL_MAX } from '@/features/shopkit/tracking-link'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -24,7 +25,7 @@ type Detail = Omit<Courier, 'rates'> & { rates: CourierRateView[] }
 type Rate = Omit<CourierRateView, 'price'> & { price: number | null }
 type Form = Omit<CourierInput, 'rates'> & { rates: Rate[] }
 
-const empty: Form = { name: '', mode: 'checkout', note: '', image: null, hidden: false, rates: [{ region: '', label: 'Seluruh Indonesia', missing: false, kind: 'per_kg', price: null, estimate: '' }] }
+const empty: Form = { name: '', mode: 'checkout', note: '', image: null, hidden: false, trackingUrl: '', rates: [{ region: '', label: 'Seluruh Indonesia', missing: false, kind: 'per_kg', price: null, estimate: '' }] }
 const formOf = ({ id: _id, ...courier }: Detail): Form => courier
 const inputOf = (form: Form) => ({ ...form, rates: form.rates.map(({ region, kind, price, estimate }) => ({ region, kind, price: form.mode === 'staff' ? 0 : price, estimate })) })
 
@@ -120,6 +121,10 @@ function CourierSheetForm({ courier, onClose }: { courier?: Detail; onClose: () 
       <div className="space-y-4 border-t pt-4">
         <Field id="courier-note" label="Catatan" error={errors.note} hint="Tampil di checkout.">
           <Textarea id="courier-note" maxLength={COURIER_LIMITS.note} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+        </Field>
+        <Field id="courier-tracking" label="Alamat lacak" error={errors.trackingUrl}
+          hint={<>Boleh kosong. Halaman kurir untuk melihat status resi, mis. {'https://contoh.id/lacak?resi={{ tracking_code }}'}. Nomor resi mengisi {'{{ tracking_code }}'}. JNE, J&amp;T, SiCepat, dan kurir besar lain sudah dikenali dari namanya.</>}>
+          <Input id="courier-tracking" type="url" inputMode="url" maxLength={TRACKING_URL_MAX} value={form.trackingUrl} aria-invalid={!!errors.trackingUrl} placeholder="https://" onChange={(e) => setForm({ ...form, trackingUrl: e.target.value })} />
         </Field>
         <Field id="courier-image" label="Gambar" error={errors.image}>
           <ImagesField max={1} value={form.image ? [form.image] : []} onChange={(keys) => setForm({ ...form, image: keys[0] ?? null })} disabled={busy} />

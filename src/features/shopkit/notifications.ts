@@ -11,6 +11,7 @@ import { general } from './general'
 import type { AdminOrder } from './order'
 import { getAdminOrder } from './order-admin'
 import { orderVariables, renderTemplate, type TemplateVariables } from './templates'
+import { trackingLink } from './tracking-link'
 import { WHATSAPP_LIMITS, type OrderWhatsapp, type WhatsappTemplate, type WhatsappTemplateInput } from './whatsapp'
 
 /** Who acts and where the store lives: links in emails need the origin. `email: false` is Kirim Email unticked. */
@@ -121,7 +122,7 @@ function sampleOrder(): AdminOrder {
     shipping: { name: 'JNE REG', estimate: '2–3 hari', cost: 12_000, grams: 500, pickup: false }, note: '', staffNote: '', refundReason: null, refund: null,
     items: [{ bundle: null, position: 0, shipped: 0, productCode: null, name: 'Kaos Polos', variant: 'M, Hitam', sku: '', image: null, qty: 2, price: 85_000, compareAt: null, cost: null, grams: 500, subtotal: 170_000, preorder: null, po: false, refund: null }],
     subtotal: 170_000, discount: 0, discounts: [], uniqueCode: 123, total: 182_123, profit: { total: 0, missingCost: 1 },
-    payments: [], shipments: [{ id: 0, courier: 'JNE REG', resi: 'CONTOH123', items: [], actor: null, at: now }], return: null, events: [], labels: [], digital: null, preorder: null,
+    payments: [], shipments: [{ id: 0, courier: 'JNE REG', resi: 'CONTOH123', track: trackingLink('JNE REG', 'CONTOH123', []), items: [], actor: null, at: now }], return: null, events: [], labels: [], digital: null, preorder: null,
     printed: { invoice: false, slip: false, thermal: false },
   }
 }

@@ -5,13 +5,14 @@ import { getSetting, putSetting } from '@/features/settings/server'
 import type { FieldErrors } from './contract'
 import { unusedMedia } from './products'
 import { hasRegions } from './regions'
+import { trackingLink, type OwnTracking, type TrackingLink } from './tracking-link'
 import {
   rateFor, shippingCost, type Courier, type CourierInput, type CourierMode, type CourierRate, type CourierRateView, type CourierSummary, type DeliverySetup,
   type ShippingOption, type ShippingSettings, type WeightRounding,
 } from './shipping'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
-type CourierRow = { id: number; name: string; mode: CourierMode; note: string; image: string | null; hidden: number }
+type CourierRow = { id: number; name: string; mode: CourierMode; note: string; image: string | null; hidden: number; tracking_url: string }
 
 const ALL = 'Seluruh Indonesia'
 
@@ -27,7 +28,7 @@ function views(sql: SqlStorage, list: CourierRate[]): CourierRateView[] {
   })
 }
 
-const toCourier = (sql: SqlStorage, row: CourierRow): Courier => ({ id: row.id, name: row.name, mode: row.mode, note: row.note, image: row.image, hidden: !!row.hidden, rates: rates(sql, row.id) })
+const toCourier = (sql: SqlStorage, row: CourierRow): Courier => ({ id: row.id, name: row.name, mode: row.mode, note: row.note, image: row.image, hidden: !!row.hidden, trackingUrl: row.tracking_url, rates: rates(sql, row.id) })
 
 export function listCouriers(sql: SqlStorage): CourierSummary[] {
   return sql.exec<CourierRow>('SELECT * FROM shopkit_couriers ORDER BY position, id').toArray().map((row) => {
@@ -56,10 +57,10 @@ export function saveCourier(storage: Storage, input: CourierInput, id?: number):
   if (unknown) return { errors: { rates: `Wilayah ${unknown.region} tidak ada di data wilayah.` } }
   const saved = storage.transactionSync(() => {
     const courierId = id === undefined
-      ? sql.exec<{ id: number }>(`INSERT INTO shopkit_couriers (name, mode, note, image, hidden, position, created_at)
-          VALUES (?, ?, ?, ?, ?, (SELECT coalesce(max(position), -1) + 1 FROM shopkit_couriers), ?) RETURNING id`,
-        input.name, input.mode, input.note, input.image, +input.hidden, Date.now()).one().id
-      : (sql.exec('UPDATE shopkit_couriers SET name = ?, mode = ?, note = ?, image = ?, hidden = ? WHERE id = ?', input.name, input.mode, input.note, input.image, +input.hidden, id), id)
+      ? sql.exec<{ id: number }>(`INSERT INTO shopkit_couriers (name, mode, note, image, hidden, tracking_url, position, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, (SELECT coalesce(max(position), -1) + 1 FROM shopkit_couriers), ?) RETURNING id`,
+        input.name, input.mode, input.note, input.image, +input.hidden, input.trackingUrl, Date.now()).one().id
+      : (sql.exec('UPDATE shopkit_couriers SET name = ?, mode = ?, note = ?, image = ?, hidden = ?, tracking_url = ? WHERE id = ?', input.name, input.mode, input.note, input.image, +input.hidden, input.trackingUrl, id), id)
     sql.exec('DELETE FROM shopkit_courier_rates WHERE courier_id = ?', courierId)
     input.rates.forEach((rate, position) => sql.exec('INSERT INTO shopkit_courier_rates (courier_id, region, position, kind, price, estimate) VALUES (?, ?, ?, ?, ?, ?)',
       courierId, rate.region, position, rate.kind, rate.price, rate.estimate))
@@ -73,6 +74,12 @@ export function deleteCourier(sql: SqlStorage, id: number): { unusedImages: stri
   const row = sql.exec<{ image: string | null }>('DELETE FROM shopkit_couriers WHERE id = ? RETURNING image', id).toArray()[0]
   if (!row) return null
   return { unusedImages: row.image ? unusedMedia(sql, [row.image]) : [] }
+}
+
+/** Adds each shipment's Lacak link. Reads the own couriers only when there is a shipment. */
+export function withTracking<T extends { courier: string; resi: string }>(sql: SqlStorage, shipments: T[]): (T & { track: TrackingLink | null })[] {
+  const own = shipments.length ? sql.exec<OwnTracking>("SELECT name, tracking_url AS url FROM shopkit_couriers WHERE tracking_url <> '' ORDER BY position, id").toArray() : []
+  return shipments.map((s) => ({ ...s, track: trackingLink(s.courier, s.resi, own) }))
 }
 
 export function shippingSettings(sql: SqlStorage): ShippingSettings {

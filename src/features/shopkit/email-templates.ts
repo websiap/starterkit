@@ -51,7 +51,7 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
     body: `Halo {{ customer_name }},\n\nTerima kasih, pembayaran pesanan #{{ order_id }} sudah kami terima. Berikut produk digitalmu:\n\n{{ digital_products }}\n\nSemua file dan link juga bisa dibuka kapan saja di halaman invoice:\n{{ order_link }}${sign}` },
   { key: 'order_shipped', group: 'Order', label: 'Order Dikirim', description: 'Saat staf mengirim barang.', to: 'buyer', vars: 'order',
     subject: 'Pesanan #{{ order_id }} sudah dikirim',
-    body: `Halo {{ customer_name }},\n\nPesanan #{{ order_id }} sudah dikirim lewat {{ tracking_code_courier }}.\nNomor resi: {{ tracking_code }}\n\nDikirim ke:\n{{ shipping_address }}, {{ shipping_district }}, {{ shipping_city }}, {{ shipping_province }} {{ shipping_zipcode }}\n\nStatus pesanan: {{ order_link }}${sign}` },
+    body: `Halo {{ customer_name }},\n\nPesanan #{{ order_id }} sudah dikirim lewat {{ tracking_code_courier }}.\nNomor resi: {{ tracking_code }}\n{{ tracking_link }}\n\nDikirim ke:\n{{ shipping_address }}, {{ shipping_district }}, {{ shipping_city }}, {{ shipping_province }} {{ shipping_zipcode }}\n\nStatus pesanan: {{ order_link }}${sign}` },
   { key: 'order_rejected', group: 'Order', label: 'Order Ditolak', description: 'Saat staf menolak order.', to: 'buyer', vars: 'order',
     subject: 'Pesanan #{{ order_id }} dibatalkan',
     body: `Halo {{ customer_name }},\n\nMohon maaf, pesanan #{{ order_id }} tidak bisa kami proses dan sudah dibatalkan. Hubungi kami bila ada pertanyaan.${sign}` },
@@ -102,7 +102,7 @@ export const ORDER_VARIABLES = [
   'payment_method', 'payment_status', 'processing_fee', 'products', 'products_with_total', 'products_total', 'products_minus_discounts',
   'product_1_name', 'product_1_variation', 'product_1_count', 'product_1_price', 'product_1_total', 'discounts', 'discounts_total',
   'discount_shipping_total', 'shipping_cost', 'shipping_method', 'shipping_status', 'shipping_firstname', 'shipping_lastname', 'shipping_phone',
-  'shipping_province', 'shipping_city', 'shipping_district', 'shipping_address', 'shipping_zipcode', 'tracking_code', 'tracking_code_courier',
+  'shipping_province', 'shipping_city', 'shipping_district', 'shipping_address', 'shipping_zipcode', 'tracking_code', 'tracking_code_courier', 'tracking_link',
   'customer_notes', 'staff_name', 'weight', 'refund_total', 'refund_reason', 'digital_products', 'store_name',
 ] as const
 export const CART_VARIABLES = ['customer_name', 'customer_email', 'products', 'products_total', 'recover_link', 'store_name'] as const

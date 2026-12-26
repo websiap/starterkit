@@ -198,14 +198,14 @@ Spec: SPEC.md, "PO List (optional)". Each table joins with the step that fills i
 - [x] 14e. Four email templates and the scheduled reminders; the whole flow on phone and desktop (`po-mail.test.ts`; 9).
 - [x] 14f. Results at Selesai, the two report screens, export and print, permission Lihat laporan PO (`po-report.test.ts`; 11, 12, 13).
 
-### 15. Paket A: promosi dan kepercayaan (scope approved by the user 2026-12-26; SPEC waits for review)
-Spec: SPEC.md, "Paket A". **Do not start before the user has reviewed it**: the open questions there change 15d, 15f, and 15h.
+### 15. Paket A: promosi dan kepercayaan (approved by the user 2026-12-27)
+Spec: SPEC.md, "Paket A", with the user's answers under "Decisions".
 Everything is in the plugin `shopkit`; no starter change is needed. Each step is one session, ends with green `check` and `test`,
-and brings its own route rules in `permissions.ts`. Migrations continue at `shopkit_0039`.
+and brings its own route rules in `permissions.ts`. The next migration is `shopkit_0040`.
 
 The small, finished-by-themselves steps come first; tracking comes before the feed because both use the same item ids.
 
-- [ ] 15a. **Lacak.** `tracking-link.ts` (pure: known couriers, own address, encoding), `couriers.tracking_url` with the field Alamat
+- [x] 15a. **Lacak.** `tracking-link.ts` (pure: known couriers, own address, encoding), `couriers.tracking_url` with the field Alamat
       lacak, links on the invoice page and in the order detail (shipments, returns), `{{ tracking_link }}`, the default email. Check each
       courier's address against its own site first; one that is not proved gets only its tracking page.
       Exit: an order with two shipments shows two right links to buyer and staff. Tests: TC-14, TC-15.
@@ -646,3 +646,8 @@ payment gateway (Duitku).
 - 2026-12-26: Phase 15 opened (Paket A), documents only: SPEC section "Paket A" with 29 checks, Berdu's Apps pages in
   `research/berdu-notes.md`. Found on the way: admin cannot make checkout links; no tracking link for a resi exists though SPEC
   promised it; `/checkout/new` drops `utm_*`; an order does not record that it came from a draft (`source` is always `store`).
+- 2026-12-27: the user approved SPEC "Paket A" with all five recommendations. 15a (Lacak): `tracking-link.ts`, migration
+  `shopkit_0039_tracking_url`. Each courier's own site was opened in Chromium with a made-up number: eight take it from the address
+  (J&T, AnterAja, Pos Indonesia, TIKI, Ninja, Lion Parcel, SPX, ID Express), three do not (JNE, SiCepat, Wahana), so Lacak opens
+  their page and copies the number. TIKI answers 403 to a headless browser, not to a normal one. Wahana's form sends
+  `?noresi=`, but only with its captcha; without it every number, right or wrong, may read "Resi tidak ditemukan", so it is not used.

@@ -17,6 +17,6 @@ Research on the store this project follows: `docs/shopkit/research/berdu-notes.m
 - Every check guarding stock, coupon limits, or the kode unik and the write that depends on it run in one synchronous
   `write(...)`, with no `await` between them.
 - Images in R2 (`FILES`), following `usecase/event`'s `media.ts`.
-- Paket A's names (SPEC, "Paket A"; draft): a rating with its text is `review` in code and "Ulasan" on screen (the feature is
+- Paket A's names (SPEC, "Paket A"): a rating with its text is `review` in code and "Ulasan" on screen (the feature is
   "Rating & Review"); `tracking` is ad pixels ("Pelacakan"), `trackingLink` is a courier's page for a resi ("Lacak"); `feed` is the
   product catalog for Google Merchant.

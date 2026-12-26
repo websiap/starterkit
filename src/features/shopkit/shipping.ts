@@ -1,6 +1,7 @@
 // Shipping costs for custom couriers: weights, rounding, and the rate for a kecamatan. Pure: the admin's "Cek ongkir",
 // checkout, and the order write compute a cost the same way. Weights are grams, money is rupiah.
 import type { FieldErrors } from './contract'
+import { parseTrackingUrl } from './tracking-link'
 
 export type WeightRounding = 'ceil' | 'tolerance' | 'exact'
 export const WEIGHT_ROUNDING: { value: WeightRounding; label: string }[] = [
@@ -13,7 +14,8 @@ export type RateKind = 'flat' | 'per_kg'
 /** `region` is '' for all of Indonesia, or a province, regency, or kecamatan code. */
 export type CourierRate = { region: string; kind: RateKind; price: number; estimate: string }
 export type CourierMode = 'checkout' | 'staff'
-export type CourierInput = { name: string; mode: CourierMode; note: string; image: string | null; hidden: boolean; rates: CourierRate[] }
+/** `trackingUrl`: Alamat lacak, '' when the courier has none. */
+export type CourierInput = { name: string; mode: CourierMode; note: string; image: string | null; hidden: boolean; trackingUrl: string; rates: CourierRate[] }
 export type Courier = CourierInput & { id: number }
 /** A rate as the admin shows it: with its region's label, and whether the region data still has the code. */
 export type CourierRateView = CourierRate & { label: string; missing: boolean }
@@ -78,6 +80,8 @@ export function parseCourier(value: unknown): { value: CourierInput } | FieldErr
   if (note.length > L.note) errors.note = `Catatan maks. ${L.note} karakter.`
   const image = value.image === null || value.image === undefined || value.image === '' ? null : typeof value.image === 'string' && /^m-[0-9a-f]{32}\.(webp|jpg|png)$/.test(value.image) ? value.image : undefined
   if (image === undefined) errors.image = 'Gambar tidak valid.'
+  const tracking = parseTrackingUrl(value.trackingUrl)
+  if ('error' in tracking) errors.trackingUrl = tracking.error
 
   const rates: CourierRate[] = []
   if (!Array.isArray(value.rates) || value.rates.length === 0 || value.rates.length > L.rates) errors.rates = `Tambahkan 1 sampai ${L.rates} wilayah.`
@@ -95,6 +99,6 @@ export function parseCourier(value: unknown): { value: CourierInput } | FieldErr
       rates.push({ region, kind, price: mode === 'staff' ? 0 : price as number, estimate })
     }
   }
-  if (Object.keys(errors).length) return { errors }
-  return { value: { name, mode: mode!, note, image: image!, hidden: value.hidden === true, rates } }
+  if (Object.keys(errors).length || 'error' in tracking) return { errors }
+  return { value: { name, mode: mode!, note, image: image!, hidden: value.hidden === true, trackingUrl: tracking.value, rates } }
 }

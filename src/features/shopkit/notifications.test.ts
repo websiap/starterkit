@@ -62,7 +62,7 @@ describe('order emails', () => {
     expect((await shipping(placed, { action: 'ship', courier: 'JNE REG', resi: 'JNE0012345', items: null })).status).toBe(200)
     const [shipped] = await outbox()
     expect(shipped).toMatchObject({ to_address: 'budi@example.com', ref: `shopkit:order:${placed.number}:order_shipped` })
-    expect(shipped!.text_body).toContain('JNE0012345')
+    expect(shipped!.text_body).toContain('Nomor resi: JNE0012345\nhttps://www.jne.co.id/tracking-package\n')
 
     const other = await order(1, '203.0.113.52')
     await clearOutbox()

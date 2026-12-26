@@ -1,23 +1,29 @@
 # Shopkit handoff
 
-## Status (2026-12-26)
+## Status (2026-12-27)
 
 Branch `usecase/shopkit`. Released: `shopkit/v0.1.0` (`cc30da1d86`) and `shopkit/v0.1.1` (`1a49621359`; three fixes, no
 migration, notes in `src/project/release-notes.md`). Phases 0 to 10, 12, 14 (PO List), and step 13 (Pre Order, paid in full)
 of [PLAN.md](PLAN.md) are done; its log says what each step built and where. Phase 11 (Import from Berdu) is put off by the user.
 
-**Current goal: Paket A, "promosi dan kepercayaan"** (reviews, tracking, sitemap and Google Merchant feed, Checkout Links, tracking
-link per courier), the next step towards parity with Berdu. The user approved the scope on 2026-12-26. This session wrote
-documents only: SPEC.md section "Paket A" (status draft), PLAN.md Phase 15, and Berdu's Apps pages in `research/berdu-notes.md`.
-No code, no migration. Committed locally, not pushed; nothing half-done. `check` passes; full test run: 1081 passed, 8 skipped.
+**Current goal: Paket A, "promosi dan kepercayaan"** (SPEC.md, "Paket A", approved by the user on 2026-12-27 with all five
+recommendations; PLAN.md, Phase 15). Built: 15a (Lacak). The user asked for 15a, 15b, and 15c, then a stop. Committed locally, one
+commit per step, not pushed. One new migration: `shopkit_0039_tracking_url`.
+
+Last run: `check` passes; the full test run (in three shards) had 1,105 tests, 8 skipped. Two starter tests timed out at 5 s
+under load (`mcp/oauth`, `backup-routes`) and passed on a rerun.
+
+**Lacak, which couriers are proved** (each courier's own site, opened on 2026-12-27 with the made-up number CONTOH0012345678, desktop and
+phone; nobody tried a real resi, so no page with a real status was seen):
+
+- The number in the address works: J&T, AnterAja, Pos Indonesia, TIKI, Ninja, Lion Parcel, SPX, ID Express.
+- Only the tracking page, number copied: JNE (form with Turnstile), SiCepat (ignores the address), Wahana (captcha).
 
 Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
 
 ## Next
 
-1. **The user reviews SPEC.md, "Paket A"**: five open questions, each with a recommendation. Then set its status line to approved, put
-   the answers under "Decisions", and start Phase 15, step 15a (Lacak). Do not build before that; 15a, 15b, and 15c do not depend on
-   the answers, except the menu Apps (question 5) for 15b.
+1. **PLAN.md, Phase 15, step 15b** (Checkout Links), then 15c (sitemap and robots).
 2. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
 3. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
    is fetched "otomatis, sekali, saat Home toko baru dibuka", and three points of "What does not work yet" are gone.
@@ -56,7 +62,8 @@ copy, and orders store full region names so code changes cannot break them.
 ## Good to know
 
 - A throwaway store for browser checks: copy the files of `git ls-files` and `node_modules` to a temporary folder and run `dev` there
-  on a free port; it starts with its own empty data. Playwright's Chromium is in `~/.cache/ms-playwright`.
+  on a free port; it starts with its own empty data. Playwright's Chromium is in `~/.cache/ms-playwright` (macOS:
+  `~/Library/Caches/ms-playwright`); install `playwright-core` in a temporary folder and pass `executablePath`.
 - PO List sample data (2026-12-22, the WSL computer): `shopkit.poList` on, group Gold, periods "Seri Kisah Nabi,
   cetakan 3" (shown in the store), "Uji tindak lanjut" "Uji email", and "Laporan uji" (from browser checks), and "Uji variasi dan kuota kecil" (payment open, order 261222000004 for 5 of 12 unpaid), reseller Toko Buku Al Hikmah
   (alhikmah@example.com / Agen-Rahasia-1).
