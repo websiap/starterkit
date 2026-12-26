@@ -11,7 +11,9 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `vaultkit/contoh-isi.json` | invented vault contents, for new screenshots only: never uploaded to the installer |
 | `resto.md`, `resto/*.webp` | the whole page, checked against tag `resto/v0.3.0`, notes for its three versions, and its screenshots |
 | `contoh.mjs`, `resto/contoh-isi.mjs` | scripts that fill a throwaway copy of an app with invented data, for new screenshots: local addresses only |
-| the 30 other `<app>.md` | only the summary so far, with the tag it was checked against |
+| `school-payment.md`, `school-payment/*.webp` | the whole page, checked against tag `school-payment/v0.8.1`, notes for its eleven versions, and its screenshots |
+| `school-payment/contoh-isi.mjs`, `school-payment/contoh-bukti.png` | finishes the example data of the app (`bun run seed`) for the screenshots; the proof of transfer is a drawing |
+| the 29 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 

@@ -33,8 +33,8 @@ group('reading a draft', () => {
     const { page, pictures } = read(usecase, text)
     expect(page.summary).toBeTruthy()
     for (const { file } of pictures) expect(files).toContain(`/docs/installer/content/${file}`)
-    // A picture nobody entered in the table would be forgotten at the installer.
-    expect(files.filter(file => file.startsWith(`/docs/installer/content/${usecase}/`) && /\.(png|jpe?g|webp)$/.test(file)).length).toBe(pictures.length)
+    // A picture nobody entered in the table would be forgotten at the installer (`contoh-*`: material for the example data).
+    expect(files.filter(file => file.startsWith(`/docs/installer/content/${usecase}/`) && /\/(?!contoh-)[^/]+\.(png|jpe?g|webp)$/.test(file)).length).toBe(pictures.length)
   })
 
   it('reads the whole Bimbel draft, and its pictures exist', () => {
