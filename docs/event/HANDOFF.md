@@ -1,8 +1,8 @@
 # Handoff: event management (`usecase/event`)
 
 Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and
-`docs/event/PLAN.md` (progress, phase by phase). Updated 2026-12-26. Released: `event/v0.3.1`. **Version 0.3.2 is
-committed locally, not pushed and not tagged.**
+`docs/event/PLAN.md` (progress, phase by phase). Updated 2026-12-26. Latest release: `event/v0.3.2`
+(`27f193a850`).
 
 ## Where things stand
 
@@ -17,7 +17,7 @@ committed locally, not pushed and not tagged.**
      hidden (team). The team's event list counts tickets and products apart. Tests: `entry-price.test.ts`.
   3. `scripts/seed-event-demo.ts`, one placeholder, and the tests use invented banks, places, numbers, and addresses.
   4. The Backup page says that images are not in the file (`admin/BackupNote.tsx`, the starter's `backupNote`).
-- **Next for 0.3.2**: the user pushes, then releases (skill `websiap-release`: build the package and check `notes`).
+- Build a release package in a clean clone, not here: `scripts/release.ts` runs a preview on the folder's local data.
 - Phases 0–11 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
   QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
   reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7); page design and SEO (8), ticket design (9), order emails (10), bulk manual orders (11). All tests pass; `bun run check`
