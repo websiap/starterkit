@@ -1,6 +1,6 @@
-# Acara: draft for its page
+# GelarEvent: draft for its page
 
-Checked against tag `event/v0.3.2` (`27f193a850`) on 2026-12-26. The release notes are the ones in the tag (`src/project/release-notes.md`). How to enter it: `README.md`.
+Checked against tag `event/v0.3.3` (`8fa90b3cc1`) on 2026-12-26. The app was called Acara up to 0.3.2; its usecase stays `event`, and "acara" stays the word for an event. The release notes are the ones in the tag (`src/project/release-notes.md`). How to enter it: `README.md`.
 
 ## Ringkasan satu baris
 
@@ -47,7 +47,7 @@ Leave empty: there is no demo.
 
 ## Dikirim ke mana
 
-Tick "Sudah diperiksa, tidak ada layanan lain". Diperiksa pada versi: `0.3.2`.
+Tick "Sudah diperiksa, tidak ada layanan lain". Diperiksa pada versi: `0.3.3`.
 
 | Layanan | Data yang dikirim | Kapan |
 |---|---|---|
@@ -57,7 +57,7 @@ Tick "Sudah diperiksa, tidak ada layanan lain". Diperiksa pada versi: `0.3.2`.
 | Google (masuk dengan akun Google) | Permintaan masuk tim. Google mengirim balik nama, email, dan alamat foto profil. | Hanya kalau Anda nyalakan |
 | Asisten AI yang disambungkan | Profil akun yang menyambungkan: nama, email, dan perannya. Data acara dan peserta tidak ikut. | Hanya kalau Anda nyalakan |
 
-Where each one is in the tag (`git show event/v0.3.2:<file>`):
+Where each one is in the tag (`git show event/v0.3.3:<file>`):
 
 | Service | Evidence |
 |---|---|
@@ -84,11 +84,12 @@ Not outside services: the letters come from the app itself since 0.3.2 (`src/ui/
 - The price on a card of the front page ("Mulai Rp...") leaves out taxes and fees, also for an event that shows its prices with them.
 - Scanning needs internet. The camera was not tried on a real iPhone, nor the USB mode with a real scanner.
 - No seat numbers and no waiting list. Built for up to a few thousand participants per event.
+- An app without a name of its own shows GelarEvent on the front page and in order emails after the upgrade. The owner sets a name in **Pengaturan**, "Nama situs".
 - A backup file holds no pictures (covers, gallery, logos). The backup page says so since 0.3.2: keep the original files.
 
 ## Tangkapan layar
 
-Taken with an invented community (`event/contoh-isi.mjs`): picture 6 from tag `event/v0.3.2`, the others from `event/v0.3.1`. All eight were taken again from `event/v0.3.2` and compared: only the summary looks different (it counts tickets and products apart), so the others stayed. The covers are drawings, and the bank account is made of zeros. In `2-transfer-hp` the address of the order was replaced by one at example.com, because the copy ran on a local address.
+Taken with an invented community (`event/contoh-isi.mjs`): picture 6 from tag `event/v0.3.2`, the others from `event/v0.3.1`. All eight were taken again from `event/v0.3.2` and compared: only the summary looks different (it counts tickets and products apart), so the others stayed. 0.3.3 changes only the app's name, and no picture shows it: they show the invented community's name, and "Acara" in them is the menu for events. The covers are drawings, and the bank account is made of zeros. In `2-transfer-hp` the address of the order was replaced by one at example.com, because the copy ran on a local address.
 
 | File | Kind | Caption |
 |---|---|---|
@@ -102,6 +103,14 @@ Taken with an invented community (`event/contoh-isi.mjs`): picture 6 from tag `e
 | `event/8-depan-laptop.webp` | laptop | Halaman depan dengan semua acara yang akan datang |
 
 # Catatan rilis
+
+## 0.3.3
+
+```text
+Aplikasi ini sekarang bernama GelarEvent. Dulu namanya Acara. Tidak ada yang pindah atau hilang: alamat, akun, acara, pesanan, tiket, dan semua tautan tetap sama, dan Anda tidak perlu masuk lagi. Nama dan logo yang sudah Anda pasang sendiri tidak berubah.
+
+Kalau Anda belum memasang nama sendiri, halaman depan dan email pesanan kini memakai nama GelarEvent. Untuk menggantinya, buka Pengaturan dan isi "Nama situs".
+```
 
 ## 0.3.2
 

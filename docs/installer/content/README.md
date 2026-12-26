@@ -31,7 +31,7 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `shopkit/contoh-isi.mjs`, `shopkit/contoh-produk-*.jpg`, `shopkit/contoh-bukti.png` | an invented shop with drawn products and invented regions, for new screenshots |
 | `pintaslink.md`, `pintaslink/*.webp` | the whole page, checked against tag `pintaslink/v0.1.2`, notes for its three versions, and its screenshots |
 | `pintaslink/contoh-isi.mjs` | invented links with a month of invented visits, for new screenshots |
-| `event.md`, `event/*.webp` | the whole page of Acara, checked against tag `event/v0.3.2`, notes for its six versions, and its screenshots |
+| `event.md`, `event/*.webp` | the whole page of GelarEvent (formerly Acara), checked against tag `event/v0.3.3`, notes for its seven versions, and its screenshots |
 | `event/contoh-isi.mjs`, `event/contoh-sampul-*.jpg` | an invented community with drawn covers, for new screenshots (the app's own `bun run seed:demo` stops, because its event dates have passed) |
 | the 19 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
