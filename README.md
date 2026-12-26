@@ -462,6 +462,8 @@ export default {
 
 Only `default`, `label`, `description`, and `hidden` can be overridden. A new default must pass the setting's own rules.
 
+`hidden: true` here does more than take the setting off the form: it **fixes the setting at its default**. A value saved before the project hid it, or brought by a restored backup, is ignored by every read, so no app keeps a switch turned on that no admin can see. The row stays in the database and counts again if the project stops hiding the setting. A hidden secret is read from its `env` only. A setting that is `hidden` in its own declaration is different: the plugin keeps its own data there (`brand.*`), and reads give the stored value.
+
 ### Behaviour to know
 
 - The form saves one section at a time, all or nothing: one invalid field saves none of them. The last save wins when two admins edit at once. "Reset ke default" deletes the saved row.
@@ -710,7 +712,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
 | Mail received from Cloudflare Email Routing | `email` in the plugin's `plugin.ts` (one enabled plugin at most) |
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
-| Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
+| Signup that can never be opened, also where it was open before | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` ([Project overrides](#project-overrides); no migration needed; the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | One page or API route of a starter plugin (the users page) | `replace: { '/admin/users': '<plugin>' }` in `src/project/config.ts`; the named plugin serves the path, or nothing does |
 | Sign in by email or by a username typed another way (a phone number), a shorter shortest password, a PIN for members (`memberPin`), the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts`; a name per account (a plugin's own roles) from the `roleLabel` hook in its `client.ts` (docs/plugins/SPEC.md) |
