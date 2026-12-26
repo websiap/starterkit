@@ -3,7 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Nfc, Printer, QrCode, Store, Users } from 'lucide-react'
 import type { UserStats } from '@/features/auth/contract'
-import type { BusinessWithStats } from '@/features/ulaslink/contract'
+import { activeOwners, type BusinessWithStats } from '@/features/ulaslink/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
@@ -58,7 +58,7 @@ export default function Dashboard() {
             <CardHeader className="p-4 sm:p-6">
               <CardDescription className="text-xs sm:text-sm">Pemilik Aktif</CardDescription>
               <CardTitle className="text-2xl sm:text-3xl tabular-nums flex items-baseline justify-between">
-                <span>{stats ? stats.total - stats.inactive : error ? '–' : <Skeleton className="h-8 w-12" />}</span>
+                <span>{stats ? activeOwners(stats) : error ? '–' : <Skeleton className="h-8 w-12" />}</span>
                 <span className="text-[10px] sm:text-xs font-normal text-primary hidden xs:inline group-hover:translate-x-0.5 transition-transform">&rarr;</span>
               </CardTitle>
             </CardHeader>

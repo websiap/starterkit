@@ -1,3 +1,5 @@
+import type { UserStats } from '@/features/auth/contract'
+
 export interface Business {
   [key: string]: string | number | null
   id: string
@@ -73,3 +75,6 @@ export type OwnerActionResult =
   | { link: string }
   | { success: true }
   | { error: string; status: number }
+
+/** Owners whose account is on. The starter counts every account; the one admin, who is reading this, is always active. */
+export const activeOwners = (stats: UserStats) => stats.total - stats.inactive - stats.admins

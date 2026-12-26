@@ -2,8 +2,9 @@ import { env } from 'cloudflare:workers'
 import { runInDurableObject } from 'cloudflare:test'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { database } from '@/server/db'
-import { bootstrapAdmin, call } from '../../../tests/helpers'
-import type { BusinessWithStats } from './contract'
+import type { UserStats } from '@/features/auth/contract'
+import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
+import { activeOwners, type BusinessWithStats } from './contract'
 import { escapeHtml, scriptJson } from './html'
 import { signQrCode } from './qr'
 
@@ -120,6 +121,19 @@ describe('Google Maps key', () => {
     expect(await key()).toBeNull()
     await save('integrations', { 'ulaslink.googleMapsApiKey': 'kunci-contoh' })
     expect(await key()).toBe('kunci-contoh')
+  })
+})
+
+describe('active owners', () => {
+  it('counts neither the admin nor an owner who is switched off', async () => {
+    const active = async () => activeOwners(await (await call('/api/admin/users/stats', { cookie: admin })).json<UserStats>())
+    expect(await active()).toBe(0)
+    await accountSession(admin, 'a')
+    await accountSession(admin, 'b')
+    expect(await active()).toBe(2)
+    const [owner] = await (await call('/api/admin/users', { cookie: admin })).json<{ id: number }[]>()
+    await call('/api/admin/users', { method: 'POST', cookie: admin, body: { action: 'active', userId: owner!.id, active: false } })
+    expect(await active()).toBe(1)
   })
 })
 
