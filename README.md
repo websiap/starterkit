@@ -656,6 +656,8 @@ git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
 
 A project is listed by the installer only when it has `src/project/installer.json` with an Indonesian `title` and `description`. A project that binds a Vectorize index describes it there too, since `wrangler.jsonc` cannot: `"vectorize": [{ "binding": "VECTORS", "dimensions": 1024, "metric": "cosine", "metadataIndexes": [{ "propertyName": "product_id", "indexType": "number" }] }]`. The release refuses a binding without exactly one description, and `release.json` carries them for the installer, which creates one index per installation.
 
+Such a project also writes its release notes, in `src/project/release-notes.md`, committed with the release: one section per version, newest first, a line `## 0.3.1` and under it plain Indonesian text (an optional intro line, then lines that start with `- `). Text before the first `## ` heading is a comment for the writer. `release.json` carries the section of the released version as `notes` (at most 2000 characters), or `null` with a warning when it is missing or empty. The release stops before the build on a version that comes twice, a `## ` heading that is not `MAJOR.MINOR.PATCH`, or a text that is too long.
+
 A project in its own repository tags its releases `v<version>` (no installer package: `release.yml` builds only `<usecase>/v<version>` tags of this repository). The `websiap-release` skill covers both.
 
 `GET /api/version` is public and uncached: `{ usecase, version, commit, migrations }`. A dev build reports `0.0.0-dev`. `migrations` are the build's migration names in order; an upgrade must ship every one of them.
