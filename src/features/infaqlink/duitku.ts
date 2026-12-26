@@ -1,4 +1,3 @@
-import { DEFAULT_BRAND } from './brand';
 import { constantTimeEqual, md5, sha256 } from './crypto';
 import type { DuitkuConfig } from './config';
 
@@ -69,7 +68,7 @@ export interface PopResult {
 
 export async function createPop(
   c: DuitkuConfig,
-  p: { merchantOrderId: string; amount: number; productDetails: string; callbackUrl: string; returnUrl: string; expiryMinutes: number; email?: string },
+  p: { merchantOrderId: string; amount: number; productDetails: string; callbackUrl: string; returnUrl: string; expiryMinutes: number; email: string },
   at = Date.now()
 ): Promise<PopResult | DuitkuError> {
   try {
@@ -87,7 +86,7 @@ export async function createPop(
       paymentAmount: p.amount,
       merchantOrderId: p.merchantOrderId,
       productDetails: p.productDetails,
-      email: p.email ?? DEFAULT_BRAND.donorEmail,
+      email: p.email,
       callbackUrl: p.callbackUrl,
       returnUrl: p.returnUrl,
       expiryPeriod: p.expiryMinutes,

@@ -79,6 +79,7 @@ export const EVENT_LABEL: Record<string, string> = {
   "voucher.activate": "Aktifkan voucher",
   "voucher.deactivate": "Nonaktifkan voucher",
   "settings.gate": "Ubah pengaturan nominal",
+  "settings.hosts": "Ubah situs yang diizinkan",
   "settings.duitku": "Ubah kredensial Duitku",
   "import.batch": "Impor data",
 };

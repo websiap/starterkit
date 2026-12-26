@@ -1,4 +1,4 @@
-import { type Brand, type BrandSeed, DEFAULT_BRAND, checkBrand, decodeLogo } from './brand';
+import { type Brand, type BrandSeed, DEFAULT_BRAND, LEGACY_BRAND, checkBrand, decodeLogo } from './brand';
 import { decryptSecret, encryptSecret } from '@/features/settings/crypto';
 import { type Sql, UserError, now } from './sql';
 
@@ -53,9 +53,12 @@ export function checkGate(g: unknown): GateSettings {
 
 // ---------- Brand ----------
 
+/** Database yang sudah dipakai sebelum 0.1.1 (ditandai migrasi infaqlink_0003_brand_base) tetap memakai bawaan lama. */
+export const legacyBrand = (sql: Sql): boolean => getSetting(sql, 'brand_base') === 'legacy';
+
 /** Urutan prioritas: tersimpan di DB > `seed` (variabel BRAND dari site) > bawaan. */
 export function brandSettings(sql: Sql, seed: BrandSeed = {}): Brand {
-  const base = { ...DEFAULT_BRAND, ...seed };
+  const base = { ...(legacyBrand(sql) ? LEGACY_BRAND : DEFAULT_BRAND), ...seed };
   const raw = getSetting(sql, 'brand');
   if (!raw) return base;
   try {

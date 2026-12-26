@@ -252,14 +252,14 @@ export function txEvents(sql: Sql, id: string): TxEvent[] {
     .toArray();
 }
 
-/** Resolves which link a payment belongs to: the short-link id if valid, else an exact URL match. */
+/** Resolves which link a payment belongs to: the short-link id if valid, else an active material with exactly this URL. */
 export function resolveLinkId(sql: Sql, linkId: string | null | undefined, targetUrl: string): string | null {
   if (linkId) {
     const hit = sql.exec<{ id: string }>('SELECT id FROM links WHERE id = ?', linkId).toArray()[0];
     if (hit) return hit.id;
   }
   if (!targetUrl) return null;
-  return sql.exec<{ id: string }>('SELECT id FROM links WHERE url = ? ORDER BY created_at LIMIT 1', targetUrl).toArray()[0]?.id ?? null;
+  return sql.exec<{ id: string }>('SELECT id FROM links WHERE url = ? AND active = 1 ORDER BY created_at LIMIT 1', targetUrl).toArray()[0]?.id ?? null;
 }
 
 export function pendingIds(sql: Sql, ids: string[]): string[] {

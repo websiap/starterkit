@@ -1,3 +1,4 @@
+import { clientKey } from '@/features/auth/http'
 import { database, input, route } from '@/features/infaqlink/http'
 
 export const POST = route(async c => {
@@ -10,12 +11,12 @@ export const POST = route(async c => {
   const ipMasked = ip?.includes('.') ? ip.replace(/\.\d+\.\d+$/, '.xxx.xxx') : ip?.includes(':') ? ip.split(':').slice(0, 4).join(':') + ':xxxx:xxxx' : null
   const { status, body } = await database(c.env).infaqlinkCreatePayment({
     amount, link: typeof b.link === 'string' ? b.link.slice(0, 2000) : '',
-    linkId: typeof b.linkId === 'string' ? b.linkId.slice(0, 40) : null,
+    linkId: typeof b.linkId === 'string' ? b.linkId.slice(0, 100) : null,
     flow: b.flow === 'pop' ? 'pop' : b.flow === 'voucher' ? 'voucher' : 'qris',
     ...(typeof b.voucherCode === 'string' ? { voucherCode: b.voucherCode.slice(0, 100) } : {}),
-    origin: new URL(c.req.url).origin, ipMasked, country: str(cf.country), city: str(cf.city), region: str(cf.region),
+    clientKey: clientKey(c), origin: new URL(c.req.url).origin, ipMasked, country: str(cf.country), city: str(cf.city), region: str(cf.region),
   })
-  return c.json(body, status as 200 | 400 | 502 | 503)
+  return c.json(body, status as 200 | 400 | 410 | 429 | 502 | 503)
 })
 
 // Anonymous donors call this: no session (src/server/routes.ts).

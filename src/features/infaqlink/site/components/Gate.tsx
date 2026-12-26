@@ -6,8 +6,6 @@ import { SkipScreen } from "@/features/infaqlink/site/components/screens/SkipScr
 import { ShareGateScreen } from "@/features/infaqlink/site/components/screens/ShareGateScreen";
 import { PaymentMethodDialog } from "@/features/infaqlink/site/components/screens/PaymentMethodDialog";
 import { recordGateView } from "@/features/infaqlink/site/lib/gate-view";
-import { useBrand } from "@/features/infaqlink/site/components/BrandProvider";
-import { contentUrl } from "@/features/infaqlink/site/lib/public-navigation";
 
 type Screen = "selection" | "shareGate" | "skip";
 
@@ -15,14 +13,15 @@ interface GateProps {
   /** Preset amounts and minimum from Pengaturan. */
   amounts?: number[];
   minAmount?: number;
-  /** Override the target link (used by /l/:id short-link route). */
-  targetLink?: string;
+  /** Where the reader goes next, decided by the server (targets.ts). */
+  targetLink: string;
   /** Override the share URL (used by /l/:id to share the short link). */
   shareUrl?: string;
   /** Link ID from /l/:id route, passed to StatusPage for shortlink sharing. */
   linkId?: string;
-  /** Raw search params of the page: `link`, `method`, `amount`. */
+  /** The `?link=` the server accepted; a refused one is null. */
   linkParam?: string | null;
+  /** Raw search params of the page: `method`, `amount`. */
   methodParam?: string | null;
   amountParam?: string | null;
 }
@@ -30,14 +29,13 @@ interface GateProps {
 export const Gate = ({
   amounts,
   minAmount,
-  targetLink: targetLinkProp,
+  targetLink,
   shareUrl: shareUrlProp,
   linkId,
   linkParam = null,
   methodParam = null,
   amountParam = null,
 }: GateProps) => {
-  const brand = useBrand();
   const navigate = useNavigate();
   const [currentScreen, setCurrentScreen] = useState<Screen>("selection");
   const [shareConfirmed, setShareConfirmed] = useState(false);
@@ -45,8 +43,6 @@ export const Gate = ({
   const [pendingAmount, setPendingAmount] = useState<number | null>(null);
   const [loadingMethod, setLoadingMethod] = useState<"qris" | "pop" | "voucher" | null>(null);
   const viewRecorded = useRef(false);
-
-  const decodedTargetLink = contentUrl(targetLinkProp ?? linkParam, brand.homeUrl);
 
   // Share URL — prefer prop (short link), else build from search params
   const shareUrl = shareUrlProp ?? null;
@@ -88,18 +84,13 @@ export const Gate = ({
       const response = await fetch("/api/create-payment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: pendingAmount, link: decodedTargetLink, flow, voucherCode, linkId }),
+        body: JSON.stringify({ amount: pendingAmount, link: linkParam ?? "", flow, voucherCode, linkId }),
       });
       const data = (await response.json()) as { success?: boolean; merchantOrderId?: string; error?: string };
       if (response.ok && data.success && data.merchantOrderId) {
         setMethodDialogOpen(false);
-        const encodedLink = encodeURIComponent(decodedTargetLink);
-        const idParam = linkId ? `&id=${encodeURIComponent(linkId)}` : "";
-        if (flow === "pop") {
-          void navigate(`/status/${encodeURIComponent(data.merchantOrderId)}?open=1&link=${encodedLink}${idParam}`);
-        } else {
-          void navigate(`/status/${encodeURIComponent(data.merchantOrderId)}?link=${encodedLink}${idParam}`);
-        }
+        const query = new URLSearchParams({ ...(flow === "pop" ? { open: "1" } : {}), ...(linkId ? { id: linkId } : {}) }).toString();
+        void navigate(`/status/${encodeURIComponent(data.merchantOrderId)}${query ? `?${query}` : ""}`);
       } else {
         console.error("Payment creation failed:", data.error);
         alert(data.error || "Gagal membuat pembayaran. Silakan coba lagi.");
@@ -147,7 +138,7 @@ export const Gate = ({
       )}
 
       {currentScreen === "skip" && (
-        <SkipScreen targetLink={decodedTargetLink} onBack={handleBack} />
+        <SkipScreen targetLink={targetLink} onBack={handleBack} />
       )}
 
       <PaymentMethodDialog

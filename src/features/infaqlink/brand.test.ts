@@ -1,6 +1,6 @@
 import { describe, expect } from 'vitest';
 import { sqlTest as test } from './testing-sql';
-import { DEFAULT_BRAND, DEFAULT_CTA_HEX, DEFAULT_PRIMARY_HEX, brandCss, checkBrand, checkBrandSeed, decodeLogo, parseBrandSeed, hexToHsl, hslToHex, pageTitle, resolveBrand } from '@/features/infaqlink/brand';
+import { DEFAULT_BRAND, DEFAULT_CTA_HEX, DEFAULT_PRIMARY_HEX, LEGACY_BRAND, brandCss, checkBrand, checkBrandSeed, decodeLogo, parseBrandSeed, hexToHsl, hslToHex, pageTitle, resolveBrand } from '@/features/infaqlink/brand';
 import * as s from '@/features/infaqlink/config';
 
 const PNG = 'data:image/png;base64,' + btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3));
@@ -30,6 +30,7 @@ describe('checkBrand', () => {
   const ok = { ...DEFAULT_BRAND };
   test('nilai bawaan lolos dan tidak berubah', () => {
     expect(checkBrand(ok)).toEqual(DEFAULT_BRAND);
+    expect(checkBrand(LEGACY_BRAND)).toEqual(LEGACY_BRAND);
   });
   test('warna sama dengan bawaan disimpan sebagai null', () => {
     expect(checkBrand({ ...ok, primary: DEFAULT_PRIMARY_HEX.toUpperCase(), cta: DEFAULT_CTA_HEX })).toMatchObject({ primary: null, cta: null });
@@ -53,9 +54,11 @@ describe('checkBrand', () => {
 
 describe('resolveBrand', () => {
   test('nama, judul, dan url logo', () => {
-    expect(resolveBrand(DEFAULT_BRAND)).toMatchObject({ name: 'dakwah.id', logoUrl: '/infaqlink-logo.png' });
+    expect(resolveBrand(DEFAULT_BRAND)).toMatchObject({ name: 'Infaq', logoUrl: '/infaq-icon.png' });
+    expect(resolveBrand(LEGACY_BRAND, true)).toMatchObject({ name: 'dakwah.id', logoUrl: '/infaqlink-logo.png' });
     expect(resolveBrand({ ...DEFAULT_BRAND, logoVersion: 7 }).logoUrl).toBe('/api/brand/logo?v=7');
-    expect(pageTitle(DEFAULT_BRAND)).toBe('Infaq Dakwah - Mari Bersedekah untuk Mendukung Dakwah');
+    expect(pageTitle(DEFAULT_BRAND)).toBe('Infaq Online - Mari Berinfaq');
+    expect(pageTitle(LEGACY_BRAND)).toBe('Infaq Dakwah - Mari Bersedekah untuk Mendukung Dakwah');
   });
 });
 

@@ -174,11 +174,11 @@ export function BrandForm({ brand }: { brand: ResolvedBrand }) {
             <textarea id="b-desc" value={v.description} onChange={set("description")} maxLength={300} rows={3} required className={TEXTAREA} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tautan tujuan bawaan" htmlFor="b-home" hint="Dibuka setelah gate bila tidak ada ?link.">
-              <Input id="b-home" type="url" value={v.homeUrl} onChange={set("homeUrl")} maxLength={200} required />
+            <Field label="Tautan tujuan bawaan" htmlFor="b-home" hint="Dibuka setelah pembaca berinfaq atau melewatinya, kalau tautannya tidak menuju materi. Kosong: daftar materi di situs ini.">
+              <Input id="b-home" type="url" value={v.homeUrl} onChange={set("homeUrl")} maxLength={200} placeholder="https://www.contoh.id" />
             </Field>
-            <Field label="Email donor ke Duitku" htmlFor="b-email" hint="Alamat tetap yang dikirim untuk semua transaksi.">
-              <Input id="b-email" type="email" value={v.donorEmail} onChange={set("donorEmail")} maxLength={100} required />
+            <Field label="Email untuk Duitku" htmlFor="b-email" hint="Isi email milik Anda. Dikirim ke Duitku untuk cara bayar selain QRIS; tanpa ini cara bayar itu tidak bisa dipakai.">
+              <Input id="b-email" type="email" value={v.donorEmail} onChange={set("donorEmail")} maxLength={100} />
             </Field>
           </div>
 

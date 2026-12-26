@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { QRCode } from "@/features/infaqlink/site/components/QRCode";
 import { Logo } from "@/features/infaqlink/site/components/Logo";
 import { LoadingSpinner } from "@/features/infaqlink/site/components/LoadingSpinner";
+import { PaidMessage } from "@/features/infaqlink/site/components/PaidMessage";
 import { SuccessCheckmark } from "@/features/infaqlink/site/components/SuccessCheckmark";
 import {
   Smartphone,
@@ -67,9 +68,9 @@ export const StatusView = ({ orderId, query }: StatusViewProps) => {
       : "Terjadi kesalahan"
     : null;
 
-  const fallbackLink = searchParams.get("link");
   const linkIdParam = searchParams.get("id");
-  const resolvedContentLink = contentUrl(statusData?.link) || contentUrl(fallbackLink);
+  // Only the server's word: a `link` in this page's address could lead anywhere.
+  const resolvedContentLink = contentUrl(statusData?.link);
 
   // Short link for sharing (only available when arrived via /l/:id)
   const shortShareUrl = linkIdParam
@@ -253,21 +254,24 @@ export const StatusView = ({ orderId, query }: StatusViewProps) => {
                 <SuccessCheckmark />
               </div>
               <div className="space-y-2">
-                <h2 className="font-arabic text-2xl font-bold text-foreground">
-                  Jazakumullahu Khairan!
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Infaq Anda sebesar{" "}
-                  <span className="font-bold text-primary">
-                    {formatRupiah(Number(statusData?.amount))}
-                  </span>{" "}
-                  telah diterima.
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Simpan atau salin link konten di bawah, lalu lanjutkan
-                  kapan saja.
-                </p>
+                <PaidMessage flow={statusData.flow} amount={Number(statusData.amount)} />
+                {resolvedContentLink && (
+                  <p className="text-xs text-muted-foreground">
+                    Simpan atau salin link konten di bawah, lalu lanjutkan
+                    kapan saja.
+                  </p>
+                )}
               </div>
+              {!resolvedContentLink && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/links")}
+                  className="btn-primary w-full flex items-center justify-center gap-2 px-6 py-2.5 text-sm"
+                >
+                  <List className="h-4 w-4" />
+                  Lihat daftar materi
+                </button>
+              )}
               {resolvedContentLink && (
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center gap-2 rounded-md border border-border bg-secondary p-3 text-left">

@@ -13,14 +13,14 @@ export interface Brand {
   description: string;
   /** Tujuan donasi dalam kalimat: "Dukung <cause>, lanjut ke konten". */
   cause: string;
-  /** Tujuan gate bila tidak ada parameter ?link. */
+  /** Tujuan gate bila tidak ada parameter ?link. Kosong = daftar materi di situs ini (/links). */
   homeUrl: string;
-  /** Email donor yang dikirim ke Duitku. */
+  /** Email yang dikirim ke Duitku untuk cara bayar selain QRIS. Kosong = cara bayar itu belum bisa dipakai. */
   donorEmail: string;
   /** Hex "#rrggbb"; null = warna bawaan di styles.css. */
   primary: string | null;
   cta: string | null;
-  /** null = logo bawaan (/infaqlink-logo.png). */
+  /** null = logo bawaan (lihat ASSETS). */
   logoVersion: number | null;
 }
 
@@ -28,11 +28,35 @@ export interface ResolvedBrand extends Brand {
   /** nameMain + nameAccent */
   name: string;
   logoUrl: string;
+  /** Ikon bawaan untuk browser (/favicon.ico) dan layar utama HP (/apple-touch-icon.png); tidak ikut logo. */
+  faviconUrl: string;
+  touchIconUrl: string;
 }
 
-export const DEFAULT_LOGO_URL = '/infaqlink-logo.png';
+/** Brand untuk halaman publik: tanpa email. */
+export type PublicBrand = Omit<ResolvedBrand, 'donorEmail'>;
 
+/** Bawaan instalasi baru: netral, tanpa alamat atau email milik siapa pun. */
 export const DEFAULT_BRAND: Brand = {
+  nameMain: 'Infaq',
+  nameAccent: '',
+  tagline: '',
+  productName: 'Infaq Online',
+  headline: 'Mari Berinfaq',
+  description: 'Halaman infaq online. Pilih nominal, lalu bayar lewat QRIS atau cara lain.',
+  cause: 'kebaikan',
+  homeUrl: '',
+  donorEmail: '',
+  primary: null,
+  cta: null,
+  logoVersion: null,
+};
+
+/**
+ * Bawaan versi 0.1.0. Tetap menjadi dasar brand di database yang sudah dipakai sebelum 0.1.1 (migrasi
+ * infaqlink_0003_brand_base), supaya situs yang sudah berjalan tidak berubah. Jangan diubah.
+ */
+export const LEGACY_BRAND: Brand = {
   nameMain: 'dakwah',
   nameAccent: '.id',
   tagline: 'Berbagi Kebaikan',
@@ -47,8 +71,44 @@ export const DEFAULT_BRAND: Brand = {
   logoVersion: null,
 };
 
-export function resolveBrand(b: Brand): ResolvedBrand {
-  return { ...b, name: b.nameMain + b.nameAccent, logoUrl: b.logoVersion ? `/api/brand/logo?v=${b.logoVersion}` : DEFAULT_LOGO_URL };
+const NEUTRAL_ICON = '/infaq-icon.png';
+const ASSETS = {
+  neutral: { logo: NEUTRAL_ICON, favicon: NEUTRAL_ICON, touchIcon: NEUTRAL_ICON },
+  legacy: { logo: '/infaqlink-logo.png', favicon: '/dakwah-favicon.ico', touchIcon: '/dakwah-touch-icon.png' },
+};
+
+export const defaultLogoUrl = (legacy: boolean) => ASSETS[legacy ? 'legacy' : 'neutral'].logo;
+
+export function resolveBrand(b: Brand, legacy = false): ResolvedBrand {
+  const assets = ASSETS[legacy ? 'legacy' : 'neutral'];
+  return {
+    ...b,
+    name: b.nameMain + b.nameAccent,
+    logoUrl: b.logoVersion ? `/api/brand/logo?v=${b.logoVersion}` : assets.logo,
+    faviconUrl: assets.favicon,
+    touchIconUrl: assets.touchIcon,
+  };
+}
+
+export function publicBrand({ donorEmail: _, ...brand }: ResolvedBrand): PublicBrand {
+  return brand;
+}
+
+export type BrandTodo = 'name' | 'homeUrl' | 'donorEmail';
+
+/**
+ * Yang masih harus diisi admin sebelum situs dibagikan. Nama dan tautan dakwah.id hanya disebut selama email lamanya
+ * juga masih dipakai: situs dakwah.id sendiri memakai nama itu dengan sengaja.
+ */
+export function brandTodo(b: Brand): BrandTodo[] {
+  const same = (k: 'nameMain' | 'nameAccent' | 'homeUrl' | 'donorEmail', of: Brand) => b[k] === of[k];
+  const legacyEmail = same('donorEmail', LEGACY_BRAND);
+  const named = (of: Brand) => same('nameMain', of) && same('nameAccent', of);
+  const todo: BrandTodo[] = [];
+  if (named(DEFAULT_BRAND) || (legacyEmail && named(LEGACY_BRAND))) todo.push('name');
+  if (legacyEmail && same('homeUrl', LEGACY_BRAND)) todo.push('homeUrl');
+  if (legacyEmail || !b.donorEmail) todo.push('donorEmail');
+  return todo;
 }
 
 export const pageTitle = (b: Pick<Brand, 'productName' | 'headline'>) => `${b.productName} - ${b.headline}`;
@@ -158,12 +218,14 @@ function color(x: unknown, label: string, def: string): string | null {
 /** Validasi isian brand dari admin. Versi logo tidak dari input; dipertahankan dari `current`. */
 export function checkBrand(x: unknown, current: Brand = DEFAULT_BRAND): Brand {
   const i = (x ?? {}) as Record<string, unknown>;
-  const homeUrl = text(i.homeUrl, 'Tautan beranda', 1, 200);
-  let url: URL;
-  try { url = new URL(homeUrl); } catch { throw new UserError('Tautan beranda harus URL lengkap, mis. https://www.contoh.id.'); }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new UserError('Tautan beranda harus diawali http:// atau https://.');
-  const donorEmail = text(i.donorEmail, 'Email donor', 3, 100);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donorEmail)) throw new UserError('Email donor tidak valid.');
+  const homeUrl = text(i.homeUrl, 'Tautan beranda', 0, 200);
+  if (homeUrl) {
+    let url: URL;
+    try { url = new URL(homeUrl); } catch { throw new UserError('Tautan beranda harus URL lengkap, mis. https://www.contoh.id.'); }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new UserError('Tautan beranda harus diawali http:// atau https://.');
+  }
+  const donorEmail = text(i.donorEmail, 'Email donor', 0, 100);
+  if (donorEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donorEmail)) throw new UserError('Email donor tidak valid.');
   return {
     nameMain: text(i.nameMain, 'Nama', 1, 30),
     nameAccent: i.nameAccent === '' || i.nameAccent == null ? '' : text(i.nameAccent, 'Akhiran nama', 0, 15),

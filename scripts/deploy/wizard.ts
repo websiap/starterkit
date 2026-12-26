@@ -114,12 +114,11 @@ const field = (k: string) => (v: string) => {
 };
 
 /**
- * Brand awal site baru. Semua teks ditanyakan dengan default yang netral, supaya tidak ada sisa
- * teks dakwah.id yang ikut bocor ke instansi lain. Warna dikosongkan = warna bawaan.
+ * Brand awal site baru. Semua teks ditanyakan dengan default yang netral. Warna dikosongkan = warna bawaan.
  * Logo tidak diatur di sini: unggah dari Admin > Pengaturan > Brand.
  */
 export async function askBrandSeed(rl: readline.Interface, instansi: string, domain?: string): Promise<BrandSeed | undefined> {
-  console.log('\nBrand awal untuk gate dan admin. Tanpa ini gate memakai brand dakwah.id sampai diubah di admin.');
+  console.log('\nBrand awal untuk gate dan admin. Tanpa ini gate memakai nama umum ("Infaq") sampai diubah di admin.');
   if (!yes(await ask(rl, 'Atur brand awal sekarang? (Y/n)', 'y'))) return undefined;
   const nameMain = await ask(rl, 'Nama di logo', instansi, field('nameMain'));
   const nameAccent = await ask(rl, 'Akhiran nama (warna teks biasa, boleh kosong)', '', field('nameAccent'));

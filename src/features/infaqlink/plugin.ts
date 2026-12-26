@@ -82,9 +82,15 @@ const plugin = definePlugin({
    );
    CREATE INDEX idx_audit_at ON audit_log(at);` },
     { name: 'infaqlink_0002_archive', sql: `ALTER TABLE transactions ADD COLUMN archived_at INTEGER;` },
+    // A database in use before 0.1.1 keeps the brand defaults it shows (LEGACY_BRAND in brand.ts); a new one gets neutral ones.
+    { name: 'infaqlink_0003_brand_base', sql: `INSERT INTO settings (key, value, updated_at)
+      SELECT 'infaq.brand_base', 'legacy', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM transactions) OR EXISTS (SELECT 1 FROM links)
+        OR EXISTS (SELECT 1 FROM settings WHERE key LIKE 'infaq.%');` },
   ],
   rpc: {
     infaqlinkGetLink: read(({ state, env }: RpcContext, ...args: Args<typeof infaq.getLink>) => infaq.getLink(state, env, ...args)),
+    infaqlinkGateTarget: read(({ state, env }: RpcContext, ...args: Args<typeof infaq.gateTarget>) => infaq.gateTarget(state, env, ...args)),
     infaqlinkListPublicLinks: read(({ state, env }: RpcContext, ...args: Args<typeof infaq.listPublicLinks>) => infaq.listPublicLinks(state, env, ...args)),
     infaqlinkGateSettings: read(({ state, env }: RpcContext, ...args: Args<typeof infaq.gateSettings>) => infaq.gateSettings(state, env, ...args)),
     infaqlinkBrand: read(({ state, env }: RpcContext, ...args: Args<typeof infaq.brand>) => infaq.brand(state, env, ...args)),
@@ -112,6 +118,7 @@ const plugin = definePlugin({
     infaqlinkCreateVoucher: write(({ state, env }: RpcContext, ...args: Args<typeof infaq.createVoucher>) => infaq.createVoucher(state, env, ...args)),
     infaqlinkSetVoucherActive: write(({ state, env }: RpcContext, ...args: Args<typeof infaq.setVoucherActive>) => infaq.setVoucherActive(state, env, ...args)),
     infaqlinkSaveGateSettings: write(({ state, env }: RpcContext, ...args: Args<typeof infaq.saveGateSettings>) => infaq.saveGateSettings(state, env, ...args)),
+    infaqlinkSaveHosts: write(({ state, env }: RpcContext, ...args: Args<typeof infaq.saveHosts>) => infaq.saveHosts(state, env, ...args)),
     infaqlinkSaveBrandSettings: write(({ state, env }: RpcContext, ...args: Args<typeof infaq.saveBrandSettings>) => infaq.saveBrandSettings(state, env, ...args)),
     infaqlinkSaveBrandLogo: write(({ state, env }: RpcContext, ...args: Args<typeof infaq.saveBrandLogo>) => infaq.saveBrandLogo(state, env, ...args)),
     infaqlinkSaveDuitku: write(({ state, env }: RpcContext, ...args: Args<typeof infaq.saveDuitku>) => infaq.saveDuitku(state, env, ...args)),

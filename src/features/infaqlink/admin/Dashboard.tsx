@@ -11,6 +11,7 @@ export default function Page() {
 }
 import { dateTime, num, pct, rupiah } from "@/features/infaqlink/format";
 import { parsePeriod, periodLabel, periodRange } from "@/features/infaqlink/period";
+import { BrandNotice } from "@/features/infaqlink/admin/BrandNotice";
 import { MonthlyChart } from "@/features/infaqlink/admin/MonthlyChart";
 import { PeriodSelect } from "@/features/infaqlink/admin/PeriodSelect";
 import { FlowBadge, Kpi, Meter, PageBody, PageHeader, SectionCard, StatusBadge } from "@/features/infaqlink/admin/ui";
@@ -36,6 +37,7 @@ function Content({ data, query }: { data: PageData; query: string }) {
           description={`${periodLabel(period)} · voucher tidak dihitung · diperbarui otomatis tiap 30 detik`}
           actions={<PeriodSelect value={period} />}
         />
+        <BrandNotice todo={d.todo} linked />
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Kpi label="Total infaq" value={rupiah(s.paidSum)} hint={`${num(s.paidCount)} transaksi berhasil`} />

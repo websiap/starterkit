@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { contentUrl, gateReturnUrl } from "./public-navigation";
 import { isFinalStatus, parseStatusMessage, reconnectDelay, shouldFallBackToPolling, shouldListen, statusSocketUrl } from "./payment-status-sync";
 
-// Run with: bun src/lib/public-client.check.ts
+// Run with: bun src/features/infaqlink/site/lib/public-client.check.ts
 const target = "https://example.org/materi?next=a%26b&discount=50%25#bab-2";
 assert.equal(contentUrl(target), target);
 assert.equal(contentUrl("javascript:alert(1)"), "");

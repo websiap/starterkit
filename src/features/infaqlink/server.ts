@@ -1,13 +1,15 @@
 import * as auth from './audit';
 import { checkImportBatch } from './import';
 import { settingsKeyUsable } from '@/features/settings/crypto';
-import { parseBrandSeed, resolveBrand } from './brand';
+import { type Brand, brandTodo, defaultLogoUrl, parseBrandSeed, resolveBrand } from './brand';
 import * as duitku from './duitku';
+import * as limits from './limits';
 import * as links from './links';
 import * as pay from './payments';
 import * as reports from './reports';
 import * as settings from './config';
 import { type Sql, UserError, now, wibString } from './sql';
+import * as targets from './targets';
 import * as vouchers from './vouchers';
 
 export type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -28,6 +30,8 @@ export interface CreatePaymentInput {
   linkId?: string | null;
   flow: pay.Flow;
   voucherCode?: string;
+  /** The visitor the limits count (`clientKey` in src/features/auth/http.ts). */
+  clientKey: string;
   origin: string;
   ipMasked: string | null;
   country: string | null;
@@ -50,12 +54,25 @@ export function gateSettings(ctx: DurableObjectState, env: Cloudflare.Env) {
   return settings.gateSettings((ctx.storage.sql as unknown as Sql));
 }
 
-export function brand(ctx: DurableObjectState, env: Cloudflare.Env) {
-  return resolveBrand(settings.brandSettings((ctx.storage.sql as unknown as Sql), parseBrandSeed(env.BRAND)));
+/** The brand as stored, over the defaults of this database. */
+function currentBrand(ctx: DurableObjectState, env: Cloudflare.Env): Brand {
+  return settings.brandSettings((ctx.storage.sql as unknown as Sql), parseBrandSeed(env.BRAND));
 }
 
-export function brandLogo(ctx: DurableObjectState, env: Cloudflare.Env) {
-  return settings.brandLogo((ctx.storage.sql as unknown as Sql));
+const resolved = (ctx: DurableObjectState, b: Brand) => resolveBrand(b, settings.legacyBrand((ctx.storage.sql as unknown as Sql)));
+
+export function brand(ctx: DurableObjectState, env: Cloudflare.Env) {
+  return resolved(ctx, currentBrand(ctx, env));
+}
+
+/** The uploaded logo, or the address of the default one. */
+export function brandLogo(ctx: DurableObjectState, env: Cloudflare.Env): { bytes: Uint8Array; mime: string } | { url: string } {
+  const sql = ctx.storage.sql as unknown as Sql;
+  return settings.brandLogo(sql) ?? { url: defaultLogoUrl(settings.legacyBrand(sql)) };
+}
+
+export function gateTarget(ctx: DurableObjectState, env: Cloudflare.Env, from: { linkId?: string | null; link?: string | null }) {
+  return targets.gateTarget((ctx.storage.sql as unknown as Sql), currentBrand(ctx, env).homeUrl, from);
 }
 
 export function gateView(ctx: DurableObjectState, env: Cloudflare.Env, linkId: string | null) {
@@ -63,7 +80,10 @@ export function gateView(ctx: DurableObjectState, env: Cloudflare.Env, linkId: s
 }
 
 export async function paymentStatus(ctx: DurableObjectState, env: Cloudflare.Env, id: string): Promise<pay.PaymentStatus> {
-  const status = pay.toPaymentStatus(pay.getTx((ctx.storage.sql as unknown as Sql), id));
+  const sql = ctx.storage.sql as unknown as Sql;
+  const t = pay.getTx(sql, id);
+  const status = pay.toPaymentStatus(t);
+  if (t) status.link = targets.contentOf(sql, t, currentBrand(ctx, env).homeUrl);
   if (status.flow === 'pop' && status.status === 'pending') {
     const cfg = await settings.duitkuConfig((ctx.storage.sql as unknown as Sql), env);
     if (cfg) status.popScriptUrl = cfg.popScriptUrl;
@@ -77,19 +97,24 @@ export async function createPayment(ctx: DurableObjectState, env: Cloudflare.Env
   if (!Number.isInteger(amount) || amount < gate.minAmount)
     return { status: 400, body: { success: false, error: `Minimal infaq Rp${gate.minAmount.toLocaleString('id-ID')}` } };
   if (amount > 100_000_000) return { status: 400, body: { success: false, error: 'Nominal terlalu besar.' } };
-  if (input.link) {
-    try { links.validUrl(input.link); } catch (e) {
-      return { status: 400, body: { success: false, error: (e as Error).message } };
-    }
-  }
+  const sql = ctx.storage.sql as unknown as Sql;
+  const { homeUrl, donorEmail } = currentBrand(ctx, env);
+  let target = targets.gateTarget(sql, homeUrl, input);
+  // An id that is not a material (any more) only loses the attribution, as before.
+  if (target.state === 'missing') target = targets.gateTarget(sql, homeUrl, { link: input.link });
+  if (target.state !== 'open') return { status: 410, body: { success: false, error: 'Materi ini sudah ditutup oleh pengelola, jadi infaq lewat tautan ini tidak diterima.' } };
   const at = now();
+  const tooMany = (minutes: number, what: string) => ({ status: 429, body: { success: false, error: `${what} Coba lagi dalam ${minutes} menit.` } });
+  const paymentLimit = limits.paymentLimit(input.clientKey);
+  const wait = limits.waitMinutes(sql, paymentLimit, at);
+  if (wait !== null) return tooMany(wait, 'Terlalu banyak pembayaran dibuat dari jaringan internet ini.');
   const id = pay.newOrderId(at);
   const productDetails = `Donasi ${amount.toLocaleString('id-ID')}`;
-  const linkId = pay.resolveLinkId((ctx.storage.sql as unknown as Sql), input.linkId, input.link);
+  const linkId = pay.resolveLinkId(sql, target.link?.id, target.url);
   const base = {
     id,
     linkId,
-    targetUrl: input.link,
+    targetUrl: target.url,
     amount,
     createdAt: at,
     ipMasked: input.ipMasked,
@@ -100,6 +125,9 @@ export async function createPayment(ctx: DurableObjectState, env: Cloudflare.Env
 
   if (input.flow === 'voucher') {
     const reference = `VOUCHER-${id}`;
+    const voucherLimit = limits.voucherLimit(input.clientKey);
+    const voucherWait = limits.waitMinutes(sql, voucherLimit, at);
+    if (voucherWait !== null) return tooMany(voucherWait, 'Terlalu banyak kode voucher yang salah.');
     try {
       ctx.storage.transactionSync(() => {
         const code = vouchers.redeemVoucher((ctx.storage.sql as unknown as Sql), input.voucherCode ?? '');
@@ -107,13 +135,21 @@ export async function createPayment(ctx: DurableObjectState, env: Cloudflare.Env
       });
     } catch (e) {
       if (!(e instanceof UserError)) throw e;
+      limits.countAttempt(sql, voucherLimit);
       return { status: 400, body: { success: false, error: e.message } };
     }
+    limits.countAttempt(sql, paymentLimit);
     return { status: 200, body: { success: true, merchantOrderId: id, reference, flow: 'voucher', status: 'paid' } };
   }
 
   const cfg = await settings.duitkuConfig((ctx.storage.sql as unknown as Sql), env);
   if (!cfg) return { status: 503, body: { success: false, error: 'Pembayaran belum dikonfigurasi. Hubungi admin.' } };
+  // Duitku POP asks for an email; until the admin has given one there is none to send (QRIS sends no email).
+  if (input.flow === 'pop' && !donorEmail) return { status: 503, body: { success: false, error: 'Cara bayar ini belum siap dipakai. Silakan pilih QRIS, atau hubungi pengelola.' } };
+  // Before the call to Duitku, and checked again: many requests may have passed the first check while the key was read.
+  const waitNow = limits.waitMinutes(sql, paymentLimit);
+  if (waitNow !== null) return tooMany(waitNow, 'Terlalu banyak pembayaran dibuat dari jaringan internet ini.');
+  limits.countAttempt(sql, paymentLimit);
   const callbackUrl = `${input.origin}/api/webhook/duitku`;
 
   if (input.flow === 'pop') {
@@ -125,7 +161,7 @@ export async function createPayment(ctx: DurableObjectState, env: Cloudflare.Env
       callbackUrl,
       returnUrl: `${input.origin}/status/${id}`,
       expiryMinutes: gate.popExpiryMinutes,
-      email: settings.brandSettings((ctx.storage.sql as unknown as Sql), parseBrandSeed(env.BRAND)).donorEmail,
+      email: donorEmail,
     });
     if (!r.ok) return { status: 502, body: { success: false, error: r.error } };
     pay.insertTransaction((ctx.storage.sql as unknown as Sql), { ...base, flow: 'pop', status: 'pending', reference: r.reference, paymentCode: '', qrString: '', expiresAt });
@@ -239,6 +275,7 @@ export function dashboard(ctx: DurableObjectState, env: Cloudflare.Env, range: r
     views: reports.viewsTotal((ctx.storage.sql as unknown as Sql), range),
     today: reports.summary((ctx.storage.sql as unknown as Sql), { from: todayStart() }),
     recent: reports.listTransactions((ctx.storage.sql as unknown as Sql), { limit: 8 }).data,
+    todo: brandTodo(currentBrand(ctx, env)),
   };
 }
 
@@ -349,7 +386,7 @@ export function listAudit(ctx: DurableObjectState, env: Cloudflare.Env, f: { lim
 }
 
 export function infaqSettings(ctx: DurableObjectState, env: Cloudflare.Env) {
-  return { gate: settings.gateSettings((ctx.storage.sql as unknown as Sql)), brand: brand(ctx, env), duitku: settings.duitkuPublic((ctx.storage.sql as unknown as Sql), env), settingsKeyReady: settingsKeyUsable(env.SETTINGS_KEY) };
+  return { gate: settings.gateSettings((ctx.storage.sql as unknown as Sql)), brand: brand(ctx, env), todo: brandTodo(currentBrand(ctx, env)), hosts: targets.allowedHosts((ctx.storage.sql as unknown as Sql)), duitku: settings.duitkuPublic((ctx.storage.sql as unknown as Sql), env), settingsKeyReady: settingsKeyUsable(env.SETTINGS_KEY) };
 }
 
 export function saveGateSettings(ctx: DurableObjectState, env: Cloudflare.Env, adminId: number, input: unknown) {
@@ -361,11 +398,19 @@ export function saveGateSettings(ctx: DurableObjectState, env: Cloudflare.Env, a
   });
 }
 
+export function saveHosts(ctx: DurableObjectState, env: Cloudflare.Env, adminId: number, input: unknown) {
+  return guard(() => {
+    const hosts = targets.saveHosts((ctx.storage.sql as unknown as Sql), input);
+    auth.audit((ctx.storage.sql as unknown as Sql), adminId, 'settings.hosts', hosts.join(', '));
+    return { hosts };
+  });
+}
+
 export function saveBrandSettings(ctx: DurableObjectState, env: Cloudflare.Env, adminId: number, input: unknown) {
   return guard(() => {
     const brand = settings.saveBrand((ctx.storage.sql as unknown as Sql), input, parseBrandSeed(env.BRAND));
     auth.audit((ctx.storage.sql as unknown as Sql), adminId, 'settings.brand', `${brand.nameMain}${brand.nameAccent}`);
-    return { brand: resolveBrand(brand) };
+    return { brand: resolved(ctx, brand) };
   });
 }
 
@@ -373,7 +418,7 @@ export function saveBrandLogo(ctx: DurableObjectState, env: Cloudflare.Env, admi
   return guard(() => {
     const brand = dataUrl === null ? settings.clearBrandLogo((ctx.storage.sql as unknown as Sql), parseBrandSeed(env.BRAND)) : settings.saveBrandLogo((ctx.storage.sql as unknown as Sql), dataUrl, parseBrandSeed(env.BRAND));
     auth.audit((ctx.storage.sql as unknown as Sql), adminId, 'settings.logo', dataUrl === null ? 'logo bawaan' : 'logo diganti');
-    return { brand: resolveBrand(brand) };
+    return { brand: resolved(ctx, brand) };
   });
 }
 

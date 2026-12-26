@@ -11,67 +11,62 @@ import { LoadingSpinner } from "@/features/infaqlink/site/components/LoadingSpin
 import { NotFound } from "@/features/infaqlink/site/components/NotFound";
 import { PageMeta } from "@/features/infaqlink/site/components/PageMeta";
 import { StatusView } from "@/features/infaqlink/site/components/StatusView";
-import { brandCss, type ResolvedBrand } from "@/features/infaqlink/brand";
+import { brandCss, type PublicBrand } from "@/features/infaqlink/brand";
+import type { GateTarget } from "@/features/infaqlink/targets";
 import { contentUrl } from "@/features/infaqlink/site/lib/public-navigation";
 import "./infaq.css";
 
-interface PublicLink {
-  id: string;
-  title: string;
-  url: string;
-}
-
 interface Bootstrap {
-  brand: ResolvedBrand;
+  brand: PublicBrand;
   gate: { presets: number[]; minAmount: number };
-  link?: PublicLink | null;
+  /** Where the gate this document was opened on leads, and what it was opened with. Absent on the other pages. */
+  target?: GateTarget;
+  from?: { linkId: string | null; link: string | null };
 }
 
 function DonationPage({ data }: { data: Bootstrap }) {
   const { id } = useParams();
   const { search } = useLocation();
   const params = new URLSearchParams(search);
-  const [link, setLink] = useState<PublicLink | null>(id && data.link?.id === id ? data.link : null);
-  const [loading, setLoading] = useState(!!id && data.link?.id !== id);
+  const linkId = id ?? null;
+  const linkParam = id ? null : params.get("link");
+  // The server decides where a link leads: known for the page as it was opened, asked again after moving around in it.
+  const [target, setTarget] = useState<GateTarget | null>(
+    data.target && data.from?.linkId === linkId && data.from.link === linkParam ? data.target : null
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!id || data.link?.id === id) return;
+    if (target) return;
     const controller = new AbortController();
     void (async () => {
       try {
-        const response = await fetch(`/api/links/${encodeURIComponent(id)}`, { signal: controller.signal });
-        if (response.status === 404) {
-          setLink(null);
-          return;
-        }
+        const query = new URLSearchParams(linkId !== null ? { id: linkId } : linkParam !== null ? { link: linkParam } : {});
+        const response = await fetch(`/api/infaq?${query}`, { signal: controller.signal });
         if (!response.ok) throw new Error("Gagal memuat link. Silakan coba lagi.");
-        const result = await response.json() as { id: string; title: string; link: string };
-        setLink({ id: result.id, title: result.title, url: result.link });
+        setTarget((await response.json() as { target: GateTarget }).target);
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Gagal memuat link.");
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
       }
     })();
     return () => controller.abort();
-  }, [id, data.link]);
+  }, [target, linkId, linkParam]);
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center bg-secondary" role="status" aria-label="Memuat link"><LoadingSpinner size="lg" /></div>;
   if (error) return <><PageMeta section="Gagal memuat link" /><LinkGateMessage message={error} /></>;
-  if (id && !link) return <><PageMeta section="Link tidak ditemukan" /><LinkGateMessage message="Link tidak ditemukan" /></>;
-  if (id && !contentUrl(link?.url)) return <><PageMeta section="Link tidak valid" /><LinkGateMessage message="Link tidak valid" /></>;
+  if (!target) return <div className="min-h-screen flex items-center justify-center bg-secondary" role="status" aria-label="Memuat link"><LoadingSpinner size="lg" /></div>;
+  if (target.state === "closed") return <><PageMeta section="Materi sudah ditutup" /><LinkGateMessage message="Materi ini sudah ditutup">Pengelola menutup tautan ini, jadi materinya tidak bisa dibuka dan infaq lewat tautan ini tidak diterima. Jika Anda sudah berinfaq sebelumnya, buka lagi halaman status pembayaran Anda.</LinkGateMessage></>;
+  if (target.state === "missing") return <><PageMeta section="Link tidak ditemukan" /><LinkGateMessage message="Link tidak ditemukan" /></>;
+  if (target.link && !contentUrl(target.url)) return <><PageMeta section="Link tidak valid" /><LinkGateMessage message="Link tidak valid" /></>;
 
   return <>
-    <PageMeta section={id ? link?.title : undefined} />
+    <PageMeta section={target.link?.title} />
     <Gate
-      key={`${id ?? "/"}${search}`}
       amounts={data.gate.presets}
       minAmount={data.gate.minAmount}
-      targetLink={id ? link?.url : undefined}
+      targetLink={contentUrl(target.url, "/links")}
       shareUrl={id ? `${window.location.origin}/l/${encodeURIComponent(id)}` : undefined}
       linkId={id}
-      linkParam={params.get("link")}
+      linkParam={target.param}
       methodParam={params.get("method")}
       amountParam={params.get("amount")}
     />
@@ -79,10 +74,11 @@ function DonationPage({ data }: { data: Bootstrap }) {
 }
 
 function PublicRoutes({ data }: { data: Bootstrap }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const gateKey = pathname + search;
   return <Routes>
-    <Route path="/" element={<DonationPage key={pathname} data={data} />} />
-    <Route path="/l/:id" element={<DonationPage key={pathname} data={data} />} />
+    <Route path="/" element={<DonationPage key={gateKey} data={data} />} />
+    <Route path="/l/:id" element={<DonationPage key={gateKey} data={data} />} />
     <Route path="/links" element={<><PageMeta section="Pilih link donasi" /><LinksList /></>} />
     <Route path="/status/:orderId" element={<StatusPage />} />
     <Route path="*" element={<><PageMeta section="Halaman tidak ditemukan" /><NotFound /></>} />

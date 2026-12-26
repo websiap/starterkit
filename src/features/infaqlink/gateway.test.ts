@@ -3,7 +3,7 @@ import { createPop, createQris, checkTransaction } from '@/features/infaqlink/du
 import { DUITKU_URLS, type DuitkuConfig } from '@/features/infaqlink/config'
 
 const config: DuitkuConfig = { merchantCode: 'TEST01', apiKey: '0123456789abcdef', webhookKeys: ['0123456789abcdef'], paymentMethod: 'SP', mode: 'sandbox', ...DUITKU_URLS.sandbox }
-const payment = { merchantOrderId: '20261113000000TEST', amount: 10000, productDetails: 'Donasi 10.000', callbackUrl: 'https://example.org/api/webhook/duitku', returnUrl: 'https://example.org/status/20261113000000TEST', expiryMinutes: 60 }
+const payment = { merchantOrderId: '20261113000000TEST', amount: 10000, productDetails: 'Donasi 10.000', callbackUrl: 'https://example.org/api/webhook/duitku', returnUrl: 'https://example.org/status/20261113000000TEST', expiryMinutes: 60, email: 'admin@example.org' }
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -15,7 +15,7 @@ describe('Duitku protocol boundaries', () => {
     const [url, init] = fetch.mock.calls[0]!
     expect(url).toBe(config.popApiBaseUrl + '/api/merchant/createInvoice')
     expect(init?.method).toBe('POST')
-    expect(JSON.parse(String(init?.body))).toMatchObject({ merchantOrderId: payment.merchantOrderId, paymentAmount: 10000, callbackUrl: payment.callbackUrl, returnUrl: payment.returnUrl, expiryPeriod: 60 })
+    expect(JSON.parse(String(init?.body))).toMatchObject({ merchantOrderId: payment.merchantOrderId, paymentAmount: 10000, callbackUrl: payment.callbackUrl, returnUrl: payment.returnUrl, expiryPeriod: 60, email: payment.email })
     expect(init?.headers).toMatchObject({ 'x-duitku-timestamp': '123456', 'x-duitku-merchantcode': config.merchantCode })
   })
 

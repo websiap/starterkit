@@ -51,7 +51,7 @@ export function LinksView({ q, data, total, counts }: { q: LinksQuery; data: Adm
   async function toggleActive(l: AdminLinkItem) {
     try {
       await adminApi(`/api/admin/materi/${encodeURIComponent(l.id)}`, { method: "PATCH", body: { active: !l.active } });
-      toast.success(l.active ? "Materi diarsipkan. Short link-nya tidak bisa dibuka pembaca." : "Materi aktif lagi.");
+      toast.success(l.active ? "Materi diarsipkan. Pembaca tidak bisa lagi membuka short link-nya atau berinfaq lewat materi ini." : "Materi aktif lagi.");
       await refresh();
     } catch (e) {
       toast.error((e as Error).message);
@@ -243,8 +243,8 @@ function LinkDialog({ editing, onClose }: { editing: Editing; onClose: () => voi
           <Field label="Judul" htmlFor="link-title">
             <Input id="link-title" name="title" required defaultValue={link?.title ?? ""} placeholder="Materi Khutbah Jumat: …" />
           </Field>
-          <Field label="URL tujuan" htmlFor="link-url" hint="Biasanya file PDF di dakwah.id atau Google Drive.">
-            <Input id="link-url" name="url" type="url" required defaultValue={link?.url ?? ""} placeholder="https://www.dakwah.id/…" />
+          <Field label="URL tujuan" htmlFor="link-url" hint="Alamat materi, misalnya file PDF di situs Anda atau Google Drive.">
+            <Input id="link-url" name="url" type="url" required defaultValue={link?.url ?? ""} placeholder="https://…" />
           </Field>
           {!link && (
             <Field label="ID short link (opsional)" htmlFor="link-id" hint="Kosongkan agar dibuat otomatis. Huruf, angka, dan minus.">

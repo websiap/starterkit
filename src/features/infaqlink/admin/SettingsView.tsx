@@ -11,20 +11,24 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/ui/compo
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ui/components/dialog";
 import { Input } from "@/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/ui/components/select";
-import type { ResolvedBrand } from "@/features/infaqlink/brand";
+import { Textarea } from "@/ui/components/textarea";
 import type { DuitkuMode, DuitkuPublic, GateSettings } from "@/features/infaqlink/config";
 import { adminApi } from "./api";
 import { BrandForm } from "./BrandForm";
+import { BrandNotice } from "./BrandNotice";
+import type { AdminSettingsData } from "./ledger";
 import { dateTime, rupiah } from "@/features/infaqlink/format";
 import { Field, PageBody, PageHeader } from "./ui";
 
-export function SettingsView({ gate, brand, duitku, settingsKeyReady }: { gate: GateSettings; brand: ResolvedBrand; duitku: DuitkuPublic; settingsKeyReady: boolean }) {
+export function SettingsView({ gate, brand, todo, hosts, duitku, settingsKeyReady }: AdminSettingsData) {
   return (
     <PageBody>
       <PageHeader title="Pengaturan" description="Perubahan langsung berlaku di gate tanpa deploy ulang. Semua perubahan tercatat di audit log." />
       <div className="grid max-w-3xl gap-4">
+        <BrandNotice todo={todo} />
         <BrandForm brand={brand} />
         <GateForm gate={gate} />
+        <HostsForm hosts={hosts} />
         <DuitkuSection duitku={duitku} settingsKeyReady={settingsKeyReady} />
       </div>
     </PageBody>
@@ -94,6 +98,51 @@ function GateForm({ gate }: { gate: GateSettings }) {
           </Button>
         </div>
       </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function HostsForm({ hosts }: { hosts: string[] }) {
+  const refresh = useAdminRefresh();
+  const [text, setText] = useState(hosts.join("\n"));
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await adminApi<{ hosts: string[] }>("/api/admin/pengaturan/situs", { body: { hosts: text } });
+      setText(r.hosts.join("\n"));
+      toast.success("Daftar situs disimpan.");
+      await refresh();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Situs lain yang diizinkan</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <p className="text-sm text-muted-foreground">
+            Hanya untuk tautan lama yang memakai <code className="rounded bg-muted px-1">?link=</code>. Alamat materi yang terdaftar dan situs di “Tautan tujuan bawaan” sudah diizinkan, jadi biasanya daftar ini boleh kosong. Alamat situs lain diabaikan, supaya orang tidak bisa memakai halaman infaq Anda untuk mengarahkan pembaca ke situs tipuan.
+          </p>
+          <Field label="Nama situs" htmlFor="h-hosts" hint="Satu situs per baris. Dengan atau tanpa www dianggap sama; subdomain lain ditulis sendiri. Isi hanya situs yang Anda percaya.">
+            <Textarea id="h-hosts" value={text} onChange={(e) => setText(e.target.value)} rows={3} spellCheck={false} autoCapitalize="none" placeholder={"contoh.id\narsip.contoh.org"} className="font-mono" />
+          </Field>
+          <div>
+            <Button type="submit" disabled={busy}>
+              {busy && <Loader2 className="animate-spin" />}
+              Simpan daftar situs
+            </Button>
+          </div>
+        </form>
       </CardContent>
     </Card>
   );
