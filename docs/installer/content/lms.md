@@ -83,15 +83,15 @@ A cover whose address is on another site is loaded from there; the admin chooses
 
 ## Tangkapan layar
 
-Taken from the tag with four invented courses (`lms/contoh-isi.mjs`). The covers are drawings. **The picture inside the player is a drawing too** (`lms/contoh-video.html`), put in the place of YouTube's player by the browser that took the pictures: no real video or channel is shown. Everything around it is the app itself.
+Taken from the tag with four invented courses (`lms/contoh-isi.mjs`). The covers are drawings. **The picture inside the player is a drawing too** (`lms/contoh-video.html`), put in the place of YouTube's player by the browser that took the pictures: no real video or channel is shown. Everything around it is the app itself. The real player looks different (YouTube's own controls), so the captions of both pictures say that it is an illustration.
 
 | File | Kind | Caption |
 |---|---|---|
 | `lms/1-katalog-laptop.webp` | laptop | Daftar kursus yang dilihat pengunjung |
-| `lms/2-pelajaran-laptop.webp` | laptop | Menonton pelajaran, dengan daftar isi kursus di sampingnya |
+| `lms/2-pelajaran-laptop.webp` | laptop | Menonton pelajaran; gambar videonya ilustrasi, aslinya pemutar YouTube |
 | `lms/3-kursusku-hp.webp` | hp | Peserta melanjutkan kursus yang sedang diikuti |
 | `lms/4-kurikulum-laptop.webp` | laptop | Susun topik dan pelajaran, lalu seret untuk mengubah urutan |
-| `lms/5-pelajaran-hp.webp` | hp | Kemajuan belajar dan catatan pribadi di bawah video |
+| `lms/5-pelajaran-hp.webp` | hp | Kemajuan dan catatan; gambar videonya ilustrasi, aslinya pemutar YouTube |
 | `lms/6-kursus-hp.webp` | hp | Halaman satu kursus: kemajuan, penjelasan, dan isinya |
 | `lms/7-daftar-laptop.webp` | laptop | Kelola semua kursus: draf atau terbit |
 
