@@ -208,3 +208,31 @@ Rina (login, Reseller Silver), coupon BUKA10, form Pendaftaran Reseller + page /
 - Not tried: Full Payment on a PO product, carts mixing PO and ready stock, the email templates for DP/sisa, Duitku for
   either part, marking the sisa paid. Dummy order O-261214000001 (Uji Pre Order, DP paid) is left on the trial; the
   product Kaos Polos Katun Combed 30s was set back to no Pre Order.
+
+## Apps pages for promotion and trust (read on the trial store, 2026-12-26)
+
+Page text only (labels and fields); nothing was changed or tried in the store.
+
+**Two dates.** The trial store's plan has ended and the store will be deleted around 2027-01-01, so whatever still has to
+be checked there must be checked before that. Berdu announced the end of its Shopee integration in September 2026: one
+more reason to keep marketplace importers out.
+
+- **Rating & Review** (`/admin/app/productRating/edit`): one switch, **Aktif**, and a tutorial link. Nothing about who may
+  review, when, moderation, photos, or replies. Shopkit's rules for reviews are therefore **our own design**, not Berdu's.
+  The only other trace is the WhatsApp variable `review_link`.
+- **Facebook Pixel** (`facebookPixel`): several pixels, each a name and an id; **Auto PageView**; **Produk Katalog Feed**
+  (several). Berdu says it records by itself: PageView, ViewContent (product page), Search, AddToCart, AddPaymentInfo
+  (checkout finished), **Purchase (the buyer's first payment confirmation)**, and Lead (a new account).
+- **Tiktok Pixel** (`tiktokPixel`): several, name and id; Auto PageView. No event list on the page.
+- **Google Analytic** (`googleAnalytic`): an empty list with Tambah; its fields were not opened.
+- **FB Conversion API** (`fbConversionApi`): events sent from the server, a separate list, empty on the trial.
+- **Google Merchant** (`googleShopping`): **Aktif**, **Feed Password**, and a button for a random password. What the feed
+  holds for variations or hidden products is not said.
+- **Google Webmaster** (`googleWebmaster`): a list with Tambah (site verification, by its name and tutorial).
+- **Checkout Links** (`checkoutLinks`): product search, **Kode Kupon**, the resulting **Link Checkout**, and **Copy Teks**. No
+  list of links made before.
+- Seen beside them, not part of this work: Page Script (own scripts, with a warning that they may break the store), PWA
+  (name, start URL, icon, splash screen), Web Push, Notifikasi Chat, Barcode Scanner, Moota (transfer checks: push URL and
+  API token), File Upload (pdf, xlsx, docx, ppt under 20 MB; quota 40), Dropship AWB, Open for Importer.
+- Laporan > Staf is a page with a date range. Laporan > Page View and Pengaturan > Blocklist answered "Page Not Found" on
+  this day; both existed on 2026-12-12, so probably because the plan ended.

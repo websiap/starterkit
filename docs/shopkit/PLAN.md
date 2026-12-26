@@ -198,11 +198,55 @@ Spec: SPEC.md, "PO List (optional)". Each table joins with the step that fills i
 - [x] 14e. Four email templates and the scheduled reminders; the whole flow on phone and desktop (`po-mail.test.ts`; 9).
 - [x] 14f. Results at Selesai, the two report screens, export and print, permission Lihat laporan PO (`po-report.test.ts`; 11, 12, 13).
 
+### 15. Paket A: promosi dan kepercayaan (scope approved by the user 2026-12-26; SPEC waits for review)
+Spec: SPEC.md, "Paket A". **Do not start before the user has reviewed it**: the open questions there change 15d, 15f, and 15h.
+Everything is in the plugin `shopkit`; no starter change is needed. Each step is one session, ends with green `check` and `test`,
+and brings its own route rules in `permissions.ts`. Migrations continue at `shopkit_0039`.
+
+The small, finished-by-themselves steps come first; tracking comes before the feed because both use the same item ids.
+
+- [ ] 15a. **Lacak.** `tracking-link.ts` (pure: known couriers, own address, encoding), `couriers.tracking_url` with the field Alamat
+      lacak, links on the invoice page and in the order detail (shipments, returns), `{{ tracking_link }}`, the default email. Check each
+      courier's address against its own site first; one that is not proved gets only its tracking page.
+      Exit: an order with two shipments shows two right links to buyer and staff. Tests: TC-14, TC-15.
+- [ ] 15b. **Checkout Links.** `buildCheckoutLink` next to `parseCheckoutLink`; menu Apps with tabs (`SectionNav`, `client.ts`, `PAGES`,
+      `MENUS`); the page, reusing `AddProduct` from `OrderEdit.tsx`; `/checkout/new` keeps campaign parameters.
+      Exit: a link made in admin opens Checkout with its items and coupon. Tests: TC-12, TC-13 (browser), TC-28 for this page.
+- [ ] 15c. **Sitemap and robots.** Copy the shape of `usecase/urunjawab` and `xml()` of `usecase/blog`; the separate cache that orders do not
+      clear, with the list of writes that do; the Worker's one-hour copy.
+      Exit: `/sitemap.xml` lists the public store and nothing else, and an order does not rebuild it. Tests: TC-16, TC-27 (sitemap).
+- [ ] 15d. **Reviews, server side.** Migration (`shopkit_reviews`, numbers on products), `review.ts` (pure: rules, when the form opens) and
+      `reviews.ts` (Durable Object: save, delete, hide, show, reply, `tally`), from `usecase/kioslink`, with the order's secret instead
+      of an email session; setting `shopkit.reviews`; public API under `api/shopkit/invoice/[number]/`. No screen yet.
+      Exit: the rules hold through `call()` and RPC. Tests: TC-02 to TC-06, TC-08, TC-11.
+- [ ] 15e. **Reviews in the store.** Form on the invoice page, stars on cards, section on the product page, `/produk/:slug/ulasan`, JSON-LD;
+      stars changed on cached cards instead of clearing the cache; the Fitur box.
+      Exit: a guest reviews a delivered order and sees it on the product page; off, no trace is left. Tests: TC-01, TC-07, TC-09, TC-10.
+- [ ] 15f. **Reviews in admin.** Tab Ulasan, hide with a reason, reply; permissions `review.view` and `review.moderate`; `{{ review_link }}` and
+      the WhatsApp template Minta Ulasan.
+      Exit: limited staff do exactly what their permission says; on phone and desktop. Tests: TC-28 for reviews; TC-01 for the tab.
+- [ ] 15g. **Tracking, base.** Settings and `/admin/app/tracking`, permission `settings.marketing`, `tracking.ts` (pure: ids, consent, item ids),
+      `site/tracking.ts` with the bar and page views from `usecase/kioslink`, TikTok from `d3d878b177`; `storePage` gets an explicit "tags
+      may run" option, off by default, and pages without it send `Referrer-Policy`.
+      Exit: with made-up ids nothing is requested before Izinkan, and no private page can hold a tag. Tests: TC-17, TC-18, TC-19, TC-28
+      for this page.
+- [ ] 15h. **Tracking, shop events.** ViewContent to AddPaymentInfo in the islands; `orders.tracked_at`, claiming a purchase in one write (in
+      `NON_STOREFRONT_WRITES`), marking drafts and old orders; `/terima-kasih`.
+      Exit: a purchase on phone and laptop counts once. Tests: TC-20, TC-21 (browser).
+- [ ] 15i. **Feed.** `feed.ts` (pure: product to items, reasons for leaving out), `/feed/:token.xml`, `/admin/app/googleShopping` with the
+      verification code; `/produk/:slug?v=` renders the combination's price on the server. Measure CPU and size with 500 products and
+      with 2,000 items, then set the limit.
+      Exit: every item's price equals its page's. Tests: TC-22 to TC-26, TC-27 (feed), TC-28 for this page.
+- [ ] 15j. **Proof outside the tests.** The whole flow on phone and desktop; real ids at Meta, TikTok, and Google (their test views show the
+      events); Merchant Center reads the feed from a deployed store. Needs the user's accounts and an explicit go for the deploy.
+      Exit: what could not be checked is listed in HANDOFF.md. Tests: TC-29; TC-13 and TC-21 again on the built app.
+
 ### Later (pick after the core, with the user)
 Not started: courier rate provider API (Biteship or another), provider online booking and tracking, QRIS
 auto-matching, Pre Order with DP, Multi Gudang, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Segmen,
 Newsletter, Blog, page-view counter, Berdu API import, Formulir Data (a general form builder; reseller signup got its
-own page instead).
+own page instead); and, left out of Paket A: review photos, an automatic email asking for a review, several pixels per
+service, Conversions API, brand and GTIN fields.
 
 Done in Phase 12, so no longer here: digital products, Bundle, staff permissions, reseller signup, Checkout
 Tertinggal, Order Custom Labels, Spesifikasi Produk, extra pages (Halaman Tambahan), Turnstile on checkout, and the
@@ -599,3 +643,6 @@ payment gateway (Duitku).
   uncached without data. (2) `sendsEmail` decides every email promise on buyer pages. (3) Checkout says what Checkout Tertinggal
   keeps; the alarm now removes it after 30 days (before, only the next record or a visit to the list did). No migration.
 - 2026-12-26: released as `shopkit/v0.1.1` at `1a49621359`.
+- 2026-12-26: Phase 15 opened (Paket A), documents only: SPEC section "Paket A" with 29 checks, Berdu's Apps pages in
+  `research/berdu-notes.md`. Found on the way: admin cannot make checkout links; no tracking link for a resi exists though SPEC
+  promised it; `/checkout/new` drops `utm_*`; an order does not record that it came from a draft (`source` is always `store`).

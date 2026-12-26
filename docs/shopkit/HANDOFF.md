@@ -2,32 +2,31 @@
 
 ## Status (2026-12-26)
 
-Branch `usecase/shopkit`. Released: `shopkit/v0.1.0` (`cc30da1d86`) and `shopkit/v0.1.1` (`1a49621359`, 2026-12-26; its Release
-workflow passed). 0.1.1 is three fixes, no migration, notes in `src/project/release-notes.md`:
+Branch `usecase/shopkit`. Released: `shopkit/v0.1.0` (`cc30da1d86`) and `shopkit/v0.1.1` (`1a49621359`; three fixes, no
+migration, notes in `src/project/release-notes.md`). Phases 0 to 10, 12, 14 (PO List), and step 13 (Pre Order, paid in full)
+of [PLAN.md](PLAN.md) are done; its log says what each step built and where. Phase 11 (Import from Berdu) is put off by the user.
 
-1. A new store gets its region data by itself when staff first open Home (`syncRegions(ctx, first)`), and Home names a missing
-   list or courier with a button (`admin/DeliveryNotice.tsx`). A buyer reads a clear message at checkout.
-2. Buyer pages promise an email only when `sendsEmail` (`notifications.ts`) says so; otherwise "simpan alamat halaman invoice".
-3. Checkout says what Checkout Tertinggal keeps for 30 days; the alarm now really removes it then.
+**Current goal: Paket A, "promosi dan kepercayaan"** (reviews, tracking, sitemap and Google Merchant feed, Checkout Links, tracking
+link per courier), the next step towards parity with Berdu. The user approved the scope on 2026-12-26. This session wrote
+documents only: SPEC.md section "Paket A" (status draft), PLAN.md Phase 15, and Berdu's Apps pages in `research/berdu-notes.md`.
+No code, no migration. Committed locally, not pushed; nothing half-done. `check` passes; full test run: 1081 passed, 8 skipped.
 
-Tests: `new-store.test.ts`, `email-promise.test.ts`, `abandoned.test.ts`. Seen in the browser on a brand new store, setup to first
-order: the order on phone with mail off and on laptop with mail on. `check` and `init-project --check` are green; full test run:
-1057 passed, 8 skipped.
-
-Phases 0 to 10, 12, 14 (PO List), and step 13 (Pre Order, paid in full) of [PLAN.md](PLAN.md) are done; its log says what each
-step built and where. Phase 11 (Import from Berdu) is put off by the user. Never seen in the browser: emails arriving, "Catat
-tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
+Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
 
 ## Next
 
-1. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list is fetched "otomatis, sekali, saat
-   Home toko baru dibuka", and three points of "What does not work yet" are gone.
-2. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
+1. **The user reviews SPEC.md, "Paket A"**: five open questions, each with a recommendation. Then set its status line to approved, put
+   the answers under "Decisions", and start Phase 15, step 15a (Lacak). Do not build before that; 15a, 15b, and 15c do not depend on
+   the answers, except the menu Apps (question 5) for 15b.
+2. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
+3. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
+   is fetched "otomatis, sekali, saat Home toko baru dibuka", and three points of "What does not work yet" are gone.
+4. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
    (2026-12-22). The keys are only in one computer's local database; enter them again in Pengaturan aplikasi after a deploy.
-3. Then let the user pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
-   invoices and packing slips, or DP; research in `research/berdu-notes.md`, "Pre Order"), or
-   another item from "Later" in PLAN.md. Still undecided from `websiap-nicostore`: a single-page adaptive product form,
-   a generic Indonesian `docs` plugin, and an Indonesian `scripts/seed.ts`.
+5. After Paket A, the user picks: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
+   invoices and packing slips, or DP; research in `research/berdu-notes.md`, "Pre Order"), or another item from "Later" in
+   PLAN.md. Still undecided from `websiap-nicostore`: a single-page adaptive product form, a generic Indonesian `docs`
+   plugin, and an Indonesian `scripts/seed.ts`.
 
 Known, left as is:
 
@@ -82,6 +81,8 @@ copy, and orders store full region names so code changes cannot break them.
 - `usecase/donations` uses wilayah.id through a cached Worker proxy (`src/features/donations/region.ts`); wilayah.id
   sends no CORS headers. The wilayah app is meant to offer a compatible shape.
 - Nothing on `main` or other branches provides Indonesian region data, courier rates, carts, or customer accounts.
+  For Paket A: reviews, consent bar, Meta and GA4 (`usecase/kioslink`), TikTok tag (`usecase/donations`, commit `d3d878b177`,
+  no longer in its tree), sitemap (`usecase/urunjawab`, `usecase/blog`).
   Reusable: R2 media (`usecase/event` `src/features/event/media.ts`, `app/image.ts` for browser resize), Duitku
   (`usecase/event`, `usecase/infaqlink`, `usecase/donations`), QRIS matching (`usecase/qris-bridge`), email (`mail`
   plugin on `main`), password and attempt helpers (`src/features/auth/server.ts`).

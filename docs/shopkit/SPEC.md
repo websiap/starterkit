@@ -26,8 +26,9 @@ purpose, because they are what makes the move easy.
 
 Marketplace importers (Shopee, Tokopedia, Bukalapak, AliExpress, web scraping), courier online booking and pickup,
 COD courier service, the drag-and-drop page builder, multi-language, multi-currency, Android app, SMS, WhatsApp API
-bots, CS rotator, Google Merchant feed, custom fonts/HTML injection, store-per-tenant SaaS, Berdu's paid-plan quotas.
-Some return as later options (PLAN.md, "Later").
+bots, CS rotator, custom fonts/HTML injection, store-per-tenant SaaS, Berdu's paid-plan quotas.
+Some return as later options (PLAN.md, "Later"). The Google Merchant feed was on this list until 2026-12-26, when the user
+approved it: see "Paket A".
 
 ## Feasibility
 
@@ -44,7 +45,7 @@ Some return as later options (PLAN.md, "Later").
 | Region search to kecamatan + kode pos | Yes | Open dataset loaded into SQLite (see Shipping). |
 | Courier rates for many couriers ("Kurir Indonesia") | Later | Needs a paid rate provider (e.g. Biteship). The core uses manual courier rates per region (decided 2026-12-12). |
 | Custom courier (rates per region, "Dihitung oleh Staf"), Gratis Ongkir | Yes | |
-| Online booking, pickup, live tracking, AWB print for JNE | Later / partly | Provider order API is possible later; tracking link per courier first. |
+| Online booking, pickup, live tracking, AWB print for JNE | Later / partly | Provider order API is possible later; a tracking link per courier first (promised here since 2026-12-12, not built yet: "Paket A"). |
 | COD | Later | Only as "Bayar di Tempat" marked by staff (own delivery); no courier COD. |
 | Bank transfer with kode unik, buyer "Konfirmasi Pembayaran" with proof, staff confirm | Yes | Core. |
 | Payment gateway (Duitku/Midtrans/iPaymu) | Done (Duitku) | Pembayaran Online: Duitku's hosted page (QRIS, VA, e-wallet). |
@@ -65,6 +66,11 @@ Some return as later options (PLAN.md, "Later").
 | Newsletter, Blog | Later | Blog as Markdown. |
 | Import Excel in Berdu's format | Yes | |
 | Export | Yes | Own CSV/XLSX; Berdu's export format is unknown (download did not work on the trial). |
+| Rating & Review | Yes, optional | "Paket A". Berdu shows only a switch; the rules are our own. |
+| Facebook Pixel, Tiktok Pixel, Google Analytic | Yes, optional | "Paket A". One id each, in the browser only. |
+| Google Merchant (product feed), Google Webmaster (site verification), sitemap | Yes | "Paket A". The feed also serves Meta's and TikTok's catalogs. |
+| Checkout Links | Yes | Links are read since Phase 9; the admin page that makes them is in "Paket A". |
+| FB Conversion API | Later | Needs an access token and sends hashed buyer data. |
 | Berdu public API import | Later | Needs the seller's Berdu app id/secret; optional. |
 | Custom domain | Outside the app | Set in the Cloudflare dashboard. |
 
@@ -100,6 +106,8 @@ Sidebar, in Berdu's order, with Berdu's labels (sub-items indented):
 | Laporan | `/admin/reports/sales` |
 | · Penjualan, Riwayat Stok, Riwayat Email | `/admin/reports/sales`, `/admin/product/stock/all/all`, `/admin/email/history` |
 | Tampilan | `/admin/design/overview` (store look, template texts) |
+| Apps | `/admin/app/checkoutLinks` |
+| · Checkout Links, Pelacakan, Google Merchant | `/admin/app/checkoutLinks`, `/admin/app/tracking`, `/admin/app/googleShopping` ("Paket A") |
 | Pengaturan | `/admin/settings/general` |
 | · General, Pembayaran, Pengiriman, Staf | `/admin/settings/general`, `/admin/payment/list`, `/admin/shipping/method/list`, `/admin/users` (starter) |
 
@@ -285,6 +293,9 @@ picker, cart, checkout, account), following `usecase/event`'s site entry. Mobile
 | `/akun`, `/akun/masuk`, `/akun/daftar`, `/akun/lupa-password` | Customer area: profile, addresses, orders, password |
 | `/checkout/new?p[0][id]=…` | Berdu checkout-link format, turned into a filled cart (migration) |
 | `/product/:slug` | Redirect to `/produk/:slug` (old Berdu links) |
+| `/produk/:slug/ulasan` | Every shown review of a product ("Paket A") |
+| `/terima-kasih` | After payment, only when tracking may run ("Paket A") |
+| `/sitemap.xml`, `/robots.txt`, `/feed/:token.xml` | For search engines and product catalogs ("Paket A") |
 
 **Checkout**:
 1. **Data Pembeli**: email (or signed-in customer, prefilled), Nama, Telepon (WhatsApp), region search "Kecamatan,
@@ -301,7 +312,7 @@ ongkir, kode unik, total. **Buat Pesanan** re-checks stock, prices, discounts, a
 **Invoice page**: status badge, "Bayar sebelum …", amount with kode unik and copy buttons, bank accounts,
 **Konfirmasi Pembayaran** (form: tanggal, rekening tujuan, bank asal, nama pemilik rekening, jumlah, bukti transfer
 optional image), **Batalkan Pesanan** while unpaid, **Minta Refund** after payment (alasan), tracking number with a
-courier tracking link once shipped, WhatsApp button to the store.
+courier tracking link once shipped (the link: "Paket A"), WhatsApp button to the store.
 
 ## PO List (optional)
 
@@ -386,6 +397,306 @@ months without orders.
 13. A period's report equals its paid orders and changes after a refund; a partner moved after closing counts in the old group.
 14. Unmet demand changes no list, quota, or bill.
 
+## Paket A: promosi dan kepercayaan
+
+Status: **draft (2026-12-26), waiting for the user's review.** The user approved the five parts on 2026-12-26; every rule
+below is a proposal until the review. What the user should look at first is under "Decisions" and "Open questions".
+
+Reused: the review rules and SQL of `usecase/kioslink` (`review.ts`, `reviews.ts`), its Meta Pixel and GA4 code with the
+consent bar and `/terima-kasih` (`tracking.ts`, `site/lacak.ts`), the TikTok tag of `usecase/donations` (commit `d3d878b177`,
+`public/tracking-tags.ts`), sitemap and robots of `usecase/urunjawab`, the XML escaping and RSS of `usecase/blog`, and
+Shopkit's own `AddProduct` picker, `parseCheckoutLink`, and `reserveAttemptKeys`. `main` has none of these.
+
+### Rating & Review (Ulasan)
+
+Berdu shows only an "Aktif" switch, so these rules are ours.
+
+**Optional.** Setting `shopkit.reviews`, default off, a Fitur box "Rating & Review" on Pengaturan > General. Off: no stars, no
+section, no form, no admin tab, `/produk/:slug/ulasan` answers 404, and the API refuses. Nothing is deleted.
+
+**Who.** Whoever holds the order's invoice link (number and secret), for a product in that order. That covers guests, who
+are most buyers, and signed-in customers, whose order list opens the same page. The form is on the invoice page, section
+**Beri Ulasan** (`#ulasan`), one row per product. Products from a bundle or a PO List order count like any other.
+
+**When.** The form opens when the goods have had time to arrive:
+
+| Order | Opens |
+|---|---|
+| Terbayar, Semua Sampai | At once |
+| Terbayar, Semua Terkirim | 3 days after the last shipment (many stores never press Tandai Sampai) |
+| Terbayar, shipping Tidak Perlu (digital) | At once |
+| Bayar di Tempat, Semua Sampai | At once |
+| Anything else: unpaid, partly shipped, refund requested or done, returned, cancelled | Closed |
+
+A product the store refunded alone, or that is hidden or deleted, has no form. A review written before a refund stays, and can
+still be changed or deleted. There is no last day.
+
+**What.** 1 to 5 stars, text (optional, up to 1,000 characters), and a display name (up to 40; prefilled with the buyer's
+first name) or **Sembunyikan nama**, shown as "Pembeli". **One review per order and product.** Not per email: a guest may type
+any email at checkout, and would then change someone else's review. A buyer who orders again may review again. The buyer
+may change or delete a review at any time. Saving is limited to 20 per visitor in 15 minutes.
+
+**No photos in this version.** They need public uploads from people without an account, checking by staff before anyone
+sees them, and R2 space the store pays for. The table leaves room for them.
+
+**Moderation.** A review shows at once. Staff cannot write, change, or delete one. They can:
+
+- **Sembunyikan**, with a reason: Kata kasar, Data pribadi, Spam atau promosi, Bukan tentang produk. There is no reason for a low
+  rating, and the form says so: "Rating rendah saja bukan alasan untuk menyembunyikan." Who hid it, when, and why stay with it.
+- **Tampilkan** again.
+- **Balas**: one public reply, up to 500 characters, which can be changed or removed.
+
+A hidden review stays hidden when the buyer changes it. When the buyer deletes it, its text is really gone, but the row
+stays, so a new one for that order and product starts hidden too. The buyer is told on the invoice page: "Ulasanmu
+disembunyikan toko."
+
+**Where ratings show.**
+
+- Product cards (home, lists, categories, catalogs): star, average with one decimal, and number, once there is one.
+- Product page: average and number under the name, and a section **Ulasan** with the 5 newest and their replies.
+- `/produk/:slug/ulasan`: all, 20 per page, newest first, `noindex`.
+- Search engines: the product page carries `Product` data (JSON-LD: name, image, price range, and the rating when at least one
+  review shows). The numbers equal those on the page.
+- Not on bundles, in the cart, or in the Google feed (Google takes ratings through a separate program).
+
+The average and number count shown reviews only. Text is plain: HTML shows as typed, links are not clickable. No public
+page or API holds the buyer's email, phone, order number, or secret.
+
+**Admin.** Produk gets a tab **Ulasan** (`/admin/product/review`): newest first, tabs Semua / Tampil / Disembunyikan, filter by
+stars and product. A row shows product, stars, text, display name, and order number.
+
+**Asking for a review.** The variable `{{ review_link }}` (Berdu's name; the invoice page at `#ulasan`) in order emails and
+WhatsApp templates, and one new WhatsApp template "Minta Ulasan". Staff send it by hand; no automatic email yet. With the
+feature off the variable is empty.
+
+Errors: "Pilih 1 sampai 5 bintang.", "Ulasan maksimal 1.000 karakter.", "Nama tampilan maksimal 40 karakter.", "Balasan maksimal
+500 karakter.", "Pilih alasan menyembunyikan.", "Pesanan ini belum bisa diulas.", "Terlalu banyak percobaan. Coba lagi nanti."
+
+**Data.** `shopkit_reviews` (product, order, rating, body, name, reply, replied_at, hidden_reason, hidden_by, hidden_at, deleted_at,
+created_at, updated_at; order and product unique together; an index on product, shown, id). `shopkit_products.review_count` and
+`review_sum`, changed in the same write as the review. A duplicated product starts at 0.
+
+### Pelacakan (Facebook Pixel, Tiktok Pixel, Google Analytic)
+
+`/admin/app/tracking`: **Facebook Pixel ID**, **Tiktok Pixel ID**, **Google Analytics ID**, one each. Ids only, never a script. All
+empty (default): pages are what they are today. Errors: "Facebook Pixel ID hanya angka, 6 sampai 20 digit.", "Tiktok Pixel ID hanya
+huruf besar dan angka.", "Gunakan ID berformat G-XXXXXXXXXX."
+
+**Consent**, as in kioslink. **Kapan pelacakan dimulai**: "Tanya pengunjung dulu" (default) requests nothing from Meta, TikTok, or
+Google before the visitor agrees; "Langsung" loads the tags at once. In the first mode a bar names the services in use, with
+two equal buttons, **Izinkan** and **Tolak**. The choice stays in that browser for 180 days. "Pengaturan privasi" in the footer
+changes it; withdrawing also removes the services' cookies. A refusal holds in both modes. The shop works the same.
+
+**Events.**
+
+| Moment | Meta | TikTok | GA4 |
+|---|---|---|---|
+| A page with tags opens | `PageView` | page view | `page_view` |
+| Product or bundle page | `ViewContent` | `ViewContent` | `view_item` |
+| Search on `/produk` | `Search` | `Search` | `search` |
+| Tambah ke Keranjang, Beli Sekarang | `AddToCart` | `AddToCart` | `add_to_cart` |
+| Checkout opens with items | `InitiateCheckout` | `InitiateCheckout` | `begin_checkout` |
+| Buat Pesanan succeeded | `AddPaymentInfo` | `AddPaymentInfo` | `add_payment_info` |
+| Purchase counts (below) | `Purchase` | `Purchase` | `purchase` |
+
+Sent with it: product code and name, quantity, price, total, `IDR`, the search words, and an event id. Never the email, name,
+phone, address, note, coupon, order number, or secret. Meta's automatic button data and Google's ad signals are off. The help
+text asks the seller to leave "automatic advanced matching" off at Meta and TikTok: it can read what a buyer types at checkout.
+Berdu also sends Lead for a new account; Shopkit does not, because account pages run no tags.
+
+**When a Purchase counts.** At the first of these, as Berdu does with the buyer's first payment confirmation:
+
+- Bank transfer: the buyer sent **Konfirmasi Pembayaran**, or staff marked the order Terbayar.
+- Pembayaran Online: the order is Terbayar.
+- Bayar di Tempat: the order is made.
+
+In short: the order is Bisa Dikonfirmasi, Terbayar, or Bayar di Tempat when the buyer has its invoice page open. Waiting for staff to
+confirm would lose most transfers, since the buyer has left by then. The value is the order's total. A later rejection or
+refund does not take it back. So these numbers never equal Laporan Penjualan, which stays the true count; the page says so.
+
+**Once per order.** The invoice page asks the server to count the order; the Durable Object marks it (`shopkit_orders.tracked_at`) and
+answers what to send only the first time, whatever the browser or device. If that one browser then blocks the tag, the
+purchase is lost rather than counted twice. Not counted: orders from staff drafts, orders older than 30 days, and every order
+made before this feature (orders do not record that they came from a draft, so Tetapkan Order and the migration mark them).
+Nothing is asked, and nothing marked, when tracking is not allowed in that browser.
+
+**Where tags run.** `/`, `/produk`, product, review, category, catalog, and bundle pages, `/halaman/:slug`, `/keranjang`, `/checkout`,
+and `/terima-kasih`. Never on `/invoice/…`, `/akun/…`, `/konfirmasi`, `/checkout/pulihkan/…`, `/daftar-reseller`, or `/admin`:
+
+- The invoice's address holds the order's secret, and all three tags send the page's address. So the invoice page opens
+  `/terima-kasih` once, with a **Kembali ke pesanan** button; the amount and items go through `sessionStorage`, not the address.
+- Every storefront page without tags sends `Referrer-Policy: strict-origin`, or the next page's tag would read the secret (or a
+  reset or recovery link) as the page the visitor came from.
+
+### Sitemap and robots
+
+- `/sitemap.xml`: home, `/produk`, products, categories and catalogs with at least one product, bundles, `/paket`, and public
+  Halaman Tambahan. Products and pages have their last change. Left out: hidden, link-only, and archived products, those with "hide from
+  search", sold-out ones while the store hides them, reviews pages, and searches.
+- `/robots.txt`: names the sitemap and keeps `/admin`, `/api/`, `/akun`, `/checkout`, `/invoice/`, `/keranjang`, and `/feed/` out.
+- Always on; no setting. Addresses come from the request, so a store on two domains answers each with its own.
+
+### Google Merchant (product feed)
+
+`/admin/app/googleShopping`: **Aktif** (default off), the feed's address with **Copy Teks**, **Buat alamat baru**, how many items it
+holds, which products are left out and why, and **Kode verifikasi Google** (the site verification Merchant Center asks for,
+Berdu's Google Webmaster; a `<meta>` on the home page).
+
+**Address.** `/feed/<32 random characters>.xml`. Berdu protects its feed with a password; an address nobody can guess does the
+same and fits in one field at Google, Meta, and TikTok. Off or a wrong address answers 404 before any product is read.
+
+**Contents.** RSS 2.0 with Google's `g:` fields, which Meta's catalog also reads. One item per combination that has a price:
+
+| Field | Value |
+|---|---|
+| `id` | `P-7gFhC` without variations, `P-7gFhC-2-5` with (the option ids); the same ids the tracking events send |
+| `item_group_id` | `P-7gFhC`, only with variations |
+| `title` | Product name, with variations also "· L, Hitam"; at most 150 characters |
+| `description` | The description as plain text, or the name when empty; at most 5,000 characters |
+| `link` | `/produk/:slug`, with variations `?v=0:2,1:5` (the notation of checkout links), which opens with that combination chosen |
+| `image_link`, `additional_image_link` | The first image, then the others |
+| `price`, `sale_price` | Harga coret and price, or only the price. With Jumlah Minimal above 1: the total for that quantity |
+| `availability` | See below |
+| `color`, `size` | From a group named Warna or Ukuran |
+| `product_type`, `condition`, `identifier_exists` | Category name, `new`, `no` (Shopkit has no brand or GTIN fields) |
+
+- **Hidden products never appear**: Tersembunyi, link-only, archived, and "hide from search" are left out. So are digital products,
+  bundles, products without an image or price, and Pre Order products without a coming date (Google wants a date for them).
+- **Availability**: `in_stock` when a buyer can order the combination, also when "Tetap bisa dibeli walau stok habis" allows it;
+  `out_of_stock` when not; `preorder` with its date for a Pre Order with a Perkiraan siap ahead. A sold-out product leaves the feed
+  only when the store hides sold-out products.
+- **Never in it**: reseller prices, cost prices, stock counts, SKUs, tags, and staff notes.
+- The product page answers a `?v=` address with that combination's price already in the HTML, because Google compares the two.
+- At most 2,000 items; the page says when some are left out. The number is measured in the build and may go up.
+
+### Checkout Links
+
+`/admin/app/checkoutLinks`. Reading such links exists since Phase 9 (`checkout-link.ts`, `/checkout/new`); nothing in admin makes one
+(checked 2026-12-26). The page: add products with variation and quantity (up to 50 lines, 1,000 each), a coupon code, the
+link, **Copy Teks**, and **Buka**. The link is made in the browser in Berdu's format; nothing is stored, and there is no list of
+earlier links, like Berdu.
+
+- It warns when a product is hidden or sold out, or a coupon is unknown, and always says that deleting a product or variation breaks
+  the link. Bundles cannot be in one (Berdu's format has no place for them).
+- `/checkout/new` keeps `utm_*`, `gclid`, `fbclid`, and `ttclid` when it opens Checkout; today they are lost, and with them where the
+  buyer came from.
+
+### Tracking link per courier (Lacak)
+
+The invoice page has only **Salin resi** and admin only the number (checked 2026-12-26), though this spec promises a link.
+
+- **Known couriers** by name: JNE, J&T, SiCepat, AnterAja, Pos Indonesia, TIKI, Ninja, Lion Parcel, SPX, ID Express, Wahana. The shipment's
+  courier text decides ("JNE REG" is JNE). The list is one pure file. An address goes in only after a real resi or the
+  courier's own page has proved it: a search on 2026-12-26 found no official form for links with the number in them. A
+  courier without one opens its tracking page, and the number is copied.
+- **Own couriers**: a field **Alamat lacak** on the courier form, for example `https://contoh.id/lacak?resi={{ tracking_code }}`. It wins
+  over the known list for shipments whose courier text is that courier's name. Error: "Alamat lacak harus diawali https://."
+- An unknown courier without an address shows what it shows today.
+- **Lacak** appears beside each resi on the invoice page, and in the order detail for shipments and returns. `{{ tracking_link }}` joins
+  the variables, and the default "Order Dikirim" email uses it; templates staff saved are not changed.
+- The link opens in a new tab without a referrer: the invoice's address must not reach the courier.
+
+### Access for limited staff
+
+New permissions; nobody limited gets them by itself. Routes without a rule stay refused.
+
+| Permission | Allows |
+|---|---|
+| `review.view` Lihat ulasan | The Ulasan tab, with order numbers |
+| `review.moderate` Sembunyikan dan balas ulasan | Hide, show, reply; includes `review.view` |
+| `settings.marketing` Pelacakan dan Google Merchant | Both pages; the feed's address is shown only here |
+
+Existing ones cover the rest: Checkout Links needs `product.view`, Alamat lacak `settings.shipping`, the switch for reviews
+`settings.general`. Whoever may see an order sees its Lacak link.
+
+### Cost and caching (Free Plan)
+
+Rows for a store with 500 products, 3 images and 4 combinations each. Limits: 5,000,000 rows read and 100,000 written a day.
+
+| What | Cache | Rows |
+|---|---|---|
+| Stars on cards | The storefront cache of today | 0 more: number and sum are on the product's row, never counted for a visit |
+| Product page | Same, and 60 seconds in the browser | Up to 6 more when it is rebuilt |
+| `/produk/:slug/ulasan` | First page in Durable Object memory; 60 seconds in the browser | At most 21 reviews per page, by the last id, not `OFFSET` |
+| Saving a review | It changes the stars on the cached cards and drops only that product's page, not the whole cache | About 6 written |
+| Tracking | Ids are in the HTML, the same for everyone, so pages stay publicly cached | 0; per counted order 1 written, 1 request, and the page `/terima-kasih` |
+| `/sitemap.xml`, `/robots.txt` | 1 hour in the browser and in the Worker's memory; Durable Object memory | About 1,500 per rebuild |
+| The feed | Durable Object memory, up to 1 hour | About 7,500 per rebuild |
+| Checkout Links, Lacak | | 0 for links; the few courier rows for Lacak |
+
+- The sitemap and feed have their own cache. A write to products, categories, catalogs, bundles, pages, or settings clears it. **An
+  order does not**, so stock in the feed may be an hour old; catalogs fetch it about once a day.
+- Memory is lost when the Durable Object sleeps. Three services fetching the feed every hour, always rebuilt, read 540,000
+  rows a day: 11% of the limit. Only holders of the address can cause it.
+- 100,000 visits a day add no rows. 1,000 orders and 200 reviews a day write about 2,200 rows more.
+- Workers Free allows 10 ms of CPU per request, and Cloudflare's pages do not say plainly whether that also holds inside a
+  Durable Object. Building a 2,000-item feed is therefore measured before the limit of 2,000 is final.
+
+### Decisions (proposed 2026-12-26, not confirmed)
+
+1. **The invoice link is the proof of purchase**, one review per order and product. A store owner also has that link, so a
+   dishonest one could review their own goods; no self-hosted shop can prevent that, and "Ulasan" promises nothing more.
+2. **Reviews show at once**; hiding needs a reason, and a low rating is not one. (The user chose showing at once for kioslink.)
+3. **No review photos** in this version.
+4. **A Purchase counts at the buyer's payment confirmation**, not at the staff's. Berdu's rule.
+5. **Visitors are asked before tracking** unless the seller chooses otherwise. (As in kioslink.)
+6. **Tags may run on the checkout page, never on invoice and account pages.** (As in kioslink.)
+7. **One id per service, no server-sent events, no Tag Manager.** Berdu takes several pixels.
+8. **No Content-Security-Policy in this package.** kioslink added one; here Turnstile and other parts would need testing under it.
+   The list of pages that may run tags, with its test, does the job.
+9. **One feed for Google, Meta, and TikTok**, one item per combination, protected by its address.
+10. **A menu Apps** between Tampilan and Pengaturan, where a Berdu user looks for these. Ulasan is under Produk: it is daily work.
+
+### Not included
+
+Review photos, an automatic "please review" email, reviews imported or typed by staff, sorting by rating, several pixels per
+service, Google Tag Manager, the Conversions API and TikTok's Events API, brand and GTIN fields, Google's product ratings
+program, live tracking inside the invoice page, a list of saved checkout links, and QR codes for them.
+
+### Acceptance (Paket A)
+
+A Vitest test through `call()` or `Db` RPC, unless marked (browser).
+
+| Id | Check |
+|---|---|
+| TC-01 | Reviews off (default): no stars, section, form, or admin tab; the page answers 404 and the API refuses. On again: earlier reviews are back. |
+| TC-02 | The form opens and closes exactly as in the table under "When", also one minute before and after the 3 days. |
+| TC-03 | A wrong number or secret, or a product not in that order, answers 404. Bundle and PO List items work; a hidden, deleted, or refunded product has no form. |
+| TC-04 | A second save for the same order and product replaces the first; another order of the same buyer adds one. |
+| TC-05 | Each review rule refuses with its message; HTML in a review or reply shows as text. |
+| TC-06 | Average and number stay right after adding, changing, hiding, showing, and deleting. A hidden review stays hidden after a change, and after deleting and writing again; the deleted text is in no table. |
+| TC-07 | No public page or API holds the reviewer's email, phone, order number, or secret; a hidden name shows "Pembeli". |
+| TC-08 | Hiding without a listed reason is refused. No route lets staff write a review or change its stars or text. |
+| TC-09 | Saving a review updates the stars on cached lists without reading the product tables again; a reviews page reads at most 21 review rows. |
+| TC-10 | The product's JSON-LD has a rating only with a shown review, and equals the page's numbers. |
+| TC-11 | A restored backup brings back reviews, replies, hidden ones, and the numbers on the products. |
+| TC-12 | `parseCheckoutLink` reads every link the generator makes, with 0 to 3 variation groups, 50 lines, and a coupon with special characters. |
+| TC-13 | (browser) A link made in admin opens Checkout with those items and the coupon, and keeps `utm_source`. |
+| TC-14 | Every known courier name, with and without a service, gives its address with the number encoded; an own courier's address wins; an unknown one gives none; only `https://` is accepted. |
+| TC-15 | An order in two shipments has two right links on the invoice page and in the order detail; `{{ tracking_link }}` is filled in, and empty without a resi. |
+| TC-16 | The sitemap holds exactly the pages listed, and none of those left out; it is valid XML; robots.txt names it. |
+| TC-17 | Without ids no page holds tracking data, a bar, or a foreign host. A malformed id is refused with its message. |
+| TC-18 | With ids, a page's HTML is the same with and without cookies and still publicly cached. |
+| TC-19 | Invoice, account, confirmation, recovery, and reseller signup pages never hold tracking data, and send `Referrer-Policy: strict-origin`. |
+| TC-20 | An order counts once: at Bisa Dikonfirmasi, Terbayar, or Bayar di Tempat, also with two requests at the same time. Unpaid, cancelled, draft, and old orders, and wrong secrets, count nothing. The answer holds no order number, secret, or buyer data. |
+| TC-21 | (browser) Before consent and after a refusal nothing goes to Meta, TikTok, or Google. After consent each event of the table is sent, `Purchase` once, and no request holds buyer data, an order number, or a secret. |
+| TC-22 | The feed answers 404 when off or with a wrong address, without reading products; after "Buat alamat baru" the old address is gone. |
+| TC-23 | A product with 2 groups gives one item per priced combination, with the right id, group, price, harga coret, and total for its Jumlah Minimal; reseller and cost prices, stock counts, and SKUs are nowhere in the file. |
+| TC-24 | Every kind of product that is left out is absent, and the admin page counts it with its reason. |
+| TC-25 | Availability is right for tracked, untracked, sold-out, backorder, and Pre Order products, and when the store hides sold-out ones. |
+| TC-26 | For every feed item, the page at its `link` holds the same price in the HTML from the server. The id equals what the tracking events send. |
+| TC-27 | An order does not rebuild the feed or sitemap; a product change does. |
+| TC-28 | Limited staff without the permission are refused by each new route and see no menu for it; `review.moderate` includes `review.view`. |
+| TC-29 | (deployed) Merchant Center reads the feed without errors in its format, and the largest feed stays within the plan's CPU limit. |
+
+### Open questions
+
+1. Does a Purchase count at the buyer's confirmation (recommended, Berdu's rule) or only when the order is Terbayar?
+2. Do reviews show at once (recommended) or only after staff approve them?
+3. Is a version without review photos fine (recommended)?
+4. Ask visitors before tracking by default (recommended), or start at once? Berdu's pages show no such choice.
+5. Is a new menu **Apps** right (recommended), or do these pages go under Pengaturan?
+
 ## Notifications
 
 - **Email** through the starter's `mail` plugin (own SMTP; off until configured). Buyer pages promise an email only
@@ -403,7 +714,8 @@ months without orders.
   `discounts`, `discounts_total`, `discount_N_name`, `discount_N_total`, `discount_shipping_total`, `shipping_cost`,
   `shipping_method`, `shipping_status`, `shipping_firstname`, `shipping_lastname`, `shipping_phone`,
   `shipping_province`, `shipping_city`, `shipping_district`, `shipping_address`, `shipping_zipcode`, `tracking_code`,
-  `tracking_code_courier`, `customer_notes`, `staff_name`, `weight`. Unknown variables are left as typed. Spaces
+  `tracking_code_courier`, `customer_notes`, `staff_name`, `weight`; with "Paket A" also `review_link` (Berdu's) and
+  `tracking_link` (ours). Unknown variables are left as typed. Spaces
   inside braces are optional (`{{order_id}}` works).
 
 ## Shipping
@@ -482,6 +794,7 @@ the store's time zone. Public codes (`P-…`, `C-…`) are random base-62 string
 - `regions` (code, level, parent, name, normalized), `postal_codes` (kecamatan, code). Not in backups if loaded
   from the bundled asset (`rowlessTables`), since they can be reloaded.
 - `rate_cache` (short-lived, `rowlessTables`). `templates` (email and WhatsApp).
+- Paket A: `reviews`; `products.review_count` and `review_sum`; `orders.tracked_at`; `couriers.tracking_url`.
 - Settings through the starter's `settings.ts` (General, Pembayaran, Pengiriman, Tampilan options).
 
 ## Server shape
