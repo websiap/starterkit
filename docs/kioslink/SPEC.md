@@ -1,6 +1,6 @@
 # Kioslink: requirements and design
 
-Status: version 1 (sections 1 to 15) approved by the user on 2026-12-16. Version 2 (sections 16 to 24): **draft (2026-12-26), waiting for the user's approval**.
+Status: version 1 (sections 1 to 15) approved by the user on 2026-12-16. Version 2 (sections 16 to 25) approved by the user on 2026-12-26.
 
 Kioslink is a self-hosted "link in bio" storefront for one creator per installation: a mobile page made of blocks, selling digital products with automatic payment or bank transfer. The reference product is lynk.id (behaviour only, never its code, text, images, themes, name, or logo); observations in [`research/lynk-id.md`](research/lynk-id.md). Build order: [`PLAN.md`](PLAN.md). Screens: [`prototypes/`](prototypes/index.html); this file wins on any disagreement.
 
@@ -16,7 +16,7 @@ Version 1:
 
 Later (planned, not in version 1): events with tickets and check-in, video courses, blog, appointments, supports, affiliate links, email and phone collection, physical products; cart; landing page builder; public API and webhooks; staff accounts.
 
-Version 2 (draft, sections 16 to 24): flash sale, product add-ons, reviews, Meta Pixel and GA4, importing products through lynk.id's Open API.
+Version 2 (sections 16 to 25): flash sale, product add-ons, formatted product descriptions, reviews, Meta Pixel and GA4, importing products through lynk.id's Open API.
 
 Out of scope unless the user asks: a multi-creator platform, holding money for others, a cross-seller affiliate catalogue, clip campaigns, hosting video, WhatsApp or Instagram automation, follower counts.
 
@@ -205,19 +205,19 @@ Plus: `bun run check` and `bun run test` pass.
 
 ---
 
-# Version 2: complete the digital product (draft)
+# Version 2: complete the digital product
 
-**Draft (2026-12-26), waiting for the user's approval.** Sections 1 to 15 stay as approved; a rule below that changes one of them says so. The user chose the five features; every rule here is a recommendation until approved. The choices only the user can make are in section 23.
+Approved by the user on 2026-12-26. Sections 1 to 15 stay as approved; a rule below that changes one of them says so. The decisions are in section 23.
 
 ## 16. Scope and access of version 2
 
-Five features: flash sale (17), product add-ons (18), reviews (19), Meta Pixel and GA4 (20), product import from lynk.id (21).
+Six features: flash sale (17), product add-ons (18), reviews (19), Meta Pixel and GA4 (20), product import from lynk.id (21), formatted product descriptions (25).
 
 Not in version 2: a cart, product variants, a flash sale across several products at once, review photos, a "please review" email, Google Tag Manager, TikTok, events sent to Meta or Google by the server, import of anything but digital products.
 
 | Role | Sees | Changes |
 |---|---|---|
-| Creator | Everything below under `/admin` | Flash sales, add-ons, import; hides and answers reviews, never edits or writes one; tracking ids |
+| Creator | Everything below under `/admin` | Flash sales, add-ons, descriptions, import; hides and answers reviews, never edits or writes one; tracking ids |
 | Buyer (email session) | Files of the add-ons they paid for; their own reviews | Their own review of a product they paid for |
 | Visitor | A running flash sale, add-ons, shown reviews | Picks add-ons at checkout; allows or refuses tracking |
 
@@ -234,7 +234,8 @@ All in the `kios` plugin; money and times as in section 3.
 - `kios_order_addons`: (order, add-on) primary key, name and price as they were.
 - `kios_reviews`: product, email, order, rating, body, name (empty = hidden name), reply, replied_at, hidden, created_at, updated_at; (product, email) unique. `kios_products.show_reviews`, `review_count`, `review_sum` (shown reviews only).
 - `kios_products.source_ref` (`lynk:<block_id>`, unique among products not deleted) and `import_notes` (JSON, the to-do list of an imported product).
-- Tracking adds no table: two settings, and the choice stays in the visitor's browser.
+- `kios_products.description_html` (sanitised, null until the product is saved once in version 2); `description` keeps the plain text of before.
+- Tracking adds no table: three settings, and the choice stays in the visitor's browser.
 - `subtotal` of an order becomes unit price × quantity + add-ons. The table's rule `total = subtotal - discount + unique code` stays.
 
 ## 17. Flash sale
@@ -250,7 +251,7 @@ A lower price for a limited time, on one product. In the product form, right aft
 - A voucher cannot be used on a product while its flash sale runs, and shown vouchers are hidden then.
 - The sale can be changed while it runs (units sold so far stay counted) and ended early with **Hentikan flash sale**. After it ended, the form starts a new one. The order detail marks an order made at a sale price.
 - Duplicating a product does not copy its flash sale.
-- Caching: a cached page may never outlive a price change. When a sale starts or ends within the page's cache time (60 seconds, plus 300 seconds of serving it stale), `max-age` ends at that moment and `stale-while-revalidate` is left out. The countdown uses the visitor's clock and reloads the page at zero; a wrong clock changes only what the countdown says, never the price.
+- Caching: a cached page may never outlive a price change. When a sale starts or ends within the page's cache time (60 seconds, plus 300 seconds of serving it stale), `max-age` ends at that moment and `stale-while-revalidate` is left out. The countdown uses the visitor's clock. At zero the product page reloads; the checkout puts the selling price back in place, so nothing typed is lost. A wrong clock never changes the price of an order.
 
 Errors in the form: "Flash sale hanya untuk produk dengan harga tetap di atas Rp1.000.", "Harga flash sale minimal Rp1.000.", "Harga flash sale harus lebih rendah dari harga jual.", "Waktu mulai dan berakhir wajib diisi.", "Waktu berakhir harus setelah waktu mulai.", "Waktu berakhir sudah lewat.", "Kuota flash sale harus angka 1 sampai 1.000.000, atau kosong."
 
@@ -295,10 +296,15 @@ Errors: "Pilih 1 sampai 5 bintang.", "Ulasan maksimal 1.000 karakter.", "Nama ta
 
 The creator fills in two ids on Pengaturan, section **Pelacakan iklan**: Meta Pixel ID (6 to 20 digits) and Google Analytics ID (`G-…`). Ids only, never a script. Empty means nothing is loaded and nothing is asked. Errors: "Meta Pixel ID hanya angka, 6 sampai 20 digit.", "Gunakan ID berformat G-XXXXXXXXXX."
 
-**Consent.** Nothing is requested from Meta or Google, and no cookie of theirs is set, before the visitor agrees.
+**Consent.** The creator chooses under **Kapan pelacakan dimulai** in the same section:
 
-- A bar at the bottom, naming only the services in use: "Toko ini ingin memakai Meta Pixel dan Google Analytics untuk mengukur iklan dan kunjungan." with two equal buttons, **Izinkan** and **Tolak**. The shop works the same either way.
-- The choice stays in that browser for 180 days (`localStorage`), never on the server. "Pengaturan privasi" in the footer changes it; withdrawing also removes the `_fbp`, `_fbc`, and `_ga` cookies.
+- **Tanya pengunjung dulu** (default): nothing is requested from Meta or Google, and no cookie of theirs is set, before the visitor agrees.
+- **Langsung**: the tags load on the first page, without a bar. Help text: "Langsung berarti Meta dan Google menerima data kunjungan sebelum pengunjung diminta izin; menjelaskannya kepada pengunjung menjadi tanggung jawab Anda."
+
+A refusal stored in the browser is respected in both modes, also after the creator switches. An earlier agreement stays valid. Everything below (what is sent, where tags may run, security headers, caching) is the same in both modes.
+
+- In "Tanya pengunjung dulu", a bar at the bottom, naming only the services in use: "Toko ini ingin memakai Meta Pixel dan Google Analytics untuk mengukur iklan dan kunjungan." with two equal buttons, **Izinkan** and **Tolak**. The shop works the same either way.
+- The choice stays in that browser for 180 days (`localStorage`), never on the server. "Pengaturan privasi" in the footer, shown in both modes, changes it; withdrawing also removes the `_fbp`, `_fbc`, and `_ga` cookies.
 
 **What is sent.**
 
@@ -314,9 +320,9 @@ The creator fills in two ids on Pengaturan, section **Pelacakan iklan**: Meta Pi
 
 **Where tags may run.** The storefront, product, review, and checkout pages, and `/terima-kasih`. Never on `/pesanan/:number`, Area Pembeli, sign-in, or `/admin`, and never in the editor's preview.
 
-- The order page's address holds the order's secret (`?s=`), and both tags send the page's address. So `Purchase` is never sent from there. When the order page sees a paid order, the visitor agreed, and this browser has not counted the order yet, it opens `/terima-kasih` once: "Terima kasih, pembayaran diterima.", the product's success message, **Buka Area Pembeli**, and **Kembali ke pesanan**. The amount and product reach that page through `sessionStorage`, not its address. Opened without them, it shows the thanks and counts nothing.
+- The order page's address holds the order's secret (`?s=`), and both tags send the page's address. So `Purchase` is never sent from there. When the order page sees a paid order, tracking is allowed in this browser (agreed, or "Langsung" without a refusal), and it has not counted the order yet, it opens `/terima-kasih` once: "Terima kasih, pembayaran diterima.", the product's success message, **Buka Area Pembeli**, and **Kembali ke pesanan**. The amount and product reach that page through `sessionStorage`, not its address. Opened without them, it shows the thanks and counts nothing.
 - The event id is a hash made from the order's secret, so the same purchase counted on two devices carries one id. It cannot be turned back into the order.
-- A transfer confirmed later counts only when the buyer opens the order page again in the browser where they agreed. Numbers at Meta and Google are therefore lower than Statistik, which stays the true count.
+- A transfer confirmed later counts only when the buyer opens the order page again in a browser where tracking is allowed. Numbers at Meta and Google are therefore lower than Statistik, which stays the true count.
 
 **Security headers.** Storefront pages send no Content-Security-Policy today. Version 2 adds one to every page of the plugin:
 
@@ -326,7 +332,7 @@ The creator fills in two ids on Pengaturan, section **Pelacakan iklan**: Meta Pi
 - `https://connect.facebook.net` and `https://www.facebook.com` are allowed only when the Pixel id is set, and Google's hosts (`https://www.googletagmanager.com`, `https://*.google-analytics.com`, `https://*.google.com`) only when the GA4 id is set, and both only on pages that may run tags. The order page and Area Pembeli allow scripts, images, and connections of the site itself only, so there the browser blocks any tag.
 - The order page and Area Pembeli send `Referrer-Policy: strict-origin`. Without it, following a link from the order page to the storefront would hand the address with the secret to the tags there.
 
-**Caching.** The HTML is the same for every visitor; the choice is read in the browser. The public cache stays as it is. A changed id reaches pages within about a minute.
+**Caching.** The HTML is the same for every visitor; the choice is read in the browser. The mode is the store's, so it is in the HTML like the ids. The public cache stays as it is. A changed id reaches pages within about a minute.
 
 ## 21. Product import from lynk.id
 
@@ -342,7 +348,7 @@ Only `digital` products are imported. Courses, videos, content, chat, events, ph
 | At lynk.id | In Kioslink | When it does not fit |
 |---|---|---|
 | Name | Title | Cut at 100 characters, noted |
-| Description (HTML) | Description as plain text, with line breaks and list items kept | Images and formatting dropped, noted; cut at 50.000 |
+| Description (HTML) | Formatted description, through the sanitiser of section 25; images with an `http(s)` address stay where they are, noted | What the sanitiser drops is gone; longer than 100.000 characters: plain text only, noted |
 | Price, price before discount | Price, compare price | Below Rp1.000 (not 0) or above Rp100.000.000: not imported, with the reason |
 | Pay as you wish: minimum, suggested | Pay what you want | A suggested price below the minimum becomes the minimum |
 | Image | Image, copied to R2 | Not JPG, PNG, WebP, or GIF, over 2 MB, or unreachable: no image, noted |
@@ -356,7 +362,8 @@ Only `digital` products are imported. Courses, videos, content, chat, events, ph
 - The files or links of every product and add-on. The API does not give them. A product without a file or link cannot be shown: "Tambahkan minimal satu file atau link sebelum menampilkan produk ini."
 - The number in stock, when it is limited.
 - The price, if a sale was running: the API gives the price of that moment and not when the sale ends.
-- Images that did not fit, choices of questions, success message, button label, show window, layout.
+- Images inside descriptions: they still load from lynk.id's server, so upload them here before closing that account.
+- Product images that did not fit, choices of questions, success message, button label, show window, layout.
 - Vouchers, reviews, and statistics; hidden products; courses, events, and other types; link, text, image, and video blocks.
 - **Buyers and past orders.** The API has no list of them. Old buyers do not get an Area Pembeli here: they keep their access at lynk.id, so the seller should keep that account until every buyer has their files.
 
@@ -376,6 +383,7 @@ Estimates, counting one row for the table and one per index. Limits per day: 5 m
 | Add-ons | 1 per add-on in an order | up to 10 per product page rebuild; the files only in Area Pembeli |
 | Reviews | about 4 per review saved, 3 per hide or show | up to 11 per product page rebuild (count and average are stored on the product, never summed); 21 per page of all reviews |
 | Meta Pixel and GA4 | 0 | 0; one more Worker request per counted purchase |
+| Descriptions | 0 | 0: the same row, a longer text |
 | Import | up to about 30 per product, once | a few per product; 1 Worker request and 2 to 5 outgoing requests each |
 
 - 1.000 orders a day at a sale price with two add-ons each write about 3.000 rows more: 3% of the limit. 100 imported products write about 3.000 rows, once, in about two minutes.
@@ -383,27 +391,25 @@ Estimates, counting one row for the table and one per index. Limits per day: 5 m
 - Public pages keep today's caches (Durable Object memory, 30 seconds in the Worker, 60 seconds in the browser). An order or a review clears the first one; at 500 orders a day and a page of 30 products that is roughly 75.000 rows read, under 2% of the limit.
 - Files of add-ons and imported images count toward R2's free storage like today's files.
 
-## 23. Open questions for the user
+## 23. Decisions of version 2 (user, 2026-12-26)
 
-None is decided. Each has the recommendation that the text above follows; another answer changes the named section.
+Numbered on from section 14. Decision 11 (these features come after version 1) is carried out here.
 
-| # | Question | Recommendation |
-|---|---|---|
-| Q1 | May a voucher be used on a product during its flash sale? (17) | No. Two discounts on one order easily go below what the creator meant. |
-| Q2 | May a flash sale have its own quota ("20 pembeli pertama")? (17) | Yes, optional. |
-| Q3 | Is an add-on taken once per order, or once per unit of the product? (18) | Once per order; digital buyers nearly always buy one. |
-| Q4 | May an add-on have its own files, given only to those who bought it? (18) | Yes, optional. |
-| Q5 | Do reviews show at once, or after the creator approves? (19) | At once, with the option to hide. Only real buyers can write one, so spam is unlikely. |
-| Q6 | May the creator type in testimonials? The reference's product form has up to 10 reviews; the research does not say who writes them. (19) | No. "Ulasan" then always means a real buyer; testimonials fit in a text or image block. |
-| Q7 | Ask visitors before loading Meta and Google? (20) | Yes, always. It lowers the numbers, but nothing is sent about someone who did not agree. |
-| Q8 | May the tags run on the checkout page, where the buyer types their email? (20) | Yes, after consent, with automatic data off. Without it, ads that link straight to the checkout cannot be measured. The strict choice is no tags there. |
-| Q9 | Also send purchases to Meta from the server (Conversions API), so transfers confirmed later count? It needs an access token and sends data without the buyer's browser. (20) | Not now. Add it when creators who mostly sell by transfer ask for it. |
-| Q10 | One Pixel and GA4 id for the store, or one per product as in the reference? (20) | One for the store. |
-| Q11 | Import courses, videos, content, and products with variants as plain digital products? (21) | No, only `digital` without variants. The others would lose what makes them work. |
-| Q12 | May the admin page say "lynk.id"? The project rule is not to use the name or suggest a link. (21) | Yes, in plain text on the import page only, with the "tidak berafiliasi" sentence. |
-| Q13 | Product descriptions are plain text in the app today, although section 3 says sanitised HTML. Give them formatting and images, so imported descriptions keep theirs? (21) | Not in version 2. Import as plain text; formatting is a feature of its own, and the text block's editor and sanitiser can serve it later. |
-| Q14 | Clickable prototypes before the build, as in version 1? | Yes, for five screens: product form, product page, checkout, Area Pembeli with a review, and import. |
-| Q15 | Build order and release. | Flash sale, add-ons, import, reviews, tracking; one release at the end (PLAN, phases 10 to 15). |
+14. **No voucher on a product during its flash sale.**
+15. **A flash sale may have its own quota**, optional.
+16. **An add-on is taken once per order**, whatever the quantity.
+17. **An add-on may have its own files**, given only to those who bought it.
+18. **Reviews show at once**; the creator can hide them.
+19. **No testimonials typed by the creator.** "Ulasan" always means a real buyer.
+20. **The creator chooses whether visitors are asked before tracking.** The user asked for the choice; "Tanya pengunjung dulu" as the default, the help text, and respecting an earlier refusal in both modes are proposed by the orchestrator and can still be changed.
+21. **Tags may run on the checkout page**, with automatic data off.
+22. **No purchases sent from the server** (Conversions API) for now.
+23. **One Meta Pixel and one GA4 id for the store.**
+24. **Only `digital` products without variants are imported.**
+25. **The import page may say "lynk.id"** in plain text, with "Kioslink tidak berafiliasi dengan lynk.id."
+26. **Product descriptions are formatted**, with images, from version 2 and before the import (section 25).
+27. **No prototypes for version 2.**
+28. **Order: flash sale, add-ons, descriptions, import, reviews, tracking; one release at the end.**
 
 ## 24. Acceptance of version 2
 
@@ -429,9 +435,9 @@ As in section 15: a Vitest test through `call()` or `Db` RPC, unless marked as a
 | TC-41 | Only the creator hides and replies; no route lets the creator change a review's stars or text. |
 | TC-42 | The product page shows the 10 newest reviews, the rest come in pages of 20, and "Tampilkan ulasan" off removes them all. |
 | TC-43 | Without ids, a page has no consent bar and its policy names no other host; a malformed id is refused with its message. |
-| TC-44 | With an id, the HTML is the same with and without cookies and still publicly cached, and the policy names only that service's hosts. |
+| TC-44 | With an id, in both modes, the HTML is the same with and without cookies and still publicly cached, and the policy names only that service's hosts. |
 | TC-45 | The order page, Area Pembeli, and `/admin` never hold tags; the first two never allow their hosts, also with both ids set, and send `Referrer-Policy: strict-origin`. |
-| TC-46 | (browser) Before consent and after a refusal, no request goes to Meta or Google. After consent each event is sent as in section 20 and `Purchase` once, and no request holds the email, name, phone, order number, or secret. |
+| TC-46 | (browser) In "Tanya pengunjung dulu", before consent and after a refusal, no request goes to Meta or Google. After consent each event is sent as in section 20 and `Purchase` once, and no request holds the email, name, phone, order number, or secret. |
 | TC-47 | (browser) Under the new policy, search, the beacon, videos, checkout, Duitku, Area Pembeli, and the editor's preview still work, with no policy error in the console. |
 | TC-48 | The import list follows every page, also a short one; it separates what cannot be imported, with the reason, and marks what was imported before. |
 | TC-49 | A product is imported as in the table of section 21, with a note for each thing dropped. |
@@ -442,5 +448,23 @@ As in section 15: a Vitest test through `call()` or `Db` RPC, unless marked as a
 | TC-54 | (browser) The user imports from their own lynk.id account with their own key. |
 | TC-55 | A database made by v0.1.0, with products, orders, and vouchers, upgrades and keeps its prices, orders, and downloads. |
 | TC-56 | (browser) A buyer pays for a flash sale product with an add-on, downloads both, and reviews it; the creator replies; at desktop width and 360 px. |
+| TC-57 | A description keeps its formatting and images and loses scripts, handlers, iframes, forms, and `javascript:` URLs; one that is too long is refused with its message. |
+| TC-58 | A description from before version 2 shows the same: line breaks stay, and `<`, `&`, and typed tags show as typed, on the page and after opening and saving the form. Text typed without a tag behaves the same. |
+| TC-59 | The page's meta description is plain text; an image uploaded for a description is removed from storage only when no description uses it. |
+| TC-60 | (browser) A creator formats a description and adds an image; the product page shows both, at desktop width and 360 px. |
+| TC-61 | The mode is "Tanya pengunjung dulu" until changed; an unknown mode is refused; the page says which mode applies. |
+| TC-62 | (browser) In "Langsung", tags load without a bar, "Pengaturan privasi" is there, and after a refusal nothing is requested on the next page. |
+| TC-63 | (browser) After switching the mode either way, an earlier refusal and an earlier agreement still hold; a visitor who never chose gets the bar only in "Tanya pengunjung dulu". |
 
 Plus: `bun run check` and `bun run test` pass.
+
+## 25. Formatted product descriptions
+
+Section 3 already said sanitised HTML; version 1 stored and showed plain text. From version 2 a description has formatting and images.
+
+- The product form uses the text block's editor and the same sanitiser (section 5). Both forms get buttons that put tags around the selected text (Tebal, Miring, Judul, Daftar, Link) and **Sisipkan gambar**, which uploads an image (same types and size as other images).
+- A description typed without a single tag is plain text: line breaks stay, `<` and `&` show as typed.
+- A description from before version 2 is never read as HTML. It shows as it did, and the form opens it converted (line breaks as `<br>`, special characters escaped), so saving changes nothing a visitor sees.
+- Checkout, cards, emails, and the CSV do not show the description, as today. The page's meta description is its text without tags.
+- An uploaded image is removed from storage when no description or text block uses it any more.
+- At most 100.000 characters of HTML. Error: "Deskripsi maksimal 100.000 karakter."

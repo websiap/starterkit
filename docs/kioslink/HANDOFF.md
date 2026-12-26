@@ -4,23 +4,21 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-26)
 
-- Goal: version 2, "complete the digital product": flash sale, product add-ons, reviews, Meta Pixel and GA4, import of products from lynk.id.
-- Its requirements (SPEC sections 16 to 24) and plan (PLAN phases 10 to 16) are written as a **draft and not approved**. No feature code, migration, or prototype exists for it.
-- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, at origin's merge of `main` (`bdd37e6`) plus the local commit of these documents, **not pushed**.
-- Version 1 (phases 0 to 9) is complete and released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17); not deployed anywhere. Since then only starter changes came in, and the Indonesian network-error message for uploads.
-- Uncommitted: none.
-- Checks on 2026-12-26: `bun run check`, `bun run test` (863 passed, 8 skipped), and `bun run init-project --check` pass.
+- Goal: version 2, "complete the digital product" (SPEC sections 16 to 25, PLAN phases 10 to 17), approved by the user on 2026-12-26.
+- Done: requirements and plan. No feature code yet.
+- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, on origin's merge of `main` (`bdd37e6`) plus local commits, **not pushed**.
+- Version 1 is released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17); not deployed anywhere.
+- Checks on 2026-12-26: `bun run check` and `bun run test` pass.
 
 ## Next
 
-1. **The user approves SPEC sections 16 to 24** and answers Q1 to Q15 (SPEC 23; each has a recommendation). This is PLAN step 10.1. Do not write version 2 code before it.
-2. After the answers: change the sections a different answer touches, set SPEC's status line to approved with the date, take "draft" out of PLAN and `AGENTS.project.md`, and move the answers into numbered decisions.
-3. Then PLAN 10.2 (prototypes, if the user wants them) and phase 11, flash sale, step 11.1.
-4. Deploy, install, or release only when the user asks (skill `websiap-release`). The next release also needs `src/project/release-notes.md`, new in the starter.
+1. PLAN phase 11, flash sale, step 11.1; then the phases in order, each finished (tests, browser check, this file) before the next.
+2. Only the user can do: 14.5 (import with their own lynk.id key), 16.5 (real Meta and GA4 ids), a real Duitku payment. Do not ask for keys.
+3. Push, deploy, or release only when the user asks. The next release also needs `src/project/release-notes.md`, new in the starter.
 
 ## What exists
 
-- `docs/kioslink/SPEC.md` (1 to 15 approved, 16 to 24 draft), `PLAN.md` (phases 0 to 9 done, 10 to 16 draft), `research/lynk-id.md` (the reference product; its Open API checked again on 2026-12-26), `prototypes/` (accepted, version 1 screens only).
+- `docs/kioslink/SPEC.md` (approved), `PLAN.md` (step status and log), `research/lynk-id.md` (the reference product; its Open API checked again on 2026-12-26), `prototypes/` (accepted, version 1 screens only).
 - `AGENTS.project.md`: terms and project rules.
 - `src/project/installer.json` (the installer's title and description), `src/project/config.ts` (disabled `home`, `notes`), `src/project/env.d.ts` (`FILES`), `src/project/filters.ts` (admins land on `/admin`), R2 in `wrangler.jsonc`.
 - `src/features/kios/`:
@@ -36,7 +34,6 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - Found while planning version 2, true of today's code:
   - The order page's address holds the order's secret (`?s=`). Never load a third-party script there or in Area Pembeli (SPEC 20).
   - Storefront pages send no Content-Security-Policy, and `stale-while-revalidate=300` can show a page up to 6 minutes old. A price that changes at a set time must shorten that (SPEC 17).
-  - The product description is plain text (`product.ts`), although SPEC section 3 says sanitised HTML (Q13).
 - The removed tracking code of donations is in git at `d3d878b17` (`git show d3d878b17:src/features/donations/public/tracking-tags.ts`).
 
 - Checking an empty store without touching local data: copy the tree elsewhere (`git archive HEAD | tar -x -C <dir>`, then `cp -cR node_modules <dir>/`), run `bun run dev --port 5190` there, and open it as `http://kios-baru.localhost:5190`: its own host name keeps its session cookie apart from the other `localhost` servers.
