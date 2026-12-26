@@ -39,7 +39,9 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `keepit/contoh-isi.mjs`, `keepit/contoh-foto.jpg` | invented bookmarks at addresses that do not exist, and a drawn picture, for new screenshots |
 | `ruangtim.md`, `ruangtim/*.webp` | the whole page, checked against tag `ruangtim/v0.6.6`, notes for its twelve versions, and its screenshots |
 | `ruangtim/contoh-isi.mjs` | the app's own sample company with invented names, for new screenshots |
-| the 16 other `<app>.md` | only the summary so far, with the tag it was checked against |
+| `posjaga.md`, `posjaga/*.webp` | the whole page, checked against tag `posjaga/v0.2.1`, notes for its three versions, and its screenshots |
+| `posjaga/contoh-isi.mjs`, `posjaga/contoh-foto.jpg`, `posjaga/contoh-suara.webm` | invented guards, guests, and incidents, a drawn picture, and a tone, for new screenshots |
+| the 15 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
