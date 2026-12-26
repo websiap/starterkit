@@ -1,5 +1,5 @@
 // The storefront's only script beyond product search: the checkout's live summary and order request (SPEC 8), the
-// order page's copy buttons, "Sudah Transfer", and "Bayar Sekarang" (SPEC 9), and Area Pembeli's sign-in (SPEC 11). Totals shown here come from the same rules the server
+// order page's copy buttons, "Sudah Transfer", and "Bayar Sekarang" (SPEC 9), and Area Pembeli's sign-in (SPEC 11) and reviews (SPEC 19). Totals shown here come from the same rules the server
 // applies (order.ts); the server computes them again and decides.
 import { checkCheckout, methodsFor, quote, readCheckout, type CheckoutProduct, type ShopState } from '../order'
 import { rp } from '../product'
@@ -8,9 +8,9 @@ import { normalizeCode, VOUCHER_MESSAGES, type VoucherTerms } from '../voucher'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null
 
-async function post(url: string, body: unknown): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string; value?: Record<string, unknown> }> {
+async function post(url: string, body: unknown, method = 'POST'): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string; value?: Record<string, unknown> }> {
   try {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const value = await r.json().catch(() => ({})) as Record<string, unknown>
     return r.ok ? { ok: true, value } : { ok: false, error: typeof value.error === 'string' ? value.error : 'Terjadi kesalahan. Coba lagi.', value }
   } catch {
@@ -254,6 +254,34 @@ function member(emailForm: HTMLFormElement) {
     email.focus()
   })
 }
+
+/** Area Pembeli's review forms (SPEC 19). The page is read again after each change. */
+function review(form: HTMLFormElement) {
+  const box = form.querySelector<HTMLElement>('.k-error')!, url = `/api/kios/member/ulasan/${form.dataset.review}`
+  const send = async (method: 'PUT' | 'DELETE', body: unknown) => {
+    const buttons = form.querySelectorAll('button')
+    buttons.forEach((b) => { b.disabled = true })
+    const result = await post(url, body, method)
+    if (result.ok) return location.reload()
+    buttons.forEach((b) => { b.disabled = false })
+    box.textContent = result.error
+    box.hidden = false
+  }
+  form.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const data = new FormData(form)
+    void send('PUT', { rating: Number(data.get('rating')), body: data.get('body'), name: data.get('name'), hideName: data.has('hideName') })
+  })
+  form.addEventListener('input', () => { box.hidden = true })
+  // The second press deletes: the first one asks.
+  const remove = form.querySelector<HTMLButtonElement>('[data-delete]')
+  remove?.addEventListener('click', () => {
+    if (remove.dataset.sure) return void send('DELETE', {})
+    remove.dataset.sure = '1'
+    remove.textContent = 'Ketuk lagi untuk menghapus ulasan'
+  })
+}
+document.querySelectorAll<HTMLFormElement>('form[data-review]').forEach(review)
 
 const memberForm = $<HTMLFormElement>('k-member-email')
 if (memberForm) member(memberForm)

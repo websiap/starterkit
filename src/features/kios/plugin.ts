@@ -8,7 +8,9 @@ import * as pages from './pages'
 import * as profile from './server'
 import type { ProductInput } from './product'
 import * as products from './products'
-import { productView, storefront } from './storefront'
+import type { ReviewFilter, ReviewInput } from './review'
+import * as reviews from './reviews'
+import { productView, reviewPage, storefront } from './storefront'
 import type { CheckoutInput, OrderAction, OrderFilter, PaymentSettings, TransferReport } from './order'
 import * as buyers from './buyers'
 import * as online from './online'
@@ -74,6 +76,11 @@ const plugin = definePlugin({
     kiosCheckVoucher: write((ctx: RpcContext, productCode: string, code: string, clientKey: string) => vouchers.checkVoucher(ctx.storage, productCode, code, clientKey)),
     kiosBuyerFile: read(({ sql }: RpcContext, hash: string | null, fileId: number) => buyers.buyerFile(sql, hash, fileId)),
     kiosBuyerAddonFile: read(({ sql }: RpcContext, hash: string | null, fileId: number) => buyers.buyerAddonFile(sql, hash, fileId)),
+    kiosSaveReview: write((ctx: RpcContext, hash: string | null, code: string, input: ReviewInput, clientKey: string) => reviews.saveReview(ctx.storage, hash, code, input, clientKey)),
+    kiosDeleteReview: write(({ sql }: RpcContext, hash: string | null, code: string) => reviews.deleteReview(sql, hash, code)),
+    kiosReviews: read(({ sql }: RpcContext, productId: number, before: number | null) => reviewPage(sql, productId, before)),
+    kiosListReviews: read(({ sql }: RpcContext, filter: ReviewFilter) => reviews.listReviews(sql, filter)),
+    kiosChangeReview: write(({ sql }: RpcContext, id: number, change: { hidden?: boolean; reply?: string }) => reviews.changeReview(sql, id, change)),
     kiosRecordHit: write(({ sql }: RpcContext, hit: StatHit) => stats.recordHit(sql, hit)),
     kiosStats: read(({ sql }: RpcContext, period: StatPeriod, blockId: number | null) => stats.readStats(sql, period, blockId)),
     kiosHome: read(({ sql }: RpcContext, period: StatPeriod) => stats.readHome(sql, period)),

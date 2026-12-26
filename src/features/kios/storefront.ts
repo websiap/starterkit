@@ -2,6 +2,8 @@
 import { cached } from './cache'
 import type { ProductView, Storefront } from './contract'
 import { cardsOf, productPage } from './products'
+import { REVIEW_LIMITS } from './review'
+import { shownReviews } from './reviews'
 import { getProfile } from './server'
 import { shopState } from './payments'
 import { toBlock } from './pages'
@@ -28,6 +30,12 @@ export function storefront(sql: SqlStorage, slug: string | null): Storefront {
       products: Object.fromEntries(cardsOf(sql, blocks.flatMap((b) => (b.productId === null ? [] : [b.productId])))),
     }
   })
+}
+
+/** A page of a product's reviews. Only the first is cached: the others take any id, and would push the storefront out. */
+export const reviewPage = (sql: SqlStorage, productId: number, before: number | null) => {
+  const load = () => shownReviews(sql, productId, REVIEW_LIMITS.page, before)
+  return before === null ? cached(sql, `r:${productId}`, load) : load()
 }
 
 /** A product page's data, cached like the storefront's. */

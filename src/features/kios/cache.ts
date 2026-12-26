@@ -15,7 +15,7 @@ export function cacheControlUntil(change: number | null, now: number): string {
 const MAX_ENTRIES = 50
 const caches = new WeakMap<SqlStorage, Map<string, unknown>>()
 
-/** `key`: a tab's slug ('' for the home page), or `p:<code>` for a product page (slugs never hold a colon). */
+/** `key`: a tab's slug ('' for the home page), `p:<code>` for a product page, or `r:<id>` for its reviews (slugs never hold a colon). */
 export function cached<T>(sql: SqlStorage, key: string, load: () => T): T {
   let pages = caches.get(sql)
   if (!pages) caches.set(sql, (pages = new Map()))

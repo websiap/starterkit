@@ -29,5 +29,9 @@ export function fromLocalTime(value: string, zone: string): number | null {
 export const formatTime = (at: number, zone: string) =>
   new Intl.DateTimeFormat('id-ID', { timeZone: zone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(at)
 
+/** `17 Des 2026`. */
+export const formatDay = (at: number, zone: string) =>
+  new Intl.DateTimeFormat('id-ID', { timeZone: zone, day: 'numeric', month: 'short', year: 'numeric' }).format(at)
+
 /** A `YYYY-MM-DD` day moved by a number of days. */
 export const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)

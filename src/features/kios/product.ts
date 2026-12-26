@@ -5,6 +5,7 @@ import { MEDIA_KEY } from './contract'
 import { FILE_LIMITS, FILE_MESSAGES, readFiles, type ProductFile } from './files'
 import { readFlashSale, type FlashInput, type FlashSale } from './flash'
 import { whole } from './number'
+import type { ReviewTotal } from './review'
 
 export const PRODUCT_LAYOUTS = { default: 'Biasa', grid: 'Grid', besar: 'Gambar besar', ringkas: 'Ringkas' } as const
 export type ProductLayout = keyof typeof PRODUCT_LAYOUTS
@@ -56,16 +57,20 @@ export type ProductInput = {
   flash: FlashInput | null
   /** Extras in the creator's order (SPEC 18); with `addonRequired` a buyer takes at least one. */
   addons: Addon[]; addonRequired: boolean
+  /** "Tampilkan ulasan" (SPEC 19). */
+  showReviews: boolean
 }
 
 /** A product as the editor reads it back. */
 export type Product = Omit<ProductInput, 'flash'> & { id: number; code: string; deleted: boolean; flash: FlashSale | null
   /** Imported and not saved since: what is left to do by hand (SPEC 21). */
   importNotes: string[] | null
+  /** The shown reviews; null for none, or with "Tampilkan ulasan" off. */
+  reviews: ReviewTotal | null
 }
 
 /** What a storefront needs of a product: no files, no questions' answers. `flash` may be only scheduled: pages show `atMoment` of it. */
-export type ProductCard = Pick<Product, 'code' | 'title' | 'imageKey' | 'priceType' | 'price' | 'comparePrice' | 'minPrice' | 'stock' | 'layout' | 'flash'>
+export type ProductCard = Pick<Product, 'code' | 'title' | 'imageKey' | 'priceType' | 'price' | 'comparePrice' | 'minPrice' | 'stock' | 'layout' | 'flash' | 'reviews'>
 
 const rupiah = new Intl.NumberFormat('id-ID')
 export const rp = (n: number) => `Rp${rupiah.format(n)}`
@@ -144,6 +149,6 @@ export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value:
   }
   return { ok: true, value: {
     title, description, imageKey, priceType, price, comparePrice, minPrice, suggestedPrice, stock, maxPerOrder, buttonLabel, successMessage,
-    layout: layout as ProductLayout, askName: askName as AskMode, askPhone: askPhone as AskMode, questions, files, showFrom: null, showUntil: null, flash: flash.value, addons: addons.value, addonRequired,
+    layout: layout as ProductLayout, askName: askName as AskMode, askPhone: askPhone as AskMode, questions, files, showFrom: null, showUntil: null, flash: flash.value, addons: addons.value, addonRequired, showReviews: r.showReviews !== false,
   } }
 }

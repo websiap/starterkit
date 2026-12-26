@@ -1,14 +1,16 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { cacheControlUntil } from '../cache'
+import { cacheControlUntil, PUBLIC_CACHE_CONTROL } from '../cache'
+import type { ProductView } from '../contract'
 import { plainText } from '../description'
 import { atMoment, nextFlashChange } from '../flash'
 import { blockShows } from '../blocks'
-import { productViewOf, storefrontOf } from '../public-cache'
+import { productViewOf, reviewsOf, storefrontOf } from '../public-cache'
 import { creatorName, NotFound, pagePath, productPath, ProductPageView, StorefrontPage, storePage } from './Storefront'
 import { CheckoutView, OrderView } from './Order'
 import { MemberArea, MemberSignIn } from './Member'
+import { ReviewsView } from './Ulasan'
 import { buyerHash } from '../http'
 
 /** Renders the storefront's home page (`slug` null) or a tab, or its 404 page, in the creator's theme. */
@@ -28,25 +30,44 @@ export async function renderStorefront(c: Context<Env>, slug: string | null) {
     <StorefrontPage data={{ ...data, page }} name={name} now={now} />)
 }
 
-/** A product page, or the storefront's 404 when the product is deleted, hidden, or outside its block's show window. */
-export async function renderProduct(c: Context<Env>, code: string, checkout = false) {
+/** A product a visitor may see now, with what every page of it needs; or the storefront's 404 when it is deleted, hidden, or outside its block's show window. */
+async function visibleProduct(c: Context<Env>, code: string) {
   const data = await productViewOf(code, () => database(c.env).kiosProductView(code))
-  const name = creatorName(data.profile, c)
-  const theme = data.profile.theme
   const { product } = data
   const now = Date.now()
-  if (!product || !blockShows({ visible: true, show_from: product.showFrom, show_until: product.showUntil }, now)) {
-    c.status(404)
-    return storePage(c, { title: 'Halaman tidak ditemukan', path: c.req.path, cacheControl: 'no-store', noindex: true, theme },
-      <NotFound data={{ profile: data.profile, pages: [], page: null, blocks: [], products: {} }} name={name} />)
-  }
+  if (!product || !blockShows({ visible: true, show_from: product.showFrom, show_until: product.showUntil }, now)) return missingProduct(c, data)
+  return { data: { ...data, product }, name: creatorName(data.profile, c), theme: data.profile.theme, now }
+}
+function missingProduct(c: Context<Env>, data: ProductView) {
+  c.status(404)
+  return storePage(c, { title: 'Halaman tidak ditemukan', path: c.req.path, cacheControl: 'no-store', noindex: true, theme: data.profile.theme },
+    <NotFound data={{ profile: data.profile, pages: [], page: null, blocks: [], products: {} }} name={creatorName(data.profile, c)} />)
+}
+
+/** A product page, or its checkout. */
+export async function renderProduct(c: Context<Env>, code: string, checkout = false) {
+  const found = await visibleProduct(c, code)
+  if (found instanceof Response) return found
+  const { data, name, theme, now } = found, { product } = data
   const cacheControl = cacheControlUntil(nextFlashChange([product.flash], now), now)
   if (checkout) {
     return storePage(c, { title: `Checkout ${product.title} · ${name}`, path: `${productPath(product.code)}/checkout`, cacheControl, noindex: true, theme, script: 'checkout' },
-      <CheckoutView data={{ ...data, product }} name={name} now={now} />)
+      <CheckoutView data={data} name={name} now={now} />)
   }
   return storePage(c, { title: `${product.title} · ${name}`, description: plainText(product.description), path: productPath(product.code), cacheControl, theme, script: atMoment(product, now).sale ? 'product' : undefined },
-    <ProductPageView data={{ ...data, product }} name={name} now={now} />)
+    <ProductPageView data={data} name={name} now={now} />)
+}
+
+/** All reviews of a product, 20 per page (SPEC 19); 404 like its product page, or with "Tampilkan ulasan" off. */
+export async function renderReviews(c: Context<Env>, code: string) {
+  const found = await visibleProduct(c, code)
+  if (found instanceof Response) return found
+  const { data, name, theme } = found, { product } = data
+  if (!product.showReviews) return missingProduct(c, data)
+  const asked = c.req.query('sebelum') ?? '', before = /^[1-9]\d{0,14}$/.test(asked) ? Number(asked) : null
+  const page = await reviewsOf(product.id, before, () => database(c.env).kiosReviews(product.id, before))
+  return storePage(c, { title: `Ulasan ${product.title} · ${name}`, path: `${productPath(product.code)}/ulasan`, cacheControl: PUBLIC_CACHE_CONTROL, noindex: true, theme },
+    <ReviewsView product={product} page={page} first={before === null} zone={data.zone} profile={data.profile} name={name} />)
 }
 
 /** The buyer's order page: never cached, and 404 unless the secret matches (SPEC 10, TC-16). */

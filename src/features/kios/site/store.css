@@ -250,3 +250,24 @@ a { color: inherit; }
 .k-chip { padding: .375rem .625rem; border: 1px dashed var(--k-button); border-radius: 999px; background: #fff; color: #1f2a24; font: inherit;
   font-size: .8125rem; cursor: pointer; }
 .k-chip b { color: var(--k-button); }
+
+/* Reviews (SPEC 19) */
+.k-rating { font-size: .8125rem; font-weight: 500; white-space: nowrap; } .k-rating b { color: #b7791f; font-weight: 400; } .k-rating small { font-size: inherit; opacity: .7; }
+.k-rating-link { text-decoration: none; } .k-rating-link .k-rating { font-size: .9375rem; }
+.k-review-card { display: grid; gap: .875rem; scroll-margin-top: 1rem; } .k-review-card h2:first-child { margin: 0; padding: 0; border: 0; }
+.k-review-card > .k-link { justify-self: start; }
+.k-reviews { margin: 0; padding: 0; list-style: none; display: grid; gap: .875rem; }
+.k-reviews li + li { padding-top: .875rem; border-top: 1px solid rgb(0 0 0 / .1); }
+.k-review-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem; font-size: .875rem; } .k-review-head b { overflow-wrap: anywhere; font-weight: 600; } .k-review-head small { opacity: .7; }
+.k-given { color: #b7791f; letter-spacing: .05em; } .k-given i { font-style: normal; color: rgb(0 0 0 / .2); }
+.k-review-text { margin: .25rem 0 0; font-size: .9375rem; white-space: pre-line; overflow-wrap: anywhere; }
+.k-reply { margin-top: .5rem; padding: .625rem .75rem; border-radius: calc(var(--k-radius) - 4px); background: rgb(0 0 0 / .045); font-size: .875rem; } .k-reply b { font-weight: 600; }
+.k-review { border-top: 1px solid rgb(0 0 0 / .1); padding-top: .625rem; } .k-review summary { cursor: pointer; font-size: .9375rem; font-weight: 500; }
+.k-review form { display: grid; gap: .875rem; margin-top: .75rem; }
+.k-review .k-field > span, .k-stars legend { font-size: .875rem; font-weight: 500; padding: 0; }
+.k-review textarea, .k-review .k-field input { width: 100%; padding: .625rem .75rem; border: 1px solid rgb(0 0 0 / .2); border-radius: calc(var(--k-radius) - 4px); background: #fff; color: inherit; font: inherit; }
+.k-stars { margin: 0; padding: 0; border: 0; } .k-stars div { display: flex; }
+.k-stars label { position: relative; padding: 0 .375rem 0 0; font-size: 2rem; line-height: 1.2; color: rgb(0 0 0 / .2); cursor: pointer; }
+.k-stars input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.k-stars label:has(:checked), .k-stars label:has(~ label :checked) { color: #b7791f; }
+.k-stars label:has(:focus-visible) { outline: 3px solid var(--k-button); outline-offset: 1px; border-radius: 6px; }

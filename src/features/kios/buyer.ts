@@ -1,6 +1,7 @@
 // Area Pembeli (SPEC 11): what the browser and the Durable Object share. Pure, browser-safe.
 import { isAddress } from '@/features/mail/contract'
 import type { OrderStatus } from './order'
+import type { ReviewInput } from './review'
 
 export const BUYER_MESSAGES = {
   email: 'Email tidak valid.',
@@ -25,6 +26,8 @@ export const readBuyerCode = (value: unknown): string | null => {
 export type BuyerFile = { id: number; kind: 'upload' | 'link'; name: string; url: string | null; size: number | null }
 /** An add-on bought: without files, it is something the creator delivers by hand. */
 export type BuyerAddon = { name: string; description: string; files: BuyerFile[] }
-export type BuyerProduct = { title: string; quantity: number; successMessage: string; files: BuyerFile[]; addons: BuyerAddon[] }
-export type BuyerOrder = { number: string; status: OrderStatus; total: number; createdAt: number; paidAt: number | null; url: string; products: BuyerProduct[] }
+export type BuyerProduct = { title: string; quantity: number; successMessage: string; files: BuyerFile[]; addons: BuyerAddon[]
+  /** The product's code, when it takes reviews (SPEC 19), and the one this buyer wrote. */
+  reviewCode: string | null; review: ReviewInput | null }
+export type BuyerOrder = { number: string; name: string; status: OrderStatus; total: number; createdAt: number; paidAt: number | null; url: string; products: BuyerProduct[] }
 export type BuyerArea = { email: string; paid: BuyerOrder[]; unpaid: BuyerOrder[] }

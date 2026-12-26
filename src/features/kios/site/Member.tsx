@@ -4,6 +4,7 @@ import type { ProductView } from '../contract'
 import type { BuyerArea, BuyerFile, BuyerOrder } from '../buyer'
 import { STATUS_LABELS } from '../order'
 import { rp } from '../product'
+import { HIDDEN_NAME, REVIEW_LIMITS, type ReviewInput } from '../review'
 import { formatTime } from '../time'
 import { Back, BADGE } from './Order'
 
@@ -43,6 +44,23 @@ function Files({ files, path }: { files: BuyerFile[]; path: string }) {
   </li>)}</ul>
 }
 
+/** "Beri Ulasan" or "Ubah Ulasan" of one bought product (SPEC 19); site/checkout.ts sends it. */
+function ReviewForm({ code, review, buyer }: { code: string; review: ReviewInput | null; buyer: string }) {
+  return <details class="k-review">
+    <summary>{review ? `Ubah Ulasan (${review.rating} bintang)` : 'Beri Ulasan'}</summary>
+    <form data-review={code} novalidate>
+      <fieldset class="k-stars"><legend>Bintang</legend>
+        <div>{[1, 2, 3, 4, 5].map((n) => <label><input type="radio" name="rating" value={n} checked={review?.rating === n} /><span class="sr-only">{n} bintang</span><span aria-hidden="true">★</span></label>)}</div></fieldset>
+      <label class="k-field"><span>Ulasan (opsional)</span><textarea name="body" rows={4} maxlength={REVIEW_LIMITS.body}>{review?.body}</textarea></label>
+      <label class="k-field"><span>Nama tampilan</span><input name="name" maxlength={REVIEW_LIMITS.name} autocomplete="nickname" value={review?.name || buyer.slice(0, REVIEW_LIMITS.name)} /></label>
+      <label class="k-consent"><input type="checkbox" name="hideName" checked={review?.name === ''} /> Sembunyikan nama. Tampil sebagai "{HIDDEN_NAME}".</label>
+      <p class="k-error" role="alert" hidden />
+      <button type="submit" class="k-cta">{review ? 'Simpan perubahan' : 'Kirim ulasan'}</button>
+      {review && <button type="button" class="k-link" data-delete>Hapus ulasan</button>}
+    </form>
+  </details>
+}
+
 function Paid({ order, zone }: { order: BuyerOrder; zone: string }) {
   return <article class="k-card k-purchase">
     <div class="k-order-head">
@@ -59,6 +77,7 @@ function Paid({ order, zone }: { order: BuyerOrder; zone: string }) {
         {a.description && <p class="k-success">{a.description}</p>}
         {a.files.length > 0 && <Files files={a.files} path="/member/unduh/add-on" />}
       </div>)}
+      {p.reviewCode && <ReviewForm code={p.reviewCode} review={p.review} buyer={order.name} />}
     </div>)}
   </article>
 }

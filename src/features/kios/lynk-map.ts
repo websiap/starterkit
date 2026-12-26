@@ -99,6 +99,6 @@ export function mapBlock(raw: Raw): { ok: true; product: Omit<ProductInput, 'ima
     title: cut(name, PRODUCT_LIMITS.title), description: typeof raw.description === 'string' ? raw.description : '', ...price,
     stock: unlimited ? null : 0, maxPerOrder: limit ? Math.min(limit, PRODUCT_LIMITS.maxPerOrder) : null,
     buttonLabel: DEFAULT_BUTTON, successMessage: '', layout: 'default', askName: asks('name') ? 'required' : 'on', askPhone: asks('phone') ? 'required' : 'off',
-    questions, files: [], showFrom: null, showUntil: null, flash: null, addons, addonRequired: mustChoose && addons.length > 0,
+    questions, files: [], showFrom: null, showUntil: null, flash: null, addons, addonRequired: mustChoose && addons.length > 0, showReviews: true,
   } }
 }

@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 15, step 15.1 (14.5 waits for the user). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 16, step 16.1 (14.5 waits for the user). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -158,9 +158,9 @@ Exit: a seller's digital products are in the shop, hidden, each with a list of w
 
 Reuse: `buyers.ts` (session, "paid order with this product"), `reserveAttemptKeys`, the admin list pattern of `Pesanan.tsx`; feedback:`posts.ts` and `posts.test.ts` (counts that leave hidden comments out, one row more than a page to know if more follow). ulaslink sends people to Google reviews and stores none; no branch stores star ratings.
 
-- [ ] 15.1 Migration `kios_0012_reviews`; rules in `review.ts`; write, change, delete, hide, reply; number and sum kept on the product in the same write.
-- [ ] 15.2 Area Pembeli form; product page, cards, `/p/:code/ulasan` (pages by the last id, not `OFFSET`, so a page reads 21 rows); "Tampilkan ulasan".
-- [ ] 15.3 `/admin/ulasan`.
+- [x] 15.1 Migration `kios_0012_reviews`; rules in `review.ts`; write, change, delete, hide, reply; number and sum kept on the product in the same write.
+- [x] 15.2 Area Pembeli form; product page, cards, `/p/:code/ulasan` (pages by the last id, not `OFFSET`, so a page reads 21 rows); "Tampilkan ulasan".
+- [x] 15.3 `/admin/ulasan`.
 
 Exit: a buyer's stars show on the product, and a visitor who never bought cannot write one. Tests: TC-37, TC-38, TC-39, TC-40, TC-41, TC-42.
 
@@ -217,3 +217,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: Phase 12, add-ons (TC-32 to TC-36): `addon.ts`, `addons.ts`, `files.ts` (one reader for product and add-on files), `/member/unduh/add-on/:id`. Checked in the browser at 360 px and desktop: form with an upload, required choice, order, order page, Area Pembeli download.
 - 2026-12-26: Phase 13, formatted descriptions (TC-57 to TC-60): `description.ts`, `admin/HtmlField.tsx` (also in the text block), images counted in `unusedKeys`. Checked in the browser at 360 px and desktop.
 - 2026-12-26: Phase 14, import from lynk.id (TC-48 to TC-53): `lynk.ts`, `lynk-map.ts`, `import.ts`, `/admin/halaman/impor`. Tested with the documentation's examples and, in the browser (360 px and desktop), against a fake API. 14.5 (TC-54) waits for the user's own key.
+- 2026-12-26: Phase 15, reviews (TC-37 to TC-42): `review.ts`, `reviews.ts`, forms in Area Pembeli, `/p/:code/ulasan`, `/admin/ulasan`. Checked in the browser at 360 px and desktop: a review, the reply, stars on card and product page.

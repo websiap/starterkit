@@ -308,4 +308,27 @@ export const migrations = [
   ALTER TABLE kios_products ADD COLUMN import_notes TEXT;
   CREATE UNIQUE INDEX kios_products_source ON kios_products(source_ref) WHERE source_ref IS NOT NULL AND deleted_at IS NULL;`,
   },
+  {
+    // Reviews (SPEC 19): one per email and product. A product keeps the number and sum of its shown reviews.
+    name: 'kios_0012_reviews',
+    sql: `ALTER TABLE kios_products ADD COLUMN show_reviews INTEGER NOT NULL DEFAULT 1 CHECK(show_reviews IN (0, 1));
+  ALTER TABLE kios_products ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE kios_products ADD COLUMN review_sum INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE kios_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES kios_products(id),
+    order_id INTEGER NOT NULL REFERENCES kios_orders(id),
+    email TEXT NOT NULL,
+    rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+    body TEXT NOT NULL DEFAULT '' CHECK(length(body) <= 1000),
+    name TEXT NOT NULL DEFAULT '' CHECK(length(name) <= 40),
+    reply TEXT NOT NULL DEFAULT '' CHECK(length(reply) <= 500),
+    replied_at INTEGER,
+    hidden INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(product_id, email)
+  );
+  CREATE INDEX kios_reviews_shown ON kios_reviews(product_id, id) WHERE hidden = 0;`,
+  },
 ]

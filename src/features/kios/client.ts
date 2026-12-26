@@ -1,4 +1,4 @@
-import { ChartColumn, Home, LayoutList, Package, Palette, TicketPercent, Wallet } from 'lucide-react'
+import { ChartColumn, Home, LayoutList, Package, Palette, Star, TicketPercent, Wallet } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 // The sidebar follows the reference product's menu order (SPEC decision 8), in groups; the starter's pages
@@ -12,5 +12,6 @@ export default defineClient({
     { area: 'admin', path: '/admin/pesanan', label: 'Pesanan', icon: Package, order: 4, group: 'Penjualan' },
     { area: 'admin', path: '/admin/settings/payment', label: 'Pembayaran', icon: Wallet, order: 5, group: 'Penjualan' },
     { area: 'admin', path: '/admin/voucher', label: 'Voucher', icon: TicketPercent, order: 6, group: 'Penjualan' },
+    { area: 'admin', path: '/admin/ulasan', label: 'Ulasan', icon: Star, order: 7, group: 'Penjualan' },
   ],
 })

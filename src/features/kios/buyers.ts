@@ -4,6 +4,7 @@ import { reserveAttemptKeys, sessionHash } from '@/features/auth/server'
 import { BUYER_ATTEMPTS, BUYER_LIMITS, BUYER_MESSAGES, type BuyerArea, type BuyerOrder } from './buyer'
 import { queueBuyerCode } from './emails'
 import type { OrderStatus } from './order'
+import type { ReviewInput } from './review'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type Failure = { ok: false; error: string; status: 401 | 429 }
@@ -76,8 +77,8 @@ export function buyerEmail(sql: SqlStorage, hash: string | null): string | null 
   return sql.exec<{ email: string }>('SELECT email FROM kios_buyer_sessions WHERE hash = ? AND expires_at > ?', hash, Date.now()).toArray()[0]?.email ?? null
 }
 
-type OrderDb = { id: number; number: string; secret: string; status: OrderStatus; total: number; created_at: number; paid_at: number | null }
-type ItemDb = { order_id: number; product_id: number; title: string; quantity: number; success_message: string }
+type OrderDb = { id: number; number: string; name: string; secret: string; status: OrderStatus; total: number; created_at: number; paid_at: number | null }
+type ItemDb = { order_id: number; product_id: number; title: string; quantity: number; success_message: string; code: string; show_reviews: number }
 type AddonDb = { order_id: number; addon_id: number; product_id: number; name: string; description: string }
 type FileDb = { id: number; product_id: number; kind: 'upload' | 'link'; name: string; url: string | null; size: number | null }
 
@@ -85,10 +86,10 @@ type FileDb = { id: number; product_id: number; kind: 'upload' | 'link'; name: s
 export function buyerArea(sql: SqlStorage, hash: string | null): BuyerArea | null {
   const email = buyerEmail(sql, hash)
   if (!email) return null
-  const orders = sql.exec<OrderDb>(`SELECT id, number, secret, status, total, created_at, paid_at FROM kios_orders
+  const orders = sql.exec<OrderDb>(`SELECT id, number, name, secret, status, total, created_at, paid_at FROM kios_orders
     WHERE email = ? AND status IN ('paid', 'pending', 'reported') ORDER BY created_at DESC LIMIT 200`, email).toArray()
   const ids = JSON.stringify(orders.map((o) => o.id))
-  const items = sql.exec<ItemDb>(`SELECT i.order_id, i.product_id, i.title, i.quantity, p.success_message FROM kios_order_items i
+  const items = sql.exec<ItemDb>(`SELECT i.order_id, i.product_id, i.title, i.quantity, p.success_message, p.code, p.show_reviews FROM kios_order_items i
     JOIN kios_products p ON p.id = i.product_id WHERE i.order_id IN (SELECT value FROM json_each(?)) ORDER BY i.id`, ids).toArray()
   const paidProducts = JSON.stringify([...new Set(items.filter((i) => orders.find((o) => o.id === i.order_id)?.status === 'paid').map((i) => i.product_id))])
   const files = sql.exec<FileDb>(`SELECT id, product_id, kind, name, url, size FROM kios_product_files
@@ -98,10 +99,13 @@ export function buyerArea(sql: SqlStorage, hash: string | null): BuyerArea | nul
     JOIN kios_product_addons a ON a.id = x.addon_id WHERE x.order_id IN (SELECT value FROM json_each(?)) ORDER BY a.position, a.id`, paidIds).toArray()
   const addonFiles = addons.length ? sql.exec<Omit<FileDb, 'product_id'> & { addon_id: number }>(`SELECT id, addon_id, kind, name, url, size FROM kios_addon_files
     WHERE addon_id IN (SELECT value FROM json_each(?)) ORDER BY addon_id, position`, JSON.stringify([...new Set(addons.map((a) => a.addon_id))])).toArray() : []
+  const written = new Map(sql.exec<ReviewInput & { product_id: number }>('SELECT product_id, rating, body, name FROM kios_reviews WHERE email = ? AND product_id IN (SELECT value FROM json_each(?))', email, paidProducts)
+    .toArray().map(({ product_id, ...review }) => [product_id, review]))
   const fileView = (f: Omit<FileDb, 'product_id'>) => ({ id: f.id, kind: f.kind, name: f.name, url: f.kind === 'link' ? f.url : null, size: f.size })
   const view = (o: OrderDb): BuyerOrder => ({
-    number: o.number, status: o.status, total: o.total, createdAt: o.created_at, paidAt: o.paid_at, url: `/pesanan/${o.number}?s=${o.secret}`,
+    number: o.number, name: o.name, status: o.status, total: o.total, createdAt: o.created_at, paidAt: o.paid_at, url: `/pesanan/${o.number}?s=${o.secret}`,
     products: items.filter((i) => i.order_id === o.id).map((i) => ({
+      reviewCode: o.status === 'paid' && i.show_reviews ? i.code : null, review: written.get(i.product_id) ?? null,
       title: i.title, quantity: i.quantity, successMessage: o.status === 'paid' ? i.success_message : '',
       files: o.status === 'paid' ? files.filter((f) => f.product_id === i.product_id).map(fileView) : [],
       addons: addons.filter((a) => a.order_id === o.id && a.product_id === i.product_id)

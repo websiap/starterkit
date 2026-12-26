@@ -12,6 +12,7 @@ import { priceText, rp, type ProductCard } from '../product'
 import { SOCIAL_KINDS, socialHref } from '../profile'
 import { initialsOf, themeClass, themeStyle, type Theme } from '../theme'
 import { SocialIcon } from './icons'
+import { Rating, ReviewItems } from './Reviews'
 import { runningVouchers, voucherValue } from '../voucher'
 
 export const mediaUrl = (key: string) => `/media/${key}`
@@ -108,7 +109,7 @@ function ProductBlock({ product, effects }: { product: CardNow; effects: (base: 
   const soldOut = product.stock === 0
   const image = product.imageKey ? <img src={mediaUrl(product.imageKey)} alt="" loading="lazy" /> : <span class="k-noimage" aria-hidden="true" />
   const tag = product.sale && <span class="k-flash-tag">Flash Sale</span>
-  const info = <span class="k-info"><b>{product.title}</b><Price product={product} />{tag}{soldOut && <span class="k-soldout">Stok habis</span>}</span>
+  const info = <span class="k-info"><b>{product.title}</b><Price product={product} />{product.reviews && <Rating total={product.reviews} />}{tag}{soldOut && <span class="k-soldout">Stok habis</span>}</span>
   const attrs = { href: productPath(product.code), 'data-product': product.title.toLowerCase() }
   if (product.layout === 'ringkas') return <a class={effects('k-button k-ringkas')} {...attrs}><span>{product.title} {tag}</span><Price product={product} /></a>
   return <a class={effects(`k-product k-product-${product.layout}`)} {...attrs}>{image}{info}</a>
@@ -217,6 +218,7 @@ export function ProductPageView({ data, name, now }: { data: ProductView & { pro
       <div class="k-detail-body">
         <h1>{product.title}</h1>
         <p class="k-detail-price"><Price product={product} /></p>
+        {product.reviews && <p><a class="k-rating-link" href="#ulasan"><Rating total={product.reviews} /></a></p>}
         {product.sale && <FlashBox sale={product.sale} now={now} />}
         {product.stock !== null && <p class={soldOut ? 'k-soldout' : 'k-stock'}>{soldOut ? 'Stok habis' : `Sisa ${product.stock}`}</p>}
         {!product.sale && !(product.priceType === 'fixed' && product.price === 0 && !product.addons.some((a) => a.price > 0)) && runningVouchers(data).map((v) =>
@@ -229,6 +231,11 @@ export function ProductPageView({ data, name, now }: { data: ProductView & { pro
         : !shop.open ? <p class="k-closed">Toko belum menerima pesanan.</p>
         : <a class="k-cta" href={`${productPath(product.code)}/checkout`}>{product.buttonLabel}</a>}
     </div>
+    {product.reviews && <section class="k-card k-review-card" id="ulasan">
+      <h2>Ulasan pembeli</h2>
+      <ReviewItems items={product.latest} zone={data.zone} />
+      {product.reviews.count > product.latest.length && <a class="k-link" href={`${productPath(product.code)}/ulasan`}>Lihat semua ulasan</a>}
+    </section>}
     <script>{raw(beacon('product', product.id))}</script>
     <p class="k-foot">dibuat dengan Kioslink</p>
   </>
