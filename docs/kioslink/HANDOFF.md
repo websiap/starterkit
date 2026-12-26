@@ -2,21 +2,25 @@
 
 Rewrite this file (replace, do not append) at the end of every session and whenever work stops mid-step, in the same commit as the work. History belongs in `PLAN.md`'s log and in git.
 
-## Where the work stands (2026-12-17)
+## Where the work stands (2026-12-26)
 
-- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, merged with `main` at `215e31c`. Released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17): the release workflow passed and uploaded the package to the installer's bucket. Not deployed anywhere. Newer than that release: the starter's Indonesian network-error message, also used by the image and file uploads (`send` in `src/ui/shared.ts`).
-- Phases 0 to 9 done (PLAN): version 1 is complete. The user made a real Duitku sandbox payment through a quick tunnel to the dev server in phase 5.
+- Goal: version 2, "complete the digital product": flash sale, product add-ons, reviews, Meta Pixel and GA4, import of products from lynk.id.
+- Its requirements (SPEC sections 16 to 24) and plan (PLAN phases 10 to 16) are written as a **draft and not approved**. No feature code, migration, or prototype exists for it.
+- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, at origin's merge of `main` (`bdd37e6`) plus the local commit of these documents, **not pushed**.
+- Version 1 (phases 0 to 9) is complete and released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17); not deployed anywhere. Since then only starter changes came in, and the Indonesian network-error message for uploads.
 - Uncommitted: none.
-- Checks: `bun run init-project --check`, `bun run check`, `bun run test` (783 passed, 7 skipped), and `bun run build` pass. TC-22 passed with ego-browser at desktop width and 360 px on an empty copy of the app.
+- Checks on 2026-12-26: `bun run check`, `bun run test` (863 passed, 8 skipped), and `bun run init-project --check` pass.
 
 ## Next
 
-1. Deploy or install v0.1.0, and later releases, only when the user asks (skill `websiap-release`).
-2. Later features: PLAN, "Later".
+1. **The user approves SPEC sections 16 to 24** and answers Q1 to Q15 (SPEC 23; each has a recommendation). This is PLAN step 10.1. Do not write version 2 code before it.
+2. After the answers: change the sections a different answer touches, set SPEC's status line to approved with the date, take "draft" out of PLAN and `AGENTS.project.md`, and move the answers into numbered decisions.
+3. Then PLAN 10.2 (prototypes, if the user wants them) and phase 11, flash sale, step 11.1.
+4. Deploy, install, or release only when the user asks (skill `websiap-release`). The next release also needs `src/project/release-notes.md`, new in the starter.
 
 ## What exists
 
-- `docs/kioslink/SPEC.md` (approved), `PLAN.md` (phases 0 to 9), `research/lynk-id.md` (the reference product), `prototypes/` (accepted).
+- `docs/kioslink/SPEC.md` (1 to 15 approved, 16 to 24 draft), `PLAN.md` (phases 0 to 9 done, 10 to 16 draft), `research/lynk-id.md` (the reference product; its Open API checked again on 2026-12-26), `prototypes/` (accepted, version 1 screens only).
 - `AGENTS.project.md`: terms and project rules.
 - `src/project/installer.json` (the installer's title and description), `src/project/config.ts` (disabled `home`, `notes`), `src/project/env.d.ts` (`FILES`), `src/project/filters.ts` (admins land on `/admin`), R2 in `wrangler.jsonc`.
 - `src/features/kios/`:
@@ -29,6 +33,12 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Good to know
 
+- Found while planning version 2, true of today's code:
+  - The order page's address holds the order's secret (`?s=`). Never load a third-party script there or in Area Pembeli (SPEC 20).
+  - Storefront pages send no Content-Security-Policy, and `stale-while-revalidate=300` can show a page up to 6 minutes old. A price that changes at a set time must shorten that (SPEC 17).
+  - The product description is plain text (`product.ts`), although SPEC section 3 says sanitised HTML (Q13).
+- The removed tracking code of donations is in git at `d3d878b17` (`git show d3d878b17:src/features/donations/public/tracking-tags.ts`).
+
 - Checking an empty store without touching local data: copy the tree elsewhere (`git archive HEAD | tar -x -C <dir>`, then `cp -cR node_modules <dir>/`), run `bun run dev --port 5190` there, and open it as `http://kios-baru.localhost:5190`: its own host name keeps its session cookie apart from the other `localhost` servers.
 - ego-browser's device emulation lasts one round: set it again in every script, and after every navigation. Wait about half a second after a drawer or dialog opens before clicking in it.
 - Prototypes: `python3 -m http.server -d docs/kioslink/prototypes 8080`; data is in the browser's `localStorage`.
@@ -37,7 +47,6 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 - `ego-browser`: a screenshot of `/admin/halaman` can hang (its preview iframe); `page.evaluate` still works there.
 - Tests that change SQL directly must call `invalidateStorefront(sql)` and `forgetStorefront()`, or the storefront shows cached data.
 - Reuse sources per phase are named in PLAN; read them with `git show origin/usecase/<name>:<path>`.
-- Shopkit's Duitku has not had a real sandbox payment yet (its handoff); Phase 5 needs the user's Duitku sandbox account.
 - R2 must be enabled on the Cloudflare account before the first deploy.
 - The research used a test account on lynk.id with test data ("[Tes]" link and product); nothing there is needed by this project.
 - Dev: `bun run dev` (other worktrees' servers use 5173 and 5174; this session ran `bun run dev --port 5180 --strictPort`); local account `admin` / `Password123!@#` (create it on `/setup` when local data is new).

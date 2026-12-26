@@ -28,6 +28,11 @@ One name per concept, in code and in the UI.
 | `order` | Pesanan | One purchase. |
 | `voucher` | Voucher | A discount code. |
 | `member area` | Area Pembeli | Where a buyer signs in with an email code and sees "Pembelian Saya". |
+| `flash sale` | Flash Sale | A lower price on one product for a limited time (version 2, draft). |
+| `addon` | Add-on | An optional extra sold with one product (version 2, draft). |
+| `review` | Ulasan | A buyer's stars and text on a product they paid for (version 2, draft). |
+| `tracking` | Pelacakan iklan | Meta Pixel and GA4, after consent; not the app's own Statistik (version 2, draft). |
+| `import` | Impor Produk | Copying a seller's products from lynk.id (version 2, draft). |
 
 ## Project rules
 

@@ -98,6 +98,21 @@ Migration: product blocks can be imported with the seller's key (name, descripti
 add-ons, questions, stock). No endpoint for product files, buyers or an order list, and no link/text blocks in
 the block list as documented ("product blocks").
 
+Checked again on 2026-12-26 (documentation version 1.0.0, read without a key):
+
+- Block types: digital, course, video, chat, content, event, physical, support, appointment. `GET /v1/blocks` leaves
+  out hidden and unpublished blocks. Follow `next_cursor` until null; pages may be short, the first may be longer.
+- `GET /v1/blocks/{id}` gives the description as HTML (`description_text` is cut at 500 characters). Stock is only
+  "unlimited" and "in stock", never a number. Add-ons are id, name, price. Questions may have choices.
+- `price` is the price now: during a sale the sale price, with `original_price`. No start or end of a sale is given.
+- The documentation's own example has a suggested price below the minimum, and an SVG image.
+- Still no files, buyers, order list, reviews, vouchers, or link and text blocks.
+- Limits: 60 requests a minute per key, `429` with `Retry-After`. Errors for the import: `INVALID_API_KEY`,
+  `API_KEY_EXPIRED`, `API_ACCESS_DISABLED`, `BLOCK_NOT_FOUND`, `RATE_LIMITED`, `LYNK_UNAVAILABLE`. A seller has at most
+  2 active keys. The documentation does not say which plans have API access.
+- Webhooks are now signed with `X-Lynk-Signature-V2` (HMAC-SHA256 over the timestamp and body); the signature above is
+  deprecated. Not used by the import.
+
 ## Public storefronts to study
 
 | Page | What it shows |

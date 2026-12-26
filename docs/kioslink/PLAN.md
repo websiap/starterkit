@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 16): **draft, step 10.1, the user's approval of SPEC sections 16 to 24**; no code before it. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -93,13 +93,93 @@ Exit: the creator sees views, clicks, and sales. Tests: TC-21.
 
 Exit: TC-22 passes at both widths. Tests: TC-22.
 
+### Version 2: complete the digital product (draft)
+
+Waits for the user's approval of SPEC sections 16 to 24. The order is a recommendation (SPEC Q15):
+
+- Flash sale first: it brings the "price changed" check at checkout, which add-ons need too.
+- Add-ons before import, because imported products carry add-ons.
+- Import third: it is what lets a lynk.id seller move over.
+- Reviews need nothing but paid orders.
+- Tracking last: its security policy covers every page, so it comes when the pages and their inline scripts are final.
+
+Migrations are numbered in build order and renumbered if the order changes. All work stays in `src/features/kios/`; no step needs the starter first. In the sources below, `<name>:<file>` is `src/features/<name>/<file>` on `origin/usecase/<name>`; read it with `git show`, copy it with its tests.
+
+### 10. Version 2 setup
+
+- [ ] 10.1 SPEC sections 16 to 24 approved, questions Q1 to Q15 answered, SPEC and the phases below changed to match.
+- [ ] 10.2 If the user wants them (Q14): prototypes of the product form, product page, checkout, Area Pembeli, and import (extend `prototypes/`; skill `websiap-prototype`).
+
+Exit: the user approved the requirements and, if asked for, the prototypes. Tests: none (documents).
+
+### 11. Flash sale (SPEC 17)
+
+Reuse: `kios` itself for the pattern (stock taken and released in `orders.ts`, `runningVouchers` in `voucher.ts` for data cached with its dates, `time.ts`); shopkit:`orders.ts` (`expectedTotal`, answer 409 with fresh numbers) and its `checkout.test.ts`; event:`app/tickets/status.ts` (scheduled, running, ended, sold out as one label). No branch has a flash sale or a countdown for a price.
+
+- [ ] 11.1 The total the buyer saw goes with every order; a different one answers 409 and the checkout shows the new total. TC-28 for an ordinary price change.
+- [ ] 11.2 Migration `kios_0008_flash_sales`; pure rules in `flash.ts` (form, state at a moment, price at a moment); quota taken and released next to stock; voucher refused.
+- [ ] 11.3 Product form section with "Hentikan flash sale"; mark in the order detail.
+- [ ] 11.4 Cards, product page, checkout, countdown; cache time cut at the start and end of a sale.
+
+Exit: a price drops and returns by itself at the set times, and no buyer pays a price they did not see. Tests: TC-26, TC-27, TC-28, TC-29, TC-30, TC-31.
+
+### 12. Add-ons (SPEC 18)
+
+Reuse: resto:`plugin.ts` and `bills.ts` (`resto_bill_item_modifiers`: name and price kept as they were, required, foreign and duplicate choices refused) with the cases of `bills.test.ts`; the file fields of `kios` (`ProductForm.tsx`, `media.ts`, `buyers.ts`). shopkit:`bundle.ts` was looked at and does not fit: it prices groups of whole products in a cart.
+
+- [ ] 12.1 Migration `kios_0009_addons`; rules in `addon.ts`; add-ons keep their ids when the product is saved (orders point at them), unlike product files, which are rewritten; `unusedKeys` also looks at `kios_addon_files`; duplicating copies them.
+- [ ] 12.2 `quote` and `createOrder` count add-ons; order page, emails, order detail, CSV.
+- [ ] 12.3 Product form section; checkboxes and live total at checkout.
+- [ ] 12.4 Area Pembeli: bought add-ons with their files, downloaded on a path of their own.
+
+Exit: a buyer adds an extra, pays one total, and gets its files; a buyer without it cannot reach them. Tests: TC-32, TC-33, TC-34, TC-35, TC-36.
+
+### 13. Import from lynk.id (SPEC 21)
+
+Reuse: blog:`media/import.ts` (image from an address: `https` at every step, 3 redirects, time and size limits, `fetch` passed in for tests), with `storeImage`'s type check from `kios` `media.ts`; keepit:`import.ts` and `app/Import.tsx` (importing twice changes nothing, one part at a time, list of problems); `sanitize.ts` for reading HTML. The API's shape: `research/lynk-id.md` and https://api.lynk.id/openapi.yaml, read again when this phase starts.
+
+- [ ] 13.1 `lynk.ts`: list with cursors, detail, errors to messages, never logging the key. Runs in the Worker, not in the Durable Object, so no write lock is held during the network call.
+- [ ] 13.2 `lynk-map.ts` (pure): a block to a product and its notes, tested with the examples of the official documentation.
+- [ ] 13.3 Migration `kios_0010_import`; `kiosImportProduct` (one write); a block without a file cannot be shown.
+- [ ] 13.4 `/admin/halaman/impor`: key, list, progress, waiting on 429, what is left to do; "Perlu dilengkapi" in the editor and the form.
+- [ ] 13.5 The user tries it with their own key and account; differences from the documentation go into the research file and the tests.
+
+Exit: a seller's digital products are in the shop, hidden, each with a list of what is missing. Tests: TC-48, TC-49, TC-50, TC-51, TC-52, TC-53, TC-54.
+
+### 14. Reviews (SPEC 19)
+
+Reuse: `buyers.ts` (session, "paid order with this product"), `reserveAttemptKeys`, the admin list pattern of `Pesanan.tsx`; feedback:`posts.ts` and `posts.test.ts` (counts that leave hidden comments out, one row more than a page to know if more follow). ulaslink sends people to Google reviews and stores none; no branch stores star ratings.
+
+- [ ] 14.1 Migration `kios_0011_reviews`; rules in `review.ts`; write, change, delete, hide, reply; number and sum kept on the product in the same write.
+- [ ] 14.2 Area Pembeli form; product page, cards, `/p/:code/ulasan` (pages by the last id, not `OFFSET`, so a page reads 21 rows); "Tampilkan ulasan".
+- [ ] 14.3 `/admin/ulasan`.
+
+Exit: a buyer's stars show on the product, and a visitor who never bought cannot write one. Tests: TC-37, TC-38, TC-39, TC-40, TC-41, TC-42.
+
+### 15. Meta Pixel and GA4 (SPEC 20)
+
+Reuse: donations at commit `d3d878b17` (removed from that branch on 2026-11-23 to cut its scope, still in git): `public/tracking-tags.ts` (consent before loading, both tags), `public/Tracking.tsx` (ids as JSON), `tracking.ts` (id rules), `tracking.test.ts` (no tag without an id, none on private pages). Its server events (Conversions API) stay out unless Q9 says otherwise. lms:`settings.ts` (GA id rule); its `site/Document.tsx` loads the tag without asking, so not that part. For the policy: vaultkit's `src/project/filters.ts` (`spaHeaders`: a hash for the inline script, the whole policy in the built app only) and `page-protection.test.ts`; it covers the starter's SPA pages, while the storefront sets its own headers in `storePage`.
+
+- [ ] 15.1 Policy and `Referrer-Policy` in `storePage`, before any tag: page data out of the inline scripts, hashes; the dev server gets a looser one, since Vite needs inline scripts. Browser pass of TC-47.
+- [ ] 15.2 Settings section; ids in the cached storefront data; consent bar; "Pengaturan privasi".
+- [ ] 15.3 Events, `/terima-kasih`, purchase counted once.
+- [ ] 15.4 Browser check of every request with real or test ids. The user confirms the events in their own Meta Events Manager and GA4 "DebugView".
+
+Exit: a creator sees visits and purchases in Meta and GA4 from people who agreed, and nothing leaves the order page or Area Pembeli. Tests: TC-43, TC-44, TC-45, TC-46, TC-47.
+
+### 16. Version 2 end to end
+
+- [ ] Upgrade of a database made by v0.1.0 (TC-55); full browser pass (TC-56); `README.md`, `src/project/installer.json`, and the first `src/project/release-notes.md`.
+
+Exit: both checks pass at desktop width and 360 px. Tests: TC-55, TC-56.
+
 ### Last. Release
 
-- [x] Tag `kioslink/v<version>` only when the user asks (`websiap-release`). Never deploy without an explicit request.
+- [x] Tag `kioslink/v<version>` only when the user asks (`websiap-release`); v0.1.0 done, version 2 after phase 16. Never deploy without an explicit request.
 
 ## Later
 
-Events and check-in (event), video courses (lms), supports (donations), blog (blog), appointments (sapabot's Cal.com), affiliate links, email collection, physical products (shopkit), cart, add-ons, flash sale, reviews, landing page builder, pixel and GA4, public API and webhooks, product import through lynk.id's Open API, staff accounts.
+Events and check-in (event), video courses (lms), supports (donations), blog (blog), appointments (sapabot's Cal.com), affiliate links, email collection, physical products (shopkit), cart, landing page builder, public API and webhooks, staff accounts. Left out of version 2: product variants, formatted product descriptions, "please review" emails, Conversions API (donations at `d3d878b17`), Tag Manager.
 
 ## Progress log
 
@@ -122,3 +202,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-17: Sidebar groups Menu, Penjualan, and Sistem (user's choice); Voucher moved from "Pemasaran" to "Penjualan". "Pemasaran" can return with later marketing features.
 - 2026-12-17: End to end. Phase 9 done: TC-22 passed with ego-browser at desktop width and 360 px, from `/setup` on an empty store to the buyer's download (the file compared byte for byte), plus empty states, form errors, and pages whose API is unreachable. Fixed on the way: the checkout of a closed shop says "Toko belum menerima pesanan." instead of offering a button that fails; the order page's content passed its card's right edge at 360 px; Pembayaran showed its loading skeleton forever when its data failed to load; the empty editor now mentions digital products. `README.md` and `src/project/installer.json` written.
 - 2026-12-17: Released `kioslink/v0.1.0` (user asked).
+- 2026-12-26: Draft of version 2 (user asked: flash sale, add-ons, reviews, Meta Pixel and GA4, import from lynk.id): SPEC sections 16 to 24 and phases 10 to 16. Documents only. lynk.id's Open API read again from its official documentation, without a key. Not approved yet.
