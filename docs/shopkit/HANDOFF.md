@@ -8,12 +8,18 @@ of [PLAN.md](PLAN.md) are done; its log says what each step built and where. Pha
 
 **Current goal: Paket A, "promosi dan kepercayaan"** (SPEC.md, "Paket A", approved by the user on 2026-12-27 with all five
 recommendations; PLAN.md, Phase 15). Built and pushed: 15a (Lacak), 15b (Checkout Links), 15c (sitemap and robots). Built and
-committed locally, not pushed: 15d and 15e (reviews: server side and store; staff have no screen yet). The user asked for 15d, 15e, and 15f, then a stop.
-Two new migrations since 0.1.1: `shopkit_0039_tracking_url`, `shopkit_0040_reviews`.
+committed locally, not pushed: 15d, 15e, and 15f (Rating & Review: server side, store, admin). That is all the user asked for, so the
+work stopped there; nothing half-done. Three new migrations since 0.1.1: `shopkit_0039_tracking_url`, `shopkit_0040_reviews`,
+`shopkit_0041_review_template`.
 
-Last run (2026-12-27): `check` passes; full test run: 1,118 passed, 8 skipped; three more timed out at 5 seconds on a busy computer and passed on a rerun.
-Not checked: the sidebar of a limited staff account in the browser (its rules are tested), the "Order Dikirim" email arriving with its
-link, a real resi, and a search engine reading the sitemap of a deployed store.
+Last run (2026-12-27): `check` passes; full test run: 1,123 passed, 8 skipped.
+Seen in Chromium at 1280 and 360 px, on a throwaway copy: a guest writes, changes, and deletes a review on the invoice page; stars on
+cards and the product page; staff hide with a reason, reply, and show again; the menus of limited staff accounts; the feature off.
+Not checked: Google reading the product's structured data, the "Order Dikirim" email arriving with its link, a real resi, and a search
+engine reading the sitemap of a deployed store (all need a deployed store).
+
+Rating & Review is off by default (Pengaturan > General, Fitur). An order with status Refund Ditolak cannot be reviewed, as the SPEC's
+table says; the user was asked whether it should.
 
 **Lacak, which couriers are proved** (each courier's own site, opened on 2026-12-27 with the made-up number CONTOH0012345678, desktop and
 phone; nobody tried a real resi, so no page with a real status was seen):
@@ -26,7 +32,7 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **PLAN.md, Phase 15, step 15f** (reviews in admin).
+1. **PLAN.md, Phase 15, step 15g** (tracking, base: consent bar, pixels; migration none, next number is `shopkit_0042`), once the user says to go on.
 2. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
 3. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
    is fetched "otomatis, sekali, saat Home toko baru dibuka", and three points of "What does not work yet" are gone.
@@ -65,13 +71,14 @@ copy, and orders store full region names so code changes cannot break them.
 ## Good to know
 
 - A throwaway store for browser checks: copy the files of `git ls-files` and `node_modules` to a temporary folder and run `dev` there
-  on a free port; it starts with its own empty data. Playwright's Chromium is in `~/.cache/ms-playwright` (macOS:
+  on a free port; it starts with its own empty data (or copy `.wrangler/state` and `.dev.vars` too, and delete the copy afterwards). Playwright's Chromium is in `~/.cache/ms-playwright` (macOS:
   `~/Library/Caches/ms-playwright`); install `playwright-core` in a temporary folder and pass `executablePath`.
 - PO List sample data (2026-12-22, the WSL computer): `shopkit.poList` on, group Gold, periods "Seri Kisah Nabi,
   cetakan 3" (shown in the store), "Uji tindak lanjut" "Uji email", and "Laporan uji" (from browser checks), and "Uji variasi dan kuota kecil" (payment open, order 261222000004 for 5 of 12 unpaid), reseller Toko Buku Al Hikmah
   (alhikmah@example.com / Agen-Rahasia-1).
 - A new `/api/admin/shopkit` route needs a rule in `permissions.ts`; without one, limited staff are refused.
 - Product lists are cached in Durable Object memory (`cache.ts`); searches are not, and pages may be a minute old.
+- Review writes change the stars on cached cards (`refreshStars` in `cache.ts`); a new place that shows cards must be in that list.
 - The sitemap (and later the feed) has its own cache that orders do not clear: `NON_DISCOVERY_WRITES` in `cache.ts`. A new menu needs its
   group and place in `src/project/config.ts` too.
 - A new write that changes orders or stock outside a `write(...)` method (the alarm, `steps`) must call

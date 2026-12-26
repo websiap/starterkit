@@ -915,4 +915,15 @@ Status pesanan: {{ order_link }}', 2, 0, 0),
   ALTER TABLE shopkit_products ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE shopkit_products ADD COLUMN review_sum INTEGER NOT NULL DEFAULT 0`,
   },
+  {
+    // Rating & Review: the message staff send to ask for one. Listed only while the feature is on (notifications.ts).
+    name: 'shopkit_0041_review_template',
+    sql: `INSERT INTO shopkit_whatsapp_templates (name, body, position, created_at, updated_at)
+    SELECT 'Minta Ulasan', 'Halo {{ customer_name }}, terima kasih sudah belanja di {{ store_name }}. Semoga barangnya cocok.
+
+Kalau sempat, beri bintang dan ulasan untuk pesanan #{{ order_id }} di sini:
+{{ review_link }}
+
+Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_templates`,
+  },
 ]

@@ -24,7 +24,9 @@ export function renderTemplate(template: string, vars: TemplateVariables, { html
 
 
 /** `origin` makes links absolute; `staffName` is the staff member acting, or '' for a message the shop sends itself. */
-export type TemplateContext = { origin: string; timeZone: string; staffName: string }
+export type TemplateContext = { origin: string; timeZone: string; staffName: string
+  /** The store takes reviews: `review_link` is filled. */
+  reviews?: boolean }
 
 const line = (item: { qty: number; name: string; variant: string; preorder: PreOrder | null; refund?: unknown }) =>
   `${item.qty} x ${item.name}${item.variant ? ` (${item.variant})` : ''}${item.preorder ? ` [Pre Order: ${preorderLabel(item.preorder)}]` : ''}${item.refund ? ' [dibatalkan toko]' : ''}`
@@ -47,6 +49,7 @@ export function orderVariables(order: AdminOrder, ctx: TemplateContext): Templat
     order_id: order.number, order_date: date, order_time: time, order_link: link,
     // The payment confirmation form is on the invoice page.
     confirm_payment_link: link,
+    review_link: ctx.reviews ? `${link}#ulasan` : '',
     order_price: order.total === null ? waiting : rupiah(order.total),
     payment_method: PAYMENT_METHOD_LABELS[order.paymentMethod], payment_status: PAYMENT_STATUS_LABELS[order.paymentStatus],
     processing_fee: rupiah(order.uniqueCode),

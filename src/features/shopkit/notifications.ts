@@ -10,6 +10,7 @@ import { EMAIL_TEMPLATES, emailDefinition, type EmailDefinition, type EmailKey, 
 import { general } from './general'
 import type { AdminOrder } from './order'
 import { getAdminOrder } from './order-admin'
+import { reviewsOn } from './reviews'
 import { orderVariables, renderTemplate, type TemplateVariables } from './templates'
 import { trackingLink } from './tracking-link'
 import { WHATSAPP_LIMITS, type OrderWhatsapp, type WhatsappTemplate, type WhatsappTemplateInput } from './whatsapp'
@@ -70,7 +71,7 @@ function send(sql: SqlStorage, tpl: EmailTemplateView, to: string[], vars: Templ
 }
 
 function orderVars(sql: SqlStorage, order: AdminOrder, notify: Notify): TemplateVariables {
-  return { ...orderVariables(order, { origin: notify.origin, timeZone: getSetting(sql, 'shopkit.timezone') as string, staffName: staffName(sql, notify.actorId) }), store_name: storeName(sql) }
+  return { ...orderVariables(order, { origin: notify.origin, timeZone: getSetting(sql, 'shopkit.timezone') as string, staffName: staffName(sql, notify.actorId), reviews: reviewsOn(sql) }), store_name: storeName(sql) }
 }
 
 const validAddress = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -183,8 +184,10 @@ export function getEmailLog(sql: SqlStorage, id: number): EmailLogDetail | null 
   return r ? { ...logRow(r), text: r.text_body, lastError: r.last_error } : null
 }
 
+/** A template that asks for a review is left out while the store takes none: its link would be empty. */
 export function listWhatsappTemplates(sql: SqlStorage): WhatsappTemplate[] {
-  return sql.exec<WhatsappTemplate>('SELECT id, name, body FROM shopkit_whatsapp_templates ORDER BY position, id').toArray()
+  const templates = sql.exec<WhatsappTemplate>('SELECT id, name, body FROM shopkit_whatsapp_templates ORDER BY position, id').toArray()
+  return reviewsOn(sql) ? templates : templates.filter((t) => !/\{\{\s*review_link\s*\}\}/.test(t.body))
 }
 
 /** Adds (`id` null) or saves a template. Null for an unknown id. */

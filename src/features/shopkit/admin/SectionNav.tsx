@@ -1,15 +1,17 @@
 /** @jsxImportSource react */
 import { NavLink } from 'react-router-dom'
+import { getPublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
 import { currentAccess } from '../access-client'
 import { pageAllowed } from '../permissions'
 
-export type SectionLink = { to: string; label: string }
+/** `when`: shown only while it is true (a feature the store can turn off). */
+export type SectionLink = { to: string; label: string; when?: () => boolean }
 
 /** The pages of one menu this staff account may open, as tabs under the header (Berdu's second column). */
 export function SectionNav({ links, label }: { links: SectionLink[]; label: string }) {
   return <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto border-b">
-    {links.filter((link) => pageAllowed(currentAccess(), link.to)).map((link) => <NavLink key={link.to} to={link.to} end className={({ isActive }) => cn(
+    {links.filter((link) => pageAllowed(currentAccess(), link.to) && (link.when?.() ?? true)).map((link) => <NavLink key={link.to} to={link.to} end className={({ isActive }) => cn(
       'whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors',
       isActive ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
     )}>{link.label}</NavLink>)}
@@ -29,6 +31,7 @@ export const SETTINGS_LINKS: SectionLink[] = [
 export const PRODUCT_LINKS: SectionLink[] = [
   { to: '/admin/product/list', label: 'Produk' },
   { to: '/admin/product/inventory', label: 'Kelola Stok' },
+  { to: '/admin/product/review', label: 'Ulasan', when: () => getPublicSettings()['shopkit.reviews'] === true },
   { to: '/admin/product/category/list', label: 'Kategori' },
   { to: '/admin/product/catalog/list', label: 'Katalog' },
   { to: '/admin/product/bundle/list', label: 'Bundle' },

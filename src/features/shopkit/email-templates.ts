@@ -98,13 +98,15 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
 
 /** Variables a template of this kind can use, for the editor's list. */
 export const ORDER_VARIABLES = [
-  'customer_name', 'customer_email', 'phone', 'order_id', 'order_date', 'order_time', 'order_link', 'confirm_payment_link', 'order_price',
+  'customer_name', 'customer_email', 'phone', 'order_id', 'order_date', 'order_time', 'order_link', 'confirm_payment_link', 'review_link', 'order_price',
   'payment_method', 'payment_status', 'processing_fee', 'products', 'products_with_total', 'products_total', 'products_minus_discounts',
   'product_1_name', 'product_1_variation', 'product_1_count', 'product_1_price', 'product_1_total', 'discounts', 'discounts_total',
   'discount_shipping_total', 'shipping_cost', 'shipping_method', 'shipping_status', 'shipping_firstname', 'shipping_lastname', 'shipping_phone',
   'shipping_province', 'shipping_city', 'shipping_district', 'shipping_address', 'shipping_zipcode', 'tracking_code', 'tracking_code_courier', 'tracking_link',
   'customer_notes', 'staff_name', 'weight', 'refund_total', 'refund_reason', 'digital_products', 'store_name',
 ] as const
+/** `review_link` only while the store takes reviews. */
+export const orderVariableNames = (reviews: boolean) => ORDER_VARIABLES.filter((name) => reviews || name !== 'review_link')
 export const CART_VARIABLES = ['customer_name', 'customer_email', 'products', 'products_total', 'recover_link', 'store_name'] as const
 export const PO_VARIABLES = ['customer_name', 'customer_email', 'po_name', 'po_link', 'po_items', 'po_total', 'po_left', 'po_left_items', 'pay_until', 'ready_on', 'cancelled_products', 'cancel_reason', 'account_link', 'store_name'] as const
 export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'reseller_group', 'reject_reason', 'signup_link', 'application_link', 'store_name'] as const

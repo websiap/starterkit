@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, MessageCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ORDER_VARIABLES } from '@/features/shopkit/email-templates'
+import { orderVariableNames } from '@/features/shopkit/email-templates'
 import { WHATSAPP_LIMITS, type WhatsappTemplate } from '@/features/shopkit/whatsapp'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
@@ -14,6 +14,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { EmptyState, PageHeader } from '@/ui/page'
+import { getPublicSettings } from '@/ui/site'
 import { request, RequestError } from '@/ui/shared'
 import { SectionNav, SETTINGS_LINKS } from './SectionNav'
 
@@ -84,7 +85,7 @@ function TemplateForm({ template, onClose }: { template: WhatsappTemplate | null
     </div>
     <div className="space-y-1.5">
       <p className="text-sm font-medium">Variabel</p>
-      <div className="flex flex-wrap gap-1.5">{ORDER_VARIABLES.map((v) => <button key={v} type="button" onClick={() => insert(v)}
+      <div className="flex flex-wrap gap-1.5">{orderVariableNames(getPublicSettings()['shopkit.reviews'] === true).map((v) => <button key={v} type="button" onClick={() => insert(v)}
         className="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs hover:border-primary">{v}</button>)}</div>
     </div>
   </FormSheet>

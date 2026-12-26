@@ -16,7 +16,7 @@ export default defineClient({
     { area: 'admin', path: '/admin/order', label: 'Order', icon: ShoppingBag, order: 10 },
     { area: 'admin', path: '/admin/customer', label: 'Pelanggan', icon: Users, order: 30 },
     { area: 'admin', path: '/admin/reseller', label: 'Reseller', icon: BadgePercent, order: 31 },
-    { area: 'admin', path: '/admin/product', label: 'Produk', icon: Package, order: 20 },
+    { area: 'admin', path: '/admin/product', label: 'Produk', icon: Package, order: 20, href: href('/admin/product') },
     { area: 'admin', path: '/admin/po', label: 'PO List', icon: ClipboardList, order: 35 },
     { area: 'admin', path: '/admin/discount', label: 'Diskon', icon: Tag, order: 40 },
     { area: 'admin', path: '/admin/report', label: 'Laporan', icon: ChartColumn, order: 50, href: href('/admin/report') },
@@ -29,6 +29,11 @@ export default defineClient({
   ],
   header: { admin: StorefrontLink },
   session: async (user, area) => { if (area === 'admin' && user?.role === 'admin') await loadAccess() },
-  navVisible: (_user, path) => !path.startsWith('/admin')
-    || (menuTarget(currentAccess(), path) !== null && (path !== '/admin/po' || getPublicSettings()['shopkit.poList'] === true)),
+  navVisible: (_user, path) => {
+    if (!path.startsWith('/admin')) return true
+    const target = menuTarget(currentAccess(), path)
+    if (target === null || (path === '/admin/po' && getPublicSettings()['shopkit.poList'] !== true)) return false
+    // Staff who may open only Ulasan, while the store takes no reviews.
+    return target !== '/admin/product/review' || getPublicSettings()['shopkit.reviews'] === true
+  },
 })

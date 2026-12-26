@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { GeneralSettings, Product } from './contract'
-import type { OrderCreated, PaymentStatus, ShippingStatus, StoreInvoice } from './order'
+import type { AdminOrder, OrderCreated, PaymentStatus, ShippingStatus, StoreInvoice } from './order'
 import { PAYMENT_STATUS_LABELS, SHIPPING_STATUS_LABELS } from './order'
 import { BUYER, productInput, readyStore } from './order.sample'
 import { backupText, inMain, poShop, restored } from './po.sample'
 import { invalidateStorefrontCache } from './cache'
 import { productJsonLd } from './json-ld'
+import { orderVariableNames } from './email-templates'
+import type { StaffMember } from './permissions'
+import { orderVariables } from './templates'
+import type { OrderWhatsapp } from './whatsapp'
 import { orderReviews, storeReviews } from './reviews'
 import { averageText, HIDE_REASONS, reviewOpensAt, SHIPPED_WAIT, type ReviewList } from './review'
 import { storeCatalog, storeHome, storeList } from './storefront'
-import { bootstrapAdmin, call } from '../../../tests/helpers'
+import { accountSession, bootstrapAdmin, call, MULTIPLE_ADMINS } from '../../../tests/helpers'
 
 const API = '/api/admin/shopkit'
 let admin = ''
@@ -323,6 +327,36 @@ describe('reviews', () => {
     expect(jsonLd(await html(path)).aggregateRating).toBeUndefined()
     expect(productJsonLd('https://toko.example/x', { name: 'A', slug: 'a', images: ['m-1.webp'], min: 1000, max: 3000, rating: null })).toMatchObject({ image: ['https://toko.example/media/m-1.webp'], offers: { '@type': 'AggregateOffer', lowPrice: 1000, highPrice: 3000 } })
     expect(productJsonLd('https://toko.example/x', { name: 'A', slug: 'a', images: [], min: null, max: null, rating: null })).not.toHaveProperty('offers')
+  })
+
+  it('asks for a review: `review_link` and the WhatsApp template Minta Ulasan, only while the feature is on', async () => {
+    const order = await store.order(1)
+    const messages = async () => (await (await send(`orders/${order.number}/whatsapp`)).json<OrderWhatsapp>()).messages
+    const names = async () => (await (await send('whatsapp-templates')).json<{ name: string }[]>()).map((t) => t.name)
+    const link = `http://example.com/invoice/${order.number}?s=${order.secret}#ulasan`
+    expect((await messages()).at(-1)).toMatchObject({ name: 'Minta Ulasan', text: expect.stringContaining(`\n${link}\n`) })
+    expect(await names()).toContain('Minta Ulasan')
+    const detail = await (await send(`orders/${order.number}`)).json<AdminOrder>(), ctx = { origin: 'http://example.com', timeZone: 'Asia/Jakarta', staffName: '' }
+    expect([orderVariables(detail, { ...ctx, reviews: true }).review_link, orderVariables(detail, ctx).review_link]).toEqual([link, ''])
+    expect([orderVariableNames(true).includes('review_link'), orderVariableNames(false).includes('review_link')]).toEqual([true, false])
+    await turn(false)
+    expect((await messages()).map((m) => m.name)).not.toContain('Minta Ulasan')
+    expect(await names()).not.toContain('Minta Ulasan')
+  })
+
+  it.skipIf(!MULTIPLE_ADMINS)('TC-28: Lihat ulasan reads the list; only Sembunyikan dan balas ulasan changes a review', async () => {
+    const order = await store.order(1)
+    await deliver(order); await review(order, store.product.code)
+    const { id } = (await list()).items[0]!, staff = await accountSession(admin, 'stafulasan', 'admin')
+    const member = (await (await send('staff')).json<StaffMember[]>()).find((m) => m.username === 'stafulasan')!
+    const answers = async (permissions: string[]) => {
+      expect((await send(`staff/${member.id}`, 'PUT', { full: false, permissions })).status).toBe(200)
+      return [(await send('reviews', 'GET', undefined, staff)).status, (await send(`reviews/${id}`, 'POST', { action: 'reply', reply: 'Terima kasih' }, staff)).status, (await send(`reviews/${id}`, 'POST', { action: 'hide', reason: 'spam' }, staff)).status]
+    }
+    expect(await answers(['product.view', 'order.view'])).toEqual([403, 403, 403])
+    expect(await answers(['review.view'])).toEqual([200, 403, 403])
+    expect(await answers(['review.moderate'])).toEqual([200, 200, 200])
+    expect((await list()).items[0]!.hidden).toMatchObject({ by: 'stafulasan', reason: 'spam' })
   })
 
   it('off: no form and no answer, and nothing is lost', async () => {

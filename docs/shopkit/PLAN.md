@@ -223,7 +223,7 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
 - [x] 15e. **Reviews in the store.** Form on the invoice page, stars on cards, section on the product page, `/produk/:slug/ulasan`, JSON-LD;
       stars changed on cached cards instead of clearing the cache; the Fitur box.
       Exit: a guest reviews a delivered order and sees it on the product page; off, no trace is left. Tests: TC-01, TC-07, TC-09, TC-10.
-- [ ] 15f. **Reviews in admin.** Tab Ulasan, hide with a reason, reply, shown only with their permission; `{{ review_link }}` and
+- [x] 15f. **Reviews in admin.** Tab Ulasan, hide with a reason, reply, shown only with their permission; `{{ review_link }}` and
       the WhatsApp template Minta Ulasan.
       Exit: limited staff do exactly what their permission says; on phone and desktop. Tests: TC-28 for reviews; TC-01 for the tab.
 - [ ] 15g. **Tracking, base.** Settings and `/admin/app/tracking`, permission `settings.marketing`, `tracking.ts` (pure: ids, consent, item ids),
@@ -668,3 +668,7 @@ payment gateway (Duitku).
 - 2026-12-27: 15e (reviews in the store). `site/reviews.tsx` (server: stars and texts), `site/ReviewForms.tsx` (a second mount point,
   `#shopkit-reviews`, on the invoice page), `routes/public/produk/[slug]/ulasan.tsx`, `json-ld.ts`. The review writes are in
   `NON_STOREFRONT_WRITES` and change the cached cards themselves (`refreshStars`): the lists read no product again.
+- 2026-12-27: 15f (reviews in admin). `admin/Reviews.tsx`; `when` on a `SectionLink` hides a tab of a feature that is off; `review_link`;
+  migration `shopkit_0041_review_template`. Seen in Chromium on a throwaway copy, 1280 and 360 px: a guest reviews two delivered
+  orders, stars on the card and product page, staff hide with a reason, reply, and show again, two limited staff accounts, and the
+  feature off (no trace in the store or admin) and on again.

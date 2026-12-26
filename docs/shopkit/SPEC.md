@@ -463,11 +463,12 @@ The average and number count shown reviews only. Text is plain: HTML shows as ty
 page or API holds the buyer's email, phone, order number, or secret.
 
 **Admin.** Produk gets a tab **Ulasan** (`/admin/product/review`): newest first, tabs Semua / Tampil / Disembunyikan, filter by
-stars and product. A row shows product, stars, text, display name, and order number.
+stars and product. A row shows product, stars, text, display name, and order number, and for a hidden one who, when, and why. Staff
+with only `review.view` get the menu Produk with this one tab, and no buttons.
 
 **Asking for a review.** The variable `{{ review_link }}` (Berdu's name; the invoice page at `#ulasan`) in order emails and
 WhatsApp templates, and one new WhatsApp template "Minta Ulasan". Staff send it by hand; no automatic email yet. With the
-feature off the variable is empty.
+feature off the variable is empty and not offered, and WhatsApp templates that use it are left out of the lists.
 
 Errors: "Pilih 1 sampai 5 bintang.", "Ulasan maksimal 1.000 karakter.", "Nama tampilan maksimal 40 karakter.", "Balasan maksimal
 500 karakter.", "Pilih alasan menyembunyikan.", "Pesanan ini belum bisa diulas.", "Terlalu banyak percobaan. Coba lagi nanti."

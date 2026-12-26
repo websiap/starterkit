@@ -31,6 +31,11 @@ describe('permissions', () => {
     expect(menuTarget(access, '/admin/store')).toBe('/admin/store/payment')
     expect(menuTarget(access, '/admin/order')).toBeNull()
     expect(pageAllowed(access, '/admin/backup')).toBe(false)
+    // Ulasan is under Produk: staff who answer reviews get that menu, and only that page of it.
+    const reviews: Access = { full: false, permissions: withViews(['review.moderate']) }
+    expect(reviews.permissions).toEqual(['review.view', 'review.moderate'])
+    expect([menuTarget(reviews, '/admin/product'), pageAllowed(reviews, '/admin/product/review'), pageAllowed(reviews, '/admin/product/list'), menuTarget(reviews, '/admin/order')]).toEqual(['/admin/product/review', true, false, null])
+    expect(pageAllowed({ full: false, permissions: ['product.view'] }, '/admin/product/review')).toBe(false)
     // Apps: Checkout Links picks products, so it needs Lihat produk; without it there is no menu.
     expect(menuTarget(access, '/admin/app')).toBeNull()
     expect(pageAllowed(access, '/admin/app/checkoutLinks')).toBe(false)

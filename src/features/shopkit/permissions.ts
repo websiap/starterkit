@@ -173,6 +173,7 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/order/list': ['order.view'], '/admin/order/draft/list': ['order.create'], '/admin/order/abandoned': ['order.view'], '/admin/order/labels': ['order.settings'],
   '/admin/product/list': ['product.view'], '/admin/product/inventory': ['product.view'], '/admin/product/category/list': ['product.organize'],
   '/admin/product/catalog/list': ['product.organize'], '/admin/product/bundle/list': ['product.bundle'], '/admin/product/specs': ['product.organize'],
+  '/admin/product/review': ['review.view'],
   '/admin/customer': ['customer.view'],
   '/admin/reseller/list': ['reseller.manage'], '/admin/reseller/applications': ['reseller.manage'], '/admin/reseller/form': ['reseller.manage'],
   '/admin/discount': ['discount.view'],
@@ -186,7 +187,7 @@ const PAGES: Record<string, RouteAccess> = {
 /** The sidebar entries that stand for several pages, in tab order. */
 const MENUS: Record<string, string[]> = {
   '/admin/order': ['/admin/order/list'],
-  '/admin/product': ['/admin/product/list'],
+  '/admin/product': ['/admin/product/list', '/admin/product/review'],
   '/admin/po': ['/admin/po/list', '/admin/po/report'],
   '/admin/reseller': ['/admin/reseller/list'],
   '/admin/report': ['/admin/report/sales', '/admin/report/stock', '/admin/report/email'],
