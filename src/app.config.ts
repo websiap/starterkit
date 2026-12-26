@@ -65,6 +65,9 @@ export const addressed = (address: ProjectConfig['address'], anda: string, kamu:
  */
 export const you = (anda: string, kamu: string, vars?: Record<string, string | number>) => t(addressed(PROJECT.address, anda, kamu), vars)
 
+/** Whether an admin can add a member by Google email in Google-only mode: on the starter's users page, not on one a project puts in its place. */
+export const ADDS_BY_GOOGLE = !PROJECT.replace?.['/admin/users'] && !PROJECT.replace?.['/api/admin/users']
+
 /** Whether login and signup link back to the site (ProjectConfig `siteLink`). */
 export const SITE_LINK = PROJECT.siteLink ?? true
 

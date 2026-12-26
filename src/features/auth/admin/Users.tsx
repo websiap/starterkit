@@ -13,7 +13,8 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
-import { pinOf, roleLabel, roleTitle, secretWord } from '@/app.config'
+import { pinOf, roleTitle, secretWord } from '@/app.config'
+import { SIGNUP_CAN_OPEN } from './NewGoogleMembers'
 import { CreateUserDialog, DeleteUserDialog, RenameUserDialog, ResetPasswordDialog } from './UserDialogs'
 import { t } from '@/locale'
 
@@ -27,7 +28,8 @@ type Dialog = { kind: 'create' } | { kind: 'name' | 'password' | 'deactivate' | 
 
 export default function Users() {
   const { user: me } = useOutletContext<Workspace>()
-  const googleOnly = getPublicSettings()['auth.loginMode'] === 'google-only'
+  const settings = getPublicSettings()
+  const googleOnly = settings['auth.loginMode'] === 'google-only'
   const table = useDataTable<AuthUser>({ endpoint: '/api/admin/users', facets: FACET_IDS, defaultSort: '-created_at' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
 
@@ -54,6 +56,7 @@ export default function Users() {
     { id: 'role', header: t('Peran'), sortable: true, cell: (u) => <Badge variant={u.role === 'admin' ? 'default' : 'secondary'}>{roleTitle(u.role)}</Badge> },
     { id: 'status', header: t('Status'), sortable: true, cell: (u) => <span className="flex flex-wrap items-center gap-1.5">
       <Badge variant={u.active ? 'outline' : 'destructive'}>{u.active ? t('Aktif') : t('Nonaktif')}</Badge>
+      {u.google_waiting && <Badge variant="secondary">{t('Menunggu login Google pertama')}</Badge>}
       {u.must_change_password && <Badge variant="secondary">{pinOf(u.role) ? t('Wajib ganti PIN') : t('Wajib ganti sandi')}</Badge>}
     </span> },
     { id: 'created_at', header: t('Dibuat'), sortable: true, cell: (u) => <span className="text-muted-foreground">{date.format(new Date(u.created_at))}</span> },
@@ -61,8 +64,11 @@ export default function Users() {
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">{t('Pengguna')}</h1><p className="text-sm text-muted-foreground">{googleOnly ? t('Member masuk melalui Google. Untuk menerima member baru, buka pendaftaran publik. Akun dengan kata sandi hanya tersedia untuk admin.') : t('Buat akun dengan {secret} sementara, ubah peran, nonaktifkan, atau hapus.', { secret: pinOf('member') ? t('PIN atau kata sandi') : t('kata sandi') })}</p></div>
-      <Button onClick={() => setDialog({ kind: 'create' })}><Plus />{googleOnly ? t('Tambah {role}', { role: roleLabel('admin') }) : t('Tambah pengguna')}</Button>
+      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">{t('Pengguna')}</h1><p className="text-sm text-muted-foreground">{googleOnly ? t('Member masuk dengan akun Google. Tambahkan orang baru dengan email Google-nya. Hanya admin yang memakai kata sandi.') : t('Buat akun dengan {secret} sementara, ubah peran, nonaktifkan, atau hapus.', { secret: pinOf('member') ? t('PIN atau kata sandi') : t('kata sandi') })}</p>
+        {googleOnly && (settings['auth.publicSignup']
+          ? <p className="text-sm text-muted-foreground">{t('Pendaftaran publik sedang terbuka: siapa pun yang masuk dengan Google langsung menjadi member dan melihat semua yang bisa dilihat member.')}</p>
+          : SIGNUP_CAN_OPEN && <p className="text-sm text-muted-foreground">{t('Untuk menerima siapa saja, aktifkan Pendaftaran publik di Pengaturan. Siapa pun yang masuk dengan Google lalu langsung menjadi member dan melihat semua yang bisa dilihat member.')}</p>)}</div>
+      <Button onClick={() => setDialog({ kind: 'create' })}><Plus />{t('Tambah pengguna')}</Button>
     </div>
 
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={(u) => u.id} searchPlaceholder={t('Cari nama, email, atau username…')} empty={t('Belum ada pengguna.')}
@@ -74,7 +80,7 @@ export default function Users() {
             <DropdownMenuLabel>{u.display_name || u.username}{self && ` (${t('Anda')})`}</DropdownMenuLabel>
             <DropdownMenuItem onSelect={() => setDialog({ kind: 'name', user: u })}><Pencil />{t('Ubah nama')}</DropdownMenuItem>
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger disabled={self}><Shield />{t('Ubah peran')}</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger disabled={self || u.google_waiting}><Shield />{t('Ubah peran')}</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuRadioGroup value={u.role} onValueChange={(role) => { if (role !== u.role) changeRole(u, role as AuthRole) }}>
                   <DropdownMenuRadioItem value="member">{roleTitle('member')}</DropdownMenuRadioItem>
@@ -93,7 +99,7 @@ export default function Users() {
         </DropdownMenu>
       }} />
 
-    {dialog?.kind === 'create' && <CreateUserDialog adminOnly={googleOnly} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
+    {dialog?.kind === 'create' && <CreateUserDialog googleOnly={googleOnly} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     {dialog?.kind === 'password' && (!googleOnly || dialog.user.role === 'admin') && <ResetPasswordDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message, dialog.user)} />}
     {dialog?.kind === 'name' && <RenameUserDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     {dialog?.kind === 'role' && <ResetPasswordDialog user={dialog.user} newRole={dialog.role} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
