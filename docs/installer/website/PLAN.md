@@ -62,7 +62,7 @@ Asked for by the user on 2026-12-26. Local commits, one per part. No migration. 
 - [ ] The user enters VaultKit's page on the live site.
 - [x] A one-line summary for the 31 other apps, and `scripts/enter-draft.ts` for several apps at once.
 - [ ] The user enters the summaries on the live site.
-- [ ] Whole drafts, one commit each, in this order: resto, absensi, school-payment, lms, silsilah, sebarayat.
+- [x] Whole drafts, one commit each: resto, school-payment, lms, silsilah, sebarayat, mizwala, absensi.
 - [x] Browser check: `TC-38`.
 
 ## Progress log
