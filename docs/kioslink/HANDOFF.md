@@ -4,13 +4,14 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-26)
 
-- Released: `kioslink/v0.2.0` (`0c3d04175`). Branch `usecase/kioslink` in `../websiap-starterkit-kioslink`.
-- Goal: 0.2.1, failing email made visible and an address for the shop's notices (SPEC 27, PLAN phase 19). Built and committed locally; not pushed, tagged, or deployed. No migration, so 0.2.0 opens the same data.
-- Checks on 2026-12-26: `bun run check`, `bun run init-project --check`, and the full test run pass.
+- Released: `kioslink/v0.2.1` (`131e61f45`), the Release workflow finished and the package is in the installer's bucket. No GitHub Release, no deploy.
+- Branch `usecase/kioslink` in `../websiap-starterkit-kioslink`, pushed; merged with the starter up to `03134bc36`. Nothing half-done.
+- 0.2.1 makes failing email visible and adds an address for the shop's notices (SPEC 27, PLAN phase 19). No migration since 0.2.0, so 0.2.0 opens the same data.
+- Checks on the released commit: `bun run check`, `bun run init-project --check`, the full test run, and CI pass.
 
 ## Next
 
-1. The user reviews the 0.2.1 notes (`src/project/release-notes.md`), then push and release only when they ask (skill `websiap-release`; build the installer package before tagging).
+1. Nothing left to build in PLAN. Possible follow-ups, only if the user asks: one button that sends all given-up emails again; a successful test email that clears the warning by itself (needs a change in the starter's mail plugin).
 2. Only the user can do: 16.5 (real Meta and GA4 ids) and a real Duitku payment. Do not ask for keys.
 3. Choices of phase 18 the user may still change (SPEC, decision 30): one answer per question, at most 30 choices, a duplicate starts at 0 sold, TikTok videos allowed.
 

@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 18), approved on 2026-12-26: released as `kioslink/v0.2.0`; 16.5 waits for the user. Phase 19 (0.2.1) built, not released. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 18), approved on 2026-12-26: released as `kioslink/v0.2.0`; 16.5 waits for the user. Phase 19 released as `kioslink/v0.2.1`. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -203,7 +203,7 @@ Exit: a creator asks a choice, shows units sold, and adds a video, and existing 
 
 ### Last. Release
 
-- [x] Tag `kioslink/v<version>` only when the user asks (`websiap-release`); v0.1.0 done, version 2 after phase 17. Never deploy without an explicit request.
+- [x] Tag `kioslink/v<version>` only when the user asks (`websiap-release`); v0.1.0, v0.2.0, and v0.2.1 done. Never deploy without an explicit request.
 
 ## Later
 
@@ -244,3 +244,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: Pushed at the user's request (`d2f1029c3`), CI passed. 14.5 done by the orchestrator with a real key.
 - 2026-12-26: Phase 18, three additions to 0.2.0 (TC-66 to TC-70): `choices` in a question, `sold_count` counted where an order becomes paid, `video.ts` (address rules moved out of `blocks.ts`, so browser scripts load them without the sanitiser). Checked on the built app with a store upgraded from v0.1.0: form, card, product page with the video playing its preview, checkout, order at 360 px; form and order details at desktop; no policy violation.
 - 2026-12-26: Phase 19, failing email made visible (TC-71 to TC-75). No migration: the outbox already recorded every failure and no page read it. Checked on a v0.2.0 store with refused and then accepted SMTP sign-ins at 1440 and 390 px; the same data opened again in v0.2.0.
+- 2026-12-26: Released `kioslink/v0.2.1` (`131e61f45`), with the starter's note about files on the Backup page. CI and the Release workflow passed, the package is in the installer's bucket.
