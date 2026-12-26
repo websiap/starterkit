@@ -1,6 +1,7 @@
 // Rules of the basic blocks (SPEC 5). Runs in the Durable Object and the Worker (the text block is sanitized with
 // HTMLRewriter); the editor shows the messages it returns.
 import { LIMITS, LINK_LAYOUTS, MEDIA_KEY, MESSAGES, type BasicBlockType, type BlockData, type LinkLayout, type Result, type VideoBlockData } from './contract'
+import { formHtml, typedHtml } from './description'
 import { hasContent, sanitizeHtml } from './sanitize'
 
 type Raw = Record<string, unknown>
@@ -58,9 +59,12 @@ function color(value: unknown): string | null {
   return c === '' || /^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(c) ? c : null
 }
 
-/** Reads and checks the data of a basic block. The text block's HTML comes back sanitized. */
-export async function readBlockData<T extends BasicBlockType>(type: T, raw: Raw): Promise<Result<BlockData[T]>>
-export async function readBlockData(type: BasicBlockType, raw: Raw): Promise<Result<BlockData[BasicBlockType]>> {
+/**
+ * Reads and checks the data of a basic block. The text block's HTML comes back sanitized; typed text counts as in a
+ * description (SPEC 25). `stored`: the HTML the text block has now, kept as it is when the form sends it back unchanged.
+ */
+export async function readBlockData<T extends BasicBlockType>(type: T, raw: Raw, stored?: string | null): Promise<Result<BlockData[T]>>
+export async function readBlockData(type: BasicBlockType, raw: Raw, stored: string | null = null): Promise<Result<BlockData[BasicBlockType]>> {
   switch (type) {
     case 'image': {
       const imageKey = fileKey(raw.imageKey)
@@ -73,8 +77,9 @@ export async function readBlockData(type: BasicBlockType, raw: Raw): Promise<Res
     }
     case 'text': {
       const given = typeof raw.html === 'string' ? raw.html : ''
-      if (given.length > LIMITS.html) return fail(MESSAGES.textTooLong)
-      const html = await sanitizeHtml(given)
+      const kept = stored !== null && (given === stored || given === formHtml(stored)) ? stored : null
+      if (kept === null && given.length > LIMITS.html) return fail(MESSAGES.textTooLong)
+      const html = await sanitizeHtml(kept ?? typedHtml(given))
       if (!hasContent(html)) return fail(MESSAGES.textRequired)
       if (html.length > LIMITS.html) return fail(MESSAGES.textTooLong)
       const textColor = color(raw.color), background = color(raw.background)

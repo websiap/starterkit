@@ -411,6 +411,7 @@ Numbered on from section 14. Decision 11 (these features come after version 1) i
 26. **Product descriptions are formatted**, with images, from version 2 and before the import (section 25).
 27. **No prototypes for version 2.**
 28. **Order: flash sale, add-ons, descriptions, import, reviews, tracking; one release at the end.**
+29. **The text block keeps typed line breaks**, like descriptions (decided by the user on 2026-12-26; changed from version 1, where a line break needed `<br>` or a paragraph). Existing blocks change only when their text is edited.
 
 ## 24. Acceptance of version 2
 
@@ -457,16 +458,18 @@ As in section 15: a Vitest test through `call()` or `Db` RPC, unless marked as a
 | TC-62 | (browser) In "Langsung", tags load without a bar, "Pengaturan privasi" is there, and after a refusal nothing is requested on the next page. |
 | TC-63 | (browser) After switching the mode either way, an earlier refusal and an earlier agreement still hold; a visitor who never chose gets the bar only in "Tanya pengunjung dulu". |
 | TC-64 | After a buyer deletes a hidden review, its text and reply are in no table, and their next review of that product starts hidden, out of the average and number, until the creator shows it; other products and buyers are not affected. |
+| TC-65 | A text block shows typed line breaks, `<`, and `&` as typed, and saving again adds nothing. A text block of version 1 stays the same through every change but one of its text, also one without a tag that holds entities; an edit of it shows no `&amp;`. |
 
 Plus: `bun run check` and `bun run test` pass.
 
-## 25. Formatted product descriptions
+## 25. Formatted product descriptions and text blocks
 
 Section 3 already said sanitised HTML; version 1 stored and showed plain text. From version 2 a description has formatting and images.
 
 - The product form uses the text block's editor and the same sanitiser (section 5). Both forms get buttons that put tags around the selected text (Tebal, Miring, Judul, Daftar, Link) and **Sisipkan gambar**, which uploads an image (same types and size as other images).
 - A description typed without a single tag is plain text: line breaks stay, `<` and `&` show as typed. It is saved as a paragraph, so the form shows HTML the next time.
-- Line breaks typed between words stay when the description also has formatting. (The text block keeps its behaviour from version 1: there a line break needs `<br>` or a paragraph.)
+- Line breaks typed between words stay when the description also has formatting.
+- **The text block takes typed text the same way.** A block saved before keeps its stored HTML, and looks the same, until the creator changes its text: showing, hiding, moving, duplicating, reordering, or saving another colour or show window leaves the text as it is. Stored text without a tag is still HTML, not typed text: the form opens it in a paragraph, so `&amp;` in it never becomes visible.
 - A description from before version 2 is never read as HTML. It shows as it did, and the form opens it converted (a paragraph with line breaks as `<br>`, special characters escaped), so saving changes nothing a visitor sees.
 - Checkout, cards, emails, and the CSV do not show the description, as today. The page's meta description is its text without tags.
 - An uploaded image is removed from storage when no description or text block uses it any more.

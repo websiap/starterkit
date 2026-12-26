@@ -9,7 +9,9 @@ import { blockInput } from '@/features/kios/block-input'
 export const PUT: Handler<Env> = async (c) => {
   const id = idOf(c.req.param('id'))
   if (id === null) return invalidId(c)
-  const input = await blockInput(await jsonInput(c))
+  const body = await jsonInput(c)
+  // A text block's stored HTML, so that a change of its colour leaves the text alone.
+  const input = await blockInput(body, body?.type === 'text' ? await database(c.env).kiosBlockHtml(id) : null)
   if (!input.ok) return c.json({ error: input.error }, 422)
   return answer(c, await database(c.env).kiosUpdateBlock(id, input.value), blockMissing)
 }

@@ -4,7 +4,7 @@ import { getSetting } from '@/features/settings/server'
 import { imagesIn } from './description'
 import { priceText } from './product'
 import { duplicateProduct, softDeleteProduct } from './products'
-import { LIMITS, MESSAGES, type Block, type BlockAction, type BlockInput, type BlockType, type Editor, type Page, type Written } from './contract'
+import { LIMITS, MESSAGES, type Block, type BlockAction, type BlockInput, type BlockType, type Editor, type Page, type TextBlockData, type Written } from './contract'
 
 type PageRow = { id: number; slug: string; title: string; position: number; visible: number; home: number }
 type BlockRow = {
@@ -122,6 +122,12 @@ export function addBlock(sql: SqlStorage, pageId: number, input: BlockInput): Wr
     `INSERT INTO kios_blocks (page_id, type, position, show_from, show_until, data) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${BLOCK_COLUMNS}`,
     pageId, input.type, position, input.showFrom, input.showUntil, JSON.stringify(input.data)).one()
   return done(toBlock(row))
+}
+
+/** A text block's HTML. Null: no such block, or a block of another type. */
+export function blockHtml(sql: SqlStorage, id: number): string | null {
+  const block = blockRow(sql, id)
+  return block?.type === 'text' ? (JSON.parse(block.data) as TextBlockData).html : null
 }
 
 /** Changes a basic block's data and show window; its type stays. Null: no such block, or a block of another type. */

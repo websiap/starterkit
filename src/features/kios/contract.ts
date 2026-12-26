@@ -1,4 +1,5 @@
 // Types, limits, and messages of the kios plugin, shared by routes, pages, and the Durable Object. Browser-safe.
+import { plainText } from './description'
 import type { SocialLink } from './profile'
 import type { Theme } from './theme'
 import type { ProductCard } from './product'
@@ -77,7 +78,7 @@ export type Editor = { pages: Page[]; blocks: Block[]; products: Record<number, 
 export function blockName(type: BlockType, data: Record<string, unknown>, productTitle: string | null): string {
   const text = (k: string) => (typeof data[k] === 'string' ? data[k] as string : '')
   if (type === 'product') return productTitle ?? ''
-  if (type === 'text') return text('html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+  if (type === 'text') return plainText(text('html')).slice(0, 60)
   return text(type === 'video' ? 'url' : 'title')
 }
 

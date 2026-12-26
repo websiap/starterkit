@@ -1,4 +1,4 @@
-// Formatted text as the creator types it (SPEC 25): what counts as plain text, line breaks, and the text and images in
+// Formatted text as the creator types it, in descriptions and text blocks (SPEC 25): what counts as plain text, line breaks, and the text and images in
 // sanitised HTML. Browser-safe; the sanitising itself (sanitize.ts) runs in the Worker.
 const TAG = /<\/?[a-z][a-z0-9]*(\s[^<>]*)?\/?>/i
 const BLOCK = 'p|div|h[1-6]|ul|ol|li|table|caption|thead|tbody|tfoot|tr|td|th|blockquote|hr|br'
@@ -18,11 +18,14 @@ export function breakLines(html: string): string {
     (ENDS_IN_BLOCK.test(html.slice(0, at)) || STARTS_WITH_BLOCK.test(html.slice(at + gap.length)) ? '\n' : '<br>\n'.repeat(gap.split('\n').length - 1)))
 }
 
-/** The HTML of a description as typed: plain text when it holds no tag at all. */
+/** The HTML of a description or text block as typed: plain text when it holds no tag at all. */
 export const typedHtml = (typed: string) => {
   const text = typed.replace(/\r\n?/g, '\n').trim()
   return hasTag(text) ? breakLines(text) : plainToHtml(text)
 }
+
+/** Stored HTML as a form opens it: without any tag (a text block of version 1) in a paragraph, so that saving never takes its `&amp;` for typed text. */
+export const formHtml = (html: string) => (html && !hasTag(html) ? `<p>${html}</p>` : html)
 
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
 /** The text of sanitised HTML in one line, for the page's meta description. */

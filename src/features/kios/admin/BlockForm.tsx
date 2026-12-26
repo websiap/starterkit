@@ -8,6 +8,7 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import type { BasicBlockType, Block } from '../contract'
+import { formHtml } from '../description'
 import { HtmlField } from './HtmlField'
 import { ImageField } from './ImageField'
 import { BLOCK_LABELS } from './labels'
@@ -15,7 +16,10 @@ import { BLOCK_LABELS } from './labels'
 /** What the form edits: a new block (no id) or an existing one. */
 export type Draft = { id?: number; pageId: number; type: BasicBlockType; data: Record<string, unknown>; showFrom: number | null; showUntil: number | null }
 
-export const draftOf = (block: Block): Draft => ({ id: block.id, pageId: block.pageId, type: block.type as BasicBlockType, data: block.data, showFrom: block.showFrom, showUntil: block.showUntil })
+export const draftOf = (block: Block): Draft => ({
+  id: block.id, pageId: block.pageId, type: block.type as BasicBlockType, showFrom: block.showFrom, showUntil: block.showUntil,
+  data: typeof block.data.html === 'string' ? { ...block.data, html: formHtml(block.data.html) } : block.data,
+})
 
 /** Epoch milliseconds to and from a `datetime-local` value, in the browser's time zone. */
 export const toLocal = (ms: number | null) => {
@@ -57,7 +61,7 @@ export function BlockForm({ draft, onClose, onSave }: { draft: Draft | null; onC
       {input('url', 'Link saat diklik', { placeholder: 'https://', inputMode: 'url' }, 'Kosongkan bila gambar tidak perlu diklik.')}
     </>,
     text: <>
-      <Field id="f-html" label="Teks (boleh HTML)" hint="Skrip, iframe, dan form dibuang saat disimpan.">
+      <Field id="f-html" label="Teks (boleh HTML)" hint="Tanpa tag, teks tampil persis seperti diketik. Skrip, iframe, dan form dibuang saat disimpan.">
         <HtmlField id="f-html" value={text('html')} onChange={(html) => set('html', html)} onError={setError} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">

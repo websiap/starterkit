@@ -139,8 +139,9 @@ Reuse: `kios` `sanitize.ts` with its tests, the text block's form (`BlockForm.ts
 
 - [x] 13.1 Migration `kios_0010_descriptions` (`description_html`, null for old text); plain text to HTML in `description.ts`; sanitised in the route like the text block; page, meta description, duplicate, `unusedKeys`.
 - [x] 13.2 One HTML field for the text block and the product form, with format buttons and image upload.
+- [x] 13.3 Added on 2026-12-26: the text block reads typed text like a description; blocks of version 1 stay until their text is edited (TC-65).
 
-Exit: a creator formats a description, and every description of version 1 looks as before. Tests: TC-57, TC-58, TC-59, TC-60.
+Exit: a creator formats a description, and every description of version 1 looks as before. Tests: TC-57, TC-58, TC-59, TC-60, TC-65.
 
 ### 14. Import from lynk.id (SPEC 21)
 
@@ -221,3 +222,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: Reviews: a new review after deleting a hidden one starts hidden (TC-64, migration `kios_0013_review_holds`).
 - 2026-12-26: Phase 16, Meta Pixel and GA4 (TC-43 to TC-47, TC-61 to TC-63): `tracking.ts`, `site/{policy,inline,lacak}.ts`, `/terima-kasih`, settings section Pelacakan iklan. Checked in the browser on the built app with made-up ids: every request in both modes, after a refusal, and after switching; store, videos, checkout, Area Pembeli, and previews without a policy error. Duitku's own page was not opened. 16.5 waits for the user.
 - 2026-12-26: Phase 17, end to end. TC-55: a store made with v0.1.0 itself opened with version 2, everything read back the same, and `upgrade.test.ts` with its rows. TC-56 on that store: flash sale with add-on bought by transfer and downloaded at 360 px, confirmed and answered on desktop. README, installer text, `src/project/release-notes.md` (0.2.0).
+- 2026-12-26: The text block keeps typed line breaks, like descriptions (user decided; TC-65): `typedHtml` in `readBlockData`, `formHtml` for blocks of version 1, `text-block.test.ts`. No migration. Block names in lists show `&` instead of `&amp;`. Checked in the browser at 360 px and desktop. The lynk.id import makes product blocks only, so it is not affected. Last change of version 2.

@@ -7,6 +7,7 @@ Versi ini melengkapi penjualan produk digital. Data toko yang sudah ada tetap ut
 - Add-on: tawarkan tambahan di checkout, lengkap dengan file atau link sendiri.
 - Ulasan pembeli: pembeli memberi bintang dan ulasan dari Area Pembeli. Anda bisa membalas atau menyembunyikannya di menu Ulasan.
 - Deskripsi produk boleh memakai HTML: tebal, daftar, link, dan gambar.
+- Blok teks kini menampilkan ganti baris seperti yang Anda ketik. Blok yang sudah ada tidak berubah sampai teksnya Anda ubah.
 - Impor produk digital dari lynk.id memakai kunci API Anda.
 - Meta Pixel dan Google Analytics di Pengaturan > Pelacakan iklan. Bawaannya, pengunjung ditanya dulu sebelum pelacakan dimulai.
 

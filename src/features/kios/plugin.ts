@@ -37,6 +37,7 @@ const plugin = definePlugin({
     kiosUpdatePage: write(({ sql }: RpcContext, id: number, changes: { title?: unknown; visible?: unknown }) => pages.updatePage(sql, id, changes)),
     kiosDeletePage: write(({ sql }: RpcContext, id: number) => pages.deletePage(sql, id)),
     kiosAddBlock: write(({ sql }: RpcContext, pageId: number, input: BlockInput) => pages.addBlock(sql, pageId, input)),
+    kiosBlockHtml: read(({ sql }: RpcContext, id: number) => pages.blockHtml(sql, id)),
     kiosUpdateBlock: write(({ sql }: RpcContext, id: number, input: BlockInput) => pages.updateBlock(sql, id, input)),
     kiosBlockAction: write(({ sql }: RpcContext, id: number, action: BlockAction) => pages.blockAction(sql, id, action)),
     kiosDeleteBlock: write(({ sql }: RpcContext, id: number) => pages.deleteBlock(sql, id)),
