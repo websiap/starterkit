@@ -4,22 +4,24 @@
 
 Worktree: `websiap-starterkit-resto` on `usecase/resto`, next to the main checkout.
 
-Making the app sellable (from 2026-12-24). Steps 0–18 of [PLAN.md](PLAN.md) are built. After the last merge of `origin/usecase/resto` (with `main` up to `c0705ac`): `check` and `init-project --check` clean, 86 test files, 849 passed, 1 skipped.
+As of 2026-12-26. Making the app sellable (from 2026-12-24). Steps 0–18 of [PLAN.md](PLAN.md) are built. `check` and `init-project --check` clean; tests: 92 files, 894 passed, 1 skipped.
+
+- **Committed, not pushed and not released**: three layout fixes found after 0.3.0 (PLAN log, 2026-12-26): the kiosk screens' missing styles (files now in `app/kiosk/`), the cashier on phones from 360 px, and the restaurant's logo on the customer's screen.
 
 - **Released**: `resto/v0.3.0` at `b43f075b4d`, pushed, with everything above and before: review fixes, void of delivered lines, tax, service charge, discounts, refunds, fewer rows written, backup statements under 100 KB, quantity and date fixes, one customer screen per cashier, the screen's name on its changes (`resto_0014` to `resto_0019`). The release workflow passed; the installer lists 0.3.0 as complete and follows the latest release for resto. No GitHub Release and no deploy.
 - After updating from 0.2.0: reload open cashier tabs (an old tab cannot change quantities).
 
 Built before that and already released: the sidebar and screens of revision 2, the kiosk at `/layar` (kitchen, waiter, customer), and the flat rows-read work (`rows-read.test.ts`). The plan's log has the details.
 
-Checked in a browser on local data on 2026-12-24: two customer screens with the pick at the cashier (kept after a reload, both directions, the screen page), the audit row of a waiter screen's delivery, the cashier bar at 768 and 1280 px, quantity buttons on a stale screen, the report day from another timezone, charges and refunds. Not checked: a kitchen screen's change in the browser (tests only), real devices, a deployed Worker.
+Checked in a browser on 2026-12-26, on throwaway data and a production build: a full sale (choices, note, table, name, discount, cash with change, three methods, receipt) at 360, 390, 768, and 1280 px; the bar offline and without a shift; the payment windows at 480 px height, as with a phone's keyboard; pairing, the customer's screen (idle, order, thanks, dark), and the kitchen screen. Not checked: the waiter's paired screen, a real phone or its keyboard, printing, a deployed Worker.
 
 ## Next
 
-1. The open findings below: the user has not decided which to fix next.
+1. Push the fixes and release them, when the user asks (0.3.0 has the bugs).
+2. The open findings below: the user has not decided which to fix next.
 
 Open findings:
 
-- The cashier's top bar is wider than a phone screen (475 px at 390), so Pesanan baru is partly off screen. Older than the screen picker, which adds no width below 1280 px.
 - A device that has not picked a customer screen drives all of them, over the other cashiers' choice.
 - Promo slides are BLOBs in the Durable Object (up to 12 MB per outlet), against the media rule in `AGENTS.md`. The app has no restore; production is restored with point-in-time recovery (README).
 - The shift recap's paid voids are not limited in time.
@@ -29,6 +31,8 @@ Open findings:
 
 ## Good to know
 
+- Components with Tailwind classes go under `app/`, `admin/`, or `routes/{app,admin}/`; elsewhere their classes are not made (`styles.test.ts`).
+- There is no `AGENTS.project.md` in this project; `docs/resto/` holds everything.
 - Single-company per instance: the user decided 1 Worker deployment = 1 company with multiple outlets; `/admin/resto` is hidden from the `/admin` sidebar while backend endpoints remain intact.
 - Interactive mockup of the target screens: claude.ai artifact "Resto, revisi 2: mockup UI", https://claude.ai/artifact/UZkXx28RafHP8f6hgWH5cG (private to the user; SPEC.md wins when they differ).
 - Test fixtures: `setupCompany` switches outlets A and B to the full flow (`FULL_FLOW`) and opens zero-float shifts for boss (A, B), cashier and supervisor (A). A test of the short flow sets it with `flow()` from `test-helpers.ts`.

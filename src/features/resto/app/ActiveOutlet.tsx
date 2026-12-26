@@ -2,6 +2,7 @@
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { matchPath, useLocation, useRevalidator } from 'react-router-dom'
+import { WifiOff } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import type { Me } from '../contract'
 import { useLiveConnected, useOutletLive } from './live'
@@ -42,6 +43,7 @@ export default function ActiveOutlet() {
   return live ? null : <Disconnected />
 }
 
-export function Disconnected() {
-  return <Badge variant="destructive" role="status" title="Koneksi langsung terputus. Data diperbarui tiap 30 detik.">Terputus</Badge>
+/** `compact`: only an icon on phones, where the cashier's bar has no room for the word. */
+export function Disconnected({ compact = false }: { compact?: boolean }) {
+  return <Badge variant="destructive" role="status" title="Koneksi langsung terputus. Data diperbarui tiap 30 detik.">{compact && <WifiOff className="md:hidden" />}<span className={compact ? 'max-md:sr-only' : undefined}>Terputus</span></Badge>
 }

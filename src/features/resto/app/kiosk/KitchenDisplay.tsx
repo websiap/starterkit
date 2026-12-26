@@ -4,11 +4,11 @@ import { Maximize2, Minimize2, Moon, RefreshCw, Sun, Volume2, VolumeX, Wifi, Wif
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
-import { PING, type ItemStatus, type KioskKitchenQueue, type LiveNotice, type QueueItem } from '../contract'
-import { SERVICE_TYPE_LABELS } from '../app/cashier/labels'
-import { timeOf } from '../app/fulfillment/status'
+import { PING, type ItemStatus, type KioskKitchenQueue, type LiveNotice, type QueueItem } from '../../contract'
+import { SERVICE_TYPE_LABELS } from '../cashier/labels'
+import { timeOf } from '../fulfillment/status'
 import { useWakeLock } from './useWakeLock'
-import { SoundHint, useArrivalSound } from '../app/sound'
+import { SoundHint, useArrivalSound } from '../sound'
 
 type KitchenCard = {
   key: string

@@ -1,5 +1,7 @@
-import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { env, exports } from 'cloudflare:workers'
+import { brandOf } from '@/features/brand/brand'
+import { database } from '@/server/db'
 import { call, ORIGIN } from '../../../tests/helpers'
 import type { CustomerDisplayConfig, KioskCustomerView, KioskKitchenQueue, KioskState, KioskWaiterView, OutletScreen } from './contract'
 import { api, inMain, setupCompany } from './test-helpers'
@@ -279,5 +281,40 @@ describe('two cashiers with a customer screen each', () => {
     expect(await show(one.id, 999999)).toBe(404)
     const listed = await api<{ screens: { id: number; name: string }[] }>(`${base}/customer-display`, w.staff.cashier.cookie)
     expect(listed.body.screens).toEqual([{ id: right.id, name: 'Kanan' }, { id: left.id, name: 'Kiri' }])
+  })
+})
+
+describe('the restaurant\'s logo on a customer screen', () => {
+  it('comes from the page itself for every screen, while the settings API stays closed to them', async () => {
+    const w = await setupCompany()
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
+    await database(env).brandSaveLogo(w.owner.id, 'logo', 'image/png', png)
+    const device = await pairDevice()
+    /** What the device gets with its cookie (none: a device that never asked for a code). */
+    const receives = async (cookie?: string) => {
+      const page = await call('/layar', { cookie })
+      expect(page.status).toBe(200)
+      const embedded = (await page.text()).match(/<script id="public-settings"[^>]*>(.*?)<\/script>/)![1]
+      const settings = JSON.parse(embedded)
+      expect(settings).toEqual(await database(env).publicSettings()) // public values only, the same as on the login page
+      const logo = brandOf(settings).logo!.light
+      const image = await call(logo, { cookie })
+      expect([image.status, image.headers.get('content-type')]).toEqual([200, 'image/png'])
+      return {
+        settingsApi: (await call('/api/settings', { cookie })).status,
+        view: (await call('/api/kiosk/customer/view', { cookie })).status,
+      }
+    }
+    expect(await receives()).toEqual({ settingsApi: 401, view: 401 })
+    expect(await receives(device.cookie)).toEqual({ settingsApi: 401, view: 401 }) // waiting for approval
+
+    const screens = `/api/resto/outlets/${w.a}/screens`
+    const { screen } = (await api<{ screen: OutletScreen }>(screens, w.staff.supervisor.cookie, 'POST', { code: device.code, name: 'Kasir', kind: 'customer' })).body
+    expect(await receives(device.cookie)).toEqual({ settingsApi: 401, view: 200 })
+    const view = await (await call('/api/kiosk/customer/view', { cookie: device.cookie })).json<KioskCustomerView>()
+    expect(Object.keys(view).sort()).toEqual(['bill', 'config', 'outletCode', 'outletName', 'screenName'])
+
+    expect((await api(`${screens}/${screen.id}`, w.staff.supervisor.cookie, 'PATCH', { revoked: true })).status).toBe(200)
+    expect(await receives(device.cookie)).toEqual({ settingsApi: 401, view: 401 })
   })
 })

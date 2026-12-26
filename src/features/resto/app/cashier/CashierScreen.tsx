@@ -163,7 +163,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
     {staleShift && <Alert role="status" className="border-amber-500/50 bg-amber-500/10"><AlertDescription>Shift ini dibuka {staleShift}. Kalau sudah ganti hari, tutup dulu di <Link to={`/app/resto/o/${outletId}/shift`} className="font-medium underline underline-offset-4">rekap shift</Link> supaya laporan per hari rapi.</AlertDescription></Alert>}
     {!outletActive && <Alert role="status"><AlertDescription>Outlet ini nonaktif, jadi pesanan baru tidak bisa dibuat.</AlertDescription></Alert>}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}{billId !== null && bill.isError && <Button variant="link" className="h-auto p-0 pl-2" onClick={next}>Pesanan baru</Button>}</AlertDescription></Alert>}
-    <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
       <section className="space-y-3" aria-label="Menu">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -196,7 +196,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
         {menu.data && products.length > 0 && !shown.length && <p className="text-sm text-muted-foreground">Tidak ada menu yang cocok.</p>}
       </section>
 
-      <section id="order-panel" className="space-y-3 rounded-lg border p-3 lg:sticky lg:top-4 lg:self-start" aria-label="Pesanan">
+      <section id="order-panel" className="scroll-mt-16 space-y-3 rounded-lg border p-3 lg:sticky lg:top-4 lg:self-start" aria-label="Pesanan">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold">{current ? <span className="font-mono">{current.number}</span> : 'Pesanan baru'}</h2>
           <div className="flex gap-1">
@@ -224,7 +224,7 @@ function Screen({ outletId, outletActive, role }: { outletId: number; outletActi
             : editable && <Button type="button" variant="link" size="sm" className="h-9 justify-start px-0 text-muted-foreground" onClick={() => setNaming(true)}><Plus />Nama pelanggan</Button>}
         </div>}
         {billId !== null && bill.isPending && <Skeleton className="h-20 w-full" />}
-        {!current && billId === null && <p className="py-6 text-center text-sm text-muted-foreground">Ketuk menu di kiri untuk mulai.</p>}
+        {!current && billId === null && <p className="py-6 text-center text-sm text-muted-foreground">Ketuk menu<span className="max-lg:hidden"> di kiri</span> untuk mulai.</p>}
         {current && <ul className="divide-y">
           {current.items.filter((i) => i.status !== 'CANCELED').map((i) => {
             const canEditLine = i.status === 'ADDED' && current.status === 'OPEN'

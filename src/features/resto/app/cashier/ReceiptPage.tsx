@@ -29,7 +29,7 @@ export function ReceiptArticle({ receipt: r, id = 'receipt' }: { receipt: Receip
       <div>{SERVICE_TYPE_LABELS[r.serviceType]} · {SERVICE_MODE_LABELS[r.serviceMode]}{r.tableLabel ? ` · Meja ${r.tableLabel}` : ''}{r.customerName ? ` · ${r.customerName}` : ''}</div>
     </div>
     <ul className="space-y-1">{r.lines.map((l, i) => <li key={i}>
-      <div className="flex justify-between gap-2"><span>{l.qty} × {l.name}</span><span>{rupiah(l.lineTotal)}</span></div>
+      <div className="flex justify-between gap-2"><span>{l.qty} × {l.name}</span><span className="shrink-0">{rupiah(l.lineTotal)}</span></div>
       {l.modifiers.length > 0 && <div className="pl-3 text-xs">{l.modifiers.map((m) => m.price ? `${m.name} (+${rupiah(m.price)})` : m.name).join(', ')}</div>}
       {l.note && <div className="pl-3 text-xs">Catatan: {l.note}</div>}
     </li>)}</ul>

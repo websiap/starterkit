@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Maximize2, Minimize2, ReceiptText, Store } from 'lucide-react'
 import { brandOf } from '@/features/brand/brand'
-import type { PublicSettings } from '@/features/settings/contract'
 import { Button } from '@/ui/components/button'
-import { PING, type KioskCustomerView } from '../contract'
-import { SERVICE_TYPE_LABELS } from '../app/cashier/labels'
-import { rupiah } from '../app/format'
+import { usePublicSettings } from '@/ui/site'
+import { PING, type KioskCustomerView } from '../../contract'
+import { SERVICE_TYPE_LABELS } from '../cashier/labels'
+import { rupiah } from '../format'
 import { useWakeLock } from './useWakeLock'
-import ChargeLines from '../app/cashier/ChargeLines'
+import ChargeLines from '../cashier/ChargeLines'
 
 const TICKER_CSS = `@keyframes resto-marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
 @keyframes resto-fade { from { opacity: 0.25; } to { opacity: 1; } }
@@ -24,18 +24,10 @@ export default function CustomerDisplay({ outletName, onRevoked }: {
   const [fullscreen, setFullscreen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [slideIdx, setSlideIdx] = useState(0)
-  const [logo, setLogo] = useState<{ light: string; dark: string } | null>(null)
   const [thanksDismissedFor, setThanksDismissedFor] = useState<number | null>(null)
   const thanksTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useWakeLock()
-
-  useEffect(() => {
-    void fetch('/api/settings')
-      .then((res) => res.ok ? res.json() as Promise<PublicSettings> : null)
-      .then((s) => { if (s) setLogo(brandOf(s).logo) })
-      .catch(() => {})
-  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -117,6 +109,8 @@ export default function CustomerDisplay({ outletName, onRevoked }: {
 
   const cfg = view?.config
   const dark = cfg?.theme === 'dark'
+  // From the settings in the page itself (spaPage), like the login page: a screen has no session for /api/settings.
+  const { logo } = brandOf(usePublicSettings())
   const logoSrc = logo ? (dark ? logo.dark : logo.light) : null
   const bill = view?.bill ?? null
   const showThanks = bill?.status === 'PAID' && thanksDismissedFor !== bill.id

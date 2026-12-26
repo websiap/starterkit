@@ -53,6 +53,8 @@ function Payment({ outletId, bill, onDone, onClose }: { outletId: number; bill: 
       toast.success(`Pesanan ${bill.number} lunas.`)
       onDone()
     }}>
+    {/* On phones the fields scroll between the title and the buttons, however many methods and with the keyboard open. */}
+    <div className="grid gap-4 max-sm:-mx-1 max-sm:max-h-[calc(100dvh-18rem)] max-sm:overflow-y-auto max-sm:px-1">
     <div className="space-y-3">
       {rows.map((r, n) => <div key={r.id} className="grid grid-cols-[8rem_1fr_auto] items-start gap-2">
         <div className="space-y-1"><Label htmlFor={`pm-${r.id}`}>Metode</Label>
@@ -69,5 +71,6 @@ function Payment({ outletId, bill, onDone, onClose }: { outletId: number; bill: 
     {cash > 0 && <div className="space-y-1"><Label htmlFor="pay-tendered">Uang tunai diterima (opsional)</Label><MoneyInput id="pay-tendered" value={tendered} placeholder={String(cash)} onValueChange={setTendered} />
       {given !== null && given >= cash && <p className="text-sm text-muted-foreground">Kembalian {rupiah(given - cash)}. Kembalian bukan pendapatan.</p>}</div>}
     <p className={`text-sm ${allocated === total ? 'text-muted-foreground' : 'text-destructive'}`} role="status">{allocated === total ? 'Jumlah pas.' : allocated < total ? `Kurang ${rupiah(total - allocated)}.` : `Lebih ${rupiah(allocated - total)}.`}</p>
+    </div>
   </FormDialog>
 }

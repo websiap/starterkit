@@ -30,6 +30,8 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('id-ID', { hour: 
 /**
  * The cashier's top bar, left to right: the shift (with today's sales for supervisors and company admins), open orders,
  * cash in or out, and a new order last. Each opens a dialog over the cashier; the full page is one button away.
+ * On phones it must fit 360 px (a wider bar widens the whole page and cuts off its dialogs): short labels, and cash and
+ * the customer screen's link are left out (cash is in the shift dialog).
  */
 export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }) {
   const o = `/app/resto/o/${outlet.id}`
@@ -44,15 +46,15 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
   const current = shift.data?.recap?.shift ?? null
   const unpaid = open.data?.bills.filter((b) => b.status === 'OPEN').length ?? 0
   const managing = outlet.role === 'company_admin' || outlet.role === 'supervisor'
-  return <div className="flex min-w-0 items-center gap-1 text-sm" aria-label="Aksi cepat kasir">
-    {!live && <Disconnected />}
-    <Button variant="ghost" size="sm" className="min-w-0" onClick={() => setShown(current ? 'shift' : 'open-shift')}>
-      <Clock />{current ? <span className="truncate"><span className="hidden lg:inline">Shift {current.number.slice(-2)} · </span>sejak {time(current.openedAt)}</span> : <span className="text-destructive">Shift belum dibuka</span>}
+  return <div className="flex min-w-0 items-center gap-0.5 text-sm md:gap-1" aria-label="Aksi cepat kasir">
+    {!live && <Disconnected compact />}
+    <Button variant="ghost" size="sm" className="min-w-0 max-md:shrink max-md:px-2" onClick={() => setShown(current ? 'shift' : 'open-shift')}>
+      <Clock className={current && live ? undefined : 'max-md:hidden'} />{current ? <span className="truncate"><span className="hidden lg:inline">Shift {current.number.slice(-2)} · </span><span className="max-md:sr-only">sejak </span>{time(current.openedAt)}</span> : <span className="truncate text-destructive"><span className="md:hidden">Buka shift</span><span className="max-md:hidden">Shift belum dibuka</span></span>}
     </Button>
-    <Button variant="ghost" size="sm" onClick={() => setShown('orders')}>
-      <ClipboardList /><span className="hidden md:inline">Pesanan terbuka</span>{unpaid ? <Badge className="ml-0.5 px-1.5">{unpaid}</Badge> : null}
+    <Button variant="ghost" size="sm" className="max-md:px-2" onClick={() => setShown('orders')}>
+      <ClipboardList /><span className="max-md:sr-only">Pesanan terbuka</span>{unpaid ? <Badge className="ml-0.5 px-1.5">{unpaid}</Badge> : null}
     </Button>
-    {current && <Button variant="ghost" size="sm" onClick={() => setCash(true)}><Wallet /><span className="hidden md:inline">Kas</span></Button>}
+    {current && <Button variant="ghost" size="sm" className="max-md:hidden" onClick={() => setCash(true)}><Wallet /><span>Kas</span></Button>}
     {display.config?.enabled && display.screens.length > 1 && <Select value={String(display.screenId ?? 'all')} onValueChange={(v) => display.choose(v === 'all' ? null : Number(v))}>
       {/* Below xl an icon that takes the link's place, so the bar is no wider than with one screen. */}
       <SelectTrigger size="sm" className="max-xl:w-9 max-xl:justify-center max-xl:px-0 max-xl:[&>svg:last-child]:hidden xl:w-36" aria-label="Layar pelanggan di depan perangkat ini" title="Layar pelanggan di depan perangkat ini">
@@ -60,11 +62,11 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
       </SelectTrigger>
       <SelectContent><SelectItem value="all">Semua layar</SelectItem>{display.screens.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
     </Select>}
-    {display.config?.enabled && <Button asChild variant="ghost" size="sm" className={display.screens.length > 1 ? 'max-xl:hidden' : undefined}>
+    {display.config?.enabled && <Button asChild variant="ghost" size="sm" className={display.screens.length > 1 ? 'max-xl:hidden' : 'max-md:hidden'}>
       <a href="/layar" target="_blank" rel="noreferrer" title="Buka Layar Pelanggan"><Monitor /><span className="hidden xl:inline">Layar pelanggan</span></a>
     </Button>}
     {/* The main action, always last; off while the cashier is already on a new order. */}
-    <Button size="sm" className="ml-1" disabled={!params.get('bill')} onClick={() => navigate(`${o}/cashier`, { replace: true })}><Plus />Pesanan baru</Button>
+    <Button size="sm" className="md:ml-1" aria-label="Pesanan baru" disabled={!params.get('bill')} onClick={() => navigate(`${o}/cashier`, { replace: true })}><Plus /><span className="max-md:hidden">Pesanan baru</span><span className="md:hidden">Baru</span></Button>
     {cash && current && <CashDialog outletId={outlet.id} shiftId={current.id} kind="IN" onClose={() => setCash(false)} />}
     {shown === 'open-shift' && <OpenShiftDialog outletId={outlet.id} onDone={() => setShown(null)} onClose={() => setShown(null)} />}
     {shown === 'shift' && current && <QuickDialog title={`Shift ${current.number}`} description={`Dibuka ${time(current.openedAt)} dengan modal ${rupiah(current.openingFloat)}.`}
@@ -83,9 +85,9 @@ export function CashierBar({ outlet, live }: { outlet: MeOutlet; live: boolean }
 
 function QuickDialog({ title, description, page, pageLabel, onClose, children }: { title: string; description: string; page: string; pageLabel: string; onClose: () => void; children: ReactNode }) {
   return <Dialog open onOpenChange={(v) => { if (!v) onClose() }}>
-    <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+    <DialogContent className="max-h-[85dvh] grid-cols-1 overflow-y-auto sm:max-w-lg">
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-      <div className="grid gap-3">{children}</div>
+      <div className="grid grid-cols-1 gap-3">{children}</div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>Tutup</Button>
         <Button asChild><Link to={page}>{pageLabel}<ArrowRight /></Link></Button>
@@ -103,7 +105,7 @@ function OpenOrders({ outletId, bills, onPick }: { outletId: number; bills: Bill
       onClick={() => { onPick(); navigate(`/app/resto/o/${outletId}/cashier?bill=${b.id}`, { replace: true }) }}>
       <span className="min-w-0"><span className="block font-mono font-medium">{b.number}</span>
         <span className="block truncate text-xs text-muted-foreground">{b.tableLabel ? `Meja ${b.tableLabel}` : SERVICE_TYPE_LABELS[b.serviceType]}{b.customerName ? ` · ${b.customerName}` : ''}</span></span>
-      <span className="flex shrink-0 items-center gap-2"><Badge variant={b.status === 'OPEN' ? 'outline' : 'secondary'}>{b.status === 'OPEN' ? 'Belum bayar' : BILL_STATUS_LABELS[b.status]}</Badge><span className="tabular-nums font-medium">{rupiah(b.total)}</span></span>
+      <span className="flex shrink-0 items-center gap-2 max-sm:flex-col max-sm:items-end max-sm:gap-1"><Badge variant={b.status === 'OPEN' ? 'outline' : 'secondary'}>{b.status === 'OPEN' ? 'Belum bayar' : BILL_STATUS_LABELS[b.status]}</Badge><span className="tabular-nums font-medium">{rupiah(b.total)}</span></span>
     </button>
   </li>)}</ul>
 }

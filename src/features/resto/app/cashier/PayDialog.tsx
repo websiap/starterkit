@@ -63,7 +63,8 @@ function Single({ outletId, bill, onSplit, onDone, onClose }: { outletId: number
     } catch (e) { setError(e instanceof Error ? e.message : 'Gagal mencatat pembayaran.'); setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-    <DialogContent className="sm:max-w-lg">
+    {/* The amount has the focus, so a phone's keyboard takes half the screen: scroll instead of losing the buttons. */}
+    <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-lg">
       <form onSubmit={pay} className="grid gap-4">
         <DialogHeader><DialogTitle>Bayar {rupiah(total)}</DialogTitle><DialogDescription>{bill.number}{bill.tableLabel ? ` · Meja ${bill.tableLabel}` : ''}{bill.customerName ? ` · ${bill.customerName}` : ''}</DialogDescription></DialogHeader>
         {total > 0 && <>
