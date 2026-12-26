@@ -87,8 +87,9 @@ describe('the first Google login', () => {
     expect(result).toMatchObject({ token: expect.any(String), user: { id, role: 'member', display_name: 'Ani', email: GMAIL } })
     expect([await waiting(), await identities()]).toEqual([[], [{ sub: 'sub-1', user_id: id }]])
     expect((await listed()).find(item => item.id === id)).not.toHaveProperty('google_waiting')
-    // The address is used up: another Google identity with it stays out, and the first one stays in.
-    expect(await google('sub-2', GMAIL)).toMatchObject(CLOSED)
+    // The address is used up: another Google identity with it stays out, or joins the account that proved the address
+    // where the project wants one account per email. The first one stays in.
+    expect(await google('sub-2', GMAIL)).toMatchObject(PROJECT.accountPerEmail ? { user: { id } } : CLOSED)
     expect(userOf(await google('sub-1', 'pindah@gmail.com')).id).toBe(id)
     expect(await users()).toBe(2)
   })
