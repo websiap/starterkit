@@ -59,7 +59,10 @@ export type ProductInput = {
 }
 
 /** A product as the editor reads it back. */
-export type Product = Omit<ProductInput, 'flash'> & { id: number; code: string; deleted: boolean; flash: FlashSale | null }
+export type Product = Omit<ProductInput, 'flash'> & { id: number; code: string; deleted: boolean; flash: FlashSale | null
+  /** Imported and not saved since: what is left to do by hand (SPEC 21). */
+  importNotes: string[] | null
+}
 
 /** What a storefront needs of a product: no files, no questions' answers. `flash` may be only scheduled: pages show `atMoment` of it. */
 export type ProductCard = Pick<Product, 'code' | 'title' | 'imageKey' | 'priceType' | 'price' | 'comparePrice' | 'minPrice' | 'stock' | 'layout' | 'flash'>

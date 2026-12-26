@@ -4,6 +4,9 @@ const TAG = /<\/?[a-z][a-z0-9]*(\s[^<>]*)?\/?>/i
 const BLOCK = 'p|div|h[1-6]|ul|ol|li|table|caption|thead|tbody|tfoot|tr|td|th|blockquote|hr|br'
 const ENDS_IN_BLOCK = new RegExp(`</?(${BLOCK})(\\s[^<>]*)?/?>$`, 'i'), STARTS_WITH_BLOCK = new RegExp(`^</?(${BLOCK})[\\s/>]`, 'i')
 
+/** Whether text holds any tag at all. */
+export const hasTag = (text: string) => TAG.test(text)
+
 /** Plain text as HTML that shows the same: `<` and `&` as typed, and every line break. Never '' for text; '' for ''. */
 export const plainToHtml = (text: string) =>
   text && `<p>${breakLines(text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))}</p>`
@@ -18,7 +21,7 @@ export function breakLines(html: string): string {
 /** The HTML of a description as typed: plain text when it holds no tag at all. */
 export const typedHtml = (typed: string) => {
   const text = typed.replace(/\r\n?/g, '\n').trim()
-  return TAG.test(text) ? breakLines(text) : plainToHtml(text)
+  return hasTag(text) ? breakLines(text) : plainToHtml(text)
 }
 
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }

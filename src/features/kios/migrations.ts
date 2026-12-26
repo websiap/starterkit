@@ -300,4 +300,12 @@ export const migrations = [
     name: 'kios_0010_descriptions',
     sql: 'ALTER TABLE kios_products ADD COLUMN description_html TEXT CHECK(length(description_html) <= 100000);',
   },
+  {
+    // Products imported from elsewhere (SPEC 21): `source_ref` is `lynk:<block_id>`; `import_notes` is what is left to
+    // do by hand, null once the form is saved.
+    name: 'kios_0011_import',
+    sql: `ALTER TABLE kios_products ADD COLUMN source_ref TEXT;
+  ALTER TABLE kios_products ADD COLUMN import_notes TEXT;
+  CREATE UNIQUE INDEX kios_products_source ON kios_products(source_ref) WHERE source_ref IS NOT NULL AND deleted_at IS NULL;`,
+  },
 ]

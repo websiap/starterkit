@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ArrowDown, ArrowUp, Copy, Loader2, Plus, Trash2 } from 'lucide-react'
-import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
@@ -147,6 +147,13 @@ export default function ProductForm() {
     <PageHeader title={editing ? 'Ubah Produk Digital' : 'Tambah Produk Digital'} description="Produk tampil sebagai blok di halaman toko." />
     <div className="max-w-2xl space-y-4">
       {failure && <Alert variant="destructive" role="alert"><AlertDescription>{failure}</AlertDescription></Alert>}
+      {data?.importNotes && <Alert>
+        <AlertTitle>Perlu dilengkapi</AlertTitle>
+        <AlertDescription>
+          <ul className="list-disc space-y-1 pl-4 [overflow-wrap:anywhere]">{data.importNotes.map((n) => <li key={n}>{n}</li>)}</ul>
+          <p>Bloknya masih tersembunyi. Setelah disimpan, tampilkan dari Halaman Saya.</p>
+        </AlertDescription>
+      </Alert>}
       <Section title="Rincian">
         <Field id="p-image" label="Gambar" hint="JPG, PNG, WebP, atau GIF, maksimal 2 MB."><ImageField id="p-image" value={f.imageKey} onChange={(imageKey) => set({ imageKey })} onError={setFailure} /></Field>
         <Field id="p-title" label="Judul"><Input id="p-title" maxLength={PRODUCT_LIMITS.title} value={f.title} onChange={(e) => set({ title: e.target.value })} /></Field>

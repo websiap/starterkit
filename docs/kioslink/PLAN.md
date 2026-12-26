@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 14, step 14.1. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 15, step 15.1 (14.5 waits for the user). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -146,10 +146,10 @@ Exit: a creator formats a description, and every description of version 1 looks 
 
 Reuse: blog:`media/import.ts` (image from an address: `https` at every step, 3 redirects, time and size limits, `fetch` passed in for tests), with `storeImage`'s type check from `kios` `media.ts`; keepit:`import.ts` and `app/Import.tsx` (importing twice changes nothing, one part at a time, list of problems); phase 13's sanitised descriptions. The API's shape: `research/lynk-id.md` and https://api.lynk.id/openapi.yaml, read again when this phase starts.
 
-- [ ] 14.1 `lynk.ts`: list with cursors, detail, errors to messages, never logging the key. Runs in the Worker, not in the Durable Object, so no write lock is held during the network call.
-- [ ] 14.2 `lynk-map.ts` (pure): a block to a product and its notes, tested with the examples of the official documentation.
-- [ ] 14.3 Migration `kios_0011_import`; `kiosImportProduct` (one write); a block without a file cannot be shown.
-- [ ] 14.4 `/admin/halaman/impor`: key, list, progress, waiting on 429, what is left to do; "Perlu dilengkapi" in the editor and the form.
+- [x] 14.1 `lynk.ts`: list with cursors, detail, errors to messages, never logging the key. Runs in the Worker, not in the Durable Object, so no write lock is held during the network call.
+- [x] 14.2 `lynk-map.ts` (pure): a block to a product and its notes, tested with the examples of the official documentation.
+- [x] 14.3 Migration `kios_0011_import`; `kiosImportProduct` (one write); a block without a file cannot be shown.
+- [x] 14.4 `/admin/halaman/impor`: key, list, progress, waiting on 429, what is left to do; "Perlu dilengkapi" in the editor and the form.
 - [ ] 14.5 (user) The user tries it with their own key and account; differences from the documentation go into the research file and the tests.
 
 Exit: a seller's digital products are in the shop, hidden, each with a list of what is missing. Tests: TC-48, TC-49, TC-50, TC-51, TC-52, TC-53, TC-54.
@@ -216,3 +216,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: Phase 11, flash sale (TC-26 to TC-31): `flash.ts` (rules, price at a moment), `flashes.ts`, `expectedTotal` with every order, countdown, cache time cut at a sale's start and end. Checked in the browser at 360 px and desktop, also a price change and the end of a sale while the checkout is open.
 - 2026-12-26: Phase 12, add-ons (TC-32 to TC-36): `addon.ts`, `addons.ts`, `files.ts` (one reader for product and add-on files), `/member/unduh/add-on/:id`. Checked in the browser at 360 px and desktop: form with an upload, required choice, order, order page, Area Pembeli download.
 - 2026-12-26: Phase 13, formatted descriptions (TC-57 to TC-60): `description.ts`, `admin/HtmlField.tsx` (also in the text block), images counted in `unusedKeys`. Checked in the browser at 360 px and desktop.
+- 2026-12-26: Phase 14, import from lynk.id (TC-48 to TC-53): `lynk.ts`, `lynk-map.ts`, `import.ts`, `/admin/halaman/impor`. Tested with the documentation's examples and, in the browser (360 px and desktop), against a fake API. 14.5 (TC-54) waits for the user's own key.

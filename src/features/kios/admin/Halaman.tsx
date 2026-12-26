@@ -3,9 +3,10 @@ import { useEffect, useState, type DragEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ChartColumn, ChevronDown, ChevronUp, CornerDownRight, Copy, CopyPlus, Eye, EyeOff, GripVertical, LayoutList, MoreVertical, Pencil, Plus, Star, Trash2, Vibrate } from 'lucide-react'
+import { ChartColumn, ChevronDown, ChevronUp, CornerDownRight, Copy, CopyPlus, Download, Eye, EyeOff, GripVertical, LayoutList, MoreVertical, Pencil, Plus, Star, Trash2, Vibrate } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
@@ -116,7 +117,8 @@ export default function Halaman() {
   const origin = window.location.origin
   const now = Date.now()
   return <div className="space-y-6">
-    <PageHeader title="Halaman Saya" description={<>Alamat toko: <a className="text-primary underline underline-offset-4" href={pathOf(page)} target="_blank" rel="noopener">{origin}{pathOf(page)}</a></>} />
+    <PageHeader title="Halaman Saya" description={<>Alamat toko: <a className="text-primary underline underline-offset-4" href={pathOf(page)} target="_blank" rel="noopener">{origin}{pathOf(page)}</a></>}
+      actions={<Button variant="outline" onClick={() => navigate(`/admin/halaman/impor?halaman=${page.id}`)}><Download />Impor produk</Button>} />
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
       <div className="min-w-0 flex-1 space-y-4">
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Halaman">
@@ -151,6 +153,7 @@ export default function Halaman() {
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="size-4" /></span>
                 <button type="button" className="min-w-0 flex-1 text-left" onClick={() => b.productId !== null ? navigate(`/admin/halaman/produk/${b.productId}`) : b.type !== 'social' ? setDraft(draftOf(b)) : toast.info('Akun media sosial diatur di Tampilan.')}>
                   <span className="block truncate text-sm font-medium">{name(b)}</span>
+                  {b.productId !== null && products[b.productId]?.unfinished && <Badge variant="outline" className="my-0.5 border-amber-500/60 text-amber-700 dark:text-amber-300">Perlu dilengkapi</Badge>}
                   <span className="block truncate text-xs text-muted-foreground">{notes}</span>
                 </button>
                 <Button size="icon-sm" variant="ghost" aria-label="Naikkan" disabled={i === 0} onClick={() => shift(i, -1)}><ChevronUp /></Button>

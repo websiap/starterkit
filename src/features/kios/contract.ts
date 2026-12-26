@@ -56,6 +56,7 @@ export const MESSAGES = {
   order: 'Urutan blok tidak cocok. Muat ulang halaman.',
   samePage: 'Blok sudah ada di halaman ini.',
   productBlock: 'Blok produk diubah dari formulir produk.',
+  productUnfinished: 'Tambahkan minimal satu file atau link sebelum menampilkan produk ini.',
 } as const
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -68,8 +69,8 @@ export type Block = {
 export type Profile = { name: string; about: string; avatarKey: string; bannerKey: string; social: SocialLink[]; theme: Theme }
 
 /** What the editor at /admin/halaman reads. */
-/** The editor's data; `products` names each product block's product (deleted products are left out); `zone`: the store's time zone. */
-export type Editor = { pages: Page[]; blocks: Block[]; products: Record<number, { title: string; code: string; price: string }>; zone: string }
+/** The editor's data; `products` names each product block's product (deleted products are left out; `unfinished`: imported, its form not saved yet); `zone`: the store's time zone. */
+export type Editor = { pages: Page[]; blocks: Block[]; products: Record<number, { title: string; code: string; price: string; unfinished: boolean }>; zone: string }
 
 /** A block's short name in lists; '' when it has none of its own (the pages show its type instead). */
 export function blockName(type: BlockType, data: Record<string, unknown>, productTitle: string | null): string {

@@ -5,14 +5,14 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-26)
 
 - Goal: version 2, "complete the digital product" (SPEC sections 16 to 25, PLAN phases 10 to 17), approved by the user on 2026-12-26.
-- Done: requirements and plan; phases 11 (flash sale), 12 (add-ons), and 13 (formatted descriptions).
+- Done: requirements and plan; phases 11 (flash sale), 12 (add-ons), 13 (formatted descriptions), and 14 (import from lynk.id, except 14.5).
 - Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`, on origin's merge of `main` (`bdd37e6`) plus local commits, **not pushed**.
 - Version 1 is released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17); not deployed anywhere.
 - Checks on 2026-12-26: `bun run check` and `bun run test` pass.
 
 ## Next
 
-1. PLAN phase 14, import from lynk.id, step 14.1; then the phases in order, each finished (tests, browser check, this file) before the next.
+1. PLAN phase 15, reviews, step 15.1; then the phases in order, each finished (tests, browser check, this file) before the next.
 2. Only the user can do: 14.5 (import with their own lynk.id key), 16.5 (real Meta and GA4 ids), a real Duitku payment. Do not ask for keys.
 3. Push, deploy, or release only when the user asks. The next release also needs `src/project/release-notes.md`, new in the starter.
 
@@ -28,6 +28,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
   - Flash sale: `flash.ts` (rules, `atMoment`: the price at a moment), `flashes.ts` (SQL), `site/flash.ts` (countdown), `site/produk.ts` (product page's script). Cached data holds a sale's times; every page and order asks for the price at its own moment.
   - Add-ons: `addon.ts` (rules, `chosenAddons`), `addons.ts` (SQL; ids stay when a product is saved, an ordered add-on is only marked removed), `files.ts` and `admin/FilesField.tsx` (files and links of products and add-ons).
   - Formatted text: `description.ts` (`typedHtml`, `plainToHtml`, `plainText`, `imagesIn`), `product-input.ts` (`descriptionInput` sanitises), `admin/HtmlField.tsx`. `description_html` null means the plain text of version 1.
+  - Import: `lynk.ts` (API client, in the Worker), `lynk-map.ts` (block to product and notes, pure), `import.ts` (description, image), `admin/Impor.tsx`. The routes answer key errors with 422, never 401: the SPA would sign the admin out. For a browser check without a key, point `BASE` in a scratch copy at a small local server that plays the API.
   - Storefront: `site/Storefront.tsx` (also the inline view and click beacon; each block sits in a `.k-block[data-block]` with `display: contents`), `site/Order.tsx` (checkout and order page), `site/checkout.ts` (their only script), `site/render.tsx`, `site/store.css`, `site/icons.tsx`, `site/fonts/`.
   - Admin: `admin/Halaman.tsx`, `admin/ProductForm.tsx`, `admin/Tampilan.tsx`, `admin/Pesanan.tsx` (`/admin/pesanan`, `?order=` opens the drawer), `admin/Pembayaran.tsx` (`/admin/settings/payment`), `admin/Voucher.tsx` (`/admin/voucher`, sidebar group "Penjualan"), `Beranda.tsx`, `Statistik.tsx` (`/admin/statistik`, `?hari=`, `?blok=`), `PeriodTabs.tsx`, `BlockForm.tsx`, `ImageField.tsx`, `labels.ts`, `AppHome.tsx`; `app/image.ts`.
   - Tests: `kios`, `blocks`, `sanitize`, `media`, `halaman`, `tampilan`, `products`, `orders`, `online`, `buyers`, `vouchers`, `stats` (`*.test.ts`).

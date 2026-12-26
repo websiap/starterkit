@@ -32,9 +32,9 @@ export function editor(sql: SqlStorage): Editor {
   return {
     pages: sql.exec<PageRow>(`SELECT ${PAGE_COLUMNS} FROM kios_pages ORDER BY position, id`).toArray().map(toPage),
     blocks: sql.exec<BlockRow>(`SELECT ${BLOCK_COLUMNS} FROM kios_blocks ORDER BY page_id, position, id`).toArray().map(toBlock),
-    products: Object.fromEntries(sql.exec<{ id: number; title: string; code: string; price_type: 'fixed' | 'pwyw'; price: number; min_price: number }>(
-      'SELECT id, title, code, price_type, price, min_price FROM kios_products WHERE deleted_at IS NULL').toArray()
-      .map((p) => [p.id, { title: p.title, code: p.code, price: priceText({ priceType: p.price_type, price: p.price, minPrice: p.min_price }) }])),
+    products: Object.fromEntries(sql.exec<{ id: number; title: string; code: string; price_type: 'fixed' | 'pwyw'; price: number; min_price: number; unfinished: number }>(
+      'SELECT id, title, code, price_type, price, min_price, import_notes IS NOT NULL AS unfinished FROM kios_products WHERE deleted_at IS NULL').toArray()
+      .map((p) => [p.id, { title: p.title, code: p.code, price: priceText({ priceType: p.price_type, price: p.price, minPrice: p.min_price }), unfinished: p.unfinished === 1 }])),
     zone: getSetting(sql, 'kios.timezone'),
   }
 }
@@ -144,6 +144,9 @@ export function blockAction(sql: SqlStorage, id: number, action: BlockAction): W
     case 'toggle': {
       // The field is written into the SQL: only these three.
       if (!TOGGLES.includes(action.field)) return null
+      // An imported product may still be without its files (SPEC 21).
+      if (action.field === 'visible' && !block.visible && block.product_id !== null && !sql.exec('SELECT 1 FROM kios_product_files WHERE product_id = ? LIMIT 1', block.product_id).toArray().length)
+        return fail(MESSAGES.productUnfinished)
       const row = sql.exec<BlockRow>(`UPDATE kios_blocks SET ${action.field} = 1 - ${action.field}, updated_at = ? WHERE id = ? RETURNING ${BLOCK_COLUMNS}`, Date.now(), id).one()
       return done(toBlock(row))
     }

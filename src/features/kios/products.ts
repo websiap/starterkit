@@ -13,12 +13,12 @@ type ProductRow = {
   id: number; code: string; title: string; description: string; image_key: string | null; price_type: 'fixed' | 'pwyw'
   price: number; compare_price: number | null; min_price: number; suggested_price: number; stock: number | null
   max_per_order: number | null; button_label: string; layout: Product['layout']; ask_name: Product['askName']; ask_phone: Product['askPhone']
-  questions: string; success_message: string; deleted_at: number | null; addon_required: number; description_html: string | null
+  questions: string; success_message: string; deleted_at: number | null; addon_required: number; description_html: string | null; import_notes: string | null
 }
 type FileRow = { kind: 'upload' | 'link'; name: string; file_key: string | null; url: string | null; size: number | null }
 
 const COLUMNS = `id, code, title, description, image_key, price_type, price, compare_price, min_price, suggested_price, stock,
-  max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, deleted_at, addon_required, description_html`
+  max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, deleted_at, addon_required, description_html, import_notes`
 
 const row = (sql: SqlStorage, where: string, value: unknown) => sql.exec<ProductRow>(`SELECT ${COLUMNS} FROM kios_products WHERE ${where}`, value).toArray()[0]
 
@@ -42,6 +42,7 @@ function productOf(sql: SqlStorage, r: ProductRow): Product & { blockId: number 
     ...cardOf(sql, r), id: r.id, description: htmlOf(r), suggestedPrice: r.suggested_price, maxPerOrder: r.max_per_order,
     buttonLabel: r.button_label, successMessage: r.success_message, askName: r.ask_name, askPhone: r.ask_phone,
     questions: JSON.parse(r.questions) as Question[], files: filesOf(sql, r.id), addons: addonsOf(sql, r.id), addonRequired: r.addon_required === 1, deleted: r.deleted_at !== null,
+    importNotes: r.import_notes === null ? null : JSON.parse(r.import_notes) as string[],
     showFrom: block?.show_from ?? null, showUntil: block?.show_until ?? null, blockId: block?.id ?? null, pageId: block?.page_id ?? null,
   }
 }
@@ -91,11 +92,34 @@ export function addProduct(sql: SqlStorage, pageId: number, input: ProductInput)
   return { ok: true, value: { product: getProduct(sql, id)!, block: toBlock(block) }, unusedKeys: [] }
 }
 
+/** What an import made: the product, and what is left to do by hand (null once its form was saved). */
+export type Imported = { productId: number; title: string; notes: string[] | null }
+
+/** What was imported before from `ref` (`lynk:<block_id>`) and not deleted since, or null. */
+export function imported(sql: SqlStorage, ref: string): Imported | null {
+  const r = row(sql, 'source_ref = ? AND deleted_at IS NULL', ref)
+  return r ? { productId: r.id, title: r.title, notes: r.import_notes === null ? null : JSON.parse(r.import_notes) as string[] } : null
+}
+export const importedRefs = (sql: SqlStorage) =>
+  sql.exec<{ source_ref: string }>('SELECT source_ref FROM kios_products WHERE source_ref IS NOT NULL AND deleted_at IS NULL').toArray().map((r) => r.source_ref)
+
+/** Adds an imported product with its block hidden, once per `ref` (TC-51). Null: no such page. */
+export function importProduct(sql: SqlStorage, pageId: number, ref: string, input: ProductInput, notes: string[]): Written<Imported> | null {
+  const before = imported(sql, ref)
+  if (before) return { ok: true, value: before, unusedKeys: unusedKeys(sql, keysOf(input)) }
+  const added = addProduct(sql, pageId, input)
+  if (!added?.ok) return added
+  const { product, block } = added.value
+  sql.exec('UPDATE kios_products SET source_ref = ?, import_notes = ? WHERE id = ?', ref, JSON.stringify(notes), product.id)
+  sql.exec('UPDATE kios_blocks SET visible = 0 WHERE id = ?', block.id)
+  return { ok: true, value: { productId: product.id, title: product.title, notes }, unusedKeys: [] }
+}
+
 /** Changes a product and its block's show window. Null: no such product, or a deleted one. */
 export function updateProduct(sql: SqlStorage, id: number, input: ProductInput): Written<Product> | null {
   const before = getProduct(sql, id)
   if (!before) return null
-  sql.exec(`UPDATE kios_products SET ${SET}, updated_at = ? WHERE id = ?`, ...fields(input), Date.now(), id)
+  sql.exec(`UPDATE kios_products SET ${SET}, import_notes = NULL, updated_at = ? WHERE id = ?`, ...fields(input), Date.now(), id)
   writeFiles(sql, id, input.files)
   saveFlash(sql, id, input.flash)
   saveAddons(sql, id, input.addons)
@@ -112,9 +136,9 @@ export function stopProductFlash(sql: SqlStorage, id: number): Product | false |
 /** Duplicating a product block makes a new product: new code, same fields, files, and add-ons, stock copied (SPEC 5), no flash sale (SPEC 17). */
 export function duplicateProduct(sql: SqlStorage, productId: number): number {
   const { id } = sql.exec<{ id: number }>(`INSERT INTO kios_products (code, title, description_html, image_key, price_type, price, compare_price, min_price,
-    suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required)
+    suggested_price, stock, max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required, import_notes)
     SELECT ?, substr(title || ' (salinan)', 1, 100), description_html, image_key, price_type, price, compare_price, min_price, suggested_price, stock,
-      max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required FROM kios_products WHERE id = ? RETURNING id`,
+      max_per_order, button_label, layout, ask_name, ask_phone, questions, success_message, addon_required, import_notes FROM kios_products WHERE id = ? RETURNING id`,
   newCode(sql), productId).one()
   sql.exec('UPDATE kios_products SET description = (SELECT description FROM kios_products WHERE id = ?) WHERE id = ?', productId, id)
   sql.exec(`INSERT INTO kios_product_files (product_id, position, kind, name, file_key, url, size)

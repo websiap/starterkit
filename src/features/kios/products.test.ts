@@ -44,7 +44,7 @@ describe('digital products', () => {
     expect(read).toMatchObject({ title: 'E-Book Resep Hemat', blockId: block.id, pageId: home, files: [LINK] })
     const e = await editor()
     expect(e.blocks.find((b) => b.id === block.id)).toMatchObject({ type: 'product', productId: product.id })
-    expect(e.products[product.id]).toEqual({ title: 'E-Book Resep Hemat', code: product.code, price: 'Rp49.000' })
+    expect(e.products[product.id]).toEqual({ title: 'E-Book Resep Hemat', code: product.code, price: 'Rp49.000', unfinished: false })
 
     const store = await html('/')
     expect(store.text).toContain(`href="/p/${product.code}"`)

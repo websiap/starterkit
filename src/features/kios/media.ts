@@ -28,12 +28,35 @@ export async function storeImage(c: Context<Env>): Promise<{ key: string } | { e
   const file = form?.get('file')
   if (!(file instanceof File)) return { error: c.json({ error: MESSAGES.imageMissing }, 415) }
   if (file.size > LIMITS.imageBytes) return { error: c.json({ error: MESSAGES.imageTooLarge }, 413) }
-  const bytes = new Uint8Array(await file.arrayBuffer())
+  const key = await putImage(c.env, new Uint8Array(await file.arrayBuffer()))
+  return key ? { key } : { error: c.json({ error: MESSAGES.imageType }, 415) }
+}
+
+/** Stores an image under a random key; null when the bytes are not an image we serve. */
+export async function putImage(env: Cloudflare.Env, bytes: Uint8Array): Promise<string | null> {
   const kind = sniff(bytes)
-  if (!kind) return { error: c.json({ error: MESSAGES.imageType }, 415) }
+  if (!kind) return null
   const key = `m-${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}.${kind}`
-  await c.env.FILES.put(key, bytes, { httpMetadata: { contentType: TYPES[kind], cacheControl: 'public, max-age=31536000, immutable' } })
-  return { key }
+  await env.FILES.put(key, bytes, { httpMetadata: { contentType: TYPES[kind], cacheControl: 'public, max-age=31536000, immutable' } })
+  return key
+}
+
+/** A body's bytes, or null past `limit` (the download stops there). Copied from the blog's media/http.ts. */
+export async function readCapped(body: ReadableStream<Uint8Array> | null, limit: number): Promise<Uint8Array | null> {
+  if (!body) return new Uint8Array()
+  const reader = body.getReader(), chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > limit) { await reader.cancel(); return null }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength }
+  return bytes
 }
 
 /** An image by key, cached for a year (keys never change content). */
