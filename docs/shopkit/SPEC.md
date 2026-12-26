@@ -422,11 +422,11 @@ are most buyers, and signed-in customers, whose order list opens the same page. 
 
 | Order | Opens |
 |---|---|
-| Terbayar, Semua Sampai | At once |
-| Terbayar, Semua Terkirim | 3 days after the last shipment (many stores never press Tandai Sampai) |
-| Terbayar, shipping Tidak Perlu (digital) | At once |
+| Terbayar or Refund Ditolak, Semua Sampai | At once |
+| Terbayar or Refund Ditolak, Semua Terkirim | 3 days after the last shipment (many stores never press Tandai Sampai) |
+| Terbayar or Refund Ditolak, shipping Tidak Perlu (digital) | At once |
 | Bayar di Tempat, Semua Sampai | At once |
-| Anything else: unpaid, partly shipped, refund requested, refused, or done, returned, cancelled | Closed |
+| Anything else: unpaid, partly shipped, refund requested or done, returned, cancelled | Closed |
 
 A product the store refunded alone, or that is hidden or deleted, has no form. A review written before that stays, and can
 still be changed or deleted. There is no last day.
@@ -658,6 +658,8 @@ The user confirmed 2, 3, 4, 5, and 10 one by one, as recommended, and the rest w
    The list of pages that may run tags, with its test, does the job.
 9. **One feed for Google, Meta, and TikTok**, one item per combination, protected by its address.
 10. **A menu Apps** between Tampilan and Pengaturan, where a Berdu user looks for these. Ulasan is under Produk: it is daily work.
+11. **An order with status Refund Ditolak may be reviewed**, by the shipping rules of a Terbayar order (the user, later that day).
+    Changed on 2026-12-27 from closed: the buyer still has the goods, and a store must not prevent a bad review by refusing a refund.
 
 ### Not included
 

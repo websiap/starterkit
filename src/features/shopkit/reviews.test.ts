@@ -49,7 +49,8 @@ describe('when the form opens (TC-02)', () => {
       const at = reviewOpensAt({ payment, shipping, lastShipment: 1000 })
       if (at !== null) open.push(`${payment} ${shipping} ${at}`)
     }
-    expect(open.sort()).toEqual(['cod delivered 0', 'paid delivered 0', 'paid none 0', `paid shipped ${1000 + SHIPPED_WAIT}`])
+    expect(open.sort()).toEqual(['cod delivered 0', 'paid delivered 0', 'paid none 0', `paid shipped ${1000 + SHIPPED_WAIT}`,
+      'refund_rejected delivered 0', 'refund_rejected none 0', `refund_rejected shipped ${1000 + SHIPPED_WAIT}`])
     expect(reviewOpensAt({ payment: 'paid', shipping: 'shipped', lastShipment: null })).toBeNull()
   })
 })
@@ -93,6 +94,15 @@ describe('reviews', () => {
     expect(await totals(code)).toEqual([1, 1])
     expect((await remove(order, code)).status).toBe(200)
     await closed()
+  })
+
+  it('TC-02: a refund the buyer asks for closes the form; refusing it opens the form again', async () => {
+    const order = await store.order(1), code = store.product.code
+    await deliver(order)
+    await inMain((sql) => { sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested'`) })
+    expect([await forms(order), (await review(order, code)).status]).toEqual([[], 409])
+    await pay(order, { action: 'reject_refund', reason: 'Barang sesuai pesanan' })
+    expect([await forms(order), (await review(order, code)).status]).toEqual([[code], 200])
   })
 
   it('TC-03: a wrong secret, number, or product answers 404; an archived product has no form', async () => {

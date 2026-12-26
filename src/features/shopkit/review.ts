@@ -39,8 +39,10 @@ export const averageText = (total: ReviewTotal) => (total.sum / total.count).toF
 
 /** From when an order's products may be reviewed (0: already). Null: not while the order is as it is. */
 export function reviewOpensAt(order: { payment: PaymentStatus; shipping: ShippingStatus; lastShipment: number | null }): number | null {
-  if (order.shipping === 'delivered') return order.payment === 'paid' || order.payment === 'cod' ? 0 : null
-  if (order.payment !== 'paid') return null
+  // A refused refund leaves the buyer with the goods, and the store with the money: as if paid.
+  const paid = order.payment === 'paid' || order.payment === 'refund_rejected'
+  if (order.shipping === 'delivered') return paid || order.payment === 'cod' ? 0 : null
+  if (!paid) return null
   if (order.shipping === 'none') return 0
   return order.shipping === 'shipped' && order.lastShipment !== null ? order.lastShipment + SHIPPED_WAIT : null
 }

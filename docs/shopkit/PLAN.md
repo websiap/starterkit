@@ -672,3 +672,5 @@ payment gateway (Duitku).
   migration `shopkit_0041_review_template`. Seen in Chromium on a throwaway copy, 1280 and 360 px: a guest reviews two delivered
   orders, stars on the card and product page, staff hide with a reason, reply, and show again, two limited staff accounts, and the
   feature off (no trace in the store or admin) and on again.
+- 2026-12-27: 15d to 15f accepted by the user and pushed (`01f3cb409b`). An order with status Refund Ditolak can now be reviewed
+  (SPEC, Paket A, decision 11).
