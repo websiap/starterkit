@@ -37,6 +37,9 @@ under a proprietary Enterprise licence. Therefore:
 - `member` → **Petugas**: sees events, orders, and attendees (read-only, Hi.Events' "View only" banner); checks
   attendees in. Write routes for setup and money sit under `/api/admin/` so the starter refuses members.
 
+Only a Pengelola makes accounts. Nobody joins the team by signing up, by password or through Google: the starter's
+"Pendaftaran publik" is hidden and closed.
+
 ## Organizer UX
 
 ### Shared patterns
@@ -367,7 +370,7 @@ code, visibility flags. `checkins`: attendee, list, action (`in` | `out`), actor
 
 | Path | Page | Rendering |
 |---|---|---|
-| `/` | Organizer page: name, logo, about, upcoming events, past events tab | Hono JSX (SSR, no JS) |
+| `/` | Organizer page: name, logo, about, upcoming events (the price of the cheapest ticket on sale now or later; products do not count), past events tab | Hono JSX (SSR, no JS) |
 | `/acara/:slug` | Event page: cover, title, dates, venue/map link, sections, ticket box | SSR + checkout island |
 | `/checkout/:code` | Steps 2–3 (the token kept in a cookie for the order) | React entry |
 | `/pesanan/:code` | Order page, step 4 (needs the token) | React entry |

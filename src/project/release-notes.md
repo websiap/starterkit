@@ -1,0 +1,46 @@
+Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
+
+## 0.3.2
+Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu.
+
+Penting: orang luar tidak bisa lagi mendaftar sendiri menjadi Petugas. Dulu ada pengaturan "Pendaftaran publik", yang awalnya mati. Kalau pengaturan itu menyala, siapa pun yang mendaftar bisa melihat semua pesanan dan peserta, termasuk email dan nomornya. Sekarang pengaturan itu dihapus dan pendaftaran selalu tertutup. Hanya admin yang bisa menambah akun tim.
+
+Yang perlu Anda lakukan: kalau "Pendaftaran publik" pernah menyala, buka menu Pengguna dan periksa daftar akun. Akun yang sudah ada tidak dihapus otomatis. Nonaktifkan akun yang tidak Anda kenal.
+
+- Harga "Mulai Rp..." di halaman depan kini hanya dihitung dari tiket yang masih bisa dibeli, bukan dari barang seperti kaos.
+- Halaman backup kini menjelaskan bahwa gambar tidak ikut di dalam file.
+
+## 0.3.1
+- Halaman acara dan sisa tiket tetap ringan walau banyak yang membukanya.
+
+## 0.3.0
+Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu.
+
+- Kirim email pesanan ke pemesan lewat server email Anda sendiri. Isi emailnya bisa diubah.
+- Tambah banyak peserta sekaligus dari daftar nama.
+- Menu dikelompokkan supaya lebih mudah dicari.
+
+## 0.2.0
+- Atur tampilan tiket untuk tiap acara: logo, warna, tanggal, dan catatan.
+- Admin bisa mengisi nama tampilan untuk akun tim.
+- Tampilan di HP lebih nyaman disentuh.
+
+## 0.1.1
+Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu.
+
+- Pasang logo dan ikon Anda sendiri.
+- Aplikasi bisa dipasang di layar utama HP lewat menu "Pasang aplikasi".
+- Admin yang lupa kata sandi bisa dipulihkan dengan kode sekali pakai.
+- Akun tim tidak lagi terkunci karena orang lain salah memasukkan kata sandi.
+- Tim bisa masuk dengan akun Google, kalau Anda menyalakannya.
+- Asisten AI bisa disambungkan ke akun Anda. Awalnya mati, dan data acara tidak ikut.
+
+## 0.1.0
+Versi pertama.
+
+- Halaman acara dengan tiket gratis, berbayar, atau donasi.
+- Jadwal sekali atau berulang.
+- Pemesanan tanpa akun, dengan transfer bank yang Anda periksa sendiri.
+- Tiket dengan kode QR, dan pemeriksaan tiket di pintu masuk.
+- Pertanyaan pendaftaran, kode promo, pajak, dan biaya.
+- Laporan penjualan dan kehadiran dengan unduhan data.

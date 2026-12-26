@@ -1,11 +1,23 @@
 # Handoff: event management (`usecase/event`)
 
 Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and
-`docs/event/PLAN.md` (progress, phase by phase). Updated 2026-12-14 after phase 10 (order emails). Phase 9 is
-released as `event/v0.2.0`, phases 10 and 11 as `event/v0.3.0`.
+`docs/event/PLAN.md` (progress, phase by phase). Updated 2026-12-26. Released: `event/v0.3.1`. **Version 0.3.2 is
+committed locally, not pushed and not tagged.**
 
 ## Where things stand
 
+- **0.3.2 (four fixes, see `src/project/release-notes.md`)**:
+  1. Nobody joins the team by signing up. `src/project/settings.overrides.ts` hides `auth.publicSignup` (saving it is
+     refused) and migration `event_0013_close_signup` deletes a saved value, so an app where it was on closes at the
+     upgrade; accounts stay. The same way as `usecase/donations`. An older version refuses the upgraded database.
+     Tests: `team-access.test.ts`.
+  2. The price on the front page's cards counts only tickets a visitor can buy now or later, on any coming date:
+     `entryPrices` (`availability.ts`), `eventPrices` (`checkout.ts`), `entryLabel` (`format.ts`). Held units are cached
+     per event (`stock` in `cache.ts`). "Mulai Rp…" of a tiered ticket skips tiers that sold out (event page) or are
+     hidden (team). The team's event list counts tickets and products apart. Tests: `entry-price.test.ts`.
+  3. `scripts/seed-event-demo.ts`, one placeholder, and the tests use invented banks, places, numbers, and addresses.
+  4. The Backup page says that images are not in the file (`admin/BackupNote.tsx`, the starter's `backupNote`).
+- **Next for 0.3.2**: the user pushes, then releases (skill `websiap-release`: build the package and check `notes`).
 - Phases 0–11 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
   QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
   reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7); page design and SEO (8), ticket design (9), order emails (10), bulk manual orders (11). All tests pass; `bun run check`
@@ -24,7 +36,7 @@ released as `event/v0.2.0`, phases 10 and 11 as `event/v0.3.0`.
   tried with a real SMTP server from this project.
 - Phase 11 in short: Tambah massal (`bulk-orders.ts`, `app/orders/BulkOrderSheet.tsx`, `app/orders/people.ts`). The
   sidebar groups are `nav` in `src/project/config.ts`.
-- **Next**: every planned phase is done. What remains is in "Open items" and PLAN.md "Later". Ask the user what to pick up.
+- After 0.3.2: every planned phase is done. What remains is in "Open items" and PLAN.md "Later". Ask the user what to pick up.
 - Phase 7 in short: `pricing.ts` (pure: charges, discounts), `taxes.ts`, `groups.ts`, `promos.ts`, `answers.ts` (pure:
   question rules), `questions.ts`; UI in `admin/TaxesFees.tsx`, `app/CapacityGroups.tsx`, `app/PromoCodes.tsx`,
   `app/Questions.tsx`, `app/QuestionField.tsx` (also used by checkout: `site.css` scans it), `app/AnswersSection.tsx`.
@@ -33,9 +45,10 @@ released as `event/v0.2.0`, phases 10 and 11 as `event/v0.3.0`.
   a kuota bersama counts per date; a discount code for all tickets also unlocks promo-only tickets; a code counts as
   used while its order holds tickets; staff editing answers replace the whole set for that order or attendee and are
   not held to "wajib".
-- Demo data: the user's dev server (5173) holds the seeded demo (organizer "Ruang Tumbuh", 8 events, ~90 orders, 2
+- Demo data: the user's dev server (5173) holds the demo seeded by the older script (organizer "Ruang Tumbuh", 8 events, ~90 orders, 2
   check-ins on the Workshop). Admin `admin`; ask the user for the password, do not write it down. Reseed elsewhere with
-  `SEED_USER=… SEED_PASSWORD=… bun run seed:demo [url]` (skips events that already have orders).
+  `SEED_USER=… SEED_PASSWORD=… bun run seed:demo [url]` (skips events that already have orders, by title:
+  two titles changed in 0.3.2, so on the old demo it adds those two again).
 - The UX follows Hi.Events (studied at `~/.opensrc/repos/github.com/HiEventsDev/Hi.Events/develop`; `opensrc path
   HiEventsDev/Hi.Events` fetches it). Copy no code, copy text, or styles; never open its `ee/` folders. A quick way
   to learn a screen: `grep -oh "t\`[^\`]*\`"` over its component folder lists its strings.
@@ -59,7 +72,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 
 ## Code map (all in `src/features/event/`)
 
-- `schema.ts` migrations `event_0001`..`0005` (append only). `contract.ts` shared types and parsers.
+- `schema.ts` migrations `event_0001`..`0013` (append only). `contract.ts` shared types and parsers.
 - Server (Durable Object, synchronous): `events.ts`, `dates.ts`, `tickets.ts`, `checkout.ts` (public data, reserve,
   details, lookup, expiry, buyer renames), `payments.ts` (step 3, callback, alarm, mark paid, order sockets),
   `duitku.ts`, `orders.ts` and `attendees.ts` (organizer lists, CSV, actions), `checkin.ts` (lists, link sessions,
@@ -73,7 +86,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
   `data-page`); the check-in app is `site/checkin/`.
 - Routes: reads `/api/acara/...`, writes `/api/admin/acara/...`, public `/api/publik/...` (`access = 'public'`).
 - Tests next to the plugin: `events`, `tickets`, `recurrence`, `checkout`, `payments`, `orders`, `checkin`, `reports`,
-  `taxes`, `groups`, `promos`, `questions`.
+  `taxes`, `groups`, `promos`, `questions`, `design`, `mails`, `bulk-orders`, `entry-price`, `team-access`, `release-notes`.
 - `scripts/seed-event-demo.ts` (`bun run seed:demo`): demo data through the API.
 
 ## Things that cost time (do not rediscover)
@@ -115,7 +128,11 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 - Real-device check of the camera scanner, especially an iPhone (Safari uses `jsqr`); USB scanner mode with real
   hardware.
 - Duitku is only tested with mocks: try QRIS, POP, and the callback in sandbox on a deployed Worker.
-- Organizer page cards show "Gratis" for events whose only priced ticket is a donation.
+- A card's price leaves out taxes and fees, also when the event shows prices including them (the event page adds them).
+- In Google-only mode no new Petugas can be added now (the starter makes members only through public signup there); the
+  setting's description says so. Texts of the starter still tell the admin to turn on Pendaftaran publik: the Google guide,
+  and the Pengguna page in Google-only mode. They need a change on `main`.
+- An unpaid order already has a printable ticket marked BELUM LUNAS (known, the user has not decided).
 - Covers, R2, page design: phase 8. Real-device check of step 2 with many questions on a phone. Offline check-in: "Later".
 - `main` README lists usecase branches; `usecase/event` is not listed yet (a small `main` change, with
   check-branches).
