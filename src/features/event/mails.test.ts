@@ -25,11 +25,11 @@ async function setUp(price = 0) {
     category_id: category!.id, name: 'Reguler', description: '', kind: 'ticket', price_type: price ? 'paid' : 'free', price, min_donation: 0, quantity: null, quantity_scope: 'per_date',
     min_per_order: 1, max_per_order: 5, sale_starts_at: null, sale_ends_at: null, highlight_note: '', tiers: [],
   } })).json<TicketType>()
-  await call(`/api/admin/acara/${event.id}`, { method: 'PATCH', cookie: admin, body: { settings: { ...event.settings, duitku: false, transfer: true, transfer_instructions: 'BCA 123\na.n. Panitia' } } })
+  await call(`/api/admin/acara/${event.id}`, { method: 'PATCH', cookie: admin, body: { settings: { ...event.settings, duitku: false, transfer: true, transfer_instructions: 'Bank Contoh 000\na.n. Panitia' } } })
   await call(`/api/admin/acara/${event.id}/status`, { method: 'POST', cookie: admin, body: { status: 'live' } })
   const buy = async (quantity = 1, name = 'Budi') => {
     const { code, token } = await (await call(`/api/publik/acara/${event.slug}/pesan`, { method: 'POST', body: { date_id: event.single_date!.id, items: [{ ticket_type_id: ticket.id, quantity }] } })).json<{ code: string; token: string }>()
-    const details = await call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: { name, email: 'budi@example.com', phone: '081234567890', attendees: Array.from({ length: quantity }, () => ({ name: 'Tamu', email: '', phone: '' })) } })
+    const details = await call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: { name, email: 'budi@example.com', phone: '080000000101', attendees: Array.from({ length: quantity }, () => ({ name: 'Tamu', email: '', phone: '' })) } })
     expect(details.status).toBe(200)
     const { items } = await (await call(`/api/acara/${event.id}/pesanan?q=${code}`, { cookie: admin })).json<{ items: OrderSummary[] }>()
     return { code, token, id: items[0]?.id ?? 0 }
@@ -92,8 +92,8 @@ describe('order emails', () => {
     const mails = await outbox()
     expect(mails.map((m) => m.ref.split(':')[3])).toEqual(['transfer', 'completed', 'refunded', 'cancelled'])
     expect(mails[0]!.text_body).toMatch(/Transfer Rp75\.000 sebelum .+ WIB/)
-    expect(mails[0]!.text_body).toContain('BCA 123\na.n. Panitia')
-    expect(mails[0]!.html_body).toContain('BCA 123<br>a.n. Panitia')
+    expect(mails[0]!.text_body).toContain('Bank Contoh 000\na.n. Panitia')
+    expect(mails[0]!.html_body).toContain('Bank Contoh 000<br>a.n. Panitia')
     expect(mails[1]!.text_body).toContain('Pembayaran Rp75.000 sudah kami terima')
     expect(mails[2]!.text_body).toContain('Rp25.000')
     expect(mails[2]!.text_body).toContain('Tiket Anda tetap berlaku.')

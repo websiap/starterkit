@@ -35,7 +35,7 @@ async function checkout(event: EventDetail, ticket: TicketType, quantity = 1) {
   expect(reserved.status).toBe(201)
   const { code, token } = await reserved.json<{ code: string; token: string }>()
   const details = await call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: {
-    name: 'Budi', email: 'budi@example.com', phone: '081234567890', attendees: Array.from({ length: quantity }, (_, i) => ({ name: `Tamu ${i + 1}`, email: '', phone: '' })),
+    name: 'Budi', email: 'budi@example.com', phone: '080000000101', attendees: Array.from({ length: quantity }, (_, i) => ({ name: `Tamu ${i + 1}`, email: '', phone: '' })),
   } })
   return { code, token, details }
 }
@@ -58,10 +58,10 @@ async function callback(merchantOrderId: string, amount: number, resultCode = '0
 
 describe('transfer manual', () => {
   it('holds the tickets, lets the buyer say they paid, and completes when the organizer marks it paid', async () => {
-    const { event, ticket } = await paidEvent({ duitku: false, transfer: true, transfer_instructions: 'BCA 123 a.n. Panitia', transfer_hold_hours: 24 })
+    const { event, ticket } = await paidEvent({ duitku: false, transfer: true, transfer_instructions: 'Bank Contoh 000 a.n. Panitia', transfer_hold_hours: 24 })
     const { code, token, details } = await checkout(event, ticket)
     const afterDetails = await details.json<PublicOrder>()
-    expect(afterDetails).toMatchObject({ status: 'reserved', details_done: true, payment: { methods: ['transfer'], transfer_instructions: 'BCA 123 a.n. Panitia' } })
+    expect(afterDetails).toMatchObject({ status: 'reserved', details_done: true, payment: { methods: ['transfer'], transfer_instructions: 'Bank Contoh 000 a.n. Panitia' } })
 
     const waiting = await (await pay(code, token, 'transfer')).json<PublicOrder>()
     expect(waiting.status).toBe('awaiting_transfer')

@@ -34,7 +34,7 @@ async function liveEvent(tickets: Record<string, unknown>[], capacity: number | 
 const reserve = (slug: string, body: Record<string, unknown>) => call(`/api/publik/acara/${slug}/pesan`, { method: 'POST', body })
 const order = async (code: string, token: string) => (await call(`/api/publik/pesanan/${code}?t=${token}`)).json<PublicOrder>()
 const details = (code: string, token: string, attendees: number) => call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: {
-  name: 'Siti Aminah', email: 'Siti@Example.com', phone: '0812-3456-7890', attendees: Array.from({ length: attendees }, (_, i) => ({ name: `Peserta ${i + 1}`, email: '', phone: '' })),
+  name: 'Siti Aminah', email: 'Siti@Example.com', phone: '0800-0000-0101', attendees: Array.from({ length: attendees }, (_, i) => ({ name: `Peserta ${i + 1}`, email: '', phone: '' })),
 } })
 
 describe('public event page data', () => {
@@ -75,7 +75,7 @@ describe('reserving', () => {
 
     expect((await details(code, token, 1)).status).toBe(400)
     const done = await (await details(code, token, 2)).json<PublicOrder>()
-    expect(done).toMatchObject({ status: 'completed', email: 'siti@example.com', phone: '6281234567890', reserved_until: null })
+    expect(done).toMatchObject({ status: 'completed', email: 'siti@example.com', phone: '6280000000101', reserved_until: null })
     expect(done.attendees.map((a) => [a.name, a.ticket])).toEqual([['Peserta 1', 'Gratis'], ['Peserta 2', 'Gratis']])
     expect(done.attendees[0]!.code).toMatch(/^[A-Z2-9]{10}$/)
     expect((await details(code, token, 2)).status).toBe(409)
@@ -152,7 +152,7 @@ describe('after the order', () => {
     await details(code, token, 1)
     const lookup = (contact: string) => call('/api/publik/cek-pesanan', { method: 'POST', body: { code: code.toLowerCase(), contact } })
     expect(await (await lookup('siti@example.com')).json()).toEqual({ url: `/pesanan/${code}?t=${token}` })
-    expect((await lookup('+62 812 3456 7890')).status).toBe(200)
+    expect((await lookup('+62 800 0000 0101')).status).toBe(200)
     expect((await lookup('orang@lain.id')).status).toBe(404)
 
     const ics = await call(`/api/publik/pesanan/${code}/kalender?t=${token}`)

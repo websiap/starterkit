@@ -205,7 +205,7 @@ function PaymentSection({ event }: { event: EventDetail }) {
       checked={form.transfer} onChange={(v) => set('transfer', v)} />
     {form.transfer && <div className="space-y-4 border-l-2 pl-4">
       <Field label="Instruksi transfer untuk acara ini" htmlFor="instructions" hint="Kosongkan untuk memakai instruksi bawaan dari Pengaturan > Pembayaran. Pembeli diminta menulis kode pesanan di berita transfer.">
-        <Textarea id="instructions" rows={3} maxLength={2000} value={form.transfer_instructions} placeholder="BCA 1234567890 a.n. Panitia Acara" onChange={(e) => set('transfer_instructions', e.target.value)} />
+        <Textarea id="instructions" rows={3} maxLength={2000} value={form.transfer_instructions} placeholder="Bank Contoh 0000000000 a.n. Panitia Acara" onChange={(e) => set('transfer_instructions', e.target.value)} />
       </Field>
       <Field label="Tahan tiket selama (jam)" htmlFor="hold" hint="1 sampai 168 jam, tidak pernah melewati waktu mulai acara. Setelah itu pesanan yang belum lunas batal.">
         <CountInput id="hold" className="w-32" value={form.transfer_hold_hours} onChange={(v) => set('transfer_hold_hours', v)} />

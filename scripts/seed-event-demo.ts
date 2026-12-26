@@ -1,4 +1,4 @@
-// Demo data for the event plugin (usecase/event): a Yogyakarta learning community with eight events in every state
+// Demo data for the event plugin (usecase/event): an invented learning community with eight events in every state
 // and about ninety orders. Goes through the app's own API, so stock, timelines, and counts stay consistent.
 //
 //   SEED_USER=admin SEED_PASSWORD=... bun run seed:demo [http://localhost:5173]
@@ -35,23 +35,23 @@ if (login.status !== 200 || !admin) throw new Error(`Login gagal: ${JSON.stringi
 
 // ---- Organizer settings and saved venues ----
 await ok('/api/admin/settings/event-organizer', 'PUT', { changes: {
-  'event.organizerAbout': 'Ruang Tumbuh adalah komunitas belajar di Yogyakarta yang sejak 2019 rutin mengadakan kelas keterampilan, kajian, dan temu komunitas. Semua kegiatan terbuka untuk umum, dengan harga yang terjangkau untuk pelajar dan pelaku UMKM.',
-  'event.organizerContact': 'WhatsApp 0812-2777-4410 · halo@ruangtumbuh.id',
+  'event.organizerAbout': 'Komunitas Contoh adalah komunitas belajar yang sejak 2019 rutin mengadakan kelas keterampilan, kajian, dan temu komunitas. Semua kegiatan terbuka untuk umum, dengan harga yang terjangkau untuk pelajar dan pelaku UMKM.',
+  'event.organizerContact': 'WhatsApp 0800-0000-0100 · halo@example.com',
 } })
 await ok('/api/admin/settings/event-payments', 'PUT', { changes: {
-  'event.transferInstructions': 'Bank Syariah Indonesia (BSI)\nNo. rekening 7182 0093 41\na.n. Yayasan Ruang Tumbuh Nusantara\n\nKirim bukti transfer ke WhatsApp 0812-2777-4410.',
+  'event.transferInstructions': 'Bank Contoh\nNo. rekening 0000 0000 00\na.n. Komunitas Contoh\n\nKirim bukti transfer ke WhatsApp 0800-0000-0100.',
 } })
 
 const VENUES = {
-  hub: { name: 'Kolektif Hub Coworking', address: 'Jl. Kaliurang Km 5,6 No. 12, Caturtunggal, Depok, Sleman, DIY 55281', maps_url: 'https://maps.google.com/?q=Jl.+Kaliurang+Km+5,6+Sleman' },
-  kotabaru: { name: 'Gedung Serbaguna Kotabaru', address: 'Jl. Suroto No. 7, Kotabaru, Gondokusuman, Yogyakarta 55224', maps_url: 'https://maps.google.com/?q=Jl.+Suroto+No.+7+Kotabaru+Yogyakarta' },
-  masjid: { name: 'Aula Masjid Al-Ikhlas Lt. 2', address: 'Jl. Parangtritis No. 88, Mantrijeron, Yogyakarta 55143', maps_url: 'https://maps.google.com/?q=Jl.+Parangtritis+No.+88+Yogyakarta' },
-  alkid: { name: 'Alun-Alun Kidul Yogyakarta', address: 'Patehan, Kraton, Yogyakarta 55133', maps_url: 'https://maps.google.com/?q=Alun-Alun+Kidul+Yogyakarta' },
+  hub: { name: 'Ruang Kerja Contoh', address: 'Jl. Contoh No. 1, Kota Contoh', maps_url: 'https://example.com/peta/ruang-kerja' },
+  gedung: { name: 'Gedung Contoh', address: 'Jl. Contoh No. 2, Kota Contoh', maps_url: 'https://example.com/peta/gedung' },
+  masjid: { name: 'Aula Masjid Contoh', address: 'Jl. Contoh No. 3, Kota Contoh', maps_url: 'https://example.com/peta/masjid' },
+  lapangan: { name: 'Lapangan Contoh', address: 'Jl. Contoh No. 4, Kota Contoh', maps_url: 'https://example.com/peta/lapangan' },
 }
 const saved = new Set((await ok<{ name: string }[]>('/api/lokasi')).map((v) => v.name))
 for (const venue of Object.values(VENUES)) if (!saved.has(venue.name)) await ok('/api/admin/lokasi', 'POST', venue)
 const TITLES = ['Workshop Foto Produk dengan Smartphone untuk UMKM', 'Kajian Ahad Pagi: Fikih Muamalah Sehari-hari', 'Kelas Public Speaking: Berani Bicara (Batch 7)',
-  'Fun Run Ruang Tumbuh 5K 2027', 'Webinar: Mengatur Keuangan Keluarga Muda', 'Meetup Developer Jogja #12: AI di Produk Lokal', 'Bazar UMKM Kuliner Akhir Tahun', 'Pelatihan Excel untuk Admin Kantor']
+  'Fun Run Komunitas Contoh 5K 2027', 'Webinar: Mengatur Keuangan Keluarga Muda', 'Meetup Developer Kota Contoh #12: AI di Produk Lokal', 'Bazar UMKM Kuliner Akhir Tahun', 'Pelatihan Excel untuk Admin Kantor']
 /** Titles this script already finished (the event has orders, or it is the draft bazaar, which never gets any). */
 const done = new Set<string>()
 for (const tab of ['mendatang', 'berakhir', 'arsip']) for (const e of await ok<{ id: number; title: string }[]>(`/api/acara?tab=${tab}`)) {
@@ -96,9 +96,8 @@ function person() {
   const i = personSeq++
   const first = FIRST[(i * 7) % FIRST.length]!
   const last = LAST[(i * 11) % LAST.length]!
-  const domain = ['gmail.com', 'gmail.com', 'yahoo.co.id', 'gmail.com', 'outlook.com'][i % 5]
-  const phone = `08${['12', '13', '21', '57', '78', '56', '95'][i % 7]}${String(10_000_000 + ((i * 7_919_311) % 89_999_999)).slice(0, 8)}`
-  return { name: `${first} ${last}`, email: `${first}.${last}${i % 3 === 0 ? i + 7 : ''}@${domain}`.toLowerCase(), phone }
+  const phone = `0800-0000-${String(101 + i).padStart(4, '0')}`
+  return { name: `${first} ${last}`, email: `${first}.${last}${i % 3 === 0 ? i + 7 : ''}@example.com`.toLowerCase(), phone }
 }
 const COMPANIONS = ['Ahmad Fauzi', 'Sri Wahyuni', 'Muhammad Iqbal', 'Ratna Sari', 'Joko Susilo', 'Nadia Putri', 'Bagus Prakoso', 'Intan Permata', 'Rudi Hartono', 'Yuliana']
 
@@ -139,7 +138,7 @@ const transferOn = { duitku: false, transfer: true, transfer_hold_hours: 48 }
 if (!done.has('Workshop Foto Produk dengan Smartphone untuk UMKM')) {
   const event = await createEvent({
     title: 'Workshop Foto Produk dengan Smartphone untuk UMKM', category: 'Workshop', kind: 'single', starts_at: '2026-12-06T09:00', ends_at: '2026-12-06T15:00',
-    description: 'Belajar memotret produk jualan hanya dengan ponsel: mengatur cahaya alami, menyusun komposisi, memakai latar sederhana, sampai menyunting foto agar siap diunggah ke marketplace.\n\nPeserta membawa ponsel dan 2–3 produk sendiri. Mentor: Dimas Arya (fotografer produk, 8 tahun).\n\nTermasuk modul PDF, sertifikat, dan rehat kopi.',
+    description: 'Belajar memotret produk jualan hanya dengan ponsel: mengatur cahaya alami, menyusun komposisi, memakai latar sederhana, sampai menyunting foto agar siap diunggah ke marketplace.\n\nPeserta membawa ponsel dan 2–3 produk sendiri. Mentor: seorang fotografer produk.\n\nTermasuk modul PDF, sertifikat, dan rehat kopi.',
   }, { venue: 'hub' }, transferOn)
   const [cat] = await categories(event.id)
   const early = await addTicket(event.id, cat!.id, { name: 'Early Bird', price: 125_000, quantity: 10, highlighted: true, highlight_note: 'Hemat Rp50.000', show_remaining: true, max_per_order: 2 })
@@ -157,14 +156,14 @@ if (!done.has('Workshop Foto Produk dengan Smartphone untuk UMKM')) {
   ]) orders.push(await buy(event.slug, d, items))
   for (const o of orders.slice(0, 8)) { await reported(o); await markPaid(event.id, o) }
   await reported(orders[8]!); await reported(orders[9]!)
-  await note(event.id, orders[1]!, 'Minta kuitansi atas nama CV Batik Sekar Jagad.')
-  await note(event.id, orders[8]!, 'Rombongan dari Koperasi Wanita Sleman. Sudah konfirmasi via WA, transfer menyusul sore ini.')
+  await note(event.id, orders[1]!, 'Minta kuitansi atas nama CV Contoh.')
+  await note(event.id, orders[8]!, 'Rombongan dari Koperasi Contoh. Sudah konfirmasi via WA, transfer menyusul sore ini.')
   // Cancelled by the organizer with a full refund (couldn't attend), and a partial refund for an unused lunch.
   await ok(`/api/admin/acara/${event.id}/pesanan/${await orderId(event.id, orders[3]!.code)}/batal`, 'POST', { refund: true })
   await ok(`/api/admin/acara/${event.id}/pesanan/${await orderId(event.id, orders[2]!.code)}/refund`, 'POST', { amount: 35_000 })
-  await manual(event.id, { date_id: d, items: [{ ticket_type_id: regular.id, quantity: 1 }], name: 'Sumarni (Warung Bu Marni)', phone: '081328774102', payment: 'cash' })
-  await manual(event.id, { date_id: d, items: [{ ticket_type_id: regular.id, quantity: 2 }], name: 'Dinas Koperasi & UKM Sleman', email: 'dinkop@slemankab.go.id', payment: 'unpaid' })
-  await manual(event.id, { date_id: d, items: [{ ticket_type_id: regular.id, quantity: 1 }], name: 'Rahmat Hidayat (media partner)', email: 'rahmat@jogjaupdate.id', payment: 'free' })
+  await manual(event.id, { date_id: d, items: [{ ticket_type_id: regular.id, quantity: 1 }], name: 'Sumarni (Warung Contoh)', phone: '0800-0000-0098', payment: 'cash' })
+  await manual(event.id, { date_id: d, items: [{ ticket_type_id: regular.id, quantity: 2 }], name: 'Dinas Contoh', email: 'dinas@example.com', payment: 'unpaid' })
+  await manual(event.id, { date_id: d, items: [{ ticket_type_id: regular.id, quantity: 1 }], name: 'Rahmat Hidayat (media partner)', email: 'rahmat@example.com', payment: 'free' })
   await buy(event.slug, d, [{ ticket_type_id: regular.id, quantity: 1 }], 'leave')
   await buy(event.slug, d, [{ ticket_type_id: regular.id, quantity: 2 }], 'stop-at-payment')
   console.log('1 workshop', event.id)
@@ -174,7 +173,7 @@ if (!done.has('Workshop Foto Produk dengan Smartphone untuk UMKM')) {
 if (!done.has('Kajian Ahad Pagi: Fikih Muamalah Sehari-hari')) {
   const event = await createEvent({
     title: 'Kajian Ahad Pagi: Fikih Muamalah Sehari-hari', category: 'Kajian', kind: 'recurring',
-    description: 'Kajian rutin setiap Ahad pagi membahas fikih jual beli, utang piutang, dan akad-akad yang kita temui sehari-hari, bersama Ustadz Hanif Mubarok, Lc.\n\nTerbuka untuk umum, laki-laki dan perempuan (tempat terpisah). Daftar agar panitia bisa menyiapkan tempat dan konsumsi.',
+    description: 'Kajian rutin setiap Ahad pagi membahas fikih jual beli, utang piutang, dan akad-akad yang kita temui sehari-hari, bersama ustadz pembimbing.\n\nTerbuka untuk umum, laki-laki dan perempuan (tempat terpisah). Daftar agar panitia bisa menyiapkan tempat dan konsumsi.',
   }, { venue: 'masjid' })
   await ok(`/api/admin/acara/${event.id}/jadwal/aturan`, 'PUT', { frequency: 'weekly', interval: 1, days_of_week: ['sun'], times: [{ time: '06:30', duration_minutes: 120 }],
     start: '2026-11-22', until: '2027-02-28', excluded_dates: ['2026-12-28'], default_capacity: 150 })
@@ -198,8 +197,8 @@ if (!done.has('Kajian Ahad Pagi: Fikih Muamalah Sehari-hari')) {
 if (!done.has('Kelas Public Speaking: Berani Bicara (Batch 7)')) {
   const event = await createEvent({
     title: 'Kelas Public Speaking: Berani Bicara (Batch 7)', category: 'Pelatihan', kind: 'single', starts_at: '2026-12-13T08:30', ends_at: '2026-12-13T16:00',
-    description: 'Kelas satu hari untuk mengatasi gugup, menyusun materi yang runtut, dan tampil percaya diri di depan umum. Banyak latihan, kelompok kecil maksimal 30 orang, dengan umpan balik langsung dari trainer.\n\nTrainer: Laras Kinanti, M.I.Kom. Termasuk makan siang, modul, dan sertifikat.',
-  }, { venue: 'kotabaru' }, transferOn)
+    description: 'Kelas satu hari untuk mengatasi gugup, menyusun materi yang runtut, dan tampil percaya diri di depan umum. Banyak latihan, kelompok kecil maksimal 30 orang, dengan umpan balik langsung dari trainer.\n\nTermasuk makan siang, modul, dan sertifikat.',
+  }, { venue: 'gedung' }, transferOn)
   const [cat] = await categories(event.id)
   const ticket = await addTicket(event.id, cat!.id, { name: 'Tiket kelas', price_type: 'tiered', quantity: 30, release_tiers_in_order: true, show_remaining: true, max_per_order: 3,
     tiers: [{ name: 'Early bird', price: 250_000, quantity: 8, hidden: false }, { name: 'Reguler', price: 350_000, quantity: 22, hidden: false }] })
@@ -216,11 +215,11 @@ if (!done.has('Kelas Public Speaking: Berani Bicara (Batch 7)')) {
 }
 
 // ---- 4. Fun run (single, large, products) ----
-if (!done.has('Fun Run Ruang Tumbuh 5K 2027')) {
+if (!done.has('Fun Run Komunitas Contoh 5K 2027')) {
   const event = await createEvent({
-    title: 'Fun Run Ruang Tumbuh 5K 2027', category: 'Olahraga', kind: 'single', starts_at: '2027-01-17T05:30', ends_at: '2027-01-17T09:00',
-    description: 'Lari santai 5 km mengelilingi kawasan Kraton, start dan finis di Alun-Alun Kidul. Cocok untuk pemula dan keluarga.\n\nRace pack: kaos, nomor dada, medali finisher, air mineral, dan snack. Pengambilan race pack 15–16 Januari di Kolektif Hub.',
-  }, { venue: 'alkid' }, transferOn)
+    title: 'Fun Run Komunitas Contoh 5K 2027', category: 'Olahraga', kind: 'single', starts_at: '2027-01-17T05:30', ends_at: '2027-01-17T09:00',
+    description: 'Lari santai 5 km mengelilingi taman, start dan finis di Lapangan Contoh. Cocok untuk pemula dan keluarga.\n\nRace pack: kaos, nomor dada, medali finisher, air mineral, dan snack. Pengambilan race pack 15–16 Januari di Ruang Kerja Contoh.',
+  }, { venue: 'lapangan' }, transferOn)
   const [cat] = await categories(event.id)
   const umum = await addTicket(event.id, cat!.id, { name: 'Kategori 5K Umum', price: 150_000, quantity: 300, highlighted: true, highlight_note: 'Terlaris' })
   const pelajar = await addTicket(event.id, cat!.id, { name: 'Kategori 5K Pelajar/Mahasiswa', price: 100_000, quantity: 100, description: 'Tunjukkan kartu pelajar atau KTM saat pengambilan race pack.' })
@@ -239,8 +238,8 @@ if (!done.has('Fun Run Ruang Tumbuh 5K 2027')) {
   for (const items of baskets) orders.push(await buy(event.slug, d, items))
   for (const o of orders.slice(0, 9)) await markPaid(event.id, o)
   await reported(orders[9]!)
-  await manual(event.id, { date_id: d, items: [{ ticket_type_id: umum.id, quantity: 10 }], name: 'Komunitas Jogja Runners', email: 'jogjarunners@gmail.com', phone: '085643120987', payment: 'transfer' })
-  await manual(event.id, { date_id: d, items: [{ ticket_type_id: umum.id, quantity: 5 }], name: 'Sponsor: Apotek Sehat Sentosa', payment: 'free' })
+  await manual(event.id, { date_id: d, items: [{ ticket_type_id: umum.id, quantity: 10 }], name: 'Komunitas Lari Contoh', email: 'lari@example.com', phone: '0800-0000-0099', payment: 'transfer' })
+  await manual(event.id, { date_id: d, items: [{ ticket_type_id: umum.id, quantity: 5 }], name: 'Sponsor: Toko Contoh', payment: 'free' })
   // A runner swaps to the student category.
   const attendees = await ok<{ items: { id: number; ticket_type_id: number }[] }>(`/api/acara/${event.id}/peserta?tiket=${umum.id}&size=50`)
   await ok(`/api/admin/acara/${event.id}/peserta/${attendees.items.at(-1)!.id}/tiket`, 'POST', { ticket_type_id: pelajar.id })
@@ -251,8 +250,8 @@ if (!done.has('Fun Run Ruang Tumbuh 5K 2027')) {
 if (!done.has('Webinar: Mengatur Keuangan Keluarga Muda')) {
   const event = await createEvent({
     title: 'Webinar: Mengatur Keuangan Keluarga Muda', category: 'Seminar', kind: 'single', starts_at: '2026-11-28T19:30', ends_at: '2026-11-28T21:00',
-    description: 'Webinar santai tentang anggaran rumah tangga, dana darurat, dan menghindari pinjol, bersama perencana keuangan Anisa Rahma, CFP.\n\nTautan Zoom muncul di halaman pesanan setelah mendaftar.',
-  }, { online: { url: 'https://us02web.zoom.us/j/84512093377?pwd=demo', note: 'Meeting ID 845 1209 3377 · Passcode: tumbuh. Ruang dibuka 19.15 WIB.' } }, transferOn)
+    description: 'Webinar santai tentang anggaran rumah tangga, dana darurat, dan menghindari pinjol, bersama seorang perencana keuangan.\n\nTautan bergabung muncul di halaman pesanan setelah mendaftar.',
+  }, { online: { url: 'https://example.com/ruang-online', note: 'Kode akses: contoh. Ruang dibuka 19.15 WIB.' } }, transferOn)
   const [cat] = await categories(event.id)
   const free = await addTicket(event.id, cat!.id, { name: 'Peserta webinar', price_type: 'free', quantity: 300, max_per_order: 1 })
   const donate = await addTicket(event.id, cat!.id, { name: 'Dukung kegiatan (donasi)', kind: 'product', price_type: 'donation', min_donation: 20_000, max_per_order: 1 })
@@ -265,10 +264,10 @@ if (!done.has('Webinar: Mengatur Keuangan Keluarga Muda')) {
 }
 
 // ---- 6. Past meetup (ended): orders placed, then the date moved into the past ----
-if (!done.has('Meetup Developer Jogja #12: AI di Produk Lokal')) {
+if (!done.has('Meetup Developer Kota Contoh #12: AI di Produk Lokal')) {
   const event = await createEvent({
-    title: 'Meetup Developer Jogja #12: AI di Produk Lokal', category: 'Komunitas', kind: 'single', starts_at: '2026-12-20T13:00', ends_at: '2026-12-20T17:00',
-    description: 'Tiga pembicara dari startup Jogja berbagi cara mereka memakai AI di produk sehari-hari, dilanjutkan diskusi dan networking.',
+    title: 'Meetup Developer Kota Contoh #12: AI di Produk Lokal', category: 'Komunitas', kind: 'single', starts_at: '2026-12-20T13:00', ends_at: '2026-12-20T17:00',
+    description: 'Tiga pembicara dari startup lokal berbagi cara mereka memakai AI di produk sehari-hari, dilanjutkan diskusi dan networking.',
   }, { venue: 'hub' })
   const [cat] = await categories(event.id)
   const free = await addTicket(event.id, cat!.id, { name: 'Tiket gratis', price_type: 'free', quantity: 60, max_per_order: 2 })
@@ -283,7 +282,7 @@ if (!done.has('Bazar UMKM Kuliner Akhir Tahun')) {
   const event = await createEvent({
     title: 'Bazar UMKM Kuliner Akhir Tahun', category: 'Pameran', kind: 'single', starts_at: '2026-12-27T10:00', ends_at: '2026-12-27T21:00',
     description: 'Lebih dari 40 tenant kuliner rumahan, panggung musik akustik, dan lomba mewarnai anak. Draf: daftar tenant masih disusun.',
-  }, { venue: 'kotabaru' })
+  }, { venue: 'gedung' })
   const [cat] = await categories(event.id)
   await addTicket(event.id, cat!.id, { name: 'Tiket masuk', price: 10_000, quantity: 1000, max_per_order: 10 })
   await addTicket(event.id, cat!.id, { name: 'Tiket masuk anak (di bawah 12 tahun)', price_type: 'free', max_per_order: 5 })

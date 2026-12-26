@@ -194,7 +194,7 @@ describe('ticket design', () => {
     const { code, token } = await (await call(`/api/publik/acara/${event.slug}/pesan`, { method: 'POST', body: { date_id: event.single_date!.id, items: [{ ticket_type_id: id, quantity: 1 }] } })).json<{ code: string; token: string }>()
     const reserved = await (await call(`/api/publik/pesanan/${code}?t=${token}`)).json<PublicOrder>()
     expect(reserved.ticket_look).toMatchObject({ accent: '#0f766e', note: '' })
-    const done = await (await call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: { name: 'Siti', email: 'siti@example.com', phone: '081234567890', attendees: [{ name: 'Siti', email: '', phone: '' }] } })).json<PublicOrder>()
+    const done = await (await call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: { name: 'Siti', email: 'siti@example.com', phone: '080000000101', attendees: [{ name: 'Siti', email: '', phone: '' }] } })).json<PublicOrder>()
     expect(done).toMatchObject({ status: 'completed', ticket_look: { accent: '#0f766e', logo_key: null, date: 'range', note: 'Wi-Fi: pameran' } })
   })
 })

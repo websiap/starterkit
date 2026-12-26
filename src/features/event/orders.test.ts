@@ -28,7 +28,7 @@ async function setUp() {
 async function buy(slug: string, dateId: number, ticket: TicketType, quantity: number, name = 'Budi') {
   const { code, token } = await (await call(`/api/publik/acara/${slug}/pesan`, { method: 'POST', body: { date_id: dateId, items: [{ ticket_type_id: ticket.id, quantity }] } })).json<{ code: string; token: string }>()
   await call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: {
-    name, email: `${name.toLowerCase()}@example.com`, phone: '081234567890', attendees: Array.from({ length: quantity }, (_, i) => ({ name: `${name} ${i + 1}`, email: '', phone: '' })),
+    name, email: `${name.toLowerCase()}@example.com`, phone: '080000000101', attendees: Array.from({ length: quantity }, (_, i) => ({ name: `${name} ${i + 1}`, email: '', phone: '' })),
   } })
   await call(`/api/publik/pesanan/${code}/bayar?t=${token}`, { method: 'POST', body: { method: 'transfer' } })
   return { code, token }
@@ -116,10 +116,10 @@ describe('order actions', () => {
     const [listed] = (await orders(event.id)).items
     const patch = (body: unknown) => call(`/api/admin/acara/${event.id}/pesanan/${listed!.id}`, { method: 'PATCH', cookie: admin, body })
     expect((await patch({ name: '', email: '', phone: '' })).status).toBe(400)
-    expect((await patch({ name: 'Budi Santoso', email: 'budi@example.com', phone: '0811111111' })).status).toBe(200)
+    expect((await patch({ name: 'Budi Santoso', email: 'budi@example.com', phone: '080000000102' })).status).toBe(200)
     expect((await patch({ notes: 'Minta kuitansi.' })).status).toBe(200)
     const order = await detail(event.id, listed!.id)
-    expect(order).toMatchObject({ name: 'Budi Santoso', phone: '62811111111', notes: 'Minta kuitansi.' })
+    expect(order).toMatchObject({ name: 'Budi Santoso', phone: '6280000000102', notes: 'Minta kuitansi.' })
     expect(order.log.at(-1)).toMatchObject({ action: 'edited', detail: 'Data pemesan diubah: nama, WhatsApp' })
     expect(await publicOrder(code, token)).not.toHaveProperty('notes')
     // Another event's id never reaches this order.

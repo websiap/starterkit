@@ -14,7 +14,7 @@ const sql = <T>(query: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(
 const TICKET = { description: '', kind: 'ticket', price_type: 'paid', price: 50_000, min_donation: 0, quantity: null, quantity_scope: 'per_date', min_per_order: 1, max_per_order: 5, sale_starts_at: null, sale_ends_at: null, highlight_note: '', tiers: [],
   hide_before_sale: false, hide_after_sale: false, hide_when_sold_out: false, hidden: false, show_remaining: false, highlighted: false, release_tiers_in_order: false, requires_promo: false }
 const person = (name: string, email = '', phone = '') => ({ name, email, phone })
-const PEOPLE = [person('Budi', 'budi@example.com', '081234567890'), person('Sari'), person('Andi', 'andi@example.com')]
+const PEOPLE = [person('Budi', 'budi@example.com', '080000000101'), person('Sari'), person('Andi', 'andi@example.com')]
 
 async function setUp(ticket: Record<string, unknown> = {}) {
   const event = await (await call('/api/admin/acara', { method: 'POST', cookie: admin, body: { title: 'Seminar', kind: 'single', timezone: 'Asia/Jakarta', starts_at: '2030-05-01T19:00' } })).json<EventDetail>()
@@ -35,7 +35,7 @@ describe('bulk orders', () => {
     const { orders: [order, ...rest] } = await response.json<BulkResult>()
     expect(rest).toEqual([])
     expect(await (await call(`/api/acara/${event.id}/pesanan/${order!.id}`, { cookie: admin })).json<OrderDetail>())
-      .toMatchObject({ name: 'PT Maju', total: 150_000, units: 3, status: 'completed', source: 'manual', attendees: [{ name: 'Budi', email: 'budi@example.com', phone: '6281234567890' }, { name: 'Sari', email: '' }, { name: 'Andi' }] })
+      .toMatchObject({ name: 'PT Maju', total: 150_000, units: 3, status: 'completed', source: 'manual', attendees: [{ name: 'Budi', email: 'budi@example.com', phone: '6280000000101' }, { name: 'Sari', email: '' }, { name: 'Andi' }] })
     expect((await attendees()).total).toBe(3)
     expect((await (await call(`/api/publik/pesanan/${order!.code}?t=${order!.token}`)).json<PublicOrder>()).attendees.map((a) => a.name)).toEqual(['Budi', 'Sari', 'Andi'])
   })
@@ -81,7 +81,7 @@ describe('bulk orders', () => {
 
   it('takes 200 people either way, and refuses more, bad rows, products, and Petugas', async () => {
     const { send, attendees } = await setUp()
-    const many = Array.from({ length: 200 }, (_, i) => person(`Tamu ${i + 1}`, `tamu${i + 1}@example.com`, '081234567890'))
+    const many = Array.from({ length: 200 }, (_, i) => person(`Tamu ${i + 1}`, `tamu${i + 1}@example.com`, '080000000101'))
     expect((await send({ people: many })).status).toBe(201)
     expect((await send({ people: many, mode: 'each' })).status).toBe(201)
     expect((await attendees()).total).toBe(400)
@@ -98,10 +98,10 @@ describe('reading a pasted list', () => {
     expect(read('1. Budi Santoso\n2) Sari, S.Kom\n\n  Andi  ')).toEqual([['Budi Santoso', '', '', null], ['Sari, S.Kom', '', '', null], ['Andi', '', '', null]])
   })
   it('reads spreadsheet columns with or without headings, in any order', () => {
-    const row = ['Budi', 'budi@example.com', '6281234567890', null]
-    expect(read('No HP\tNama Lengkap\tE-mail\n081234567890\tBudi\tBudi@example.com')).toEqual([row])
-    expect(read('1\tBudi\t81234567890\tbudi@example.com')).toEqual([row])
-    expect(read('Budi;budi@example.com;081234567890')).toEqual([row])
+    const row = ['Budi', 'budi@example.com', '6280000000101', null]
+    expect(read('No HP\tNama Lengkap\tE-mail\n080000000101\tBudi\tBudi@example.com')).toEqual([row])
+    expect(read('1\tBudi\t80000000101\tbudi@example.com')).toEqual([row])
+    expect(read('Budi;budi@example.com;080000000101')).toEqual([row])
   })
   it('says what is wrong with a row', () => {
     expect(read('Budi\tsalah@\nSari\tsari@example.com').map((r) => r[3])).toEqual(['Email tidak valid.', null])

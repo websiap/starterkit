@@ -24,7 +24,7 @@ async function setUp(settings: Record<string, unknown> = {}) {
 
 async function buy(event: EventDetail, ticket: TicketType, quantity: number, pay = false) {
   const { code, token } = await (await call(`/api/publik/acara/${event.slug}/pesan`, { method: 'POST', body: { date_id: event.single_date!.id, items: [{ ticket_type_id: ticket.id, quantity }] } })).json<{ code: string; token: string }>()
-  const details = await call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: { name: 'Budi', email: 'budi@example.com', phone: '081234567890', attendees: Array.from({ length: quantity }, (_, i) => ({ name: `Tamu ${ticket.name} ${i + 1}`, email: '', phone: '' })) } })
+  const details = await call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: { name: 'Budi', email: 'budi@example.com', phone: '080000000101', attendees: Array.from({ length: quantity }, (_, i) => ({ name: `Tamu ${ticket.name} ${i + 1}`, email: '', phone: '' })) } })
   if (pay) await call(`/api/publik/pesanan/${code}/bayar?t=${token}`, { method: 'POST', body: { method: 'transfer' } })
   const order = await (await call(`/api/publik/pesanan/${code}?t=${token}`)).json<{ attendees: { code: string }[] }>()
   expect(details.status).toBe(200)

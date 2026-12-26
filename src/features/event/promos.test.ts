@@ -69,7 +69,7 @@ describe('kode promo', () => {
     expect((await reserve(event.slug, dateId, [{ ticket_type_id: regular.id, quantity: 1 }], 'HEMAT10')).status).toBe(201)
 
     // Organizers see uses and the discount given once orders are paid.
-    await call(`/api/publik/pesanan/${first.code}/data?t=${first.token}`, { method: 'PUT', body: { name: 'Budi', email: 'budi@example.com', phone: '081234567890', attendees: [{ name: 'Budi', email: '', phone: '' }, { name: 'Ani', email: '', phone: '' }] } })
+    await call(`/api/publik/pesanan/${first.code}/data?t=${first.token}`, { method: 'PUT', body: { name: 'Budi', email: 'budi@example.com', phone: '080000000101', attendees: [{ name: 'Budi', email: '', phone: '' }, { name: 'Ani', email: '', phone: '' }] } })
     await call(`/api/publik/pesanan/${first.code}/bayar?t=${first.token}`, { method: 'POST', body: { method: 'transfer' } })
     const orderId = (await (await call(`/api/acara/${event.id}/pesanan?q=${first.code}`, { cookie: admin })).json<{ items: { id: number }[] }>()).items[0]!.id
     await call(`/api/admin/acara/${event.id}/pesanan/${orderId}/lunas`, { method: 'POST', cookie: admin })

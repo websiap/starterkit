@@ -61,7 +61,7 @@ async function setUp() {
 async function reserve(slug: string, dateId: number, items: { ticket_type_id: number; quantity: number }[]) {
   return (await call(`/api/publik/acara/${slug}/pesan`, { method: 'POST', body: { date_id: dateId, items } })).json<{ code: string; token: string }>()
 }
-const details = (code: string, token: string, body: Record<string, unknown>) => call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: { name: 'Budi', email: 'budi@example.com', phone: '081234567890', ...body } })
+const details = (code: string, token: string, body: Record<string, unknown>) => call(`/api/publik/pesanan/${code}/data?t=${token}`, { method: 'PUT', body: { name: 'Budi', email: 'budi@example.com', phone: '080000000101', ...body } })
 const person = (name: string, answers: Record<string, unknown> = {}) => ({ name, email: '', phone: '', answers })
 
 describe('pertanyaan pendaftaran', () => {
