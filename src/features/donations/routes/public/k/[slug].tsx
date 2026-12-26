@@ -44,6 +44,7 @@ export const GET: Handler<Env> = async (c) => {
   return c.render(<>
     <CampaignDetail
       campaign={campaign}
+      url={url}
       donors={donors}
       turnstileSiteKey={String(c.get('publicSettings')?.['donations.turnstileSiteKey'] ?? '')}
     />

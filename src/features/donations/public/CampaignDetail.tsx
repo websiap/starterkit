@@ -19,21 +19,22 @@ import { boxConfig, closedNote, DonorFragment } from './fragments'
 /**
  * The share button (INVENTORY 2.23), in the banner's corner: one "Bagikan" that opens the phone's own share sheet where
  * there is one (public/share.ts), and otherwise a small menu of the campaign's short link into WhatsApp, Facebook,
- * Telegram and email, plus a copy button. Every address is built from the campaign's slug on the current origin — no
- * donor name, no invoice number, no private key — and the menu is a native <details>, so it works without JavaScript.
+ * Telegram and email, plus a copy button. `url` is the campaign's absolute address on the site this request came to (the
+ * canonical link's), so it opens from another app; caches keep the page per full address, so each address of the app
+ * shares itself. No donor name, no invoice number, no private key. The menu is a native <details>, so it works without
+ * JavaScript.
  */
 const SHARE_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></svg>
 
-function Share({ campaign }: { campaign: PublicCampaign }) {
-  const target = `/k/${campaign.slug}`
-  const text = `${campaign.title} — ${campaign.shortPath}`
+function Share({ campaign, url }: { campaign: PublicCampaign; url: string }) {
+  const text = `${campaign.title} — ${url}`
   const links = [
     { label: 'WhatsApp', href: `https://wa.me/?text=${encodeURIComponent(text)}` },
-    { label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(target)}` },
-    { label: 'Telegram', href: `https://t.me/share/url?url=${encodeURIComponent(target)}&text=${encodeURIComponent(campaign.title)}` },
+    { label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` },
+    { label: 'Telegram', href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(campaign.title)}` },
     { label: 'Email', href: `mailto:?subject=${encodeURIComponent(campaign.title)}&body=${encodeURIComponent(text)}` },
   ]
-  return <details class="campaign-share" id="campaign-share" data-share-path={target} data-share-title={campaign.title}>
+  return <details class="campaign-share" id="campaign-share" data-share-path={`/k/${campaign.slug}`} data-share-title={campaign.title}>
     <summary class="campaign-share-toggle">{SHARE_ICON}<span>Bagikan</span></summary>
     <div class="campaign-share-menu">
       {links.map(link => <a class="campaign-share-btn" href={link.href} key={link.label} target="_blank" rel="noopener noreferrer nofollow">{link.label}</a>)}
@@ -95,7 +96,7 @@ function deadlineNote(deadline: string | null, archived: boolean) {
 /** The donation box's data, for the client entry. `<` is escaped so a value can never close the tag. */
 // boxConfig lives in public/fragments.tsx, which the short-form embed shares.
 
-export function CampaignDetail({ campaign, donors, turnstileSiteKey = '' }: { campaign: PublicCampaign; donors: PublicDonation[]; turnstileSiteKey?: string }) {
+export function CampaignDetail({ campaign, url, donors, turnstileSiteKey = '' }: { campaign: PublicCampaign; url: string; donors: PublicDonation[]; turnstileSiteKey?: string }) {
   const sections = [
     campaign.story && { name: 'cerita', label: 'Cerita' },
     campaign.updates.length > 0 && { name: 'kabar', label: 'Kabar', count: campaign.updates.length },
@@ -115,7 +116,7 @@ export function CampaignDetail({ campaign, donors, turnstileSiteKey = '' }: { ca
       {campaign.cover
         ? <img class="campaign-banner-img" src={campaign.cover} alt={`Sampul ${campaign.title}`} />
         : <div class="campaign-banner" aria-hidden="true"></div>}
-      <Share campaign={campaign} />
+      <Share campaign={campaign} url={url} />
     </div>
     <div class="campaign-layout">
       <article class="campaign-article">

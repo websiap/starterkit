@@ -1,3 +1,4 @@
+import { exports } from 'cloudflare:workers'
 import { call, bootstrapAdmin, cookieOf } from '../../../tests/helpers'
 import { describe, expect, it } from 'vitest'
 import type { CampaignDetail, CampaignUpdate, PublicCampaign } from './contract'
@@ -131,5 +132,23 @@ describe('who may call what', () => {
     // The POST above created update 1 as the administrator, so deleting it succeeds; a stranger's id is a 404.
     expect(await statuses(`/api/admin/kampanye/${id}/kabar/1`, { method: 'DELETE' })).toEqual({ guest: 401, donor: 403, admin: 200 })
     expect(await statuses(`/api/admin/kampanye/${id}/kabar/1`, { method: 'PUT', body: { title: 'x', body: 'y' } })).toEqual({ guest: 401, donor: 403, admin: 404 })
+  })
+})
+
+describe('the share menu', () => {
+  it('gives other apps the full address of the site the visitor is on', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    await published(admin, 'Santunan Yatim & Dhuafa')
+    for (const origin of ['http://example.com', 'https://donasi.yayasan.example']) {
+      const page = await (await exports.default.fetch(new Request(`${origin}/k/santunan-yatim-dhuafa`))).text()
+      const menu = page.slice(page.indexOf('<div class="campaign-share-menu">'), page.indexOf('data-share-copy'))
+      const links = [...menu.matchAll(/<a [^>]*href="([^"]+)"/g)].map(match => new URL(match[1]!.replaceAll('&amp;', '&')))
+      const url = `${origin}/k/santunan-yatim-dhuafa`, text = `Santunan Yatim & Dhuafa — ${url}`
+      expect(links.map(link => link.host || link.protocol)).toEqual(['wa.me', 'www.facebook.com', 't.me', 'mailto:'])
+      expect(links[0]!.searchParams.get('text')).toBe(text)
+      expect(links[1]!.searchParams.get('u')).toBe(url)
+      expect([links[2]!.searchParams.get('url'), links[2]!.searchParams.get('text')]).toEqual([url, 'Santunan Yatim & Dhuafa'])
+      expect([links[3]!.searchParams.get('subject'), links[3]!.searchParams.get('body')]).toEqual(['Santunan Yatim & Dhuafa', text])
+    }
   })
 })
