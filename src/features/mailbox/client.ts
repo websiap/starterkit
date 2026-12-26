@@ -2,6 +2,7 @@ import { AtSign, BookOpen, Inbox, Mail, Tag } from 'lucide-react'
 import type { EmailPage } from '@/features/mailbox/contract'
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
+import { BackupNote } from './admin/BackupNote'
 import { startLive, stopLive } from './app/live-client'
 
 export default defineClient({
@@ -11,6 +12,7 @@ export default defineClient({
     { area: 'admin', path: '/admin/aliases', label: 'Alamat', icon: AtSign, order: 50 },
     { area: 'admin', path: '/admin/email', label: 'Panduan Email', icon: BookOpen, order: 60 },
   ],
+  backupNote: BackupNote,
   // Live updates while signed in to the app.
   session: (user, area) => { if (user && area === 'app') startLive(); else stopLive() },
   logout: async (_user, next) => {

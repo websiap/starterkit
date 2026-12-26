@@ -8,6 +8,8 @@ import type { Caller } from './contract'
 export const caller = (c: Context<Env>): Caller => ({ id: c.get('user').id, admin: c.get('user').role === 'admin' })
 
 export const missingEmail = (c: Context<Env>) => c.json({ error: 'Email tidak ditemukan.' }, 404)
+/** The row is there, its file is not (after a restore). */
+export const missingFile = (c: Context<Env>) => c.json({ error: 'File ini sudah tidak ada di penyimpanan.' }, 404)
 export const missingAlias = (c: Context<Env>) => c.json({ error: 'Alamat tidak ditemukan.' }, 404)
 export const missingLabel = (c: Context<Env>) => c.json({ error: 'Label tidak ditemukan.' }, 404)
 export const forbidden = (c: Context<Env>) => c.json({ error: 'Hanya admin yang mengelola alamat.' }, 403)

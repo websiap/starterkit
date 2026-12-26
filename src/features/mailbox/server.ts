@@ -1,8 +1,8 @@
 import { getSetting } from '@/features/settings/read'
 import {
   LOCAL_PART, PAGE_SIZE, encodeCursor,
-  type AliasInfo, type AliasInput, type AliasList, type AliasPatch, type Caller, type CountedFolder, type EmailDetail, type EmailPage, type EmailPatch,
-  type EmailSummary, type Folder, type IncomingEmail, type LabelInfo, type LabelInput, type LabelStat, type MailCounts, type MailQuery,
+  type AliasInfo, type AliasInput, type AliasList, type AliasPatch, type Caller, type CountedFolder, type EmailPage, type EmailPatch,
+  type EmailSummary, type Folder, type IncomingEmail, type LabelInfo, type LabelInput, type LabelStat, type MailCounts, type MailQuery, type OpenedEmail,
   type ResolvedRecipient, type SetupStatus,
 } from './contract'
 
@@ -115,19 +115,21 @@ export function listEmails(sql: SqlStorage, query: MailQuery): EmailPage {
  * only on the call that did, which is what tells the other open tabs to refresh. A write, so the RPC method is wrapped
  * in `write`.
  */
-export function openEmail(sql: SqlStorage, id: string): EmailDetail | null {
-  const row = sql.exec<SummaryRow & { message_id: string | null; body_text: string; has_html: number; blocked_images: number; size_bytes: number }>(
-    `SELECT ${SUMMARY_COLUMNS}, e.message_id, e.body_text, e.html_key IS NOT NULL AS has_html, e.blocked_images, e.size_bytes ${FROM_EMAILS} WHERE e.id = ?`, id).toArray()[0]
+export function openEmail(sql: SqlStorage, id: string): OpenedEmail | null {
+  const row = sql.exec<SummaryRow & { message_id: string | null; body_text: string; has_html: number; blocked_images: number; size_bytes: number; raw_key: string; html_key: string | null }>(
+    `SELECT ${SUMMARY_COLUMNS}, e.message_id, e.body_text, e.html_key IS NOT NULL AS has_html, e.blocked_images, e.size_bytes, e.raw_key, e.html_key ${FROM_EMAILS} WHERE e.id = ?`, id).toArray()[0]
   if (!row) return null
   const marked = !row.is_read
   if (marked) {
     sql.exec('UPDATE mailbox_emails SET is_read = 1 WHERE id = ?', id)
     row.is_read = 1
   }
-  const { message_id, body_text, has_html, blocked_images, size_bytes, ...rest } = row
+  const { message_id, body_text, has_html, blocked_images, size_bytes, raw_key, html_key, ...rest } = row
+  const files = sql.exec<OpenedEmail['attachments'][number] & { r2_key: string }>('SELECT id, filename, content_type, size_bytes, content_id, r2_key FROM mailbox_attachments WHERE email_id = ? ORDER BY rowid', id).toArray()
   return {
     ...withLabels(sql, [rest])[0]!, message_id, body_text, has_html: !!has_html, blocked_images, size_bytes, marked_read: marked,
-    attachments: sql.exec<EmailDetail['attachments'][number]>('SELECT id, filename, content_type, size_bytes, content_id FROM mailbox_attachments WHERE email_id = ? ORDER BY rowid', id).toArray(),
+    attachments: files.map(({ r2_key: _, ...file }) => file),
+    keys: { raw: raw_key, ...(html_key ? { html: html_key } : {}), ...Object.fromEntries(files.map(file => [file.id, file.r2_key])) },
   }
 }
 

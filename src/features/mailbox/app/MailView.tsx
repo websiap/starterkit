@@ -127,7 +127,8 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
       </Select>
     </div>
 
-    <div className="flex h-[calc(100svh-17rem)] min-h-96 overflow-hidden rounded-lg border">
+    {/* w-0 min-w-full: a long file name in the reading pane never widens the page. */}
+    <div className="flex h-[calc(100svh-17rem)] min-h-96 w-0 min-w-full overflow-hidden rounded-lg border">
       <section className={cn('flex min-w-0 flex-col border-r max-md:w-full md:w-[380px] md:shrink-0 lg:w-[420px]', selected && 'max-md:hidden')} aria-label="Daftar email">
         {rows.length > 0 && <div className="flex h-10 items-center gap-1 border-b px-3">
           <Checkbox checked={everyRow} onCheckedChange={checked => setChosen(checked ? new Set(rows.slice(0, MAX_BULK).map(row => row.id)) : new Set())} aria-label="Pilih semua" />
@@ -171,7 +172,7 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
           {emails.hasNextPage && <li className="p-3"><Button variant="outline" size="sm" className="w-full" disabled={emails.isFetchingNextPage} onClick={() => emails.fetchNextPage()}>Muat lebih banyak</Button></li>}
         </ul>
         {!emails.isPending && !rows.length && <EmptyState icon={search ? Search : Inbox} title={search ? 'Tidak ada email yang cocok.' : labelId ? 'Belum ada email dengan label ini.' : EMPTY[folder]}
-          description={!search && !labelId && folder === 'inbox' ? 'Email yang dikirim ke alamat Anda muncul di sini.' : undefined} className="m-4" />}
+          description={!search && !labelId && folder === 'inbox' ? 'Email yang dikirim ke domain ini muncul di sini, untuk semua pengguna.' : undefined} className="m-4" />}
       </section>
       <section className={cn('flex min-w-0 flex-1 flex-col', !selected && 'max-md:hidden')} aria-label="Isi email">
         {selected ? <EmailPane key={selected} id={selected} onClose={() => keep({ m: null })} />
@@ -203,7 +204,7 @@ function LabelMenu({ labels, trigger, onPick, checked, onUnpick }: {
   </DropdownMenu>
 }
 
-function EmailPane({ id, onClose }: { id: string; onClose: () => void }) {
+export function EmailPane({ id, onClose }: { id: string; onClose: () => void }) {
   const url = `/api/mailbox/emails/${id}`
   const { data: email, error } = useQuery<EmailDetail>({ queryKey: [url] })
   const { data: labels } = useQuery<LabelStat[]>({ queryKey: ['/api/mailbox/labels'] })
@@ -225,6 +226,10 @@ function EmailPane({ id, onClose }: { id: string; onClose: () => void }) {
   if (error) return <div className="m-auto max-w-sm space-y-3 p-6 text-center"><p className="text-sm text-muted-foreground">{error.message}</p><Button variant="outline" size="sm" onClick={onClose}>Kembali</Button></div>
   if (!email) return <div className="space-y-3 p-4"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-4 w-1/3" /><Skeleton className="h-40 w-full" /></div>
 
+  const lost = new Set(email.lost_files)
+  const showHtml = email.has_html && !lost.has('html')
+  const gone = [lost.has('html') && 'tampilan aslinya', email.attachments.some(file => lost.has(file.id)) && 'lampiran', lost.has('raw') && 'file .eml'].filter(Boolean).join(', ')
+
   return <>
     <div className="flex flex-wrap items-center gap-1 border-b p-2">
       <Button variant="ghost" size="icon-sm" className="md:hidden" onClick={onClose} aria-label="Kembali ke daftar"><ArrowLeft /></Button>
@@ -240,7 +245,7 @@ function EmailPane({ id, onClose }: { id: string; onClose: () => void }) {
           <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setDeleting(true)}><Trash2 />Hapus permanen</Button>
         </>
         : <Button variant="ghost" size="icon-sm" onClick={() => change({ trashed: true }, true)} aria-label="Pindahkan ke sampah"><Trash2 /></Button>}
-      <Button variant="ghost" size="sm" className="ml-auto" asChild><a href={`${url}/raw`} download><Download />.eml</a></Button>
+      {!lost.has('raw') && <Button variant="ghost" size="sm" className="ml-auto" asChild><a href={`${url}/raw`} download><Download />.eml</a></Button>}
     </div>
     <div className="space-y-1 border-b p-4">
       <h2 className="text-lg font-semibold break-words">{email.subject || '(tanpa subjek)'}</h2>
@@ -248,18 +253,22 @@ function EmailPane({ id, onClose }: { id: string; onClose: () => void }) {
       <p className="text-xs text-muted-foreground">ke {email.to_address} · {full.format(new Date(email.received_at * 1000))}</p>
       {email.labels.length > 0 && <p className="flex flex-wrap gap-1 pt-1">{email.labels.map(label => <LabelChip key={label.id} label={label} />)}</p>}
       {email.attachments.length > 0 && <ul className="flex flex-wrap gap-2 pt-2">
-        {email.attachments.map(file => <li key={file.id}><Button variant="outline" size="xs" asChild>
-          <a href={`/api/mailbox/attachments/${file.id}`} download><Paperclip />{file.filename}</a></Button></li>)}
+        {email.attachments.map(file => <li key={file.id} className="max-w-full">{lost.has(file.id)
+          ? <span className="inline-flex max-w-full items-center gap-1 text-xs text-muted-foreground"><Paperclip className="size-3 shrink-0" aria-hidden /><span className="truncate line-through">{file.filename}</span><span className="shrink-0">(tidak ada lagi)</span></span>
+          : <Button variant="outline" size="xs" className="max-w-full" asChild><a href={`/api/mailbox/attachments/${file.id}`} download><Paperclip /><span className="truncate">{file.filename}</span></a></Button>}</li>)}
       </ul>}
     </div>
-    {email.has_html && email.blocked_images > 0 && !images && <div className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+    {gone && <div role="note" className="border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+      Sudah tidak ada di penyimpanan: {gone}. {!showHtml && (email.body_text ? 'Teks email masih bisa dibaca di bawah.' : 'Email ini tidak punya teks yang tersimpan.')} Ini bisa terjadi setelah data dipulihkan.
+    </div>}
+    {showHtml && email.blocked_images > 0 && !images && <div className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
       <span className="flex-1">Gambar dari luar diblokir ({email.blocked_images}) agar pengirim tidak tahu email ini dibuka.</span>
       <Button variant="outline" size="xs" onClick={() => setImages(true)}>Tampilkan gambar</Button>
     </div>}
     {/* The body is hostile: its own origin, no scripts (the CSP on the response and this sandbox). Links need popups to open in a tab. */}
-    {email.has_html
+    {showHtml
       ? <iframe key={String(images)} title="Isi email" src={`${url}/body${images ? '?images=1' : ''}`} sandbox="allow-popups allow-popups-to-escape-sandbox" className="min-h-0 w-full flex-1 bg-white" />
-      : <pre className="min-h-0 flex-1 overflow-auto p-4 font-sans text-sm break-words whitespace-pre-wrap">{email.body_text || '(email kosong)'}</pre>}
+      : <pre className="min-h-0 flex-1 overflow-auto p-4 font-sans text-sm break-words whitespace-pre-wrap">{email.body_text || (lost.size ? '' : '(email kosong)')}</pre>}
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus permanen" title="Hapus email ini selamanya?"
       description="Email, lampiran, dan file .eml aslinya dihapus dari penyimpanan. Tindakan ini tidak bisa dibatalkan."
       onConfirm={async () => { await request(url, 'DELETE'); toast.success('Email dihapus.'); onClose() }} />

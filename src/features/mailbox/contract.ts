@@ -129,7 +129,14 @@ export type EmailDetail = EmailSummary & {
   /** True only on the call that marked it read (opening it); tells the other open tabs to refresh. */
   marked_read: boolean
   attachments: AttachmentInfo[]
+  /**
+   * Its files that are no longer in the bucket: `raw`, `html`, or an attachment's id. Not empty after a restore: a
+   * backup or a point-in-time recovery brings back the rows, never the files.
+   */
+  lost_files: string[]
 }
+/** What the database answers: the R2 key of each file under its `lost_files` name; the route looks for them in the bucket. */
+export type OpenedEmail = Omit<EmailDetail, 'lost_files'> & { keys: Record<string, string> }
 export type EmailPage = { items: EmailSummary[]; next: string | null }
 export type MailCounts = { folders: Record<CountedFolder, number>; aliases: Record<string, number>; labels: Record<string, number> }
 
