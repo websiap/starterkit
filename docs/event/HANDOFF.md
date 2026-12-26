@@ -1,22 +1,35 @@
-# Handoff: event management (`usecase/event`)
+# GelarEvent handoff (`usecase/event`)
 
-Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and
-`docs/event/PLAN.md` (progress, phase by phase). Updated 2026-12-26. Latest release: `event/v0.3.2`
+GelarEvent ("Acara" until 0.3.2) is the app of `usecase/event`, worktree `../websiap-starterkit-event`. Read with
+`AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and `docs/event/PLAN.md` (progress, phase by phase).
+
+## Where the work stands (2026-12-26)
+
+Version **0.3.3 is prepared and committed locally: not pushed, not tagged**. The latest release is `event/v0.3.2`
 (`27f193a850`).
 
-## Where things stand
+- **0.3.3 is the rename only**: `appName` and the installer title are GelarEvent; no new migration. "Acara" stays the
+  word for an event, and the technical names stay (Worker `acara`, `AcaraDb`, `acara-files`, routes, order codes `AC-`).
+  The starter names the session cookie after the app, so `src/project/worker.ts` (now `main` in `wrangler.jsonc`) still
+  accepts `acara_session`; test in `team-access.test.ts`. Backup files are now called `backup-gelarevent-...`; nothing
+  reads that name.
+- Checked: typecheck, all tests, `init-project --check`; a real 0.3.2 app upgraded in place in the same browser (still
+  signed in, check-in link session and its sound choice, order link, tickets), its backup loaded into a new 0.3.3
+  database with an own site name, both at 1440 and 390 wide; the release package builds, with its title and notes.
 
-- **0.3.2 (four fixes, see `src/project/release-notes.md`)**:
-  1. Nobody joins the team by signing up. `src/project/settings.overrides.ts` hides `auth.publicSignup` (saving it is
-     refused) and migration `event_0013_close_signup` deletes a saved value, so an app where it was on closes at the
-     upgrade; accounts stay. The same way as `usecase/donations`. An older version refuses the upgraded database.
-     Tests: `team-access.test.ts`.
-  2. The price on the front page's cards counts only tickets a visitor can buy now or later, on any coming date:
-     `entryPrices` (`availability.ts`), `eventPrices` (`checkout.ts`), `entryLabel` (`format.ts`). Held units are cached
-     per event (`stock` in `cache.ts`). "Mulai Rp…" of a tiered ticket skips tiers that sold out (event page) or are
-     hidden (team). The team's event list counts tickets and products apart. Tests: `entry-price.test.ts`.
-  3. `scripts/seed-event-demo.ts`, one placeholder, and the tests use invented banks, places, numbers, and addresses.
-  4. The Backup page says that images are not in the file (`admin/BackupNote.tsx`, the starter's `backupNote`).
+## Next
+
+1. Push, then release `event/v0.3.3` (skill `websiap-release`). Only when the user asks.
+2. The app's page in the installer still says "Acara": its draft may follow.
+3. Every planned phase is done. What remains is in "Open items" and PLAN.md "Later": ask the user what to pick up.
+
+## What exists
+
+- **From 0.3.2**: nobody joins the team by signing up: `src/project/settings.overrides.ts` hides `auth.publicSignup` and
+  migration `event_0013_close_signup` deletes a saved value (`team-access.test.ts`). The price on the front page's cards
+  counts only tickets a visitor can buy now or later: `entryPrices` (`availability.ts`), `eventPrices` (`checkout.ts`),
+  `entryLabel` (`format.ts`), held units cached per event (`stock` in `cache.ts`), `entry-price.test.ts`. The Backup page
+  says that images are not in the file (`admin/BackupNote.tsx`).
 - Build a release package in a clean clone, not here: `scripts/release.ts` runs a preview on the folder's local data.
 - Phases 0–11 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
   QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
@@ -36,7 +49,6 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
   tried with a real SMTP server from this project.
 - Phase 11 in short: Tambah massal (`bulk-orders.ts`, `app/orders/BulkOrderSheet.tsx`, `app/orders/people.ts`). The
   sidebar groups are `nav` in `src/project/config.ts`.
-- After 0.3.2: every planned phase is done. What remains is in "Open items" and PLAN.md "Later". Ask the user what to pick up.
 - Phase 7 in short: `pricing.ts` (pure: charges, discounts), `taxes.ts`, `groups.ts`, `promos.ts`, `answers.ts` (pure:
   question rules), `questions.ts`; UI in `admin/TaxesFees.tsx`, `app/CapacityGroups.tsx`, `app/PromoCodes.tsx`,
   `app/Questions.tsx`, `app/QuestionField.tsx` (also used by checkout: `site.css` scans it), `app/AnswersSection.tsx`.
@@ -55,7 +67,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
 
 ## Decisions taken with the user
 
-- Worker `acara` (class `AcaraDb`), app name "Acara", public event path `/acara/:slug`.
+- Worker `acara` (class `AcaraDb`), app name GelarEvent (2026-12-26), public event path `/acara/:slug`.
 - Duitku for online payments; transfer manual as an option per event; order emails over the organizer's own SMTP, optional (the buyer always
   has a private order link); recurring events from the start; community scale.
 - Components other usecases could reuse go to `src/ui/` on `main` first, then get merged into the branch.

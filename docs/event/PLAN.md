@@ -1,4 +1,4 @@
-# Event management: plan
+# GelarEvent: plan
 
 Phases in order; each ends with `bun run check` and `bun run test` green and something usable. See SPEC.md.
 
@@ -191,6 +191,11 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - [x] Tambah massal: `bulk-orders.ts` over `createManualOrder`, `parseBulkOrder`, `app/orders/people.ts` (reads the paste;
       the starter's `PasteImport` takes the first row as headings and cannot show links afterwards),
       `app/orders/BulkOrderSheet.tsx`, routes `pesanan/massal` and `pesanan/massal/pratinjau`.
+
+## Renamed to GelarEvent (0.3.3)
+
+- [x] 2026-12-26: only the app's visible name (`appName`, the installer title). `src/project/worker.ts` accepts the old
+      session cookie. Tried on a real 0.3.2 app: upgraded in place, and its backup loaded into a new database.
 
 ## Later (decide when needed)
 

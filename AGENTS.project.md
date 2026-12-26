@@ -1,7 +1,11 @@
-# Event management project notes
+# Project notes: GelarEvent (`usecase/event`)
 
 Read with `AGENTS.md`. The spec is `docs/event/SPEC.md`, the phases and progress `docs/event/PLAN.md`.
 
+- The name is GelarEvent only where people read the app's own name (user decision 2026-12-26; "Acara" until 0.3.2).
+  "Acara" stays the word for an event. The branch, the plugin, the Worker `acara`, `AcaraDb`, the bucket, migrations,
+  and routes never change: installed apps depend on them. The session cookie does follow the name (the starter derives
+  it), so `src/project/worker.ts` still accepts `acara_session`.
 - One organizer per Worker (`acara`, class `AcaraDb`). Everything is one plugin, `src/features/event/`: migrations
   `event_*`, RPC methods `event*`. `home` and `notes` are disabled; the plugin serves `/`, `/app`, and `/admin`
   (which redirects to `/app`). `areas: 'combined'`; roles read Pengelola (admin) and Petugas (member).

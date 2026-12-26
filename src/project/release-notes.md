@@ -1,5 +1,10 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.3.3
+Aplikasi ini sekarang bernama GelarEvent. Dulu namanya Acara. Tidak ada yang pindah atau hilang: alamat, akun, acara, pesanan, tiket, dan semua tautan tetap sama, dan Anda tidak perlu masuk lagi. Nama dan logo yang sudah Anda pasang sendiri tidak berubah.
+
+Kalau Anda belum memasang nama sendiri, halaman depan dan email pesanan kini memakai nama GelarEvent. Untuk menggantinya, buka Pengaturan dan isi "Nama situs".
+
 ## 0.3.2
 Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu.
 

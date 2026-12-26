@@ -7,7 +7,7 @@ import { PASSWORD, accountSession, bootstrapAdmin, call } from '../../../tests/h
 
 // Who is on the team: every account sees all orders and participants with email and number.
 const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(database(env), (_, state) => callback(state.storage.sql))
-const html = (path: string) => call(path, { headers: { 'Content-Type': 'text/html' } })
+const html = (path: string, cookie?: string) => call(path, { cookie, headers: { 'Content-Type': 'text/html' } })
 const register = () => call('/api/auth/register', { method: 'POST', body: { username: 'orang_luar', password: PASSWORD } })
 const google = (sub: string) => database(env).authGoogleLogin(sub, `${sub}@example.test`)
 const users = () => inMain((sql) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM users').one().n)
@@ -63,5 +63,22 @@ describe('joining the team', () => {
     expect(await google('lama')).toHaveProperty('token')
     expect((await call('/api/acara', { cookie: staff })).status).toBe(200)
     expect(await (await html('/')).text()).toContain('Komunitas Contoh')
+  })
+})
+
+describe('a session from before the app was renamed', () => {
+  it('stays signed in, and signing out or in again replaces its cookie', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const token = cookie.split('=')[1]!, old = `acara_session=${token}`
+    expect(cookie).toBe(`gelarevent_session=${token}`)
+    const page = await html('/app', `lain=1; ${old}`)
+    expect([page.status, page.headers.getSetCookie()]).toEqual([200, []])
+    expect((await html('/app', 'acara_session=salah')).headers.get('location')).toBe('/login?next=%2Fapp')
+    // The newer cookie wins, whatever the old one says.
+    expect((await html('/app', `acara_session=salah; ${cookie}`)).status).toBe(200)
+    expect((await html('/app', `${old}; gelarevent_session=salah`)).status).toBe(302)
+    const out = await call('/api/auth/logout', { method: 'POST', cookie: old, body: {} })
+    expect(out.headers.getSetCookie()).toEqual([expect.stringMatching(/^gelarevent_session=;.*Max-Age=0/), expect.stringMatching(/^acara_session=;.*Max-Age=0/)])
+    expect((await html('/app', old)).status).toBe(302)
   })
 })

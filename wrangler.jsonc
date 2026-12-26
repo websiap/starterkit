@@ -2,7 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "acara",
   "compatibility_date": "2025-08-03",
-  "main": "./src/index.tsx",
+  // The starter's entry, which also accepts the session cookie of before the rename (src/project/worker.ts).
+  "main": "./src/project/worker.ts",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "AcaraDb" }]

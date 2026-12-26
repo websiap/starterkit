@@ -2,7 +2,9 @@
 import type { ProjectConfig } from '@/server/plugin'
 
 export default {
-  appName: 'Acara',
+  // Only what people read. The technical names stay `acara`/`event` (the Worker, its class, the bucket), so an
+  // installed app upgrades in place. The session cookie follows this name; src/project/worker.ts accepts the old one.
+  appName: 'GelarEvent',
   // One app: the organizer's pages at /app for every account, the admin pages in the
   // groups below for Pengelola. The event plugin serves `/` (the organizer page), `/app`, and `/admin`.
   areas: 'combined',

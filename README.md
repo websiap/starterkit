@@ -1,6 +1,6 @@
-# Acara
+# GelarEvent
 
-Branch `usecase/event`: event ticketing for one organizer (a community, a training provider, a venue), built on the starter below (branch `main`). Organizers create one-off or recurring events, sell free and paid tickets (Duitku), manage orders and attendees, and check people in by scanning their tickets. The user flows follow Hi.Events; the design, copy, and code are this project's own. The spec is [docs/event/SPEC.md](docs/event/SPEC.md); progress is in [docs/event/PLAN.md](docs/event/PLAN.md).
+Branch `usecase/event` (the app was called "Acara" until 0.3.2): event ticketing for one organizer (a community, a training provider, a venue), built on the starter below (branch `main`). Organizers create one-off or recurring events, sell free and paid tickets (Duitku), manage orders and attendees, and check people in by scanning their tickets. The user flows follow Hi.Events; the design, copy, and code are this project's own. The spec is [docs/event/SPEC.md](docs/event/SPEC.md); progress is in [docs/event/PLAN.md](docs/event/PLAN.md).
 
 Everything is one plugin, `src/features/event/`. The project shows one app (`areas: 'combined'` in `src/project/config.ts`): the organizer's pages at `/app`, the starter's admin pages under "Pengelolaan"; `home` and `notes` are disabled. To take starter updates: `bun run sync-main`.
 

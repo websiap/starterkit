@@ -17,7 +17,7 @@ export const GET: Handler<Env> = async (c) => {
   const url = new URL(c.req.url)
   const location = order.event.location_type === 'online' ? order.event.online_url : [order.event.venue_name, order.event.venue_address].filter(Boolean).join(', ')
   const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Acara//ID', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GelarEvent//ID', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
     `UID:${order.code}@${url.host}`, `DTSTAMP:${stamp(new Date().toISOString())}`,
     `DTSTART:${stamp(order.date.starts_at)}`, `DTEND:${stamp(order.date.ends_at)}`,
     `SUMMARY:${escape(order.event.title + (order.date.label ? ` (${order.date.label})` : ''))}`,

@@ -1,6 +1,7 @@
-# Event management: spec
+# GelarEvent: spec
 
-Branch `usecase/event`, Worker name `acara`. An event ticketing app for one organizer (a community, a training
+Branch `usecase/event`, Worker name `acara`. The app is called **GelarEvent** (user decision 2026-12-26; "Acara"
+before); "acara" stays the word for an event, and the technical names stay `acara`/`event`. An event ticketing app for one organizer (a community, a training
 provider, a venue), built on the starter as one plugin, `src/features/event/`. Each organizer runs its own Worker
 (installed through Websiap).
 
