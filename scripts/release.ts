@@ -9,7 +9,7 @@
 //
 // The zip never holds .dev.vars: `vite build` copies the local one into dist/, so it is left out by name.
 // `notes` in release.json is the plain text of this version's section in src/project/release-notes.md
-// (scripts/lib/release-notes.ts), or null, with a warning when the project has an installer.json.
+// (scripts/lib/release-notes.ts). A project with an installer.json does not build without it; another one gets null.
 // A usecase is listed by the installer only when release.json has a title, from src/project/installer.json
 // ({ "title": "...", "description": "..." }, Indonesian). Its `vectorize` gives the shape of each Vectorize index the Worker
 // binds, which wrangler.json cannot hold and the installer needs to create the index:
@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { buildInfo } from './lib/build-info'
 import { parseTemplate } from './lib/dev-vars-template'
-import { missingNotes, releaseNotes, RELEASE_NOTES_FILE } from './lib/release-notes'
+import { INSTALLER_FILE, notesToRelease } from './lib/release-notes'
 
 /** Workers free plan: 3 MB after compression (paid: 10 MB). */
 const FREE_PLAN_LIMIT = 3 * 1024 * 1024
@@ -65,15 +65,14 @@ const build = buildInfo()
 if (!build.usecase || build.version.endsWith('-dev')) fail('Set RELEASE_USECASE and RELEASE_VERSION (MAJOR.MINOR.PATCH).')
 const name = `${build.usecase}-${build.version}`
 
-// Before the slow build: a mistake in the notes stops the release, missing notes only warn.
-const hasListing = existsSync(join(root, 'src/project/installer.json'))
+const readProjectFile = (path: string) => existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : null
+
+// Before the slow build: a mistake in the notes, or an app of the catalog without them, stops the release.
 const notes = readNotes()
-if (!notes && hasListing) console.warn(`${process.env.GITHUB_ACTIONS ? '::warning::' : '\nWarning: '}${missingNotes(build.version)}`)
 
 function readNotes(): string | null {
-  const path = join(root, RELEASE_NOTES_FILE)
   try {
-    return releaseNotes(existsSync(path) ? readFileSync(path, 'utf8') : '', build.version)
+    return notesToRelease(readProjectFile, build.version)
   } catch (error) {
     return fail((error as Error).message)
   }
@@ -136,9 +135,7 @@ try {
   if (gzipBytes > FREE_PLAN_LIMIT) fail('The Worker is larger than the Workers free plan allows.')
 
   // 4. Stage and zip.
-  const listing = hasListing
-    ? JSON.parse(readFileSync(join(root, 'src/project/installer.json'), 'utf8')) as { title?: string; description?: string; vectorize?: VectorizeIndex[] }
-    : {}
+  const listing = JSON.parse(readProjectFile(INSTALLER_FILE) ?? '{}') as { title?: string; description?: string; vectorize?: VectorizeIndex[] }
   const vectorize = vectorizeIndexes((wrangler.vectorize ?? []) as { binding: string }[], listing.vectorize ?? [])
   const release = {
     format: 1,
