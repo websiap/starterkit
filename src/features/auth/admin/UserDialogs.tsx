@@ -9,7 +9,7 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { request } from '@/ui/shared'
 import { NewPasswordField } from '@/ui/NewPasswordField'
-import { LOGIN, NORMALIZE_USERNAME, PROJECT, USERNAME_LABEL, pinOf, roleLabel, roleTitle, secretLabel, secretWord } from '@/app.config'
+import { LOGIN, NORMALIZE_USERNAME, PROJECT, USERNAME_LABEL, pinOf, roleTitle, secretLabel, secretWord } from '@/app.config'
 import { t } from '@/locale'
 import { rich } from '@/ui/rich'
 
@@ -46,21 +46,35 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
   </Dialog>
 }
 
-export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { adminOnly?: boolean; onClose: () => void; onDone: Done }) {
+/** `googleOnly` (the login mode): a member is added by the Google email it will sign in with, an admin with a temporary password. */
+export function CreateUserDialog({ googleOnly = false, onClose, onDone }: { googleOnly?: boolean; onClose: () => void; onDone: Done }) {
   const [login, setLogin] = useState('')
-  const [role, setRole] = useState<AuthRole>(adminOnly ? 'admin' : 'member')
-  return <FormDialog title={adminOnly ? t('Tambah {role}', { role: roleLabel('admin') }) : t('Tambah pengguna')} description={t('Akun baru memakai {word} sementara yang wajib diganti saat masuk pertama kali.', { word: secretWord(role) })}
-    submit={adminOnly ? t('Tambah {role}', { role: roleLabel('admin') }) : t('Tambah pengguna')} busyLabel={t('Menambah…')} onClose={onClose}
+  const [role, setRole] = useState<AuthRole>('member')
+  const byGoogle = googleOnly && role === 'member'
+  return <FormDialog title={t('Tambah pengguna')} description={byGoogle ? t('Orang ini masuk dengan akun Google-nya, tanpa kata sandi.') : t('Akun baru memakai {word} sementara yang wajib diganti saat masuk pertama kali.', { word: secretWord(role) })}
+    submit={t('Tambah pengguna')} busyLabel={t('Menambah…')} onClose={onClose}
     onSubmit={async (data) => {
-      await request('/api/admin/users', 'POST', { username: String(data.get('username')), password: data.get('password'), role, display_name: data.get('display_name') })
+      const display_name = data.get('display_name')
+      if (byGoogle) {
+        const email = String(data.get('google_email')).trim()
+        await request('/api/admin/users', 'POST', { google_email: email, display_name })
+        onDone(t('{email} ditambahkan. Minta orangnya masuk dengan Google memakai email itu.', { email }))
+        return
+      }
+      await request('/api/admin/users', 'POST', { username: String(data.get('username')), password: data.get('password'), role, display_name })
       onDone(t('Pengguna {username} ditambahkan.', { username: String(data.get('username')) }))
     }}>
     <div className="space-y-2">
       <Label htmlFor="new-display-name">{t('Nama (opsional)')}</Label>
       <Input id="new-display-name" name="display_name" maxLength={200} autoComplete="off" />
     </div>
-    <div className="space-y-2">
-      {LOGIN === 'email' ? <>
+    {/* Keyed: what was typed as an email must not carry over into the username when the role changes. */}
+    <div key={byGoogle ? 'google' : 'login'} className="space-y-2">
+      {byGoogle ? <>
+        <Label htmlFor="new-google-email">{t('Email Google')}</Label>
+        <Input id="new-google-email" name="google_email" type="email" required maxLength={254} autoComplete="off" aria-describedby="new-google-email-help" />
+        <p id="new-google-email-help" className="text-xs text-muted-foreground">{t('Tulis persis seperti di akun Google-nya. Yang bisa: alamat @gmail.com, atau email kantor atau sekolah yang dikelola Google.')}</p>
+      </> : LOGIN === 'email' ? <>
         <Label htmlFor="new-username">{t('Email')}</Label>
         <Input id="new-username" name="username" type="email" required maxLength={254} autoComplete="off" onChange={(event) => setLogin(event.target.value)} />
       </> : <>
@@ -70,17 +84,17 @@ export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { admin
         <p id="new-username-help" className="text-xs text-muted-foreground">{PROJECT.username?.hint ?? t('3–40 karakter: huruf kecil, angka, _ atau -.')}</p>
       </>}
     </div>
-    {!adminOnly && <div className="space-y-2">
+    <div className="space-y-2">
       <Label htmlFor="new-role">{t('Peran')}</Label>
       <Select name="role" value={role} onValueChange={(value) => setRole(value as AuthRole)}>
         <SelectTrigger id="new-role" className="w-full"><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="member">{roleTitle('member')}</SelectItem><SelectItem value="admin">{roleTitle('admin')}</SelectItem></SelectContent>
       </Select>
-    </div>}
-    <div className="space-y-2">
+    </div>
+    {!byGoogle && <div className="space-y-2">
       <Label htmlFor="new-password">{t('{label} sementara', { label: secretLabel(role) })}</Label>
       <NewPasswordField key={secretWord(role)} pin={pinOf(role)} id="new-password" name="password" required login={login} hint={t('Pengguna wajib menggantinya saat masuk pertama kali.')} />
-    </div>
+    </div>}
   </FormDialog>
 }
 
@@ -108,14 +122,14 @@ function randomPin(digits: number) {
 }
 
 /** Sets a temporary password or PIN. With `newRole`, changes the role in the same step (ProjectConfig `memberPin`: the other role signs in with the other kind). */
-export function ResetPasswordDialog({ user, newRole, onClose, onDone }: { newRole?: AuthRole; user: Pick<AuthUser, 'id' | 'username' | 'display_name' | 'email'> & { role?: AuthRole }; onClose: () => void; onDone: Done }) {
+export function ResetPasswordDialog({ user, newRole, onClose, onDone }: { newRole?: AuthRole; user: Pick<AuthUser, 'id' | 'username' | 'display_name' | 'email' | 'google_waiting'> & { role?: AuthRole }; onClose: () => void; onDone: Done }) {
   const [password, setPassword] = useState('')
   const [generated, setGenerated] = useState(false)
   const role = newRole ?? user.role
   const pin = pinOf(role)
   const [word, label] = [secretWord(role), secretLabel(role)]
   const name = user.display_name || user.username
-  return <FormDialog title={newRole ? t('Ubah peran {name} ke {role}', { name, role: roleTitle(newRole) }) : t('Reset {word} {name}', { word, name })} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}{newRole && `${t('Peran ini masuk dengan {word}.', { word })} `}{t('{label} sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.', { label })}</>}
+  return <FormDialog title={newRole ? t('Ubah peran {name} ke {role}', { name, role: roleTitle(newRole) }) : t('Reset {word} {name}', { word, name })} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}{newRole && `${t('Peran ini masuk dengan {word}.', { word })} `}{user.google_waiting ? t('Akun ini belum pernah masuk dengan Google. Setelah {word} dipasang, orangnya masuk dengan {username} dan {word} itu, bukan lewat Google.', { word, username: user.username }) : t('{label} sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.', { label })}</>}
     submit={newRole ? t('Ubah peran') : t('Reset {word}', { word })} busyLabel={t('Menyimpan…')} onClose={onClose}
     onSubmit={async (data) => {
       await request(`/api/admin/users/${user.id}`, 'PUT', { password: data.get('password'), ...(newRole ? { role: newRole } : {}) })
