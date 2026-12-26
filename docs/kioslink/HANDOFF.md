@@ -6,13 +6,13 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Goal: version 2, "complete the digital product" (SPEC sections 16 to 26, PLAN phases 10 to 18), approved by the user on 2026-12-26, to be released as 0.2.0.
 - Done: everything in PLAN except 16.5 and the release. The last work was phase 18: choice questions, units sold, and a product video (SPEC 26). The import was tried with a real lynk.id key (14.5).
-- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`. Pushed up to `d2f1029c3` (CI passed). The commits of phase 18 are **local**: a push of them has not been approved yet.
+- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`. All of version 2, phase 18 included, is pushed at the user's request (approved 2026-12-26), merged with origin's merge of `main` (`a2d3ab3bc`); `git status -sb` after `git fetch` shows anything newer that is only local. No tag, release, or deploy of version 2.
 - Version 1 is released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17); not deployed anywhere.
 - Checks on 2026-12-26: `bun run check` and `bun run test` pass.
 
 ## Next
 
-1. Nothing left to build in PLAN. The user or the orchestrator checks phase 18, then decides on the push.
+1. Nothing left to build in PLAN. Phase 18 is checked and accepted; the user decides on the release.
 2. Only the user can do: 16.5 (real Meta and GA4 ids) and a real Duitku payment. Do not ask for keys.
 3. Release as 0.2.0 (section in `src/project/release-notes.md`) or deploy only when the user asks; build the installer package before tagging (skill `websiap-release`).
 4. Choices of phase 18 the user may still change (SPEC, decision 30): one answer per question, at most 30 choices, a duplicate starts at 0 sold, TikTok videos allowed.
