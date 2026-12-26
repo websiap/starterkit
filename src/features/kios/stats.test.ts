@@ -169,7 +169,7 @@ describe('Statistik', () => {
 
 describe('Beranda', () => {
   it('shows the totals, waiting transfers, and the setup checklist', async () => {
-    expect(await beranda()).toEqual({ totals: { views: 0, clicks: 0, orders: 0, sold: 0, revenue: 0 }, waiting: 0, setup: { mail: false, payment: false, product: false } })
+    expect(await beranda()).toEqual({ totals: { views: 0, clicks: 0, orders: 0, sold: 0, revenue: 0 }, waiting: 0, setup: { mail: false, payment: false, product: false }, mail: null, unsent: { count: 0, orders: [] }, notices: false })
     const { product: p } = await product()
     await sqlOf((sql) => {
       for (const [key, value] of Object.entries({ 'mail.enabled': true, 'mail.host': 'smtp.kios.test', 'mail.fromAddress': 'toko@kios.test', 'mail.password': 'x' })) putSetting(sql, key, value, null)
@@ -178,7 +178,7 @@ describe('Beranda', () => {
     await hit('page', home)
     await sale(p.id, Date.now(), 50000)
     await sale(p.id, Date.now(), 50000, 1, 'reported')
-    expect(await beranda('?hari=30')).toEqual({ totals: { views: 1, clicks: 0, orders: 1, sold: 1, revenue: 50000 }, waiting: 1, setup: { mail: true, payment: true, product: true } })
+    expect(await beranda('?hari=30')).toEqual({ totals: { views: 1, clicks: 0, orders: 1, sold: 1, revenue: 50000 }, waiting: 1, setup: { mail: true, payment: true, product: true }, mail: null, unsent: { count: 0, orders: [] }, notices: false })
   })
 })
 

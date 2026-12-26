@@ -124,16 +124,16 @@ Form in this order: image, title (≤ 100), description, files or links, price, 
 
 ## 10. Orders and email
 
-`/admin/pesanan`: tabs Semua, Menunggu, Perlu Konfirmasi, Lunas, Batal/Kedaluwarsa; search by number or email; filter by date and product; detail with timeline, note, confirm or reject, cancel an unpaid order, resend the access email; CSV export.
+`/admin/pesanan`: tabs Semua, Menunggu, Perlu Konfirmasi, Lunas, Batal/Kedaluwarsa; search by number or email; filter by date and product; detail with timeline, note, confirm or reject, cancel an unpaid order, send the email of a pending or paid order again; CSV export.
 
 - `/pesanan/:number?s=<secret>`: status and payment instructions. It never shows files or links. A wrong secret answers 404.
-- Emails through the starter's outbox: order created (with instructions, unless free), paid (link to Area Pembeli), and to the creator a new-paid-order and a transfer-reported notice.
+- Emails through the starter's outbox: order created (with instructions, unless free), paid (link to Area Pembeli), and to the creator a new-paid-order and a transfer-reported notice (address: section 27).
 
 ## 11. Area Pembeli
 
 `/member`: enter email, receive a 6-digit code, then "Pembelian Saya": paid orders' products with their files and links, and unpaid orders with their order page.
 
-- The answer to a code request is always "Jika email ini punya pesanan, kode sudah dikirim."; a code is sent only to an email that has an order.
+- The answer to a code request never depends on the email asked for (`BUYER_MESSAGES`): a code is being sent if the email has an order, or the shop cannot send email now (section 27). A code is sent only to an email that has an order.
 - A code lives 10 minutes, works once, and allows 5 wrong tries. Error: "Kode salah atau kedaluwarsa."
 - Code requests are limited per email and per client.
 - The session is an HttpOnly cookie for 30 days; logout ends it.
@@ -500,3 +500,21 @@ Section 3 already said sanitised HTML; version 1 stored and showed plain text. F
 - A duplicated product starts at 0 and keeps the switch.
 
 **Product video.** An optional YouTube or TikTok link per product, with the rules, embed, and message of the video block (section 5). It plays on the product page, below the image when there is one. Cards and the checkout keep the image.
+
+## 27. Failing email and the shop's notices (0.2.1)
+
+- Nothing new is stored: the starter's outbox (`mail_outbox`) already keeps the status, tries, and last error of every mail for 30 days, background failures included, and stays out of backups. No migration.
+- Beranda warns while mail fails: since when, how many mails (counted up to 100), a plain reason, and what to do. "Fails" means a mail failed after the last one that went out and after the mail settings were last saved. The server's raw answer is not shown; the test email shows it.
+- Saving the mail settings tries all waiting mail again at once, so the warning goes away by itself. Codes that have expired are dropped.
+- Mail that was given up on (about 9 hours of retries) is not sent again by itself: once mail works, Beranda names those paid orders until each is sent again.
+- An order shows the state of the buyer's newest email. "Kirim ulang email" works for a pending order (how to pay) and a paid one (access). It replaces a mail about the same thing that still waits. A mail never changes an order's status.
+- Buyers: while order mail fails, everyone who asks for a code is told so. A sign-in code's own outcome and an address the server refused do not count for this message, because they would tell a stranger who has an order.
+- `kios.noticeEmail` (Pengaturan > Toko, "Email pemberitahuan toko") receives the shop's notices in place of the admins' profile addresses. Empty: the admins, as before. Empty and no admin address: Beranda says nobody gets them.
+
+| ID | Check |
+|---|---|
+| TC-71 | Wrong SMTP details, failing in the background: Beranda and the order say so in plain words, without the raw answer or an address; the order's status stays. |
+| TC-72 | The warning goes away after a mail goes out; saving the mail settings tries again at once; given-up access emails are named until sent again. |
+| TC-73 | The answer to a code request is the same for known and unknown addresses, also when only a code fails, and tells everyone when the shop's mail fails. |
+| TC-74 | A failed code is tried again by the alarm; one refused address does not change the answer for others. |
+| TC-75 | Notices go to the admins while the setting is empty, to the one address when filled in; Beranda says when nobody gets them; anything but one address is refused. |

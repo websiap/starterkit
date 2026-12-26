@@ -2,7 +2,7 @@
 // /admin/pesanan (SPEC 10): tabs by status, search, date and product filters, the order's detail with its timeline and
 // note, confirm, reject, cancel, resend, and CSV export. The filters live in the URL, so a reload keeps them.
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Download, Package } from 'lucide-react'
@@ -20,6 +20,7 @@ import {
   actionsFor, addonsText, METHOD_LABELS, ORDER_PAGE_SIZE, ORDER_TABS, readOrderFilter, STATUS_LABELS, type OrderAction, type OrderDetail, type OrderList,
   type OrderStatus, type OrderTab,
 } from '../order'
+import { MAIL_REASONS } from '../mail-reason'
 import { rp } from '../product'
 
 const API = '/api/admin/kios/pesanan'
@@ -30,18 +31,20 @@ export const StatusBadge = ({ status }: { status: OrderStatus }) => <Badge varia
 const time = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 const ACTION: Record<OrderAction, { label: string; done: string; confirm?: { title: string; description: string; destructive?: boolean } }> = {
-  confirm: { label: 'Konfirmasi Lunas', done: 'Pesanan lunas. Email akses dikirim ke pembeli.', confirm: {
+  confirm: { label: 'Konfirmasi Lunas', done: 'Pesanan lunas. Email akses sedang dikirim ke pembeli.', confirm: {
     title: 'Konfirmasi pembayaran?', description: 'Pastikan transfer dengan nominal ini sudah masuk ke rekening. Pembeli langsung mendapat akses produk.' } },
   reject: { label: 'Tolak', done: 'Laporan transfer ditolak.', confirm: {
     title: 'Tolak laporan transfer?', description: 'Pesanan kembali menunggu pembayaran, dan kedaluwarsa jika tidak dibayar sampai batas waktunya.' } },
   cancel: { label: 'Batalkan', done: 'Pesanan dibatalkan.', confirm: {
     title: 'Batalkan pesanan?', description: 'Stok dikembalikan. Pesanan yang dibatalkan tidak bisa dibuka lagi.', destructive: true } },
-  resend: { label: 'Kirim ulang email akses', done: 'Email akses dikirim ulang.' },
+  resend: { label: 'Kirim ulang email', done: 'Email sedang dikirim ulang.' },
 }
 
 function OrderDrawer({ number, onClose }: { number: string | null; onClose: () => void }) {
   const client = useQueryClient()
-  const query = useQuery({ queryKey: ['kios-order', number], queryFn: () => request<OrderDetail>(`${API}/${number}`), enabled: !!number })
+  const query = useQuery({ queryKey: ['kios-order', number], queryFn: () => request<OrderDetail>(`${API}/${number}`), enabled: !!number,
+    // The email goes out after the answer: look again until its result is known.
+    refetchInterval: (q) => (q.state.data?.mail?.state === 'waiting' ? 3000 : false) })
   const order = query.data
   const [note, setNote] = useState('')
   const [asking, setAsking] = useState<OrderAction | null>(null)
@@ -79,6 +82,13 @@ function OrderDrawer({ number, onClose }: { number: string | null; onClose: () =
         {order.stockShort > 0 && <p className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
           Stok kurang {order.stockShort} saat pembayaran diterima. Periksa stok produk.
         </p>}
+        {(order.mail?.state === 'retrying' || order.mail?.state === 'failed') && <div role="status" className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+          <p className="font-medium">Email ke pembeli belum terkirim</p>
+          <p>{MAIL_REASONS[order.mail.reason ?? 'other']}</p>
+          <p>{order.mail.state === 'retrying' ? 'Aplikasi mencoba lagi secara otomatis.'
+            : order.mail.reason === 'recipient' ? 'Hubungi pembeli dengan cara lain, misalnya lewat telepon jika ada.'
+            : actions.includes('resend') ? 'Setelah email berfungsi, tekan "Kirim ulang email".' : 'Aplikasi sudah berhenti mencoba.'} <Link className="underline" to="/admin/settings">Buka Pengaturan</Link></p>
+        </div>}
         <DetailList>
           <DetailItem label="Email">{order.email}</DetailItem>
           <DetailItem label="Nama">{order.name || '—'}</DetailItem>
@@ -93,6 +103,7 @@ function OrderDrawer({ number, onClose }: { number: string | null; onClose: () =
           <DetailItem label="Cara bayar">{METHOD_LABELS[order.method]}{order.bank && ` ke ${order.bank.bank} ${order.bank.number}`}</DetailItem>
           {order.expiresAt && order.status === 'pending' && <DetailItem label="Batas bayar">{time.format(order.expiresAt)}</DetailItem>}
           {order.paidAt && <DetailItem label="Dibayar">{time.format(order.paidAt)}</DetailItem>}
+          {order.mail && order.mail.state !== 'retrying' && order.mail.state !== 'failed' && <DetailItem label="Email pesanan">{order.mail.state === 'sent' ? `Terkirim ${time.format(order.mail.at)}` : 'Sedang dikirim...'}</DetailItem>}
           {order.answers.map((a, i) => <DetailItem key={i} label={a.label} wide>{a.answer || '—'}</DetailItem>)}
         </DetailList>
         <div className="space-y-2">

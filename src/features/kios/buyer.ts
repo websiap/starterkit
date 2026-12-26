@@ -5,7 +5,9 @@ import type { ReviewInput } from './review'
 
 export const BUYER_MESSAGES = {
   email: 'Email tidak valid.',
-  sent: 'Jika email ini punya pesanan, kode sudah dikirim.',
+  // Neither may depend on whether the email has an order (SPEC 11, 27).
+  sent: 'Jika email ini punya pesanan, kode sedang dikirim. Tunggu beberapa menit dan periksa juga folder spam. Jika tetap tidak ada, hubungi penjual.',
+  trouble: 'Toko ini sedang bermasalah mengirim email, jadi kode mungkin tidak sampai. Coba lagi nanti atau hubungi penjual.',
   code: 'Kode salah atau kedaluwarsa.',
 } as const
 

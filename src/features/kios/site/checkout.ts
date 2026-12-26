@@ -233,7 +233,7 @@ function member(emailForm: HTMLFormElement) {
     const result = await post('/api/kios/member/kode', { email: email.value })
     busy(emailForm, false)
     if (!result.ok) return showError(result.error)
-    $('k-member-sent')!.textContent = `${String(result.value.message)} Periksa juga folder spam.`
+    $('k-member-sent')!.textContent = String(result.value.message)
     emailForm.hidden = true
     codeForm.hidden = false
     code.value = ''

@@ -13,6 +13,7 @@ import * as reviews from './reviews'
 import { productView, reviewPage, storefront } from './storefront'
 import type { CheckoutInput, OrderAction, OrderFilter, PaymentSettings, TransferReport } from './order'
 import * as buyers from './buyers'
+import { retryMail } from './mail-state'
 import * as online from './online'
 import * as orders from './orders'
 import * as payments from './payments'
@@ -68,7 +69,8 @@ const plugin = definePlugin({
     kiosCheckOnline: steps((ctx: RpcContext, number: string, secret: string, clientKey: string) => online.checkOnline(ctx, number, secret, clientKey)),
     kiosDuitkuCallback: steps((ctx: RpcContext, fields: Record<string, string>) => online.duitkuCallback(ctx, fields)),
     kiosTestDuitku: read((ctx: RpcContext) => online.testDuitku(ctx)),
-    kiosBuyerRequestCode: write((ctx: RpcContext, email: string, clientKey: string) => buyers.requestCode(ctx.storage, email, clientKey)),
+    kiosBuyerRequestCode: write(async (ctx: RpcContext, email: string, clientKey: string) => orders.rescheduled(ctx, await buyers.requestCode(ctx.storage, email, clientKey))),
+    kiosDeliverMail: steps((ctx: RpcContext) => online.deliverMail(ctx)),
     kiosBuyerSignIn: write((ctx: RpcContext, email: string, code: string, clientKey: string) => buyers.signIn(ctx.storage, email, code, clientKey)),
     kiosBuyerSignOut: write(({ sql }: RpcContext, hash: string | null) => buyers.signOut(sql, hash)),
     kiosBuyerArea: read(({ sql }: RpcContext, hash: string | null) => buyers.buyerArea(sql, hash)),
@@ -91,7 +93,10 @@ const plugin = definePlugin({
   // Duitku's callback: a form post from its servers, signed (checked in online.ts), without a session or Origin.
   serverApi: { prefix: '/api/webhook/duitku' },
   alarm: (ctx) => online.runAlarm(ctx),
-  afterWrite: (ctx, method) => { if (invalidatesStorefront(method)) invalidateStorefront(ctx.sql) },
+  afterWrite: (ctx, method, result) => {
+    if (invalidatesStorefront(method)) invalidateStorefront(ctx.sql)
+    if (method === 'saveSettings' && 'mail.host' in ((result as { settings?: object }).settings ?? {})) retryMail(ctx.storage)
+  },
 })
 export default plugin
 

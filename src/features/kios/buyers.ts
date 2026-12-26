@@ -3,6 +3,7 @@
 import { reserveAttemptKeys, sessionHash } from '@/features/auth/server'
 import { BUYER_ATTEMPTS, BUYER_LIMITS, BUYER_MESSAGES, type BuyerArea, type BuyerOrder } from './buyer'
 import { queueBuyerCode } from './emails'
+import { mailTrouble } from './mail-state'
 import type { OrderStatus } from './order'
 import type { ReviewInput } from './review'
 
@@ -22,7 +23,8 @@ function newCode(): string {
   }
 }
 
-/** "Kirim kode": answers the same whether or not the email has an order; only one with an order gets mail (TC-17). */
+/** "Kirim kode": answers the same whether or not the email has an order; only one with an order gets mail (TC-17).
+ * While the shop's mail fails, everyone is told so (TC-73). */
 export async function requestCode(storage: Storage, email: string, clientKey: string): Promise<{ ok: true; value: { message: string } } | Failure> {
   const code = newCode()
   const hash = await codeHash(email, code)
@@ -38,7 +40,7 @@ export async function requestCode(storage: Storage, email: string, clientKey: st
         ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, tries = 0, expires_at = excluded.expires_at`, email, hash, now + BUYER_LIMITS.codeMinutes * MINUTE)
       queueBuyerCode(sql, email, code, BUYER_LIMITS.codeMinutes)
     }
-    return { ok: true as const, value: { message: BUYER_MESSAGES.sent } }
+    return { ok: true as const, value: { message: mailTrouble(sql, now, true) ? BUYER_MESSAGES.trouble : BUYER_MESSAGES.sent } }
   })
 }
 

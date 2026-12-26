@@ -1,26 +1,37 @@
 // Order emails (SPEC 10), queued in the starter's outbox inside the write that changes the order. Runs only inside
 // the Durable Object. Buyer mail: order created (with payment instructions, unless free) and paid (Area Pembeli).
-// Creator mail, to every active admin with a profile email: a new paid order, and a reported transfer.
+// Creator mail, to the address in Pengaturan > Toko or else every active admin with a profile email: a new paid order,
+// and a reported transfer.
 import { isAddress } from '@/features/mail/contract'
 import { enqueueMail } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import { rp } from './product'
 import { addonsText, METHOD_LABELS, type PublicOrder } from './order'
+import { BUYER_CODE_REF, orderMailRef } from './mail-state'
 import { getProfile } from './server'
 import { formatTime } from './time'
 
 const storeName = (sql: SqlStorage) => getProfile(sql).name || getSetting(sql, 'site.title') || 'Kioslink'
 
-const creatorEmails = (sql: SqlStorage) => sql.exec<{ email: string }>(
-  "SELECT DISTINCT lower(profile_email) AS email FROM users WHERE role = 'admin' AND active = 1 AND profile_email <> '' ORDER BY id").toArray()
-  .map((r) => r.email).filter(isAddress)
+/** Who gets the shop's notices (SPEC 27); empty: nobody does. */
+export function creatorEmails(sql: SqlStorage): string[] {
+  const chosen = getSetting(sql, 'kios.noticeEmail')
+  if (chosen) return [chosen]
+  return sql.exec<{ email: string }>(
+    "SELECT DISTINCT lower(profile_email) AS email FROM users WHERE role = 'admin' AND active = 1 AND profile_email <> '' ORDER BY id").toArray()
+    .map((r) => r.email).filter(isAddress)
+}
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
-/** Plain text and a simple HTML twin of the same lines; a line starting with `http` becomes a link. */
+/**
+ * Plain text and a simple HTML twin of the same lines; a line starting with `http` becomes a link. It takes the place
+ * of an earlier one about the same thing that still waits to be tried again, so a buyer does not get both later.
+ */
 function mail(to: string, subject: string, lines: string[], ref: string, sql: SqlStorage) {
   const html = lines.map((line) => (line === '' ? '<br>' : /^https?:\/\//.test(line)
     ? `<p><a href="${escape(line)}">${escape(line)}</a></p>` : `<p>${escape(line)}</p>`)).join('\n')
+  sql.exec("DELETE FROM mail_outbox WHERE ref = ? AND to_address = ? AND status = 'pending'", ref, to)
   enqueueMail(sql, { to, subject, text: lines.join('\n'), html: `<div style="font-family:sans-serif;font-size:15px;line-height:1.5">${html}</div>`, ref })
 }
 
@@ -39,10 +50,10 @@ export function queueOrderCreated(sql: SqlStorage, order: PublicOrder, secret: s
   } else lines.push(`Selesaikan pembayaran (${METHOD_LABELS[order.method]}) di halaman pesanan:`)
   lines.push(orderUrl(origin, order, secret))
   if (order.expiresAt) lines.push('', `Bayar sebelum ${formatTime(order.expiresAt, zone)}. Setelah itu pesanan dibatalkan otomatis.`)
-  mail(order.email, `Pesanan ${order.number}: menunggu pembayaran`, lines, `kios:order:${order.number}:created`, sql)
+  mail(order.email, `Pesanan ${order.number}: menunggu pembayaran`, lines, orderMailRef(order.number, 'created'), sql)
 }
 
-/** "Pembayaran diterima": where the buyer finds the files (Area Pembeli). Also the creator's "Kirim ulang email akses". */
+/** "Pembayaran diterima": where the buyer finds the files (Area Pembeli). Also the creator's "Kirim ulang email". */
 export function queueOrderPaid(sql: SqlStorage, order: PublicOrder, secret: string, origin: string) {
   const lines = [
     order.total ? `Pembayaran pesanan ${order.number} di ${storeName(sql)} sudah diterima.` : `Pesanan ${order.number} di ${storeName(sql)} sudah siap.`, '',
@@ -51,7 +62,7 @@ export function queueOrderPaid(sql: SqlStorage, order: PublicOrder, secret: stri
     `${origin}/member`, '', 'Detail pesanan:', orderUrl(origin, order, secret),
   ]
   if (order.successMessage) lines.push('', order.successMessage)
-  mail(order.email, `Pesanan ${order.number}: siap diakses`, lines, `kios:order:${order.number}:paid`, sql)
+  mail(order.email, `Pesanan ${order.number}: siap diakses`, lines, orderMailRef(order.number, 'paid'), sql)
 }
 
 /** To the creator: an order was paid (free or online; a transfer the creator confirmed needs no notice). */
@@ -76,5 +87,5 @@ export function queueBuyerCode(sql: SqlStorage, email: string, code: string, min
   mail(email, `Kode masuk Area Pembeli ${storeName(sql)}`, [
     `Kode masuk Area Pembeli Anda: ${code}`, '', `Kode berlaku ${minutes} menit dan hanya bisa dipakai sekali.`,
     'Jika Anda tidak meminta kode ini, abaikan email ini.',
-  ], 'kios:buyer-code', sql)
+  ], BUYER_CODE_REF, sql)
 }

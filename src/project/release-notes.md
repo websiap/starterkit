@@ -1,5 +1,19 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.2.1
+Versi ini memberi tahu Anda jika email toko gagal terkirim.
+
+- Beranda kini menampilkan peringatan jika email gagal: sejak kapan, berapa email, apa sebabnya, dan apa yang perlu dilakukan. Peringatan hilang sendiri setelah email berhasil terkirim.
+- Setelah pengaturan email Anda perbaiki dan simpan, email yang masih menunggu langsung dicoba lagi.
+- Email yang gagal lebih dari sekitar 9 jam tidak dicoba lagi. Beranda menampilkan pesanan lunas yang belum mendapat email, supaya Anda bisa mengirim ulang.
+- Setiap pesanan menunjukkan apakah emailnya sudah terkirim. Tombol "Kirim ulang email" kini juga ada untuk pesanan yang menunggu pembayaran.
+- Pembeli yang meminta kode Area Pembeli diberi tahu jika toko sedang bermasalah mengirim email.
+- Baru di Pengaturan, bagian Toko: "Email pemberitahuan toko". Pemberitahuan pesanan baru dan laporan transfer dikirim ke alamat ini. Jika kosong, pemberitahuan tetap dikirim ke email di profil admin seperti sebelumnya.
+
+Yang perlu Anda lakukan: buka Beranda setelah memperbarui. Jika ada peringatan tentang email, ikuti petunjuknya.
+
+Data toko tidak berubah bentuk, jadi Anda bisa kembali ke versi 0.2.0 kapan saja.
+
 ## 0.2.0
 Versi ini melengkapi penjualan produk digital. Data toko yang sudah ada tetap utuh.
 

@@ -35,7 +35,7 @@ export async function answer<T>(c: Context<Env>, result: Written<T> | null, miss
 export const originOf = (c: Context<Env>) => new URL(c.req.url).origin
 
 /** Sends the mail a write just queued, after the answer (the alarm retries what fails). */
-export const deliverMailSoon = (c: Context<Env>) => c.executionCtx.waitUntil(database(c.env).mailDeliver().catch(() => undefined))
+export const deliverMailSoon = (c: Context<Env>) => c.executionCtx.waitUntil(database(c.env).kiosDeliverMail().catch(() => undefined))
 
 /** Answers an order write: 404 for null, the failure's status and message, or the value. Forgets cached stock. */
 export function orderAnswer<T>(c: Context<Env>, result: { ok: true; value: T } | { ok: false; error: string; status: 404 | 409 | 422 | 429 | 502; product?: object } | null, status: 200 | 201 = 200) {

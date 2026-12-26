@@ -175,12 +175,18 @@ export async function checkDue(ctx: RpcContext) {
   }
 }
 
+/** Sends the mail that is due and points the alarm at the next retry. The outbox records what fails (`mail-state.ts`). */
+export async function deliverMail(ctx: RpcContext) {
+  await deliverDue({ storage: ctx.storage, env: ctx.env, write: ctx.write }).catch(() => undefined)
+  await ctx.write(() => scheduleAlarm(ctx.storage))
+}
+
 /** The plugin's alarm: online payments first (a payment found keeps its order from expiring), expiry, mail, the next wake-up. */
 export async function runAlarm(ctx: RpcContext) {
   await checkDue(ctx)
   await ctx.write(() => expireDue(ctx.storage, Date.now()))
   const due = nextMailDue(ctx.storage.sql)
-  if (due !== null && due <= Date.now()) await deliverDue({ storage: ctx.storage, env: ctx.env, write: ctx.write }).catch(() => undefined)
+  if (due !== null && due <= Date.now()) return deliverMail(ctx)
   await ctx.write(() => scheduleAlarm(ctx.storage))
 }
 

@@ -53,6 +53,8 @@ describe('area pembeli', () => {
   it('answers a code request the same for known and unknown emails, and mails only known ones (TC-17)', async () => {
     const p = await product('E-Book', [{ kind: 'link', name: 'Link', url: 'https://drive.example.com/x' }])
     await buy(p.code, 'budi@example.com')
+    // The order's own email cannot go out here, which changes the answer for everyone (mail.test.ts, TC-73).
+    await sqlOf((sql) => sql.exec('DELETE FROM mail_outbox'))
     const known = await ask('Budi@Example.com')
     const unknown = await ask('orang@lain.test')
     expect(known.status).toBe(200)

@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 18), approved on 2026-12-26: all phases built; 16.5 waits for the user, then the release. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 18), approved on 2026-12-26: released as `kioslink/v0.2.0`; 16.5 waits for the user. Phase 19 (0.2.1) built, not released. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -194,6 +194,13 @@ Reuse: `product.ts` and `order.ts` rules, the review counters on `kios_products`
 
 Exit: a creator asks a choice, shows units sold, and adds a video, and existing products look as before. Tests: TC-66, TC-67, TC-68, TC-69, TC-70.
 
+### 19. Failing email and the shop's notices, 0.2.1 (SPEC 27)
+
+- [x] 19.1 Read failures from the starter's outbox (`mail-state.ts`); Beranda, order, "Kirim ulang email", retry when the settings are saved (TC-71, TC-72).
+- [x] 19.2 Same honest answer for every address at the code request; failed codes are retried (TC-73, TC-74).
+- [x] 19.3 `kios.noticeEmail` (TC-75).
+- [x] 19.4 Browser check with a fake SMTP server; a v0.2.0 store opened in the new version and back.
+
 ### Last. Release
 
 - [x] Tag `kioslink/v<version>` only when the user asks (`websiap-release`); v0.1.0 done, version 2 after phase 17. Never deploy without an explicit request.
@@ -236,3 +243,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: The text block keeps typed line breaks, like descriptions (user decided; TC-65): `typedHtml` in `readBlockData`, `formHtml` for blocks of version 1, `text-block.test.ts`. No migration. Block names in lists show `&` instead of `&amp;`. Checked in the browser at 360 px and desktop. The lynk.id import makes product blocks only, so it is not affected. Last change of version 2.
 - 2026-12-26: Pushed at the user's request (`d2f1029c3`), CI passed. 14.5 done by the orchestrator with a real key.
 - 2026-12-26: Phase 18, three additions to 0.2.0 (TC-66 to TC-70): `choices` in a question, `sold_count` counted where an order becomes paid, `video.ts` (address rules moved out of `blocks.ts`, so browser scripts load them without the sanitiser). Checked on the built app with a store upgraded from v0.1.0: form, card, product page with the video playing its preview, checkout, order at 360 px; form and order details at desktop; no policy violation.
+- 2026-12-26: Phase 19, failing email made visible (TC-71 to TC-75). No migration: the outbox already recorded every failure and no page read it. Checked on a v0.2.0 store with refused and then accepted SMTP sign-ins at 1440 and 390 px; the same data opened again in v0.2.0.

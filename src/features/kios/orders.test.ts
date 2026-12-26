@@ -271,14 +271,17 @@ describe('order page and transfer', () => {
     expect((await detail(c.number)).status).toBe('pending')
   })
 
-  it('resends the access email of a paid order only', async () => {
+  it('sends the email of a paid or waiting order again, and of no other', async () => {
     const { product: p } = await product({ price: 0 })
     const o = await ordered(p.code, { method: '' })
-    const before = (await outbox()).length
+    expect((await outbox()).at(-1)!.to_address).toBe('kreator@kios.test')
     expect((await act(o.number, 'resend')).status).toBe(200)
-    expect((await outbox()).length).toBe(before + 1)
+    expect((await outbox()).at(-1)).toMatchObject({ to_address: 'budi@example.com', subject: `Pesanan ${o.number}: siap diakses` })
     const { product: q } = await product()
     const unpaid = await ordered(q.code, { email: 'sari@example.com' })
+    expect((await act(unpaid.number, 'resend')).status).toBe(200)
+    expect((await outbox()).at(-1)).toMatchObject({ to_address: 'sari@example.com', subject: `Pesanan ${unpaid.number}: menunggu pembayaran` })
+    await act(unpaid.number, 'cancel')
     expect((await act(unpaid.number, 'resend')).status).toBe(409)
   })
 })

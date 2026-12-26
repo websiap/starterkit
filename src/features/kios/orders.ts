@@ -10,6 +10,7 @@ import { blockShows } from './blocks'
 import { countFlash } from './flashes'
 import { invalidateStorefront } from './cache'
 import { queueCreatorPaid, queueCreatorReported, queueOrderCreated, queueOrderPaid } from './emails'
+import { orderMail } from './mail-state'
 import {
   actionsFor, addonsText, checkCheckout, checkoutProduct, quote, ORDER_LIMITS, ORDER_MESSAGES, ORDER_PAGE_SIZE, ORDER_TABS, pickUniqueCode, STATUS_LABELS, METHOD_LABELS, toCsv,
   UNIQUE_CODE_MAX, type BankSnapshot, type CheckoutInput, type CheckoutProduct, type OrderAction, type OrderDetail, type OrderFilter, type OrderList, type OrderRow,
@@ -254,6 +255,7 @@ export function getOrderDetail(sql: SqlStorage, number: string): OrderDetail | n
   return {
     ...publicOf(sql, o), name: o.name, phone: o.phone, answers: JSON.parse(o.answers) as OrderDetail['answers'], voucherCode: o.voucher_code,
     note: o.note, report: o.report ? JSON.parse(o.report) as OrderDetail['report'] : null, stockShort: o.stock_short,
+    mail: orderMail(sql, o.number, o.status === 'paid'),
     flashSale: itemsOf(sql, o.id).some((i) => i.sale_id !== null),
     events: sql.exec<{ type: string; detail: string; at: number }>('SELECT type, detail, at FROM kios_order_events WHERE order_id = ? ORDER BY id', o.id).toArray(),
   }
@@ -268,7 +270,8 @@ export function saveOrderNote(sql: SqlStorage, number: string, note: string): Or
 
 /**
  * The creator's actions (SPEC 9, 10): confirm a transfer (`paid`), reject a report (back to `pending`), cancel an
- * unpaid order (stock released), or resend the access email of a paid one.
+ * unpaid order (stock released), or send the buyer's email again (how to pay, or the
+ * access email of a paid one).
  */
 export function orderAction(storage: Storage, number: string, action: OrderAction, origin: string, now = Date.now()): { ok: true; value: OrderDetail } | Failure | null {
   const { sql } = storage
@@ -285,8 +288,9 @@ export function orderAction(storage: Storage, number: string, action: OrderActio
       sql.exec(`UPDATE kios_orders SET status = 'cancelled', updated_at = ? WHERE id = ?`, now, o.id)
       event(sql, o.id, 'cancelled', 'Dibatalkan penjual', now)
     } else {
-      queueOrderPaid(sql, publicOf(sql, o), o.secret, origin)
-      event(sql, o.id, 'resent', 'Email akses dikirim ulang', now)
+      const queue = o.status === 'paid' ? queueOrderPaid : queueOrderCreated
+      queue(sql, publicOf(sql, o), o.secret, origin)
+      event(sql, o.id, 'resent', 'Penjual mengirim ulang email', now)
     }
     return { ok: true, value: getOrderDetail(sql, number)! }
   })

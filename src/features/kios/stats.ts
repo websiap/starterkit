@@ -2,6 +2,8 @@
 import { mailEnabled } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/server'
 import { blockName, type BlockType } from './contract'
+import { creatorEmails } from './emails'
+import { mailTrouble, unsentMail } from './mail-state'
 import { shopState } from './payments'
 import type { BlockStat, Home, ProductStat, StatDay, StatHit, StatKind, StatPeriod, Stats } from './stat'
 import { addDays, dayOf, dayStart } from './time'
@@ -77,12 +79,13 @@ export function readStats(sql: SqlStorage, period: StatPeriod, blockId: number |
   }
 }
 
-/** Beranda: the totals, the transfers waiting for the creator, and the setup checklist. */
+/** Beranda: the totals, the transfers waiting for the creator, the setup checklist, and what is wrong with email. */
 export function readHome(sql: SqlStorage, period: StatPeriod, now = Date.now()): Home {
   const shop = shopState(sql)
   return {
     totals: readStats(sql, period, null, now)!.totals,
     waiting: sql.exec<{ n: number }>(`SELECT count(*) AS n FROM kios_orders WHERE status = 'reported'`).one().n,
+    mail: mailTrouble(sql, now), unsent: unsentMail(sql), notices: creatorEmails(sql).length > 0,
     setup: {
       mail: mailEnabled(sql), payment: shop.transfer || shop.online,
       product: sql.exec('SELECT 1 FROM kios_products WHERE deleted_at IS NULL LIMIT 1').toArray().length > 0,

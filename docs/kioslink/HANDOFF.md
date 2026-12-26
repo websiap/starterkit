@@ -4,18 +4,15 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-26)
 
-- Goal: version 2, "complete the digital product" (SPEC sections 16 to 26, PLAN phases 10 to 18), approved by the user on 2026-12-26, to be released as 0.2.0.
-- Done: everything in PLAN except 16.5 and the release. The last work was phase 18: choice questions, units sold, and a product video (SPEC 26). The import was tried with a real lynk.id key (14.5).
-- Repository and branch: `usecase/kioslink` in `../websiap-starterkit-kioslink`. All of version 2, phase 18 included, is pushed at the user's request (approved 2026-12-26), merged with origin's merge of `main` (`a2d3ab3bc`); `git status -sb` after `git fetch` shows anything newer that is only local. No tag, release, or deploy of version 2.
-- Version 1 is released as `kioslink/v0.1.0` (`0b7d5ad`, 2026-12-17); not deployed anywhere.
-- Checks on 2026-12-26: `bun run check` and `bun run test` pass.
+- Released: `kioslink/v0.2.0` (`0c3d04175`). Branch `usecase/kioslink` in `../websiap-starterkit-kioslink`.
+- Goal: 0.2.1, failing email made visible and an address for the shop's notices (SPEC 27, PLAN phase 19). Built and committed locally; not pushed, tagged, or deployed. No migration, so 0.2.0 opens the same data.
+- Checks on 2026-12-26: `bun run check`, `bun run init-project --check`, and the full test run pass.
 
 ## Next
 
-1. Nothing left to build in PLAN. Phase 18 is checked and accepted; the user decides on the release.
+1. The user reviews the 0.2.1 notes (`src/project/release-notes.md`), then push and release only when they ask (skill `websiap-release`; build the installer package before tagging).
 2. Only the user can do: 16.5 (real Meta and GA4 ids) and a real Duitku payment. Do not ask for keys.
-3. Release as 0.2.0 (section in `src/project/release-notes.md`) or deploy only when the user asks; build the installer package before tagging (skill `websiap-release`).
-4. Choices of phase 18 the user may still change (SPEC, decision 30): one answer per question, at most 30 choices, a duplicate starts at 0 sold, TikTok videos allowed.
+3. Choices of phase 18 the user may still change (SPEC, decision 30): one answer per question, at most 30 choices, a duplicate starts at 0 sold, TikTok videos allowed.
 
 ## What exists
 
@@ -32,12 +29,15 @@ Rewrite this file (replace, do not append) at the end of every session and whene
   - Import: `lynk.ts` (API client, in the Worker), `lynk-map.ts` (block to product and notes, pure), `import.ts` (description, image), `admin/Impor.tsx`. The routes answer key errors with 422, never 401: the SPA would sign the admin out. For a browser check without a key, point `BASE` in a scratch copy at a small local server that plays the API.
   - Reviews: `review.ts` (rules), `reviews.ts` (SQL; `tally` keeps the product's number and sum in the same write), `site/Reviews.tsx`, `site/Ulasan.tsx`, `admin/Ulasan.tsx`.
   - Questions, units sold, video (SPEC 26): a question with `choices` is a list, without it free text (`product.ts`, `checkCheckout` in `order.ts`). `sold_count` is on every product; only `countSold` in `orders.ts` raises it, from `markPaid` and a free order. `video.ts` holds the address rules, `VideoFrame` in `site/Storefront.tsx` the embed.
+  - Failing email (SPEC 27): `mail-state.ts` (reads `mail_outbox`, retry after the settings are saved), `mail-reason.ts` (plain words, browser-safe), `MailAlerts` in `admin/Beranda.tsx`. Routes deliver with `kiosDeliverMail`, which also points the alarm at the next retry. What buyers are told (`forBuyers`) must never depend on a sign-in code's outcome.
   - Tracking: `tracking.ts` (ids, mode, the visitor's choice; pure), `trackings.ts` (SQL), `site/lacak.ts` (consent bar, tags, events), `site/policy.ts` (the Content-Security-Policy of every storefront page, by hash), `site/inline.ts` (the inline scripts: fixed text only, page data goes in `data-` attributes or JSON), `site/Thanks.tsx`. `private: true` in `storePage` marks the order page and Area Pembeli: no other host, no tags. After a refusal `lacak.ts` adds a stricter policy to the page, because GA4 sends what it still holds when the page closes.
   - Storefront: `site/Storefront.tsx` ( each block sits in a `.k-block[data-block]` with `display: contents`), `site/Order.tsx` (checkout and order page), `site/checkout.ts` (their only script), `site/render.tsx`, `site/store.css`, `site/icons.tsx`, `site/fonts/`.
   - Admin: `admin/Halaman.tsx`, `admin/ProductForm.tsx`, `admin/Tampilan.tsx`, `admin/Pesanan.tsx` (`/admin/pesanan`, `?order=` opens the drawer), `admin/Pembayaran.tsx` (`/admin/settings/payment`), `admin/Voucher.tsx` (`/admin/voucher`, sidebar group "Penjualan"), `Beranda.tsx`, `Statistik.tsx` (`/admin/statistik`, `?hari=`, `?blok=`), `PeriodTabs.tsx`, `BlockForm.tsx`, `ImageField.tsx`, `labels.ts`, `AppHome.tsx`; `app/image.ts`.
-  - Tests: `kios`, `blocks`, `sanitize`, `media`, `halaman`, `tampilan`, `products`, `orders`, `online`, `buyers`, `vouchers`, `stats`, `flash`, `addon`, `description`, `text-block`, `import`, `reviews`, `tracking`, `upgrade` (rows of a v0.1.0 store) (`*.test.ts`).
+  - Tests: `kios`, `blocks`, `sanitize`, `media`, `halaman`, `tampilan`, `products`, `orders`, `online`, `buyers`, `vouchers`, `stats`, `flash`, `addon`, `description`, `text-block`, `import`, `reviews`, `tracking`, `mail`, `upgrade` (rows of a v0.1.0 store) (`*.test.ts`).
 
 ## Good to know
+
+- Fake SMTP for a browser check: a small TLS server on 127.0.0.1 with a certificate from a throwaway CA; start the dev server with `NODE_EXTRA_CA_CERTS=<ca.pem>` and use host `127.0.0.1`.
 
 - Found while planning version 2, true of today's code:
   - The order page's address holds the order's secret (`?s=`). Never load a third-party script there or in Area Pembeli (SPEC 20).

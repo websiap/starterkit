@@ -2,6 +2,7 @@
 // settings page. Duitku's keys are a visible section, since only the settings API stores an encrypted secret; the
 // payment page edits that same section through it. Pure: the admin bundle and the Durable Object both import this file.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
+import { isAddress } from '@/features/mail/contract'
 import { GOOGLE_ID, META_ID, TRACKING_MODES } from './tracking'
 
 export const TIMEZONES = [
@@ -26,6 +27,11 @@ const declaration = defineSettings({
     'kios.timezone': {
       section: 'kios', type: 'select', label: 'Zona waktu', default: 'Asia/Jakarta', options: TIMEZONES,
       description: 'Dipakai untuk nomor pesanan, tanggal pesanan, dan statistik.',
+    },
+    'kios.noticeEmail': {
+      section: 'kios', type: 'text', label: 'Email pemberitahuan toko', default: '', maxLength: 254,
+      validate: (value) => (!value || isAddress(value) ? null : 'Isi satu alamat email yang valid.'),
+      description: 'Pemberitahuan pesanan baru dan laporan transfer dikirim ke alamat ini. Jika kosong, dikirim ke email di profil setiap admin.',
     },
     'kios.online': { section: 'kios-duitku', type: 'boolean', label: 'Terima pembayaran online', default: false,
       description: 'Ditawarkan di checkout setelah merchant code dan API key tersimpan, untuk total minimal Rp10.000.' },

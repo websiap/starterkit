@@ -1,5 +1,6 @@
 // Statistics (SPEC 13): what the storefront's beacon sends and what the admin pages read. Browser-safe.
 import type { BlockType } from './contract'
+import type { MailTrouble, UnsentMail } from './mail-reason'
 
 /** What is counted: a view of a storefront page or a product page, or a click on a block. `target` is its id. */
 export const STAT_KINDS = ['page', 'product', 'block'] as const
@@ -34,7 +35,11 @@ export type Stats = {
   /** The block asked for with `?blok=`. */
   block: { id: number; type: BlockType; name: string } | null
 }
-export type Home = { totals: StatTotals; waiting: number; setup: { mail: boolean; payment: boolean; product: boolean } }
+export type Home = {
+  totals: StatTotals; waiting: number; setup: { mail: boolean; payment: boolean; product: boolean }
+  /** Email (SPEC 27): what fails now, access emails given up on, and whether the shop's notices reach anybody. */
+  mail: MailTrouble | null; unsent: UnsentMail; notices: boolean
+}
 
 /** Paid orders per view of the product page, as `12,5%`; a dash without views. */
 export const conversion = (p: Pick<ProductStat, 'orders' | 'views'>) =>

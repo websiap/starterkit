@@ -1,5 +1,6 @@
 // Checkout, orders, and payment settings (SPEC 8, 9, 10): types, rules, and messages. Browser-safe: the checkout
 // script shows the same totals and errors the Durable Object decides with (orders.ts).
+import type { OrderMail } from './mail-reason'
 import { isAddress } from '@/features/mail/contract'
 import { ADDON_MESSAGES, chosenAddons, type AddonOffer, type OrderAddon } from './addon'
 import { atMoment, FLASH_MESSAGES, type FlashSale, type RunningSale } from './flash'
@@ -257,6 +258,8 @@ export type OrderDetail = PublicOrder & {
   report: (TransferReport & { at: number }) | null; stockShort: number; events: OrderEvent[]
   /** An item's price came from a flash sale. */
   flashSale: boolean
+  /** The buyer's newest email about this order (SPEC 27). */
+  mail: OrderMail | null
 }
 
 export type OrderFilter = { tab: OrderTab; q: string; product: number | null; from: string; to: string; page: number }
@@ -285,7 +288,7 @@ export type OrderAction = (typeof ORDER_ACTIONS)[number]
 export function actionsFor(status: OrderStatus, method: PaymentMethod): OrderAction[] {
   if (status === 'paid') return ['resend']
   if (status === 'reported') return ['confirm', 'reject', 'cancel']
-  if (status === 'pending') return method === 'transfer' ? ['confirm', 'cancel'] : ['cancel']
+  if (status === 'pending') return method === 'transfer' ? ['confirm', 'resend', 'cancel'] : ['resend', 'cancel']
   // A transfer that arrives after the order expired still makes it paid (SPEC 9).
   if (status === 'expired' && method === 'transfer') return ['confirm']
   return []
