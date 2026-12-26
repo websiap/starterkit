@@ -94,7 +94,7 @@ export default function EmailGuide() {
             <p>Alamat yang sudah punya aturan sendiri di Email Routing (misalnya diteruskan ke Gmail) tetap berjalan menurut aturannya, tidak lewat aplikasi. Jika dua aturan memakai pola yang sama, hanya yang tampil paling atas yang bekerja.</p>
           </Step>
           <Step n={5} title="Kirim email percobaan" done={received}>
-            <p>Dari alamat email lain (misalnya Gmail), kirim email ke <Copyable value={test} />. Alamat itu belum ada: catch-all aplikasi membuatnya untuk admin pada email pertama.</p>
+            <p>Dari alamat email lain (misalnya Gmail), kirim email ke <Copyable value={test} />. Alamat itu belum ada: catch-all aplikasi membuatnya saat email pertama datang. Email yang masuk bisa dibaca semua orang yang punya akun.</p>
             <p>{received ? 'Email sudah diterima. Lihat di ' : 'Setelah email tiba, langkah ini menandai dirinya selesai dan emailnya muncul di '}<Link className="underline" to="/app/mail" reloadDocument>Email</Link>. Halaman ini memeriksa tiap beberapa detik; email biasanya tiba dalam hitungan detik, kadang sampai beberapa menit.</p>
           </Step>
         </ol>
