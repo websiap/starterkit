@@ -226,7 +226,7 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
 - [x] 15f. **Reviews in admin.** Tab Ulasan, hide with a reason, reply, shown only with their permission; `{{ review_link }}` and
       the WhatsApp template Minta Ulasan.
       Exit: limited staff do exactly what their permission says; on phone and desktop. Tests: TC-28 for reviews; TC-01 for the tab.
-- [ ] 15g. **Tracking, base.** Settings and `/admin/app/tracking`, permission `settings.marketing`, `tracking.ts` (pure: ids, consent, item ids),
+- [x] 15g. **Tracking, base.** Settings and `/admin/app/tracking`, permission `settings.marketing`, `tracking.ts` (pure: ids, consent, item ids),
       `site/tracking.ts` with the bar and page views from `usecase/kioslink`, TikTok from `d3d878b177`; `storePage` gets an explicit "tags
       may run" option, off by default, and pages without it send `Referrer-Policy`.
       Exit: with made-up ids nothing is requested before Izinkan, and no private page can hold a tag. Tests: TC-17, TC-18, TC-19, TC-28
@@ -674,3 +674,10 @@ payment gateway (Duitku).
   feature off (no trace in the store or admin) and on again.
 - 2026-12-27: 15d to 15f accepted by the user and pushed (`01f3cb409b`). An order with status Refund Ditolak can now be reviewed
   (SPEC, Paket A, decision 11).
+- 2026-12-27: 15g (tracking, base). `tracking.ts` (pure), `marketing.ts` (Durable Object), `site/tracking.ts`, `tags` on `storePage`
+  (`true`, or `'apart'` for Checkout), `/admin/app/tracking`, permission `settings.marketing`; no migration. `shopkitPageFrame` replaces
+  two calls per storefront page with one. Checked with the real tag libraries (downloaded once, served from disk) and every other
+  request answered by the browser, so nothing was sent: TikTok's tag sent a saved address, the text of a clicked button, from Checkout.
+  Hence the frame `/checkout/pelacakan`. TikTok's stub from the donations branch was not TikTok's; the one here follows its base code.
+  TikTok's own list of standard events names the purchase event `Purchase` (help article "Standard Events and Parameters"), with
+  `content_id`, `content_type`, `content_name`, `quantity`, `price` in `contents`, and `value`, `currency` ("Custom events").

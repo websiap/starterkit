@@ -20,7 +20,7 @@ export const GET: Handler<Env> = async (c) => {
   const range = selection(product, product.groups.map(() => null), 1)
   const [main, ...rest] = product.images
   return storePage(c, {
-    title: page.seo.title, description: page.seo.description || plainText(page.description), path: `/produk/${product.slug}`, noindex: page.seo.noindex, image: main,
+    title: page.seo.title, description: page.seo.description || plainText(page.description), path: `/produk/${product.slug}`, tags: true, noindex: page.seo.noindex, image: main,
     cacheControl: hash ? 'private, no-store' : PUBLIC_STORE_CACHE_CONTROL,
     jsonLd: productJsonLd(c.req.url, { name: product.name, slug: product.slug, images: product.images, min: range.min, max: range.max, rating: page.reviews?.total ?? null }),
   }, <div class="space-y-8">

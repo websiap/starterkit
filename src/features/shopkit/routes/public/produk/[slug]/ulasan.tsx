@@ -13,7 +13,7 @@ export const GET: Handler<Env> = async (c) => {
   if (!page) return storeNotFound(c, `/produk/${slug}/ulasan`, 'Halaman tidak ditemukan', 'Produk ini tidak ada atau tidak lagi dijual.')
   const { product, total } = page, path = `/produk/${product.slug}`
   const link = 'rounded-md border px-4 py-2 text-sm hover:bg-muted'
-  return storePage(c, { title: `Ulasan ${product.name}`, path: `${path}/ulasan`, noindex: true, cacheControl: PUBLIC_STORE_CACHE_CONTROL }, <div class="mx-auto max-w-3xl space-y-5">
+  return storePage(c, { title: `Ulasan ${product.name}`, path: `${path}/ulasan`, tags: true, noindex: true, cacheControl: PUBLIC_STORE_CACHE_CONTROL }, <div class="mx-auto max-w-3xl space-y-5">
     <a href={path} class="flex items-center gap-3 hover:underline">
       <span class="size-14 shrink-0 overflow-hidden rounded-md border bg-muted">{product.image && <img src={mediaUrl(product.image)} alt="" class="size-full object-cover" />}</span>
       <span class="min-w-0 break-words font-medium">{product.name}</span>

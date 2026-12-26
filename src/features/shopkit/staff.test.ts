@@ -40,6 +40,10 @@ describe('permissions', () => {
     expect(menuTarget(access, '/admin/app')).toBeNull()
     expect(pageAllowed(access, '/admin/app/checkoutLinks')).toBe(false)
     expect(menuTarget({ full: false, permissions: ['product.view'] }, '/admin/app')).toBe('/admin/app/checkoutLinks')
+    // Pelacakan has a permission of its own: neither picking products nor the general settings opens it.
+    const marketing: Access = { full: false, permissions: ['settings.marketing'] }
+    expect([menuTarget(marketing, '/admin/app'), pageAllowed(marketing, '/admin/app/checkoutLinks'), menuTarget(marketing, '/admin/store')]).toEqual(['/admin/app/tracking', false, null])
+    expect(pageAllowed({ full: false, permissions: ['product.view', 'settings.general'] }, '/admin/app/tracking')).toBe(false)
     expect(menuTarget({ full: true, permissions: [] }, '/admin/backup')).toBe('/admin/backup')
   })
 })
@@ -78,6 +82,14 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
     expect(await status(`/admin/order/print?type=invoice&n=${encodeURIComponent(number)}`)).toBe(403)
     expect((await call(`${API}/staff/${staffId}`, { method: 'PUT', cookie: owner, body: { full: true, permissions: [] } })).status).toBe(200)
     expect(await status('/api/admin/users')).toBe(200)
+  })
+
+  it('TC-28: only settings.marketing reads and changes the tracking ids', async () => {
+    const ids = { meta: '123456789012345', tiktok: '', google: '', mode: 'ask' }
+    await limit(['settings.general', 'settings.payment', 'settings.shipping', 'design.pages', 'product.view'])
+    expect([await status('tracking'), await status('tracking', 'PUT', ids)]).toEqual([403, 403])
+    await limit(['settings.marketing'])
+    expect([await status('tracking'), await status('tracking', 'PUT', ids), await status('general', 'PUT', {})]).toEqual([200, 200, 403])
   })
 
   it('hides cost prices without product.cost and keeps them when that staff saves the product', async () => {

@@ -4,6 +4,7 @@ import { defineSettings, type ValuesOf } from '@/features/settings/define'
 import { ABANDONED_REMINDER, EXPIRE_AFTER, EXPIRY_WARNING, INVOICE_FORMAT_OPTIONS, OUT_OF_STOCK, REDUCE_STOCK_ON, TIMEZONES, UNPAID_REMINDER } from './contract'
 import { DEFAULT_REGION_SOURCE } from './region-data'
 import { WEIGHT_ROUNDING } from './shipping'
+import { GOOGLE_ID, META_ID, TIKTOK_ID, TRACKING_MODES } from './tracking'
 import { UNIQUE_CODE_MODES } from './payment'
 
 const section = 'shopkit'
@@ -92,6 +93,23 @@ const declaration = defineSettings({
     'shopkit.reviews': { section, type: 'boolean', label: 'Rating & Review', default: false, hidden: true, public: true },
     // Product variations in admin UI. Public: admin product, inventory, report, and bundle pages read it. Off keeps existing variations.
     'shopkit.variations': { section, type: 'boolean', label: 'Variasi produk', default: true, hidden: true, public: true },
+    // Apps > Pelacakan. Not public: only pages that may run tags carry them (storePage).
+    'shopkit.metaPixelId': {
+      section, type: 'text', label: 'Facebook Pixel ID', default: '', maxLength: 40, hidden: true,
+      validate: (value) => (!value || META_ID.test(value) ? null : 'Facebook Pixel ID hanya angka, 6 sampai 20 digit.'),
+    },
+    'shopkit.tiktokPixelId': {
+      section, type: 'text', label: 'Tiktok Pixel ID', default: '', maxLength: 40, hidden: true,
+      validate: (value) => (!value || TIKTOK_ID.test(value) ? null : 'Tiktok Pixel ID hanya huruf besar dan angka, 10 sampai 32 karakter.'),
+    },
+    'shopkit.googleId': {
+      section, type: 'text', label: 'Google Analytics ID', default: '', maxLength: 40, hidden: true,
+      validate: (value) => (!value || GOOGLE_ID.test(value) ? null : 'Gunakan ID berformat G-XXXXXXXXXX.'),
+    },
+    'shopkit.trackingMode': {
+      section, type: 'select', label: 'Kapan pelacakan dimulai', default: 'ask', hidden: true,
+      options: [{ value: 'ask', label: TRACKING_MODES.ask }, { value: 'direct', label: TRACKING_MODES.direct }],
+    },
     'shopkit.resellerSignup': { section, type: 'boolean', label: 'Pendaftaran Reseller', default: false, hidden: true, public: true },
   },
 })

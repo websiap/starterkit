@@ -17,6 +17,7 @@ import type { ApplicationDecision, ApplicationInput, ApplicationStatus, SignupFo
 import * as payments from './payments'
 import * as online from './online'
 import * as orders from './orders'
+import * as marketing from './marketing'
 import * as orderAdmin from './order-admin'
 import * as expiry from './expiry'
 import * as customers from './customers'
@@ -151,7 +152,10 @@ const plugin = definePlugin({
     shopkitSavePage: write(({ sql }: RpcContext, input: PageInput, id: number | null) => pages.savePage(sql, input, id)),
     shopkitDeletePage: write(({ sql }: RpcContext, id: number) => pages.deletePage(sql, id)),
     shopkitOrderPages: write(({ storage }: RpcContext, ids: number[]) => pages.orderPages(storage, ids)),
-    shopkitFooterPages: read(({ sql }: RpcContext) => pages.footerPages(sql)),
+    /** What every storefront page needs, in one call; `tags`: the page may run tracking tags. */
+    shopkitPageFrame: read(({ sql }: RpcContext, tags: boolean) => ({ general: general.general(sql), pages: pages.footerPages(sql), tracking: tags ? marketing.storeTracking(sql) : null })),
+    shopkitTracking: read(({ sql }: RpcContext) => marketing.trackingSettings(sql)),
+    shopkitSaveTracking: write(({ storage }: RpcContext, actorId: number, input: unknown) => marketing.saveTracking(storage, actorId, input)),
     shopkitStorePage: read(({ sql }: RpcContext, slug: string) => pages.storePageBySlug(sql, slug)),
     shopkitDeleteBundle: write(({ sql }: RpcContext, code: string) => bundles.deleteBundle(sql, code)),
     shopkitStoreBundle: read(({ sql }: RpcContext, slug: string, customerHash: string | null) => bundles.storeBundle(sql, slug, customerAuth.resellerGroupOf(sql, customerHash))),

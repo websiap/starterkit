@@ -46,6 +46,7 @@ export const DESIGN_LINKS: SectionLink[] = [
 /** Apps' pages. */
 export const APP_LINKS: SectionLink[] = [
   { to: '/admin/app/checkoutLinks', label: 'Checkout Links' },
+  { to: '/admin/app/tracking', label: 'Pelacakan' },
 ]
 
 /** Order's pages. */

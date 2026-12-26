@@ -481,11 +481,12 @@ created_at, updated_at; order and product unique together; an index on product, 
 
 `/admin/app/tracking`: **Facebook Pixel ID**, **Tiktok Pixel ID**, **Google Analytics ID**, one each. Ids only, never a script. All
 empty (default): pages are what they are today. Errors: "Facebook Pixel ID hanya angka, 6 sampai 20 digit.", "Tiktok Pixel ID hanya
-huruf besar dan angka.", "Gunakan ID berformat G-XXXXXXXXXX."
+huruf besar dan angka, 10 sampai 32 karakter.", "Gunakan ID berformat G-XXXXXXXXXX."
 
 **Consent**, as in kioslink. **Kapan pelacakan dimulai**: "Tanya pengunjung dulu" (default) requests nothing from Meta, TikTok, or
 Google before the visitor agrees; "Langsung" loads the tags at once. In the first mode a bar names the services in use, with
-two equal buttons, **Izinkan** and **Tolak**. The choice stays in that browser for 180 days. "Pengaturan privasi" in the footer
+two equal buttons, **Izinkan** and **Tolak**. It is a strip between the header and the page, not fixed over it, so it covers no
+buy or checkout button. The choice stays in that browser for 180 days. "Pengaturan privasi" in the footer
 changes it; withdrawing also removes the services' cookies. A refusal holds in both modes. The shop works the same.
 
 **Events.**
@@ -502,7 +503,13 @@ changes it; withdrawing also removes the services' cookies. A refusal holds in b
 
 Sent with it: product code and name, quantity, price, total, `IDR`, the search words, and an event id. Never the email, name,
 phone, address, note, coupon, order number, or secret. Meta's automatic button data and Google's ad signals are off. The help
-text asks the seller to leave "automatic advanced matching" off at Meta and TikTok: it can read what a buyer types at checkout.
+text asks the seller to leave "automatic advanced matching" off at Meta and TikTok.
+
+**Checkout's tags run in an empty frame** (`/checkout/pelacakan`), not beside the form. The tags read more than they are told:
+TikTok's (seen in version 2.2.1, "Enhanced Data Postback", on by default, and only the seller can turn it off at TikTok) sends the text of every
+button that is clicked, and a saved address on Checkout is a button with the buyer's name and street. In the frame there is
+nothing to read. So these services show Checkout under the frame's address, with its campaign (`utm_*`, `fbclid`, ...).
+
 Berdu also sends Lead for a new account; Shopkit does not, because account pages run no tags.
 
 **When a Purchase counts.** At the first of these, as Berdu does with the buyer's first payment confirmation:
@@ -528,6 +535,7 @@ and `/terima-kasih`. Never on `/invoice/…`, `/akun/…`, `/konfirmasi`, `/chec
   `/terima-kasih` once, with a **Kembali ke pesanan** button; the amount and items go through `sessionStorage`, not the address.
 - Every storefront page without tags sends `Referrer-Policy: strict-origin`, or the next page's tag would read the secret (or a
   reset or recovery link) as the page the visitor came from.
+- `storePage` runs tags only for a page that says `tags`, and `tracking.test.ts` holds the list.
 
 ### Sitemap and robots
 
@@ -652,7 +660,8 @@ The user confirmed 2, 3, 4, 5, and 10 one by one, as recommended, and the rest w
 3. **No review photos** in this version.
 4. **A Purchase counts at the buyer's payment confirmation**, not only once the order is Terbayar. Berdu's rule.
 5. **Visitors are asked before tracking** by default; the seller can change it. (As in kioslink.)
-6. **Tags may run on the checkout page, never on invoice and account pages.** (As in kioslink.)
+6. **Tags may run on the checkout page, never on invoice and account pages.** (As in kioslink.) Since the build (2026-12-27) they
+   run in an empty frame there: TikTok's tag turned out to send the text of clicked buttons.
 7. **One id per service, no server-sent events, no Tag Manager.** Berdu takes several pixels.
 8. **No Content-Security-Policy in this package.** kioslink added one; here Turnstile and other parts would need testing under it.
    The list of pages that may run tags, with its test, does the job.

@@ -58,6 +58,7 @@ export const PERMISSION_GROUPS = [
     { key: 'settings.general', label: 'Pengaturan general' },
     { key: 'settings.payment', label: 'Pengaturan pembayaran', hint: 'Termasuk rekening tujuan transfer.' },
     { key: 'settings.shipping', label: 'Pengaturan pengiriman' },
+    { key: 'settings.marketing', label: 'Pelacakan dan Google Merchant', hint: 'Di menu Apps.' },
     { key: 'design.templates', label: 'Template email dan WhatsApp' },
   ] },
 ] as const satisfies readonly { section: string; label: string; items: readonly { key: string; label: string; hint?: string }[] }[]
@@ -135,6 +136,7 @@ const ROUTES: [methods: string, path: string, access: RouteAccess][] = [
   ['GET', 'email-templates', ['design.templates']], ['PUT DELETE', 'email-templates/*', ['design.templates']], ['POST', 'email-templates/*/test', ['design.templates']],
   ['GET', 'whatsapp-templates', 'staff'], ['POST', 'whatsapp-templates', ['design.templates']], ['PUT DELETE', 'whatsapp-templates/*', ['design.templates']],
   ['GET', 'general', 'staff'], ['PUT', 'general', ['settings.general']],
+  ['GET PUT', 'tracking', ['settings.marketing']],
   ['GET', 'payment', 'staff'], ['PUT', 'payment', ['settings.payment']], ['POST', 'payment/test', ['settings.payment']],
   ['GET', 'shipping', 'staff'], ['PUT', 'shipping', ['settings.shipping']], ['GET', 'shipping/quote', 'staff'],
   ['GET', 'couriers', 'staff'], ['POST', 'couriers', ['settings.shipping']], ['GET PUT DELETE', 'couriers/*', ['settings.shipping']],
@@ -180,7 +182,7 @@ const PAGES: Record<string, RouteAccess> = {
   '/admin/po/list': ['po.view'], '/admin/po/report': ['po.report'],
   '/admin/report/sales': ['report.sales'], '/admin/report/stock': ['report.stock'], '/admin/report/email': ['report.email'],
   '/admin/design/page': ['design.pages'],
-  '/admin/app/checkoutLinks': ['product.view'],
+  '/admin/app/checkoutLinks': ['product.view'], '/admin/app/tracking': ['settings.marketing'],
   '/admin/store/general': ['settings.general'], '/admin/store/payment': ['settings.payment'], '/admin/store/shipping': ['settings.shipping'],
   '/admin/store/email': ['design.templates'], '/admin/store/whatsapp': ['design.templates'],
 }
@@ -192,7 +194,7 @@ const MENUS: Record<string, string[]> = {
   '/admin/reseller': ['/admin/reseller/list'],
   '/admin/report': ['/admin/report/sales', '/admin/report/stock', '/admin/report/email'],
   '/admin/design': ['/admin/design/page'],
-  '/admin/app': ['/admin/app/checkoutLinks'],
+  '/admin/app': ['/admin/app/checkoutLinks', '/admin/app/tracking'],
   '/admin/store': ['/admin/store/general', '/admin/store/payment', '/admin/store/shipping', '/admin/store/email', '/admin/store/whatsapp'],
 }
 /** Whether a page is open to this access; one not listed (Staf, Backup, Hak Akses) needs full access. */

@@ -6,11 +6,19 @@ import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { PUBLIC_STORE_CACHE_CONTROL } from '../cache'
 import { whatsappLink } from '../format'
+import { trackingNames, type PageTracking } from '../tracking'
 
 export type Meta = { title: string; description?: string; path: string; noindex?: boolean; image?: string | null; cacheControl?: string
   /** Structured data for search engines (schema.org). */
-  jsonLd?: object }
+  jsonLd?: object
+  /**
+   * The page may run tracking tags (Apps > Pelacakan). Off unless a page says so, and the pages that do are listed in
+   * tracking.test.ts: tags send the page's address and may read the page itself, so never a page whose address is one
+   * buyer's. `apart`: a page where the buyer fills something in; its tags run in an empty frame beside it (tagFrame).
+   */
+  tags?: true | 'apart' }
 
 /** JSON inside a `<script>`: nothing in it can close the tag. */
 const scriptJson = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
@@ -28,7 +36,9 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
   const store = siteTitle(settings)
   const { logo } = brandOf(settings)
   const db = database(c.env)
-  const [general, pages] = await Promise.all([db.shopkitGeneral(), db.shopkitFooterPages()])
+  const { general, pages, tracking } = await db.shopkitPageFrame(!!meta.tags)
+  // The next page may run tags, and those send the address the visitor came from: only the store's own name.
+  if (!meta.tags) c.header('Referrer-Policy', 'strict-origin')
   const title = meta.title === store ? store : `${meta.title} · ${store}`
   const url = new URL(meta.path, c.req.url).toString()
   const description = (meta.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
@@ -95,13 +105,33 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child, island
           <div class="space-y-1 sm:text-right">
             {whatsapp && <p><a href={whatsapp} target="_blank" rel="noopener" class="hover:text-foreground">WhatsApp {general.storePhone}</a></p>}
             <p><a href="/produk" class="hover:text-foreground">Semua produk</a> · <a href="/konfirmasi" class="hover:text-foreground">Konfirmasi Pembayaran</a>{settings?.['shopkit.resellerSignup'] && <> · <a href="/daftar-reseller" class="hover:text-foreground">Daftar Reseller</a></>}</p>
+            {tracking && <p><button type="button" id="shopkit-privacy" class="hover:text-foreground">Pengaturan privasi</button></p>}
             <p>© {new Date().getFullYear()} {store}</p>
           </div>
         </div>
       </footer>
       {island && <script id="shopkit-data" type="application/json" dangerouslySetInnerHTML={{ __html: scriptJson(island.data) }} />}
+      {tracking && <Tags tracking={meta.tags === 'apart' ? { ...tracking, place: 'apart' } : tracking} />}
       <Script src="/src/features/shopkit/site/main.tsx" />
     </body>
+  </html>
+  return c.html('<!DOCTYPE html>' + await page.toString())
+}
+
+/** The tags' script and what it reads. */
+const Tags = ({ tracking }: { tracking: PageTracking }) => <>
+  <script id="shopkit-tracking" type="application/json" dangerouslySetInnerHTML={{ __html: scriptJson(tracking) }} />
+  <Script src="/src/features/shopkit/site/tracking.ts" />
+</>
+
+/** `/checkout/pelacakan`: the empty page the tags run in while the buyer fills in Checkout (`PageTracking`). 404 without ids. */
+export async function tagFrame(c: Context<Env>) {
+  const tracking = await database(c.env).shopkitTracking()
+  if (!trackingNames(tracking)) return c.notFound()
+  c.header('Cache-Control', PUBLIC_STORE_CACHE_CONTROL)
+  const page = <html lang="id">
+    <head><meta charset="UTF-8" /><title>Checkout · {siteTitle(c.get('publicSettings'))}</title><meta name="robots" content="noindex" /></head>
+    <body><Tags tracking={{ ...tracking, place: 'frame' }} /></body>
   </html>
   return c.html('<!DOCTYPE html>' + await page.toString())
 }
