@@ -1,6 +1,6 @@
 # Kioslink: requirements and design
 
-Status: version 1 (sections 1 to 15) approved by the user on 2026-12-16. Version 2 (sections 16 to 25) approved by the user on 2026-12-26.
+Status: version 1 (sections 1 to 15) approved by the user on 2026-12-16. Version 2 (sections 16 to 26) approved by the user on 2026-12-26.
 
 Kioslink is a self-hosted "link in bio" storefront for one creator per installation: a mobile page made of blocks, selling digital products with automatic payment or bank transfer. The reference product is lynk.id (behaviour only, never its code, text, images, themes, name, or logo); observations in [`research/lynk-id.md`](research/lynk-id.md). Build order: [`PLAN.md`](PLAN.md). Screens: [`prototypes/`](prototypes/index.html); this file wins on any disagreement.
 
@@ -16,7 +16,7 @@ Version 1:
 
 Later (planned, not in version 1): events with tickets and check-in, video courses, blog, appointments, supports, affiliate links, email and phone collection, physical products; cart; landing page builder; public API and webhooks; staff accounts.
 
-Version 2 (sections 16 to 25): flash sale, product add-ons, formatted product descriptions, reviews, Meta Pixel and GA4, importing products through lynk.id's Open API.
+Version 2 (sections 16 to 26): flash sale, product add-ons, formatted product descriptions, reviews, Meta Pixel and GA4, importing products through lynk.id's Open API, choice questions, units sold, and a product video.
 
 Out of scope unless the user asks: a multi-creator platform, holding money for others, a cross-seller affiliate catalogue, clip campaigns, hosting video, WhatsApp or Instagram automation, follower counts.
 
@@ -211,7 +211,7 @@ Approved by the user on 2026-12-26. Sections 1 to 15 stay as approved; a rule be
 
 ## 16. Scope and access of version 2
 
-Six features: flash sale (17), product add-ons (18), reviews (19), Meta Pixel and GA4 (20), product import from lynk.id (21), formatted product descriptions (25).
+Six features: flash sale (17), product add-ons (18), reviews (19), Meta Pixel and GA4 (20), product import from lynk.id (21), formatted product descriptions (25). Three small additions of the same day: choice questions, units sold, and a product video (26).
 
 Not in version 2: a cart, product variants, a flash sale across several products at once, review photos, a "please review" email, Google Tag Manager, TikTok, events sent to Meta or Google by the server, import of anything but digital products.
 
@@ -235,6 +235,8 @@ All in the `kios` plugin; money and times as in section 3.
 - `kios_reviews`: product, email, order, rating, body, name (empty = hidden name), reply, replied_at, hidden, created_at, updated_at; (product, email) unique. `kios_products.show_reviews`, `review_count`, `review_sum` (shown reviews only). `kios_review_holds`: (product, email) of a buyer who deleted a hidden review.
 - `kios_products.source_ref` (`lynk:<block_id>`, unique among products not deleted) and `import_notes` (JSON, the to-do list of an imported product).
 - `kios_products.description_html` (sanitised, null until the product is saved once in version 2); `description` keeps the plain text of before.
+- `kios_products.questions`: a question may hold `choices` (a list of texts); without it the answer is free text, as in version 1.
+- `kios_products.show_sold`, `sold_count` (units in paid orders, counted on every product), `video_url` ('' = none).
 - Tracking adds no table: three settings, and the choice stays in the visitor's browser.
 - `subtotal` of an order becomes unit price × quantity + add-ons. The table's rule `total = subtotal - discount + unique code` stays.
 
@@ -337,7 +339,7 @@ A refusal stored in the browser is respected in both modes, also after the creat
 
 ## 21. Product import from lynk.id
 
-For a seller moving over: **Impor produk** on Halaman Saya opens `/admin/halaman/impor`. It uses lynk.id's official Open API with the seller's own key (checked against its documentation on 2026-12-26, without a key). It copies products; it changes nothing at lynk.id. The page names lynk.id in plain text as the source and says "Kioslink tidak berafiliasi dengan lynk.id."
+For a seller moving over: **Impor produk** on Halaman Saya opens `/admin/halaman/impor`. It uses lynk.id's official Open API with the seller's own key (checked against its documentation on 2026-12-26, and tried with a real key of a free account the same day). It copies products; it changes nothing at lynk.id. The page names lynk.id in plain text as the source and says "Kioslink tidak berafiliasi dengan lynk.id."
 
 1. **Key.** The seller creates it at lynk.id (Settings > Integrations > API Keys) and pastes it. The page keeps it in memory only and sends it with each step. It is never stored, logged, or sent back, and goes to `api.lynk.id` only. At the end the page advises revoking it.
 2. **Choose.** The page lists the products found, and a target page is chosen (default Beranda). Products already imported are marked "Sudah diimpor" and cannot be picked again until the copy is deleted. What cannot be imported is listed with its reason.
@@ -354,8 +356,8 @@ Only `digital` products are imported. Courses, videos, content, chat, events, ph
 | Pay as you wish: minimum, suggested | Pay what you want | A suggested price below the minimum becomes the minimum |
 | Image | Image, copied to R2 | Not JPG, PNG, WebP, or GIF, over 2 MB, or unreachable: no image, noted |
 | Add-ons, "must choose one" | Add-ons without files, required | More than 10, or a price of Rp1 to Rp999: left out, noted |
-| Questions | Questions | More than 5 left out; choices become free text, noted |
-| Name and phone required | Built-in questions | Not required: name may stay empty, phone is not asked |
+| Questions | Questions, with their choices | More than 5 left out, noted; more than 30 choices or longer than 100 characters: cut, noted; an answer of the buyer's own (`is_other`): only the list is kept, noted |
+| Name and phone required | Built-in questions | Not required: name may stay empty, phone is not asked. The API does not tell an optional phone field from none; the page says so |
 | Unlimited stock, limit per checkout | No stock limit, maximum per order | Limited stock: the API says only whether some is left, never how many. Stock is set to 0, noted |
 
 **What the seller must finish by hand**, shown on the page before and after the import:
@@ -364,7 +366,7 @@ Only `digital` products are imported. Courses, videos, content, chat, events, ph
 - The number in stock, when it is limited.
 - The price, if a sale was running: the API gives the price of that moment and not when the sale ends.
 - Images inside descriptions: they still load from lynk.id's server, so upload them here before closing that account.
-- Product images that did not fit, choices of questions, success message, button label, show window, layout.
+- Product images that did not fit, success message, button label, show window, layout.
 - Vouchers, reviews, and statistics; hidden products; courses, events, and other types; link, text, image, and video blocks.
 - **Buyers and past orders.** The API has no list of them. Old buyers do not get an Area Pembeli here: they keep their access at lynk.id, so the seller should keep that account until every buyer has their files.
 
@@ -372,7 +374,7 @@ Errors: "API key harus diawali lynk_sk_.", "API key tidak valid.", "API key suda
 
 - The list is read to its last page (`next_cursor` is null); a short page is not the end. lynk.id allows 60 requests a minute per key; at that limit the page waits as long as the answer says and goes on.
 - The image is fetched over `https` only, with at most 3 redirects, 10 seconds, and 2 MB, and without the key.
-- Not known until a real key is tried: which lynk.id accounts have API access, and how real descriptions and image addresses look.
+- Found with a real key: [`research/lynk-id.md`](research/lynk-id.md).
 
 ## 22. Cost on the Free Plan
 
@@ -385,6 +387,8 @@ Estimates, counting one row for the table and one per index. Limits per day: 5 m
 | Reviews | about 4 per review saved, 3 per hide or show | up to 11 per product page rebuild (count and average are stored on the product, never summed); 21 per page of all reviews |
 | Meta Pixel and GA4 | 0 | 0; one more Worker request per counted purchase |
 | Descriptions | 0 | 0: the same row, a longer text |
+| Choice questions, product video | 0 | 0: the same row |
+| Units sold | 1 per item when an order is paid | 0: the number is on the product's row, never summed for a visit |
 | Import | up to about 30 per product, once | a few per product; 1 Worker request and 2 to 5 outgoing requests each |
 
 - 1.000 orders a day at a sale price with two add-ons each write about 3.000 rows more: 3% of the limit. 100 imported products write about 3.000 rows, once, in about two minutes.
@@ -412,6 +416,7 @@ Numbered on from section 14. Decision 11 (these features come after version 1) i
 27. **No prototypes for version 2.**
 28. **Order: flash sale, add-ons, descriptions, import, reviews, tracking; one release at the end.**
 29. **The text block keeps typed line breaks**, like descriptions (decided by the user on 2026-12-26; changed from version 1, where a line break needed `<br>` or a paragraph). Existing blocks change only when their text is edited.
+30. **Choice questions, units sold, and a product video are part of 0.2.0** (user, 2026-12-26). Taken as the simplest option, not decided by the user: one answer per question; at most 30 choices; a duplicate starts at 0 sold; TikTok videos too, since the video block already has them.
 
 ## 24. Acceptance of version 2
 
@@ -459,6 +464,11 @@ As in section 15: a Vitest test through `call()` or `Db` RPC, unless marked as a
 | TC-63 | (browser) After switching the mode either way, an earlier refusal and an earlier agreement still hold; a visitor who never chose gets the bar only in "Tanya pengunjung dulu". |
 | TC-64 | After a buyer deletes a hidden review, its text and reply are in no table, and their next review of that product starts hidden, out of the average and number, until the creator shows it; other products and buyers are not affected. |
 | TC-65 | A text block shows typed line breaks, `<`, and `&` as typed, and saving again adds nothing. A text block of version 1 stays the same through every change but one of its text, also one without a tag that holds entities; an edit of it shows no `&amp;`. |
+| TC-66 | A choice question refuses an answer that is not in its list, also when the list changed meanwhile; "required" still applies; the order keeps the answer it was given. Questions and orders of before stay as they are. |
+| TC-67 | The import keeps a question's choices without a note; a note says when choices were cut or when lynk.id also took an answer of the buyer's own. |
+| TC-68 | "x terjual" shows on the product page and card only when switched on and above 0. It counts the units of paid orders, free ones included, also those paid before it was switched on or before version 2; an unpaid, cancelled, or expired order, a repeated callback, and a repeated confirmation add nothing. A duplicate starts at 0. |
+| TC-69 | A product's video shows on its page as an embed the page's policy allows, together with the image; the card keeps the image. An address that is not a YouTube or TikTok video is refused with the video block's message. |
+| TC-70 | (browser) The three on the product form, the product page, and the checkout at 360 px, the form also at desktop width; the video loads in the built app. |
 
 Plus: `bun run check` and `bun run test` pass.
 
@@ -474,3 +484,19 @@ Section 3 already said sanitised HTML; version 1 stored and showed plain text. F
 - Checkout, cards, emails, and the CSV do not show the description, as today. The page's meta description is its text without tags.
 - An uploaded image is removed from storage when no description or text block uses it any more.
 - At most 100.000 characters of HTML. Error: "Deskripsi maksimal 100.000 karakter."
+
+## 26. Choice questions, units sold, and a product video
+
+**Choice questions.** Each question for the buyer (section 7) is "Isian bebas" or "Pilihan". For "Pilihan" the creator types the choices, one per line; empty and repeated lines are dropped.
+
+- 1 to 30 choices of at most 100 characters. Errors: "Isi pilihan jawaban, satu per baris.", "Maksimal 30 pilihan jawaban, masing-masing 100 karakter."
+- The checkout shows a list, and the buyer picks one. The server takes only an answer from the list as it is at that moment. Error: "Jawaban untuk "<question>" tidak ada dalam pilihan. Muat ulang halaman, lalu pilih lagi." A required question without an answer keeps "<question> wajib diisi."
+- An order keeps the answer as text, shown where answers show today (the order's details).
+
+**Units sold.** "Tampilkan jumlah terjual" per product, off by default, shows "x terjual" on the product page and on the card, except in the layout "Ringkas" (a button). Nothing shows at 0.
+
+- Counted: the quantity of the product in paid orders, free ones included. Add-ons are not counted. An order becomes paid once, and paid is final, so nothing is counted twice or taken back.
+- The number is kept on the product for every product, so switching it on shows past orders too. The upgrade counts the paid orders already there.
+- A duplicated product starts at 0 and keeps the switch.
+
+**Product video.** An optional YouTube or TikTok link per product, with the rules, embed, and message of the video block (section 5). It plays on the product page, below the image when there is one. Cards and the checkout keep the image.

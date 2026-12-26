@@ -163,6 +163,7 @@ export default function Impor() {
         <CardContent className="text-sm"><ul className="list-disc space-y-1.5 pl-4">
           <li>File atau link setiap produk dan add-on. Tanpa itu, produk tidak bisa ditampilkan.</li>
           <li>Jumlah stok, jika stoknya terbatas.</li>
+          <li>Pertanyaan nomor telepon, jika di lynk.id tidak wajib. lynk.id hanya memberi tahu isian yang wajib, jadi di sini nomor telepon tidak ditanyakan.</li>
           <li>Harga, jika di lynk.id sedang ada diskon: yang disalin adalah harga saat diimpor.</li>
           <li>Gambar di dalam deskripsi. Gambarnya masih dimuat dari server lynk.id, jadi unggah di sini sebelum menutup akun itu.</li>
           <li>Pesan setelah membeli, teks tombol, jadwal tampil, dan tata letak.</li>

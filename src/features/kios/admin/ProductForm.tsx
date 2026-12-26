@@ -20,7 +20,7 @@ import { PageHeader } from '@/ui/page'
 import { request, useUnsaved } from '@/ui/shared'
 import {
   ASK_MODES, DEFAULT_BUTTON, PRODUCT_LAYOUTS, PRODUCT_LIMITS, PRODUCT_MESSAGES, parseProduct,
-  type AskMode, type Product, type ProductLayout, type Question,
+  type AskMode, type Product, type ProductLayout,
 } from '../product'
 import { ADDON_LIMITS, ADDON_MESSAGES } from '../addon'
 import type { Editor } from '../contract'
@@ -41,12 +41,14 @@ type FlashForm = { price: string; startsAt: number | null; endsAt: number | null
 type AddonForm = { key: number; id: number | null; name: string; description: string; price: string; files: ProductFile[] }
 let lastKey = 0
 const newKey = () => --lastKey
+/** A question as typed: `choices` one per line; null for free text. */
+type QuestionForm = { label: string; required: boolean; choices: string | null }
 /** The form's values: numbers as typed, so an empty field stays empty. */
 type Form = {
   title: string; description: string; imageKey: string; files: ProductFile[]
   priceType: 'fixed' | 'pwyw'; price: string; comparePrice: string; minPrice: string; suggestedPrice: string
   stock: string; maxPerOrder: string; buttonLabel: string; showFrom: number | null; showUntil: number | null
-  successMessage: string; layout: ProductLayout; askName: AskMode; askPhone: AskMode; questions: Question[]
+  successMessage: string; layout: ProductLayout; askName: AskMode; askPhone: AskMode; questions: QuestionForm[]
   flash: FlashForm | null; addons: AddonForm[]; addonRequired: boolean; showReviews: boolean
 }
 const EMPTY: Form = {
@@ -60,6 +62,7 @@ const formOf = (p: Product): Form => ({
   stock: str(p.stock), maxPerOrder: str(p.maxPerOrder),
   flash: p.flash && { price: str(p.flash.price), startsAt: p.flash.startsAt, endsAt: p.flash.endsAt, quota: str(p.flash.quota), sale: p.flash },
   addons: p.addons.map((a) => ({ ...a, key: a.id!, price: str(a.price) })),
+  questions: p.questions.map((q) => ({ label: q.label, required: q.required, choices: q.choices?.join('\n') ?? null })),
 })
 /** Digits only: "49.000" and "Rp49000" both read 49000. */
 const digits = (v: string) => v.replace(/\D/g, '')
@@ -68,6 +71,7 @@ const bodyOf = (f: Form) => ({
   suggestedPrice: digits(f.suggestedPrice) || null, stock: digits(f.stock) || null, maxPerOrder: digits(f.maxPerOrder) || null,
   flash: f.flash && f.priceType === 'fixed' ? { price: digits(f.flash.price) || null, startsAt: f.flash.startsAt, endsAt: f.flash.endsAt, quota: digits(f.flash.quota) || null } : null,
   addons: f.addons.map(({ key: _, ...a }) => ({ ...a, price: digits(a.price) || 0 })),
+  questions: f.questions.map(({ choices, ...q }) => (choices === null ? q : { ...q, choices: choices.split('\n') })),
 })
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return <Card><CardHeader><CardTitle className="text-base">{title}</CardTitle>{description && <CardDescription>{description}</CardDescription>}</CardHeader><CardContent className="space-y-4">{children}</CardContent></Card>
@@ -104,7 +108,7 @@ export default function ProductForm() {
   if (!form || !zone) return <div className="space-y-4"><Skeleton className="h-8 w-48" /><Skeleton className="h-64 w-full" /></div>
 
   const set = (changes: Partial<Form>) => setForm((f) => f && { ...f, ...changes })
-  const setQuestion = (i: number, changes: Partial<Question>) => set({ questions: form.questions.map((q, j) => (j === i ? { ...q, ...changes } : q)) })
+  const setQuestion = (i: number, changes: Partial<QuestionForm>) => set({ questions: form.questions.map((q, j) => (j === i ? { ...q, ...changes } : q)) })
   const setAddon = (key: number, changes: Partial<AddonForm>) => set({ addons: form.addons.map((a) => (a.key === key ? { ...a, ...changes } : a)) })
   const moveAddon = (i: number, by: number) => { const addons = [...form.addons]; [addons[i], addons[i + by]] = [addons[i + by]!, addons[i]!]; set({ addons }) }
   const setFlash = (changes: Partial<FlashForm>) => set({ flash: form.flash && { ...form.flash, ...changes } })
@@ -255,10 +259,17 @@ export default function ProductForm() {
         </div>
         {f.questions.map((q, i) => <div key={i} className="flex flex-wrap items-center gap-3">
           <Input aria-label={`Pertanyaan ${i + 1}`} placeholder="Pertanyaan" className="min-w-0 flex-1 basis-48" maxLength={PRODUCT_LIMITS.question} value={q.label} onChange={(e) => setQuestion(i, { label: e.target.value })} />
+          <select aria-label={`Jenis jawaban ${i + 1}`} className={`${SELECT} sm:w-40`} value={q.choices === null ? 'text' : 'choice'} onChange={(e) => setQuestion(i, { choices: e.target.value === 'choice' ? '' : null })}>
+            <option value="text">Isian bebas</option><option value="choice">Pilihan</option>
+          </select>
           <Label className="font-normal"><Checkbox checked={q.required} onCheckedChange={(v) => setQuestion(i, { required: v === true })} />Wajib</Label>
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Hapus pertanyaan" onClick={() => set({ questions: f.questions.filter((_, j) => j !== i) })}><Trash2 /></Button>
+          {q.choices !== null && <div className="w-full space-y-2">
+            <Textarea aria-label={`Pilihan jawaban ${i + 1}`} placeholder={'Pemula\nMahir'} value={q.choices} onChange={(e) => setQuestion(i, { choices: e.target.value })} />
+            <p className="text-xs text-muted-foreground">Satu pilihan per baris. Pembeli memilih satu.</p>
+          </div>}
         </div>)}
-        {f.questions.length < PRODUCT_LIMITS.questions && <Button type="button" variant="outline" size="sm" onClick={() => set({ questions: [...f.questions, { label: '', required: false }] })}><Plus />Tambah pertanyaan</Button>}
+        {f.questions.length < PRODUCT_LIMITS.questions && <Button type="button" variant="outline" size="sm" onClick={() => set({ questions: [...f.questions, { label: '', required: false, choices: null }] })}><Plus />Tambah pertanyaan</Button>}
       </Section>
     </div>
     <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-4 py-3 backdrop-blur md:left-[var(--sidebar-width,0px)]">

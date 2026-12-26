@@ -109,9 +109,18 @@ Checked again on 2026-12-26 (documentation version 1.0.0, read without a key):
 - Still no files, buyers, order list, reviews, vouchers, or link and text blocks.
 - Limits: 60 requests a minute per key, `429` with `Retry-After`. Errors for the import: `INVALID_API_KEY`,
   `API_KEY_EXPIRED`, `API_ACCESS_DISABLED`, `BLOCK_NOT_FOUND`, `RATE_LIMITED`, `LYNK_UNAVAILABLE`. A seller has at most
-  2 active keys. The documentation does not say which plans have API access.
+  2 active keys. The documentation does not say which plans have API access (a free account has it, see below).
 - Webhooks are now signed with `X-Lynk-Signature-V2` (HMAC-SHA256 over the timestamp and body); the signature above is
   deprecated. Not used by the import.
+
+Seen with a real key on 2026-12-26 (free plan, key revoked afterwards):
+
+- A free account can create API keys: at most 2 active, valid for 30 days, 90 days, 1 year, or without an end.
+- Images come from `https://cdn.lynkid.my.id`, as WebP.
+- `buyer_fields` only says whether a field is required, so an optional phone field looks the same as none.
+- A choice question: `{"type":"multiple_choice","title":...,"key":...,"required":true,"choices":["Pemula","Mahir"],"is_other":false}`.
+  `is_other` is "Add Other" in the seller's form. Neither the documentation nor the answer says that a buyer may pick more
+  than one, and `custom_answers[].answer` is a single text.
 
 ## Public storefronts to study
 

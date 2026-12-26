@@ -59,7 +59,11 @@ export function CheckoutView({ data, name, now }: { data: ProductView & { produc
       <p class="k-hint">File dan link produk dikirim ke email ini.</p>
       {product.askName !== 'off' && <Field id="name" label={ASK_LABEL.name} required={product.askName === 'required'} autocomplete="name" maxlength="80" />}
       {product.askPhone !== 'off' && <Field id="phone" label={ASK_LABEL.phone} required={product.askPhone === 'required'} type="tel" autocomplete="tel" maxlength="20" />}
-      {product.questions.map((q, i) => <Field id={`q${i}`} label={q.label} required={q.required} maxlength="500" />)}
+      {product.questions.map((q, i) => (q.choices
+        ? <div class="k-field"><label for={`q${i}`}>{q.label}{q.required && ' *'}</label>
+          <select id={`q${i}`} name={`q${i}`} required={q.required}><option value="">Pilih...</option>{q.choices.map((c) => <option value={c}>{c}</option>)}</select>
+        </div>
+        : <Field id={`q${i}`} label={q.label} required={q.required} maxlength="500" />))}
       {paid && <div class="k-voucher-box" id="k-voucher-box" hidden={!!sale}>
         <h2>Voucher</h2>
         <div class="k-voucher-row">

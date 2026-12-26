@@ -92,6 +92,23 @@ describe('checkout', () => {
     expect((await detail(o.number)).answers).toEqual([{ label: 'Jenis usaha', answer: 'Kuliner' }])
   })
 
+  it('takes only an answer from the list for a choice question, and keeps it with the order (TC-66)', async () => {
+    const { product: p } = await product({ questions: [{ label: 'Tingkat', required: true, choices: ['Pemula', 'Mahir & "ahli"'] }, { label: 'Tahu dari', required: false, choices: ['Teman'] }, { label: 'Catatan', required: false }] })
+    const page = await (await call(`/p/${p.code}/checkout`)).text()
+    expect(page).toContain('<select id="q0" name="q0" required=""><option value="">Pilih...</option><option value="Pemula">Pemula</option><option value="Mahir &amp; &quot;ahli&quot;">')
+    expect(page).toContain('<input id="q2"')
+    expect(await refused(p.code, { answers: ['', 'Teman'] })).toBe('Tingkat wajib diisi.')
+    for (const answers of [['pemula'], ['Pemula, Mahir'], ['x'.repeat(600)]]) expect(await refused(p.code, { answers })).toBe(ORDER_MESSAGES.choice('Tingkat'))
+    expect(await refused(p.code, { answers: ['Pemula', 'Iklan'] })).toBe(ORDER_MESSAGES.choice('Tahu dari'))
+    const o = await ordered(p.code, { answers: ['Mahir & "ahli"', '', 'Bebas'] })
+    const answers = [{ label: 'Tingkat', answer: 'Mahir & "ahli"' }, { label: 'Tahu dari', answer: '' }, { label: 'Catatan', answer: 'Bebas' }]
+    expect((await detail(o.number)).answers).toEqual(answers)
+    // The order keeps its answer when the list changes.
+    expect((await call(`/api/admin/kios/produk/${p.id}`, { method: 'PUT', cookie: admin, body: { ...p, questions: [{ label: 'Tingkat', required: true, choices: ['Baru'] }] } })).status).toBe(200)
+    expect((await detail(o.number)).answers).toEqual(answers)
+    expect(await refused(p.code, { answers: ['Pemula'] })).toBe(ORDER_MESSAGES.choice('Tingkat'))
+  })
+
   it('sells the last unit once, and expiry gives it back (TC-09)', async () => {
     const { product: p } = await product({ stock: 1 })
     const [a, b] = await Promise.all([order(p.code, {}, '203.0.113.7'), order(p.code, { email: 'sari@example.com' }, '203.0.113.8')])

@@ -175,10 +175,11 @@ a { color: inherit; }
 .k-line > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .k-field { display: grid; gap: .375rem; }
 .k-field label, .k-methods legend { font-size: .875rem; font-weight: 500; }
-.k-card input:not([type="radio"], [type="checkbox"]) { width: 100%; height: 2.75rem; padding: 0 .75rem; border: 1px solid rgb(0 0 0 / .18);
+.k-card input:not([type="radio"], [type="checkbox"]), .k-card select { width: 100%; height: 2.75rem; padding: 0 .75rem; border: 1px solid rgb(0 0 0 / .18);
   border-radius: calc(var(--k-radius) - 4px); font: inherit; color: inherit; background: #fff; }
 .k-card input.k-qty { width: 4.5rem; flex: none; text-align: center; }
-.k-card input:focus-visible { outline: 2px solid var(--k-button); outline-offset: 1px; }
+.k-card select { text-overflow: ellipsis; }
+.k-card input:focus-visible, .k-card select:focus-visible { outline: 2px solid var(--k-button); outline-offset: 1px; }
 .k-summary { margin: 0; display: grid; gap: .25rem; font-size: .9375rem; }
 .k-summary > div { display: flex; justify-content: space-between; gap: 1rem; }
 .k-summary > div[hidden] { display: none; }

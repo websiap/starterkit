@@ -2,7 +2,7 @@
 // description is sanitised and the image copied by the route.
 import { ADDON_LIMITS, type Addon } from './addon'
 import { isRecord } from './lynk'
-import { DEFAULT_BUTTON, PRODUCT_LIMITS, priceText, rp, type ProductInput, type Question } from './product'
+import { cleanChoices, DEFAULT_BUTTON, PRODUCT_LIMITS, priceText, rp, type ProductInput, type Question } from './product'
 
 export const IMPORT_REASONS = {
   type: 'Jenis ini belum didukung.',
@@ -82,9 +82,16 @@ export function mapBlock(raw: Raw): { ok: true; product: Omit<ProductInput, 'ima
     if (!label) continue
     if (questions.length === PRODUCT_LIMITS.questions) { dropped.push(cut(label, 100)); continue }
     if (label.length > PRODUCT_LIMITS.question) notes.push(`Pertanyaan dipotong menjadi 100 karakter: ${list([cut(label, 300)])}.`)
-    const choices = (Array.isArray(q.choices) ? q.choices : []).map(text).filter(Boolean)
-    if (choices.length) notes.push(`Pertanyaan ${list([cut(label, 100)])} menjadi isian bebas. Pilihan aslinya: ${cut(choices.join(', '), 300)}.`)
-    questions.push({ label: cut(label, PRODUCT_LIMITS.question), required: q.required === true })
+    const question: Question = { label: cut(label, PRODUCT_LIMITS.question), required: q.required === true }, name = list([cut(label, 100)])
+    // One answer per question: the API takes a single `answer` and says nothing of several (SPEC 26).
+    const given = cleanChoices(Array.isArray(q.choices) ? q.choices : [])
+    const choices = cleanChoices(given.map((c) => cut(c, PRODUCT_LIMITS.choice))).slice(0, PRODUCT_LIMITS.choices)
+    if (choices.length) {
+      question.choices = choices
+      if (choices.length < given.length || given.some((c) => c.length > PRODUCT_LIMITS.choice)) notes.push(`Pilihan jawaban ${name} tidak disalin utuh (maksimal 30 pilihan, masing-masing 100 karakter). Periksa daftarnya.`)
+      if (q.is_other === true) notes.push(`Di lynk.id, pertanyaan ${name} juga menerima jawaban lain yang diketik pembeli. Di sini pembeli hanya memilih dari daftar. Tambahkan pilihan "Lainnya" jika perlu.`)
+    } else if (q.type === 'multiple_choice') notes.push(`Pertanyaan ${name} menjadi isian bebas, karena lynk.id tidak memberikan pilihannya.`)
+    questions.push(question)
   }
   if (dropped.length) notes.push(`Pertanyaan yang tidak disalin (maksimal 5): ${cut(list(dropped), 600)}.`)
 

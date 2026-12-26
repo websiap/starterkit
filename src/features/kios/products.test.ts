@@ -36,6 +36,14 @@ function uploadFile(size: number, name = 'ebook.pdf', cookie = admin) {
 }
 
 describe('digital products', () => {
+  it('reads choices without empty or repeated lines, and leaves a free text question as it was (TC-66)', async () => {
+    const { product, block } = await added({ questions: [{ label: 'Tingkat', required: true, choices: [' Pemula ', '', 'Mahir\t sekali', 'Pemula'] }, { label: 'Bebas', required: false, choices: null }] })
+    const questions = [{ label: 'Tingkat', required: true, choices: ['Pemula', 'Mahir sekali'] }, { label: 'Bebas', required: false }]
+    expect(product.questions).toEqual(questions)
+    const copy = await (await action(block.id, { kind: 'duplicate' })).json<{ productId: number }>()
+    expect((await (await call(`/api/admin/kios/produk/${copy.productId}`, { cookie: admin })).json<Saved>()).questions).toEqual(questions)
+  })
+
   it('adds a product with its block, reads it back, and shows it on the storefront and its page', async () => {
     const { product, block } = await added({ comparePrice: 99000, stock: 5, layout: 'besar', questions: [{ label: 'Jenis usaha', required: true }], askPhone: 'on' })
     expect(product.code).toMatch(/^[a-z0-9]{12}$/)
@@ -92,6 +100,8 @@ describe('digital products', () => {
     expect(await refused({ askName: 'maybe' })).toBe(PRODUCT_MESSAGES.ask)
     expect(await refused({ questions: Array(6).fill({ label: 'x' }) })).toBe(PRODUCT_MESSAGES.questions)
     expect(await refused({ questions: [{ label: '' }] })).toBe(PRODUCT_MESSAGES.question)
+    for (const choices of [[], [' ', '']]) expect(await refused({ questions: [{ label: 'x', choices }] })).toBe(PRODUCT_MESSAGES.choices)
+    for (const choices of [Array.from({ length: 31 }, (_, i) => `${i}`), ['x'.repeat(101)]]) expect(await refused({ questions: [{ label: 'x', choices }] })).toBe(PRODUCT_MESSAGES.tooManyChoices)
     expect(await refused({ imageKey: 'd-' + 'ab'.repeat(16) })).toBe(PRODUCT_MESSAGES.image)
     // Accepted edges: free, Rp1.000, and pay-what-you-want from 0.
     for (const changes of [{ price: 0 }, { price: 1000 }, { priceType: 'pwyw', minPrice: 0 }]) expect((await add(changes)).status).toBe(201)

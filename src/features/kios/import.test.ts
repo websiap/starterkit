@@ -99,10 +99,28 @@ describe('import from lynk.id', () => {
     const p = await imported(EXAMPLE)
     expect(p).toMatchObject({
       title: 'Judul disini digital product flexible', priceType: 'pwyw', minPrice: 10000, suggestedPrice: 10000, stock: 0, maxPerOrder: null, imageKey: '', files: [],
-      askName: 'required', askPhone: 'off', addonRequired: false, questions: [{ label: 'Question1', required: false }, { label: 'Question2', required: false }],
+      askName: 'required', askPhone: 'off', addonRequired: false, questions: [{ label: 'Question1', required: false }, { label: 'Question2', required: false, choices: ['aaa', 'bbb'] }],
     })
     expect(p.addons.map((a) => [a.name, a.price, a.files])).toEqual([['add on', 1000, []], ['add on 2', 10000, []]])
-    for (const note of ['file atau link produk', 'file atau link add-on', '"Question2" menjadi isian bebas. Pilihan aslinya: aaa, bbb', 'Isi jumlah stok', 'bukan JPG, PNG, WebP, atau GIF']) expect(noted(p, note), note).toBe(true)
+    for (const note of ['file atau link produk', 'file atau link add-on', 'pertanyaan "Question2" juga menerima jawaban lain', 'Isi jumlah stok', 'bukan JPG, PNG, WebP, atau GIF']) expect(noted(p, note), note).toBe(true)
+  })
+
+  it('keeps the choices of a question, without a note unless something is lost (TC-67)', async () => {
+    const ask = (changes: Record<string, unknown>) => {
+      const mapped = mapBlock(detail('q', { questions: [{ key: 'q1', title: 'Tingkat', type: 'multiple_choice', required: true, choices: ['Pemula', 'Mahir'], is_other: false, ...changes }] }))
+      if (!mapped.ok) throw new Error(mapped.error)
+      expect(parseProduct({ ...mapped.product, files: [{ kind: 'link', name: 'Unduh', url: 'https://drive.example.com/f' }] })).toMatchObject({ ok: true })
+      return { question: mapped.product.questions[0]!, notes: mapped.notes.filter((n) => n.includes('Tingkat')) }
+    }
+    expect(ask({})).toEqual({ question: { label: 'Tingkat', required: true, choices: ['Pemula', 'Mahir'] }, notes: [] })
+    expect(ask({ is_other: true }).notes[0]).toContain('jawaban lain yang diketik pembeli')
+    const many = ask({ choices: ['x'.repeat(150), ...Array.from({ length: 40 }, (_, i) => `Pilihan ${i}`)] })
+    expect(many.question.choices).toHaveLength(30)
+    expect(many.notes[0]).toContain('tidak disalin utuh')
+    // Nothing readable to choose from: free text.
+    const none = ask({ choices: [null, { a: 1 }, ' '] })
+    expect(none.question).toEqual({ label: 'Tingkat', required: true })
+    expect(none.notes[0]).toContain('isian bebas')
   })
 
   it('keeps formatting, prices, limits, and the image (TC-49)', async () => {

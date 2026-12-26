@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: all phases built; 14.5 and 16.5 wait for the user, then the release. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 18), approved on 2026-12-26: phase 18 is being built; 16.5 waits for the user, then the release. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -151,7 +151,7 @@ Reuse: blog:`media/import.ts` (image from an address: `https` at every step, 3 r
 - [x] 14.2 `lynk-map.ts` (pure): a block to a product and its notes, tested with the examples of the official documentation.
 - [x] 14.3 Migration `kios_0011_import`; `kiosImportProduct` (one write); a block without a file cannot be shown.
 - [x] 14.4 `/admin/halaman/impor`: key, list, progress, waiting on 429, what is left to do; "Perlu dilengkapi" in the editor and the form.
-- [ ] 14.5 (user) The user tries it with their own key and account; differences from the documentation go into the research file and the tests.
+- [x] 14.5 Tried with a real key: on 2026-12-26 the orchestrator ran the import of `d2f1029c3` in a separate copy, with a key of the user's test account (free plan), revoked afterwards. Imported: title, formatted description, image, price and struck price, add-on, question, limit per order. A blog and an event were refused with the reason, a second import made no duplicate, a wrong key was refused, and the key was in no log and not in the local database. Findings in the research file.
 
 Exit: a seller's digital products are in the shop, hidden, each with a list of what is missing. Tests: TC-48, TC-49, TC-50, TC-51, TC-52, TC-53, TC-54.
 
@@ -182,6 +182,17 @@ Exit: a creator sees visits and purchases in Meta and GA4 from people who agreed
 - [x] Upgrade of a database made by v0.1.0 (TC-55); full browser pass (TC-56); `README.md`, `src/project/installer.json`, and the first `src/project/release-notes.md`.
 
 Exit: both checks pass at desktop width and 360 px. Tests: TC-55, TC-56.
+
+### 18. Small additions to 0.2.0 (SPEC 26)
+
+Reuse: `product.ts` and `order.ts` rules, the review counters on `kios_products` (`tally` in `reviews.ts`), `parseVideo` and the video block's embed.
+
+- [x] 18.1 Choice questions: form, checkout, server check, import.
+- [ ] 18.2 Units sold: migration `kios_0014_sold`, counted where an order becomes paid.
+- [ ] 18.3 Product video: migration `kios_0015_product_video`, one embed for block and product.
+- [ ] 18.4 Browser check (TC-70), release notes.
+
+Exit: a creator asks a choice, shows units sold, and adds a video, and existing products look as before. Tests: TC-66, TC-67, TC-68, TC-69, TC-70.
 
 ### Last. Release
 

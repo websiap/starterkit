@@ -14,7 +14,7 @@ export type AskMode = keyof typeof ASK_MODES
 
 export const PRODUCT_LIMITS = {
   title: 100, description: 100_000, files: 10, price: 100_000_000,
-  stock: 1_000_000, maxPerOrder: 100, button: 30, success: 1000, questions: 5, question: 100, ...FILE_LIMITS,
+  stock: 1_000_000, maxPerOrder: 100, button: 30, success: 1000, questions: 5, question: 100, choices: 30, choice: 100, ...FILE_LIMITS,
 }
 export const DEFAULT_BUTTON = 'Beli Sekarang'
 
@@ -38,12 +38,15 @@ export const PRODUCT_MESSAGES = {
   ask: 'Pilihan pertanyaan tidak dikenal.',
   questions: 'Maksimal 5 pertanyaan.',
   question: 'Pertanyaan wajib diisi, maksimal 100 karakter.',
+  choices: 'Isi pilihan jawaban, satu per baris.',
+  tooManyChoices: 'Maksimal 30 pilihan jawaban, masing-masing 100 karakter.',
   image: 'Gambar tidak valid. Unggah ulang.',
   type: 'Jenis harga tidak dikenal.',
   maxPerOrderOrder: (n: number) => `Maksimal ${n} per pesanan.`,
 } as const
 
-export type Question = { label: string; required: boolean }
+/** A question for the buyer: free text, or one of `choices` (SPEC 26). */
+export type Question = { label: string; required: boolean; choices?: string[] }
 
 /** A product as the form sends it once the route has read it (uploads checked in R2). The description is HTML, sanitised there (SPEC 25). */
 export type ProductInput = {
@@ -83,6 +86,9 @@ export function priceText(p: Pick<Product, 'priceType' | 'price' | 'minPrice'>):
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+/** Answers to choose from: one line each, without empty or repeated ones. */
+export const cleanChoices = (raw: unknown[]) => [...new Set(raw.map((c) => text(c).replace(/\s+/g, ' ')).filter(Boolean))]
+
 /** Checks a product's fields. The show window is read apart (`readWindow`), and uploads in R2 by the route. */
 export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value: ProductInput } | { ok: false; error: string } {
   const r = isRecord(raw) ? raw : {}
@@ -145,7 +151,14 @@ export function parseProduct(raw: unknown, now = Date.now()): { ok: true; value:
   for (const q of asked) {
     const label = isRecord(q) ? text(q.label) : ''
     if (!label || label.length > PRODUCT_LIMITS.question) return fail(M.question)
-    questions.push({ label, required: isRecord(q) && q.required === true })
+    const question: Question = { label, required: isRecord(q) && q.required === true }
+    if (isRecord(q) && Array.isArray(q.choices)) {
+      const choices = cleanChoices(q.choices)
+      if (!choices.length) return fail(M.choices)
+      if (choices.length > PRODUCT_LIMITS.choices || choices.some((c) => c.length > PRODUCT_LIMITS.choice)) return fail(M.tooManyChoices)
+      question.choices = choices
+    }
+    questions.push(question)
   }
   return { ok: true, value: {
     title, description, imageKey, priceType, price, comparePrice, minPrice, suggestedPrice, stock, maxPerOrder, buttonLabel, successMessage,

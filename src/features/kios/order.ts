@@ -39,6 +39,7 @@ export const ORDER_MESSAGES = {
   method: 'Pilih metode pembayaran.',
   consent: 'Setujui syarat terlebih dahulu.',
   required: (label: string) => `${label} wajib diisi.`,
+  choice: (label: string) => `Jawaban untuk "${label}" tidak ada dalam pilihan. Muat ulang halaman, lalu pilih lagi.`,
   tooLong: (label: string, max: number) => `${label} maksimal ${max} karakter.`,
   phone: 'Nomor telepon tidak valid.',
   quantity: 'Jumlah tidak valid.',
@@ -160,6 +161,7 @@ export function checkCheckout(product: CheckoutProduct, shop: ShopState, input: 
   for (const [i, question] of product.questions.entries()) {
     const answer = input.answers[i] ?? ''
     if (question.required && !answer) return { ok: false, error: M.required(question.label) }
+    if (answer && question.choices && !question.choices.includes(answer)) return { ok: false, error: M.choice(question.label) }
     if (answer.length > L.answer) return { ok: false, error: M.tooLong(question.label, L.answer) }
   }
   const methods = methodsFor(shop, q.value.total)
