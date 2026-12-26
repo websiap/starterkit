@@ -74,3 +74,4 @@ Reuse map (copy the approach and its tests, never import across branches):
 - 2026-12-26: Fixed three bugs of v0.1.2: the export asks the browser which codecs it has (`editor/videoPlan.ts`: H.264, else VP9; AAC, else Opus; else `MediaRecorder`; else a message in the app's language before any work), the `/video` header fits phones, and the first frame of a video without a cover shows the verse. Real 720p Story exports checked with ffprobe in Chromium 153 (Linux) and Chrome 159 (Windows, headless).
 - 2026-12-26: Added the Gambar/Video switch to `/` on phones and released `sebarayat/v0.1.3` (commit `0deb54012a`).
 - 2026-12-26: Verse text is never drawn or exported without its mushaf font (`editor/qcf.ts`, `app/editor/useVerses.ts`): loading and failed states with a retry, exports from the current verse only. 260 pictures with loaded fonts are byte-identical to 0.1.3.
+- 2026-12-26: Released `sebarayat/v0.1.4` (commit `5c5edc71e5`).

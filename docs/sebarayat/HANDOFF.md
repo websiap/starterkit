@@ -3,15 +3,14 @@
 ## Where the work stands (2026-12-26)
 
 - Branch `usecase/sebarayat` of the starter's repository, in its own worktree `../websiap-starterkit-sebarayat`.
-- Released: `sebarayat/v0.1.3`. Phases 0 to 4 of [PLAN.md](PLAN.md) are complete.
-- Done for `sebarayat/v0.1.4` (approved by the user): a verse is drawn, downloaded, shared, or made into a video only with the mushaf fonts it needs. Before, the words lay on top of each other while a font was loading or had failed.
+- Released: `sebarayat/v0.1.4` on commit `5c5edc71e5` (2026-12-26); CI and the Release workflow passed. Nothing is waiting to be pushed or released. Phases 0 to 4 of [PLAN.md](PLAN.md) are complete.
+- New in 0.1.4: a verse is drawn, downloaded, shared, or made into a video only with the mushaf fonts it needs. Before, the words lay on top of each other while a font was loading or had failed.
 - `bun run check`, `bun run test`, and `bun run init-project --check` pass.
 
 ## Next
 
-1. Release `sebarayat/v0.1.4` (skill `websiap-release`).
-2. Try an export on a real iPhone (Safari) and a real Android phone: not proven yet, see below.
-3. After that: phase 6 (release gate) in PLAN; phase 5 is optional.
+1. Try an export on a real iPhone (Safari) and a real Android phone: not proven yet, see below.
+2. After that: phase 6 (release gate) in PLAN; phase 5 is optional.
 
 ## What exists
 
