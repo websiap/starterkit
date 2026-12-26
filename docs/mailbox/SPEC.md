@@ -33,7 +33,7 @@ As the starter: code, comments, docs in English; UI text and API errors in Indon
 
 ## Accounts and roles
 
-- The starter's accounts, signing in by username (`login` unchanged). Public signup stays off; admins create accounts.
+- The starter's accounts, signing in by username (`login` unchanged). Public signup is closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count. Only admins add people, on `/admin/users`.
 - **Every signed-in user** reads the whole inbox and may open, star, archive, trash, restore, delete from the trash, label, and search. What one does, the others see: starred, archived, trashed, and **read** are shared state, and labels are one shared set.
 - **Admins** also manage the aliases (create, enable or disable, delete), the mail settings (domain, catch-all), the Email Routing guide, accounts, and backup. Members read the alias list (the inbox filters by alias) but cannot change it; this also keeps a member from taking `admin@`.
 - The app shows **one menu** (`areas: 'combined'`): Email and Label for everyone, and a group "Pengelolaan" with the admin pages for admins only.

@@ -71,6 +71,7 @@ Rules for every step:
 
 ## Log
 
+- 2026-12-26: Public signup closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count (an account sees the whole inbox). Test: `closed-signup.test.ts`. Release notes for 0.1.2 written.
 - 2026-11-22: Decided with the user: several accounts (each owns its aliases), start with no imported data, Worker name `mailbox`.
 - 2026-11-22: Changed by the user: admins read every account's mail. One domain per installation (open question 2 closed).
 - 2026-11-22: Agreed: catch-all owner is a setting defaulting to the first admin (question 1); the starter's shell (question 4).

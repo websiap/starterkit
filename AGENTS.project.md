@@ -8,4 +8,5 @@ Read in this order: [docs/mailbox/HANDOFF.md](docs/mailbox/HANDOFF.md), [docs/ma
 - Mail bodies are hostile: serve them only under the CSP in SPEC.md ("Reading mail safely"), never inline them in the SPA's own origin.
 - R2 keys are `mail/<email_id>/...` (older mail keeps `<user_id>/<email_id>/...`; rows store the full key, so always find files through the row). Deleting an account deletes no mail or files.
 - `/admin/settings` is served by the mailbox (the starter's form under the Email Routing banner), `replace` in `src/project/config.ts`.
+- Public signup is closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count: an account sees all mail, so only an admin adds people.
 - UI wording: a message is "email" ("Email baru", "Semua email"), never "surat" (asked by the user, 2026-11-23).
