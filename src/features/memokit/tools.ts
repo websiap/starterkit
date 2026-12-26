@@ -67,12 +67,12 @@ export default {
     schema(search), args => searchArgs(args, false), (db, uid, args) => db.memokitListMemories(uid, args)),
   'memokit.get': operation('read', 'Read one of your memories and its linked documents.', byId, recordId, (db, uid, id) => db.memokitGetMemory(uid, id)),
   'memokit.stats': operation('read', 'Count your memories, documents, spaces and tombstones.', empty, noArgs, (db, uid) => db.memokitStats(uid)),
-  'memokit.remember': operation('write', 'Save a new memory. Privacy filtering and rejected-value checks apply. Repeated calls may create duplicates.',
+  'memokit.remember': operation('write', 'Save a new memory. Privacy filtering and rejected-value checks apply; redacted: true in the result means a secret in the text was replaced, so tell the user. Repeated calls may create duplicates.',
     schema(memory, ['content']), args => {
       const parsed = parseMemory(args)
       return isFailure(parsed) ? null : { author_kind: 'agent', ...parsed }
     }, (db, uid, input) => db.memokitCreateMemory(uid, input)),
-  'memokit.update': operation('write', 'Change only the supplied fields of one memory.', schema({ id, ...memory }, ['id']), ({ id, ...input }) => {
+  'memokit.update': operation('write', 'Change only the supplied fields of one memory. redacted: true in the result means a secret in the text was replaced, so tell the user.', schema({ id, ...memory }, ['id']), ({ id, ...input }) => {
     const parsed = parseMemory(input, true)
     return isId(id) && !isFailure(parsed) ? { id, input: parsed } : null
   }, (db, uid, args) => db.memokitUpdateMemory(uid, args.id, args.input)),
@@ -89,7 +89,7 @@ export default {
   'memokit.doc_list': operation('read', 'List your documents without their Markdown bodies.', empty, noArgs, (db, uid) => db.memokitListDocs(uid)),
   'memokit.doc_get': operation('read', 'Read your document and the memories linking to it.', schema({ slug }, ['slug']),
     ({ slug }) => typeof slug === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(slug) ? slug : null, (db, uid, slug) => db.memokitGetDoc(uid, slug)),
-  'memokit.doc_save': operation('write', 'Create or replace a Markdown document at this slug. Replaces the previous body.',
+  'memokit.doc_save': operation('write', 'Create or replace a Markdown document at this slug. Replaces the previous body. redacted: true in the result means a secret in the text was replaced, so tell the user.',
     schema({ slug, title: { type: 'string', minLength: 1, maxLength: 160 }, content: { type: 'string', maxLength: 100000 }, space_id }, ['slug', 'title', 'content']),
     ({ slug, ...input }) => typeof slug === 'string' ? { slug, input } : null, (db, uid, args) => db.memokitSaveDoc(uid, args.input, args.slug), destructive),
   'memokit.link': operation('write', 'Link two of your memories. A supersedes edge closes the target’s validity interval.',

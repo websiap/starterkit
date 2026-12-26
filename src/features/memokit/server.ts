@@ -4,7 +4,7 @@ import {
   fail, isFailure, isId, normalize, parseMemory, parseSearch, sha256,
   type Failure, type Hit, type Hits, type Memory, type MemoryInput, type Search, type Tombstone,
 } from './contract'
-import { protect } from './privacy'
+import { mask, protect } from './privacy'
 import { syncLinks } from './knowledge'
 
 type Row = Record<string, SqlStorageValue>
@@ -111,7 +111,7 @@ export function forgetMemory({ sql, storage }: RpcContext, uid: number, id: numb
     let tombstone_id: number | undefined
     if (reason === 'wrong') {
       sql.exec(`INSERT OR IGNORE INTO mk_tombstones(user_id,normalized_hash,preview,created_at)
-        VALUES(?,?,?,?)`, uid, row.normalized_hash, String(row.content).slice(0, 160), new Date().toISOString())
+        VALUES(?,?,?,?)`, uid, row.normalized_hash, mask(String(row.content)).slice(0, 160), new Date().toISOString())
       tombstone_id = sql.exec<{ id: number }>('SELECT id FROM mk_tombstones WHERE user_id=? AND normalized_hash=?', uid, row.normalized_hash).one().id
     }
     sql.exec('UPDATE mk_memories SET valid_to=NULL,superseded_by=NULL WHERE user_id=? AND superseded_by=?', uid, id)

@@ -127,3 +127,28 @@ it('TC-04 · scopes literal Indonesian/English keyword, tag and entity searches 
     }
   }
 })
+
+it('TC-02 · hides a password in an Indonesian sentence on every way in, and says so', async () => {
+  const { cookie } = await bootstrapAdmin()
+  const text = 'Kata sandi wifi rumah adalah melati123'
+  const hidden = 'Kata sandi wifi rumah adalah [RAHASIA_DISEMBUNYIKAN]'
+  const send = async (path: string, method: string, body: unknown, headers = {}) => (await call(path, { cookie: 'Authorization' in headers ? '' : cookie, method, body, headers })).json<Record<string, unknown>>()
+
+  const saved = await create(cookie, { content: text, source: text, author: text, entities: [text] })
+  expect(saved).toMatchObject({ content: hidden, source: hidden, author: hidden, entities: [hidden], redacted: true })
+  const plain = await create(cookie, { content: 'Kata sandi harus diganti tiap bulan' })
+  expect(plain).toMatchObject({ content: 'Kata sandi harus diganti tiap bulan', redacted: false })
+  expect(await send(`${memories}/${plain.id}`, 'PATCH', { content: text })).toMatchObject({ content: hidden, redacted: true })
+  expect(await send(`${base}/spaces`, 'POST', { slug: 'rumah', title: 'Rumah', description: text })).toMatchObject({ description: hidden, redacted: true })
+  expect(await send(`${base}/docs`, 'POST', { slug: 'wifi', title: text, content: `# Wifi\n${text}` })).toMatchObject({ title: hidden, content: `# Wifi\n${hidden}`, redacted: true })
+  expect(await send(`${base}/docs/wifi`, 'PUT', { title: 'Wifi', content: text })).toMatchObject({ content: hidden, redacted: true })
+  const key = await send(`${base}/api-keys`, 'POST', { name: text, scope: 'write' })
+  expect(key).toMatchObject({ name: hidden, redacted: true })
+  expect(await send('/api/v1/memokit/memories', 'POST', { content: `${text}.` }, { Authorization: `Bearer ${key.token}` })).toMatchObject({ content: `${hidden}.`, redacted: true })
+  const jsonl = [
+    { type: 'memory', data: { content: `Impor: ${text}` } }, { type: 'document', data: { slug: 'impor', title: 'Impor', content: text } },
+    { type: 'space', data: { slug: 'impor', title: 'Impor', description: text } }, { type: 'tombstone', data: { normalized_hash: 'a'.repeat(64), preview: text } },
+  ].map(row => JSON.stringify(row)).join('\n')
+  expect(await send(`${base}/import`, 'POST', { jsonl })).toMatchObject({ imported: 4, redacted: true })
+  expect(await (await call(`${base}/export`, { cookie })).text()).not.toContain('melati123')
+})

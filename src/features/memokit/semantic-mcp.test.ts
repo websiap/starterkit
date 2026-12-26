@@ -57,6 +57,8 @@ describe('Memokit MCP tools over OAuth', () => {
     expect((await invoke(token, 'memokit.remember', { content: 'forged owner', user_id: 1 })).result?.isError).toBe(true)
     const masked = await stored<{ content: string; redacted: boolean }>(token, 'memokit.remember', { content: 'token=sk-proj-12345678901234567890' })
     expect(masked.redacted).toBe(true)
+    const sentence = await stored<{ content: string; redacted: boolean }>(token, 'memokit.remember', { content: 'Kata sandi wifi rumah adalah melati123' })
+    expect(sentence).toMatchObject({ content: 'Kata sandi wifi rumah adalah [RAHASIA_DISEMBUNYIKAN]', redacted: true })
     expect(masked.content).not.toContain('sk-proj-')
     const fact = await stored<{ id: number }>(token, 'memokit.remember', { content: 'Fact wrong forever' })
     expect(await stored(token, 'memokit.update', { id: fact.id, pinned: true })).toMatchObject({ pinned: true })

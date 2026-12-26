@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import { MASK, mask, protect } from './privacy'
+
+/** Each `<...>` marks what must be hidden; everything around it stays. */
+const HIDDEN = [
+  'Kata sandi wifi rumah adalah <melati123>',
+  'kata sandi wifi rumah itu <melati123>.',
+  'Kata sandi wifi rumah, yaitu <melati123>, sudah diganti',
+  'Kata sandi wifi: <melati123>',
+  'kata sandi wifi = <melati123>',
+  'Kata sandi wifi:<melati123>',
+  'KATA SANDI WIFI ADALAH <MELATI123>',
+  'Kata sandi: <melati>',
+  'Kata sandi wifi kantor lantai 2: <kucingoren>',
+  'Kata sandi wifi (lantai 2): <melati123> untuk tamu',
+  'Kata sandi email kantor sekarang adalah <Budi#Toko>',
+  'Kata sandinya <melati123>',
+  'Kata sandi wifi rumah adalah sekarang <melati123!>',
+  'Kata sandi wifi saya ganti menjadi <melati123> kemarin',
+  'Saya mengganti kata sandi wifi jadi <melati123>.',
+  'Kata sandi wifi adalah "<melati>"',
+  'Kata sandi wifi adalah <melati123> dan PIN ATM adalah <4821>',
+  'Kata sandi adalah <melati123> atau <mawar456>',
+  'Nama pengguna dan kata sandi adalah budi dan <melati123>',
+  'Jangan lupa kata sandi wifi adalah <melati123>',
+  'Kata sandi wifi:\n<melati123>\nuntuk tamu',
+  '**Kata sandi wifi:** <melati123>',
+  '- **Kata sandi wifi** adalah **<melati123>**',
+  '| Kata sandi wifi | <melati123> |',
+  'Kata sandi wifi adalah <12345678>',
+  'Sandi wifi rumah adalah <melati123>',
+  'sandi wifi: <melati123>',
+  'pass wifi = <melati123>',
+  'Pass wifi rumah itu <melati123>',
+  'pw wifi: <melati123>',
+  'Password wifi rumah adalah <melati123>',
+  'password wifi: <melati>',
+  'passwordnya <melati123>',
+  'PIN ATM BCA saya adalah <482913>',
+  'PIN ATM: <4821>',
+  'pin hp itu <482913>',
+  'PIN-nya <4821>',
+  'PIN ATM adalah <482 913>.',
+  'Nomor PIN kartu yaitu <4821>',
+  'Kode akses pintu gudang adalah <7731>',
+  'kode akses gudang: <GUDANG77>',
+  'Kode OTP adalah <593021>',
+  'Token bot kasir adalah <8f3kd92mzq>',
+  'Kunci API toko adalah <abcd1234efgh>',
+  // Malay
+  'Kata laluan wifi rumah ialah <melati123>',
+  'Kata laluan wifi iaitu <melati123>',
+  'Kod akses pejabat ialah <7731>',
+  // English
+  'The wifi password is <melati123>',
+  'The password for the office wifi is now <Blue$Sky>',
+  'My ATM pin is <4821>.',
+  'The access code for the gate is <7731>',
+]
+
+const WHOLE = [
+  'Kata sandi harus diganti tiap bulan',
+  'lupa kata sandi',
+  'PIN ATM diganti di bank',
+  'Kata sandi adalah rahasia, jangan dibagikan',
+  'Kata sandi itu penting!',
+  'Kata sandi adalah kunci akun Anda',
+  'Kata sandi: rahasia',
+  'Kata sandi: harus diganti tiap bulan',
+  'Kata sandi: disimpan di lemari',
+  'Kata sandi wifi: tanya Budi',
+  'Panjang kata sandi adalah 1234 karakter',
+  'Kata sandi itu minimal 12 karakter',
+  'Kata sandi adalah 1000 kali lebih aman',
+  'Ganti kata sandi pada 12 Januari 2025',
+  'Kata sandi terakhir diganti tahun 2024',
+  'Kata sandi diganti jam 08:30',
+  'Tanggal ganti kata sandi adalah 2025-01-12',
+  'Kata sandi disimpan memakai SHA256',
+  'Algoritma kata sandi adalah PBKDF2',
+  'Aplikasi kata sandi adalah 1Password',
+  'Kata sandi disimpan di: 1Password',
+  'Keamanan wifi dan kata sandi: WPA2',
+  'Alamat untuk mengganti kata sandi adalah https://contoh.id/akun2',
+  'Email untuk reset kata sandi adalah budi01@contoh.id',
+  'Orang yang mengganti kata sandi adalah admin01',
+  'Kata sandi salah jadi user01 terkunci',
+  'Setelah ganti kata sandi, kode produk: AB1234',
+  'Kata sandi wifi dan nomor meja: 1234',
+  'PIN terdiri dari 6 digit',
+  'PIN adalah 6 angka',
+  'PIN itu jangan ditulis di kartu',
+  'Harga pin adalah 5000',
+  'Harga pin: 5000 rupiah',
+  'Jumlah pin: 1500',
+  'Pin: biru dan merah',
+  'Pinjam buku itu 1234',
+  'Sandi adalah teman saya',
+  'Sandi: oke, besok jam 8',
+  'Nomor Sandi adalah 08123456789',
+  'Sandi Morse adalah kode titik dan garis',
+  'Pass: lulus semua',
+  'Boarding pass: QX12AB',
+  'Kode akses diberikan oleh satpam',
+  'Token listrik habis tiap bulan',
+  'Kunci API adalah kode untuk aplikasi lain',
+  'Kata kunci pencarian adalah roti2024',
+  'Kata laluan perlu ditukar setiap bulan',
+  'The password is required',
+  'I forgot my password',
+  'The password policy is strict',
+  // Notes an AI agent keeps about software
+  'All tests pass and the build is node20',
+  'Tests pass on CI, the runner is ubuntu24',
+  'Reset password - JIRA1234',
+  'The token limit for this model is 200000',
+  'The token budget is claude-opus-4 only',
+  'Password hashing library is argon2id',
+  'The password table is users_v2',
+  'OTP timeout = 3000 ms',
+  '| password | varchar(255) |',
+]
+
+describe('secrets in ordinary sentences', () => {
+  it.each(HIDDEN)('hides %s', marked => {
+    const typed = marked.replace(/<([^>]*)>/g, '$1')
+    const expected = marked.replace(/<[^>]*>/g, MASK)
+    expect(mask(typed)).toBe(expected)
+    // Saving masked text again (an edit) neither changes it nor counts as a new secret, or strict mode would refuse it.
+    expect(protect(expected, 'strict')).toEqual({ value: expected, redacted: false })
+  })
+
+  it.each(WHOLE)('leaves whole: %s', text => {
+    expect(protect(text, 'strict')).toEqual({ value: text, redacted: false })
+  })
+})
