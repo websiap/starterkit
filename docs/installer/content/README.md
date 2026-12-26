@@ -23,7 +23,9 @@ Texts, screenshots, and release notes for websiap.my.id. **Nothing here is read 
 | `mizwala/contoh-isi.mjs`, `mizwala/contoh-gambar.jpg` | an invented mosque with a drawn picture, for new screenshots |
 | `absensi.md`, `absensi/*.webp` | the whole page, checked against tag `absensi/v0.4.0`, notes for its four versions, and its screenshots |
 | `absensi/contoh-isi.mjs`, `absensi/contoh-wajah-*.jpg` | finishes the example data of the app (`bun run seed`) for the screenshots; the faces are drawings |
-| the 24 other `<app>.md` | only the summary so far, with the tag it was checked against |
+| `bukuwarga.md`, `bukuwarga/*.webp` | the whole page, checked against tag `bukuwarga/v0.1.0`, the note for its only version, and its screenshots |
+| `bukuwarga/contoh-isi.mjs`, `bukuwarga/contoh-bukti-*.png` | an invented RT with half a year of dues, for new screenshots; the proofs of transfer are drawings |
+| the 23 other `<app>.md` | only the summary so far, with the tag it was checked against |
 
 Read a draft before entering it. A text describes one version: when a newer version is offered, check "Dikirim ke mana" and the screenshots again.
 
