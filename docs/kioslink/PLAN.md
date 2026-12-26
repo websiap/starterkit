@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 17, step 17.1 (14.5 and 16.5 wait for the user). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: all phases built; 14.5 and 16.5 wait for the user, then the release. Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -178,7 +178,7 @@ Exit: a creator sees visits and purchases in Meta and GA4 from people who agreed
 
 ### 17. Version 2 end to end
 
-- [ ] Upgrade of a database made by v0.1.0 (TC-55); full browser pass (TC-56); `README.md`, `src/project/installer.json`, and the first `src/project/release-notes.md`.
+- [x] Upgrade of a database made by v0.1.0 (TC-55); full browser pass (TC-56); `README.md`, `src/project/installer.json`, and the first `src/project/release-notes.md`.
 
 Exit: both checks pass at desktop width and 360 px. Tests: TC-55, TC-56.
 
@@ -220,3 +220,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: Phase 15, reviews (TC-37 to TC-42): `review.ts`, `reviews.ts`, forms in Area Pembeli, `/p/:code/ulasan`, `/admin/ulasan`. Checked in the browser at 360 px and desktop: a review, the reply, stars on card and product page.
 - 2026-12-26: Reviews: a new review after deleting a hidden one starts hidden (TC-64, migration `kios_0013_review_holds`).
 - 2026-12-26: Phase 16, Meta Pixel and GA4 (TC-43 to TC-47, TC-61 to TC-63): `tracking.ts`, `site/{policy,inline,lacak}.ts`, `/terima-kasih`, settings section Pelacakan iklan. Checked in the browser on the built app with made-up ids: every request in both modes, after a refusal, and after switching; store, videos, checkout, Area Pembeli, and previews without a policy error. Duitku's own page was not opened. 16.5 waits for the user.
+- 2026-12-26: Phase 17, end to end. TC-55: a store made with v0.1.0 itself opened with version 2, everything read back the same, and `upgrade.test.ts` with its rows. TC-56 on that store: flash sale with add-on bought by transfer and downloaded at 360 px, confirmed and answered on desktop. README, installer text, `src/project/release-notes.md` (0.2.0).

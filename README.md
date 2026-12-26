@@ -3,8 +3,8 @@
 Branch `usecase/kioslink`: a self-hosted "link in bio" storefront for one creator per installation, built on the starter below (branch `main`). A mobile page made of blocks (image, text, link, video, social links, digital products), checkout without an account, and payment to the creator's own Duitku account or bank account. The spec is [docs/kioslink/SPEC.md](docs/kioslink/SPEC.md); progress is in [docs/kioslink/PLAN.md](docs/kioslink/PLAN.md), and where the work stands in [docs/kioslink/HANDOFF.md](docs/kioslink/HANDOFF.md). Project rules: [AGENTS.project.md](AGENTS.project.md).
 
 - **Storefront (`/`)**: pages as tabs (`/h/:slug`), products (`/p/:code`), checkout (`/p/:code/checkout`), and the order page (`/pesanan/:number`, opened with the order's secret).
-- **Area Pembeli (`/member`)**: a buyer signs in with a code sent by email and downloads what they paid for.
-- **Creator (`/admin`)**: Beranda, Halaman Saya (block editor with a phone preview), Tampilan, Statistik, Pesanan, Pembayaran, and Voucher, above the starter's own pages. `/app` sends the creator to `/admin`.
+- **Area Pembeli (`/member`)**: a buyer signs in with a code sent by email and downloads what they paid for, and can review it.
+- **Creator (`/admin`)**: Beranda, Halaman Saya (block editor with a phone preview), Tampilan, Statistik, Pesanan, Pembayaran, Voucher, and Ulasan, above the starter's own pages. `/app` sends the creator to `/admin`.
 
 Worker `kioslink`, Durable Object class exported as `KioslinkDb`. Everything is one plugin, `src/features/kios/`; `home` and `notes` are disabled in `src/project/config.ts`. To take starter updates: `bun run sync-main`.
 
@@ -15,6 +15,13 @@ Before a store can sell:
 3. Add a bank account or Duitku keys in Pembayaran. The callback address for Duitku's dashboard is shown there (`/api/webhook/duitku`).
 
 Beranda shows these steps, with the first product, until they are done.
+
+Optional:
+
+- **Flash sales and add-ons** are set in the product form. A sale's price is checked when the order is written, not only when the page is shown.
+- **Import from lynk.id** (Halaman Saya > Impor): needs the creator's own lynk.id API key, which is used for that import and not stored. Imported products start hidden.
+- **Meta Pixel and GA4** (Pengaturan > Pelacakan iklan): ids only. By default a visitor is asked first; "Langsung" starts at once. Tags never run on the order page, in Area Pembeli, or in `/admin`.
+- Storefront pages send a Content-Security-Policy (`src/features/kios/site/policy.ts`): a new script, frame, or outside host on them needs a change there.
 
 ---
 
