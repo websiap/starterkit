@@ -32,7 +32,7 @@ The starter's `release.yml` ignores a bare `v<version>` tag; such a project has 
 ## A usecase branch of the starter
 
 - The tag is `<project>/v<version>` (`usecase/event` 0.1.0 → `event/v0.1.0`), even for the first release; it starts `.github/workflows/release.yml`, which builds the installer package from a commit on `origin/usecase/<project>`.
-- For the installer catalog, `src/project/installer.json` at that commit needs a non-empty `title` and an Indonesian `description`. Such an app also needs release notes; one without `installer.json` does not.
+- For the installer catalog, `src/project/installer.json` at that commit needs a non-empty `title` and an Indonesian `description`. Such an app also needs release notes: without them the build and `bun run release` stop. One without `installer.json` does not.
 - Write the notes while preparing the release and commit them with it: a section for the new version at the top of `src/project/release-notes.md`. Plain Indonesian text (no HTML or Markdown markup), at most 2000 characters, in words a user of the app understands: what they can do now or what works again, not file names, refactors, or commit subjects.
 
 ```md
@@ -42,13 +42,14 @@ Perbaikan untuk halaman pesanan.
 - Tombol cetak berfungsi lagi di ponsel.
 ```
 
-- Build the package first. In the ZIP's `release.json`, check `title`, `description`, and that `notes` is the text of this version (`null` means the section is missing or empty):
+- Build the package first. In the ZIP's `release.json`, check `title`, `description`, and that `notes` is the text of this version (the build stops when the section is missing or empty):
 
 ```sh
 RELEASE_USECASE=<project> RELEASE_VERSION=<version> bun scripts/release.ts
 ```
 
-- `bun run release` does the tagging interactively (it needs a terminal; `--dry-run` stops before tagging), and shows the notes of the commit or asks when they are missing. An agent tags by hand: one tag per push (GitHub starts no workflow for a push of more than three tags), then `git ls-remote --tags origin <project>/v<version>`.
+- When you ask the user for permission to release (tag), show the exact text of this version's notes in the message of that question: it is what the catalog will show. If the text changes afterwards, show it again.
+- `bun run release` does the tagging interactively (it needs a terminal; `--dry-run` stops before tagging), shows the notes of the commit, and refuses when they are missing. An agent tags by hand: one tag per push (GitHub starts no workflow for a push of more than three tags), then `git ls-remote --tags origin <project>/v<version>`.
 
 ## Rules
 
