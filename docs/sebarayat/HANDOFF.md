@@ -3,8 +3,8 @@
 ## Where the work stands (2026-12-26)
 
 - Branch `usecase/sebarayat` of the starter's repository, in its own worktree `../websiap-starterkit-sebarayat`.
-- Released: `sebarayat/v0.1.2`. Phases 0 to 4 of [PLAN.md](PLAN.md) are complete.
-- Done after that release, for `sebarayat/v0.1.3`: three bug fixes found while taking screenshots, and one addition.
+- Released: `sebarayat/v0.1.3` on commit `0deb54012a` (2026-12-26); CI and the Release workflow passed. Nothing is waiting to be pushed or released. Phases 0 to 4 of [PLAN.md](PLAN.md) are complete.
+- New in 0.1.3:
   1. "Buat video" no longer fails with "Unsupported codec type.": the export picks a way the browser really has.
   2. The header of `/video` fits a phone (360 and 390 px).
   3. The first frame of a video without a cover shows the verse, so its thumbnail is not empty.
@@ -13,9 +13,8 @@
 
 ## Next
 
-1. Release `sebarayat/v0.1.3` (approved by the user; skill `websiap-release`).
-2. Try an export on a real iPhone (Safari) and a real Android phone: not proven yet, see below.
-3. After that: phase 6 (release gate) in PLAN; phase 5 is optional.
+1. Try an export on a real iPhone (Safari) and a real Android phone: not proven yet, see below.
+2. After that: phase 6 (release gate) in PLAN; phase 5 is optional.
 
 ## What exists
 
