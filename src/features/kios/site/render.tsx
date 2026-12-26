@@ -10,6 +10,8 @@ import { productViewOf, reviewsOf, storefrontOf } from '../public-cache'
 import { creatorName, NotFound, pagePath, productPath, ProductPageView, StorefrontPage, storePage } from './Storefront'
 import { CheckoutView, OrderView } from './Order'
 import { MemberArea, MemberSignIn } from './Member'
+import { purchaseId } from '../tracking'
+import { ThanksView } from './Thanks'
 import { ReviewsView } from './Ulasan'
 import { buyerHash } from '../http'
 
@@ -21,12 +23,12 @@ export async function renderStorefront(c: Context<Env>, slug: string | null) {
   const { page } = data
   if (!page) {
     c.status(404)
-    return storePage(c, { title: 'Halaman tidak ditemukan', path: c.req.path, cacheControl: 'no-store', noindex: true, theme }, <NotFound data={data} name={name} />)
+    return storePage(c, { title: 'Halaman tidak ditemukan', path: c.req.path, cacheControl: 'no-store', noindex: true, theme }, <NotFound profile={data.profile} name={name} />)
   }
   const title = page.home ? name : `${page.title} · ${name}`
   const now = Date.now()
   const cacheControl = cacheControlUntil(nextFlashChange(Object.values(data.products).map((p) => p.flash), now), now)
-  return storePage(c, { title, description: data.profile.about, path: pagePath(page), cacheControl, theme },
+  return storePage(c, { title, description: data.profile.about, path: pagePath(page), cacheControl, theme, tracking: data.tracking },
     <StorefrontPage data={{ ...data, page }} name={name} now={now} />)
 }
 
@@ -41,20 +43,21 @@ async function visibleProduct(c: Context<Env>, code: string) {
 function missingProduct(c: Context<Env>, data: ProductView) {
   c.status(404)
   return storePage(c, { title: 'Halaman tidak ditemukan', path: c.req.path, cacheControl: 'no-store', noindex: true, theme: data.profile.theme },
-    <NotFound data={{ profile: data.profile, pages: [], page: null, blocks: [], products: {} }} name={creatorName(data.profile, c)} />)
+    <NotFound profile={data.profile} name={creatorName(data.profile, c)} />)
 }
 
 /** A product page, or its checkout. */
 export async function renderProduct(c: Context<Env>, code: string, checkout = false) {
   const found = await visibleProduct(c, code)
   if (found instanceof Response) return found
-  const { data, name, theme, now } = found, { product } = data
+  const { data, name, theme, now } = found, { product } = data, { tracking } = data
+  const item = { code: product.code, title: product.title, quantity: 1, price: product.priceType === 'pwyw' ? product.suggestedPrice : atMoment(product, now).price }
   const cacheControl = cacheControlUntil(nextFlashChange([product.flash], now), now)
   if (checkout) {
-    return storePage(c, { title: `Checkout ${product.title} · ${name}`, path: `${productPath(product.code)}/checkout`, cacheControl, noindex: true, theme, script: 'checkout' },
+    return storePage(c, { title: `Checkout ${product.title} · ${name}`, path: `${productPath(product.code)}/checkout`, cacheControl, noindex: true, theme, script: 'checkout', tracking, view: { event: 'checkout', item } },
       <CheckoutView data={data} name={name} now={now} />)
   }
-  return storePage(c, { title: `${product.title} · ${name}`, description: plainText(product.description), path: productPath(product.code), cacheControl, theme, script: atMoment(product, now).sale ? 'product' : undefined },
+  return storePage(c, { title: `${product.title} · ${name}`, description: plainText(product.description), path: productPath(product.code), cacheControl, theme, script: atMoment(product, now).sale ? 'product' : undefined, tracking, view: { event: 'product', item } },
     <ProductPageView data={data} name={name} now={now} />)
 }
 
@@ -66,7 +69,7 @@ export async function renderReviews(c: Context<Env>, code: string) {
   if (!product.showReviews) return missingProduct(c, data)
   const asked = c.req.query('sebelum') ?? '', before = /^[1-9]\d{0,14}$/.test(asked) ? Number(asked) : null
   const page = await reviewsOf(product.id, before, () => database(c.env).kiosReviews(product.id, before))
-  return storePage(c, { title: `Ulasan ${product.title} · ${name}`, path: `${productPath(product.code)}/ulasan`, cacheControl: PUBLIC_CACHE_CONTROL, noindex: true, theme },
+  return storePage(c, { title: `Ulasan ${product.title} · ${name}`, path: `${productPath(product.code)}/ulasan`, cacheControl: PUBLIC_CACHE_CONTROL, noindex: true, theme, tracking: data.tracking },
     <ReviewsView product={product} page={page} first={before === null} zone={data.zone} profile={data.profile} name={name} />)
 }
 
@@ -77,11 +80,20 @@ export async function renderOrder(c: Context<Env>, number: string, secret: strin
   const name = creatorName(view.profile, c)
   if (!order) {
     c.status(404)
-    return storePage(c, { title: 'Halaman tidak ditemukan', path: c.req.path, cacheControl: 'no-store', noindex: true, theme: view.profile.theme },
-      <NotFound data={{ profile: view.profile, pages: [], page: null, blocks: [], products: {} }} name={name} />)
+    return storePage(c, { title: 'Halaman tidak ditemukan', path: c.req.path, cacheControl: 'no-store', noindex: true, theme: view.profile.theme, private: true },
+      <NotFound profile={view.profile} name={name} />)
   }
-  return storePage(c, { title: `Pesanan ${order.number} · ${name}`, path: c.req.path, cacheControl: 'no-store', noindex: true, theme: view.profile.theme, script: 'checkout' },
-    <OrderView order={order} secret={secret} zone={view.zone} profile={view.profile} name={name} />)
+  const paid = order.status === 'paid' && view.tracking
+    ? { mode: view.tracking.mode, id: await purchaseId(secret), total: order.total, items: order.items, message: order.successMessage } : null
+  return storePage(c, { title: `Pesanan ${order.number} · ${name}`, path: c.req.path, cacheControl: 'no-store', noindex: true, theme: view.profile.theme, script: 'checkout', private: true },
+    <OrderView order={order} secret={secret} zone={view.zone} profile={view.profile} name={name} paid={paid} />)
+}
+
+/** `/terima-kasih` (SPEC 20). */
+export async function renderThanks(c: Context<Env>) {
+  const { profile, tracking } = await storefrontOf(null, () => database(c.env).kiosStorefront(null))
+  const name = creatorName(profile, c)
+  return storePage(c, { title: `Terima kasih · ${name}`, path: '/terima-kasih', cacheControl: PUBLIC_CACHE_CONTROL, noindex: true, theme: profile.theme, tracking }, <ThanksView profile={profile} name={name} />)
 }
 
 /** Area Pembeli (`/member`, SPEC 11): the sign-in form, or the session's purchases. Never cached. */
@@ -89,7 +101,7 @@ export async function renderMember(c: Context<Env>) {
   const db = database(c.env)
   const [area, view] = await Promise.all([buyerHash(c).then((hash) => (hash ? db.kiosBuyerArea(hash) : null)), db.kiosOrderPage()])
   const name = creatorName(view.profile, c)
-  const meta = { path: '/member', cacheControl: 'no-store', noindex: true, theme: view.profile.theme, script: 'checkout' as const }
+  const meta = { path: '/member', cacheControl: 'no-store', noindex: true, theme: view.profile.theme, script: 'checkout' as const, private: true }
   return area
     ? storePage(c, { ...meta, title: `Pembelian Saya · ${name}` }, <MemberArea area={area} zone={view.zone} profile={view.profile} name={name} />)
     : storePage(c, { ...meta, title: `Area Pembeli · ${name}` }, <MemberSignIn profile={view.profile} name={name} />)

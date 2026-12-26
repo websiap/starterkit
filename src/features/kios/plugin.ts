@@ -18,6 +18,7 @@ import * as orders from './orders'
 import * as payments from './payments'
 import type { StatHit, StatPeriod } from './stat'
 import * as stats from './stats'
+import { trackingOf } from './trackings'
 import * as vouchers from './vouchers'
 import type { VoucherInput } from './voucher'
 
@@ -53,7 +54,7 @@ const plugin = definePlugin({
     kiosCreateOrder: write((ctx: RpcContext, code: string, input: CheckoutInput, clientKey: string, origin: string) =>
       orders.rescheduled(ctx, orders.createOrder(ctx.storage, code, input, clientKey, origin))),
     kiosOrder: read(({ sql }: RpcContext, number: string, secret: string) => orders.getPublicOrder(sql, number, secret)),
-    kiosOrderPage: read(({ sql }: RpcContext) => ({ profile: profile.getProfile(sql), zone: getSetting(sql, 'kios.timezone') })),
+    kiosOrderPage: read(({ sql }: RpcContext) => ({ profile: profile.getProfile(sql), zone: getSetting(sql, 'kios.timezone'), tracking: trackingOf(sql) })),
     kiosReportTransfer: write((ctx: RpcContext, number: string, secret: string, report: TransferReport, clientKey: string, origin: string) =>
       orders.rescheduled(ctx, orders.reportTransfer(ctx.storage, number, secret, report, clientKey, origin))),
     kiosListOrders: read(({ sql }: RpcContext, filter: OrderFilter) => orders.listOrders(sql, filter)),

@@ -271,3 +271,11 @@ a { color: inherit; }
 .k-stars input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .k-stars label:has(:checked), .k-stars label:has(~ label :checked) { color: #b7791f; }
 .k-stars label:has(:focus-visible) { outline: 3px solid var(--k-button); outline-offset: 1px; border-radius: 6px; }
+
+/* Tracking (SPEC 20): the footer's button, the consent bar, `/terima-kasih` */
+.k-privacy { padding: 0 1rem 1.5rem; text-align: center; } .k-privacy .k-link { font-size: .75rem; opacity: .6; }
+#k-consent-bar { position: fixed; inset: auto 0 0; z-index: 10; padding: 1rem max(1rem, calc(50% - 20rem)); display: grid; gap: .75rem; background: #fff; color: #1f2a24; box-shadow: 0 -2px 16px rgb(0 0 0 / .18); font-size: .875rem; }
+#k-consent-bar p { margin: 0; } #k-consent-bar div { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+#k-consent-bar button { min-height: 2.75rem; border: 2px solid var(--k-button); border-radius: var(--k-radius); background: #fff; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+body:has(#k-consent-bar) { padding-bottom: 9rem; }
+.k-thanks { display: grid; gap: .875rem; } .k-thanks .k-link { justify-self: center; } .k-thanks [hidden] { display: none; }

@@ -2,6 +2,7 @@
 // settings page. Duitku's keys are a visible section, since only the settings API stores an encrypted secret; the
 // payment page edits that same section through it. Pure: the admin bundle and the Durable Object both import this file.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
+import { GOOGLE_ID, META_ID, TRACKING_MODES } from './tracking'
 
 export const TIMEZONES = [
   { value: 'Asia/Jakarta', label: 'WIB (Asia/Jakarta)' },
@@ -15,6 +16,10 @@ const declaration = defineSettings({
     {
       id: 'kios-duitku', title: 'Pembayaran Online (Duitku)', order: 51, toggle: 'kios.online',
       description: 'QRIS, virtual account, dan e-wallet lewat akun Duitku Anda. Uji koneksi di menu Pembayaran.',
+    },
+    {
+      id: 'kios-tracking', title: 'Pelacakan iklan', order: 52,
+      description: 'Kunjungan dan pembelian untuk Meta dan Google. Halaman pesanan dan Area Pembeli tidak pernah dilacak. Angkanya bisa lebih rendah dari Statistik.',
     },
   ],
   settings: {
@@ -36,6 +41,21 @@ const declaration = defineSettings({
       section: 'kios-duitku', type: 'select', label: 'Mode', default: 'sandbox',
       options: [{ value: 'sandbox', label: 'Sandbox (uji coba)' }, { value: 'production', label: 'Produksi (uang sungguhan)' }],
       description: 'Sandbox dan produksi punya merchant code dan API key masing-masing.',
+    },
+    'kios.metaPixelId': {
+      section: 'kios-tracking', type: 'text', label: 'Meta Pixel ID', default: '', maxLength: 40,
+      validate: (value) => (!value || META_ID.test(value) ? null : 'Meta Pixel ID hanya angka, 6 sampai 20 digit.'),
+      description: 'Dari Meta Events Manager. Kosongkan untuk tidak memakai Meta Pixel. Biarkan "Automatic advanced matching" di Events Manager tetap mati: fitur itu bisa membaca isian formulir pembeli.',
+    },
+    'kios.googleId': {
+      section: 'kios-tracking', type: 'text', label: 'Google Analytics ID', default: '', maxLength: 40,
+      validate: (value) => (!value || GOOGLE_ID.test(value) ? null : 'Gunakan ID berformat G-XXXXXXXXXX.'),
+      description: 'ID pengukuran GA4. Kosongkan untuk tidak memakai Google Analytics.',
+    },
+    'kios.trackingMode': {
+      section: 'kios-tracking', type: 'select', label: 'Kapan pelacakan dimulai', default: 'ask',
+      options: Object.entries(TRACKING_MODES).map(([value, label]) => ({ value, label })),
+      description: 'Langsung berarti Meta dan Google menerima data kunjungan sebelum pengunjung diminta izin; menjelaskannya kepada pengunjung menjadi tanggung jawab Anda.',
     },
     'kios.uniqueCode': { section: 'kios', type: 'boolean', label: 'Kode unik transfer', default: true, hidden: true },
     'kios.expiryHours': { section: 'kios', type: 'number', label: 'Batas waktu bayar (jam)', default: 24, min: 1, max: 168, integer: true, hidden: true },

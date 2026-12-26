@@ -3,6 +3,7 @@ import type { SocialLink } from './profile'
 import type { Theme } from './theme'
 import type { ProductCard } from './product'
 import type { ProductPage } from './products'
+import type { Tracking } from './tracking'
 import type { ShopState } from './order'
 import type { ShownVoucher } from './voucher'
 
@@ -103,8 +104,9 @@ export type Storefront = {
   blocks: Omit<Block, 'pageId' | 'position' | 'visible'>[]
   /** The products of the page's product blocks, by product id; a deleted product is missing and its block not shown. */
   products: Record<number, ProductCard>
+  tracking: Tracking | null
 }
 
 /** A product page (`/p/:code`): null when the product is deleted, or its block or page hidden. */
 /** `vouchers`: shown on the product page and checkout while `today` (store time zone, at render) is inside their days. */
-export type ProductView = { profile: Profile; product: ProductPage | null; shop: ShopState; vouchers: ShownVoucher[]; zone: string }
+export type ProductView = { profile: Profile; product: ProductPage | null; shop: ShopState; vouchers: ShownVoucher[]; zone: string; tracking: Tracking | null }

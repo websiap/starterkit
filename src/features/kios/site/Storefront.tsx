@@ -11,15 +11,26 @@ import type { ImageBlockData, LinkBlockData, Profile, ProductView, Storefront, T
 import { priceText, rp, type ProductCard } from '../product'
 import { SOCIAL_KINDS, socialHref } from '../profile'
 import { initialsOf, themeClass, themeStyle, type Theme } from '../theme'
+import type { TrackedView, Tracking } from '../tracking'
 import { SocialIcon } from './icons'
+import { BEACON, SEARCH } from './inline'
+import { contentPolicy } from './policy'
 import { Rating, ReviewItems } from './Reviews'
 import { runningVouchers, voucherValue } from '../voucher'
+
+/** JSON for a data `<script>`; `<` is escaped so a value can never close the tag. */
+export const json = (value: unknown) => raw(JSON.stringify(value).replace(/</g, '\\u003c'))
 
 export const mediaUrl = (key: string) => `/media/${key}`
 export const pagePath = (page: { slug: string; home: boolean }) => (page.home ? '/' : `/h/${page.slug}`)
 
 /** `script`: the page loads site/checkout.ts (checkout, order pages, Area Pembeli) or site/produk.ts (a product on flash sale). */
-type Meta = { title: string; description?: string; path: string; cacheControl: string; noindex?: boolean; theme: Theme; script?: 'checkout' | 'product' }
+type Meta = { title: string; description?: string; path: string; cacheControl: string; noindex?: boolean; theme: Theme; script?: 'checkout' | 'product'
+  /** The tags this page may run (SPEC 20): null for none. */
+  tracking?: Tracking | null; view?: TrackedView
+  /** The order page and Area Pembeli: their policy allows no other host, and their address stays out of referrers. */
+  private?: boolean
+}
 
 /**
  * The document of every storefront page: its own small stylesheet (site/store.css), no app bundle, and the creator's
@@ -30,7 +41,10 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child) {
   const settings = c.get('publicSettings')
   const url = new URL(meta.path, c.req.url).toString()
   const description = (meta.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  const tracking = meta.private ? null : meta.tracking ?? null
   c.header('Cache-Control', meta.cacheControl)
+  c.header('Content-Security-Policy', await contentPolicy(meta.private ? 'private' : 'public', tracking, import.meta.env.DEV))
+  if (meta.private) c.header('Referrer-Policy', 'strict-origin')
   const page = <html lang="id" class={themeClass(meta.theme)} style={themeStyle(meta.theme)}>
     <head>
       <meta charset="UTF-8" />
@@ -49,9 +63,14 @@ export async function storePage(c: Context<Env>, meta: Meta, body: Child) {
       <Link href="/src/features/kios/site/store.css" rel="stylesheet" />
       {meta.script === 'checkout' && <Script src="/src/features/kios/site/checkout.ts" />}
       {meta.script === 'product' && <Script src="/src/features/kios/site/produk.ts" />}
+      {tracking && <Script src="/src/features/kios/site/lacak.ts" />}
     </head>
     <body>
       <main class="k-main">{body}</main>
+      {tracking && <>
+        <footer class="k-privacy"><button type="button" class="k-link" id="k-privacy">Pengaturan privasi</button></footer>
+        <script type="application/json" id="k-tracking">{json({ ...tracking, view: meta.view ?? null })}</script>
+      </>}
     </body>
   </html>
   return c.html('<!DOCTYPE html>' + await page.toString())
@@ -169,13 +188,9 @@ function rows(blocks: Storefront['blocks'], products: ProductsNow) {
   return out
 }
 
-// Product search (SPEC 4): hides the product blocks whose title does not hold the words typed. Small enough to inline.
-const SEARCH = `const q=document.getElementById('k-search'),none=document.getElementById('k-none');q.addEventListener('input',()=>{const w=q.value.toLowerCase().trim().split(/\\s+/).filter(Boolean);let n=0;for(const e of document.querySelectorAll('[data-product]')){const ok=w.every(x=>e.dataset.product.includes(x));e.hidden=!ok;if(ok)n++}document.querySelectorAll('.k-grid').forEach(g=>{g.hidden=![...g.querySelectorAll('[data-product]')].some(c=>!c.hidden)});none.hidden=n>0})`
 
-// The view and click beacon (SPEC 13), small enough to inline. One view per page shown (a prerendered page counts once it
-// is shown), and one click per link followed inside a block, also with the middle button. The editor's preview (a frame)
-// counts nothing. It says what was viewed or clicked, nothing about the visitor.
-const beacon = (kind: 'page' | 'product', target: number) => `(()=>{if(self!==top)return;const s=(kind,target)=>navigator.sendBeacon('/api/kios/hit',new Blob([JSON.stringify({kind,target})],{type:'application/json'}));const v=()=>s('${kind}',${target});document.prerendering?document.addEventListener('prerenderingchange',v,{once:true}):v();const k=e=>{if(e.type==='auxclick'&&e.button!==1)return;const a=e.target.closest('a'),b=a&&a.closest('[data-block]');if(b)s('block',Number(b.dataset.block))};addEventListener('click',k);addEventListener('auxclick',k)})()`
+const Beacon = ({ kind, target }: { kind: 'page' | 'product'; target: number }) =>
+  <script data-kind={kind} data-target={target} dangerouslySetInnerHTML={{ __html: BEACON }} />
 
 /** A storefront page: header, tabs (when more than one page shows), and the blocks showing now. */
 export function StorefrontPage({ data, name, now }: { data: Storefront & { page: NonNullable<Storefront['page']> }; name: string; now: number }) {
@@ -194,14 +209,14 @@ export function StorefrontPage({ data, name, now }: { data: Storefront & { page:
         : <Block block={row[0]} profile={data.profile} products={products} />) : <p class="k-empty">Belum ada isi di halaman ini.</p>}
       {hasProducts && <p id="k-none" class="k-empty" hidden>Produk tidak ditemukan.</p>}
     </div>
-    {hasProducts && <script>{raw(SEARCH)}</script>}
-    <script>{raw(beacon('page', data.page.id))}</script>
+    {hasProducts && <script dangerouslySetInnerHTML={{ __html: SEARCH }} />}
+    <Beacon kind="page" target={data.page.id} />
     <p class="k-foot">dibuat dengan Kioslink</p>
   </>
 }
 
-export function NotFound({ data, name }: { data: Storefront; name: string }) {
-  return <><Header profile={data.profile} name={name} /><div class="k-notfound"><h1>Halaman tidak ditemukan</h1><p>Halaman ini tidak ada atau sedang disembunyikan.</p><a href="/">Ke beranda</a></div></>
+export function NotFound({ profile, name }: { profile: Profile; name: string }) {
+  return <><Header profile={profile} name={name} /><div class="k-notfound"><h1>Halaman tidak ditemukan</h1><p>Halaman ini tidak ada atau sedang disembunyikan.</p><a href="/">Ke beranda</a></div></>
 }
 
 /** A product page (`/p/:code`): image, title, price, stock, description, and the buy button (SPEC 7, 8). */
@@ -236,7 +251,7 @@ export function ProductPageView({ data, name, now }: { data: ProductView & { pro
       <ReviewItems items={product.latest} zone={data.zone} />
       {product.reviews.count > product.latest.length && <a class="k-link" href={`${productPath(product.code)}/ulasan`}>Lihat semua ulasan</a>}
     </section>}
-    <script>{raw(beacon('product', product.id))}</script>
+    <Beacon kind="product" target={product.id} />
     <p class="k-foot">dibuat dengan Kioslink</p>
   </>
 }

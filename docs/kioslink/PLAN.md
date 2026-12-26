@@ -1,6 +1,6 @@
 # Kioslink: build plan
 
-Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 16, step 16.1 (14.5 waits for the user). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phases 0 to 9 done; released as `kioslink/v0.1.0` (2026-12-17). Version 2 (phases 10 to 17), approved on 2026-12-26: phase 17, step 17.1 (14.5 and 16.5 wait for the user). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -168,10 +168,10 @@ Exit: a buyer's stars show on the product, and a visitor who never bought cannot
 
 Reuse: donations at commit `d3d878b17` (removed from that branch on 2026-11-23 to cut its scope, still in git): `public/tracking-tags.ts` (consent before loading, both tags), `public/Tracking.tsx` (ids as JSON), `tracking.ts` (id rules), `tracking.test.ts` (no tag without an id, none on private pages). Its server events (Conversions API) stay out (decision 22). lms:`settings.ts` (GA id rule); its `site/Document.tsx` loads the tag without asking, so not that part. For the policy: vaultkit's `src/project/filters.ts` (`spaHeaders`: a hash for the inline script, the whole policy in the built app only) and `page-protection.test.ts`; it covers the starter's SPA pages, while the storefront sets its own headers in `storePage`.
 
-- [ ] 16.1 Policy and `Referrer-Policy` in `storePage`, before any tag: page data out of the inline scripts, hashes; the dev server gets a looser one, since Vite needs inline scripts. Browser pass of TC-47.
-- [ ] 16.2 Settings section with the mode; ids and mode in the cached storefront data; consent bar; "Pengaturan privasi".
-- [ ] 16.3 Events, `/terima-kasih`, purchase counted once.
-- [ ] 16.4 Browser check of every request, in both modes and after switching, with made-up ids.
+- [x] 16.1 Policy and `Referrer-Policy` in `storePage`, before any tag: page data out of the inline scripts, hashes; the dev server gets a looser one, since Vite needs inline scripts. Browser pass of TC-47.
+- [x] 16.2 Settings section with the mode; ids and mode in the cached storefront data; consent bar; "Pengaturan privasi".
+- [x] 16.3 Events, `/terima-kasih`, purchase counted once.
+- [x] 16.4 Browser check of every request, in both modes and after switching, with made-up ids.
 - [ ] 16.5 (user) The events seen in the user's own Meta Events Manager and GA4 "DebugView", with real ids.
 
 Exit: a creator sees visits and purchases in Meta and GA4 from people who agreed, and nothing leaves the order page or Area Pembeli. Tests: TC-43, TC-44, TC-45, TC-46, TC-47, TC-61, TC-62, TC-63.
@@ -219,3 +219,4 @@ Events and check-in (event), video courses (lms), supports (donations), blog (bl
 - 2026-12-26: Phase 14, import from lynk.id (TC-48 to TC-53): `lynk.ts`, `lynk-map.ts`, `import.ts`, `/admin/halaman/impor`. Tested with the documentation's examples and, in the browser (360 px and desktop), against a fake API. 14.5 (TC-54) waits for the user's own key.
 - 2026-12-26: Phase 15, reviews (TC-37 to TC-42): `review.ts`, `reviews.ts`, forms in Area Pembeli, `/p/:code/ulasan`, `/admin/ulasan`. Checked in the browser at 360 px and desktop: a review, the reply, stars on card and product page.
 - 2026-12-26: Reviews: a new review after deleting a hidden one starts hidden (TC-64, migration `kios_0013_review_holds`).
+- 2026-12-26: Phase 16, Meta Pixel and GA4 (TC-43 to TC-47, TC-61 to TC-63): `tracking.ts`, `site/{policy,inline,lacak}.ts`, `/terima-kasih`, settings section Pelacakan iklan. Checked in the browser on the built app with made-up ids: every request in both modes, after a refusal, and after switching; store, videos, checkout, Area Pembeli, and previews without a policy error. Duitku's own page was not opened. 16.5 waits for the user.

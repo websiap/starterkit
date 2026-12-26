@@ -1,16 +1,13 @@
 // The checkout (`/p/:code/checkout`, SPEC 8) and the buyer's order page (`/pesanan/:number?s=`, SPEC 9, 10). Rendered
 // on the server in the creator's theme; site/checkout.ts adds the live summary, the order request, and "Sudah Transfer".
-import { raw } from 'hono/html'
 import type { ProductView } from '../contract'
 import { checkoutProduct, METHOD_LABELS, methodsFor, quote, STATUS_LABELS, type PublicOrder, type ShopState } from '../order'
 import { rp } from '../product'
 import { formatTime } from '../time'
 import { runningVouchers, voucherValue } from '../voucher'
 import { initialsOf } from '../theme'
-import { FlashBox, mediaUrl, productPath } from './Storefront'
-
-/** Data for site/checkout.ts, safe inside a <script> element. */
-const json = (value: unknown) => raw(JSON.stringify(value).replace(/</g, '\\u003c'))
+import type { TrackedPurchase, TrackingMode } from '../tracking'
+import { FlashBox, json, mediaUrl, productPath } from './Storefront'
 
 export function Back({ href, profile, name }: { href: string; profile: ProductView['profile']; name: string }) {
   return <a class="k-back" href={href}>
@@ -147,7 +144,9 @@ function Steps({ order, secret, zone }: { order: PublicOrder; secret: string; zo
   }
 }
 
-export function OrderView({ order, secret, zone, profile, name }: { order: PublicOrder; secret: string; zone: string; profile: ProductView['profile']; name: string }) {
+export function OrderView({ order, secret, zone, profile, name, paid }: { order: PublicOrder; secret: string; zone: string; profile: ProductView['profile']; name: string
+  /** A paid order in a store with tracking: what `/terima-kasih` may count (SPEC 20). */
+  paid: (TrackedPurchase & { mode: TrackingMode }) | null }) {
   return <>
     <Back href="/" profile={profile} name={name} />
     <section class="k-card k-order">
@@ -164,6 +163,7 @@ export function OrderView({ order, secret, zone, profile, name }: { order: Publi
       </dl>
       <Steps order={order} secret={secret} zone={zone} />
     </section>
+    {paid && <script type="application/json" id="k-paid">{json(paid)}</script>}
     <p class="k-hint k-center">Simpan tautan halaman ini. Tautan yang sama juga dikirim ke email Anda.</p>
     <p class="k-foot">dibuat dengan Kioslink</p>
   </>

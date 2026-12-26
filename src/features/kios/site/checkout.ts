@@ -3,6 +3,7 @@
 // applies (order.ts); the server computes them again and decides.
 import { checkCheckout, methodsFor, quote, readCheckout, type CheckoutProduct, type ShopState } from '../order'
 import { rp } from '../product'
+import { CHOICE_KEY, COUNTED_KEY, mayTrack, PURCHASE_KEY, readChoice, type TrackedPurchase, type TrackingMode } from '../tracking'
 import { countdown } from './flash'
 import { normalizeCode, VOUCHER_MESSAGES, type VoucherTerms } from '../voucher'
 
@@ -254,6 +255,25 @@ function member(emailForm: HTMLFormElement) {
     email.focus()
   })
 }
+
+/**
+ * A paid order is counted on `/terima-kasih`, never here: this page's address holds the order's secret, and it runs no
+ * tag (SPEC 20). Opened once per order and browser, and only when the visitor's choice allows tracking.
+ */
+function countPurchase(box: HTMLElement) {
+  try {
+    const { mode, ...purchase } = JSON.parse(box.textContent!) as TrackedPurchase & { mode: TrackingMode }
+    const counted = JSON.parse(localStorage.getItem(COUNTED_KEY) ?? '[]') as string[]
+    if (self !== top || counted.includes(purchase.id) || !mayTrack(readChoice(localStorage.getItem(CHOICE_KEY), Date.now()), mode)) return
+    localStorage.setItem(COUNTED_KEY, JSON.stringify([...counted, purchase.id].slice(-50)))
+    sessionStorage.setItem(PURCHASE_KEY, JSON.stringify(purchase))
+    // After `load`: a navigation before it replaces this page in the history, and "Kembali ke pesanan" goes back to it.
+    const go = () => setTimeout(() => location.assign('/terima-kasih'), 0)
+    if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true })
+  } catch { /* no storage: nothing is counted */ }
+}
+const paidBox = $('k-paid')
+if (paidBox) countPurchase(paidBox)
 
 /** Area Pembeli's review forms (SPEC 19). The page is read again after each change. */
 function review(form: HTMLFormElement) {

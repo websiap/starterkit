@@ -8,6 +8,7 @@ import { getProfile } from './server'
 import { shopState } from './payments'
 import { toBlock } from './pages'
 import { getSetting } from '@/features/settings/server'
+import { trackingOf } from './trackings'
 import { shownVouchers } from './vouchers'
 
 /** A visible page by slug (null for the home page) with its visible blocks; `page` is null for a missing or hidden one. */
@@ -17,7 +18,7 @@ export function storefront(sql: SqlStorage, slug: string | null): Storefront {
       'SELECT id, slug, title, home FROM kios_pages WHERE visible = 1 ORDER BY position, id').toArray()
     const page = pages.find((p) => (slug === null ? p.home === 1 : p.slug === slug))
     const tabs = pages.map((p) => ({ slug: p.slug, title: p.title, home: p.home === 1 }))
-    if (!page) return { profile: getProfile(sql), pages: tabs, page: null, blocks: [], products: {} }
+    if (!page) return { profile: getProfile(sql), pages: tabs, page: null, blocks: [], products: {}, tracking: null }
     const blocks = sql.exec<Parameters<typeof toBlock>[0]>(
       `SELECT id, page_id, type, position, visible, highlight, wiggle, show_from, show_until, data, product_id
        FROM kios_blocks WHERE page_id = ? AND visible = 1 ORDER BY position, id`, page.id).toArray()
@@ -28,6 +29,7 @@ export function storefront(sql: SqlStorage, slug: string | null): Storefront {
       page: { id: page.id, slug: page.slug, title: page.title, home: page.home === 1 },
       blocks,
       products: Object.fromEntries(cardsOf(sql, blocks.flatMap((b) => (b.productId === null ? [] : [b.productId])))),
+      tracking: trackingOf(sql),
     }
   })
 }
@@ -42,5 +44,5 @@ export const reviewPage = (sql: SqlStorage, productId: number, before: number | 
 export const productView = (sql: SqlStorage, code: string): ProductView =>
   cached(sql, `p:${code}`, () => {
     const product = productPage(sql, code)
-    return { profile: getProfile(sql), product, shop: shopState(sql), vouchers: product ? shownVouchers(sql, product.id) : [], zone: getSetting(sql, 'kios.timezone') }
+    return { profile: getProfile(sql), product, shop: shopState(sql), vouchers: product ? shownVouchers(sql, product.id) : [], zone: getSetting(sql, 'kios.timezone'), tracking: trackingOf(sql) }
   })
