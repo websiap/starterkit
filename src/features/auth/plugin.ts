@@ -87,6 +87,15 @@ const plugin = definePlugin({
   );
   CREATE INDEX auth_verified_emails_user ON auth_verified_emails(user_id);`,
     },
+    {
+      // Member accounts an admin added by their Google email: the first Google login with it takes the account over and
+      // deletes the row (googleLogin in ./server.ts).
+      name: 'auth_0007_google_waiting',
+      sql: `CREATE TABLE auth_google_waiting (
+    email TEXT PRIMARY KEY CHECK(length(email) BETWEEN 3 AND 254),
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE
+  );`,
+    },
   ],
   rpc: {
     authStatus: read(({ storage, env }: RpcContext, token: string | null) => auth.authStatus(storage, token, !!env.SETUP_CODE)),
