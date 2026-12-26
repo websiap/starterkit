@@ -9,6 +9,7 @@ Versi ini memberi tahu Anda jika email toko gagal terkirim.
 - Setiap pesanan menunjukkan apakah emailnya sudah terkirim. Tombol "Kirim ulang email" kini juga ada untuk pesanan yang menunggu pembayaran.
 - Pembeli yang meminta kode Area Pembeli diberi tahu jika toko sedang bermasalah mengirim email.
 - Baru di Pengaturan, bagian Toko: "Email pemberitahuan toko". Pemberitahuan pesanan baru dan laporan transfer dikirim ke alamat ini. Jika kosong, pemberitahuan tetap dikirim ke email di profil admin seperti sebelumnya.
+- Halaman Backup kini menjelaskan bahwa foto dan file tidak ikut di dalam file backup. Simpan juga file aslinya.
 
 Yang perlu Anda lakukan: buka Beranda setelah memperbarui. Jika ada peringatan tentang email, ikuti petunjuknya.
 
