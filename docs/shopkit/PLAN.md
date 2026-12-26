@@ -212,8 +212,8 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
 - [x] 15b. **Checkout Links.** `buildCheckoutLink` next to `parseCheckoutLink`; menu Apps with tabs (`SectionNav`, `client.ts`, `PAGES`,
       `MENUS`); the page, reusing `AddProduct` from `OrderEdit.tsx`; `/checkout/new` keeps campaign parameters.
       Exit: a link made in admin opens Checkout with its items and coupon. Tests: TC-12, TC-13 (browser), TC-28 for this page.
-- [ ] 15c. **Sitemap and robots.** Copy the shape of `usecase/urunjawab` and `xml()` of `usecase/blog`; the separate cache that orders do not
-      clear, with the list of writes that do; the Worker's one-hour copy.
+- [x] 15c. **Sitemap and robots.** Copy the shape of `usecase/urunjawab` and `xml()` of `usecase/blog`; the separate cache that orders do not
+      clear, with the list of writes that do not; the Worker's one-hour copy.
       Exit: `/sitemap.xml` lists the public store and nothing else, and an order does not rebuild it. Tests: TC-16, TC-27 (sitemap).
 - [ ] 15d. **Reviews, server side.** Migration (`shopkit_reviews`, numbers on products), `review.ts` (pure: rules, when the form opens) and
       `reviews.ts` (Durable Object: save, delete, hide, show, reply, `tally`), from `usecase/kioslink`, with the order's secret instead
@@ -654,3 +654,7 @@ payment gateway (Duitku).
 - 2026-12-27: 15b (Checkout Links), browser only: no table, no new API route. Warnings come from `priceCart`, so they say what the buyer
   will see. The menu Apps opens with this one tab; Pelacakan (15g) and Google Merchant (15i) join it in `APP_LINKS`, `PAGES`, and
   `MENUS`. A new menu also needs its group and place in `src/project/config.ts`, or it lands beside Home.
+- 2026-12-27: 15c (sitemap and robots). `discoveryCacheOf` in `cache.ts` is the separate cache; the feed (15i) joins it. The list names the
+  writes that do **not** clear it, so a write added later clears it by default. Rows measured with 500 products: 517, plus about 500 for
+  an automatic catalog (3,018 in all before it stopped building cards). Tests that read `/sitemap.xml` call `forgetSitemap()` first:
+  the Worker's copy lives across tests.

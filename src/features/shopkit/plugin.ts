@@ -47,7 +47,8 @@ import type { AccountInput, CustomerInput, ResellerGroupInput, SignupInput } fro
 import type { CheckoutChoice, CheckoutInput, OrderEdit, PaymentAction, PaymentReport, PrintKind, ShippingAction } from './order'
 import type { PaymentSettings } from './payment'
 import * as store from './storefront'
-import { invalidateStorefrontCache, invalidatesStorefront } from './cache'
+import { invalidateAfter } from './cache'
+import { sitemapEntries } from './sitemap'
 import type { ProductInput } from './contract'
 import * as general from './general'
 import { migrations } from './migrations'
@@ -152,6 +153,7 @@ const plugin = definePlugin({
     shopkitStorePage: read(({ sql }: RpcContext, slug: string) => pages.storePageBySlug(sql, slug)),
     shopkitDeleteBundle: write(({ sql }: RpcContext, code: string) => bundles.deleteBundle(sql, code)),
     shopkitStoreBundle: read(({ sql }: RpcContext, slug: string, customerHash: string | null) => bundles.storeBundle(sql, slug, customerAuth.resellerGroupOf(sql, customerHash))),
+    shopkitSitemap: read(({ sql }: RpcContext) => sitemapEntries(sql)),
     shopkitStoreBundles: read(({ sql }: RpcContext) => bundles.storeBundles(sql)),
     shopkitRecordAbandoned: write((ctx: RpcContext, input: AbandonedInput, clientKey: string, customerHash: string | null, origin: string) =>
       expiry.rescheduled(ctx, abandoned.recordAbandoned(ctx.sql, input, clientKey, customerHash, origin))),
@@ -238,7 +240,7 @@ const plugin = definePlugin({
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   // Duitku's payment callback: signed, from its servers.
   serverApi: { prefix: '/api/webhook/duitku' },
-  afterWrite: (ctx, method) => { if (invalidatesStorefront(method)) invalidateStorefrontCache(ctx.sql) },
+  afterWrite: (ctx, method) => invalidateAfter(ctx.sql, method),
   alarm: (ctx) => expiry.runAlarm(ctx),
   adminAccess: (env, user, request) => adminAccess(env, user, request),
 })

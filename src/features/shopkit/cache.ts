@@ -6,6 +6,7 @@ import type { StoreBundleCard } from './bundle'
 import type { PageLink, StaticPage } from './page'
 import type { StoreCard } from './picker'
 import type { StorePo } from './po'
+import type { SitemapEntry } from './sitemap'
 import type { StoreHome, StoreList, StoreProductPage } from './storefront'
 
 export const PUBLIC_STORE_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300'
@@ -94,6 +95,35 @@ const NON_STOREFRONT_WRITES = new Set([
   'shopkitReducePo',
 ])
 
-export function invalidatesStorefront(method: string): boolean {
+// Writes about orders, buyers, and prices for some of them. They clear the storefront cache (stock may change), but not
+// what search engines and catalogs fetch: that may be an hour old (SPEC, "Cost and caching"), and is much to rebuild.
+// A new write is not in this list, so it clears both until someone decides otherwise.
+const NON_DISCOVERY_WRITES = new Set([
+  'shopkitCreateOrder', 'shopkitReportPayment', 'shopkitCancelOrder', 'shopkitRequestRefund',
+  'shopkitOrderPaymentAction', 'shopkitOrderStockAction', 'shopkitOrderShippingAction', 'shopkitEditOrder', 'shopkitDuplicateOrder',
+  'shopkitSaveDraft', 'shopkitDeleteDraft', 'shopkitFinalizeDraft',
+  'shopkitSaveCustomer', 'shopkitDeleteCustomer', 'shopkitApplyReseller', 'shopkitDecideReseller', 'shopkitSaveResellerGroup', 'shopkitDeleteResellerGroup',
+  'shopkitSaveDiscount', 'shopkitDeleteDiscount', 'shopkitSaveCourier', 'shopkitDeleteCourier',
+  'shopkitSavePo', 'shopkitActPo', 'shopkitFollowPo', 'shopkitDeletePo',
+])
+
+/** What search engines (and later product catalogs) fetch, apart from the storefront's cache: orders do not clear it. */
+type DiscoveryCache = { sitemap?: { at: number; entries: SitemapEntry[] } }
+const discoveries = new WeakMap<SqlStorage, DiscoveryCache>()
+
+export function discoveryCacheOf(sql: SqlStorage): DiscoveryCache {
+  let entry = discoveries.get(sql)
+  if (!entry) discoveries.set(sql, entry = {})
+  return entry
+}
+
+/** After a write method: forgets what it may have changed. */
+export function invalidateAfter(sql: SqlStorage, method: string): void {
+  if (!invalidatesStorefront(method)) return
+  invalidateStorefrontCache(sql)
+  if (!NON_DISCOVERY_WRITES.has(method)) discoveries.delete(sql)
+}
+
+function invalidatesStorefront(method: string): boolean {
   return !NON_STOREFRONT_WRITES.has(method)
 }

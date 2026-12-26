@@ -530,9 +530,10 @@ and `/terima-kasih`. Never on `/invoice/…`, `/akun/…`, `/konfirmasi`, `/chec
 
 ### Sitemap and robots
 
-- `/sitemap.xml`: home, `/produk`, products, categories and catalogs with at least one product, bundles, `/paket`, and public
-  Halaman Tambahan. Products and pages have their last change. Left out: hidden, link-only, and archived products, those with "hide from
-  search", sold-out ones while the store hides them, reviews pages, and searches.
+- `/sitemap.xml`: home, `/produk`, products, categories and catalogs with at least one product, bundles, `/paket` when there is one, and
+  public Halaman Tambahan. Products, bundles, and pages have their last change. Left out: hidden, link-only, and archived products,
+  those with "hide from search" or without a price, sold-out ones while the store hides them, PO List pages, reviews pages, and
+  searches. At most 50,000 addresses, the limit of the format.
 - `/robots.txt`: names the sitemap and keeps `/admin`, `/api/`, `/akun`, `/checkout`, `/invoice/`, `/keranjang`, and `/feed/` out.
 - Always on; no setting. Addresses come from the request, so a store on two domains answers each with its own.
 
@@ -625,12 +626,15 @@ Rows for a store with 500 products, 3 images and 4 combinations each. Limits: 5,
 | `/produk/:slug/ulasan` | First page in Durable Object memory; 60 seconds in the browser | At most 21 reviews per page, by the last id, not `OFFSET` |
 | Saving a review | It changes the stars on the cached cards and drops only that product's page, not the whole cache | About 6 written |
 | Tracking | Ids are in the HTML, the same for everyone, so pages stay publicly cached | 0; per counted order 1 written, 1 request, and the page `/terima-kasih` |
-| `/sitemap.xml`, `/robots.txt` | 1 hour in the browser and in the Worker's memory; Durable Object memory | About 1,500 per rebuild |
+| `/sitemap.xml` | 1 hour in the browser, in the Worker's memory, and in the Durable Object's | Measured: 517 per rebuild with 500 products, and about 500 more for each automatic catalog |
+| `/robots.txt` | 1 hour in the browser | 0 |
 | The feed | Durable Object memory, up to 1 hour | About 7,500 per rebuild |
 | Checkout Links, Lacak | | 0 for links; the few courier rows for Lacak |
 
 - The sitemap and feed have their own cache. A write to products, categories, catalogs, bundles, pages, or settings clears it. **An
-  order does not**, so stock in the feed may be an hour old; catalogs fetch it about once a day.
+  order does not** (`NON_DISCOVERY_WRITES` in `cache.ts` lists such writes; one not listed clears it), so stock in the feed may be
+  an hour old; catalogs fetch it about once a day. The Worker's copy of the sitemap is not cleared by a write: a new product is
+  in it within an hour, or two when a browser or crawler also kept its copy.
 - Memory is lost when the Durable Object sleeps. Three services fetching the feed every hour, always rebuilt, read 540,000
   rows a day: 11% of the limit. Only holders of the address can cause it.
 - 100,000 visits a day add no rows. 1,000 orders and 200 reviews a day write about 2,200 rows more.

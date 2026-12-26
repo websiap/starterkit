@@ -7,24 +7,27 @@ migration, notes in `src/project/release-notes.md`). Phases 0 to 10, 12, 14 (PO 
 of [PLAN.md](PLAN.md) are done; its log says what each step built and where. Phase 11 (Import from Berdu) is put off by the user.
 
 **Current goal: Paket A, "promosi dan kepercayaan"** (SPEC.md, "Paket A", approved by the user on 2026-12-27 with all five
-recommendations; PLAN.md, Phase 15). Built: 15a (Lacak) and 15b (Checkout Links). The user asked for 15a, 15b, and 15c, then a stop. Committed locally, one
-commit per step, not pushed. One new migration: `shopkit_0039_tracking_url`.
+recommendations; PLAN.md, Phase 15). Built: 15a (Lacak), 15b (Checkout Links), and 15c (sitemap and robots): all the user asked for, so the work
+stopped there. Committed locally, one commit per step, not pushed; nothing half-done. One new migration: `shopkit_0039_tracking_url`.
 
-Last run: `check` passes; full test run: 1,100 passed, 8 skipped. TC-13 was seen in Chromium: a link made in Apps > Checkout Links opened
-Checkout with its two items, the coupon applied, and `utm_source` and `fbclid` still in the address, on desktop and at 360 px.
-Not seen in the browser: the menu of a limited staff account (its rules are tested).
+Last run (2026-12-27): `check` passes; full test run: 1,105 passed, 8 skipped. Seen in Chromium on desktop and at 360 px: Lacak on the
+invoice page and in the order detail; a link made in Apps > Checkout Links opening Checkout with its items, coupon, `utm_source`,
+and `fbclid` (TC-13). `/sitemap.xml` of the dev server is valid XML (`xmllint`).
+Not checked: the sidebar of a limited staff account in the browser (its rules are tested), the "Order Dikirim" email arriving with its
+link, a real resi, and a search engine reading the sitemap of a deployed store.
 
 **Lacak, which couriers are proved** (each courier's own site, opened on 2026-12-27 with the made-up number CONTOH0012345678, desktop and
 phone; nobody tried a real resi, so no page with a real status was seen):
 
 - The number in the address works: J&T, AnterAja, Pos Indonesia, TIKI, Ninja, Lion Parcel, SPX, ID Express.
+  TIKI was seen on desktop only: its site refuses a headless browser (403), which the phone check used.
 - Only the tracking page, number copied: JNE (form with Turnstile), SiCepat (ignores the address), Wahana (captcha).
 
 Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
 
 ## Next
 
-1. **PLAN.md, Phase 15, step 15c** (sitemap and robots).
+1. **PLAN.md, Phase 15, step 15d** (reviews, server side; migration `shopkit_0040`), once the user says to go on.
 2. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
 3. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
    is fetched "otomatis, sekali, saat Home toko baru dibuka", and three points of "What does not work yet" are gone.
@@ -70,6 +73,8 @@ copy, and orders store full region names so code changes cannot break them.
   (alhikmah@example.com / Agen-Rahasia-1).
 - A new `/api/admin/shopkit` route needs a rule in `permissions.ts`; without one, limited staff are refused.
 - Product lists are cached in Durable Object memory (`cache.ts`); searches are not, and pages may be a minute old.
+- The sitemap (and later the feed) has its own cache that orders do not clear: `NON_DISCOVERY_WRITES` in `cache.ts`. A new menu needs its
+  group and place in `src/project/config.ts` too.
 - A new write that changes orders or stock outside a `write(...)` method (the alarm, `steps`) must call
   `invalidateStorefrontCache` itself: `afterWrite` does not run for it.
 - The "local data" notes below describe the computer they were made on (macOS); another computer starts with its own.

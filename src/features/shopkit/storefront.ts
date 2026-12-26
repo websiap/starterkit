@@ -30,7 +30,7 @@ const CARD = `p.slug, p.name, p.price_min AS priceMin, p.price_max AS priceMax, 
 const ORDER: Record<StoreSort, string> = { terbaru: 'p.created_at DESC, p.id DESC', termurah: 'p.price_min, p.id DESC', termahal: 'p.price_max DESC, p.id DESC' }
 
 /** Products a list may show: public, priced, and not sold out when the store hides sold-out products. */
-const listable = (sql: SqlStorage) => `p.visibility = 'public' AND p.price_min IS NOT NULL${getSetting(sql, 'shopkit.outOfStock') === 'hide' ? ` AND NOT (${SOLD_OUT})` : ''}`
+export const listable = (sql: SqlStorage) => `p.visibility = 'public' AND p.price_min IS NOT NULL${getSetting(sql, 'shopkit.outOfStock') === 'hide' ? ` AND NOT (${SOLD_OUT})` : ''}`
 
 type CardRow = Omit<StoreCard, 'soldOut' | 'preorder'> & { soldOut: number; preorderDays: number | null; preorderDate: string | null }
 /** Row to card; the estimate only while the store offers Pre Order. */
@@ -91,6 +91,11 @@ function catalogCards(sql: SqlStorage, row: CatalogRow): StoreCard[] {
   setBounded(catalogs, row.slug, result)
   return result
 }
+
+/** The catalogs a visitor finds something in, by slug. Looks for one product each; the cards are not needed here. */
+export const storeCatalogs = (sql: SqlStorage): string[] =>
+  sql.exec<CatalogRow>('SELECT * FROM shopkit_catalogs ORDER BY created_at, id').toArray().filter((row) =>
+    sql.exec(`SELECT 1 FROM shopkit_products p WHERE p.id IN (SELECT value FROM json_each(?)) AND ${listable(sql)} LIMIT 1`, JSON.stringify(catalogIds(sql, row))).toArray().length > 0).map((row) => row.slug)
 
 export function storeCatalog(sql: SqlStorage, slug: string, page = 1): (StorePage & { name: string; slug: string }) | null {
   const row = sql.exec<CatalogRow>('SELECT * FROM shopkit_catalogs WHERE slug = ?', slug).toArray()[0]
