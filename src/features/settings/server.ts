@@ -45,7 +45,7 @@ async function openStored(keyHex: string, key: string, valueJson: string): Promi
 
 /**
  * Server-only: the plaintext of a secret setting, or null when none is set. An environment
- * variable named by the declaration wins over the saved value. Never send the result to a client.
+ * variable named by the declaration wins over the saved value, which is ignored when the project hides the setting. Never send the result to a client.
  * Throws when a saved value must be decrypted and SETTINGS_KEY is missing or malformed.
  */
 export async function getSecret(storage: Storage, env: object, key: string, registry: Registry = defaultRegistry): Promise<string | null> {
@@ -54,6 +54,7 @@ export async function getSecret(storage: Storage, env: object, key: string, regi
   if (definition.type !== 'secret') throw new Error(`"${key}" is not a secret.`)
   const fromEnv = definition.env ? envString(env, definition.env) : undefined
   if (fromEnv) return fromEnv
+  if (registry.fixed.has(key)) return null
   const row = storage.sql.exec<{ value: string }>('SELECT value FROM settings WHERE key = ?', key).toArray()[0]
   if (!row) return null
   const keyHex = envString(env, 'SETTINGS_KEY')
