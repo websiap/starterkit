@@ -205,7 +205,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
   - `Statistik & Biaya` (`/admin/costs`): AI use by purpose and by model, model pricing table, monthly USD budget cap.
   - `Pengaturan` (`/admin/settings`): starter settings with SapaBot's scheduled work, campaign cap, and semantic search, the channels' credentials, and Cal.com. The AI's settings are in Agen Saya.
   - `Pengguna`, `Backup`, `Tampilan` (from starter).
-- **Between `/app` and `/admin`** a link is a plain `<a href>` (or `window.location`): they are two bundles, and a router link finds no page. The Tim CS gets no link to `/admin`. `links.test.ts` holds both.
+- **Between `/app` and `/admin`** a link is a plain `<a href>` (or `window.location`): they are two bundles. (The starter also repairs a router link by loading the page again.) The Tim CS gets no link to `/admin`. `links.test.ts` holds both.
 
 ### Optional Control-Plane API (`/api/control/*`)
 - Guarded by `CONTROL_PLANE_TOKEN` (Bearer, fail-closed): `GET /api/control/health` and `GET /api/control/metrics?range=7d|30d|all`.
