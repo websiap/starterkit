@@ -1,6 +1,7 @@
 // SQLite helpers for Phase 6 automation (insights, customer facts, flywheel suggestions, follow-ups, watchdog, purge).
 // Runs inside Durable Object `Db`.
 import { getSetting } from '@/features/settings/read'
+import { claimWebhookRequestId } from '../conversations'
 import type { AutonomyLevel, ImprovementSuggestion, InsightRow, Resolution, Sentiment, SuggestionPayload } from '../contract'
 
 export const IDLE_FOR_INSIGHTS_MS = 3 * 60 * 60 * 1000 // 3h
@@ -169,12 +170,14 @@ export function getCustomerFacts(sql: SqlStorage, conversationId: string, limit 
     .map(r => r.fact)
 }
 
+/** Questions the bot could not answer, without those that have a proposal already, whatever became of it. */
 export function listMissedKbQuestions(sql: SqlStorage, sinceMs: number, limit = 10): { question: string; n: number }[] {
   return sql
     .exec<{ question: string; n: number }>(
       `SELECT missed_kb AS question, COUNT(*) AS n
        FROM sb_conversation_insights
        WHERE missed_kb IS NOT NULL AND TRIM(missed_kb) != '' AND analyzed_at >= ?
+         AND NOT EXISTS (SELECT 1 FROM sb_improvement_suggestions s WHERE s.kind = 'kb_entry' AND s.fingerprint = missed_kb)
        GROUP BY missed_kb
        ORDER BY n DESC
        LIMIT ?`,
@@ -184,19 +187,43 @@ export function listMissedKbQuestions(sql: SqlStorage, sinceMs: number, limit = 
     .toArray()
 }
 
-export function listRecentTakeoverConvs(sql: SqlStorage, sinceMs: number, limit = 10): { conversation_id: string; display_name: string | null }[] {
+/**
+ * Conversations where the team wrote, the latest first, without those that have a proposal already and those where the
+ * AI found no lesson up to the team's last message (`last_at`).
+ */
+export function listRecentTakeoverConvs(sql: SqlStorage, sinceMs: number, limit = 10): { conversation_id: string; display_name: string | null; last_at: number }[] {
   return sql
-    .exec<{ conversation_id: string; display_name: string | null }>(
-      `SELECT DISTINCT m.conversation_id, c.display_name
+    .exec<{ conversation_id: string; display_name: string | null; last_at: number }>(
+      `SELECT m.conversation_id, c.display_name, MAX(m.created_at) AS last_at
        FROM sb_messages m
-       LEFT JOIN sb_conversations c ON c.id = m.conversation_id
+       JOIN sb_conversations c ON c.id = m.conversation_id
        WHERE m.role = 'owner' AND m.created_at >= ?
-       ORDER BY m.created_at DESC
+         AND m.created_at > COALESCE(c.lesson_checked_at, 0)
+         AND NOT EXISTS (SELECT 1 FROM sb_improvement_suggestions s WHERE s.kind = 'leccion' AND s.fingerprint = m.conversation_id)
+       GROUP BY m.conversation_id
+       ORDER BY last_at DESC
        LIMIT ?`,
       sinceMs,
       limit,
     )
     .toArray()
+}
+
+export function noLessonIn(sql: SqlStorage, conversationId: string, upTo: number) {
+  sql.exec('UPDATE sb_conversations SET lesson_checked_at = ? WHERE id = ?', upTo, conversationId)
+}
+
+// --- One run at a time ------------------------------------------------------
+
+/** Longer than a run by hand can take; one that was cut off blocks the button no longer than this. */
+const AI_RUN_MS = 10 * 60_000
+/** The rest after a run, so that pressing again and again does not spend the owner's money. */
+export const AI_REST_MS = 60_000
+
+/** False while another run of this kind goes on, or one just ended: two at once would pay twice for the same rows. */
+export const claimAiRun = (sql: SqlStorage, kind: string, now = Date.now()) => claimWebhookRequestId(sql, `ai-run:${kind}`, AI_RUN_MS, now)
+export function endAiRun(sql: SqlStorage, kind: string, now = Date.now()) {
+  sql.exec('UPDATE sb_rate SET reset_at = ? WHERE key = ?', now + AI_REST_MS, `ai-run:${kind}`)
 }
 
 // --- Flywheel Suggestions & Learned Lessons ---------------------------------

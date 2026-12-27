@@ -1,8 +1,6 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
+import { runByHand } from '@/features/sapabot/automation/by-hand'
 import { analyzePendingConversations } from '@/features/sapabot/automation/insights'
 
-export const POST: Handler<Env> = async (c) => {
-  const result = await analyzePendingConversations(c.env, { limit: 10 })
-  return c.json(result)
-}
+export const POST: Handler<Env> = (c) => runByHand(c, 'analysis', () => analyzePendingConversations(c.env, { limit: 10 }), result => result.analyzed)

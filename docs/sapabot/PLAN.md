@@ -133,6 +133,8 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
   Exit: a Telegram bot is connected with the token alone, and nobody else can send messages in. Tests: `telegram-connection.test.ts`, `jobs.test.ts`, and the last part of `inbound.test.ts`.
 - [x] **8.11c The nightly analysis is off at first**, approved by the user on 2026-12-27: `sapabot.nightlyAnalysis`, a switch on Perbaikan Otomatis. SPEC section 5 (automated loops). No migration.
   Exit: with the switch off a night asks no AI and still deletes old messages. Tests: `jobs.test.ts`, "the nightly analysis".
+- [x] **8.11d What the AI costs**, approved by the user on 2026-12-27: every request counts, the cap holds for background work, the search asks nothing twice, only the Pemilik sets the night, the buttons say why nothing came. SPEC sections 3 (Budget Guard) and 5. Migration `sapabot_0009_ai_usage`.
+  Exit: `ai-costs.test.ts`; the update from v0.1.2 keeps the month's cost.
 - [ ] **8.12 Real channels.** TC-34 with the user's accounts; update `installer.json` and the handoff. The Graph API version pinned in `channels/whatsapp.ts` (v21.0) ends on [2027-01-21](https://developers.facebook.com/docs/graph-api/changelog/versions); Meta then runs its calls on the next version, so nothing stops at once. Raise it here, where the real account shows that the new version works. Send to a `recipient` as well: Meta names no lowest version for it.
 
 ## Later
@@ -150,6 +152,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-27**: Step 8.11d built. 13 faults put in on purpose were each caught; screens checked at 360, 390, and 1280 px as both roles, light and dark; v0.1.2 with data updated in place.
 - **2026-12-27**: Step 8.11c built: the nightly analysis, the search for improvements, and Copilot run only when the owner switches them on. The pages, the settings, and the notes of 0.1.3 say so.
 - **2026-12-27**: Step 8.11b built. Telegram connects itself and refuses every call without its secret; an installation without one gets it by itself. Stickers, photos, and files stay in the Inbox and get an answer; the recurring jobs start by themselves; the deletion after 90 days runs in portions; natural ways to ask for a person; no more claim that WhatsApp replies are free. 13 faults put in on purpose were each caught. Screens checked at 390 and 1280 px, light and dark, against a program that plays Telegram; no real account used.
 - **2026-12-26**: Public signup closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count (an account reads every conversation and lead and writes to customers). Test: `closed-signup.test.ts`. Release notes for 0.1.3 written; they also describe auto replies, which that version would carry.

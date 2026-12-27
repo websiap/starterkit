@@ -2,13 +2,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, ExternalLink, RefreshCw, Sparkles, Wand2 } from 'lucide-react'
+import { BarChart3, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
 import { request } from '@/ui/shared'
 import type { InsightRow } from '../contract'
+import { ReportTabs } from './ReportTabs'
+import { Warning } from './ReplyForm'
 
 const SENTIMENT_LABEL: Record<string, string> = {
   positive: 'Positif',
@@ -27,19 +29,21 @@ const RESOLUTION_LABEL: Record<string, string> = {
 export default function InsightsPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['sapabot', 'insights'],
-    queryFn: () => request<{ items: InsightRow[]; pending: number; nightlyAnalysis: boolean }>('/api/sapabot/insights'),
+    queryFn: () => request<{ items: InsightRow[]; pending: number; nightlyAnalysis: boolean; noAi: string | null }>('/api/sapabot/insights'),
   })
   const [running, setRunning] = useState(false)
 
   async function analyzeNow() {
     setRunning(true)
     try {
-      const res = await request<{ analyzed: number; errors: number; pending: number }>(
+      const res = await request<{ analyzed: number; pending: number; problem: string | null }>(
         '/api/sapabot/insights/analyze',
         'POST',
         {},
       )
-      toast.success(`Analisis selesai: ${res.analyzed} percakapan dinilai (${res.pending} tersisa).`)
+      const result = `${res.analyzed} percakapan dinilai (${res.pending} tersisa).`
+      if (res.problem) toast.warning(`${result} Sebagian belum: ${res.problem}`)
+      else toast.success(`Analisis selesai: ${result}`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menjalankan analisis.')
     } finally {
@@ -52,20 +56,7 @@ export default function InsightsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-1 border-b pb-2">
-        <Button asChild size="sm" variant="secondary">
-          <Link to="/app/insights">
-            <BarChart3 className="mr-1.5 h-4 w-4" />
-            Wawasan Percakapan
-          </Link>
-        </Button>
-        <Button asChild size="sm" variant="ghost">
-          <Link to="/app/improvements">
-            <Wand2 className="mr-1.5 h-4 w-4" />
-            Perbaikan Otomatis
-          </Link>
-        </Button>
-      </div>
+      <ReportTabs />
 
       <PageHeader
         title="Wawasan Percakapan"
@@ -77,6 +68,8 @@ export default function InsightsPage() {
           </Button>
         }
       />
+
+      {data?.noAi && <Warning>Analisis tidak bisa berjalan sekarang. {data.noAi}</Warning>}
 
       {isLoading ? (
         <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">Memuat wawasan…</div>

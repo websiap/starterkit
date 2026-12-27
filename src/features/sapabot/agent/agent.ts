@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import {
-  attachmentLine, type ChannelConfig, type ChannelId, type IncomingAttachment, type IncomingMessage, type ModelTier, type ReceivedMessage,
+  attachmentLine, type AiCall, type ChannelConfig, type ChannelId, type IncomingAttachment, type IncomingMessage, type ModelTier, type ReceivedMessage,
 } from '../contract'
 import { NEW_MEMORY, type AutoMemory } from '../auto/limits'
 import { DAILY_CAP_MESSAGE, SPAM_SNOOZE_MS } from '../conversations'
@@ -354,9 +354,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const chatMessages: ChatMessage[] = chatHistory([...earlier, { role: 'user', content: combined }]).slice(-HISTORY_MESSAGES)
 
     let assistantText = ''
-    let totalInput = 0
-    let totalCached = 0
-    let totalOutput = 0
+    const calls: AiCall[] = []
     let usedModelId = primary.modelId
     const toolCallsMade: { toolName: string; input: unknown }[] = []
     let bestKbScore = state.lastSearchKbScore
@@ -374,11 +372,8 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
             tools,
             temperature: aiCfg.temperature,
           },
-          { signal: AbortSignal.timeout(30_000) },
+          { signal: AbortSignal.timeout(30_000), onUsage: call => calls.push(call) },
         )
-        totalInput += res.usage.input
-        totalCached += res.usage.cached
-        totalOutput += res.usage.output
         usedModelId = res.modelId
 
         if (res.toolCalls.length === 0) {
@@ -417,7 +412,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       assistantText = 'Maaf, terjadi gangguan sementara di sisi kami. Silakan coba lagi beberapa saat.'
     }
 
-    const costUsd = costOfUsage(usedModelId, { input: totalInput, cached: totalCached, output: totalOutput }, aiCfg.customPrices)
+    const total = (key: keyof AiCall['usage']) => calls.reduce((sum, { usage }) => sum + usage[key], 0)
     const stored = await db.sapabotFinishTurn(
       {
         conversationId: convId,
@@ -425,12 +420,13 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
         content: assistantText,
         toolCalls: toolCallsMade,
         modelUsed: usedModelId,
-        inputTokens: totalInput,
-        outputTokens: totalOutput,
-        cachedInputTokens: totalCached,
-        costUsd,
+        inputTokens: total('input'),
+        outputTokens: total('output'),
+        cachedInputTokens: total('cached'),
+        costUsd: calls.reduce((sum, { model, usage }) => sum + costOfUsage(model, usage, aiCfg.customPrices), 0),
       },
       ownPause,
+      calls,
     )
     await done({ toolCallsInLast2Turns: toolCallsMade.length, lastSearchKbScore: bestKbScore })
     // A pause began while the AI worked: the team has the conversation now.

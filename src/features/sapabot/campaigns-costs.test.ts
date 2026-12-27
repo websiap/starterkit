@@ -54,16 +54,7 @@ describe('sapabot Phase 7 campaigns, tracked links, costs, and agent toggles', (
   it('tracks model costs, updates monthly budget & custom prices, and toggles tools + global pause', async () => {
     const { cookie } = await bootstrapAdmin()
     const db = database(env)
-    const conv = await db.sapabotGetOrCreateConv('gowa', '628999@s.whatsapp.net', 'Dewa')
-    await db.sapabotAppendMessage({
-      conversationId: conv.id,
-      role: 'assistant',
-      content: 'Halo!',
-      modelUsed: 'gpt-4o-mini',
-      inputTokens: 1000,
-      outputTokens: 200,
-      costUsd: 0.00027,
-    })
+    await db.sapabotRecordAiUsage('answer', [{ model: 'gpt-4o-mini', usage: { input: 1000, cached: 0, output: 200 } }])
 
     const budgetRes = await call('/api/admin/sapabot/costs/budget', {
       method: 'PUT',
@@ -83,11 +74,11 @@ describe('sapabot Phase 7 campaigns, tracked links, costs, and agent toggles', (
     expect(reportRes.status).toBe(200)
     const report = (await reportRes.json()) as {
       monthlyBudgetUsd: number
-      byModel: Array<{ model_used: string; turns: number }>
+      byModel: Array<{ model: string; calls: number }>
       customPrices: Array<{ model_id: string }>
     }
     expect(report.monthlyBudgetUsd).toBe(25)
-    expect(report.byModel.some(m => m.model_used === 'gpt-4o-mini' && m.turns === 1)).toBe(true)
+    expect(report.byModel.some(m => m.model === 'gpt-4o-mini' && m.calls === 1)).toBe(true)
     expect(report.customPrices.some(p => p.model_id === 'custom-llm')).toBe(true)
 
     // Tool toggle & global pause

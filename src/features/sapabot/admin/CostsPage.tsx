@@ -7,6 +7,7 @@ import { PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
 import { Button } from '@/ui/components/button'
 import { request } from '@/ui/shared'
+import { AI_PURPOSES } from '../contract'
 import type { CostReport } from '../costs'
 
 export default function CostsPage() {
@@ -64,6 +65,7 @@ export default function CostsPage() {
     }
   }
 
+  const byPurpose = data?.byPurpose ?? []
   const byModel = data?.byModel ?? []
   const customPrices = data?.customPrices ?? []
 
@@ -71,7 +73,7 @@ export default function CostsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Statistik & Biaya AI"
-        description="Pantau pemakaian token per model, atur batas biaya bulanan (Budget Guard), dan sesuaikan tarif model kustom."
+        description="Lihat untuk apa kunci AI Anda dipakai, atur batas biaya bulanan, dan sesuaikan tarif model."
       />
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -99,9 +101,35 @@ export default function CostsPage() {
             <Button type="submit" size="sm" disabled={savingBudget}>Simpan</Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Saat batas tercapai, bot otomatis turun ke model hemat (fast) agar tetap bisa melayani pelanggan.
+            Saat batas tercapai, analisis, pencarian perbaikan, dan tindak lanjut otomatis berhenti. Jawaban ke pelanggan mengikuti
+            pilihan Anda di Pengaturan: pakai model hemat, atau hentikan AI.
           </p>
         </form>
+      </div>
+
+      <div className="rounded-lg border bg-card">
+        <div className="space-y-1 border-b px-4 py-3">
+          <h2 className="text-sm font-semibold">Dipakai untuk Apa, 30 Hari Terakhir</h2>
+          <p className="text-xs text-muted-foreground">
+            Perkiraan dari jumlah token yang dilaporkan penyedia AI. Pesan suara dan pencarian semantik memakai Cloudflare AI di akun
+            Cloudflare Anda, bukan kunci ini, jadi tidak dihitung di sini.
+          </p>
+        </div>
+        {byPurpose.length === 0 ? (
+          <p className="p-6 text-center text-sm text-muted-foreground">Belum ada pemakaian AI.</p>
+        ) : (
+          <ul className="divide-y text-sm">
+            {byPurpose.map(r => (
+              <li key={r.purpose} className="flex items-center justify-between gap-4 px-4 py-2">
+                <span className="min-w-0">
+                  {AI_PURPOSES[r.purpose as keyof typeof AI_PURPOSES] ?? r.purpose}
+                  <span className="block text-xs text-muted-foreground">{r.calls.toLocaleString('id-ID')} permintaan</span>
+                </span>
+                <span className="font-medium tabular-nums">${r.cost_usd.toFixed(5)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="rounded-lg border bg-card">
@@ -116,7 +144,7 @@ export default function CostsPage() {
               <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
                 <tr>
                   <th className="px-4 py-2">Model</th>
-                  <th className="px-4 py-2">Putaran</th>
+                  <th className="px-4 py-2">Permintaan</th>
                   <th className="px-4 py-2">Input</th>
                   <th className="px-4 py-2">Cached</th>
                   <th className="px-4 py-2">Output</th>
@@ -125,9 +153,9 @@ export default function CostsPage() {
               </thead>
               <tbody className="divide-y">
                 {byModel.map(r => (
-                  <tr key={r.model_used}>
-                    <td className="px-4 py-2 font-mono text-xs">{r.model_used}</td>
-                    <td className="px-4 py-2">{r.turns}</td>
+                  <tr key={r.model}>
+                    <td className="px-4 py-2 font-mono text-xs">{r.model}</td>
+                    <td className="px-4 py-2">{r.calls}</td>
                     <td className="px-4 py-2">{r.input_tokens.toLocaleString('id-ID')}</td>
                     <td className="px-4 py-2">{r.cached_tokens.toLocaleString('id-ID')}</td>
                     <td className="px-4 py-2">{r.output_tokens.toLocaleString('id-ID')}</td>

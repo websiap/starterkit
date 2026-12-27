@@ -2,60 +2,26 @@
 import { getSetting } from '@/features/settings/read'
 import type { AiPriceRow } from './contract'
 import { ALL_TOOL_NAMES, type ToolName } from './agent/tools'
-import { startOfMonthMs } from './pricing'
-
-export type ModelUsageRow = {
-  model_used: string
-  turns: number
-  input_tokens: number
-  cached_tokens: number
-  output_tokens: number
-  cost_usd: number
-}
+import { listAiPrices, monthAiCostUsd, usageSince, type UsageSum } from './ai-usage'
 
 export interface CostReport {
   days: number
   monthSpentUsd: number
   monthlyBudgetUsd: number
-  byModel: ModelUsageRow[]
+  byPurpose: (UsageSum & { purpose: string })[]
+  byModel: (UsageSum & { model: string })[]
   customPrices: AiPriceRow[]
 }
 
 export function getCostReport(sql: SqlStorage, days = 30, now = Date.now()): CostReport {
   const since = now - Math.max(1, Math.min(365, days)) * 24 * 60 * 60 * 1000
-  const byModel = sql
-    .exec<ModelUsageRow>(
-      `SELECT COALESCE(model_used, 'unknown') AS model_used,
-              COUNT(*) AS turns,
-              COALESCE(SUM(input_tokens), 0) AS input_tokens,
-              COALESCE(SUM(cached_input_tokens), 0) AS cached_tokens,
-              COALESCE(SUM(output_tokens), 0) AS output_tokens,
-              COALESCE(SUM(cost_usd), 0) AS cost_usd
-       FROM sb_messages
-       WHERE role = 'assistant' AND created_at >= ? AND model_used IS NOT NULL
-       GROUP BY model_used
-       ORDER BY cost_usd DESC`,
-      since,
-    )
-    .toArray()
-
-  const monthSpentUsd =
-    sql
-      .exec<{ total: number | null }>('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM sb_messages WHERE created_at >= ? AND cost_usd > 0', startOfMonthMs(now))
-      .toArray()[0]?.total ?? 0
-
-  const customPrices = sql
-    .exec<{ model_id: string; input_per_1m: number; cached_per_1m: number; output_per_1m: number }>(
-      'SELECT model_id, input_per_1m, cached_per_1m, output_per_1m FROM sb_ai_prices ORDER BY model_id',
-    )
-    .toArray()
-
   return {
     days,
-    monthSpentUsd: Number(monthSpentUsd),
+    monthSpentUsd: monthAiCostUsd(sql, now),
     monthlyBudgetUsd: getSetting(sql, 'sapabot.aiMonthlyBudgetUsd'),
-    byModel,
-    customPrices,
+    byPurpose: usageSince(sql, 'purpose', since),
+    byModel: usageSince(sql, 'model', since),
+    customPrices: listAiPrices(sql),
   }
 }
 

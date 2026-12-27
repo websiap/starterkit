@@ -243,7 +243,7 @@ describe('sapabot prompt & API routes', () => {
     expect(testRes.status).toBe(200)
     const testJson = (await testRes.json()) as { ok: boolean; error?: string }
     expect(testJson.ok).toBe(false)
-    expect(testJson.error).toContain('API key')
+    expect(testJson.error).toContain('Kunci API')
 
     const aiCfg = await database(env).sapabotAiConfig()
     expect(aiCfg.apiKey).toBe('')

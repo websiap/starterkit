@@ -1,8 +1,7 @@
 // Insights Analyzer: grades idle conversations using the `fast` model and extracts customer memory facts.
 // Adapted in spirit from santmun/forja (MIT).
 import { database } from '@/server/db'
-import { completeWithFailover } from '../agent/client'
-import { resolveFallbackEndpoint, resolvePrimaryEndpoint } from '../agent/provider'
+import { BackgroundAi } from '../agent/ask'
 import type { Resolution, Sentiment } from '../contract'
 
 const VALID_SENTIMENTS: Sentiment[] = ['positive', 'neutral', 'frustrated', 'angry']
@@ -46,28 +45,21 @@ export function parseInsightJson(raw: string): ParsedInsight | null {
 export async function analyzePendingConversations(
   env: Cloudflare.Env,
   opts: { limit?: number; now?: number; fetchImpl?: typeof fetch } = {},
-): Promise<{ analyzed: number; errors: number; pending: number }> {
+): Promise<{ analyzed: number; errors: number; pending: number; problem: string | null }> {
   const now = opts.now ?? Date.now()
   const limit = opts.limit ?? 10
   const db = database(env)
-  const [pending, aiCfg, behavior] = await Promise.all([
-    db.sapabotPickPendingInsights(now, limit),
-    db.sapabotAiConfig(),
-    db.sapabotAgentBehavior(),
-  ])
-
-  const primary = resolvePrimaryEndpoint(aiCfg, 'fast')
-  if (!primary || pending.length === 0) {
-    const remaining = await db.sapabotCountPendingInsights(now)
-    return { analyzed: 0, errors: 0, pending: remaining }
-  }
-  const fallback = resolveFallbackEndpoint(aiCfg, 'fast')
+  const ai = new BackgroundAi(env, 'analysis', opts.fetchImpl)
+  const [pending, behavior] = (await ai.ready())
+    ? await Promise.all([db.sapabotPickPendingInsights(now, limit), db.sapabotAgentBehavior()])
+    : [[], null]
 
   let analyzed = 0
   let errors = 0
   const roleLabel: Record<string, string> = { user: 'Pelanggan', assistant: 'Bot', owner: 'Tim', tool: 'Tool' }
 
   for (const conv of pending) {
+    if (!(await ai.ready())) break
     try {
       const history = await db.sapabotLastMessages(conv.id, 40)
       const transcript = history
@@ -75,7 +67,7 @@ export async function analyzePendingConversations(
         .join('\n')
       if (!transcript.trim()) continue
 
-      const prompt = `Kamu adalah auditor kualitas chatbot layanan pelanggan untuk ${behavior.businessName || 'bisnis ini'}.
+      const prompt = `Kamu adalah auditor kualitas chatbot layanan pelanggan untuk ${behavior?.businessName || 'bisnis ini'}.
 Analisis percakapan berikut dan balas HANYA dengan JSON valid tanpa markdown:
 {
   "sentiment": "positive" | "neutral" | "frustrated" | "angry",
@@ -92,14 +84,14 @@ Info: percakapan ini ${conv.open_tickets > 0 ? 'MEMILIKI' : 'TIDAK memiliki'} ti
 Percakapan:
 ${transcript}`
 
-      const res = await completeWithFailover(
-        primary,
-        fallback,
-        { system: [], messages: [{ role: 'user', content: prompt }], temperature: 0.2, maxTokens: 500 },
-        { fetchImpl: opts.fetchImpl, retryDelayMs: opts.fetchImpl ? 0 : undefined },
-      )
+      const res = await ai.ask([{ role: 'user', content: prompt }], { temperature: 0.2, maxTokens: 500 })
+      if (!res) {
+        errors++
+        continue
+      }
       const parsed = parseInsightJson(res.content)
       if (!parsed) {
+        ai.unusable()
         errors++
         continue
       }
@@ -124,5 +116,5 @@ ${transcript}`
   }
 
   const remaining = await db.sapabotCountPendingInsights(now)
-  return { analyzed, errors, pending: remaining }
+  return { analyzed, errors, pending: remaining, problem: ai.problem }
 }

@@ -519,6 +519,23 @@ export interface TicketRow {
   created_at: number
 }
 
+// --- AI usage ------------------------------------------------------------------
+
+/** What a request to the owner's AI was for, as Biaya AI names it. Stored in `sb_ai_usage`: never rename a key. */
+export const AI_PURPOSES = {
+  answer: 'Jawaban ke pelanggan',
+  analysis: 'Analisis percakapan',
+  improvement: 'Pencarian perbaikan',
+  followup: 'Tindak lanjut otomatis',
+  suggestion: 'Saran balasan untuk tim',
+  playground: 'Uji bot',
+  test: 'Uji koneksi AI',
+}
+export type AiPurpose = keyof typeof AI_PURPOSES
+
+/** One request that the provider charged. `usage.input` includes the cached tokens. */
+export type AiCall = { model: string; usage: { input: number; cached: number; output: number } }
+
 // --- Automation: Insights, Flywheel, Follow-up -------------------------------
 
 export type Sentiment = 'positive' | 'neutral' | 'frustrated' | 'angry'

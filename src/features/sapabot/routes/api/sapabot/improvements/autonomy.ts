@@ -2,7 +2,9 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 
+/** What runs at night, when, and how far it goes on its own: the owner pays for it and answers for it. */
 export const PUT: Handler<Env> = async (c) => {
+  if (c.get('user').role !== 'admin') return c.json({ error: 'Hanya Pemilik yang bisa mengubah ini.' }, 403)
   const body = (await c.req.json().catch(() => null)) as { level?: unknown; nightlyAnalysis?: unknown; nightlyHourWib?: unknown } | null
   const db = database(c.env)
   if (body?.nightlyAnalysis !== undefined) {

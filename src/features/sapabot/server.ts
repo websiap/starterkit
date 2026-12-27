@@ -5,7 +5,6 @@ import { getSecret } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
 import type {
   AgentBehaviorConfig,
-  AiPriceRow,
   BotLanguage,
   BotTone,
   CalcomConfig,
@@ -20,29 +19,14 @@ import type {
 } from './contract'
 import { enqueueJob } from './jobs'
 import { activeEntries } from './auto/server'
-import { budgetStopsAi, startOfMonthMs } from './pricing'
+import { listAiPrices, monthAiCostUsd } from './ai-usage'
+import { budgetStopsAi } from './pricing'
 
 function splitCsv(raw: string): string[] {
   return raw
     .split(',')
     .map(s => s.trim())
     .filter(Boolean)
-}
-
-export function monthIaCostUsd(sql: SqlStorage, now = Date.now()): number {
-  const since = startOfMonthMs(now)
-  const row = sql
-    .exec<{ total: number | null }>('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM sb_messages WHERE created_at >= ? AND cost_usd > 0', since)
-    .toArray()[0]
-  return Number(row?.total ?? 0)
-}
-
-export function listAiPrices(sql: SqlStorage): AiPriceRow[] {
-  return sql
-    .exec<{ model_id: string; input_per_1m: number; cached_per_1m: number; output_per_1m: number }>(
-      'SELECT model_id, input_per_1m, cached_per_1m, output_per_1m FROM sb_ai_prices ORDER BY model_id',
-    )
-    .toArray()
 }
 
 export async function getAiConfig(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>): Promise<ResolvedAiConfig> {
@@ -66,14 +50,11 @@ export async function getAiConfig(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env
     temperature: getSetting(sql, 'sapabot.aiTemperature'),
     gatewayToken: gatewayToken ?? '',
     monthlyBudgetUsd: getSetting(sql, 'sapabot.aiMonthlyBudgetUsd'),
-    monthSpentUsd: monthIaCostUsd(sql),
+    monthSpentUsd: monthAiCostUsd(sql),
     overBudget: getSetting(sql, 'sapabot.aiOverBudget') as OverBudget,
     customPrices: listAiPrices(sql),
   }
 }
-
-/** The month's AI cost, read again at most once a minute: every incoming message asks, and it sums each paid answer. */
-const spentCache = new WeakMap<SqlStorage, { usd: number; month: number; until: number }>()
 
 /** Whether the AI can answer a message: there is a key, and the budget does not stop it (SPEC 7.6). */
 export async function hasAi({ sql, storage, env }: Pick<RpcContext, 'sql' | 'storage' | 'env'>, now = Date.now()): Promise<boolean> {
@@ -81,13 +62,7 @@ export async function hasAi({ sql, storage, env }: Pick<RpcContext, 'sql' | 'sto
   const overBudget = getSetting(sql, 'sapabot.aiOverBudget') as OverBudget
   const monthlyBudgetUsd = getSetting(sql, 'sapabot.aiMonthlyBudgetUsd')
   if (overBudget !== 'stop' || monthlyBudgetUsd <= 0) return true
-  const month = startOfMonthMs(now)
-  let spent = spentCache.get(sql)
-  if (!spent || spent.month !== month || spent.until <= now) {
-    spent = { usd: monthIaCostUsd(sql, now), month, until: now + 60_000 }
-    spentCache.set(sql, spent)
-  }
-  return !budgetStopsAi({ overBudget, monthlyBudgetUsd, monthSpentUsd: spent.usd })
+  return !budgetStopsAi({ overBudget, monthlyBudgetUsd, monthSpentUsd: monthAiCostUsd(sql, now) })
 }
 
 export function getAgentBehavior(sql: SqlStorage): AgentBehaviorConfig {
@@ -130,7 +105,7 @@ export async function getStatus(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>
     botName: getSetting(sql, 'sapabot.botName'),
     businessName: getSetting(sql, 'sapabot.businessName'),
     botPaused: getSetting(sql, 'sapabot.botPaused'),
-    monthSpentUsd: monthIaCostUsd(sql),
+    monthSpentUsd: monthAiCostUsd(sql),
     monthlyBudgetUsd: getSetting(sql, 'sapabot.aiMonthlyBudgetUsd'),
     conversations,
     openTickets,

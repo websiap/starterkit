@@ -1,7 +1,8 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { completeWithFailover, type ChatMessage } from '@/features/sapabot/agent/client'
+import { askAi, finishAnyway } from '@/features/sapabot/agent/ask'
+import type { ChatMessage } from '@/features/sapabot/agent/client'
 import { attachmentsNote, buildSystemPrompt, chatHistory, fixedRepliesNote } from '@/features/sapabot/agent/prompt'
 import { noAiMessage, resolveFallbackEndpoint, resolvePrimaryEndpoint } from '@/features/sapabot/agent/provider'
 
@@ -29,12 +30,14 @@ export const POST: Handler<Env> = async (c) => {
   })
 
   try {
-    const res = await completeWithFailover(
+    const res = await finishAnyway(c, askAi(
+      c.env,
+      'suggestion',
       primary,
       fallback,
       { system: [buildSystemPrompt(behavior), ...fixedRepliesNote(history), ...attachmentsNote(history.map(m => m.content))], messages, temperature: 0.4, maxTokens: 300 },
       { signal: AbortSignal.timeout(20_000) },
-    )
+    ))
     return c.json({ suggestion: res.content.trim() })
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : 'Gagal membuat saran balasan.' }, 502)

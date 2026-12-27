@@ -25,6 +25,7 @@ Rules for this project branch (`usecase/sapabot`). `AGENTS.md` (from `main`) sti
 - **Rowless tables**: `sb_chunk_vectors`, `sb_vector_deletes`, and `sb_rate` are listed in `rowlessTables` (derived/ephemeral data left out of backups).
 - **WebSockets**: `fetch` and `webSocket*` hooks never write. Every mutation goes through an HTTP route + `write(...)`; `afterWrite` broadcasts lightweight change notifications (conversation/ticket/lead IDs and sequence), never raw secret/message payloads.
 - **Foreign keys to `users`**: always `ON DELETE SET NULL` so deleting a staff account never fails.
+- **AI costs**: every request to the owner's key goes through `agent/ask.ts` (or `answerTurn`) with a purpose from `AI_PURPOSES`, so that it counts for Biaya AI and the monthly limit. Work that no customer waits for uses `BackgroundAi`.
 - **Privacy defaults**: audio notes are transcribed and not stored; of a Telegram photo only its `file_id` is kept. Messages older than 90 days are purged by the nightly job, except in conversations with an open ticket (names, numbers, leads, tickets, and summaries remain).
 
 ## Terms (auto replies, SPEC section 7)

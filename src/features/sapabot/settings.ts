@@ -201,7 +201,7 @@ const declaration = defineSettings({
       section: 'sapabot',
       type: 'boolean',
       label: 'Analisis otomatis setiap malam',
-      description: 'Memakai kunci AI Anda untuk menilai sampai 30 percakapan per malam dan menyusun usulan perbaikan. Ini biasanya berbayar.',
+      description: 'Memakai kunci AI Anda untuk menilai sampai 30 percakapan per malam dan menyusun usulan perbaikan. Ini biasanya berbayar, dihitung di Biaya AI, dan berhenti saat batas biaya tercapai.',
       default: false,
     },
     'sapabot.nightlyHourWib': {
@@ -308,7 +308,7 @@ const declaration = defineSettings({
       section: 'sapabot-ai',
       type: 'number',
       label: 'Batas biaya AI bulanan (USD)',
-      description: 'Isi 0 untuk tanpa batas.',
+      description: 'Isi 0 untuk tanpa batas. Semua pemakaian kunci AI dihitung: jawaban, analisis, saran balasan, dan uji bot.',
       default: 0,
       min: 0,
       max: 10000,
@@ -317,7 +317,7 @@ const declaration = defineSettings({
       section: 'sapabot-ai',
       type: 'select',
       label: 'Saat batas biaya AI tercapai',
-      description: 'Balasan otomatis tetap jalan pada kedua pilihan. Bila AI dihentikan, pesan lain mendapat "Pesan saat tidak ada jawaban".',
+      description: 'Untuk jawaban ke pelanggan. Balasan otomatis tetap jalan pada kedua pilihan. Bila AI dihentikan, pesan lain mendapat "Pesan saat tidak ada jawaban". Analisis, pencarian perbaikan, dan tindak lanjut otomatis selalu berhenti.',
       default: 'economy',
       options: [
         { value: 'economy', label: 'Pakai model hemat' },

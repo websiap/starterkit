@@ -39,10 +39,15 @@ async function runOneJob(ctx: RpcContext, job: JobRow): Promise<void> {
       if ((await db.sapabotPurgeOldMessages(PURGE_BATCH)) < PURGE_BATCH) break
     }
     await db.sapabotForgetOldJobs()
-    // These three ask the owner's paid AI, or apply what it proposed: only when the owner chose so.
+    // These three ask the owner's paid AI, or apply what it proposed: only when the owner chose so. The claims keep the
+    // buttons from doing the same work at the same time.
     if (!getSetting(ctx.sql, 'sapabot.nightlyAnalysis')) return
+    await db.sapabotClaimAiRun('analysis')
     await analyzePendingConversations(env, { limit: 30 }).catch(err => console.error('[nightly/insights]', err))
+    await db.sapabotEndAiRun('analysis')
+    await db.sapabotClaimAiRun('improvement')
     await runFlywheel(env).catch(err => console.error('[nightly/flywheel]', err))
+    await db.sapabotEndAiRun('improvement')
     await autoApplyCopilot(env).catch(err => console.error('[nightly/copilot]', err))
   }
 }

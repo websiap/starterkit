@@ -2,9 +2,8 @@
 // Supports Manual review and Copilot auto-apply for safe suggestions.
 // Adapted in spirit from santmun/forja (MIT).
 import { database } from '@/server/db'
-import { completeWithFailover } from '../agent/client'
+import { BackgroundAi } from '../agent/ask'
 import { PLACEHOLDER_MARKER } from '../auto/contract'
-import { resolveFallbackEndpoint, resolvePrimaryEndpoint } from '../agent/provider'
 
 function extractJson<T>(raw: string): T | null {
   const start = raw.indexOf('{')
@@ -20,14 +19,13 @@ function extractJson<T>(raw: string): T | null {
 export async function runFlywheel(
   env: Cloudflare.Env,
   opts: { now?: number; limitPerKind?: number; fetchImpl?: typeof fetch } = {},
-): Promise<{ created: number; errors: number }> {
+): Promise<{ created: number; errors: number; problem: string | null }> {
   const now = opts.now ?? Date.now()
   const limit = opts.limitPerKind ?? 3
   const db = database(env)
-  const [aiCfg, behavior] = await Promise.all([db.sapabotAiConfig(), db.sapabotAgentBehavior()])
-  const primary = resolvePrimaryEndpoint(aiCfg, 'fast')
-  if (!primary) return { created: 0, errors: 0 }
-  const fallback = resolveFallbackEndpoint(aiCfg, 'fast')
+  const ai = new BackgroundAi(env, 'improvement', opts.fetchImpl)
+  if (!(await ai.ready())) return { created: 0, errors: 0, problem: ai.problem }
+  const behavior = await db.sapabotAgentBehavior()
 
   let created = 0
   let errors = 0
@@ -36,17 +34,11 @@ export async function runFlywheel(
   const gaps = await db.sapabotListMissedKb(now - 30 * 86_400_000, 10)
   let kbCreated = 0
   for (const gap of gaps) {
-    if (kbCreated >= limit) break
+    if (kbCreated >= limit || !(await ai.ready())) break
     try {
-      const res = await completeWithFailover(
-        primary,
-        fallback,
-        {
-          system: [],
-          messages: [
-            {
-              role: 'user',
-              content: `Kamu penulis Basis Pengetahuan untuk "${behavior.businessName || 'bisnis ini'}".
+      const res = await ai.ask([{
+        role: 'user',
+        content: `Kamu penulis Basis Pengetahuan untuk "${behavior.businessName || 'bisnis ini'}".
 Konteks bisnis:
 ${behavior.businessContext || '(belum diisi)'}
 
@@ -55,15 +47,14 @@ Pelanggan menanyakan hal ini dan bot tidak tahu jawabannya:
 
 Susun draf artikel KB singkat (2–5 kalimat bahasa Indonesia). Jika ada fakta bisnis yang belum diketahui, tandai dengan ${PLACEHOLDER_MARKER}.
 Balas HANYA dengan JSON: {"title": "...", "content": "..."}`,
-            },
-          ],
-          temperature: 0.3,
-          maxTokens: 400,
-        },
-        { fetchImpl: opts.fetchImpl, retryDelayMs: opts.fetchImpl ? 0 : undefined },
-      )
+      }], { temperature: 0.3, maxTokens: 400 })
+      if (!res) {
+        errors++
+        continue
+      }
       const draft = extractJson<{ title?: string; content?: string }>(res.content)
       if (!draft?.content) {
+        ai.unusable()
         errors++
         continue
       }
@@ -83,41 +74,41 @@ Balas HANYA dengan JSON: {"title": "...", "content": "..."}`,
     }
   }
 
-  // 2. Owner takeovers → leccion suggestions
+  // 2. Owner takeovers → lesson suggestions
   const takeovers = await db.sapabotListRecentTakeovers(now - 7 * 86_400_000, 10)
   let lessonCreated = 0
   for (const conv of takeovers) {
-    if (lessonCreated >= limit) break
+    if (lessonCreated >= limit || !(await ai.ready())) break
     try {
       const history = await db.sapabotLastMessages(conv.conversation_id, 30)
       const transcript = history
         .map(m => `${m.role === 'user' ? 'Pelanggan' : m.role === 'owner' ? 'Tim' : 'Bot'}: ${m.content.slice(0, 400)}`)
         .join('\n')
 
-      const res = await completeWithFailover(
-        primary,
-        fallback,
-        {
-          system: [],
-          messages: [
-            {
-              role: 'user',
-              content: `Pada percakapan ini, tim manusia harus turun tangan mengambil alih dari bot.
+      const res = await ai.ask([{
+        role: 'user',
+        content: `Pada percakapan ini, tim manusia harus turun tangan mengambil alih dari bot.
 ${transcript}
 
 Apa SATU aturan operasional singkat (maks 140 karakter, bahasa Indonesia, kalimat perintah umum bukan khusus 1 pelanggan) agar bot bisa menangani kasus serupa lain kali?
 Jika tidak ada pelajaran umum yang jelas, balas {"lesson": null}.
 Balas HANYA dengan JSON: {"lesson": "..." | null}`,
-            },
-          ],
-          temperature: 0.2,
-          maxTokens: 200,
-        },
-        { fetchImpl: opts.fetchImpl, retryDelayMs: opts.fetchImpl ? 0 : undefined },
-      )
+      }], { temperature: 0.2, maxTokens: 200 })
+      if (!res) {
+        errors++
+        continue
+      }
       const parsed = extractJson<{ lesson?: string | null }>(res.content)
-      const lesson = parsed?.lesson?.trim()
-      if (!lesson) continue
+      if (!parsed) {
+        ai.unusable()
+        errors++
+        continue
+      }
+      const lesson = parsed.lesson?.trim()
+      if (!lesson) {
+        await db.sapabotNoLesson(conv.conversation_id, conv.last_at)
+        continue
+      }
       const short = lesson.slice(0, 140)
       const id = await db.sapabotCreateSuggestion({
         kind: 'leccion',
@@ -135,7 +126,7 @@ Balas HANYA dengan JSON: {"lesson": "..." | null}`,
     }
   }
 
-  return { created, errors }
+  return { created, errors, problem: ai.problem }
 }
 
 export async function applySuggestion(env: Cloudflare.Env, id: string): Promise<boolean> {

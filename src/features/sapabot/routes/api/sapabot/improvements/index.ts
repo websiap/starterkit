@@ -1,7 +1,7 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { noAiMessage, resolvePrimaryEndpoint } from '@/features/sapabot/agent/provider'
+import { backgroundRefusal } from '@/features/sapabot/agent/provider'
 
 export const GET: Handler<Env> = async (c) => {
   const db = database(c.env)
@@ -19,6 +19,6 @@ export const GET: Handler<Env> = async (c) => {
     autonomy,
     ...schedule,
     /** Why an analysis cannot run now, or null. */
-    noAi: resolvePrimaryEndpoint(ai, 'fast') ? null : noAiMessage(ai),
+    noAi: backgroundRefusal(ai),
   })
 }

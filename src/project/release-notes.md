@@ -9,7 +9,8 @@ Yang perlu Anda lakukan setelah memperbarui:
 
 Penting:
 - Pesan yang lebih dari 90 hari kini benar-benar dihapus setiap malam, bertahap mulai malam pertama. Percakapan dengan tiket terbuka tidak dihapus.
-- Analisis percakapan setiap malam awalnya mati. Nyalakan di Wawasan & Perbaikan, tab Perbaikan Otomatis. Analisis itu memakai kunci AI Anda dan biasanya berbayar. Kopilot hanya bekerja kalau analisis itu menyala.
+- Analisis percakapan setiap malam awalnya mati. Hanya Pemilik yang bisa menyalakannya, di Wawasan & Perbaikan, tab Perbaikan Otomatis. Analisis memakai kunci AI Anda dan biasanya berbayar. Kopilot hanya bekerja kalau analisis itu menyala.
+- Biaya analisis, saran balasan, dan uji bot kini ikut dihitung di Biaya AI dan batas bulanan. Angkanya bisa naik.
 
 Baru:
 - Telegram cukup dengan token: tempel, tekan "Hubungkan", selesai. Pesan palsu dari orang lain ditolak.
@@ -18,8 +19,8 @@ Baru:
 
 Yang berubah:
 - "hubungi admin", "minta CS", dan kalimat serupa kini memanggil tim Anda. Daftar kata yang pernah Anda ubah tidak kami sentuh.
-- Tanpa AI, pesan yang tidak terjawab mendapat pesan maaf dan tim Anda mendapat tiket. Ubah teksnya di Pengaturan.
+- Tanpa AI, pesan yang tidak terjawab mendapat pesan maaf dan tim Anda mendapat tiket.
 - WhatsApp dan GOWA tertulis "Tersimpan, belum diperiksa", karena aplikasi tidak memeriksanya. Coba kirim pesan sendiri.
 - Kampanye tidak lagi menyebut balasan WhatsApp gratis. Meta bisa menagih setiap pesan.
-- Saat batas biaya AI tercapai, Anda bisa memilih model hemat atau menghentikan AI.
+- Saat batas biaya AI tercapai, analisis dan tindak lanjut otomatis berhenti. Untuk jawaban ke pelanggan, Anda memilih model hemat atau menghentikan AI.
 - Kotak Masuk menunjukkan balasan yang gagal terkirim.

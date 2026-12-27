@@ -429,6 +429,8 @@ describe('pauses', () => {
     expect(aiRequests).toHaveLength(1)
     expect(sent).toEqual([])
     expect(await thread(user)).toEqual(['user: Halo'])
+    // The provider charged it all the same.
+    expect((await database(env).sapabotCostReport()).byPurpose).toMatchObject([{ purpose: 'answer', calls: 1, input_tokens: 100, output_tokens: 10 }])
   })
 
   it('still sends the answer of a turn in which the AI itself paused the conversation', async () => {
@@ -548,19 +550,6 @@ describe('update of a v0.1.0 install', () => {
       ])
       expect(sql.exec<{ name: string }>('SELECT name FROM _migrations ORDER BY rowid DESC LIMIT 1').one().name).toBe('sapabot_0005_inbound')
       expect(migrations.some(migration => migration.name === 'sapabot_0005_inbound')).toBe(true)
-    })
-  })
-
-  it('reads only paid answers to sum the month', async () => {
-    const conv = await conversation('cost')
-    const db = database(env)
-    for (let i = 0; i < 30; i++) await db.sapabotAppendMessage({ conversationId: conv.id, role: 'user', content: `pesan ${i}` })
-    await db.sapabotAppendMessage({ conversationId: conv.id, role: 'assistant', content: 'a', modelUsed: 'gpt-4o', costUsd: 0.25 })
-    expect((await db.sapabotAiConfig()).monthSpentUsd).toBe(0.25)
-    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, { storage }) => {
-      const cursor = storage.sql.exec('SELECT SUM(cost_usd) AS total FROM sb_messages WHERE created_at >= 0 AND cost_usd > 0')
-      cursor.toArray()
-      expect(cursor.rowsRead).toBeLessThan(5)
     })
   })
 })
@@ -1348,8 +1337,7 @@ describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
 
   it('stops the AI at the budget only when the owner chose so (TC-23)', async () => {
     await settings('sapabot-ai', { 'sapabot.aiMonthlyBudgetUsd': 1 })
-    const { id } = await conversation('spent')
-    await database(env).sapabotAppendMessage({ conversationId: id, role: 'assistant', content: 'Hai', modelUsed: 'gpt-4o', costUsd: 1 })
+    await database(env).sapabotRecordAiUsage('answer', [{ model: 'gpt-4o', usage: { input: 400_000, cached: 0, output: 0 } }])
     await tell('budget', 'ada diskon?')
     await answer('budget')
     expect(got('budget')).toEqual(['Baik, Kak.'])
@@ -1361,7 +1349,7 @@ describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
     expect(await tell('budget', 'mau refund')).toEqual([HUMAN])
     expect(aiRequests).toHaveLength(1)
     const suggest = await call('/api/sapabot/playground', { method: 'POST', cookie, body: { messages: [{ role: 'user', content: 'Halo' }] } })
-    expect(await suggest.json()).toEqual({ error: 'Batas biaya AI bulan ini sudah tercapai, jadi AI dihentikan.' })
+    expect(await suggest.json()).toEqual({ error: 'Batas biaya AI bulan ini sudah tercapai, jadi AI dihentikan. Pemilik bisa menaikkan batasnya di Biaya AI.' })
   })
 
   it('sends the menu after the apology when the AI fails', async () => {

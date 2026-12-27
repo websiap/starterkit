@@ -1,6 +1,6 @@
 // Lightweight multi-provider LLM client (native fetch, no external SDK).
 // Supports OpenAI/xAI/OpenAI-compatible Chat Completions and Anthropic Messages API (with prompt caching).
-import type { LlmProvider } from '../contract'
+import type { AiCall, LlmProvider } from '../contract'
 import type { ResolvedEndpoint } from './provider'
 
 export type ChatMessage =
@@ -52,15 +52,46 @@ export class ProviderError extends Error {
   }
 }
 
+export interface CallOptions {
+  signal?: AbortSignal
+  fetchImpl?: typeof fetch
+  /** Hears of every request whose use of tokens the provider told, also one that failed: it is charged all the same. */
+  onUsage?: (call: AiCall) => void
+}
+
 function gatewayHeaders(token?: string): Record<string, string> {
   return token ? { 'cf-aig-authorization': `Bearer ${token}` } : {}
+}
+
+type Usage = AiCall['usage']
+interface OpenAiUsage { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } }
+interface AnthropicUsage { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; output_tokens?: number }
+
+const openAiUsage = (usage?: OpenAiUsage): Usage => ({
+  input: usage?.prompt_tokens ?? 0,
+  cached: usage?.prompt_tokens_details?.cached_tokens ?? 0,
+  output: usage?.completion_tokens ?? 0,
+})
+const anthropicUsage = (usage?: AnthropicUsage): Usage => {
+  const cached = usage?.cache_read_input_tokens ?? 0
+  return { input: (usage?.input_tokens ?? 0) + cached + (usage?.cache_creation_input_tokens ?? 0), cached, output: usage?.output_tokens ?? 0 }
+}
+
+/** The body of an answer. Reports its tokens before anything can fail on what else is in it. */
+async function readAnswer<U>(endpoint: ResolvedEndpoint, res: Response, usageOf: (usage?: U) => Usage, onUsage: CallOptions['onUsage']): Promise<unknown> {
+  const text = await res.text()
+  let data: { usage?: U } | null = null
+  try { data = JSON.parse(text) as { usage?: U } | null } catch { /* not JSON: refused below */ }
+  const usage = usageOf(data?.usage ?? undefined)
+  if (usage.input + usage.output > 0) onUsage?.({ model: endpoint.modelId, usage })
+  if (!res.ok || !data) throw new ProviderError(`${endpoint.provider} HTTP ${res.status}${text ? `: ${text.slice(0, 300)}` : ''}`, res.status)
+  return data
 }
 
 async function completeOpenAiCompatible(
   endpoint: ResolvedEndpoint,
   req: CompletionRequest,
-  signal?: AbortSignal,
-  fetchImpl: typeof fetch = fetch,
+  { signal, fetchImpl = fetch, onUsage }: CallOptions,
 ): Promise<CompletionResult> {
   const messages: ChatMessage[] = [
     ...req.system.filter(Boolean).map(content => ({ role: 'system' as const, content })),
@@ -84,18 +115,9 @@ async function completeOpenAiCompatible(
     body: JSON.stringify(body),
     signal,
   })
-  if (!res.ok) {
-    const detail = (await res.text().catch(() => '')).slice(0, 300)
-    throw new ProviderError(`${endpoint.provider} HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status)
-  }
-
-  const data = (await res.json()) as {
+  const data = (await readAnswer(endpoint, res, openAiUsage, onUsage)) as {
     choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[]
-    usage?: {
-      prompt_tokens?: number
-      completion_tokens?: number
-      prompt_tokens_details?: { cached_tokens?: number }
-    }
+    usage?: OpenAiUsage
     error?: { message?: string }
   }
   if (data.error) throw new ProviderError(data.error.message ?? `${endpoint.provider} error`)
@@ -104,11 +126,7 @@ async function completeOpenAiCompatible(
   return {
     content: msg?.content ?? '',
     toolCalls: msg?.tool_calls ?? [],
-    usage: {
-      input: data.usage?.prompt_tokens ?? 0,
-      cached: data.usage?.prompt_tokens_details?.cached_tokens ?? 0,
-      output: data.usage?.completion_tokens ?? 0,
-    },
+    usage: openAiUsage(data.usage),
     provider: endpoint.provider,
     modelId: endpoint.modelId,
   }
@@ -117,8 +135,7 @@ async function completeOpenAiCompatible(
 async function completeAnthropic(
   endpoint: ResolvedEndpoint,
   req: CompletionRequest,
-  signal?: AbortSignal,
-  fetchImpl: typeof fetch = fetch,
+  { signal, fetchImpl = fetch, onUsage }: CallOptions,
 ): Promise<CompletionResult> {
   // First system block gets ephemeral cache_control; subsequent blocks (e.g. per-customer memory) stay uncached.
   const systemBlocks = req.system
@@ -184,22 +201,12 @@ async function completeAnthropic(
     body: JSON.stringify(body),
     signal,
   })
-  if (!res.ok) {
-    const detail = (await res.text().catch(() => '')).slice(0, 300)
-    throw new ProviderError(`anthropic HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status)
-  }
-
-  const data = (await res.json()) as {
+  const data = (await readAnswer(endpoint, res, anthropicUsage, onUsage)) as {
     content?: Array<
       | { type: 'text'; text: string }
       | { type: 'tool_use'; id: string; name: string; input: unknown }
     >
-    usage?: {
-      input_tokens?: number
-      cache_read_input_tokens?: number
-      cache_creation_input_tokens?: number
-      output_tokens?: number
-    }
+    usage?: AnthropicUsage
     error?: { message?: string }
   }
   if (data.error) throw new ProviderError(data.error.message ?? 'anthropic error')
@@ -217,12 +224,10 @@ async function completeAnthropic(
     }
   }
 
-  const cached = data.usage?.cache_read_input_tokens ?? 0
-  const rawInput = (data.usage?.input_tokens ?? 0) + cached + (data.usage?.cache_creation_input_tokens ?? 0)
   return {
     content: texts.join(''),
     toolCalls,
-    usage: { input: rawInput, cached, output: data.usage?.output_tokens ?? 0 },
+    usage: anthropicUsage(data.usage),
     provider: 'anthropic',
     modelId: endpoint.modelId,
   }
@@ -231,17 +236,15 @@ async function completeAnthropic(
 export async function complete(
   endpoint: ResolvedEndpoint,
   req: CompletionRequest,
-  opts: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+  opts: CallOptions = {},
 ): Promise<CompletionResult> {
   if (endpoint.provider === 'anthropic') {
-    return completeAnthropic(endpoint, req, opts.signal, opts.fetchImpl)
+    return completeAnthropic(endpoint, req, opts)
   }
-  return completeOpenAiCompatible(endpoint, req, opts.signal, opts.fetchImpl)
+  return completeOpenAiCompatible(endpoint, req, opts)
 }
 
-export interface FailoverOptions {
-  signal?: AbortSignal
-  fetchImpl?: typeof fetch
+export interface FailoverOptions extends CallOptions {
   /** Delay before retrying primary / fallback (set 0 in tests). */
   retryDelayMs?: number
 }

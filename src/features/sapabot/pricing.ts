@@ -60,9 +60,13 @@ export interface BudgetGuardResult {
   downgraded: boolean
 }
 
+/** Whether the month's cost is at the owner's limit. A limit of 0 is none. */
+export const budgetReached = ({ monthSpentUsd, monthlyBudgetUsd }: Pick<ResolvedAiConfig, 'monthSpentUsd' | 'monthlyBudgetUsd'>) =>
+  monthlyBudgetUsd > 0 && monthSpentUsd >= monthlyBudgetUsd
+
 /** Whether the used-up budget stops the AI, by the setting "Saat batas biaya AI tercapai". */
-export function budgetStopsAi({ overBudget, monthSpentUsd, monthlyBudgetUsd }: Pick<ResolvedAiConfig, 'overBudget' | 'monthSpentUsd' | 'monthlyBudgetUsd'>): boolean {
-  return overBudget === 'stop' && monthlyBudgetUsd > 0 && monthSpentUsd >= monthlyBudgetUsd
+export function budgetStopsAi(cfg: Pick<ResolvedAiConfig, 'overBudget' | 'monthSpentUsd' | 'monthlyBudgetUsd'>): boolean {
+  return cfg.overBudget === 'stop' && budgetReached(cfg)
 }
 
 /**
@@ -74,7 +78,7 @@ export function applyBudgetGuard(
   monthSpentUsd: number,
   monthlyBudgetUsd: number,
 ): BudgetGuardResult {
-  if (monthlyBudgetUsd > 0 && monthSpentUsd >= monthlyBudgetUsd && tier === 'smart') {
+  if (budgetReached({ monthSpentUsd, monthlyBudgetUsd }) && tier === 'smart') {
     return { tier: 'fast', downgraded: true }
   }
   return { tier, downgraded: false }

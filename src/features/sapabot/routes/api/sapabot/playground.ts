@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { parsePlaygroundInput, type ModelTier, type PlaygroundResult } from '@/features/sapabot/contract'
-import { completeWithFailover } from '@/features/sapabot/agent/client'
+import { askAi, finishAnyway } from '@/features/sapabot/agent/ask'
 import { buildSystemPrompt } from '@/features/sapabot/agent/prompt'
 import { noAiMessage, resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from '@/features/sapabot/agent/provider'
 import { applyBudgetGuard, costOfUsage } from '@/features/sapabot/pricing'
@@ -43,7 +43,9 @@ export const POST: Handler<Env> = async (c) => {
 
   const started = Date.now()
   try {
-    const res = await completeWithFailover(
+    const res = await finishAnyway(c, askAi(
+      c.env,
+      'playground',
       primary,
       fallback,
       {
@@ -52,7 +54,7 @@ export const POST: Handler<Env> = async (c) => {
         temperature: aiCfg.temperature,
       },
       { signal: AbortSignal.timeout(30_000) },
-    )
+    ))
     const costUsd = costOfUsage(res.modelId, res.usage, aiCfg.customPrices)
     const payload: PlaygroundResult = {
       reply: res.content.trim() || '(Model tidak mengembalikan teks.)',

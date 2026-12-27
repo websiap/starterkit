@@ -15,10 +15,13 @@ import { ensureRecurringJobs, forgetOldJobs, getNextNightlyRunAt, rescheduleNigh
 import * as telegram from './channels/telegram-connection'
 import * as campaigns from './campaigns'
 import * as costs from './costs'
+import { recordAiUsage } from './ai-usage'
 import { getSetting } from '@/features/settings/read'
 import { putSetting } from '@/features/settings/server'
 import type {
+  AiCall,
   AiPriceRow,
+  AiPurpose,
   AppendMessageInput,
   AutonomyLevel,
   CatalogItemInput,
@@ -128,8 +131,8 @@ const plugin = definePlugin({
     sapabotNoAnswer: write(({ storage }, input: NoAnswerInput) => convs.answerWithoutAi(storage, input)),
     sapabotSetSendError: write(({ sql }, messageId: string, error: string) => convs.setSendError(sql, messageId, error)),
     sapabotStartTurn: write(({ sql }, conversationId: string) => convs.startTurn(sql, conversationId)),
-    sapabotFinishTurn: write(({ sql }, answer: AppendMessageInput, ownPause: number | null) =>
-      convs.finishTurn(sql, answer, ownPause),
+    sapabotFinishTurn: write(({ sql }, answer: AppendMessageInput, ownPause: number | null, calls: AiCall[]) =>
+      convs.finishTurn(sql, answer, ownPause, calls),
     ),
     sapabotClaimWebhookId: write(({ sql }, key: string, ttlMs?: number) =>
       convs.claimWebhookRequestId(sql, key, ttlMs),
@@ -183,6 +186,8 @@ const plugin = definePlugin({
       const nextNightlyAt = rescheduleNightlyJob(storage, clamped)
       return { nightlyAnalysis: getSetting(sql, 'sapabot.nightlyAnalysis'), nightlyHourWib: clamped, nextNightlyAt }
     }),
+    sapabotClaimAiRun: write(({ sql }, kind: 'analysis' | 'improvement') => autoDb.claimAiRun(sql, kind)),
+    sapabotEndAiRun: write(({ sql }, kind: 'analysis' | 'improvement') => autoDb.endAiRun(sql, kind)),
     sapabotPickPendingInsights: read(({ sql }, now?: number, limit?: number) =>
       autoDb.pickPendingInsights(sql, now, limit),
     ),
@@ -214,6 +219,7 @@ const plugin = definePlugin({
     sapabotListRecentTakeovers: read(({ sql }, sinceMs: number, limit?: number) =>
       autoDb.listRecentTakeoverConvs(sql, sinceMs, limit),
     ),
+    sapabotNoLesson: write(({ sql }, conversationId: string, upTo: number) => autoDb.noLessonIn(sql, conversationId, upTo)),
     sapabotCreateSuggestion: write(
       (
         { sql },
@@ -266,6 +272,7 @@ const plugin = definePlugin({
         campaigns.createTrackedLink(sql, input, now),
     ),
     sapabotHitTrackedLink: write(({ sql }, code: string, now?: number) => campaigns.hitTrackedLink(sql, code, now)),
+    sapabotRecordAiUsage: write(({ sql }, purpose: AiPurpose, calls: AiCall[], now?: number) => recordAiUsage(sql, purpose, calls, now)),
     sapabotCostReport: read(({ sql }, days?: number, now?: number) => costs.getCostReport(sql, days, now)),
     sapabotUpsertAiPrice: write(({ sql }, input: AiPriceRow) => costs.upsertAiPrice(sql, input)),
     sapabotDeleteAiPrice: write(({ sql }, modelId: string) => costs.deleteAiPrice(sql, modelId)),

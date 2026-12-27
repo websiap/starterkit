@@ -2,9 +2,8 @@
 // within the 3–20h idle window for hot/active leads.
 // Adapted in spirit from santmun/forja (MIT).
 import { database } from '@/server/db'
-import { completeWithFailover } from '../agent/client'
+import { BackgroundAi } from '../agent/ask'
 import { buildSystemPrompt } from '../agent/prompt'
-import { resolveFallbackEndpoint, resolvePrimaryEndpoint } from '../agent/provider'
 import { sendChannelReply } from '../channels/sender'
 import type { ChannelId } from '../contract'
 
@@ -17,11 +16,10 @@ export async function runFollowups(
   const dailyCap = opts.dailyCap ?? 30
   const db = database(env)
 
-  const [behavior, enabled, sentToday, aiCfg, channelCfg] = await Promise.all([
+  const [behavior, enabled, sentToday, channelCfg] = await Promise.all([
     db.sapabotAgentBehavior(),
     db.sapabotIsFollowupEnabled(),
     db.sapabotCountFollowups24h(now),
-    db.sapabotAiConfig(),
     db.sapabotChannelConfig(),
   ])
 
@@ -29,9 +27,8 @@ export async function runFollowups(
     return { sent: 0, skipped: 0, errors: 0 }
   }
 
-  const primary = resolvePrimaryEndpoint(aiCfg, 'fast')
-  if (!primary) return { sent: 0, skipped: 0, errors: 0 }
-  const fallback = resolveFallbackEndpoint(aiCfg, 'fast')
+  const ai = new BackgroundAi(env, 'followup', opts.fetchImpl)
+  if (!(await ai.ready())) return { sent: 0, skipped: 0, errors: 0 }
 
   const remainingQuota = Math.min(limit, dailyCap - sentToday)
   const candidates = await db.sapabotPickFollowups(now, remainingQuota)
@@ -40,6 +37,8 @@ export async function runFollowups(
   let errors = 0
 
   for (const c of candidates) {
+    // Before the claim: a conversation gets one follow-up ever, and must not lose it to a used-up limit.
+    if (!(await ai.ready())) break
     const claimed = await db.sapabotClaimFollowup(c.id, c.reason, now)
     if (!claimed) {
       skipped++
@@ -53,22 +52,14 @@ export async function runFollowups(
           ? 'Pelanggan menunjukkan minat beli yang belum selesai.'
           : 'Pelanggan sempat bertanya beberapa kali lalu berhenti membalas.'
 
-      const res = await completeWithFailover(
-        primary,
-        fallback,
-        {
-          system: [buildSystemPrompt(behavior)],
-          messages: [
-            {
-              role: 'user',
-              content: `${hint}\nRiwayat singkat:\n${transcript}\n\nTulis SATU pesan tindak lanjut yang sangat singkat (1–2 kalimat), sopan, tidak memaksa, dalam bahasa Indonesia untuk menanyakan apakah masih ada yang bisa dibantu.`,
-            },
-          ],
-          temperature: 0.4,
-          maxTokens: 150,
-        },
-        { fetchImpl: opts.fetchImpl, retryDelayMs: opts.fetchImpl ? 0 : undefined },
-      )
+      const res = await ai.ask([{
+        role: 'user',
+        content: `${hint}\nRiwayat singkat:\n${transcript}\n\nTulis SATU pesan tindak lanjut yang sangat singkat (1–2 kalimat), sopan, tidak memaksa, dalam bahasa Indonesia untuk menanyakan apakah masih ada yang bisa dibantu.`,
+      }], { temperature: 0.4, maxTokens: 150, system: [buildSystemPrompt(behavior)] })
+      if (!res) {
+        errors++
+        continue
+      }
       const text = res.content.trim()
       if (!text) {
         skipped++

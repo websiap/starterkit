@@ -62,7 +62,7 @@ flowchart LR
 2. **LLM Layer**:
    - Supports **Anthropic** (with ephemeral system-prompt caching), **OpenAI / OpenAI-compatible** (including custom `baseUrl` & Cloudflare AI Gateway), and **xAI (Grok)**.
    - Two tiers (`fast` and `smart`) with automatic escalation (high tool count, image retry, low KB match score, customer frustration keywords in Indonesian/English) and cross-provider failover with jittered retry.
-   - **Budget Guard**: monthly USD cap tracked from token usage (`sb_messages` + `sb_ai_prices`). Exceeding the cap downgrades to `fast` tier—the bot never goes silent over budget.
+   - **Budget Guard**: monthly USD cap over every request to the owner's AI key (`sb_ai_usage`, priced with `sb_ai_prices`), failed ones too when the provider tells their tokens. Each request goes through `agent/ask.ts` or `answerTurn` and names its purpose (`AI_PURPOSES`). At the cap, answers to customers and what staff ask for (suggested reply, Uji bot) follow the owner's choice: the `fast` tier, or no AI (7.6). Work that nobody waits for (analysis, improvements, follow-up) stops in both choices; the cap is read again before each request (`BackgroundAi`). Not counted: Workers AI (voice messages, semantic search), which Cloudflare bills by neurons and not this key.
 3. **Hybrid Knowledge Base**:
    - Documents (`sb_kb_docs`) are chunked into `sb_kb_chunks` and indexed into `sb_kb_chunks_fts` in the same write transaction.
    - Optional web crawler (`sb_kb_sources`) imports pages from the business website into the KB.
@@ -87,6 +87,7 @@ All tables live in `SapabotDb` via `sapabot_NNNN_*` migrations:
   - `sb_kb_docs` (`id`, `title`, `content`, `source_type` `'manual'|'web'|'flywheel'`, `source_url`, `updated_at`)
   - `sb_kb_chunks` (`id`, `doc_id`, `heading`, `content`, `ord`) + `sb_kb_chunks_fts` (FTS5)
   - `sb_chunk_vectors`, `sb_vector_deletes` (rowless — Vectorize sync state)
+- **AI cost**: `sb_ai_usage` (`day` UTC, `purpose`, `model`, PK of the three; `calls`, tokens, `cost_usd`): the only source of the month's cost, a few rows a day. `sb_messages.cost_usd` stays on the answer for information and is never added.
 - **AI Intelligence & Self-Improvement**:
   - `sb_conversation_insights` (`conversation_id` PK, `analyzed_at`, `sentiment`, `resolution`, `bot_score`, `topics_json`, `summary`, `missed_kb`, `sale_opportunity`)
   - `sb_customer_facts` (`conversation_id`, `fact`, `learned_at`, `PRIMARY KEY(conversation_id, fact)`)
@@ -153,12 +154,13 @@ Messages of one conversation are taken in one at a time, in order of arrival. A 
 7. `catalogQuery` — search `sb_catalog` by name, description, or SKU (top 5 matches with price).
 
 ### Automated Loops (via `sb_jobs`)
-- **Nightly analysis is off at first** (`sapabot.nightlyAnalysis`, decided on 2026-12-27): it asks the owner's paid AI. The switch covers the analyzer, the flywheel, and Copilot in the nightly job; the deletion, the follow-up, the watchdog, the mail, and the clean-up of old jobs never depend on it. The buttons "Analisis sekarang" and "Cari perbaikan sekarang" always work. Whoever may set the hour may switch it (both roles, as for the whole page).
+- **Nightly analysis is off at first** (`sapabot.nightlyAnalysis`, decided on 2026-12-27): it asks the owner's paid AI. The switch covers the analyzer, the flywheel, and Copilot in the nightly job; the deletion, the follow-up, the watchdog, the mail, and the clean-up of old jobs never depend on it. The buttons "Analisis sekarang" and "Cari perbaikan sekarang" always work. Only the Pemilik (`admin`) changes the switch, the hour, and the mode (403 for others); the Tim CS reads them, and keeps the buttons, "Terapkan", and "Abaikan".
+- **The buttons** answer with the reason, not "selesai", when there is no key, the cap is reached, or the provider fails (`automation/by-hand.ts`). One run of a kind at a time, and a minute of rest after it (`sb_rate`), so nobody spends the owner's money by pressing on. After three failures in a row a run ends.
 - **Insights Analyzer** (up to 30 conversations a night): grades idle conversations (≥ 3h since last message, with a customer message and an answer since the last analysis) with `fast` model → writes `sb_conversation_insights` & `sb_customer_facts`.
 - **Self-Improvement Flywheel**:
   - `missed_kb` → drafts `kb_entry` suggestion.
   - Owner takeover threads → distills concise imperative rule (`leccion`, ≤ 140 chars).
-  - Deduped by `(kind, fingerprint)` so dismissed ideas never recur.
+  - Deduped by `(kind, fingerprint)` so dismissed ideas never recur; what has a proposal is left out before the AI is asked. A takeover without a lesson is asked again only after a new message of the team (`sb_conversations.lesson_checked_at`).
   - **Manual** (owner clicks Terapkan/Abaikan) or **Copilot** (auto-applies safe suggestions after the nightly analysis, so only when that is on).
 - **Automated Follow-up**: 1 gentle follow-up per conversation ever (`sb_followup_sends` PK claim) for idle 3–20h threads where bot spoke last and `sale_opportunity = 1` or the customer wrote in ≥ 4 exchanges. Respects global pause & daily cap (default 30/day).
 - **Start**: `afterWrite` plans the recurring jobs and sets the alarm at the first write after the object starts (`startJobs`): after setup, an update, and a restore (a backup holds the rows of `sb_jobs`, not the alarm). A recurring job that failed for good is planned again. Finished jobs are deleted after 7 days.
@@ -182,12 +184,12 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
 - **Agen & Otomasi**:
   - `Agen Saya` (`/app/agent`): interactive visual pipeline view (Buffer → Otak & Prompt → Model → Tools → Balasan) + Playground ("Uji bot") + tool toggles & global pause switch.
   - `Wawasan` (`/app/insights`): sentiment/resolution breakdown, bot score, missed KB questions, sales opportunities, "Analisis sekarang" button.
-  - `Perbaikan` (`/app/improvements`): Flywheel queue (Terapkan / Abaikan), active learned lessons list, switch of the nightly analysis, hour of the daily jobs, Manual vs Copilot toggle.
+  - `Perbaikan` (`/app/insights/improvements`, below the menu's path so that the menu and the header name it; `/app/improvements` leads there): Flywheel queue (Terapkan / Abaikan), active learned lessons list, switch of the nightly analysis, hour of the daily jobs, Manual vs Copilot toggle.
   - `Kampanye` (`/app/campaigns`): segment preview, free-form (in-window / Telegram / rate-limited GOWA) + Meta WA Cloud template (out-of-window) sender, daily quota indicator, send log.
   - `Balasan Otomatis` (`/app/replies`): fixed replies and menus with a preview (section 7).
 - **Pengelolaan (Admin)**:
   - `Koneksi Kanal` (`/admin/channels`): setup & status cards for Telegram, WhatsApp Cloud API, GOWA, Cal.com, and (Phase 5) Meta IG/Messenger.
-  - `Statistik & Biaya` (`/admin/costs`): token usage, model pricing table, monthly USD budget cap.
+  - `Statistik & Biaya` (`/admin/costs`): AI use by purpose and by model, model pricing table, monthly USD budget cap.
   - `Pengaturan` (`/admin/settings`): starter settings extended with SapaBot sections (Identitas & Niche, Penyedia AI & BYO-LLM, Kredensial Kanal, Notifikasi Handoff, Pencarian Semantik).
   - `Pengguna`, `Backup`, `Tampilan` (from starter).
 

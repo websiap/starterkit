@@ -1,11 +1,13 @@
 // Conversations, messages, leads, tickets, anti-spam, and webhook dedupe DB operations.
 // Runs inside Durable Object `Db` (synchronous SQLite).
 import { getSetting } from '@/features/settings/read'
+import { recordAiUsage } from './ai-usage'
 import { noAnswer, numberedText, type AutoSend } from './auto/decide'
 import { answerWithin, type AutoMemory } from './auto/limits'
 import { activeEntries, countUse, namesOf } from './auto/server'
 import { isWaUserId } from './contract'
 import type {
+  AiCall,
   AppendMessageInput,
   ChannelId,
   ConversationRow,
@@ -344,8 +346,10 @@ export function startTurn(sql: SqlStorage, conversationId: string, now = Date.no
 /**
  * After an AI turn: stores the answer, unless a pause began while the AI worked. Then it returns false, and the answer
  * is not sent either. `ownPause` is the pause the AI set itself in this turn, which does not hold back its last words.
+ * What the turn cost counts either way.
  */
-export function finishTurn(sql: SqlStorage, answer: AppendMessageInput, ownPause: number | null, now = Date.now()): boolean {
+export function finishTurn(sql: SqlStorage, answer: AppendMessageInput, ownPause: number | null, calls: AiCall[] = [], now = Date.now()): boolean {
+  recordAiUsage(sql, 'answer', calls, now)
   const pausedUntil = getConversationById(sql, answer.conversationId)?.paused_until ?? 0
   if (getSetting(sql, 'sapabot.botPaused') || (pausedUntil > now && pausedUntil !== ownPause)) return false
   appendMessage(sql, answer)

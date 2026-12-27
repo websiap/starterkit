@@ -1,18 +1,21 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, Check, Clock, RefreshCw, Wand2, X } from 'lucide-react'
+import { Check, Clock, RefreshCw, Wand2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
 import { Switch } from '@/ui/components/switch'
-import { request } from '@/ui/shared'
+import { request, type Workspace } from '@/ui/shared'
 import type { AutonomyLevel, ImprovementSuggestion } from '../contract'
+import { ReportTabs } from './ReportTabs'
 import { Warning } from './ReplyForm'
 
 export default function ImprovementsPage() {
+  /** Only the Pemilik changes what runs at night: it costs them money. */
+  const canSet = useOutletContext<Workspace>().user.role === 'admin'
   const { data, isLoading } = useQuery({
     queryKey: ['sapabot', 'improvements'],
     queryFn: () =>
@@ -32,8 +35,10 @@ export default function ImprovementsPage() {
   async function runNow() {
     setRunning(true)
     try {
-      const res = await request<{ created: number; errors: number }>('/api/sapabot/improvements/run', 'POST', {})
-      toast.success(`Deteksi selesai: ${res.created} usulan perbaikan baru ditemukan.`)
+      const res = await request<{ created: number; problem: string | null }>('/api/sapabot/improvements/run', 'POST', {})
+      const result = `${res.created} usulan perbaikan baru ditemukan.`
+      if (res.problem) toast.warning(`${result} Sebagian belum: ${res.problem}`)
+      else toast.success(`Pencarian selesai: ${result}`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menjalankan deteksi perbaikan.')
     } finally {
@@ -117,20 +122,7 @@ export default function ImprovementsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-1 border-b pb-2">
-        <Button asChild size="sm" variant="ghost">
-          <Link to="/app/insights">
-            <BarChart3 className="mr-1.5 h-4 w-4" />
-            Wawasan Percakapan
-          </Link>
-        </Button>
-        <Button asChild size="sm" variant="secondary">
-          <Link to="/app/improvements">
-            <Wand2 className="mr-1.5 h-4 w-4" />
-            Perbaikan Otomatis
-          </Link>
-        </Button>
-      </div>
+      <ReportTabs />
 
       <PageHeader
         title="Perbaikan Otomatis (Flywheel)"
@@ -146,27 +138,29 @@ export default function ImprovementsPage() {
       <div className="divide-y rounded-lg border bg-card text-sm">
         <div className="flex items-start justify-between gap-4 p-4">
           <div className="space-y-1">
-            <label className="font-medium" htmlFor="nightly-analysis">Analisis otomatis setiap malam</label>
+            <Name htmlFor={canSet ? 'nightly-analysis' : undefined}>Analisis otomatis setiap malam</Name>
             <p id="nightly-analysis-cost" className="text-xs text-muted-foreground">
               Memakai kunci AI Anda untuk menilai sampai 30 percakapan per malam dan menyusun usulan perbaikan. Ini biasanya
-              berbayar, dan biayanya tidak tercatat di halaman Biaya AI.
+              berbayar. Biayanya masuk Biaya AI, dan analisis berhenti saat batas biaya bulanan tercapai.
             </p>
-            {data && !nightlyAnalysis && (
+            {data && !nightlyAnalysis && !data.noAi && (
               <p className="text-xs text-muted-foreground">
                 Sekarang mati: tidak ada analisis otomatis. Tombol &ldquo;Cari perbaikan sekarang&rdquo; dan &ldquo;Analisis sekarang&rdquo; tetap bisa dipakai.
               </p>
             )}
-            {nightlyAnalysis && data?.noAi && <Warning>Analisis malam belum bisa berjalan. {data.noAi}</Warning>}
+            {data?.noAi && <Warning>Analisis tidak bisa berjalan sekarang. {data.noAi}</Warning>}
           </div>
-          <Switch
-            id="nightly-analysis" className="mt-0.5" aria-describedby="nightly-analysis-cost"
-            checked={nightlyAnalysis} disabled={!data || savingAnalysis} onCheckedChange={setNightlyAnalysis}
-          />
+          {canSet ? (
+            <Switch
+              id="nightly-analysis" className="mt-0.5" aria-describedby="nightly-analysis-cost"
+              checked={nightlyAnalysis} disabled={!data || savingAnalysis} onCheckedChange={setNightlyAnalysis}
+            />
+          ) : <State>{data && (nightlyAnalysis ? 'Menyala' : 'Mati')}</State>}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
           <div className="min-w-0 flex-1 basis-64 space-y-1">
-            <label className="font-medium" htmlFor="nightly-hour">Jam jadwal harian</label>
+            <Name htmlFor={canSet ? 'nightly-hour' : undefined}>Jam jadwal harian</Name>
             <p className="text-xs text-muted-foreground">
               {nightlyAnalysis ? 'Pada jam ini analisis berjalan, dan pesan' : 'Pada jam ini pesan'} yang lebih dari 90 hari dihapus. Percakapan dengan tiket terbuka tidak dihapus.
             </p>
@@ -177,7 +171,7 @@ export default function ImprovementsPage() {
               </span>
             </p>
           </div>
-          <select
+          {canSet ? <select
             id="nightly-hour"
             value={nightlyHourWib}
             onChange={e => setNightlyHour(Number(e.target.value))}
@@ -188,7 +182,7 @@ export default function ImprovementsPage() {
                 {String(h).padStart(2, '0')}:00 WIB
               </option>
             ))}
-          </select>
+          </select> : <State>{data && `${String(nightlyHourWib).padStart(2, '0')}:00 WIB`}</State>}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
@@ -201,15 +195,16 @@ export default function ImprovementsPage() {
               <Warning>Kopilot perlu analisis malam. Selama analisis malam mati, Kopilot tidak menerapkan apa pun.</Warning>
             )}
           </div>
-          <div className="flex gap-2">
+          {canSet ? <div className="flex gap-2">
             <Button size="sm" variant={autonomy === 'manual' ? 'default' : 'outline'} onClick={() => setAutonomy('manual')}>
               Manual
             </Button>
             <Button size="sm" variant={autonomy === 'copilot' ? 'default' : 'outline'} onClick={() => setAutonomy('copilot')}>
               Kopilot
             </Button>
-          </div>
+          </div> : <State>{data && (autonomy === 'copilot' ? 'Kopilot' : 'Manual')}</State>}
         </div>
+        {!canSet && <p className="px-4 py-3 text-xs text-muted-foreground">Hanya Pemilik yang bisa mengubah ketiganya.</p>}
       </div>
 
       {lessons.length > 0 && (
@@ -272,3 +267,9 @@ export default function ImprovementsPage() {
     </div>
   )
 }
+
+const Name = ({ htmlFor, children }: { htmlFor?: string; children: ReactNode }) =>
+  htmlFor ? <label className="font-medium" htmlFor={htmlFor}>{children}</label> : <p className="font-medium">{children}</p>
+
+/** What the Pemilik chose, for who may only read it. */
+const State = ({ children }: { children: ReactNode }) => <span className="shrink-0 font-medium">{children}</span>

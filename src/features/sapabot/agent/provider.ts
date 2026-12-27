@@ -1,6 +1,6 @@
 // Provider resolution, tier auto-selection, and endpoint mapping for SapaBot.
 // Adapted in spirit from santmun/forja (MIT).
-import { budgetStopsAi } from '../pricing'
+import { budgetReached, budgetStopsAi } from '../pricing'
 import type { LlmProvider, ModelTier, ResolvedAiConfig } from '../contract'
 
 export interface ResolvedEndpoint {
@@ -123,8 +123,16 @@ export function resolvePrimaryEndpoint(cfg: ResolvedAiConfig, tier: ModelTier): 
 /** Why there is no AI to ask, for staff. */
 export function noAiMessage(cfg: ResolvedAiConfig): string {
   return cfg.apiKey.trim()
-    ? 'Batas biaya AI bulan ini sudah tercapai, jadi AI dihentikan.'
-    : 'API key penyedia AI utama belum diatur. Silakan isi di menu Pengaturan → Penyedia AI.'
+    ? 'Batas biaya AI bulan ini sudah tercapai, jadi AI dihentikan. Pemilik bisa menaikkan batasnya di Biaya AI.'
+    : 'Kunci API penyedia AI belum diisi. Pemilik bisa mengisinya di Pengaturan, bagian Penyedia AI.'
+}
+
+/** Why analysis, improvements, and the follow-up may not ask the AI, or null. The limit stops them in both choices. */
+export function backgroundRefusal(cfg: ResolvedAiConfig): string | null {
+  if (!cfg.apiKey.trim()) return noAiMessage(cfg)
+  return budgetReached(cfg)
+    ? 'Batas biaya AI bulan ini sudah tercapai, jadi analisis, pencarian perbaikan, dan tindak lanjut otomatis berhenti. Pemilik bisa menaikkan batasnya di Biaya AI.'
+    : null
 }
 
 export function resolveFallbackEndpoint(cfg: ResolvedAiConfig, tier: ModelTier): ResolvedEndpoint | null {

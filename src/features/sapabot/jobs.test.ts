@@ -120,7 +120,7 @@ describe('the nightly analysis', () => {
   it('tells the pages whether it is on and what it lacks', async () => {
     const { cookie } = await bootstrapAdmin()
     const page = async (name: string) => (await call(`/api/sapabot/${name}`, { cookie })).json()
-    expect(await page('improvements')).toMatchObject({ nightlyAnalysis: false, noAi: expect.stringContaining('API key') })
+    expect(await page('improvements')).toMatchObject({ nightlyAnalysis: false, noAi: expect.stringContaining('Kunci API') })
     expect(await page('insights')).toMatchObject({ nightlyAnalysis: false })
     await prepare(cookie)
     await turn(true, cookie)
@@ -128,7 +128,7 @@ describe('the nightly analysis', () => {
     expect(await page('insights')).toMatchObject({ nightlyAnalysis: true })
   })
 
-  it('is switched by whoever may set the hour, and by nobody else', async () => {
+  it('is switched by the Pemilik alone, as the hour and the mode are; the team reads the state', async () => {
     const { cookie } = await bootstrapAdmin()
     const staff = await accountSession(cookie)
     const on = async () => (await database(env).sapabotNightlySchedule()).nightlyAnalysis
@@ -137,8 +137,11 @@ describe('the nightly analysis', () => {
     expect(settings.status).toBe(403)
     expect((await turn('ya', cookie)).status).toBe(400)
     expect(await on()).toBe(false)
-    expect((await call('/api/sapabot/improvements/autonomy', { method: 'PUT', cookie: staff, body: { nightlyHourWib: 3 } })).status).toBe(200)
-    expect((await turn(true, staff)).status).toBe(200)
+    for (const body of [{ nightlyAnalysis: true }, { nightlyHourWib: 3 }, { level: 'copilot' }]) {
+      expect((await call('/api/sapabot/improvements/autonomy', { method: 'PUT', cookie: staff, body })).status).toBe(403)
+    }
+    expect(await (await call('/api/sapabot/improvements', { cookie: staff })).json()).toMatchObject({ nightlyAnalysis: false, nightlyHourWib: 2, autonomy: 'manual' })
+    expect((await turn(true, cookie)).status).toBe(200)
     expect(await on()).toBe(true)
   })
 })

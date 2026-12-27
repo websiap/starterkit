@@ -277,4 +277,31 @@ export const migrations: Migration[] = [
         AND value = '"refund, komplain, bicara admin, hubungi manusia"';
     `,
   },
+  {
+    // `sb_ai_usage` takes over the month's cost from `sb_messages` (its index goes): one row a day for each purpose and
+    // model. The answers of the last 95 days move there; older ones are in no report. `lesson_checked_at`: up to which
+    // team message the AI looked for a lesson in this conversation and found none.
+    name: 'sapabot_0009_ai_usage',
+    sql: `
+      CREATE TABLE sb_ai_usage (
+        day TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        model TEXT NOT NULL,
+        calls INTEGER NOT NULL,
+        input_tokens INTEGER NOT NULL,
+        cached_tokens INTEGER NOT NULL,
+        output_tokens INTEGER NOT NULL,
+        cost_usd REAL NOT NULL,
+        PRIMARY KEY (day, purpose, model)
+      ) WITHOUT ROWID;
+      INSERT INTO sb_ai_usage
+        SELECT date(created_at / 1000, 'unixepoch') AS day, 'answer', COALESCE(model_used, 'unknown') AS model, COUNT(*),
+          COALESCE(SUM(input_tokens), 0), COALESCE(SUM(cached_input_tokens), 0), COALESCE(SUM(output_tokens), 0), COALESCE(SUM(cost_usd), 0)
+        FROM sb_messages
+        WHERE created_at >= (unixepoch('now') - 95 * 86400) * 1000 AND (cost_usd > 0 OR input_tokens > 0)
+        GROUP BY 1, 3;
+      DROP INDEX idx_sb_msg_cost;
+      ALTER TABLE sb_conversations ADD COLUMN lesson_checked_at INTEGER;
+    `,
+  },
 ]
