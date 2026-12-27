@@ -488,12 +488,15 @@ filled in. Only the last move of a date is listed.
   read. Cancelling changes all orders of the date in one statement.
 - The alarm queues the emails: 50 orders per step, then sends them (`deliverDue`), then wakes a second later for the next
   50. The write lock is free in between, and the email of a new order waits behind at most 50 others.
-- 1,000 orders with email write about 10,000 rows, a tenth of the Free Plan's day.
+- Measured with 1,000 orders: the move writes 7 rows, the cancellation about 3,000, and queuing the emails about 4,000
+  (`reschedule.test.ts`). Sending them writes a few rows more per email (estimated 6,000). The Free Plan allows 100,000 a day.
 - The organizer's mail provider may allow fewer emails a day (Gmail about 500). What it refuses is tried again for some
   hours, then fails and joins the WhatsApp list.
 
 ### Later (not built)
 
+- **Cancelling a one-off event**: only the dates of a recurring event have "Batalkan tanggal"; a one-off event has no
+  button for it yet (the server can do it).
 - **Ditunda tanpa tanggal baru**: sales stop, buyers are told, orders stay; the new date follows as a move.
 - **Pindah tanggal untuk satu pembeli**: one order to another date of a recurring event, with a free seat there.
 

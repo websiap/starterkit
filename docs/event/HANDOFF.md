@@ -3,41 +3,39 @@
 GelarEvent ("Acara" until 0.3.2) is the app of `usecase/event`, worktree `../websiap-starterkit-event`. Read with
 `AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and `docs/event/PLAN.md` (progress, phase by phase).
 
-## Where the work stands (2026-12-26)
+## Where the work stands (2026-12-27)
 
-The latest release is **0.3.3** (the rename): tag `event/v0.3.3` on `8fa90b3cc1`. Its page draft at the installer
-(`docs/installer/content/event.md` on `usecase/installer`) describes that version.
+The latest release is **0.3.3** (tag `event/v0.3.3`). Its page draft at the installer (`docs/installer/content/event.md` on
+`usecase/installer`) describes that version.
 
-**After it, not released: the starter of 2026-12-26 is merged** (its PR #38, `f247018c06`). Committed locally, not pushed.
+**Not released: 0.4.0.** Committed locally on `usecase/event`, not pushed:
 
-- A setting the project hides is fixed at its default, so signing up is closed also with an old saved value, for example
-  from a restored backup. Migration `event_0013_close_signup` stays.
-- In the login mode Google-only a Pengelola adds a Petugas by their Google email on Pengguna ("Tambah pengguna"); the
-  first Google login opens the account. Only Gmail and Google Workspace addresses work. New table `auth_google_waiting`
-  (migration `auth_0007_google_waiting`), so 0.3.3 refuses an upgraded database.
-- `settings.overrides.ts` keeps only the hidden `auth.publicSignup`: the starter's own texts now fit.
-- Checked: `sync-main --verify` (typecheck, names, all tests); Pengguna in Google-only mode in a browser, 1440 and 390
-  wide. Not tried: a login with a real Google account.
+- Moving or cancelling a date with orders, stage 1 (PLAN phase 12, SPEC "Moving or cancelling a date"). Migration
+  `event_0014_date_changes`.
+- Already on origin: the starter of 2026-12-26 (signing up always closed; in Google-only mode a Petugas is added by their
+  Google email; migration `auth_0007_google_waiting`).
+
+Typecheck, all tests, and `init-project --check` pass. A database made by 0.3.3 with orders in it opened and worked; the
+flow was tried in a browser at 1280 and 390. Not tried: a real SMTP server, a real Duitku payment, a login with a real
+Google account.
 
 ## Next
 
-1. Push, only when the user asks.
-2. A next version needs a note. Proposal (not in `release-notes.md` yet):
-
-   > Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu.
-   >
-   > Kalau tim Anda memakai mode login "Google-only untuk pengguna": Petugas baru kini bisa ditambahkan tanpa mengubah
-   > mode login. Buka menu Pengguna, tekan "Tambah pengguna", lalu tulis email Google orangnya. Ia bisa masuk dengan
-   > Google memakai email itu. Yang bisa dipakai: alamat @gmail.com, atau email kantor atau sekolah yang dikelola Google.
-   >
-   > - Pendaftaran tetap tertutup, juga setelah backup lama dipulihkan.
-   > - Petunjuk di Pengaturan dan Pengguna tidak lagi menyuruh menyalakan "Pendaftaran publik".
-
-   The installer's draft then also needs a change: its "What does not work yet" says no Petugas can be added in that mode.
-3. Every planned phase is done. What remains is in "Open items" and PLAN.md "Later": ask the user what to pick up.
+1. The user reviews, then push and release 0.4.0, each only when asked. The notes are in `src/project/release-notes.md`.
+2. The installer's draft then needs: moving a date, and that Petugas can be added in Google-only mode (its "What does not
+   work yet" says they cannot).
+3. Questions for the user: a "Batalkan acara" button for a one-off event (only dates of recurring events can be cancelled
+   in the app)? A "sudah dihubungi" tick in the WhatsApp list?
+4. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
 
 ## What exists
 
+- **Phase 12** in short: `date-changes.ts` (numbers, `moveDates`, `cancelDates`, the WhatsApp list), `notices.ts` (what an
+  order shows, worked out from `event_date_changes`; moving never writes to orders), `refunds.ts` ("Tidak bisa hadir", the
+  destination), `queueChangeMails` in `mails.ts` (the alarm queues 50 orders per step). Every change of a date's time goes
+  through `moveDates`, which refuses a date with orders without the organizer's answers. UI:
+  `app/schedule/DateChangeDialogs.tsx` (`useMove`), `app/schedule/DateChanges.tsx`, `site/ScheduleChange.tsx`. The refund
+  destination is read only by `/api/admin/acara/:id/pesanan/:orderId/tujuan-refund`: never add it to `OrderDetail`.
 - **From 0.3.3**: only the visible name is GelarEvent; the technical names stay (Worker `acara`, `AcaraDb`, `acara-files`,
   routes, order codes `AC-`). The starter names the session cookie after the app, so `src/project/worker.ts` (`main` in
   `wrangler.jsonc`) still accepts `acara_session`.
@@ -47,7 +45,7 @@ The latest release is **0.3.3** (the rename): tag `event/v0.3.3` on `8fa90b3cc1`
   `entryLabel` (`format.ts`), held units cached per event (`stock` in `cache.ts`), `entry-price.test.ts`. The Backup page
   says that images are not in the file (`admin/BackupNote.tsx`).
 - Build a release package in a clean clone, not here: `scripts/release.ts` runs a preview on the folder's local data.
-- Phases 0–11 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
+- Phases 0–11 (and 12, above) are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
   QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
   reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7); page design and SEO (8), ticket design (9), order emails (10), bulk manual orders (11). All tests pass; `bun run check`
   is clean; `bun run init-project --check` is OK.
@@ -100,7 +98,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 
 ## Code map (all in `src/features/event/`)
 
-- `schema.ts` migrations `event_0001`..`0013` (append only). `contract.ts` shared types and parsers.
+- `schema.ts` migrations `event_0001`..`0014` (append only). `contract.ts` shared types and parsers.
 - Server (Durable Object, synchronous): `events.ts`, `dates.ts`, `tickets.ts`, `checkout.ts` (public data, reserve,
   details, lookup, expiry, buyer renames), `payments.ts` (step 3, callback, alarm, mark paid, order sockets),
   `duitku.ts`, `orders.ts` and `attendees.ts` (organizer lists, CSV, actions), `checkin.ts` (lists, link sessions,
@@ -114,7 +112,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
   `data-page`); the check-in app is `site/checkin/`.
 - Routes: reads `/api/acara/...`, writes `/api/admin/acara/...`, public `/api/publik/...` (`access = 'public'`).
 - Tests next to the plugin: `events`, `tickets`, `recurrence`, `checkout`, `payments`, `orders`, `checkin`, `reports`,
-  `taxes`, `groups`, `promos`, `questions`, `design`, `mails`, `bulk-orders`, `entry-price`, `team-access`, `release-notes`.
+  `taxes`, `groups`, `promos`, `questions`, `design`, `mails`, `bulk-orders`, `entry-price`, `team-access`, `reschedule`, `release-notes`.
 - `scripts/seed-event-demo.ts` (`bun run seed:demo`): demo data through the API.
 
 ## Things that cost time (do not rediscover)
@@ -135,7 +133,8 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
   `PUT /api/admin/settings/<section> { changes }`.
 - **UI**: a dialog opened from a sheet must render inside `SheetContent`, or using it closes the sheet. Requests with
   `request()` invalidate every query, so lists refresh after writes without manual reloads.
-- **Browser checks** with `chrome-devtools-axi`: sign in with `fetch('/api/auth/login', …)` through `eval`, then `open`
+- **Browser checks**: `playwright-core` with the Chromium in `~/.cache/ms-playwright` works when `chrome-devtools-axi` is not
+  installed. With `chrome-devtools-axi`: sign in with `fetch('/api/auth/login', …)` through `eval`, then `open`
   the page (filling the login form is flaky). Refs go stale after every snapshot or fill; set React inputs with the
   native value setter plus an `input` event; click through `eval`. The automation browser has no camera permission.
   `open` to another SPA path of the same page sometimes does not navigate: use `eval "location.href='/app/...'"`.

@@ -203,19 +203,20 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - [x] 2026-12-26: the starter's PR #38. Signing up is closed whatever the database holds; in Google-only mode a Petugas is
       added by their Google email. Not released yet.
 
-## 12. Moving or cancelling a date with orders
+## 12. Moving or cancelling a date with orders (stage 1 done, not released)
 
 SPEC "Moving or cancelling a date". Stage 1:
 
-- [ ] Migration `event_0014`: `event_date_changes`, `event_refund_targets`, `event_dates.rule_starts_at`,
+- [x] Migration `event_0014`: `event_date_changes`, `event_refund_targets`, `event_dates.rule_starts_at`,
       `event_orders.date_change_id`.
-- [ ] Server: moving with the organizer's answers (all four ways), cancelling that settles the orders, the numbers and
+- [x] Server: moving with the organizer's answers (all four ways), cancelling that settles the orders, the numbers and
       warnings before both, a moved date not generated again.
-- [ ] Buyer: notice on the order page, ticket page, and in checkout; "Tidak bisa hadir"; refund destination.
-- [ ] Email: Jadwal berubah, Tanggal dibatalkan, Permintaan refund; queued by the alarm in batches.
-- [ ] Organizer: the dialogs, the destination on the order sheet, the WhatsApp list on the dashboard.
-- [ ] Tests: the table of cases in SPEC, privacy of the destination, 1,000 orders; the upgrade of a 0.3.3 database; a run
+- [x] Buyer: notice on the order page, ticket page, and in checkout; "Tidak bisa hadir"; refund destination.
+- [x] Email: Jadwal berubah, Tanggal dibatalkan, Permintaan refund; queued by the alarm in batches.
+- [x] Organizer: the dialogs, the destination on the order sheet, the WhatsApp list on the dashboard.
+- [x] Tests: the table of cases in SPEC, privacy of the destination, 1,000 orders; the upgrade of a 0.3.3 database; a run
       through it in a browser at 1280 and 390.
+- [x] 2026-12-27: built and tried. A 0.3.3 database with orders opens and works; release notes are written as 0.4.0.
 
 Stage 2 (later, not started): postponing without a new date; moving one buyer to another date of a recurring event.
 

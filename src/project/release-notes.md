@@ -1,5 +1,23 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.4.0
+Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu dari menu Backup.
+
+Jadwal acara yang tiketnya sudah terjual kini bisa diubah dengan aman:
+- Sebelum disimpan, Anda melihat berapa pesanan dan peserta yang ikut pindah, lalu menulis alasannya.
+- Pembeli mendapat email berisi jadwal lama, jadwal baru, dan alasannya. Halaman pesanan dan tiket juga menampilkan "Jadwal berubah". Tiket dan kode QR tetap berlaku.
+- Pembeli yang tidak bisa hadir menekan "Tidak bisa hadir" di halaman pesanan, lalu mengisi rekening tujuan. Tiketnya bisa dijual lagi. Uangnya Anda kembalikan sendiri, lalu tekan "Catat refund" di pesanannya.
+- Pembeli yang tidak bisa dikirimi email muncul di dasbor acara, dengan pesan WhatsApp yang siap dikirim.
+
+Membatalkan tanggal kini juga mengurus pesanannya: yang sudah dibayar menjadi "Perlu refund", yang lain dibatalkan, dan pembeli diberi tahu. Tanggal yang Anda batalkan sebelum versi ini tidak berubah sendiri. Kalau pesanannya masih aktif, buka lagi tanggal itu, lalu batalkan sekali lagi.
+
+Isi ketiga email baru bisa diubah di tempat yang sama dengan email lainnya.
+
+Kalau tim Anda memakai mode login "Google-only untuk pengguna": Petugas kini bisa ditambahkan tanpa mengubah mode login. Buka menu Pengguna, tekan "Tambah pengguna", lalu tulis email Google orangnya. Yang bisa dipakai: alamat @gmail.com, atau email kantor atau sekolah yang dikelola Google.
+
+- Pendaftaran tetap tertutup, juga setelah backup lama dipulihkan.
+- Petunjuk di aplikasi tidak lagi menyuruh menyalakan "Pendaftaran publik".
+
 ## 0.3.3
 Aplikasi ini sekarang bernama GelarEvent. Dulu namanya Acara. Tidak ada yang pindah atau hilang: alamat, akun, acara, pesanan, tiket, dan semua tautan tetap sama, dan Anda tidak perlu masuk lagi. Nama dan logo yang sudah Anda pasang sendiri tidak berubah.
 
