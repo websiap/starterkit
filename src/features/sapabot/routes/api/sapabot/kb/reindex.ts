@@ -1,9 +1,9 @@
-import type { Handler } from 'hono'
-import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { syncVectors } from '@/features/sapabot/kb/semantic'
+import { ownerOnly } from '@/features/sapabot/owner-only'
 
-export const POST: Handler<Env> = async (c) => {
+/** Only the vectors, which use the owner's Cloudflare allowance. The keyword index follows every save by itself. */
+export const POST = ownerOnly('menyinkronkan pencarian makna', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { full?: boolean }
   try {
     if (body?.full) {
@@ -22,4 +22,4 @@ export const POST: Handler<Env> = async (c) => {
         : 'Pencarian makna tidak tersedia, karena aplikasi ini dipasang tanpa Workers AI atau Vectorize. Bot tetap mencari dengan kata kunci.',
     }, 502)
   }
-}
+})

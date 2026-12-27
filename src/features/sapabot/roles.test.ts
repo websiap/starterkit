@@ -17,6 +17,7 @@ const OWNER_ONLY: Record<string, string> = {
   'POST /api/sapabot/improvements/lessons/remove': 'menghapus aturan bot',
   'POST /api/sapabot/improvements/run': 'mencari perbaikan',
   'POST /api/sapabot/insights/analyze': 'menjalankan analisis',
+  'POST /api/sapabot/kb/reindex': 'menyinkronkan pencarian makna',
   'PUT /api/sapabot/improvements/autonomy': 'mengubah ini',
 }
 

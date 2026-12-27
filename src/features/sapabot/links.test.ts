@@ -102,8 +102,8 @@ describe('pages for the Pemilik only', () => {
 
     const kb = { kb: { docs: [], semantic: { enabled: true, totalChunks: 1, indexedChunks: 1 } } }
     expect(buttonsOf(Kb, 'admin', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Matikan', 'Bangun ulang', 'Tambah Dokumen Pertama'])
-    expect(buttonsOf(Kb, 'member', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Bangun ulang', 'Tambah Dokumen Pertama'])
-    expect(render(Kb, 'member', kb)).toContain('1 dari 1 potongan siap')
+    expect(buttonsOf(Kb, 'member', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Tambah Dokumen Pertama'])
+    for (const text of ['1 dari 1 potongan siap', 'Hanya Pemilik yang bisa mengaturnya.']) expect(render(Kb, 'member', kb)).toContain(text)
   })
 
   it('and a first step that only the Pemilik can take leads the Tim CS nowhere', () => {

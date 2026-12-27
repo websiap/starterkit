@@ -170,7 +170,7 @@ export default function KbPage() {
                   {semantic.enabled ? 'Matikan' : 'Nyalakan'}
                 </Button>
               )}
-              {semantic.enabled && (
+              {isOwner && semantic.enabled && (
                 <Button variant="outline" size="sm" onClick={() => runReindex(waiting === 0)} disabled={reindexing}>
                   <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
                   {reindexing ? 'Menyinkronkan…' : waiting > 0 ? 'Sinkronkan' : 'Bangun ulang'}
@@ -181,7 +181,7 @@ export default function KbPage() {
           <p className="text-xs text-muted-foreground">
             Bot selalu mencari dengan kata kunci. Dengan pencarian makna, bot juga menemukan jawaban saat kata pelanggan berbeda atau salah
             ketik. Ini memakai jatah Workers AI dan Vectorize di akun Cloudflare {isOwner ? 'Anda' : 'Pemilik'}. Kalau jatahnya habis, bot tetap
-            mencari dengan kata kunci.{semantic.enabled && ' Dokumen yang baru disimpan ikut terbaca dalam beberapa menit.'}
+            mencari dengan kata kunci.{semantic.enabled && ' Dokumen yang baru disimpan ikut terbaca dalam beberapa menit.'}{!isOwner && ' Hanya Pemilik yang bisa mengaturnya.'}
           </p>
         </div>
       )}

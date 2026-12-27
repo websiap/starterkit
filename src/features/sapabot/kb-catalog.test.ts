@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:test'
 import { database } from '@/server/db'
-import { bootstrapAdmin, call } from '../../../tests/helpers'
+import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { chunkDocument, fuseRanked } from './kb/docs'
 import { extractTextFromHtml, validateCrawlUrl } from './kb/crawl'
 import { hybridSearchKb, syncIfEnabled, syncVectors } from './kb/semantic'
@@ -186,6 +186,18 @@ describe('the search by meaning', () => {
     await api('DELETE', `/${doc.id}`)
     await synced()
     expect(vectors.size).toBe(0)
+  })
+
+  it('sends what the Tim CS saves, and lets only the Pemilik send again', async () => {
+    const staff = await accountSession(cookie)
+    expect((await call('/api/sapabot/kb', { method: 'POST', cookie: staff, body: { title: 'Jam buka', content: 'Pukul 08.00.' } })).status).toBe(201)
+    await synced()
+    expect(vectors.size).toBe(1)
+    const embed = vi.spyOn(store, 'embed')
+    for (const body of [{}, { full: true }]) expect((await call('/api/sapabot/kb/reindex', { method: 'POST', cookie: staff, body })).status).toBe(403)
+    expect(embed).not.toHaveBeenCalled()
+    expect(await status()).toMatchObject({ totalChunks: 1, indexedChunks: 1 })
+    expect(await (await api('POST', '/reindex', { full: true })).json()).toMatchObject({ ok: true, upserted: 1 })
   })
 
   it('costs nothing while it is off', async () => {
