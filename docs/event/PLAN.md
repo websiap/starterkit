@@ -218,6 +218,13 @@ SPEC "Moving or cancelling a date". Stage 1:
       through it in a browser at 1280 and 390.
 - [x] 2026-12-27: built and tried. A 0.3.3 database with orders opens and works; release notes are written as 0.4.0.
 
+Added before 0.4.0 (2026-12-27, the user's choice after the review):
+
+- [x] "Batalkan acara" for a one-off event, through the same dialog, write, email, and refunds as a date; a reason is now
+      required for both when there are orders. The event page and the workspace say that it is cancelled.
+- [x] "Sudah dihubungi" per buyer in the WhatsApp list: `event_0015` (`event_change_contacts`), with who is left.
+- [x] Tests for the cases in SPEC, and a run through both in a browser at 1280 and 390.
+
 Stage 2 (later, not started): postponing without a new date; moving one buyer to another date of a recurring event.
 
 ## Later (decide when needed)

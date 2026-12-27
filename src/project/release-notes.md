@@ -7,9 +7,13 @@ Jadwal acara yang tiketnya sudah terjual kini bisa diubah dengan aman:
 - Sebelum disimpan, Anda melihat berapa pesanan dan peserta yang ikut pindah, lalu menulis alasannya.
 - Pembeli mendapat email berisi jadwal lama, jadwal baru, dan alasannya. Halaman pesanan dan tiket juga menampilkan "Jadwal berubah". Tiket dan kode QR tetap berlaku.
 - Pembeli yang tidak bisa hadir menekan "Tidak bisa hadir" di halaman pesanan, lalu mengisi rekening tujuan. Tiketnya bisa dijual lagi. Uangnya Anda kembalikan sendiri, lalu tekan "Catat refund" di pesanannya.
-- Pembeli yang tidak bisa dikirimi email muncul di dasbor acara, dengan pesan WhatsApp yang siap dikirim.
+- Pembeli yang tidak bisa dikirimi email muncul di dasbor acara, dengan pesan WhatsApp yang siap dikirim. Beri centang "Sudah dihubungi" supaya tim Anda tahu siapa yang belum.
 
-Membatalkan tanggal kini juga mengurus pesanannya: yang sudah dibayar menjadi "Perlu refund", yang lain dibatalkan, dan pembeli diberi tahu. Tanggal yang Anda batalkan sebelum versi ini tidak berubah sendiri. Kalau pesanannya masih aktif, buka lagi tanggal itu, lalu batalkan sekali lagi.
+Acara juga bisa dibatalkan. Untuk acara sekali jalan, buka "Pengaturan acara", lalu tekan "Batalkan acara" di bagian bawah. Untuk acara berulang, batalkan tanggalnya di Jadwal.
+- Pesanan yang sudah dibayar menjadi "Perlu refund", yang lain dibatalkan. Pembeli diberi tahu, lengkap dengan alasannya.
+- Halaman acara sekali jalan menyebutkan bahwa acaranya dibatalkan.
+- Penjualan bisa dibuka lagi, tetapi pesanan yang batal tidak kembali.
+- Tanggal yang Anda batalkan sebelum versi ini tidak berubah sendiri. Kalau pesanannya masih aktif, buka lagi tanggal itu, lalu batalkan sekali lagi.
 
 Isi ketiga email baru bisa diubah di tempat yang sama dengan email lainnya.
 

@@ -28,10 +28,14 @@ export function noticeFor(changes: ChangeRow[], orderId: number, date: Times): O
   return { starts_at: from.old_starts_at, ends_at: from.old_ends_at, reason: last.reason, refund_until: until && (until < date.starts_at ? until : date.starts_at), change_id: last.id }
 }
 
-/** What ended the order (`event_orders.date_change_id`), and the organizer's reason when they cancelled the date. */
-export function closedBy(sql: SqlStorage, changeId: number | null): { by: ClosedBy; reason: string } | null {
-  const change = changeId === null ? undefined : sql.exec<{ kind: string; reason: string }>('SELECT kind, reason FROM event_date_changes WHERE id = ?', changeId).toArray()[0]
-  return change ? change.kind === 'cancelled' ? { by: 'date', reason: change.reason } : { by: 'buyer', reason: '' } : null
+/**
+ * What ended the order (`event_orders.date_change_id`), and the organizer's reason when they cancelled the date. `times`:
+ * when the cancelled date was; it may get another time later, for a new sale.
+ */
+export function closedBy(sql: SqlStorage, changeId: number | null): { by: ClosedBy; reason: string; times: Times | null } | null {
+  const change = changeId === null ? undefined : sql.exec<Pick<ChangeRow, 'kind' | 'reason' | 'old_starts_at' | 'old_ends_at'>>('SELECT kind, reason, old_starts_at, old_ends_at FROM event_date_changes WHERE id = ?', changeId).toArray()[0]
+  if (!change) return null
+  return change.kind === 'cancelled' ? { by: 'date', reason: change.reason, times: { starts_at: change.old_starts_at, ends_at: change.old_ends_at } } : { by: 'buyer', reason: '', times: null }
 }
 
 /** What a paid order may still get back: its total minus earlier refunds. */

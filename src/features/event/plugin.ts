@@ -116,6 +116,7 @@ const plugin = definePlugin({
     }),
     eventDateImpact: read(({ sql }: RpcContext, eventId: number, ids: number[]) => changes.dateImpact(sql, eventId, ids)),
     eventDateChanges: read(({ sql }: RpcContext, eventId: number) => changes.changesToTell(sql, eventId)),
+    eventSetContacted: write(({ sql }: RpcContext, eventId: number, changeId: number, orderId: number, contacted: boolean, actor: string) => changes.setContacted(sql, eventId, changeId, orderId, contacted, actor)),
     eventChangeContacts: read(({ sql }: RpcContext, eventId: number, changeId: number) => changes.changeContacts(sql, eventId, changeId)),
 
     eventTickets: read(({ sql }: RpcContext, eventId: number) => tickets.listTickets(sql, eventId)),

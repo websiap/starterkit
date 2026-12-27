@@ -151,7 +151,7 @@ describe('Duitku', () => {
     const expired = await checkout(ended, endedTicket)
     await pay(expired.code, expired.token, 'qris')
     await sql((db) => db.exec(`UPDATE event_orders SET reserved_until = '2000-01-01T00:00:00.000Z' WHERE code = ?`, expired.code))
-    expect((await call(`/api/admin/acara/${ended.id}/jadwal/massal`, { method: 'POST', cookie: admin, body: { ids: [ended.single_date!.id], change: { action: 'cancel', confirmed: true } } })).status).toBe(200)
+    expect((await call(`/api/admin/acara/${ended.id}/jadwal/massal`, { method: 'POST', cookie: admin, body: { ids: [ended.single_date!.id], change: { action: 'cancel', confirmed: true, reason: 'Pembicara sakit' } } })).status).toBe(200)
     for (const { code, token } of [waiting, expired]) {
       expect((await callback(`${code}-1`, 75_000)).status).toBe(200)
       expect(await order(code, token)).toMatchObject({ status: 'needs_refund', refund_due: { amount: 75_000 } })

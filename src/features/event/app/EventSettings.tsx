@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin, Video } from 'lucide-react'
 import { toast } from 'sonner'
@@ -18,7 +18,7 @@ import { TIMEZONES, type Timezone } from '../recurrence'
 import { EventWorkspace, useEvent } from './EventWorkspace'
 import { errorMessage, toLocalInput, useCanManage } from './format'
 import { CountInput } from './money'
-import { timesOf, useMove } from './schedule/DateChangeDialogs'
+import { CancelDatesDialog, ReopenDatesDialog, timesOf, useMove } from './schedule/DateChangeDialogs'
 
 /** `/app/acara/:id/pengaturan` (SPEC: "Pengaturan acara"). Price display and SEO come later. */
 export default function EventSettingsPage() {
@@ -124,6 +124,7 @@ function DetailsSection({ event }: { event: EventDetail }) {
         </Select>
       </Field>
     </div>
+    {event.cancelled && <p className="text-sm text-muted-foreground">Acara ini dibatalkan. Mengubah waktunya tidak membuka penjualan tiketnya lagi. Bukalah lagi di Zona bahaya.</p>}
   </Section>{dialog}</>
 }
 
@@ -175,8 +176,21 @@ function KindSection({ event }: { event: EventDetail }) {
 
 function DangerSection({ event }: { event: EventDetail }) {
   const navigate = useNavigate()
-  const [asking, setAsking] = useState<'archive' | 'delete' | null>(null)
+  const [asking, setAsking] = useState<'cancel' | 'reopen' | 'archive' | 'delete' | null>(null)
+  const date = event.single_date
   return <Section id="bahaya" title="Zona bahaya" description="Tindakan yang sulit dibatalkan.">
+    {event.kind === 'recurring' ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+      <div><p className="text-sm font-medium">Batalkan tanggal acara</p><p className="text-sm text-muted-foreground">Acara berulang dibatalkan per tanggal. Di Jadwal, pilih satu atau beberapa tanggal, lalu tekan Batalkan.</p></div>
+      <Button type="button" variant="outline" asChild><Link to={`/app/acara/${event.id}/jadwal`}>Buka Jadwal</Link></Button>
+    </div> : date && (event.cancelled ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+      <div><p className="text-sm font-medium">Buka lagi acara</p><p className="text-sm text-muted-foreground">Acara ini dibatalkan. Kalau dibuka lagi, tiketnya bisa dipesan lagi.</p></div>
+      <Button type="button" variant="outline" onClick={() => setAsking('reopen')}>Buka lagi</Button>
+    </div> : <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 p-3">
+      <div><p className="text-sm font-medium">Batalkan acara</p><p className="text-sm text-muted-foreground">Menghentikan penjualan dan membatalkan semua pesanannya.</p></div>
+      <Button type="button" variant="outline" className="text-destructive" onClick={() => setAsking('cancel')}>Batalkan acara</Button>
+    </div>)}
+    {asking === 'cancel' && date && <CancelDatesDialog event={event} ids={[date.id]} onClose={() => setAsking(null)} />}
+    {asking === 'reopen' && date && <ReopenDatesDialog event={event} ids={[date.id]} onClose={() => setAsking(null)} />}
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
       <div><p className="text-sm font-medium">Arsipkan acara</p><p className="text-sm text-muted-foreground">Menyembunyikan acara dari publik dan daftar acara aktif. Bisa dipulihkan.</p></div>
       <Button type="button" variant="outline" disabled={event.status === 'archived'} onClick={() => setAsking('archive')}>Arsipkan</Button>

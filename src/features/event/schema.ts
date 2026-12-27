@@ -460,4 +460,14 @@ export const migrations = [
   ALTER TABLE event_dates ADD COLUMN rule_starts_at TEXT;
   ALTER TABLE event_orders ADD COLUMN date_change_id INTEGER;`,
   },
+  {
+    name: 'event_0015_change_contacts',
+    sql: `CREATE TABLE event_change_contacts (
+    change_id INTEGER NOT NULL REFERENCES event_date_changes(id) ON DELETE CASCADE,
+    order_id INTEGER NOT NULL REFERENCES event_orders(id) ON DELETE CASCADE,
+    actor TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (change_id, order_id)
+  ) WITHOUT ROWID;`,
+  },
 ]

@@ -21,12 +21,16 @@ export type EventRow = {
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
-/** Columns of a summary: the event plus its next date, last end, and counts. `?1` is now (ISO). */
+const COUNTS = `(d.status = 'active' OR e.kind = 'single')`
+type SummaryRow = Omit<EventSummary, 'cancelled'> & { cancelled: number }
+const summaryOf = (row: SummaryRow): EventSummary => ({ ...row, cancelled: row.cancelled === 1 })
+/** Columns of a summary: the event plus its next date, last end, and counts. `?1` is now (ISO). A one-off event keeps its time when it is cancelled. */
 const SUMMARY = `e.id, e.slug, e.title, e.status, e.kind, e.location_type, e.venue_name, e.cover_key, e.timezone,
   COALESCE(
-    (SELECT min(starts_at) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active' AND d.ends_at >= ?1),
-    (SELECT max(starts_at) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active')) AS next_starts_at,
-  (SELECT max(ends_at) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active') AS last_ends_at,
+    (SELECT min(starts_at) FROM event_dates d WHERE d.event_id = e.id AND ${COUNTS} AND d.ends_at >= ?1),
+    (SELECT max(starts_at) FROM event_dates d WHERE d.event_id = e.id AND ${COUNTS})) AS next_starts_at,
+  (SELECT max(ends_at) FROM event_dates d WHERE d.event_id = e.id AND ${COUNTS}) AS last_ends_at,
+  (e.kind = 'single' AND EXISTS (SELECT 1 FROM event_dates d WHERE d.event_id = e.id AND d.status = 'cancelled')) AS cancelled,
   (SELECT count(*) FROM event_dates d WHERE d.event_id = e.id AND d.status = 'active') AS date_count,
   (SELECT count(*) FROM event_ticket_types t WHERE t.event_id = e.id AND t.kind = 'ticket') AS ticket_count,
   (SELECT count(*) FROM event_ticket_types t WHERE t.event_id = e.id AND t.kind = 'product') AS product_count`
@@ -42,7 +46,7 @@ export function listEvents(sql: SqlStorage, tab: EventTab, q: string, now = new 
   const order = tab === 'mendatang' ? 'next_starts_at IS NULL, next_starts_at' : 'last_ends_at DESC, e.id DESC'
   const params: SqlStorageValue[] = [now]
   if (q) params.push(`%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
-  return sql.exec<EventSummary>(`SELECT * FROM (SELECT ${SUMMARY} FROM events e) e WHERE ${TABS[tab]}${search} ORDER BY ${order} LIMIT 200`, ...params).toArray()
+  return sql.exec<SummaryRow>(`SELECT * FROM (SELECT ${SUMMARY} FROM events e) e WHERE ${TABS[tab]}${search} ORDER BY ${order} LIMIT 200`, ...params).toArray().map(summaryOf)
 }
 
 function row(sql: SqlStorage, id: number) {
@@ -52,7 +56,7 @@ function row(sql: SqlStorage, id: number) {
 export function getEvent(sql: SqlStorage, id: number, now = new Date().toISOString(), duitkuReady = false): EventDetail | null {
   const event = row(sql, id)
   if (!event) return null
-  const summary = sql.exec<EventSummary>(`SELECT ${SUMMARY} FROM events e WHERE e.id = ?2`, now, id).one()
+  const summary = summaryOf(sql.exec<SummaryRow>(`SELECT ${SUMMARY} FROM events e WHERE e.id = ?2`, now, id).one())
   const single = event.kind === 'single' ? sql.exec<DateRow>('SELECT * FROM event_dates WHERE event_id = ? ORDER BY starts_at LIMIT 1', id).toArray()[0] : undefined
   return {
     ...summary,

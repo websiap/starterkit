@@ -30,7 +30,7 @@ export const GET: Handler<Env> = async (c) => {
   const first = event.dates[0]
   const when = first
     ? event.kind === 'recurring' && event.dates.length > 1 ? `${event.dates.length} jadwal, berikutnya ${formatRange(first.starts_at, first.ends_at, event.timezone)}` : formatRange(first.starts_at, first.ends_at, event.timezone)
-    : 'Belum ada jadwal mendatang'
+    : event.cancelled ? `Jadwal semula: ${formatRange(event.cancelled.starts_at, event.cancelled.ends_at, event.timezone)}` : 'Belum ada jadwal mendatang'
   const focus = design.layout === 'focus'
   const tickets = <Island page="event"><div class="rounded-xl border bg-background p-5 text-sm text-muted-foreground">Memuat tiket…</div></Island>
   const sections = design.sections.filter((s) => s.visible).map((s) => SECTIONS[s.id](event, design)).filter(Boolean)
@@ -41,7 +41,7 @@ export const GET: Handler<Env> = async (c) => {
   </header>
 
   return publicPage(c, {
-    title: event.seo.title || event.title, description: event.seo.description || event.description, path: `/acara/${event.slug}`,
+    title: `${event.cancelled ? 'Dibatalkan: ' : ''}${event.seo.title || event.title}`, description: event.seo.description || event.description, path: `/acara/${event.slug}`,
     noindex: event.status !== 'live' || !event.seo.index, image: event.cover_key, accent: design.accent,
     cacheControl: preview ? 'no-store' : PUBLIC_EVENT_PAGE_CACHE_CONTROL,
   }, <div class="space-y-6">
@@ -49,7 +49,13 @@ export const GET: Handler<Env> = async (c) => {
     {event.cover_key
       ? <img src={mediaUrl(event.cover_key)} alt="" class={`aspect-[3/1] w-full rounded-2xl object-cover ${focus ? 'mx-auto max-w-3xl' : ''}`} />
       : <div class={`h-40 rounded-2xl bg-gradient-to-br from-primary/30 via-primary/10 to-accent sm:h-56 ${focus ? 'mx-auto max-w-3xl' : ''}`} />}
-    {focus
+    {event.cancelled && <section class="space-y-1 rounded-xl border border-destructive/40 bg-destructive/10 p-4">
+      <h2 class="font-semibold">Acara ini dibatalkan</h2>
+      <p class="text-sm">Tiketnya tidak lagi dijual. Sudah memesan? Buka tautan pesanan Anda, atau cari lewat <a href="/cek-pesanan" class="underline">Cek pesanan</a>.</p>
+    </section>}
+    {event.cancelled
+      ? <article class={`space-y-8 ${focus ? 'mx-auto max-w-2xl' : 'max-w-3xl'}`}>{header}{sections}</article>
+      : focus
       ? <div class="mx-auto max-w-2xl space-y-8">{header}{tickets}{sections}</div>
       : <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <article class="space-y-8">{header}{sections}</article>

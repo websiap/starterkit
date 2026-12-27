@@ -57,7 +57,7 @@ export function PublishDialog({ event, open, onOpenChange }: { event: EventDetai
     <DialogContent className="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{issues.length ? 'Perbaiki dulu sebelum tayang' : 'Siap tayang?'}</DialogTitle>
-        <DialogDescription>Mempublikasikan membuat halaman acara terbuka untuk umum dan membuka pendaftaran.</DialogDescription>
+        <DialogDescription>{event.cancelled ? 'Halaman acara terbuka untuk umum dan menyebutkan bahwa acara ini dibatalkan. Tiketnya tidak dijual.' : 'Mempublikasikan membuat halaman acara terbuka untuk umum dan membuka pendaftaran.'}</DialogDescription>
       </DialogHeader>
       {issues.length > 0 && <ul className="space-y-2">
         {issues.map((issue) => <li key={issue.id} className="flex items-start justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3">

@@ -29,6 +29,8 @@ export type EventSummary = {
   /** The next date that has not ended, or the last one when all have. */
   next_starts_at: string | null
   last_ends_at: string | null
+  /** A one-off event whose date is cancelled. Its times above are the ones it had. */
+  cancelled: boolean
   date_count: number
   /** Ticket types that let someone in; `product_count` are the extras (shirts, parking). */
   ticket_count: number
@@ -175,8 +177,8 @@ export type FixedTime = { name: string; from: string | null; to: string | null }
 
 type Times = { starts_at: string; ends_at: string }
 /** A move or cancellation whose buyers email could not all reach. */
-export type DateChange = { id: number; kind: 'moved' | 'cancelled'; date_id: number; from: Times; to: Times; reason: string; created_at: string; contacts: number }
-export type ChangeContact = { order_id: number; code: string; token: string; name: string; phone: string; email: string; from: Times; refund_until: string | null; /** Money to return if the order ends. */ refund: number }
+export type DateChange = { id: number; kind: 'moved' | 'cancelled'; date_id: number; from: Times; to: Times; reason: string; created_at: string; contacts: number; /** Of those, the ones nobody has marked as contacted. */ waiting: number }
+export type ChangeContact = { order_id: number; code: string; token: string; name: string; phone: string; email: string; from: Times; refund_until: string | null; /** Money to return if the order ends. */ refund: number; /** Who marked the buyer as told, and when. */ contacted: { by: string; at: string } | null }
 
 /** Where a buyer wants their money (SPEC: "Refund destination"). Only for Pengelola. */
 export type RefundTarget = { bank: string; number: string; holder: string }
@@ -276,7 +278,7 @@ export type BulkDateAction =
   | { action: 'capacity'; capacity: number | null }
   | { action: 'shift'; minutes: number; move?: MoveInput | null }
   | { action: 'duration'; minutes: number; move?: MoveInput | null }
-  /** `confirmed`: the organizer saw what happens to the orders. `reason` is for the buyers, and may be empty. */
+  /** `confirmed`: the organizer saw what happens to the orders. `reason` is for the buyers: required when there are orders. */
   | { action: 'cancel'; confirmed?: boolean; reason?: string }
   | { action: 'reopen' }
 
@@ -514,6 +516,8 @@ export type PublicEvent = {
   id: number; slug: string; title: string; description: string; category: string; kind: EventKind; status: EventStatus
   timezone: Timezone; location_type: LocationType; venue_name: string; venue_address: string; maps_url: string; cover_key: string | null
   dates: PublicDate[]
+  /** A one-off event that was cancelled: the times it had. */
+  cancelled: Times | null
   price_display: PriceDisplay
   design: EventDesign
   seo: { title: string; description: string; index: boolean }
@@ -563,7 +567,7 @@ export type PublicOrder = {
 export type ClosedBy = 'date' | 'buyer'
 export type ScheduleNotice = { starts_at: string; ends_at: string; reason: string }
 
-export type OrganizerPage = { title: string; upcoming: (Omit<EventSummary, 'ticket_count' | 'product_count'> & { prices: EntryPrices | null })[]; past: Pick<EventSummary, 'id' | 'slug' | 'title' | 'last_ends_at' | 'timezone'>[] }
+export type OrganizerPage = { title: string; upcoming: (Omit<EventSummary, 'ticket_count' | 'product_count' | 'cancelled'> & { prices: EntryPrices | null })[]; past: Pick<EventSummary, 'id' | 'slug' | 'title' | 'last_ends_at' | 'timezone'>[] }
 
 // Per-event settings (Pengaturan acara > Checkout, Pembayaran), stored as JSON on the event.
 
@@ -667,7 +671,7 @@ export type OrderSummary = {
 export type OrderLogEntry = { id: number; action: string; actor: string; detail: string; created_at: string }
 /** The emails a buyer gets about an order. */
 export const ORDER_MAIL_LABELS = { completed: 'Pesanan selesai', transfer: 'Instruksi transfer', cancelled: 'Pesanan dibatalkan', refunded: 'Pengembalian dana', needs_refund: 'Dana akan dikembalikan',
-  rescheduled: 'Jadwal berubah', date_cancelled: 'Tanggal dibatalkan', refund_requested: 'Permintaan refund' } as const
+  rescheduled: 'Jadwal berubah', date_cancelled: 'Acara atau tanggal dibatalkan', refund_requested: 'Permintaan refund' } as const
 export type OrderMailKind = keyof typeof ORDER_MAIL_LABELS
 export type OrderMail = { kind: OrderMailKind; status: 'pending' | 'sending' | 'sent' | 'failed'; attempts: number; error: string | null; created_at: string; sent_at: string | null }
 /** The mail that tells the buyer where an order stands now, or null when there is nothing to tell. */

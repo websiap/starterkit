@@ -113,8 +113,9 @@ export function queueOrderMail(sql: SqlStorage, orderId: number, kind: OrderMail
   if (!template.enabled && !force) return false
   const items = sql.exec<{ name: string; quantity: number }>('SELECT name, quantity - cancelled AS quantity FROM event_order_items WHERE order_id = ? AND quantity > cancelled ORDER BY id', orderId).toArray()
   const moved = noticeFor(changesOf(sql, row.date_id), row.id, row)
-  const reason = kind === 'date_cancelled' ? closedBy(sql, row.date_change_id)?.reason ?? '' : moved?.reason ?? ''
-  enqueueMail(sql, { to: row.email, ref: refOf(orderId, kind), ...compose(sql, { ...row, items, moved, reason }, kind, template, amount) })
+  const closed = closedBy(sql, row.date_change_id)
+  const reason = kind === 'date_cancelled' ? closed?.reason ?? '' : moved?.reason ?? ''
+  enqueueMail(sql, { to: row.email, ref: refOf(orderId, kind), ...compose(sql, { ...row, ...closed?.times, items, moved, reason }, kind, template, amount) })
   return true
 }
 

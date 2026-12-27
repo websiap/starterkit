@@ -7,8 +7,9 @@ import { EVENT_STATUS_LABELS, type EventStatus, type EventSummary } from '../con
 
 export { formatDay, formatMonth, formatRange, formatShortDay, formatTime, fromNow, toLocalInput } from '../format'
 
-/** Draf, Aktif, Berakhir (live and its last date ended), Arsip. */
-export function EventStatusBadge({ event }: { event: Pick<EventSummary, 'status' | 'last_ends_at'> }) {
+/** Draf, Aktif, Dibatalkan (a one-off event), Berakhir (live and its last date ended), Arsip. */
+export function EventStatusBadge({ event }: { event: Pick<EventSummary, 'status' | 'last_ends_at' | 'cancelled'> }) {
+  if (event.cancelled && event.status !== 'archived') return <Badge variant="destructive">Dibatalkan</Badge>
   const ended = event.status !== 'archived' && event.last_ends_at !== null && Date.parse(event.last_ends_at) < Date.now()
   if (ended) return <Badge variant="secondary">Berakhir</Badge>
   const variant: Record<EventStatus, 'success' | 'warning' | 'outline'> = { live: 'success', draft: 'warning', archived: 'outline' }

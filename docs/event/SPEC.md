@@ -251,7 +251,8 @@ One page with section navigation (anchors), each section saved on its own:
   unpaid orders to check in.
 - **Tampilan harga**: harga termasuk pajak & biaya / ditampilkan terpisah.
 - **SEO**: title, description, allow indexing.
-- **Zona bahaya**: arsipkan, hapus (only without orders).
+- **Zona bahaya**: batalkan or buka lagi (one-off event, see "Cancelling a date or a one-off event"), arsipkan, hapus (only
+  without orders).
 
 ### Desain halaman
 
@@ -309,6 +310,7 @@ categories, questions, promo codes, check-in lists, and design, as Draf, without
   `customized` dates and dates with orders, adds new dates, and removes the remaining generated dates the rule no
   longer produces. A start the rule gave to a date that was moved since (`rule_starts_at`) is not added again.
 - `date_changes`: one row per move or cancellation of a date that has orders (see "Moving or cancelling a date").
+- `change_contacts(change_id, order_id, actor, created_at)`: the buyers the organizer has told another way.
 - `date_ticket_settings(date_id, ticket_type_id, hidden, price, quantity)`: per-date visibility and overrides.
 
 ### Tickets
@@ -466,21 +468,54 @@ corrected by contacting the organizer. The email **Permintaan refund** tells the
 
 The organizer returns the money outside the app and records it with Catat refund.
 
-### Cancelling a date
+### Cancelling a date or a one-off event
+
+One mechanism, two buttons: **Batalkan tanggal** in Jadwal (recurring event) and **Batalkan acara** in Pengaturan acara >
+Zona bahaya (one-off event, which has one date: cancelling the event is cancelling that date). Pengelola only.
 
 A confirmation shows the numbers: orders and attendees, how many paid and how much to return, how many are cancelled
-without a refund, and how many people are already checked in; with an optional reason. In one write the date is cancelled,
-paid orders become `needs_refund`, and free and unpaid ones `cancelled`. The buyers get the email **Tanggal dibatalkan**.
-The server refuses it without the confirmation when the date has orders (409).
+without a refund, and how many people are already checked in. With orders, a **reason** is required: the buyers read it. In
+one write the date is cancelled, paid orders become `needs_refund`, and free and unpaid ones `cancelled`. The buyers get the
+email **Acara atau tanggal dibatalkan**. The server refuses it without the confirmation or the reason when the date has
+orders (409).
 
-Opening the date again sells it again but does not revive those orders; the dialog says so. Dates cancelled before this
-version keep their orders as they were: open and cancel one again to settle them.
+The dialog says what can be undone and what cannot: the sale can be opened again (**Buka lagi**), the orders do not come
+back, and an email that was sent cannot be taken back. Dates cancelled before this version keep their orders as they were:
+open and cancel one again to settle them.
+
+**Afterwards.** Nothing can be ordered (public page, checkout, manual order), and the tickets are refused at check-in. The
+event page stays reachable while the event is live and says "Acara ini dibatalkan" with the date it had, without the
+reason (that is for the buyers); the front page no longer lists it. The organizer sees the badge **Dibatalkan** in the
+event list and the workspace. The event stays under Mendatang until the date it had has passed, then under Berakhir.
+Archiving remains a separate step: it hides the page, and buyers lose the explanation.
+
+**A recurring event has no such button.** It would have to guess: some of its dates have taken place, and those orders must
+stay as they are. Zona bahaya points to Jadwal, where the organizer selects the dates (a whole month at once) and cancels
+them with the same dialog and one reason.
+
+| Case | Answer |
+|---|---|
+| Free event, or free orders | Cancelled at once; no money in the email. |
+| Seats, kuota bersama, promo codes | Released: the orders hold no units any more, and a code's use comes back; for an order with money to return, once the refund is recorded. |
+| Checkout open (`reserved`) | Cancelled; the checkout says that the event was cancelled. No email: the buyer sees it there. |
+| Unpaid transfer | Cancelled. If the buyer says they sent it, it stays under "Menunggu konfirmasi transfer"; Tandai lunas makes it `needs_refund`. |
+| Duitku payment that arrives afterwards | `needs_refund`, also when the order had expired before the cancellation. |
+| The buyer pressed "Tidak bisa hadir" before | Nothing changes: their order ended already, with its refund and destination. They get no second email. |
+| The event's date has passed | Allowed, for an event that did not take place; the dialog says that the date has passed. |
+| Tickets already checked in | Counted in the dialog. Their orders are settled like the others; the check-in history stays. The organizer may return less with a partial refund. |
+| The date is changed after the cancellation | Still cancelled until it is opened again. The ended orders keep showing the date they were cancelled on. |
 
 ### Buyers email cannot reach
 
 Orders without an email, those whose email failed, and all of them when SMTP is not set up or the template is off. The event
 dashboard (Pengelola) lists each such change of the last 30 days; its list opens WhatsApp per order with the message
 filled in. Only the last move of a date is listed.
+
+**Sudah dihubungi** is a tick per order in that list, stored (`change_contacts`) with who set it and when, so every
+Pengelola sees the same; it can be taken back. Pressing WhatsApp does not set it: only the organizer knows whether the
+message was sent. The dashboard and the list count who is left. The tick belongs to one change: a second move of the date
+is a new change, with a new list where nobody has been contacted. A list with everyone ticked stays, so a wrong tick can
+be undone.
 
 ### Many orders
 
@@ -495,8 +530,6 @@ filled in. Only the last move of a date is listed.
 
 ### Later (not built)
 
-- **Cancelling a one-off event**: only the dates of a recurring event have "Batalkan tanggal"; a one-off event has no
-  button for it yet (the server can do it).
 - **Ditunda tanpa tanggal baru**: sales stop, buyers are told, orders stay; the new date follows as a move.
 - **Pindah tanggal untuk satu pembeli**: one order to another date of a recurring event, with a free seat there.
 
@@ -512,7 +545,7 @@ Sent to the buyer's address when an admin has set up SMTP (Pengaturan > Email (S
 | Pengembalian dana | The organizer records a refund |
 | Dana akan dikembalikan | A payment arrives for an order that can no longer be filled |
 | Jadwal berubah | The organizer moves a date and tells the buyers. Paid, free, and unpaid transfer orders |
-| Tanggal dibatalkan | The organizer cancels a date |
+| Acara atau tanggal dibatalkan | The organizer cancels a one-off event or a date |
 | Permintaan refund | The buyer cannot attend the new date and money must go back (without money: Pesanan dibatalkan) |
 
 Nothing is sent when the buyer leaves checkout or an order expires. The write that changes the order queues the mail;

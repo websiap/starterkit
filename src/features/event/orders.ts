@@ -106,10 +106,11 @@ export function getOrder(sql: SqlStorage, eventId: number, orderId: number): Ord
   const record = orderOf(sql, eventId, orderId)
   if (!record) return null
   const summary = sql.exec<OrderSummary>(`SELECT ${COLUMNS} FROM ${ORDERS} WHERE id = ?`, orderId).one()
+  const closed = closedBy(sql, record.date_change_id)
   return {
     ...summary, mails: orderMails(sql, orderId),
-    token: record.token, payment_ref: record.payment_ref, paid_at: record.paid_at, completed_at: record.completed_at, notes: record.notes, refundable: refundable(record), closed_by: closedBy(sql, record.date_change_id)?.by ?? null,
-    date: sql.exec<OrderDetail['date']>('SELECT id, starts_at, ends_at, label FROM event_dates WHERE id = ?', record.date_id).one(),
+    token: record.token, payment_ref: record.payment_ref, paid_at: record.paid_at, completed_at: record.completed_at, notes: record.notes, refundable: refundable(record), closed_by: closed?.by ?? null,
+    date: { ...sql.exec<OrderDetail['date']>('SELECT id, starts_at, ends_at, label FROM event_dates WHERE id = ?', record.date_id).one(), ...closed?.times },
     items: sql.exec<OrderDetail['items'][number]>('SELECT id, ticket_type_id, name, kind, unit_price, quantity, cancelled FROM event_order_items WHERE order_id = ? ORDER BY id', orderId).toArray(),
     charges: orderCharges(sql, orderId),
     promo_code: promoCodeOf(sql, sql.exec<{ promo_code_id: number | null }>('SELECT promo_code_id FROM event_orders WHERE id = ?', orderId).one().promo_code_id),

@@ -94,6 +94,7 @@ function EventHeader({ event }: { event: EventDetail }) {
         {canManage && event.status === 'live' && <Button variant="outline" onClick={() => setHiding(true)}>Jadikan draf</Button>}
       </div>
     </div>
+    {event.cancelled && <Alert><AlertDescription><p>Acara ini dibatalkan. Tiketnya tidak lagi dijual.{canManage && <> <Link to={`/app/acara/${event.id}/pesanan?status=needs_refund`} className="underline underline-offset-4">Lihat pesanan yang perlu refund</Link></>}</p></AlertDescription></Alert>}
     <PublishDialog event={event} open={publishing} onOpenChange={setPublishing} />
     <ConfirmDialog open={hiding} onOpenChange={setHiding} title="Jadikan draf?" confirmLabel="Jadikan draf"
       description="Halaman acara tidak lagi tampil untuk publik, dan pembelian tiket berhenti sampai Anda mempublikasikannya lagi."

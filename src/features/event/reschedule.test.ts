@@ -2,7 +2,7 @@ import { env, exports } from 'cloudflare:workers'
 import { runInDurableObject } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { putSetting } from '@/features/settings/server'
-import type { CheckinList, DateChange, DateImpact, ChangeContact, EventDetail, OrderDetail, OrderSummary, PublicOrder, RefundTarget, ScanResult, TicketCategory, TicketType } from './contract'
+import type { CheckinList, DateChange, EventSummary, PromoCode, PublicEvent, DateImpact, ChangeContact, EventDetail, OrderDetail, OrderSummary, PublicOrder, RefundTarget, ScanResult, TicketCategory, TicketType } from './contract'
 import { cancelDates, moveDates } from './date-changes'
 import { CHANGE_MAIL_BATCH, queueChangeMails } from './mails'
 import type { PendingTransfer } from './payments'
@@ -267,6 +267,7 @@ describe('cancelling a date with orders', () => {
     const open = await app.reserve(app.free)
     const refused = await app.bulk({ action: 'cancel' })
     expect(refused.status).toBe(409)
+    expect(await errorOf(await app.bulk({ action: 'cancel', confirmed: true, reason: '  ' }))).toContain('alasan')
     expect((await view(free)).status).toBe('completed')
     expect(await (await app.bulk({ action: 'cancel', confirmed: true, reason: 'Pembicara sakit' })).json()).toEqual({ updated: 1 })
     expect(await view(paid)).toMatchObject({ status: 'needs_refund', closed_by: 'date', closed_reason: 'Pembicara sakit', refund_due: { amount: 100_000, target_saved: false } })
@@ -290,9 +291,135 @@ describe('cancelling a date with orders', () => {
     const app = await setUp()
     const order = await app.buy(app.paid, 1, false)
     await exec(`UPDATE event_orders SET status = 'expired' WHERE id = ?`, order.id)
-    await app.bulk({ action: 'cancel', confirmed: true })
+    // Nobody to tell: no reason needed.
+    expect((await app.bulk({ action: 'cancel', confirmed: true })).status).toBe(200)
     expect((await app.act(order.id, 'lunas')).status).toBe(409)
     expect((await view(order)).status).toBe('expired')
+  })
+})
+
+describe('cancelling a one-off event', () => {
+  const CANCEL = { action: 'cancel', confirmed: true, reason: 'Pembicara sakit' }
+  const summary = async (tab: string) => (await call(`/api/acara?tab=${tab}`, { cookie: admin })).json<EventSummary[]>()
+  /** Signs in to the event's check-in list and scans there. */
+  const door = async (eventId: number) => {
+    const [list] = await (await call(`/api/acara/${eventId}/checkin`, { cookie: admin })).json<CheckinList[]>()
+    const { token } = await (await call(`/api/publik/checkin/${list!.code}/masuk`, { method: 'POST', body: { code: list!.access_code, name: 'Rina' } })).json<{ token: string }>()
+    return async (order: Key) => (await call(`/api/publik/checkin/${list!.code}/pindai`, { method: 'POST', body: { code: (await view(order)).attendees[0]!.code }, headers: { 'X-Checkin-Token': token } })).json<ScanResult>()
+  }
+
+  it('stops selling and check-in, says so in public without the reason, and can be opened again', async () => {
+    const app = await setUp()
+    const [came, late] = [await app.buy(app.free), await app.buy(app.paid)]
+    const scan = await door(app.event.id)
+    expect((await scan(came)).result).toBe('in')
+    expect(await app.impact()).toMatchObject({ orders: 2, checked_in: 1, paid: 1 })
+    const member = await accountSession(admin)
+    expect((await call(`/api/admin/acara/${app.event.id}/jadwal/massal`, { method: 'POST', cookie: member, body: { ids: [app.dateId], change: CANCEL } })).status).toBe(403)
+    expect((await app.bulk(CANCEL)).status).toBe(200)
+
+    expect(await view(came)).toMatchObject({ status: 'cancelled', closed_by: 'date' })
+    for (const order of [came, late]) expect((await scan(order)).result).toBe('refused')
+    const order = await call(`/api/publik/acara/${app.event.slug}/pesan`, { method: 'POST', body: { date_id: app.dateId, items: [{ ticket_type_id: app.free.id, quantity: 1 }] } })
+    expect(order.status).toBe(409)
+    const manual = await call(`/api/admin/acara/${app.event.id}/pesanan`, { method: 'POST', cookie: admin, body: { date_id: app.dateId, items: [{ ticket_type_id: app.free.id, quantity: 1 }], name: 'Sari', email: '', phone: '', payment: 'free', override: true } })
+    expect(await errorOf(manual)).toBe('Jadwal ini dibatalkan.')
+
+    expect(await (await call(`/api/publik/acara/${app.event.slug}`)).json<PublicEvent>()).toMatchObject({ dates: [], cancelled: OLD })
+    const page = await (await call(`/acara/${app.event.slug}`)).text()
+    expect(page).toContain('Acara ini dibatalkan')
+    expect(page).toContain('1 Mei 2030')
+    expect(page).not.toContain('Pembicara sakit')
+    expect(await (await call('/')).text()).not.toContain(app.event.title)
+    expect((await summary('mendatang')).find((e) => e.id === app.event.id)).toMatchObject({ cancelled: true, next_starts_at: OLD.starts_at })
+
+    // Another date alone does not open it, and the ended orders keep the date they were cancelled on.
+    expect((await app.move('2030-06-01T19:00')).status).toBe(200)
+    expect((await (await call(`/api/publik/acara/${app.event.slug}`)).json<PublicEvent>()).cancelled).not.toBeNull()
+    expect((await app.bulk({ action: 'reopen' })).status).toBe(200)
+    expect(await (await call(`/api/publik/acara/${app.event.slug}`)).json<PublicEvent>()).toMatchObject({ cancelled: null, dates: [{ starts_at: '2030-06-01T12:00:00.000Z' }] })
+    expect(await view(late)).toMatchObject({ status: 'needs_refund', date: OLD })
+    expect((await app.detail(late.id)).date.starts_at).toBe(OLD.starts_at)
+    expect((await scan(late)).result).toBe('refused')
+  })
+
+  it('releases seats and codes, keeps a reported transfer in sight, and leaves "Tidak bisa hadir" alone', async () => {
+    await mailOn()
+    const app = await setUp()
+    expect((await call(`/api/admin/acara/${app.event.id}/promo`, { method: 'POST', cookie: admin, body: { code: 'HEMAT', discount_type: 'percent', amount: 10, ticket_type_ids: null, max_uses: 1, expires_at: null } })).status).toBe(201)
+    const uses = async () => (await (await call(`/api/acara/${app.event.id}/promo`, { cookie: admin })).json<PromoCode[]>())[0]!.uses
+    const declined = await app.buy(app.paid)
+    await app.move('2030-05-08T19:00', TELL)
+    expect((await decline(declined, TARGET)).status).toBe(200)
+    const reported = await (await call(`/api/publik/acara/${app.event.slug}/pesan`, { method: 'POST', body: { date_id: app.dateId, items: [{ ticket_type_id: app.paid.id, quantity: 2 }], promo_code: 'HEMAT' } })).json<Key>()
+    await app.fill(reported, 2)
+    await call(`/api/publik/pesanan/${reported.code}/bayar?t=${reported.token}`, { method: 'POST', body: { method: 'transfer' } })
+    await call(`/api/publik/pesanan/${reported.code}/sudah-bayar?t=${reported.token}`, { method: 'POST' })
+    expect([await uses(), await app.remaining(app.paid)]).toEqual([1, 1])
+    expect(await app.impact()).toMatchObject({ orders: 1, reported: 1, paid: 0 })
+    expect((await app.bulk({ ...CANCEL })).status).toBe(200)
+
+    expect(await view(declined)).toMatchObject({ status: 'needs_refund', closed_by: 'buyer', refund_due: { amount: 50_000, target_saved: true } })
+    expect(await (await app.target(declined.id)).json()).toEqual({ target: TARGET })
+    await queueMails()
+    const id = await app.idOf(reported.code)
+    expect((await outbox(':date_cancelled')).map((mail) => mail.ref)).toEqual([`event:order:${id}:date_cancelled`])
+    expect(await uses()).toBe(0)
+
+    const waiting = await (await call(`/api/acara/${app.event.id}/transfer`, { cookie: admin })).json<PendingTransfer[]>()
+    expect(waiting.map((order) => order.code)).toEqual([reported.code])
+    expect((await app.act(id, 'lunas')).status).toBe(200)
+    expect(await view(reported)).toMatchObject({ status: 'needs_refund', closed_by: 'date', refund_due: { amount: 90_000 } })
+    await app.bulk({ action: 'reopen' })
+    expect(await app.remaining(app.paid)).toBe(3)
+  })
+
+  it('settles an event whose date has passed', async () => {
+    const app = await setUp()
+    const [paid, free] = [await app.buy(app.paid), await app.buy(app.free)]
+    await exec(`UPDATE event_dates SET starts_at = '2020-05-01T12:00:00.000Z', ends_at = '2020-05-01T14:00:00.000Z'`)
+    expect(await app.impact()).toMatchObject({ orders: 2, paid: 1 })
+    expect((await app.bulk(CANCEL)).status).toBe(200)
+    expect((await view(paid)).status).toBe('needs_refund')
+    expect((await view(free)).status).toBe('cancelled')
+    expect((await summary('berakhir')).find((e) => e.id === app.event.id)).toMatchObject({ cancelled: true })
+  })
+})
+
+describe('"Sudah dihubungi"', () => {
+  it('is set and taken back by hand, counts who is left, and starts again with the next change', async () => {
+    const app = await setUp()
+    const [first, second] = [await app.buy(app.free), await app.buy(app.free)]
+    await app.move('2030-05-08T19:00', TELL)
+    const change = (await app.changes())[0]!
+    expect(change).toMatchObject({ contacts: 2, waiting: 2 })
+    const mark = (orderId: number, contacted: unknown, changeId = change.id, cookie = admin) => call(`/api/admin/acara/${app.event.id}/perubahan/${changeId}/pesanan/${orderId}`, { method: 'PUT', cookie, body: { contacted } })
+    expect((await mark(first.id, true)).status).toBe(200)
+    expect((await app.changes())[0]).toMatchObject({ contacts: 2, waiting: 1 })
+    const marked = (await app.contacts(change.id)).find((c) => c.order_id === first.id)!.contacted
+    expect(marked).toMatchObject({ by: 'owner' })
+    // Again: the first mark stays.
+    expect((await mark(first.id, true)).status).toBe(200)
+    expect((await app.contacts(change.id)).map((c) => [c.order_id, c.contacted])).toEqual(expect.arrayContaining([[first.id, marked], [second.id, null]]))
+    expect((await mark(second.id, true)).status).toBe(200)
+    expect((await app.changes())[0]).toMatchObject({ contacts: 2, waiting: 0 })
+    expect((await mark(first.id, false)).status).toBe(200)
+    expect((await app.changes())[0]).toMatchObject({ waiting: 1 })
+
+    expect((await mark(first.id, 'ya')).status).toBe(400)
+    expect((await mark(999, true)).status).toBe(404)
+    expect((await mark(first.id, true, 999)).status).toBe(404)
+    expect((await mark(first.id, true, change.id, await accountSession(admin))).status).toBe(403)
+    const other = await setUp()
+    expect((await call(`/api/admin/acara/${other.event.id}/perubahan/${change.id}/pesanan/${first.id}`, { method: 'PUT', cookie: admin, body: { contacted: true } })).status).toBe(404)
+
+    await app.move('2030-05-15T19:00', TELL)
+    const [next, ...older] = await app.changes()
+    expect(older).toEqual([])
+    expect(next!.id).not.toBe(change.id)
+    expect(next).toMatchObject({ contacts: 2, waiting: 2 })
+    await app.bulk({ action: 'cancel', confirmed: true, reason: 'Batal' })
+    expect((await app.changes()).find((c) => c.kind === 'cancelled')).toMatchObject({ contacts: 2, waiting: 2 })
   })
 })
 
@@ -339,7 +466,7 @@ describe('many orders', () => {
       for (let i = 0; i < 25; i++) queueChangeMails(sql)
       const total = sql.exec<{ n: number }>(`SELECT count(DISTINCT ref) AS n FROM mail_outbox WHERE ref LIKE '%:rescheduled'`).one().n
       rows = 0
-      const cancelledDates = cancelDates(counted, app.event.id, [app.dateId], { confirmed: true }, { actor: 'admin', origin: ORIGIN })
+      const cancelledDates = cancelDates(counted, app.event.id, [app.dateId], { confirmed: true, reason: 'Pembicara sakit' }, { actor: 'admin', origin: ORIGIN })
       return { error, move, step, queued, total, cancelledDates, cancel: rows }
     })
     expect(written).toMatchObject({ error: null, queued: CHANGE_MAIL_BATCH, total: 1000, cancelledDates: 1 })

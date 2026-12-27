@@ -12,21 +12,22 @@ The latest release is **0.3.3** (tag `event/v0.3.3`). Its page draft at the inst
 
 - Moving or cancelling a date with orders, stage 1 (PLAN phase 12, SPEC "Moving or cancelling a date"). Migration
   `event_0014_date_changes`.
+- After the review, also in 0.4.0: "Batalkan acara" for a one-off event, and "Sudah dihubungi" in the WhatsApp list
+  (migration `event_0015_change_contacts`; `event_0014` was already applied to local databases, so it stays as it is).
 - Already on origin: the starter of 2026-12-26 (signing up always closed; in Google-only mode a Petugas is added by their
   Google email; migration `auth_0007_google_waiting`).
 
-Typecheck, all tests, and `init-project --check` pass. A database made by 0.3.3 with orders in it opened and worked; the
-flow was tried in a browser at 1280 and 390. Not tried: a real SMTP server, a real Duitku payment, a login with a real
+Typecheck, all tests, and `init-project --check` pass. A database made by 0.3.3 with orders in it opened and worked (tried
+before `event_0015`, which only adds a table; a local database with `event_0014` took it). The flows were tried in a browser
+at 1280 and 390. Not tried: a real SMTP server, a real Duitku payment, a login with a real
 Google account.
 
 ## Next
 
 1. The user reviews, then push and release 0.4.0, each only when asked. The notes are in `src/project/release-notes.md`.
-2. The installer's draft then needs: moving a date, and that Petugas can be added in Google-only mode (its "What does not
+2. The installer's draft then needs: moving a date, cancelling an event, and that Petugas can be added in Google-only mode (its "What does not
    work yet" says they cannot).
-3. Questions for the user: a "Batalkan acara" button for a one-off event (only dates of recurring events can be cancelled
-   in the app)? A "sudah dihubungi" tick in the WhatsApp list?
-4. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
+3. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
 
 ## What exists
 
@@ -36,6 +37,10 @@ Google account.
   through `moveDates`, which refuses a date with orders without the organizer's answers. UI:
   `app/schedule/DateChangeDialogs.tsx` (`useMove`), `app/schedule/DateChanges.tsx`, `site/ScheduleChange.tsx`. The refund
   destination is read only by `/api/admin/acara/:id/pesanan/:orderId/tujuan-refund`: never add it to `OrderDetail`.
+- **Cancelling a one-off event** is cancelling its only date: `CancelDatesDialog` and `jadwal/massal`, no path of its own.
+  `EventSummary.cancelled` (workspace) and `PublicEvent.cancelled` (event page) say so. A reason is required when there are
+  orders, for dates too. An order ended that way keeps the date it was cancelled on (`closedBy().times`), also when the event
+  gets a new date. A recurring event has no such button: Zona bahaya points to Jadwal.
 - **From 0.3.3**: only the visible name is GelarEvent; the technical names stay (Worker `acara`, `AcaraDb`, `acara-files`,
   routes, order codes `AC-`). The starter names the session cookie after the app, so `src/project/worker.ts` (`main` in
   `wrangler.jsonc`) still accepts `acara_session`.
@@ -98,7 +103,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 
 ## Code map (all in `src/features/event/`)
 
-- `schema.ts` migrations `event_0001`..`0014` (append only). `contract.ts` shared types and parsers.
+- `schema.ts` migrations `event_0001`..`0015` (append only). `contract.ts` shared types and parsers.
 - Server (Durable Object, synchronous): `events.ts`, `dates.ts`, `tickets.ts`, `checkout.ts` (public data, reserve,
   details, lookup, expiry, buyer renames), `payments.ts` (step 3, callback, alarm, mark paid, order sockets),
   `duitku.ts`, `orders.ts` and `attendees.ts` (organizer lists, CSV, actions), `checkin.ts` (lists, link sessions,

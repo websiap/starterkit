@@ -97,10 +97,12 @@ export function publicEvent(sql: SqlStorage, slug: string, preview: boolean, exp
   const dates = sql.exec<Omit<PublicDate, 'remaining'> & { capacity: number | null; held: number }>(`SELECT d.id, d.starts_at, d.ends_at, d.label, d.capacity,
       COALESCE((SELECT SUM(i.quantity - i.cancelled) FROM event_order_items i JOIN event_orders o ON o.id = i.order_id WHERE o.date_id = d.id AND i.kind = 'ticket' AND ${HOLDS}), 0) AS held
     FROM event_dates d WHERE d.event_id = ? AND d.status = 'active' AND d.ends_at > ? ORDER BY d.starts_at LIMIT 400`, now, event.id, now).toArray()
+  const cancelled = event.kind === 'single' && dates.length === 0 ? sql.exec<{ starts_at: string; ends_at: string }>(`SELECT starts_at, ends_at FROM event_dates WHERE event_id = ? AND status = 'cancelled' LIMIT 1`, event.id).toArray()[0] : undefined
   const result: PublicEvent = {
     id: event.id, slug: event.slug, title: event.title, description: event.description, category: event.category, kind: event.kind, status: event.status,
     timezone: event.timezone, location_type: event.location_type, venue_name: event.venue_name, venue_address: event.venue_address, maps_url: event.maps_url, cover_key: event.cover_key,
     dates: dates.map(({ capacity, held, ...date }) => ({ ...date, remaining: capacity === null ? null : Math.max(0, capacity - held) })),
+    cancelled: cancelled ?? null,
     price_display: eventSettings(event.settings).price_display,
     design: designOf(event.design),
     seo: (({ seo_title, seo_description, seo_index }) => ({ title: seo_title, description: seo_description, index: seo_index }))(eventSettings(event.settings)),
@@ -328,7 +330,7 @@ function toPublic(sql: SqlStorage, env: object, order: OrderRow, now: string): P
       online_url: status === 'completed' ? event.online_url : '', online_note: status === 'completed' ? event.online_note : '' },
     // The note may hold what only ticket holders should read: sent once tickets are issued.
     ticket_look: status === 'completed' || status === 'awaiting_transfer' ? look : { ...look, note: '' },
-    date, name: order.name, email: order.email, phone: order.phone, items,
+    date: { ...date, ...closed?.times }, name: order.name, email: order.email, phone: order.phone, items,
     slots: items.filter((item) => item.kind === 'ticket').flatMap((item) => Array.from({ length: item.quantity }, () => ({ item_id: item.id, ticket_type_id: item.ticket_type_id, ticket: item.name }))),
     questions: listQuestions(sql, event.id).filter((q) => !q.hidden_at_checkout && (q.applies_to === 'order' ? appliesTo(q, ticketIds) : ticketIds.some((id) => appliesTo(q, [id])))),
     attendee_details: eventSettings(event.settings).attendee_details,

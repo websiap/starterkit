@@ -31,7 +31,7 @@ function EventDashboard() {
   return <div className="space-y-6">
     <Timing />
     {canManage && <DateChanges />}
-    {!event.setup_dismissed && <SetupChecklist />}
+    {!event.setup_dismissed && !event.cancelled && <SetupChecklist />}
     {event.settings.transfer && <PendingTransfers />}
     <Stats />
   </div>
@@ -42,7 +42,7 @@ function Timing() {
   const event = useEvent()
   const start = event.next_starts_at
   const end = event.last_ends_at
-  if (!start || !end) return null
+  if (!start || !end || event.cancelled) return null
   const now = Date.now()
   const text = Date.parse(end) < now ? `Selesai ${fromNow(end)}`
     : Date.parse(start) <= now ? 'Sedang berlangsung'

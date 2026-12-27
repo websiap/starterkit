@@ -17,7 +17,7 @@ export const MAIL_WHEN: Record<OrderMailKind, string> = {
   refunded: 'Penyelenggara mencatat refund.',
   needs_refund: 'Pembayaran masuk untuk pesanan yang sudah kedaluwarsa atau dibatalkan.',
   rescheduled: 'Penyelenggara mengubah waktu acara yang tiketnya sudah dipesan, dan memilih memberi tahu pembeli.',
-  date_cancelled: 'Penyelenggara membatalkan tanggal yang sudah punya pesanan.',
+  date_cancelled: 'Penyelenggara membatalkan acara, atau salah satu tanggalnya, yang sudah punya pesanan.',
   refund_requested: 'Pembeli memilih “Tidak bisa hadir” setelah jadwal berubah, dan uangnya perlu dikembalikan.',
 }
 

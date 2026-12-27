@@ -124,44 +124,54 @@ function FixedTimes({ impact, timezone }: { impact: DateImpact; timezone: Timezo
   </AlertDescription></Alert>
 }
 
-/** Cancels dates after showing what happens to their orders. */
+/** Cancels dates after showing what happens to their orders. For a one-off event, its only date: the event. */
 export function CancelDatesDialog({ event, ids, onClose }: { event: EventDetail; ids: number[]; onClose: (done: boolean) => void }) {
   const navigate = useNavigate()
   const [reason, setReason] = useState('')
-  const { data: impact, error, isFetching } = useQuery<DateImpact>({ queryKey: [impactUrl(event.id, ids)], enabled: ids.length > 0, staleTime: 0, refetchOnWindowFocus: false })
+  const { data: impact, error, isFetching, refetch } = useQuery<DateImpact>({ queryKey: [impactUrl(event.id, ids)], enabled: ids.length > 0, staleTime: 0, refetchOnWindowFocus: false })
   const ready = impact && !isFetching ? impact : null
   const others = ready ? ready.orders - ready.paid : 0
-  const what = ids.length === 1 ? 'tanggal ini' : `${ids.length} tanggal`
-  return <ConfirmDialog open onOpenChange={(o) => { if (!o) onClose(false) }} destructive confirmLabel="Batalkan tanggal" cancelLabel="Kembali" title={`Batalkan ${what}?`}
+  const single = event.kind === 'single'
+  const what = single ? 'acara ini' : ids.length === 1 ? 'tanggal ini' : `${ids.length} tanggal`
+  const past = single && event.single_date !== null && event.single_date.ends_at < new Date().toISOString()
+  return <ConfirmDialog open onOpenChange={(o) => { if (!o) onClose(false) }} destructive confirmLabel={single ? 'Batalkan acara' : 'Batalkan tanggal'} cancelLabel="Kembali" title={`Batalkan ${what}?`}
     description={ids.length === 0 ? 'Semua tanggal yang dipilih sudah dibatalkan.' : error ? error.message : !ready ? 'Memeriksa pesanan…'
-      : ready.orders === 0 ? 'Tanggal tidak lagi bisa dipesan. Anda bisa membukanya lagi nanti.'
+      : ready.orders === 0 ? single ? 'Belum ada pesanan. Tiketnya tidak lagi bisa dipesan, dan halaman acara menyebutkan pembatalannya. Anda bisa membukanya lagi nanti.' : 'Tanggal tidak lagi bisa dipesan. Anda bisa membukanya lagi nanti.'
         : `Ada ${ready.orders} pesanan dengan ${ready.attendees} peserta. Semua tiketnya tidak berlaku lagi.`}
     onConfirm={async () => {
       if (ids.length === 0) return onClose(false)
       if (!ready) throw new Error('Pesanan masih diperiksa. Coba lagi sebentar.')
-      await request(`/api/admin/acara/${event.id}/jadwal/massal`, 'POST', { ids, change: { action: 'cancel', confirmed: true, reason } })
-      toast.success(ids.length === 1 ? 'Tanggal dibatalkan.' : `${ids.length} tanggal dibatalkan.`)
+      if (ready.orders > 0 && !reason.trim()) throw new Error('Tulis alasannya dulu. Pembeli akan membacanya.')
+      try { await request(`/api/admin/acara/${event.id}/jadwal/massal`, 'POST', { ids, change: { action: 'cancel', confirmed: true, reason } }) }
+      // Someone may have ordered meanwhile: show the numbers as they are now.
+      catch (failure) { void refetch(); throw failure }
+      toast.success(single ? 'Acara dibatalkan.' : ids.length === 1 ? 'Tanggal dibatalkan.' : `${ids.length} tanggal dibatalkan.`)
       toldToast(ready.unreachable.cancelled, event.id, navigate)
       onClose(true)
     }}>
-    {ready && ready.orders > 0 && <div className="space-y-4 text-sm">
+    {ready && past && <p className="text-sm">Jadwal acara ini sudah lewat. Batalkan hanya kalau acaranya memang tidak jadi diadakan.</p>}
+    {ready && ready.orders > 0 && <div className="max-h-[50dvh] space-y-4 overflow-y-auto p-1 text-sm">
       <ul className="list-disc space-y-1 pl-4">
         {ready.paid > 0 && <li>{ready.paid} pesanan sudah dibayar dan menjadi “Perlu refund”. Anda perlu mengembalikan {rupiah(ready.refund_total)} di luar aplikasi.</li>}
         {others > 0 && <li>{others} pesanan gratis atau belum dibayar langsung dibatalkan.</li>}
         {ready.reported > 0 && <li>{ready.reported} pembeli bilang sudah transfer, tetapi belum Anda tandai lunas. Periksa rekening Anda.</li>}
-        {ready.checked_in > 0 && <li>{ready.checked_in} peserta sudah check-in.</li>}
-        <li>Pesanan ini tidak bisa dihidupkan lagi, juga kalau tanggalnya dibuka lagi.</li>
+        {ready.checked_in > 0 && <li>{ready.checked_in} peserta sudah check-in. Pesanan mereka ikut dibatalkan.</li>}
       </ul>
-      <div className="space-y-2"><Label htmlFor="cancel-reason">Alasan (opsional)</Label>
-        <Textarea id="cancel-reason" rows={2} maxLength={MAX_REASON} placeholder="Mis. Pembicara sakit" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="space-y-2"><Label htmlFor="cancel-reason">Alasan</Label>
+        <Textarea id="cancel-reason" required rows={2} maxLength={MAX_REASON} placeholder="Mis. Pembicara sakit" value={reason} onChange={(e) => setReason(e.target.value)} />
         <p className="text-xs text-muted-foreground">Dibaca pembeli di email dan di halaman pesanan.</p></div>
+      <div className="space-y-1 rounded-lg border p-3">
+        <p><span className="font-medium">Bisa diubah lagi:</span> penjualan tiketnya bisa Anda buka lagi nanti.</p>
+        <p><span className="font-medium">Tidak bisa dikembalikan:</span> pesanan yang sudah batal{ready.unreachable.cancelled < ready.orders ? ', dan email yang sudah terkirim ke pembeli' : ''}. Kalau dibuka lagi, pembeli perlu memesan lagi.</p>
+      </div>
       <Unreachable count={ready.unreachable.cancelled} total={ready.orders} />
     </div>}
   </ConfirmDialog>
 }
 
 export function ReopenDatesDialog({ event, ids, onClose }: { event: EventDetail; ids: number[]; onClose: (done: boolean) => void }) {
-  return <ConfirmDialog open onOpenChange={(o) => { if (!o) onClose(false) }} confirmLabel="Buka lagi" cancelLabel="Kembali" title={ids.length === 1 ? 'Buka lagi tanggal ini?' : `Buka lagi ${ids.length} tanggal?`}
-    description="Tiketnya bisa dipesan lagi. Pesanan yang batal waktu tanggalnya dibatalkan tidak ikut kembali: pembelinya perlu memesan lagi."
-    onConfirm={async () => { await request(`/api/admin/acara/${event.id}/jadwal/massal`, 'POST', { ids, change: { action: 'reopen' } }); toast.success('Tanggal dibuka lagi untuk penjualan.'); onClose(true) }} />
+  const single = event.kind === 'single'
+  return <ConfirmDialog open onOpenChange={(o) => { if (!o) onClose(false) }} confirmLabel="Buka lagi" cancelLabel="Kembali" title={single ? 'Buka lagi acara ini?' : ids.length === 1 ? 'Buka lagi tanggal ini?' : `Buka lagi ${ids.length} tanggal?`}
+    description={`Tiketnya bisa dipesan lagi. Pesanan yang batal waktu ${single ? 'acaranya' : 'tanggalnya'} dibatalkan tidak ikut kembali: pembelinya perlu memesan lagi.`}
+    onConfirm={async () => { await request(`/api/admin/acara/${event.id}/jadwal/massal`, 'POST', { ids, change: { action: 'reopen' } }); toast.success(single ? 'Acara dibuka lagi.' : 'Tanggal dibuka lagi untuk penjualan.'); onClose(true) }} />
 }

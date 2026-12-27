@@ -84,12 +84,13 @@ export function moveDates(sql: SqlStorage, event: Event, dates: (DateTimes & { n
 /**
  * Cancels dates with their orders, in one write: money to return makes an order `needs_refund`, the others are
  * cancelled, and either way their units are free. Returns how many dates changed, or an error when there are orders and
- * the organizer has not confirmed.
+ * the organizer has not confirmed or gives no reason.
  */
 export function cancelDates(sql: SqlStorage, eventId: number, ids: number[], { confirmed = false, reason = '' }: { confirmed?: boolean; reason?: string }, by: By, now = new Date().toISOString()): number | string {
   const dates = sql.exec<DateTimes>(`SELECT id, starts_at, ends_at FROM event_dates WHERE event_id = ? AND status = 'active' AND id ${IN_IDS}`, eventId, JSON.stringify(ids)).toArray()
     .map((date) => ({ ...date, orders: holding(sql, date.id, now) }))
   if (!confirmed && dates.some((date) => date.orders > 0)) return 'Tanggal ini sudah punya pesanan. Periksa dulu apa yang terjadi pada pesanannya. Muat ulang halaman, lalu coba lagi.'
+  if (!reason && dates.some((date) => date.orders > 0)) return 'Tulis alasan pembatalan untuk pembeli.'
   const byMail = mailsBuyers(sql, eventId, 'date_cancelled')
   for (const date of dates) {
     sql.exec(`UPDATE event_dates SET status = 'cancelled', updated_at = ${NOW} WHERE id = ?`, date.id)
@@ -103,16 +104,18 @@ export function cancelDates(sql: SqlStorage, eventId: number, ids: number[], { c
   return dates.length
 }
 
-type ContactRow = { id: number; code: string; token: string; name: string; phone: string; email: string; paid_at: string | null; total: number; refunded: number }
+type ContactRow = { id: number; code: string; token: string; name: string; phone: string; email: string; paid_at: string | null; total: number; refunded: number; told_by: string | null; told_at: string | null }
 
-/** The orders a change concerns that email did not reach: no address, no email sent for this change, or one that failed. */
-function contactRows(sql: SqlStorage, change: ChangeRow, now: string): ContactRow[] {
+/** The orders a change concerns that email did not reach: no address, no email sent for this change, or one that failed. `orderId`: only that one. */
+function contactRows(sql: SqlStorage, change: ChangeRow, now: string, orderId: number | null = null): ContactRow[] {
   const mail = change.kind === 'moved' ? 'rescheduled' : 'date_cancelled'
   const missed = `(${change.by_mail ? `o.email = '' OR EXISTS (SELECT 1 FROM mail_outbox m WHERE m.ref = 'event:order:' || o.id || ':${mail}' AND m.status = 'failed')` : '1'})`
-  const columns = 'o.id, o.code, o.token, o.name, o.phone, o.email, o.paid_at, o.total, o.refunded'
+  const from = `o.id, o.code, o.token, o.name, o.phone, o.email, o.paid_at, o.total, o.refunded, k.actor AS told_by, k.created_at AS told_at
+    FROM event_orders o LEFT JOIN event_change_contacts k ON k.change_id = ? AND k.order_id = o.id WHERE o.date_id = ? AND (? IS NULL OR o.id = ?)`
+  const params = [change.id, change.date_id, orderId, orderId]
   return change.kind === 'moved'
-    ? sql.exec<ContactRow>(`SELECT ${columns} FROM event_orders o WHERE o.date_id = ? AND o.id <= ? AND o.status IN ('completed', 'awaiting_transfer') AND ${HOLDS} AND ${missed} ORDER BY o.name COLLATE NOCASE, o.id`, change.date_id, change.last_order_id, now).toArray()
-    : sql.exec<ContactRow>(`SELECT ${columns} FROM event_orders o WHERE o.date_id = ? AND o.date_change_id = ? AND o.payment_method IS NOT NULL AND ${missed} ORDER BY o.name COLLATE NOCASE, o.id`, change.date_id, change.id).toArray()
+    ? sql.exec<ContactRow>(`SELECT ${from} AND o.id <= ? AND o.status IN ('completed', 'awaiting_transfer') AND ${HOLDS} AND ${missed} ORDER BY o.name COLLATE NOCASE, o.id`, ...params, change.last_order_id, now).toArray()
+    : sql.exec<ContactRow>(`SELECT ${from} AND o.date_change_id = ? AND o.payment_method IS NOT NULL AND ${missed} ORDER BY o.name COLLATE NOCASE, o.id`, ...params, change.id).toArray()
 }
 
 /** The changes of the last 30 days whose buyers the organizer has to tell another way. Of a date's moves, only the last. */
@@ -122,14 +125,19 @@ export function changesToTell(sql: SqlStorage, eventId: number, nowMs = Date.now
   const now = new Date(nowMs).toISOString()
   return sql.exec<ChangeRow>(`SELECT * FROM event_date_changes c WHERE event_id = ? AND created_at >= ? AND notify = 1
       AND (kind = 'cancelled' OR NOT EXISTS (SELECT 1 FROM event_date_changes n WHERE n.date_id = c.date_id AND n.id > c.id AND n.kind = 'moved' AND n.notify = 1)) ORDER BY id DESC LIMIT 50`, eventId, since).toArray()
-    .map((change) => ({ id: change.id, kind: change.kind, date_id: change.date_id, from: { starts_at: change.old_starts_at, ends_at: change.old_ends_at }, to: { starts_at: change.new_starts_at, ends_at: change.new_ends_at },
-      reason: change.reason, created_at: change.created_at, contacts: contactRows(sql, change, now).length }))
+    .map((change) => {
+      const contacts = contactRows(sql, change, now)
+      return { id: change.id, kind: change.kind, date_id: change.date_id, from: { starts_at: change.old_starts_at, ends_at: change.old_ends_at }, to: { starts_at: change.new_starts_at, ends_at: change.new_ends_at },
+        reason: change.reason, created_at: change.created_at, contacts: contacts.length, waiting: contacts.filter((contact) => contact.told_at === null).length }
+    })
     .filter((change) => change.contacts > 0)
 }
 
+const changeOf = (sql: SqlStorage, eventId: number, changeId: number) => sql.exec<ChangeRow>('SELECT * FROM event_date_changes WHERE id = ? AND event_id = ?', changeId, eventId).toArray()[0]
+
 /** Those buyers, with what the message to each says. Null for a change that is not this event's. */
 export function changeContacts(sql: SqlStorage, eventId: number, changeId: number, now = new Date().toISOString()): ChangeContact[] | null {
-  const change = sql.exec<ChangeRow>('SELECT * FROM event_date_changes WHERE id = ? AND event_id = ?', changeId, eventId).toArray()[0]
+  const change = changeOf(sql, eventId, changeId)
   if (!change) return null
   const changes = changesOf(sql, change.date_id)
   const date = sql.exec<{ starts_at: string; ends_at: string }>('SELECT starts_at, ends_at FROM event_dates WHERE id = ?', change.date_id).one()
@@ -137,6 +145,15 @@ export function changeContacts(sql: SqlStorage, eventId: number, changeId: numbe
     const notice = change.kind === 'moved' ? noticeFor(changes, order.id, date) : null
     return { order_id: order.id, code: order.code, token: order.token, name: order.name, phone: order.phone, email: order.email,
       from: { starts_at: notice?.starts_at ?? change.old_starts_at, ends_at: notice?.ends_at ?? change.old_ends_at },
-      refund_until: notice?.refund_until && notice.refund_until > now ? notice.refund_until : null, refund: refundable(order) }
+      refund_until: notice?.refund_until && notice.refund_until > now ? notice.refund_until : null, refund: refundable(order), contacted: order.told_at === null ? null : { by: order.told_by ?? '', at: order.told_at } }
   })
+}
+
+/** Marks a buyer of the list as told, or takes the mark back. The first mark stays. False when the order is not in the list. */
+export function setContacted(sql: SqlStorage, eventId: number, changeId: number, orderId: number, contacted: boolean, actor: string, now = new Date().toISOString()): boolean {
+  const change = changeOf(sql, eventId, changeId)
+  if (!change || contactRows(sql, change, now, orderId).length === 0) return false
+  if (contacted) sql.exec('INSERT OR IGNORE INTO event_change_contacts (change_id, order_id, actor, created_at) VALUES (?, ?, ?, ?)', changeId, orderId, actor, now)
+  else sql.exec('DELETE FROM event_change_contacts WHERE change_id = ? AND order_id = ?', changeId, orderId)
+  return true
 }
