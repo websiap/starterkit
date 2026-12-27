@@ -162,7 +162,7 @@ Messages of one conversation are taken in one at a time, in order of arrival. A 
 7. `catalogQuery` — search `sb_catalog` by name, description, or SKU (top 5 matches with price).
 
 ### Automated Loops (via `sb_jobs`)
-- **Nightly analysis is off at first** (`sapabot.nightlyAnalysis`, decided on 2026-12-27): it asks the owner's paid AI. The switch covers the analyzer, the flywheel, and Copilot in the nightly job; the deletion, the follow-up, the watchdog, the mail, and the clean-up of old jobs never depend on it. The buttons "Analisis sekarang" and "Cari perbaikan sekarang" always work. Only the Pemilik (`admin`) changes the switch, the hour, and the mode (403 for others); the Tim CS reads them, and keeps the buttons, "Terapkan", and "Abaikan".
+- **Nightly analysis is off at first** (`sapabot.nightlyAnalysis`, decided on 2026-12-27): it asks the owner's paid AI. The switch covers the analyzer, the flywheel, and Copilot in the nightly job; the deletion, the follow-up, the watchdog, the mail, and the clean-up of old jobs never depend on it. The buttons "Analisis sekarang" and "Cari perbaikan sekarang" always work. Only the Pemilik (`admin`) changes the switch, the hour, and the mode (403 for others); the Tim CS reads them. The buttons, "Terapkan", "Abaikan", and the lessons are the Pemilik's too ("Roles" in section 6).
 - **The buttons** answer with the reason, not "selesai", when there is no key, the cap is reached, or the provider fails (`automation/by-hand.ts`). One run of a kind at a time, and a minute of rest after it (`sb_rate`), so nobody spends the owner's money by pressing on. After three failures in a row a run ends.
 - **Insights Analyzer** (up to 30 conversations a night): grades idle conversations (≥ 3h since last message, with a customer message and an answer since the last analysis) with `fast` model → writes `sb_conversation_insights` & `sb_customer_facts`.
 - **Self-Improvement Flywheel**:
@@ -191,14 +191,16 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
   - `Basis Pengetahuan` (`/app/kb`): CRUD documents, web crawler import, chunk count & semantic index status, global reindex.
   - `Katalog` (`/app/catalog`): CRUD products/services & prices used by `catalogQuery`.
 - **Agen & Otomasi**:
-  - `Agen Saya` (`/app/agent`): the one place for the AI's settings. Four sections show what is set, each with "Ubah" (a `FormSheet`): Identitas & gaya bahasa, Pengetahuan & instruksi, Koneksi AI, Cara membalas; then what the bot may do (tools), and Uji Bot (`Playground.tsx`). `?atur=koneksi` opens a section.
+  - `Agen Saya` (`/app/agent`): the one place for the AI's settings. Four sections show what is set, each with "Ubah" (a `FormSheet`): Identitas & gaya bahasa, Pengetahuan & instruksi, Koneksi AI, Cara membalas; then what the bot may do (tools). `?atur=koneksi` opens a section. Two tabs (`PageTabs.tsx`): `Pengaturan` (this address) and `Uji Bot` (`/app/agent/uji`).
+    - **Uji Bot** (`TestBotPage.tsx`) fills the screen; the page scrolls, the input sticks to the bottom, and the newest message comes into view. The chat lives outside the page (`test-chat.ts`): it survives a visit to Pengaturan, and says so when settings were saved after the last question. A reload ends it. The toast of a save leads there. Without a key, or at the limit, it says so and shows the Pemilik the way to Koneksi AI.
+    - An answer there is made as for a customer: the same prompt with the lessons, model choice, limit, and up to 6 rounds with the tools (`answerWithTools`, `agent/turn.ts`, used by both). Only `searchKb` and `catalogQuery` really run (`rehearseTool`), when switched on. For the other tools the page says what would have happened ("Di percakapan sungguhan: tiket dibuat …"); nothing is stored, sent, or changed, and no calendar is opened. Every request counts in Biaya AI and in the price shown. The Tim CS sees no model name.
     - These settings (`agent/settings.ts`) are `hidden` in Pengaturan and saved by `/api/admin/sapabot/agent/settings`, through the starter's own `saveSettings` with a registry in which they are not hidden.
     - A form shows what matters for the choice: no backup fields without a backup, the address for OpenAI-compatible services or when filled, the gateway token with a gateway address or when stored. A hidden field keeps its stored value; a backup set to "Tidak ada" is never asked.
     - "Uji koneksi" also tests unsaved input (same checks as a save, nothing kept) and says in plain words what is wrong.
     - The Tim CS reads who the bot is and how it answers, pauses the bot, and uses Uji Bot. It gets no prompt, address, model, or key state beyond "AI siap" or "AI belum siap". The server refuses it the settings and the switches for the tools.
-  - `Wawasan` (`/app/insights`): sentiment/resolution breakdown, bot score, missed KB questions, sales opportunities, "Analisis sekarang" button.
-  - `Perbaikan` (`/app/insights/improvements`, below the menu's path so that the menu and the header name it; `/app/improvements` leads there): Flywheel queue (Terapkan / Abaikan), active learned lessons list, switch of the nightly analysis, hour of the daily jobs, Manual vs Copilot toggle.
-  - `Kampanye` (`/app/campaigns`): segment preview, free-form (in-window / Telegram / rate-limited GOWA) + Meta WA Cloud template (out-of-window) sender, daily quota indicator, send log.
+  - `Wawasan` (`/app/insights`): sentiment/resolution breakdown, bot score, missed KB questions, sales opportunities, "Analisis sekarang" button (Pemilik).
+  - `Perbaikan` (`/app/insights/improvements`, below the menu's path so that the menu and the header name it; `/app/improvements` leads there): Flywheel queue (Terapkan / Abaikan: Pemilik), active learned lessons list, switch of the nightly analysis, hour of the daily jobs, Manual vs Copilot toggle.
+  - `Kampanye` (`/app/campaigns`): segment preview, free-form (in-window / Telegram / rate-limited GOWA) + Meta WA Cloud template (out-of-window) sender, daily quota indicator, send log. The Tim CS sees the quota and the log.
   - `Balasan Otomatis` (`/app/replies`): fixed replies and menus with a preview (section 7).
 - **Pengelolaan (Admin)**:
   - `Koneksi Kanal` (`/admin/channels`): setup & status cards for Telegram, WhatsApp Cloud API, GOWA, Cal.com, and (Phase 5) Meta IG/Messenger.
@@ -206,6 +208,14 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
   - `Pengaturan` (`/admin/settings`): starter settings with SapaBot's scheduled work, campaign cap, and semantic search, the channels' credentials, and Cal.com. The AI's settings are in Agen Saya.
   - `Pengguna`, `Backup`, `Tampilan` (from starter).
 - **Between `/app` and `/admin`** a link is a plain `<a href>` (or `window.location`): they are two bundles. (The starter also repairs a router link by loading the page again.) The Tim CS gets no link to `/admin`. `links.test.ts` holds both.
+
+### Roles (decided on 2026-12-28)
+The Tim CS (`member`) answers customers; what spends the owner's money, writes to many customers, or changes what the bot is told is the Pemilik's (`admin`).
+
+- **Pemilik only**: everything under `/admin` and `/api/admin/`, and outside it, through `ownerOnly` (`owner-only.ts`, 403 with "Hanya Pemilik yang bisa …"): the switches for the tools, the night (switch, hour, mode), "Analisis sekarang", "Cari perbaikan sekarang", applying and dismissing proposals, removing lessons, and sending a campaign.
+- **Tim CS**: inbox, tickets, leads, knowledge base, catalog, auto replies, Uji Bot, and "Jeda bot". It reads reports, proposals, lessons, and past campaigns.
+- A page shows no control that the server refuses; where it helps, it says the state in words instead. The switch for semantic search and the daily campaign limit are settings, so the Pemilik's.
+- `roles.test.ts` finds every write route by itself: a new one is open to the Tim CS unless it is added to the list there.
 
 ### Optional Control-Plane API (`/api/control/*`)
 - Guarded by `CONTROL_PLANE_TOKEN` (Bearer, fail-closed): `GET /api/control/health` and `GET /api/control/metrics?range=7d|30d|all`.
@@ -416,7 +426,7 @@ Reply buttons need at most 3 rows, every shown label within 20 characters, and a
 - **Balasan Otomatis** (`/app/replies`, group "Agen AI", after Agen Saya): the list in checking order (name, kind, keywords or "Hanya dari menu", "Sapaan pertama", times used, on/off, move, edit, delete), a form in a `FormSheet`, and the preview beside it (below it on a phone).
 - The menu form edits all options in one place: label, action, target. "Tulis balasan baru" makes a new reply without leaving the form. A menu is saved whole.
 - **Preview** (`Pratinjau`): type or press as a customer on Telegram, WhatsApp, or GOWA. It runs the same decision code as real messages on what is saved, with a switch `Sertakan yang nonaktif`. It writes nothing, sends nothing, and calls no AI: it shows `Diteruskan ke AI`, `Memanggil tim`, or the text of 7.6. After `Memanggil tim` it stays silent, as the bot does. A button (`Mulai lagi`) starts over as a new customer. The limits of 7.7 (repeats, 10 a minute) and the 10 minutes of 7.6 are left out, so staff can press as fast as they like.
-- **Uji bot** (Playground) keeps testing the AI only and says so, with a link to the preview.
+- **Uji Bot** tries the AI and its searches, not the fixed replies, and says so with a link to the preview.
 - **Settings** (section SapaBot, `admin`): `Pesan saat tidak ada jawaban` (at most 500 characters), and `Saat batas biaya AI tercapai` in the AI section.
 - Both roles read, write, and preview through `/api/sapabot/auto-replies/*`. Without a session: 401.
 

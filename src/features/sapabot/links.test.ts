@@ -6,6 +6,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import Agent from './app/AgentPage'
+import Campaigns from './app/CampaignsPage'
+import Improvements from './app/ImprovementsPage'
+import Insights from './app/InsightsPage'
+import Kb from './app/KbPage'
+import TestBot from './app/TestBotPage'
 import Inbox from './app/InboxPage'
 import Overview from './app/Overview'
 import { registry } from '@/features/settings/registry'
@@ -51,9 +56,11 @@ describe('pages for the Pemilik only', () => {
     botName: 'Sari', businessName: 'Toko', aiConfigured: true, autoReplies: 0, connectedChannels: 0, kbDocs: 0, catalogItems: 0, botPaused: false,
     telegramSilent: true, conversations: 0, leads: 0, openTickets: 0, monthSpentUsd: 0, monthlyBudgetUsd: 0, ...changes,
   })
-  const render = (page: ComponentType, role: 'admin' | 'member') => {
+  type Role = 'admin' | 'member'
+  const render = (page: ComponentType, role: Role, data: Record<string, unknown> = {}) => {
     const client = new QueryClient()
     client.setQueryData(['sapabot', 'status'], status({}))
+    for (const [key, value] of Object.entries(data)) client.setQueryData(['sapabot', key], value)
     const valueOf = (key: string) => (registry.settings[key as keyof typeof registry.settings] as { default?: string }).default
     client.setQueryData(['sapabot', 'agent-config'], { values: Object.fromEntries(TEAM_KEYS.map(key => [key, valueOf(key)])), aiReady: false, disabledTools: [], allTools: ['searchKb'] })
     if (role === 'admin') {
@@ -63,7 +70,7 @@ describe('pages for the Pemilik only', () => {
     return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, createElement(Routes, null,
       createElement(Route, { element: createElement(Outlet, { context: { user: { role } } }) }, createElement(Route, { path: '*', element: createElement(page) }))))))
   }
-  const linksOf = (page: ComponentType, role: 'admin' | 'member') => [...render(page, role).matchAll(/href="(\/admin[^"]*)"/g)].map(match => match[1])
+  const linksOf = (page: ComponentType, role: Role) => [...render(page, role).matchAll(/href="(\/admin[^"]*)"/g)].map(match => match[1])
 
   it('are linked for the Pemilik, and not for the Tim CS, who may not open them', () => {
     const channels = '/admin/sapabot/channels'
@@ -72,12 +79,56 @@ describe('pages for the Pemilik only', () => {
     expect([linksOf(Agent, 'admin'), linksOf(Agent, 'member')]).toEqual([[channels], []])
   })
 
+  const buttonsOf = (page: ComponentType, role: Role, data?: Record<string, unknown>) =>
+    [...render(page, role, data).matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attributes, content]) => content!.replace(/<[^>]*>/g, '') || /aria-label="([^"]*)"/.exec(attributes!)?.[1] || '')
+
+  it('and the Tim CS sees no control that the server refuses it', () => {
+    const night = { nightlyAnalysis: false, noAi: null }
+    const improvements = { improvements: { ...night, nightlyHourWib: 2, nextNightlyAt: null, autonomy: 'manual', lessons: ['Sapa dulu.'], suggestions: [{ id: '1', kind: 'leccion', title: 'Sebut jam buka.', payload: {}, status: 'proposed' }] } }
+    expect(buttonsOf(Improvements, 'admin', improvements)).toEqual(['Cari perbaikan sekarang', '', 'Manual', 'Kopilot', 'Hapus aturan', 'Terapkan', 'Abaikan'])
+    expect(buttonsOf(Improvements, 'member', improvements)).toEqual([])
+    for (const text of ['Sapa dulu.', 'Sebut jam buka.', 'Menunggu Pemilik']) expect(render(Improvements, 'member', improvements)).toContain(text)
+
+    const insights = { insights: { ...night, items: [], pending: 3 } }
+    expect(buttonsOf(Insights, 'admin', insights)).toEqual(['Analisis sekarang (3)'])
+    expect(buttonsOf(Insights, 'member', insights)).toEqual([])
+    for (const [page, data] of [[Insights, insights], [Improvements, { improvements: { ...improvements.improvements, suggestions: [] } }]] as const) expect(render(page, 'member', data)).not.toMatch(/Tekan|Tombol|Anda/)
+
+    const campaigns = { campaigns: { segments: [], sentLast24h: 1, dailyCap: 250, recent: [{ campaign_key: 'promo', total_sent: 1, last_sent_at: 1 }] } }
+    expect(buttonsOf(Campaigns, 'admin', campaigns)).toEqual(['Ubah batas', 'Kirim Kampanye'])
+    expect(buttonsOf(Campaigns, 'member', campaigns)).toEqual([])
+    expect(render(Campaigns, 'member', campaigns)).not.toContain('<form')
+    for (const text of ['promo', '1 / 250 pesan']) expect(render(Campaigns, 'member', campaigns)).toContain(text)
+
+    const kb = { kb: { docs: [], semantic: { enabled: true, totalChunks: 1, indexedChunks: 1 } } }
+    expect(buttonsOf(Kb, 'admin', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Matikan Vectorize', 'Sinkronkan Vektor', 'Tambah Dokumen Pertama'])
+    expect(buttonsOf(Kb, 'member', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Sinkronkan Vektor', 'Tambah Dokumen Pertama'])
+    expect(render(Kb, 'member', kb)).toContain('Vectorize: 1/1 terindeks')
+  })
+
+  it('and a first step that only the Pemilik can take leads the Tim CS nowhere', () => {
+    const steps = (role: Role) => [...render(Overview, role, { status: status({ aiConfigured: false }) }).matchAll(/href="([^"]*)"(?:(?!<\/a>).)*>\d\. /g)].map(match => match[1])
+    expect(steps('admin')).toEqual(['/app/agent?atur=koneksi', '/app/kb', '/admin/sapabot/channels'])
+    expect(steps('member')).toEqual(['/app/kb'])
+  })
+
   it('and Agen Saya can only be read by the Tim CS', () => {
-    const buttons = (role: 'admin' | 'member') => [...render(Agent, role).matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(match => match[1]!.replace(/<[^>]*>/g, ''))
-    expect(buttons('admin')).toEqual(['Jeda bot', 'Isi kunci AI', 'Ubah', 'Ubah', 'Ubah', 'Ubah', '', 'Kirim'])
-    // Both work for them: the server lets the team pause the bot and try it.
-    expect(buttons('member')).toEqual(['Jeda bot', 'Kirim'])
+    const buttons = (role: Role) => buttonsOf(Agent, role)
+    expect(buttons('admin')).toEqual(['Jeda bot', 'Ubah', 'Ubah', 'Ubah', 'Ubah', ''])
+    expect(buttons('member')).toEqual(['Jeda bot'])
     expect(render(Agent, 'member')).toContain('AI belum siap')
     expect(render(Agent, 'member')).not.toMatch(/Kunci API|System prompt|Koneksi AI/)
+  })
+  it('and Uji Bot is a tab for both, which says that the AI is not ready and shows only the Pemilik the way to its key', () => {
+    const noKey = { status: status({ aiConfigured: false }) }, key = '/app/agent?atur=koneksi'
+    for (const page of [Agent, TestBot]) for (const role of ['admin', 'member'] as const) {
+      const html = render(page, role, noKey)
+      for (const tab of ['/app/agent', '/app/agent/uji']) expect(html).toContain(`href="${tab}"`)
+      expect(html).toContain('AI belum siap')
+      expect(html.includes(`href="${key}"`)).toBe(role === 'admin')
+      expect(html.includes('Minta Pemilik mengisinya.')).toBe(role === 'member')
+    }
+    expect(buttonsOf(TestBot, 'member', noKey)).toEqual(['Kirim'])
+    expect(render(TestBot, 'admin')).toContain('karena batas biaya bulan ini tercapai')
   })
 })

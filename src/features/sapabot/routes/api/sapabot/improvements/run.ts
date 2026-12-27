@@ -1,6 +1,5 @@
-import type { Handler } from 'hono'
-import type { Env } from '@/server/types'
 import { runByHand } from '@/features/sapabot/automation/by-hand'
 import { runFlywheel } from '@/features/sapabot/automation/flywheel'
+import { ownerOnly } from '@/features/sapabot/owner-only'
 
-export const POST: Handler<Env> = (c) => runByHand(c, 'improvement', () => runFlywheel(c.env), result => result.created)
+export const POST = ownerOnly('mencari perbaikan', (c) => runByHand(c, 'improvement', () => runFlywheel(c.env), result => result.created))

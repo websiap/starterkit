@@ -239,10 +239,12 @@ describe('the buttons', () => {
     expect(error).not.toContain('sk-')
   }, 15_000)
 
-  it.each(BUTTONS)('work for the team, but not again and again: %s', async path => {
+  it.each(BUTTONS)('work for the Pemilik, but not again and again, and cost nothing when the Tim CS tries: %s', async path => {
     const staff = await accountSession(cookie)
     await idle('c', ['user', 'owner'])
-    const [first, second] = await Promise.all([post(path, {}, staff), post(path, {}, staff)])
+    expect((await post(path, {}, staff)).status).toBe(403)
+    expect(prompts).toHaveLength(0)
+    const [first, second] = await Promise.all([post(path), post(path)])
     expect([first.status, second.status].sort()).toEqual([200, 429])
     expect((await post(path)).status).toBe(429)
     expect(prompts).toHaveLength(1)

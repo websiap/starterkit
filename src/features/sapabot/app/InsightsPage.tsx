@@ -1,15 +1,15 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
-import { request } from '@/ui/shared'
+import { request, type Workspace } from '@/ui/shared'
 import type { InsightRow } from '../contract'
-import { ReportTabs } from './ReportTabs'
+import { ReportTabs } from './PageTabs'
 import { Warning } from './ReplyForm'
 
 const SENTIMENT_LABEL: Record<string, string> = {
@@ -27,6 +27,8 @@ const RESOLUTION_LABEL: Record<string, string> = {
 }
 
 export default function InsightsPage() {
+  /** An analysis spends the owner's AI key: the Tim CS reads what came of it. */
+  const isOwner = useOutletContext<Workspace>().user.role === 'admin'
   const { data, isLoading } = useQuery({
     queryKey: ['sapabot', 'insights'],
     queryFn: () => request<{ items: InsightRow[]; pending: number; nightlyAnalysis: boolean; noAi: string | null }>('/api/sapabot/insights'),
@@ -61,12 +63,12 @@ export default function InsightsPage() {
       <PageHeader
         title="Wawasan Percakapan"
         description="Penilaian AI atas jawaban bot, sentimen pelanggan, celah Basis Pengetahuan, dan peluang penjualan."
-        actions={
+        actions={isOwner && (
           <Button size="sm" onClick={analyzeNow} disabled={running}>
             <RefreshCw className={`mr-1.5 h-4 w-4 ${running ? 'animate-spin' : ''}`} />
             {running ? 'Menganalisis…' : `Analisis sekarang${pending > 0 ? ` (${pending})` : ''}`}
           </Button>
-        }
+        )}
       />
 
       {data?.noAi && <Warning>Analisis tidak bisa berjalan sekarang. {data.noAi}</Warning>}
@@ -78,8 +80,10 @@ export default function InsightsPage() {
           icon={BarChart3}
           title="Belum ada hasil analisis"
           description={data?.nightlyAnalysis
-            ? 'Percakapan yang diam minimal 3 jam dinilai setiap malam. Tidak mau menunggu? Tekan "Analisis sekarang".'
-            : 'Tekan "Analisis sekarang" untuk menilai percakapan yang diam minimal 3 jam. Kalau mau otomatis setiap malam, nyalakan di Perbaikan Otomatis.'}
+            ? `Percakapan yang diam minimal 3 jam dinilai setiap malam.${isOwner ? ' Tidak mau menunggu? Tekan "Analisis sekarang".' : ''}`
+            : isOwner
+              ? 'Tekan "Analisis sekarang" untuk menilai percakapan yang diam minimal 3 jam. Kalau mau otomatis setiap malam, nyalakan di Perbaikan Otomatis.'
+              : 'Hasilnya muncul di sini setelah Pemilik menjalankan analisis.'}
         />
       ) : (
         <div className="divide-y rounded-lg border bg-card">

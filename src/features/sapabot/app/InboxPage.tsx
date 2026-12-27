@@ -236,7 +236,7 @@ export default function InboxPage() {
                         </Button>
                       )}
                       <Button asChild size="sm" variant="outline">
-                        <Link to="/app/agent">Coba di Uji Bot</Link>
+                        <Link to="/app/agent/uji">Coba di Uji Bot</Link>
                       </Button>
                     </div>
                   ) : undefined

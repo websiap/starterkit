@@ -10,12 +10,12 @@ import { Badge } from '@/ui/components/badge'
 import { Switch } from '@/ui/components/switch'
 import { request, type Workspace } from '@/ui/shared'
 import type { AutonomyLevel, ImprovementSuggestion } from '../contract'
-import { ReportTabs } from './ReportTabs'
+import { ReportTabs } from './PageTabs'
 import { Warning } from './ReplyForm'
 
 export default function ImprovementsPage() {
-  /** Only the Pemilik changes what runs at night: it costs them money. */
-  const canSet = useOutletContext<Workspace>().user.role === 'admin'
+  /** Only the Pemilik searches, decides, and sets the night: it costs them money and changes what the bot is told. */
+  const isOwner = useOutletContext<Workspace>().user.role === 'admin'
   const { data, isLoading } = useQuery({
     queryKey: ['sapabot', 'improvements'],
     queryFn: () =>
@@ -126,31 +126,31 @@ export default function ImprovementsPage() {
 
       <PageHeader
         title="Perbaikan Otomatis (Flywheel)"
-        description="AI mencari celah Basis Pengetahuan dan pelajaran dari balasan tim Anda, lalu mengusulkan perbaikan."
-        actions={
+        description="AI mencari celah Basis Pengetahuan dan pelajaran dari balasan tim, lalu mengusulkan perbaikan."
+        actions={isOwner && (
           <Button size="sm" onClick={runNow} disabled={running}>
             <RefreshCw className={`mr-1.5 h-4 w-4 ${running ? 'animate-spin' : ''}`} />
             {running ? 'Mendeteksi…' : 'Cari perbaikan sekarang'}
           </Button>
-        }
+        )}
       />
 
       <div className="divide-y rounded-lg border bg-card text-sm">
         <div className="flex items-start justify-between gap-4 p-4">
           <div className="space-y-1">
-            <Name htmlFor={canSet ? 'nightly-analysis' : undefined}>Analisis otomatis setiap malam</Name>
+            <Name htmlFor={isOwner ? 'nightly-analysis' : undefined}>Analisis otomatis setiap malam</Name>
             <p id="nightly-analysis-cost" className="text-xs text-muted-foreground">
-              Memakai kunci AI Anda untuk menilai sampai 30 percakapan per malam dan menyusun usulan perbaikan. Ini biasanya
+              Memakai kunci AI {isOwner ? 'Anda' : 'Pemilik'} untuk menilai sampai 30 percakapan per malam dan menyusun usulan perbaikan. Ini biasanya
               berbayar. Biayanya masuk Biaya AI, dan analisis berhenti saat batas biaya bulanan tercapai.
             </p>
             {data && !nightlyAnalysis && !data.noAi && (
               <p className="text-xs text-muted-foreground">
-                Sekarang mati: tidak ada analisis otomatis. Tombol &ldquo;Cari perbaikan sekarang&rdquo; dan &ldquo;Analisis sekarang&rdquo; tetap bisa dipakai.
+                Sekarang mati: tidak ada analisis otomatis.{isOwner && ' Tombol "Cari perbaikan sekarang" dan "Analisis sekarang" tetap bisa dipakai.'}
               </p>
             )}
             {data?.noAi && <Warning>Analisis tidak bisa berjalan sekarang. {data.noAi}</Warning>}
           </div>
-          {canSet ? (
+          {isOwner ? (
             <Switch
               id="nightly-analysis" className="mt-0.5" aria-describedby="nightly-analysis-cost"
               checked={nightlyAnalysis} disabled={!data || savingAnalysis} onCheckedChange={setNightlyAnalysis}
@@ -160,7 +160,7 @@ export default function ImprovementsPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
           <div className="min-w-0 flex-1 basis-64 space-y-1">
-            <Name htmlFor={canSet ? 'nightly-hour' : undefined}>Jam jadwal harian</Name>
+            <Name htmlFor={isOwner ? 'nightly-hour' : undefined}>Jam jadwal harian</Name>
             <p className="text-xs text-muted-foreground">
               {nightlyAnalysis ? 'Pada jam ini analisis berjalan, dan pesan' : 'Pada jam ini pesan'} yang lebih dari 90 hari dihapus. Percakapan dengan tiket terbuka tidak dihapus.
             </p>
@@ -171,7 +171,7 @@ export default function ImprovementsPage() {
               </span>
             </p>
           </div>
-          {canSet ? <select
+          {isOwner ? <select
             id="nightly-hour"
             value={nightlyHourWib}
             onChange={e => setNightlyHour(Number(e.target.value))}
@@ -189,13 +189,13 @@ export default function ImprovementsPage() {
           <div className="min-w-0 flex-1 basis-64 space-y-1">
             <p className="font-medium">Mode otonomi</p>
             <p className="text-xs text-muted-foreground">
-              Manual menunggu persetujuan Anda. Kopilot menerapkan pelajaran dan draf KB yang sudah lengkap setelah analisis malam.
+              Manual menunggu persetujuan {isOwner ? 'Anda' : 'Pemilik'}. Kopilot menerapkan pelajaran dan draf KB yang sudah lengkap setelah analisis malam.
             </p>
             {data && autonomy === 'copilot' && !nightlyAnalysis && (
               <Warning>Kopilot perlu analisis malam. Selama analisis malam mati, Kopilot tidak menerapkan apa pun.</Warning>
             )}
           </div>
-          {canSet ? <div className="flex gap-2">
+          {isOwner ? <div className="flex gap-2">
             <Button size="sm" variant={autonomy === 'manual' ? 'default' : 'outline'} onClick={() => setAutonomy('manual')}>
               Manual
             </Button>
@@ -204,7 +204,7 @@ export default function ImprovementsPage() {
             </Button>
           </div> : <State>{data && (autonomy === 'copilot' ? 'Kopilot' : 'Manual')}</State>}
         </div>
-        {!canSet && <p className="px-4 py-3 text-xs text-muted-foreground">Hanya Pemilik yang bisa mengubah ketiganya.</p>}
+        {!isOwner && <p className="px-4 py-3 text-xs text-muted-foreground">Hanya Pemilik yang bisa mengubah ketiganya, mencari perbaikan, dan memutuskan usulan.</p>}
       </div>
 
       {lessons.length > 0 && (
@@ -214,9 +214,11 @@ export default function ImprovementsPage() {
             {lessons.map(lesson => (
               <li key={lesson} className="flex items-center justify-between gap-2 rounded bg-muted/50 px-3 py-1.5">
                 <span>{lesson}</span>
-                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeLesson(lesson)} aria-label="Hapus aturan">
-                  <X className="h-3.5 w-3.5" />
-                </Button>
+                {isOwner && (
+                  <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeLesson(lesson)} aria-label="Hapus aturan">
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -230,8 +232,10 @@ export default function ImprovementsPage() {
           icon={Wand2}
           title="Belum ada usulan perbaikan menunggu"
           description={nightlyAnalysis
-            ? 'Usulan artikel KB dan aturan baru muncul di sini setelah analisis malam. Tidak mau menunggu? Tekan "Cari perbaikan sekarang".'
-            : 'Tekan "Cari perbaikan sekarang" untuk mencari usulan artikel KB dan aturan baru.'}
+            ? `Usulan artikel KB dan aturan baru muncul di sini setelah analisis malam.${isOwner ? ' Tidak mau menunggu? Tekan "Cari perbaikan sekarang".' : ''}`
+            : isOwner
+              ? 'Tekan "Cari perbaikan sekarang" untuk mencari usulan artikel KB dan aturan baru.'
+              : 'Usulan artikel KB dan aturan baru muncul di sini setelah Pemilik mencarinya.'}
         />
       ) : (
         <div className="divide-y rounded-lg border bg-card">
@@ -247,7 +251,7 @@ export default function ImprovementsPage() {
                   </div>
                   {s.evidence && <p className="text-xs text-muted-foreground">{s.evidence}</p>}
                 </div>
-                <div className="flex gap-2">
+                {isOwner ? <div className="flex gap-2">
                   <Button size="sm" onClick={() => apply(s.id)}>
                     <Check className="mr-1.5 h-3.5 w-3.5" />
                     Terapkan
@@ -255,7 +259,7 @@ export default function ImprovementsPage() {
                   <Button size="sm" variant="outline" onClick={() => dismiss(s.id)}>
                     Abaikan
                   </Button>
-                </div>
+                </div> : <Badge variant="secondary">Menunggu Pemilik</Badge>}
               </div>
               {s.kind === 'kb_entry' && typeof s.payload.content === 'string' && (
                 <p className="whitespace-pre-wrap rounded bg-muted/50 p-3 text-sm">{s.payload.content}</p>

@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3, 8.4, and 8.11a as `sapabot/v0.1.2`; steps 8.5 to 8.11f are done and not released. **Next: step 8.12**, which needs the user's channel accounts. Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3, 8.4, and 8.11a as `sapabot/v0.1.2`; steps 8.5 to 8.11g are done and not released. **Next: step 8.12**, which needs the user's channel accounts. Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -139,6 +139,9 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
   Exit: `links.test.ts`, `ai-costs.test.ts`; every link of the main pages pressed in a browser as both roles.
 - [x] **8.11f The topic, plain text, and Agen Saya**, approved by the user on 2026-12-28 after trying the bot with a real AI: it serves the business only, its replies carry no Markdown, and Agen Saya holds every AI setting. SPEC section 5 ("What the bot talks about") and section 6. No migration.
   Exit: `agent.test.ts`; pressed through on a built app as Pemilik and Tim CS at 390x660 and 1280x620.
+- [x] **8.11g What the Tim CS may do**, decided by the user on 2026-12-28: campaigns, analysis, and decisions about improvements are the Pemilik's, on the server and on the pages. SPEC section 6, "Roles". Uji Bot is a tab of its own on Agen Saya and searches like a real answer, without doing anything else. No migration.
+  Exit: `roles.test.ts`, `links.test.ts`, `test-chat.test.ts`, `uji-bot.test.ts`; pages, menus, and the command palette pressed through as both roles at 390 and 1280 px.
+
 - [ ] **8.12 Real channels.** TC-34 with the user's accounts; update `installer.json` and the handoff. The Graph API version pinned in `channels/whatsapp.ts` (v21.0) ends on [2027-01-21](https://developers.facebook.com/docs/graph-api/changelog/versions); Meta then runs its calls on the next version, so nothing stops at once. Raise it here, where the real account shows that the new version works. Send to a `recipient` as well: Meta names no lowest version for it.
 
 ## Later
@@ -156,6 +159,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-28**: Step 8.11g built: `ownerOnly` on eight routes; the pages of the Tim CS show the state in words instead of controls that are refused. In 0.1.2 the Tim CS could do all of it, so the notes of 0.1.3 say so. Uji Bot moved from the bottom of Agen Saya to the tab `/app/agent/uji`; its chat outlives the page. The agent's rounds with the tools became `answerWithTools`, which Uji Bot uses too; a tool that is switched off is now refused also when the AI asks for it anyway.
 - **2026-12-28**: Follow-up of 8.11f: the server refuses the Tim CS the switches under "Kemampuan bot", which the page already hid. All write routes outside `/api/admin/` were compared with their pages; what remains is in the handoff.
 - **2026-12-28**: Step 8.11f built. The user had asked Uji Bot for a recipe and got one, with raw `**`: the prompt had no rule about the topic. Asked again with the user's own AI key on the public try: off-topic requests, role play, and requests for the instructions were refused, shop questions were not; the rule against invented products came from a first answer that confirmed a cake nobody had listed. The four boxes on Agen Saya were not recognised as settings.
 - **2026-12-27**: Step 8.11e built. The user found the dead link "Hubungkan Kanal" in the public try; earlier browser checks opened pages by address only. Press the links too.

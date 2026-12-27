@@ -108,6 +108,8 @@ export interface PlaygroundResult {
   usage: { input: number; cached: number; output: number }
   costUsd: number
   ms: number
+  /** What the AI would have done for a customer, in words. Nothing of it was done. */
+  instead: string[]
 }
 
 export const MAX_PLAYGROUND_MESSAGES = 20

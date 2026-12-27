@@ -19,7 +19,13 @@ async function counted<T>(env: Cloudflare.Env, purpose: AiPurpose, ask: (onUsage
 
 export const askAi = (
   env: Cloudflare.Env, purpose: AiPurpose, primary: ResolvedEndpoint, fallback: ResolvedEndpoint | null, req: CompletionRequest, opts: FailoverOptions = {},
-): Promise<FailoverCompletionResult> => counted(env, purpose, onUsage => completeWithFailover(primary, fallback, req, { ...opts, onUsage }))
+): Promise<FailoverCompletionResult> => counted(env, purpose, onUsage => completeWithFailover(primary, fallback, req, {
+  ...opts,
+  onUsage: call => {
+    onUsage(call)
+    opts.onUsage?.(call)
+  },
+}))
 
 /** One request without a second try, for "Uji koneksi". */
 export const testAi = (env: Cloudflare.Env, endpoint: ResolvedEndpoint, req: CompletionRequest, signal: AbortSignal) =>

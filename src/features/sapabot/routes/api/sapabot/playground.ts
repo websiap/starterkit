@@ -1,14 +1,15 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { parsePlaygroundInput, type ModelTier, type PlaygroundResult } from '@/features/sapabot/contract'
+import { parsePlaygroundInput, type AiCall, type ModelTier, type PlaygroundResult } from '@/features/sapabot/contract'
 import { askAi, finishAnyway, providerProblem } from '@/features/sapabot/agent/ask'
 import { buildSystemPrompt } from '@/features/sapabot/agent/prompt'
 import { noAiMessage, resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from '@/features/sapabot/agent/provider'
+import { enabledToolDefinitions, rehearseTool } from '@/features/sapabot/agent/tools'
+import { answerWithTools, ROUND_TIMEOUT_MS } from '@/features/sapabot/agent/turn'
 import { applyBudgetGuard, costOfUsage } from '@/features/sapabot/pricing'
-import { plainReply } from '@/features/sapabot/replies/plain'
 
-/** "Uji bot": interactive playground using SapaBot's real prompt, tier selector, budget guard, and failover. */
+/** Uji Bot: an answer made as for a customer (prompt, model, limit, tools), except that nothing is stored, sent, or changed. */
 export const POST: Handler<Env> = async (c) => {
   const body = await c.req.json().catch(() => null)
   const input = parsePlaygroundInput(body)
@@ -17,7 +18,7 @@ export const POST: Handler<Env> = async (c) => {
   }
 
   const db = database(c.env)
-  const [aiCfg, behavior] = await Promise.all([db.sapabotAiConfig(), db.sapabotAgentBehavior()])
+  const [aiCfg, behavior, learnedLessons] = await Promise.all([db.sapabotAiConfig(), db.sapabotAgentBehavior(), db.sapabotGetLessons()])
 
   const lastUserText = input.messages[input.messages.length - 1]?.content ?? ''
   let tier: ModelTier =
@@ -40,32 +41,35 @@ export const POST: Handler<Env> = async (c) => {
     return c.json({ error: noAiMessage(aiCfg) }, 400)
   }
   const fallback = resolveFallbackEndpoint(aiCfg, tier)
-  const systemPrompt = buildSystemPrompt(behavior)
+  const tools = enabledToolDefinitions(behavior.disabledTools)
+  const calls: AiCall[] = []
+  const instead = new Set<string>()
 
   const started = Date.now()
   try {
-    const res = await finishAnyway(c, askAi(
-      c.env,
-      'playground',
-      primary,
-      fallback,
-      {
-        system: [systemPrompt],
-        messages: input.messages,
-        temperature: aiCfg.temperature,
+    const answer = await finishAnyway(c, answerWithTools({
+      system: [buildSystemPrompt(behavior, { enabledTools: tools.map(tool => tool.function.name), learnedLessons })],
+      messages: input.messages,
+      tools,
+      temperature: aiCfg.temperature,
+      ask: request => askAi(c.env, 'playground', primary, fallback, request, { signal: AbortSignal.timeout(ROUND_TIMEOUT_MS), onUsage: call => calls.push(call) }),
+      useTool: async (name, rawArgs) => {
+        const rehearsed = await rehearseTool(name, rawArgs, c.env)
+        if (rehearsed.instead) instead.add(rehearsed.instead)
+        return rehearsed.output
       },
-      { signal: AbortSignal.timeout(30_000) },
-    ))
-    const costUsd = costOfUsage(res.modelId, res.usage, aiCfg.customPrices)
+    }))
+    const total = (key: keyof AiCall['usage']) => calls.reduce((sum, { usage }) => sum + usage[key], 0)
     const payload: PlaygroundResult = {
-      reply: plainReply(res.content) || '(Model tidak mengembalikan teks.)',
-      ...(c.get('user').role === 'admin' && { modelId: res.modelId }),
+      reply: answer.text,
+      ...(c.get('user').role === 'admin' && { modelId: answer.modelId }),
       tier,
       downgradedByBudget: budget.downgraded,
-      failedOver: res.failedOver,
-      usage: res.usage,
-      costUsd,
+      failedOver: answer.failedOver,
+      usage: { input: total('input'), cached: total('cached'), output: total('output') },
+      costUsd: calls.reduce((sum, { model, usage }) => sum + costOfUsage(model, usage, aiCfg.customPrices), 0),
       ms: Date.now() - started,
+      instead: [...instead],
     }
     return c.json(payload)
   } catch (error) {

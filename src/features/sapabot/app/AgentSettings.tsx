@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, BookOpen, CheckCircle2, ChevronRight, KeyRound, MessageSquare, Pencil, PlugZap, Smile, type LucideIcon } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { validateSetting, type SecretState, type SettingsMap } from '@/features/settings/contract'
 import { SecretField, SettingField } from '@/features/settings/admin/SettingField'
@@ -10,6 +11,7 @@ import { RequestError, request, useUnsaved } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { agentRegistry } from '../agent/settings'
 import type { ConnectionTest } from '../contract'
+import { settingsSaved } from './test-chat'
 
 export type SectionId = 'identitas' | 'pengetahuan' | 'koneksi' | 'balasan'
 type Key = `sapabot.${string}`
@@ -207,6 +209,7 @@ export function SectionSheet({ id, settings, onClose }: { id: SectionId; setting
   const [busy, setBusy] = useState(false)
   const [unfolded, setUnfolded] = useState<boolean | null>(null)
   const form = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
 
   const stored = readerOf(settings)
   const read: Read = key => {
@@ -241,7 +244,8 @@ export function SectionSheet({ id, settings, onClose }: { id: SectionId; setting
     setBusy(true)
     try {
       await request('/api/admin/sapabot/agent/settings', 'PUT', { changes })
-      toast.success(`${title} disimpan.`)
+      settingsSaved()
+      toast.success(`${title} disimpan.`, { action: { label: 'Coba di Uji Bot', onClick: () => navigate('/app/agent/uji') } })
       onClose()
     } catch (error) {
       if (error instanceof RequestError && error.status === 422) show((error.data as { errors?: Record<string, string> }).errors ?? {})

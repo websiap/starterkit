@@ -2,18 +2,19 @@
 import { useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Pause, Play } from 'lucide-react'
+import { Pause, Play } from 'lucide-react'
 import { toast } from 'sonner'
 import type { SettingsMap } from '@/features/settings/contract'
 import { PageHeader } from '@/ui/page'
 import { Button } from '@/ui/components/button'
-import { Badge } from '@/ui/components/badge'
 import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
 import { request, type Workspace } from '@/ui/shared'
 import type { AgentSummary, SapabotStatus } from '../contract'
 import { readerOf, SECTIONS, SectionCard, SectionSheet, TestConnection, type SectionId } from './AgentSettings'
-import { Playground } from './Playground'
+import { AiBadge, AiNotice } from './AiNotice'
+import { AgentTabs } from './PageTabs'
+import { settingsSaved } from './test-chat'
 
 const TOOLS: Record<string, { label: string; hint: string }> = {
   searchKb: { label: 'Mencari di Basis Pengetahuan', hint: 'Membaca dokumen Anda sebelum menjawab.' },
@@ -55,6 +56,7 @@ export default function AgentPage() {
   async function toggleTool(tool: string) {
     try {
       await request('/api/sapabot/agent/tools/toggle', 'POST', { tool })
+      settingsSaved()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal mengubah kemampuan bot.')
     }
@@ -63,14 +65,15 @@ export default function AgentPage() {
   const read = own ? readerOf(own.settings) : (key: string) => summary?.values[key]
   const edit = (id: SectionId) => own ? () => setOpen(id) : undefined
   const noKey = own && !read('sapabot.aiApiKey')
-  const stopped = own && !noKey && summary && !summary.aiReady
 
   return (
     <div className="space-y-6">
+      <AgentTabs />
+
       <PageHeader
         title="Agen Saya"
         description={isOwner
-          ? 'Atur siapa bot Anda, apa yang ia ketahui, dan cara ia membalas. Lalu cobalah di Uji Bot.'
+          ? 'Atur siapa bot Anda, apa yang ia ketahui, dan cara ia membalas. Lalu cobalah di tab Uji Bot.'
           : 'Cara bot menjawab pelanggan. Hanya Pemilik yang bisa mengubahnya.'}
         actions={status && (
           <Button size="sm" variant={status.botPaused ? 'default' : 'outline'} onClick={togglePause}>
@@ -79,22 +82,12 @@ export default function AgentPage() {
         )}
       />
 
-      {(noKey || stopped) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
-          <div className="flex min-w-0 flex-1 basis-64 items-start gap-2">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
-            <span>{noKey
-              ? <><span className="font-medium">Langkah pertama: hubungkan AI.</span> Bot perlu kunci API dari penyedia AI untuk menjawab sendiri.</>
-              : <><span className="font-medium">AI berhenti</span> karena batas biaya bulan ini tercapai.</>}</span>
-          </div>
-          <Button size="sm" onClick={() => setOpen('koneksi')}>{noKey ? 'Isi kunci AI' : 'Ubah batas biaya'}</Button>
-        </div>
-      )}
+      <AiNotice status={status} summary={summary} isOwner={isOwner} here />
       {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
 
       {summary && status && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <Badge variant={summary.aiReady ? 'success' : 'warning'}>{summary.aiReady ? 'AI siap' : 'AI belum siap'}</Badge>
+          <AiBadge ready={summary.aiReady} />
           <span className="text-muted-foreground">
             {status.connectedChannels > 0 ? `${status.connectedChannels} kanal pelanggan sudah diatur.` : 'Belum ada kanal pelanggan.'}
             {isOwner && <> <a href="/admin/sapabot/channels" className="text-foreground underline underline-offset-2">Buka Koneksi Kanal</a></>}
@@ -143,8 +136,6 @@ export default function AgentPage() {
           </div>
         </section>
       )}
-
-      <Playground />
 
       {open && own && <SectionSheet key={open} id={open} settings={own.settings} onClose={() => setOpen(null)} />}
     </div>

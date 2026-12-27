@@ -144,44 +144,66 @@ export interface ToolExecContext {
   onPause?: (until: number) => void
 }
 
+type Args = Record<string, unknown>
+
+function parseArgs(rawArgs: string): Args {
+  try {
+    const parsed = JSON.parse(rawArgs || '{}')
+    return parsed && typeof parsed === 'object' ? parsed as Args : {}
+  } catch {
+    return {}
+  }
+}
+const minutesOf = (args: Args) => Math.max(1, Math.min(24 * 60, Number(args.minutes ?? 60) || 60))
+
+/** The tools that only read. Null for the others, which change something or tell someone. */
+async function searchTool(name: string, args: Args, ctx: Pick<ToolExecContext, 'env' | 'onKbScore'>): Promise<object | null> {
+  const query = String(args.query ?? '').trim()
+  if (name === 'searchKb') {
+    if (!query) return { hits: [] }
+    const hits = await hybridSearchKb(ctx.env, query, 5)
+    ctx.onKbScore?.(hits[0]?.score ?? 0)
+    return { hits: hits.map(h => ({ title: h.docTitle, heading: h.heading, content: h.content, score: h.score })) }
+  }
+  if (name === 'catalogQuery') {
+    const matches = await database(ctx.env).sapabotSearchCatalog(query, 5)
+    return { matches: matches.map(m => ({ name: m.name, sku: m.sku, price: m.price, currency: m.currency, description: m.description })) }
+  }
+  return null
+}
+
+/**
+ * A tool in Uji Bot: searches are real, anything else is not done. `instead` is what it would do for a customer, in words;
+ * the AI gets an answer as if it had been done, so that it goes on as it would then. No calendar is opened, so no hour is made up.
+ */
+export async function rehearseTool(name: string, rawArgs: string, env: Cloudflare.Env): Promise<{ output: unknown; instead: string | null }> {
+  const args = parseArgs(rawArgs)
+  const found = await searchTool(name, args, { env })
+  if (found) return { output: found, instead: null }
+  const minutes = minutesOf(args)
+  switch (name) {
+    case 'captureLead': return { output: { saved: true }, instead: 'prospek dicatat' }
+    case 'handoffHuman': return { output: { escalated: true }, instead: 'tiket dibuat dan Pemilik diberi tahu' }
+    case 'pauseBot': return { output: { paused: true, minutes }, instead: `bot berhenti membalas pelanggan ini selama ${minutes} menit` }
+    case 'snoozeUser': return { output: { paused: true, minutes }, instead: `balasan ditunda ${minutes} menit` }
+    case 'scheduleAppointment': return {
+      output: { error: 'calendar_not_opened_in_test', note: 'Ini percakapan uji: kalender tidak dibuka dan tidak ada janji temu yang dibuat. Jangan menyebut jam yang kosong.' },
+      instead: args.startTime ? 'janji temu dibuat' : 'jadwal kosong dicek',
+    }
+    default: return { output: { error: `Tool tidak dikenal: ${name}` }, instead: null }
+  }
+}
+
 export async function executeTool(
   name: string,
   rawArgs: string,
   ctx: ToolExecContext,
 ): Promise<{ output: unknown; parsedArgs: unknown }> {
-  let args: Record<string, unknown> = {}
-  try {
-    const parsed = JSON.parse(rawArgs || '{}')
-    if (parsed && typeof parsed === 'object') args = parsed as Record<string, unknown>
-  } catch {
-    args = {}
-  }
-
+  const args = parseArgs(rawArgs)
   const db = database(ctx.env)
 
-  if (name === 'searchKb') {
-    const query = String(args.query ?? '').trim()
-    if (!query) return { output: { hits: [] }, parsedArgs: args }
-    const hits = await hybridSearchKb(ctx.env, query, 5)
-    ctx.onKbScore?.(hits[0]?.score ?? 0)
-    return {
-      output: {
-        hits: hits.map(h => ({ title: h.docTitle, heading: h.heading, content: h.content, score: h.score })),
-      },
-      parsedArgs: args,
-    }
-  }
-
-  if (name === 'catalogQuery') {
-    const query = String(args.query ?? '').trim()
-    const matches = await db.sapabotSearchCatalog(query, 5)
-    return {
-      output: {
-        matches: matches.map(m => ({ name: m.name, sku: m.sku, price: m.price, currency: m.currency, description: m.description })),
-      },
-      parsedArgs: args,
-    }
-  }
+  const found = await searchTool(name, args, ctx)
+  if (found) return { output: found, parsedArgs: args }
 
   if (name === 'captureLead') {
     const intent = String(args.intent ?? '').trim() || 'Minat umum'
@@ -251,7 +273,7 @@ export async function executeTool(
   }
 
   if (name === 'pauseBot' || name === 'snoozeUser') {
-    const mins = Math.max(1, Math.min(24 * 60, Number(args.minutes ?? 60) || 60))
+    const mins = minutesOf(args)
     const until = Date.now() + mins * 60_000
     await db.sapabotSetConvPaused(ctx.conversationId, until)
     ctx.onPause?.(until)

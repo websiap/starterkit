@@ -13,14 +13,13 @@ import { acknowledgeTelegramPress } from '../channels/telegram'
 import { transcribeAudio } from '../media/transcribe'
 import { applyBudgetGuard, costOfUsage } from '../pricing'
 import { chunkReply } from '../replies/chunker'
-import { plainReply } from '../replies/plain'
 import { completeWithFailover, type ChatMessage } from './client'
 import { attachmentsNote, buildSystemPrompt, chatHistory, customerMemory, fixedRepliesNote } from './prompt'
 import { resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from './provider'
 import { enabledToolDefinitions, executeTool } from './tools'
+import { answerWithTools, ROUND_TIMEOUT_MS } from './turn'
 
 const STATE_KEY = 'agent_state'
-const MAX_TOOL_ROUNDS = 6
 
 /** How many rows of the conversation the AI may see, and how many messages they become once a burst is joined. */
 const HISTORY_ROWS = 40
@@ -358,50 +357,37 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     let failed = false
 
     try {
-      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-        const res = await completeWithFailover(
-          primary,
-          fallback,
-          {
-            system: systemBlocks,
-            messages: chatMessages,
-            tools,
-            temperature: aiCfg.temperature,
+      const answer = await answerWithTools({
+        system: systemBlocks,
+        messages: chatMessages,
+        tools,
+        temperature: aiCfg.temperature,
+        ask: request => completeWithFailover(primary, fallback, request, {
+          signal: AbortSignal.timeout(ROUND_TIMEOUT_MS),
+          onUsage: call => {
+            calls.push(call)
+            usedModelId = call.model
           },
-          { signal: AbortSignal.timeout(30_000), onUsage: call => calls.push(call) },
-        )
-        usedModelId = res.modelId
-
-        if (res.toolCalls.length === 0) {
-          assistantText = plainReply(res.content)
-          break
-        }
-
-        chatMessages.push({ role: 'assistant', content: res.content || null, tool_calls: res.toolCalls })
-        for (const tc of res.toolCalls) {
-          const exec = await executeTool(tc.function.name, tc.function.arguments, {
+        }),
+        useTool: async (name, rawArgs) => {
+          const { output, parsedArgs } = await executeTool(name, rawArgs, {
             env: this.env,
             conversationId: convId,
             channelUserId: state.channelUserId,
             channelCfg,
-            onKbScore: s => {
-              bestKbScore = s
+            onKbScore: score => {
+              bestKbScore = score
             },
             onPause: until => {
               ownPause = until
             },
           })
-          toolCallsMade.push({ toolName: tc.function.name, input: exec.parsedArgs })
-          chatMessages.push({
-            role: 'tool',
-            tool_call_id: tc.id,
-            content: JSON.stringify(exec.output),
-          })
-        }
-      }
-      if (!assistantText) {
-        assistantText = 'Maaf, saya belum bisa memproses permintaan ini. Silakan coba lagi sebentar.'
-      }
+          toolCallsMade.push({ toolName: name, input: parsedArgs })
+          return output
+        },
+      })
+      assistantText = answer.text
+      usedModelId = answer.modelId
     } catch (err) {
       console.error('[SapabotAgent] LLM turn failed:', err)
       failed = true

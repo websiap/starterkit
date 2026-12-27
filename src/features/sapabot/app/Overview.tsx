@@ -53,7 +53,7 @@ export default function Overview() {
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link to="/app/agent">
+              <Link to="/app/agent/uji">
                 <Bot className="mr-1.5 h-4 w-4" />
                 Uji Bot
               </Link>
@@ -125,9 +125,11 @@ export default function Overview() {
         <div className="space-y-3 rounded-lg border bg-card p-5">
           <h2 className="text-sm font-semibold">Langkah Cepat Mulai Pakai SapaBot</h2>
           <div className="grid gap-3 md:grid-cols-3">
-            <Link
-              to={isOwner && !status.aiConfigured ? '/app/agent?atur=koneksi' : '/app/agent'}
-              className="flex items-start gap-2.5 rounded-md border p-3 text-sm transition hover:border-primary hover:bg-primary/5"
+            <OwnerLink
+              isOwner={isOwner}
+              to={status.aiConfigured ? '/app/agent' : '/app/agent?atur=koneksi'}
+              className="flex items-start gap-2.5 rounded-md border p-3 text-sm"
+              hover="transition hover:border-primary hover:bg-primary/5"
             >
               {status.aiConfigured ? (
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -140,7 +142,7 @@ export default function Overview() {
                   {status.aiConfigured ? 'Kunci AI sudah tersimpan.' : isOwner ? 'Isi kunci dari penyedia AI, lalu uji koneksinya.' : 'Hanya Pemilik yang bisa mengisi kunci AI.'}
                 </p>
               </div>
-            </Link>
+            </OwnerLink>
 
             <Link
               to="/app/kb"
@@ -210,7 +212,12 @@ export default function Overview() {
   )
 }
 
-/** A card that leads the Pemilik to a page under /admin; the Tim CS only reads it. */
-function OwnerLink({ isOwner, href, className, hover, children }: { isOwner: boolean; href: string; className: string; hover: string; children: ReactNode }) {
-  return isOwner ? <a href={href} className={`${className} ${hover}`}>{children}</a> : <div className={className}>{children}</div>
+type OwnerLinkProps = { isOwner: boolean; className: string; hover: string; children: ReactNode } & ({ to: string; href?: undefined } | { href: string; to?: undefined })
+
+/** A card that leads the Pemilik to what only they do: `to` under /app, `href` under /admin. The Tim CS only reads it. */
+function OwnerLink({ isOwner, to, href, className, hover, children }: OwnerLinkProps) {
+  if (!isOwner) return <div className={className}>{children}</div>
+  return to === undefined
+    ? <a href={href} className={`${className} ${hover}`}>{children}</a>
+    : <Link to={to} className={`${className} ${hover}`}>{children}</Link>
 }

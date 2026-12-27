@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { BookOpen, Globe, Plus, RefreshCw, Trash2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
@@ -8,7 +9,7 @@ import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
 import { FormSheet } from '@/ui/FormSheet'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { request } from '@/ui/shared'
+import { request, type Workspace } from '@/ui/shared'
 import type { KbDoc, SemanticStatus } from '../contract'
 
 interface KbListResponse {
@@ -23,6 +24,7 @@ const SOURCE_LABEL: Record<KbDoc['source_type'], string> = {
 }
 
 export default function KbPage() {
+  const isOwner = useOutletContext<Workspace>().user.role === 'admin'
   const { data, isLoading } = useQuery({
     queryKey: ['sapabot', 'kb'],
     queryFn: () => request<KbListResponse>('/api/sapabot/kb'),
@@ -167,9 +169,11 @@ export default function KbPage() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={toggleSemantic}>
-              {semantic.enabled ? 'Matikan Vectorize' : 'Aktifkan Vectorize'}
-            </Button>
+            {isOwner && (
+              <Button variant="outline" size="sm" onClick={toggleSemantic}>
+                {semantic.enabled ? 'Matikan Vectorize' : 'Aktifkan Vectorize'}
+              </Button>
+            )}
             {semantic.enabled && (
               <Button variant="outline" size="sm" onClick={runReindex} disabled={reindexing}>
                 <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
