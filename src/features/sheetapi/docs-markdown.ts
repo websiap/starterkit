@@ -33,7 +33,7 @@ ${rows}
 | \`offset\` | Skip N rows | \`0\` |
 | \`sort_by\` | Column to sort by | \`null\` |
 | \`sort_order\` | \`asc\`, \`desc\`, or \`random\` | \`asc\` |
-| \`cast_numbers\` | Comma-separated columns to cast to numbers | \`[]\` |
+| \`cast_numbers\` | Comma-separated columns to cast to numbers (also sorts them by size) | \`[]\` |
 | \`single_object\` | Return first row as object instead of array | \`false\` |
 
 ### Search (AND logic)
@@ -69,6 +69,8 @@ ${JSON.stringify({ data: [{ [firstColumn]: 'value1', other_column: 'value2' }] }
 ### Delete Rows
 \`DELETE ${columnPath}\`
 \`DELETE ${url}/all\`
+
+Update and delete answer \`404\` (\`Column not found\`) when the column is not in the header row, and \`409\` when the columns moved during the request. Nothing is changed then. An empty cell never matches, not even \`null\` or \`undefined\`.
 
 ## Special Values
 

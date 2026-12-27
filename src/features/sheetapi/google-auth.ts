@@ -63,7 +63,7 @@ async function exchange(credentials: GoogleCredentials) {
 }
 
 export class GoogleClient {
-  readonly #firstSheetNames = new Map<string, string>()
+  readonly #spreadsheets = new Map<string, Promise<SpreadsheetMetadata>>()
 
   constructor(private readonly connection: GoogleConnection) {}
 
@@ -101,8 +101,11 @@ export class GoogleClient {
     return this.request(`${SHEETS_URL}${encodeURIComponent(id)}?fields=properties(title)`)
   }
 
+  /** Asked once per client (one client serves one request): Google allows about 60 reads a minute. */
   getSpreadsheet(id: string): Promise<SpreadsheetMetadata> {
-    return this.request(SHEETS_URL + encodeURIComponent(id))
+    let spreadsheet = this.#spreadsheets.get(id)
+    if (!spreadsheet) this.#spreadsheets.set(id, spreadsheet = this.request<SpreadsheetMetadata>(SHEETS_URL + encodeURIComponent(id)))
+    return spreadsheet
   }
 
   batchGetValues(id: string, ranges: string[]): Promise<{ valueRanges: ValueRange[] }> {
@@ -124,11 +127,7 @@ export class GoogleClient {
   }
 
   async getFirstSheetName(id: string): Promise<string> {
-    const cached = this.#firstSheetNames.get(id)
-    if (cached !== undefined) return cached
     const spreadsheet = await this.getSpreadsheet(id)
-    const title = spreadsheet.sheets?.[0]?.properties.title || 'Sheet1'
-    this.#firstSheetNames.set(id, title)
-    return title
+    return spreadsheet.sheets?.[0]?.properties.title || 'Sheet1'
   }
 }

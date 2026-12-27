@@ -1,6 +1,6 @@
 # SheetAPI API-first implementation plan
 
-Status: implemented and verified locally; not deployed. [SPEC.md](SPEC.md) is the contract. [HANDOFF.md](HANDOFF.md) records checks, old local-state location, and the outstanding live Google smoke.
+Status: implemented and verified locally; not deployed. Release 0.2.2 (row matching, write order, number sorting) is ready to tag. [SPEC.md](SPEC.md) is the contract. [HANDOFF.md](HANDOFF.md) records checks, old local-state location, and the outstanding live Google smoke.
 
 ## 1. Data layer and connection onboarding
 

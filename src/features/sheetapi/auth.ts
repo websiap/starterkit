@@ -26,3 +26,14 @@ export function v1(operation: Operation, handler: (c: Context<Env>, google: Goog
     return response
   })
 }
+
+/**
+ * Runs `work` when no other call of this app writes to the spreadsheet: its writes read first and then write by row
+ * number, so two at once would hit each other's rows. It cannot hold back a person who edits in Google Sheets.
+ */
+export async function exclusive(c: Context<Env>, spreadsheetId: string, work: () => Promise<Response>): Promise<Response> {
+  // The callback runs here, not in the Durable Object. It keeps the outcome, because an error loses its class over RPC.
+  let outcome: Promise<Response> | undefined
+  await database(c.env).sheetapiExclusive(spreadsheetId, async () => { await (outcome = work()).catch(() => {}) })
+  return outcome!
+}

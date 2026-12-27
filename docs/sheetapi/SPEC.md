@@ -60,4 +60,12 @@ Resolve the registered endpoint first, then authorize the requested operation be
 
 Public read applies only to enabled Read/Search permissions. Google Viewer access is enough for those; check Editor capability before enabling a mutation without making a trial write. Google still decides whether each mutation is allowed at runtime (sharing can change; protected ranges can reject edits). If the configured connection is unavailable after authorization, return a service-unavailable response rather than treating the valid key as invalid. Do not expose OAuth exchange responses or credential errors to callers.
 
+Rows by column (`/:column/:value`):
+
+- `PATCH` and `DELETE` with a column that is not in the header row answer `404` `{ "error": "Column not found" }` and change nothing. `GET` answers `[]`.
+- An empty cell matches no value, not even the words `null` and `undefined`; a cell that holds such a word matches it. An empty column or value segment is no route (`404`). All rows are deleted only by `DELETE /all`.
+- Writes to rows of one spreadsheet (`POST /`, `PATCH`, `DELETE`) wait for each other inside the app (`sheetapiExclusive`). Google has no conditional write, so an edit made in Google Sheets between the last read and the write can still shift the rows. The app reads the header first, then only the needed columns, and writes at once. If the columns moved between those reads it answers `409`.
+- `sort_by` a column named in `cast_numbers` sorts empty cells, then numbers by size, then text. Other columns sort by text.
+- Values are read as Sheets shows them (`FORMATTED_VALUE`). So `>` and `<` see "28.000" as 28. Reading unformatted values would change dates, percentages, and money for existing callers.
+
 Preserve the existing request/response payloads, statuses on successful operations, `sheet` selection, filters and search operators, sorting/pagination, casting, `INCREMENT`/`TIMESTAMP`/`DATETIME`, auto-column creation, and operation-level Google errors. The documented breaking changes are the endpoint ID, per-API authorization and permissions, removal of `GET /api/v1/spreadsheets`, and removal of the global public-docs bypass. Markdown docs use the registered API URL in all examples and describe permissions without exposing secrets. Do not add `PUT` or other operations based on the screenshots.

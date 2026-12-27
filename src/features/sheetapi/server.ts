@@ -139,3 +139,19 @@ export function recordUsage(storage: Storage, id: string, day: string, now = Dat
       SELECT id, ?, 1 FROM sheetapi_apis WHERE id = ? ON CONFLICT(api_id, day_utc) DO UPDATE SET request_count = request_count + 1`, day, id)
   })
 }
+
+const lastTurns = new WeakMap<SqlStorage, Map<string, Promise<void>>>()
+
+/** Runs `work` after every earlier `work` for the same spreadsheet. A caller that disappears ends its turn: its callback then fails. */
+export async function exclusive(sql: SqlStorage, spreadsheetId: string, work: () => Promise<void>): Promise<void> {
+  let turns = lastTurns.get(sql)
+  if (!turns) lastTurns.set(sql, turns = new Map())
+  const turn = (turns.get(spreadsheetId) ?? Promise.resolve()).then(() => work())
+  const ended = turn.catch(() => {})
+  turns.set(spreadsheetId, ended)
+  try {
+    await turn
+  } finally {
+    if (turns.get(spreadsheetId) === ended) turns.delete(spreadsheetId)
+  }
+}

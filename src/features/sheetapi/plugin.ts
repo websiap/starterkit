@@ -74,6 +74,8 @@ const plugin = definePlugin({
     sheetapiDeleteApi: write(({ sql }: RpcContext, id: string) => sheetapi.deleteApi(sql, id)),
     sheetapiRotateKey: write(({ sql }: RpcContext, id: string) => sheetapi.rotateKey(sql, id)),
     sheetapiAuthorize: read(({ storage, env }: RpcContext, id: string, operation: Operation, key: string | null) => sheetapi.authorize(storage, env, id, operation, key)),
+    // Writes no rows here (the turns are kept in memory), so it does not hold the backup lock while Google answers.
+    sheetapiExclusive: read(({ sql }: RpcContext, spreadsheetId: string, work: () => Promise<void>) => sheetapi.exclusive(sql, spreadsheetId, work)),
     sheetapiRecordUsage: write(({ storage }: RpcContext, id: string, day: string) => sheetapi.recordUsage(storage, id, day)),
   },
 })

@@ -48,6 +48,20 @@ export function matchCondition(rowValue: Cell | undefined, { op, value }: Search
   }
 }
 
+/** For `/:column/:value`. An empty cell, or a column the row does not have, matches nothing: not even the words "null" and "undefined". */
+export function cellMatches(cell: Cell | undefined, value: string): boolean {
+  return cell != null && String(cell) === value
+}
+
+/** Sorts by the text of the cells. In a column cast to numbers: empty cells, then numbers by size, then other text. */
+export function sortRows(rows: DataRow[], column: string, numeric: boolean, descending: boolean): void {
+  const rank = (cell: Cell | undefined) => !numeric || cell == null ? 0 : typeof cell === 'number' ? 1 : 2
+  const compare = <T extends string | number>(a: T, b: T) => a < b ? -1 : a > b ? 1 : 0
+  const direction = descending ? -1 : 1
+  rows.sort(({ [column]: a }, { [column]: b }) => direction * (compare(rank(a), rank(b))
+    || (numeric && typeof a === 'number' && typeof b === 'number' ? compare(a, b) : compare(String(a ?? ''), String(b ?? '')))))
+}
+
 export function shuffleArray<T>(array: T[]): void {
   for (let i = array.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
