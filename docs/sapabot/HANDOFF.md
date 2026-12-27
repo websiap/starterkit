@@ -10,9 +10,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 - **Pushed, not released**: public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account reads every conversation and lead; an admin adds staff on `/admin/users`. The notes of 0.1.3 are in `src/project/release-notes.md`.
 - **Also pushed, not released**: the other commits after `880969eb42` (steps 8.5 to 8.11, one commit per step), and `main` up to `03134bc360`.
   With them, replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox names them. An empty page offers an example per kind of business.
-- **Not pushed**: the fixes of steps 8.11b to 8.11d (2026-12-27) and the docs commits before them. 8.11c puts the nightly analysis behind a switch that is off at first; 8.11d counts every AI request and stops background work at the limit. SPEC section 5 has the rules: connecting Telegram, the secret, recurring jobs, the deletion after 90 days; 7.3 and 7.4 the attachments and the words that ask for a person.
+- **Not pushed**: the fixes of steps 8.11b to 8.11e (2026-12-27) and the docs commits before them. 8.11c puts the nightly analysis behind a switch that is off at first; 8.11d counts every AI request and stops background work at the limit; 8.11e repairs the links between `/app` and `/admin` and leaves out what the AI answered in an unusable form. SPEC section 5 has the rules: connecting Telegram, the secret, recurring jobs, the deletion after 90 days; 7.3 and 7.4 the attachments and the words that ask for a person.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass on that commit. The code of `sapabot/v0.1.2` was also run with data and then updated in place: the Telegram secret, the escalation words, and the first night's deletion went as the SPEC says.
-- **Being tried**: the Telegram part of step 8.12, by the user, on a throwaway installation in `~/.cache/websiap-sapabot-try/` on the computer of that day (built app on port 5184 behind ngrok; `masuk.txt` there holds the sign-in, `COMMIT` the commit). That build is older than steps 8.11c and 8.11d: it still analyses each night when an AI key is set, and does not count what that costs. So far only programs that play Telegram have answered.
+- **Being tried**: the Telegram part of step 8.12, by the user, on a throwaway installation in `~/.cache/websiap-sapabot-try/` on the computer of that day (built app on port 5184 behind ngrok; `masuk.txt` there holds the sign-in, `COMMIT` the commit). That build is older than steps 8.11c to 8.11e: its links to Koneksi Kanal and Biaya AI on Ringkasan fail, it still analyses each night when an AI key is set, and does not count what that costs. So far only programs that play Telegram have answered.
 
 ## Next
 
@@ -45,12 +45,13 @@ Waiting for the user: corrections to the example texts in `niche-examples.ts`.
   - A conversation that began with a hidden number keeps showing `Nomor disembunyikan` when the number shows up later.
   - A failed send of an AI answer is only logged, as in v0.1.1. Only fixed replies keep the reason (`send_error`), which the Inbox shows.
   - An AI provider that tells no tokens costs 0 in Biaya AI, and a request that times out is not counted: nobody tells what it cost.
-  - A conversation that the AI grades in an unusable form is tried again at each analysis, first in line.
+  - The Tim CS sees controls on Agen Saya that only the Pemilik may use ("Uji koneksi", saving in the drawers): the server refuses them with "Hanya admin."
   - The follow-up claims a customer before it asks the AI: when the provider fails, that customer gets none.
   - The page Koneksi MCP (`/app/mcp`, hidden from the menu in `src/project/config.ts`) is named "Ringkasan" by the menu and the header: the starter looks for the name among the menu's entries only.
 - **Tests**: `runDurableObjectAlarm` on the agent ends the buffer at once. The agents' storage is not wiped between tests, so each test uses its own user id.
 - **Channels**: Telegram, WhatsApp Cloud API, and GOWA are built. Instagram and Messenger are the optional Phase 5.
 - **A fake Telegram**: `docs/installer/content/sapabot/contoh-isi.mjs` on `usecase/installer` plays Telegram, GOWA, and the AI for a copy. Connecting needs an https address: over local http, send `Host` and `X-Forwarded-Proto: https`.
+- **Press the links in browser checks**, do not only open addresses: `/app` and `/admin` are two bundles, and `links.test.ts` knows only this project's plugin.
 - **Browser checks** ran on a copy of the worktree with its `.wrangler/state`, on another port, so the local data here has no entries from them.
 - **Local data** is new since 2026-12-23: the dev account, two fake conversations, no channel tokens, no AI key.
 - **Local bindings**: Workers AI (`env.AI`) and Vectorize (`env.VECTORS`) need `CLOUDFLARE_REMOTE_BINDINGS=1 bun run dev`; without them, dev and tests use SQLite FTS5 and `setVectorStoreDouble`.

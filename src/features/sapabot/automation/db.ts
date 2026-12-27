@@ -22,16 +22,18 @@ export const MAX_LESSONS = 15
 
 /**
  * The conversation has an exchange to grade: a customer message, and an answer (bot or team) since the last analysis.
- * Customer messages alone, such as those stored while the conversation is paused, do not cost an AI call.
+ * Customer messages alone, such as those stored while the conversation is paused, do not cost an AI call. One that the AI
+ * graded in an unusable form waits for a new message: the same text would mostly fail, and be paid for, again.
  */
-const HAS_NEW_ANSWER = `EXISTS (SELECT 1 FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user')
+const HAS_NEW_ANSWER = `c.last_message_at > COALESCE(c.grade_failed_at, 0)
+         AND EXISTS (SELECT 1 FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user')
          AND EXISTS (SELECT 1 FROM sb_messages m WHERE m.conversation_id = c.id AND m.role != 'user'
                        AND m.auto_ref IS NULL AND m.created_at > COALESCE(i.analyzed_at, 0))`
 
-export function pickPendingInsights(sql: SqlStorage, now = Date.now(), limit = 10): { id: string; open_tickets: number }[] {
+export function pickPendingInsights(sql: SqlStorage, now = Date.now(), limit = 10): { id: string; last_message_at: number; open_tickets: number }[] {
   return sql
-    .exec<{ id: string; open_tickets: number }>(
-      `SELECT c.id,
+    .exec<{ id: string; last_message_at: number; open_tickets: number }>(
+      `SELECT c.id, c.last_message_at,
               (SELECT COUNT(*) FROM sb_tickets t WHERE t.conversation_id = c.id AND t.status != 'resolved') AS open_tickets
        FROM sb_conversations c
        LEFT JOIN sb_conversation_insights i ON i.conversation_id = c.id
@@ -58,6 +60,11 @@ export function countPendingInsights(sql: SqlStorage, now = Date.now()): number 
       )
       .toArray()[0]?.n ?? 0
   )
+}
+
+/** The AI's grade was unusable; `upTo` is the last message it read. */
+export function gradeFailed(sql: SqlStorage, conversationId: string, upTo: number) {
+  sql.exec('UPDATE sb_conversations SET grade_failed_at = ? WHERE id = ?', upTo, conversationId)
 }
 
 export function upsertInsight(
@@ -87,6 +94,7 @@ export function upsertInsight(
        topics_json = excluded.topics_json,
        summary = excluded.summary,
        missed_kb = excluded.missed_kb,
+       draft_failed = 0,
        sale_opportunity = excluded.sale_opportunity`,
     input.conversationId,
     input.analyzedAt,
@@ -170,7 +178,10 @@ export function getCustomerFacts(sql: SqlStorage, conversationId: string, limit 
     .map(r => r.fact)
 }
 
-/** Questions the bot could not answer, without those that have a proposal already, whatever became of it. */
+/**
+ * Questions the bot could not answer, without those that have a proposal already, whatever became of it, and those whose
+ * draft was unusable and that nobody asked since.
+ */
 export function listMissedKbQuestions(sql: SqlStorage, sinceMs: number, limit = 10): { question: string; n: number }[] {
   return sql
     .exec<{ question: string; n: number }>(
@@ -179,6 +190,7 @@ export function listMissedKbQuestions(sql: SqlStorage, sinceMs: number, limit = 
        WHERE missed_kb IS NOT NULL AND TRIM(missed_kb) != '' AND analyzed_at >= ?
          AND NOT EXISTS (SELECT 1 FROM sb_improvement_suggestions s WHERE s.kind = 'kb_entry' AND s.fingerprint = missed_kb)
        GROUP BY missed_kb
+       HAVING MIN(draft_failed) = 0
        ORDER BY n DESC
        LIMIT ?`,
       sinceMs,
@@ -187,9 +199,14 @@ export function listMissedKbQuestions(sql: SqlStorage, sinceMs: number, limit = 
     .toArray()
 }
 
+/** The AI's draft for this question was unusable: it waits until a newly graded conversation asks it again. */
+export function draftFailed(sql: SqlStorage, question: string) {
+  sql.exec('UPDATE sb_conversation_insights SET draft_failed = 1 WHERE missed_kb = ? AND draft_failed = 0', question)
+}
+
 /**
  * Conversations where the team wrote, the latest first, without those that have a proposal already and those where the
- * AI found no lesson up to the team's last message (`last_at`).
+ * AI found no lesson, or gave an unusable answer, up to the team's last message (`last_at`).
  */
 export function listRecentTakeoverConvs(sql: SqlStorage, sinceMs: number, limit = 10): { conversation_id: string; display_name: string | null; last_at: number }[] {
   return sql

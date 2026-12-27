@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { Link } from 'react-router-dom'
+import type { ReactNode } from 'react'
+import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -16,12 +17,14 @@ import { PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
-import { request } from '@/ui/shared'
+import { request, type Workspace } from '@/ui/shared'
 import type { SapabotStatus } from '../contract'
 import { useLiveInbox } from './useLiveInbox'
 
 export default function Overview() {
   useLiveInbox()
+  /** The pages under /admin are for the Pemilik only, and in the other bundle: a plain `<a>`, never a router link. */
+  const isOwner = useOutletContext<Workspace>().user.role === 'admin'
   const { data: status } = useQuery({
     queryKey: ['sapabot', 'status'],
     queryFn: () => request<SapabotStatus>('/api/sapabot/status'),
@@ -69,9 +72,9 @@ export default function Overview() {
         >
           <div className="flex items-center gap-2">
             {readyForCustomers ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
             ) : (
-              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
             )}
             <span className="font-medium">
               {!canAnswer
@@ -79,7 +82,7 @@ export default function Overview() {
                 : status.botPaused
                   ? 'Bot sedang dijeda secara global.'
                   : status.connectedChannels === 0
-                    ? 'Bot sudah siap, tetapi belum ada kanal pelanggan (Telegram / WA Cloud / GOWA) yang diatur.'
+                    ? `Bot sudah siap, tetapi belum ada kanal pelanggan (Telegram / WA Cloud / GOWA) yang diatur.${isOwner ? '' : ' Minta Pemilik menghubungkannya.'}`
                     : !status.aiConfigured
                       ? 'AI belum diatur. Bot hanya mengirim balasan otomatis.'
                       : `${status.botName} aktif di ${status.connectedChannels} kanal dan siap melayani pelanggan.`}
@@ -91,9 +94,9 @@ export default function Overview() {
                 <Link to="/app/agent">Atur Model AI</Link>
               </Button>
             )}
-            {canAnswer && status.connectedChannels === 0 && (
+            {isOwner && canAnswer && status.connectedChannels === 0 && (
               <Button asChild size="sm" variant="outline">
-                <Link to="/admin/sapabot/channels">Hubungkan Kanal</Link>
+                <a href="/admin/sapabot/channels">Hubungkan Kanal</a>
               </Button>
             )}
             {status.botPaused && <Badge variant="warning">Dijeda</Badge>}
@@ -107,12 +110,14 @@ export default function Overview() {
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
             <span>
               <span className="font-medium">Pesan Telegram belum diterima.</span> Bot perlu dihubungkan ulang supaya orang lain
-              tidak bisa mengirim pesan palsu.
+              tidak bisa mengirim pesan palsu.{!isOwner && ' Minta Pemilik melakukannya.'}
             </span>
           </div>
-          <Button asChild size="sm" variant="outline">
-            <Link to="/admin/sapabot/channels">Hubungkan ulang</Link>
-          </Button>
+          {isOwner && (
+            <Button asChild size="sm" variant="outline">
+              <a href="/admin/sapabot/channels">Hubungkan ulang</a>
+            </Button>
+          )}
         </div>
       )}
 
@@ -156,9 +161,11 @@ export default function Overview() {
               </div>
             </Link>
 
-            <Link
-              to="/admin/sapabot/channels"
-              className="flex items-start gap-2.5 rounded-md border p-3 text-sm transition hover:border-primary hover:bg-primary/5"
+            <OwnerLink
+              isOwner={isOwner}
+              href="/admin/sapabot/channels"
+              className="flex items-start gap-2.5 rounded-md border p-3 text-sm"
+              hover="transition hover:border-primary hover:bg-primary/5"
             >
               {status.connectedChannels > 0 ? (
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -170,10 +177,12 @@ export default function Overview() {
                 <p className="text-xs text-muted-foreground">
                   {status.connectedChannels > 0
                     ? `${status.connectedChannels} kanal sudah diatur.`
-                    : 'Sambungkan Telegram, WhatsApp Cloud API, atau GOWA.'}
+                    : isOwner
+                      ? 'Sambungkan Telegram, WhatsApp Cloud API, atau GOWA.'
+                      : 'Hanya Pemilik yang bisa menghubungkan kanal.'}
                 </p>
               </div>
-            </Link>
+            </OwnerLink>
           </div>
         </div>
       )}
@@ -188,15 +197,20 @@ export default function Overview() {
         <Link to="/app/tickets" className="block transition hover:opacity-90">
           <StatCard label="Tiket Terbuka" value={String(status?.openTickets ?? 0)} icon={LifeBuoy} />
         </Link>
-        <Link to="/admin/sapabot/costs" className="block transition hover:opacity-90">
+        <OwnerLink isOwner={isOwner} href="/admin/sapabot/costs" className="block" hover="transition hover:opacity-90">
           <StatCard
             label="Biaya AI Bulan Ini"
             value={`$${(status?.monthSpentUsd ?? 0).toFixed(4)}`}
             hint={status && status.monthlyBudgetUsd > 0 ? `Batas: $${status.monthlyBudgetUsd.toFixed(2)}` : 'Tanpa batas'}
             icon={DollarSign}
           />
-        </Link>
+        </OwnerLink>
       </div>
     </div>
   )
+}
+
+/** A card that leads the Pemilik to a page under /admin; the Tim CS only reads it. */
+function OwnerLink({ isOwner, href, className, hover, children }: { isOwner: boolean; href: string; className: string; hover: string; children: ReactNode }) {
+  return isOwner ? <a href={href} className={`${className} ${hover}`}>{children}</a> : <div className={className}>{children}</div>
 }

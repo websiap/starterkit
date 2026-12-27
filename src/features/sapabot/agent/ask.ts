@@ -75,6 +75,8 @@ export class BackgroundAi {
         { system: opts.system ?? [], messages, temperature: opts.temperature, maxTokens: opts.maxTokens },
         { fetchImpl: this.fetchImpl, retryDelayMs: this.fetchImpl ? 0 : undefined, signal: AbortSignal.timeout(30_000) },
       )
+      // An empty 200 without tokens, as from a wrong address, is no answer.
+      if (!res.content.trim() && !(res.usage.input + res.usage.output)) throw new ProviderError('empty answer')
       this.#failures = 0
       return res
     } catch (err) {
@@ -86,7 +88,7 @@ export class BackgroundAi {
   }
 
   /** The AI answered, but not in the form that was asked for. */
-  unusable() {
-    this.failure = 'Jawaban AI tidak bisa dipakai. Coba lagi nanti.'
+  unusable(why: string) {
+    this.failure = why
   }
 }

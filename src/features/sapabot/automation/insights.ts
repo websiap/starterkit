@@ -91,7 +91,8 @@ ${transcript}`
       }
       const parsed = parseInsightJson(res.content)
       if (!parsed) {
-        ai.unusable()
+        ai.unusable('Jawaban AI untuk sebagian percakapan tidak bisa dipakai. Percakapan itu dilewati sampai ada pesan baru.')
+        await db.sapabotGradeFailed(conv.id, conv.last_message_at)
         errors++
         continue
       }

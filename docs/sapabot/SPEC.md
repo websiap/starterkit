@@ -161,6 +161,7 @@ Messages of one conversation are taken in one at a time, in order of arrival. A 
   - `missed_kb` → drafts `kb_entry` suggestion.
   - Owner takeover threads → distills concise imperative rule (`leccion`, ≤ 140 chars).
   - Deduped by `(kind, fingerprint)` so dismissed ideas never recur; what has a proposal is left out before the AI is asked. A takeover without a lesson is asked again only after a new message of the team (`sb_conversations.lesson_checked_at`).
+- **An unusable answer** is paid for, and mostly comes again for the same text. So a conversation without a usable grade waits for a new message (`sb_conversations.grade_failed_at`), a question without a usable draft until a newly graded conversation asks it (`sb_conversation_insights.draft_failed`), and a takeover for a new message of the team. A provider that fails, or answers with nothing and no tokens, leaves nobody out.
   - **Manual** (owner clicks Terapkan/Abaikan) or **Copilot** (auto-applies safe suggestions after the nightly analysis, so only when that is on).
 - **Automated Follow-up**: 1 gentle follow-up per conversation ever (`sb_followup_sends` PK claim) for idle 3–20h threads where bot spoke last and `sale_opportunity = 1` or the customer wrote in ≥ 4 exchanges. Respects global pause & daily cap (default 30/day).
 - **Start**: `afterWrite` plans the recurring jobs and sets the alarm at the first write after the object starts (`startJobs`): after setup, an update, and a restore (a backup holds the rows of `sb_jobs`, not the alarm). A recurring job that failed for good is planned again. Finished jobs are deleted after 7 days.
@@ -192,6 +193,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
   - `Statistik & Biaya` (`/admin/costs`): AI use by purpose and by model, model pricing table, monthly USD budget cap.
   - `Pengaturan` (`/admin/settings`): starter settings extended with SapaBot sections (Identitas & Niche, Penyedia AI & BYO-LLM, Kredensial Kanal, Notifikasi Handoff, Pencarian Semantik).
   - `Pengguna`, `Backup`, `Tampilan` (from starter).
+- **Between `/app` and `/admin`** a link is a plain `<a href>` (or `window.location`): they are two bundles, and a router link finds no page. The Tim CS gets no link to `/admin`. `links.test.ts` holds both.
 
 ### Optional Control-Plane API (`/api/control/*`)
 - Guarded by `CONTROL_PLANE_TOKEN` (Bearer, fail-closed): `GET /api/control/health` and `GET /api/control/metrics?range=7d|30d|all`.

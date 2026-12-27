@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
-import { Navigate } from 'react-router-dom'
+import { useEffect } from 'react'
 
+/** The areas are one app here, and its home is /app. That is the other bundle, so a router redirect would find no page. */
 export default function AdminIndex() {
-  return <Navigate to="/app" replace />
+  useEffect(() => window.location.replace('/app'), [])
+  return null
 }

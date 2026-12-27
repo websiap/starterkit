@@ -16,6 +16,8 @@ function extractJson<T>(raw: string): T | null {
   }
 }
 
+const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+
 export async function runFlywheel(
   env: Cloudflare.Env,
   opts: { now?: number; limitPerKind?: number; fetchImpl?: typeof fetch } = {},
@@ -52,17 +54,20 @@ Balas HANYA dengan JSON: {"title": "...", "content": "..."}`,
         errors++
         continue
       }
-      const draft = extractJson<{ title?: string; content?: string }>(res.content)
-      if (!draft?.content) {
-        ai.unusable()
+      const draft = extractJson<{ title?: unknown; content?: unknown }>(res.content)
+      const content = text(draft?.content)
+      if (!content) {
+        ai.unusable('Jawaban AI untuk sebagian pertanyaan tidak bisa dipakai. Pertanyaan itu dilewati sampai ditanyakan lagi.')
+        await db.sapabotDraftFailed(gap.question)
         errors++
         continue
       }
+      const title = text(draft?.title) || gap.question
       const id = await db.sapabotCreateSuggestion({
         kind: 'kb_entry',
         fingerprint: gap.question,
-        title: (draft.title ?? gap.question).trim(),
-        payload: { question: gap.question, title: (draft.title ?? gap.question).trim(), content: draft.content.trim() },
+        title,
+        payload: { question: gap.question, title, content },
         evidence: `${gap.n} percakapan menanyakan hal ini dan belum ada di Basis Pengetahuan.`,
       })
       if (id) {
@@ -98,13 +103,14 @@ Balas HANYA dengan JSON: {"lesson": "..." | null}`,
         errors++
         continue
       }
-      const parsed = extractJson<{ lesson?: string | null }>(res.content)
+      const parsed = extractJson<{ lesson?: unknown }>(res.content)
       if (!parsed) {
-        ai.unusable()
+        ai.unusable('Jawaban AI untuk sebagian percakapan tidak bisa dipakai. Percakapan itu dilewati sampai tim membalas lagi.')
+        await db.sapabotNoLesson(conv.conversation_id, conv.last_at)
         errors++
         continue
       }
-      const lesson = parsed.lesson?.trim()
+      const lesson = text(parsed.lesson)
       if (!lesson) {
         await db.sapabotNoLesson(conv.conversation_id, conv.last_at)
         continue

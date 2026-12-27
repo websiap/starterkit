@@ -219,6 +219,8 @@ const plugin = definePlugin({
     sapabotListRecentTakeovers: read(({ sql }, sinceMs: number, limit?: number) =>
       autoDb.listRecentTakeoverConvs(sql, sinceMs, limit),
     ),
+    sapabotGradeFailed: write(({ sql }, conversationId: string, upTo: number) => autoDb.gradeFailed(sql, conversationId, upTo)),
+    sapabotDraftFailed: write(({ sql }, question: string) => autoDb.draftFailed(sql, question)),
     sapabotNoLesson: write(({ sql }, conversationId: string, upTo: number) => autoDb.noLessonIn(sql, conversationId, upTo)),
     sapabotCreateSuggestion: write(
       (

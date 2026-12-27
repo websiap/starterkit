@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bot, Inbox, Pause, Play, Send, Sparkles, User } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
-import { request } from '@/ui/shared'
+import { request, type Workspace } from '@/ui/shared'
 import { customerNumber, type ConversationRow, type InboxConversationItem, type ThreadMessage } from '../contract'
 import { normalizeText } from '../auto/contract'
 import { useLiveInbox } from './useLiveInbox'
@@ -41,6 +41,7 @@ function CustomerPhoto({ conversationId, messageId }: { conversationId: string; 
 
 export default function InboxPage() {
   useLiveInbox()
+  const isOwner = useOutletContext<Workspace>().user.role === 'admin'
   const [params, setParams] = useSearchParams()
   const selectedId = params.get('c') ?? ''
   const [filter, setFilter] = useState<'all' | 'escalated' | 'paused'>('all')
@@ -229,9 +230,11 @@ export default function InboxPage() {
                 action={
                   items.length === 0 ? (
                     <div className="flex flex-wrap justify-center gap-2">
-                      <Button asChild size="sm">
-                        <Link to="/admin/sapabot/channels">Hubungkan Kanal</Link>
-                      </Button>
+                      {isOwner && (
+                        <Button asChild size="sm">
+                          <a href="/admin/sapabot/channels">Hubungkan Kanal</a>
+                        </Button>
+                      )}
                       <Button asChild size="sm" variant="outline">
                         <Link to="/app/agent">Coba di Playground</Link>
                       </Button>

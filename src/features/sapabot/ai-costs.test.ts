@@ -170,6 +170,59 @@ describe('the search for improvements', () => {
   })
 })
 
+describe('an unusable answer', () => {
+  const NOT_USABLE = ['Maaf, saya tidak bisa.', '{"summary":""}', '{"title":"x","content":5}', '']
+  /** As if the provider were down: nothing came back that could be judged. */
+  const NO_ANSWER = [() => new Response('', { status: 503 }), () => Response.json({}), () => { throw new TypeError('network') }]
+  const grade = () => analyzePendingConversations(env, { fetchImpl: globalThis.fetch })
+  const improve = () => runFlywheel(env, { fetchImpl: globalThis.fetch })
+
+  it.each(NOT_USABLE)('leaves a conversation out of the analysis until a new message comes: %j', async content => {
+    await idle('odd', ['user', 'assistant'], 4 * HOUR)
+    await idle('good', ['user', 'assistant'], 5 * HOUR)
+    ai = prompt => answer(prompt.includes('isi odd') ? content : INSIGHT)
+    expect(await grade()).toMatchObject({ analyzed: 1, errors: 1, pending: 0, problem: expect.stringContaining('dilewati sampai ada pesan baru') })
+    expect(await grade()).toMatchObject({ analyzed: 0, errors: 0, pending: 0, problem: null })
+    expect(prompts).toHaveLength(2)
+    await inDatabase(({ sql }) => sql.exec("UPDATE sb_conversations SET last_message_at = ? WHERE id = 'odd'", Date.now() - 3.5 * HOUR))
+    ai = () => answer(INSIGHT)
+    expect(await grade()).toMatchObject({ analyzed: 1, pending: 0 })
+  })
+
+  it.each(NOT_USABLE)('leaves a question out of the search until it is asked again: %j', async content => {
+    await idle('q1'); await idle('q2'); await missed('Bisa kirim?', 'q1')
+    ai = () => answer(content)
+    expect(await improve()).toMatchObject({ created: 0, errors: 1, problem: expect.stringContaining('dilewati sampai ditanyakan lagi') })
+    expect(await improve()).toMatchObject({ created: 0, errors: 0, problem: null })
+    expect(prompts).toHaveLength(1)
+    await missed('Bisa kirim?', 'q2')
+    ai = () => answer('{"title":"Kirim","content":"Bisa."}')
+    expect(await improve()).toMatchObject({ created: 1 })
+  })
+
+  it('leaves a takeover out until the team writes again', async () => {
+    await idle('t', ['user', 'owner'])
+    ai = () => answer('Tidak ada.')
+    expect(await improve()).toMatchObject({ errors: 1, problem: expect.stringContaining('sampai tim membalas lagi') })
+    expect(await improve()).toMatchObject({ errors: 0 })
+    expect(prompts).toHaveLength(1)
+    await idle('t', ['owner'], HOUR)
+    await improve()
+    expect(prompts).toHaveLength(2)
+  })
+
+  it.each(NO_ANSWER)('is not the same as no answer: then everything is asked again (%#)', async failing => {
+    await idle('c', ['user', 'owner']); await idle('q'); await missed('Bisa kirim?', 'q')
+    await inDatabase(({ sql }) => sql.exec("DELETE FROM sb_messages WHERE conversation_id = 'q'"))
+    ai = failing
+    expect(await grade()).toMatchObject({ analyzed: 0, errors: 1, pending: 1 })
+    expect(await improve()).toMatchObject({ created: 0, errors: 2 })
+    ai = prompt => answer(prompt.includes('Bisa kirim?') ? '{"title":"Kirim","content":"Bisa."}' : prompt.includes('aturan operasional') ? '{"lesson":"Sebut jam buka."}' : INSIGHT)
+    expect(await grade()).toMatchObject({ analyzed: 1 })
+    expect(await improve()).toMatchObject({ created: 2, errors: 0 })
+  })
+})
+
 describe('the buttons', () => {
   const BUTTONS = ['sapabot/insights/analyze', 'sapabot/improvements/run']
 
@@ -211,7 +264,8 @@ it('moves the answers of an older installation to the new count once (sapabot_00
   await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), (_, { storage }) => {
     const { sql } = storage
     sql.exec('DROP TABLE sb_ai_usage')
-    sql.exec('ALTER TABLE sb_conversations DROP COLUMN lesson_checked_at')
+    for (const column of ['lesson_checked_at', 'grade_failed_at']) sql.exec(`ALTER TABLE sb_conversations DROP COLUMN ${column}`)
+    sql.exec('ALTER TABLE sb_conversation_insights DROP COLUMN draft_failed')
     sql.exec('CREATE INDEX idx_sb_msg_cost ON sb_messages(created_at, cost_usd) WHERE cost_usd > 0')
     sql.exec("DELETE FROM _migrations WHERE name = 'sapabot_0009_ai_usage'")
     sql.exec("INSERT INTO sb_conversations (id, channel, channel_user_id, started_at, last_message_at) VALUES ('c', 'telegram', '1', 1, 1)")

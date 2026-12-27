@@ -302,6 +302,8 @@ export const migrations: Migration[] = [
         GROUP BY 1, 3;
       DROP INDEX idx_sb_msg_cost;
       ALTER TABLE sb_conversations ADD COLUMN lesson_checked_at INTEGER;
+      ALTER TABLE sb_conversations ADD COLUMN grade_failed_at INTEGER;
+      ALTER TABLE sb_conversation_insights ADD COLUMN draft_failed INTEGER NOT NULL DEFAULT 0 CHECK (draft_failed IN (0, 1));
     `,
   },
 ]
