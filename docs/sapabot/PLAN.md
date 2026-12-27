@@ -156,7 +156,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
-- **2026-12-28**: Step 8.11f built. The user had asked Uji Bot for a recipe and got one, with raw `**`: the prompt had no rule about the topic. The four boxes on Agen Saya were not recognised as settings.
+- **2026-12-28**: Step 8.11f built. The user had asked Uji Bot for a recipe and got one, with raw `**`: the prompt had no rule about the topic. Asked again with the user's own AI key on the public try: off-topic requests, role play, and requests for the instructions were refused, shop questions were not; the rule against invented products came from a first answer that confirmed a cake nobody had listed. The four boxes on Agen Saya were not recognised as settings.
 - **2026-12-27**: Step 8.11e built. The user found the dead link "Hubungkan Kanal" in the public try; earlier browser checks opened pages by address only. Press the links too.
 - **2026-12-27**: Step 8.11d built. 13 faults put in on purpose were each caught; screens checked at 360, 390, and 1280 px as both roles, light and dark; v0.1.2 with data updated in place.
 - **2026-12-27**: Step 8.11c built: the nightly analysis, the search for improvements, and Copilot run only when the owner switches them on. The pages, the settings, and the notes of 0.1.3 say so.
