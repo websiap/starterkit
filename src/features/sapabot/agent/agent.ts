@@ -3,17 +3,18 @@
 // executes up to 6 LLM + tool rounds, and sends chunked replies back through the channel adapter.
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
-import type { ChannelConfig, ChannelId, IncomingMessage, ModelTier, ReceivedMessage } from '../contract'
+import {
+  attachmentLine, type ChannelConfig, type ChannelId, type IncomingAttachment, type IncomingMessage, type ModelTier, type ReceivedMessage,
+} from '../contract'
 import { NEW_MEMORY, type AutoMemory } from '../auto/limits'
 import { DAILY_CAP_MESSAGE, SPAM_SNOOZE_MS } from '../conversations'
 import { notifyTicket, sendChannelReply, sendFixedReply } from '../channels/sender'
-import { maskTelegramToken } from '../channels/shared'
 import { acknowledgeTelegramPress } from '../channels/telegram'
 import { transcribeAudio } from '../media/transcribe'
 import { applyBudgetGuard, costOfUsage } from '../pricing'
 import { chunkReply } from '../replies/chunker'
 import { completeWithFailover, type ChatMessage } from './client'
-import { buildSystemPrompt, chatHistory, fixedRepliesNote } from './prompt'
+import { attachmentsNote, buildSystemPrompt, chatHistory, fixedRepliesNote } from './prompt'
 import { resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from './provider'
 import { enabledToolDefinitions, executeTool } from './tools'
 
@@ -121,7 +122,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       return { acknowledged: true, paused: true }
     }
 
-    const content = await this.readContent(payload)
+    const { content, unreadable } = await this.readContent(payload)
     if (!content) return { acknowledged: true, ignored: true }
 
     const { auto } = await this.storeOldPending()
@@ -131,7 +132,9 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       waUserId: payload.waUserId,
       displayName: payload.displayName,
       content,
-      typed: !payload.audioUrl && !payload.imageUrl,
+      typed: !payload.audioUrl && !payload.attachment,
+      unreadable,
+      photoId: payload.attachment?.photoId,
       press: payload.press,
       deliveryId,
       sentAt: payload.sentAt,
@@ -150,7 +153,6 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       else if (message.next === 'answer' && state.pendingMessages.every(m => m.id !== message.messageId)) {
         state.pendingMessages = [...state.pendingMessages, { id: message.messageId, text: content, receivedAt: message.createdAt }]
       }
-      if (payload.imageUrl) state.imageRetryCount = 0
     })
     const silent = message.next === 'paused' && message.replies.length === 0
     await this.acknowledgePress(payload, silent ? 'Tim kami sedang menangani percakapan ini.' : undefined)
@@ -215,23 +217,23 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     })
   }
 
-  /** The text of a message: typed, transcribed from a voice note, or a marker for an image. */
-  private async readContent(payload: IncomingMessage): Promise<string> {
-    let text = payload.text?.trim() ?? ''
+  /** The text of a message: typed, transcribed from a voice note, or the line that stands for an attachment, with its caption. */
+  private async readContent(payload: IncomingMessage): Promise<{ content: string; unreadable?: string }> {
+    const typed = payload.text?.trim() ?? ''
+    let attachment: IncomingAttachment | undefined = payload.attachment
     if (payload.audioUrl) {
       try {
-        const channelCfg = await database(this.env).sapabotChannelConfig()
-        const tr = await transcribeAudio(payload.audioUrl, this.env, channelCfg.telegramBotToken)
-        text = text ? `${text}\n${tr.text || '(audio tanpa transkripsi)'}` : tr.text || '(audio tanpa transkripsi)'
+        const { telegramBotToken } = await database(this.env).sapabotChannelConfig()
+        const spoken = await transcribeAudio(payload.audioUrl, this.env, telegramBotToken)
+        if (spoken) return { content: typed ? `${typed}\n${spoken}` : spoken }
       } catch (err) {
         console.error('[SapabotAgent] transcription failed:', err)
-        text = text || '(tidak dapat memahami pesan suara)'
       }
+      attachment = { what: 'pesan suara' }
     }
-    if (payload.imageUrl) {
-      text = `${text || '(pelanggan mengirim gambar)'}\n[IMAGE_URL: ${maskTelegramToken(payload.imageUrl)}]`
-    }
-    return text
+    if (!attachment) return { content: typed }
+    const line = attachmentLine(attachment)
+    return typed ? { content: `${line}\n${typed}` } : { content: line, unreadable: attachment.what }
   }
 
   /**
@@ -316,7 +318,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
             toolCallsInLast2Turns: state.toolCallsInLast2Turns,
             lastUserText: combined,
             botLanguage: behavior.botLanguage,
-            hasImage: combined.includes('[IMAGE_URL:'),
+            hasImage: false,
             imageRetryCount: state.imageRetryCount,
             lastSearchKbScore: state.lastSearchKbScore,
           })
@@ -348,7 +350,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     // reply answered them already: then both are history.
     const since = turn[0]!.receivedAt
     const earlier = rows.filter(m => !ids.has(m.id) && !(m.role === 'user' && m.created_at >= since && !m.auto_ref))
-    systemBlocks.push(...fixedRepliesNote(earlier))
+    systemBlocks.push(...fixedRepliesNote(earlier), ...attachmentsNote([...earlier.map(m => m.content), combined]))
     const chatMessages: ChatMessage[] = chatHistory([...earlier, { role: 'user', content: combined }]).slice(-HISTORY_MESSAGES)
 
     let assistantText = ''

@@ -13,6 +13,7 @@ import { NEW_MEMORY, type AutoMemory } from './auto/limits'
 import type { PreviewResult, PreviewState } from './auto/preview'
 import { customerNumber, type ChannelId, type ThreadMessage } from './contract'
 import { receiveMessage } from './conversations'
+import { inDatabase, saveTelegram, TELEGRAM_SECRET } from './testing'
 
 type AiRequest = { messages: { role: string; content: string }[] }
 type AiReply = string | { tool: string; args: unknown }
@@ -26,8 +27,6 @@ let refusedChat: string | null
 let onButtons: (() => Response) | null
 /** The acknowledged Telegram presses: the id, the text shown, and how many messages were sent before it. */
 let presses: { id: string; text?: string; sentBefore: number }[]
-/** What Telegram says about the webhook. */
-let webhookInfo: Record<string, unknown>
 let aiRequests: AiRequest[]
 /** Answers one AI request. A test replaces it to do something while the AI "works". */
 let ai: (request: AiRequest) => AiReply | Promise<AiReply>
@@ -40,13 +39,11 @@ beforeEach(async () => {
   refusedChat = null
   onButtons = null
   presses = []
-  webhookInfo = { url: 'https://example.com/api/webhooks/telegram' }
   aiRequests = []
   ai = () => 'Baik, Kak.'
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url.startsWith('https://api.telegram.org/')) {
-      if (url.endsWith('/getWebhookInfo')) return Response.json({ ok: true, result: webhookInfo })
       if (url.endsWith('/answerCallbackQuery')) {
         const press = JSON.parse(String(init?.body)) as { callback_query_id: string; text?: string }
         presses.push({ id: press.callback_query_id, text: press.text, sentBefore: sent.length })
@@ -101,8 +98,8 @@ beforeEach(async () => {
   })
   cookie = (await bootstrapAdmin()).cookie
   await settings('sapabot-ai', { 'sapabot.aiProvider': 'openai', 'sapabot.aiApiKey': 'sk-test' })
+  await saveTelegram()
   await settings('sapabot-channels', {
-    'sapabot.telegramBotToken': '123:ABC',
     'sapabot.waPhoneNumberId': '1', 'sapabot.waAccessToken': 'wa-token', 'sapabot.waAppSecret': SECRET,
     'sapabot.gowaBaseUrl': 'https://gowa.example.com', 'sapabot.gowaWebhookSecret': SECRET,
   })
@@ -123,6 +120,7 @@ const say = (user: string, text: string, id = updateId++) =>
   call('/api/webhooks/telegram', {
     method: 'POST',
     body: { update_id: id, message: { chat: { id: user, type: 'private' }, from: { first_name: 'Rani' }, text } },
+    headers: { 'x-telegram-bot-api-secret-token': TELEGRAM_SECRET },
   })
 /** A WhatsApp Cloud API delivery. Meta gives times in seconds, as text. */
 async function sayWhatsApp(user: string, text: string, id: string, at = Date.now()) {
@@ -573,8 +571,6 @@ const deliverOn: Record<ChannelId, (user: string, text: string, id: number) => P
   whatsapp: (user, text, id) => sayWhatsApp(user, text, `wamid.${id}`),
   gowa: (user, text, id) => gowa({ chat_id: user, body: text }, `request-${id}`),
 }
-const inDatabase = <T>(run: (storage: DurableObjectStorage) => T) =>
-  runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, { storage }) => run(storage))
 
 /** The whole of a conversation without auto replies: greetings, words that could be keywords, a burst, and spam. */
 async function talkWithoutAutoReplies(channel: ChannelId, user: string) {
@@ -1011,6 +1007,7 @@ describe('buttons on Telegram', () => {
     const before = sent.length
     const response = await call('/api/webhooks/telegram', {
       method: 'POST',
+      headers: { 'x-telegram-bot-api-secret-token': TELEGRAM_SECRET },
       body: {
         update_id: update,
         callback_query: {
@@ -1120,19 +1117,6 @@ describe('buttons on Telegram', () => {
       expect((await marks()).at(-1)![2]).toBe(reason)
     }
     expect(sent).toHaveLength(1)
-  })
-
-  it('warns when the webhook leaves out presses (TC-18)', async () => {
-    const missesPresses = async () =>
-      (await (await call('/api/admin/sapabot/channels/telegram-webhook', { cookie })).json<{ missesPresses: boolean | null }>()).missesPresses
-    expect(await missesPresses()).toBe(false)
-    webhookInfo = { ...webhookInfo, allowed_updates: ['message'] }
-    expect(await missesPresses()).toBe(true)
-    webhookInfo = { ...webhookInfo, allowed_updates: ['message', 'callback_query'] }
-    expect(await missesPresses()).toBe(false)
-    webhookInfo = { url: '' }
-    expect(await missesPresses()).toBeNull()
-    expect((await call('/api/admin/sapabot/channels/telegram-webhook', { cookie: await accountSession(cookie, 'staf-cs') })).status).toBe(403)
   })
 })
 
@@ -1642,4 +1626,189 @@ describe('WhatsApp customers with a hidden number (SPEC section 5)', () => {
     expect(csv).toContain(',Rani,6281234,Beli teh')
     expect(csv).not.toContain('ID.38A')
   })
+})
+
+describe('what the bot cannot read: stickers, photos, files', () => {
+  const NOTICE = (what: string) => `Maaf, asisten otomatis kami belum bisa membaca ${what}. Silakan tulis pesan Anda dalam bentuk teks.`
+  const sendTelegram = (user: string, content: Record<string, unknown>, id = updateId++) =>
+    call('/api/webhooks/telegram', {
+      method: 'POST', headers: { 'x-telegram-bot-api-secret-token': TELEGRAM_SECRET },
+      body: { update_id: id, message: { chat: { id: user, type: 'private' }, from: { first_name: 'Rani' }, ...content } },
+    })
+
+  it.each([
+    ['stiker', { sticker: { emoji: '👍' } }, '(pelanggan mengirim stiker: 👍)'],
+    ['video', { video: {} }, '(pelanggan mengirim video)'],
+    ['pesan video', { video_note: {} }, '(pelanggan mengirim pesan video)'],
+    ['GIF', { animation: {}, document: { file_name: 'a.mp4' } }, '(pelanggan mengirim GIF)'],
+    ['dokumen', { document: { file_name: 'bukti.pdf' } }, '(pelanggan mengirim dokumen: bukti.pdf)'],
+    ['lokasi', { location: { latitude: -6.2, longitude: 106.8 } }, '(pelanggan mengirim lokasi: -6.2, 106.8)'],
+    ['kontak', { contact: { first_name: 'Budi', phone_number: '62811' } }, '(pelanggan mengirim kontak: Budi 62811)'],
+    ['foto', { photo: [{ file_id: 'kecil' }, { file_id: 'besar' }] }, '(pelanggan mengirim foto)'],
+    // Nothing transcribes it: the tests have no Workers AI.
+    ['pesan suara', { voice: { file_id: 'v1' } }, '(pelanggan mengirim pesan suara)'],
+    ['pesan jenis ini', { dice: {} }, '(pelanggan mengirim pesan jenis lain)'],
+  ])('keeps a line for a Telegram %s, answers it without AI, and matches no keyword with it', async (what, content, line) => {
+    await entry({ name: 'Kirim', keywords: ['mengirim', 'pelanggan', 'stiker', 'foto'] })
+    const user = `att-${what}`
+    await say(user, 'Halo')
+    await answer(user)
+    const asked = aiRequests.length
+    expect((await sendTelegram(user, content)).status).toBe(200)
+    expect(sent.at(-1)!.text).toBe(NOTICE(what))
+    expect(await answer(user)).toBe(false)
+    expect(aiRequests).toHaveLength(asked)
+    expect((await thread(user)).slice(2)).toEqual([`user: ${line}`, `assistant: ${NOTICE(what)}`])
+    expect((await marks()).slice(-2)).toEqual([['user', 'unreadable', null], ['assistant', 'unreadable', null]])
+  })
+
+  it('says so once in 10 minutes, keeps every message, and moves the conversation to the top', async () => {
+    await say('album', 'Halo')
+    await answer('album')
+    await inDatabase(({ sql }) => sql.exec('UPDATE sb_conversations SET last_message_at = 1'))
+    for (let i = 0; i < 3; i++) await sendTelegram('album', { photo: [{ file_id: `f${i}` }] })
+    expect(sent.map(m => m.text)).toEqual(['Baik, Kak.', NOTICE('foto')])
+    expect(await thread('album')).toHaveLength(6)
+    expect((await conversation('album')).last_message_at).toBeGreaterThan(Date.now() - 60_000)
+    expect((await conversation('album')).paused_until).toBeNull()
+    await inDatabase(({ sql }) => sql.exec('UPDATE sb_messages SET created_at = created_at - 660000'))
+    await sendTelegram('album', { sticker: {} })
+    expect(sent.at(-1)!.text).toBe(NOTICE('stiker'))
+  })
+
+  it('gives a retry the same answer when the agent stopped after storing it', async () => {
+    await conversation('att-retry')
+    await runInDurableObject(agentOf('att-retry'), (_, { storage }) => { vi.spyOn(storage, 'put').mockRejectedValueOnce(new Error('restarted')) })
+    expect((await sendTelegram('att-retry', { sticker: {} }, 8101)).status).toBe(500)
+    await sendTelegram('att-retry', { sticker: {} }, 8101)
+    await sendTelegram('att-retry', { sticker: {} }, 8101)
+    expect(sent.map(m => m.text)).toEqual([NOTICE('stiker')])
+    expect(await thread('att-retry')).toHaveLength(2)
+  })
+
+  it('welcomes a new customer who starts with a sticker', async () => {
+    await entry({ name: 'Sapaan', body: 'Selamat datang!', keywords: [], isWelcome: true })
+    await sendTelegram('att-new', { sticker: {} })
+    expect(sent.map(m => m.text)).toEqual(['Selamat datang!'])
+  })
+
+  it('stays silent in a pause, and leaves a question that waits without AI to its own answer', async () => {
+    const { id } = await conversation('att-pause')
+    await database(env).sapabotSetConvPaused(id, Date.now() + 60_000)
+    await sendTelegram('att-pause', { sticker: {} })
+    expect(sent).toEqual([])
+    expect(await thread('att-pause')).toEqual(['user: (pelanggan mengirim stiker)'])
+
+    await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+    await conversation('att-wait')
+    await say('att-wait', 'ada diskon?')
+    await sendTelegram('att-wait', { sticker: {} })
+    await answer('att-wait')
+    expect(sent.map(m => m.text)).toEqual([NOTICE('stiker'), expect.stringContaining('belum bisa menjawab')])
+  })
+
+  it('gives a caption to the AI, with word that it cannot see the rest', async () => {
+    await conversation('att-caption')
+    await sendTelegram('att-caption', { video: {}, caption: 'ini rusak kenapa?' })
+    await answer('att-caption')
+    expect(await thread('att-caption')).toEqual(['user: (pelanggan mengirim video)\nini rusak kenapa?', 'assistant: Baik, Kak.'])
+    expect(aiRequests[0]!.messages.filter(m => m.role === 'system').map(m => m.content).join()).toContain('tidak bisa kamu lihat')
+  })
+
+  it('keeps the line on WhatsApp Cloud API and GOWA, and stores nothing for a reaction', async () => {
+    const wa = (over: Record<string, unknown>, id: string) =>
+      deliverWhatsApp({ messages: [{ from: '62899', id, timestamp: String(Math.floor(Date.now() / 1000)), ...over }] })
+    await wa({ type: 'sticker', sticker: { id: 's' } }, 'wa1')
+    await wa({ type: 'document', document: { filename: 'nota.pdf', caption: 'ini notanya' } }, 'wa2')
+    await wa({ type: 'image', image: { id: 'i' } }, 'wa3')
+    await wa({ type: 'reaction', reaction: { emoji: '👍' } }, 'wa4')
+    expect(await thread('62899', 'whatsapp')).toEqual([
+      'user: (pelanggan mengirim stiker)', `assistant: ${NOTICE('stiker')}`,
+      'user: (pelanggan mengirim dokumen: nota.pdf)\nini notanya', 'user: (pelanggan mengirim foto)',
+    ])
+    await gowa({ chat_id: '628@s.whatsapp.net', sticker: 'statics/media/a.webp' }, 'g1')
+    await gowa({ chat_id: '628@s.whatsapp.net', image: { url: 'https://gowa.example.com/a.jpg', caption: 'ini' } }, 'g2')
+    expect((await thread('628@s.whatsapp.net', 'gowa')).filter(m => m.startsWith('user'))).toEqual([
+      'user: (pelanggan mengirim stiker)', 'user: (pelanggan mengirim foto)\nini',
+    ])
+  })
+
+  it('shows a photo stored up to v0.1.2 without its dead address', async () => {
+    const { id } = await conversation('att-old')
+    await inDatabase(({ sql }) => sql.exec("INSERT INTO sb_messages (id, conversation_id, role, content, created_at) VALUES ('old', ?, 'user', ?, ?)",
+      id, '(pelanggan mengirim gambar)\n[IMAGE_URL: https://api.telegram.org/file/bot***/photos/a.jpg]', Date.now()))
+    const { messages } = await (await call(`/api/sapabot/inbox/${id}`, { cookie })).json<{ messages: ThreadMessage[] }>()
+    expect(messages.map(m => [m.content, m.has_photo])).toEqual([['(pelanggan mengirim gambar)', false]])
+    const { items } = await (await call('/api/sapabot/inbox', { cookie })).json<{ items: { last_message: string }[] }>()
+    expect(items[0]!.last_message).toBe('(pelanggan mengirim gambar)')
+  })
+
+  it('opens a photo for staff only, straight from Telegram, without the token anywhere', async () => {
+    await sendTelegram('att-photo', { photo: [{ file_id: 'kecil' }, { file_id: 'besar' }] })
+    const { id } = await conversation('att-photo')
+    const response = await call(`/api/sapabot/inbox/${id}`, { cookie })
+    const text = await response.text()
+    const message = (JSON.parse(text) as { messages: ThreadMessage[] }).messages[0]!
+    expect(message.has_photo).toBe(true)
+    expect(text).not.toContain('besar')
+    const path = `/api/sapabot/inbox/${id}/photo?message=${encodeURIComponent(message.id)}`
+
+    const urls: string[] = []
+    let file: () => Response = () => new Response('JPEG', { headers: { 'Content-Type': 'text/html' } })
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      urls.push(url)
+      if (!url.endsWith('/getFile')) return file()
+      expect(JSON.parse(String(init?.body))).toEqual({ file_id: 'besar' })
+      return Response.json({ ok: true, result: { file_path: 'photos/file_1.jpg' } })
+    })
+    const photo = await call(path, { cookie: await accountSession(cookie, 'staf-foto') })
+    expect([photo.status, photo.headers.get('content-type'), photo.headers.get('x-content-type-options'), await photo.text()])
+      .toEqual([200, 'image/jpeg', 'nosniff', 'JPEG'])
+    expect(urls.at(-1)).toBe('https://api.telegram.org/file/bot123:ABC/photos/file_1.jpg')
+
+    expect((await call(path)).status).toBe(401)
+    const other = await conversation('att-other')
+    expect((await call(`/api/sapabot/inbox/${other.id}/photo?message=${encodeURIComponent(message.id)}`, { cookie })).status).toBe(404)
+    file = () => { throw new Error('cannot reach https://api.telegram.org/file/bot123:ABC/photos/file_1.jpg') }
+    const failed = await call(path, { cookie })
+    expect([failed.status, await failed.text()]).toEqual([502, expect.not.stringContaining('123:ABC')])
+  })
+})
+
+describe('asking for a person', () => {
+  it.each(['hubungi admin', 'Mau bicara sama admin', 'minta CS', 'ngomong sama orang dong', 'admin dong', 'mau ngobrol sama manusia, bukan bot'])(
+    'calls the team for "%s"', async text => {
+      await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+      await say('person', text)
+      expect(sent.at(-1)!.text).toBe('Baik, tim kami akan membalas di sini.')
+      expect(await inDatabase(({ sql }) => sql.exec('SELECT count(*) AS n FROM sb_tickets').one().n)).toBe(1)
+    })
+
+  it.each(['biaya admin berapa', 'gratis biaya admin dong', 'saya bicara sama orang tua dulu ya', 'saya admin toko sebelah', 'pesan 2 cs', 'Halo admin'])(
+    'calls nobody for "%s"', async text => {
+      await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+      await say('no-person', text)
+      expect(sent).toEqual([])
+      expect(await inDatabase(({ sql }) => sql.exec('SELECT count(*) AS n FROM sb_tickets').one().n)).toBe(0)
+    })
+
+  it('takes the words of the owner instead of the default ones', async () => {
+    await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+    await settings('sapabot', { 'sapabot.escalationKeywords': 'biaya admin' })
+    await say('own-words', 'hubungi admin')
+    expect(sent).toEqual([])
+    await say('own-words', 'biaya admin berapa')
+    expect(sent).toHaveLength(1)
+  })
+})
+
+it('counts a menu choice that calls the team or the AI once', async () => {
+  await entry({ kind: 'menu', name: 'Menu', body: 'Pilih:', keywords: ['menu'], options: [
+    { label: 'Tim', action: 'human' }, { label: 'AI', action: 'ai' }, { label: 'Jam', action: 'open', targetId: (await entry({ name: 'Jam', keywords: ['jam'] })).id },
+  ] })
+  for (const [index, choice] of ['1', '2', '3'].entries()) {
+    await say(`count-${index}`, 'menu')
+    await say(`count-${index}`, choice)
+  }
+  expect(await inDatabase(({ sql }) => [...sql.exec('SELECT label, hits FROM sb_auto_options ORDER BY position').raw()])).toEqual([['Tim', 1], ['AI', 1], ['Jam', 1]])
 })

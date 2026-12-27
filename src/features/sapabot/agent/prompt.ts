@@ -1,6 +1,6 @@
 // System prompt builder for SapaBot (Indonesian-first, with optional English mode).
 // Prompt design inspired by santmun/forja (MIT).
-import type { AgentBehaviorConfig, MessageRow } from '../contract'
+import { attachmentLine, hasAttachmentLine, type AgentBehaviorConfig, type MessageRow } from '../contract'
 import { getNichePack } from '../niches'
 import type { ChatMessage } from './client'
 
@@ -96,6 +96,13 @@ function appendAddons(base: string, customInstructions: string, learnedLessons?:
 export function fixedRepliesNote(rows: Pick<MessageRow, 'role' | 'auto_ref'>[]): string[] {
   return rows.some(row => row.role === 'assistant' && row.auto_ref)
     ? ['Sebagian balasan dalam riwayat ini dikirim otomatis (balasan tetap dan menu), bukan kamu tulis. Jangan mengulanginya, dan jangan menulis menu bernomor.']
+    : []
+}
+
+/** One more line for the system prompt when customers sent something that the AI cannot see. */
+export function attachmentsNote(contents: string[]): string[] {
+  return contents.some(hasAttachmentLine)
+    ? [`Baris seperti "${attachmentLine({ what: 'foto' })}" berarti pelanggan mengirim sesuatu yang tidak bisa kamu lihat. Jangan menebak isinya. Jika isinya penting, minta pelanggan menuliskannya.`]
     : []
 }
 

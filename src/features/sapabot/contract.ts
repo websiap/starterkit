@@ -28,7 +28,10 @@ export interface SapabotStatus {
   leads: number
   kbDocs: number
   catalogItems: number
+  /** Channels whose settings are complete. Whether they work is for Koneksi Kanal to say. */
   connectedChannels: number
+  /** A Telegram token is saved, and no messages are taken in: the bot has no secret (up to v0.1.2 it needed none). */
+  telegramSilent: boolean
 }
 
 export interface AiPriceRow {
@@ -227,6 +230,26 @@ export function customerNumber(channelUserId: string): string {
   return isWaUserId(channelUserId) ? 'Nomor disembunyikan' : channelUserId
 }
 
+/** `what` in Indonesian, as it reads in the Inbox: `stiker`, `foto`, `dokumen`. */
+export interface IncomingAttachment {
+  what: string
+  /** What the channel says about it: the name of a file or contact, or the coordinates of a place. */
+  detail?: string
+  /** Telegram's `file_id` of a photo, with which staff can open it. */
+  photoId?: string
+}
+export const OTHER_ATTACHMENT = 'pesan jenis lain'
+const ATTACHMENT_START = '(pelanggan mengirim '
+
+/** The line that stands for an attachment in the thread. */
+export const attachmentLine = ({ what, detail }: IncomingAttachment) =>
+  `${ATTACHMENT_START}${what}${detail?.trim() ? `: ${detail.trim().slice(0, 200)}` : ''})`
+export const hasAttachmentLine = (content: string) => content.includes(ATTACHMENT_START)
+
+/** What the bot answers to an attachment without a caption. */
+export const unreadableText = (what: string) =>
+  `Maaf, asisten otomatis kami belum bisa membaca ${what === OTHER_ATTACHMENT ? 'pesan jenis ini' : what}. Silakan tulis pesan Anda dalam bentuk teks.`
+
 export interface IncomingMessage {
   channel: ChannelId
   channelUserId: string
@@ -235,7 +258,8 @@ export interface IncomingMessage {
   displayName?: string
   text?: string
   audioUrl?: string
-  imageUrl?: string
+  /** What came with the message and the app does not show: a sticker, a photo. `text` is then its caption. */
+  attachment?: IncomingAttachment
   isOwnerMessage?: boolean
   /** What a pressed menu button stands for, as the bot sent it: `option:31`, `back:4`, `home:1`. `text` is its label. */
   press?: string
@@ -285,10 +309,14 @@ export interface MessageRow {
   created_at: number
   auto_ref: string | null
   send_error: string | null
+  /** Telegram's `file_id` of the photo in this message. */
+  media_ref: string | null
 }
 
 /** A message as the Inbox shows it. */
-export interface ThreadMessage extends MessageRow {
+export interface ThreadMessage extends Omit<MessageRow, 'media_ref'> {
+  /** Staff can open the customer's photo. */
+  has_photo: boolean
   /** What `auto_ref` stands for: the name of the reply or menu, or the label of the chosen option. Null when it is deleted. */
   auto_name: string | null
 }
@@ -311,6 +339,7 @@ export interface AppendMessageInput {
   createdAt?: number
   /** The auto reply that handled or sent it (SPEC 7.2). */
   autoRef?: string | null
+  mediaRef?: string | null
 }
 
 export interface ReceiveInput {
@@ -319,8 +348,11 @@ export interface ReceiveInput {
   waUserId?: string
   displayName?: string
   content: string
-  /** Typed text only, no voice note or image: the rule against repeated messages applies. */
+  /** Typed text only, no voice note or attachment: the rule against repeated messages applies. */
   typed: boolean
+  /** `content` is only the line of an attachment, whose `what` this is: there is nothing to give to the AI. */
+  unreadable?: string
+  photoId?: string
   press?: string
   deliveryId?: string
   sentAt?: number
@@ -424,8 +456,6 @@ export interface ChannelsSummary {
   telegram: {
     configured: boolean
     ownerAlertReady: boolean
-    hasBotToken: boolean
-    hasWebhookSecret: boolean
     ownerTelegramChatId: string
   }
   whatsapp: {
@@ -530,3 +560,29 @@ export interface ImprovementSuggestion {
 }
 
 
+
+// --- Connecting Telegram -----------------------------------------------------
+
+export interface TelegramBot {
+  name: string
+  username: string
+}
+
+/** What Telegram itself says about the bot now. Only `connected` may be called "Terhubung". */
+export interface TelegramStatus {
+  state:
+    | 'none' // no token is saved
+    | 'connected' // the token works, and messages come here with the secret
+    | 'elsewhere' // messages go to another address
+    | 'unregistered' // messages go nowhere
+    | 'unsecured' // registered by hand without a secret, so nothing is taken in
+    | 'refused' // Telegram does not know the token
+    | 'unreachable' // Telegram did not answer
+  bot: TelegramBot | null
+  /** Where messages go. */
+  host: string | null
+  /** Why messages wait at Telegram, in plain words. Null when none do. */
+  problem: string | null
+  /** The webhook leaves out presses on menu buttons. */
+  missesPresses: boolean
+}

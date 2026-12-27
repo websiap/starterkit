@@ -111,7 +111,7 @@ export function listSegments(sql: SqlStorage, now = Date.now()): SegmentSummary[
     {
       id: 'in_window_24h',
       label: 'Aktif < 23 jam (semua kanal)',
-      description: 'Pelanggan yang baru menghubungi dalam 23 jam terakhir — aman dikirim pesan bebas tanpa biaya template.',
+      description: 'Pelanggan yang baru menghubungi dalam 23 jam terakhir. WhatsApp hanya mengizinkan pesan bebas sampai 24 jam setelah pesan terakhir pelanggan.',
     },
     {
       id: 'hot_opportunities',

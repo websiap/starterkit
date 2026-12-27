@@ -19,13 +19,13 @@ Rules for this project branch (`usecase/sapabot`). `AGENTS.md` (from `main`) sti
   - `Db` (exported as `SapabotDb` in `src/durable-objects.ts`) owns all SQLite tables, WebSocket fan-out for the Live Inbox, and the durable job queue (`sb_jobs`) driven by the plugin's `alarm` hook.
   - `SapabotAgent` (exported in `src/durable-objects.ts`, one instance per `channel:channelUserId`) owns inbound message debouncing/buffering and LLM turn execution. It never reads `Db`'s SQLite directly—it calls `database(env).sapabot*()` RPC methods.
 - **Never call the network or LLM inside `Db` `write(...)`**: LLM calls, channel API deliveries, Cal.com calls, and Workers AI/Vectorize calls happen in `SapabotAgent`, route handlers, or outside-the-lock job stages (`ctx.write(...)` per step).
-- **Webhooks**: all external channel webhooks live under `serverApi: { prefix: '/api/webhooks' }` so starter session/Origin/JSON middleware skips them; each webhook handler verifies its provider signature/secret (fail-closed) before routing to `SapabotAgent`.
-- **Encrypted secrets**: LLM API keys, channel tokens/secrets, and Cal.com keys live in starter `settings` (`type: 'secret'`, encrypted with `SETTINGS_KEY`), never in plaintext tables and never returned by APIs. Telegram file URLs must mask the bot token before persistence.
+- **Webhooks**: all external channel webhooks live under `serverApi: { prefix: '/api/webhooks' }` so starter session/Origin/JSON middleware skips them; each webhook handler verifies its provider signature/secret (fail-closed: no secret stored means nothing is accepted) before routing to `SapabotAgent`.
+- **Encrypted secrets**: LLM API keys, channel tokens/secrets, and Cal.com keys live in starter `settings` (`type: 'secret'`, encrypted with `SETTINGS_KEY`), never in plaintext tables and never returned by APIs. The Telegram token is part of its API addresses: every call goes through `telegramFetch`, which keeps it out of errors. Only `channels/telegram-connection.ts` sets the Telegram token and secret.
 - **Hybrid Knowledge Base**: SQLite FTS5 (`sb_kb_chunks_fts`, storing its own text, no `content=`) is always active so local dev and Free-plan deploys work out of the box. Cloudflare Workers AI + Vectorize semantic search is an optional runtime layer with a test double (`setVectorStoreDouble`).
 - **Rowless tables**: `sb_chunk_vectors`, `sb_vector_deletes`, and `sb_rate` are listed in `rowlessTables` (derived/ephemeral data left out of backups).
 - **WebSockets**: `fetch` and `webSocket*` hooks never write. Every mutation goes through an HTTP route + `write(...)`; `afterWrite` broadcasts lightweight change notifications (conversation/ticket/lead IDs and sequence), never raw secret/message payloads.
 - **Foreign keys to `users`**: always `ON DELETE SET NULL` so deleting a staff account never fails.
-- **Privacy defaults**: audio notes and inbound images are transcribed/described and not stored permanently; messages older than 90 days are purged by the nightly job (leads and tickets remain until deleted).
+- **Privacy defaults**: audio notes are transcribed and not stored; of a Telegram photo only its `file_id` is kept. Messages older than 90 days are purged by the nightly job, except in conversations with an open ticket (names, numbers, leads, tickets, and summaries remain).
 
 ## Terms (auto replies, SPEC section 7)
 

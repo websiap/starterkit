@@ -267,4 +267,14 @@ export const migrations: Migration[] = [
       CREATE UNIQUE INDEX idx_sb_conv_wa_user ON sb_conversations(wa_user_id) WHERE wa_user_id IS NOT NULL;
     `,
   },
+  {
+    // `media_ref`: Telegram's id of a customer's photo, to open it in the Inbox. The settings page saves the escalation
+    // keywords with every change of its form, so an untouched list is one that still reads as the default up to v0.1.2.
+    name: 'sapabot_0008_attachments',
+    sql: `
+      ALTER TABLE sb_messages ADD COLUMN media_ref TEXT;
+      DELETE FROM settings WHERE key = 'sapabot.escalationKeywords'
+        AND value = '"refund, komplain, bicara admin, hubungi manusia"';
+    `,
+  },
 ]

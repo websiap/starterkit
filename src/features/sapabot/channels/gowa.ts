@@ -1,7 +1,7 @@
 // GOWA (aldinokemal/go-whatsapp-web-multidevice) channel adapter.
 // Supports X-Webhook-Signature-256 anti-replay HMAC, X-Webhook-Request-Id dedupe,
 // group filtering (@g.us), owner takeover detection (is_from_me), and device disconnect alerts.
-import type { ChannelConfig, IncomingMessage } from '../contract'
+import type { ChannelConfig, IncomingAttachment, IncomingMessage } from '../contract'
 import { sleepMs, throwIfRefused, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
 
 export const GOWA_ALERT_EVENTS = new Set([
@@ -60,8 +60,39 @@ interface GowaWebhookBody {
     message?: { text?: string; caption?: string }
     image?: { url?: string; caption?: string } | string
     audio?: { url?: string } | string
+    /** Media: an object, or the path of the file where GOWA downloads it. */
+    sticker?: unknown
+    video?: { caption?: string } | string
+    video_note?: unknown
+    document?: { caption?: string; filename?: string } | string
+    location?: { degreesLatitude?: number; degreesLongitude?: number; name?: string }
+    live_location?: unknown
+    contact?: { displayName?: string }
+    contacts_array?: unknown
     reason?: string
   }
+}
+
+const field = <K extends string>(value: unknown, name: K): string | undefined => {
+  const found = typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[name] : undefined
+  return typeof found === 'string' && found ? found : undefined
+}
+
+/** What a message holds besides text, in the words the Inbox shows. */
+function attachmentOf(payload: NonNullable<GowaWebhookBody['payload']>): IncomingAttachment | undefined {
+  if (payload.image) return { what: 'foto' }
+  if (payload.sticker) return { what: 'stiker' }
+  if (payload.video) return { what: 'video' }
+  if (payload.video_note) return { what: 'pesan video' }
+  if (payload.audio) return { what: 'pesan suara' }
+  if (payload.document) return { what: 'dokumen', detail: field(payload.document, 'filename') }
+  if (payload.location) {
+    const { name, degreesLatitude, degreesLongitude } = payload.location
+    return { what: 'lokasi', detail: [name, degreesLatitude !== undefined && `${degreesLatitude}, ${degreesLongitude}`].filter(Boolean).join(', ') }
+  }
+  if (payload.live_location) return { what: 'lokasi' }
+  if (payload.contact || payload.contacts_array) return { what: 'kontak', detail: field(payload.contact, 'displayName') }
+  return undefined
 }
 
 function normalizePhoneOrJid(raw: string): string {
@@ -110,7 +141,6 @@ export function parseGowaEvent(body: unknown, requestId?: string): ParsedGowaEve
     }
   }
 
-  const imageObj = typeof payload.image === 'object' && payload.image ? payload.image : undefined
   const audioObj = typeof payload.audio === 'object' && payload.audio ? payload.audio : undefined
   const text =
     (
@@ -119,14 +149,16 @@ export function parseGowaEvent(body: unknown, requestId?: string): ParsedGowaEve
       payload.caption ??
       payload.message?.text ??
       payload.message?.caption ??
-      imageObj?.caption ??
+      field(payload.image, 'caption') ??
+      field(payload.video, 'caption') ??
+      field(payload.document, 'caption') ??
       ''
     ).trim() || undefined
 
   const audioUrl = audioObj?.url || (typeof payload.audio === 'string' && payload.audio.startsWith('http') ? payload.audio : undefined)
-  const imageUrl = imageObj?.url || (typeof payload.image === 'string' && payload.image.startsWith('http') ? payload.image : undefined)
+  const attachment = audioUrl ? undefined : attachmentOf(payload)
 
-  if (!text && !audioUrl && !imageUrl) return { kind: 'ignore' }
+  if (!text && !audioUrl && !attachment) return { kind: 'ignore' }
   return {
     kind: 'message',
     msg: {
@@ -135,7 +167,7 @@ export function parseGowaEvent(body: unknown, requestId?: string): ParsedGowaEve
       displayName,
       text,
       audioUrl,
-      imageUrl,
+      attachment,
       deliveryId,
     },
   }

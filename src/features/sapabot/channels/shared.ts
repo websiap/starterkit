@@ -38,11 +38,6 @@ export function maskTelegramToken(url: string): string {
   return url.replace(/\/file\/bot[^/]+\//i, '/file/bot<TELEGRAM_TOKEN>/')
 }
 
-export function unmaskTelegramToken(url: string, token: string): string {
-  if (!token) return url
-  return url.replace('/file/bot<TELEGRAM_TOKEN>/', `/file/bot${token}/`)
-}
-
 export const sleepMs = (ms: number) => (ms > 0 ? new Promise<void>(r => setTimeout(r, ms)) : Promise.resolve())
 
 export interface SendReplyInput {

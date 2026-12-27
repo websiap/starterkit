@@ -186,6 +186,25 @@ export function ensureRecurringJobs(storage: DurableObjectStorage, nightlyHourWi
   enqueueJob(storage, { kind: 'nightly_maintenance', entity: 'recurring', runAt: nextDailyRunAt(nightlyHourWib, now) }, now)
 }
 
+const started = new WeakSet<SqlStorage>()
+
+/**
+ * Runs after every write (`afterWrite`), and does its work at the first one since the object started: `init` may not
+ * write. So the schedules begin by themselves on a new installation, after an update, and after a restore, which brings
+ * back the rows of `sb_jobs` but not the alarm of the object.
+ */
+export function startJobs(storage: DurableObjectStorage, nightlyHourWib: () => number) {
+  if (started.has(storage.sql)) return
+  ensureRecurringJobs(storage, nightlyHourWib())
+  syncJobAlarm(storage)
+  started.add(storage.sql)
+}
+
+/** The queue keeps what it did for a week. */
+export function forgetOldJobs(sql: SqlStorage, now = Date.now()) {
+  sql.exec("DELETE FROM sb_jobs WHERE state IN ('succeeded', 'failed') AND updated_at < ?", now - 7 * NIGHTLY_INTERVAL_MS)
+}
+
 /** Updates the pending nightly_maintenance job to the new WIB hour (or creates it). */
 export function rescheduleNightlyJob(storage: DurableObjectStorage, hourWib: number, now = Date.now()): number {
   const nextAt = nextDailyRunAt(hourWib, now)

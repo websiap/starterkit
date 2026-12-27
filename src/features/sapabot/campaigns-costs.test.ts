@@ -3,15 +3,12 @@ import { env } from 'cloudflare:test'
 import { database } from '@/server/db'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { sendCampaign } from './campaigns'
+import { saveTelegram } from './testing'
 
 describe('sapabot Phase 7 campaigns, tracked links, costs, and agent toggles', () => {
   it('sends segmented campaign with anti-duplicate lock and tracks link clicks privately', async () => {
     const { cookie } = await bootstrapAdmin()
-    await call('/api/admin/settings/sapabot-channels', {
-      method: 'PUT',
-      cookie,
-      body: { changes: { 'sapabot.telegramBotToken': '123:XYZ' } },
-    })
+    await saveTelegram('123:XYZ')
 
     const db = database(env)
     const conv = await db.sapabotGetOrCreateConv('telegram', '9001', 'Bayu')

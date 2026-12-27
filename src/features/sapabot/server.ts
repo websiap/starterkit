@@ -118,7 +118,7 @@ export async function getStatus(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>
   const kbDocs = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_kb_docs').toArray()[0]?.n ?? 0
   const catalogItems = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_catalog').toArray()[0]?.n ?? 0
   const connectedChannels =
-    (ch.telegramBotToken ? 1 : 0) +
+    (ch.telegramBotToken && ch.telegramWebhookSecret ? 1 : 0) +
     (ch.waPhoneNumberId && ch.waAccessToken && ch.waAppSecret ? 1 : 0) +
     (ch.gowaBaseUrl && ch.gowaWebhookSecret ? 1 : 0)
 
@@ -138,6 +138,7 @@ export async function getStatus(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>
     kbDocs,
     catalogItems,
     connectedChannels,
+    telegramSilent: Boolean(ch.telegramBotToken && !ch.telegramWebhookSecret),
   }
 }
 
@@ -214,8 +215,6 @@ export async function getChannelsSummary(ctx: Pick<RpcContext, 'sql' | 'storage'
     telegram: {
       configured: telegramConfigured,
       ownerAlertReady,
-      hasBotToken: Boolean(ch.telegramBotToken),
-      hasWebhookSecret: Boolean(ch.telegramWebhookSecret),
       ownerTelegramChatId: ch.ownerTelegramChatId,
     },
     whatsapp: {

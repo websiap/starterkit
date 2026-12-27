@@ -79,7 +79,7 @@ export default function Overview() {
                 : status.botPaused
                   ? 'Bot sedang dijeda secara global.'
                   : status.connectedChannels === 0
-                    ? 'Bot sudah siap, tetapi belum ada kanal pelanggan (Telegram / WA Cloud / GOWA) yang terhubung.'
+                    ? 'Bot sudah siap, tetapi belum ada kanal pelanggan (Telegram / WA Cloud / GOWA) yang diatur.'
                     : !status.aiConfigured
                       ? 'AI belum diatur. Bot hanya mengirim balasan otomatis.'
                       : `${status.botName} aktif di ${status.connectedChannels} kanal dan siap melayani pelanggan.`}
@@ -98,6 +98,21 @@ export default function Overview() {
             )}
             {status.botPaused && <Badge variant="warning">Dijeda</Badge>}
           </div>
+        </div>
+      )}
+
+      {status?.telegramSilent && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
+          <div className="flex min-w-0 flex-1 basis-64 items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <span>
+              <span className="font-medium">Pesan Telegram belum diterima.</span> Bot perlu dihubungkan ulang supaya orang lain
+              tidak bisa mengirim pesan palsu.
+            </span>
+          </div>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/admin/sapabot/channels">Hubungkan ulang</Link>
+          </Button>
         </div>
       )}
 
@@ -154,7 +169,7 @@ export default function Overview() {
                 <p className="font-medium">3. Hubungkan Kanal</p>
                 <p className="text-xs text-muted-foreground">
                   {status.connectedChannels > 0
-                    ? `${status.connectedChannels} kanal aktif terhubung.`
+                    ? `${status.connectedChannels} kanal sudah diatur.`
                     : 'Sambungkan Telegram, WhatsApp Cloud API, atau GOWA.'}
                 </p>
               </div>

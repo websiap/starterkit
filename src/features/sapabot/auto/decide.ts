@@ -1,6 +1,6 @@
 // What a customer's message gets without AI: a fixed reply, a menu, a human, or a place in the buffer for the AI
 // (SPEC 7.3 to 7.5). Pure: the same code answers real messages and the preview.
-import type { ChannelId } from '../contract'
+import { unreadableText, type ChannelId } from '../contract'
 import { BACK_LABEL, DEFAULT_HUMAN_TEXT, HOME_LABEL, normalizeText, type AutoOption, type AutoReply, type MatchMode } from './contract'
 
 /** An open menu closes, and "hand over to the AI" ends, after this long. */
@@ -28,6 +28,8 @@ export interface AutoContext {
   /** The entries that are switched on, in checking order. */
   entries: AutoReply[]
   escalationKeywords: string[]
+  /** The customer was told a short while ago that the bot reads only text. */
+  toldUnreadable?: boolean
   /** False without a key, or when the budget stops the AI. */
   hasAi: boolean
   /** The pause of all of the bot, or of this conversation. */
@@ -38,8 +40,10 @@ export interface AutoContext {
 export interface AutoMessage {
   channel: ChannelId
   text: string
-  /** Only text: no audio and no image. */
+  /** Only text: no audio and no attachment. */
   typed: boolean
+  /** The message is only an attachment, without a caption: what it is (`stiker`). */
+  unreadable?: string
   /** This message created the conversation. */
   first: boolean
   /** The `ref` of a pressed button. */
@@ -53,7 +57,7 @@ export interface AutoRow {
   ref: string
 }
 
-/** One message to the customer. `ref` goes to `sb_messages.auto_ref`: `reply:12`, `menu:4`, `option:31`, `notice`, `human`, `fallback`. */
+/** One message to the customer. `ref` goes to `sb_messages.auto_ref`: `reply:12`, `menu:4`, `option:31`, `notice`, `human`, `fallback`, `unreadable`. */
 export interface AutoSend {
   ref: string
   text: string
@@ -189,6 +193,12 @@ export function decide(message: AutoMessage, state: AutoState, context: AutoCont
     return menu && option ? choose(option, menu) : explain(GONE_TEXT)
   }
 
+  // Nothing to match, and nothing for the AI to answer. A new customer gets the usual welcome.
+  if (message.unreadable) {
+    if (message.first && welcome) return decision(showEntry(welcome))
+    return decision({ sends: context.toldUnreadable ? [] : [{ ref: 'unreadable', text: unreadableText(message.unreadable), rows: [] }] })
+  }
+
   // A choice from the menu on screen, by number or by label.
   if (saved && text) {
     const isBack = text === '0' || text === '00'
@@ -214,7 +224,7 @@ export function decide(message: AutoMessage, state: AutoState, context: AutoCont
     }
   }
 
-  const escalations = context.escalationKeywords.map(normalizeText).filter(word => word && hasWords(text, word))
+  const escalations = asksForPerson(text, context.escalationKeywords)
   if (text) {
     const found = findByKeyword(context.entries, text, { escalations, onlyExact: state.aiUntil > now })
     if (found) return decision({ ...showEntry(found), matched: `${found.kind}:${found.id}` })
@@ -232,6 +242,18 @@ export function decide(message: AutoMessage, state: AutoState, context: AutoCont
 }
 
 const hasWords = (text: string, words: string) => ` ${text} `.includes(` ${words} `)
+
+/**
+ * Not the person that an escalation keyword means: "gratis biaya admin dong" is about a fee, and "saya bicara sama orang
+ * tua dulu" about someone at home.
+ */
+const NOT_STAFF = /(?<=^| )(?:(?:biaya|ongkos|tarif|fee|uang|potongan|pajak) admin|admin (?:fee|bank)|orang (?:tua|tuaku|tuanya|rumah|rumahku|lain|kantor|kantorku|dalam|kampung|yang|itu|ini))(?= |$)/g
+
+/** The escalation keywords, normalized, that a normalized message contains. */
+export function asksForPerson(text: string, keywords: string[]): string[] {
+  const cleaned = text.replace(NOT_STAFF, '|')
+  return keywords.map(normalizeText).filter(word => word && hasWords(word.search(NOT_STAFF) < 0 ? cleaned : text, word))
+}
 
 /** Whether a normalized message matches a normalized keyword. */
 export function matchesKeyword(text: string, keyword: string, mode: MatchMode): boolean {

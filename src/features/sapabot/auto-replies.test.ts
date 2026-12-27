@@ -12,6 +12,9 @@ import { NEW_MEMORY, answerWithin } from './auto/limits'
 import { activeEntries, countUse } from './auto/server'
 import { NICHE_EXAMPLES } from './niche-examples'
 import { NICHE_PACKS, type NicheId } from './niches'
+import settings from './settings'
+
+const DEFAULT_ESCALATION = settings.settings['sapabot.escalationKeywords'].default.split(', ')
 
 const API = '/api/sapabot/auto-replies'
 const reply = (over: Record<string, unknown> = {}) => ({ kind: 'reply', name: 'Harga', body: 'Mulai Rp15.000.', keywords: ['harga'], ...over })
@@ -45,7 +48,7 @@ describe('examples per kind of business (TC-32)', () => {
     expect(main.options.length).toBeGreaterThanOrEqual(3)
     expect(main.options.length).toBeLessThanOrEqual(4)
     expect(main.options.flatMap(o => o.targetId ?? [])).toEqual(items.slice(0, -1).map(item => item.id))
-    const escalations = ['refund', 'komplain', 'bicara admin', 'hubungi manusia']
+    const escalations = DEFAULT_ESCALATION
     for (const item of items) {
       expect(item).toMatchObject({ enabled: false, warnings: [] })
       expect(item.keywords.filter(keyword => escalations.some(word => keyword.includes(word)))).toEqual([])

@@ -1,5 +1,5 @@
 // WhatsApp Cloud API (Meta) channel adapter + signed media proxy.
-import { isWaUserId, type ChannelConfig, type IncomingMessage, type WaIdentityChange } from '../contract'
+import { isWaUserId, OTHER_ATTACHMENT, type ChannelConfig, type IncomingAttachment, type IncomingMessage, type WaIdentityChange } from '../contract'
 import { hmacSha256Hex, sleepMs, throwIfRefused, timingSafeEqualStr, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
 import { whatsAppMenu } from './whatsapp-menu'
 
@@ -71,6 +71,10 @@ interface WhatsAppWebhookPayload {
           text?: { body?: string }
           audio?: { id?: string }
           image?: { id?: string; caption?: string }
+          video?: { caption?: string }
+          document?: { filename?: string; caption?: string }
+          location?: { latitude?: number; longitude?: number; name?: string }
+          contacts?: Array<{ name?: { formatted_name?: string }; phones?: Array<{ phone?: string }> }>
           button?: { text?: string }
           interactive?: { button_reply?: { id?: string; title?: string }; list_reply?: { id?: string; title?: string } }
           /** For `type: 'system'`: the customer changed the phone number. */
@@ -91,6 +95,23 @@ export function parseWhatsAppIdentityChanges(body: unknown): WaIdentityChange[] 
         ? [{ oldPhone: from, oldUserId: system.previous_user_id, newPhone: system.wa_id, newUserId: system.user_id }]
         : [],
     )
+}
+
+type WhatsAppMessage = NonNullable<NonNullable<NonNullable<NonNullable<WhatsAppWebhookPayload['entry']>[number]['changes']>[number]['value']>['messages']>[number]
+
+/** What a message holds besides text, in the words the Inbox shows. Reactions and notices of WhatsApp itself hold none. */
+function attachmentOf(m: WhatsAppMessage): IncomingAttachment | undefined {
+  switch (m.type) {
+    case 'image': return { what: 'foto' }
+    case 'sticker': return { what: 'stiker' }
+    case 'video': return { what: 'video' }
+    case 'audio': return { what: 'pesan suara' }
+    case 'document': return { what: 'dokumen', detail: m.document?.filename }
+    case 'location': return { what: 'lokasi', detail: [m.location?.name, `${m.location?.latitude}, ${m.location?.longitude}`].filter(Boolean).join(', ') }
+    case 'contacts': return { what: 'kontak', detail: m.contacts?.map(c => [c.name?.formatted_name, c.phones?.[0]?.phone].filter(Boolean).join(' ')).join('; ') }
+    case 'order': case 'unsupported': return { what: OTHER_ATTACHMENT }
+    default: return undefined
+  }
 }
 
 /** What the bot gives its own menu buttons as id. */
@@ -123,20 +144,14 @@ export async function parseWhatsAppEvents(
         // Any other id is of a message that this bot did not send as a menu: its title counts as text.
         const press = chosen?.id && MENU_REF.test(chosen.id) ? chosen.id : undefined
         const title = press ? chosen?.title?.replace(/^\d+\. /, '') || '(tombol menu)' : chosen?.title
-        const text = (m.text?.body ?? m.image?.caption ?? m.button?.text ?? title)?.trim() || undefined
+        const text = (m.text?.body ?? m.image?.caption ?? m.video?.caption ?? m.document?.caption ?? m.button?.text ?? title)?.trim() || undefined
 
-        let audioUrl: string | undefined
-        let imageUrl: string | undefined
-        if (m.audio?.id && cfg.waAppSecret) {
-          audioUrl = await signWhatsAppMediaUrl(m.audio.id, origin, cfg.waAppSecret)
-        }
-        if (m.image?.id && cfg.waAppSecret) {
-          imageUrl = await signWhatsAppMediaUrl(m.image.id, origin, cfg.waAppSecret)
-        }
+        const audioUrl = m.audio?.id && cfg.waAppSecret ? await signWhatsAppMediaUrl(m.audio.id, origin, cfg.waAppSecret) : undefined
+        const attachment = audioUrl ? undefined : attachmentOf(m)
 
-        if (!text && !audioUrl && !imageUrl) continue
+        if (!text && !audioUrl && !attachment) continue
         out.push({
-          channel: 'whatsapp', channelUserId, waUserId: m.from_user_id, displayName, text, press, audioUrl, imageUrl,
+          channel: 'whatsapp', channelUserId, waUserId: m.from_user_id, displayName, text, press, audioUrl, attachment,
           deliveryId: m.id, sentAt: Number(m.timestamp) * 1000 || undefined,
         })
       }

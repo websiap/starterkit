@@ -94,6 +94,9 @@ export default function CampaignsPage() {
               Default 250 pesan/24 jam mengikuti batas awal Tier 1 WhatsApp Business agar nomor aman dari blokir/spam.
               Bisa disesuaikan jika akun WA Anda sudah terverifikasi atau dominan memakai Telegram.
             </p>
+            <p className="text-xs text-muted-foreground">
+              Meta bisa menagih setiap pesan lewat WhatsApp Cloud API, juga balasan kepada pelanggan. Tarifnya ada di Meta.
+            </p>
           </div>
           {editingCap ? (
             <form onSubmit={saveCap} className="flex items-center gap-1.5">

@@ -22,6 +22,23 @@ function formatTime(ms: number) {
   return new Date(ms).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
+/** A photo is fetched only when staff ask for it: each time costs a request to Telegram. */
+function CustomerPhoto({ conversationId, messageId }: { conversationId: string; messageId: string }) {
+  const [state, setState] = useState<'closed' | 'open' | 'failed'>('closed')
+  if (state === 'closed') {
+    return <Button type="button" size="sm" variant="outline" className="mt-1 h-7 px-2.5 text-xs" onClick={() => setState('open')}>Lihat foto</Button>
+  }
+  if (state === 'failed') return <p className="mt-1 text-xs text-muted-foreground">Foto ini tidak bisa dibuka lagi.</p>
+  return (
+    <img
+      src={`/api/sapabot/inbox/${encodeURIComponent(conversationId)}/photo?message=${encodeURIComponent(messageId)}`}
+      alt="Foto dari pelanggan"
+      className="mt-1 max-h-80 max-w-[82%] rounded-lg border"
+      onError={() => setState('failed')}
+    />
+  )
+}
+
 export default function InboxPage() {
   useLiveInbox()
   const [params, setParams] = useSearchParams()
@@ -307,6 +324,7 @@ export default function InboxPage() {
                         </div>
                         {chosen && <span className="shrink-0 text-xs text-muted-foreground">{chosen}</span>}
                       </div>
+                      {m.has_photo && <CustomerPhoto conversationId={selectedId} messageId={m.id} />}
                       {!isUser && m.auto_ref && (
                         <Badge variant="secondary" className="mt-1 max-w-[82%] text-[10px]">
                           <span className="truncate">Balasan otomatis{m.auto_name && `: ${m.auto_name}`}</span>

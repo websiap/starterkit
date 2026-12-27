@@ -4,7 +4,7 @@ import { database } from '@/server/db'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { executeTool } from './agent/tools'
 import { parseGowaEvent, verifyGowaSignature } from './channels/gowa'
-import { hmacSha256Hex, maskTelegramToken, unmaskTelegramToken } from './channels/shared'
+import { hmacSha256Hex, maskTelegramToken } from './channels/shared'
 import { parseTelegramUpdate } from './channels/telegram'
 import { parseWhatsAppEvents, signWhatsAppMediaUrl, verifyWhatsAppSignature } from './channels/whatsapp'
 import { chunkReply } from './replies/chunker'
@@ -52,9 +52,6 @@ describe('sapabot channel adapters (Telegram, WhatsApp Cloud, GOWA)', () => {
   it('masks Telegram tokens and parses private updates while ignoring groups', async () => {
     const masked = maskTelegramToken('https://api.telegram.org/file/bot12345:SECRET/voice/file_1.oga')
     expect(masked).toBe('https://api.telegram.org/file/bot<TELEGRAM_TOKEN>/voice/file_1.oga')
-    expect(unmaskTelegramToken(masked, '12345:SECRET')).toBe(
-      'https://api.telegram.org/file/bot12345:SECRET/voice/file_1.oga',
-    )
 
     const priv = await parseTelegramUpdate(
       { message: { chat: { id: 999, type: 'private' }, from: { first_name: 'Budi' }, text: 'Halo' } },
@@ -66,7 +63,7 @@ describe('sapabot channel adapters (Telegram, WhatsApp Cloud, GOWA)', () => {
       displayName: 'Budi',
       text: 'Halo',
       audioUrl: undefined,
-      imageUrl: undefined,
+      attachment: undefined,
     })
 
     const grp = await parseTelegramUpdate(

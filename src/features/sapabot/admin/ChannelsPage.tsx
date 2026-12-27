@@ -6,9 +6,10 @@ import { toast } from 'sonner'
 import { PageHeader } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
-import type { ChannelsSummary } from '../contract'
+import type { ChannelsSummary, TelegramBot, TelegramStatus } from '../contract'
 
 type DrawerKind = null | 'telegram' | 'whatsapp' | 'gowa' | 'calcom' | 'alerts'
 
@@ -37,17 +38,51 @@ function WebhookCopyRow({ label, path }: { label: string; path: string }) {
   )
 }
 
+/** Nobody checks these connections but the owner. */
+const TryItYourself = () => (
+  <p className="text-xs text-muted-foreground">
+    Aplikasi ini belum memeriksa sambungannya. Cobalah: kirim pesan ke nomor ini dari HP lain, lalu lihat apakah pesannya muncul di Kotak Masuk dan terjawab.
+  </p>
+)
+
+const TELEGRAM_BADGE: Record<TelegramStatus['state'], { label: string; variant: 'success' | 'warning' | 'secondary' | 'destructive' }> = {
+  none: { label: 'Belum dihubungkan', variant: 'secondary' },
+  connected: { label: 'Terhubung', variant: 'success' },
+  elsewhere: { label: 'Terhubung ke alamat lain', variant: 'warning' },
+  unregistered: { label: 'Belum terhubung', variant: 'warning' },
+  unsecured: { label: 'Perlu dihubungkan ulang', variant: 'warning' },
+  refused: { label: 'Token ditolak', variant: 'destructive' },
+  unreachable: { label: 'Tersimpan, belum diperiksa', variant: 'warning' },
+}
+
+const PROBLEM_BADGE = { label: 'Ada masalah', variant: 'warning' } as const
+
+/** What the owner should know and do, when the bot does not simply work. */
+function telegramNotice({ state, host, problem, missesPresses }: TelegramStatus): string | null {
+  switch (state) {
+    case 'elsewhere': return `Pesan untuk bot ini dikirim ke ${host ?? 'alamat lain'}, bukan ke sini. Tekan "Hubungkan ulang" kalau pesannya harus masuk ke sini.`
+    case 'unregistered': return 'Pesan pelanggan belum masuk ke sini. Tekan "Hubungkan ulang".'
+    case 'unsecured': return 'Sambungan lama ini tidak punya pengaman, jadi pesannya belum diterima. Biasanya pengaman terpasang sendiri begitu ada pesan masuk. Supaya pasti, tekan "Hubungkan ulang".'
+    case 'refused': return 'Telegram tidak mengenal token ini lagi. Ambil token baru di @BotFather, lalu tekan "Ganti token".'
+    case 'unreachable': return 'Telegram tidak bisa dihubungi, jadi sambungannya belum bisa diperiksa. Muat ulang halaman ini nanti.'
+    case 'connected': return problem ?? (missesPresses ? 'Tombol menu belum sampai ke aplikasi ini. Tekan "Hubungkan ulang".' : null)
+    default: return null
+  }
+}
+
 export default function ChannelsPage() {
   const { data } = useQuery({
     queryKey: ['sapabot', 'channels'],
     queryFn: () => request<ChannelsSummary>('/api/admin/sapabot/channels'),
   })
 
-  const { data: webhook } = useQuery({
-    queryKey: ['sapabot', 'channels', 'telegram-webhook'],
-    queryFn: () => request<{ missesPresses: boolean | null }>('/api/admin/sapabot/channels/telegram-webhook'),
-    enabled: data?.telegram.configured === true,
+  const { data: telegram, isPending: checkingTg } = useQuery({
+    queryKey: ['sapabot', 'channels', 'telegram'],
+    queryFn: () => request<TelegramStatus>('/api/admin/sapabot/channels/telegram'),
   })
+
+  const telegramWorks = telegram?.state === 'connected' && !telegram.problem
+  const telegramBadge = telegram && (telegram.problem ? PROBLEM_BADGE : TELEGRAM_BADGE[telegram.state])
 
   const [drawer, setDrawer] = useState<DrawerKind>(null)
   const [saving, setSaving] = useState(false)
@@ -55,7 +90,8 @@ export default function ChannelsPage() {
 
   // Telegram fields
   const [tgToken, setTgToken] = useState('')
-  const [tgSecret, setTgSecret] = useState('')
+  const [reconnecting, setReconnecting] = useState(false)
+  const [askDisconnect, setAskDisconnect] = useState(false)
   const [tgOwnerChatId, setTgOwnerChatId] = useState('')
 
   // WhatsApp Cloud fields
@@ -83,8 +119,6 @@ export default function ChannelsPage() {
   function openDrawer(kind: Exclude<DrawerKind, null>) {
     if (kind === 'telegram') {
       setTgToken('')
-      setTgSecret('')
-      setTgOwnerChatId(data?.telegram.ownerTelegramChatId ?? '')
     } else if (kind === 'whatsapp') {
       setWaPhoneId(data?.whatsapp.phoneNumberId ?? '')
       setWaAccessToken('')
@@ -108,16 +142,33 @@ export default function ChannelsPage() {
     setDrawer(kind)
   }
 
+  async function connectTelegram(token?: string) {
+    const { bot } = await request<{ bot: TelegramBot }>('/api/admin/sapabot/channels/telegram', 'POST', { token })
+    toast.success(`Terhubung ke ${bot.name} (@${bot.username}).`)
+  }
+
+  async function reconnectTelegram() {
+    setReconnecting(true)
+    try {
+      await connectTelegram()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menghubungkan bot.')
+    } finally {
+      setReconnecting(false)
+    }
+  }
+
+  async function disconnectTelegram() {
+    await request('/api/admin/sapabot/channels/telegram', 'DELETE', {})
+    toast.success('Bot Telegram diputus.')
+  }
+
   async function saveDrawer() {
     if (!drawer) return
     setSaving(true)
     try {
       if (drawer === 'telegram') {
-        const changes: Record<string, unknown> = { 'sapabot.ownerTelegramChatId': tgOwnerChatId.trim() }
-        if (tgToken.trim()) changes['sapabot.telegramBotToken'] = tgToken.trim()
-        if (tgSecret.trim()) changes['sapabot.telegramWebhookSecret'] = tgSecret.trim()
-        await request('/api/admin/settings/sapabot-channels', 'PUT', { changes })
-        toast.success('Pengaturan Telegram disimpan.')
+        await connectTelegram(tgToken.trim())
       } else if (drawer === 'whatsapp') {
         const changes: Record<string, unknown> = { 'sapabot.waPhoneNumberId': waPhoneId.trim() }
         if (waAccessToken.trim()) changes['sapabot.waAccessToken'] = waAccessToken.trim()
@@ -178,7 +229,7 @@ export default function ChannelsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Koneksi Kanal"
-        description="Hubungkan Telegram, WhatsApp Cloud API, GOWA, dan Cal.com langsung dari halaman ini."
+        description="Hubungkan Telegram, WhatsApp Cloud API, GOWA, dan Cal.com dari halaman ini."
       />
 
       {data && (
@@ -210,29 +261,44 @@ export default function ChannelsPage() {
                 <Send className="h-4 w-4 text-sky-600" />
                 <h2 className="font-semibold">Telegram Bot</h2>
               </div>
-              <Badge variant={data?.telegram.configured ? 'success' : 'secondary'}>
-                {data?.telegram.configured ? 'Terhubung' : 'Belum diatur'}
-              </Badge>
+              {telegramBadge && <Badge variant={telegramBadge.variant}>{telegramBadge.label}</Badge>}
+              {checkingTg && <Badge variant="secondary">Memeriksa…</Badge>}
             </div>
-            <p className="text-sm text-muted-foreground">
-              Ideal untuk uji coba cepat, dukungan pelanggan Telegram, dan notifikasi handoff/watchdog ke pemilik.
-            </p>
-            <WebhookCopyRow label="Webhook URL (setWebhook)" path="/api/webhooks/telegram" />
-            {webhook?.missesPresses && (
-              <p className="rounded border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs">
-                Webhook Telegram ini tidak mengirim tekanan tombol menu ke SapaBot. Panggil <code>setWebhook</code> lagi
-                dengan <code className="break-all">allowed_updates=["message","callback_query"]</code>.
+            {telegram?.bot && (
+              <p className="text-sm">
+                <span className="font-medium">{telegram.bot.name}</span>{' '}
+                <a className="text-primary underline-offset-4 hover:underline" href={`https://t.me/${telegram.bot.username}`} target="_blank" rel="noreferrer">
+                  @{telegram.bot.username}
+                </a>
               </p>
+            )}
+            <p className="text-sm text-muted-foreground">
+              Pelanggan menulis ke bot Telegram Anda, dan pesannya masuk ke Kotak Masuk. Bot yang sama bisa mengirim pemberitahuan ke Anda.
+            </p>
+            {telegram && telegramNotice(telegram) && (
+              <p className="rounded border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs">{telegramNotice(telegram)}</p>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant={data?.telegram.configured ? 'outline' : 'default'} onClick={() => openDrawer('telegram')}>
-              <Settings className="mr-1.5 h-3.5 w-3.5" />
-              Atur Telegram
-            </Button>
+            {telegram?.state === 'none' ? (
+              <Button size="sm" onClick={() => openDrawer('telegram')}>
+                <Plug className="mr-1.5 h-3.5 w-3.5" />
+                Hubungkan Telegram
+              </Button>
+            ) : telegram && (
+              <>
+                {telegram.state !== 'refused' && (
+                  <Button size="sm" variant={telegramWorks ? 'outline' : 'default'} onClick={reconnectTelegram} disabled={reconnecting}>
+                    {reconnecting ? 'Menghubungkan…' : 'Hubungkan ulang'}
+                  </Button>
+                )}
+                <Button size="sm" variant={telegram.state === 'refused' ? 'default' : 'outline'} onClick={() => openDrawer('telegram')}>Ganti token</Button>
+                <Button size="sm" variant="outline" onClick={() => setAskDisconnect(true)}>Putuskan</Button>
+              </>
+            )}
             {data?.telegram.ownerAlertReady && (
               <Button variant="outline" size="sm" onClick={testTelegram} disabled={testingTg}>
-                {testingTg ? 'Mengirim…' : 'Kirim Tes'}
+                {testingTg ? 'Mengirim…' : 'Kirim tes ke pemilik'}
               </Button>
             )}
           </div>
@@ -246,14 +312,15 @@ export default function ChannelsPage() {
                 <MessageCircle className="h-4 w-4 text-emerald-600" />
                 <h2 className="font-semibold">WhatsApp Cloud API (Meta)</h2>
               </div>
-              <Badge variant={data?.whatsapp.configured ? 'success' : 'secondary'}>
-                {data?.whatsapp.configured ? 'Terhubung' : 'Belum diatur'}
+              <Badge variant={data?.whatsapp.configured ? 'warning' : 'secondary'}>
+                {data?.whatsapp.configured ? 'Tersimpan, belum diperiksa' : 'Belum diatur'}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
               API resmi Meta tanpa perantara BSP. Verifikasi GET & tanda tangan HMAC-SHA256 otomatis aktif.
             </p>
             <WebhookCopyRow label="Callback URL (Meta App Dashboard)" path="/api/webhooks/whatsapp" />
+            {data?.whatsapp.configured && <TryItYourself />}
           </div>
           <div>
             <Button size="sm" variant={data?.whatsapp.configured ? 'outline' : 'default'} onClick={() => openDrawer('whatsapp')}>
@@ -271,14 +338,15 @@ export default function ChannelsPage() {
                 <Smartphone className="h-4 w-4 text-emerald-600" />
                 <h2 className="font-semibold">GOWA (WhatsApp Web Multidevice)</h2>
               </div>
-              <Badge variant={data?.gowa.configured ? 'success' : 'secondary'}>
-                {data?.gowa.configured ? 'Terhubung' : 'Belum diatur'}
+              <Badge variant={data?.gowa.configured ? 'warning' : 'secondary'}>
+                {data?.gowa.configured ? 'Tersimpan, belum diperiksa' : 'Belum diatur'}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
               Integrasi self-hosted go-whatsapp-web-multidevice: mendukung anti-replay HMAC, auto-pause saat pemilik membalas dari HP (<code>is_from_me</code>), dan alert saat koneksi terputus.
             </p>
             <WebhookCopyRow label="WHATSAPP_WEBHOOK URL" path="/api/webhooks/gowa" />
+            {data?.gowa.configured && <TryItYourself />}
             {data?.gowa.baseUrl && (
               <p className="text-xs text-muted-foreground">
                 Server: <code>{data.gowa.baseUrl}</code>
@@ -331,52 +399,47 @@ export default function ChannelsPage() {
       <FormSheet
         open={drawer === 'telegram'}
         onOpenChange={open => { if (!open) setDrawer(null) }}
-        title="Pengaturan Telegram Bot"
-        description="Buat bot lewat @BotFather, tempel token di sini, lalu daftarkan Webhook URL di Telegram."
-        dirty={Boolean(tgToken || tgSecret || tgOwnerChatId !== (data?.telegram.ownerTelegramChatId ?? ''))}
+        title="Hubungkan bot Telegram"
+        description="Aplikasi memeriksa token, lalu menyambungkan bot ke sini. Anda tidak perlu mengatur alamat apa pun."
+        dirty={Boolean(tgToken)}
         busy={saving}
+        submitLabel={saving ? 'Menghubungkan…' : 'Hubungkan'}
         onSubmit={saveDrawer}
       >
         <div className="space-y-4">
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            <li>Di Telegram, buka <a className="text-primary underline-offset-4 hover:underline" href="https://t.me/BotFather" target="_blank" rel="noreferrer">@BotFather</a> dan kirim <code>/newbot</code>.</li>
+            <li>Ikuti petunjuknya sampai Anda mendapat token.</li>
+            <li>Salin token itu, tempel di sini, lalu tekan Hubungkan.</li>
+          </ol>
           <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="tg-token">
-              Bot Token {data?.telegram.hasBotToken && <Badge variant="success" className="ml-1 text-[10px]">Tersimpan</Badge>}
-            </label>
+            <label className="text-sm font-medium" htmlFor="tg-token">Token bot</label>
             <input
               id="tg-token"
               type="password"
+              autoComplete="off"
+              required
               value={tgToken}
               onChange={e => setTgToken(e.target.value)}
-              placeholder={data?.telegram.hasBotToken ? 'Kosongkan untuk pertahankan token lama' : '123456:ABC-DEF…'}
+              placeholder="123456789:ABC-DEF…"
               className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              aria-describedby="tg-token-hint"
             />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="tg-secret">
-              Webhook Secret (opsional) {data?.telegram.hasWebhookSecret && <Badge variant="success" className="ml-1 text-[10px]">Tersimpan</Badge>}
-            </label>
-            <input
-              id="tg-secret"
-              type="password"
-              value={tgSecret}
-              onChange={e => setTgSecret(e.target.value)}
-              placeholder="Cocok dengan parameter secret_token di setWebhook"
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="tg-owner">Chat ID Pemilik (untuk alert handoff)</label>
-            <input
-              id="tg-owner"
-              type="text"
-              value={tgOwnerChatId}
-              onChange={e => setTgOwnerChatId(e.target.value)}
-              placeholder="Contoh: 123456789"
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            />
+            <p id="tg-token-hint" className="text-xs text-muted-foreground">
+              Token ini seperti kata sandi: jangan dibagikan. Kalau bot ini sedang dipakai aplikasi lain, pesannya pindah ke sini.
+            </p>
           </div>
         </div>
       </FormSheet>
+      <ConfirmDialog
+        open={askDisconnect}
+        onOpenChange={setAskDisconnect}
+        title="Putuskan bot Telegram?"
+        description="Pesan pelanggan di Telegram tidak masuk lagi, dan pemberitahuan lewat Telegram berhenti. Percakapan lama tetap ada. Untuk menyambungkan lagi, Anda perlu token dari @BotFather."
+        confirmLabel="Putuskan"
+        destructive
+        onConfirm={disconnectTelegram}
+      />
 
       <FormSheet
         open={drawer === 'whatsapp'}

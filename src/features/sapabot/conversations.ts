@@ -31,7 +31,7 @@ export const SPAM_SNOOZE_MS = 60 * 60 * 1000 // 1 hour
 const TOO_LATE_MS = 23 * 60 * 60 * 1000
 /** A channel tries again within minutes. A fixed reply that is older was sent, even when the agent does not know it. */
 const RETRY_MS = 10 * 60 * 1000
-/** At most one "we cannot answer this" per conversation in this time. */
+/** At most one "we cannot answer this", and one "we read only text", per conversation in this time. */
 const FALLBACK_EVERY_MS = 10 * 60 * 1000
 export const DAILY_CAP_SNOOZE_MS = 12 * 60 * 60 * 1000 // 12 hours
 export const DAILY_TURN_CAP = 60
@@ -150,8 +150,8 @@ export function appendMessage(sql: SqlStorage, input: AppendMessageInput): strin
 function insertMessage(sql: SqlStorage, input: AppendMessageInput & { id: string; createdAt: number }): boolean {
   const { rowsWritten } = sql.exec(
     `INSERT OR IGNORE INTO sb_messages
-       (id, conversation_id, role, content, tool_calls_json, model_used, input_tokens, output_tokens, cached_input_tokens, audio_seconds, image_count, cost_usd, created_at, auto_ref)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, conversation_id, role, content, tool_calls_json, model_used, input_tokens, output_tokens, cached_input_tokens, audio_seconds, image_count, cost_usd, created_at, auto_ref, media_ref)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     input.id,
     input.conversationId,
     input.role,
@@ -166,6 +166,7 @@ function insertMessage(sql: SqlStorage, input: AppendMessageInput & { id: string
     input.costUsd ?? 0,
     input.createdAt,
     input.autoRef ?? null,
+    input.mediaRef ?? null,
   )
   return rowsWritten > 0
 }
@@ -199,7 +200,7 @@ function receive(sql: SqlStorage, input: ReceiveInput, hasAi: boolean, now: numb
   }
   const store = (autoRef: string | null, content = input.content) => {
     if (before) return
-    insertMessage(sql, { id: messageId, conversationId: conv.id, role: 'user', content, createdAt, autoRef })
+    insertMessage(sql, { id: messageId, conversationId: conv.id, role: 'user', content, createdAt, autoRef, mediaRef: input.photoId })
     // A late message keeps its own time in the thread, and still brings the conversation to the top of the Inbox.
     touchConversation(sql, conv.id, now)
   }
@@ -216,14 +217,16 @@ function receive(sql: SqlStorage, input: ReceiveInput, hasAi: boolean, now: numb
 
   // The pause that this message itself began, before the agent stopped: its answer is still to be sent.
   const ownPause = !!before?.auto_ref && [SPAM_SNOOZE_MS, DAILY_CAP_SNOOZE_MS].some(ms => conv.paused_until === before.created_at + ms)
+  const paused = ownPause ? getSetting(sql, 'sapabot.botPaused') : isBotPaused(sql, conv.id, now)
   const answer = answerWithin(
-    { channel: input.channel, text: input.content, typed: input.typed, press: input.press, first: isNew || before?.created_at === conv.started_at },
+    { channel: input.channel, text: input.content, typed: input.typed, unreadable: input.unreadable, press: input.press, first: isNew || before?.created_at === conv.started_at },
     withMenuOnScreen(sql, conv.id, input.auto),
     {
       entries: activeEntries(sql),
       hasAi,
       escalationKeywords: getSetting(sql, 'sapabot.escalationKeywords').split(','),
-      paused: ownPause ? getSetting(sql, 'sapabot.botPaused') : isBotPaused(sql, conv.id, now),
+      toldUnreadable: input.unreadable !== undefined && isRecentlySent(sql, conv.id, 'unreadable', now, messageId),
+      paused,
       now,
     },
   )
@@ -237,22 +240,24 @@ function receive(sql: SqlStorage, input: ReceiveInput, hasAi: boolean, now: numb
       return 'paused'
     }
     if (answer.handledBy) return answer.toBuffer ? 'answer' : 'done'
+    if (input.unreadable !== undefined && !paused) return 'done'
     if (!answer.toBuffer) return 'paused'
     if (before || !input.typed || !isRepeatSpam(sql, conv.id, input.content)) return 'answer'
     setConversationPausedUntil(sql, conv.id, now + SPAM_SNOOZE_MS)
     return 'paused'
   }
   const result = { ...received, next: next(), auto: answer.state }
-  store(answer.handledBy, input.press === undefined ? input.content : answer.choice?.label)
+  store(answer.handledBy ?? (input.unreadable === undefined ? null : 'unreadable'), input.press === undefined ? input.content : answer.choice?.label)
 
   const sends = answer.limit === 'day' ? [{ ref: 'limit', text: DAILY_CAP_MESSAGE, rows: [] }] : answer.sends
   const replies = storeReplies(sql, conv.id, messageId, sends, now, !before)
-  if (answer.choice && !before) countUse(sql, answer.choice.ref, now)
+  // The text of an option that calls the team or the AI carries the option's own ref: `storeReplies` counted it.
+  if (answer.choice && !before && sends.every(send => send.ref !== answer.choice!.ref)) countUse(sql, answer.choice.ref, now)
   const reason = answer.choice ? `Pilihan "${answer.choice.label}"` : 'Kata kunci eskalasi'
   return {
     ...result,
     replies,
-    dropWaiting: !hasAi && result.next === 'done' && replies.length > 0,
+    dropWaiting: !hasAi && result.next === 'done' && replies.length > 0 && input.unreadable === undefined,
     alert: answer.callHuman ? openTicket(sql, conv, reason, input.content) : null,
   }
 }
@@ -285,10 +290,7 @@ export function answerWithoutAi(storage: DurableObjectStorage, input: NoAnswerIn
     const { conversationId, failed } = input
     const conv = getConversationById(sql, conversationId)
     const auto = withMenuOnScreen(sql, conversationId, input.auto)
-    const isRecent = () => sql.exec(
-      "SELECT 1 FROM sb_messages WHERE conversation_id = ? AND created_at > ? AND auto_ref = 'fallback' LIMIT 1", conversationId, now - FALLBACK_EVERY_MS,
-    ).toArray().length > 0
-    if (!conv || isBotPaused(sql, conversationId, now) || (!failed && isRecent())) return { replies: [], alert: null, auto }
+    if (!conv || isBotPaused(sql, conversationId, now) || (!failed && isRecentlySent(sql, conversationId, 'fallback', now))) return { replies: [], alert: null, auto }
 
     const { sends, state } = noAnswer(failed ? null : getSetting(sql, 'sapabot.fallbackMessage'), auto, { entries: activeEntries(sql), now })
     const replies = storeReplies(sql, conversationId, `${input.messageId}:unanswered`, sends, now, true)
@@ -296,6 +298,14 @@ export function answerWithoutAi(storage: DurableObjectStorage, input: NoAnswerIn
     const alert = failed || conv.open_ticket_id ? null : openTicket(sql, conv, 'Pesan belum terjawab', input.text)
     return { replies, alert, auto: { ...auto, ...state, last: null, found: null } }
   })
+}
+
+/** Whether the bot sent this fixed text within the last 10 minutes, other than as the answer to `messageId`. */
+function isRecentlySent(sql: SqlStorage, conversationId: string, ref: string, now: number, messageId = ''): boolean {
+  return sql.exec(
+    "SELECT 1 FROM sb_messages WHERE conversation_id = ? AND created_at > ? AND auto_ref = ? AND role = 'assistant' AND id != ? LIMIT 1",
+    conversationId, now - FALLBACK_EVERY_MS, ref, `${messageId}:reply0`,
+  ).toArray().length > 0
 }
 
 /**
@@ -358,7 +368,11 @@ type RawMessage = {
   created_at: number
   auto_ref: string | null
   send_error: string | null
+  media_ref: string | null
 }
+
+/** Up to v0.1.2 a photo was stored with an address that nobody could open. */
+const withoutOldPhoto = (content: string) => content.replace(/\n?\[IMAGE_URL: [^\]]*\]/g, '')
 
 export function lastMessages(sql: SqlStorage, conversationId: string, limit = 20): MessageRow[] {
   const rows = sql
@@ -369,14 +383,21 @@ export function lastMessages(sql: SqlStorage, conversationId: string, limit = 20
     )
     .toArray()
     .reverse()
-  return rows.map(r => ({ ...r, role: r.role as MessageRow['role'] }))
+  return rows.map(r => ({ ...r, content: withoutOldPhoto(r.content), role: r.role as MessageRow['role'] }))
 }
 
 /** The last messages as the Inbox shows them: with the names of the auto replies behind them. */
 export function threadMessages(sql: SqlStorage, conversationId: string, limit: number): ThreadMessage[] {
   const rows = lastMessages(sql, conversationId, limit)
   const names = namesOf(sql, rows.flatMap(row => row.auto_ref ?? []))
-  return rows.map(row => ({ ...row, auto_name: names.get(row.auto_ref ?? '') ?? null }))
+  return rows.map(({ media_ref, ...row }) => ({ ...row, has_photo: media_ref !== null, auto_name: names.get(row.auto_ref ?? '') ?? null }))
+}
+
+/** Telegram's id of the photo in a message of this conversation. */
+export function photoOf(sql: SqlStorage, conversationId: string, messageId: string): string | null {
+  return sql
+    .exec<{ media_ref: string | null }>('SELECT media_ref FROM sb_messages WHERE id = ? AND conversation_id = ?', messageId, conversationId)
+    .toArray()[0]?.media_ref ?? null
 }
 
 const normalized = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -532,7 +553,7 @@ export function listConversations(
 
   return rows.map(r => ({
     ...toConv(r),
-    last_message: r.last_message,
+    last_message: r.last_message && withoutOldPhoto(r.last_message),
     last_role: r.last_role,
     message_count: Number(r.message_count ?? 0),
     is_paused: Boolean(r.paused_until && r.paused_until > now),

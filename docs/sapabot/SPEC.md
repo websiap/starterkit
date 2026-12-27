@@ -78,7 +78,7 @@ All tables live in `SapabotDb` via `sapabot_NNNN_*` migrations:
 
 - **Core messaging**:
   - `sb_conversations` (`id`, `channel`, `channel_user_id`, `display_name`, `started_at`, `last_message_at`, `paused_until`, `open_ticket_id`, `metadata_json`, `wa_user_id`, `UNIQUE(channel, channel_user_id)`; `wa_user_id` is unique where it is set)
-  - `sb_messages` (`id`, `conversation_id`, `role` `'user'|'assistant'|'owner'|'tool'`, `content`, `tool_calls_json`, `model_used`, `input_tokens`, `output_tokens`, `cached_input_tokens`, `audio_seconds`, `image_count`, `cost_usd`, `created_at`)
+  - `sb_messages` (`id`, `conversation_id`, `role` `'user'|'assistant'|'owner'|'tool'`, `content`, `tool_calls_json`, `model_used`, `input_tokens`, `output_tokens`, `cached_input_tokens`, `audio_seconds`, `image_count`, `cost_usd`, `created_at`, `media_ref`: the Telegram `file_id` of a photo, never sent to the browser)
 - **CRM & Support**:
   - `sb_leads` (`id`, `conversation_id`, `name`, `contact`, `channel_user_id`, `intent`, `notes`, `status` `'new'|'contacted'|'sold'|'lost'`, `metadata_json`, `created_at`, `updated_at`)
   - `sb_tickets` (`id`, `conversation_id`, `category` `'billing'|'product'|'complaint'|'other'`, `summary`, `transcript`, `status` `'open'|'resolved'`, `resolved_at`, `resolved_by_user_id` FK `users ON DELETE SET NULL`, `created_at`)
@@ -111,7 +111,11 @@ All tables live in `SapabotDb` via `sapabot_NNNN_*` migrations:
 All channels implement a shared `ChannelAdapter` contract (`parseIncoming`, `sendReply`, `window24h`), so adding more channels later requires only a new adapter and webhook route.
 
 **MVP Channels (Phase 3):**
-- `POST /api/webhooks/telegram`: Telegram Bot webhook with `X-Telegram-Bot-Api-Secret-Token` check + token masking on file URLs.
+- `POST /api/webhooks/telegram`: takes in only what carries the secret (`X-Telegram-Bot-Api-Secret-Token`); nothing at all while no secret is stored.
+  - **Connecting** (`channels/telegram-connection.ts`): the owner pastes the token on Koneksi Kanal. The app checks it with `getMe`, registers the address of the page with `setWebhook`, a secret of its own, and only the updates it reads, and saves token and secret only after both answers. "Terhubung" is asked from Telegram at each visit (`getWebhookInfo`), never stored. "Putuskan" removes the webhook too, unless it points to another installation.
+  - **Installations up to v0.1.2 without a secret** get one by themselves: the first refused call makes the app ask Telegram which address is registered, and only when that is the address that was called, it registers it again with a secret and answers 503. Telegram delivers the message again, now with the secret. A copy of the database never takes the bot away. After a failure it waits 60 seconds. Until it worked, Ringkasan and Koneksi Kanal say so.
+  - No error, log, or answer holds the token (`telegramFetch`).
+- WhatsApp Cloud API and GOWA are not checked by the app: Koneksi Kanal says `Tersimpan, belum diperiksa`, never "Terhubung".
 - `GET/POST /api/webhooks/whatsapp`: WhatsApp Cloud API (Meta) verification + HMAC-SHA256 signature check + `GET /api/webhooks/whatsapp/media/:id` signed media proxy.
 - `POST /api/webhooks/gowa`: GOWA (`go-whatsapp-web-multidevice`) webhook with `X-Webhook-Signature-256` (`<timestamp>.<rawBody>` HMAC-SHA256 + anti-replay window); ignores group JIDs (`@g.us`) by default and events with `source: "api"` (the bot's own messages); maps `payload.is_from_me = true` to `isOwnerMessage` (auto-pauses bot for 1h when owner replies from phone/WA Web); triggers owner alert on `device.disconnected`, `device.logged_out`, or `device.temporary_ban`. Replies sent via `POST <gowa_base_url>/send/message` with Basic Auth + optional `X-Device-Id`.
 
@@ -156,8 +160,9 @@ Messages of one conversation are taken in one at a time, in order of arrival. A 
   - Deduped by `(kind, fingerprint)` so dismissed ideas never recur.
   - **Manual** (owner clicks Terapkan/Abaikan) or **Copilot** (auto-applies safe suggestions nightly).
 - **Automated Follow-up**: 1 gentle follow-up per conversation ever (`sb_followup_sends` PK claim) for idle 3–20h threads where bot spoke last and `sale_opportunity = 1` or the customer wrote in ≥ 4 exchanges. Respects global pause & daily cap (default 30/day).
+- **Start**: `afterWrite` plans the recurring jobs and sets the alarm at the first write after the object starts (`startJobs`): after setup, an update, and a restore (a backup holds the rows of `sb_jobs`, not the alarm). A recurring job that failed for good is planned again. Finished jobs are deleted after 7 days.
 - **Watchdog**: if ≥ 3 failed assistant replies in 30 minutes, alerts owner (6h throttle).
-- **Auto-Purge**: deletes `sb_messages` older than 90 days nightly.
+- **Auto-Purge**: deletes `sb_messages` older than 90 days nightly, the oldest first, 500 in a write and at most 6,000 a night, so the first night of an old installation stays within the Free Plan. A conversation with an open ticket keeps its messages.
 
 ---
 
@@ -307,7 +312,11 @@ Messages of one conversation are handled one at a time, in order of arrival. An 
 9. **Otherwise** the message waits in the buffer and goes to the AI, as today, or to 7.6 when there is no AI.
 
 - Steps 5 to 8 answer at once; only step 9 waits for the buffer (`bufferSeconds`).
-- Only typed text takes steps 6 to 8. A message with audio or an image goes to step 9.
+- Only typed text takes steps 6 to 8. A transcribed voice note goes to step 9.
+- **What the app cannot read** (sticker, photo, video, document, location, contact, a voice note that nothing transcribed) is stored as a line such as `(pelanggan mengirim stiker: 👍)`, with the caption under it.
+  - Without a caption no keyword and no AI sees it. The customer gets `Maaf, asisten otomatis kami belum bisa membaca stiker. Silakan tulis pesan Anda dalam bentuk teks.` (`auto_ref = 'unreadable'`), at most once in 10 minutes, and no ticket. A new customer gets the first-message entry instead, when there is one.
+  - With a caption it goes to step 9, and the prompt says that the AI cannot see the rest.
+  - A photo from Telegram has the button `Lihat foto` in the Inbox: `/api/sapabot/inbox/:id/photo` fetches it from Telegram for signed-in staff. Nothing is stored. Photos from WhatsApp and GOWA cannot be opened.
 - Text already waiting in the buffer when a fixed reply goes out is still answered by the AI (it may hold another question). Without AI it is dropped from the buffer: the customer has just had an answer.
 - Before an AI turn starts and again before its answer is sent, the pauses are checked. In a paused conversation the answer is neither sent nor stored.
 - A WhatsApp message that is older than 23 hours on arrival is stored and not answered (7.7).
@@ -318,7 +327,7 @@ Messages of one conversation are handled one at a time, in order of arrival. An 
 - **Mode**, one per reply or menu: `Mengandung kata` (default: the keyword appears as whole words, so "harga" matches "berapa harga kopi" and not "seharga" or "harganya"), `Sama persis` (the whole message is the keyword), `Mengandung` (anywhere, also inside a word).
 - **Several keywords**: any one is enough.
 - **Two that match**: the list is checked from top to bottom and the first match is the only one sent. Staff change the order with up and down buttons. The page warns, without refusing, when a keyword is also in an entry above: `Kata kunci "{kata}" juga ada di "{nama}", yang dicek lebih dulu.`
-- **Escalation keywords** (`sapabot.escalationKeywords`) go first: a message that contains one as whole words skips steps 7 and 8, unless the keyword that would match itself contains the escalation keyword (staff then answered it on purpose). With AI it goes on as today; without AI it calls a human (7.5).
+- **Escalation keywords** (`sapabot.escalationKeywords`) go first: a message that contains one as whole words skips steps 7 and 8, unless the keyword that would match itself contains the escalation keyword (staff then answered it on purpose). With AI it goes on as today; without AI it calls a human (7.5). The default list holds the natural forms ("mau bicara sama admin", "minta CS", "admin dong"); `NOT_STAFF` in `auto/decide.ts` leaves out what only looks like one ("biaya admin", "bicara sama orang tua").
 - **After "hand over to the AI"**: for 30 minutes only `Sama persis` entries match, so the customer's question reaches the AI and "menu" still works.
 
 ### 7.5 Menus

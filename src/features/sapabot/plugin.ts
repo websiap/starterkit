@@ -1,4 +1,4 @@
-import { definePlugin, read, write, type RpcOf } from '@/server/plugin'
+import { definePlugin, read, steps, write, type RpcOf } from '@/server/plugin'
 import { migrations } from './schema'
 import * as sapabot from './server'
 import * as kbDocs from './kb/docs'
@@ -11,7 +11,8 @@ import type { PreviewInput } from './auto/preview'
 import * as live from './live'
 import * as autoDb from './automation/db'
 import { runAlarm } from './automation/runner'
-import { ensureRecurringJobs, getNextNightlyRunAt, rescheduleNightlyJob } from './jobs'
+import { ensureRecurringJobs, forgetOldJobs, getNextNightlyRunAt, rescheduleNightlyJob, startJobs } from './jobs'
+import * as telegram from './channels/telegram-connection'
 import * as campaigns from './campaigns'
 import * as costs from './costs'
 import { getSetting } from '@/features/settings/read'
@@ -35,7 +36,7 @@ import type {
 
 const plugin = definePlugin({
   name: 'sapabot',
-  after: ['auth'],
+  after: ['auth', 'settings'],
   migrations,
   rowlessTables: ['sb_rate', 'sb_chunk_vectors', 'sb_vector_deletes'],
   serverApi: {
@@ -52,7 +53,8 @@ const plugin = definePlugin({
   webSocketMessage({ sql }, socket) {
     live.receiveStaff(sql, socket)
   },
-  afterWrite({ state }, method) {
+  afterWrite({ state, storage, sql }, method) {
+    startJobs(storage, () => getSetting(sql, 'sapabot.nightlyHourWib'))
     live.broadcastAfterWrite(state, method)
   },
   alarm(ctx) {
@@ -65,6 +67,11 @@ const plugin = definePlugin({
     sapabotChannelConfig: read(ctx => sapabot.getChannelConfig(ctx)),
     sapabotCalcomConfig: read(ctx => sapabot.getCalcomConfig(ctx)),
     sapabotChannelsSummary: read(ctx => sapabot.getChannelsSummary(ctx)),
+    sapabotConnectTelegram: steps((ctx, origin: string, pasted: string | null, userId: number | null) =>
+      telegram.connectTelegram(ctx, origin, pasted, userId),
+    ),
+    sapabotDisconnectTelegram: steps((ctx, origin: string, userId: number | null) => telegram.disconnectTelegram(ctx, origin, userId)),
+    sapabotSecureTelegram: steps((ctx, host: string) => telegram.secureTelegram(ctx, host)),
     sapabotQueueOwnerMail: write(({ storage }, to: string, alert: { subject: string; body: string }) =>
       sapabot.queueOwnerMail(storage, to, alert),
     ),
@@ -115,6 +122,7 @@ const plugin = definePlugin({
       convs.lastMessages(sql, conversationId, limit),
     ),
     sapabotThread: read(({ sql }, conversationId: string, limit: number) => convs.threadMessages(sql, conversationId, limit)),
+    sapabotPhotoOf: read(({ sql }, conversationId: string, messageId: string) => convs.photoOf(sql, conversationId, messageId)),
     sapabotReceive: write(async (ctx, input: ReceiveInput) => convs.receiveMessage(ctx.storage, input, await sapabot.hasAi(ctx))),
     sapabotNoAnswer: write(({ storage }, input: NoAnswerInput) => convs.answerWithoutAi(storage, input)),
     sapabotSetSendError: write(({ sql }, messageId: string, error: string) => convs.setSendError(sql, messageId, error)),
@@ -235,9 +243,8 @@ const plugin = definePlugin({
     sapabotCountBotFailures: read(({ sql }, windowMs?: number, now?: number) =>
       autoDb.countRecentBotFailures(sql, windowMs, now),
     ),
-    sapabotPurgeOldMessages: write(({ sql }, now?: number, maxAgeMs?: number) =>
-      autoDb.purgeOldMessages(sql, now, maxAgeMs),
-    ),
+    sapabotPurgeOldMessages: write(({ sql }, limit?: number, now?: number) => autoDb.purgeOldMessages(sql, limit, now)),
+    sapabotForgetOldJobs: write(({ sql }) => forgetOldJobs(sql)),
 
     // Campaigns, Tracked Links, Costs, & Quick Agent Controls
     sapabotListSegments: read(({ sql }, now?: number) => campaigns.listSegments(sql, now)),

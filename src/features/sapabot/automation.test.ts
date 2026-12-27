@@ -6,6 +6,8 @@ import { analyzePendingConversations, parseInsightJson } from './automation/insi
 import { applySuggestion, autoApplyCopilot, runFlywheel } from './automation/flywheel'
 import { runFollowups } from './automation/followup'
 import { checkBotHealth } from './automation/watchdog'
+import { PURGE_AGE_MS } from './automation/db'
+import { saveTelegram } from './testing'
 
 async function configureFakeAi(cookie: string) {
   await call('/api/admin/settings/sapabot-ai', {
@@ -133,11 +135,7 @@ describe('sapabot Phase 6 automation (insights, flywheel, follow-up, watchdog, p
       cookie,
       body: { changes: { 'sapabot.followupEnabled': true } },
     })
-    await call('/api/admin/settings/sapabot-channels', {
-      method: 'PUT',
-      cookie,
-      body: { changes: { 'sapabot.telegramBotToken': '123:ABC' } },
-    })
+    await saveTelegram()
 
     const db = database(env)
     const conv = await db.sapabotGetOrCreateConv('telegram', '555', 'Rudi')
@@ -199,8 +197,7 @@ describe('sapabot Phase 6 automation (insights, flywheel, follow-up, watchdog, p
     const w2 = await checkBotHealth(env)
     expect(w2).toEqual({ failures: 3, alerted: false })
 
-    // Purge with 0ms maxAge removes all messages immediately
-    const purged = await db.sapabotPurgeOldMessages(Date.now() + 1000, 0)
+    const purged = await db.sapabotPurgeOldMessages(500, Date.now() + PURGE_AGE_MS + 1000)
     expect(purged).toBe(3)
     expect(await db.sapabotLastMessages(conv.id)).toHaveLength(0)
   })

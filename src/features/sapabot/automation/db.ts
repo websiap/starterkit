@@ -7,6 +7,14 @@ export const IDLE_FOR_INSIGHTS_MS = 3 * 60 * 60 * 1000 // 3h
 export const FOLLOWUP_MIN_IDLE_MS = 3 * 60 * 60 * 1000 // 3h
 export const FOLLOWUP_MAX_IDLE_MS = 20 * 60 * 60 * 1000 // 20h
 export const PURGE_AGE_MS = 90 * 24 * 60 * 60 * 1000 // 90 days
+/** Messages deleted in one write, so that customers' messages get in between. */
+export const PURGE_BATCH = 500
+/**
+ * Messages deleted in one night. One costs a row written, and at most one more for each index of the table, and the Free
+ * Plan has 100,000 a day for everything: the first night of an old installation may find years of messages, and must
+ * leave room for the next day's customers.
+ */
+export const PURGE_PER_NIGHT = 6_000
 export const MAX_LESSONS = 15
 
 // --- Insights & Customer Facts ----------------------------------------------
@@ -405,12 +413,18 @@ export function countRecentBotFailures(sql: SqlStorage, windowMs = 30 * 60 * 100
   )
 }
 
-export function purgeOldMessages(sql: SqlStorage, now = Date.now(), maxAgeMs = PURGE_AGE_MS): number {
-  const cutoff = now - maxAgeMs
-  const count =
-    sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_messages WHERE created_at < ?', cutoff).toArray()[0]?.n ?? 0
-  if (count > 0) {
-    sql.exec('DELETE FROM sb_messages WHERE created_at < ?', cutoff)
-  }
-  return count
+/**
+ * Deletes up to `limit` messages of more than 90 days ago, the oldest first, and says how many. The conversations with an
+ * open ticket keep theirs: the team still has to read them.
+ */
+export function purgeOldMessages(sql: SqlStorage, limit = PURGE_BATCH, now = Date.now()): number {
+  return sql.exec(
+    `DELETE FROM sb_messages WHERE rowid IN (
+       SELECT rowid FROM sb_messages
+       WHERE created_at < ? AND conversation_id NOT IN (
+         SELECT conversation_id FROM sb_tickets WHERE status = 'open' AND conversation_id IS NOT NULL)
+       ORDER BY created_at LIMIT ?)
+     RETURNING 1`,
+    now - PURGE_AGE_MS, limit,
+  ).toArray().length
 }

@@ -4,13 +4,16 @@ import { database } from '@/server/db'
 import { timingSafeEqualStr } from '@/features/sapabot/channels/shared'
 import { acknowledgeTelegramPress, parseTelegramUpdate, telegramPressId } from '@/features/sapabot/channels/telegram'
 
+/** Takes in only what carries the secret. Telegram delivers again whatever is refused. */
 export const POST: Handler<Env> = async (c) => {
-  const cfg = await database(c.env).sapabotChannelConfig()
-  if (cfg.telegramWebhookSecret) {
-    const provided = c.req.header('x-telegram-bot-api-secret-token') ?? ''
-    if (!timingSafeEqualStr(provided, cfg.telegramWebhookSecret)) {
-      return c.text('unauthorized', 401)
-    }
+  const db = database(c.env)
+  const cfg = await db.sapabotChannelConfig()
+  if (!cfg.telegramWebhookSecret) {
+    const secured = cfg.telegramBotToken !== '' && (await db.sapabotSecureTelegram(new URL(c.req.url).host))
+    return secured ? c.text('try again', 503) : c.text('unauthorized', 401)
+  }
+  if (!timingSafeEqualStr(c.req.header('x-telegram-bot-api-secret-token') ?? '', cfg.telegramWebhookSecret)) {
+    return c.text('unauthorized', 401)
   }
 
   const body = await c.req.json().catch(() => null)
