@@ -2,21 +2,22 @@
 
 Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sapabot/PLAN.md`.
 
-## Where the work stands (2026-12-26)
+## Where the work stands (2026-12-27)
 
 - **Branch and worktree**: `usecase/sapabot` at `../websiap-starterkit-sapabot`.
 - **Released**: `sapabot/v0.1.2`, tagged on 2026-12-24 (`880969eb42`): WhatsApp customers who hide their number (step 8.11a; SPEC section 5), not tried with a real account yet. It also holds steps 8.3 and 8.4, but no page for them. The Release workflow passed and uploaded the installer package. Before it `sapabot/v0.1.1` (`d3aeb1ab87`) and `sapabot/v0.1.0` (`32d0cea164`). None has a GitHub Release.
 - **Current goal**: "Balasan otomatis", fixed replies and menus without AI (SPEC section 7, approved by the user on 2026-12-23 with decisions 11 to 13; PLAN Phase 8).
-- **Done, committed, not pushed**: Public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account reads every conversation and lead; an admin adds staff on `/admin/users`. The notes of 0.1.3 are in `src/project/release-notes.md`.
-- **Pushed, not released**: the commits after `880969eb42` (steps 8.5 to 8.11, one commit per step).
+- **Pushed, not released**: public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account reads every conversation and lead; an admin adds staff on `/admin/users`. The notes of 0.1.3 are in `src/project/release-notes.md`.
+- **Also pushed, not released**: the other commits after `880969eb42` (steps 8.5 to 8.11, one commit per step), and `main` up to `03134bc360`.
   With them, replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox names them. An empty page offers an example per kind of business.
-- **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass (2026-12-26).
+- **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass on `35bf42c3d6` (2026-12-27).
+- **Being tried**: the Telegram part of step 8.12, by the user, on a throwaway installation of `35bf42c3d6` in `~/.cache/websiap-sapabot-try/` on the computer of that day (built app on port 5184 behind ngrok; `masuk.txt` there holds the sign-in). Only a rehearsal against a fake Telegram has passed so far.
 
 ## Next
 
 The user decides whether 0.1.3 is released from this branch before step 8.12: it would carry auto replies, which no real account has tried, and its notes describe them. It brings new migrations, so there is no way back to v0.1.2.
 
-PLAN step 8.12: try everything with the user's own Telegram, WhatsApp Cloud API, and GOWA accounts (TC-34), raise the Graph API version, and update `installer.json`. It cannot start without those accounts, and sends real messages: ask first.
+PLAN step 8.12: try everything with the user's own Telegram, WhatsApp Cloud API, and GOWA accounts (TC-34), raise the Graph API version, and update `installer.json`. WhatsApp Cloud API and GOWA cannot start without those accounts, and send real messages: ask first.
 
 Waiting for the user: corrections to the example texts in `niche-examples.ts`.
 
@@ -35,7 +36,12 @@ Waiting for the user: corrections to the example texts in `niche-examples.ts`.
 - **An install without an AI key** was silent up to v0.1.2. From the next release on, a message that nothing answers gets the text of `Pesan saat tidak ada jawaban` and opens a ticket.
 - **Telegram webhooks set with `allowed_updates: ["message"]`** never deliver presses. Koneksi Kanal says so; typed numbers work all the same.
 - **Agent state**: change it only through `updateState`, whose callback must not wait. Saving a copy read before an `await` is the bug that erased messages.
+- **A public try** serves the built app (`vite preview`), never the dev server, with `X_LOCAL_EXPLORER=false X_LOCAL_OBSERVABILITY=false`: otherwise `/cdn-cgi/local/explorer` hands the whole database to anyone, and request traces keep the bot token.
 - **Seen, not fixed**:
+  - The Telegram webhook takes in updates from anyone while no webhook secret is set, and the page calls the secret optional.
+  - SapaBot does not call `setWebhook`: the user does it by hand. "Terhubung" on Koneksi Kanal says only that a token is saved.
+  - A sticker, video, document, or location from Telegram is dropped: no answer, and nothing in the Inbox. A photo is in the Inbox as a line of text with a link that does not open.
+  - "hubungi admin" is not one of the default escalation keywords ("bicara admin" is).
   - `channels/whatsapp.ts` is pinned to Graph API v21.0, which ends on 2027-01-21. Meta then runs its calls on the next version. PLAN step 8.12.
   - A conversation that began with a hidden number keeps showing `Nomor disembunyikan` when the number shows up later.
   - A failed send of an AI answer is only logged, as in v0.1.1. Only fixed replies keep the reason (`send_error`), which the Inbox shows.
