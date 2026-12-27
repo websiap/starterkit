@@ -239,9 +239,9 @@ export async function complete(
   opts: CallOptions = {},
 ): Promise<CompletionResult> {
   if (endpoint.provider === 'anthropic') {
-    return completeAnthropic(endpoint, req, opts)
+    return await completeAnthropic(endpoint, req, opts)
   }
-  return completeOpenAiCompatible(endpoint, req, opts)
+  return await completeOpenAiCompatible(endpoint, req, opts)
 }
 
 export interface FailoverOptions extends CallOptions {

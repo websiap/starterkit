@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:test'
 import { database } from '@/server/db'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
-import { completeWithFailover } from './agent/client'
+import { complete, completeWithFailover } from './agent/client'
 import { buildSystemPrompt } from './agent/prompt'
 import { inferProvider, resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier, type ResolvedEndpoint } from './agent/provider'
 import { applyBudgetGuard, costOfUsage } from './pricing'
@@ -190,6 +190,15 @@ describe('sapabot LLM client & failover', () => {
     expect(res.failedOver).toBe(true)
     expect(res.provider).toBe('openai')
     expect(res.content).toBe('Balasan dari fallback')
+  })
+
+  // `bun run test` fails on an unhandled rejection, also when every test passes: that is what this one is for.
+  it('hands on a refusal that comes at once, without leaving it unhandled', async () => {
+    const refuses = (() => { throw new Error('refused at once') }) as unknown as typeof fetch
+    for (const provider of ['openai', 'anthropic'] as const) {
+      const endpoint: ResolvedEndpoint = { provider, baseUrl: 'https://ai.test', apiKey: 'k', modelId: 'm', supportsPromptCache: false }
+      await expect(complete(endpoint, { system: [], messages: [{ role: 'user', content: 'Halo' }] }, { fetchImpl: refuses })).rejects.toThrow('refused at once')
+    }
   })
 })
 

@@ -129,10 +129,15 @@ export async function hybridSearchKb(env: Cloudflare.Env, query: string, limit =
     return ftsHits.slice(0, limit)
   }
 
+  const nearest = async () => {
+    const [vector] = await store.embed([query], 'query')
+    // Awaited here: a refusal handed on as a promise has no handler for a moment, and counts as an unhandled one.
+    return await store.query(vector!, limit * 2)
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const matches = (await Promise.race([
-      store.embed([query], 'query').then(([vector]) => store.query(vector!, limit * 2)),
+      nearest(),
       new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('too slow')), SEARCH_TIMEOUT_MS) }),
     ])).filter(match => match.score >= MIN_SCORE)
     const fusedIds = fuseRanked(
