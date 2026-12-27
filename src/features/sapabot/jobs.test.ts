@@ -4,7 +4,7 @@ import { abortAllDurableObjects, env, runDurableObjectAlarm, runInDurableObject 
 import { database } from '@/server/db'
 import { applyMigrations } from '@/server/migrations'
 import { PURGE_AGE_MS, PURGE_BATCH, PURGE_PER_NIGHT, purgeOldMessages } from './automation/db'
-import { bootstrapAdmin, call } from '../../../tests/helpers'
+import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { inDatabase } from './testing'
 
 const DAY_MS = 86_400_000
@@ -59,6 +59,87 @@ describe('the schedules', () => {
     expect(await inDatabase(({ sql }) => sql.exec("SELECT count(*) AS n FROM sb_jobs WHERE state = 'failed'").one().n)).toBe(1)
     expect(await pending()).toEqual(RECURRING)
     vi.restoreAllMocks()
+  })
+})
+
+describe('the nightly analysis', () => {
+  const HOUR = 3_600_000
+  /** A conversation to grade, a team reply to learn from, a proposal that Copilot would apply, and an old message. */
+  const prepare = async (cookie: string) => {
+    await call('/api/admin/settings/sapabot-ai', { method: 'PUT', cookie, body: { changes: { 'sapabot.aiProvider': 'openai', 'sapabot.aiApiKey': 'sk-test' } } })
+    await call('/api/sapabot/improvements/autonomy', { method: 'PUT', cookie, body: { level: 'copilot' } })
+    await database(env).sapabotCreateSuggestion({ kind: 'leccion', fingerprint: 'f', title: 'Sebut jam buka', payload: { lesson: 'Sebut jam buka' } })
+    await inDatabase(({ sql }) => {
+      oldMessages(sql, 'old', 2)
+      sql.exec("INSERT INTO sb_conversations (id, channel, channel_user_id, started_at, last_message_at) VALUES ('idle', 'telegram', 'idle', 1, ?)", Date.now() - 4 * HOUR)
+      for (const role of ['user', 'assistant', 'owner']) {
+        sql.exec("INSERT INTO sb_messages (id, conversation_id, role, content, created_at) VALUES (?, 'idle', ?, 'x', ?)", role, role, Date.now() - 4 * HOUR)
+      }
+    })
+    const answer = JSON.stringify({ summary: 'Tanya jam buka.', missed_kb: null, lesson: null })
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ choices: [{ message: { content: answer } }] }))
+  }
+  const night = async () => {
+    await inDatabase(({ sql }) => sql.exec("UPDATE sb_jobs SET run_at = 1 WHERE kind = 'nightly_maintenance' AND state = 'pending'"))
+    await runDurableObjectAlarm(main())
+  }
+  const turn = (nightlyAnalysis: unknown, cookie?: string) => call('/api/sapabot/improvements/autonomy', { method: 'PUT', cookie, body: { nightlyAnalysis } })
+  const proposed = async () => (await database(env).sapabotListSuggestions('proposed')).length
+  afterEach(() => vi.restoreAllMocks())
+
+  it('is off at first: no AI call and nothing applied, while old messages go and a person can still analyse', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const ai = await prepare(cookie)
+    await night()
+    expect(ai).not.toHaveBeenCalled()
+    expect([await left('old'), await proposed()]).toEqual([0, 1])
+    expect(await pending()).toEqual(RECURRING)
+
+    const analysed = await call('/api/sapabot/insights/analyze', { method: 'POST', cookie, body: {} })
+    expect(await analysed.json()).toMatchObject({ analyzed: 1 })
+    ai.mockClear()
+    expect((await call('/api/sapabot/improvements/run', { method: 'POST', cookie, body: {} })).status).toBe(200)
+    expect(ai).toHaveBeenCalledTimes(1)
+  })
+
+  it('analyses, looks for improvements, and lets Copilot apply them once it is on, until it is off again', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const ai = await prepare(cookie)
+    expect(await (await turn(true, cookie)).json()).toMatchObject({ nightlyAnalysis: true, nightlyHourWib: 2 })
+    await night()
+    expect(ai).toHaveBeenCalledTimes(2)
+    expect(await database(env).sapabotListInsights()).toHaveLength(1)
+    expect([await left('old'), await proposed()]).toEqual([0, 0])
+
+    ai.mockClear()
+    await turn(false, cookie)
+    await night()
+    expect(ai).not.toHaveBeenCalled()
+  })
+
+  it('tells the pages whether it is on and what it lacks', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const page = async (name: string) => (await call(`/api/sapabot/${name}`, { cookie })).json()
+    expect(await page('improvements')).toMatchObject({ nightlyAnalysis: false, noAi: expect.stringContaining('API key') })
+    expect(await page('insights')).toMatchObject({ nightlyAnalysis: false })
+    await prepare(cookie)
+    await turn(true, cookie)
+    expect(await page('improvements')).toMatchObject({ nightlyAnalysis: true, noAi: null })
+    expect(await page('insights')).toMatchObject({ nightlyAnalysis: true })
+  })
+
+  it('is switched by whoever may set the hour, and by nobody else', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const staff = await accountSession(cookie)
+    const on = async () => (await database(env).sapabotNightlySchedule()).nightlyAnalysis
+    expect((await turn(true)).status).toBe(401)
+    const settings = await call('/api/admin/settings/sapabot', { method: 'PUT', cookie: staff, body: { changes: { 'sapabot.nightlyAnalysis': true } } })
+    expect(settings.status).toBe(403)
+    expect((await turn('ya', cookie)).status).toBe(400)
+    expect(await on()).toBe(false)
+    expect((await call('/api/sapabot/improvements/autonomy', { method: 'PUT', cookie: staff, body: { nightlyHourWib: 3 } })).status).toBe(200)
+    expect((await turn(true, staff)).status).toBe(200)
+    expect(await on()).toBe(true)
   })
 })
 

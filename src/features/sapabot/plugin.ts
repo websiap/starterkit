@@ -16,6 +16,7 @@ import * as telegram from './channels/telegram-connection'
 import * as campaigns from './campaigns'
 import * as costs from './costs'
 import { getSetting } from '@/features/settings/read'
+import { putSetting } from '@/features/settings/server'
 import type {
   AiPriceRow,
   AppendMessageInput,
@@ -166,9 +167,11 @@ const plugin = definePlugin({
       ensureRecurringJobs(storage, getSetting(sql, 'sapabot.nightlyHourWib')),
     ),
     sapabotNightlySchedule: read(({ sql }) => ({
+      nightlyAnalysis: getSetting(sql, 'sapabot.nightlyAnalysis'),
       nightlyHourWib: getSetting(sql, 'sapabot.nightlyHourWib'),
       nextNightlyAt: getNextNightlyRunAt(sql),
     })),
+    sapabotSetNightlyAnalysis: write(({ sql }, on: boolean, userId: number | null) => putSetting(sql, 'sapabot.nightlyAnalysis', on, userId)),
     sapabotSetNightlyHour: write(({ storage, sql }, hourWib: number) => {
       const clamped = Math.max(0, Math.min(23, Math.floor(Number.isFinite(hourWib) ? hourWib : 2)))
       sql.exec(
@@ -178,7 +181,7 @@ const plugin = definePlugin({
         JSON.stringify(clamped),
       )
       const nextNightlyAt = rescheduleNightlyJob(storage, clamped)
-      return { nightlyHourWib: clamped, nextNightlyAt }
+      return { nightlyAnalysis: getSetting(sql, 'sapabot.nightlyAnalysis'), nightlyHourWib: clamped, nextNightlyAt }
     }),
     sapabotPickPendingInsights: read(({ sql }, now?: number, limit?: number) =>
       autoDb.pickPendingInsights(sql, now, limit),

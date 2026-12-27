@@ -7,8 +7,10 @@ import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
+import { Switch } from '@/ui/components/switch'
 import { request } from '@/ui/shared'
 import type { AutonomyLevel, ImprovementSuggestion } from '../contract'
+import { Warning } from './ReplyForm'
 
 export default function ImprovementsPage() {
   const { data, isLoading } = useQuery({
@@ -18,11 +20,14 @@ export default function ImprovementsPage() {
         suggestions: ImprovementSuggestion[]
         lessons: string[]
         autonomy: AutonomyLevel
+        nightlyAnalysis: boolean
         nightlyHourWib: number
         nextNightlyAt: number | null
+        noAi: string | null
       }>('/api/sapabot/improvements'),
   })
   const [running, setRunning] = useState(false)
+  const [savingAnalysis, setSavingAnalysis] = useState(false)
 
   async function runNow() {
     setRunning(true)
@@ -63,6 +68,18 @@ export default function ImprovementsPage() {
     }
   }
 
+  async function setNightlyAnalysis(on: boolean) {
+    setSavingAnalysis(true)
+    try {
+      await request('/api/sapabot/improvements/autonomy', 'PUT', { nightlyAnalysis: on })
+      toast.success(on ? 'Analisis malam dinyalakan.' : 'Analisis malam dimatikan.')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengubah analisis malam.')
+    } finally {
+      setSavingAnalysis(false)
+    }
+  }
+
   async function setNightlyHour(hour: number) {
     try {
       await request('/api/sapabot/improvements/autonomy', 'PUT', { nightlyHourWib: hour })
@@ -85,6 +102,7 @@ export default function ImprovementsPage() {
   const proposed = suggestions.filter(s => s.status === 'proposed')
   const lessons = data?.lessons ?? []
   const autonomy = data?.autonomy ?? 'manual'
+  const nightlyAnalysis = data?.nightlyAnalysis ?? false
   const nightlyHourWib = data?.nightlyHourWib ?? 2
   const nextRunLabel = data?.nextNightlyAt
     ? new Date(data.nextNightlyAt).toLocaleString('id-ID', {
@@ -116,7 +134,7 @@ export default function ImprovementsPage() {
 
       <PageHeader
         title="Perbaikan Otomatis (Flywheel)"
-        description="SapaBot mendeteksi celah Basis Pengetahuan dan pelajaran dari intervensi tim agar makin pintar dari waktu ke waktu."
+        description="AI mencari celah Basis Pengetahuan dan pelajaran dari balasan tim Anda, lalu mengusulkan perbaikan."
         actions={
           <Button size="sm" onClick={runNow} disabled={running}>
             <RefreshCw className={`mr-1.5 h-4 w-4 ${running ? 'animate-spin' : ''}`} />
@@ -125,40 +143,72 @@ export default function ImprovementsPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-4 text-sm">
-        <div className="space-y-1">
-          <p className="font-medium">Mode Otonomi & Jadwal Harian</p>
-          <p className="text-xs text-muted-foreground">
-            Manual menunggu persetujuan Anda. Kopilot otomatis menerapkan pelajaran & draf KB yang sudah lengkap sesuai jadwal harian.
-          </p>
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Clock className="h-3.5 w-3.5" />
-            <span>
-              Jadwal otomatis berikutnya: <strong className="text-foreground">{nextRunLabel}</strong>
-            </span>
-          </p>
+      <div className="divide-y rounded-lg border bg-card text-sm">
+        <div className="flex items-start justify-between gap-4 p-4">
+          <div className="space-y-1">
+            <label className="font-medium" htmlFor="nightly-analysis">Analisis otomatis setiap malam</label>
+            <p id="nightly-analysis-cost" className="text-xs text-muted-foreground">
+              Memakai kunci AI Anda untuk menilai sampai 30 percakapan per malam dan menyusun usulan perbaikan. Ini biasanya
+              berbayar, dan biayanya tidak tercatat di halaman Biaya AI.
+            </p>
+            {data && !nightlyAnalysis && (
+              <p className="text-xs text-muted-foreground">
+                Sekarang mati: tidak ada analisis otomatis. Tombol &ldquo;Cari perbaikan sekarang&rdquo; dan &ldquo;Analisis sekarang&rdquo; tetap bisa dipakai.
+              </p>
+            )}
+            {nightlyAnalysis && data?.noAi && <Warning>Analisis malam belum bisa berjalan. {data.noAi}</Warning>}
+          </div>
+          <Switch
+            id="nightly-analysis" className="mt-0.5" aria-describedby="nightly-analysis-cost"
+            checked={nightlyAnalysis} disabled={!data || savingAnalysis} onCheckedChange={setNightlyAnalysis}
+          />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>Jam:</span>
-            <select
-              value={nightlyHourWib}
-              onChange={e => setNightlyHour(Number(e.target.value))}
-              className="rounded-md border bg-background px-2 py-1 text-xs text-foreground"
-            >
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>
-                  {String(h).padStart(2, '0')}:00 WIB
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button size="sm" variant={autonomy === 'manual' ? 'default' : 'outline'} onClick={() => setAutonomy('manual')}>
-            Manual
-          </Button>
-          <Button size="sm" variant={autonomy === 'copilot' ? 'default' : 'outline'} onClick={() => setAutonomy('copilot')}>
-            Kopilot
-          </Button>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
+          <div className="min-w-0 flex-1 basis-64 space-y-1">
+            <label className="font-medium" htmlFor="nightly-hour">Jam jadwal harian</label>
+            <p className="text-xs text-muted-foreground">
+              {nightlyAnalysis ? 'Pada jam ini analisis berjalan, dan pesan' : 'Pada jam ini pesan'} yang lebih dari 90 hari dihapus. Percakapan dengan tiket terbuka tidak dihapus.
+            </p>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Berikutnya: <strong className="text-foreground">{nextRunLabel}</strong>
+              </span>
+            </p>
+          </div>
+          <select
+            id="nightly-hour"
+            value={nightlyHourWib}
+            onChange={e => setNightlyHour(Number(e.target.value))}
+            className="rounded-md border bg-background px-2 py-1 text-xs text-foreground"
+          >
+            {Array.from({ length: 24 }, (_, h) => (
+              <option key={h} value={h}>
+                {String(h).padStart(2, '0')}:00 WIB
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
+          <div className="min-w-0 flex-1 basis-64 space-y-1">
+            <p className="font-medium">Mode otonomi</p>
+            <p className="text-xs text-muted-foreground">
+              Manual menunggu persetujuan Anda. Kopilot menerapkan pelajaran dan draf KB yang sudah lengkap setelah analisis malam.
+            </p>
+            {data && autonomy === 'copilot' && !nightlyAnalysis && (
+              <Warning>Kopilot perlu analisis malam. Selama analisis malam mati, Kopilot tidak menerapkan apa pun.</Warning>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant={autonomy === 'manual' ? 'default' : 'outline'} onClick={() => setAutonomy('manual')}>
+              Manual
+            </Button>
+            <Button size="sm" variant={autonomy === 'copilot' ? 'default' : 'outline'} onClick={() => setAutonomy('copilot')}>
+              Kopilot
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -184,7 +234,9 @@ export default function ImprovementsPage() {
         <EmptyState
           icon={Wand2}
           title="Belum ada usulan perbaikan menunggu"
-          description="Usulan artikel KB dan aturan baru akan muncul di sini setelah analisis percakapan atau intervensi tim."
+          description={nightlyAnalysis
+            ? 'Usulan artikel KB dan aturan baru muncul di sini setelah analisis malam. Tidak mau menunggu? Tekan "Cari perbaikan sekarang".'
+            : 'Tekan "Cari perbaikan sekarang" untuk mencari usulan artikel KB dan aturan baru.'}
         />
       ) : (
         <div className="divide-y rounded-lg border bg-card">

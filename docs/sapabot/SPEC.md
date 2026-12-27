@@ -68,7 +68,7 @@ flowchart LR
    - Optional web crawler (`sb_kb_sources`) imports pages from the business website into the KB.
    - When `AI` and `VECTORS` bindings are present and enabled in settings, a `vector_sync` job embeds chunks into Vectorize and `searchKb` fuses FTS5 + semantic rankings (`fuseRanked`).
 4. **Durable Job Queue (`sb_jobs`)**:
-   - Replaces Forja's `scheduled()` cron with self-rescheduling recurring jobs (`followup_sweep` every 30m, `watchdog_check` every 15m, `nightly_maintenance` daily at 03:00 WIB/UTC: purge >90d messages → insights analyzer → flywheel detector → copilot auto-apply) plus on-demand jobs (`vector_sync`, `web_crawl`, `campaign_send`).
+   - Replaces Forja's `scheduled()` cron with self-rescheduling recurring jobs (`followup_sweep` every 30m, `watchdog_check` every 15m, `nightly_maintenance` daily at 02:00 WIB by default: purge >90d messages, and, only when `sapabot.nightlyAnalysis` is on, insights analyzer → flywheel detector → copilot auto-apply) plus on-demand jobs (`vector_sync`, `web_crawl`, `campaign_send`).
 
 ---
 
@@ -153,12 +153,13 @@ Messages of one conversation are taken in one at a time, in order of arrival. A 
 7. `catalogQuery` — search `sb_catalog` by name, description, or SKU (top 5 matches with price).
 
 ### Automated Loops (via `sb_jobs`)
-- **Insights Analyzer**: grades idle conversations (≥ 3h since last message, with a customer message and an answer since the last analysis) with `fast` model → writes `sb_conversation_insights` & `sb_customer_facts`.
+- **Nightly analysis is off at first** (`sapabot.nightlyAnalysis`, decided on 2026-12-27): it asks the owner's paid AI. The switch covers the analyzer, the flywheel, and Copilot in the nightly job; the deletion, the follow-up, the watchdog, the mail, and the clean-up of old jobs never depend on it. The buttons "Analisis sekarang" and "Cari perbaikan sekarang" always work. Whoever may set the hour may switch it (both roles, as for the whole page).
+- **Insights Analyzer** (up to 30 conversations a night): grades idle conversations (≥ 3h since last message, with a customer message and an answer since the last analysis) with `fast` model → writes `sb_conversation_insights` & `sb_customer_facts`.
 - **Self-Improvement Flywheel**:
   - `missed_kb` → drafts `kb_entry` suggestion.
   - Owner takeover threads → distills concise imperative rule (`leccion`, ≤ 140 chars).
   - Deduped by `(kind, fingerprint)` so dismissed ideas never recur.
-  - **Manual** (owner clicks Terapkan/Abaikan) or **Copilot** (auto-applies safe suggestions nightly).
+  - **Manual** (owner clicks Terapkan/Abaikan) or **Copilot** (auto-applies safe suggestions after the nightly analysis, so only when that is on).
 - **Automated Follow-up**: 1 gentle follow-up per conversation ever (`sb_followup_sends` PK claim) for idle 3–20h threads where bot spoke last and `sale_opportunity = 1` or the customer wrote in ≥ 4 exchanges. Respects global pause & daily cap (default 30/day).
 - **Start**: `afterWrite` plans the recurring jobs and sets the alarm at the first write after the object starts (`startJobs`): after setup, an update, and a restore (a backup holds the rows of `sb_jobs`, not the alarm). A recurring job that failed for good is planned again. Finished jobs are deleted after 7 days.
 - **Watchdog**: if ≥ 3 failed assistant replies in 30 minutes, alerts owner (6h throttle).
@@ -181,7 +182,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
 - **Agen & Otomasi**:
   - `Agen Saya` (`/app/agent`): interactive visual pipeline view (Buffer → Otak & Prompt → Model → Tools → Balasan) + Playground ("Uji bot") + tool toggles & global pause switch.
   - `Wawasan` (`/app/insights`): sentiment/resolution breakdown, bot score, missed KB questions, sales opportunities, "Analisis sekarang" button.
-  - `Perbaikan` (`/app/improvements`): Flywheel queue (Terapkan / Abaikan), active learned lessons list, Manual vs Copilot toggle.
+  - `Perbaikan` (`/app/improvements`): Flywheel queue (Terapkan / Abaikan), active learned lessons list, switch of the nightly analysis, hour of the daily jobs, Manual vs Copilot toggle.
   - `Kampanye` (`/app/campaigns`): segment preview, free-form (in-window / Telegram / rate-limited GOWA) + Meta WA Cloud template (out-of-window) sender, daily quota indicator, send log.
   - `Balasan Otomatis` (`/app/replies`): fixed replies and menus with a preview (section 7).
 - **Pengelolaan (Admin)**:

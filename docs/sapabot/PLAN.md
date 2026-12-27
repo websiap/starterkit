@@ -131,6 +131,8 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
   Exit: a customer with a username is answered, and stays in one conversation when the number appears or disappears. Tests: TC-35 to TC-38; the real send belongs to 8.12.
 - [x] **8.11b Fixes for 0.1.3**, approved by the user on 2026-12-27 after the first public try. SPEC section 5 (connecting Telegram, automated loops), 7.3, and 7.4. Migration `sapabot_0008_attachments`.
   Exit: a Telegram bot is connected with the token alone, and nobody else can send messages in. Tests: `telegram-connection.test.ts`, `jobs.test.ts`, and the last part of `inbound.test.ts`.
+- [x] **8.11c The nightly analysis is off at first**, approved by the user on 2026-12-27: `sapabot.nightlyAnalysis`, a switch on Perbaikan Otomatis. SPEC section 5 (automated loops). No migration.
+  Exit: with the switch off a night asks no AI and still deletes old messages. Tests: `jobs.test.ts`, "the nightly analysis".
 - [ ] **8.12 Real channels.** TC-34 with the user's accounts; update `installer.json` and the handoff. The Graph API version pinned in `channels/whatsapp.ts` (v21.0) ends on [2027-01-21](https://developers.facebook.com/docs/graph-api/changelog/versions); Meta then runs its calls on the next version, so nothing stops at once. Raise it here, where the real account shows that the new version works. Send to a `recipient` as well: Meta names no lowest version for it.
 
 ## Later
@@ -148,6 +150,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-27**: Step 8.11c built: the nightly analysis, the search for improvements, and Copilot run only when the owner switches them on. The pages, the settings, and the notes of 0.1.3 say so.
 - **2026-12-27**: Step 8.11b built. Telegram connects itself and refuses every call without its secret; an installation without one gets it by itself. Stickers, photos, and files stay in the Inbox and get an answer; the recurring jobs start by themselves; the deletion after 90 days runs in portions; natural ways to ask for a person; no more claim that WhatsApp replies are free. 13 faults put in on purpose were each caught. Screens checked at 390 and 1280 px, light and dark, against a program that plays Telegram; no real account used.
 - **2026-12-26**: Public signup closed for good: `src/project/settings.overrides.ts` hides `auth.publicSignup`, so a value saved before does not count (an account reads every conversation and lead and writes to customers). Test: `closed-signup.test.ts`. Release notes for 0.1.3 written; they also describe auto replies, which that version would carry.
 - **2026-12-24**: Released `sapabot/v0.1.2` (steps 8.3, 8.4, and 8.11a) at `880969eb42`, before the menus, by the user's decision.

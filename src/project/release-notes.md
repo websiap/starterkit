@@ -9,7 +9,7 @@ Yang perlu Anda lakukan setelah memperbarui:
 
 Penting:
 - Pesan yang lebih dari 90 hari kini benar-benar dihapus setiap malam, bertahap mulai malam pertama. Percakapan dengan tiket terbuka tidak dihapus.
-- Kalau kunci AI terpasang, analisis percakapan berjalan setiap malam dan memakai kunci itu.
+- Analisis percakapan setiap malam awalnya mati. Nyalakan di Wawasan & Perbaikan, tab Perbaikan Otomatis. Analisis itu memakai kunci AI Anda dan biasanya berbayar. Kopilot hanya bekerja kalau analisis itu menyala.
 
 Baru:
 - Telegram cukup dengan token: tempel, tekan "Hubungkan", selesai. Pesan palsu dari orang lain ditolak.

@@ -10,9 +10,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 - **Pushed, not released**: public signup is closed for good by `src/project/settings.overrides.ts` (test: `closed-signup.test.ts`). An account reads every conversation and lead; an admin adds staff on `/admin/users`. The notes of 0.1.3 are in `src/project/release-notes.md`.
 - **Also pushed, not released**: the other commits after `880969eb42` (steps 8.5 to 8.11, one commit per step), and `main` up to `03134bc360`.
   With them, replies found by keyword, the first-message reply, and menus by number work on all three channels, also without an AI key. Telegram and WhatsApp Cloud API have buttons. Staff manage and try them on the page Balasan Otomatis (`/app/replies`). The Inbox names them. An empty page offers an example per kind of business.
-- **Not pushed**: the fixes of step 8.11b (2026-12-27) and the docs commits before them. SPEC section 5 has the rules: connecting Telegram, the secret, recurring jobs, the deletion after 90 days; 7.3 and 7.4 the attachments and the words that ask for a person.
+- **Not pushed**: the fixes of steps 8.11b and 8.11c (2026-12-27) and the docs commits before them. 8.11c puts the nightly analysis behind a switch that is off at first. SPEC section 5 has the rules: connecting Telegram, the secret, recurring jobs, the deletion after 90 days; 7.3 and 7.4 the attachments and the words that ask for a person.
 - **Checks**: `bun run check`, all tests, and `bun run init-project --check` pass on that commit. The code of `sapabot/v0.1.2` was also run with data and then updated in place: the Telegram secret, the escalation words, and the first night's deletion went as the SPEC says.
-- **Being tried**: the Telegram part of step 8.12, by the user, on a throwaway installation in `~/.cache/websiap-sapabot-try/` on the computer of that day (built app on port 5184 behind ngrok; `masuk.txt` there holds the sign-in, `COMMIT` the commit). So far only programs that play Telegram have answered.
+- **Being tried**: the Telegram part of step 8.12, by the user, on a throwaway installation in `~/.cache/websiap-sapabot-try/` on the computer of that day (built app on port 5184 behind ngrok; `masuk.txt` there holds the sign-in, `COMMIT` the commit). That build is older than step 8.11c: it still analyses each night when an AI key is set. So far only programs that play Telegram have answered.
 
 ## Next
 
@@ -43,6 +43,10 @@ Waiting for the user: corrections to the example texts in `niche-examples.ts`.
   - `channels/whatsapp.ts` is pinned to Graph API v21.0, which ends on 2027-01-21. Meta then runs its calls on the next version. PLAN step 8.12.
   - A conversation that began with a hidden number keeps showing `Nomor disembunyikan` when the number shows up later.
   - A failed send of an AI answer is only logged, as in v0.1.1. Only fixed replies keep the reason (`send_error`), which the Inbox shows.
+  - The analysis, the search for improvements, and the follow-up store no cost: they are missing from the cost report and do not count for the monthly limit. A reached limit stops them only with "Hentikan AI". The page says that the analysis is not in Biaya AI.
+  - The search for improvements asks the AI again about questions and takeovers that already have a proposal (up to 20 calls a run), and throws the answer away (`automation/flywheel.ts`, `createSuggestionIfNew`).
+  - "Cari perbaikan sekarang" and "Analisis sekarang" without an AI key say that they are done, with 0 found.
+  - A Tim CS account may switch the nightly analysis and set the hour, like everything on that page.
   - An AI answer that a pause holds back is not stored, so its cost is missing from the cost report.
 - **Tests**: `runDurableObjectAlarm` on the agent ends the buffer at once. The agents' storage is not wiped between tests, so each test uses its own user id.
 - **Channels**: Telegram, WhatsApp Cloud API, and GOWA are built. Instagram and Messenger are the optional Phase 5.

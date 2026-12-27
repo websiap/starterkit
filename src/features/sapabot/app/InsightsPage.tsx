@@ -27,7 +27,7 @@ const RESOLUTION_LABEL: Record<string, string> = {
 export default function InsightsPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['sapabot', 'insights'],
-    queryFn: () => request<{ items: InsightRow[]; pending: number }>('/api/sapabot/insights'),
+    queryFn: () => request<{ items: InsightRow[]; pending: number; nightlyAnalysis: boolean }>('/api/sapabot/insights'),
   })
   const [running, setRunning] = useState(false)
 
@@ -69,7 +69,7 @@ export default function InsightsPage() {
 
       <PageHeader
         title="Wawasan Percakapan"
-        description="Audit otomatis kualitas jawaban bot, sentimen pelanggan, celah Basis Pengetahuan, dan peluang penjualan."
+        description="Penilaian AI atas jawaban bot, sentimen pelanggan, celah Basis Pengetahuan, dan peluang penjualan."
         actions={
           <Button size="sm" onClick={analyzeNow} disabled={running}>
             <RefreshCw className={`mr-1.5 h-4 w-4 ${running ? 'animate-spin' : ''}`} />
@@ -84,7 +84,9 @@ export default function InsightsPage() {
         <EmptyState
           icon={BarChart3}
           title="Belum ada hasil analisis"
-          description="Percakapan yang diam minimal 3 jam akan dinilai otomatis tiap malam, atau klik Analisis sekarang."
+          description={data?.nightlyAnalysis
+            ? 'Percakapan yang diam minimal 3 jam dinilai setiap malam. Tidak mau menunggu? Tekan "Analisis sekarang".'
+            : 'Tekan "Analisis sekarang" untuk menilai percakapan yang diam minimal 3 jam. Kalau mau otomatis setiap malam, nyalakan di Perbaikan Otomatis.'}
         />
       ) : (
         <div className="divide-y rounded-lg border bg-card">

@@ -3,8 +3,12 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 
 export const PUT: Handler<Env> = async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { level?: unknown; nightlyHourWib?: unknown } | null
+  const body = (await c.req.json().catch(() => null)) as { level?: unknown; nightlyAnalysis?: unknown; nightlyHourWib?: unknown } | null
   const db = database(c.env)
+  if (body?.nightlyAnalysis !== undefined) {
+    if (typeof body.nightlyAnalysis !== 'boolean') return c.json({ error: 'Pilih nyala atau mati untuk analisis malam.' }, 400)
+    await db.sapabotSetNightlyAnalysis(body.nightlyAnalysis, c.get('user')?.id ?? null)
+  }
 
   if (body?.level === 'copilot' || body?.level === 'manual') {
     await db.sapabotSetAutonomy(body.level)
