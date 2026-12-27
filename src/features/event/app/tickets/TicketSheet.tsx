@@ -11,9 +11,10 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
-import { request } from '@/ui/shared'
+import { request, useUnsaved } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { PRICE_TYPE_LABELS, type TaxFee, type EventDetail, type PriceType, type TicketCategory, type TicketInput, type TicketType } from '../../contract'
 import { errorMessage, formatDay, formatTime, toLocalInput, useCanManage } from '../format'
@@ -39,7 +40,8 @@ function fromTicket(ticket: TicketType, event: EventDetail): TicketInput {
 
 /**
  * Hi.Events' ticket drawer: only the name is required. The essentials sit on top; everything else is a row that shows
- * its current value and opens on tap. A preview shows the ticket as buyers see it.
+ * its current value and opens on tap. A preview shows the ticket as buyers see it. Petugas read the same sheet with the
+ * fields disabled and nothing to save.
  */
 export function TicketSheet({ event, categories, ticket, categoryId, open, onOpenChange }: {
   event: EventDetail; categories: TicketCategory[]; ticket: TicketType | null; categoryId: number; open: boolean; onOpenChange: (open: boolean) => void
@@ -53,6 +55,7 @@ export function TicketSheet({ event, categories, ticket, categoryId, open, onOpe
   const toggle = (row: string) => setOpenRows((rows) => { const next = new Set(rows); if (next.has(row)) next.delete(row); else next.add(row); return next })
   const recurring = event.kind === 'recurring'
   const canManage = useCanManage()
+  useUnsaved(dirty, busy)
   const { data: rules } = useQuery<TaxFee[]>({ queryKey: ['/api/pajak'] })
   // A new ticket gets the rules marked automatic unless the organizer picks its own.
   const chosen = form.tax_fee_ids ?? (rules ?? []).filter((r) => r.auto_add).map((r) => r.id)
@@ -117,40 +120,40 @@ export function TicketSheet({ event, categories, ticket, categoryId, open, onOpe
             onChange={(v) => set('tax_fee_ids', v ? [...chosen, rule.id] : chosen.filter((id) => id !== rule.id))} />)}</div> },
   ]
 
-  return <FormSheet open={open} onOpenChange={onOpenChange} wide dirty={dirty} busy={busy} onSubmit={() => void save()}
-    title={ticket ? `Ubah ${ticket.name}` : 'Tiket atau produk baru'} description="Selain nama, semuanya punya nilai bawaan."
-    submitLabel={ticket ? 'Simpan' : 'Buat'}>
-    <Preview event={event} form={form} />
+  const content = <>
+    <Preview event={event} form={form} canManage={canManage} />
 
-    <div className="space-y-2">
-      <Label htmlFor="ticket-name">Nama</Label>
-      <Input id="ticket-name" required maxLength={100} autoFocus={!ticket} value={form.name} placeholder="Contoh: Reguler, VIP, Kaos acara" onChange={(e) => set('name', e.target.value)} />
-    </div>
-
-    <div className="grid gap-4 sm:grid-cols-2">
+    <fieldset disabled={!canManage} className="min-w-0 space-y-5">
       <div className="space-y-2">
-        <Label>Jenis</Label>
-        <Segmented value={form.kind} onChange={(v) => set('kind', v)} options={[
-          { value: 'ticket', label: 'Tiket', icon: Ticket, hint: 'Menerbitkan peserta' },
-          { value: 'product', label: 'Produk', icon: Package, hint: 'Merch, parkir, dll.' },
-        ]} />
+        <Label htmlFor="ticket-name">Nama</Label>
+        <Input id="ticket-name" required maxLength={100} autoFocus={!ticket} value={form.name} placeholder="Contoh: Reguler, VIP, Kaos acara" onChange={(e) => set('name', e.target.value)} />
       </div>
-      <div className="space-y-2">
-        <Label>Kategori</Label>
-        <Select value={String(form.category_id)} onValueChange={(v) => set('category_id', Number(v))}>
-          <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent>{categories.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
-    </div>
 
-    <div className="space-y-3">
-      <Label>Harga</Label>
-      <Segmented value={form.price_type} onChange={(v) => set('price_type', v)} options={(Object.keys(PRICE_TYPE_LABELS) as PriceType[]).map((value) => ({ value, label: PRICE_TYPE_LABELS[value] }))} />
-      {form.price_type === 'paid' && <MoneyInput aria-label="Harga" required value={form.price || null} onChange={(v) => set('price', v ?? 0)} />}
-      {form.price_type === 'donation' && <div className="space-y-1"><Label htmlFor="min-donation" className="text-xs text-muted-foreground">Donasi minimum (boleh kosong)</Label><MoneyInput id="min-donation" value={form.min_donation || null} onChange={(v) => set('min_donation', v ?? 0)} /></div>}
-      {form.price_type === 'tiered' && <TierEditor form={form} set={set} />}
-    </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label>Jenis</Label>
+          <Segmented value={form.kind} onChange={(v) => set('kind', v)} options={[
+            { value: 'ticket', label: 'Tiket', icon: Ticket, hint: 'Menerbitkan peserta' },
+            { value: 'product', label: 'Produk', icon: Package, hint: 'Merch, parkir, dll.' },
+          ]} />
+        </div>
+        <div className="space-y-2">
+          <Label>Kategori</Label>
+          <Select disabled={!canManage} value={String(form.category_id)} onValueChange={(v) => set('category_id', Number(v))}>
+            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>{categories.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <Label>Harga</Label>
+        <Segmented value={form.price_type} onChange={(v) => set('price_type', v)} options={(Object.keys(PRICE_TYPE_LABELS) as PriceType[]).map((value) => ({ value, label: PRICE_TYPE_LABELS[value] }))} />
+        {form.price_type === 'paid' && <MoneyInput aria-label="Harga" required value={form.price || null} onChange={(v) => set('price', v ?? 0)} />}
+        {form.price_type === 'donation' && <div className="space-y-1"><Label htmlFor="min-donation" className="text-xs text-muted-foreground">Donasi minimum (boleh kosong)</Label><MoneyInput id="min-donation" value={form.min_donation || null} onChange={(v) => set('min_donation', v ?? 0)} /></div>}
+        {form.price_type === 'tiered' && <TierEditor form={form} set={set} />}
+      </div>
+    </fieldset>
 
     <div className="divide-y rounded-lg border">
       {rows.map((row) => <div key={row.id}>
@@ -158,9 +161,21 @@ export function TicketSheet({ event, categories, ticket, categoryId, open, onOpe
           <span className="text-sm font-medium">{row.label}</span>
           <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><span className="truncate">{row.summary}</span><ChevronDown className={cn('size-4 shrink-0 transition-transform', openRows.has(row.id) && 'rotate-180')} /></span>
         </button>
-        {openRows.has(row.id) && <div className="px-4 pb-4">{row.body}</div>}
+        {openRows.has(row.id) && <fieldset disabled={!canManage} className="min-w-0 px-4 pb-4">{row.body}</fieldset>}
       </div>)}
     </div>
+  </>
+
+  if (!canManage) return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetContent className="w-full gap-0 p-0 sm:max-w-2xl">
+      <SheetHeader className="border-b pr-14"><SheetTitle>{form.name}</SheetTitle><SheetDescription>Hanya lihat: perubahan dilakukan oleh Pengelola.</SheetDescription></SheetHeader>
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4">{content}</div>
+    </SheetContent>
+  </Sheet>
+  return <FormSheet open={open} onOpenChange={onOpenChange} wide dirty={dirty} busy={busy} onSubmit={() => void save()}
+    title={ticket ? `Ubah ${ticket.name}` : 'Tiket atau produk baru'} description="Selain nama, semuanya punya nilai bawaan."
+    submitLabel={ticket ? 'Simpan' : 'Buat'}>
+    {content}
   </FormSheet>
 }
 
@@ -181,7 +196,7 @@ function TierEditor({ form, set }: { form: TicketInput; set: <K extends keyof Ti
 }
 
 /** The ticket as a buyer would see it on the event page. */
-function Preview({ event, form }: { event: EventDetail; form: TicketInput }) {
+function Preview({ event, form, canManage }: { event: EventDetail; form: TicketInput; canManage: boolean }) {
   const startUtc = form.sale_starts_at ? localToUtc(form.sale_starts_at, event) : null
   const start = startUtc && Date.parse(startUtc) > Date.now() ? startUtc : null
   const label = priceLabel({ ...form, tiers: form.tiers })
@@ -202,7 +217,7 @@ function Preview({ event, form }: { event: EventDetail; form: TicketInput }) {
           : <div className="flex shrink-0 items-center gap-1" aria-hidden><span className="flex size-8 items-center justify-center rounded-md border text-muted-foreground"><Minus className="size-4" /></span><span className="w-6 text-center text-sm">0</span><span className="flex size-8 items-center justify-center rounded-md border text-muted-foreground"><Plus className="size-4" /></span></div>}
       </div>
     </div>
-    {event.status === 'live' && <p className="text-xs text-muted-foreground">Perubahan langsung terlihat oleh pembeli setelah disimpan.</p>}
+    {canManage && event.status === 'live' && <p className="text-xs text-muted-foreground">Perubahan langsung terlihat oleh pembeli setelah disimpan.</p>}
   </div>
 }
 

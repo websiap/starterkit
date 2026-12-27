@@ -14,7 +14,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { toTsv } from '@/ui/paste/parse'
-import { request, RequestError } from '@/ui/shared'
+import { request, RequestError, useUnsaved } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { BULK_MAX, type AttendeeInput, type BulkMode, type BulkPreview, type BulkResult, type EventDetail, type ManualPayment, type TicketCategory } from '../../contract'
 import { errorMessage } from '../format'
@@ -50,6 +50,9 @@ export function BulkOrderSheet({ event, onClose }: { event: EventDetail; onClose
   const [busy, setBusy] = useState(false)
   const [full, setFull] = useState<string | null>(null)
   const [done, setDone] = useState<Done | null>(null)
+
+  const dirty = !done && (text.trim() !== '' || buyer.name !== '')
+  useUnsaved(dirty, busy)
 
   const people = useMemo(() => readPeople(text).filter((p) => !skipped.has(p.line)), [text, skipped])
   const broken = people.filter((p) => p.problem)
@@ -103,7 +106,7 @@ export function BulkOrderSheet({ event, onClose }: { event: EventDetail; onClose
 
   if (done) return <BulkDone event={event} done={done} onClose={onClose} />
   return <>
-    <FormSheet open onOpenChange={(o) => { if (!o) onClose() }} dirty={text.trim() !== '' || buyer.name !== ''} busy={busy} onSubmit={() => void submit()} wide
+    <FormSheet open onOpenChange={(o) => { if (!o) onClose() }} dirty={dirty} busy={busy} onSubmit={() => void submit()} wide
       title="Tambah massal" submitLabel={people.length ? `Buat ${people.length} tiket` : 'Buat tiket'}
       description="Tempel daftar nama, dan setiap orang mendapat satu tiket. Semua ditambahkan sekaligus, atau tidak sama sekali.">
       <DatePicker event={event} choices={choices} value={date} onChange={setDateId} />

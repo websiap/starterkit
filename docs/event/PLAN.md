@@ -243,13 +243,24 @@ SPEC "Event dashboard", "Email to the organizer", "The dialogs". No migration.
 - [x] 2026-12-27: `refund-notice.test.ts`; a browser at 1280x620, 1200x750, and 390x660, the last also with a simulated keyboard.
 - [x] 2026-12-27: released as `event/v0.4.1`.
 
-## 14. Links between /app and /admin (0.4.2, done, not released)
+## 14. Links between /app and /admin (done, released in 0.4.2)
 
 A router link from one area to the other ended at "Halaman belum bisa dimuat."; the starter fixed it (PR #40). No migration.
 
 - [x] Every such link listed from the parsed source and pressed in a browser on built 0.4.1 and 0.4.2, as Pengelola and Petugas.
 - [x] Petugas no longer see two links to pages of Pengelola: `TicketSheet.tsx` (/admin/pajak) and `EventMailPage.tsx`
       (/admin/email). They landed on Dasbor.
+- [x] 2026-12-28: tagged as `event/v0.4.2`.
+
+## 15. Read-only for Petugas, and unsaved forms (0.4.3, done, not released)
+
+The user approved both after 0.4.2. No migration, no change of server rules.
+
+- [x] Petugas read a ticket without "Simpan" (`TicketSheet.tsx`), and cannot open the selects of Pengaturan acara: a disabled
+      fieldset does not stop a Select in Chrome, so each has `disabled` too.
+- [x] Every control Petugas see was pressed in a browser: none sends a request the server refuses. Check-in still works.
+- [x] `useUnsaved` in the sheets of tickets, questions, the schedule rule, attendees, manual and bulk orders, and in the tickets
+      of a date. Before, only Batal, X, Esc, and a click outside asked.
 
 ## Later (decide when needed)
 

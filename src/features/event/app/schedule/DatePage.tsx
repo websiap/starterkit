@@ -10,7 +10,7 @@ import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Switch } from '@/ui/components/switch'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { request } from '@/ui/shared'
+import { request, useUnsaved } from '@/ui/shared'
 import { StatCard } from '@/ui/StatCard'
 import { cn } from '@/ui/utils'
 import type { DateTicketRow, DateTicketSetting, EventStats } from '../../contract'
@@ -91,6 +91,7 @@ function DateTicketsForm({ eventId, dateId, rows, canManage }: { eventId: number
   const [settings, setSettings] = useState(initial)
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(settings) !== JSON.stringify(initial)
+  useUnsaved(dirty, busy)
   const update = (index: number, patch: Partial<DateTicketSetting>) => setSettings((list) => list.map((s, i) => i === index ? { ...s, ...patch } : s))
 
   async function save() {

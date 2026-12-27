@@ -16,7 +16,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { RowActions } from '@/ui/RowActions'
-import { request } from '@/ui/shared'
+import { request, useUnsaved } from '@/ui/shared'
 import { CHECKED, CHOICE_TYPES, CONDITION_TYPES, DEFAULT_BLOCKING_MESSAGE, QUESTION_TYPES, type AnswerValue, type Question, type QuestionType } from '../answers'
 import type { QuestionInput, TicketCategory } from '../contract'
 import { EventWorkspace, attempt, useEvent } from './EventWorkspace'
@@ -137,7 +137,10 @@ function QuestionSheet({ eventId, editing, questions, tickets, onClose }: {
     } catch (failure) { toast.error(errorMessage(failure)) } finally { setBusy(false) }
   }
 
-  return <FormSheet open onOpenChange={(o) => { if (!o) onClose() }} wide dirty={JSON.stringify(form) !== JSON.stringify(initial)} busy={busy} onSubmit={() => void save()}
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
+  useUnsaved(dirty, busy)
+
+  return <FormSheet open onOpenChange={(o) => { if (!o) onClose() }} wide dirty={dirty} busy={busy} onSubmit={() => void save()}
     title={editing.question ? 'Ubah pertanyaan' : 'Pertanyaan baru'} description={form.applies_to === 'order' ? 'Ditanyakan sekali per pesanan.' : 'Ditanyakan untuk tiap peserta.'} submitLabel="Simpan">
     <div className="space-y-2 rounded-xl border border-dashed p-4">
       <p className="text-xs font-medium text-muted-foreground">Pratinjau</p>

@@ -36,6 +36,7 @@ function EventSettings() {
       {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} className="rounded-full border px-3 py-1 text-sm hover:bg-accent">{label}</a>)}
     </nav>
     {/* Keyed by updated_at: a section starts from the saved values after any save. */}
+    {/* A Select opens on pointer down, which a disabled fieldset does not stop: each needs `disabled` too. */}
     <fieldset disabled={!canManage} className="space-y-6" key={event.updated_at}>
       <DetailsSection event={event} />
       <LocationSection event={event} />
@@ -81,6 +82,7 @@ const Field = ({ label, htmlFor, hint, children }: { label: string; htmlFor?: st
   <div className="space-y-2"><Label htmlFor={htmlFor}>{label}</Label>{children}{hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>
 
 function DetailsSection({ event }: { event: EventDetail }) {
+  const canManage = useCanManage()
   const single = event.kind === 'single'
   const { form, set, dirty, busy, save } = useSection(event, {
     title: event.title, slug: event.slug, category: event.category, description: event.description, timezone: event.timezone,
@@ -104,7 +106,7 @@ function DetailsSection({ event }: { event: EventDetail }) {
       </div>
     </Field>
     <Field label="Kategori">
-      <Select value={form.category || 'none'} onValueChange={(v) => set('category', v === 'none' ? '' : v)}>
+      <Select disabled={!canManage} value={form.category || 'none'} onValueChange={(v) => set('category', v === 'none' ? '' : v)}>
         <SelectTrigger className="w-full sm:w-64"><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="none">Tanpa kategori</SelectItem>{EVENT_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
       </Select>
@@ -118,7 +120,7 @@ function DetailsSection({ event }: { event: EventDetail }) {
         <Field label="Selesai" htmlFor="ends"><Input id="ends" type="datetime-local" value={form.ends_at} onChange={(e) => set('ends_at', e.target.value)} /></Field>
       </>}
       <Field label="Zona waktu" hint={single ? 'Waktu di atas dibaca dalam zona ini.' : 'Jadwal acara dibaca dalam zona ini.'}>
-        <Select value={form.timezone} onValueChange={(v) => set('timezone', v as Timezone)}>
+        <Select disabled={!canManage} value={form.timezone} onValueChange={(v) => set('timezone', v as Timezone)}>
           <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
           <SelectContent>{(Object.keys(TIMEZONES) as Timezone[]).map((tz) => <SelectItem key={tz} value={tz}>{TIMEZONES[tz].label} ({tz.replace('Asia/', '')})</SelectItem>)}</SelectContent>
         </Select>
@@ -129,6 +131,7 @@ function DetailsSection({ event }: { event: EventDetail }) {
 }
 
 function LocationSection({ event }: { event: EventDetail }) {
+  const canManage = useCanManage()
   const { data: locations = [] } = useQuery<Location[]>({ queryKey: ['/api/lokasi'] })
   const { form, set, setForm, dirty, busy, save } = useSection(event, {
     location_type: event.location_type, venue_name: event.venue_name, venue_address: event.venue_address, maps_url: event.maps_url, online_url: event.online_url, online_note: event.online_note,
@@ -144,7 +147,7 @@ function LocationSection({ event }: { event: EventDetail }) {
     </div>
     {form.location_type === 'venue' ? <>
       {locations.length > 0 && <Field label="Pakai lokasi tersimpan">
-        <Select value="" onValueChange={(id) => { const l = locations.find((x) => String(x.id) === id); if (l) setForm((f) => ({ ...f, venue_name: l.name, venue_address: l.address, maps_url: l.maps_url })) }}>
+        <Select disabled={!canManage} value="" onValueChange={(id) => { const l = locations.find((x) => String(x.id) === id); if (l) setForm((f) => ({ ...f, venue_name: l.name, venue_address: l.address, maps_url: l.maps_url })) }}>
           <SelectTrigger className="w-full sm:w-80"><SelectValue placeholder="Pilih lokasi…" /></SelectTrigger>
           <SelectContent>{locations.map((l) => <SelectItem key={l.id} value={String(l.id)}>{l.name}</SelectItem>)}</SelectContent>
         </Select>

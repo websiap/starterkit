@@ -8,7 +8,7 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
-import { request, RequestError } from '@/ui/shared'
+import { request, RequestError, useUnsaved } from '@/ui/shared'
 import { MANUAL_PAYMENT_LABELS, type EventDetail, type ManualPayment, type ReserveItem, type TicketCategory, type TicketType } from '../../contract'
 import type { ScheduleDate } from '../../dates'
 import { errorMessage, formatRange } from '../format'
@@ -73,6 +73,7 @@ export function ManualOrderSheet({ event, mode, onClose, onCreated }: { event: E
         : ticket.price_type === 'donation' ? line.amount ?? ticket.min_donation : 0
   const total = chosen.reduce((sum, { ticket, line }) => sum + priceOf(ticket, line) * line.quantity, 0)
   const dirty = chosen.length > 0 || contact.name !== ''
+  useUnsaved(dirty, busy)
   const set = (id: number, patch: Partial<Line>) => setLines((current) => ({ ...current, [id]: { ...(current[id] ?? { quantity: null, tier_id: null, amount: null }), ...patch } }))
 
   async function submit(override = false) {

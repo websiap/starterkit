@@ -5,25 +5,23 @@ GelarEvent ("Acara" until 0.3.2) is the app of `usecase/event`, worktree `../web
 
 ## Where the work stands (2026-12-28)
 
-The latest release is **0.4.1** (tag `event/v0.4.1`, commit `999295abf3`, live in the installer's catalog, whose page text
-describes it). Migrations up to `event_0015` are frozen.
+The latest release is **0.4.2** (tag `event/v0.4.2`, commit `e9df634452`). Migrations up to `event_0015` are frozen.
 
-**Not released: 0.4.2.** Committed locally on `usecase/event`, not pushed (PLAN phase 14). A small fix release, no migration.
+**Not released: 0.4.3.** Committed locally on `usecase/event`, not pushed (PLAN phase 15). A small fix release, no migration.
 
-- The starter's fix (PR #40, merged): a router link between `/app` and `/admin`, two bundles, loads the page. Before, it
-  showed "Halaman belum bisa dimuat."
-- Petugas no longer see the link to Pajak & biaya in a ticket, nor the one to Template email on an event's email page (which
-  they reach only by typing its address).
+- Petugas read a ticket and Pengaturan acara without anything to change; before, the ticket had a "Simpan" the server refused.
+- Leaving a changed form by Back, a link, or closing the tab asks first (`useUnsaved` from `src/ui/shared.ts`).
 
-Typecheck, all tests, and `init-project --check` pass. Every link between the areas was pressed on built copies of 0.4.1 and
-0.4.2, as Pengelola (1280 and 390 wide) and Petugas. Not tried: a real phone, a real SMTP server, a real Duitku payment, a login
-with a real Google account.
+Typecheck, all tests, and `init-project --check` pass. Pressed in a browser on built copies, at 1280 and 390: every control as
+Petugas, and every way out of eight forms as Pengelola. Not tried: a real phone, Safari or Firefox, a real SMTP server, a real
+Duitku payment, a login with a real Google account.
 
 ## Next
 
-1. The user reviews, then push and release 0.4.2, each only when asked. The notes are in `src/project/release-notes.md`.
-2. Found and not fixed (the user decides): Petugas who open a ticket get the full form with "Simpan", which the server refuses;
-   leaving a half-filled ticket through its link to Pajak & biaya drops the input without asking.
+1. The user reviews, then push and release 0.4.3, each only when asked. The notes are in `src/project/release-notes.md`.
+2. Forms that still drop changes without asking (the user decides): Pengaturan acara (its sections each hold a form, and the
+   router allows one guard per page), the small dialogs (promo code, kuota, lokasi, kategori, check-in list, pajak, buyer data,
+   answers, new event), the note in an order, and the order number inside a changed attendee sheet.
 3. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
 
 ## What exists
@@ -140,6 +138,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
   `steps(...)` only when it calls the network between writes (`tests/backup-lock.test.ts` catches mistakes).
 - **Settings**: section ids are lowercase with dashes; `pattern` is a RegExp. Settings API:
   `PUT /api/admin/settings/<section> { changes }`.
+- **Read-only pages**: `<fieldset disabled>` does not stop a Radix Select in Chrome; give each Select `disabled` too.
 - **UI**: a dialog opened from a sheet must render inside `SheetContent`, or using it closes the sheet. Requests with
   `request()` invalidate every query, so lists refresh after writes without manual reloads.
 - **Browser checks**: `playwright-core` with the Chromium in `~/.cache/ms-playwright` works when `chrome-devtools-axi` is not

@@ -8,7 +8,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { FormSheet } from '@/ui/FormSheet'
-import { request } from '@/ui/shared'
+import { request, useUnsaved } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import type { EventDetail } from '../../contract'
 import { describeRule, generateDates, parseRule, WEEKDAY_LABELS, WEEKDAYS, type RecurrenceRule, type Weekday } from '../../recurrence'
@@ -68,6 +68,7 @@ export function RuleSheet({ event, open, onOpenChange }: { event: EventDetail; o
   const [busy, setBusy] = useState(false)
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
+  useUnsaved(dirty, busy)
   const rule = parseRule(ruleOf(form))
   const preview = rule ? generateDates(rule, event.timezone) : null
 

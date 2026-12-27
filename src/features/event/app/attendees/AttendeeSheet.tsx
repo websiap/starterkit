@@ -14,7 +14,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
-import { request, RequestError } from '@/ui/shared'
+import { request, RequestError, useUnsaved } from '@/ui/shared'
 import { NOTES_MAX, ORDER_STATUS_LABELS, type AttendeeDetail, type EventDetail, type TicketCategory } from '../../contract'
 import { errorMessage, formatDay, formatRange, formatTime, useCanManage } from '../format'
 import { AttendeeStatusBadge } from '../orders/status'
@@ -75,6 +75,7 @@ function EditAttendee({ event, attendee, onClose, onOpenOrder }: { event: EventD
   const [busy, setBusy] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
+  useUnsaved(dirty, busy)
   const base = `/api/admin/acara/${event.id}/peserta/${attendee.id}`
 
   async function save() {

@@ -1,5 +1,9 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.4.3
+- Petugas yang membuka tiket kini hanya melihat isinya. Dulu ada tombol "Simpan" yang selalu ditolak. Di "Pengaturan acara", Petugas juga tidak bisa lagi membuka pilihan kategori, zona waktu, dan lokasi. Dulu bisa dibuka, tetapi tidak pernah tersimpan.
+- Isian yang belum disimpan tidak lagi hilang diam-diam. Aplikasi bertanya dulu kalau Anda menekan tombol kembali, menutup tab, atau membuka halaman lain. Ini berlaku saat mengisi tiket, pertanyaan pendaftaran, jadwal berulang, data peserta, pesanan manual, "Tambah massal", dan tiket di satu tanggal.
+
 ## 0.4.2
 Beberapa tombol dan tautan untuk Pengelola dulu berakhir di tulisan "Halaman belum bisa dimuat." Sekarang semuanya membuka halaman yang benar:
 
