@@ -66,9 +66,13 @@ flowchart LR
 3. **Hybrid Knowledge Base**:
    - Documents (`sb_kb_docs`) are chunked into `sb_kb_chunks` and indexed into `sb_kb_chunks_fts` in the same write transaction.
    - Optional web crawler (`sb_kb_sources`) imports pages from the business website into the KB.
-   - When `AI` and `VECTORS` bindings are present and enabled in settings, a `vector_sync` job embeds chunks into Vectorize and `searchKb` fuses FTS5 + semantic rankings (`fuseRanked`).
+   - Search by meaning ("Pencarian makna", `sapabot.semanticSearch`, off at first, the Pemilik's switch) needs the `AI` and `VECTORS` bindings. `hybridSearchKb` then fuses the keyword ranking with the one by meaning (`fuseRanked`). It uses the Workers AI and Vectorize allowance of the owner's own Cloudflare account, and the page says so.
+     - **Sync**: `syncIfEnabled` sends what changed after each save, import, delete, or applied improvement, and every night what is left. Switching on sends everything; "Sinkronkan" and "Bangun ulang" do it by hand, at most 320 chunks per press. Vectorize itself needs from under one to about three minutes before it finds a new vector; keywords find the text at once. A result is joined with the stored chunks, so old or deleted text never comes back.
+     - **Floor**: Vectorize always gives its nearest vectors, so matches under 0.6 are left out. That stops only questions about something else entirely: right answers scored 0.68 to 0.82, questions without an answer 0.56 to 0.69. The tool therefore tells the AI that its results are only the nearest passages, and to say it does not know when none answers.
+     - **Failure**: after 5 seconds or any error the search goes on with keywords alone. The page tells the owner in plain words; the provider's own error is only logged.
+     - Keywords: codes and prices stay whole (`BRW-02`, `60.000`), and words of almost any question are left out unless there is nothing else.
 4. **Durable Job Queue (`sb_jobs`)**:
-   - Replaces Forja's `scheduled()` cron with self-rescheduling recurring jobs (`followup_sweep` every 30m, `watchdog_check` every 15m, `nightly_maintenance` daily at 02:00 WIB by default: purge >90d messages, and, only when `sapabot.nightlyAnalysis` is on, insights analyzer → flywheel detector → copilot auto-apply) plus on-demand jobs (`vector_sync`, `web_crawl`, `campaign_send`).
+   - Replaces Forja's `scheduled()` cron with self-rescheduling recurring jobs (`followup_sweep` every 30m, `watchdog_check` every 15m, `nightly_maintenance` daily at 02:00 WIB by default: purge >90d messages, and, only when `sapabot.nightlyAnalysis` is on, insights analyzer → flywheel detector → copilot auto-apply) plus the on-demand job `campaign_send`.
 
 ---
 
@@ -188,7 +192,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
   - `Prospek` (`/app/leads`): `DataTable` with status pipeline (customizable via Niche Pack), detail drawer, CSV export.
   - `Tiket` (`/app/tickets`): open/resolved escalation tickets linked to inbox threads.
 - **Pengetahuan & Produk**:
-  - `Basis Pengetahuan` (`/app/kb`): CRUD documents, web crawler import, chunk count & semantic index status, global reindex.
+  - `Basis Pengetahuan` (`/app/kb`): CRUD documents, web crawler import, chunk count, the card "Pencarian makna" with its status, switch, and sync.
   - `Katalog` (`/app/catalog`): CRUD products/services & prices used by `catalogQuery`.
 - **Agen & Otomasi**:
   - `Agen Saya` (`/app/agent`): the one place for the AI's settings. Four sections show what is set, each with "Ubah" (a `FormSheet`): Identitas & gaya bahasa, Pengetahuan & instruksi, Koneksi AI, Cara membalas; then what the bot may do (tools). `?atur=koneksi` opens a section. Two tabs (`PageTabs.tsx`): `Pengaturan` (this address) and `Uji Bot` (`/app/agent/uji`).

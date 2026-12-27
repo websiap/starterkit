@@ -58,16 +58,22 @@ export function chunkDocument(title: string, content: string): TextChunk[] {
   return chunks
 }
 
+/** Words of almost any question. They are in many documents and say nothing of what is asked. */
+const COMMON_WORDS = new Set((
+  'yang apa apakah ada adalah untuk dan dengan dari atau ini itu juga saja aja bisa boleh mau ingin tolong dong saya aku kami kita kamu kak kakak min ' +
+  'berapa brp bagaimana gimana gmn kapan mana dimana kalau kalo sudah belum the what how can you your for and are does'
+).split(' '))
+
 /**
  * Builds a safe FTS5 trigram query from user input.
- * Each word >= 3 chars is quoted so FTS5 syntax characters cannot throw.
+ * Each word >= 3 chars is quoted so FTS5 syntax characters cannot throw. A code or a price stays whole (BRW-02, 60.000).
  */
 export function ftsQuery(input: string, any = false): string | null {
-  const words = [
-    ...new Set(
-      (input.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(w => w.length >= 3),
-    ),
-  ].slice(0, 8)
+  const all = (input.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+(?:[.\-/][\p{L}\p{N}]+)*/gu) ?? [])
+    .flatMap(word => /\p{N}/u.test(word) ? [word] : word.split(/[.\-/]/))
+    .filter(word => word.length >= 3)
+  const telling = all.filter(word => !COMMON_WORDS.has(word))
+  const words = [...new Set(telling.length ? telling : all)].slice(0, 8)
   return words.length ? words.map(w => `"${w}"`).join(any ? ' OR ' : ' ') : null
 }
 

@@ -18,6 +18,7 @@ import { autoApplyCopilot, runFlywheel } from './flywheel'
 import { runFollowups } from './followup'
 import { PURGE_BATCH, PURGE_PER_NIGHT } from './db'
 import { checkBotHealth } from './watchdog'
+import { syncIfEnabled } from '../kb/semantic'
 
 async function runOneJob(ctx: RpcContext, job: JobRow): Promise<void> {
   const { env } = ctx
@@ -39,6 +40,7 @@ async function runOneJob(ctx: RpcContext, job: JobRow): Promise<void> {
       if ((await db.sapabotPurgeOldMessages(PURGE_BATCH)) < PURGE_BATCH) break
     }
     await db.sapabotForgetOldJobs()
+    await syncIfEnabled(env)
     // These three ask the owner's paid AI, or apply what it proposed: only when the owner chose so. The claims keep the
     // buttons from doing the same work at the same time.
     if (!getSetting(ctx.sql, 'sapabot.nightlyAnalysis')) return
@@ -49,6 +51,7 @@ async function runOneJob(ctx: RpcContext, job: JobRow): Promise<void> {
     await runFlywheel(env).catch(err => console.error('[nightly/flywheel]', err))
     await db.sapabotEndAiRun('improvement')
     await autoApplyCopilot(env).catch(err => console.error('[nightly/copilot]', err))
+    await syncIfEnabled(env)
   }
 }
 

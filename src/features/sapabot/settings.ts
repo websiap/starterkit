@@ -385,8 +385,8 @@ const declaration = defineSettings({
     'sapabot.semanticSearch': {
       section: 'sapabot',
       type: 'boolean',
-      label: 'Pencarian berdasarkan makna (Vectorize)',
-      description: 'Menggabungkan pencarian FTS5 lokal dengan Cloudflare Workers AI & Vectorize. Memerlukan binding remote saat deploy.',
+      label: 'Pencarian makna di Basis Pengetahuan',
+      description: 'Bot menemukan jawaban walaupun kata pelanggan berbeda atau salah ketik. Memakai jatah Workers AI dan Vectorize di akun Cloudflare Anda. Kalau jatahnya habis, bot tetap mencari dengan kata kunci. Lebih mudah dinyalakan di Basis Pengetahuan, karena dokumennya langsung disiapkan.',
       default: false,
     },
 

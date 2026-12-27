@@ -5,6 +5,11 @@ import type { KbSearchHit, SemanticStatus } from '../contract'
 import { fuseRanked } from './docs'
 import { documentText, vectorStore } from './vectors'
 
+/** Vectorize always gives its nearest vectors. Below this they are about something else (measured with a real index). */
+const MIN_SCORE = 0.6
+/** A customer waits: after this the search goes on with keywords alone. */
+const SEARCH_TIMEOUT_MS = 5_000
+
 export interface PendingVectorWork {
   deletes: number[]
   upserts: { id: number; heading: string; content: string }[]
@@ -48,9 +53,11 @@ export function markVectorsSynced(sql: SqlStorage, chunkIds: number[]) {
   const now = Date.now()
   for (const id of chunkIds) {
     sql.exec(
-      'INSERT INTO sb_chunk_vectors (chunk_id, indexed_at) VALUES (?, ?) ON CONFLICT(chunk_id) DO UPDATE SET indexed_at = excluded.indexed_at',
-      id,
+      // Not for a chunk whose document was changed or deleted while it was sent.
+      `INSERT INTO sb_chunk_vectors (chunk_id, indexed_at) SELECT id, ? FROM sb_kb_chunks WHERE id = ?
+       ON CONFLICT(chunk_id) DO UPDATE SET indexed_at = excluded.indexed_at`,
       now,
+      id,
     )
   }
 }
@@ -96,6 +103,16 @@ export async function syncVectors(env: Cloudflare.Env, maxBatches = 10): Promise
   return { upserted, deleted }
 }
 
+/** After a change of the documents, and every night for what failed: nobody waits for it, and nobody has to press a button. */
+export async function syncIfEnabled(env: Cloudflare.Env): Promise<void> {
+  try {
+    const { enabled, bindingsReady, totalChunks, indexedChunks, pendingDeletes } = await database(env).sapabotSemanticStatus()
+    if (enabled && bindingsReady && (indexedChunks < totalChunks || pendingDeletes > 0)) await syncVectors(env)
+  } catch (err) {
+    console.error('[sapabot/kb] vectors not synced:', err)
+  }
+}
+
 /**
  * Worker-side hybrid KB search: always runs FTS5; when semantic search is enabled and
  * Vectorize is reachable, fuses FTS5 and semantic rankings via RRF.
@@ -112,10 +129,12 @@ export async function hybridSearchKb(env: Cloudflare.Env, query: string, limit =
     return ftsHits.slice(0, limit)
   }
 
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const [vec] = await store.embed([query], 'query')
-    if (!vec) return ftsHits.slice(0, limit)
-    const matches = await store.query(vec, limit * 2)
+    const matches = (await Promise.race([
+      store.embed([query], 'query').then(([vector]) => store.query(vector!, limit * 2)),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('too slow')), SEARCH_TIMEOUT_MS) }),
+    ])).filter(match => match.score >= MIN_SCORE)
     const fusedIds = fuseRanked(
       ftsHits.map(h => h.chunkId),
       matches.map(m => m.id),
@@ -131,5 +150,7 @@ export async function hybridSearchKb(env: Cloudflare.Env, query: string, limit =
   } catch (err) {
     console.warn('[sapabot/kb] semantic search fallback to FTS5:', err)
     return ftsHits.slice(0, limit)
+  } finally {
+    clearTimeout(timer)
   }
 }

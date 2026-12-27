@@ -163,7 +163,11 @@ async function searchTool(name: string, args: Args, ctx: Pick<ToolExecContext, '
     if (!query) return { hits: [] }
     const hits = await hybridSearchKb(ctx.env, query, 5)
     ctx.onKbScore?.(hits[0]?.score ?? 0)
-    return { hits: hits.map(h => ({ title: h.docTitle, heading: h.heading, content: h.content, score: h.score })) }
+    // No scores: they rank these against each other, and the first always looks certain.
+    return {
+      hits: hits.map(h => ({ title: h.docTitle, heading: h.heading, content: h.content })),
+      ...(hits.length > 0 && { note: 'Ini potongan yang paling mirip, belum tentu menjawab. Jika tidak ada yang menjawab, katakan kamu belum tahu.' }),
+    }
   }
   if (name === 'catalogQuery') {
     const matches = await database(ctx.env).sapabotSearchCatalog(query, 5)

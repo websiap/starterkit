@@ -2,6 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { parseKbDocInput } from '@/features/sapabot/contract'
+import { syncIfEnabled } from '@/features/sapabot/kb/semantic'
 
 export const GET: Handler<Env> = async (c) => {
   const id = c.req.param('id') ?? ''
@@ -23,11 +24,13 @@ export const PUT: Handler<Env> = async (c) => {
     sourceType: existing.source_type,
     sourceUrl: existing.source_url,
   })
+  c.executionCtx.waitUntil(syncIfEnabled(c.env))
   return c.json({ doc })
 }
 
 export const DELETE: Handler<Env> = async (c) => {
   const deleted = await database(c.env).sapabotDeleteKbDoc(c.req.param('id') ?? '')
   if (!deleted) return c.json({ error: 'Dokumen tidak ditemukan.' }, 404)
+  c.executionCtx.waitUntil(syncIfEnabled(c.env))
   return c.json({ ok: true })
 }

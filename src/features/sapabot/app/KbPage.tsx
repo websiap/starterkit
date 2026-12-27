@@ -101,19 +101,17 @@ export default function KbPage() {
     }
   }
 
-  async function runReindex() {
+  const semantic = data?.semantic
+  const waiting = semantic ? semantic.totalChunks - semantic.indexedChunks : 0
+
+  /** `full`: sends everything again, for an index that lost what it had. */
+  async function runReindex(full = false) {
     setReindexing(true)
     try {
-      const res = await request<{ ok: boolean; upserted?: number; deleted?: number; error?: string }>(
-        '/api/sapabot/kb/reindex',
-        'POST',
-        {},
-      )
-      if (res.ok) {
-        toast.success(`Sinkronisasi selesai (${res.upserted ?? 0} ditambah, ${res.deleted ?? 0} dihapus).`)
-      } else {
-        toast.error(res.error ?? 'Sinkronisasi gagal.')
-      }
+      const { semantic: { totalChunks, indexedChunks } } = await request<{ semantic: SemanticStatus }>('/api/sapabot/kb/reindex', 'POST', { full })
+      const left = totalChunks - indexedChunks
+      if (left > 0) toast.warning(`${indexedChunks} dari ${totalChunks} potongan sudah siap. Tekan "Sinkronkan" lagi untuk sisanya.`)
+      else toast.success('Semua dokumen sudah dikirim. Pencarian makna memakainya dalam beberapa menit.')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Sinkronisasi gagal.')
     } finally {
@@ -122,7 +120,6 @@ export default function KbPage() {
   }
 
   const docs = data?.docs ?? []
-  const semantic = data?.semantic
 
   async function toggleSemantic() {
     if (!semantic) return
@@ -130,9 +127,10 @@ export default function KbPage() {
       await request('/api/admin/settings/sapabot', 'PUT', {
         changes: { 'sapabot.semanticSearch': !semantic.enabled },
       })
-      toast.success(!semantic.enabled ? 'Pencarian semantik (Vectorize) diaktifkan.' : 'Pencarian semantik dinonaktifkan.')
+      if (semantic.enabled) toast.success('Pencarian makna dimatikan. Bot mencari dengan kata kunci.')
+      else await runReindex()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Gagal mengubah pengaturan Vectorize.')
+      toast.error(err instanceof Error ? err.message : 'Gagal mengubah pencarian makna.')
     }
   }
 
@@ -156,31 +154,35 @@ export default function KbPage() {
       />
 
       {semantic && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">Indeks Pencarian:</span>
-            <Badge variant="success">FTS5 Aktif ({semantic.totalChunks} potongan)</Badge>
-            {semantic.enabled ? (
-              <Badge variant={semantic.indexedChunks >= semantic.totalChunks ? 'success' : 'warning'}>
-                Vectorize: {semantic.indexedChunks}/{semantic.totalChunks} terindeks
-              </Badge>
-            ) : (
-              <Badge variant="secondary">Vectorize nonaktif</Badge>
-            )}
+        <div className="space-y-3 rounded-lg border bg-card p-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">Pencarian makna</span>
+              {semantic.enabled ? (
+                <Badge variant={waiting > 0 ? 'warning' : 'success'}>{semantic.indexedChunks} dari {semantic.totalChunks} potongan siap</Badge>
+              ) : (
+                <Badge variant="secondary">Mati</Badge>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {isOwner && (
+                <Button variant="outline" size="sm" onClick={toggleSemantic} disabled={reindexing}>
+                  {semantic.enabled ? 'Matikan' : 'Nyalakan'}
+                </Button>
+              )}
+              {semantic.enabled && (
+                <Button variant="outline" size="sm" onClick={() => runReindex(waiting === 0)} disabled={reindexing}>
+                  <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
+                  {reindexing ? 'Menyinkronkan…' : waiting > 0 ? 'Sinkronkan' : 'Bangun ulang'}
+                </Button>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {isOwner && (
-              <Button variant="outline" size="sm" onClick={toggleSemantic}>
-                {semantic.enabled ? 'Matikan Vectorize' : 'Aktifkan Vectorize'}
-              </Button>
-            )}
-            {semantic.enabled && (
-              <Button variant="outline" size="sm" onClick={runReindex} disabled={reindexing}>
-                <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
-                {reindexing ? 'Menyinkronkan…' : 'Sinkronkan Vektor'}
-              </Button>
-            )}
-          </div>
+          <p className="text-xs text-muted-foreground">
+            Bot selalu mencari dengan kata kunci. Dengan pencarian makna, bot juga menemukan jawaban saat kata pelanggan berbeda atau salah
+            ketik. Ini memakai jatah Workers AI dan Vectorize di akun Cloudflare {isOwner ? 'Anda' : 'Pemilik'}. Kalau jatahnya habis, bot tetap
+            mencari dengan kata kunci.{semantic.enabled && ' Dokumen yang baru disimpan ikut terbaca dalam beberapa menit.'}
+          </p>
         </div>
       )}
 

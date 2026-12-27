@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:test'
 import { database } from '@/server/db'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { chunkDocument, fuseRanked } from './kb/docs'
 import { extractTextFromHtml, validateCrawlUrl } from './kb/crawl'
-import { hybridSearchKb, syncVectors } from './kb/semantic'
+import { hybridSearchKb, syncIfEnabled, syncVectors } from './kb/semantic'
 import { setVectorStoreDouble, type VectorStore } from './kb/vectors'
 import { parseActiveCell, parsePriceCell } from './catalog'
 
@@ -114,6 +114,128 @@ describe('sapabot KB chunking, FTS5, and hybrid Vectorize', () => {
     expect(removed).toHaveLength(1)
 
     expect(fuseRanked([10, 20], [20, 30], 3)[0]).toBe(20)
+  })
+})
+
+describe('keywords', () => {
+  const find = async (query: string) => (await database(env).sapabotSearchKbFts(query, 5)).map(hit => hit.docTitle)
+  beforeEach(async () => {
+    for (const [title, content] of [
+      ['Brownies kukus', 'Kode BRW-01. Harga Rp60.000.'], ['Brownies panggang', 'Kode BRW-02. Harga Rp75.000.'],
+      ['Jam buka', 'Toko yang ramah ini buka pukul 08.00.'],
+    ] as const) await database(env).sapabotSaveKbDoc({ title, content })
+  })
+
+  it('keep a code and a price whole', async () => {
+    expect(await find('BRW-02')).toEqual(['Brownies panggang'])
+    expect(await find('yang harganya 60.000 apa?')).toEqual(['Brownies kukus'])
+  })
+
+  it('are not the words of every question, unless there is nothing else', async () => {
+    expect(await find('apakah ada yang jual ban mobil?')).toEqual([])
+    expect(await find('kapan buka?')).toEqual(['Jam buka'])
+    expect(await find('yang ini')).toEqual(['Jam buka'])
+    expect(await find('"-/. AND (')).toEqual([])
+  })
+})
+
+describe('the search by meaning', () => {
+  const vectors = new Map<number, number[]>()
+  let score = 0.8
+  let broken: 'embed' | 'query' | 'slow' | null = null
+  const store: VectorStore = {
+    embed: async texts => { if (broken === 'embed') throw new Error('Workers AI gagal: 4006 daily free allocation used'); return texts.map(() => [1]) },
+    upsert: async list => { for (const { id, values } of list) vectors.set(id, values) },
+    remove: async ids => { for (const id of ids) vectors.delete(id) },
+    query: async () => {
+      if (broken === 'query') throw new Error('Vectorize gagal: index not found')
+      if (broken === 'slow') await new Promise(() => {})
+      return [...vectors.keys()].map(id => ({ id, score }))
+    },
+  }
+  let cookie = ''
+  const api = (method: string, path: string, body?: unknown) => call(`/api/sapabot/kb${path}`, { method, cookie, body })
+  const status = () => database(env).sapabotSemanticStatus()
+  const synced = () => vi.waitFor(async () => {
+    const { totalChunks, indexedChunks, pendingDeletes } = await status()
+    expect([indexedChunks, pendingDeletes, vectors.size]).toEqual([totalChunks, 0, totalChunks])
+  })
+  beforeEach(async () => {
+    vectors.clear()
+    score = 0.8
+    broken = null
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    cookie = (await bootstrapAdmin()).cookie
+    await call('/api/admin/settings/sapabot', { method: 'PUT', cookie, body: { changes: { 'sapabot.semanticSearch': true } } })
+    setVectorStoreDouble(store)
+  })
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  it('follows every change of the documents by itself, and never gives back an old text', async () => {
+    const { doc } = await (await api('POST', '', { title: 'Jam buka', content: 'Pukul 08.00.' })).json<{ doc: { id: string } }>()
+    await synced()
+    expect(vectors.size).toBe(1)
+    const old = [...vectors.keys()][0]!
+    await api('PUT', `/${doc.id}`, { title: 'Jam buka', content: 'Pukul 10.00.' })
+    vectors.set(old, [1])
+    expect((await hybridSearchKb(env, 'operasional')).map(hit => hit.content)).not.toContain('Pukul 08.00.')
+    vectors.delete(old)
+    await synced()
+    expect((await hybridSearchKb(env, 'operasional')).map(hit => hit.content)).toEqual(['Pukul 10.00.'])
+    await api('DELETE', `/${doc.id}`)
+    await synced()
+    expect(vectors.size).toBe(0)
+  })
+
+  it('costs nothing while it is off', async () => {
+    await call('/api/admin/settings/sapabot', { method: 'PUT', cookie, body: { changes: { 'sapabot.semanticSearch': false } } })
+    const embed = vi.spyOn(store, 'embed')
+    await api('POST', '', { title: 'Jam buka', content: 'Pukul 08.00.' })
+    await syncIfEnabled(env)
+    await hybridSearchKb(env, 'operasional')
+    expect(embed).not.toHaveBeenCalled()
+  })
+
+  it('leaves out what is only the nearest of nothing', async () => {
+    await api('POST', '', { title: 'Jam buka', content: 'Pukul 08.00.' })
+    await synced()
+    expect(await hybridSearchKb(env, 'presiden Prancis')).toHaveLength(1)
+    score = 0.55
+    expect(await hybridSearchKb(env, 'presiden Prancis')).toEqual([])
+  })
+
+  it.each(['embed', 'query', 'slow'] as const)('goes on with keywords when the account does not answer: %s', async how => {
+    await api('POST', '', { title: 'Jam buka', content: 'Pukul 08.00.' })
+    await synced()
+    broken = how
+    if (how === 'slow') vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const searching = hybridSearchKb(env, 'jam buka')
+    if (how === 'slow') await vi.waitFor(async () => { await vi.advanceTimersByTimeAsync(5_000); expect(await Promise.race([searching, 'waiting'])).not.toBe('waiting') })
+    expect((await searching).map(hit => hit.docTitle)).toEqual(['Jam buka'])
+  })
+
+  it('says in plain words that it cannot run, and catches up later', async () => {
+    broken = 'embed'
+    expect((await api('POST', '', { title: 'Jam buka', content: 'Pukul 08.00.' })).status).toBe(201)
+    const failed = await api('POST', '/reindex', {})
+    expect(failed.status).toBe(502)
+    const { error } = await failed.json<{ error: string }>()
+    expect(error).toContain('Bot tetap mencari dengan kata kunci.')
+    expect(error).not.toMatch(/4006|allocation/)
+    expect(await status()).toMatchObject({ totalChunks: 1, indexedChunks: 0 })
+    broken = null
+    await syncIfEnabled(env)
+    await synced()
+    // Everything again, when the index lost what it had.
+    vectors.clear()
+    expect(await (await api('POST', '/reindex', { full: true })).json()).toMatchObject({ ok: true, upserted: 1 })
+    expect(vectors.size).toBe(1)
+  })
+
+  it('does not mark a chunk that was deleted while it was sent', async () => {
+    await database(env).sapabotMarkVectorsSynced([12345])
+    expect((await status()).indexedChunks).toBe(0)
   })
 })
 

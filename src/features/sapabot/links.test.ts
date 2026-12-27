@@ -101,9 +101,9 @@ describe('pages for the Pemilik only', () => {
     for (const text of ['promo', '1 / 250 pesan']) expect(render(Campaigns, 'member', campaigns)).toContain(text)
 
     const kb = { kb: { docs: [], semantic: { enabled: true, totalChunks: 1, indexedChunks: 1 } } }
-    expect(buttonsOf(Kb, 'admin', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Matikan Vectorize', 'Sinkronkan Vektor', 'Tambah Dokumen Pertama'])
-    expect(buttonsOf(Kb, 'member', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Sinkronkan Vektor', 'Tambah Dokumen Pertama'])
-    expect(render(Kb, 'member', kb)).toContain('Vectorize: 1/1 terindeks')
+    expect(buttonsOf(Kb, 'admin', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Matikan', 'Bangun ulang', 'Tambah Dokumen Pertama'])
+    expect(buttonsOf(Kb, 'member', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Bangun ulang', 'Tambah Dokumen Pertama'])
+    expect(render(Kb, 'member', kb)).toContain('1 dari 1 potongan siap')
   })
 
   it('and a first step that only the Pemilik can take leads the Tim CS nowhere', () => {
