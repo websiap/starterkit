@@ -2,7 +2,7 @@
 // Keyed by SqlStorage so fresh test DBs never leak. Invalidated synchronously on every write via plugin.afterWrite,
 // and time-sensitive views (events, tickets, organizer page) also carry a short 15s TTL so hold expiries and
 // sales-window boundaries stay fresh even between writes while absorbing viral ticket-launch bursts.
-import type { OrganizerDesign, OrganizerPage, PublicEvent } from './contract'
+import type { OrganizerDesign, OrganizerPage, PublicEvent, WaitingRefunds } from './contract'
 import type { HeldRow, PublicCategory } from './checkout'
 
 export const PUBLIC_EVENT_PAGE_CACHE_CONTROL = 'public, max-age=30, stale-while-revalidate=120'
@@ -23,6 +23,8 @@ export type EventPublicCache = {
   tickets: Map<string, Timed<PublicCategory[] | null>>
   /** Held units per event, for the prices on the organizer page. */
   stock: Map<number, Timed<HeldRow[]>>
+  /** Orders that wait for a refund, per event, for the organizer's dashboards. */
+  refunds?: Timed<WaitingRefunds[]>
 }
 
 const caches = new WeakMap<SqlStorage, EventPublicCache>()

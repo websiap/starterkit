@@ -8,6 +8,7 @@ import * as checkout from './checkout'
 import * as dates from './dates'
 import * as changes from './date-changes'
 import * as refunds from './refunds'
+import { announceRefund } from './refund-notice'
 import { duitkuReady } from './duitku'
 import * as payments from './payments'
 import * as reports from './reports'
@@ -161,12 +162,16 @@ const plugin = definePlugin({
       if (result === true) payments.notify(state, [code])
       return result
     }),
-    eventDeclineOrder: write(({ sql, storage, state }: RpcContext, code: string, token: string, target: RefundTarget | null) => {
+    eventDeclineOrder: write(({ sql, storage, state }: RpcContext, code: string, token: string, target: RefundTarget | null, origin: string) => {
       const result = storage.transactionSync(() => refunds.declineOrder(sql, code, token, target))
-      if (result && typeof result === 'object') payments.notify(state, [code])
+      if (result && typeof result === 'object') {
+        payments.notify(state, [code])
+        announceRefund(storage, code, origin)
+      }
       return result
     }),
     eventSaveRefundTarget: write(({ sql, storage }: RpcContext, code: string, token: string, target: RefundTarget) => storage.transactionSync(() => refunds.saveTarget(sql, code, token, target))),
+    eventWaitingRefunds: read(({ sql }: RpcContext) => refunds.waitingRefunds(sql)),
     eventRefundTarget: read(({ sql }: RpcContext, eventId: number, orderId: number) => refunds.refundTarget(sql, eventId, orderId)),
 
     eventOrders: read(({ sql }: RpcContext, eventId: number, search: string) => orders.listOrders(sql, eventId, search)),

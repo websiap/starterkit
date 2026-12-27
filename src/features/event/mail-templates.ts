@@ -166,11 +166,16 @@ export function renderMail(template: MailTemplate, values: MailValues, frame: Ma
     ...(values.link_tiket ? [{ label: fill(template.button, values), url: values.link_tiket }] : []),
     ...(values.link_pesanan ? [{ label: values.link_tiket ? 'Buka pesanan' : fill(template.button, values), url: values.link_pesanan }] : []),
   ]
+  return layoutMail(subject, fill(template.heading, values), parts, links, frame)
+}
+
+/** A finished mail as text and HTML. Everything passed in is escaped here. */
+export function layoutMail(subject: string, heading: string, parts: string[], links: { label: string; url: string }[], frame: MailFrame): RenderedMail {
   const text = [
-    ...parts, frame.rows.map(([label, value]) => `${label}: ${value}`).join('\n'),
+    ...parts, ...(frame.rows.length ? [frame.rows.map(([label, value]) => `${label}: ${value}`).join('\n')] : []),
     ...links.map((link) => `${link.label}:\n${link.url}`), '--', [frame.organizer, ...frame.footer].join('\n'),
   ].join('\n\n')
-  return { subject, text, html: html(subject, fill(template.heading, values), parts, links, frame) }
+  return { subject, text, html: html(subject, heading, parts, links, frame) }
 }
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)

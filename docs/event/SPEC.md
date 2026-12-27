@@ -25,7 +25,7 @@ under a proprietary Enterprise licence. Therefore:
 |---|---|
 | Tenancy | One organizer per Worker. No accounts, multiple organizers, subscriptions, or platform fees. |
 | Payments | Duitku (pattern of `usecase/infaqlink`: QRIS/POP, signed callback, amount check, status check). Free orders skip payment. Optional per event: **transfer manual** (Hi.Events' offline payment): instructions, a hold period, "Saya sudah bayar", the organizer marks it paid. |
-| Email | Optional, over the organizer's own SMTP server (the starter's `mail` plugin). Order emails to the buyer only (see "Email"). Without SMTP the buyer keeps the private order link; the UI offers copy, WhatsApp share, and lookup either way. |
+| Email | Optional, over the organizer's own SMTP server (the starter's `mail` plugin). Order emails to the buyer, and one kind to the organizer: a refund request (see "Email"). Without SMTP the buyer keeps the private order link; the UI offers copy, WhatsApp share, and lookup either way. |
 | Recurring events | Yes, from the first migration. Every event has dates (`event_dates`); a one-off event has exactly one and its UI hides the schedule. |
 | Scale | Community: up to a few thousand attendees per event. Not built for flash sales of large concerts. |
 | Currency, language, time zone | IDR only (integer rupiah). Indonesian UI. Each event has a time zone (`Asia/Jakarta`, `Asia/Makassar`, `Asia/Jayapura`), default `Asia/Jakarta`. |
@@ -87,6 +87,8 @@ Top-bar `header` component: **Lihat halaman publik** and **Bagikan** (copy link,
   period ("Tidak berubah", "+12%").
 - KPIs: Penjualan kotor, Pesanan, Peserta, Tiket terjual, Pajak, Biaya.
 - **Acara mendatang** (next dates, sold/capacity, link to the event) and **Pesanan terbaru** ("Lihat semua →").
+- **Perlu refund: N pesanan** above the KPIs: the events with orders that wait for a refund, each with its number, the money
+  still to return, and a link to its orders with status Perlu refund. Pengelola only, hidden when there are none.
 - First run (no events): a welcome card with **Buat acara** and a short checklist (profil penyelenggara, Duitku).
 
 ### Event list (`/app/acara`)
@@ -132,6 +134,11 @@ Later phases add Lineup & jadwal acara, Daftar tunggu, Afiliasi, Widget, Webhook
 - **Setup checklist** "Siapkan acaramu" with "N dari M langkah selesai", dismissible once complete: Tambah tiket
   ("N jenis tiket"), Atur jadwal (recurring), Lengkapi detail (description and venue/link), Atur halaman (cover),
   Siapkan pembayaran (when a paid ticket exists and neither Duitku nor transfer manual is ready), **Publikasikan**.
+- **Perlu refund: N pesanan**: the paid orders that wait for a refund (`needs_refund`, whatever the reason), the money still
+  to return, and a link to them. Only for who may record a refund (Pengelola); hidden when there are none. An archived event
+  counts too. One request for all events (`GET /api/admin/refund`), shared with the organizer dashboard: it reads two rows
+  per waiting order through the index on status, never the other orders, and keeps the answer in memory until the next
+  write (at most 5 minutes, for payments the alarm finds).
 - Status line: "Mulai 3 hari lagi", "Sedang berlangsung", "Baru selesai", "Sudah selesai".
 - Recurring: **Jadwal berikutnya** card (date, sold/capacity, Buka check-in, Buka jadwal) and upcoming dates.
 - KPIs with a period selector (Seluruh acara, 7/30/90 hari pertama, 7/30 hari terakhir): Penjualan kotor, Pesanan
@@ -464,7 +471,8 @@ contains it.
 
 The buyer of any `needs_refund` order may fill it in on the order page, once. It cannot be changed there: the order link is
 often shared with the people who come along, and one of them could point the money elsewhere. A wrong number is
-corrected by contacting the organizer. The email **Permintaan refund** tells the buyer that the request was made.
+corrected by contacting the organizer. The email **Permintaan refund** tells the buyer that the request was made; the organizer gets
+one too, without the destination (see "Email to the organizer").
 
 The organizer returns the money outside the app and records it with Catat refund.
 
@@ -528,6 +536,12 @@ be undone.
 - The organizer's mail provider may allow fewer emails a day (Gmail about 500). What it refuses is tried again for some
   hours, then fails and joins the WhatsApp list.
 
+### The dialogs
+
+The title and the buttons of "Ubah jadwal" and "Batalkan" stay on screen; what is in between scrolls
+(`app/schedule/FixedDialog.tsx`). The size follows the visible part of the page (`visualViewport`), so a phone's keyboard does
+not cover the buttons.
+
 ### Later (not built)
 
 - **Ditunda tanpa tanggal baru**: sales stop, buyers are told, orders stay; the new date follows as a move.
@@ -552,6 +566,24 @@ Nothing is sent when the buyer leaves checkout or an order expires. The write th
 the alarm sends it about a second later and retries (1 min to 6 h). The order sheet shows each mail's status (kept 30
 days) and **Kirim ulang email** (Pengelola): the mail for the current status, to the current address. Links use the
 address the site had when the order was made (`orders.origin`).
+
+### Email to the organizer
+
+When a buyer chooses "Tidak bisa hadir" and money must go back: the event, the order code, the buyer's name, the amount, and
+a link that opens the order after signing in (`/app/acara/:id/pesanan?buka=<order id>`). Never the bank account. Nothing for
+an order without money to return, and none when the organizer cancels a date: they did that themselves. Fixed text, no
+template (`refund-notice.ts`).
+
+- **To whom**: the email address in Pengaturan > Penyelenggara > Kontak (also when the field holds a number and an address).
+  The organizer chose it, and buyers write there about refunds already. Without one: at most five active Pengelola who
+  signed in with Google, at the address Google verified. An address on an account that never did is not used. With nobody
+  to mail, or without SMTP, the dashboard shows it. The Kontak field says that refund requests go there.
+- **Many requests**: each address gets at most one of these emails per hour, so at most 24 a day. The first request is mailed
+  at once; the ones in the next hour wait and go out as one email at the end of it. It lists the newest 20 and says how many
+  more there are.
+- **Safety**: queued after the buyer's request is saved, in a transaction of its own. If that fails, the request and the
+  buyer's email stand. The outbox tries a failed email again for some hours; after that the dashboard is what is left.
+- Stored nowhere else: the outbox row's `ref` holds the order ids (`event:refund-notice:12,15`). No migration.
 
 ### Template email
 

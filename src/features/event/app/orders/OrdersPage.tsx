@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { Copy, Download, ListPlus, Plus, ShoppingCart } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/components/popover'
@@ -35,7 +36,9 @@ function Orders() {
     // Payments arrive by themselves: refresh while some order on screen waits for one.
     refresh: (page) => page?.items.some((o) => WAITING.has(o.status)) ? 15_000 : false })
   const { data: categories } = useQuery<TicketCategory[]>({ queryKey: [`/api/acara/${event.id}/tiket`] })
-  const [orderId, setOrderId] = useState<number | null>(null)
+  // A link in an email opens its order: `?buka=12`.
+  const [params] = useSearchParams()
+  const [orderId, setOrderId] = useState<number | null>(() => Number(params.get('buka')) || null)
   const [attendeeId, setAttendeeId] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
   const [bulk, setBulk] = useState(false)

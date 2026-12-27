@@ -16,7 +16,7 @@ export const POST: Handler<Env> = async (c) => {
   const db = database(c.env)
   // Without the token, a wrong form answers like a missing order too.
   if (typeof target === 'string') return await db.eventPublicOrder(code, token) ? bad(c, target) : orderMissing(c)
-  const result = await db.eventDeclineOrder(code, token, target)
+  const result = await db.eventDeclineOrder(code, token, target, new URL(c.req.url).origin)
   if (typeof result === 'string') return c.json({ error: result }, 409)
   return result ? c.json(result) : orderMissing(c)
 }

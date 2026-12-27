@@ -976,6 +976,9 @@ export type OrganizerDashboard = SalesSummary & {
 
 export type EventStats = SalesSummary & { recent: RecentOrder[]; checkin: { attendees: number; checked_in: number } }
 
+/** An event's paid orders that wait for a refund, and the money still to return. */
+export type WaitingRefunds = { event_id: number; title: string; orders: number; total: number }
+
 export const EVENT_REPORTS = {
   tiket: { title: 'Penjualan per tiket', description: 'Jumlah terjual dan penjualan tiap tiket dan produk, menurut waktu pembayaran.' },
   harian: { title: 'Penjualan harian', description: 'Penjualan, pajak, biaya, dan refund per hari pembayaran.' },

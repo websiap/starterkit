@@ -2,7 +2,8 @@
 // money should go. The destination is private: only `refundTarget`, behind an admin route, reads it. Runs inside the
 // Durable Object; a check and the write that depends on it are one synchronous call, so a second request finds the
 // order no longer active and nothing counts twice.
-import type { OrderStatus, PublicOrder, RefundTarget } from './contract'
+import { DO_STOCK_TTL_MS, eventCacheOf } from './cache'
+import type { OrderStatus, PublicOrder, RefundTarget, WaitingRefunds } from './contract'
 import { effectiveStatus, log, orderRow, type OrderRow } from './checkout'
 import { rupiah } from './format'
 import { queueOrderMail } from './mails'
@@ -63,3 +64,17 @@ export function refundTarget(sql: SqlStorage, eventId: number, orderId: number):
 
 /** The money is back, or the order is closed: the destination is no longer needed. */
 export const dropTarget = (sql: SqlStorage, orderId: number) => sql.exec('DELETE FROM event_refund_targets WHERE order_id = ?', orderId)
+
+/**
+ * The events with orders that wait for a refund, archived ones too: the money is still owed. Reads two index and table
+ * rows per waiting order (never the other orders), and only after a write: the answer stays in memory in between.
+ */
+export function waitingRefunds(sql: SqlStorage, nowMs = Date.now()): WaitingRefunds[] {
+  const cache = eventCacheOf(sql)
+  if (cache.refunds && cache.refunds.expiresAt > nowMs) return cache.refunds.value
+  const value = sql.exec<WaitingRefunds>(`SELECT o.event_id, e.title, count(*) AS orders, SUM(CASE WHEN o.paid_at IS NULL THEN 0 ELSE max(0, o.total - o.refunded) END) AS total
+    FROM event_orders o INDEXED BY event_orders_hold CROSS JOIN events e ON e.id = o.event_id
+    WHERE o.status = 'needs_refund' GROUP BY o.event_id ORDER BY e.title COLLATE NOCASE, o.event_id`).toArray()
+  cache.refunds = { value, expiresAt: nowMs + DO_STOCK_TTL_MS }
+  return value
+}

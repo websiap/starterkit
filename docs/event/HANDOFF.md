@@ -5,32 +5,34 @@ GelarEvent ("Acara" until 0.3.2) is the app of `usecase/event`, worktree `../web
 
 ## Where the work stands (2026-12-27)
 
-The latest release is **0.3.3** (tag `event/v0.3.3`). Its page draft at the installer (`docs/installer/content/event.md` on
-`usecase/installer`) describes that version.
+The latest release is **0.4.0** (tag `event/v0.4.0`, commit `a8d9c4903f`, pushed, in the installer's catalog). Its migrations
+`event_0014` and `event_0015` are frozen. The installer's page draft (`docs/installer/content/event.md` on
+`usecase/installer`) describes 0.4.0.
 
-**Not released: 0.4.0.** Committed locally on `usecase/event`, not pushed:
+**Not released: 0.4.1.** Committed locally on `usecase/event`, not pushed (PLAN phase 13). No migration, so an app can go back
+to 0.4.0.
 
-- Moving or cancelling a date with orders, stage 1 (PLAN phase 12, SPEC "Moving or cancelling a date"). Migration
-  `event_0014_date_changes`.
-- After the review, also in 0.4.0: "Batalkan acara" for a one-off event, and "Sudah dihubungi" in the WhatsApp list
-  (migration `event_0015_change_contacts`; `event_0014` was already applied to local databases, so it stays as it is).
-- Already on origin: the starter of 2026-12-26 (signing up always closed; in Google-only mode a Petugas is added by their
-  Google email; migration `auth_0007_google_waiting`).
+- "Perlu refund" on the event dashboard and the organizer dashboard, for Pengelola.
+- An email to the organizer when a buyer asks for a refund.
+- The dialogs "Ubah jadwal" and "Batalkan acara/tanggal" keep their buttons on screen.
 
-Typecheck, all tests, and `init-project --check` pass. A database made by 0.3.3 with orders in it opened and worked (tried
-before `event_0015`, which only adds a table; a local database with `event_0014` took it). The flows were tried in a browser
-at 1280 and 390. Not tried: a real SMTP server, a real Duitku payment, a login with a real
-Google account.
+Typecheck, all tests, and `init-project --check` pass. Tried in a browser at 1280x620, 1200x750, and 390x660. Not tried: a real
+phone keyboard (simulated by shrinking `visualViewport`), a real SMTP server, a real Duitku payment, a login with a real Google
+account.
 
 ## Next
 
-1. The user reviews, then push and release 0.4.0, each only when asked. The notes are in `src/project/release-notes.md`.
-2. The installer's draft then needs: moving a date, cancelling an event, and that Petugas can be added in Google-only mode (its "What does not
-   work yet" says they cannot).
+1. The user reviews, then push and release 0.4.1, each only when asked. The notes are in `src/project/release-notes.md`.
+2. The installer's draft then needs the refund list and the email to the organizer.
 3. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
 
 ## What exists
 
+- **Phase 13** in short: `waitingRefunds` in `refunds.ts` (in `cache.ts` until the next write) feeds `app/WaitingRefunds.tsx`.
+  `refund-notice.ts` mails the organizer: the address in the Kontak setting, else Pengelola with a Google login; at most one
+  email per address per hour, the rest gathered in the one that waits; the outbox's `ref` holds the order ids. It runs after
+  `eventDeclineOrder` saved the request, in its own transaction. `layoutMail` (`mail-templates.ts`) lays out a mail without a
+  template. `FixedDialog.tsx` is the dialog with a fixed title and buttons.
 - **Phase 12** in short: `date-changes.ts` (numbers, `moveDates`, `cancelDates`, the WhatsApp list), `notices.ts` (what an
   order shows, worked out from `event_date_changes`; moving never writes to orders), `refunds.ts` ("Tidak bisa hadir", the
   destination), `queueChangeMails` in `mails.ts` (the alarm queues 50 orders per step). Every change of a date's time goes
@@ -117,7 +119,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
   `data-page`); the check-in app is `site/checkin/`.
 - Routes: reads `/api/acara/...`, writes `/api/admin/acara/...`, public `/api/publik/...` (`access = 'public'`).
 - Tests next to the plugin: `events`, `tickets`, `recurrence`, `checkout`, `payments`, `orders`, `checkin`, `reports`,
-  `taxes`, `groups`, `promos`, `questions`, `design`, `mails`, `bulk-orders`, `entry-price`, `team-access`, `reschedule`, `release-notes`.
+  `taxes`, `groups`, `promos`, `questions`, `design`, `mails`, `bulk-orders`, `entry-price`, `team-access`, `reschedule`, `refund-notice`, `release-notes`.
 - `scripts/seed-event-demo.ts` (`bun run seed:demo`): demo data through the API.
 
 ## Things that cost time (do not rediscover)
@@ -156,6 +158,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 
 ## Open items
 
+- The buyer's own dialog "Tidak bisa hadir" (`site/ScheduleChange.tsx`) still scrolls as a whole, buttons included.
 - `bun run seed:demo` fails since its hardcoded event dates have passed (2026-12): make them relative to today.
 - Real-device check of the camera scanner, especially an iPhone (Safari uses `jsqr`); USB scanner mode with real
   hardware.

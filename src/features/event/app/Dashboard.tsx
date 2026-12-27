@@ -13,6 +13,7 @@ import { DASHBOARD_PERIODS, isDashboardPeriod, type OrganizerDashboard, type Upc
 import { CreateEventDialog } from './CreateEventDialog'
 import { formatDay, formatTime, fromNow, useCanManage } from './format'
 import { Kpis, PeriodSelect, RecentOrders, SalesChart, type Kpi } from './stats'
+import { AllRefunds } from './WaitingRefunds'
 
 const KPIS: Kpi[] = [
   { key: 'gross', label: 'Penjualan kotor', money: true, icon: Banknote },
@@ -39,6 +40,7 @@ export default function Dashboard() {
   return <div className="space-y-6">
     <PageHeader title="Dasbor" description="Ringkasan penjualan dan acara mendatang Anda."
       actions={<PeriodSelect value={period} options={DASHBOARD_PERIODS} onChange={(value) => setParams(value === '30-hari' ? {} : { periode: value }, { replace: true })} />} />
+    <AllRefunds />
     <Kpis kpis={KPIS} summary={data} loading={isPending} />
     {data ? <SalesChart summary={data} /> : <Skeleton className="h-72 w-full rounded-xl" />}
     <div className="grid gap-6 lg:grid-cols-2">

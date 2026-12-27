@@ -19,6 +19,7 @@ import { fromNow, useCanManage } from './format'
 import { PublishDialog } from './PublishDialog'
 import { DateChanges } from './schedule/DateChanges'
 import { setupSteps } from './setup'
+import { EventRefunds } from './WaitingRefunds'
 
 /** `/app/acara/:id`: the event's timing, setup checklist, transfers to confirm, KPIs, sales chart, and latest orders. */
 export default function EventDashboardPage() {
@@ -30,6 +31,7 @@ function EventDashboard() {
   const canManage = useCanManage()
   return <div className="space-y-6">
     <Timing />
+    <EventRefunds eventId={event.id} />
     {canManage && <DateChanges />}
     {!event.setup_dismissed && !event.cancelled && <SetupChecklist />}
     {event.settings.transfer && <PendingTransfers />}

@@ -203,4 +203,4 @@ function compose(sql: SqlStorage, order: Order, kind: OrderMailKind, template: M
 }
 
 /** Anyone may order with someone else's address, so a name that carries a link is left out of the mail. */
-const safeName = (name: string) => !name || /[:/@]|www\.|\.[a-z]{2,}/i.test(name) ? 'Pemesan' : name
+export const safeName = (name: string) => !name || /[:/@]|www\.|\.[a-z]{2,}/i.test(name) ? 'Pemesan' : name

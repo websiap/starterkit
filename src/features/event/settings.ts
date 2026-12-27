@@ -14,7 +14,7 @@ const declaration = defineSettings({
     },
     'event.organizerContact': {
       section: 'event-organizer', type: 'text', label: 'Kontak', maxLength: 200, default: '', public: true,
-      description: 'Nomor WhatsApp atau email yang bisa dihubungi pembeli.',
+      description: 'Nomor WhatsApp atau email yang bisa dihubungi pembeli. Kalau ada alamat emailnya, permintaan refund dari pembeli juga dikabarkan ke sana.',
     },
     'event.organizerWebsite': {
       section: 'event-organizer', type: 'text', label: 'Situs web', maxLength: 200, default: '', public: true, pattern: /^(https:\/\/\S+)?$/,

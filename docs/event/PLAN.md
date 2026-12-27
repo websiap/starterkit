@@ -201,9 +201,9 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 ## Starter merged after 0.3.3
 
 - [x] 2026-12-26: the starter's PR #38. Signing up is closed whatever the database holds; in Google-only mode a Petugas is
-      added by their Google email. Not released yet.
+      added by their Google email. Released in 0.4.0.
 
-## 12. Moving or cancelling a date with orders (stage 1 done, not released)
+## 12. Moving or cancelling a date with orders (stage 1 done, released in 0.4.0)
 
 SPEC "Moving or cancelling a date". Stage 1:
 
@@ -225,7 +225,20 @@ Added before 0.4.0 (2026-12-27, the user's choice after the review):
 - [x] "Sudah dihubungi" per buyer in the WhatsApp list: `event_0015` (`event_change_contacts`), with who is left.
 - [x] Tests for the cases in SPEC, and a run through both in a browser at 1280 and 390.
 
+- [x] 2026-12-27: released as `event/v0.4.0`. `event_0014` and `event_0015` are frozen.
+
 Stage 2 (later, not started): postponing without a new date; moving one buyer to another date of a recurring event.
+
+## 13. Refunds in sight (0.4.1, done, not released)
+
+SPEC "Event dashboard", "Email to the organizer", "The dialogs". No migration.
+
+- [x] "Perlu refund" on the event dashboard and, per event, on the organizer dashboard (`waitingRefunds`,
+      `app/WaitingRefunds.tsx`, `GET /api/admin/refund`).
+- [x] Email to the organizer about a refund request (`refund-notice.ts`), at most one per address per hour; its link opens the
+      order (`?buka=`).
+- [x] The dialogs of moving and cancelling keep their title and buttons on screen (`FixedDialog.tsx`).
+- [x] 2026-12-27: `refund-notice.test.ts`; a browser at 1280x620, 1200x750, and 390x660, the last also with a simulated keyboard.
 
 ## Later (decide when needed)
 
