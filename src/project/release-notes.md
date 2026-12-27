@@ -1,5 +1,14 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.4.2
+Beberapa tombol dan tautan untuk Pengelola dulu berakhir di tulisan "Halaman belum bisa dimuat." Sekarang semuanya membuka halaman yang benar:
+
+- Di Dasbor saat Anda belum punya acara: tombol "Atur" pada "Lengkapi profil penyelenggara" dan "Siapkan pembayaran".
+- Di Template email sebuah acara: "template semua acara" dan "Atur SMTP di Pengaturan".
+- Saat membuat atau mengubah tiket, di bagian "Pajak & biaya", selama Anda belum punya pajak atau biaya: "Penjualan › Pajak & biaya".
+
+Petugas tidak lagi melihat tautan ke pengaturan pajak dan biaya di tiket, karena halaman itu hanya untuk Pengelola.
+
 ## 0.4.1
 Permintaan refund kini lebih mudah terlihat.
 

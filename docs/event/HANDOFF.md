@@ -3,28 +3,27 @@
 GelarEvent ("Acara" until 0.3.2) is the app of `usecase/event`, worktree `../websiap-starterkit-event`. Read with
 `AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and `docs/event/PLAN.md` (progress, phase by phase).
 
-## Where the work stands (2026-12-27)
+## Where the work stands (2026-12-28)
 
-The latest release is **0.4.0** (tag `event/v0.4.0`, commit `a8d9c4903f`, pushed, in the installer's catalog). Its migrations
-`event_0014` and `event_0015` are frozen. The installer's page draft (`docs/installer/content/event.md` on
-`usecase/installer`) describes 0.4.0.
+The latest release is **0.4.1** (tag `event/v0.4.1`, commit `999295abf3`, live in the installer's catalog, whose page text
+describes it). Migrations up to `event_0015` are frozen.
 
-**Not released: 0.4.1.** Committed locally on `usecase/event`, not pushed (PLAN phase 13). No migration, so an app can go back
-to 0.4.0.
+**Not released: 0.4.2.** Committed locally on `usecase/event`, not pushed (PLAN phase 14). A small fix release, no migration.
 
-- "Perlu refund" on the event dashboard and the organizer dashboard, for Pengelola.
-- An email to the organizer when a buyer asks for a refund.
-- The dialogs "Ubah jadwal", "Batalkan acara/tanggal", and the buyer's "Tidak bisa hadir" keep their buttons on screen.
-- The section menu of an event names Dasbor on a phone (it was empty).
+- The starter's fix (PR #40, merged): a router link between `/app` and `/admin`, two bundles, loads the page. Before, it
+  showed "Halaman belum bisa dimuat."
+- Petugas no longer see the link to Pajak & biaya in a ticket, nor the one to Template email on an event's email page (which
+  they reach only by typing its address).
 
-Typecheck, all tests, and `init-project --check` pass. Tried in a browser at 1280x620, 1200x750, and 390x660. Not tried: a real
-phone keyboard (simulated by shrinking `visualViewport`), a real SMTP server, a real Duitku payment, a login with a real Google
-account.
+Typecheck, all tests, and `init-project --check` pass. Every link between the areas was pressed on built copies of 0.4.1 and
+0.4.2, as Pengelola (1280 and 390 wide) and Petugas. Not tried: a real phone, a real SMTP server, a real Duitku payment, a login
+with a real Google account.
 
 ## Next
 
-1. The user reviews, then push and release 0.4.1, each only when asked. The notes are in `src/project/release-notes.md`.
-2. The installer's draft then needs the refund list and the email to the organizer.
+1. The user reviews, then push and release 0.4.2, each only when asked. The notes are in `src/project/release-notes.md`.
+2. Found and not fixed (the user decides): Petugas who open a ticket get the full form with "Simpan", which the server refuses;
+   leaving a half-filled ticket through its link to Pajak & biaya drops the input without asking.
 3. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
 
 ## What exists

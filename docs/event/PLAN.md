@@ -229,7 +229,7 @@ Added before 0.4.0 (2026-12-27, the user's choice after the review):
 
 Stage 2 (later, not started): postponing without a new date; moving one buyer to another date of a recurring event.
 
-## 13. Refunds in sight (0.4.1, done, not released)
+## 13. Refunds in sight (done, released in 0.4.1)
 
 SPEC "Event dashboard", "Email to the organizer", "The dialogs". No migration.
 
@@ -241,6 +241,15 @@ SPEC "Event dashboard", "Email to the organizer", "The dialogs". No migration.
       so does the buyer's "Tidak bisa hadir".
 - [x] The section menu on a phone names Dasbor (its value was empty, which a Select shows as nothing chosen).
 - [x] 2026-12-27: `refund-notice.test.ts`; a browser at 1280x620, 1200x750, and 390x660, the last also with a simulated keyboard.
+- [x] 2026-12-27: released as `event/v0.4.1`.
+
+## 14. Links between /app and /admin (0.4.2, done, not released)
+
+A router link from one area to the other ended at "Halaman belum bisa dimuat."; the starter fixed it (PR #40). No migration.
+
+- [x] Every such link listed from the parsed source and pressed in a browser on built 0.4.1 and 0.4.2, as Pengelola and Petugas.
+- [x] Petugas no longer see two links to pages of Pengelola: `TicketSheet.tsx` (/admin/pajak) and `EventMailPage.tsx`
+      (/admin/email). They landed on Dasbor.
 
 ## Later (decide when needed)
 

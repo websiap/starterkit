@@ -16,7 +16,7 @@ import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { PRICE_TYPE_LABELS, type TaxFee, type EventDetail, type PriceType, type TicketCategory, type TicketInput, type TicketType } from '../../contract'
-import { errorMessage, formatDay, formatTime, toLocalInput } from '../format'
+import { errorMessage, formatDay, formatTime, toLocalInput, useCanManage } from '../format'
 import { CountInput, MoneyInput, rupiah } from '../money'
 import { priceLabel } from './status'
 import { parseLocal } from '../../contract'
@@ -52,6 +52,7 @@ export function TicketSheet({ event, categories, ticket, categoryId, open, onOpe
   const set = <K extends keyof TicketInput>(key: K, value: TicketInput[K]) => setForm((f) => ({ ...f, [key]: value }))
   const toggle = (row: string) => setOpenRows((rows) => { const next = new Set(rows); if (next.has(row)) next.delete(row); else next.add(row); return next })
   const recurring = event.kind === 'recurring'
+  const canManage = useCanManage()
   const { data: rules } = useQuery<TaxFee[]>({ queryKey: ['/api/pajak'] })
   // A new ticket gets the rules marked automatic unless the organizer picks its own.
   const chosen = form.tax_fee_ids ?? (rules ?? []).filter((r) => r.auto_add).map((r) => r.id)
@@ -110,7 +111,7 @@ export function TicketSheet({ event, categories, ticket, categoryId, open, onOpe
       </div> },
     { id: 'taxes', label: 'Pajak & biaya', summary: chosenRules.length ? chosenRules.map((r) => `${r.name} ${describeRate(r)}`).join(', ') : 'Tidak ada',
       body: !rules ? <p className="text-sm text-muted-foreground">Memuat…</p>
-        : rules.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada pajak atau biaya. Atur di <Link to="/admin/pajak" className="underline underline-offset-4">Penjualan › Pajak & biaya</Link>.</p>
+        : rules.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada pajak atau biaya.{canManage && <> Atur di <Link to="/admin/pajak" className="underline underline-offset-4">Penjualan › Pajak & biaya</Link>.</>}</p>
           : <div className="space-y-3">{rules.map((rule) => <Check key={rule.id} label={`${rule.name} (${describeRate(rule)}${rule.calculation === 'fixed' ? ' per unit' : ''})`}
             hint={rule.kind === 'tax' ? 'Pajak' : 'Biaya'} checked={chosen.includes(rule.id)}
             onChange={(v) => set('tax_fee_ids', v ? [...chosen, rule.id] : chosen.filter((id) => id !== rule.id))} />)}</div> },
