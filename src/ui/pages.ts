@@ -165,6 +165,17 @@ export function pageRoutes(area: AreaName, modules: Record<string, { default: Co
 }
 
 /**
+ * The route for the other area's pages, which are in the other bundle: `LoadPage` loads the document again once the
+ * router has put the address in the URL. None when the document itself was opened there (`opened`, its first path): the
+ * server answered that address with this bundle (a service worker's cached shell, say), and would again without end.
+ * Pure, for tests.
+ */
+export function otherAreaRoutes(area: AreaName, opened: string, LoadPage: ComponentType): RouteObject[] {
+  const other = area === 'app' ? '/admin' : '/app'
+  return opened === other || opened.startsWith(other + '/') ? [] : [{ path: `${other}/*`, Component: LoadPage }]
+}
+
+/**
  * Sidebar entries of one area: enabled plugins' entries, without `nav.hide` and (given `user`) without those whose
  * `visible` or a client's `navVisible` refuses the user, labels from `nav.rename`, groups from `nav.group`, ordered by `nav.order` (paths listed there come first, in that
  * order), then by each entry's `order`. Pure, for tests.
