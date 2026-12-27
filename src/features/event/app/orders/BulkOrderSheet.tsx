@@ -14,13 +14,14 @@ import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { toTsv } from '@/ui/paste/parse'
-import { request, RequestError, useUnsaved } from '@/ui/shared'
+import { request, RequestError } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { BULK_MAX, type AttendeeInput, type BulkMode, type BulkPreview, type BulkResult, type EventDetail, type ManualPayment, type TicketCategory } from '../../contract'
 import { errorMessage } from '../format'
 import { MoneyInput, rupiah } from '../money'
 import { DatePicker, PaymentPicker, useDateChoices } from './ManualOrderSheet'
 import { readPeople } from './people'
+import { useUnsavedForm } from '../Unsaved'
 
 const MODES: { value: BulkMode; label: string; hint: string }[] = [
   { value: 'group', label: 'Satu rombongan', hint: 'Satu pesanan dan satu pembayaran. Semua tiket ada di satu tautan.' },
@@ -52,7 +53,7 @@ export function BulkOrderSheet({ event, onClose }: { event: EventDetail; onClose
   const [done, setDone] = useState<Done | null>(null)
 
   const dirty = !done && (text.trim() !== '' || buyer.name !== '')
-  useUnsaved(dirty, busy)
+  useUnsavedForm(dirty, busy)
 
   const people = useMemo(() => readPeople(text).filter((p) => !skipped.has(p.line)), [text, skipped])
   const broken = people.filter((p) => p.problem)

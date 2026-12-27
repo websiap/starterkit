@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin, Video } from 'lucide-react'
 import { toast } from 'sonner'
@@ -11,14 +11,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { request } from '@/ui/shared'
+import { queryClient, request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { EVENT_CATEGORIES, LIMITS, type EventDetail, type EventPatch, type Location } from '../contract'
+import { EVENT_CATEGORIES, LIMITS, type EventDetail, type EventPatch, type EventSettings as Settings, type Location } from '../contract'
 import { TIMEZONES, type Timezone } from '../recurrence'
 import { EventWorkspace, useEvent } from './EventWorkspace'
 import { errorMessage, toLocalInput, useCanManage } from './format'
 import { CountInput } from './money'
 import { CancelDatesDialog, ReopenDatesDialog, timesOf, useMove } from './schedule/DateChangeDialogs'
+import { useLeave, useUnsavedForm } from './Unsaved'
 
 /** `/app/acara/:id/pengaturan` (SPEC: "Pengaturan acara"). Price display and SEO come later. */
 export default function EventSettingsPage() {
@@ -27,17 +28,20 @@ export default function EventSettingsPage() {
 
 const SECTIONS = [['detail', 'Detail acara'], ['lokasi', 'Lokasi'], ['jenis', 'Jenis acara'], ['checkout', 'Checkout'], ['pembayaran', 'Pembayaran'], ['harga', 'Tampilan harga'], ['seo', 'SEO'], ['bahaya', 'Zona bahaya']] as const
 
+/** Whether a section is being saved: one at a time, because several of them write the same `settings`. */
+const Saving = createContext<[boolean, (saving: boolean) => void]>([false, () => {}])
+
 function EventSettings() {
   const event = useEvent()
   const canManage = useCanManage()
-  return <div className="space-y-6">
+  const saving = useState(false)
+  return <Saving.Provider value={saving}><div className="space-y-6">
     <div className="space-y-1"><h2 className="text-xl font-semibold">Pengaturan acara</h2><p className="text-sm text-muted-foreground">Detail, lokasi, dan jenis acara. Setiap bagian disimpan sendiri.</p></div>
     <nav aria-label="Bagian pengaturan" className="flex flex-wrap gap-2">
       {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} className="rounded-full border px-3 py-1 text-sm hover:bg-accent">{label}</a>)}
     </nav>
-    {/* Keyed by updated_at: a section starts from the saved values after any save. */}
     {/* A Select opens on pointer down, which a disabled fieldset does not stop: each needs `disabled` too. */}
-    <fieldset disabled={!canManage} className="space-y-6" key={event.updated_at}>
+    <fieldset disabled={!canManage} className="space-y-6" key={event.id}>
       <DetailsSection event={event} />
       <LocationSection event={event} />
       <KindSection event={event} />
@@ -47,7 +51,7 @@ function EventSettings() {
       <SeoSection event={event} />
       {canManage && <DangerSection event={event} />}
     </fieldset>
-  </div>
+  </div></Saving.Provider>
 }
 
 function Section({ id, title, description, children, onSubmit, dirty, busy }: { id: string; title: string; description: string; children: ReactNode; onSubmit?: () => void; dirty?: boolean; busy?: boolean }) {
@@ -61,21 +65,39 @@ function Section({ id, title, description, children, onSubmit, dirty, busy }: { 
   </section>
 }
 
-/** Form state for one section, saved with PATCH. */
-function useSection<T extends Record<string, unknown>>(event: EventDetail, initial: T, toPatch: (form: T) => EventPatch = (form) => form as EventPatch) {
-  const [form, setForm] = useState(initial)
-  const [busy, setBusy] = useState(false)
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
-  const set = <K extends keyof T>(key: K, value: T[K]) => setForm((f) => ({ ...f, [key]: value }))
+const latest = (id: number) => queryClient.fetchQuery<EventDetail>({ queryKey: [`/api/acara/${id}`] })
+/** A section of `settings`, which is saved whole: its changes over the values saved by now. */
+const inSettings = async (event: EventDetail, changes: Partial<Settings>): Promise<EventPatch> => ({ settings: { ...(await latest(event.id)).settings, ...changes } })
+
+/**
+ * Form state for one section, saved with PATCH. Only the fields changed here are kept and sent: the rest follow the event,
+ * so saving one section keeps the input of the others, and never puts an older value over a newer one.
+ */
+function useSection<T extends Record<string, unknown>>(event: EventDetail, initial: T, toPatch: (changes: Partial<T>, form: T) => EventPatch | Promise<EventPatch> = (changes) => changes as EventPatch) {
+  const [edits, setEdits] = useState<Partial<T>>({})
+  const [busy, setBusy] = useContext(Saving)
+  const changesOf = (all: Partial<T>) => Object.fromEntries(Object.entries(all).filter(([key, value]) => value !== initial[key])) as Partial<T>
+  const changes = changesOf(edits)
+  const form: T = { ...initial, ...changes }
+  const dirty = Object.keys(changes).length > 0
+  useUnsavedForm(dirty, busy)
+  const update = (patch: Partial<T>) => setEdits((all) => changesOf({ ...all, ...patch }))
+  const set = <K extends keyof T>(key: K, value: T[K]) => update({ [key]: value } as unknown as Partial<T>)
   /** `through` may ask something first; it gets the save, and shows its errors. */
   async function save(through?: (send: (extra?: EventPatch) => Promise<void>) => Promise<void>) {
-    const send = async (extra: EventPatch = {}) => { await request(`/api/admin/acara/${event.id}`, 'PATCH', { ...toPatch(form), ...extra }); toast.success('Tersimpan.') }
+    const send = async (extra: EventPatch = {}) => {
+      await request(`/api/admin/acara/${event.id}`, 'PATCH', { ...await toPatch(changes, form), ...extra })
+      toast.success('Tersimpan.')
+      // Show the saved values before letting go of the edits; what was typed meanwhile stays.
+      await latest(event.id).catch(() => {})
+      setEdits((all) => Object.fromEntries(Object.entries(all).filter(([key, value]) => value !== changes[key])) as Partial<T>)
+    }
     setBusy(true)
     try { await (through ? through(send) : send()) }
     catch (failure) { toast.error(errorMessage(failure, 'Gagal menyimpan.')) }
     finally { setBusy(false) }
   }
-  return { form, set, setForm, dirty, busy, save }
+  return { form, set, update, dirty, busy, save }
 }
 
 const Field = ({ label, htmlFor, hint, children }: { label: string; htmlFor?: string; hint?: ReactNode; children: ReactNode }) =>
@@ -84,11 +106,15 @@ const Field = ({ label, htmlFor, hint, children }: { label: string; htmlFor?: st
 function DetailsSection({ event }: { event: EventDetail }) {
   const canManage = useCanManage()
   const single = event.kind === 'single'
-  const { form, set, dirty, busy, save } = useSection(event, {
+  const { form, set, update, dirty, busy, save } = useSection(event, {
     title: event.title, slug: event.slug, category: event.category, description: event.description, timezone: event.timezone,
     starts_at: event.single_date ? toLocalInput(event.single_date.starts_at, event.timezone) : '',
     ends_at: event.single_date ? toLocalInput(event.single_date.ends_at, event.timezone) : '',
-  }, (f) => ({ title: f.title, slug: f.slug, category: f.category, description: f.description, timezone: f.timezone, ...(single && f.starts_at ? { starts_at: f.starts_at, ends_at: f.ends_at || null } : {}) }))
+  }, ({ starts_at, ends_at, ...rest }, f) => ({ ...rest,
+    // The times are read in the time zone, so they go together.
+    ...(single && f.starts_at && (starts_at ?? ends_at ?? rest.timezone) !== undefined ? { starts_at: f.starts_at, ends_at: f.ends_at || null } : {}) }))
+  // A recurring event has no time of its own: nothing to keep in fields that are gone.
+  useEffect(() => { if (!single) update({ starts_at: '', ends_at: '' }) }, [single])
 
   const { run, dialog } = useMove(event, form.timezone)
   const date = event.single_date
@@ -133,7 +159,7 @@ function DetailsSection({ event }: { event: EventDetail }) {
 function LocationSection({ event }: { event: EventDetail }) {
   const canManage = useCanManage()
   const { data: locations = [] } = useQuery<Location[]>({ queryKey: ['/api/lokasi'] })
-  const { form, set, setForm, dirty, busy, save } = useSection(event, {
+  const { form, set, update, dirty, busy, save } = useSection(event, {
     location_type: event.location_type, venue_name: event.venue_name, venue_address: event.venue_address, maps_url: event.maps_url, online_url: event.online_url, online_note: event.online_note,
   })
   const types = [{ value: 'venue', label: 'Di tempat', icon: MapPin }, { value: 'online', label: 'Online', icon: Video }] as const
@@ -147,7 +173,7 @@ function LocationSection({ event }: { event: EventDetail }) {
     </div>
     {form.location_type === 'venue' ? <>
       {locations.length > 0 && <Field label="Pakai lokasi tersimpan">
-        <Select disabled={!canManage} value="" onValueChange={(id) => { const l = locations.find((x) => String(x.id) === id); if (l) setForm((f) => ({ ...f, venue_name: l.name, venue_address: l.address, maps_url: l.maps_url })) }}>
+        <Select disabled={!canManage} value="" onValueChange={(id) => { const l = locations.find((x) => String(x.id) === id); if (l) update({ venue_name: l.name, venue_address: l.address, maps_url: l.maps_url }) }}>
           <SelectTrigger className="w-full sm:w-80"><SelectValue placeholder="Pilih lokasi…" /></SelectTrigger>
           <SelectContent>{locations.map((l) => <SelectItem key={l.id} value={String(l.id)}>{l.name}</SelectItem>)}</SelectContent>
         </Select>
@@ -172,13 +198,13 @@ function KindSection({ event }: { event: EventDetail }) {
     </div>
     <ConfirmDialog open={asking} onOpenChange={setAsking} confirmLabel="Ubah jenis"
       title={recurring ? 'Jadikan acara sekali?' : 'Jadikan acara berulang?'}
-      description={recurring ? 'Hanya bisa jika acara punya satu jadwal atau kurang.' : 'Tanggal yang ada menjadi jadwal pertama. Atur jadwal berikutnya di halaman Jadwal.'}
+      description={recurring ? 'Hanya bisa jika acara punya satu jadwal atau kurang.' : 'Tanggal yang ada menjadi jadwal pertama. Atur jadwal berikutnya di halaman Jadwal. Kalau waktunya baru Anda ubah di Detail acara, simpan dulu.'}
       onConfirm={async () => { await request(`/api/admin/acara/${event.id}`, 'PATCH', { kind: recurring ? 'single' : 'recurring' }); toast.success('Jenis acara diubah.') }} />
   </Section>
 }
 
 function DangerSection({ event }: { event: EventDetail }) {
-  const navigate = useNavigate()
+  const leave = useLeave()
   const [asking, setAsking] = useState<'cancel' | 'reopen' | 'archive' | 'delete' | null>(null)
   const date = event.single_date
   return <Section id="bahaya" title="Zona bahaya" description="Tindakan yang sulit dibatalkan.">
@@ -207,12 +233,12 @@ function DangerSection({ event }: { event: EventDetail }) {
       onConfirm={async () => { await request(`/api/admin/acara/${event.id}/status`, 'POST', { status: 'archived' }); toast.success('Acara diarsipkan.') }} />
     <ConfirmDialog open={asking === 'delete'} onOpenChange={(o) => !o && setAsking(null)} title={`Hapus “${event.title}”?`} confirmLabel="Hapus permanen" destructive
       description="Tindakan ini tidak bisa dibatalkan."
-      onConfirm={async () => { await request(`/api/admin/acara/${event.id}`, 'DELETE'); toast.success('Acara dihapus.'); await navigate('/app/acara') }} />
+      onConfirm={async () => { await request(`/api/admin/acara/${event.id}`, 'DELETE'); toast.success('Acara dihapus.'); await leave('/app/acara') }} />
   </Section>
 }
 
 function CheckoutSection({ event }: { event: EventDetail }) {
-  const { form, set, dirty, busy, save } = useSection(event, { order_timeout_minutes: event.settings.order_timeout_minutes as number | null }, (f) => ({ settings: { ...event.settings, order_timeout_minutes: f.order_timeout_minutes ?? 15 } }))
+  const { form, set, dirty, busy, save } = useSection(event, { order_timeout_minutes: event.settings.order_timeout_minutes as number | null }, (_, f) => inSettings(event, { order_timeout_minutes: f.order_timeout_minutes ?? 15 }))
   return <Section id="checkout" title="Checkout" description="Berapa lama tiket ditahan selama pembeli mengisi data dan membayar." onSubmit={() => void save()} dirty={dirty} busy={busy}>
     <Field label="Batas waktu pesanan (menit)" htmlFor="timeout" hint="5 sampai 60 menit. Disarankan setidaknya 15 menit. Pembayaran QRIS/VA menambah 15 menit sejak dibuat.">
       <CountInput id="timeout" className="w-32" value={form.order_timeout_minutes} onChange={(v) => set('order_timeout_minutes', v)} />
@@ -223,7 +249,7 @@ function CheckoutSection({ event }: { event: EventDetail }) {
 function PaymentSection({ event }: { event: EventDetail }) {
   const s = event.settings
   const { form, set, dirty, busy, save } = useSection(event, { duitku: s.duitku, transfer: s.transfer, transfer_instructions: s.transfer_instructions, transfer_hold_hours: s.transfer_hold_hours as number | null, unpaid_checkin: s.unpaid_checkin },
-    (f) => ({ settings: { ...s, ...f, transfer_hold_hours: f.transfer_hold_hours ?? 24 } }))
+    (changes) => inSettings(event, { ...changes, ...('transfer_hold_hours' in changes ? { transfer_hold_hours: changes.transfer_hold_hours ?? 24 } : {}) } as Partial<Settings>))
   return <Section id="pembayaran" title="Pembayaran" description="Cara pembeli membayar tiket berbayar." onSubmit={() => void save()} dirty={dirty} busy={busy}>
     <Toggle label="Pembayaran online lewat Duitku" hint={event.duitku_ready ? 'QRIS, virtual account bank, dan e-wallet. Lunas otomatis.' : 'Duitku belum diatur. Isi kredensial di Sistem > Pengaturan > Pembayaran.'}
       checked={form.duitku} onChange={(v) => set('duitku', v)} warning={form.duitku && !event.duitku_ready} />
@@ -243,7 +269,7 @@ function PaymentSection({ event }: { event: EventDetail }) {
 
 function PriceSection({ event }: { event: EventDetail }) {
   const s = event.settings
-  const { form, set, dirty, busy, save } = useSection(event, { price_display: s.price_display }, (f) => ({ settings: { ...s, ...f } }))
+  const { form, set, dirty, busy, save } = useSection(event, { price_display: s.price_display }, (changes) => inSettings(event, changes))
   const options = [
     { value: 'separate', label: 'Harga dasar', hint: 'Pajak & biaya ditambahkan dan dirinci saat checkout.' },
     { value: 'inclusive', label: 'Harga termasuk pajak & biaya', hint: 'Pembeli melihat harga akhir per tiket di halaman acara.' },
@@ -259,7 +285,7 @@ function PriceSection({ event }: { event: EventDetail }) {
 
 function SeoSection({ event }: { event: EventDetail }) {
   const s = event.settings
-  const { form, set, dirty, busy, save } = useSection(event, { seo_title: s.seo_title, seo_description: s.seo_description, seo_index: s.seo_index }, (f) => ({ settings: { ...s, ...f } }))
+  const { form, set, dirty, busy, save } = useSection(event, { seo_title: s.seo_title, seo_description: s.seo_description, seo_index: s.seo_index }, (changes) => inSettings(event, changes))
   const title = form.seo_title || event.title
   const description = (form.seo_description || event.description).replace(/\s+/g, ' ').trim().slice(0, 200)
   return <Section id="seo" title="SEO" description="Tampilan acara di hasil pencarian dan saat tautannya dibagikan." onSubmit={() => void save()} dirty={dirty} busy={busy}>

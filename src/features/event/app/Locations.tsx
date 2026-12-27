@@ -1,11 +1,10 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, MapPin, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -16,6 +15,7 @@ import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { LIMITS, type Location } from '../contract'
 import { errorMessage, useCanManage } from './format'
+import { FormDialog, UnsavedGuard, useChanged } from './Unsaved'
 
 /** `/app/lokasi`: venues saved for reuse. An event copies a location's fields when the organizer picks it. */
 export default function Locations() {
@@ -26,7 +26,7 @@ export default function Locations() {
   const [removing, setRemoving] = useState<Location | null>(null)
   const shown = (data ?? []).filter((l) => `${l.name} ${l.address}`.toLowerCase().includes(q.trim().toLowerCase()))
 
-  return <div className="space-y-6">
+  return <UnsavedGuard><div className="space-y-6">
     <PageHeader title="Lokasi" description="Tempat yang sering dipakai. Pilih saat mengatur lokasi acara agar tidak mengetik ulang."
       actions={canManage && <Button onClick={() => setEditing('new')}><Plus />Tambah lokasi</Button>} />
     {data && data.length > 0 && <div className="relative w-full sm:w-72">
@@ -53,7 +53,7 @@ export default function Locations() {
     <ConfirmDialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null) }} destructive confirmLabel="Hapus"
       title={`Hapus “${removing?.name ?? ''}”?`} description="Acara yang memakai lokasi ini tidak berubah."
       onConfirm={async () => { if (removing) { await request(`/api/admin/lokasi/${removing.id}`, 'DELETE'); toast.success('Lokasi dihapus.') } }} />
-  </div>
+  </div></UnsavedGuard>
 }
 
 function LocationDialog({ location, onClose }: { location: Location | null; onClose: () => void }) {
@@ -61,8 +61,7 @@ function LocationDialog({ location, onClose }: { location: Location | null; onCl
   const [address, setAddress] = useState(location?.address ?? '')
   const [maps, setMaps] = useState(location?.maps_url ?? '')
   const [busy, setBusy] = useState(false)
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     setBusy(true)
     try {
       await request(location ? `/api/admin/lokasi/${location.id}` : '/api/admin/lokasi', location ? 'PUT' : 'POST', { name, address, maps_url: maps })
@@ -70,15 +69,10 @@ function LocationDialog({ location, onClose }: { location: Location | null; onCl
     } catch (failure) { toast.error(errorMessage(failure)) }
     finally { setBusy(false) }
   }
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent>
-      <form onSubmit={submit} className="space-y-4">
-        <DialogHeader><DialogTitle>{location ? 'Ubah lokasi' : 'Lokasi baru'}</DialogTitle><DialogDescription>Mengubah lokasi tidak mengubah acara yang sudah memakainya.</DialogDescription></DialogHeader>
+  return <FormDialog title={location ? 'Ubah lokasi' : 'Lokasi baru'} description="Mengubah lokasi tidak mengubah acara yang sudah memakainya."
+    dirty={useChanged([name, address, maps])} busy={busy} onSubmit={submit} onClose={onClose}>
         <div className="space-y-2"><Label htmlFor="loc-name">Nama tempat</Label><Input id="loc-name" required autoFocus maxLength={LIMITS.venueName} value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div className="space-y-2"><Label htmlFor="loc-address">Alamat</Label><Textarea id="loc-address" rows={2} maxLength={LIMITS.address} value={address} onChange={(e) => setAddress(e.target.value)} /></div>
         <div className="space-y-2"><Label htmlFor="loc-maps">Tautan peta</Label><Input id="loc-maps" type="url" maxLength={LIMITS.url} placeholder="https://maps.app.goo.gl/…" value={maps} onChange={(e) => setMaps(e.target.value)} /></div>
-        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy}>Simpan</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  </FormDialog>
 }

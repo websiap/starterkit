@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, LayoutDashboard, Pencil, Repeat, RotateCcw, Trash2, XCircle } from 'lucide-react'
@@ -8,7 +8,6 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
@@ -26,6 +25,7 @@ import { describeRule, fromUtc, TIMEZONES } from '../../recurrence'
 import { EventWorkspace, useEvent } from '../EventWorkspace'
 import { formatDay, formatMonth, formatShortDay, formatTime, toLocalInput, useCanManage } from '../format'
 import { CountInput } from '../money'
+import { FormDialog, useChanged } from '../Unsaved'
 import { CancelDatesDialog, ReopenDatesDialog, timesOf, useMove } from './DateChangeDialogs'
 import { RuleSheet } from './RuleSheet'
 
@@ -191,9 +191,9 @@ export function DateDialog({ event, date, onClose }: { event: EventDetail; date:
   const [label, setLabel] = useState(date?.label ?? '')
   const [capacity, setCapacity] = useState<number | null>(date?.capacity ?? event.recurrence?.default_capacity ?? null)
   const [busy, setBusy] = useState(false)
+  const dirty = useChanged([starts, ends, label, capacity])
   const { run, dialog, asking } = useMove(event)
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     setBusy(true)
     await run(date ? [date.id] : [], date ? [{ from: date, to: timesOf(starts, ends, event.timezone) }] : [], async (move) => {
       await request(date ? `/api/admin/acara/${event.id}/jadwal/${date.id}` : `/api/admin/acara/${event.id}/jadwal`, date ? 'PUT' : 'POST', { starts_at: starts, ends_at: ends || null, label: label || null, capacity, ...(move && { move }) })
@@ -202,23 +202,15 @@ export function DateDialog({ event, date, onClose }: { event: EventDetail; date:
     setBusy(false)
   }
   if (asking) return dialog
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent>
-      <form onSubmit={submit} className="space-y-4">
-        <DialogHeader>
-          <DialogTitle>{date ? 'Ubah tanggal' : 'Tambah tanggal'}</DialogTitle>
-          <DialogDescription>{date ? 'Tanggal yang diubah manual tidak ikut berubah saat jadwal berulang disimpan ulang.' : 'Tanggal tambahan di luar aturan jadwal berulang.'} Waktu dalam {TIMEZONES[event.timezone].label}.</DialogDescription>
-        </DialogHeader>
+  return <FormDialog title={date ? 'Ubah tanggal' : 'Tambah tanggal'} description={`${date ? 'Tanggal yang diubah manual tidak ikut berubah saat jadwal berulang disimpan ulang.' : 'Tanggal tambahan di luar aturan jadwal berulang.'} Waktu dalam ${TIMEZONES[event.timezone].label}.`}
+    dirty={dirty} busy={busy} onSubmit={submit} onClose={onClose}>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-2"><Label htmlFor="date-start">Mulai</Label><Input id="date-start" type="datetime-local" required value={starts} onChange={(e) => setStarts(e.target.value)} /></div>
           <div className="space-y-2"><Label htmlFor="date-end">Selesai</Label><Input id="date-end" type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} /></div>
         </div>
         <div className="space-y-2"><Label htmlFor="date-label">Label</Label><Input id="date-label" maxLength={60} placeholder="Mis. Sesi pagi" value={label} onChange={(e) => setLabel(e.target.value)} /></div>
         <div className="space-y-2"><Label htmlFor="date-capacity">Kapasitas</Label><CountInput id="date-capacity" placeholder="Tanpa batas" value={capacity} onChange={setCapacity} /></div>
-        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy}>Simpan</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  </FormDialog>
 }
 
 type EditAction = Exclude<BulkDateAction['action'], 'cancel' | 'reopen'>
@@ -229,9 +221,9 @@ function BulkDialog({ event, action, dates, onClose }: { event: EventDetail; act
   const [minutes, setMinutes] = useState<number | null>(60)
   const [direction, setDirection] = useState<'later' | 'earlier'>('later')
   const [busy, setBusy] = useState(false)
+  const dirty = useChanged([capacity, minutes, direction])
   const { run, dialog, asking } = useMove(event)
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     const by = action === 'shift' ? (minutes ?? 0) * (direction === 'later' ? 1 : -1) : minutes ?? 0
     const change: BulkDateAction = action === 'capacity' ? { action, capacity } : { action, minutes: by }
     const later = (instant: string) => new Date(Date.parse(instant) + by * 60_000).toISOString()
@@ -245,13 +237,8 @@ function BulkDialog({ event, action, dates, onClose }: { event: EventDetail; act
     setBusy(false)
   }
   if (asking) return dialog
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(false) }}>
-    <DialogContent>
-      <form onSubmit={submit} className="space-y-4">
-        <DialogHeader>
-          <DialogTitle>{BULK_TITLES[action]}</DialogTitle>
-          <DialogDescription>Berlaku untuk {dates.length} tanggal yang dipilih.</DialogDescription>
-        </DialogHeader>
+  return <FormDialog title={BULK_TITLES[action]} description={`Berlaku untuk ${dates.length} tanggal yang dipilih.`}
+    dirty={dirty} busy={busy} submitLabel="Terapkan" submitDisabled={action !== 'capacity' && !minutes} onSubmit={submit} onClose={() => onClose(false)}>
         {action === 'capacity' && <div className="space-y-2"><Label htmlFor="bulk-capacity">Kapasitas baru</Label><CountInput id="bulk-capacity" placeholder="Tanpa batas" value={capacity} onChange={setCapacity} /></div>}
         {action === 'shift' && <div className="flex items-center gap-2">
           <CountInput aria-label="Menit" className="w-24" value={minutes} onChange={setMinutes} /><span className="text-sm">menit</span>
@@ -259,11 +246,5 @@ function BulkDialog({ event, action, dates, onClose }: { event: EventDetail; act
             <SelectContent><SelectItem value="later">lebih lambat</SelectItem><SelectItem value="earlier">lebih awal</SelectItem></SelectContent></Select>
         </div>}
         {action === 'duration' && <div className="flex items-center gap-2"><CountInput aria-label="Durasi" className="w-24" value={minutes} onChange={setMinutes} /><span className="text-sm">menit sejak mulai</span></div>}
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => onClose(false)}>Batal</Button>
-          <Button type="submit" disabled={busy || (action !== 'capacity' && !minutes)}>Terapkan</Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  </FormDialog>
 }

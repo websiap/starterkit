@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Pencil, RotateCcw, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -10,7 +10,7 @@ import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Switch } from '@/ui/components/switch'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { request, useUnsaved } from '@/ui/shared'
+import { request } from '@/ui/shared'
 import { StatCard } from '@/ui/StatCard'
 import { cn } from '@/ui/utils'
 import type { DateTicketRow, DateTicketSetting, EventStats } from '../../contract'
@@ -20,6 +20,7 @@ import { errorMessage, formatRange, useCanManage } from '../format'
 import { CountInput, MoneyInput, rupiah } from '../money'
 import { CancelDatesDialog, ReopenDatesDialog } from './DateChangeDialogs'
 import { DateDialog } from './SchedulePage'
+import { useLeave, useUnsavedForm } from '../Unsaved'
 
 /** `/app/acara/:id/jadwal/:dateId`: one date's numbers, and which tickets it sells at what price. */
 export default function DatePage() {
@@ -29,7 +30,7 @@ export default function DatePage() {
 function DateDetail() {
   const event = useEvent()
   const canManage = useCanManage()
-  const navigate = useNavigate()
+  const leave = useLeave()
   const { dateId } = useParams()
   const { data: dates } = useQuery<ScheduleDate[]>({ queryKey: [`/api/acara/${event.id}/jadwal`] })
   const [editing, setEditing] = useState(false)
@@ -74,14 +75,14 @@ function DateDetail() {
     {asking === 'reopen' && <ReopenDatesDialog event={event} ids={[date.id]} onClose={() => setAsking(null)} />}
     <ConfirmDialog open={asking === 'delete'} onOpenChange={(o) => { if (!o) setAsking(null) }} destructive confirmLabel="Hapus"
       title="Hapus tanggal ini?" description="Tindakan ini tidak bisa dibatalkan."
-      onConfirm={async () => { await request(`${base}/${date.id}`, 'DELETE'); toast.success('Tanggal dihapus.'); await navigate(`/app/acara/${event.id}/jadwal`) }} />
+      onConfirm={async () => { await request(`${base}/${date.id}`, 'DELETE'); toast.success('Tanggal dihapus.'); await leave(`/app/acara/${event.id}/jadwal`) }} />
   </div>
 }
 
 /** Which tickets this date sells, and its own price or quantity for each. */
 function DateTickets({ eventId, dateId, canManage }: { eventId: number; dateId: number; canManage: boolean }) {
   const { data: rows, error } = useQuery<DateTicketRow[]>({ queryKey: [`/api/acara/${eventId}/jadwal/${dateId}/tiket`] })
-  if (error) return <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
+  if (error && !rows) return <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!rows) return <Skeleton className="h-40 w-full rounded-xl" />
   return <DateTicketsForm key={JSON.stringify(rows)} eventId={eventId} dateId={dateId} rows={rows} canManage={canManage} />
 }
@@ -91,7 +92,7 @@ function DateTicketsForm({ eventId, dateId, rows, canManage }: { eventId: number
   const [settings, setSettings] = useState(initial)
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(settings) !== JSON.stringify(initial)
-  useUnsaved(dirty, busy)
+  useUnsavedForm(dirty, busy)
   const update = (index: number, patch: Partial<DateTicketSetting>) => setSettings((list) => list.map((s, i) => i === index ? { ...s, ...patch } : s))
 
   async function save() {

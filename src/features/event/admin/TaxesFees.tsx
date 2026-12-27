@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil, Percent, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -7,7 +7,6 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -20,6 +19,7 @@ import type { TaxFee, TaxFeeInput } from '../contract'
 import { chargeOf, describeRate } from '../pricing'
 import { errorMessage } from '../app/format'
 import { MoneyInput, rupiah } from '../app/money'
+import { FormDialog, UnsavedGuard, useChanged } from '../app/Unsaved'
 
 /** `/admin/pajak` (SPEC: "Pajak & biaya"): rules added on top of ticket prices, attached per ticket. */
 export default function TaxesFees() {
@@ -27,7 +27,7 @@ export default function TaxesFees() {
   const [editing, setEditing] = useState<TaxFee | 'new' | null>(null)
   const [removing, setRemoving] = useState<TaxFee | null>(null)
 
-  return <div className="space-y-6">
+  return <UnsavedGuard><div className="space-y-6">
     <PageHeader title="Pajak & biaya" description="Ditambahkan di atas harga tiket yang memakainya. Pilih per tiket di lembar tiket."
       actions={<Button onClick={() => setEditing('new')}><Plus />Tambah</Button>} />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
@@ -49,7 +49,7 @@ export default function TaxesFees() {
     <ConfirmDialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null) }} destructive confirmLabel="Hapus"
       title={`Hapus “${removing?.name ?? ''}”?`} description="Dilepas dari semua tiket. Pesanan yang sudah ada tetap dengan jumlah yang tercatat."
       onConfirm={async () => { if (removing) { await request(`/api/admin/pajak/${removing.id}`, 'DELETE'); toast.success('Dihapus.') } }} />
-  </div>
+  </div></UnsavedGuard>
 }
 
 function TaxFeeDialog({ rule, onClose }: { rule: TaxFee | null; onClose: () => void }) {
@@ -58,11 +58,11 @@ function TaxFeeDialog({ rule, onClose }: { rule: TaxFee | null; onClose: () => v
     : { name: '', description: '', kind: 'tax', calculation: 'percent', rate: 11, auto_add: false })
   const [rateText, setRateText] = useState(String(form.rate).replace('.', ','))
   const [busy, setBusy] = useState(false)
+  const dirty = useChanged(form)
   const set = <K extends keyof TaxFeeInput>(key: K, value: TaxFeeInput[K]) => setForm((f) => ({ ...f, [key]: value }))
   const example = form.rate > 0 ? chargeOf({ ...form, id: 0 }, 100_000, 1) : 0
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     setBusy(true)
     try {
       await request(rule ? `/api/admin/pajak/${rule.id}` : '/api/admin/pajak', rule ? 'PUT' : 'POST', form)
@@ -74,11 +74,8 @@ function TaxFeeDialog({ rule, onClose }: { rule: TaxFee | null; onClose: () => v
     <button type="button" aria-pressed={value === current} onClick={() => onPick(value)}
       className={cn('flex-1 rounded-md border px-3 py-2 text-sm', value === current ? 'border-primary bg-primary/5 font-medium' : 'hover:bg-accent')}>{label}</button>
 
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent>
-      <form onSubmit={submit} className="space-y-4">
-        <DialogHeader><DialogTitle>{rule ? 'Ubah pajak atau biaya' : 'Pajak atau biaya baru'}</DialogTitle>
-          <DialogDescription>Perubahan berlaku untuk pesanan berikutnya. Pesanan yang sudah ada tidak berubah.</DialogDescription></DialogHeader>
+  return <FormDialog title={rule ? 'Ubah pajak atau biaya' : 'Pajak atau biaya baru'} description="Perubahan berlaku untuk pesanan berikutnya. Pesanan yang sudah ada tidak berubah."
+    dirty={dirty} busy={busy} onSubmit={submit} onClose={onClose}>
         <div className="space-y-2"><Label htmlFor="tf-name">Nama</Label><Input id="tf-name" required autoFocus maxLength={60} placeholder="PPN, Biaya layanan" value={form.name} onChange={(e) => set('name', e.target.value)} /></div>
         <div className="space-y-2"><Label htmlFor="tf-desc">Keterangan <span className="font-normal text-muted-foreground">(opsional)</span></Label><Input id="tf-desc" maxLength={200} value={form.description} onChange={(e) => set('description', e.target.value)} /></div>
         <div className="space-y-2"><p className="text-sm font-medium">Jenis</p><div className="flex gap-2">{choice('tax', form.kind, 'Pajak', (v) => set('kind', v))}{choice('fee', form.kind, 'Biaya', (v) => set('kind', v))}</div></div>
@@ -95,8 +92,5 @@ function TaxFeeDialog({ rule, onClose }: { rule: TaxFee | null; onClose: () => v
         </div>
         <label className="flex items-start gap-3 text-sm"><Checkbox checked={form.auto_add} onCheckedChange={(v) => set('auto_add', v === true)} className="mt-0.5" />
           <span><span className="font-medium">Tambahkan otomatis ke tiket baru</span><span className="block text-muted-foreground">Tiket yang sudah ada tidak berubah.</span></span></label>
-        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy}>Simpan</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  </FormDialog>
 }

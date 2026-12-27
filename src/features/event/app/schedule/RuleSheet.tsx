@@ -8,12 +8,13 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { FormSheet } from '@/ui/FormSheet'
-import { request, useUnsaved } from '@/ui/shared'
+import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import type { EventDetail } from '../../contract'
 import { describeRule, generateDates, parseRule, WEEKDAY_LABELS, WEEKDAYS, type RecurrenceRule, type Weekday } from '../../recurrence'
 import { errorMessage } from '../format'
 import { CountInput } from '../money'
+import { useUnsavedForm } from '../Unsaved'
 
 type Form = {
   frequency: RecurrenceRule['frequency']
@@ -67,8 +68,8 @@ export function RuleSheet({ event, open, onOpenChange }: { event: EventDetail; o
   const [excluded, setExcluded] = useState('')
   const [busy, setBusy] = useState(false)
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
-  useUnsaved(dirty, busy)
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial) || excluded !== ''
+  useUnsavedForm(dirty, busy)
   const rule = parseRule(ruleOf(form))
   const preview = rule ? generateDates(rule, event.timezone) : null
 

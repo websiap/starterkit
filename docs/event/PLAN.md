@@ -261,6 +261,12 @@ The user approved both after 0.4.2. No migration, no change of server rules.
 - [x] Every control Petugas see was pressed in a browser: none sends a request the server refuses. Check-in still works.
 - [x] `useUnsaved` in the sheets of tickets, questions, the schedule rule, attendees, manual and bulk orders, and in the tickets
       of a date. Before, only Batal, X, Esc, and a click outside asked.
+- [x] The rest of the forms: the sections of Pengaturan acara, every small dialog, and the note in an order. One guard per page
+      (`UnsavedGuard` in `app/Unsaved.tsx`, in `EventWorkspace`), to which each form reports: the router takes one blocker.
+- [x] Pengaturan acara: saving one section dropped the unsaved input of the others, and wrote back settings that someone else
+      had changed meanwhile. A section now keeps and sends only its own changed fields, over the settings saved by then.
+- [x] Saving an attendee's answers also saved and closed the attendee sheet behind the dialog (React passes the submit on).
+- [x] Pressed in a browser at 1280 and 390: 35 forms, every way out, changed and unchanged, and leaving after a save.
 
 ## Later (decide when needed)
 

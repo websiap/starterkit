@@ -10,19 +10,18 @@ The latest release is **0.4.2** (tag `event/v0.4.2`, commit `e9df634452`). Migra
 **Not released: 0.4.3.** Committed locally on `usecase/event`, not pushed (PLAN phase 15). A small fix release, no migration.
 
 - Petugas read a ticket and Pengaturan acara without anything to change; before, the ticket had a "Simpan" the server refused.
-- Leaving a changed form by Back, a link, or closing the tab asks first (`useUnsaved` from `src/ui/shared.ts`).
+- No form drops input without asking: Batal, X, Esc, a click outside, Back, a link, closing the tab. `app/Unsaved.tsx` has the
+  one guard of a page (`UnsavedGuard`; the router takes one blocker), `useUnsavedForm`, and `FormDialog` for small forms.
+- Saving one section of Pengaturan acara keeps the input of the others, and never writes older settings over newer ones.
 
 Typecheck, all tests, and `init-project --check` pass. Pressed in a browser on built copies, at 1280 and 390: every control as
-Petugas, and every way out of eight forms as Pengelola. Not tried: a real phone, Safari or Firefox, a real SMTP server, a real
+Petugas, and every way out of 35 forms as Pengelola. Not tried: a real phone, Safari or Firefox, a real SMTP server, a real
 Duitku payment, a login with a real Google account.
 
 ## Next
 
 1. The user reviews, then push and release 0.4.3, each only when asked. The notes are in `src/project/release-notes.md`.
-2. Forms that still drop changes without asking (the user decides): Pengaturan acara (its sections each hold a form, and the
-   router allows one guard per page), the small dialogs (promo code, kuota, lokasi, kategori, check-in list, pajak, buyer data,
-   answers, new event), the note in an order, and the order number inside a changed attendee sheet.
-3. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
+2. Stage 2 of phase 12, only when the user picks it: postponing without a new date; moving one buyer to another date.
 
 ## What exists
 
@@ -141,6 +140,9 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 - **Read-only pages**: `<fieldset disabled>` does not stop a Radix Select in Chrome; give each Select `disabled` too.
 - **UI**: a dialog opened from a sheet must render inside `SheetContent`, or using it closes the sheet. Requests with
   `request()` invalidate every query, so lists refresh after writes without manual reloads.
+- **Unsaved input**: a new form uses `FormDialog`, or `useUnsavedForm` with `FormSheet`; never `useUnsaved` inside
+  `EventWorkspace` (a second blocker silently replaces the first). After creating or deleting, leave with `useLeave`. On the
+  two design pages a changed colour adds a step inside the preview frame, so the first Back stays on the page (nothing is lost).
 - **Browser checks**: `playwright-core` with the Chromium in `~/.cache/ms-playwright` works when `chrome-devtools-axi` is not
   installed. With `chrome-devtools-axi`: sign in with `fetch('/api/auth/login', …)` through `eval`, then `open`
   the page (filling the login form is flaky). Refs go stale after every snapshot or fill; set React inputs with the

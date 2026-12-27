@@ -2,7 +2,9 @@ Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the 
 
 ## 0.4.3
 - Petugas yang membuka tiket kini hanya melihat isinya. Dulu ada tombol "Simpan" yang selalu ditolak. Di "Pengaturan acara", Petugas juga tidak bisa lagi membuka pilihan kategori, zona waktu, dan lokasi. Dulu bisa dibuka, tetapi tidak pernah tersimpan.
-- Isian yang belum disimpan tidak lagi hilang diam-diam. Aplikasi bertanya dulu kalau Anda menekan tombol kembali, menutup tab, atau membuka halaman lain. Ini berlaku saat mengisi tiket, pertanyaan pendaftaran, jadwal berulang, data peserta, pesanan manual, "Tambah massal", dan tiket di satu tanggal.
+- Isian yang belum disimpan tidak lagi hilang diam-diam. Di semua halaman acara, "Lokasi", dan "Pajak & biaya", aplikasi bertanya dulu kalau Anda menutup isian, menekan tombol kembali, membuka halaman lain, atau menutup tab.
+- Di "Pengaturan acara", menyimpan satu bagian dulu menghapus isian di bagian lain yang belum disimpan. Sekarang isian itu tetap ada.
+- Menyimpan jawaban pendaftaran seorang peserta dulu ikut menyimpan perubahan lain di data peserta itu. Sekarang hanya jawabannya yang disimpan.
 
 ## 0.4.2
 Beberapa tombol dan tautan untuk Pengelola dulu berakhir di tulisan "Halaman belum bisa dimuat." Sekarang semuanya membuka halaman yang benar:

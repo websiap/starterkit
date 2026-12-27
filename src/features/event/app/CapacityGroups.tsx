@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -7,7 +7,6 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -20,6 +19,7 @@ import type { CapacityGroupInput, CapacityGroupSummary, TicketCategory } from '.
 import { EventWorkspace, useEvent } from './EventWorkspace'
 import { errorMessage, formatDay, formatTime, useCanManage } from './format'
 import { CountInput } from './money'
+import { FormDialog, useChanged } from './Unsaved'
 
 type Groups = { date: { id: number; starts_at: string } | null; groups: CapacityGroupSummary[] }
 
@@ -78,10 +78,10 @@ function GroupDialog({ eventId, group, tickets, onClose }: { eventId: number; gr
   const [form, setForm] = useState<{ name: string; capacity: number | null; active: boolean; ticket_ids: number[] }>(group
     ? { name: group.name, capacity: group.capacity, active: group.active, ticket_ids: group.ticket_ids }
     : { name: '', capacity: null, active: true, ticket_ids: [] })
+  const dirty = useChanged({ ...form, ticket_ids: [...form.ticket_ids].sort() })
   const [busy, setBusy] = useState(false)
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     if (form.capacity === null) return toast.error('Isi kapasitas.')
     if (!form.ticket_ids.length) return toast.error('Pilih setidaknya satu tiket.')
     setBusy(true)
@@ -92,11 +92,8 @@ function GroupDialog({ eventId, group, tickets, onClose }: { eventId: number; gr
     } catch (failure) { toast.error(errorMessage(failure)) } finally { setBusy(false) }
   }
 
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent>
-      <form onSubmit={submit} className="space-y-4">
-        <DialogHeader><DialogTitle>{group ? 'Ubah kuota bersama' : 'Kuota bersama baru'}</DialogTitle>
-          <DialogDescription>Tiket yang dipilih berbagi kapasitas ini di setiap tanggal, di samping batas masing-masing.</DialogDescription></DialogHeader>
+  return <FormDialog title={group ? 'Ubah kuota bersama' : 'Kuota bersama baru'} description="Tiket yang dipilih berbagi kapasitas ini di setiap tanggal, di samping batas masing-masing."
+    dirty={dirty} busy={busy} onSubmit={submit} onClose={onClose}>
         <div className="space-y-2"><Label htmlFor="group-name">Nama</Label><Input id="group-name" required autoFocus maxLength={80} placeholder="Kursi aula" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
         <div className="space-y-2"><Label htmlFor="group-capacity">Kapasitas</Label><CountInput id="group-capacity" className="w-32" value={form.capacity} onChange={(v) => setForm({ ...form, capacity: v })} /></div>
         <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Tiket</legend>
@@ -108,8 +105,5 @@ function GroupDialog({ eventId, group, tickets, onClose }: { eventId: number; gr
           <span><span className="block text-sm font-medium">Aktif</span><span className="block text-sm text-muted-foreground">Menghentikan penjualan saat penuh. Matikan untuk hanya memantau jumlahnya.</span></span>
           <Switch checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />
         </label>
-        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy}>Simpan</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  </FormDialog>
 }

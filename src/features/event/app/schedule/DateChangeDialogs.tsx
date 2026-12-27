@@ -17,6 +17,7 @@ import { MAX_REASON, REFUND_DAYS, type DateImpact, type EventDetail, type FixedT
 import { fromUtc, toUtc, type Timezone } from '../../recurrence'
 import { errorMessage, formatDay, formatRange, formatTime } from '../format'
 import { rupiah } from '../money'
+import { useChanged, useUnsavedForm } from '../Unsaved'
 import { FixedDialog } from './FixedDialog'
 
 type Times = { starts_at: string; ends_at: string }
@@ -71,14 +72,18 @@ function MoveDialog({ impact, moves, timezone, onSave, onClose }: { impact: Date
   const [offer, setOffer] = useState(!past)
   const [until, setUntil] = useState(inAWeek < lastDay ? inAWeek : lastDay)
   const [busy, setBusy] = useState(false)
+  const { ask, question } = useUnsavedForm(useChanged([notify, reason, offer, until]), busy)
+  // The new time waits for this answer, so leaving the page asks also when nothing here was changed.
+  useUnsavedForm(true, false)
+  const close = () => ask(onClose)
   async function submit() {
     setBusy(true)
     try { await onSave({ notify, reason: notify ? reason : '', refund_until: notify && offer ? until : null }); onClose() }
     catch (failure) { toast.error(errorMessage(failure, 'Gagal menyimpan.')) }
     finally { setBusy(false) }
   }
-  return <FixedDialog title="Ubah jadwal yang sudah punya pesanan?" description={`${impact.orders} pesanan dengan ${impact.attendees} peserta ikut pindah. Tiket dan kode QR mereka tetap berlaku.`} busy={busy} onSubmit={submit} onClose={onClose}
-    footer={<><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Kembali</Button><Button type="submit" disabled={busy}>{notify ? 'Ubah jadwal dan beri tahu' : 'Ubah jadwal'}</Button></>}>
+  return <><FixedDialog title="Ubah jadwal yang sudah punya pesanan?" description={`${impact.orders} pesanan dengan ${impact.attendees} peserta ikut pindah. Tiket dan kode QR mereka tetap berlaku.`} busy={busy} onSubmit={submit} onClose={close}
+    footer={<><Button type="button" variant="outline" disabled={busy} onClick={close}>Kembali</Button><Button type="submit" disabled={busy}>{notify ? 'Ubah jadwal dan beri tahu' : 'Ubah jadwal'}</Button></>}>
     <ul className="space-y-2 rounded-lg border p-3 text-sm">
       {moves.slice(0, 3).map(({ from, to }) => <li key={from.starts_at}><p className="text-muted-foreground line-through">{formatRange(from.starts_at, from.ends_at, timezone)}</p><p className="font-medium">{formatRange(to.starts_at, to.ends_at, timezone)}</p></li>)}
       {moves.length > 3 && <li className="text-muted-foreground">dan {moves.length - 3} tanggal lain</li>}
@@ -94,7 +99,7 @@ function MoveDialog({ impact, moves, timezone, onSave, onClose }: { impact: Date
       <Unreachable count={impact.unreachable.moved} total={impact.orders} />
     </>}
     <FixedTimes impact={impact} timezone={timezone} />
-  </FixedDialog>
+  </FixedDialog>{question}</>
 }
 
 const Toggle = ({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) =>
@@ -120,6 +125,8 @@ export function CancelDatesDialog({ event, ids, onClose }: { event: EventDetail;
   const navigate = useNavigate()
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
+  const { ask, question } = useUnsavedForm(reason !== '', busy)
+  const close = () => ask(() => onClose(false))
   const { data: impact, error, isFetching, refetch } = useQuery<DateImpact>({ queryKey: [impactUrl(event.id, ids)], enabled: ids.length > 0, staleTime: 0, refetchOnWindowFocus: false })
   const ready = impact && !isFetching ? impact : null
   const others = ready ? ready.orders - ready.paid : 0
@@ -146,8 +153,8 @@ export function CancelDatesDialog({ event, ids, onClose }: { event: EventDetail;
       setBusy(false)
     }
   }
-  return <FixedDialog alert title={`Batalkan ${what}?`} description={description} busy={busy} onSubmit={cancel} onClose={() => onClose(false)}
-    footer={<><Button type="button" variant="outline" disabled={busy} onClick={() => onClose(false)}>Kembali</Button><Button type="submit" variant="destructive" disabled={busy}>{single ? 'Batalkan acara' : 'Batalkan tanggal'}</Button></>}>
+  return <><FixedDialog alert title={`Batalkan ${what}?`} description={description} busy={busy} onSubmit={cancel} onClose={close}
+    footer={<><Button type="button" variant="outline" disabled={busy} onClick={close}>Kembali</Button><Button type="submit" variant="destructive" disabled={busy}>{single ? 'Batalkan acara' : 'Batalkan tanggal'}</Button></>}>
     {ready && past && <p className="text-sm">Jadwal acara ini sudah lewat. Batalkan hanya kalau acaranya memang tidak jadi diadakan.</p>}
     {ready && ready.orders > 0 && <div className="space-y-4 text-sm">
       <ul className="list-disc space-y-1 pl-4">
@@ -165,7 +172,7 @@ export function CancelDatesDialog({ event, ids, onClose }: { event: EventDetail;
       </div>
       <Unreachable count={ready.unreachable.cancelled} total={ready.orders} />
     </div>}
-  </FixedDialog>
+  </FixedDialog>{question}</>
 }
 
 export function ReopenDatesDialog({ event, ids, onClose }: { event: EventDetail; ids: number[]; onClose: (done: boolean) => void }) {

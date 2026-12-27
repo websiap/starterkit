@@ -1,11 +1,9 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
@@ -15,12 +13,17 @@ import { request } from '@/ui/shared'
 import { EVENT_CATEGORIES, LIMITS, type EventDetail } from '../contract'
 import { TIMEZONES, type Timezone } from '../recurrence'
 import { errorMessage } from './format'
+import { FormDialog, UnsavedGuard, useChanged, useLeave } from './Unsaved'
 
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
 
 /** Hi.Events' short create form: a name, when, and whether it repeats. The dashboard does the rest. */
 export function CreateEventDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const navigate = useNavigate()
+  return open ? <UnsavedGuard><NewEvent onClose={() => onOpenChange(false)} /></UnsavedGuard> : null
+}
+
+function NewEvent({ onClose }: { onClose: () => void }) {
+  const leave = useLeave()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState<string | null>(null)
   const [category, setCategory] = useState<string | null>(null)
@@ -32,13 +35,9 @@ export function CreateEventDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  function reset() {
-    setTitle(''); setDescription(null); setCategory(null); setRecurring(false); setDay(tomorrow()); setTime('09:00'); setEnd(null); setError('')
-  }
+  const dirty = useChanged([title, description ?? '', category ?? '', recurring, day, time, end, timezone])
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (busy) return
+  async function submit() {
     setBusy(true); setError('')
     try {
       const created = await request<EventDetail>('/api/admin/acara', 'POST', {
@@ -46,20 +45,13 @@ export function CreateEventDialog({ open, onOpenChange }: { open: boolean; onOpe
         ...(recurring ? {} : { starts_at: `${day}T${time}`, ends_at: end ? `${end.day}T${end.time}` : undefined }),
       })
       toast.success('Acara dibuat sebagai draf.')
-      onOpenChange(false); reset()
-      await navigate(`/app/acara/${created.id}`)
+      await leave(`/app/acara/${created.id}`)
     } catch (failure) { setError(errorMessage(failure, 'Gagal membuat acara.')) }
     finally { setBusy(false) }
   }
 
-  return <Dialog open={open} onOpenChange={(next) => { if (!busy) { onOpenChange(next); if (!next) reset() } }}>
-    <DialogContent className="sm:max-w-lg">
-      <form onSubmit={submit} className="space-y-5">
-        <DialogHeader>
-          <DialogTitle>Acara baru</DialogTitle>
-          <DialogDescription>Selanjutnya, tambahkan tiket dan atur halaman acara.</DialogDescription>
-        </DialogHeader>
-
+  return <FormDialog className="sm:max-w-lg" title="Acara baru" description="Selanjutnya, tambahkan tiket dan atur halaman acara."
+    dirty={dirty} busy={busy} submitLabel="Buat acara" onSubmit={submit} onClose={onClose}>
         <div className="space-y-2">
           <Label htmlFor="event-title">Nama acara</Label>
           <Input id="event-title" value={title} maxLength={LIMITS.title} required autoFocus placeholder="Beri nama acaramu" onChange={(e) => setTitle(e.target.value)} />
@@ -105,13 +97,7 @@ export function CreateEventDialog({ open, onOpenChange }: { open: boolean; onOpe
         </div>
 
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => { onOpenChange(false); reset() }}>Batal</Button>
-          <Button type="submit" disabled={busy}>Buat acara</Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  </FormDialog>
 }
 
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {

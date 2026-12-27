@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
-import { request, useUnsaved } from '@/ui/shared'
+import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { PRICE_TYPE_LABELS, type TaxFee, type EventDetail, type PriceType, type TicketCategory, type TicketInput, type TicketType } from '../../contract'
 import { errorMessage, formatDay, formatTime, toLocalInput, useCanManage } from '../format'
@@ -22,6 +22,7 @@ import { CountInput, MoneyInput, rupiah } from '../money'
 import { priceLabel } from './status'
 import { parseLocal } from '../../contract'
 import { toUtc } from '../../recurrence'
+import { useUnsavedForm } from '../Unsaved'
 
 const localToUtc = (local: string, event: EventDetail) => { const parts = parseLocal(local); return parts ? toUtc(parts.day, parts.time, event.timezone) : null }
 
@@ -55,7 +56,7 @@ export function TicketSheet({ event, categories, ticket, categoryId, open, onOpe
   const toggle = (row: string) => setOpenRows((rows) => { const next = new Set(rows); if (next.has(row)) next.delete(row); else next.add(row); return next })
   const recurring = event.kind === 'recurring'
   const canManage = useCanManage()
-  useUnsaved(dirty, busy)
+  useUnsavedForm(dirty, busy)
   const { data: rules } = useQuery<TaxFee[]>({ queryKey: ['/api/pajak'] })
   // A new ticket gets the rules marked automatic unless the organizer picks its own.
   const chosen = form.tax_fee_ids ?? (rules ?? []).filter((r) => r.auto_add).map((r) => r.id)

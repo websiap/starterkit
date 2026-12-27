@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BadgePercent, Copy, Link2, Pencil, Plus, Shuffle, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -7,7 +7,6 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -21,6 +20,7 @@ import { describePromo, type DiscountScope, type DiscountType, type PromoCode, t
 import { EventWorkspace, useEvent } from './EventWorkspace'
 import { errorMessage, formatDay, formatTime, toLocalInput, useCanManage } from './format'
 import { CountInput, MoneyInput, rupiah } from './money'
+import { FormDialog, useChanged } from './Unsaved'
 
 /** `/app/acara/:id/promo` (SPEC: "Kode promo"): discounts and codes that open tickets shown only with a code. */
 export default function PromoCodesPage() {
@@ -94,11 +94,11 @@ function PromoDialog({ eventId, timezone, promo, tickets, onClose }: {
   const [busy, setBusy] = useState(false)
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
   const chosen = form.ticket_type_ids ?? []
+  const { all, ...rest } = form
+  const body = { ...rest, amount: form.discount_type === 'none' ? 0 : form.amount, ticket_type_ids: all ? null : [...chosen].sort() }
+  const dirty = useChanged(body)
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    const { all, ...rest } = form
-    const body = { ...rest, amount: form.discount_type === 'none' ? 0 : form.amount, ticket_type_ids: all ? null : chosen }
+  async function submit() {
     setBusy(true)
     try {
       await request(promo ? `/api/admin/acara/${eventId}/promo/${promo.id}` : `/api/admin/acara/${eventId}/promo`, promo ? 'PUT' : 'POST', body)
@@ -110,10 +110,8 @@ function PromoDialog({ eventId, timezone, promo, tickets, onClose }: {
     <button type="button" aria-pressed={value === current} onClick={() => onPick(value)}
       className={cn('flex-1 rounded-md border px-3 py-2 text-sm', value === current ? 'border-primary bg-primary/5 font-medium' : 'hover:bg-accent')}>{label}</button>
 
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent className="max-h-[90vh] overflow-y-auto">
-      <form onSubmit={submit} className="space-y-4">
-        <DialogHeader><DialogTitle>{promo ? `Ubah ${promo.code}` : 'Kode promo baru'}</DialogTitle><DialogDescription>Pembeli memasukkan kode di halaman acara, atau membuka tautan yang memakainya.</DialogDescription></DialogHeader>
+  return <FormDialog className="max-h-[90vh] overflow-y-auto" title={promo ? `Ubah ${promo.code}` : 'Kode promo baru'} description="Pembeli memasukkan kode di halaman acara, atau membuka tautan yang memakainya."
+    dirty={dirty} busy={busy} onSubmit={submit} onClose={onClose}>
         <div className="space-y-2"><Label htmlFor="promo-code">Kode</Label>
           <div className="flex gap-2"><Input id="promo-code" required autoFocus maxLength={30} className="font-mono uppercase" placeholder="EARLYBIRD" value={form.code} onChange={(e) => set('code', e.target.value.toUpperCase())} />
             <Button type="button" variant="outline" onClick={() => set('code', randomCode())}><Shuffle />Acak</Button></div></div>
@@ -140,8 +138,5 @@ function PromoDialog({ eventId, timezone, promo, tickets, onClose }: {
           <div className="space-y-2"><Label htmlFor="promo-expires">Kedaluwarsa <span className="font-normal text-muted-foreground">(opsional)</span></Label>
             <Input id="promo-expires" type="datetime-local" value={form.expires_at ?? ''} onChange={(e) => set('expires_at', e.target.value || null)} /></div>
         </div>
-        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy}>Simpan</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  </FormDialog>
 }

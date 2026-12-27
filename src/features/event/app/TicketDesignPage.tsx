@@ -7,12 +7,13 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
-import { request, useUnsaved } from '@/ui/shared'
+import { request } from '@/ui/shared'
 import { MAX_TICKET_NOTE, TICKET_DATES, type TicketDateMode, type TicketDesign, type TicketDesignInput } from '../contract'
 import { AccentPicker, ImageBox, Panel, Preview } from './DesignPage'
 import { attempt, EventWorkspace, useEvent } from './EventWorkspace'
 import { errorMessage, useCanManage } from './format'
 import { uploadImage } from './image'
+import { useUnsavedForm } from './Unsaved'
 
 /** `/app/acara/:id/desain-tiket` (SPEC: "Desain tiket"): logo, accent, date, and note, with a live preview. */
 export default function TicketDesignPage() {
@@ -29,7 +30,7 @@ function Design() {
   const [draft, setDraft] = useState<TicketDesignInput>(saved)
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
-  useUnsaved(dirty, busy)
+  useUnsavedForm(dirty, busy)
   const set = <K extends keyof TicketDesignInput>(key: K, value: TicketDesignInput[K]) => setDraft((d) => ({ ...d, [key]: value }))
   const sample = `/acara/${event.slug}/contoh-tiket?pratinjau&desain=${encodeURIComponent(JSON.stringify(draft))}&v=${logo ?? ''}`
 

@@ -57,8 +57,9 @@ first; one that only fits events lives in the plugin under `src/features/event/a
 - **Rows** end with an actions menu (`…`): common actions first, then a **Zona bahaya** group (hapus, batalkan) that
   asks for confirmation. A record with orders cannot be deleted; the message suggests hiding or cancelling instead.
 - **Create/edit**: small records in a dialog (promo code, check-in list, category, kuota bersama, tax/fee, location);
-  rich records in a right **sheet** (ticket, question, order, attendee, schedule rule). Sheets and editors guard
-  unsaved changes ("Buang perubahan?" Buang / Lanjut mengedit), also on Back, a link, and closing the tab. Petugas open
+  rich records in a right **sheet** (ticket, question, order, attendee, schedule rule). Every form guards
+  unsaved changes ("Buang perubahan?" Buang / Lanjut mengedit), also on Back, a link, and closing the tab; typing and
+  restoring the old text is no change. Saving one section of Pengaturan acara keeps the input of the others. Petugas open
   the same records read-only: disabled fields, no save button, "Hanya lihat: perubahan dilakukan oleh Pengelola."
 - **Empty states** explain the feature in one sentence and offer its first action.
 - **Feedback**: toasts for success and failure; relative times ("Penjualan berakhir 2 hari lagi").

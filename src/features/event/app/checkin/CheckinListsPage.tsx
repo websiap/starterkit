@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Copy, ExternalLink, KeyRound, Pencil, Plus, ScanLine, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -7,7 +7,6 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
@@ -21,6 +20,7 @@ import type { ScheduleDate } from '../../dates'
 import { EventWorkspace, useEvent } from '../EventWorkspace'
 import { errorMessage, formatDay, formatRange, formatTime, toLocalInput, useCanManage } from '../format'
 import { copyText } from '../orders/OrderSheet'
+import { FormDialog, useChanged } from '../Unsaved'
 
 /** `/app/acara/:id/checkin` (SPEC: "Daftar check-in"). */
 export default function CheckinListsPage() {
@@ -112,10 +112,10 @@ function ListDialog({ event, list, tickets, dates, onClose }: { event: EventDeta
   const [busy, setBusy] = useState(false)
   const set = (patch: Partial<CheckinListInput>) => setForm((current) => ({ ...current, ...patch }))
   const picked = form.ticket_type_ids ?? []
+  const dirty = useChanged({ ...form, ticket_type_ids: form.ticket_type_ids && [...form.ticket_type_ids].sort() })
   const activeDates = dates.filter((d) => d.status === 'active')
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     setBusy(true)
     try {
       await request(list ? `/api/admin/acara/${event.id}/checkin/${list.id}` : `/api/admin/acara/${event.id}/checkin`, list ? 'PUT' : 'POST', form)
@@ -123,10 +123,8 @@ function ListDialog({ event, list, tickets, dates, onClose }: { event: EventDeta
     } catch (failure) { toast.error(errorMessage(failure)) } finally { setBusy(false) }
   }
 
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg"><form onSubmit={submit} className="space-y-4">
-      <DialogHeader><DialogTitle>{list ? 'Ubah daftar check-in' : 'Daftar check-in baru'}</DialogTitle>
-        <DialogDescription>Misalnya satu daftar per pintu masuk, per sesi, atau khusus tamu VIP.</DialogDescription></DialogHeader>
+  return <FormDialog className="max-h-[90vh] overflow-y-auto sm:max-w-lg" title={list ? 'Ubah daftar check-in' : 'Daftar check-in baru'} description="Misalnya satu daftar per pintu masuk, per sesi, atau khusus tamu VIP."
+    dirty={dirty} busy={busy} submitDisabled={form.ticket_type_ids !== null && picked.length === 0} onSubmit={submit} onClose={onClose}>
       <div className="space-y-2"><Label htmlFor="list-name">Nama</Label><Input id="list-name" required autoFocus maxLength={100} placeholder="Pintu utama" value={form.name} onChange={(e) => set({ name: e.target.value })} /></div>
       <div className="space-y-2"><Label htmlFor="list-description">Petunjuk untuk petugas</Label><Textarea id="list-description" rows={2} maxLength={1000} placeholder="Cek gelang VIP sebelum memindai." value={form.description} onChange={(e) => set({ description: e.target.value })} /></div>
 
@@ -160,8 +158,5 @@ function ListDialog({ event, list, tickets, dates, onClose }: { event: EventDeta
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.show_answers} onCheckedChange={(v) => set({ show_answers: v === true })} />Jawaban pertanyaan pendaftaran</label>
         <p className="text-xs text-muted-foreground">Petugas yang login dengan akun selalu melihat semuanya.</p>
       </fieldset>
-
-      <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy || (form.ticket_type_ids !== null && picked.length === 0)}>Simpan</Button></DialogFooter>
-    </form></DialogContent>
-  </Dialog>
+  </FormDialog>
 }

@@ -14,10 +14,11 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
-import { request, RequestError, useUnsaved } from '@/ui/shared'
+import { request, RequestError } from '@/ui/shared'
 import { NOTES_MAX, ORDER_STATUS_LABELS, type AttendeeDetail, type EventDetail, type TicketCategory } from '../../contract'
 import { errorMessage, formatDay, formatRange, formatTime, useCanManage } from '../format'
 import { AttendeeStatusBadge } from '../orders/status'
+import { useUnsavedForm } from '../Unsaved'
 
 const localPhone = (phone: string) => phone ? `0${phone.slice(2)}` : ''
 
@@ -74,8 +75,9 @@ function EditAttendee({ event, attendee, onClose, onOpenOrder }: { event: EventD
   const [form, setForm] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [cancelling, setCancelling] = useState(false)
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
-  useUnsaved(dirty, busy)
+  const [target, setTarget] = useState('')
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial) || target !== ''
+  const { ask, question } = useUnsavedForm(dirty, busy)
   const base = `/api/admin/acara/${event.id}/peserta/${attendee.id}`
 
   async function save() {
@@ -87,7 +89,8 @@ function EditAttendee({ event, attendee, onClose, onOpenOrder }: { event: EventD
 
   return <FormSheet open onOpenChange={(o) => { if (!o) onClose() }} title={attendee.name} description={attendee.ticket} dirty={dirty} busy={busy} onSubmit={() => void save()}
     footer={attendee.status !== 'cancelled' && <Button type="button" variant="ghost" className="text-destructive" onClick={() => setCancelling(true)}><Ban />Batalkan peserta</Button>}>
-    <Facts event={event} attendee={attendee} onOpenOrder={onOpenOrder} />
+    <Facts event={event} attendee={attendee} onOpenOrder={(id) => ask(() => onOpenOrder(id))} />
+    {question}
     <div className="space-y-2"><Label htmlFor="attendee-name">Nama</Label><Input id="attendee-name" required maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-2"><Label htmlFor="attendee-email">Email</Label><Input id="attendee-email" type="email" maxLength={200} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
@@ -95,7 +98,7 @@ function EditAttendee({ event, attendee, onClose, onOpenOrder }: { event: EventD
     </div>
     <div className="space-y-2"><Label htmlFor="attendee-notes">Catatan internal</Label>
       <Textarea id="attendee-notes" rows={3} maxLength={NOTES_MAX} placeholder="Hanya terlihat oleh tim Anda." value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
-    {attendee.status !== 'cancelled' && <ChangeTicket event={event} attendee={attendee} />}
+    {attendee.status !== 'cancelled' && <ChangeTicket event={event} attendee={attendee} target={target} setTarget={setTarget} />}
     <ConfirmDialog open={cancelling} onOpenChange={setCancelling} destructive confirmLabel="Batalkan peserta" cancelLabel="Kembali" title={`Batalkan ${attendee.name}?`}
       description="Tiketnya tidak berlaku lagi dan kursinya dilepas. Jumlah yang dibayar pesanan tidak berubah; catat refund dari pesanan bila perlu."
       onConfirm={async () => { await request(`${base}/batal`, 'POST'); toast.success('Peserta dibatalkan.'); onClose() }} />
@@ -103,13 +106,12 @@ function EditAttendee({ event, attendee, onClose, onOpenOrder }: { event: EventD
 }
 
 /** Moves the attendee to another ticket type; asks before going past a full ticket. */
-function ChangeTicket({ event, attendee }: { event: EventDetail; attendee: AttendeeDetail }) {
+function ChangeTicket({ event, attendee, target, setTarget }: { event: EventDetail; attendee: AttendeeDetail; target: string; setTarget: (id: string) => void }) {
   const { data: categories } = useQuery<TicketCategory[]>({ queryKey: [`/api/acara/${event.id}/tiket`] })
   const options = (categories ?? []).flatMap((c) => c.tickets).filter((t) => t.kind === 'ticket' && t.price_type !== 'tiered' && t.id !== attendee.ticket_type_id)
-  const [target, setTarget] = useState('')
   const [full, setFull] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => setTarget(''), [attendee.ticket_type_id])
+  useEffect(() => setTarget(''), [attendee.ticket_type_id, setTarget])
   if (options.length === 0) return null
 
   async function change(override = false) {

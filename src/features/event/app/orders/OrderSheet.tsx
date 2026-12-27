@@ -1,24 +1,24 @@
 /** @jsxImportSource react */
 import { AnswersSection } from '../AnswersSection'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Ban, CheckCircle2, Copy, Mail, Pencil, ReceiptText, Share2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { request } from '@/ui/shared'
+import { queryClient, request } from '@/ui/shared'
 import { mailForStatus, NOTES_MAX, ORDER_MAIL_LABELS, PAID_BY_LABELS, type EventDetail, type OrderDetail, type OrderMail, type RefundTarget } from '../../contract'
 import { attempt } from '../EventWorkspace'
 import { errorMessage, formatDay, formatRange, formatTime, useCanManage } from '../format'
 import { MoneyInput, rupiah } from '../money'
+import { FormDialog, useChanged, useUnsavedForm } from '../Unsaved'
 import { actorLabel, AttendeeStatusBadge, LOG_LABELS, OrderStatusBadge } from './status'
 
 /** The buyer's private order link (what the buyer received at checkout). */
@@ -46,16 +46,30 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
     refetchInterval: ({ state }) => state.data?.mails.some((m) => m.status === 'sending' || (m.status === 'pending' && m.attempts === 0 && !m.error)) ? 3000 : false })
   const canManage = useCanManage()
   const [dialog, setDialog] = useState<Dialogs>(null)
+  /** Notes being typed, not saved yet. */
+  const [notes, setNotes] = useState<string | null>(null)
+  const [savingNotes, setSavingNotes] = useState(false)
   const tz = event.timezone
   const base = `/api/admin/acara/${event.id}/pesanan/${orderId}`
   const ready = order && order.id === orderId ? order : null
+  const { ask, question } = useUnsavedForm(notes !== null && ready !== null && notes !== ready.notes, savingNotes)
+  /** Every way out of the sheet that stays on the page. */
+  const leave = (next: () => void) => ask(() => { setNotes(null); next() })
+  async function saveNotes() {
+    setSavingNotes(true)
+    if (await attempt(() => request(base, 'PATCH', { notes }), 'Catatan disimpan.')) {
+      await queryClient.fetchQuery({ queryKey: [`/api/acara/${event.id}/pesanan/${orderId}`] }).catch(() => {})
+      setNotes(null)
+    }
+    setSavingNotes(false)
+  }
 
   // Ended with its date while the money may have been on its way: marking it paid makes it "Perlu refund".
   const paidTooLate = ready !== null && ready.status === 'cancelled' && ready.closed_by !== null && !ready.paid_at
   const canMarkPaid = ready && ready.payment_method === 'transfer' && (ready.status === 'awaiting_transfer' || ready.status === 'expired' || paidTooLate)
   const canCancel = ready && ready.status !== 'cancelled' && ready.status !== 'expired'
 
-  return <Sheet open={orderId !== null} onOpenChange={onOpenChange}>
+  return <><Sheet open={orderId !== null} onOpenChange={(open) => open ? onOpenChange(true) : leave(() => onOpenChange(false))}>
     <SheetContent className="w-full gap-0 p-0 sm:max-w-2xl">
       <SheetHeader className="border-b">
         <SheetTitle className="font-mono">{ready?.code ?? 'Pesanan'}</SheetTitle>
@@ -109,7 +123,7 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
             {ready.attendees.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada data peserta{ready.status === 'reserved' ? ': pembeli masih di langkah checkout.' : '.'}</p>
               : <ul className="divide-y rounded-lg border">{ready.attendees.map((attendee) => <li key={attendee.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <div className="min-w-0 flex-1">
-                  {onOpenAttendee ? <button type="button" className="font-medium hover:underline" onClick={() => onOpenAttendee(attendee.id)}>{attendee.name}</button> : <p className="font-medium">{attendee.name}</p>}
+                  {onOpenAttendee ? <button type="button" className="font-medium hover:underline" onClick={() => leave(() => onOpenAttendee(attendee.id))}>{attendee.name}</button> : <p className="font-medium">{attendee.name}</p>}
                   <p className="text-muted-foreground">{attendee.ticket} · <span className="font-mono">{attendee.code}</span></p>
                   {(ready.attendee_answers[attendee.id] ?? []).length > 0 && <p className="text-muted-foreground">{ready.attendee_answers[attendee.id]!.map((a) => `${a.title}: ${a.value}`).join(' · ')}</p>}
                 </div>
@@ -129,7 +143,7 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
 
           {(event.mail_ready || ready.mails.length > 0) && <Mails order={ready} base={base} timezone={tz} canSend={canManage && event.mail_ready} />}
 
-          <Notes key={ready.id} eventId={event.id} order={ready} canManage={canManage} />
+          <Notes saved={ready.notes} notes={notes ?? ready.notes} busy={savingNotes} canManage={canManage} onChange={setNotes} onSave={() => void saveNotes()} />
 
           <Section title="Riwayat">
             <ol className="space-y-3 border-l pl-4 text-sm">{[...ready.log].reverse().map((entry) => <li key={entry.id} className="relative">
@@ -150,8 +164,7 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
           onConfirm={async () => { await request(`${base}/lunas`, 'POST'); toast.success('Pesanan ditandai lunas.') }} />
       </>}
     </SheetContent>
-
-  </Sheet>
+  </Sheet>{question}</>
 }
 
 /** Where the buyer wants the refund. From its own admin route: never part of the order Petugas read. */
@@ -201,19 +214,11 @@ function Mails({ order, base, timezone, canSend }: { order: OrderDetail; base: s
 }
 
 /** Internal notes: never shown to the buyer. */
-function Notes({ eventId, order, canManage }: { eventId: number; order: OrderDetail; canManage: boolean }) {
-  const [notes, setNotes] = useState(order.notes)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => setNotes(order.notes), [order.notes])
-  if (!canManage) return order.notes ? <Section title="Catatan internal"><p className="whitespace-pre-line text-sm">{order.notes}</p></Section> : null
-  async function save() {
-    setBusy(true)
-    await attempt(() => request(`/api/admin/acara/${eventId}/pesanan/${order.id}`, 'PATCH', { notes }), 'Catatan disimpan.')
-    setBusy(false)
-  }
+function Notes({ saved, notes, busy, canManage, onChange, onSave }: { saved: string; notes: string; busy: boolean; canManage: boolean; onChange: (notes: string | null) => void; onSave: () => void }) {
+  if (!canManage) return saved ? <Section title="Catatan internal"><p className="whitespace-pre-line text-sm">{saved}</p></Section> : null
   return <Section title="Catatan internal">
-    <Textarea rows={3} maxLength={NOTES_MAX} value={notes} placeholder="Hanya terlihat oleh tim Anda, tidak oleh pembeli." aria-label="Catatan internal" onChange={(e) => setNotes(e.target.value)} />
-    {notes !== order.notes && <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" disabled={busy} onClick={() => setNotes(order.notes)}>Batal</Button><Button size="sm" disabled={busy} onClick={() => void save()}>Simpan catatan</Button></div>}
+    <Textarea rows={3} maxLength={NOTES_MAX} value={notes} placeholder="Hanya terlihat oleh tim Anda, tidak oleh pembeli." aria-label="Catatan internal" disabled={busy} onChange={(e) => onChange(e.target.value)} />
+    {notes !== saved && <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" disabled={busy} onClick={() => onChange(null)}>Batal</Button><Button size="sm" disabled={busy} onClick={onSave}>Simpan catatan</Button></div>}
   </Section>
 }
 
@@ -232,32 +237,25 @@ function RefundDialog({ order, base, mails, onClose }: { mails: boolean; order: 
   const [amount, setAmount] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const value = full ? order.refundable : amount ?? 0
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     setBusy(true)
     if (await attempt(() => request(`${base}/refund`, 'POST', { amount: value }), 'Refund dicatat.')) onClose()
     setBusy(false)
   }
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent><form onSubmit={submit} className="space-y-4">
-      <DialogHeader><DialogTitle>Catat refund</DialogTitle>
-        <DialogDescription>Kembalikan dananya ke pembeli di luar aplikasi (transfer atau dasbor Duitku), lalu catat di sini. Tiket tidak ikut dibatalkan.{mails && ' Pemesan diberi tahu lewat email.'}</DialogDescription></DialogHeader>
+  return <FormDialog title="Catat refund" description={`Kembalikan dananya ke pembeli di luar aplikasi (transfer atau dasbor Duitku), lalu catat di sini. Tiket tidak ikut dibatalkan.${mails ? ' Pemesan diberi tahu lewat email.' : ''}`}
+    dirty={!full} busy={busy} submitLabel="Catat refund" submitDisabled={value < 1 || value > order.refundable} onSubmit={submit} onClose={onClose}>
       <div className="space-y-2 text-sm" role="radiogroup" aria-label="Jenis refund">
         <label className="flex items-center gap-2"><input type="radio" name="refund" checked={full} onChange={() => setFull(true)} />Penuh ({rupiah(order.refundable)})</label>
         <label className="flex items-center gap-2"><input type="radio" name="refund" checked={!full} onChange={() => setFull(false)} />Sebagian</label>
       </div>
       {!full && <div className="space-y-2"><Label htmlFor="refund-amount">Nominal</Label><MoneyInput id="refund-amount" autoFocus value={amount} onChange={setAmount} /></div>}
-      <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button>
-        <Button type="submit" disabled={busy || value < 1 || value > order.refundable}>Catat refund</Button></DialogFooter>
-    </form></DialogContent>
-  </Dialog>
+  </FormDialog>
 }
 
 function BuyerDialog({ order, base, onClose }: { order: OrderDetail; base: string; onClose: () => void }) {
   const [form, setForm] = useState({ name: order.name, email: order.email, phone: order.phone ? `0${order.phone.slice(2)}` : '' })
   const [busy, setBusy] = useState(false)
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     setBusy(true)
     try { await request(base, 'PATCH', form); toast.success('Data pemesan disimpan.'); onClose() }
     catch (failure) { toast.error(errorMessage(failure)) }
@@ -266,13 +264,9 @@ function BuyerDialog({ order, base, onClose }: { order: OrderDetail; base: strin
   const field = (key: keyof typeof form, label: string, props: Record<string, unknown> = {}) => <div className="space-y-2">
     <Label htmlFor={`buyer-${key}`}>{label}</Label><Input id={`buyer-${key}`} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} {...props} />
   </div>
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent><form onSubmit={submit} className="space-y-4">
-      <DialogHeader><DialogTitle>Ubah data pemesan</DialogTitle><DialogDescription>Perubahan tercatat di riwayat pesanan.</DialogDescription></DialogHeader>
+  return <FormDialog title="Ubah data pemesan" description="Perubahan tercatat di riwayat pesanan." dirty={useChanged(form)} busy={busy} onSubmit={submit} onClose={onClose}>
       {field('name', 'Nama', { required: true, maxLength: 100, autoFocus: true })}
       {field('email', 'Email', { type: 'email', maxLength: 200 })}
       {field('phone', 'WhatsApp', { inputMode: 'tel', placeholder: '0812xxxxxxx' })}
-      <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy}>Simpan</Button></DialogFooter>
-    </form></DialogContent>
-  </Dialog>
+  </FormDialog>
 }

@@ -1,17 +1,17 @@
 /** @jsxImportSource react */
 // Registration answers in the order and attendee sheets, and the dialog where staff change them (questions hidden at
 // checkout included). Rendered inside the sheet, so the dialog does not close it.
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { request } from '@/ui/shared'
 import { appliesTo, parseStored, type Answers, type Question } from '../answers'
 import type { AnswerView } from '../contract'
 import { errorMessage, useCanManage } from './format'
 import { QuestionFields } from './QuestionField'
+import { FormDialog, useChanged } from './Unsaved'
 
 export type AnswerScope = { kind: 'order'; orderId: number; ticketIds: number[] } | { kind: 'attendee'; attendeeId: number; ticketId: number }
 
@@ -41,8 +41,9 @@ function EditDialog({ eventId, scope, questions, answers, onClose }: { eventId: 
     return q ? [[String(q.id), parseStored(q, a.raw)]] : []
   })))
   const [busy, setBusy] = useState(false)
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  // An emptied answer is the same as none, and the order of ticked options does not matter.
+  const dirty = useChanged(Object.entries(values).filter(([, value]) => value.length > 0).map(([id, value]) => [id, Array.isArray(value) ? [...value].sort() : value]))
+  async function submit() {
     setBusy(true)
     try {
       const url = scope.kind === 'order' ? `/api/admin/acara/${eventId}/pesanan/${scope.orderId}/jawaban` : `/api/admin/acara/${eventId}/peserta/${scope.attendeeId}/jawaban`
@@ -50,13 +51,8 @@ function EditDialog({ eventId, scope, questions, answers, onClose }: { eventId: 
       toast.success('Jawaban disimpan.'); onClose()
     } catch (failure) { toast.error(errorMessage(failure)) } finally { setBusy(false) }
   }
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent className="max-h-[90vh] overflow-y-auto">
-      <form onSubmit={submit} className="space-y-4">
-        <DialogHeader><DialogTitle>Ubah jawaban</DialogTitle><DialogDescription>Termasuk pertanyaan yang hanya diisi panitia. Syarat wajib tidak berlaku di sini.</DialogDescription></DialogHeader>
+  return <FormDialog className="max-h-[90vh] overflow-y-auto" title="Ubah jawaban" description="Termasuk pertanyaan yang hanya diisi panitia. Syarat wajib tidak berlaku di sini."
+    dirty={dirty} busy={busy} onSubmit={submit} onClose={onClose}>
         <div className="grid gap-4 sm:grid-cols-2"><QuestionFields questions={questions} answers={values} onChange={setValues} idPrefix="edit" staff /></div>
-        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy}>Simpan</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  </FormDialog>
 }

@@ -15,6 +15,7 @@ import { cn } from '@/ui/utils'
 import type { EventDetail } from '../contract'
 import { errorMessage, EventStatusBadge, formatRange, useCanManage } from './format'
 import { PublishDialog } from './PublishDialog'
+import { UnsavedGuard } from './Unsaved'
 
 type NavItem = { path: string; label: string; icon: ComponentType<{ className?: string }>; /** Pengelola only. */ manage?: boolean; show?: (event: EventDetail) => boolean; badge?: (event: EventDetail) => number }
 /** Hi.Events' groups; pages join as their phases land (docs/event/PLAN.md). */
@@ -52,9 +53,11 @@ export function useEvent(): EventDetail {
 export function EventWorkspace({ children }: { children: ReactNode }) {
   const { id } = useParams()
   const { data: event, error } = useQuery<EventDetail>({ queryKey: [`/api/acara/${id}`] })
-  if (error) return error.message === 'Acara tidak ditemukan.' || error.message === 'ID tidak valid.' ? <Missing /> : <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
+  if (error?.message === 'Acara tidak ditemukan.' || error?.message === 'ID tidak valid.') return <Missing />
+  // Once shown, a failed refetch leaves the page as it is, with what was typed in it.
+  if (error && !event) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!event) return <div className="space-y-4"><Skeleton className="h-6 w-40" /><Skeleton className="h-10 w-80" /><Skeleton className="h-64 w-full" /></div>
-  return <EventContext.Provider value={event}>
+  return <EventContext.Provider value={event}><UnsavedGuard>
     <div className="space-y-6">
       <EventHeader event={event} />
       <div className="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
@@ -62,7 +65,7 @@ export function EventWorkspace({ children }: { children: ReactNode }) {
         <div className="min-w-0">{children}</div>
       </div>
     </div>
-  </EventContext.Provider>
+  </UnsavedGuard></EventContext.Provider>
 }
 
 function EventHeader({ event }: { event: EventDetail }) {

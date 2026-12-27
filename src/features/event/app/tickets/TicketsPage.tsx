@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Copy, EyeOff, FolderPlus, Package, Pencil, Plus, Ticket, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -7,7 +7,6 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -20,6 +19,7 @@ import { cn } from '@/ui/utils'
 import type { TicketCategory, TicketType } from '../../contract'
 import { EventWorkspace, attempt, useEvent } from '../EventWorkspace'
 import { errorMessage, useCanManage } from '../format'
+import { FormDialog, useChanged } from '../Unsaved'
 import { priceLabel, stockLabel, ticketStatus } from './status'
 import { TicketSheet } from './TicketSheet'
 
@@ -118,8 +118,7 @@ function CategoryDialog({ eventId, category, onClose }: { eventId: number; categ
   const [description, setDescription] = useState(category?.description ?? '')
   const [hidden, setHidden] = useState(category?.hidden ?? false)
   const [busy, setBusy] = useState(false)
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     setBusy(true)
     try {
       await request(category ? `/api/admin/acara/${eventId}/kategori/${category.id}` : `/api/admin/acara/${eventId}/kategori`, category ? 'PUT' : 'POST', { name, description, hidden })
@@ -127,18 +126,10 @@ function CategoryDialog({ eventId, category, onClose }: { eventId: number; categ
     } catch (failure) { toast.error(errorMessage(failure)) }
     finally { setBusy(false) }
   }
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent>
-      <form onSubmit={submit} className="space-y-4">
-        <DialogHeader>
-          <DialogTitle>{category ? 'Ubah kategori' : 'Kategori baru'}</DialogTitle>
-          <DialogDescription>Kategori mengelompokkan tiket di halaman acara, misalnya “Tiket” dan “Merchandise”.</DialogDescription>
-        </DialogHeader>
+  return <FormDialog title={category ? 'Ubah kategori' : 'Kategori baru'} description="Kategori mengelompokkan tiket di halaman acara, misalnya “Tiket” dan “Merchandise”."
+    dirty={useChanged([name, description, hidden])} busy={busy} onSubmit={submit} onClose={onClose}>
         <div className="space-y-2"><Label htmlFor="category-name">Nama</Label><Input id="category-name" required autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div className="space-y-2"><Label htmlFor="category-description">Deskripsi</Label><Textarea id="category-description" rows={2} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={hidden} onCheckedChange={(v) => setHidden(v === true)} />Sembunyikan kategori dari halaman acara</label>
-        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy}>Simpan</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
+  </FormDialog>
 }

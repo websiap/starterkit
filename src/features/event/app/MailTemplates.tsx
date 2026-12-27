@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { RotateCcw, Send } from 'lucide-react'
@@ -7,19 +7,19 @@ import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
-import { request, useUnsaved } from '@/ui/shared'
+import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { ORDER_MAIL_LABELS, type OrderMailKind } from '../contract'
 import { MAIL_LIMITS, MAIL_VARIABLES, MAIL_WHEN, variablesOf, type MailTemplate, type MailTemplateList, type MailTemplateSource } from '../mail-templates'
 import { Panel } from './DesignPage'
 import { attempt } from './EventWorkspace'
+import { FormDialog, useChanged, useUnsavedForm } from './Unsaved'
 
 const SOURCE_LABELS: Record<MailTemplateSource, string> = { default: 'Bawaan', global: 'Semua acara', event: 'Khusus acara ini' }
 const same = (a: MailTemplate, b: MailTemplate) => JSON.stringify(a) === JSON.stringify(b)
@@ -39,7 +39,7 @@ export function MailTemplates({ eventId }: { eventId?: number }) {
   const [dialog, setDialog] = useState<'reset' | 'test' | null>(null)
   const body = useRef<HTMLTextAreaElement>(null)
   const edited = (data?.templates ?? []).filter((t) => drafts[t.kind] && !same(drafts[t.kind]!, t.template)).map((t) => t.kind)
-  useUnsaved(edited.length > 0, busy)
+  useUnsavedForm(edited.length > 0, busy)
 
   if (error) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!data) return <Skeleton className="h-96 w-full rounded-xl" />
@@ -139,17 +139,13 @@ function MailPreview({ path, template }: { path: string; template: MailTemplate 
 function TestDialog({ path, template, onClose }: { path: string; template: MailTemplate; onClose: () => void }) {
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState(false)
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     setBusy(true)
     if (await attempt(() => request(path, 'POST', { ...template, to: to.trim() }), `Email tes untuk ${to.trim()} masuk antrean.`)) onClose()
     setBusy(false)
   }
-  return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-    <DialogContent><form onSubmit={submit} className="space-y-4">
-      <DialogHeader><DialogTitle>Kirim tes</DialogTitle><DialogDescription>Isi yang sedang Anda edit dikirim dengan data contoh. Tautannya tidak membuka pesanan sungguhan.</DialogDescription></DialogHeader>
+  return <FormDialog title="Kirim tes" description="Isi yang sedang Anda edit dikirim dengan data contoh. Tautannya tidak membuka pesanan sungguhan."
+    dirty={useChanged(to)} busy={busy} submitLabel="Kirim" onSubmit={submit} onClose={onClose}>
       <div className="space-y-2"><Label htmlFor="mail-test">Kirim ke</Label><Input id="mail-test" type="email" required autoFocus maxLength={254} value={to} onChange={(e) => setTo(e.target.value)} /></div>
-      <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Batal</Button><Button type="submit" disabled={busy}>Kirim</Button></DialogFooter>
-    </form></DialogContent>
-  </Dialog>
+  </FormDialog>
 }

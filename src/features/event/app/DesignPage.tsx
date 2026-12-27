@@ -7,12 +7,13 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
-import { request, useUnsaved } from '@/ui/shared'
+import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { DESIGN_SECTIONS, MAX_GALLERY, mediaUrl, type EventDesign } from '../contract'
 import { EventWorkspace, useEvent } from './EventWorkspace'
 import { errorMessage, useCanManage } from './format'
 import { uploadImage } from './image'
+import { useUnsavedForm } from './Unsaved'
 
 /** `/app/acara/:id/desain` (SPEC: "Desain halaman"): cover, accent, layout, sections, FAQ, gallery, with a live preview. */
 export default function DesignPage() {
@@ -29,7 +30,7 @@ function Design() {
   const [draft, setDraft] = useState<Draft>(saved)
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
-  useUnsaved(dirty, busy)
+  useUnsavedForm(dirty, busy)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }))
   const gallery = event.design.gallery
 
