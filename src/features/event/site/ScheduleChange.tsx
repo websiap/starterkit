@@ -5,9 +5,9 @@ import { CalendarClock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { FixedDialog } from '../app/schedule/FixedDialog'
 import type { PublicOrder, RefundTarget } from '../contract'
 import { formatRange, rupiah } from '../format'
 import { api, orderApi } from './api'
@@ -56,23 +56,18 @@ function DeclineDialog({ order, refund, code, token, onClose, onDone }: { order:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const tickets = order.attendees.filter((attendee) => attendee.status === 'active').length
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  async function submit() {
     setBusy(true); setError('')
     try {
       await api(orderApi(code, token, '/tidak-hadir'), 'POST', { target: refund > 0 ? target : null })
       toast.success('Pesanan Anda dibatalkan.'); onClose(); onDone()
     } catch (failure) { setError((failure as Error).message); setBusy(false) }
   }
-  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto"><form onSubmit={submit} className="space-y-4">
-      <DialogHeader><DialogTitle>Tidak bisa hadir?</DialogTitle>
-        <DialogDescription>{tickets > 1 ? `Semua ${tickets} tiket` : 'Tiket'} di pesanan ini tidak berlaku lagi dan bisa dibeli orang lain. Pilihan ini tidak bisa diubah lagi.</DialogDescription></DialogHeader>
-      {refund > 0 && <div className="space-y-3"><p className="text-sm">Penyelenggara akan mengirim {rupiah(refund)} ke rekening atau e-wallet ini. Periksa lagi, karena tidak bisa Anda ubah nanti.</p><TargetFields value={target} onChange={setTarget} /></div>}
-      {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
-      <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Kembali</Button><Button type="submit" variant="destructive" disabled={busy}>Ya, batalkan pesanan</Button></DialogFooter>
-    </form></DialogContent>
-  </Dialog>
+  return <FixedDialog title="Tidak bisa hadir?" description={`${tickets > 1 ? `Semua ${tickets} tiket` : 'Tiket'} di pesanan ini tidak berlaku lagi dan bisa dibeli orang lain. Pilihan ini tidak bisa diubah lagi.`} busy={busy} onSubmit={submit} onClose={onClose}
+    footer={<>{error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
+      <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Kembali</Button><Button type="submit" variant="destructive" disabled={busy}>Ya, batalkan pesanan</Button></>}>
+    {refund > 0 && <div className="space-y-3"><p className="text-sm">Penyelenggara akan mengirim {rupiah(refund)} ke rekening atau e-wallet ini. Periksa lagi, karena tidak bisa Anda ubah nanti.</p><TargetFields value={target} onChange={setTarget} /></div>}
+  </FixedDialog>
 }
 
 function TargetFields({ value, onChange }: { value: RefundTarget; onChange: (value: RefundTarget) => void }) {

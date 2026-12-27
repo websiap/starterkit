@@ -7,6 +7,7 @@ Permintaan refund kini lebih mudah terlihat.
 - Anda mendapat email saat pembeli menekan "Tidak bisa hadir" dan uangnya perlu dikembalikan. Isinya nama acara, nomor pesanan, nama pembeli, jumlah uang, dan tautan ke pesanannya. Nomor rekening pembeli tidak ditulis di email. Anda melihatnya di aplikasi setelah masuk.
 - Kalau banyak permintaan datang berdekatan, emailnya digabung: paling banyak satu per jam.
 - Di layar laptop yang pendek dan di HP, tombol saat mengubah jadwal atau membatalkan acara kini selalu terlihat.
+- Begitu juga tombol "Tidak bisa hadir" untuk pembeli, dan menu acara di HP kini menampilkan "Dasbor".
 
 Email itu hanya terkirim kalau pengiriman email (SMTP) sudah Anda nyalakan. Tujuannya alamat email di Pengaturan, bagian Penyelenggara, kolom Kontak. Kalau di sana belum ada alamat email, tujuannya email Google milik Pengelola yang masuk dengan Google. Kalau keduanya tidak ada, lihat saja dasbor. Kontak itu juga tampil di halaman depan situs, jadi isi dengan alamat yang boleh dilihat pembeli.
 

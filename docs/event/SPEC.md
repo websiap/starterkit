@@ -538,7 +538,7 @@ be undone.
 
 ### The dialogs
 
-The title and the buttons of "Ubah jadwal" and "Batalkan" stay on screen; what is in between scrolls
+The title and the buttons of "Ubah jadwal", "Batalkan", and the buyer's "Tidak bisa hadir" stay on screen; what is in between scrolls
 (`app/schedule/FixedDialog.tsx`). The size follows the visible part of the page (`visualViewport`), so a phone's keyboard does
 not cover the buttons.
 

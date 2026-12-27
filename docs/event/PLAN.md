@@ -237,11 +237,13 @@ SPEC "Event dashboard", "Email to the organizer", "The dialogs". No migration.
       `app/WaitingRefunds.tsx`, `GET /api/admin/refund`).
 - [x] Email to the organizer about a refund request (`refund-notice.ts`), at most one per address per hour; its link opens the
       order (`?buka=`).
-- [x] The dialogs of moving and cancelling keep their title and buttons on screen (`FixedDialog.tsx`).
+- [x] The dialogs of moving and cancelling keep their title and buttons on screen (`FixedDialog.tsx`), and
+      so does the buyer's "Tidak bisa hadir".
+- [x] The section menu on a phone names Dasbor (its value was empty, which a Select shows as nothing chosen).
 - [x] 2026-12-27: `refund-notice.test.ts`; a browser at 1280x620, 1200x750, and 390x660, the last also with a simulated keyboard.
 
 ## Later (decide when needed)
 
-Email to each attendee, reminders, messages to all attendees · waitlist with expiring
+A private address for refund requests, apart from the public Kontak (the user kept Kontak for 0.4.1, 2026-12-27) · Email to each attendee, reminders, messages to all attendees · waitlist with expiring
 offers · affiliate links (`?ref=`) · lineup and speaker profiles · embeddable widget · outgoing webhooks · Turnstile at
 checkout · offline check-in.

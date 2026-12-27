@@ -108,21 +108,23 @@ function EventNav({ event }: { event: EventDetail }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const groups = GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => (canManage || !item.manage) && (item.show?.(event) ?? true)) })).filter((group) => group.items.length)
+  const urlOf = (item: { path: string }) => item.path ? `${base}/${item.path}` : base
   const current = groups.flatMap((g) => g.items).filter((item) => pathname === `${base}${item.path ? `/${item.path}` : ''}` || (item.path && pathname.startsWith(`${base}/${item.path}/`)))[0]
 
   return <>
     <div className="lg:hidden">
-      <Select value={current?.path ?? ''} onValueChange={(path) => void navigate(path ? `${base}/${path}` : base)}>
+      {/* The page's address, not its `path`: Dasbor's is empty, and a Select shows nothing for an empty value. */}
+      <Select value={current ? urlOf(current) : ''} onValueChange={(url) => void navigate(url)}>
         <SelectTrigger className="w-full" aria-label="Bagian acara"><SelectValue /></SelectTrigger>
         <SelectContent>{groups.map((group) => <SelectGroup key={group.label}><SelectLabel>{group.label}</SelectLabel>
-          {group.items.map((item) => <SelectItem key={item.path} value={item.path}>{item.label}</SelectItem>)}
+          {group.items.map((item) => <SelectItem key={item.path} value={urlOf(item)}>{item.label}</SelectItem>)}
         </SelectGroup>)}</SelectContent>
       </Select>
     </div>
     <nav aria-label="Bagian acara" className="hidden space-y-5 lg:block">
       {groups.map((group) => <div key={group.label} className="space-y-1">
         <p className="px-2 text-xs font-medium text-muted-foreground">{group.label}</p>
-        {group.items.map((item) => <NavLink key={item.path} to={item.path ? `${base}/${item.path}` : base} end={!item.path}
+        {group.items.map((item) => <NavLink key={item.path} to={urlOf(item)} end={!item.path}
           className={({ isActive }) => cn('flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent', isActive && 'bg-accent font-medium text-accent-foreground')}>
           <item.icon className="size-4" />{item.label}
           {!!item.badge?.(event) && <span className="ml-auto rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{item.badge(event)}</span>}

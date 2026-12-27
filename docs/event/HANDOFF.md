@@ -14,7 +14,8 @@ to 0.4.0.
 
 - "Perlu refund" on the event dashboard and the organizer dashboard, for Pengelola.
 - An email to the organizer when a buyer asks for a refund.
-- The dialogs "Ubah jadwal" and "Batalkan acara/tanggal" keep their buttons on screen.
+- The dialogs "Ubah jadwal", "Batalkan acara/tanggal", and the buyer's "Tidak bisa hadir" keep their buttons on screen.
+- The section menu of an event names Dasbor on a phone (it was empty).
 
 Typecheck, all tests, and `init-project --check` pass. Tried in a browser at 1280x620, 1200x750, and 390x660. Not tried: a real
 phone keyboard (simulated by shrinking `visualViewport`), a real SMTP server, a real Duitku payment, a login with a real Google
@@ -32,7 +33,8 @@ account.
   `refund-notice.ts` mails the organizer: the address in the Kontak setting, else Pengelola with a Google login; at most one
   email per address per hour, the rest gathered in the one that waits; the outbox's `ref` holds the order ids. It runs after
   `eventDeclineOrder` saved the request, in its own transaction. `layoutMail` (`mail-templates.ts`) lays out a mail without a
-  template. `FixedDialog.tsx` is the dialog with a fixed title and buttons.
+  template. `FixedDialog.tsx` is the dialog with a fixed title and buttons, also
+  used by the public order page (`site.css` scans it; keep admin imports out of it).
 - **Phase 12** in short: `date-changes.ts` (numbers, `moveDates`, `cancelDates`, the WhatsApp list), `notices.ts` (what an
   order shows, worked out from `event_date_changes`; moving never writes to orders), `refunds.ts` ("Tidak bisa hadir", the
   destination), `queueChangeMails` in `mails.ts` (the alarm queues 50 orders per step). Every change of a date's time goes
@@ -88,6 +90,7 @@ account.
 
 ## Decisions taken with the user
 
+- The refund email goes to the public Kontak address; a separate private field is a later option (2026-12-27).
 - Worker `acara` (class `AcaraDb`), app name GelarEvent (2026-12-26), public event path `/acara/:slug`.
 - Duitku for online payments; transfer manual as an option per event; order emails over the organizer's own SMTP, optional (the buyer always
   has a private order link); recurring events from the start; community scale.
@@ -158,7 +161,6 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 
 ## Open items
 
-- The buyer's own dialog "Tidak bisa hadir" (`site/ScheduleChange.tsx`) still scrolls as a whole, buttons included.
 - `bun run seed:demo` fails since its hardcoded event dates have passed (2026-12): make them relative to today.
 - Real-device check of the camera scanner, especially an iPhone (Safari uses `jsqr`); USB scanner mode with real
   hardware.
