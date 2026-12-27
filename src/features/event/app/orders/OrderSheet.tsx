@@ -15,7 +15,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
-import { mailForStatus, NOTES_MAX, ORDER_MAIL_LABELS, PAID_BY_LABELS, type EventDetail, type OrderDetail, type OrderMail } from '../../contract'
+import { mailForStatus, NOTES_MAX, ORDER_MAIL_LABELS, PAID_BY_LABELS, type EventDetail, type OrderDetail, type OrderMail, type RefundTarget } from '../../contract'
 import { attempt } from '../EventWorkspace'
 import { errorMessage, formatDay, formatRange, formatTime, useCanManage } from '../format'
 import { MoneyInput, rupiah } from '../money'
@@ -29,10 +29,13 @@ export async function copyText(text: string, success: string) {
 }
 
 /** Opens the order on WhatsApp with its link, to the buyer's number when known. */
-export function whatsappLink(order: Pick<OrderDetail, 'code' | 'token' | 'name' | 'phone'>, title: string) {
-  const text = `Halo ${order.name}, berikut tautan pesanan ${order.code} untuk ${title}. Tiket bisa dibuka di sini: ${orderLink(order)}`
-  return `https://wa.me/${order.phone}?text=${encodeURIComponent(text)}`
+export function whatsappLink(order: Pick<OrderDetail, 'code' | 'token' | 'name' | 'phone' | 'status'>, title: string) {
+  if (order.status === 'needs_refund') return whatsappMessage(order.phone, `Halo ${order.name}, uang pesanan ${order.code} untuk ${title} akan dikembalikan. Isi rekening tujuannya di halaman pesanan: ${orderLink(order)}`)
+  return whatsappMessage(order.phone, `Halo ${order.name}, berikut tautan pesanan ${order.code} untuk ${title}. Tiket bisa dibuka di sini: ${orderLink(order)}`)
 }
+
+/** Without a number, WhatsApp asks whom to send it to. */
+export const whatsappMessage = (phone: string, text: string) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
 
 type Dialogs = 'cancel' | 'refund' | 'buyer' | 'paid' | null
 
@@ -47,7 +50,9 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
   const base = `/api/admin/acara/${event.id}/pesanan/${orderId}`
   const ready = order && order.id === orderId ? order : null
 
-  const canMarkPaid = ready && ready.payment_method === 'transfer' && (ready.status === 'awaiting_transfer' || ready.status === 'expired')
+  // Ended with its date while the money may have been on its way: marking it paid makes it "Perlu refund".
+  const paidTooLate = ready !== null && ready.status === 'cancelled' && ready.closed_by !== null && !ready.paid_at
+  const canMarkPaid = ready && ready.payment_method === 'transfer' && (ready.status === 'awaiting_transfer' || ready.status === 'expired' || paidTooLate)
   const canCancel = ready && ready.status !== 'cancelled' && ready.status !== 'expired'
 
   return <Sheet open={orderId !== null} onOpenChange={onOpenChange}>
@@ -70,7 +75,8 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
               {canManage && ready.refundable > 0 && <Button size="sm" variant="outline" onClick={() => setDialog('refund')}><ReceiptText />Catat refund</Button>}
               {canManage && canCancel && <Button size="sm" variant="outline" className="text-destructive" onClick={() => setDialog('cancel')}><Ban />Batalkan</Button>}
             </div>
-            {ready.status === 'needs_refund' && <Alert role="status"><AlertDescription>Pembeli sudah membayar, tetapi tiketnya tidak bisa diterbitkan. Kembalikan dananya di luar aplikasi, lalu catat refund.</AlertDescription></Alert>}
+            {ready.status === 'needs_refund' && <Alert role="status"><AlertDescription>{ready.closed_by === 'buyer' ? 'Pembeli tidak bisa hadir di jadwal baru.' : ready.closed_by === 'date' ? 'Tanggal acara ini dibatalkan.' : 'Pembeli sudah membayar, tetapi tiketnya tidak bisa diterbitkan.'} Kembalikan dananya di luar aplikasi, lalu catat refund.</AlertDescription></Alert>}
+            {canManage && ready.status === 'needs_refund' && ready.refundable > 0 && <Destination base={base} amount={ready.refundable} />}
           </div>
 
           <Section title="Ringkasan">
@@ -140,12 +146,24 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
         {dialog === 'refund' && <RefundDialog order={ready} base={base} mails={event.mail_ready && !!ready.email} onClose={() => setDialog(null)} />}
         {dialog === 'buyer' && <BuyerDialog order={ready} base={base} onClose={() => setDialog(null)} />}
         <ConfirmDialog open={dialog === 'paid'} onOpenChange={(o) => setDialog(o ? 'paid' : null)} confirmLabel="Tandai lunas" title={`Tandai ${ready.code} lunas?`}
-          description={`Pastikan ${rupiah(ready.total)} untuk ${ready.code} sudah diterima. Tiket pembeli menjadi lunas.${event.mail_ready && ready.email ? ' Pemesan diberi tahu lewat email.' : ''}`}
+          description={`Pastikan ${rupiah(ready.total)} untuk ${ready.code} sudah diterima. ${paidTooLate ? 'Pesanan ini sudah dibatalkan, jadi statusnya menjadi “Perlu refund”.' : 'Tiket pembeli menjadi lunas.'}${event.mail_ready && ready.email ? ' Pemesan diberi tahu lewat email.' : ''}`}
           onConfirm={async () => { await request(`${base}/lunas`, 'POST'); toast.success('Pesanan ditandai lunas.') }} />
       </>}
     </SheetContent>
 
   </Sheet>
+}
+
+/** Where the buyer wants the refund. From its own admin route: never part of the order Petugas read. */
+function Destination({ base, amount }: { base: string; amount: number }) {
+  const { data } = useQuery<{ target: RefundTarget | null }>({ queryKey: [`${base}/tujuan-refund`] })
+  if (!data) return null
+  return <Section title="Tujuan refund">
+    {data.target ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+      <div><p className="font-medium">{data.target.bank} · <span className="font-mono">{data.target.number}</span></p><p className="text-muted-foreground">a.n. {data.target.holder} · {rupiah(amount)}</p></div>
+      <Button size="sm" variant="outline" onClick={() => void copyText(data.target!.number, 'Nomor disalin.')}><Copy />Salin nomor</Button>
+    </div> : <p className="text-sm text-muted-foreground">Pembeli belum mengisi rekening tujuan. Kirim link pesanan, lalu minta pembeli mengisinya di sana.</p>}
+  </Section>
 }
 
 const PAYMENT_STATUS: Record<string, string> = { pending: 'menunggu', paid: 'dibayar', failed: 'gagal', expired: 'kedaluwarsa' }
@@ -165,7 +183,7 @@ const MAIL_STATUS = (mail: OrderMail) => mail.status === 'sent' ? 'Terkirim' : m
 /** The emails the buyer got about this order, and Kirim ulang for the one that fits its status. */
 function Mails({ order, base, timezone, canSend }: { order: OrderDetail; base: string; timezone: EventDetail['timezone']; canSend: boolean }) {
   const [busy, setBusy] = useState(false)
-  const kind = mailForStatus(order.status)
+  const kind = mailForStatus(order.status, order.closed_by)
   async function send() {
     setBusy(true)
     await attempt(() => request(`${base}/email`, 'POST'), `Email “${ORDER_MAIL_LABELS[kind!]}” dikirim ke ${order.email}.`)

@@ -17,6 +17,7 @@ import { cn } from '@/ui/utils'
 import { EventWorkspace, attempt, useEvent } from './EventWorkspace'
 import { fromNow, useCanManage } from './format'
 import { PublishDialog } from './PublishDialog'
+import { DateChanges } from './schedule/DateChanges'
 import { setupSteps } from './setup'
 
 /** `/app/acara/:id`: the event's timing, setup checklist, transfers to confirm, KPIs, sales chart, and latest orders. */
@@ -26,8 +27,10 @@ export default function EventDashboardPage() {
 
 function EventDashboard() {
   const event = useEvent()
+  const canManage = useCanManage()
   return <div className="space-y-6">
     <Timing />
+    {canManage && <DateChanges />}
     {!event.setup_dismissed && <SetupChecklist />}
     {event.settings.transfer && <PendingTransfers />}
     <Stats />
@@ -93,13 +96,13 @@ function PendingTransfers() {
     <ul className="divide-y">{data.map((order) => <li key={order.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
       <div className="min-w-0 flex-1">
         <p className="font-medium"><span className="font-mono">{order.code}</span> · {order.name}</p>
-        <p className="text-sm text-muted-foreground">{rupiah(order.total)} · +{order.phone}{order.status === 'expired' ? ' · kedaluwarsa' : order.reserved_until ? ` · ditahan sampai ${formatDay(order.reserved_until, event.timezone)} ${formatTime(order.reserved_until, event.timezone)}` : ''}</p>
+        <p className="text-sm text-muted-foreground">{rupiah(order.total)} · +{order.phone}{order.status === 'expired' ? ' · kedaluwarsa' : order.status === 'cancelled' ? ' · sudah dibatalkan, jadi perlu dikembalikan kalau uangnya masuk' : order.reserved_until ? ` · ditahan sampai ${formatDay(order.reserved_until, event.timezone)} ${formatTime(order.reserved_until, event.timezone)}` : ''}</p>
       </div>
       {order.payment_reported_at && <Badge variant="warning">Pembeli sudah transfer</Badge>}
       {canManage && <Button size="sm" variant="outline" onClick={() => setMarking(order)}>Tandai lunas</Button>}
     </li>)}</ul>
     <ConfirmDialog open={marking !== null} onOpenChange={(o) => { if (!o) setMarking(null) }} confirmLabel="Tandai lunas"
-      title={`Tandai ${marking?.code ?? ''} lunas?`} description={marking ? `Pastikan ${rupiah(marking.total)} dengan berita ${marking.code} sudah masuk ke rekening. Tiket pembeli menjadi lunas.` : ''}
+      title={`Tandai ${marking?.code ?? ''} lunas?`} description={marking ? `Pastikan ${rupiah(marking.total)} dengan berita ${marking.code} sudah masuk ke rekening. ${marking.status === 'cancelled' ? 'Pesanan ini sudah dibatalkan, jadi statusnya menjadi “Perlu refund”.' : 'Tiket pembeli menjadi lunas.'}` : ''}
       onConfirm={async () => { if (marking) { await request(`/api/admin/acara/${event.id}/pesanan/${marking.id}/lunas`, 'POST'); toast.success('Pesanan ditandai lunas.') } }} />
   </section>
 }

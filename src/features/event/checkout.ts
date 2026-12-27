@@ -14,6 +14,8 @@ import { appliesTo, checkAnswers } from './answers'
 import { attendeeQuestions, listQuestions, orderQuestions, storeAnswers } from './questions'
 import { insertCharges, orderCharges, rulesByTicket } from './taxes'
 import { listTickets } from './tickets'
+import { changesOf, closedBy, noticeFor, refundable } from './notices'
+import { declineOf, hasTarget } from './refunds'
 import type { Timezone } from './recurrence'
 import { getSetting } from '@/features/settings/read'
 import { DO_PUBLIC_TTL_MS, DO_STOCK_TTL_MS, eventCacheOf, setBounded } from './cache'
@@ -278,7 +280,7 @@ export function log(sql: SqlStorage, orderId: number, action: string, actor = ''
 
 export type OrderRow = { id: number; code: string; token: string; event_id: number; date_id: number; status: OrderStatus; name: string; email: string; phone: string
   subtotal: number; discount: number; total: number; promo_code_id: number | null; reserved_until: string | null; created_at: string; completed_at: string | null
-  payment_method: string | null; payment_reported_at: string | null }
+  payment_method: string | null; payment_reported_at: string | null; paid_at: string | null; refunded: number; date_change_id: number | null }
 
 export function orderRow(sql: SqlStorage, code: string, token: string) {
   const order = sql.exec<OrderRow>('SELECT * FROM event_orders WHERE code = ?', code.toUpperCase()).toArray()[0]
@@ -316,6 +318,10 @@ function toPublic(sql: SqlStorage, env: object, order: OrderRow, now: string): P
   const attendees = sql.exec<PublicOrder['attendees'][number]>(`SELECT a.code, a.name, i.name AS ticket, a.status FROM event_attendees a JOIN event_order_items i ON i.id = a.order_item_id WHERE a.order_id = ? ORDER BY a.id`, order.id).toArray()
   const status = effectiveStatus(order, now)
   const look = ticketLook(sql, event.design)
+  const active = status === 'completed' || (WAITING as readonly string[]).includes(status)
+  const notice = active ? noticeFor(changesOf(sql, order.date_id), order.id, date) : null
+  const closed = active ? null : closedBy(sql, order.date_change_id)
+  const due = status === 'needs_refund' ? refundable(order) : 0
   return {
     code: order.code, status,
     event: { title: event.title, slug: event.slug, timezone: event.timezone, location_type: event.location_type, venue_name: event.venue_name, venue_address: event.venue_address, maps_url: event.maps_url,
@@ -330,6 +336,8 @@ function toPublic(sql: SqlStorage, env: object, order: OrderRow, now: string): P
     created_at: order.created_at, completed_at: order.completed_at,
     details_done: order.name !== '', payment: paymentOf(sql, env, order, event),
     names_editable: namesEditable(status, date.starts_at, now) && attendees.some((a) => a.status === 'active'),
+    moved: notice && { starts_at: notice.starts_at, ends_at: notice.ends_at, reason: notice.reason }, decline: declineOf(sql, order, status, notice, now),
+    closed_by: closed?.by ?? null, closed_reason: closed?.reason ?? '', refund_due: due > 0 ? { amount: due, target_saved: hasTarget(sql, order.id) } : null, refunded: order.refunded,
   }
 }
 

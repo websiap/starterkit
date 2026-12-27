@@ -11,6 +11,7 @@ import { formatDay, formatRange, formatTime, rupiah } from '../format'
 import { api, checkoutUrl, orderApi, orderFromUrl } from './api'
 import { Notice, Summary } from './CheckoutPage'
 import { useOrderUpdates } from './live'
+import { endedText, MovedOrder, RefundBox } from './ScheduleChange'
 
 /** Step 4 and the buyer's lasting page: tickets, the date, the place, and the link to keep (no email is sent). */
 export function OrderPage() {
@@ -26,7 +27,7 @@ export function OrderPage() {
   if (!order) return <div className="space-y-4"><Skeleton className="h-32 w-full" /><Skeleton className="h-48 w-full" /></div>
   if (order.status === 'reserved') return <Notice title="Pesanan belum selesai" text="Lengkapi data pemesan untuk menyelesaikan pesanan." link={checkoutUrl(code, token)} />
   if (order.status === 'awaiting_payment') return <Notice title="Pembayaran belum selesai" text="Selesaikan pembayaran sebelum waktunya habis. Halaman pembayaran berpindah sendiri setelah lunas." link={checkoutUrl(code, token)} />
-  if (order.status === 'expired' || order.status === 'cancelled') return <Notice title={order.status === 'expired' ? 'Waktu pemesanan habis' : 'Pesanan dibatalkan'} text="Tiket pesanan ini sudah dilepas. Anda bisa memesan lagi dari halaman acara." event={order.event.slug} />
+  if (order.status === 'expired' || order.status === 'cancelled') return <Notice {...endedText(order)} event={order.event.slug} />
 
   const link = location.href
   const share = `Tiket saya untuk ${order.event.title}: ${link}`
@@ -59,11 +60,9 @@ export function OrderPage() {
       </div>}
     </section>
 
+    <MovedOrder order={order} code={code} token={token} onDone={load} />
     {order.status === 'awaiting_transfer' && <TransferBox order={order} code={code} token={token} onReported={load} />}
-    {order.status === 'needs_refund' && <section className="space-y-1 rounded-xl border border-warning/40 bg-warning/10 p-5">
-      <h2 className="font-semibold">Pembayaran diterima, tetapi tiket sudah habis</h2>
-      <p className="text-sm">Pembayaran Anda masuk setelah waktu pemesanan habis, dan tiketnya sudah dipesan orang lain. Penyelenggara akan menghubungi Anda untuk pengembalian dana. Sebutkan kode pesanan {order.code}.</p>
-    </section>}
+    {order.status === 'needs_refund' && <RefundBox order={order} code={code} token={token} onDone={load} />}
 
     <section className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-5">
       <div><h2 className="font-semibold">Simpan tautan ini</h2><p className="text-sm text-muted-foreground">Tiket hanya bisa dibuka lewat tautan ini. Simpan atau kirim ke WhatsApp Anda sendiri. Jika hilang, buka “Cek pesanan” dengan kode {order.code}.</p></div>
@@ -79,7 +78,7 @@ export function OrderPage() {
         <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Tiket</h2>
           {order.names_editable && !renaming && <Button variant="ghost" size="sm" onClick={() => setRenaming(true)}><Pencil />Ubah nama peserta</Button>}</div>
         {renaming && <RenameAttendees order={order} code={code} token={token} onDone={() => { setRenaming(false); load() }} />}
-        {order.status === 'needs_refund' ? <p className="text-sm text-muted-foreground">Tiket tidak diterbitkan untuk pesanan ini.</p> : order.attendees.length === 0 ? <p className="text-sm text-muted-foreground">Pesanan ini tidak berisi tiket peserta.</p>
+        {order.status === 'needs_refund' ? <p className="text-sm text-muted-foreground">{order.closed_by ? 'Tiket pesanan ini tidak berlaku lagi.' : 'Tiket tidak diterbitkan untuk pesanan ini.'}</p> : order.attendees.length === 0 ? <p className="text-sm text-muted-foreground">Pesanan ini tidak berisi tiket peserta.</p>
           : !renaming && <ul className="divide-y rounded-xl border bg-background">{order.attendees.map((attendee) => <li key={attendee.code} className="flex items-center gap-3 px-4 py-3">
             <Ticket className="size-5 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1"><p className="font-medium">{attendee.name}</p><p className="text-sm text-muted-foreground">{attendee.ticket}</p></div>

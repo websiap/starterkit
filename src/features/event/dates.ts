@@ -1,6 +1,7 @@
 // The dates of an event: the recurring schedule, dates added by hand, edits, and bulk changes. Runs inside the
-// Durable Object, synchronously.
+// Durable Object, synchronously. Dates that have orders move and are cancelled through date-changes.ts.
 import { parseLocal, type BulkDateAction, type DateInput, type DateTicketRow, type DateTicketSetting, type EventDate } from './contract'
+import { cancelDates, moveDates, type By } from './date-changes'
 import { HOLDS } from './holds'
 import { generateDates, planRegeneration, toUtc, type RecurrenceRule, type Timezone } from './recurrence'
 
@@ -52,8 +53,8 @@ export function saveSchedule(sql: SqlStorage, eventId: number, rule: RecurrenceR
   if (event.kind !== 'recurring') return 'Jadwal berulang hanya untuk acara berulang.'
   const { dates, truncated } = generateDates(rule, event.timezone)
   const orders = ordersByDate(sql, eventId)
-  const existing = sql.exec<DateRow>(`SELECT ${COLUMNS} FROM event_dates WHERE event_id = ?`, eventId).toArray()
-    .map((row) => ({ ...dateRow(row), orders: orders.get(row.id)?.orders ?? 0 }))
+  const existing = sql.exec<DateRow & { rule_starts_at: string | null }>(`SELECT ${COLUMNS}, rule_starts_at FROM event_dates WHERE event_id = ?`, eventId).toArray()
+    .map((row) => ({ ...dateRow(row), rule_starts_at: row.rule_starts_at, orders: orders.get(row.id)?.orders ?? 0 }))
   const plan = planRegeneration(existing, dates)
   for (const date of plan.insert) {
     sql.exec('INSERT INTO event_dates (event_id, starts_at, ends_at, label, capacity, generated) VALUES (?, ?, ?, ?, ?, 1)', eventId, date.starts_at, date.ends_at, date.label, rule.default_capacity)
@@ -77,15 +78,18 @@ export function addDate(sql: SqlStorage, eventId: number, input: DateInput): Sch
   return getDate(sql, eventId, id)
 }
 
-/** Edits a date by hand, which marks it customized. */
-export function updateDate(sql: SqlStorage, eventId: number, dateId: number, input: DateInput): ScheduleDate | null {
+/** Edits a date by hand, which marks it customized. A new time for a date with orders needs `input.move`. */
+export function updateDate(sql: SqlStorage, eventId: number, dateId: number, input: DateInput, by: By): ScheduleDate | null | string {
   const event = eventOf(sql, eventId)
   if (!event) return null
   const start = utc(input.starts_at, event.timezone)
   const end = input.ends_at ? utc(input.ends_at, event.timezone) : new Date(Date.parse(start) + 2 * 3_600_000).toISOString()
-  const updated = sql.exec(`UPDATE event_dates SET starts_at = ?, ends_at = ?, label = ?, capacity = ?, customized = 1, updated_at = ${NOW} WHERE id = ? AND event_id = ? RETURNING id`,
-    start, end, input.label, input.capacity, dateId, eventId).toArray().length
-  return updated ? getDate(sql, eventId, dateId) : null
+  const date = sql.exec<{ id: number; starts_at: string; ends_at: string }>('SELECT id, starts_at, ends_at FROM event_dates WHERE id = ? AND event_id = ?', dateId, eventId).toArray()[0]
+  if (!date) return null
+  const problem = moveDates(sql, event, [{ ...date, new_starts_at: start, new_ends_at: end }], input.move ?? null, by)
+  if (problem) return problem
+  sql.exec(`UPDATE event_dates SET label = ?, capacity = ?, customized = 1, updated_at = ${NOW} WHERE id = ?`, input.label, input.capacity, dateId)
+  return getDate(sql, eventId, dateId)
 }
 
 /** Deletes a date without orders. A one-off event keeps its only date. */
@@ -100,23 +104,23 @@ export function deleteDate(sql: SqlStorage, eventId: number, dateId: number): bo
 
 /**
  * Applies one change to several dates of the event. Cancel and reopen change the status; the others mark the dates
- * customized so regeneration keeps them. Returns how many dates changed.
+ * customized so regeneration keeps them. Returns how many dates changed, or why none did.
  */
-export function bulkUpdateDates(sql: SqlStorage, eventId: number, ids: number[], change: BulkDateAction): number | null {
-  if (!eventOf(sql, eventId)) return null
-  const list = ids.map(() => '?').join(', ')
-  const where = `WHERE event_id = ? AND id IN (${list})`
-  const params = [eventId, ...ids]
+export function bulkUpdateDates(sql: SqlStorage, eventId: number, ids: number[], change: BulkDateAction, by: By): number | null | string {
+  const event = eventOf(sql, eventId)
+  if (!event) return null
+  if (change.action === 'cancel') return cancelDates(sql, eventId, ids, change, by)
+  // The ids as JSON: a query takes at most 100 parameters, and 500 dates may be selected.
+  const where = 'WHERE event_id = ? AND id IN (SELECT value FROM json_each(?))'
+  const params = [eventId, JSON.stringify(ids)]
   const touched = `customized = 1, updated_at = ${NOW}`
-  const statement = {
-    capacity: () => sql.exec(`UPDATE event_dates SET capacity = ?, ${touched} ${where} RETURNING id`, (change as { capacity: number | null }).capacity, ...params),
-    shift: () => sql.exec(`UPDATE event_dates SET starts_at = strftime('%Y-%m-%dT%H:%M:%fZ', starts_at, ?), ends_at = strftime('%Y-%m-%dT%H:%M:%fZ', ends_at, ?), ${touched} ${where} RETURNING id`,
-      `${(change as { minutes: number }).minutes} minutes`, `${(change as { minutes: number }).minutes} minutes`, ...params),
-    duration: () => sql.exec(`UPDATE event_dates SET ends_at = strftime('%Y-%m-%dT%H:%M:%fZ', starts_at, ?), ${touched} ${where} RETURNING id`, `${(change as { minutes: number }).minutes} minutes`, ...params),
-    cancel: () => sql.exec(`UPDATE event_dates SET status = 'cancelled', updated_at = ${NOW} ${where} AND status = 'active' RETURNING id`, ...params),
-    reopen: () => sql.exec(`UPDATE event_dates SET status = 'active', updated_at = ${NOW} ${where} AND status = 'cancelled' RETURNING id`, ...params),
-  }[change.action]
-  return statement().toArray().length
+  if (change.action === 'capacity') return sql.exec(`UPDATE event_dates SET capacity = ?, ${touched} ${where} RETURNING id`, change.capacity, ...params).toArray().length
+  if (change.action === 'reopen') return sql.exec(`UPDATE event_dates SET status = 'active', updated_at = ${NOW} ${where} AND status = 'cancelled' RETURNING id`, ...params).toArray().length
+  const later = (instant: string) => new Date(Date.parse(instant) + change.minutes * 60_000).toISOString()
+  const dates = sql.exec<{ id: number; starts_at: string; ends_at: string }>(`SELECT id, starts_at, ends_at FROM event_dates ${where}`, ...params).toArray()
+  const problem = moveDates(sql, event, dates.map((date) => ({ ...date, new_starts_at: change.action === 'shift' ? later(date.starts_at) : date.starts_at, new_ends_at: later(change.action === 'shift' ? date.ends_at : date.starts_at) })), change.move ?? null, by)
+  if (problem) return problem
+  return sql.exec(`UPDATE event_dates SET ${touched} ${where} RETURNING id`, ...params).toArray().length
 }
 
 /** Every ticket of the event with its settings on this date (defaults where none were saved). */

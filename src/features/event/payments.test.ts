@@ -143,6 +143,19 @@ describe('Duitku', () => {
     await pay(winner.code, winner.token, 'qris')
     expect((await callback(`${gone.code}-1`, 150_000)).status).toBe(200)
     expect((await order(gone.code, gone.token)).status).toBe('needs_refund')
+
+    // The date was cancelled meanwhile: a refund, whether the order still waited or had expired.
+    const { event: ended, ticket: endedTicket } = await paidEvent({ duitku: true })
+    const waiting = await checkout(ended, endedTicket)
+    await pay(waiting.code, waiting.token, 'qris')
+    const expired = await checkout(ended, endedTicket)
+    await pay(expired.code, expired.token, 'qris')
+    await sql((db) => db.exec(`UPDATE event_orders SET reserved_until = '2000-01-01T00:00:00.000Z' WHERE code = ?`, expired.code))
+    expect((await call(`/api/admin/acara/${ended.id}/jadwal/massal`, { method: 'POST', cookie: admin, body: { ids: [ended.single_date!.id], change: { action: 'cancel', confirmed: true } } })).status).toBe(200)
+    for (const { code, token } of [waiting, expired]) {
+      expect((await callback(`${code}-1`, 75_000)).status).toBe(200)
+      expect(await order(code, token)).toMatchObject({ status: 'needs_refund', refund_due: { amount: 75_000 } })
+    }
   })
 
   it('asks Duitku about an overdue transaction from the alarm, and expires the order when unpaid', async () => {

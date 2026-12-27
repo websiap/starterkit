@@ -15,9 +15,10 @@ import { StatCard } from '@/ui/StatCard'
 import { cn } from '@/ui/utils'
 import type { DateTicketRow, DateTicketSetting, EventStats } from '../../contract'
 import type { ScheduleDate } from '../../dates'
-import { EventWorkspace, attempt, useEvent } from '../EventWorkspace'
+import { EventWorkspace, useEvent } from '../EventWorkspace'
 import { errorMessage, formatRange, useCanManage } from '../format'
 import { CountInput, MoneyInput, rupiah } from '../money'
+import { CancelDatesDialog, ReopenDatesDialog } from './DateChangeDialogs'
 import { DateDialog } from './SchedulePage'
 
 /** `/app/acara/:id/jadwal/:dateId`: one date's numbers, and which tickets it sells at what price. */
@@ -32,7 +33,7 @@ function DateDetail() {
   const { dateId } = useParams()
   const { data: dates } = useQuery<ScheduleDate[]>({ queryKey: [`/api/acara/${event.id}/jadwal`] })
   const [editing, setEditing] = useState(false)
-  const [asking, setAsking] = useState<'cancel' | 'delete' | null>(null)
+  const [asking, setAsking] = useState<'cancel' | 'reopen' | 'delete' | null>(null)
   const date = dates?.find((d) => String(d.id) === dateId)
   const { data: stats } = useQuery<EventStats>({ queryKey: [`/api/acara/${event.id}/statistik?tanggal=${dateId}`], enabled: !!date })
   if (!dates) return <Skeleton className="h-64 w-full rounded-xl" />
@@ -51,7 +52,7 @@ function DateDetail() {
           <Button variant="outline" onClick={() => setEditing(true)}><Pencil />Ubah</Button>
           {date.status === 'active'
             ? <Button variant="outline" onClick={() => setAsking('cancel')}><XCircle />Batalkan</Button>
-            : <Button variant="outline" onClick={() => void attempt(() => request(`${base}/massal`, 'POST', { ids: [date.id], change: { action: 'reopen' } }), 'Tanggal dibuka lagi untuk penjualan.')}><RotateCcw />Buka lagi</Button>}
+            : <Button variant="outline" onClick={() => setAsking('reopen')}><RotateCcw />Buka lagi</Button>}
           {date.orders === 0 && <Button variant="outline" className="text-destructive" onClick={() => setAsking('delete')}><Trash2 />Hapus</Button>}
         </div>}
       </div>
@@ -69,9 +70,8 @@ function DateDetail() {
     <DateTickets eventId={event.id} dateId={date.id} canManage={canManage} />
 
     {editing && <DateDialog event={event} date={date} onClose={() => setEditing(false)} />}
-    <ConfirmDialog open={asking === 'cancel'} onOpenChange={(o) => { if (!o) setAsking(null) }} destructive confirmLabel="Batalkan tanggal"
-      title="Batalkan tanggal ini?" description={date.orders ? `Tanggal ini punya ${date.orders} pesanan. Pembelinya perlu dihubungi dan dananya dikembalikan.` : 'Tanggal tidak lagi bisa dipesan. Anda bisa membukanya lagi nanti.'}
-      onConfirm={async () => { await request(`${base}/massal`, 'POST', { ids: [date.id], change: { action: 'cancel' } }); toast.success('Tanggal dibatalkan.') }} />
+    {asking === 'cancel' && <CancelDatesDialog event={event} ids={[date.id]} onClose={() => setAsking(null)} />}
+    {asking === 'reopen' && <ReopenDatesDialog event={event} ids={[date.id]} onClose={() => setAsking(null)} />}
     <ConfirmDialog open={asking === 'delete'} onOpenChange={(o) => { if (!o) setAsking(null) }} destructive confirmLabel="Hapus"
       title="Hapus tanggal ini?" description="Tindakan ini tidak bisa dibatalkan."
       onConfirm={async () => { await request(`${base}/${date.id}`, 'DELETE'); toast.success('Tanggal dihapus.'); await navigate(`/app/acara/${event.id}/jadwal`) }} />

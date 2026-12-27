@@ -11,7 +11,7 @@ export const PATCH: Handler<Env> = async (c) => {
   if (id === null) return invalidId(c)
   const patch = parseEventPatch(await jsonInput(c))
   if (typeof patch === 'string') return bad(c, patch)
-  const result = await database(c.env).eventUpdate(id, patch)
+  const result = await database(c.env).eventUpdate(id, patch, { actor: c.get('user').username, origin: new URL(c.req.url).origin })
   if (typeof result === 'string') return c.json({ error: result }, 409)
   return result ? c.json(result) : eventMissing(c)
 }

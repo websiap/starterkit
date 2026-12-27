@@ -11,7 +11,8 @@ export const PUT: Handler<Env> = async (c) => {
   if (id === null || dateId === null) return invalidId(c)
   const input = parseDateInput(await jsonInput(c))
   if (typeof input === 'string') return bad(c, input)
-  const date = await database(c.env).eventUpdateDate(id, dateId, input)
+  const date = await database(c.env).eventUpdateDate(id, dateId, input, { actor: c.get('user').username, origin: new URL(c.req.url).origin })
+  if (typeof date === 'string') return c.json({ error: date }, 409)
   return date ? c.json(date) : dateMissing(c)
 }
 

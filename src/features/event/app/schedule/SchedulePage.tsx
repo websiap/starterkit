@@ -23,9 +23,10 @@ import { cn } from '@/ui/utils'
 import type { BulkDateAction, EventDetail } from '../../contract'
 import type { ScheduleDate } from '../../dates'
 import { describeRule, fromUtc, TIMEZONES } from '../../recurrence'
-import { EventWorkspace, attempt, useEvent } from '../EventWorkspace'
-import { errorMessage, formatDay, formatMonth, formatShortDay, formatTime, toLocalInput, useCanManage } from '../format'
+import { EventWorkspace, useEvent } from '../EventWorkspace'
+import { formatDay, formatMonth, formatShortDay, formatTime, toLocalInput, useCanManage } from '../format'
 import { CountInput } from '../money'
+import { CancelDatesDialog, ReopenDatesDialog, timesOf, useMove } from './DateChangeDialogs'
 import { RuleSheet } from './RuleSheet'
 
 /** `/app/acara/:id/jadwal` (SPEC: "Jadwal"). */
@@ -43,14 +44,16 @@ function Schedule() {
   const [ruleOpen, setRuleOpen] = useState(false)
   const [ruleKey, setRuleKey] = useState(0)
   const [dateDialog, setDateDialog] = useState<ScheduleDate | 'new' | null>(null)
-  const [bulk, setBulk] = useState<BulkDateAction['action'] | null>(null)
+  const [bulk, setBulk] = useState<EditAction | null>(null)
+  const [closing, setClosing] = useState<{ action: 'cancel' | 'reopen'; ids: number[] } | null>(null)
   const [removing, setRemoving] = useState<ScheduleDate | null>(null)
   const now = Date.now()
   const shown = useMemo(() => (dates ?? []).filter((d) => showPast || Date.parse(d.ends_at) >= now), [dates, showPast, now])
   const pastCount = (dates ?? []).length - (dates ?? []).filter((d) => Date.parse(d.ends_at) >= now).length
 
   const toggle = (ids: number[], on: boolean) => setSelected((current) => { const next = new Set(current); for (const id of ids) { if (on) next.add(id); else next.delete(id) } return next })
-  const setStatus = (date: ScheduleDate, action: 'cancel' | 'reopen') => void attempt(() => request(`/api/admin/acara/${event.id}/jadwal/massal`, 'POST', { ids: [date.id], change: { action } }), action === 'cancel' ? 'Tanggal dibatalkan.' : 'Tanggal dibuka lagi untuk penjualan.')
+  const chosen = (dates ?? []).filter((d) => selected.has(d.id))
+  const inStatus = (status: ScheduleDate['status']) => chosen.filter((d) => d.status === status).map((d) => d.id)
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -80,8 +83,8 @@ function Schedule() {
         <Button size="sm" variant="outline" onClick={() => setBulk('capacity')}>Ubah kapasitas</Button>
         <Button size="sm" variant="outline" onClick={() => setBulk('shift')}>Geser waktu</Button>
         <Button size="sm" variant="outline" onClick={() => setBulk('duration')}>Ubah durasi</Button>
-        <Button size="sm" variant="outline" onClick={() => setBulk('reopen')}>Buka lagi</Button>
-        <Button size="sm" variant="outline" className="text-destructive" onClick={() => setBulk('cancel')}>Batalkan</Button>
+        <Button size="sm" variant="outline" disabled={inStatus('cancelled').length === 0} onClick={() => setClosing({ action: 'reopen', ids: inStatus('cancelled') })}>Buka lagi</Button>
+        <Button size="sm" variant="outline" className="text-destructive" disabled={inStatus('active').length === 0} onClick={() => setClosing({ action: 'cancel', ids: inStatus('active') })}>Batalkan</Button>
         <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Batal pilih</Button>
       </div>}
 
@@ -90,15 +93,17 @@ function Schedule() {
           actions={(date) => <RowActions label={`Aksi untuk jadwal ${formatDay(date.starts_at, event.timezone)}`} actions={[
             { label: 'Dasbor tanggal', icon: LayoutDashboard, to: `/app/acara/${event.id}/jadwal/${date.id}` },
             { label: 'Ubah', icon: Pencil, hidden: !canManage, onSelect: () => setDateDialog(date) },
-            { label: 'Batalkan tanggal', icon: XCircle, hidden: !canManage || date.status === 'cancelled', onSelect: () => setStatus(date, 'cancel') },
-            { label: 'Buka lagi untuk penjualan', icon: RotateCcw, hidden: !canManage || date.status === 'active', onSelect: () => setStatus(date, 'reopen') },
+            { label: 'Batalkan tanggal', icon: XCircle, hidden: !canManage || date.status === 'cancelled', onSelect: () => setClosing({ action: 'cancel', ids: [date.id] }) },
+            { label: 'Buka lagi untuk penjualan', icon: RotateCcw, hidden: !canManage || date.status === 'active', onSelect: () => setClosing({ action: 'reopen', ids: [date.id] }) },
           ]} danger={canManage ? [{ label: 'Hapus', icon: Trash2, hidden: date.orders > 0, onSelect: () => setRemoving(date) }] : []} />} />
         : <Calendar event={event} dates={dates} />}
     </>}
 
     {ruleOpen && <RuleSheet key={ruleKey} event={event} open onOpenChange={setRuleOpen} />}
     {dateDialog && <DateDialog event={event} date={dateDialog === 'new' ? null : dateDialog} onClose={() => setDateDialog(null)} />}
-    {bulk && <BulkDialog event={event} action={bulk} ids={[...selected]} onClose={(done) => { setBulk(null); if (done) setSelected(new Set()) }} />}
+    {bulk && <BulkDialog event={event} action={bulk} dates={chosen} onClose={(done) => { setBulk(null); if (done) setSelected(new Set()) }} />}
+    {closing?.action === 'cancel' && <CancelDatesDialog event={event} ids={closing.ids} onClose={(done) => { setClosing(null); if (done) setSelected(new Set()) }} />}
+    {closing?.action === 'reopen' && <ReopenDatesDialog event={event} ids={closing.ids} onClose={(done) => { setClosing(null); if (done) setSelected(new Set()) }} />}
     <ConfirmDialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null) }} destructive confirmLabel="Hapus"
       title="Hapus tanggal ini?" description={removing ? `${formatDay(removing.starts_at, event.timezone)}, ${formatTime(removing.starts_at, event.timezone)}. Tindakan ini tidak bisa dibatalkan.` : ''}
       onConfirm={async () => { if (removing) { await request(`/api/admin/acara/${event.id}/jadwal/${removing.id}`, 'DELETE'); toast.success('Tanggal dihapus.') } }} />
@@ -186,15 +191,17 @@ export function DateDialog({ event, date, onClose }: { event: EventDetail; date:
   const [label, setLabel] = useState(date?.label ?? '')
   const [capacity, setCapacity] = useState<number | null>(date?.capacity ?? event.recurrence?.default_capacity ?? null)
   const [busy, setBusy] = useState(false)
+  const { run, dialog, asking } = useMove(event)
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
-    try {
-      await request(date ? `/api/admin/acara/${event.id}/jadwal/${date.id}` : `/api/admin/acara/${event.id}/jadwal`, date ? 'PUT' : 'POST', { starts_at: starts, ends_at: ends || null, label: label || null, capacity })
+    await run(date ? [date.id] : [], date ? [{ from: date, to: timesOf(starts, ends, event.timezone) }] : [], async (move) => {
+      await request(date ? `/api/admin/acara/${event.id}/jadwal/${date.id}` : `/api/admin/acara/${event.id}/jadwal`, date ? 'PUT' : 'POST', { starts_at: starts, ends_at: ends || null, label: label || null, capacity, ...(move && { move }) })
       toast.success(date ? 'Tanggal disimpan.' : 'Tanggal ditambahkan.'); onClose()
-    } catch (failure) { toast.error(errorMessage(failure)) }
-    finally { setBusy(false) }
+    })
+    setBusy(false)
   }
+  if (asking) return dialog
   return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
     <DialogContent>
       <form onSubmit={submit} className="space-y-4">
@@ -214,31 +221,36 @@ export function DateDialog({ event, date, onClose }: { event: EventDetail; date:
   </Dialog>
 }
 
-const BULK_TITLES: Record<BulkDateAction['action'], string> = { capacity: 'Ubah kapasitas', shift: 'Geser waktu', duration: 'Ubah durasi', cancel: 'Batalkan tanggal', reopen: 'Buka lagi untuk penjualan' }
+type EditAction = Exclude<BulkDateAction['action'], 'cancel' | 'reopen'>
+const BULK_TITLES: Record<EditAction, string> = { capacity: 'Ubah kapasitas', shift: 'Geser waktu', duration: 'Ubah durasi' }
 
-function BulkDialog({ event, action, ids, onClose }: { event: EventDetail; action: BulkDateAction['action']; ids: number[]; onClose: (done: boolean) => void }) {
+function BulkDialog({ event, action, dates, onClose }: { event: EventDetail; action: EditAction; dates: ScheduleDate[]; onClose: (done: boolean) => void }) {
   const [capacity, setCapacity] = useState<number | null>(null)
   const [minutes, setMinutes] = useState<number | null>(60)
   const [direction, setDirection] = useState<'later' | 'earlier'>('later')
   const [busy, setBusy] = useState(false)
+  const { run, dialog, asking } = useMove(event)
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const change: BulkDateAction = action === 'capacity' ? { action, capacity }
-      : action === 'shift' ? { action, minutes: (minutes ?? 0) * (direction === 'later' ? 1 : -1) }
-        : action === 'duration' ? { action, minutes: minutes ?? 0 } : { action }
+    const by = action === 'shift' ? (minutes ?? 0) * (direction === 'later' ? 1 : -1) : minutes ?? 0
+    const change: BulkDateAction = action === 'capacity' ? { action, capacity } : { action, minutes: by }
+    const later = (instant: string) => new Date(Date.parse(instant) + by * 60_000).toISOString()
+    const moves = action === 'capacity' ? [] : dates.map((date) => ({ from: date, to: action === 'shift' ? { starts_at: later(date.starts_at), ends_at: later(date.ends_at) } : { starts_at: date.starts_at, ends_at: later(date.starts_at) } }))
+    const ids = dates.map((date) => date.id)
     setBusy(true)
-    try {
-      const { updated } = await request<{ updated: number }>(`/api/admin/acara/${event.id}/jadwal/massal`, 'POST', { ids, change })
+    await run(ids, moves, async (move) => {
+      const { updated } = await request<{ updated: number }>(`/api/admin/acara/${event.id}/jadwal/massal`, 'POST', { ids, change: move ? { ...change, move } : change })
       toast.success(`${updated} tanggal diperbarui.`); onClose(true)
-    } catch (failure) { toast.error(errorMessage(failure)) }
-    finally { setBusy(false) }
+    })
+    setBusy(false)
   }
+  if (asking) return dialog
   return <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(false) }}>
     <DialogContent>
       <form onSubmit={submit} className="space-y-4">
         <DialogHeader>
           <DialogTitle>{BULK_TITLES[action]}</DialogTitle>
-          <DialogDescription>Berlaku untuk {ids.length} tanggal yang dipilih.{action === 'cancel' ? ' Pembeli di tanggal itu perlu dihubungi dan dikembalikan dananya.' : ''}</DialogDescription>
+          <DialogDescription>Berlaku untuk {dates.length} tanggal yang dipilih.</DialogDescription>
         </DialogHeader>
         {action === 'capacity' && <div className="space-y-2"><Label htmlFor="bulk-capacity">Kapasitas baru</Label><CountInput id="bulk-capacity" placeholder="Tanpa batas" value={capacity} onChange={setCapacity} /></div>}
         {action === 'shift' && <div className="flex items-center gap-2">
@@ -249,7 +261,7 @@ function BulkDialog({ event, action, ids, onClose }: { event: EventDetail; actio
         {action === 'duration' && <div className="flex items-center gap-2"><CountInput aria-label="Durasi" className="w-24" value={minutes} onChange={setMinutes} /><span className="text-sm">menit sejak mulai</span></div>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={() => onClose(false)}>Batal</Button>
-          <Button type="submit" variant={action === 'cancel' ? 'destructive' : 'default'} disabled={busy || ((action === 'shift' || action === 'duration') && !minutes)}>Terapkan</Button>
+          <Button type="submit" disabled={busy || (action !== 'capacity' && !minutes)}>Terapkan</Button>
         </DialogFooter>
       </form>
     </DialogContent>

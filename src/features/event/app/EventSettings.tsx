@@ -18,6 +18,7 @@ import { TIMEZONES, type Timezone } from '../recurrence'
 import { EventWorkspace, useEvent } from './EventWorkspace'
 import { errorMessage, toLocalInput, useCanManage } from './format'
 import { CountInput } from './money'
+import { timesOf, useMove } from './schedule/DateChangeDialogs'
 
 /** `/app/acara/:id/pengaturan` (SPEC: "Pengaturan acara"). Price display and SEO come later. */
 export default function EventSettingsPage() {
@@ -65,9 +66,11 @@ function useSection<T extends Record<string, unknown>>(event: EventDetail, initi
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
   const set = <K extends keyof T>(key: K, value: T[K]) => setForm((f) => ({ ...f, [key]: value }))
-  async function save() {
+  /** `through` may ask something first; it gets the save, and shows its errors. */
+  async function save(through?: (send: (extra?: EventPatch) => Promise<void>) => Promise<void>) {
+    const send = async (extra: EventPatch = {}) => { await request(`/api/admin/acara/${event.id}`, 'PATCH', { ...toPatch(form), ...extra }); toast.success('Tersimpan.') }
     setBusy(true)
-    try { await request(`/api/admin/acara/${event.id}`, 'PATCH', toPatch(form)); toast.success('Tersimpan.') }
+    try { await (through ? through(send) : send()) }
     catch (failure) { toast.error(errorMessage(failure, 'Gagal menyimpan.')) }
     finally { setBusy(false) }
   }
@@ -85,7 +88,13 @@ function DetailsSection({ event }: { event: EventDetail }) {
     ends_at: event.single_date ? toLocalInput(event.single_date.ends_at, event.timezone) : '',
   }, (f) => ({ title: f.title, slug: f.slug, category: f.category, description: f.description, timezone: f.timezone, ...(single && f.starts_at ? { starts_at: f.starts_at, ends_at: f.ends_at || null } : {}) }))
 
-  return <Section id="detail" title="Detail acara" description="Nama, alamat halaman, kategori, deskripsi, dan waktu." onSubmit={() => void save()} dirty={dirty} busy={busy}>
+  const { run, dialog } = useMove(event, form.timezone)
+  const date = event.single_date
+  const submit = () => save(single && date && form.starts_at
+    ? (send) => run([date.id], [{ from: date, to: timesOf(form.starts_at, form.ends_at, form.timezone) }], (move) => send(move && { move }))
+    : undefined)
+
+  return <><Section id="detail" title="Detail acara" description="Nama, alamat halaman, kategori, deskripsi, dan waktu." onSubmit={() => void submit()} dirty={dirty} busy={busy}>
     <Field label="Nama acara" htmlFor="title"><Input id="title" required maxLength={LIMITS.title} value={form.title} onChange={(e) => set('title', e.target.value)} /></Field>
     <Field label="Alamat halaman" htmlFor="slug" hint="Huruf kecil, angka, dan tanda hubung. Mengubahnya membuat tautan lama tidak berlaku.">
       <div className="flex items-center rounded-md border focus-within:ring-[3px] focus-within:ring-ring/50">
@@ -115,7 +124,7 @@ function DetailsSection({ event }: { event: EventDetail }) {
         </Select>
       </Field>
     </div>
-  </Section>
+  </Section>{dialog}</>
 }
 
 function LocationSection({ event }: { event: EventDetail }) {

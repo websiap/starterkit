@@ -1,11 +1,13 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BulkOrderInput, OrderMailKind, EventDesign, TicketDesignInput, OrganizerDesignInput, QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
+import type { BulkOrderInput, OrderMailKind, EventDesign, TicketDesignInput, OrganizerDesignInput, QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, RefundTarget, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import type { Answers } from './answers'
 import * as attendees from './attendees'
 import * as checkin from './checkin'
 import * as checkout from './checkout'
 import * as dates from './dates'
+import * as changes from './date-changes'
+import * as refunds from './refunds'
 import { duitkuReady } from './duitku'
 import * as payments from './payments'
 import * as reports from './reports'
@@ -54,7 +56,11 @@ const plugin = definePlugin({
     eventList: read(({ sql }: RpcContext, tab: EventTab, q: string) => events.listEvents(sql, tab, q)),
     eventGet: read(({ sql, env }: RpcContext, id: number) => events.getEvent(sql, id, undefined, duitkuReady(sql, env))),
     eventCreate: write(({ sql }: RpcContext, input: CreateEventInput) => events.createEvent(sql, input)),
-    eventUpdate: write(({ sql }: RpcContext, id: number, patch: EventPatch) => events.updateEvent(sql, id, patch)),
+    eventUpdate: write(({ sql, storage, state }: RpcContext, id: number, patch: EventPatch, by: changes.By) => {
+      const result = storage.transactionSync(() => events.updateEvent(sql, id, patch, by))
+      if (patch.move) payments.notifyAllOrders(state)
+      return result
+    }),
     eventSetStatus: write(({ sql }: RpcContext, id: number, status: EventStatus) => events.setEventStatus(sql, id, status)),
     eventDuplicate: write(({ sql }: RpcContext, id: number) => events.duplicateEvent(sql, id)),
     eventDelete: write(({ sql }: RpcContext, id: number) => events.deleteEvent(sql, id)),
@@ -95,11 +101,22 @@ const plugin = definePlugin({
     eventDates: read(({ sql }: RpcContext, eventId: number) => dates.listDates(sql, eventId)),
     eventSaveSchedule: write(({ sql }: RpcContext, eventId: number, rule: RecurrenceRule) => dates.saveSchedule(sql, eventId, rule)),
     eventAddDate: write(({ sql }: RpcContext, eventId: number, input: DateInput) => dates.addDate(sql, eventId, input)),
-    eventUpdateDate: write(({ sql }: RpcContext, eventId: number, dateId: number, input: DateInput) => dates.updateDate(sql, eventId, dateId, input)),
+    eventUpdateDate: write(({ sql, storage, state }: RpcContext, eventId: number, dateId: number, input: DateInput, by: changes.By) => {
+      const result = storage.transactionSync(() => dates.updateDate(sql, eventId, dateId, input, by))
+      if (input.move) payments.notifyAllOrders(state)
+      return result
+    }),
     eventDeleteDate: write(({ sql }: RpcContext, eventId: number, dateId: number) => dates.deleteDate(sql, eventId, dateId)),
     eventDateTickets: read(({ sql }: RpcContext, eventId: number, dateId: number) => dates.dateTickets(sql, eventId, dateId)),
     eventSaveDateTickets: write(({ sql }: RpcContext, eventId: number, dateId: number, settings: DateTicketSetting[]) => dates.saveDateTickets(sql, eventId, dateId, settings)),
-    eventBulkDates: write(({ sql }: RpcContext, eventId: number, ids: number[], change: BulkDateAction) => dates.bulkUpdateDates(sql, eventId, ids, change)),
+    eventBulkDates: write(({ sql, storage, state }: RpcContext, eventId: number, ids: number[], change: BulkDateAction, by: changes.By) => {
+      const result = storage.transactionSync(() => dates.bulkUpdateDates(sql, eventId, ids, change, by))
+      if (change.action === 'cancel' || ('move' in change && change.move)) payments.notifyAllOrders(state)
+      return result
+    }),
+    eventDateImpact: read(({ sql }: RpcContext, eventId: number, ids: number[]) => changes.dateImpact(sql, eventId, ids)),
+    eventDateChanges: read(({ sql }: RpcContext, eventId: number) => changes.changesToTell(sql, eventId)),
+    eventChangeContacts: read(({ sql }: RpcContext, eventId: number, changeId: number) => changes.changeContacts(sql, eventId, changeId)),
 
     eventTickets: read(({ sql }: RpcContext, eventId: number) => tickets.listTickets(sql, eventId)),
     eventSaveTicket: write(({ sql }: RpcContext, eventId: number, input: TicketInput, ticketId?: number) => tickets.saveTicket(sql, eventId, input, ticketId)),
@@ -143,6 +160,13 @@ const plugin = definePlugin({
       if (result === true) payments.notify(state, [code])
       return result
     }),
+    eventDeclineOrder: write(({ sql, storage, state }: RpcContext, code: string, token: string, target: RefundTarget | null) => {
+      const result = storage.transactionSync(() => refunds.declineOrder(sql, code, token, target))
+      if (result && typeof result === 'object') payments.notify(state, [code])
+      return result
+    }),
+    eventSaveRefundTarget: write(({ sql, storage }: RpcContext, code: string, token: string, target: RefundTarget) => storage.transactionSync(() => refunds.saveTarget(sql, code, token, target))),
+    eventRefundTarget: read(({ sql }: RpcContext, eventId: number, orderId: number) => refunds.refundTarget(sql, eventId, orderId)),
 
     eventOrders: read(({ sql }: RpcContext, eventId: number, search: string) => orders.listOrders(sql, eventId, search)),
     eventOrdersCsv: read(({ sql }: RpcContext, eventId: number, search: string) => orders.ordersCsv(sql, eventId, search)),

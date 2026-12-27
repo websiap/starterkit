@@ -8,7 +8,8 @@ import { effectiveStatus, expireDue, log, orderRow, paymentMethods, publicOrder,
 import { callbackSignatureValid, checkTransaction, createPop, createQris, duitkuConfig, duitkuReady, testCredentials } from './duitku'
 import { getSetting } from '@/features/settings/read'
 import { deliverDue, nextMailDue } from '@/features/mail/server'
-import { queueOrderMail } from './mails'
+import { changeMailsWaiting, queueChangeMails, queueOrderMail } from './mails'
+import { closedBy } from './notices'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 /** Minutes a Duitku transaction stays payable; the order's hold is extended to match. */
@@ -24,6 +25,11 @@ export function notify(state: DurableObjectState, codes: string[]) {
   for (const code of codes) for (const socket of state.getWebSockets(`order:${code}`)) { try { socket.send('{"type":"changed"}') } catch { /* closed */ } }
 }
 
+/** The same for every open order page: a date changed, and its orders with it. */
+export function notifyAllOrders(state: DurableObjectState) {
+  notify(state, [...new Set(state.getWebSockets('event').flatMap((socket) => state.getTags(socket)).filter((tag) => tag.startsWith('order:')).map((tag) => tag.slice('order:'.length)))])
+}
+
 /** Sets the alarm for `at` unless one is due sooner. */
 export async function scheduleAt(storage: DurableObjectStorage, at: string | null) {
   if (!at) return
@@ -34,7 +40,7 @@ export async function scheduleAt(storage: DurableObjectStorage, at: string | nul
 
 /** Sets the alarm for the next email to send or try again, if any. Runs after every write (plugin.ts, `afterWrite`). */
 export const scheduleMail = (storage: DurableObjectStorage) => {
-  const due = nextMailDue(storage.sql)
+  const due = changeMailsWaiting(storage.sql) ? Date.now() : nextMailDue(storage.sql)
   return scheduleAt(storage, due === null ? null : new Date(due).toISOString())
 }
 
@@ -110,8 +116,9 @@ export async function startPayment(ctx: RpcContext, code: string, token: string,
   return order
 }
 
-/** Whether an expired order's units still fit (a late payment, or a transfer marked paid after its time). */
+/** Whether an expired order can still complete (a late payment, or a transfer marked paid after its time): its date goes on, and its units fit. */
 function fitsNow(sql: SqlStorage, order: OrderRow, now: string): boolean {
+  if (sql.exec<{ status: string }>('SELECT status FROM event_dates WHERE id = ?', order.date_id).one().status !== 'active') return false
   const lines = sql.exec<UnitLine>('SELECT ticket_type_id, tier_id, kind, quantity - cancelled AS quantity FROM event_order_items WHERE order_id = ?', order.id).toArray()
   return capacityProblem(sql, order.event_id, order.date_id, lines, now) === null
 }
@@ -138,7 +145,7 @@ function settlePaid(sql: SqlStorage, payment: PaymentRow, actor: string, now: st
     queueOrderMail(sql, order.id, 'completed')
   } else {
     sql.exec(`UPDATE event_orders SET status = 'needs_refund', payment_method = 'duitku', payment_ref = ?, paid_at = ?, reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`, payment.merchant_order_id, now, order.id)
-    log(sql, order.id, 'needs_refund', actor, `${payment.merchant_order_id}: dibayar setelah kedaluwarsa, tiket sudah habis`)
+    log(sql, order.id, 'needs_refund', actor, `${payment.merchant_order_id}: dibayar setelah kedaluwarsa, tiket sudah tidak tersedia`)
     queueOrderMail(sql, order.id, 'needs_refund')
   }
   return order.code
@@ -195,9 +202,10 @@ export async function runAlarm(ctx: RpcContext) {
   const { expired, next } = await ctx.write(() => expireDue(sql))
   notify(state, [...changed, ...expired])
   // Last: a slow mail server must not hold up payments and expiry. A failed mail stays in the outbox for its next try.
+  if (changeMailsWaiting(sql)) await ctx.write(() => queueChangeMails(sql))
   const mailDue = nextMailDue(sql)
   if (mailDue !== null && mailDue <= Date.now()) await deliverDue(ctx).catch((error: unknown) => console.error('Mail delivery failed', error))
-  const nextMail = nextMailDue(sql)
+  const nextMail = changeMailsWaiting(sql) ? Date.now() : nextMailDue(sql)
   const nextCheck = sql.exec<{ at: string | null }>(`SELECT min(expires_at) AS at FROM event_payments WHERE status = 'pending' AND reference != '' AND checked_at IS NULL`).one().at
   const due = [next, nextMail === null ? null : new Date(nextMail).toISOString(), nextCheck && new Date(Date.parse(nextCheck) + 60_000).toISOString()].filter((x): x is string => !!x).sort()[0] ?? null
   // Not `setAlarm`: an order placed while this ran may have asked for a sooner one.
@@ -216,14 +224,20 @@ export function reportTransfer(sql: SqlStorage, code: string, token: string, now
 
 /**
  * The organizer received a transfer. A transfer order still within its time completes; one that expired completes
- * only if its tickets still fit. Returns the order code, null for a missing order, or an error message.
+ * only if its tickets still fit. One that ended because its date moved or was cancelled needs a refund. Returns the order code, null for a missing order, or an error message.
  */
 export function markPaid(sql: SqlStorage, eventId: number, orderId: number, actor: string, now = new Date().toISOString()): { code: string } | string | null {
   const order = orderById(sql, orderId)
   if (!order || order.event_id !== eventId) return null
   const status = effectiveStatus(order, now)
+  if (order.payment_method === 'transfer' && status === 'cancelled' && !order.paid_at && closedBy(sql, order.date_change_id)) {
+    sql.exec(`UPDATE event_orders SET status = 'needs_refund', paid_at = ?, updated_at = ${NOW} WHERE id = ?`, now, order.id)
+    log(sql, order.id, 'needs_refund', actor, 'Transfer diterima setelah pesanan dibatalkan')
+    queueOrderMail(sql, order.id, 'needs_refund')
+    return { code: order.code }
+  }
   if (order.payment_method !== 'transfer' || !['awaiting_transfer', 'expired'].includes(status)) return 'Hanya pesanan transfer manual yang menunggu atau kedaluwarsa yang bisa ditandai lunas.'
-  if (status === 'expired' && !fitsNow(sql, order, now)) return 'Tiket pesanan ini sudah habis dipesan orang lain. Hubungi pembeli untuk pengembalian dana.'
+  if (status === 'expired' && !fitsNow(sql, order, now)) return 'Tiket pesanan ini sudah habis, atau tanggalnya dibatalkan. Hubungi pembeli untuk pengembalian dana.'
   sql.exec(`UPDATE event_orders SET status = 'completed', paid_at = ?, completed_at = ?, reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`, now, now, order.id)
   log(sql, order.id, 'paid', actor, 'Transfer manual ditandai lunas')
   queueOrderMail(sql, order.id, 'completed')
@@ -232,12 +246,13 @@ export function markPaid(sql: SqlStorage, eventId: number, orderId: number, acto
 
 export type PendingTransfer = { id: number; code: string; name: string; phone: string; total: number; status: string; reserved_until: string | null; payment_reported_at: string | null; created_at: string }
 
-/** Transfer orders waiting for the organizer, with the ones that expired in the last week. */
+/** Transfer orders waiting for the organizer, with the ones of the last week that expired, or ended with their date after the buyer reported a transfer. */
 export function pendingTransfers(sql: SqlStorage, eventId: number, now = new Date().toISOString()): PendingTransfer[] {
   const weekAgo = new Date(Date.parse(now) - 7 * 86_400_000).toISOString()
   return sql.exec<PendingTransfer>(`SELECT id, code, name, phone, total, status, reserved_until, payment_reported_at, created_at FROM event_orders
-    WHERE event_id = ? AND payment_method = 'transfer' AND (status = 'awaiting_transfer' OR (status = 'expired' AND updated_at >= ?))
-    ORDER BY payment_reported_at IS NULL, created_at`, eventId, weekAgo).toArray()
+    WHERE event_id = ? AND payment_method = 'transfer' AND (status = 'awaiting_transfer' OR (status = 'expired' AND updated_at >= ?)
+      OR (status = 'cancelled' AND date_change_id IS NOT NULL AND payment_reported_at IS NOT NULL AND paid_at IS NULL AND updated_at >= ?))
+    ORDER BY payment_reported_at IS NULL, created_at`, eventId, weekAgo, weekAgo).toArray()
     .map((order) => ({ ...order, status: effectiveStatus(order as unknown as OrderRow, now) }))
 }
 

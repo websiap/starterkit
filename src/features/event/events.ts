@@ -9,6 +9,7 @@ import { copyQuestions } from './questions'
 import { orderCounts } from './orders'
 import { EVENT_CATEGORIES, eventSettings, parseLocal, slugify, type CreateEventInput, type EventDetail, type EventPatch, type EventStatus, type EventSummary, type EventTab, type Location, type LocationInput } from './contract'
 import { toUtc, type RecurrenceRule, type Timezone } from './recurrence'
+import { moveDates, type By } from './date-changes'
 import { dateRow, type DateRow } from './dates'
 
 export type EventRow = {
@@ -94,8 +95,8 @@ export function createEvent(sql: SqlStorage, input: CreateEventInput): EventDeta
   return getEvent(sql, id)!
 }
 
-/** Applies the fields present in the patch. Returns null for a missing event, or an error message. */
-export function updateEvent(sql: SqlStorage, id: number, patch: EventPatch): EventDetail | null | string {
+/** Applies the fields present in the patch. Returns null for a missing event, or an error message (nothing changed). */
+export function updateEvent(sql: SqlStorage, id: number, patch: EventPatch, by: By): EventDetail | null | string {
   const event = row(sql, id)
   if (!event) return null
   if (patch.slug !== undefined && patch.slug !== event.slug && sql.exec('SELECT 1 FROM events WHERE slug = ? AND id != ?', patch.slug, id).toArray().length) {
@@ -105,6 +106,17 @@ export function updateEvent(sql: SqlStorage, id: number, patch: EventPatch): Eve
     const count = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM event_dates WHERE event_id = ?`, id).one().n
     if (count > 1) return 'Acara ini punya lebih dari satu jadwal. Hapus jadwal lain dulu sebelum mengubahnya menjadi acara sekali.'
   }
+  const timezone = patch.timezone ?? event.timezone
+  const kind = patch.kind ?? event.kind
+  if (patch.starts_at !== undefined && kind === 'single') {
+    const start = utc(patch.starts_at, timezone)
+    const end = endOf(start, patch.ends_at, timezone)
+    const existing = sql.exec<{ id: number; starts_at: string; ends_at: string }>('SELECT id, starts_at, ends_at FROM event_dates WHERE event_id = ? ORDER BY starts_at LIMIT 1', id).toArray()[0]
+    if (existing) {
+      const problem = moveDates(sql, { id, kind, timezone }, [{ ...existing, new_starts_at: start, new_ends_at: end }], patch.move ?? null, by)
+      if (problem) return problem
+    } else sql.exec('INSERT INTO event_dates (event_id, starts_at, ends_at) VALUES (?, ?, ?)', id, start, end)
+  }
   const columns = ['title', 'slug', 'category', 'description', 'timezone', 'location_type', 'venue_name', 'venue_address', 'maps_url', 'online_url', 'online_note', 'kind'] as const
   const sets: string[] = []
   const params: SqlStorageValue[] = []
@@ -113,16 +125,6 @@ export function updateEvent(sql: SqlStorage, id: number, patch: EventPatch): Eve
   if (patch.settings !== undefined) { sets.push('settings = ?'); params.push(JSON.stringify(patch.settings)) }
   if (patch.kind === 'recurring' && event.kind === 'single') sets.push('recurrence = NULL')
   if (sets.length) sql.exec(`UPDATE events SET ${sets.join(', ')}, updated_at = ${NOW} WHERE id = ?`, ...params, id)
-
-  const timezone = patch.timezone ?? event.timezone
-  const kind = patch.kind ?? event.kind
-  if (patch.starts_at !== undefined && kind === 'single') {
-    const start = utc(patch.starts_at, timezone)
-    const end = endOf(start, patch.ends_at, timezone)
-    const existing = sql.exec<{ id: number }>('SELECT id FROM event_dates WHERE event_id = ? ORDER BY starts_at LIMIT 1', id).toArray()[0]
-    if (existing) sql.exec(`UPDATE event_dates SET starts_at = ?, ends_at = ?, updated_at = ${NOW} WHERE id = ?`, start, end, existing.id)
-    else sql.exec('INSERT INTO event_dates (event_id, starts_at, ends_at) VALUES (?, ?, ?)', id, start, end)
-  }
   return getEvent(sql, id)
 }
 

@@ -420,4 +420,44 @@ export const migrations = [
     name: 'event_0013_close_signup',
     sql: `DELETE FROM settings WHERE key = 'auth.publicSignup';`,
   },
+  {
+    // Moving or cancelling a date that has orders (SPEC). `last_order_id`: later orders already saw the new date.
+    // `mail_cursor`: the last order whose email was queued, until `mail_done`. `event_refund_targets` is where a buyer wants
+    // the money; it is deleted once returned. `rule_starts_at`: the start the recurring rule gave a date that was moved.
+    // `date_change_id`: the change that ended the order.
+    name: 'event_0014_date_changes',
+    sql: `CREATE TABLE event_date_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    date_id INTEGER NOT NULL REFERENCES event_dates(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('moved', 'cancelled')),
+    old_starts_at TEXT NOT NULL,
+    old_ends_at TEXT NOT NULL,
+    new_starts_at TEXT NOT NULL,
+    new_ends_at TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    notify INTEGER NOT NULL DEFAULT 1,
+    by_mail INTEGER NOT NULL DEFAULT 0,
+    refund_until TEXT,
+    last_order_id INTEGER NOT NULL,
+    mail_cursor INTEGER NOT NULL DEFAULT 0,
+    mail_done INTEGER NOT NULL DEFAULT 0,
+    actor TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX event_date_changes_date ON event_date_changes(date_id, id);
+  CREATE INDEX event_date_changes_event ON event_date_changes(event_id, created_at);
+  CREATE INDEX event_date_changes_mail ON event_date_changes(id) WHERE mail_done = 0;
+
+  CREATE TABLE event_refund_targets (
+    order_id INTEGER PRIMARY KEY REFERENCES event_orders(id) ON DELETE CASCADE,
+    bank TEXT NOT NULL CHECK(length(bank) BETWEEN 1 AND 60),
+    number TEXT NOT NULL CHECK(length(number) BETWEEN 5 AND 30),
+    holder TEXT NOT NULL CHECK(length(holder) BETWEEN 1 AND 100),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+
+  ALTER TABLE event_dates ADD COLUMN rule_starts_at TEXT;
+  ALTER TABLE event_orders ADD COLUMN date_change_id INTEGER;`,
+  },
 ]

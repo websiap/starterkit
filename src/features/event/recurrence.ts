@@ -173,17 +173,19 @@ export function describeRule(rule: RecurrenceRule, timezone: Timezone): string {
 }
 
 /** An existing date of the event, as regeneration needs it. */
-export type ExistingDate = { id: number; starts_at: string; ends_at: string; label: string | null; generated: boolean; customized: boolean; orders: number }
+export type ExistingDate = { id: number; starts_at: string; ends_at: string; label: string | null; generated: boolean; customized: boolean; orders: number; /** The start the rule gave it, when it was moved since. */ rule_starts_at?: string | null }
 
 /**
  * What regenerating a schedule does to the dates an event has. A date the organizer edited by hand (`customized`) or
  * that has orders is never removed or changed. A generated date at the same start is kept and gets the rule's end and
- * label; generated dates the rule no longer produces are removed; new starts are added. Dates added by hand stay.
+ * label; generated dates the rule no longer produces are removed; new starts are added. Dates added by hand stay. The
+ * old start of a date that was moved is not added again.
  */
 export function planRegeneration(existing: ExistingDate[], generated: GeneratedDate[]) {
   const byStart = new Map(existing.map((date) => [date.starts_at, date]))
   const wanted = new Set(generated.map((date) => date.starts_at))
-  const insert = generated.filter((date) => !byStart.has(date.starts_at))
+  const moved = new Set(existing.map((date) => date.rule_starts_at))
+  const insert = generated.filter((date) => !byStart.has(date.starts_at) && !moved.has(date.starts_at))
   const update = generated.flatMap((date) => {
     const current = byStart.get(date.starts_at)
     if (!current || current.customized || current.orders > 0) return []

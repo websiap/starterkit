@@ -140,6 +140,57 @@ export function parseRange(start: unknown, end: unknown): true | string {
   return true
 }
 
+/** What the organizer answers when a date with orders moves (SPEC: "Moving or cancelling a date"). */
+export type MoveInput = { /** Tell the buyers. */ notify: boolean; reason: string; /** The last day (YYYY-MM-DD, event time zone) to ask for a refund, or null for no offer. */ refund_until: string | null }
+export const MAX_REASON = 300
+/** Days a buyer gets by default to say they cannot attend. */
+export const REFUND_DAYS = 7
+
+/** `move` in the body of every request that can change a date's time. Null when it was not sent. */
+export function parseMove(value: unknown): MoveInput | null | string {
+  if (value === undefined || value === null) return null
+  if (!isRecord(value) || typeof value.notify !== 'boolean') return 'Data perubahan jadwal tidak valid.'
+  const reason = text(value.reason, MAX_REASON)
+  if (reason === null) return `Alasan maks. ${MAX_REASON} karakter.`
+  if (!value.notify) return { notify: false, reason, refund_until: null }
+  if (!reason) return 'Tulis alasan perubahan jadwal untuk pembeli.'
+  const until = value.refund_until ?? null
+  if (until !== null && (typeof until !== 'string' || Number.isNaN(dayValue(until)))) return 'Isi hari terakhir meminta refund.'
+  return { notify: true, reason, refund_until: until }
+}
+
+/** What a move or cancellation of some dates touches: the orders that hold units there now. */
+export type DateImpact = {
+  orders: number; attendees: number; checked_in: number
+  /** Orders with money to return, and how much. The others are free, unpaid, or refunded in full. */
+  paid: number; refund_total: number
+  /** Buyers who say they sent a transfer that nobody confirmed. */
+  reported: number
+  /** Orders email cannot reach, when buyers are told of a move or of a cancellation. */
+  unreachable: { moved: number; cancelled: number }
+  /** What has its own fixed time and does not move along. */
+  fixed: { tickets: FixedTime[]; lists: FixedTime[]; promos: FixedTime[] }
+}
+export type FixedTime = { name: string; from: string | null; to: string | null }
+
+type Times = { starts_at: string; ends_at: string }
+/** A move or cancellation whose buyers email could not all reach. */
+export type DateChange = { id: number; kind: 'moved' | 'cancelled'; date_id: number; from: Times; to: Times; reason: string; created_at: string; contacts: number }
+export type ChangeContact = { order_id: number; code: string; token: string; name: string; phone: string; email: string; from: Times; refund_until: string | null; /** Money to return if the order ends. */ refund: number }
+
+/** Where a buyer wants their money (SPEC: "Refund destination"). Only for Pengelola. */
+export type RefundTarget = { bank: string; number: string; holder: string }
+export function parseRefundTarget(value: unknown): RefundTarget | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const bank = text(value.bank, 60)
+  const holder = text(value.holder, 100)
+  const number = typeof value.number === 'string' ? value.number.replace(/[\s.+-]/g, '') : ''
+  if (!bank) return 'Isi nama bank atau e-wallet.'
+  if (!/^\d{5,30}$/.test(number)) return 'Isi nomor rekening atau nomor e-wallet dengan angka saja.'
+  if (!holder) return 'Isi nama pemilik rekening.'
+  return { bank, number, holder }
+}
+
 /** The sections of Pengaturan acara that phase 1 edits; every field optional, validated when present. */
 export type EventPatch = {
   title?: string
@@ -158,6 +209,8 @@ export type EventPatch = {
   kind?: EventKind
   setup_dismissed?: boolean
   settings?: EventSettings
+  /** With `starts_at`, when the date has orders. */
+  move?: MoveInput
 }
 
 export function parseEventPatch(value: unknown): EventPatch | string {
@@ -184,6 +237,9 @@ export function parseEventPatch(value: unknown): EventPatch | string {
     if (typeof range === 'string') return range
     patch.starts_at = value.starts_at as string
     patch.ends_at = (value.ends_at as string | null | undefined) || null
+    const move = parseMove(value.move)
+    if (typeof move === 'string') return move
+    if (move) patch.move = move
   }
   if (value.setup_dismissed !== undefined) { if (typeof value.setup_dismissed !== 'boolean') return 'Data tidak valid.'; patch.setup_dismissed = value.setup_dismissed }
   if (value.settings !== undefined) { const settings = parseEventSettings(value.settings); if (typeof settings === 'string') return settings; patch.settings = settings }
@@ -202,7 +258,7 @@ export function parseLocation(value: unknown): LocationInput | string {
   return { name, address, maps_url }
 }
 
-export type DateInput = { starts_at: string; ends_at: string | null; label: string | null; capacity: number | null }
+export type DateInput = { starts_at: string; ends_at: string | null; label: string | null; capacity: number | null; move?: MoveInput | null }
 export function parseDateInput(value: unknown): DateInput | string {
   if (!isRecord(value)) return 'Data tidak valid.'
   const range = parseRange(value.starts_at, value.ends_at)
@@ -211,14 +267,17 @@ export function parseDateInput(value: unknown): DateInput | string {
   if (label === null) return `Label maks. ${LIMITS.label} karakter.`
   const capacity = value.capacity === null || value.capacity === undefined || value.capacity === '' ? null : value.capacity
   if (capacity !== null && !(Number.isInteger(capacity) && (capacity as number) >= 0 && (capacity as number) <= 1_000_000)) return 'Kapasitas harus bilangan bulat 0 atau lebih.'
-  return { starts_at: value.starts_at as string, ends_at: (value.ends_at as string) || null, label: label || null, capacity: capacity as number | null }
+  const move = parseMove(value.move)
+  if (typeof move === 'string') return move
+  return { starts_at: value.starts_at as string, ends_at: (value.ends_at as string) || null, label: label || null, capacity: capacity as number | null, move }
 }
 
 export type BulkDateAction =
   | { action: 'capacity'; capacity: number | null }
-  | { action: 'shift'; minutes: number }
-  | { action: 'duration'; minutes: number }
-  | { action: 'cancel' }
+  | { action: 'shift'; minutes: number; move?: MoveInput | null }
+  | { action: 'duration'; minutes: number; move?: MoveInput | null }
+  /** `confirmed`: the organizer saw what happens to the orders. `reason` is for the buyers, and may be empty. */
+  | { action: 'cancel'; confirmed?: boolean; reason?: string }
   | { action: 'reopen' }
 
 export function parseBulk(value: unknown): { ids: number[]; change: BulkDateAction } | string {
@@ -227,9 +286,15 @@ export function parseBulk(value: unknown): { ids: number[]; change: BulkDateActi
   const c = value.change
   if (!isRecord(c)) return 'Pilih perubahan.'
   if (c.action === 'capacity' && (c.capacity === null || (Number.isInteger(c.capacity) && (c.capacity as number) >= 0))) return { ids, change: { action: 'capacity', capacity: c.capacity as number | null } }
-  if (c.action === 'shift' && Number.isInteger(c.minutes) && c.minutes !== 0 && Math.abs(c.minutes as number) <= 7 * 24 * 60) return { ids, change: { action: 'shift', minutes: c.minutes as number } }
-  if (c.action === 'duration' && Number.isInteger(c.minutes) && (c.minutes as number) > 0 && (c.minutes as number) <= 7 * 24 * 60) return { ids, change: { action: 'duration', minutes: c.minutes as number } }
-  if (c.action === 'cancel' || c.action === 'reopen') return { ids, change: { action: c.action } }
+  const move = parseMove(c.move)
+  if (typeof move === 'string') return move
+  if (c.action === 'shift' && Number.isInteger(c.minutes) && c.minutes !== 0 && Math.abs(c.minutes as number) <= 7 * 24 * 60) return { ids, change: { action: 'shift', minutes: c.minutes as number, move } }
+  if (c.action === 'duration' && Number.isInteger(c.minutes) && (c.minutes as number) > 0 && (c.minutes as number) <= 7 * 24 * 60) return { ids, change: { action: 'duration', minutes: c.minutes as number, move } }
+  if (c.action === 'cancel') {
+    const reason = text(c.reason, MAX_REASON)
+    return reason === null ? `Alasan maks. ${MAX_REASON} karakter.` : { ids, change: { action: 'cancel', confirmed: c.confirmed === true, reason } }
+  }
+  if (c.action === 'reopen') return { ids, change: { action: 'reopen' } }
   return 'Perubahan tidak valid.'
 }
 
@@ -482,7 +547,21 @@ export type PublicOrder = {
   /** The buyer may still rename attendees (a confirmed order whose date has not started). */
   names_editable: boolean
   payment: PublicPayment
+  /** The date moved since the buyer ordered: the schedule it had, and why. */
+  moved: ScheduleNotice | null
+  /** "Tidak bisa hadir": until when, and how much goes back (0: nothing was paid). */
+  decline: { state: 'open' | 'passed' | 'checked_in'; until: string; refund: number } | null
+  closed_by: ClosedBy | null
+  /** The organizer's reason for cancelling the date. */
+  closed_reason: string
+  /** Money the organizer still has to return, and whether the buyer said where to. Never where. */
+  refund_due: { amount: number; target_saved: boolean } | null
+  /** Money already returned. */
+  refunded: number
 }
+/** What ended an order besides a plain cancellation: its date was cancelled, or the buyer cannot attend the new one. */
+export type ClosedBy = 'date' | 'buyer'
+export type ScheduleNotice = { starts_at: string; ends_at: string; reason: string }
 
 export type OrganizerPage = { title: string; upcoming: (Omit<EventSummary, 'ticket_count' | 'product_count'> & { prices: EntryPrices | null })[]; past: Pick<EventSummary, 'id' | 'slug' | 'title' | 'last_ends_at' | 'timezone'>[] }
 
@@ -587,12 +666,13 @@ export type OrderSummary = {
 
 export type OrderLogEntry = { id: number; action: string; actor: string; detail: string; created_at: string }
 /** The emails a buyer gets about an order. */
-export const ORDER_MAIL_LABELS = { completed: 'Pesanan selesai', transfer: 'Instruksi transfer', cancelled: 'Pesanan dibatalkan', refunded: 'Pengembalian dana', needs_refund: 'Dana akan dikembalikan' } as const
+export const ORDER_MAIL_LABELS = { completed: 'Pesanan selesai', transfer: 'Instruksi transfer', cancelled: 'Pesanan dibatalkan', refunded: 'Pengembalian dana', needs_refund: 'Dana akan dikembalikan',
+  rescheduled: 'Jadwal berubah', date_cancelled: 'Tanggal dibatalkan', refund_requested: 'Permintaan refund' } as const
 export type OrderMailKind = keyof typeof ORDER_MAIL_LABELS
 export type OrderMail = { kind: OrderMailKind; status: 'pending' | 'sending' | 'sent' | 'failed'; attempts: number; error: string | null; created_at: string; sent_at: string | null }
 /** The mail that tells the buyer where an order stands now, or null when there is nothing to tell. */
-export const mailForStatus = (status: OrderStatus): OrderMailKind | null =>
-  status === 'completed' || status === 'cancelled' || status === 'needs_refund' ? status : status === 'awaiting_transfer' ? 'transfer' : null
+export const mailForStatus = (status: OrderStatus, closedBy: ClosedBy | null = null): OrderMailKind | null =>
+  status === 'needs_refund' && closedBy ? (closedBy === 'date' ? 'date_cancelled' : 'refund_requested') : status === 'completed' || status === 'cancelled' || status === 'needs_refund' ? status : status === 'awaiting_transfer' ? 'transfer' : null
 
 export type OrderDetail = OrderSummary & {
   /** Emails of the last 30 days, newest first. */
@@ -605,6 +685,7 @@ export type OrderDetail = OrderSummary & {
   notes: string
   /** What may still be recorded as refunded: the paid amount minus earlier refunds. */
   refundable: number
+  closed_by: ClosedBy | null
   items: { id: number; ticket_type_id: number; name: string; kind: TicketKind; unit_price: number; quantity: number; cancelled: number }[]
   charges: OrderCharge[]
   promo_code: string | null

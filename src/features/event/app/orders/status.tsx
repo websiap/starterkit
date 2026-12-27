@@ -32,7 +32,8 @@ export const LOG_LABELS: Record<string, string> = {
   payment_failed: 'Pembayaran gagal', payment_reported: 'Pembeli melaporkan sudah transfer', paid: 'Lunas', completed: 'Selesai', payment: 'Pembayaran diterima',
   duplicate_payment: 'Pembayaran ganda', amount_mismatch: 'Nominal pembayaran tidak cocok', expired: 'Kedaluwarsa', cancelled: 'Dibatalkan',
   needs_refund: 'Perlu refund', email_resent: 'Email dikirim ulang', refunded: 'Refund dicatat', edited: 'Data pemesan diubah', override: 'Melewati kuota',
-  attendees_renamed: 'Nama peserta diubah pembeli', attendee_edited: 'Data peserta diubah', attendee_cancelled: 'Peserta dibatalkan', ticket_changed: 'Tiket peserta diganti',
+  attendees_renamed: 'Nama peserta diubah pembeli', attendee_edited: 'Data peserta diubah', attendee_cancelled: 'Peserta dibatalkan', date_moved: 'Jadwal berubah', date_cancelled: 'Tanggal dibatalkan',
+  declined: 'Pembeli tidak bisa hadir', refund_target: 'Tujuan refund diisi', ticket_changed: 'Tiket peserta diganti',
 }
 
 /** "pembeli", "sistem", "duitku", or the staff account's username. */

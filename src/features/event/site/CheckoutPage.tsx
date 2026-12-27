@@ -14,6 +14,7 @@ import { formatRange, rupiah } from '../format'
 import { api, orderApi, orderFromUrl, orderUrl } from './api'
 import { useOrderUpdates } from './live'
 import { PaymentStep } from './PaymentStep'
+import { endedText, MovedNotice } from './ScheduleChange'
 
 /** Steps 2–3. A free order completes from step 2; a paid one goes on to choose how to pay. */
 export function CheckoutPage() {
@@ -28,6 +29,7 @@ export function CheckoutPage() {
   if (error) return <Notice title="Pesanan tidak ditemukan" text={error} />
   if (!order) return <div className="space-y-4"><Skeleton className="h-20 w-full" /><Skeleton className="h-64 w-full" /></div>
   if (order.status === 'expired') return <Notice title="Waktu pemesanan habis" text="Tiket yang Anda pilih sudah dilepas agar bisa dipesan orang lain. Silakan mulai lagi dari halaman acara." event={order.event.slug} />
+  if (order.status === 'cancelled' && order.closed_by) return <Notice {...endedText(order)} event={order.event.slug} />
   if (order.status === 'cancelled') return <Notice title="Pesanan dibatalkan" text="Anda bisa memulai pesanan baru kapan saja." event={order.event.slug} />
   if (order.status !== 'reserved' && order.status !== 'awaiting_payment') return <Notice title="Pesanan sedang diproses" text="Buka halaman pesanan untuk melihat statusnya." link={orderUrl(code, token)} />
   const expire = () => setOrder({ ...order, status: 'expired' })
@@ -40,6 +42,7 @@ function Pay({ order, code, token, onOrder, onExpire }: { order: PublicOrder; co
   const [leaving, setLeaving] = useState(false)
   return <div className="space-y-6">
     <Header order={order} step={3} onExpire={onExpire} onLeave={() => setLeaving(true)} />
+    <MovedNotice order={order} />
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <PaymentStep order={order} code={code} token={token} onOrder={onOrder} />
       <aside className="lg:sticky lg:top-6 lg:self-start"><Summary order={order} /></aside>
@@ -83,6 +86,7 @@ function Details({ order, code, token, onOrder, onExpire }: { order: PublicOrder
 
   return <div className="space-y-6">
     <Header order={order} step={2} onExpire={onExpire} onLeave={() => setLeaving(true)} />
+    <MovedNotice order={order} />
     <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
         <Card title="Data pemesan" hint="Tautan pesanan dan tiket akan tampil setelah ini. Simpan baik-baik.">

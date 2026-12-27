@@ -8,6 +8,7 @@ import { mediaUrl, type PublicAttendee, type PublicOrder, type TicketSample, typ
 import { formatRange } from '../format'
 import { api, orderApi, orderFromUrl, orderUrl } from './api'
 import { Notice } from './CheckoutPage'
+import { MovedNotice } from './ScheduleChange'
 
 /** One ticket, or all of an order's (`semua`), each with the QR code that check-in scans. Prints one per page. */
 export function TicketPage() {
@@ -18,6 +19,7 @@ export function TicketPage() {
 
   if (error) return <Notice title="Tiket tidak ditemukan" text="Periksa tautannya, atau cari pesanan dengan kode dan kontak Anda." link="/cek-pesanan" />
   if (!order) return <Skeleton className="mx-auto h-96 w-full max-w-sm" />
+  if (order.closed_by) return <Notice title="Tiket tidak berlaku lagi" text={order.closed_by === 'date' ? 'Penyelenggara membatalkan acara di tanggal ini.' : 'Anda memilih tidak bisa hadir di jadwal baru.'} link={orderUrl(code, token)} />
   if (order.status !== 'completed' && order.status !== 'awaiting_transfer') return <Notice title="Tiket belum tersedia" text="Tiket terbit setelah pesanan selesai." link={orderUrl(code, token)} />
   const shown = order.attendees.filter((a) => a.status === 'active' && (attendee === 'semua' || a.code === attendee))
   if (shown.length === 0) return <Notice title="Tiket tidak ditemukan" text="Tiket ini tidak ada atau sudah dibatalkan." link={orderUrl(code, token)} />
@@ -27,6 +29,7 @@ export function TicketPage() {
       <a href={orderUrl(code, token)} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />Pesanan {order.code}</a>
       <Button onClick={() => print()}><Printer />{shown.length > 1 ? 'Cetak semua' : 'Cetak'}</Button>
     </div>
+    <MovedNotice order={order}><p className="text-sm">Tiket dan kode QR ini tetap berlaku di jadwal baru.</p></MovedNotice>
     <div className="space-y-6">{shown.map((a) => <TicketCard key={a.code} order={order} attendee={a} />)}</div>
   </div>
 }

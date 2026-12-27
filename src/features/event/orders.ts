@@ -12,9 +12,11 @@ import { answerColumns, answersOf } from './questions'
 import { mailEnabled } from '@/features/mail/server'
 import { dropWaitingMail, orderMails, queueOrderMail } from './mails'
 import { localTime, toCsv } from './csv'
-import { rupiah } from './format'
 import { ATTENDING, LISTED, STATUS_NOW } from './holds'
 import { totals } from './pricing'
+import { formatRange, rupiah } from './format'
+import { changesOf, closedBy, refundable } from './notices'
+import { dropTarget } from './refunds'
 import type { Timezone } from './recurrence'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
@@ -81,15 +83,23 @@ export function ordersCsv(sql: SqlStorage, eventId: number, search: string): str
 }
 
 type OrderRecord = { id: number; code: string; token: string; event_id: number; date_id: number; status: OrderStatus; total: number; refunded: number; paid_at: string | null
-  completed_at: string | null; reserved_until: string | null; payment_method: PaidBy | null; payment_ref: string | null; notes: string; name: string; email: string; phone: string }
+  completed_at: string | null; reserved_until: string | null; payment_method: PaidBy | null; payment_ref: string | null; notes: string; name: string; email: string; phone: string; date_change_id: number | null }
 
 function orderOf(sql: SqlStorage, eventId: number, orderId: number): OrderRecord | null {
   const order = sql.exec<OrderRecord>('SELECT * FROM event_orders WHERE id = ?', orderId).toArray()[0]
   return order && order.event_id === eventId ? order : null
 }
 
-/** What may still be recorded as refunded: a paid order's total minus earlier refunds. */
-const refundable = (order: Pick<OrderRecord, 'paid_at' | 'total' | 'refunded'>) => order.paid_at ? Math.max(0, order.total - order.refunded) : 0
+/** The timeline, with what happened to the order's date: moves of it since the order, and its cancellation. */
+function timeline(sql: SqlStorage, order: OrderRecord, timezone: Timezone): OrderDetail['log'] {
+  const entries = sql.exec<OrderDetail['log'][number]>('SELECT id, action, actor, detail, created_at FROM event_order_log WHERE order_id = ? ORDER BY id', order.id).toArray()
+  const range = (start: string, end: string) => formatRange(start, end, timezone)
+  const changes = changesOf(sql, order.date_id).filter((c) => c.kind === 'moved' ? c.last_order_id >= order.id : c.id === order.date_change_id).map((c) => ({
+    id: -c.id, action: c.kind === 'moved' ? 'date_moved' : 'date_cancelled', actor: c.actor, created_at: c.created_at,
+    detail: [...(c.kind === 'moved' ? [`${range(c.old_starts_at, c.old_ends_at)} → ${range(c.new_starts_at, c.new_ends_at)}`] : []), ...(c.reason ? [c.reason] : []), ...(c.notify ? [] : ['pembeli tidak diberi tahu'])].join(' · '),
+  }))
+  return changes.length ? [...entries, ...changes].sort((a, b) => a.created_at.localeCompare(b.created_at)) : entries
+}
 
 /** One order with everything the order sheet shows. Null when it is not this event's. */
 export function getOrder(sql: SqlStorage, eventId: number, orderId: number): OrderDetail | null {
@@ -98,7 +108,7 @@ export function getOrder(sql: SqlStorage, eventId: number, orderId: number): Ord
   const summary = sql.exec<OrderSummary>(`SELECT ${COLUMNS} FROM ${ORDERS} WHERE id = ?`, orderId).one()
   return {
     ...summary, mails: orderMails(sql, orderId),
-    token: record.token, payment_ref: record.payment_ref, paid_at: record.paid_at, completed_at: record.completed_at, notes: record.notes, refundable: refundable(record),
+    token: record.token, payment_ref: record.payment_ref, paid_at: record.paid_at, completed_at: record.completed_at, notes: record.notes, refundable: refundable(record), closed_by: closedBy(sql, record.date_change_id)?.by ?? null,
     date: sql.exec<OrderDetail['date']>('SELECT id, starts_at, ends_at, label FROM event_dates WHERE id = ?', record.date_id).one(),
     items: sql.exec<OrderDetail['items'][number]>('SELECT id, ticket_type_id, name, kind, unit_price, quantity, cancelled FROM event_order_items WHERE order_id = ? ORDER BY id', orderId).toArray(),
     charges: orderCharges(sql, orderId),
@@ -106,7 +116,7 @@ export function getOrder(sql: SqlStorage, eventId: number, orderId: number): Ord
     ...(() => { const answers = answersOf(sql, orderId); return { answers: answers.get('order') ?? [], attendee_answers: Object.fromEntries([...answers].filter(([k]) => k !== 'order')) } })(),
     attendees: attendeesOf(sql, orderId),
     payments: sql.exec<OrderDetail['payments'][number]>('SELECT merchant_order_id, method, amount, status, reference, created_at, paid_at FROM event_payments WHERE order_id = ? ORDER BY id', orderId).toArray(),
-    log: sql.exec<OrderDetail['log'][number]>('SELECT id, action, actor, detail, created_at FROM event_order_log WHERE order_id = ? ORDER BY id', orderId).toArray(),
+    log: timeline(sql, record, timezoneOf(sql, eventId)!),
   }
 }
 
@@ -189,6 +199,7 @@ export function cancelOrder(sql: SqlStorage, eventId: number, orderId: number, a
   if (status === 'cancelled' || status === 'expired') return 'Pesanan ini sudah tidak aktif.'
   sql.exec(`UPDATE event_orders SET status = 'cancelled', reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`, order.id)
   sql.exec(`UPDATE event_attendees SET status = 'cancelled' WHERE order_id = ?`, order.id)
+  dropTarget(sql, order.id)
   log(sql, order.id, 'cancelled', actor)
   const amount = refund ? refundable(order) : 0
   if (amount > 0) {
@@ -208,6 +219,7 @@ export function recordRefund(sql: SqlStorage, eventId: number, orderId: number, 
   if (amount > left) return `Refund maksimal ${rupiah(left)}.`
   const full = amount === left
   sql.exec(`UPDATE event_orders SET refunded = refunded + ?, status = CASE WHEN ? AND status = 'needs_refund' THEN 'cancelled' ELSE status END, updated_at = ${NOW} WHERE id = ?`, amount, full ? 1 : 0, order.id)
+  if (full) dropTarget(sql, order.id)
   log(sql, order.id, 'refunded', actor, `${rupiah(amount)} (${order.refunded + amount >= order.total ? 'penuh' : 'sebagian'})`)
   queueOrderMail(sql, order.id, 'refunded', { amount })
   return { code: order.code }
@@ -218,7 +230,7 @@ export function resendMail(sql: SqlStorage, eventId: number, orderId: number, ac
   const order = orderOf(sql, eventId, orderId)
   if (!order) return null
   if (!mailEnabled(sql)) return 'Email belum aktif. Minta Pengelola mengatur SMTP di Pengaturan.'
-  const kind = mailForStatus(effectiveStatus(order, now))
+  const kind = mailForStatus(effectiveStatus(order, now), closedBy(sql, order.date_change_id)?.by)
   if (!kind) return 'Belum ada email untuk status pesanan ini.'
   if (orderMails(sql, orderId).some((mail) => mail.kind === kind && mail.status === 'sending')) return 'Email ini sedang dikirim. Tunggu sebentar.'
   sql.exec(`UPDATE event_orders SET origin = ? WHERE id = ? AND origin = ''`, origin, orderId)

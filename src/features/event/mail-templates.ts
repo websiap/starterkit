@@ -16,6 +16,9 @@ export const MAIL_WHEN: Record<OrderMailKind, string> = {
   cancelled: 'Penyelenggara membatalkan pesanan.',
   refunded: 'Penyelenggara mencatat refund.',
   needs_refund: 'Pembayaran masuk untuk pesanan yang sudah kedaluwarsa atau dibatalkan.',
+  rescheduled: 'Penyelenggara mengubah waktu acara yang tiketnya sudah dipesan, dan memilih memberi tahu pembeli.',
+  date_cancelled: 'Penyelenggara membatalkan tanggal yang sudah punya pesanan.',
+  refund_requested: 'Pembeli memilih “Tidak bisa hadir” setelah jadwal berubah, dan uangnya perlu dikembalikan.',
 }
 
 export const MAIL_VARIABLES = {
@@ -24,6 +27,7 @@ export const MAIL_VARIABLES = {
   link_tiket: 'Tautan tiket', jumlah_tiket: 'Jumlah tiket, mis. “2 tiket”', jumlah_dibayar: 'Uang yang diterima; kosong bila gratis', info_online: 'Keterangan tautan bergabung; kosong bila tatap muka',
   batas_bayar: 'Batas waktu transfer', instruksi_transfer: 'Instruksi transfer',
   jumlah_refund: 'Dana yang dikembalikan', info_tiket: '“Tiket Anda tetap berlaku.”; kosong bila tidak',
+  jadwal_lama: 'Jadwal lama', alasan: 'Alasan penyelenggara; kosong bila tidak diisi', batas_refund: 'Batas “Tidak bisa hadir”; kosong bila tidak ditawarkan', info_refund: 'Keterangan uang kembali; kosong bila tidak ada',
 } as const
 export type MailVariable = keyof typeof MAIL_VARIABLES
 export type MailValues = Record<MailVariable, string>
@@ -31,6 +35,7 @@ const COMMON: MailVariable[] = ['nama_pemesan', 'kode_pesanan', 'acara', 'jadwal
 const EXTRA: Record<OrderMailKind, MailVariable[]> = {
   completed: ['link_tiket', 'jumlah_tiket', 'jumlah_dibayar', 'info_online'], transfer: ['batas_bayar', 'instruksi_transfer'],
   cancelled: ['jumlah_refund'], refunded: ['jumlah_refund', 'info_tiket'], needs_refund: ['jumlah_dibayar'],
+  rescheduled: ['jadwal_lama', 'alasan', 'batas_refund', 'info_refund'], date_cancelled: ['alasan', 'info_refund'], refund_requested: ['jumlah_refund'],
 }
 /** The variables a kind of email knows. */
 export const variablesOf = (kind: OrderMailKind): MailVariable[] => [...COMMON, ...EXTRA[kind]]
@@ -82,6 +87,43 @@ Penyelenggara mencatat pengembalian dana {{jumlah_refund}} untuk pesanan ini.
 Pembayaran {{jumlah_dibayar}} kami terima, tetapi pesanan ini sudah kedaluwarsa atau dibatalkan saat pembayaran masuk.
 
 Penyelenggara akan mengembalikan dana Anda.`,
+  },
+  rescheduled: {
+    enabled: true, subject: 'Jadwal berubah: {{acara}}', heading: 'Jadwal acara berubah', button: 'Buka pesanan',
+    body: `Halo {{nama_pemesan}},
+
+Jadwal {{acara}} berubah.
+
+Jadwal lama: {{jadwal_lama}}
+Jadwal baru: {{jadwal}}
+
+Alasan: {{alasan}}
+
+Bisa hadir di jadwal baru? Anda tidak perlu melakukan apa-apa. Pesanan, tiket, dan kode QR Anda tetap sama.
+
+Tidak bisa hadir? Buka halaman pesanan lalu pilih “Tidak bisa hadir” paling lambat {{batas_refund}}.
+
+{{info_refund}}`,
+  },
+  date_cancelled: {
+    enabled: true, subject: 'Dibatalkan: {{acara}}', heading: 'Acara dibatalkan', button: 'Buka pesanan',
+    body: `Halo {{nama_pemesan}},
+
+{{acara}} pada {{jadwal}} dibatalkan oleh penyelenggara. Tiket pesanan ini tidak berlaku lagi.
+
+Alasan: {{alasan}}
+
+{{info_refund}}`,
+  },
+  refund_requested: {
+    enabled: true, subject: 'Permintaan refund pesanan {{kode_pesanan}} diterima', heading: 'Permintaan refund diterima', button: 'Buka pesanan',
+    body: `Halo {{nama_pemesan}},
+
+Anda memilih tidak bisa hadir di {{acara}}. Tiket pesanan ini tidak berlaku lagi.
+
+Penyelenggara akan mengembalikan uang Anda sebesar {{jumlah_refund}}.
+
+Bukan Anda yang meminta? Segera hubungi penyelenggara.`,
   },
 }
 

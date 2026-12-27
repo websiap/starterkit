@@ -101,6 +101,11 @@ describe('planRegeneration', () => {
     expect(plan).toEqual({ insert: [], update: [], remove: [] })
   })
 
+  it('does not generate a moved date again at the time the rule gave it', () => {
+    const moved = existing(1, '2026-12-05', { customized: true, rule_starts_at: at('2026-12-01') })
+    expect(planRegeneration([moved], [generated('2026-12-01'), generated('2026-12-02')])).toEqual({ insert: [generated('2026-12-02')], update: [], remove: [] })
+  })
+
   it('updates the label and end of a plain generated date', () => {
     expect(planRegeneration([existing(1, '2026-12-01')], [generated('2026-12-01', 'Pagi')]).update).toEqual([{ id: 1, ...generated('2026-12-01', 'Pagi') }])
   })
