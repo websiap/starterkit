@@ -203,6 +203,22 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - [x] 2026-12-26: the starter's PR #38. Signing up is closed whatever the database holds; in Google-only mode a Petugas is
       added by their Google email. Not released yet.
 
+## 12. Moving or cancelling a date with orders
+
+SPEC "Moving or cancelling a date". Stage 1:
+
+- [ ] Migration `event_0014`: `event_date_changes`, `event_refund_targets`, `event_dates.rule_starts_at`,
+      `event_orders.date_change_id`.
+- [ ] Server: moving with the organizer's answers (all four ways), cancelling that settles the orders, the numbers and
+      warnings before both, a moved date not generated again.
+- [ ] Buyer: notice on the order page, ticket page, and in checkout; "Tidak bisa hadir"; refund destination.
+- [ ] Email: Jadwal berubah, Tanggal dibatalkan, Permintaan refund; queued by the alarm in batches.
+- [ ] Organizer: the dialogs, the destination on the order sheet, the WhatsApp list on the dashboard.
+- [ ] Tests: the table of cases in SPEC, privacy of the destination, 1,000 orders; the upgrade of a 0.3.3 database; a run
+      through it in a browser at 1280 and 390.
+
+Stage 2 (later, not started): postponing without a new date; moving one buyer to another date of a recurring event.
+
 ## Later (decide when needed)
 
 Email to each attendee, reminders, messages to all attendees · waitlist with expiring

@@ -167,14 +167,14 @@ halaman. Unpublishing asks for confirmation.
   label, status, "terjual · sisa", menu (Dasbor tanggal, Pesanan, Peserta, Check-in, Bagikan, Ubah, Duplikat,
   Batalkan / Buka lagi untuk penjualan, Hapus when it has no orders).
 - Selection checkboxes ("Pilih semua di Maret") and **Ubah massal**: change capacity, shift times, change duration,
-  cancel; it shows how many attendees are affected before applying.
+  cancel; it shows how many orders and attendees are affected before applying (see "Moving or cancelling a date").
 - **Tambah tanggal** (one date) and **Atur jadwal** (the rule sheet: Ulangi setiap N hari/minggu/bulan, days of week,
   monthly by date or by "Jumat terakhir", one or more times per day with label and duration, Mulai dari, Berakhir
   pada tanggal / setelah N jadwal, tanggal dikecualikan, kapasitas bawaan; a sentence summary "Setiap 2 minggu pada
   Senin dan Kamis, mulai 1 Des, 12 jadwal"; "Tanggal yang sudah diubah manual tetap dipertahankan").
 - **Date page** (`/jadwal/:dateId`): the date's own KPIs, its orders and attendees, and **ticket availability for this
   date** (show/hide each ticket, price override, quantity override; at least one ticket must stay available).
-  Cancelling shows "Tanggal ini punya N pesanan" and leaves those orders in `needs_refund`.
+  Changing its time or cancelling it follows "Moving or cancelling a date".
 
 ### Pesanan
 
@@ -299,7 +299,7 @@ categories, questions, promo codes, check-in lists, and design, as Draf, without
 ### Dates (occurrences)
 
 `event_dates`: `id`, `event_id`, `starts_at`, `ends_at` (UTC), `label`, `capacity` (nullable), `status` (`active` |
-`cancelled`), `customized`, `generated`.
+`cancelled`), `customized`, `generated`, `rule_starts_at` (the start the rule gave it, kept when it is moved).
 
 - **Recurrence rule** (JSON on the event): `frequency` (`daily` | `weekly` | `monthly`), `interval`;
   `days_of_week`; `monthly_pattern` = `by_day_of_month` (`days_of_month`) or `by_week_position` (`week_position`
@@ -307,7 +307,8 @@ categories, questions, promo codes, check-in lists, and design, as Draf, without
   `count`); `excluded_dates`; `default_capacity`.
 - Generation is a pure function (`recurrence.ts`, unit-tested), capped at 400 dates per rule. Regenerating keeps
   `customized` dates and dates with orders, adds new dates, and removes the remaining generated dates the rule no
-  longer produces.
+  longer produces. A start the rule gave to a date that was moved since (`rule_starts_at`) is not added again.
+- `date_changes`: one row per move or cancellation of a date that has orders (see "Moving or cancelling a date").
 - `date_ticket_settings(date_id, ticket_type_id, hidden, price, quantity)`: per-date visibility and overrides.
 
 ### Tickets
@@ -356,9 +357,9 @@ reveals `requires_promo` tickets. `?promo=CODE` applies it on the event page.
 | `awaiting_payment` | Duitku transaction created; held until Duitku's expiry. |
 | `awaiting_transfer` | transfer manual chosen; tickets issued as unpaid; held for the hold period. |
 | `completed` | paid or free. |
-| `cancelled` | by the buyer (leaving checkout) or the organizer; units released. |
+| `cancelled` | by the buyer (leaving checkout, or "Tidak bisa hadir" with nothing to return) or the organizer; units released. |
 | `expired` | not paid in time; units released (alarm, and checked lazily on read). |
-| `needs_refund` | paid after expiry when units were gone, or its date was cancelled. |
+| `needs_refund` | paid, and the money must go back: it arrived after expiry when units were gone, its date was cancelled, or the buyer cannot attend the new date. Units released. |
 
 Refunds are recorded (`refunded`, log entry); money moves outside the app. A Duitku callback is accepted only with a
 valid signature and the exact amount; for an `expired` order it completes the order if every unit is still available,
@@ -403,6 +404,99 @@ Header on steps 2–3: event title, date, **Langkah N dari 4**, countdown **Sisa
    post-checkout message, and "Simpan link ini" with copy and WhatsApp share. The buyer may edit attendee names until
    the event starts.
 
+## Moving or cancelling a date
+
+The event, the order, the ticket, and its QR code stay the same: a ticket follows its date (`event_dates`), so nothing is
+ordered again. What this adds is that the buyers know, and that money and seats are settled.
+
+**Which orders count.** The orders that hold units on the date at that moment: `completed`, and `reserved`,
+`awaiting_payment`, `awaiting_transfer` within their time. A date without them is edited as simply as before.
+
+### Moving ("Ubah jadwal")
+
+Every change of a date's start or end: Pengaturan acara (one-off event), the date dialog, Geser waktu and Ubah durasi in Ubah
+massal. After **Simpan** a second dialog says how many orders and attendees are affected, shows the old and the new time,
+and asks:
+
+- **Beri tahu pembeli** (default on). Off is for a corrected typing error: no email, no notice, no refund offer. The
+  timeline of each order still shows it.
+- **Alasan**, required when buyers are told (at most 300 characters). They read it.
+- **Tawarkan refund** (default on) with the last day to ask: 7 days from now by default. It ends at 23.59 that day, and
+  never later than the new start. A new start in the past offers none.
+
+It also names what keeps its own fixed time and does not move along: sale periods of tickets, opening hours of check-in
+lists, and expiry of promo codes, each with its time; and reminds that text and pictures may mention the old date.
+The server refuses a move without these answers when the date has orders (409).
+
+What the buyer gets:
+
+- The email **Jadwal berubah**: old and new schedule, reason, last day for a refund.
+- "Jadwal berubah" with the old and new schedule on the order page, the ticket page, and in checkout.
+- **Tidak bisa hadir** on the order page until the last day. A buyer who can come does nothing.
+
+**Tidak bisa hadir** is for the whole order and cannot be undone; the dialog says so, and that all its tickets stop
+working. In one write the order changes status, so its units can be sold again. When money must go back, the buyer fills in
+where (bank or e-wallet, number, name) and the order becomes `needs_refund`; otherwise it is `cancelled` at once.
+
+| Case | Answer |
+|---|---|
+| A date moved twice | The old schedule shown is the one the buyer ordered; when the date is back there, the one before the last move. The reason is the last one. The latest last day of the offers counts, never past the start: a later move does not take an offer back. |
+| Ordered after the move | No notice and no offer (`last_order_id` on the change). |
+| Checkout open while the date moves | It was started before, so it counts as before: notice in checkout and on the order page, with the offer. No separate email; "Pesanan selesai" carries the old schedule too. |
+| Duitku payment after the move | Completes as always, with the notice. |
+| Duitku payment after the cancellation, or after "Tidak bisa hadir" | `needs_refund`, as for any cancelled order. |
+| Unpaid transfer order | Stays valid. Its deadline stays, but never past the new start; a manual unpaid order, held until the date ends, follows the new end. "Tidak bisa hadir" cancels it at once. |
+| Transfer sent but not confirmed yet | Also cancelled at once. The organizer still sees it under "Menunggu konfirmasi transfer"; Tandai lunas then makes it `needs_refund`. |
+| Someone of the order is checked in | The buyer cannot ask; the page says to contact the organizer. A check-out undoes a wrong scan. |
+| Partly refunded, or with a cancelled attendee | May ask. To return: what was paid minus what was recorded as returned. The organizer decides on less with a partial refund. |
+| Fully refunded or free | May ask; nothing to return, so cancelled at once. |
+| Manual order | Same rules, through its order link. |
+| Two requests at once | One write each: the second finds the order no longer active (409), and units go back once. |
+
+### Refund destination
+
+`refund_targets` holds bank, number, and name of one order. Only a Pengelola reads it, on the order sheet
+(`/api/admin/...`). It is never in the check-in app, a public answer (which says only that it is filled in), an email, the
+timeline, or a CSV. It is deleted when the refund is recorded in full or the order is cancelled. A backup made in between
+contains it.
+
+The buyer of any `needs_refund` order may fill it in on the order page, once. It cannot be changed there: the order link is
+often shared with the people who come along, and one of them could point the money elsewhere. A wrong number is
+corrected by contacting the organizer. The email **Permintaan refund** tells the buyer that the request was made.
+
+The organizer returns the money outside the app and records it with Catat refund.
+
+### Cancelling a date
+
+A confirmation shows the numbers: orders and attendees, how many paid and how much to return, how many are cancelled
+without a refund, and how many people are already checked in; with an optional reason. In one write the date is cancelled,
+paid orders become `needs_refund`, and free and unpaid ones `cancelled`. The buyers get the email **Tanggal dibatalkan**.
+The server refuses it without the confirmation when the date has orders (409).
+
+Opening the date again sells it again but does not revive those orders; the dialog says so. Dates cancelled before this
+version keep their orders as they were: open and cancel one again to settle them.
+
+### Buyers email cannot reach
+
+Orders without an email, those whose email failed, and all of them when SMTP is not set up or the template is off. The event
+dashboard (Pengelola) lists each such change of the last 30 days; its list opens WhatsApp per order with the message
+filled in. Only the last move of a date is listed.
+
+### Many orders
+
+- Moving writes the date and one `date_changes` row, whatever the number of orders. Notices are worked out when a page is
+  read. Cancelling changes all orders of the date in one statement.
+- The alarm queues the emails: 50 orders per step, then sends them (`deliverDue`), then wakes a second later for the next
+  50. The write lock is free in between, and the email of a new order waits behind at most 50 others.
+- 1,000 orders with email write about 10,000 rows, a tenth of the Free Plan's day.
+- The organizer's mail provider may allow fewer emails a day (Gmail about 500). What it refuses is tried again for some
+  hours, then fails and joins the WhatsApp list.
+
+### Later (not built)
+
+- **Ditunda tanpa tanggal baru**: sales stop, buyers are told, orders stay; the new date follows as a move.
+- **Pindah tanggal untuk satu pembeli**: one order to another date of a recurring event, with a free seat there.
+
 ## Email
 
 Sent to the buyer's address when an admin has set up SMTP (Pengaturan > Email (SMTP)) and the order has an email:
@@ -414,6 +508,9 @@ Sent to the buyer's address when an admin has set up SMTP (Pengaturan > Email (S
 | Pesanan dibatalkan | The organizer cancels the order (with the recorded refund) |
 | Pengembalian dana | The organizer records a refund |
 | Dana akan dikembalikan | A payment arrives for an order that can no longer be filled |
+| Jadwal berubah | The organizer moves a date and tells the buyers. Paid, free, and unpaid transfer orders |
+| Tanggal dibatalkan | The organizer cancels a date |
+| Permintaan refund | The buyer cannot attend the new date and money must go back (without money: Pesanan dibatalkan) |
 
 Nothing is sent when the buyer leaves checkout or an order expires. The write that changes the order queues the mail;
 the alarm sends it about a second later and retries (1 min to 6 h). The order sheet shows each mail's status (kept 30
