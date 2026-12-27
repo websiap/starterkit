@@ -30,7 +30,7 @@ import { BUILD } from '@/server/build'
 import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
 import { UpdateBanner } from '@/ui/UpdateBanner'
 import { clientModules, clients } from '@/ui/clients'
-import { accountRoleLabel, areaLayout, areaLink, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
+import { accountRoleLabel, areaLayout, areaLink, focusPage, sidebarHeader, type SidebarHeaderProps, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, otherAreaRoutes, type AreaLayoutProps, type ClientPlugin, type NavGroup, type NavItem } from '@/ui/pages'
 import { t } from '@/locale'
 
 type Area = {
@@ -298,6 +298,15 @@ function Loading() {
   return <div className="spa-loading" role="status"><span>{t('Memuat…')}</span></div>
 }
 
+/**
+ * A page of the other area, reached by a router link, `navigate`, or `<Navigate>`: the URL is already the page's, so a
+ * reload opens it in its own bundle. The page left behind is unmounted by now, its unsaved-changes guard included.
+ */
+function LoadPage() {
+  useEffect(() => window.location.reload(), [])
+  return <Loading />
+}
+
 function LoadError() {
   const error = useRouteError()
   return <main className="mx-auto max-w-xl px-5 py-20"><Card><CardContent className="space-y-5"><h1 className="text-2xl font-semibold">{t('Halaman belum bisa dimuat.')}</h1><Alert variant="destructive"><AlertDescription>{error instanceof Error ? error.message : t('Terjadi kesalahan.')}</AlertDescription></Alert><div className="flex flex-wrap gap-3"><Button onClick={() => window.location.reload()}>{t('Coba lagi')}</Button><Button asChild variant="outline"><a href="/">{t('Kembali ke situs')}</a></Button></div></CardContent></Card></main>
@@ -344,7 +353,7 @@ export function mountArea(area: Area) {
       return { user: me.user! }
     },
     children: area.routes,
-  }])
+  }, ...otherAreaRoutes(areaName(area), window.location.pathname, LoadPage)])
   if (updates) {
     watchForUpdates(updates)
     // Once a newer build is live, the next change of page loads it: the URL is already the new page's.
