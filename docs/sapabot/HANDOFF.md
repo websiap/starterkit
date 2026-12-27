@@ -38,6 +38,9 @@ Waiting for the user: corrections to the example texts in `niche-examples.ts`.
 - **Agent state**: change it only through `updateState`, whose callback must not wait. Saving a copy read before an `await` is the bug that erased messages.
 - **A public try** serves the built app (`vite preview`), never the dev server, with `X_LOCAL_EXPLORER=false X_LOCAL_OBSERVABILITY=false`: otherwise `/cdn-cgi/local/explorer` hands the whole database to anyone, and request traces keep the bot token.
 - **Seen, not fixed**:
+  - The recurring jobs (nightly purge after 90 days, insights, follow-up, watchdog) start only when somebody opens `/app/improvements`: nothing else calls `sapabotEnsureJobs`.
+  - `countUse` counts a menu choice that calls the team or the AI twice.
+  - Kampanye says "tanpa biaya template" for customers of the last 23 hours; Meta charges for ordinary replies too since 2026-10-01.
   - The Telegram webhook takes in updates from anyone while no webhook secret is set, and the page calls the secret optional.
   - SapaBot does not call `setWebhook`: the user does it by hand. "Terhubung" on Koneksi Kanal says only that a token is saved.
   - A sticker, video, document, or location from Telegram is dropped: no answer, and nothing in the Inbox. A photo is in the Inbox as a line of text with a link that does not open.
