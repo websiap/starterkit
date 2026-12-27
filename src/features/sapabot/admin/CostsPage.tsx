@@ -102,7 +102,8 @@ export default function CostsPage() {
           </div>
           <p className="text-xs text-muted-foreground">
             Saat batas tercapai, analisis, pencarian perbaikan, dan tindak lanjut otomatis berhenti. Jawaban ke pelanggan mengikuti
-            pilihan Anda di Pengaturan: pakai model hemat, atau hentikan AI.
+            pilihan Anda di <a href="/app/agent?atur=koneksi" className="underline underline-offset-2">Agen Saya</a>: pakai model hemat, atau
+            hentikan AI.
           </p>
         </form>
       </div>

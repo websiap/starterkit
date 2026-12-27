@@ -76,6 +76,19 @@ export interface AgentBehaviorConfig {
   disabledTools: string[]
 }
 
+/** What everyone who signs in sees on Agen Saya. `values` holds `TEAM_KEYS` (agent/settings.ts) only. */
+export interface AgentSummary {
+  values: Record<string, string | number | boolean>
+  /** There is a key, and the monthly limit does not stop the AI. */
+  aiReady: boolean
+  disabledTools: string[]
+  allTools: string[]
+}
+
+export interface ConnectionCheck { name: string; ok: boolean; text: string }
+/** The answer of "Uji koneksi". `error` when there is nothing to ask. */
+export interface ConnectionTest { ok: boolean; error?: string; checks: ConnectionCheck[] }
+
 export interface PlaygroundMessage {
   role: 'user' | 'assistant'
   content: string
@@ -87,8 +100,8 @@ export interface PlaygroundInput {
 
 export interface PlaygroundResult {
   reply: string
-  provider: LlmProvider
-  modelId: string
+  /** For the Pemilik only. */
+  modelId?: string
   tier: ModelTier
   downgradedByBudget: boolean
   failedOver: boolean

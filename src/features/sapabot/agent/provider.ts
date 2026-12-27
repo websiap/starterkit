@@ -124,7 +124,7 @@ export function resolvePrimaryEndpoint(cfg: ResolvedAiConfig, tier: ModelTier): 
 export function noAiMessage(cfg: ResolvedAiConfig): string {
   return cfg.apiKey.trim()
     ? 'Batas biaya AI bulan ini sudah tercapai, jadi AI dihentikan. Pemilik bisa menaikkan batasnya di Biaya AI.'
-    : 'Kunci API penyedia AI belum diisi. Pemilik bisa mengisinya di Pengaturan, bagian Penyedia AI.'
+    : 'Kunci API penyedia AI belum diisi. Pemilik bisa mengisinya di Agen Saya, bagian Koneksi AI.'
 }
 
 /** Why analysis, improvements, and the follow-up may not ask the AI, or null. The limit stops them in both choices. */
@@ -135,6 +135,7 @@ export function backgroundRefusal(cfg: ResolvedAiConfig): string | null {
     : null
 }
 
+/** Null without a backup. What is still stored for one that was set to "Tidak ada" is not used. */
 export function resolveFallbackEndpoint(cfg: ResolvedAiConfig, tier: ModelTier): ResolvedEndpoint | null {
   if (cfg.fallbackProvider === 'none') return null
   const apiKey = cfg.fallbackApiKey.trim()

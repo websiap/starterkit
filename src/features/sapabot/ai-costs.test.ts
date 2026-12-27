@@ -36,8 +36,8 @@ beforeEach(async () => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-async function change(changes: Record<string, unknown>, section = 'sapabot-ai') {
-  expect((await call(`/api/admin/settings/${section}`, { method: 'PUT', cookie, body: { changes } })).status).toBe(200)
+async function change(changes: Record<string, unknown>) {
+  expect((await call('/api/admin/sapabot/agent/settings', { method: 'PUT', cookie, body: { changes } })).status).toBe(200)
 }
 const post = (path: string, body: unknown = {}, as = cookie) => call(`/api/${path}`, { method: 'POST', cookie: as, body })
 const report = async () => {
@@ -56,7 +56,7 @@ const missed = (question: string, id = question) => database(env).sapabotUpsertI
 describe('what counts', () => {
   it('names each use of the key in Biaya AI, and adds all of them up once', async () => {
     await saveTelegram()
-    await change({ 'sapabot.followupEnabled': true }, 'sapabot')
+    await change({ 'sapabot.followupEnabled': true })
     await idle('c1', ['user', 'owner', 'assistant'])
     await post('sapabot/insights/analyze')
     await post('sapabot/improvements/run')
@@ -118,7 +118,7 @@ describe('the limit', () => {
 
   it('leaves a customer their one follow-up for when there is money again', async () => {
     await saveTelegram()
-    await change({ 'sapabot.followupEnabled': true }, 'sapabot')
+    await change({ 'sapabot.followupEnabled': true })
     await change({ 'sapabot.aiMonthlyBudgetUsd': COST })
     for (const id of ['a', 'b']) {
       await idle(id)
@@ -230,7 +230,7 @@ describe('the buttons', () => {
     await idle('c', ['user', 'owner'])
     await change({ 'sapabot.aiApiKey': null })
     const noKey = await post(path)
-    expect([noKey.status, await noKey.json()]).toEqual([400, { error: 'Kunci API penyedia AI belum diisi. Pemilik bisa mengisinya di Pengaturan, bagian Penyedia AI.' }])
+    expect([noKey.status, await noKey.json()]).toEqual([400, { error: 'Kunci API penyedia AI belum diisi. Pemilik bisa mengisinya di Agen Saya, bagian Koneksi AI.' }])
     await change({ 'sapabot.aiApiKey': 'sk-wrong' })
     ai = () => Response.json({ error: { message: 'Incorrect API key provided: sk-wrong' } }, { status: 401 })
     const refused = await post(path)

@@ -13,8 +13,9 @@ import { acknowledgeTelegramPress } from '../channels/telegram'
 import { transcribeAudio } from '../media/transcribe'
 import { applyBudgetGuard, costOfUsage } from '../pricing'
 import { chunkReply } from '../replies/chunker'
+import { plainReply } from '../replies/plain'
 import { completeWithFailover, type ChatMessage } from './client'
-import { attachmentsNote, buildSystemPrompt, chatHistory, fixedRepliesNote } from './prompt'
+import { attachmentsNote, buildSystemPrompt, chatHistory, customerMemory, fixedRepliesNote } from './prompt'
 import { resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from './provider'
 import { enabledToolDefinitions, executeTool } from './tools'
 
@@ -339,12 +340,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       enabledTools: tools.map(t => t.function.name),
       learnedLessons,
     })
-    const systemBlocks = [systemPrompt]
-    if (customerFacts.length > 0) {
-      systemBlocks.push(
-        `<memori_pelanggan>\nFakta pelanggan dari percakapan sebelumnya:\n${customerFacts.map(f => `- ${f}`).join('\n')}\n</memori_pelanggan>`,
-      )
-    }
+    const systemBlocks = [systemPrompt, ...customerMemory(customerFacts)]
 
     // The turn's messages come last, once. Customer messages written since are answered in the next turn, unless a fixed
     // reply answered them already: then both are history.
@@ -377,7 +373,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
         usedModelId = res.modelId
 
         if (res.toolCalls.length === 0) {
-          assistantText = res.content.trim()
+          assistantText = plainReply(res.content)
           break
         }
 

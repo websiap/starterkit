@@ -78,7 +78,7 @@ export default function Overview() {
             )}
             <span className="font-medium">
               {!canAnswer
-                ? 'API key penyedia AI belum diatur — bot belum dapat membalas otomatis.'
+                ? `Kunci penyedia AI belum diisi, jadi bot belum bisa membalas.${isOwner ? '' : ' Minta Pemilik mengisinya.'}`
                 : status.botPaused
                   ? 'Bot sedang dijeda secara global.'
                   : status.connectedChannels === 0
@@ -89,9 +89,9 @@ export default function Overview() {
             </span>
           </div>
           <div className="flex items-center gap-2">
-            {!status.aiConfigured && (
+            {isOwner && !status.aiConfigured && (
               <Button asChild size="sm" variant="outline">
-                <Link to="/app/agent">Atur Model AI</Link>
+                <Link to="/app/agent?atur=koneksi">Hubungkan AI</Link>
               </Button>
             )}
             {isOwner && canAnswer && status.connectedChannels === 0 && (
@@ -126,7 +126,7 @@ export default function Overview() {
           <h2 className="text-sm font-semibold">Langkah Cepat Mulai Pakai SapaBot</h2>
           <div className="grid gap-3 md:grid-cols-3">
             <Link
-              to="/app/agent"
+              to={isOwner && !status.aiConfigured ? '/app/agent?atur=koneksi' : '/app/agent'}
               className="flex items-start gap-2.5 rounded-md border p-3 text-sm transition hover:border-primary hover:bg-primary/5"
             >
               {status.aiConfigured ? (
@@ -135,9 +135,9 @@ export default function Overview() {
                 <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               )}
               <div>
-                <p className="font-medium">1. Atur Penyedia AI</p>
+                <p className="font-medium">1. Hubungkan AI</p>
                 <p className="text-xs text-muted-foreground">
-                  {status.aiConfigured ? 'API key AI sudah tersimpan.' : 'Isi API key AI & uji langsung di Agen Saya.'}
+                  {status.aiConfigured ? 'Kunci AI sudah tersimpan.' : isOwner ? 'Isi kunci dari penyedia AI, lalu uji koneksinya.' : 'Hanya Pemilik yang bisa mengisi kunci AI.'}
                 </p>
               </div>
             </Link>

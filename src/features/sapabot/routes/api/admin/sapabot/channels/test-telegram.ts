@@ -6,7 +6,7 @@ import { notifyOwnerTelegram } from '@/features/sapabot/channels/telegram'
 export const POST: Handler<Env> = async (c) => {
   const cfg = await database(c.env).sapabotChannelConfig()
   if (!cfg.telegramBotToken || !cfg.ownerTelegramChatId) {
-    return c.json({ ok: false, error: 'Telegram Bot Token dan Chat ID Pemilik harus diisi di Pengaturan.' })
+    return c.json({ ok: false, error: 'Telegram Bot Token dan Chat ID Pemilik harus diisi di Koneksi Kanal.' })
   }
   try {
     await notifyOwnerTelegram(cfg, '✅ Tes notifikasi SapaBot berhasil! Alert handoff dan koneksi GOWA akan dikirim ke sini.')

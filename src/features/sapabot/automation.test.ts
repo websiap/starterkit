@@ -10,7 +10,7 @@ import { PURGE_AGE_MS } from './automation/db'
 import { saveTelegram } from './testing'
 
 async function configureFakeAi(cookie: string) {
-  await call('/api/admin/settings/sapabot-ai', {
+  await call('/api/admin/sapabot/agent/settings', {
     method: 'PUT',
     cookie,
     body: { changes: { 'sapabot.aiProvider': 'openai', 'sapabot.aiApiKey': 'sk-test-auto' } },
@@ -130,7 +130,7 @@ describe('sapabot Phase 6 automation (insights, flywheel, follow-up, watchdog, p
   it('sends at most one follow-up per hot conversation within 3–20h window', async () => {
     const { cookie } = await bootstrapAdmin()
     await configureFakeAi(cookie)
-    await call('/api/admin/settings/sapabot', {
+    await call('/api/admin/sapabot/agent/settings', {
       method: 'PUT',
       cookie,
       body: { changes: { 'sapabot.followupEnabled': true } },

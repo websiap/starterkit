@@ -1,10 +1,12 @@
 // SQL and domain rules for SapaBot. Runs only inside the Durable Object `Db`.
 import { enqueueMail, mailEnabled } from '@/features/mail/server'
 import { getSetting } from '@/features/settings/read'
+import { validateSetting } from '@/features/settings/contract'
 import { getSecret } from '@/features/settings/server'
 import type { RpcContext } from '@/server/plugin'
 import type {
   AgentBehaviorConfig,
+  AgentSummary,
   BotLanguage,
   BotTone,
   CalcomConfig,
@@ -17,6 +19,7 @@ import type {
   ResolvedAiConfig,
   SapabotStatus,
 } from './contract'
+import { agentRegistry, TEAM_KEYS, AI_KEYS } from './agent/settings'
 import { enqueueJob } from './jobs'
 import { activeEntries } from './auto/server'
 import { listAiPrices, monthAiCostUsd } from './ai-usage'
@@ -56,6 +59,31 @@ export async function getAiConfig(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env
   }
 }
 
+const AI_FIELDS = {
+  'sapabot.aiProvider': 'provider', 'sapabot.aiBaseUrl': 'baseUrl', 'sapabot.aiApiKey': 'apiKey',
+  'sapabot.aiModelFast': 'modelFast', 'sapabot.aiModelSmart': 'modelSmart', 'sapabot.aiModelOverride': 'modelOverride',
+  'sapabot.aiTemperature': 'temperature', 'sapabot.aiFallbackProvider': 'fallbackProvider', 'sapabot.aiFallbackBaseUrl': 'fallbackBaseUrl',
+  'sapabot.aiFallbackApiKey': 'fallbackApiKey', 'sapabot.aiGatewayToken': 'gatewayToken',
+  'sapabot.aiMonthlyBudgetUsd': 'monthlyBudgetUsd', 'sapabot.aiOverBudget': 'overBudget',
+} as const satisfies Record<(typeof AI_KEYS)[number], keyof ResolvedAiConfig>
+
+/** The AI settings with the unsaved `changes` of the open form over them, for "Uji koneksi". The checks are those of a save. */
+export async function draftAiConfig(
+  ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>, changes: unknown,
+): Promise<{ cfg: ResolvedAiConfig } | { errors: Record<string, string> }> {
+  const cfg = await getAiConfig(ctx)
+  const errors: Record<string, string> = {}
+  for (const [key, raw] of Object.entries(changes && typeof changes === 'object' ? changes : {})) {
+    const field = Object.hasOwn(AI_FIELDS, key) ? AI_FIELDS[key as keyof typeof AI_FIELDS] : undefined
+    const definition = agentRegistry.settings[key as keyof typeof agentRegistry.settings]
+    if (!field || !definition) { errors[key] = 'Pengaturan tidak dikenal.'; continue }
+    const checked = raw === null ? { ok: true as const, value: definition.default ?? '' } : validateSetting(definition, raw)
+    if (checked.ok) Object.assign(cfg, { [field]: checked.value })
+    else errors[key] = checked.error
+  }
+  return Object.keys(errors).length ? { errors } : { cfg }
+}
+
 /** Whether the AI can answer a message: there is a key, and the budget does not stop it (SPEC 7.6). */
 export async function hasAi({ sql, storage, env }: Pick<RpcContext, 'sql' | 'storage' | 'env'>, now = Date.now()): Promise<boolean> {
   if (!(await getSecret(storage, env, 'sapabot.aiApiKey'))?.trim()) return false
@@ -81,6 +109,14 @@ export function getAgentBehavior(sql: SqlStorage): AgentBehaviorConfig {
     customInstructions: getSetting(sql, 'sapabot.customInstructions'),
     systemPromptOverride: getSetting(sql, 'sapabot.systemPromptOverride'),
     disabledTools: splitCsv(getSetting(sql, 'sapabot.disabledTools')),
+  }
+}
+
+export async function getAgentSummary(ctx: Pick<RpcContext, 'sql' | 'storage' | 'env'>): Promise<Omit<AgentSummary, 'allTools'>> {
+  return {
+    values: Object.fromEntries(TEAM_KEYS.map(key => [key, getSetting(ctx.sql, key)])),
+    aiReady: await hasAi(ctx),
+    disabledTools: splitCsv(getSetting(ctx.sql, 'sapabot.disabledTools')),
   }
 }
 

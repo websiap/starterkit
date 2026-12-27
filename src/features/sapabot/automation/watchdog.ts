@@ -24,7 +24,7 @@ export async function checkBotHealth(
     chCfg,
     {
       subject: `[SapaBot] Peringatan Kesehatan Bot (${failures} kegagalan)`,
-      body: `Terdeteksi ${failures} balasan bot gagal dalam 30 menit terakhir. Periksa kuota/API key penyedia AI Anda atau jeda bot sementara di Pengaturan.`,
+      body: `Terdeteksi ${failures} balasan bot gagal dalam 30 menit terakhir. Periksa saldo dan kunci penyedia AI Anda dengan "Uji koneksi" di Agen Saya, atau jeda bot di halaman itu.`,
     },
     opts.fetchImpl,
   )

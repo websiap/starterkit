@@ -44,7 +44,7 @@ describe('sapabot inbox, leads, tickets, niche packs, and CSV export', () => {
 
   it('manages leads, applies niche pack labels, and exports formula-safe CSV', async () => {
     const { cookie } = await bootstrapAdmin()
-    await call('/api/admin/settings/sapabot', {
+    await call('/api/admin/sapabot/agent/settings', {
       method: 'PUT',
       cookie,
       body: { changes: { 'sapabot.niche': 'kuliner' } },

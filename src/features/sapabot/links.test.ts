@@ -5,8 +5,11 @@ import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
+import Agent from './app/AgentPage'
 import Inbox from './app/InboxPage'
 import Overview from './app/Overview'
+import { registry } from '@/features/settings/registry'
+import { agentRegistry, TEAM_KEYS } from './agent/settings'
 import type { SapabotStatus } from './contract'
 
 const SOURCES = import.meta.glob<string>(['./**/*.{ts,tsx}', '!./**/*.test.ts'], { query: '?raw', import: 'default', eager: true })
@@ -48,17 +51,33 @@ describe('pages for the Pemilik only', () => {
     botName: 'Sari', businessName: 'Toko', aiConfigured: true, autoReplies: 0, connectedChannels: 0, kbDocs: 0, catalogItems: 0, botPaused: false,
     telegramSilent: true, conversations: 0, leads: 0, openTickets: 0, monthSpentUsd: 0, monthlyBudgetUsd: 0, ...changes,
   })
-  const linksOf = (page: ComponentType, role: 'admin' | 'member') => {
+  const render = (page: ComponentType, role: 'admin' | 'member') => {
     const client = new QueryClient()
     client.setQueryData(['sapabot', 'status'], status({}))
-    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, createElement(Routes, null,
+    const valueOf = (key: string) => (registry.settings[key as keyof typeof registry.settings] as { default?: string }).default
+    client.setQueryData(['sapabot', 'agent-config'], { values: Object.fromEntries(TEAM_KEYS.map(key => [key, valueOf(key)])), aiReady: false, disabledTools: [], allTools: ['searchKb'] })
+    if (role === 'admin') {
+      client.setQueryData(['sapabot', 'agent-settings'], { settings: Object.fromEntries(Object.entries(agentRegistry.settings).map(([key, { type }]) =>
+        [key, type === 'secret' ? { secret: true, configured: false } : { value: valueOf(key), isDefault: true }])) })
+    }
+    return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, createElement(Routes, null,
       createElement(Route, { element: createElement(Outlet, { context: { user: { role } } }) }, createElement(Route, { path: '*', element: createElement(page) }))))))
-    return [...html.matchAll(/href="(\/admin[^"]*)"/g)].map(match => match[1])
   }
+  const linksOf = (page: ComponentType, role: 'admin' | 'member') => [...render(page, role).matchAll(/href="(\/admin[^"]*)"/g)].map(match => match[1])
 
   it('are linked for the Pemilik, and not for the Tim CS, who may not open them', () => {
     const channels = '/admin/sapabot/channels'
     expect([linksOf(Overview, 'admin'), linksOf(Overview, 'member')]).toEqual([[channels, channels, channels, '/admin/sapabot/costs'], []])
     expect([linksOf(Inbox, 'admin'), linksOf(Inbox, 'member')]).toEqual([[channels], []])
+    expect([linksOf(Agent, 'admin'), linksOf(Agent, 'member')]).toEqual([[channels], []])
+  })
+
+  it('and Agen Saya can only be read by the Tim CS', () => {
+    const buttons = (role: 'admin' | 'member') => [...render(Agent, role).matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(match => match[1]!.replace(/<[^>]*>/g, ''))
+    expect(buttons('admin')).toEqual(['Jeda bot', 'Isi kunci AI', 'Ubah', 'Ubah', 'Ubah', 'Ubah', '', 'Kirim'])
+    // Both work for them: the server lets the team pause the bot and try it.
+    expect(buttons('member')).toEqual(['Jeda bot', 'Kirim'])
+    expect(render(Agent, 'member')).toContain('AI belum siap')
+    expect(render(Agent, 'member')).not.toMatch(/Kunci API|System prompt|Koneksi AI/)
   })
 })

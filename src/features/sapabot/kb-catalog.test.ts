@@ -60,7 +60,7 @@ describe('sapabot KB chunking, FTS5, and hybrid Vectorize', () => {
   it('syncs vectors and fuses FTS5 + semantic rankings when semantic search is enabled', async () => {
     const { cookie } = await bootstrapAdmin()
     // Enable semantic search setting via admin settings API
-    const setRes = await call('/api/admin/settings/sapabot-ai', {
+    const setRes = await call('/api/admin/settings/sapabot', {
       method: 'PUT',
       cookie,
       body: { changes: { 'sapabot.semanticSearch': true } },

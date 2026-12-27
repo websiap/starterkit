@@ -17,7 +17,8 @@ import * as campaigns from './campaigns'
 import * as costs from './costs'
 import { recordAiUsage } from './ai-usage'
 import { getSetting } from '@/features/settings/read'
-import { putSetting } from '@/features/settings/server'
+import { adminSettings, putSetting, saveSettings } from '@/features/settings/server'
+import { AGENT_SECTION, agentRegistry } from './agent/settings'
 import type {
   AiCall,
   AiPriceRow,
@@ -67,6 +68,12 @@ const plugin = definePlugin({
   rpc: {
     sapabotStatus: read(ctx => sapabot.getStatus(ctx)),
     sapabotAiConfig: read(ctx => sapabot.getAiConfig(ctx)),
+    sapabotDraftAiConfig: read((ctx, changes: unknown) => sapabot.draftAiConfig(ctx, changes)),
+    sapabotAgentSummary: read(ctx => sapabot.getAgentSummary(ctx)),
+    sapabotAgentSettings: read(({ storage, env }, token: string | null) => adminSettings(storage, env, token, agentRegistry)),
+    sapabotSaveAgentSettings: write(({ storage, env }, token: string | null, changes: unknown) =>
+      saveSettings(storage, env, token, AGENT_SECTION, changes, agentRegistry),
+    ),
     sapabotAgentBehavior: read(({ sql }) => sapabot.getAgentBehavior(sql)),
     sapabotChannelConfig: read(ctx => sapabot.getChannelConfig(ctx)),
     sapabotCalcomConfig: read(ctx => sapabot.getCalcomConfig(ctx)),

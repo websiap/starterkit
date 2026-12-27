@@ -6,6 +6,7 @@ import { BackgroundAi } from '../agent/ask'
 import { buildSystemPrompt } from '../agent/prompt'
 import { sendChannelReply } from '../channels/sender'
 import type { ChannelId } from '../contract'
+import { plainReply } from '../replies/plain'
 
 export async function runFollowups(
   env: Cloudflare.Env,
@@ -54,13 +55,16 @@ export async function runFollowups(
 
       const res = await ai.ask([{
         role: 'user',
-        content: `${hint}\nRiwayat singkat:\n${transcript}\n\nTulis SATU pesan tindak lanjut yang sangat singkat (1–2 kalimat), sopan, tidak memaksa, dalam bahasa Indonesia untuk menanyakan apakah masih ada yang bisa dibantu.`,
-      }], { temperature: 0.4, maxTokens: 150, system: [buildSystemPrompt(behavior)] })
+        content: `Riwayat singkat:\n${transcript}`,
+      }], {
+        temperature: 0.4, maxTokens: 150,
+        system: [buildSystemPrompt(behavior), `Tugas dari aplikasi: ${hint} Tulis SATU pesan tindak lanjut yang sangat singkat (1–2 kalimat), sopan, tidak memaksa, dalam bahasa Indonesia untuk menanyakan apakah masih ada yang bisa dibantu. Tulis pesannya saja.`],
+      })
       if (!res) {
         errors++
         continue
       }
-      const text = res.content.trim()
+      const text = plainReply(res.content)
       if (!text) {
         skipped++
         continue

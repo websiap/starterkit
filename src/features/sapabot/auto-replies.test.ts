@@ -36,7 +36,7 @@ const inDb = <T>(run: (sql: SqlStorage) => T) => runInDurableObject(database(env
 describe('examples per kind of business (TC-32)', () => {
   it.each(Object.keys(NICHE_PACKS))('adds a menu for %s, switched off until its gaps are filled', async (niche) => {
     const { cookie } = await bootstrapAdmin()
-    expect((await call('/api/admin/settings/sapabot', { method: 'PUT', cookie, body: { changes: { 'sapabot.niche': niche } } })).status).toBe(200)
+    expect((await call('/api/admin/sapabot/agent/settings', { method: 'PUT', cookie, body: { changes: { 'sapabot.niche': niche } } })).status).toBe(200)
     expect((await send(cookie, 'GET', '')).json).toEqual({ items: [], exampleFor: NICHE_PACKS[niche as NicheId].label })
     const staff = await accountSession(cookie, 'staf-cs')
     // A double click adds one set.

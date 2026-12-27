@@ -125,7 +125,7 @@ export default function KbPage() {
   async function toggleSemantic() {
     if (!semantic) return
     try {
-      await request('/api/admin/settings/sapabot-ai', 'PUT', {
+      await request('/api/admin/settings/sapabot', 'PUT', {
         changes: { 'sapabot.semanticSearch': !semantic.enabled },
       })
       toast.success(!semantic.enabled ? 'Pencarian semantik (Vectorize) diaktifkan.' : 'Pencarian semantik dinonaktifkan.')

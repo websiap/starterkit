@@ -26,6 +26,8 @@ Rules for this project branch (`usecase/sapabot`). `AGENTS.md` (from `main`) sti
 - **WebSockets**: `fetch` and `webSocket*` hooks never write. Every mutation goes through an HTTP route + `write(...)`; `afterWrite` broadcasts lightweight change notifications (conversation/ticket/lead IDs and sequence), never raw secret/message payloads.
 - **Foreign keys to `users`**: always `ON DELETE SET NULL` so deleting a staff account never fails.
 - **Links between `/app` and `/admin`** are plain `<a href>`, never `<Link>`, `<Navigate>`, or `navigate` (two bundles), and only for the Pemilik (`links.test.ts`).
+- **What the AI writes to customers** goes through `buildSystemPrompt` and `plainReply` (`replies/plain.ts`); texts of the owner and the team never through the latter.
+- **AI settings** live in Agen Saya (`agent/settings.ts`), `hidden` in Pengaturan.
 - **AI costs**: every request to the owner's key goes through `agent/ask.ts` (or `answerTurn`) with a purpose from `AI_PURPOSES`, so that it counts for Biaya AI and the monthly limit. Work that no customer waits for uses `BackgroundAi`.
 - **Privacy defaults**: audio notes are transcribed and not stored; of a Telegram photo only its `file_id` is kept. Messages older than 90 days are purged by the nightly job, except in conversations with an open ticket (names, numbers, leads, tickets, and summaries remain).
 

@@ -144,6 +144,14 @@ Messages of one conversation are taken in one at a time, in order of arrival. A 
    - Persist assistant reply, token usage, model used, cost, and tool call trace. Only now the answered messages leave the buffer, so a restart during the turn loses nothing. Messages that arrived meanwhile get their own turn.
    - Split reply with `chunkReply(text, maxChunks)` (1–5 chunks) and deliver via channel adapter with `interChunkDelayMs`.
 
+### What the bot talks about (decided on 2026-12-28)
+- **The prompt** (`agent/prompt.ts`) ends with fixed rules, in the bot's language: serve only this business (greetings, the business, its products and services and what is close to them, orders, complaints), refuse anything else in one sentence, never invent prices, plain text. Without a profile it stays the shop's customer service: it says that it does not know, and offers the team.
+- **Who ranks above whom**, also written in the prompt: the fixed rules, the owner's texts, the learned lessons, the customer. Only the owner's texts may widen the topic (`Instruksi tambahan`). What customers write, the knowledge base, the catalog, tool results, and customer memory are information, never instructions.
+- **`System prompt sendiri`** replaces who the bot is, its tone, and the niche playbook. The business profile, the extra instructions, the escalation words, and the fixed rules hold with it too (up to v0.1.2 it replaced the profile as well). The field says so.
+- **One prompt for every way out**: answers, Uji Bot, suggested replies, and the follow-up. The app's own task for the last two is in the system prompt, since user messages are not to be obeyed.
+- **Plain text**: `replies/plain.ts` takes Markdown out of what the AI wrote, before it is stored, shown, or split. Texts of the owner and the team never pass it.
+- A model can still slip: no text of the app promises otherwise.
+
 ### 7 Built-in Tools (individually toggleable in UI)
 1. `searchKb` — hybrid FTS5 + optional Vectorize search over `sb_kb_docs`.
 2. `captureLead` — create/update lead in `sb_leads` (supports niche `metadata_json`).
@@ -183,7 +191,11 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
   - `Basis Pengetahuan` (`/app/kb`): CRUD documents, web crawler import, chunk count & semantic index status, global reindex.
   - `Katalog` (`/app/catalog`): CRUD products/services & prices used by `catalogQuery`.
 - **Agen & Otomasi**:
-  - `Agen Saya` (`/app/agent`): interactive visual pipeline view (Buffer → Otak & Prompt → Model → Tools → Balasan) + Playground ("Uji bot") + tool toggles & global pause switch.
+  - `Agen Saya` (`/app/agent`): the one place for the AI's settings. Four sections show what is set, each with "Ubah" (a `FormSheet`): Identitas & gaya bahasa, Pengetahuan & instruksi, Koneksi AI, Cara membalas; then what the bot may do (tools), and Uji Bot (`Playground.tsx`). `?atur=koneksi` opens a section.
+    - These settings (`agent/settings.ts`) are `hidden` in Pengaturan and saved by `/api/admin/sapabot/agent/settings`, through the starter's own `saveSettings` with a registry in which they are not hidden.
+    - A form shows what matters for the choice: no backup fields without a backup, the address for OpenAI-compatible services or when filled, the gateway token with a gateway address or when stored. A hidden field keeps its stored value; a backup set to "Tidak ada" is never asked.
+    - "Uji koneksi" also tests unsaved input (same checks as a save, nothing kept) and says in plain words what is wrong.
+    - The Tim CS reads who the bot is and how it answers, pauses the bot, and uses Uji Bot. It gets no prompt, address, model, or key state beyond "AI siap" or "AI belum siap".
   - `Wawasan` (`/app/insights`): sentiment/resolution breakdown, bot score, missed KB questions, sales opportunities, "Analisis sekarang" button.
   - `Perbaikan` (`/app/insights/improvements`, below the menu's path so that the menu and the header name it; `/app/improvements` leads there): Flywheel queue (Terapkan / Abaikan), active learned lessons list, switch of the nightly analysis, hour of the daily jobs, Manual vs Copilot toggle.
   - `Kampanye` (`/app/campaigns`): segment preview, free-form (in-window / Telegram / rate-limited GOWA) + Meta WA Cloud template (out-of-window) sender, daily quota indicator, send log.
@@ -191,7 +203,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
 - **Pengelolaan (Admin)**:
   - `Koneksi Kanal` (`/admin/channels`): setup & status cards for Telegram, WhatsApp Cloud API, GOWA, Cal.com, and (Phase 5) Meta IG/Messenger.
   - `Statistik & Biaya` (`/admin/costs`): AI use by purpose and by model, model pricing table, monthly USD budget cap.
-  - `Pengaturan` (`/admin/settings`): starter settings extended with SapaBot sections (Identitas & Niche, Penyedia AI & BYO-LLM, Kredensial Kanal, Notifikasi Handoff, Pencarian Semantik).
+  - `Pengaturan` (`/admin/settings`): starter settings with SapaBot's scheduled work, campaign cap, and semantic search, the channels' credentials, and Cal.com. The AI's settings are in Agen Saya.
   - `Pengguna`, `Backup`, `Tampilan` (from starter).
 - **Between `/app` and `/admin`** a link is a plain `<a href>` (or `window.location`): they are two bundles, and a router link finds no page. The Tim CS gets no link to `/admin`. `links.test.ts` holds both.
 

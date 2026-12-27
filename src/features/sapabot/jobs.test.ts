@@ -66,7 +66,7 @@ describe('the nightly analysis', () => {
   const HOUR = 3_600_000
   /** A conversation to grade, a team reply to learn from, a proposal that Copilot would apply, and an old message. */
   const prepare = async (cookie: string) => {
-    await call('/api/admin/settings/sapabot-ai', { method: 'PUT', cookie, body: { changes: { 'sapabot.aiProvider': 'openai', 'sapabot.aiApiKey': 'sk-test' } } })
+    await call('/api/admin/sapabot/agent/settings', { method: 'PUT', cookie, body: { changes: { 'sapabot.aiProvider': 'openai', 'sapabot.aiApiKey': 'sk-test' } } })
     await call('/api/sapabot/improvements/autonomy', { method: 'PUT', cookie, body: { level: 'copilot' } })
     await database(env).sapabotCreateSuggestion({ kind: 'leccion', fingerprint: 'f', title: 'Sebut jam buka', payload: { lesson: 'Sebut jam buka' } })
     await inDatabase(({ sql }) => {

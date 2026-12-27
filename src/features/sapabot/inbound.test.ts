@@ -97,18 +97,18 @@ beforeEach(async () => {
     throw new Error(`Unexpected request to ${url}`)
   })
   cookie = (await bootstrapAdmin()).cookie
-  await settings('sapabot-ai', { 'sapabot.aiProvider': 'openai', 'sapabot.aiApiKey': 'sk-test' })
+  await settings('agent', { 'sapabot.aiProvider': 'openai', 'sapabot.aiApiKey': 'sk-test' })
   await saveTelegram()
   await settings('sapabot-channels', {
     'sapabot.waPhoneNumberId': '1', 'sapabot.waAccessToken': 'wa-token', 'sapabot.waAppSecret': SECRET,
     'sapabot.gowaBaseUrl': 'https://gowa.example.com', 'sapabot.gowaWebhookSecret': SECRET,
   })
-  await settings('sapabot', { 'sapabot.bufferSeconds': 60 })
+  await settings('agent', { 'sapabot.bufferSeconds': 60 })
 })
 afterEach(() => vi.unstubAllGlobals())
 
 async function settings(section: string, changes: Record<string, unknown>) {
-  const response = await call(`/api/admin/settings/${section}`, { method: 'PUT', cookie, body: { changes } })
+  const response = await call(section === 'agent' ? '/api/admin/sapabot/agent/settings' : `/api/admin/settings/${section}`, { method: 'PUT', cookie, body: { changes } })
   expect(response.status).toBe(200)
 }
 
@@ -400,7 +400,7 @@ describe('pauses', () => {
   })
 
   it('stores messages under the global pause and sends nothing (TC-07)', async () => {
-    await settings('sapabot', { 'sapabot.botPaused': true })
+    await database(env).sapabotSetGlobalPause(true)
     await say('global', 'Halo')
     await answer('global')
     expect(await thread('global')).toEqual(['user: Halo'])
@@ -690,7 +690,7 @@ describe('auto replies', () => {
   it.each(['conversation', 'global'])('sends nothing under a %s pause, and counts nothing (TC-07)', async kind => {
     const { id } = await entry({ isWelcome: true })
     const user = `fixed-paused-${kind}`
-    if (kind === 'global') await settings('sapabot', { 'sapabot.botPaused': true })
+    if (kind === 'global') await database(env).sapabotSetGlobalPause(true)
     else await database(env).sapabotSetConvPaused((await conversation(user)).id, Date.now() + 60_000)
     await say(user, 'harga?')
     expect(await answer(user)).toBe(false)
@@ -1199,7 +1199,7 @@ describe('buttons and lists on WhatsApp', () => {
 describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
   const HUMAN = 'Baik, tim kami akan membalas di sini.'
   const FALLBACK = 'Maaf, kami belum bisa menjawab pesan ini secara otomatis. Tim kami akan membalas secepatnya.'
-  const withoutKey = () => settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+  const withoutKey = () => settings('agent', { 'sapabot.aiApiKey': null })
   /** Writes on Telegram, and gives what the customer got at once. */
   const tell = async (user: string, text: string) => {
     const before = sent.length
@@ -1336,13 +1336,13 @@ describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
   })
 
   it('stops the AI at the budget only when the owner chose so (TC-23)', async () => {
-    await settings('sapabot-ai', { 'sapabot.aiMonthlyBudgetUsd': 1 })
+    await settings('agent', { 'sapabot.aiMonthlyBudgetUsd': 1 })
     await database(env).sapabotRecordAiUsage('answer', [{ model: 'gpt-4o', usage: { input: 400_000, cached: 0, output: 0 } }])
     await tell('budget', 'ada diskon?')
     await answer('budget')
     expect(got('budget')).toEqual(['Baik, Kak.'])
 
-    await settings('sapabot-ai', { 'sapabot.aiOverBudget': 'stop' })
+    await settings('agent', { 'sapabot.aiOverBudget': 'stop' })
     await tell('budget', 'ada promo?')
     await answer('budget')
     expect(got('budget')).toEqual(['Baik, Kak.', FALLBACK])
@@ -1369,9 +1369,9 @@ describe('calling the team, and no AI (SPEC 7.5 and 7.6)', () => {
     await shop()
     expect(await (await call('/api/sapabot/status', { cookie })).json()).toMatchObject({ aiConfigured: false, autoReplies: 4, connectedChannels: 3 })
     const member = await accountSession(cookie, 'staf-cs')
-    const change = (section: string, changes: unknown) => call(`/api/admin/settings/${section}`, { method: 'PUT', cookie: member, body: { changes } })
-    expect((await change('sapabot', { 'sapabot.fallbackMessage': 'x' })).status).toBe(403)
-    expect((await change('sapabot-ai', { 'sapabot.aiOverBudget': 'stop' })).status).toBe(403)
+    const change = (changes: unknown) => call('/api/admin/sapabot/agent/settings', { method: 'PUT', cookie: member, body: { changes } })
+    expect((await change({ 'sapabot.fallbackMessage': 'x' })).status).toBe(403)
+    expect((await change({ 'sapabot.aiOverBudget': 'stop' })).status).toBe(403)
   })
 })
 
@@ -1449,7 +1449,7 @@ describe('the preview (SPEC 7.8)', () => {
     ['without', ['Halo, ada diskon?', '2', '0', '1', 'saya mau refund', 'menu']],
   ])('gives what a real message gives, and changes nothing, %s AI (TC-28)', async (ai, says) => {
     await shop()
-    if (ai === 'without') await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+    if (ai === 'without') await settings('agent', { 'sapabot.aiApiKey': null })
     let state: PreviewState | null = null
     const previewed: string[][] = []
     const before = await all()
@@ -1687,7 +1687,7 @@ describe('what the bot cannot read: stickers, photos, files', () => {
     expect(sent).toEqual([])
     expect(await thread('att-pause')).toEqual(['user: (pelanggan mengirim stiker)'])
 
-    await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+    await settings('agent', { 'sapabot.aiApiKey': null })
     await conversation('att-wait')
     await say('att-wait', 'ada diskon?')
     await sendTelegram('att-wait', { sticker: {} })
@@ -1766,7 +1766,7 @@ describe('what the bot cannot read: stickers, photos, files', () => {
 describe('asking for a person', () => {
   it.each(['hubungi admin', 'Mau bicara sama admin', 'minta CS', 'ngomong sama orang dong', 'admin dong', 'mau ngobrol sama manusia, bukan bot'])(
     'calls the team for "%s"', async text => {
-      await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+      await settings('agent', { 'sapabot.aiApiKey': null })
       await say('person', text)
       expect(sent.at(-1)!.text).toBe('Baik, tim kami akan membalas di sini.')
       expect(await inDatabase(({ sql }) => sql.exec('SELECT count(*) AS n FROM sb_tickets').one().n)).toBe(1)
@@ -1774,15 +1774,15 @@ describe('asking for a person', () => {
 
   it.each(['biaya admin berapa', 'gratis biaya admin dong', 'saya bicara sama orang tua dulu ya', 'saya admin toko sebelah', 'pesan 2 cs', 'Halo admin'])(
     'calls nobody for "%s"', async text => {
-      await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
+      await settings('agent', { 'sapabot.aiApiKey': null })
       await say('no-person', text)
       expect(sent).toEqual([])
       expect(await inDatabase(({ sql }) => sql.exec('SELECT count(*) AS n FROM sb_tickets').one().n)).toBe(0)
     })
 
   it('takes the words of the owner instead of the default ones', async () => {
-    await settings('sapabot-ai', { 'sapabot.aiApiKey': null })
-    await settings('sapabot', { 'sapabot.escalationKeywords': 'biaya admin' })
+    await settings('agent', { 'sapabot.aiApiKey': null })
+    await settings('agent', { 'sapabot.escalationKeywords': 'biaya admin' })
     await say('own-words', 'hubungi admin')
     expect(sent).toEqual([])
     await say('own-words', 'biaya admin berapa')

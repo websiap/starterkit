@@ -2,10 +2,11 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { parsePlaygroundInput, type ModelTier, type PlaygroundResult } from '@/features/sapabot/contract'
-import { askAi, finishAnyway } from '@/features/sapabot/agent/ask'
+import { askAi, finishAnyway, providerProblem } from '@/features/sapabot/agent/ask'
 import { buildSystemPrompt } from '@/features/sapabot/agent/prompt'
 import { noAiMessage, resolveFallbackEndpoint, resolvePrimaryEndpoint, selectTier } from '@/features/sapabot/agent/provider'
 import { applyBudgetGuard, costOfUsage } from '@/features/sapabot/pricing'
+import { plainReply } from '@/features/sapabot/replies/plain'
 
 /** "Uji bot": interactive playground using SapaBot's real prompt, tier selector, budget guard, and failover. */
 export const POST: Handler<Env> = async (c) => {
@@ -57,9 +58,8 @@ export const POST: Handler<Env> = async (c) => {
     ))
     const costUsd = costOfUsage(res.modelId, res.usage, aiCfg.customPrices)
     const payload: PlaygroundResult = {
-      reply: res.content.trim() || '(Model tidak mengembalikan teks.)',
-      provider: res.provider,
-      modelId: res.modelId,
+      reply: plainReply(res.content) || '(Model tidak mengembalikan teks.)',
+      ...(c.get('user').role === 'admin' && { modelId: res.modelId }),
       tier,
       downgradedByBudget: budget.downgraded,
       failedOver: res.failedOver,
@@ -69,9 +69,7 @@ export const POST: Handler<Env> = async (c) => {
     }
     return c.json(payload)
   } catch (error) {
-    return c.json(
-      { error: `Gagal memproses uji bot: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500) },
-      502,
-    )
+    console.error('[sapabot/playground] AI failed:', error)
+    return c.json({ error: providerProblem(error) }, 502)
   }
 }
