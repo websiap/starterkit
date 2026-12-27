@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, BookOpen, CheckCircle2, ChevronRight, KeyRound, MessageSquare, Pencil, PlugZap, Smile, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { validateSetting, type SecretState, type SettingsMap } from '@/features/settings/contract'
@@ -160,6 +160,7 @@ export function TestConnection({ changes, onErrors }: { changes?: Record<string,
   const [result, setResult] = useState<{ of: string; test: ConnectionTest } | null>(null)
   const asked = JSON.stringify(changes ?? {})
   const outcome = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (result) outcome.current?.scrollIntoView({ block: 'nearest' }) }, [result])
   // An answer about other input than what stands there now would mislead.
   const test = result?.of === asked ? result.test : null
 
@@ -174,7 +175,6 @@ export function TestConnection({ changes, onErrors }: { changes?: Record<string,
       setResult({ of: asked, test: { ok: false, checks: [], error: errors ? 'Periksa isian yang bertanda.' : error instanceof Error ? error.message : 'Uji koneksi gagal.' } })
     } finally {
       setBusy(false)
-      requestAnimationFrame(() => outcome.current?.scrollIntoView({ block: 'nearest' }))
     }
   }
 
