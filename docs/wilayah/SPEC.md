@@ -411,7 +411,8 @@ commit shown on `/atribusi`. `--check` only reports. Unauthenticated GitHub API:
   from the previous build's `stats.json`, or that got or lost a figure, `[code, name]` (`statsSnapshotOf`,
   `diffStats`). A previous build without `stats.json` counts every region with figures, so `20260213-b594e983` lists
   all 552. `changes.json` counts it as `changes.stats`; older entries have neither. `/perubahan` shows it as
-  "Berganti luas atau penduduk".
+  "Berganti luas atau penduduk", or as "Kini punya data luas dan penduduk" when the previous entry has no `stats`: the
+  figures were new then, not changed (`firstStats` in `public/parts.tsx`; the entry itself stays as published).
 - No entry yet and no other version to compare with: the first entry, `previous: null`, empty lists. That is
   `20260213-2cd4808e`, the version published before the changelog existed.
 - An entry that exists is never rewritten, so building again (or going back to an older version) keeps history.
@@ -453,7 +454,8 @@ berlisensi MIT", linking to `/atribusi`) on every public page, the 404 page incl
 - `/perubahan` and `/perubahan/{version}`: the data changelog (see "Data changelog").
 - `/app` sends an admin to `/admin` (another account sees a short note), and the account menu has no link to it;
   Koneksi MCP (`/app/mcp`) is in the admin sidebar; `/admin` ("Data wilayah") shows the counts,
-  the version, and the sources' dates and commits from `version.json`, and how data is updated (build and deploy).
+  the version, and the sources' dates and commits from `version.json`, and that new data
+  comes with a new version of the app (whoever installed it cannot build).
   No data management in the admin.
 
 ## Security and privacy

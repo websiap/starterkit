@@ -13,7 +13,8 @@ const entry = (overrides: Partial<ChangeEntry>): ChangeEntry => ({
   version, previous: null, ...versionFile, added: [], removed: [], renamed: [], postal: [], ...overrides,
 })
 for (const [path, body] of changelogFiles([
-  entry({ version: '20260101-0000000a' }),
+  entry({ version: '20251201-0000000a' }),
+  entry({ version: '20260101-0000000a', previous: '20251201-0000000a', stats: [['35', 'Jawa Timur'], ['35.78', 'Kota Surabaya']] }),
   entry({
     previous: '20260101-0000000a',
     added: [['35.78.02.1001', 'Jambangan']],
@@ -136,9 +137,26 @@ describe('public pages', () => {
     expect(page).toContain('href="/perubahan/20260101-0000000a"')
     expect(page).toContain(`href="/api/v1/changes/${version}.json"`)
 
-    expect(await html('/perubahan/20260101-0000000a')).toContain('Versi pertama yang diterbitkan di situs ini.')
+    expect(await html('/perubahan/20251201-0000000a')).toContain('Versi pertama yang diterbitkan di situs ini.')
     await html('/perubahan/20991231-ffffffff', 404)
     await html('/perubahan/../version', 404)
+  })
+
+  it('changelog: the first version with area and population says the figures are new, not changed', async () => {
+    const counts = '2 provinsi dan kabupaten/kota kini punya data luas dan penduduk.'
+    const index = await html('/perubahan')
+    expect(index).toContain(counts)
+    expect(index).not.toContain('2 berganti luas atau penduduk')
+    const page = await html('/perubahan/20260101-0000000a')
+    expect(page).toContain(counts)
+    expect(page).toContain('Kini punya data luas dan penduduk (2)')
+    expect(page).not.toContain('Berganti luas atau penduduk')
+  })
+
+  it('changelog: promises new data only with a new version of the app', async () => {
+    const index = await html('/perubahan')
+    expect(index).not.toContain('Setiap kali sumbernya berubah')
+    expect(index.replace(/\s+/g, ' ')).toContain('datanya hanya berubah kalau aplikasinya diperbarui ke versi yang membawa data baru')
   })
 
   it('credits the data on every public page, the 404 page included', async () => {

@@ -7,8 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { Skeleton } from '@/ui/components/skeleton'
 import { PageHeader } from '@/ui/page'
 
-// The data version the deployed Worker serves (public/api/v1/version.json). Data is not managed here: a new release is
-// built with `bun run wilayah:build` and deployed (docs/wilayah/SPEC.md, "Build and data updates").
+// The data version the deployed Worker serves (public/api/v1/version.json). Data is not managed here: it is part of a
+// release of the app (docs/wilayah/SPEC.md, "Build and data updates"), so the page tells its admin to update the app.
 type Version = {
   version: string
   source: string
@@ -50,10 +50,8 @@ export default function Dashboard() {
           <dd className="break-all">{data ? `${data.source_edited.wilayah_kodepos ?? '–'} · commit ${data.source_commits.wilayah_kodepos.split('@')[1]?.slice(0, 12)}` : '…'}</dd>
         </dl>
         <p className="text-muted-foreground">
-          Data diperbarui lewat build dan deploy, bukan dari halaman ini: ubah commit sumber di
-          <code className="mx-1">scripts/wilayah/sources.json</code>, jalankan
-          <code className="mx-1">bun run wilayah:data</code> dan <code className="mx-1">bun run wilayah:build</code>, lalu deploy.
-          Untuk kembali ke data sebelumnya, kembalikan versi Worker sebelumnya di Cloudflare.
+          Data tidak bisa diubah dari halaman ini dan tidak diperbarui sendiri. Data baru datang bersama versi baru
+          aplikasi. Untuk mendapatkannya, perbarui aplikasi ini.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><a href="/dokumentasi" target="_blank" rel="noreferrer">Dokumentasi API<ExternalLink /></a></Button>

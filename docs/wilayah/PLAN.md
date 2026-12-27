@@ -308,3 +308,8 @@ so while the file's header (and our `version.json` `source`) says 2138.
   package checked (`release.json` 0.5.0, title and description, 11,575 files with `stats.json`, Worker 281 KiB, zip
   about 6 MB); Release run 49096271981 passed. Separately, a subagent made the installer's catalog card show the
   package (zip) size (`usecase/installer` `3c29e35`, pushed, not released).
+- 2026-12-27: Prepared 0.5.1 (not tagged). A browser check found the `/app` fix (`ce94b68952`) works after a password
+  sign-in, from `/` and `/app`, and with Back; `admin.test.ts` now proves it. `/admin` and `/perubahan` say that new data
+  comes with a new version of the app; the 552 regions of `20260213-b594e983` are worded as newly having figures (page
+  only, the entry is unchanged). Data made with 0.5.0 (accounts, settings, sessions) opens with this code; three
+  starter migrations are new (`auth_0006`, `auth_0007`, `mcp_0003`). The bodies of 20 API answers are the same as 0.5.0's.

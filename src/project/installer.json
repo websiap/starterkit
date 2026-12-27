@@ -1,4 +1,4 @@
 {
   "title": "Wilayah",
-  "description": "API publik data wilayah Indonesia: provinsi, kabupaten/kota, kecamatan, dan desa/kelurahan beserta kode posnya, dengan pencarian dan dokumentasi. Tanpa akun dan kunci API, CORS terbuka."
+  "description": "API publik data wilayah Indonesia: provinsi, kabupaten/kota, kecamatan, dan desa/kelurahan beserta kode posnya, serta luas dan jumlah penduduk (hanya provinsi dan kabupaten/kota), dengan pencarian dan dokumentasi. Tanpa akun dan kunci API, CORS terbuka."
 }

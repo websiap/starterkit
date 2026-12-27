@@ -1,30 +1,33 @@
 # Wilayah handoff
 
-## Status
+## Where the work stands (2026-12-27)
 
-Worktree `/Users/fadlee/Projects/websiap-starterkit-wilayah` on `usecase/wilayah` (from `origin/main` `2103a7d`,
-tracking `origin/usecase/wilayah`). Pushed; released `wilayah/v0.5.0` and `wilayah/v0.4.0` on 2026-12-13, earlier `wilayah/v0.1.0` (installed at https://wilayah.websiap.my.id/) and `wilayah/v0.2.0` on 2026-12-12.
-
-Phases 0–11 of [PLAN.md](PLAN.md) are done. The API works end to end: static files under `public/api/v1/` (11,545,
-version `20260213-b594e983`, built by `bun run wilayah:build`) and Worker endpoints in the plugin `wilayah`
-(`/api/v1/search`, `/api/v1/regions/{code}`, `/api/v1/postal-codes/{kodepos}`, the public MCP `POST /api/v1/mcp`, and
-the OpenAPI document `GET /api/v1/openapi.json`) with ETag/304, Cache API, CORS, and a
-120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via `/coba`),
-`/atribusi`, `/atribusi.txt`; `/admin` shows the data version; `home` and `notes` are disabled. `check` and `test`
-are green (71 files, 686 passed, 9 skipped by design: see PLAN Log, Phase 4).
+Branch `usecase/wilayah`, in its own worktree `../websiap-starterkit-wilayah`. The latest tag is `wilayah/v0.5.0`
+(2026-12-13). **0.5.1 is prepared on this branch, committed locally, not pushed and not tagged**: the `/app` fix with a
+test, true wording on `/admin` and `/perubahan`, the catalog description with area and population, and the notes in
+`src/project/release-notes.md`. Nothing is half-done. `bun run check`, `bun run test`, and `init-project --check` pass.
 
 ## Next
 
-Phase 11 (area and population) is released as `wilayah/v0.5.0`; production runs 0.4.0 until the user upgrades. Then
-check `/api/v1/stats.json`, `/api/v1/regions/35.78` (area and population), `/perubahan` (version
-`20260213-b594e983`, 552 "Berganti luas atau penduduk"), and `/atribusi` (BIG) there. After that: islands (PLAN
-"Later"), and whether our `wilayah.sql` is already Kepmendagri 2430 in content. The catalog description in
-`src/project/installer.json` does not mention area and population yet.
+1. The user reviews the release notes, then push and tag `wilayah/v0.5.1` (skill `websiap-release`), only when asked.
+   It adds three starter migrations, so an install cannot go back to 0.5.0.
+2. The installer's page draft (`docs/installer/content/wilayah.md` on `usecase/installer`) is updated by somebody else.
+3. After an upgrade of https://wilayah.websiap.my.id/ (last known at 0.4.0): check `/api/v1/stats.json`,
+   `/api/v1/regions/35.78`, `/perubahan` ("552 provinsi dan kabupaten/kota kini punya data luas dan penduduk"), `/atribusi` (BIG).
+4. After that: islands (PLAN "Later"), and whether our `wilayah.sql` is already Kepmendagri 2430 in content.
+
+## What exists
+
+Phases 0-11 of [PLAN.md](PLAN.md) are done. Static files under `public/api/v1/` (11,545, version
+`20260213-b594e983`) and Worker endpoints in the plugin `wilayah` (`/api/v1/search`, `/api/v1/regions/{code}`,
+`/api/v1/postal-codes/{kodepos}`, the public MCP `POST /api/v1/mcp`, `GET /api/v1/openapi.json`) with ETag/304, Cache
+API, CORS, and a 120/min per-IP limit (`WILAYAH_LIMIT`). Public pages `/`, `/cari`, `/dokumentasi` (with "Coba" via
+`/coba`), `/perubahan`, `/atribusi`, `/atribusi.txt`; `/admin` shows the data version; `home` and `notes` are disabled.
 
 ## Good to know
 
 - Dev server for this worktree: `bun run dev --port 5178 --strictPort` (5173–5176 are used by other worktrees).
-  Local account `admin` / `Password123!@#` exists in this worktree's local data (created 2026-12-12).
+  Local account `admin` / `Password123!@#`; create it on `/setup` in a new worktree.
 - Tests that build their own regions pass `NO_STATS` (`fixture.ts`): the fixture's area and population name its codes.
 - Never hand-edit `public/api/v1/`: change the generator, run `bun run wilayah:data && bun run wilayah:build`, commit.
   A data update: `bun run wilayah:update`, `bun run wilayah:build`, commit `public/api/v1/` with the new entry in
@@ -46,3 +49,5 @@ check `/api/v1/stats.json`, `/api/v1/regions/35.78` (area and population), `/per
   with `version.json` for the data version. Tell its session; do not edit that branch from here.
 - Donations' wilayah.id proxy, the compat target, is only in history: `git show 7171c1388:src/features/donations/wilayah.ts`.
 - zsh: quote paths with brackets (`"routes/api/v1/regions/[code].ts"`); in `git show "${B}:path"` keep the braces.
+- Pages of the SPA are tested without a browser in `admin.test.ts` (`react-dom/server`, `useEffect` spied so redirects
+  run). `vi.mock` does not work in the Vitest pool.
