@@ -228,6 +228,24 @@ describe('with an AI', () => {
       expect(await tried.text()).not.toContain('model-saya')
     })
 
+    it('include what the bot may do; the Tim CS keeps "Jeda bot"', async () => {
+      const staff = await accountSession(cookie)
+      const behavior = () => database(env).sapabotAgentBehavior()
+      const toggle = (as?: string) => call('/api/sapabot/agent/tools/toggle', { method: 'POST', cookie: as, body: { tool: 'searchKb' } })
+      expect((await toggle()).status).toBe(401)
+      const refused = await toggle(staff)
+      expect(refused.status).toBe(403)
+      expect(await refused.json()).toEqual({ error: 'Hanya Pemilik yang bisa mengubah ini.' })
+      expect((await behavior()).disabledTools).toEqual([])
+      expect((await toggle(cookie)).status).toBe(200)
+      expect((await behavior()).disabledTools).toEqual(['searchKb'])
+      expect((await toggle(staff)).status).toBe(403)
+      expect((await behavior()).disabledTools).toEqual(['searchKb'])
+
+      expect((await post('sapabot/agent/pause', { paused: true }, staff)).status).toBe(200)
+      expect((await behavior()).botPaused).toBe(true)
+    })
+
     it('are checked like before, all or none', async () => {
       const refused = await save({ 'sapabot.botName': 'Sari', 'sapabot.aiBaseUrl': 'ftp://x', 'sapabot.bufferSeconds': 0, 'sapabot.tone': 'galak', 'sapabot.waAccessToken': 'x', 'auth.publicSignup': true })
       expect(refused.status).toBe(422)

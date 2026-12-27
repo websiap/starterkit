@@ -195,7 +195,7 @@ All pages live under `/app` and `/admin` in one unified sidebar (`areas: 'combin
     - These settings (`agent/settings.ts`) are `hidden` in Pengaturan and saved by `/api/admin/sapabot/agent/settings`, through the starter's own `saveSettings` with a registry in which they are not hidden.
     - A form shows what matters for the choice: no backup fields without a backup, the address for OpenAI-compatible services or when filled, the gateway token with a gateway address or when stored. A hidden field keeps its stored value; a backup set to "Tidak ada" is never asked.
     - "Uji koneksi" also tests unsaved input (same checks as a save, nothing kept) and says in plain words what is wrong.
-    - The Tim CS reads who the bot is and how it answers, pauses the bot, and uses Uji Bot. It gets no prompt, address, model, or key state beyond "AI siap" or "AI belum siap".
+    - The Tim CS reads who the bot is and how it answers, pauses the bot, and uses Uji Bot. It gets no prompt, address, model, or key state beyond "AI siap" or "AI belum siap". The server refuses it the settings and the switches for the tools.
   - `Wawasan` (`/app/insights`): sentiment/resolution breakdown, bot score, missed KB questions, sales opportunities, "Analisis sekarang" button.
   - `Perbaikan` (`/app/insights/improvements`, below the menu's path so that the menu and the header name it; `/app/improvements` leads there): Flywheel queue (Terapkan / Abaikan), active learned lessons list, switch of the nightly analysis, hour of the daily jobs, Manual vs Copilot toggle.
   - `Kampanye` (`/app/campaigns`): segment preview, free-form (in-window / Telegram / rate-limited GOWA) + Meta WA Cloud template (out-of-window) sender, daily quota indicator, send log.
