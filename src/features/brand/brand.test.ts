@@ -155,15 +155,17 @@ describe('brand routes', () => {
 
     // publicSettings = false skips the extra publicSettings() DO RPC on GET and HEAD, while 404 still loads it for the page title.
     expect((await call('/api/admin/settings/site', { method: 'PUT', cookie, body: { changes: { 'site.title': 'Situs Uji' } } })).status).toBe(200)
-    const stub = database(env)
+    const stub = database(env) as unknown as Record<string, (...args: unknown[]) => unknown>
     let publicSettingsCalls = 0
     const countedEnv = {
       ...env,
       DB: {
         idFromName: (name: string) => env.DB.idFromName(name),
-        get: () => ({
-          brandFile: (name: string) => stub.brandFile(name),
-          publicSettings: () => { publicSettingsCalls++; return stub.publicSettings() },
+        get: () => new Proxy({}, {
+          get: (_, prop) => typeof prop !== 'string' || prop === 'then' ? undefined : (...args: unknown[]) => {
+            if (prop === 'publicSettings') publicSettingsCalls++
+            return stub[prop]!(...args)
+          },
         }),
       },
     } as unknown as Cloudflare.Env
