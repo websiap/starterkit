@@ -29,6 +29,6 @@ export function ServerActions({ server, afterDelete }: { server: Server; afterDe
     {open === 'token' && <NewTokenDialog server={server} onClose={() => setOpen(null)} />}
     <ConfirmDialog open={open === 'delete'} onOpenChange={(value) => { if (!value) setOpen(null) }} destructive confirmLabel="Hapus"
       title={`Hapus ${server.name}?`} onConfirm={remove}
-      description="Agent di server langsung terputus dan sesi terminal yang berjalan ditutup. Riwayat sesi tetap tersimpan. Untuk membersihkan server, jalankan sudo websiap-agent uninstall di sana." />
+      description={'Agent di server langsung terputus dan sesi terminal yang berjalan ditutup. Admin masih bisa membuka riwayat sesi dan rekamannya di "Server yang dihapus" pada halaman Server, sampai 90 hari setelah sesi berakhir. Untuk membersihkan server, jalankan sudo websiap-agent uninstall di sana.'} />
   </>
 }

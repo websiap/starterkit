@@ -178,6 +178,8 @@ export const TERMINAL_CLOSE = {
   takenOver: 4007,
   /** Nothing to resume: the session ended, or is not this login session's. */
   gone: 4008,
+  /** Whoever opened it lost the right to: signed out, account disabled or deleted, new password or role, access taken away. */
+  revoked: 4009,
 } as const
 
 /** A member's root access to a server. */
@@ -189,6 +191,11 @@ export type ServerAccess = { grants: Grant[]; log: AccessLogEntry[] }
 
 /** A session in the history, with whether its recording is still kept. */
 export type SessionHistoryEntry = TerminalSession & { recording: boolean }
+
+/** Takes the place of a server's id where an admin asks for the sessions of deleted servers. */
+export const DELETED_SERVERS = 'deleted'
+/** The most sessions of deleted servers an admin sees, newest first. */
+export const DELETED_HISTORY_MAX = 1000
 
 /** How long recordings are kept. */
 export const RECORDING_DAYS = 90
@@ -203,6 +210,6 @@ export const END_LABELS: Record<SessionEnd, string> = {
   closed: 'Ditutup atau terputus',
   idle: 'Tidak aktif',
   max: 'Batas lama sesi',
-  forced: 'Ditutup admin',
+  forced: 'Ditutup admin atau akses berakhir',
   agent_lost: 'Agent terputus',
 }

@@ -85,8 +85,8 @@ export async function startSession(storage: DurableObjectStorage, token: string 
   return storage.transactionSync(() => {
     const sql = storage.sql
     if (!hash || !reauthUntil(sql, hash) || !getServer(sql, viewer, serverId)) return null
-    const claimed = sql.exec(`UPDATE srv_sessions SET started_at = ? WHERE id = ? AND server_id = ? AND user_id = ?
-      AND started_at IS NULL AND created_at > ?`, new Date().toISOString(), sessionId, serverId, viewer.id, Date.now() - SESSION_CONNECT_MS).rowsWritten
+    const claimed = sql.exec(`UPDATE srv_sessions SET started_at = ?, login_hash = ? WHERE id = ? AND server_id = ? AND user_id = ?
+      AND started_at IS NULL AND created_at > ?`, new Date().toISOString(), hash, sessionId, serverId, viewer.id, Date.now() - SESSION_CONNECT_MS).rowsWritten
     if (!claimed) return null
     return { idleMs: getSetting(sql, 'servers.idleMinutes') * 60_000, maxMs: getSetting(sql, 'servers.maxHours') * 3_600_000, login: hash }
   })
@@ -109,6 +109,32 @@ export async function resumeSession(storage: DurableObjectStorage, token: string
   const running = storage.sql.exec(`SELECT 1 FROM srv_sessions WHERE id = ? AND server_id = ? AND user_id = ?
     AND started_at IS NOT NULL AND ended_at IS NULL`, sessionId, serverId, viewer.id).toArray().length > 0
   return running ? allowed : null
+}
+
+/**
+ * Whether the session `s` may still run: the login session that opened it holds (signing out, a new password, a new
+ * role, and a disabled or deleted account end it), and its user may still reach the server. Takes the time (epoch ms).
+ */
+const HAS_RIGHTS = `EXISTS (SELECT 1 FROM auth_sessions a JOIN users u ON u.id = a.user_id
+  WHERE a.token_hash = s.login_hash AND a.expires_at > ? AND u.id = s.user_id AND u.active = 1 AND s.server_id IS NOT NULL
+    AND (u.role = 'admin' OR EXISTS (SELECT 1 FROM srv_grants g WHERE g.server_id = s.server_id AND g.user_id = u.id)))`
+
+/**
+ * Running sessions that lost their rights, by server. Asked after every write to the database, so it must read only the
+ * running ones: an open session is never purged, which lets it use the index srv_sessions_purge.
+ */
+export function revokedSessions(sql: SqlStorage): Map<number, number[]> {
+  const rows = sql.exec<{ id: number; server_id: number }>(`SELECT s.id, s.server_id FROM srv_sessions s
+    WHERE s.recording_purged = 0 AND s.ended_at IS NULL AND s.started_at IS NOT NULL AND s.server_id IS NOT NULL AND NOT ${HAS_RIGHTS}`, Date.now()).toArray()
+  const byServer = new Map<number, number[]>()
+  for (const { id, server_id } of rows) byServer.set(server_id, [...byServer.get(server_id) ?? [], id])
+  return byServer
+}
+
+/** Which of the sessions a relay holds may no longer run: they lost their rights, or were already recorded as ended. */
+export function withoutRights(sql: SqlStorage, ids: number[]): number[] {
+  return sql.exec<{ id: number }>(`SELECT value AS id FROM json_each(?) WHERE NOT EXISTS (
+    SELECT 1 FROM srv_sessions s WHERE s.id = value AND s.ended_at IS NULL AND ${HAS_RIGHTS})`, JSON.stringify(ids), Date.now()).toArray().map(row => row.id)
 }
 
 /** Ends running sessions; one already ended keeps its first reason. */

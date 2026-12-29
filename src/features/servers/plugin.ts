@@ -7,6 +7,7 @@ import * as sessions from './sessions'
 import * as access from './access'
 import * as recordings from './recordings'
 import { bookPurge, purgeRecordings } from './recordings'
+import { relayOf } from './relay-client'
 import type { Viewer } from './server'
 
 const plugin = definePlugin({
@@ -81,6 +82,12 @@ const plugin = definePlugin({
   ALTER TABLE srv_sessions ADD COLUMN recording_purged INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX srv_sessions_purge ON srv_sessions(recording_purged, ended_at);`,
     },
+    {
+      // Hash of the login session that opened the terminal: when that ends, the terminal ends (sessions.ts, HAS_RIGHTS).
+      // Terminals still running from before this column have none, so they end.
+      name: 'servers_0004_login',
+      sql: 'ALTER TABLE srv_sessions ADD COLUMN login_hash TEXT;',
+    },
   ],
   // Enrollment tokens (15 minutes) and password confirmations (10 minutes, tied to login sessions, which backups
   // leave out too): a restored backup has no use for them.
@@ -90,6 +97,14 @@ const plugin = definePlugin({
   // The daily purge of old recordings (recordings.ts).
   init: bookPurge,
   alarm: purgeRecordings,
+  // Closes the terminals of whoever just lost the right to them, whatever write took it. Not awaited: the relay reports
+  // back through a write, which waits for the lock held here. When a call fails, the next write or the relay's own
+  // check (relay.ts, `endRevoked`) finds the session again.
+  afterWrite: ({ sql, state, env }: RpcContext) => {
+    for (const [serverId, ids] of sessions.revokedSessions(sql)) {
+      state.waitUntil(relayOf(env, serverId).closeSessions(ids, true).catch(error => console.error('servers: terminals not closed', serverId, error)))
+    }
+  },
   rpc: {
     serversList: read(({ sql }: RpcContext, viewer: Viewer) => servers.listServers(sql, viewer)),
     serversCreate: write(({ sql }: RpcContext, name: string, tokenHash: string, expiresAt: number) => servers.createServer(sql, name, tokenHash, expiresAt)),
@@ -108,11 +123,13 @@ const plugin = definePlugin({
     serversStartSession: write(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number, sessionId: number) => sessions.startSession(storage, token, viewer, serverId, sessionId)),
     serversResumeLogin: read(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number) => sessions.resumeLogin(storage, token, viewer, serverId)),
     serversResumeSession: read(({ storage }: RpcContext, token: string | null, viewer: Viewer, serverId: number, sessionId: number) => sessions.resumeSession(storage, token, viewer, serverId, sessionId)),
+    serversWithoutRights: read(({ sql }: RpcContext, ids: number[]) => sessions.withoutRights(sql, ids)),
     serversAccess: read(({ sql }: RpcContext, serverId: number) => access.serverAccess(sql, serverId)),
     serversGrant: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: unknown) => access.grant(sql, { id: actorId }, serverId, userId)),
     serversRevoke: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: number) => access.revoke(sql, { id: actorId }, serverId, userId)),
     serversHistory: read(({ sql }: RpcContext, viewer: Viewer, serverId: number) => recordings.sessionHistory(sql, viewer, serverId)),
-    serversRecording: read(({ sql }: RpcContext, viewer: Viewer, serverId: number, sessionId: number) => recordings.recordingOf(sql, viewer, serverId, sessionId)),
+    serversDeletedHistory: read(({ sql }: RpcContext) => recordings.deletedHistory(sql)),
+    serversRecording: read(({ sql }: RpcContext, viewer: Viewer, serverId: number | null, sessionId: number) => recordings.recordingOf(sql, viewer, serverId, sessionId)),
     serversEndSessions: write(({ sql }: RpcContext, ids: number[], reason: SessionEnd) => sessions.endSessions(sql, ids, reason)),
   },
 })

@@ -1,18 +1,19 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { parseId, recordingPrefix } from '@/features/servers/contract'
+import { DELETED_SERVERS, parseId, recordingPrefix } from '@/features/servers/contract'
 import { badId } from '@/features/servers/relay-client'
 
 /**
  * A session's recording (asciicast v2): its chunks from R2 joined in order, streamed. An admin may play any session,
- * a member their own.
+ * a member their own. `deleted` instead of the server's id: a session of a deleted server, for admins.
  */
 export const GET: Handler<Env> = async c => {
-  const id = parseId(c.req.param('id'))
-  const sessionId = parseId(c.req.param('sid'))
-  if (id === null || sessionId === null) return badId(c)
   const { id: userId, role } = c.get('user')
+  const deleted = role === 'admin' && c.req.param('id') === DELETED_SERVERS
+  const id = deleted ? null : parseId(c.req.param('id'))
+  const sessionId = parseId(c.req.param('sid'))
+  if ((id === null && !deleted) || sessionId === null) return badId(c)
   const recording = await database(c.env).serversRecording({ id: userId, role }, id, sessionId)
   if (!recording) return c.json({ error: 'Sesi tidak ditemukan.' }, 404)
   if (!recording.available) return c.json({ error: 'Rekaman sudah dihapus (lebih dari 90 hari).' }, 410)

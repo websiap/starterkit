@@ -15,6 +15,9 @@ import { decodeFrame, encodeFrame, FRAME, frameJson, PING, PONG, type Frame } fr
 // session within RESUME_MS; only a page that closes with 1000 ends it. An agent that lost its connection keeps its
 // shells (agent 0.2.0 and later: its hello lists them) and continues each from the last byte this relay has.
 //
+// A session also ends at once when whoever opened it loses the right to (signed out, account disabled, access taken
+// away): Db notices after the write that did it and calls `closeSessions`.
+//
 // Storage also keeps the agent's state for down alerts (`Watch`): it must outlive the sockets. The
 // same alarm turns a drop into "down" after DOWN_AFTER_MS, and while the agent is up it checks every CHECK_MS that
 // the agent's socket still exists (a relay restarted without a close event, or a replacement that never said hello,
@@ -327,6 +330,8 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     const header = { version: 2, width: cols, height: rows, timestamp: Math.floor(session.startedAt / 1000), env: { TERM: 'xterm-256color' } }
     this.recording(session).lines.push(JSON.stringify(header))
     await this.scheduleAlarm()
+    // The right to this session may have gone between the Worker's claim and now, when nothing here could be closed yet.
+    await this.endRevoked()
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -546,11 +551,25 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     if (ids.length) await database(this.env).serversEndSessions(ids, end)
   }
 
-  /** An admin closes a running session. One this relay no longer holds is only recorded as ended. */
-  async closeSession(sessionId: number) {
-    const session = this.sessions.get(sessionId)
-    if (session) await this.endSessions([session], TERMINAL_CLOSE.forced, 'Ditutup oleh admin', 'forced')
-    else await database(this.env).serversEndSessions([sessionId], 'forced')
+  /**
+   * Closes running sessions: an admin asked, or (`revoked`) whoever opened them lost the right to. Ones this relay does
+   * not hold are only recorded as ended.
+   */
+  async closeSessions(ids: number[], revoked = false) {
+    const held = ids.flatMap(id => this.sessions.get(id) ?? [])
+    const others = ids.filter(id => !this.sessions.has(id))
+    await this.endSessions(held, revoked ? TERMINAL_CLOSE.revoked : TERMINAL_CLOSE.forced, revoked ? 'Akses berakhir' : 'Ditutup oleh admin', 'forced')
+    if (others.length) await database(this.env).serversEndSessions(others, 'forced')
+  }
+
+  /**
+   * Closes the sessions held here that may no longer run. Db closes them itself as soon as a right is lost (`afterWrite`
+   * in plugin.ts); this finds what it could not: a session that just started, a failed call, a login that expired.
+   */
+  private async endRevoked() {
+    if (!this.sessions.size) return
+    const ids = await database(this.env).serversWithoutRights([...this.sessions.keys()])
+    if (ids.length) await this.closeSessions(ids, true)
   }
 
   /** The alarm rings at the earliest deadline of the running sessions (`alarm` below), or of the agent's watch. */
@@ -575,6 +594,7 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     await this.endSessions(due(session => session.lastInput + session.idleMs), TERMINAL_CLOSE.idle, 'Sesi tidak aktif terlalu lama', 'idle')
     await this.endSessions(due(session => (session.detachedAt ?? Infinity) + RESUME_MS), 1000, 'Ditutup', 'closed')
     await this.endAgentSessions(due(session => (session.agentLostAt ?? Infinity) + RESUME_MS))
+    await this.endRevoked()
     await this.checkAgent(now)
     await this.ctx.storage.deleteAlarm()
     await this.scheduleAlarm()

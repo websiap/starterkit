@@ -38,6 +38,7 @@ function endMessage(code: number, exit: number | null): string {
     case TERMINAL_CLOSE.agentLost: return 'Koneksi ke agent di server terputus.'
     case TERMINAL_CLOSE.takenOver: return 'Sesi dilanjutkan di tab lain.'
     case TERMINAL_CLOSE.gone: return 'Sesi sudah berakhir di server.'
+    case TERMINAL_CLOSE.revoked: return 'Sesi ditutup karena Anda sudah keluar atau akses Anda berubah.'
     default: return 'Koneksi terminal terputus.'
   }
 }

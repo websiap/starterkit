@@ -62,6 +62,8 @@ Rules for every step:
 
 ## Log
 
+- 2026-12-30: For 0.3.1 (not released). Terminals end at once when their login session or access is gone (`login_hash`, migration `servers_0004_login`, `afterWrite`); before, a disabled account kept its open root shells. History of deleted servers opens again for admins.
+
 - 2026-12-23: Released `server-manager/v0.3.0` (phase 6, agent side, with agent 0.2.0).
 
 - 2026-12-23: Phase 6, agent side. Sessions moved from socket attachments to the relay's storage: a deploy drops all sockets without close events. Output is counted in bytes on both sides, so the agent sends again exactly what a restarted relay had not saved.

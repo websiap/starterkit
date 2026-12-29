@@ -1,5 +1,5 @@
 import type { RpcContext } from '@/server/plugin'
-import { RECORDING_DAYS, recordingPrefix, type SessionHistoryEntry } from './contract'
+import { DELETED_HISTORY_MAX, RECORDING_DAYS, recordingPrefix, type SessionHistoryEntry } from './contract'
 import type { Viewer } from './server'
 
 // The session history, and the daily purge of recordings older than RECORDING_DAYS (the servers plugin's alarm).
@@ -8,17 +8,25 @@ const DAY = 24 * 60 * 60 * 1000
 /** Sessions whose recordings one alarm run deletes at most; the next run continues. */
 const PURGE_BATCH = 50
 
+type HistoryRow = Omit<SessionHistoryEntry, 'recording'> & { recording: number }
+const HISTORY_COLUMNS = 'id, server_id, server_name, user_id, user_name, started_at, ended_at, end_reason, recording_purged = 0 AS recording'
+const toEntry = (row: HistoryRow): SessionHistoryEntry => ({ ...row, recording: !!row.recording })
+
 /** Sessions on a server that started, newest first: everyone's for an admin, the viewer's own for a member. */
 export function sessionHistory(sql: SqlStorage, viewer: Viewer, serverId: number): SessionHistoryEntry[] {
-  return sql.exec<Omit<SessionHistoryEntry, 'recording'> & { recording: number }>(`SELECT id, server_id, server_name, user_id, user_name, started_at, ended_at, end_reason,
-      recording_purged = 0 AS recording
-    FROM srv_sessions WHERE server_id = ? AND started_at IS NOT NULL AND (? = 'admin' OR user_id = ?)
-    ORDER BY started_at DESC LIMIT 200`, serverId, viewer.role, viewer.id).toArray().map(row => ({ ...row, recording: !!row.recording }))
+  return sql.exec<HistoryRow>(`SELECT ${HISTORY_COLUMNS} FROM srv_sessions WHERE server_id = ? AND started_at IS NOT NULL AND (? = 'admin' OR user_id = ?)
+    ORDER BY started_at DESC LIMIT 200`, serverId, viewer.role, viewer.id).toArray().map(toEntry)
 }
 
-/** Whether the viewer may play the session's recording: an admin any, a member their own; null when there is none. */
-export function recordingOf(sql: SqlStorage, viewer: Viewer, serverId: number, sessionId: number): { available: boolean } | null {
-  const row = sql.exec<{ purged: number }>(`SELECT recording_purged AS purged FROM srv_sessions WHERE id = ? AND server_id = ?
+/** Sessions on servers deleted since, newest first, until their recordings are purged. For admins. */
+export function deletedHistory(sql: SqlStorage): SessionHistoryEntry[] {
+  return sql.exec<HistoryRow>(`SELECT ${HISTORY_COLUMNS} FROM srv_sessions
+    WHERE server_id IS NULL AND started_at IS NOT NULL AND recording_purged = 0 ORDER BY started_at DESC LIMIT ?`, DELETED_HISTORY_MAX).toArray().map(toEntry)
+}
+
+/** Whether the viewer may play the session's recording: an admin any, a member their own; null when there is none. `serverId` null: a deleted server's. */
+export function recordingOf(sql: SqlStorage, viewer: Viewer, serverId: number | null, sessionId: number): { available: boolean } | null {
+  const row = sql.exec<{ purged: number }>(`SELECT recording_purged AS purged FROM srv_sessions WHERE id = ? AND server_id IS ?
     AND started_at IS NOT NULL AND (? = 'admin' OR user_id = ?)`, sessionId, serverId, viewer.role, viewer.id).toArray()[0]
   return row ? { available: !row.purged } : null
 }

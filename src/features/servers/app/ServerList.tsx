@@ -53,6 +53,7 @@ export default function ServerList() {
         </CardContent>
       </Card>)}
     </div>}
+    {admin && <p className="text-sm"><Link to="/app/servers/deleted" className="text-muted-foreground hover:text-foreground hover:underline">Server yang dihapus</Link></p>}
     {adding && <AddServerDialog onClose={() => setAdding(false)} />}
   </div>
 }

@@ -10,6 +10,6 @@ export const POST: Handler<Env> = async c => {
   const sessionId = parseId(c.req.param('sid'))
   if (id === null || sessionId === null) return badId(c)
   if (!await database(c.env).serversIsOpenSession(id, sessionId)) return c.json({ error: 'Sesi tidak ditemukan atau sudah berakhir.' }, 404)
-  await relayOf(c.env, id).closeSession(sessionId)
+  await relayOf(c.env, id).closeSessions([sessionId])
   return c.json({ closed: true })
 }

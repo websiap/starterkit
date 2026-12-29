@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
-import { parseId } from '@/features/servers/contract'
+import { DELETED_SERVERS, parseId } from '@/features/servers/contract'
 import { badId, notFound, relayOf } from '@/features/servers/relay-client'
 
 /**
@@ -21,12 +21,16 @@ export const POST: Handler<Env> = async c => {
   return c.json(result, 201)
 }
 
-/** The server's session history, newest first: everyone's for an admin, the user's own for a member. */
+/**
+ * The server's session history, newest first: everyone's for an admin, the user's own for a member. An admin may ask
+ * for `deleted` instead of an id: the sessions of deleted servers.
+ */
 export const GET: Handler<Env> = async c => {
-  const id = parseId(c.req.param('id'))
-  if (id === null) return badId(c)
   const { id: userId, role } = c.get('user')
   const db = database(c.env)
+  if (role === 'admin' && c.req.param('id') === DELETED_SERVERS) return c.json(await db.serversDeletedHistory())
+  const id = parseId(c.req.param('id'))
+  if (id === null) return badId(c)
   if (!await db.serversGet({ id: userId, role }, id)) return notFound(c)
   return c.json(await db.serversHistory({ id: userId, role }, id))
 }

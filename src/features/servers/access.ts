@@ -43,14 +43,14 @@ export function grant(sql: SqlStorage, actor: Actor, serverId: number, userId: u
 }
 
 /**
- * Takes a member's access away. Answers the ids of their running sessions on the server, which the route closes:
- * losing access ends root shells at once.
+ * Takes a member's access away. Their running sessions on the server are closed at once by the plugin's `afterWrite`;
+ * answers how many.
  */
-export function revoke(sql: SqlStorage, actor: Actor, serverId: number, userId: number): { sessions: number[] } | null {
+export function revoke(sql: SqlStorage, actor: Actor, serverId: number, userId: number): { closed: number } | null {
   const removed = sql.exec('DELETE FROM srv_grants WHERE server_id = ? AND user_id = ?', serverId, userId).rowsWritten
   if (!removed) return null
   record(sql, serverId, 'revoke', nameOf(sql, userId) ?? '?', actor)
-  const sessions = sql.exec<{ id: number }>(`SELECT id FROM srv_sessions WHERE server_id = ? AND user_id = ?
-    AND started_at IS NOT NULL AND ended_at IS NULL`, serverId, userId).toArray().map(row => row.id)
-  return { sessions }
+  const { closed } = sql.exec<{ closed: number }>(`SELECT count(*) AS closed FROM srv_sessions WHERE server_id = ? AND user_id = ?
+    AND started_at IS NOT NULL AND ended_at IS NULL`, serverId, userId).one()
+  return { closed }
 }
