@@ -3,7 +3,8 @@
 // `index` is the folder's own path and `[param]` a path parameter. A disabled plugin's routes are not registered.
 // `routes/public/[...path].tsx` is a fallback, asked before the 404 page (fallbackRoutes). An API route file that
 // exports `access = 'public'` needs no session (not under /api/admin); one that exports `upload = { maxSize }` takes
-// multipart/form-data writes up to that size.
+// multipart/form-data writes up to that size. A public route file that exports `publicSettings = false` skips the
+// per-request `publicSettings()` Durable Object RPC.
 import type { Handler } from 'hono'
 import type { Env, FallbackRoute, ServerRoute } from './types'
 
@@ -11,6 +12,8 @@ export type RouteEntry = {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; handler: Handler<Env>; file: string; public: boolean
   /** Set when the file exports `upload`: its writes take multipart/form-data up to `maxSize` bytes. */
   upload: { maxSize: number } | null
+  /** False when a public route explicitly exports `publicSettings = false` to skip loading public settings. */
+  publicSettings: boolean
 }
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
@@ -67,6 +70,11 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
         throw new Error(`${file}: \`upload\` is { maxSize: <bytes> }, on an API route.`)
       }
     }
+    if (handlers.publicSettings !== undefined) {
+      if (area !== 'public' || typeof handlers.publicSettings !== 'boolean') {
+        throw new Error(`${file}: \`publicSettings\` is a boolean, on a public route.`)
+      }
+    }
     for (const method of METHODS) {
       const handler = handlers[method]
       if (!handler) continue
@@ -74,7 +82,7 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
       const other = seen.get(key)
       if (other) throw new Error(`${key} is answered by both ${other} and ${file}. Disable one of the plugins.`)
       seen.set(key, file)
-      entries.push({ method, path, handler, file, public: handlers.access === 'public', upload: handlers.upload ?? null })
+      entries.push({ method, path, handler, file, public: handlers.access === 'public', upload: handlers.upload ?? null, publicSettings: handlers.publicSettings !== false })
     }
   }
   return entries.sort((a, b) => comparePaths(a.path, b.path))

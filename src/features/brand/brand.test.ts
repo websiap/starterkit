@@ -1,6 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env, exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import worker from '@/index'
 import { dumpChunks } from '@/features/backup/dump'
 import { database } from '@/server/db'
 import { ICON_FILES, ICON_NAMES, checkIconFile, checkLogo, imageType, pngSize, type IconName } from './contract'
@@ -151,7 +152,31 @@ describe('brand routes', () => {
     expect(file.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
     expect(file.headers.get('x-content-type-options')).toBe('nosniff')
     expect(pngSize(new Uint8Array(await file.arrayBuffer()))).toEqual({ width: 400, height: 100 })
-    expect((await call('/brand/logo-dark')).status).toBe(404)
+
+    // publicSettings = false skips the extra publicSettings() DO RPC on GET and HEAD, while 404 still loads it for the page title.
+    expect((await call('/api/admin/settings/site', { method: 'PUT', cookie, body: { changes: { 'site.title': 'Situs Uji' } } })).status).toBe(200)
+    const stub = database(env) as unknown as Record<string, (...args: unknown[]) => unknown>
+    let publicSettingsCalls = 0
+    const countedEnv = {
+      ...env,
+      DB: {
+        idFromName: (name: string) => env.DB.idFromName(name),
+        get: () => new Proxy({}, {
+          get: (_, prop) => typeof prop !== 'string' || prop === 'then' ? undefined : (...args: unknown[]) => {
+            if (prop === 'publicSettings') publicSettingsCalls++
+            return stub[prop]!(...args)
+          },
+        }),
+      },
+    } as unknown as Cloudflare.Env
+    const hit = (path: string, method = 'GET') => worker.fetch(new Request(ORIGIN + path, { method }), countedEnv)
+    expect((await hit(`/brand/logo?v=${version}`)).status).toBe(200)
+    expect((await hit(`/brand/logo?v=${version}`, 'HEAD')).status).toBe(200)
+    expect(publicSettingsCalls).toBe(0)
+    const missing = await hit('/brand/logo-dark')
+    expect(missing.status).toBe(404)
+    expect(await missing.text()).toContain('<title>Situs Uji</title>')
+    expect(publicSettingsCalls).toBe(1)
     expect((await call('/brand/settings')).status).toBe(404)
     expect((await call('/api/admin/brand/files/logo', { method: 'DELETE', cookie })).status).toBe(200)
     expect((await call('/brand/logo')).status).toBe(404)
