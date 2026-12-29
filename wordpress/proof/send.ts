@@ -1,5 +1,5 @@
 // Phase 0 proof: signs commands with WebCrypto Ed25519 (the API the Worker will use) and sends them to the proof plugin.
-//   bun wordpress/proof/send.ts keygen <site-id>                 make a key pair; prints the code to paste in Tools > Jagawp Proof
+//   bun wordpress/proof/send.ts keygen <site-id>                 make a key pair; prints the code to paste in Tools > JagaWP Proof
 //   bun wordpress/proof/send.ts send <site-id> <ajax-url> <action> [--refresh]
 //   bun wordpress/proof/send.ts suite <site-id> <ajax-url>      ping and state, then every refusal case
 // The private key is kept outside the repository, in ~/.config/jagawp-proof/<site-id>.json (mode 600).

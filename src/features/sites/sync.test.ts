@@ -51,7 +51,7 @@ describe('sync (TC-11)', () => {
 
     site.mode = 'ok'
     site.state = { ...STATE, plugins: 'none' } as unknown as typeof STATE
-    expect(await retry(cookie, id)).toMatchObject({ status: 'error', error: 'Jawaban situs tidak lengkap. Perbarui Connector Jagawp di situs.' })
+    expect(await retry(cookie, id)).toMatchObject({ status: 'error', error: 'Jawaban situs tidak lengkap. Perbarui Connector JagaWP di situs.' })
     expect(await snapshotOf(cookie, id)).toEqual(before)
 
     site.state = { ...STATE, themes: [], translations: 0, core: '7.3' }

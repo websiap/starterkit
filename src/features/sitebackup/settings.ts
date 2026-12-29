@@ -36,7 +36,7 @@ const declaration = defineSettings({
     },
     'sitebackup.bucket': {
       section: 'sitebackup', type: 'text', label: 'Bucket', default: '', maxLength: 63,
-      description: 'Bucket privat khusus Jagawp. Satu bucket untuk satu dashboard.',
+      description: 'Bucket privat khusus JagaWP. Satu bucket untuk satu dashboard.',
       validate: value => (value === '' || BUCKET.test(value.trim()) ? null : 'Nama bucket 3 sampai 63 huruf kecil, angka, titik, atau tanda hubung.'),
     },
     'sitebackup.accessKey': {

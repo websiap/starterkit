@@ -26,7 +26,7 @@ up() {
   # The image copies WordPress into the volume on its first request-free start; wait for wp-config.php.
   for _ in $(seq 1 60); do compose exec -T wordpress test -f /var/www/html/wp-config.php && break; sleep 1; done
   if ! cli core is-installed >/dev/null 2>&1; then
-    cli core install --url="$url" --title='Jagawp Lokal' --admin_user=admin --admin_password=admin \
+    cli core install --url="$url" --title='JagaWP Lokal' --admin_user=admin --admin_password=admin \
       --admin_email=admin@example.test --skip-email
     cli rewrite structure '/%postname%/'
   fi

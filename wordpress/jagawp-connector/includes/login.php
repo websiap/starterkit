@@ -52,7 +52,7 @@ function jagawp_login_refused(): void
 	// admin-ajax.php would print the bare text; the browser shows this page to a person.
 	add_filter('wp_die_ajax_handler', fn() => '_default_wp_die_handler');
 	wp_die(
-		'Tautan login ini tidak berlaku lagi. Buka WP Admin dari dashboard Jagawp sekali lagi.',
+		'Tautan login ini tidak berlaku lagi. Buka WP Admin dari dashboard JagaWP sekali lagi.',
 		'Tautan login tidak berlaku',
 		['response' => 403, 'link_url' => wp_login_url(), 'link_text' => 'Masuk biasa'],
 	);

@@ -63,7 +63,7 @@ export default function SiteList() {
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error && <p role="status" className="text-sm text-muted-foreground">Memuat situs…</p>}
     {data?.length === 0 && <EmptyState icon={Globe} title="Belum ada situs"
-      description={admin ? <>Tambah situs, lalu pasang <a className="text-primary underline underline-offset-4" href={CONNECTOR_ZIP} download>Connector Jagawp</a> di WordPress-nya.</> : 'Hanya admin yang mengelola situs.'}
+      description={admin ? <>Tambah situs, lalu pasang <a className="text-primary underline underline-offset-4" href={CONNECTOR_ZIP} download>Connector JagaWP</a> di WordPress-nya.</> : 'Hanya admin yang mengelola situs.'}
       action={admin && <Button onClick={() => setAdding(true)}><Plus />Tambah situs</Button>} />}
 
     {!!data?.length && <>

@@ -1,11 +1,11 @@
 <?php
 /**
- * Plugin Name: Jagawp Connector
- * Description: Menghubungkan situs ini ke dashboard Jagawp, supaya situs bisa dipantau dan diperbarui dari satu tempat.
- * Version: 0.6.0
+ * Plugin Name: JagaWP Connector
+ * Description: Menghubungkan situs ini ke dashboard JagaWP, supaya situs bisa dipantau dan diperbarui dari satu tempat.
+ * Version: 0.6.1
  * Requires at least: 6.4
  * Requires PHP: 8.3
- * Author: Jagawp
+ * Author: JagaWP
  * License: GPLv2 or later
  * Text Domain: jagawp-connector
  * Update URI: false
@@ -18,7 +18,7 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
-const JAGAWP_VERSION = '0.6.0';
+const JAGAWP_VERSION = '0.6.1';
 const JAGAWP_FILE = __FILE__;
 const JAGAWP_PROTOCOL = 1;
 const JAGAWP_OPTION = 'jagawp_connector';

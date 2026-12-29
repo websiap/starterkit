@@ -70,7 +70,7 @@ async function attempt(run: () => Promise<Response>): Promise<Response | { error
 export async function testConnection(config: S3Config): Promise<ConnectionTest> {
   const started = Date.now()
   const key = `jagawp-test/${crypto.randomUUID()}`
-  const body: Uint8Array<ArrayBuffer> = new TextEncoder().encode(`Jagawp connection test ${new Date().toISOString()}\n`)
+  const body: Uint8Array<ArrayBuffer> = new TextEncoder().encode(`JagaWP connection test ${new Date().toISOString()}\n`)
   const md5 = await contentMd5(body)
   const signal = () => AbortSignal.timeout(TIMEOUT_MS)
   const put = async (checksum: string) => fetch(await presign(config, { method: 'PUT', key, expiresIn: 300, headers: { 'content-md5': checksum } }),

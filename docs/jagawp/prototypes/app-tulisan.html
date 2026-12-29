@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tulisan · Prototype Jagawp</title>
+<title>Tulisan · Prototype JagaWP</title>
 <script src="assets/theme.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
@@ -50,7 +50,7 @@ function render() {
     }).join('')}</div>` : `<div class="space-y-3 rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground"><p>${all.length ? 'Tidak ada tulisan yang cocok.' : 'Belum ada tulisan.'}</p></div>`}
     <p class="text-xs text-muted-foreground">Ruang gambar terpakai ${mb(S.imageBytes())} dari 200 MB.</p>
     <p class="proto-note">Untuk ditinjau: letak menu Tulisan di grup Situs &amp; klien, dan empat status di daftar ini. Pos yang sudah ada di situs tetap dikelola di tab Pos &amp; halaman situs itu, bukan di sini.</p>
-    ${UI.dialog('remove', 'Hapus tulisan ini?', `<p class="text-sm"><b>${UI.esc(removing ? title(removing) : '')}</b></p><p class="text-sm text-muted-foreground">Teks, gambar, dan hasil kirimnya dihapus dari Jagawp.${removing?.publications.some((p) => p.status !== 'failed') ? ' Pos yang sudah terkirim tetap ada di situsnya.' : ''}</p>`,
+    ${UI.dialog('remove', 'Hapus tulisan ini?', `<p class="text-sm"><b>${UI.esc(removing ? title(removing) : '')}</b></p><p class="text-sm text-muted-foreground">Teks, gambar, dan hasil kirimnya dihapus dari JagaWP.${removing?.publications.some((p) => p.status !== 'failed') ? ' Pos yang sudah terkirim tetap ada di situsnya.' : ''}</p>`,
       '<button class="btn btn-outline" data-close="remove">Batal</button><button class="btn btn-destructive" onclick="remove()">Hapus</button>')}`
   P.icons()
 }

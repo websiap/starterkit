@@ -38,7 +38,7 @@ export function ScheduleDialog({ schedule, onClose, onDone }: { schedule?: Sched
   const pick = (key: keyof typeof what) => (value: boolean | 'indeterminate') => setWhat(old => ({ ...old, [key]: value === true }))
 
   return <FormDialog title={schedule ? 'Ubah jadwal' : 'Tambah jadwal'} submit="Simpan" busyLabel="Menyimpan…" onClose={onClose}
-    description="Setiap minggu pada hari dan jam ini, Jagawp memperbarui apa yang ditawarkan sinkronisasi terakhir, lalu mengirim hasilnya sebagai peringatan."
+    description="Setiap minggu pada hari dan jam ini, JagaWP memperbarui apa yang ditawarkan sinkronisasi terakhir, lalu mengirim hasilnya sebagai peringatan."
     canSubmit={!!target && zoneKnown && (what.plugins || what.themes || what.core)}
     onSubmit={async (data) => {
       const [kind, ...rest] = target.split(':')
@@ -94,13 +94,13 @@ export function ScheduleDialog({ schedule, onClose, onDone }: { schedule?: Sched
       <label className="flex items-center gap-2 text-sm"><Checkbox checked={what.themes} onCheckedChange={pick('themes')} />Tema</label>
       <label className="flex items-center gap-2 text-sm"><Checkbox checked={what.core} onCheckedChange={pick('core')} />WordPress, hanya rilis minor (mis. 6.8.1 ke 6.8.2)</label>
       <p className="text-xs text-muted-foreground">
-        Pembaruan yang diabaikan dilewati; terjemahan dan Connector Jagawp tidak ikut. Beranda tiap situs diperiksa sebelum dan sesudah setiap item;
+        Pembaruan yang diabaikan dilewati; terjemahan dan Connector JagaWP tidak ikut. Beranda tiap situs diperiksa sebelum dan sesudah setiap item;
         bila beranda yang tadinya normal menjadi error, sisa pembaruan situs itu dibatalkan.
       </p>
     </fieldset>
     <div className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
       <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
-      <span>Jagawp belum membuat backup (fitur backup datang di versi 0.5). Pastikan plugin backup di situs sudah berjalan.</span>
+      <span>JagaWP belum membuat backup (fitur backup datang di versi 0.5). Pastikan plugin backup di situs sudah berjalan.</span>
     </div>
   </FormDialog>
 }

@@ -1,4 +1,4 @@
-# Project notes: Jagawp
+# Project notes: JagaWP
 
 Rules for agents working on `jagawp`, on top of `AGENTS.md` (which comes from the starter and is never edited here).
 
@@ -18,8 +18,8 @@ ManageWP (Orion) and its Worker plugin: behaviour only, never code, text, or ima
 
 | Term (code) | UI (Indonesian) | Meaning |
 |---|---|---|
-| `site` | Situs | A WordPress site managed by Jagawp |
-| `connector` | Connector Jagawp | Our WordPress plugin, `wordpress/jagawp-connector/` |
+| `site` | Situs | A WordPress site managed by JagaWP |
+| `connector` | Connector JagaWP | Our WordPress plugin, `wordpress/jagawp-connector/` |
 | `connection code` | Kode koneksi | One-time code that connects a site |
 | `command` | (not shown) | A signed request from the dashboard to a connector |
 | `sync`, `snapshot` | Sinkronkan | Reading a site's state, and the stored result |
@@ -29,7 +29,7 @@ ManageWP (Orion) and its Worker plugin: behaviour only, never code, text, or ima
 | `incident` | Gangguan | A period in which a site was down |
 | `client` | Klien | The person or organisation a site belongs to |
 | `post` | Pos, Halaman | A post or page on a WordPress site, read from the site while the page is open, never stored (SPEC section 14) |
-| `article` | Tulisan | A text written in Jagawp, before and after it is sent (SPEC section 15) |
+| `article` | Tulisan | A text written in JagaWP, before and after it is sent (SPEC section 15) |
 | `publication` | Kiriman | One article on one site, with its result (SPEC section 15) |
 
 ## Project rules
@@ -39,6 +39,6 @@ ManageWP (Orion) and its Worker plugin: behaviour only, never code, text, or ima
 - Never store, log, or return a private key, token, or login link, except in the one answer that creates it. One exception: a client report's read-only link is stored and shown to admins again, so it can be copied and emailed (user, 2026-12-21). Backups: the S3 keys stay in the dashboard's settings; the connector gets only short-lived presigned URLs, which are never stored or logged.
 - A job that changes a site is never repeated automatically.
 - Only the `sites` plugin has the `alarm` hook; other plugins' background work goes through its queue.
-- The content of an existing post is edited in WordPress, never from Jagawp (user, 2026-12-23). A change of its title or status must leave the content byte for byte as it was, although WordPress saves and filters the whole post again (SPEC section 14).
+- The content of an existing post is edited in WordPress, never from JagaWP (user, 2026-12-23). A change of its title or status must leave the content byte for byte as it was, although WordPress saves and filters the whole post again (SPEC section 14).
 - Protocol changes touch the dashboard and the connector in one commit, with the shared test vectors. Old connectors stay in use: keep accepting the previous protocol version.
 - Never try a changing command on a live site without the user's yes.

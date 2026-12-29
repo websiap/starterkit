@@ -126,7 +126,7 @@ function RoleSelect({ id, roles, value, onChange }: { id: string; roles: WpRole[
 function AddUserDialog({ site, roles, onClose }: { site: Site; roles: WpRole[]; onClose: () => void }) {
   const [role, setRole] = useState(defaultRole(roles))
   return <FormDialog title="Tambah pengguna" submit="Tambah" busyLabel="Menambah…" canSubmit={!!role} onClose={onClose}
-    description={`Pengguna dibuat di ${site.name}. WordPress mengirim email berisi tautan agar pengguna memilih kata sandinya sendiri; Jagawp tidak melihat kata sandi.`}
+    description={`Pengguna dibuat di ${site.name}. WordPress mengirim email berisi tautan agar pengguna memilih kata sandinya sendiri; JagaWP tidak melihat kata sandi.`}
     onSubmit={async (data) => {
       const result = await request<UserChange>(`/api/sites/${site.id}/users`, 'POST',
         { login: String(data.get('login') ?? '').trim(), email: String(data.get('email') ?? '').trim(), role })

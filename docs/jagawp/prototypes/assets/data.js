@@ -10,7 +10,7 @@ const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString()
 
 /** The app around the pages: its name, roles (the viewer switch), and sidebar (assets/shell.js). */
 window.PROTO = {
-  app: { name: 'Jagawp', tagline: 'Pengelola WordPress', home: 'app-situs.html' },
+  app: { name: 'JagaWP', tagline: 'Pengelola WordPress', home: 'app-situs.html' },
   roles: [
     { id: 'admin', label: 'Admin', user: { name: 'Pemilik', detail: 'Admin' } },
     { id: 'member', label: 'Member', user: { name: 'Akun Member', detail: 'Member' } },
@@ -44,9 +44,9 @@ window.PROTO = {
 // what the simulated send runs into the first time; `last` is what the last article sent there used.
 const WP_DATA = {
   1: { tz: 'Asia/Jakarta', categories: ['Blog', 'Kabar', 'Tak Berkategori'], byDefault: 'Tak Berkategori', authors: [['fadlee', 'Pemilik Zaduna']] },
-  2: { tz: 'Asia/Jakarta', categories: ['Kabar Toko', 'Promo', 'Tips Perawatan', 'Uncategorized'], byDefault: 'Uncategorized', authors: [['jagawp-admin', 'Admin Jagawp'], ['sekar', 'Sekar Ayu'], ['laras', 'Laras Wening']], last: { categories: ['Tips Perawatan'], author: 'laras', as: 'publish' } },
+  2: { tz: 'Asia/Jakarta', categories: ['Kabar Toko', 'Promo', 'Tips Perawatan', 'Uncategorized'], byDefault: 'Uncategorized', authors: [['jagawp-admin', 'Admin JagaWP'], ['sekar', 'Sekar Ayu'], ['laras', 'Laras Wening']], last: { categories: ['Tips Perawatan'], author: 'laras', as: 'publish' } },
   3: { tz: 'Asia/Jakarta', categories: ['Artikel Kesehatan', 'Pengumuman'], byDefault: 'Artikel Kesehatan', authors: [['admin-klinik', 'Admin Klinik'], ['drg-maya', 'drg. Maya Lestari']], trouble: 'image', cronLate: true },
-  4: { tz: 'Asia/Makassar', categories: ['Berita', 'Kegiatan Santri', 'Pengumuman'], byDefault: 'Berita', authors: [['operator', 'Operator'], ['jagawp-admin', 'Admin Jagawp']], trouble: 'lost' },
+  4: { tz: 'Asia/Makassar', categories: ['Berita', 'Kegiatan Santri', 'Pengumuman'], byDefault: 'Berita', authors: [['operator', 'Operator'], ['jagawp-admin', 'Admin JagaWP']], trouble: 'lost' },
   other: () => ({ tz: 'Asia/Jakarta', categories: ['Uncategorized'], byDefault: 'Uncategorized', authors: [['admin', 'admin']] }),
 }
 const picture = (a, b, c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675"><rect width="1200" height="675" fill="${a}"/><g fill="none" stroke="${b}" stroke-width="14">${[0, 1, 2, 3, 4, 5].map((x) => [0, 1, 2].map((y) => `<circle cx="${100 + x * 200}" cy="${112 + y * 225}" r="92"/><circle cx="${100 + x * 200}" cy="${112 + y * 225}" r="46" stroke="${c}"/>`).join('')).join('')}</g></svg>`)
@@ -147,7 +147,7 @@ const httpsPublic = (url) => {
 }
 const newCode = (siteId) => 'JGW1.' + btoa(JSON.stringify({ d: location.host || 'jagawp.example', s: siteId, t: Math.random().toString(36).slice(2, 10) })).replace(/=+$/, '')
 
-/** Shared markup of Jagawp pages. */
+/** Shared markup of JagaWP pages. */
 window.J = {
   status(s) {
     if (s.syncing) return '<span class="badge badge-secondary"><i data-lucide="loader" class="animate-spin"></i>Menyinkronkan</span>'
@@ -225,7 +225,7 @@ window.S = {
     db.pending = db.pending.filter((x) => x.siteId !== s.id)
     log(s, 'Hapus situs', '', 'berhasil', reached ? 'Connector menghapus kuncinya.' : 'Connector tidak bisa dihubungi; kuncinya tetap ada di situs.')
     save()
-    return reached ? `${s.name} dihapus. Connector di situs sudah menghapus kuncinya.` : `${s.name} dihapus dari dashboard. Situs tidak bisa dihubungi, jadi hapus plugin Connector Jagawp di sana secara manual.`
+    return reached ? `${s.name} dihapus. Connector di situs sudah menghapus kuncinya.` : `${s.name} dihapus dari dashboard. Situs tidak bisa dihubungi, jadi hapus plugin Connector JagaWP di sana secara manual.`
   },
   setPaused(siteId, paused) {
     const s = site(siteId)

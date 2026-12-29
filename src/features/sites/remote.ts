@@ -12,11 +12,11 @@ export type CallResult = { ok: true; body: Record<string, unknown> } | { ok: fal
 
 /** Why a connector refused, by the `reason` it answers (wordpress/jagawp-connector/includes/protocol.php). */
 const REFUSALS: Record<string, string> = {
-  not_connected: 'Connector Jagawp di situs belum terhubung. Hubungkan ulang situs.',
+  not_connected: 'Connector JagaWP di situs belum terhubung. Hubungkan ulang situs.',
   signature: 'Situs menolak tanda tangan perintah. Hubungkan ulang situs.',
   site: 'Connector di situs terhubung ke entri situs lain. Hubungkan ulang situs.',
   expired: 'Situs menolak perintah karena kedaluwarsa. Periksa jam server situs.',
-  action: 'Connector Jagawp di situs terlalu lama untuk perintah ini. Perbarui connector-nya.',
+  action: 'Connector JagaWP di situs terlalu lama untuk perintah ini. Perbarui connector-nya.',
   replay: 'Situs menolak perintah yang sudah pernah dipakai.',
   malformed: 'Situs menolak perintah yang tidak lengkap.',
 }
@@ -60,7 +60,7 @@ const FAILURES: Record<string, string> = {
   bad_image: SITE_MESSAGES.badArticleImage,
   post_open: SITE_MESSAGES.articleOpen,
   busy: SITE_MESSAGES.articleBusy,
-  restore_not_allowed: 'Situs menolak backup yang tidak ditandatanganinya. Kalau situs ini dipasang ulang dari nol, minta administrator WordPress menekan "Izinkan pemulihan selama 1 jam" di Pengaturan > Jagawp, lalu ulangi.',
+  restore_not_allowed: 'Situs menolak backup yang tidak ditandatanganinya. Kalau situs ini dipasang ulang dari nol, minta administrator WordPress menekan "Izinkan pemulihan selama 1 jam" di Pengaturan > JagaWP, lalu ulangi.',
 }
 
 /** Failures that carry WordPress's own words, after this lead. */
@@ -114,7 +114,7 @@ export async function callSite(ajaxUrl: string, siteId: number, key: CryptoKey, 
   if (response.status === 422 && body?.error === 'failed') return { ok: false, error: failure(body), code: String(body.code) }
   if (response.status >= 300 && response.status < 400) return { ok: false, error: `Situs mengalihkan permintaan ke alamat lain (HTTP ${response.status}). Hubungkan ulang dari alamat yang benar.` }
   // admin-ajax.php answers "0" (HTTP 400) for an action nobody handles.
-  if (response.status === 400 && text.trim() === '0') return { ok: false, error: 'Connector Jagawp tidak aktif di situs ini.' }
+  if (response.status === 400 && text.trim() === '0') return { ok: false, error: 'Connector JagaWP tidak aktif di situs ini.' }
   if (response.status === 401 || response.status === 403 || response.status === 429) return { ok: false, error: `Diblokir firewall situs (HTTP ${response.status}).` }
   if (response.status >= 500) return { ok: false, uncertain: true, error: `Situs mengalami galat (HTTP ${response.status}).` }
   return { ok: false, uncertain: true, error: `Jawaban situs tidak dikenali (HTTP ${response.status}).` }

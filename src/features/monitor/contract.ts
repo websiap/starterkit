@@ -118,7 +118,7 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'none'
 export const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'none']
 export const SEVERITY_LABEL: Record<Severity, string> = { critical: 'Kritis', high: 'Tinggi', medium: 'Sedang', low: 'Rendah', none: 'Tanpa skor' }
 
-/** One vulnerability as Jagawp keeps it: its range of affected versions and what to show. */
+/** One vulnerability as JagaWP keeps it: its range of affected versions and what to show. */
 export type Vuln = {
   id: string
   title: string

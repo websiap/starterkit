@@ -50,7 +50,7 @@ export default function SchedulesPage() {
     {admin && !data && !error && <p role="status" className="text-sm text-muted-foreground">Memuat jadwal…</p>}
     {!admin && <EmptyState icon={CalendarClock} title="Belum ada jadwal" description="Hanya admin yang mengelola jadwal pembaruan." />}
     {data?.length === 0 && <EmptyState icon={CalendarClock} title="Belum ada jadwal"
-      description="Atur hari dan jam, dan Jagawp memperbarui plugin, tema, dan WordPress minor tanpa dijalankan satu per satu." action={add} />}
+      description="Atur hari dan jam, dan JagaWP memperbarui plugin, tema, dan WordPress minor tanpa dijalankan satu per satu." action={add} />}
 
     {!!data?.length && <>
       <div className="hidden rounded-xl border bg-card md:block">

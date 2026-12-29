@@ -113,7 +113,7 @@ function ComponentCard({ component }: { component: VulnComponent }) {
       <p className="text-sm text-muted-foreground">Beranda tiap situs dibuka sebelum dan sesudah pembaruan. Jika beranda yang tadinya normal menjadi error, pembaruan situs itu dihentikan.</p>
       <div className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
-        <span>Jagawp belum membuat backup (fitur backup datang di versi 0.5). Pastikan plugin backup di situs sudah berjalan.</span>
+        <span>JagaWP belum membuat backup (fitur backup datang di versi 0.5). Pastikan plugin backup di situs sudah berjalan.</span>
       </div>
     </ConfirmDialog>
   </section>

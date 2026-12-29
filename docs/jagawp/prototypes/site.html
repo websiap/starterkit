@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Situs · Prototype Jagawp</title>
+<title>Situs · Prototype JagaWP</title>
 <script src="assets/theme.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
@@ -60,7 +60,7 @@ function render() {
           <div class="divide-y">
             <div class="kv"><span>WordPress</span><span>${s.wp || '-'}${s.core ? ` <span class="badge badge-warning">${s.core} tersedia</span>` : ''}</span></div>
             <div class="kv"><span>PHP</span><span>${s.php || '-'}</span></div>
-            <div class="kv"><span>Connector Jagawp</span><span>${s.connector || '-'}</span></div>
+            <div class="kv"><span>Connector JagaWP</span><span>${s.connector || '-'}</span></div>
             <div class="kv"><span>Plugin / tema</span><span>${s.plugins.length} / ${s.themes.length}</span></div>
             <div class="kv"><span>Perubahan file</span><span>${s.fileMods ? 'Diizinkan' : '<span class="text-warning">Dilarang (DISALLOW_FILE_MODS)</span>'}</span></div>
             <div class="kv"><span>Sinkronisasi terakhir</span><span>${S.ago(s.lastSyncAt)}</span></div>
@@ -101,7 +101,7 @@ function render() {
       '<button class="btn btn-outline" data-close="remove">Batal</button><button class="btn btn-destructive" onclick="removeSite()">Hapus</button>')}
 
     ${UI.dialog('code', 'Kode koneksi baru', `<input class="input font-mono text-xs" readonly value="${UI.esc(code)}" onfocus="this.select()">
-      <p class="text-sm text-muted-foreground">Tempel di <b>Pengaturan › Jagawp</b> di WordPress situs. Berlaku 30 menit dan hanya sekali; kode ini tidak ditampilkan lagi.</p>`,
+      <p class="text-sm text-muted-foreground">Tempel di <b>Pengaturan › JagaWP</b> di WordPress situs. Berlaku 30 menit dan hanya sekali; kode ini tidak ditampilkan lagi.</p>`,
       '<button class="btn btn-primary" data-close="code">Selesai</button>')}`
   P.tabs(page)
   P.icons()

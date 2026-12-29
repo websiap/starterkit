@@ -48,7 +48,7 @@ export default function BackupPage() {
       </>} />
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {storage && !storage.configured && <Alert role="status"><AlertDescription>
-      Penyimpanan backup belum diatur. Isi endpoint, region, bucket, access key, dan secret key dari bucket privat khusus Jagawp, lalu tekan Uji koneksi.
+      Penyimpanan backup belum diatur. Isi endpoint, region, bucket, access key, dan secret key dari bucket privat khusus JagaWP, lalu tekan Uji koneksi.
       <Button size="sm" className="mt-2" onClick={() => setEditing(true)}>Atur penyimpanan</Button>
     </AlertDescription></Alert>}
     {editing && <SettingsDialog section="sitebackup" title="Penyimpanan backup" refresh={['/api/backup']} onClose={() => setEditing(false)}

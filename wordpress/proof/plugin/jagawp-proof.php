@@ -1,7 +1,7 @@
 <?php
 /**
- * Plugin Name: Jagawp Proof
- * Description: Phase 0 throwaway: checks that a command signed by the Jagawp dashboard (Ed25519, WebCrypto) verifies here. Delete after the proof.
+ * Plugin Name: JagaWP Proof
+ * Description: Phase 0 throwaway: checks that a command signed by the JagaWP dashboard (Ed25519, WebCrypto) verifies here. Delete after the proof.
  * Version: 0.0.1
  * Requires at least: 6.4
  * Requires PHP: 8.3
@@ -109,9 +109,9 @@ function jagawp_proof_plugins($refresh)
 	return $out;
 }
 
-// Tools > Jagawp Proof: paste "<site id>:<public key>" from the proof script.
+// Tools > JagaWP Proof: paste "<site id>:<public key>" from the proof script.
 add_action('admin_menu', function () {
-	add_management_page('Jagawp Proof', 'Jagawp Proof', 'manage_options', 'jagawp-proof', 'jagawp_proof_page');
+	add_management_page('JagaWP Proof', 'JagaWP Proof', 'manage_options', 'jagawp-proof', 'jagawp_proof_page');
 });
 
 function jagawp_proof_page()
@@ -132,7 +132,7 @@ function jagawp_proof_page()
 	$config = get_option(JAGAWP_PROOF_OPTION);
 	?>
 	<div class="wrap">
-		<h1>Jagawp Proof</h1>
+		<h1>JagaWP Proof</h1>
 		<p>Plugin uji sementara. Hapus setelah pengujian selesai.</p>
 		<p>Situs: <code><?php echo esc_html(is_array($config) ? $config['site'] : 'belum diatur'); ?></code></p>
 		<form method="post">

@@ -61,8 +61,8 @@ export function CodeDialog({ ticket, onClose }: { ticket: EnrollTicket; onClose:
         <DialogDescription>Kode ini hanya ditampilkan sekarang, berlaku sampai {formatDateTime(ticket.expires_at)}, dan hanya bisa dipakai sekali.</DialogDescription>
       </DialogHeader>
       <ol className="list-decimal space-y-2 pl-5 text-sm">
-        <li><a className="font-medium text-primary underline underline-offset-4" href={CONNECTOR_ZIP} download><Download className="mr-1 inline size-4 align-text-bottom" />Unduh Connector Jagawp</a>, lalu pasang dan aktifkan di WordPress situs (Plugin › Tambah Baru › Unggah Plugin).</li>
-        <li>Buka <b>Pengaturan › Jagawp</b> di WordPress, tempel kode ini, lalu tekan <b>Hubungkan</b>.</li>
+        <li><a className="font-medium text-primary underline underline-offset-4" href={CONNECTOR_ZIP} download><Download className="mr-1 inline size-4 align-text-bottom" />Unduh Connector JagaWP</a>, lalu pasang dan aktifkan di WordPress situs (Plugin › Tambah Baru › Unggah Plugin).</li>
+        <li>Buka <b>Pengaturan › JagaWP</b> di WordPress, tempel kode ini, lalu tekan <b>Hubungkan</b>.</li>
       </ol>
       <div className="grid gap-2">
         <Label htmlFor="site-code">Kode koneksi</Label>

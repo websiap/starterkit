@@ -18,7 +18,7 @@ const PLUGINS = [
   wporg('akismet/akismet.php', 'Akismet Anti-spam', { active: true }),
   wporg('classic-editor/classic-editor.php', 'Classic Editor'),
   wporg('hello-dolly/hello.php', 'Hello Dolly'),
-  wporg(CONNECTOR_FILE, 'Jagawp Connector', { active: true, origin: null, version: '0.3.0' }),
+  wporg(CONNECTOR_FILE, 'JagaWP Connector', { active: true, origin: null, version: '0.3.0' }),
 ]
 const THEMES = [
   wporg('astra', 'Astra'),
@@ -249,7 +249,7 @@ describe('Plugin & tema: what the connector answers', () => {
     site.manage = () => Response.json({ ok: false, error: 'refused', reason: 'action' }, { status: 403 })
     await manage(cookie, id, CLASSIC)
     await drain()
-    expect(await manageJobs(id)).toEqual([{ status: 'failed', error: 'Connector Jagawp di situs terlalu lama untuk perintah ini. Perbarui connector-nya.' }])
+    expect(await manageJobs(id)).toEqual([{ status: 'failed', error: 'Connector JagaWP di situs terlalu lama untuk perintah ini. Perbarui connector-nya.' }])
   })
 
   it('ends a command the site’s firewall blocks as failed, not unknown: nothing reached WordPress', { timeout: 20_000 }, async () => {

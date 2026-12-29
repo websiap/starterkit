@@ -73,7 +73,7 @@ function MaintenanceCard({ site, maintenance, ready }: { site: Site; maintenance
       </div>
       <p className="text-xs text-muted-foreground">
         Plugin cache atau CDN di situs bisa tetap menyajikan halaman lama. Bersihkan cache situs setelah menyalakan atau mematikan mode ini.
-        Pemantauan Jagawp tidak menganggap mode ini sebagai gangguan.
+        Pemantauan JagaWP tidak menganggap mode ini sebagai gangguan.
       </p>
       <div className="flex flex-wrap gap-2">
         {maintenance.on

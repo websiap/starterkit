@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 function jagawp_enroll(string $code_text, WP_User $user)
 {
 	if (is_multisite()) {
-		return new WP_Error('jagawp_multisite', 'Jagawp tidak mendukung WordPress multisite.');
+		return new WP_Error('jagawp_multisite', 'JagaWP tidak mendukung WordPress multisite.');
 	}
 	if (!user_can($user, 'manage_options')) {
 		return new WP_Error('jagawp_forbidden', 'Hanya administrator yang bisa menghubungkan situs.');

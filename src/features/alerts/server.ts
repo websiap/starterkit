@@ -30,7 +30,7 @@ export type AlertEvent =
 
 /** The message: a first line that names the event, then what was found, then the site's address. */
 export function alertText(event: AlertEvent | { kind: 'test' }): string {
-  if (event.kind === 'test') return '✅ Peringatan Jagawp sampai ke sini.'
+  if (event.kind === 'test') return '✅ Peringatan JagaWP sampai ke sini.'
   if (event.kind === 'schedule') return [`🗓️ Jadwal ${event.schedule}: ${event.outcome}`, event.detail].filter(Boolean).join('\n')
   const icon = { down: '🔴', up: '🟢', lost: '🟠', vuln: '🛡️' }[event.kind]
   return [`${icon} ${event.site.name}: ${KIND_LABELS[event.kind].toLowerCase()}`, event.detail, event.site.url ?? ''].filter(Boolean).join('\n')

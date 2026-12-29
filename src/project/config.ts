@@ -2,7 +2,7 @@
 import type { ProjectConfig } from '@/server/plugin'
 
 export default {
-  appName: 'Jagawp',
+  appName: 'JagaWP',
   // One owner, one app: the admin pages (users, settings, backup) sit under "Pengelolaan".
   areas: 'combined',
   // The starter's example plugin and its MCP server have no use here. `sites` serves `/`, `/app`, and `/admin` instead

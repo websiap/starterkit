@@ -144,7 +144,7 @@ describe('connector update (SPEC section 10)', () => {
     expect(site.updates[1]).toEqual({ kind: 'connector', version: CONNECTOR.version, sha256: CONNECTOR.sha256 })
     expect(CONNECTOR.sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(await updateJobs(id)).toEqual([{ status: 'done', version: '27.3' }, { status: 'done', version: CONNECTOR.version }])
-    expect(await activity(cookie, id)).toContainEqual(expect.objectContaining({ action: 'Perbarui connector', result: 'berhasil', target: `Jagawp Connector 0.1.9 → ${CONNECTOR.version}` }))
+    expect(await activity(cookie, id)).toContainEqual(expect.objectContaining({ action: 'Perbarui connector', result: 'berhasil', target: `JagaWP Connector 0.1.9 → ${CONNECTOR.version}` }))
     expect(await updates(cookie, id)).toEqual([])
   })
 

@@ -51,7 +51,7 @@ describe('connecting a site (TC-01, TC-02)', () => {
     const reasons: [Mode, string][] = [
       ['unreachable', 'Situs tidak bisa dihubungi. Periksa alamat dan DNS-nya.'],
       ['firewall', 'Diblokir firewall situs (HTTP 403).'],
-      ['inactive', 'Connector Jagawp tidak aktif di situs ini.'],
+      ['inactive', 'Connector JagaWP tidak aktif di situs ini.'],
       ['error', 'Situs mengalami galat (HTTP 500).'],
     ]
     for (const [mode, message] of reasons) {
@@ -60,7 +60,7 @@ describe('connecting a site (TC-01, TC-02)', () => {
     }
     site.mode = 'ok'
     site.key = null
-    expect(await retry(cookie, ticket.site.id)).toMatchObject({ status: 'error', error: 'Connector Jagawp di situs belum terhubung. Hubungkan ulang situs.' })
+    expect(await retry(cookie, ticket.site.id)).toMatchObject({ status: 'error', error: 'Connector JagaWP di situs belum terhubung. Hubungkan ulang situs.' })
     site.key = decode(ticket.code).k
     expect(await retry(cookie, ticket.site.id)).toMatchObject({ status: 'connected', error: null })
 

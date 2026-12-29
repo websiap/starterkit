@@ -112,7 +112,7 @@ describe('Mode pemeliharaan', () => {
 
     site.handle.maintenance = () => Response.json({ ok: false, error: 'refused', reason: 'action' }, { status: 403 })
     const old = await maintenance(cookie, id, { on: true, ...WORDS })
-    expect(await old.json()).toEqual({ error: 'Connector Jagawp di situs terlalu lama untuk perintah ini. Perbarui connector-nya.' })
+    expect(await old.json()).toEqual({ error: 'Connector JagaWP di situs terlalu lama untuk perintah ini. Perbarui connector-nya.' })
     site.handle.maintenance = () => Response.json({ ok: true, on: 'ya' })
     const odd = await maintenance(cookie, id, { on: true, ...WORDS })
     expect([odd.status, await odd.json()]).toEqual([409, { error: SITE_MESSAGES.badState }])

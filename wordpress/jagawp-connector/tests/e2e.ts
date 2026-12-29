@@ -85,14 +85,14 @@ await run(async () => {
   await wp('theme', 'delete', ...THEMES).catch(() => '')
   await wp('plugin', 'delete', ...PLUGINS).catch(() => '')
   await wp('eval', `$write = function ($path, $text) { wp_mkdir_p(dirname($path)); file_put_contents($path, $text); };
-    $write(WP_PLUGIN_DIR . '/jagawp-dummy/jagawp-dummy.php', "<?php\\n/*\\nPlugin Name: Jagawp Dummy\\nVersion: 1.0\\n*/\\n");
-    $write(WP_PLUGIN_DIR . '/jagawp-dummy-php/jagawp-dummy-php.php', "<?php\\n/*\\nPlugin Name: Jagawp Dummy PHP\\nVersion: 1.0\\nRequires PHP: 99.0\\n*/\\n");
-    $write(WP_PLUGIN_DIR . '/jagawp-dummy-redirect/jagawp-dummy-redirect.php', "<?php\n/*\nPlugin Name: Jagawp Dummy Redirect\nVersion: 1.0\n*/\nadd_action('activated_plugin', function () { wp_redirect('https://example.org/welcome'); exit; });\n");
-    $write(WP_PLUGIN_DIR . '/jagawp-dummy-single.php', "<?php\n/*\nPlugin Name: Jagawp Dummy Single\nVersion: 1.0\n*/\n");
-    $write(WP_PLUGIN_DIR . '/jagawp-dummy-throws/jagawp-dummy-throws.php', "<?php\\n/*\\nPlugin Name: Jagawp Dummy Throws\\nVersion: 1.0\\n*/\\nthrow new Error('Boom di plugin');\\n");
-    $write(get_theme_root() . '/jagawp-dummy-parent/style.css', "/*\\nTheme Name: Jagawp Dummy Parent\\nVersion: 1.0\\n*/\\n");
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy/jagawp-dummy.php', "<?php\\n/*\\nPlugin Name: JagaWP Dummy\\nVersion: 1.0\\n*/\\n");
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy-php/jagawp-dummy-php.php', "<?php\\n/*\\nPlugin Name: JagaWP Dummy PHP\\nVersion: 1.0\\nRequires PHP: 99.0\\n*/\\n");
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy-redirect/jagawp-dummy-redirect.php', "<?php\n/*\nPlugin Name: JagaWP Dummy Redirect\nVersion: 1.0\n*/\nadd_action('activated_plugin', function () { wp_redirect('https://example.org/welcome'); exit; });\n");
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy-single.php', "<?php\n/*\nPlugin Name: JagaWP Dummy Single\nVersion: 1.0\n*/\n");
+    $write(WP_PLUGIN_DIR . '/jagawp-dummy-throws/jagawp-dummy-throws.php', "<?php\\n/*\\nPlugin Name: JagaWP Dummy Throws\\nVersion: 1.0\\n*/\\nthrow new Error('Boom di plugin');\\n");
+    $write(get_theme_root() . '/jagawp-dummy-parent/style.css', "/*\\nTheme Name: JagaWP Dummy Parent\\nVersion: 1.0\\n*/\\n");
     $write(get_theme_root() . '/jagawp-dummy-parent/index.php', "<?php\\n// Silence is golden.\\n");
-    $write(get_theme_root() . '/jagawp-dummy-child/style.css', "/*\\nTheme Name: Jagawp Dummy Child\\nTemplate: jagawp-dummy-parent\\nVersion: 1.0\\n*/\\n");`)
+    $write(get_theme_root() . '/jagawp-dummy-child/style.css', "/*\\nTheme Name: JagaWP Dummy Child\\nTemplate: jagawp-dummy-parent\\nVersion: 1.0\\n*/\\n");`)
   const manage = (op: string, kind: string, file: string) => send(first.privateKey, buildCommand(SITE, 'manage', { op, kind, file }))
   // An install as the dashboard sends it. The default slug is one wordpress.org does not host: a refusal that failed to
   // refuse would find nothing to download.

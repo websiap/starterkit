@@ -115,7 +115,7 @@ export default function SitePage() {
             <Row label="WordPress">{snapshot?.wp ?? '-'}{snapshot?.core && <Badge variant="warning" className="ml-2">{snapshot.core} tersedia</Badge>}</Row>
             <Row label="PHP">{snapshot?.php ?? '-'}</Row>
             <Row label="Database">{snapshot?.db || '-'}</Row>
-            <Row label="Connector Jagawp">{snapshot?.connector ?? '-'}{snapshot && connectorUpdate(snapshot) && <Badge variant="warning" className="ml-2">{CONNECTOR.version} tersedia</Badge>}</Row>
+            <Row label="Connector JagaWP">{snapshot?.connector ?? '-'}{snapshot && connectorUpdate(snapshot) && <Badge variant="warning" className="ml-2">{CONNECTOR.version} tersedia</Badge>}</Row>
             <Row label="Plugin / tema">{snapshot ? `${snapshot.plugins.length} / ${snapshot.themes.length}` : '-'}</Row>
             <Row label="Perubahan file">{!snapshot ? '-' : snapshot.file_mods ? 'Diizinkan' : <span className="text-warning">Dilarang (DISALLOW_FILE_MODS)</span>}</Row>
             <Row label="Mode pemeliharaan">{!snapshot || !manageSupported(snapshot) ? '-' : snapshot.maintenance.on ? <Badge variant="warning">Menyala</Badge> : 'Mati'}</Row>
@@ -130,7 +130,7 @@ export default function SitePage() {
 
       <TabsContent value="updates" className="space-y-3">
         {snapshot && connectorUpdate(snapshot) === 'manual' && <p className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
-          Connector Jagawp di situs ini ({snapshot.connector}) belum bisa memperbarui dirinya sendiri. Perbarui sekali secara manual:{' '}
+          Connector JagaWP di situs ini ({snapshot.connector}) belum bisa memperbarui dirinya sendiri. Perbarui sekali secara manual:{' '}
           <a className="font-medium text-primary underline underline-offset-4" href={CONNECTOR_ZIP} download>unduh connector {CONNECTOR.version}</a>,
           lalu di WP Admin buka Plugin › Tambah Baru › Unggah Plugin dan pilih Ganti yang terpasang. Setelah itu pembaruan connector berikutnya bisa dari dashboard.
         </p>}
@@ -321,7 +321,7 @@ function SiteActions({ site }: { site: Site }) {
   async function remove() {
     const result = await request<RemoveResult>(`/api/sites/${site.id}`, 'DELETE')
     if (result.forgotten || !site.url) toast.success(`${site.name} dihapus.`)
-    else toast.warning(`${site.name} dihapus dari dashboard. Situs tidak bisa dihubungi, jadi hapus plugin Connector Jagawp di sana secara manual.`)
+    else toast.warning(`${site.name} dihapus dari dashboard. Situs tidak bisa dihubungi, jadi hapus plugin Connector JagaWP di sana secara manual.`)
     navigate('/app/sites')
   }
   const paused = site.status === 'paused'

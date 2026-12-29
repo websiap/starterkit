@@ -21,7 +21,7 @@ const PLUGINS = [
   wporg('hello.php', 'Hello Dolly', { slug: 'hello-dolly' }),
   wporg('wp-content-folder/premium.php', 'Premium', { slug: 'premium', origin: null, version: '2.0' }),
   wporg('renamed/akismet-copy.php', 'Copy', { slug: 'akismet-copy' }),
-  wporg(CONNECTOR_FILE, 'Jagawp Connector', { active: true, origin: null, version: '0.3.0' }),
+  wporg(CONNECTOR_FILE, 'JagaWP Connector', { active: true, origin: null, version: '0.3.0' }),
 ]
 const THEMES = [wporg('astra', 'Astra', { active: true, version: '4.0.0' }), wporg('custom', 'Custom', { origin: null, version: '3.0' })]
 const BACK = { op: 'rollback', kind: 'plugin', file: CLASSIC_FILE, version: '1.6.5' } as const satisfies RollbackItem

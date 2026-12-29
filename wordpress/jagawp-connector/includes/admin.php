@@ -1,5 +1,5 @@
 <?php
-// Pengaturan > Jagawp: paste the connection code, see the connection, turn maintenance mode off when the dashboard cannot,
+// Pengaturan > JagaWP: paste the connection code, see the connection, turn maintenance mode off when the dashboard cannot,
 // and allow a restore for an hour (a site restored from zero has no backup key; SPEC section 12).
 
 if (!defined('ABSPATH')) {
@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
 }
 
 add_action('admin_menu', function () {
-	add_options_page('Jagawp', 'Jagawp', 'manage_options', 'jagawp', 'jagawp_settings_page');
+	add_options_page('JagaWP', 'JagaWP', 'manage_options', 'jagawp', 'jagawp_settings_page');
 });
 
 add_filter('plugin_action_links_' . plugin_basename(dirname(__DIR__) . '/jagawp-connector.php'), function (array $links) {
@@ -40,13 +40,13 @@ function jagawp_settings_page(): void
 	$allowed = jagawp_restore_allowed_until();
 	?>
 	<div class="wrap">
-		<h1>Jagawp</h1>
+		<h1>JagaWP</h1>
 		<?php if ($notice) : ?>
 			<div class="notice notice-<?php echo esc_attr($notice[0]); ?>"><p><?php echo esc_html($notice[1]); ?></p></div>
 		<?php endif; ?>
 
 		<?php if (is_multisite()) : ?>
-			<p>Jagawp tidak mendukung WordPress multisite.</p>
+			<p>JagaWP tidak mendukung WordPress multisite.</p>
 		<?php else : ?>
 			<?php if ($connection) : ?>
 				<table class="form-table" role="presentation">
@@ -57,7 +57,7 @@ function jagawp_settings_page(): void
 				<h2>Hubungkan ulang</h2>
 				<p>Tempel kode baru dari <strong>Hubungkan ulang</strong> di dashboard. Kunci lama berhenti berlaku setelah kode baru diterima.</p>
 			<?php else : ?>
-				<p>Situs ini belum terhubung. Di dashboard Jagawp, tekan <strong>Tambah situs</strong>, lalu tempel kode koneksinya di sini.</p>
+				<p>Situs ini belum terhubung. Di dashboard JagaWP, tekan <strong>Tambah situs</strong>, lalu tempel kode koneksinya di sini.</p>
 			<?php endif; ?>
 			<form method="post">
 				<?php wp_nonce_field('jagawp_enroll'); ?>
@@ -69,7 +69,7 @@ function jagawp_settings_page(): void
 			</form>
 			<?php if (jagawp_maintenance()['on']) : ?>
 				<h2>Mode pemeliharaan</h2>
-				<p>Mode pemeliharaan sedang menyala: pengunjung melihat pesan pemeliharaan, administrator yang login melihat situs. Biasanya dimatikan dari dashboard Jagawp.</p>
+				<p>Mode pemeliharaan sedang menyala: pengunjung melihat pesan pemeliharaan, administrator yang login melihat situs. Biasanya dimatikan dari dashboard JagaWP.</p>
 				<form method="post">
 					<?php wp_nonce_field('jagawp_maintenance_off'); ?>
 					<input type="hidden" name="jagawp_maintenance_off" value="1">

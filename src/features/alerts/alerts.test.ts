@@ -175,7 +175,7 @@ describe('the Peringatan page', () => {
     await telegramOn(cookie)
     await saveAlerts(cookie, { 'alerts.down': false, 'alerts.up': false, 'alerts.lost': false })
     expect((await call('/api/alerts/test', { method: 'POST', cookie })).status).toBe(200)
-    expect(telegram.sent).toMatchObject([{ chat_id: CHAT, text: '✅ Peringatan Jagawp sampai ke sini.' }])
+    expect(telegram.sent).toMatchObject([{ chat_id: CHAT, text: '✅ Peringatan JagaWP sampai ke sini.' }])
 
     telegram.answer = () => Response.json({ ok: false, description: 'Bad Request: chat not found' }, { status: 400 })
     const refused = await call('/api/alerts/test', { method: 'POST', cookie })
