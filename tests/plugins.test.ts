@@ -186,6 +186,21 @@ describe('serverRoutes', () => {
     expect(one('/src/features/notes/routes/api/x.ts', { upload: true })).toThrow(/upload/)
   })
 
+  it('marks public routes that opt out of publicSettings, and refuses API routes or non-booleans', () => {
+    const routes = serverRoutes({
+      '/src/features/notes/routes/public/index.tsx': { GET: handler, publicSettings: false },
+      '/src/features/notes/routes/public/about.tsx': { GET: handler },
+      '/src/features/notes/routes/public/feed.xml.tsx': { GET: handler, publicSettings: true },
+    }, all, all)
+    const at = routeAt(routes)
+    expect(at('GET', '/')?.publicSettings).toBe(false)
+    expect(at('GET', '/about')?.publicSettings).toBe(true)
+    expect(at('GET', '/feed.xml')?.publicSettings).toBe(true)
+    const one = (file: string, module: Record<string, unknown>) => () => serverRoutes({ [file]: { GET: handler, ...module } }, all, all)
+    expect(one('/src/features/notes/routes/api/x.ts', { publicSettings: false })).toThrow(/publicSettings/)
+    expect(one('/src/features/notes/routes/public/x.tsx', { publicSettings: 'no' })).toThrow(/publicSettings/)
+  })
+
   it('refuses two files for one method and path, and routes outside a plugin', () => {
     expect(() => serverRoutes({
       '/src/features/notes/routes/public/index.tsx': { GET: handler },
