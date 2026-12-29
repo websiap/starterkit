@@ -5,6 +5,7 @@ import { bootstrapAdmin, call } from '../../../tests/helpers'
 import type { ActivityEntry } from '@/features/sites/contract'
 import { addSite, connect, drain, fakeSite, raw, retry } from '@/features/sites/test-helpers'
 import { BACKUP_MESSAGES, sameAddress, type Backup, type Restore, type SiteBackups } from './contract'
+import { RESTORE_RETRY_DELAYS_MS } from './restore'
 import { fakeBackupConnector, fakeRestoreConnector, fakeS3, saveStorage } from './test-helpers'
 
 afterEach(() => { vi.restoreAllMocks() })
@@ -119,6 +120,32 @@ describe('restore', () => {
     expect(last!.error).toContain('Izinkan pemulihan')
     // Over: a new backup may start, and the restored backup may be deleted.
     expect((await call(`/api/sites/${id}/backups`, { method: 'POST', cookie })).status).toBe(202)
+  })
+
+  it('sends a step again while the site shows its maintenance page, longer than WordPress keeps it up', async () => {
+    expect(RESTORE_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(10 * 60_000)
+    const { cookie, id, restores } = await ready()
+    const source = await backup(cookie, id)
+    restores.maintenance = RESTORE_RETRY_DELAYS_MS.length
+    await restore(cookie, id, { backup: source.id, scope: 'both', confirm: 'wp.example.com' })
+    await drain()
+    expect((await tab(cookie, id)).restores[0]).toMatchObject({ status: 'done', error: null })
+    // The first step, the refused ones, and the one that went through: always the same restore.
+    expect(restores.calls).toHaveLength(RESTORE_RETRY_DELAYS_MS.length + 2)
+    expect(new Set(restores.calls.map(args => args.restore)).size).toBe(1)
+  })
+
+  it('gives up on a site that never answers, and says what it may show', async () => {
+    const { cookie, id, restores } = await ready()
+    const source = await backup(cookie, id)
+    restores.maintenance = Infinity
+    await restore(cookie, id, { backup: source.id, scope: 'both', confirm: 'wp.example.com' })
+    await drain()
+    const [last] = (await tab(cookie, id)).restores
+    expect(last).toMatchObject({ status: 'failed', step: 'fetch' })
+    expect(last!.error).toContain('HTTP 503')
+    expect(last!.error).toContain(BACKUP_MESSAGES.restoreStopped)
+    expect(restores.calls).toHaveLength(RESTORE_RETRY_DELAYS_MS.length + 2)
   })
 
   it('fails when the connector asks for a key outside its backup', async () => {

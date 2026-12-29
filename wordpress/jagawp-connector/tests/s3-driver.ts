@@ -1,6 +1,6 @@
 // Plays the dashboard's side of backups and restores against the local S3 server (RustFS, wordpress/dev), with the
 // same functions the Durable Object uses (src/features/sitebackup/run.ts). Shared by tests/backup.ts and tests/restore.ts.
-import { buildCommand } from '../../../src/features/sites/protocol'
+import { buildCommand, type Command } from '../../../src/features/sites/protocol'
 import { backupFolder, bucketKey, completeUploads, presignNeeds, siteFolder, URL_SECONDS, type Need, type Uploads } from '../../../src/features/sitebackup/run'
 import { presign, s3Fetch, type S3Config } from '../../../src/features/sitebackup/s3'
 import { send, SITE } from './harness'
@@ -29,21 +29,23 @@ export async function backup(key: CryptoKey, index: string | null) {
 
 export type RestoreAnswer = { phase: string; done: boolean; need: { key: string }[]; signed: boolean; objects: number; fetched: number; tables: number; placed: number; deleted: number }
 
-/** One whole restore of a backup, as the dashboard's restore jobs would run it. */
-export async function restore(key: CryptoKey, backupId: string, scope: 'both' | 'db' | 'files') {
+/** One whole restore of a backup, as the dashboard's restore jobs would run it. `between` runs before each next step, with the last call. */
+export async function restore(key: CryptoKey, backupId: string, scope: 'both' | 'db' | 'files', between?: (answer: RestoreAnswer, last: Command) => Promise<void>) {
   const id = crypto.randomUUID()
   const get = (bucketPath: string) => presign(S3, { method: 'GET', key: bucketPath, expiresIn: URL_SECONDS })
   const folder = backupFolder(SITE, backupId)
   let needs: string[] = []
   for (let step = 1; step <= 500; step++) {
     const urls = await Promise.all(needs.map(async need => ({ key: need, url: await get(bucketKey(SITE, backupId, need)!) })))
-    const result = await send(key, buildCommand(SITE, 'restore_step', {
+    const command = buildCommand(SITE, 'restore_step', {
       restore: id, backup: backupId, scope, manifest: await get(`${folder}manifest.json.gz`), index: await get(`${folder}index.json.gz`), urls,
-    }))
+    })
+    const result = await send(key, command)
     if (result.status !== 200) return { id, step, answer: null, error: result.body }
     const answer = result.body as unknown as RestoreAnswer
     if (answer.done) return { id, step, answer, error: null }
     needs = answer.need.map(n => n.key)
+    await between?.(answer, command)
   }
   return { id, step: 500, answer: null, error: 'too many steps' }
 }

@@ -55,6 +55,7 @@ export const BACKUP_MESSAGES = {
   beforeFailed: 'Backup sebelum pemulihan gagal, jadi pemulihan tidak dimulai. Situs tidak diubah.',
   updatesHeld: 'Backup sebelum pembaruan gagal, jadi pembaruan situs ini tidak dijalankan.',
   inUse: 'Backup ini sedang dipakai untuk pemulihan.',
+  restoreStopped: 'Situs mungkin baru sebagian dipulihkan dan menampilkan halaman pemeliharaan paling lama 10 menit. Periksa situsnya setelah itu, lalu ulangi pemulihan bila perlu.',
   restoreAnswer: 'Jawaban connector untuk pemulihan tidak dikenali.',
 } as const
 

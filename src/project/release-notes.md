@@ -5,12 +5,13 @@ Nama aplikasi sekarang ditulis JagaWP, bukan lagi Jagawp. Yang berubah hanya tul
 
 Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu dari menu Backup.
 
-Yang perlu Anda lakukan: setelah memperbarui aplikasi, buka menu Pembaruan. Connector versi 0.6.1 ditawarkan untuk situs Anda. Perbarui dari sana, supaya nama baru juga tampil di WordPress, yaitu di daftar plugin dan di menu Pengaturan. Tidak perlu menghubungkan ulang situs. Pembaruan ini tidak mendesak: connector 0.6.0 tetap bekerja seperti biasa.
+Yang perlu Anda lakukan: setelah memperbarui aplikasi, buka menu Pembaruan. Connector versi 0.6.1 ditawarkan untuk situs Anda. Perbarui dari sana, supaya nama baru juga tampil di WordPress, yaitu di daftar plugin dan di menu Pengaturan. Tidak perlu menghubungkan ulang situs. Connector 0.6.0 tetap bekerja, tetapi perbarui dulu sebelum memulihkan situs dari backup.
 
 Kalau connector di sebuah situs masih versi 0.1, perbarui sekali secara manual. Tautan unduhnya ada di halaman situs itu.
 
 Kalau Anda pernah mengubah "Nama situs" di Pengaturan, nama buatan Anda tetap dipakai.
 
+- Pemulihan situs dari backup tidak lagi berhenti di tengah jalan karena terhalang halaman pemeliharaannya sendiri. Ini bisa terjadi di situs yang besar atau lambat.
 - Di HP, menu samping langsung tertutup setelah Anda memilih halaman.
 - Huruf tampilan sekarang disimpan di aplikasi sendiri, tidak lagi diambil dari Google.
 - Kalau login hanya lewat Google, admin sekarang bisa menambah pengguna dengan alamat email Google orang itu di halaman Pengguna.

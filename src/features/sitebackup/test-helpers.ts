@@ -165,6 +165,8 @@ export interface FakeRestore {
   refuse: string | null
   /** Ask for this key too (a connector that misbehaves). */
   extraNeed: string | null
+  /** Answer this many calls after the first with WordPress's maintenance page (503) before going on. */
+  maintenance: number
 }
 
 const gunzipText = async (bytes: ArrayBuffer) => new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).text()
@@ -174,10 +176,11 @@ const gunzipText = async (bytes: ArrayBuffer) => new Response(new Response(bytes
  * presigned GETs and asks for every object; the second downloads them, checks each SHA-256, and answers done.
  */
 export function fakeRestoreConnector(site: { handle: Record<string, (args: Record<string, unknown>) => Response | Promise<Response>> }): FakeRestore {
-  const fake: FakeRestore = { calls: [], restored: null, refuse: null, extraNeed: null }
+  const fake: FakeRestore = { calls: [], restored: null, refuse: null, extraNeed: null, maintenance: 0 }
   site.handle.restore_step = async (args) => {
     fake.calls.push(args)
     if (fake.refuse) return Response.json({ ok: false, error: 'failed', code: fake.refuse, message: '' }, { status: 422 })
+    if (fake.calls.length > 1 && fake.maintenance-- > 0) return new Response('Briefly unavailable for scheduled maintenance.', { status: 503 })
     const [body] = (await gunzipText(await (await fetch(String(args.manifest))).arrayBuffer())).split('\n')
     const manifest = JSON.parse(body!) as { files: [string, number, number, string][]; db: [string, number, string][] }
     const index = JSON.parse(await gunzipText(await (await fetch(String(args.index))).arrayBuffer())).items as Record<string, [string, number, number]>

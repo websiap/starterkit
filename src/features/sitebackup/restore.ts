@@ -16,8 +16,11 @@ import { s3Config } from './server'
 
 /** The connector works 20 s a step, plus its downloads in flight. */
 const STEP_TIMEOUT_MS = 120_000
-const RETRIES = 3
-const RETRY_DELAY_MS = 30_000
+/**
+ * When a step with no answer, or one with HTTP 5xx, is sent again. Together longer than the 10 minutes WordPress shows its
+ * maintenance page after the last step that ran: connectors before 0.6.1 answer 503 to their own next step until then.
+ */
+export const RESTORE_RETRY_DELAYS_MS = [30_000, 60_000, 120_000, 240_000, 240_000]
 
 type Payload = { restore: string; backup: string; scope: RestoreScope; needs: string[]; attempt: number; actor: string }
 
@@ -129,11 +132,12 @@ async function restoreJob(ctx: RpcContext, job: JobRow): Promise<JobOutcome> {
     }, STEP_TIMEOUT_MS)
     if (!result.ok) {
       // A step continues from what the site saved, so one with no answer may be sent again.
-      if (result.uncertain && payload.attempt + 1 < RETRIES) {
-        await ctx.write(() => enqueueJob(ctx.sql, ctx.storage, { siteId: job.site_id, kind: 'restore', createdBy: job.created_by, payload: { ...payload, attempt: payload.attempt + 1 }, runAt: Date.now() + RETRY_DELAY_MS }))
+      const delay = result.uncertain ? RESTORE_RETRY_DELAYS_MS[payload.attempt] : undefined
+      if (delay !== undefined) {
+        await ctx.write(() => enqueueJob(ctx.sql, ctx.storage, { siteId: job.site_id, kind: 'restore', createdBy: job.created_by, payload: { ...payload, attempt: payload.attempt + 1 }, runAt: Date.now() + delay }))
         return { status: 'failed', result: { error: result.error, retry: true } }
       }
-      return fail(result.error)
+      return fail(result.uncertain ? `${result.error} ${BACKUP_MESSAGES.restoreStopped}` : result.error)
     }
     const answer = parseRestoreAnswer(result.body)
     if (!answer) return fail(BACKUP_MESSAGES.restoreAnswer)
@@ -162,6 +166,6 @@ export const RESTORE_KIND: JobKind = {
   timedOut: (sql, _storage, job) => {
     const payload = JSON.parse(job.payload) as Payload
     const row = sql.exec<RestoreRow>("SELECT * FROM bak_restores WHERE id = ? AND status = 'running'", payload.restore).toArray()[0]
-    if (row) finishRestore(sql, row, 'Pemulihan berhenti tanpa jawaban dari situs. Periksa situsnya, lalu ulangi pemulihan bila perlu.')
+    if (row) finishRestore(sql, row, `Pemulihan berhenti tanpa jawaban dari situs. ${BACKUP_MESSAGES.restoreStopped}`)
   },
 }

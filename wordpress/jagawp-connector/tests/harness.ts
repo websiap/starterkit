@@ -79,12 +79,15 @@ export async function send(key: CryptoKey, command: Command, tamper?: (signed: {
 }
 
 const COMPOSE = fileURLToPath(new URL('../../dev/compose.yaml', import.meta.url))
-/** Runs PHP inside the running WordPress container and answers the JSON it prints: many times faster than a wp-cli container each time. */
-export const php = <T>(code: string) => new Promise<T>((resolve, reject) => {
+/**
+ * Runs PHP inside the running WordPress container and answers the JSON it prints: many times faster than a wp-cli container each
+ * time. `load` false leaves WordPress out, for a site in maintenance.
+ */
+export const php = <T>(code: string, load = true) => new Promise<T>((resolve, reject) => {
   const child = execFile('docker', ['compose', '-f', COMPOSE, 'exec', '-T', '-u', '33:33', 'wordpress', 'php'], (error, stdout, stderr) => {
     try { if (error) throw error; resolve(JSON.parse(stdout.trim() || 'null') as T) } catch { reject(new Error(`php: ${stdout.slice(0, 300)} ${stderr.slice(0, 300)}`)) }
   })
-  child.stdin!.end(`<?php require '/var/www/html/wp-load.php'; global $wpdb; ${code}`)
+  child.stdin!.end(load ? `<?php require '/var/www/html/wp-load.php'; global $wpdb; ${code}` : `<?php ${code}`)
 })
 
 type Answer = { status: number; body: Record<string, unknown> | null }

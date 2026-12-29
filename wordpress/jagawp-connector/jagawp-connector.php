@@ -20,7 +20,6 @@ if (!defined('ABSPATH')) {
 
 const JAGAWP_VERSION = '0.6.1';
 const JAGAWP_FILE = __FILE__;
-const JAGAWP_PROTOCOL = 1;
 const JAGAWP_OPTION = 'jagawp_connector';
 const JAGAWP_DB_OPTION = 'jagawp_connector_db';
 const JAGAWP_DB_VERSION = 1;

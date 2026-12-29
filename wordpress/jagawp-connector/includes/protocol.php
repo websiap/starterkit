@@ -5,6 +5,8 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
+const JAGAWP_PROTOCOL = 1;
+
 /** The connection, or null: ['dashboard' => url, 'site' => int, 'key' => base64, 'user' => login, 'connected_at' => ISO]. */
 function jagawp_connection(): ?array
 {

@@ -1,10 +1,11 @@
 // Restore (SPEC section 12, TC-37) on the local WordPress and the local S3 server (RustFS, wordpress/dev): a backup,
 // changes, a restore, and a comparison of database and files with the state before the changes (tests/snapshot.php).
 // Then the refusals (an unsigned backup, another site's address), "Izinkan pemulihan", and a restore from zero into a
-// WordPress installed again under another table prefix. The site is put back as it was at the end.
+// WordPress installed again under another table prefix. A restore cut into steps after the table swap: visitors keep
+// getting maintenance, only its own signed step gets through, and an interrupted one goes on. The site is put back at the end.
 //   bun wordpress/jagawp-connector/tests/restore.ts
-import { buildCommand } from '../../../src/features/sites/protocol'
-import { check, enrol, keyPair, run, send, SITE, wp } from './harness'
+import { buildCommand, signCommand } from '../../../src/features/sites/protocol'
+import { AJAX, check, enrol, keyPair, php, refused, run, send, SITE, syncConnector, wp } from './harness'
 import { backup, emptyBucket, restore } from './s3-driver'
 
 type Snapshot = { prefix: string; tables: Record<string, string>; options: Record<string, string>; files: string; count: number; sample: Record<string, string> }
@@ -27,6 +28,14 @@ await run(async () => {
   // What the backup holds: a post, an option, and files, one of which is deleted after the backup.
   await wp('eval', `wp_mkdir_p(${DIR}); file_put_contents(${DIR} . "/a.txt", "asli"); file_put_contents(${DIR} . "/hapus.txt", "akan dihapus");
     update_option("restoretest_marker", "asli"); wp_insert_post(["post_title" => "Pos asli", "post_name" => "jagawp-restore-asli", "post_status" => "publish"]);`)
+  // A plugin and a theme that break while a restore is under way, as half restored ones would.
+  const theme = await wp('option', 'get', 'stylesheet')
+  await wp('eval', `$code = "<?php\n/* Plugin Name: JagaWP Half */\nif (file_exists(ABSPATH . '.maintenance')) { throw new Error('half restored'); }\n";
+    foreach ([WP_PLUGIN_DIR, get_theme_root()] as $root) wp_mkdir_p("$root/jagawp-half");
+    file_put_contents(WP_PLUGIN_DIR . "/jagawp-half/jagawp-half.php", $code); file_put_contents(get_theme_root() . "/jagawp-half/functions.php", $code);
+    file_put_contents(get_theme_root() . "/jagawp-half/style.css", "/*\nTheme Name: JagaWP Half\n*/"); file_put_contents(get_theme_root() . "/jagawp-half/index.php", "<?php echo 'half';");`)
+  await wp('plugin', 'activate', 'jagawp-half')
+  await wp('theme', 'activate', 'jagawp-half')
   // The whole database is exported once, to put the site back after the restore from zero.
   await wp('db', 'export', DUMP)
   const before = await snapshot()
@@ -36,9 +45,10 @@ await run(async () => {
   check('a backup ends done', !!made.answer?.done, made.error)
 
   // Changes after the backup: database rows changed, added, and the option; a file changed, one added, one deleted.
-  await wp('eval', `file_put_contents(${DIR} . "/a.txt", "diubah"); unlink(${DIR} . "/hapus.txt"); file_put_contents(${DIR} . "/baru.txt", "baru");
+  const change = () => wp('eval', `file_put_contents(${DIR} . "/a.txt", "diubah"); unlink(${DIR} . "/hapus.txt"); file_put_contents(${DIR} . "/baru.txt", "baru");
     update_option("restoretest_marker", "diubah"); wp_insert_post(["post_title" => "Pos baru", "post_status" => "publish"]);
     $p = get_page_by_path("jagawp-restore-asli", OBJECT, "post"); wp_update_post(["ID" => $p->ID, "post_title" => "Pos diubah"]);`)
+  await change()
   const changed = await snapshot()
   check('the changes show in the snapshot', !same(before, changed))
 
@@ -59,6 +69,51 @@ await run(async () => {
   check('the connection survived the restore', (await send(pair.privateKey, buildCommand(SITE, 'ping'))).status === 200)
   const again = await send(pair.privateKey, buildCommand(SITE, 'restore_step', { restore: restored.id, backup: made.id, scope: 'both' }))
   check('a finished restore answers done again', again.status === 200 && again.body?.done === true, again.body)
+
+  // A slow site: each file ends the step, so steps follow the table swap. The connector's own copy on the site is changed for
+  // it, and put back.
+  await change()
+  const slowed = await php<boolean>(`$f = WP_PLUGIN_DIR . '/jagawp-connector/includes/restore.php'; $was = file_get_contents($f);
+    $now = str_replace('jagawp_restore_files($dir, $work, $state, $deadline),', 'jagawp_restore_files($dir, $work, $state, 0.0),', $was, $count);
+    echo json_encode($count === 1 && file_put_contents($f, $now) !== false);`)
+  await settle()
+  try {
+    check('the site is slowed down for the test', slowed)
+    const home = new URL('/', AJAX).href
+    const post = async (url: string, body: Record<string, string>) => (await fetch(url, { method: 'POST', redirect: 'manual', body: new URLSearchParams(body) })).status
+    // WordPress cannot be loaded from the shell during maintenance: its file is read and changed as it is.
+    const file = '/var/www/html/.maintenance'
+    const age = () => php<number>(`preg_match('/upgrading = ([0-9]+)/', file_get_contents('${file}'), $m); echo time() - (int) $m[1];`, false)
+    let seen = 0
+    const slow = await restore(pair.privateKey, made.id, 'both', async (answer, last) => {
+      if (answer.phase !== 'files' && answer.phase !== 'clean') return
+      if (seen++) {
+        if (seen === 2) check('…and the next step puts maintenance up again', await age() < 60)
+        return
+      }
+      check('between steps: a visitor gets maintenance', (await fetch(home)).status === 503)
+      check('…also with the connector\'s address and no signature', await post(AJAX, {}) === 503)
+      const signed = await signCommand(pair.privateKey, buildCommand(SITE, 'restore_step', {}))
+      check('…with a signed step sent to the home page', await post(`${home}?action=jagawp`, signed) === 503)
+      check('…with an altered step', await post(AJAX, { ...signed, payload: signed.payload.replace('restore_step', 'restore_stop') }) === 503)
+      check('…with a step signed by another key', (await send((await keyPair()).privateKey, last)).status === 503)
+      check('…with an expired step', (await send(pair.privateKey, { ...buildCommand(SITE, 'restore_step', {}), exp: Math.floor(Date.now() / 1000) - 1 })).status === 503)
+      check('…and with another signed command', (await send(pair.privateKey, buildCommand(SITE, 'ping'))).status === 503)
+      check('a step sent twice is refused by the connector', refused(await send(pair.privateKey, last), 'replay'))
+      // Interrupted for longer than WordPress's 10 minutes: the site shows again, and the next step hides it again.
+      await php(`file_put_contents('${file}', preg_replace('/upgrading = [0-9]+/', 'upgrading = ' . (time() - 601), file_get_contents('${file}'))); echo 'null';`, false)
+      await settle()
+      // 500: WordPress loads again, and the half restored plugin breaks it, as it would have broken the next step.
+      check('an interrupted restore does not keep the site in maintenance', (await fetch(home)).status === 500)
+    })
+    check('a restore cut into steps after the swap ends done', !!slow.answer?.done && seen > 1, slow.error ?? seen)
+    const whole = await snapshot()
+    check('…and database and files equal the state at the backup', same(before, whole), differing(before, whole))
+    check('…and maintenance mode is off, with no file left', await wp('eval', 'echo count(glob(ABSPATH . ".maintenance*"));') === '0')
+  } finally {
+    await syncConnector()
+    await settle()
+  }
 
   // Database only: a changed file stays changed.
   await wp('eval', `file_put_contents(${DIR} . "/a.txt", "diubah lagi"); update_option("restoretest_marker", "diubah lagi");`)
@@ -83,8 +138,8 @@ await run(async () => {
   await wp('eval', `foreach (glob(${DIR} . "/*") as $f) unlink($f);`)
   const fresh = await keyPair()
   check('connected again after the reinstall', (await enrol(fresh.publicKey)).ok)
-  const refused = await restore(fresh.privateKey, made.id, 'both')
-  check('from zero: refused until a WordPress administrator allows it', (refused.error as Record<string, unknown> | null)?.code === 'restore_not_allowed', refused.error)
+  const denied = await restore(fresh.privateKey, made.id, 'both')
+  check('from zero: refused until a WordPress administrator allows it', (denied.error as Record<string, unknown> | null)?.code === 'restore_not_allowed', denied.error)
   await wp('eval', 'jagawp_restore_allow(true);')
   const fromZero = await restore(fresh.privateKey, made.id, 'both')
   check('from zero: the restore ends done', !!fromZero.answer?.done, fromZero.error)
@@ -102,6 +157,10 @@ await run(async () => {
   await wp('config', 'set', 'table_prefix', 'wp_')
   await settle()
   await wp('db', 'import', DUMP)
+  await wp('theme', 'activate', theme)
+  await wp('plugin', 'deactivate', 'jagawp-half')
+  await wp('plugin', 'delete', 'jagawp-half')
+  await wp('theme', 'delete', 'jagawp-half')
   await wp('eval', `foreach (glob(${DIR} . "/*") as $f) unlink($f); rmdir(${DIR}); unlink("${DUMP}"); delete_option("restoretest_marker");
     if (get_option("jagawp_backup_work") !== "${freshWork}") jagawp_backup_remove(WP_CONTENT_DIR . "/${freshWork}");
     global $wpdb; foreach ($wpdb->get_col("SELECT ID FROM $wpdb->posts WHERE post_title IN ('Pos asli', 'Pos baru', 'Pos diubah')") as $id) wp_delete_post($id, true);`)

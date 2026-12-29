@@ -58,12 +58,31 @@ function jagawp_restore_kept(string $path, string $work): bool
 	return jagawp_backup_skipped($path, $work) || str_starts_with($path, jagawp_restore_own_folder());
 }
 
-/** WordPress's own maintenance file (as during updates), shown to visitors while tables and files are swapped. */
+/**
+ * WordPress's own maintenance file (as during updates), shown to visitors while tables and files are swapped. The restore's
+ * next step, signed by the dashboard, gets through (includes/gate.php). WordPress ignores the file once it is 10 minutes
+ * old, so each step writes it again, and a restore that is interrupted shows the site again by itself.
+ */
 function jagawp_restore_maintenance(bool $on): void
 {
 	$file = ABSPATH . '.maintenance';
 	if ($on) {
-		file_put_contents($file, '<?php $upgrading = ' . time() . ';');
+		$connection = jagawp_connection();
+		$plugin = plugin_basename(JAGAWP_FILE);
+		$gate = var_export('/' . dirname($plugin) . '/includes/gate.php', true);
+		$known = var_export(['site' => (int) $connection['site'], 'key' => $connection['key'], 'plugin' => $plugin], true);
+		$code = '<?php $upgrading = ' . time() . ";\n"
+			. "\$gate = (defined('WP_PLUGIN_DIR') ? WP_PLUGIN_DIR : WP_CONTENT_DIR . '/plugins') . $gate;\n"
+			. "if (is_file(\$gate)) {\n\trequire_once \$gate;\n\tif (jagawp_restore_gate($known)) {\n\t\t\$upgrading = 0;\n\t}\n}\n";
+		// Through a rename: a visitor never reads half a file, which would let them in.
+		$temp = ABSPATH . '.maintenance-' . bin2hex(random_bytes(4));
+		if (@file_put_contents($temp, $code) !== strlen($code) || !@rename($temp, $file)) {
+			@unlink($temp);
+			return;
+		}
+		if (function_exists('opcache_invalidate')) {
+			@opcache_invalidate($file, true);
+		}
 	} elseif (is_file($file)) {
 		@unlink($file);
 	}
@@ -101,6 +120,13 @@ function jagawp_action_restore_step(array $args): array
 			'plan_line' => 0, 'fetched' => [], 'part' => 0, 'offset' => 0, 'tables' => [], 'tmp' => "jgr{$tag}_", 'old' => "jgo{$tag}_",
 			'place_line' => 0, 'placed' => 0, 'deleted' => 0, 'maintenance' => false]);
 	}
+	// A step sent again while the first still runs (its answer came too late) waits for it, then goes on from what it saved.
+	// Released when the request ends.
+	$lock = fopen("$dir/lock", 'c');
+	if ($lock) {
+		flock($lock, LOCK_EX);
+		$deadline = microtime(true) + JAGAWP_RESTORE_SECONDS;
+	}
 	$state = jagawp_backup_json($state_file, null);
 	if (!is_array($state) || $state['backup'] !== $backup || $state['scope'] !== $scope) {
 		jagawp_fail('restore_state', 'Catatan pemulihan di situs tidak cocok. Mulai pemulihan baru.');
@@ -113,6 +139,10 @@ function jagawp_action_restore_step(array $args): array
 		if (is_array($u) && is_string($u['key'] ?? null) && is_string($u['url'] ?? null) && preg_match('#\Ahttps?://#', $u['url'])) {
 			$urls[$u['key']] = $u['url'];
 		}
+	}
+	if (in_array($state['phase'], ['swap', 'files', 'clean'], true)) {
+		jagawp_restore_maintenance(true);
+		$state['maintenance'] = true;
 	}
 	try {
 		while (microtime(true) < $deadline) {
