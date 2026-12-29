@@ -90,9 +90,13 @@ if (plugins.active.some(plugin => plugin.name === 'mcp')) {
   app.route('/', mcpEndpoint)
 }
 
-// Every page (not /api) gets public settings once per request, including account-screen policy.
+// Every page (not /api) gets public settings once per request, including account-screen policy, unless its
+// routes/public/*.tsx file exports `publicSettings = false` (a standalone page, feed, redirect, or file).
+const routeMethod = (method: string) => method === 'HEAD' ? 'GET' : method
 app.use(async (c, next) => {
-  if (!under(c.req.path, '/api')) c.set('publicSettings', await database(c.env).publicSettings() as PublicSettings)
+  if (!under(c.req.path, '/api') && routeOf(routeMethod(c.req.method), c.req.path)?.publicSettings !== false) {
+    c.set('publicSettings', await database(c.env).publicSettings() as PublicSettings)
+  }
   await next()
 })
 
@@ -144,6 +148,9 @@ for (const area of ['app', 'admin'] as const) {
 // A GET page no route answers: each enabled plugin's fallback (routes/public/[...path].tsx), then the 404 page.
 const fallbacks = fallbackRoutes(routeModules as unknown as Record<string, Partial<FallbackRoute>>, plugins.active.map(plugin => plugin.name))
 app.notFound(async (c) => {
+  if (!under(c.req.path, '/api') && c.get('publicSettings') === undefined) {
+    c.set('publicSettings', await database(c.env).publicSettings() as PublicSettings)
+  }
   if (c.req.method === 'GET' && !under(c.req.path, '/api')) {
     for (const fallback of fallbacks) {
       const response = await fallback(c)
