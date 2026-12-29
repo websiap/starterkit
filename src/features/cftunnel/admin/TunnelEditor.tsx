@@ -70,7 +70,7 @@ export default function TunnelEditor() {
       const n = (op: DnsAction['op']) => result.dns.filter((d) => d.op === op && d.done).length
       const failed = result.dns.filter((d) => d.error)
       toast.success(`Tersimpan (versi ${result.version ?? '–'})${result.dns.length ? ` · ${n('create')} DNS dibuat, ${n('repoint')} diarahkan ulang, ${n('delete')} dihapus` : ''}`)
-      if (failed.length) toast.error(`DNS gagal: ${failed.map((d) => `${d.hostname} (${d.error})`).join('; ')}`)
+      if (failed.length) toast.error(`DNS gagal: ${failed.map((d) => `${d.hostname} (${d.error})`).join('; ')}${failed.some((d) => d.op !== 'delete') ? ' Untuk mencoba lagi: hapus hostname itu, simpan, lalu tambahkan lagi.' : ''}`)
       setPlan(null); setDirty(false)
       void queryClient.invalidateQueries({ queryKey: [url] })
     },

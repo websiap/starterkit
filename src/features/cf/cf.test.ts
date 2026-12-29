@@ -1,8 +1,14 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { NO_PASSWORD } from '@/features/auth/server'
+import { backupNotes } from '@/features/backup/admin/notes'
+import BackupNote from './admin/BackupNote'
+import client from './client'
 import type { ActivityPage, ExportTokensResult, ImportReport, Overview, Token, TokenResult } from './contract'
-import { PERMS } from './contract'
+import { EXPORT_NEEDS_PASSWORD, PERMS } from './contract'
 import { fakeCloudflare, tokenValue } from './fake-cloudflare'
 import { decryptPortableTokens, encryptPortableTokens, isEncryptedToken } from './portable'
 import { SYNC_BUDGET } from './sync'
@@ -116,9 +122,9 @@ describe('tokens', () => {
     await call('/api/admin/users', { method: 'POST', cookie, body: { username: 'sari', password: PASSWORD, role: 'member' } })
     const member = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'sari', password: PASSWORD } }))
     for (const path of ['/api/admin/cf/tokens', '/api/admin/cf/overview', '/api/admin/cf/activity']) expect((await call(path, { cookie: member })).status).toBe(403)
-    expect((await call('/api/admin/cf/tokens/export', { method: 'POST', cookie: member, body: { passphrase: 'passphrase-kuat' } })).status).toBe(403)
+    expect((await call('/api/admin/cf/tokens/export', { method: 'POST', cookie: member, body: { password: PASSWORD, passphrase: 'passphrase-kuat' } })).status).toBe(403)
     expect((await call('/api/admin/cf/tokens')).status).toBe(401)
-    expect((await call('/api/admin/cf/tokens/export', { method: 'POST', body: { passphrase: 'passphrase-kuat' } })).status).toBe(401)
+    expect((await call('/api/admin/cf/tokens/export', { method: 'POST', body: { password: PASSWORD, passphrase: 'passphrase-kuat' } })).status).toBe(401)
   })
 
   it('exports tokens re-encrypted under a passphrase without leaking plaintext or DB ciphertext, and round-trips in portable crypto', async () => {
@@ -129,10 +135,10 @@ describe('tokens', () => {
     expect((await add(cookie, 'Pribadi', v1)).status).toBe(201)
     expect((await add(cookie, 'Toko', v2)).status).toBe(201)
 
-    expect((await call('/api/admin/cf/tokens/export', { method: 'POST', cookie, body: { passphrase: 'short' } })).status).toBe(400)
+    expect((await call('/api/admin/cf/tokens/export', { method: 'POST', cookie, body: { password: PASSWORD, passphrase: 'short' } })).status).toBe(400)
 
     const passphrase = 'kopi-pagi-di-teras-ekspor'
-    const res = await call('/api/admin/cf/tokens/export', { method: 'POST', cookie, body: { passphrase } })
+    const res = await call('/api/admin/cf/tokens/export', { method: 'POST', cookie, body: { password: PASSWORD, passphrase } })
     expect(res.status).toBe(200)
     const rawText = await res.text()
     expect(rawText).not.toContain(v1)
@@ -161,6 +167,51 @@ describe('tokens', () => {
     expect(enc[0]).not.toBe(enc[1])
     expect(await decryptPortableTokens(passphrase, enc)).toEqual([v1, v1])
   })
+})
+
+describe('token export asks for the password again', () => {
+  const exportWith = (cookie: string, password?: unknown) => call('/api/admin/cf/tokens/export', { method: 'POST', cookie, body: { ...(password === undefined ? {} : { password }), passphrase: 'passphrase-kuat' } })
+  async function withToken() {
+    const s = await setup()
+    fake.token({ value: tokenValue('a'), accounts: [s.pribadi], perms: ALL })
+    expect((await add(s.cookie, 'A', tokenValue('a'))).status).toBe(201)
+    return s
+  }
+  const exports = () => inDb((sql) => sql.exec<{ n: number }>("SELECT count(*) AS n FROM cf_activity WHERE action = 'Ekspor token'").one().n)
+
+  it('refuses a missing or wrong password without any token or log entry', async () => {
+    const { cookie } = await withToken()
+    for (const password of [undefined, '', 12, 'Wrong-password-123!', 'x'.repeat(200)]) {
+      await inDb((sql) => sql.exec('DELETE FROM auth_attempts'))
+      const response = await exportWith(cookie, password)
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({ error: 'Kata sandi salah.' })
+    }
+    expect(await exports()).toBe(0)
+  })
+
+  it('stops after too many wrong passwords, and a right one clears the count', async () => {
+    const { cookie } = await withToken()
+    for (let i = 0; i < 4; i++) expect((await exportWith(cookie, 'Wrong-password-123!')).status).toBe(400)
+    expect((await exportWith(cookie, PASSWORD)).status).toBe(200)
+    for (let i = 0; i < 5; i++) expect((await exportWith(cookie, 'Wrong-password-123!')).status).toBe(400)
+    expect((await exportWith(cookie, PASSWORD)).status).toBe(429)
+    expect(await exports()).toBe(1)
+  })
+
+  it('tells an admin who signs in only with Google to make a password first', async () => {
+    const { cookie } = await withToken()
+    await inDb((sql) => sql.exec('UPDATE users SET password_hash = ?', NO_PASSWORD))
+    const response = await exportWith(cookie, PASSWORD)
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: EXPORT_NEEDS_PASSWORD })
+    expect(await exports()).toBe(0)
+  })
+})
+
+it('says on the Backup page that the tokens need CF_TOKEN_KEY', () => {
+  expect(backupNotes([client], false)).toEqual([BackupNote])
+  expect(renderToStaticMarkup(createElement(BackupNote))).toContain('CF_TOKEN_KEY')
 })
 
 describe('sync', () => {

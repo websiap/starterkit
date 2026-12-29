@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { useOutletContext } from 'react-router-dom'
 import { AlertCircle, Check, CheckCircle2, ClipboardPaste, Copy, KeyRound, Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
-import { parseTokenInput, type ExportTokenRow, type ExportTokensResult, type TokenResult } from '@/features/cf/contract'
+import { EXPORT_NEEDS_PASSWORD, parseTokenInput, type ExportTokenRow, type ExportTokensResult, type TokenResult } from '@/features/cf/contract'
 import { decryptPortableTokens, isEncryptedToken, PASSPHRASE_MAX, PASSPHRASE_MIN } from '@/features/cf/portable'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -17,7 +18,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from '@/ui/components/textarea'
 import { guessMapping, type ImportField } from '@/ui/paste/mapping'
 import { parsePaste, toTsv } from '@/ui/paste/parse'
-import { queryClient, request, RequestError } from '@/ui/shared'
+import { PasswordInput } from '@/ui/PasswordInput'
+import { queryClient, request, RequestError, type Workspace } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { shortAccountName } from './shared'
 
@@ -42,10 +44,12 @@ function buildExportTsv(rows: ExportTokenRow[]): string {
 }
 
 /**
- * Copy/paste encrypted TSV export dialog. Tokens are re-encrypted inside the Durable Object under the admin's
+ * Copy/paste encrypted TSV export dialog. The server checks the admin's own password first. Tokens are re-encrypted inside the Durable Object under the admin's
  * passphrase (`cfm1:...`) before reaching the browser; nothing is written to disk.
  */
 export function ExportTokensDialog({ open, onOpenChange, totalTokens }: { open: boolean; onOpenChange: (open: boolean) => void; totalTokens: number }) {
+  const { user } = useOutletContext<Workspace>()
+  const [password, setPassword] = useState('')
   const [passphrase, setPassphrase] = useState('')
   const [confirm, setConfirm] = useState('')
   const [tsv, setTsv] = useState('')
@@ -55,6 +59,7 @@ export function ExportTokensDialog({ open, onOpenChange, totalTokens }: { open: 
 
   useEffect(() => {
     if (!open) {
+      setPassword('')
       setPassphrase('')
       setConfirm('')
       setTsv('')
@@ -65,8 +70,9 @@ export function ExportTokensDialog({ open, onOpenChange, totalTokens }: { open: 
   }, [open])
 
   const generate = useMutation({
-    mutationFn: () => request<ExportTokensResult>('/api/admin/cf/tokens/export', 'POST', { passphrase }),
+    mutationFn: () => request<ExportTokensResult>('/api/admin/cf/tokens/export', 'POST', { password, passphrase }),
     onSuccess: ({ rows }) => {
+      setPassword('')
       if (!rows.length) {
         setError('Belum ada token untuk diekspor.')
         return
@@ -114,9 +120,16 @@ export function ExportTokensDialog({ open, onOpenChange, totalTokens }: { open: 
             {totalTokens} token akan dienkripsi ulang dengan passphrase ini di server (format <code className="font-mono text-xs">cfm1:</code>) sebelum disalin ke papan klip. Bisa ditempel ke Excel, Google Sheets, atau langsung ke Impor massal di instance CF Manager lain.
           </DialogDescription>
         </DialogHeader>
+        {user.has_password === false ? <Alert><AlertCircle /><AlertDescription>{EXPORT_NEEDS_PASSWORD}</AlertDescription></Alert> : <>
+        <div className="space-y-2">
+          <Label htmlFor="export-password">Kata sandi Anda</Label>
+          <PasswordInput id="export-password" name="password" autoComplete="current-password" required maxLength={128} autoFocus
+            value={password} onChange={(e) => { setPassword(e.target.value); setError('') }} />
+          <p className="text-xs text-muted-foreground">Kata sandi untuk masuk ke aplikasi ini, untuk memastikan ini Anda.</p>
+        </div>
         <div className="space-y-2">
           <Label htmlFor="export-pass">Passphrase ekspor</Label>
-          <Input id="export-pass" type="password" autoComplete="new-password" value={passphrase} placeholder="Minimal 8 karakter" onChange={(e) => setPassphrase(e.target.value)} autoFocus />
+          <Input id="export-pass" type="password" autoComplete="new-password" value={passphrase} placeholder="Minimal 8 karakter" onChange={(e) => setPassphrase(e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="export-pass-confirm">Ulangi passphrase</Label>
@@ -125,10 +138,11 @@ export function ExportTokensDialog({ open, onOpenChange, totalTokens }: { open: 
         <div className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
           Simpan passphrase secara terpisah dari data TSV. Tanpa passphrase yang sama, token terenkripsi tidak bisa didekripsi saat impor. Aktivitas ekspor dicatat di halaman Aktivitas.
         </div>
+        </>}
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={generate.isPending} onClick={() => onOpenChange(false)}>Batal</Button>
-          <Button type="submit" disabled={generate.isPending || passphrase.length < PASSPHRASE_MIN || !confirm}>
+          <Button type="submit" disabled={generate.isPending || !password || passphrase.length < PASSPHRASE_MIN || !confirm}>
             {generate.isPending ? <><Loader2 className="animate-spin" />Menyiapkan…</> : <><Lock />Siapkan TSV terenkripsi</>}
           </Button>
         </DialogFooter>

@@ -112,13 +112,16 @@ export function parseImport(value: unknown): LegacyRow[] | string {
   return out
 }
 
-/** Validates the passphrase used for portable encrypted token export. */
-export function parsePassphrase(value: unknown): { passphrase: string } | string {
+/** Why an account that signs in only with Google cannot export: there is no password to ask for. */
+export const EXPORT_NEEDS_PASSWORD = 'Ekspor token perlu kata sandi, tetapi akun Anda hanya masuk dengan Google. Buat kata sandi dulu lewat Reset kata sandi di halaman Pengguna, masuk dengan kata sandi itu, lalu ulangi.'
+
+/** Validates a token export: the passphrase of the portable format. The admin's password is checked by `cfExportTokens`. */
+export function parseExport(value: unknown): { password: unknown; passphrase: string } | string {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return 'Data tidak valid.'
-  const { passphrase } = value as Record<string, unknown>
+  const { password, passphrase } = value as Record<string, unknown>
   const text = typeof passphrase === 'string' ? passphrase : ''
   if (text.length < 8 || text.length > 128) return 'Passphrase harus 8–128 karakter.'
-  return { passphrase: text }
+  return { password, passphrase: text }
 }
 
 /** A Cloudflare account or zone ID: 32 lowercase hex characters. */

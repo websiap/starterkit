@@ -1,4 +1,5 @@
 import { History, KeyRound, LayoutDashboard } from 'lucide-react'
+import BackupNote from '@/features/cf/admin/BackupNote'
 import { shortAccountName } from '@/features/cf/admin/shared'
 import type { Token } from '@/features/cf/contract'
 import { defineClient } from '@/ui/pages'
@@ -11,6 +12,7 @@ export default defineClient({
     { area: 'admin', path: '/admin/akun', label: 'Akun & token', icon: KeyRound, order: 50, group: 'Cloudflare' },
     { area: 'admin', path: '/admin/aktivitas', label: 'Aktivitas', icon: History, order: 60, group: 'Cloudflare' },
   ],
+  backupNote: BackupNote,
   search: async (query, area) => {
     if (area !== 'admin') return []
     const tokens = await queryClient.fetchQuery<Token[]>({ queryKey: ['/api/admin/cf/tokens'], staleTime: 60_000 })

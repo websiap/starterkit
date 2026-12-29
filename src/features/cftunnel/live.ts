@@ -18,7 +18,7 @@ import { activeZones, replaceRoutes, tunnelOf } from './server'
 export type Failure = { ok: false; status: 403 | 404 | 409 | 422 | 502; error: string }
 const fail = (status: Failure['status'], error: string): Failure => ({ ok: false, status, error })
 
-/** At most this many hostnames may gain or lose a CNAME in one save: each takes up to four Cloudflare calls. */
+/** At most this many hostnames may gain or lose a CNAME in one save: each takes up to three Cloudflare calls. */
 export const MAX_DNS_CHANGES = 10
 
 type Zone = { zone_id: string; name: string }
@@ -121,6 +121,59 @@ async function planDns(ready: Ready, before: Rule[], after: Rule[]): Promise<(Dn
   return [...adds, ...removes]
 }
 
+type Applied = { done: boolean; error: string | null; upserted: CfRecord[]; removed: string[] }
+
+/**
+ * Carries out one DNS action. Cloudflare refuses a CNAME next to an A or AAAA record of the same name, so a repoint
+ * swaps them in one batch, which Cloudflare applies whole or not at all: the hostname never loses its old records
+ * without getting the new one. (Its documentation does not say that a record's type may be changed in place.)
+ */
+async function applyDns(ready: Ready, action: DnsAction, found: Found): Promise<Applied> {
+  const target = tunnelTarget(ready.tunnel.tunnel_id), path = `/zones/${found.zone.zone_id}/dns_records`
+  const cname = { type: 'CNAME', name: action.hostname, content: target, proxied: true, ttl: 1 }
+  const done = (upserted: CfRecord[], removed: string[] = []): Applied => ({ done: true, error: null, upserted, removed })
+  try {
+    if (action.op === 'create') return done([await cfFetch<CfRecord>(ready.token, path, { method: 'POST', body: JSON.stringify(cname) })])
+    if (action.op === 'repoint') {
+      const keep = found.records.find((r) => r.type === 'CNAME')
+      const old = found.records.filter((r) => r !== keep).map((r) => r.id)
+      const result = await cfFetch<{ patches?: CfRecord[] | null; posts?: CfRecord[] | null }>(ready.token, `${path}/batch`, {
+        method: 'POST', body: JSON.stringify({ deletes: old.map((id) => ({ id })), ...(keep ? { patches: [{ id: keep.id, ...cname }] } : { posts: [cname] }) }),
+      })
+      return done([...(result.patches ?? []), ...(result.posts ?? [])], old)
+    }
+    const mine = found.records.find((r) => r.type === 'CNAME' && r.content === target)!
+    await cfFetch(ready.token, `${path}/${mine.id}`, { method: 'DELETE' })
+    return done([], [mine.id])
+  } catch (error) {
+    if (!(error instanceof CfError)) throw error
+    return afterFailure(ready, action, found, error)
+  }
+}
+
+/**
+ * What a failed DNS call left behind, read live: a lost answer (a timeout, a 5xx) may hide a change that was made. The
+ * snapshot and the log then follow Cloudflare, and the message says what the hostname points to now.
+ */
+async function afterFailure(ready: Ready, action: DnsAction, before: Found, error: CfError): Promise<Applied> {
+  const message = (error.detail && !error.message.includes(error.detail) ? `${error.message} (${error.detail})` : error.message).replace(/\.$/, '')
+  const failure = (state: string, upserted: CfRecord[] = [], removed: string[] = []): Applied => ({ done: false, error: `${message}. ${state}`, upserted, removed })
+  let records: CfRecord[]
+  try {
+    records = (await lookup(ready, action.hostname))!.records
+  } catch (unread) {
+    if (!(unread instanceof CfError)) throw unread
+    // A refusal (4xx) changed nothing; after any other failure the state is unknown.
+    return failure(error.status >= 400 && error.status < 500 ? 'Record DNS tidak diubah.' : 'Keadaan record DNS sekarang tidak bisa dibaca. Periksa hostname ini di halaman DNS.')
+  }
+  const removed = before.records.filter((r) => !records.some((now) => now.id === r.id)).map((r) => r.id)
+  const target = tunnelTarget(ready.tunnel.tunnel_id), here = (r: CfRecord) => r.type === 'CNAME' && r.content === target
+  if (action.op === 'delete' ? !records.some(here) : records.length === 1 && here(records[0]!)) return { done: true, error: null, upserted: records, removed }
+  return failure(!records.length ? 'Hostname ini sekarang tidak punya record DNS.'
+    : shown(records) === shown(before.records) ? `Record lama tidak berubah: ${shown(records)}.`
+    : `Record sekarang: ${shown(records)}.`, records, removed)
+}
+
 /** What a save would change, without writing anything. A read. */
 export async function preview(ctx: RpcContext, accountId: string, tunnelId: string, input: SaveInput): Promise<({ ok: true } & Plan) | Failure> {
   const ready = await prepare(ctx, accountId, tunnelId)
@@ -139,7 +192,8 @@ export async function preview(ctx: RpcContext, accountId: string, tunnelId: stri
 /**
  * Saves the ingress. The tunnel check and the token happen under the lock (taken even on an early refusal); Cloudflare
  * is called outside it; the snapshot (routes, and DNS records when cfdns keeps them) and the log are written in one
- * step at the end. A DNS action that fails does not undo the ingress: it is reported and logged as failed.
+ * step at the end. A DNS action that fails does not undo the ingress: the hostname keeps the records it had, and the
+ * failure is reported and logged.
  */
 export async function save(ctx: RpcContext, accountId: string, tunnelId: string, input: SaveInput): Promise<({ ok: true } & SaveResult) | Failure> {
   const ready = await ctx.write(() => prepare(ctx, accountId, tunnelId))
@@ -152,33 +206,10 @@ export async function save(ctx: RpcContext, accountId: string, tunnelId: string,
     const saved = await cfFetch<CfConfig>(ready.token, `${base(ready)}/configurations`, {
       method: 'PUT', body: JSON.stringify({ config: { ...live.config?.config, ingress: joinIngress(input.ingress, input.catchAll) } }),
     })
-    const target = tunnelTarget(tunnelId)
-    const results: (SaveResult['dns'][number] & { zone: string | null; upserted: CfRecord[]; removed: string[] })[] = []
+    const results: (DnsAction & Applied & { zone: string | null })[] = []
     for (const { found, ...action } of actions) {
-      const result = { ...action, done: action.op === 'skip', error: null as string | null, zone: found?.zone.zone_id ?? null, upserted: [] as CfRecord[], removed: [] as string[] }
-      try {
-        const zone = found!.zone.zone_id, path = `/zones/${zone}/dns_records`
-        const cname = { type: 'CNAME', name: action.hostname, content: target, proxied: true, ttl: 1 }
-        if (action.op === 'create') result.upserted.push(await cfFetch<CfRecord>(ready.token, path, { method: 'POST', body: JSON.stringify(cname) }))
-        if (action.op === 'repoint') {
-          const existing = found!.records
-          const keep = existing.find((r) => r.type === 'CNAME')
-          for (const r of existing.filter((r) => r !== keep)) { await cfFetch(ready.token, `${path}/${r.id}`, { method: 'DELETE' }); result.removed.push(r.id) }
-          result.upserted.push(keep
-            ? await cfFetch<CfRecord>(ready.token, `${path}/${keep.id}`, { method: 'PATCH', body: JSON.stringify(cname) })
-            : await cfFetch<CfRecord>(ready.token, path, { method: 'POST', body: JSON.stringify(cname) }))
-        }
-        if (action.op === 'delete') {
-          const mine = found!.records.find((r) => r.type === 'CNAME' && r.content === target)!
-          await cfFetch(ready.token, `${path}/${mine.id}`, { method: 'DELETE' })
-          result.removed.push(mine.id)
-        }
-        if (action.op !== 'skip') result.done = true
-      } catch (error) {
-        if (!(error instanceof CfError)) throw error
-        result.error = error.detail ? `${error.message} (${error.detail})` : error.message
-      }
-      results.push(result)
+      const applied = action.op === 'skip' ? { done: true, error: null, upserted: [], removed: [] } : await applyDns(ready, action, found!)
+      results.push({ ...action, ...applied, zone: found?.zone.zone_id ?? null })
     }
     const version = saved?.version ?? null
     await ctx.write(() => {
@@ -194,7 +225,7 @@ export async function save(ctx: RpcContext, accountId: string, tunnelId: string,
         const verb = { create: 'Buat record', repoint: 'Ubah record', delete: 'Hapus record' }[r.op as 'create' | 'repoint' | 'delete']
         logActivity(ctx.sql, {
           account_id: accountId, kind: 'dns', action: r.done ? `${verb} (tunnel ${ready.tunnel.name})` : `${verb} gagal (tunnel ${ready.tunnel.name})`, target: r.hostname,
-          before: r.current, after: r.done ? (r.upserted.length ? describe({ ...r.upserted[0]!, proxied: true }) : null) : r.error,
+          before: r.current, after: !r.done ? r.error : r.op !== 'delete' && r.upserted.length ? describe(r.upserted[0]!) : null,
         })
       }
     })

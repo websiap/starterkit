@@ -1,6 +1,9 @@
 // SQL of the Cloudflare core. Runs only inside the Durable Object. Every function is synchronous, so a check and the
 // write that depends on it never have an await between them.
+import type { AuthError } from '@/features/auth/contract'
+import { administrator, clearAttemptKeys, NO_PASSWORD, reserveAttemptKeys, sessionHash, verifyPassword } from '@/features/auth/server'
 import type { Account, AccountSummary, Activity, ActivityKind, ActivityPage, ExportTokenRow, FoundAccount, Overview, Perm, SyncStatus, Token, Zone } from './contract'
+import { EXPORT_NEEDS_PASSWORD } from './contract'
 import { openToken, type Sealed } from './crypto'
 import type { Scan, ZoneRow } from './discover'
 import { encryptPortableTokens } from './portable'
@@ -148,26 +151,56 @@ export function replaceToken(sql: SqlStorage, id: number, last4: string, sealed:
   return { ok: true, token: getToken(sql, id)!, skipped: found(scans, taken).filter((f) => f.taken_by) }
 }
 
+const wrongPassword: AuthError = { error: 'Kata sandi salah.', status: 400 }
+
+/**
+ * Checks the signed-in admin's password again, as the backup does: wrong ones count against `cf-export:<userId>` with
+ * the login limits, a right one clears the count. An account without a password (Google) is refused and told how to
+ * get one, so the export is never open to a session alone. Null when the password is right.
+ */
+async function confirmPassword(storage: DurableObjectStorage, pepper: string, token: string | null, password: unknown): Promise<AuthError | null> {
+  const hash = await sessionHash(token)
+  const reserved = storage.transactionSync(() => {
+    const user = administrator(storage.sql, hash)
+    if ('error' in user) return user
+    if (user.password_hash === NO_PASSWORD) return { error: EXPORT_NEEDS_PASSWORD, status: 403 }
+    return reserveAttemptKeys(storage.sql, [`cf-export:${user.id}`]) ?? { user }
+  })
+  if ('error' in reserved) return reserved
+  const { user } = reserved
+  if (typeof password !== 'string' || password.length > 128 || !(await verifyPassword(password, user.password_hash, pepper)).ok) return wrongPassword
+  return storage.transactionSync(() => {
+    const current = administrator(storage.sql, hash)
+    if ('error' in current) return current
+    if (current.id !== user.id || current.password_hash !== user.password_hash) return wrongPassword
+    clearAttemptKeys(storage.sql, [`cf-export:${user.id}`])
+    return null
+  })
+}
+
 /**
  * Re-encrypts every stored token inside the Durable Object under an admin-chosen passphrase (`cfm1:...`) for
- * copy/paste TSV migration. Plaintext tokens and `CF_TOKEN_KEY` ciphertexts never leave the Durable Object.
+ * copy/paste TSV migration, after the admin gave their own password again. Plaintext tokens and `CF_TOKEN_KEY` ciphertexts never leave the Durable Object.
  */
-export async function exportTokens(sql: SqlStorage, env: Cloudflare.Env, passphrase: string): Promise<ExportTokenRow[]> {
+export async function exportTokens(storage: DurableObjectStorage, env: Cloudflare.Env, token: string | null, password: unknown, passphrase: string): Promise<{ rows: ExportTokenRow[] } | AuthError> {
+  const refused = await confirmPassword(storage, env.AUTH_PEPPER, token, password)
+  if (refused) return refused
+  const { sql } = storage
   const tokens = sql.exec<{ id: number; label: string; ciphertext: string; iv: string; last4: string; status: 'ok' | 'invalid' }>(
     'SELECT id, label, ciphertext, iv, last4, status FROM cf_tokens ORDER BY label COLLATE NOCASE, id').toArray()
   const accounts = sql.exec<{ token_id: number; name: string }>('SELECT token_id, name FROM cf_accounts ORDER BY name COLLATE NOCASE').toArray()
-  if (!tokens.length) return []
+  if (!tokens.length) return { rows: [] }
   const plain: string[] = []
   for (const t of tokens) plain.push(await openToken(env, { ciphertext: t.ciphertext, iv: t.iv }))
   const portable = await encryptPortableTokens(passphrase, plain)
   logActivity(sql, { kind: 'token', action: 'Ekspor token', target: `${tokens.length} token`, after: 'format terenkripsi cfm1' })
-  return tokens.map((t, i) => ({
+  return { rows: tokens.map((t, i) => ({
     label: t.label,
     last4: t.last4,
     accounts: accounts.filter((a) => a.token_id === t.id).map((a) => a.name),
     status: t.status,
     token: portable[i]!,
-  }))
+  })) }
 }
 
 /** Deletes a token, its accounts, and their snapshots (ON DELETE CASCADE). Cloudflare is not touched. */
