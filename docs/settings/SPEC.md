@@ -203,7 +203,7 @@ The admin bundle imports the declarations (registry plus overrides) directly, so
 
 ## Public settings in pages
 
-- One middleware in `src/index.tsx` loads `publicSettings()` once per page request (not for `/api/*`) into `c.get('publicSettings')`. This costs one extra Durable Object call per page view, including the home page and the 404 page; keep it in mind for the Free plan's daily Durable Object request limit.
+- One middleware in `src/index.tsx` loads `publicSettings()` once per page request (not for `/api/*`) into `c.get('publicSettings')`, unless the matched `routes/public/*.tsx` file exports `publicSettings = false` (standalone pages, feeds, redirects, or files that do not read `c.get('publicSettings')`). If such a route returns `c.notFound()`, `app.notFound` loads `publicSettings()` before running fallback routes and rendering the 404 page.
 - Server-rendered pages read it through `siteTitle(c.get('publicSettings'))` (`features/site/title.ts`), which falls back to `APP_NAME`.
 - SPA shells embed it as `<script id="public-settings" type="application/json">`, with every `<` escaped to `\u003c` so a value can never close the tag. `src/ui/site.ts` reads it once and exposes `getPublicSettings()`, `updatePublicSettings()` (called after an admin saves public values) and `useSiteTitle()`. So the login screen knows whether to show "Buat akun" without a request.
 
