@@ -20,6 +20,15 @@ const declaration = defineSettings({
       default: false,
       public: true,
     },
+    // Public so the users page knows when to show the password field. Turning it off asks for the password too (settings/server.ts).
+    'auth.confirmAdminChanges': {
+      section: 'auth',
+      type: 'boolean',
+      label: t('Minta kata sandi saat mengubah akun admin'),
+      description: t('Admin harus mengisi kata sandinya sendiri untuk mengganti kata sandi admin di halaman Pengguna, menambah admin, atau menjadikan seseorang admin. Ini melindungi aplikasi jika perangkat admin yang masih masuk dipakai orang lain. Mereset kata sandi member tidak memintanya.'),
+      default: true,
+      public: true,
+    },
     'auth.googleEnabled': { section: 'auth-google', type: 'boolean', label: t('Aktifkan login Google'), description: t('Tombol login tampil setelah diaktifkan dan kedua kredensial tersimpan. Orang yang belum punya akun tidak otomatis bisa masuk.'), default: false },
     'auth.googleClientId': { section: 'auth-google', type: 'text', label: 'Google Client ID', description: t('Client ID dari OAuth client bertipe Web application.'), default: '', maxLength: 256, validate: value => !value || /^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(value) ? null : t('Gunakan Client ID Google yang berakhiran .apps.googleusercontent.com.') },
     'auth.googleClientSecret': { section: 'auth-google', type: 'secret', label: 'Google Client Secret', description: t('Disimpan terenkripsi. Nilai yang tersimpan tidak ditampilkan kembali.'), maxLength: 256 },
