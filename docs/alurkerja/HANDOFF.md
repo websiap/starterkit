@@ -2,35 +2,46 @@
 
 Rewrite this file (replace, do not append) at the end of every session and whenever work stops mid-step, in the same commit as the work. History belongs in `PLAN.md`'s log and in git.
 
-## Where the work stands (2026-12-24)
+## Where the work stands (2026-12-30)
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
-- Current goal: none open. Release `0.1.0` is the tag `alurkerja/v0.1.0`, on the commit that carries this handoff (user, 2026-12-24). It holds Phases 0–5 and the two items of Phase 6 the user picked: built-in templates and Telegram notifications.
-- Not deployed anywhere, and not made visible in the installer catalog (an admin of the installer does that). The result of the release build: `gh run list --workflow release.yml`.
+- Current goal: `0.1.1`, four faults of `0.1.0` (user). All four are fixed, each in its own commit, **committed locally and not pushed**. Not tagged: the user decides. The last tag is `alurkerja/v0.1.0`.
+- `src/project/release-notes.md` has the section `## 0.1.1`.
 - Uncommitted or half-done: none.
-- Checks: `bun run check` OK, `bun run test` passed (77 files, 777 passed, 8 skipped), `bun run init-project --check` OK. Every screen was used in a browser at 1280 and 360 px.
-- Not tried for real: a real Telegram bot (it needs a deployed https address; the browser check used a local stand-in), sending mail through an SMTP server, a webhook to a server that answers, and an install through the web installer.
+- Checks: `bun run check` OK, `bun run test` passed in two shards (877 passed, 8 skipped), `bun run init-project --check` OK. Main screens seen in a browser at 1280 px and the builder at 360 px, as admin on old local data.
+- Not tried for real: a real Telegram bot, mail through an SMTP server, a webhook to a server that answers, an install through the web installer, and removing a replaced file from a real R2 bucket.
 
 ## Next
 
-1. The user tries one install (web installer or `bun run deploy`) before the app is made visible in the catalog. Never deploy without being asked.
-2. After the first deploy: set up a real bot in `/admin/integrations`, link a chat, and check that a reminder arrives; send a mail through SMTP; send a webhook to a real server.
-3. Then the user picks from what is left of Phase 6: analytics charts, AI workflow generator, Slack/Google Sheets, mobile polish and Web Push.
+1. The user reviews the new wording, above all the role names (Penyusun, Anggota, Tamu). They are only in `ORG_ROLE_LABELS`, error texts, and three admin texts.
+2. Push and release `0.1.1` only when the user asks (skill `websiap-release`).
+3. The user tries one install before the app is made visible in the catalog. Never deploy without being asked.
+4. Then the user picks from what is left of Phase 6: analytics charts, AI workflow generator, Slack/Google Sheets, mobile polish and Web Push.
+
+Seen, not fixed (the user decides):
+
+- Nobody can delete a run, workflow, or SOP page, and public forms have no privacy note. The user has not decided on those: do not build them.
+- An account that is only an assignee, an approver, or chosen in a form can be deleted; the record stays, but the name becomes "#id".
+- The starter's delete dialog says all data is deleted, before the refusal comes. That text belongs to `main`.
+- "Hapus" on an uploaded file deletes it even when another run refers to it. The file of a block that is removed (not replaced) stays in R2.
 
 ## What exists
 
 - `wrangler.jsonc`: Durable Object `AlurkerjaDb` + R2 bucket binding `FILES` (`alurkerja-files`).
-- `src/project/config.ts`: `appName: 'AlurKerja'`, `areas: 'combined'`, `disabled: ['notes', 'home']`, `nav.group` (sidebar headings of the starter's entries; those of AlurKerja are the `group` of each entry in its `client.ts`: Pekerjaan, SOP & Referensi, Integrasi, Organisasi, Sistem). `src/project/env.d.ts` declares `FILES: R2Bucket`. `src/project/installer.json` holds the title and description of the installer catalog. `src/durable-objects.ts` exports `Db as AlurkerjaDb`.
+- `src/project/config.ts`: `appName: 'AlurKerja'`, `areas: 'combined'`, `disabled: ['notes', 'home']`, `replace` (`/api/admin/users/:id`, to explain a refused deletion), `nav.group` (sidebar headings of the starter's entries; those of AlurKerja are the `group` of each entry in its `client.ts`: Pekerjaan, SOP & Referensi, Integrasi, Organisasi, Sistem). `src/project/env.d.ts` declares `FILES: R2Bucket`. `src/project/installer.json` holds the title and description of the installer catalog. `src/durable-objects.ts` exports `Db as AlurkerjaDb`.
 - `src/features/alurkerja/`:
-  - `plugin.ts`: migrations `alurkerja_0001_org`..`alurkerja_0006_telegram`; the RPCs of all phases; `alarm` (`runAlarm`); `serverApi` `/api/v1`; WebSocket Hibernation (`init`, `fetch`, `webSocketMessage`/`Close`/`Error`); `afterWrite` (`syncAfterWrite`, `realtime.flush`, `scheduleAlarm`); `userDeleted` (`deleteUserR2Files`).
-  - Durable Object modules: `server.ts` (roles, groups, `checkMcpAccess`), `workflows.ts`, `access.ts` (task permissions, `withoutRestricted`), `runs.ts`, `pages.ts`, `files.ts`, `datasets.ts`, `collab.ts`, `reports.ts`, `activity.ts`, `realtime.ts`; Phase 5: `jobs.ts` (queue, alarm time), `scheduler.ts` (what the alarm does), `schedules.ts`, `reminders.ts`, `links.ts` (public forms, triggers, rate limits), `batch.ts`, `emails.ts`, `webhooks.ts`, `apikeys.ts`; Phase 6: `telegram.ts` (bot, linked chats, messages).
+  - `plugin.ts`: migrations `alurkerja_0001_org`..`alurkerja_0007_keep_work`; the RPCs of all phases; `alarm` (`runAlarm`); `serverApi` `/api/v1`; WebSocket Hibernation (`init`, `fetch`, `webSocketMessage`/`Close`/`Error`); `afterWrite` (`syncAfterWrite`, `realtime.flush`, `scheduleAlarm`); `userDeleted` (`deleteUserR2Files`).
+  - Durable Object modules: `server.ts` (roles, groups, `checkMcpAccess`), `workflows.ts`, `access.ts` (task permissions, `withoutRestricted`), `runs.ts`, `pages.ts`, `files.ts`, `datasets.ts`, `collab.ts`, `reports.ts`, `activity.ts`, `realtime.ts`; Phase 5: `jobs.ts` (queue, alarm time), `scheduler.ts` (what the alarm does), `schedules.ts`, `reminders.ts`, `links.ts` (public forms, triggers, rate limits), `batch.ts`, `emails.ts`, `webhooks.ts`, `apikeys.ts`; Phase 6: `telegram.ts` (bot, linked chats, messages); `accounts.ts` (why an account cannot be deleted).
   - Worker and shared modules: `tools.ts` (MCP), `api.ts` (REST: key, scope, answers), `views.ts` (what MCP and REST show of a run or workflow), `contract-automation.ts`, `templates.ts` (built-in templates, pure data), `crypto.ts`, `telegram-api.ts` (calls to the Bot API), `uploads.ts`, `csv.ts`, `contract.ts`, `richtext.ts`, `dates.ts`, `logic.ts`, `diff.ts`, `settings.ts` (`timezone`, `dateFormat`, `maxUploadMb`, `reminderHours`).
   - `client.ts`: sidebar, notification bell, `backupNote`, `⌘+K` commands and search, `session`, `roleLabel`, `navVisible` (hides Library, Pages, Data Sets, Reports, and `/app/mcp` from `guest`, and `/app/automations` from everyone but `admin` and `builder`), `logout`. SPA pages are in `app/` and `admin/`.
-  - Tests: `alurkerja.test.ts` (`TC-01`), `phase1.test.ts` (`TC-02`–`TC-05`), `phase2.test.ts` (`TC-06`–`TC-08`), `phase3.test.ts` (`TC-09`–`TC-12`), `tools.test.ts` (`TC-13`), `phase5.test.ts` (`TC-14`, `TC-15`), `templates.test.ts` (`TC-17`), `telegram.test.ts` (`TC-18`), `restricted.test.ts` (restricted tasks, `TC-07`).
+  - Tests: `alurkerja.test.ts` (`TC-01`), `phase1.test.ts` (`TC-02`–`TC-05`), `phase2.test.ts` (`TC-06`–`TC-08`), `phase3.test.ts` (`TC-09`–`TC-12`), `tools.test.ts` (`TC-13`), `phase5.test.ts` (`TC-14`, `TC-15`), `templates.test.ts` (`TC-17`), `telegram.test.ts` (`TC-18`), `accounts.test.ts` (`TC-19`), `files.test.ts` (`TC-20`), `client.test.ts` (sidebar), `restricted.test.ts` (restricted tasks, `TC-07`).
 - `docs/alurkerja/`: approved `SPEC.md`, `PLAN.md`, `phases/F1`–`F3`, `F5`, `spec-interactive.html`, `prototypes/`.
 
 ## Good to know
 
+- Accounts: the trigger `ak_users_keep_work` refuses to delete a user with work of the organization, because the foreign keys of `0.1.0` cascade and a table cannot be rebuilt safely in a Durable Object. A new table with a column that refers to `users` and holds work goes into a new trigger (a new migration) and into `accounts.ts`.
+- Files: `dropReplacedFiles` and `isReferenced` (`files.ts`) decide whether an old file may go. A new place that can name a file must be added to `isReferenced`.
+- A page under `/app` needs a path below its sidebar entry, or "Tugas Saya" is marked.
 - Dev: `bun run dev`; local account `admin` / `Password123!@#`. Local data (`.wrangler/state`) belongs to each computer; on a new one, create the account on `/setup`. Do not reset it.
 - MCP tools (`tools.ts`): make every tool with the local `tool(...)` helper, which refuses `guest` before the tool runs, and add its arguments to `validArgs` in `tools.test.ts` (the guest test fails on a tool that is missing there). Times go out as ISO 8601.
 - An org `admin` may decide any approval step, in the browser and through MCP (SPEC 4.7; confirmed by the user on 2026-12-23). Everyone else must be an approver of the waiting step.
