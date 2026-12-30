@@ -9,7 +9,7 @@ import { renewSession, sessionStatus } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { emailHandlerOf, plugins } from '@/server/plugins'
-import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
+import { fallbackResponse, fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
 import { rootPathRewriter, withRootPaths } from '@/server/root-paths'
 import { spaPage } from '@/server/spa'
@@ -145,19 +145,14 @@ for (const area of ['app', 'admin'] as const) {
 }
 
 
-// A GET page no route answers: each enabled plugin's fallback (routes/public/[...path].tsx), then the 404 page.
+// A page (GET or HEAD) no route answers: each enabled plugin's fallback (routes/public/[...path].tsx), then the 404 page.
 const fallbacks = fallbackRoutes(routeModules as unknown as Record<string, Partial<FallbackRoute>>, plugins.active.map(plugin => plugin.name))
 app.notFound(async (c) => {
   if (!under(c.req.path, '/api') && c.get('publicSettings') === undefined) {
     c.set('publicSettings', await database(c.env).publicSettings() as PublicSettings)
   }
-  if (c.req.method === 'GET' && !under(c.req.path, '/api')) {
-    for (const fallback of fallbacks) {
-      const response = await fallback(c)
-      if (response) return response
-    }
-  }
-  return publicNotFound(c)
+  const page = under(c.req.path, '/api') ? null : await fallbackResponse(fallbacks, c)
+  return page ?? publicNotFound(c)
 })
 app.onError((error, c) => {
   // A write that waited too long for a database backup (src/server/lock.ts).
