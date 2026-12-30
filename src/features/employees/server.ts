@@ -15,7 +15,7 @@ type Row = Omit<Employee, 'location_ids' | 'active' | 'must_change_password' | '
 
 const FROM = 'employees JOIN users ON users.id = employees.user_id LEFT JOIN shifts ON shifts.id = employees.shift_id'
 // `employees.id AS id` makes the list's tie-break `ORDER BY ..., id` unambiguous across the joined tables.
-const COLUMNS = `employees.id AS id, employees.user_id, users.username, employees.name, employees.position, employees.phone, employees.address,
+const COLUMNS = `employees.id AS id, employees.user_id, users.username, users.role, employees.name, employees.position, employees.phone, employees.address,
   employees.joined_on, employees.shift_id, shifts.name AS shift_name, employees.base_salary, users.active, users.must_change_password, employees.created_at,
   (SELECT group_concat(location_id) FROM employee_locations WHERE employee_id = employees.id) AS location_ids,
   EXISTS (SELECT 1 FROM face_profiles WHERE face_profiles.user_id = employees.user_id) AS face_enrolled`

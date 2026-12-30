@@ -5,7 +5,7 @@ import type { Location } from '@/features/locations/contract'
 import { settingsFromListing } from '@/features/attendance/contract'
 import type { SettingsMap } from '@/features/settings/contract'
 import { SHIFT_SET_PARTS, shiftSet, type Shift } from '@/features/shifts/contract'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './test-helpers'
+import { PASSWORD, bootstrapAdmin, call, cookieOf, roleChange } from './test-helpers'
 import { saveSettings } from './team'
 
 const shiftBody = { name: 'Pagi', start_time: '08:00', end_time: '16:00' }
@@ -181,6 +181,23 @@ describe('employees', () => {
     expect(await updated.json<Employee>()).toMatchObject({ name: 'Alice B', shift_id: null, shift_name: null, location_ids: [location.id], username: 'alice' })
     expect((await call('/api/admin/employees/999', { method: 'PUT', cookie, body: profile })).status).toBe(404)
     expect((await call(`/api/admin/employees/${alice.id}`, { method: 'PUT', cookie, body: { ...profile, shift_id: 999 } })).status).toBe(422)
+  })
+
+  it('lists the role, which tells the reset dialog when the server asks for the acting admin\'s own password', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const alice = await (await newEmployee(cookie, 'alice')).json<Employee>()
+    const update = (body: object) => call(`/api/admin/users/${alice.user_id}`, { method: 'PUT', cookie, body })
+    const role = async () => (await list<Employee>('/api/admin/employees', cookie)).items[0]!.role
+    const password = 'Temporary-reset-123!'
+
+    expect(await role()).toBe('member')
+    expect((await update({ password })).status).toBe(200)
+
+    expect((await update(roleChange('admin'))).status).toBe(200)
+    expect(await role()).toBe('admin')
+    expect((await update({ password })).status).toBe(400)
+    expect((await update({ password, current_password: 'Wrong-password-123!' })).status).toBe(400)
+    expect((await update({ password, current_password: PASSWORD })).status).toBe(200)
   })
 })
 

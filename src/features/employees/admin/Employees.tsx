@@ -157,6 +157,6 @@ export default function Employees() {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-    {dialog?.kind === 'password' && <ResetPasswordDialog user={{ id: dialog.employee.user_id, username: dialog.employee.username }} onClose={() => setDialog(null)} onDone={done} />}
+    {dialog?.kind === 'password' && <ResetPasswordDialog user={{ id: dialog.employee.user_id, username: dialog.employee.username, role: dialog.employee.role }} onClose={() => setDialog(null)} onDone={done} />}
   </div>
 }

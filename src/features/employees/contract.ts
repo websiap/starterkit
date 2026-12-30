@@ -1,3 +1,4 @@
+import type { AuthRole } from '@/features/auth/contract'
 import { isId, isIsoDate, plainObject, text } from '@/features/common/contract'
 
 export type Employee = {
@@ -5,6 +6,8 @@ export type Employee = {
   id: number
   user_id: number
   username: string
+  /** Of the account: an employee may have been made an admin on the users page. */
+  role: AuthRole
   name: string
   position: string
   phone: string
