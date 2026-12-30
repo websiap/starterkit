@@ -5,8 +5,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-30)
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
-- Release `0.1.1` is the tag `alurkerja/v0.1.1` on `f1e3b61c4f` (user, 2026-12-30); its package is in the installer's bucket. Not deployed anywhere, no GitHub Release, and not made visible in the catalog by us.
-- `0.1.2` is **prepared, not tagged**. Its code is on origin: the starter's pull requests up to `2108d031ea` (the admin's own password, the limit in Profil, table search with a filter, the new Koneksi MCP page) and AlurKerja's own password question on `/admin/org`, refused for an account that waits for its first Google login. Four local commits come after that: the upgrade test, the first release notes, the fix of "Hapus" on a file (user, `TC-22`), and this file with the final notes; `git status -sb` shows whether they are pushed.
+- Release `0.1.2` is the tag `alurkerja/v0.1.2` on `7c9c9fcd9e` (user, 2026-12-30). The release workflow passed (run 52760447895) and put the package in the installer's bucket. Not deployed anywhere, no GitHub Release, and not made visible in the catalog by us. The release before it is `alurkerja/v0.1.1` on `f1e3b61c4f`.
+- After the tag, GitHub merged the starter's `main` into this branch; that is not in `0.1.2`. The checks below were run on `7c9c9fcd9e`, before that merge.
 - Migration since `0.1.1`: only `mcp_0004_token_names` (starter; a column with a default). The upgrade is proven by `accounts.test.ts` and was run on a copy of local data at the level of 0.1.1: every row of all 52 tables was the same.
 - Uncommitted or half-done: none.
 - Checks: `bun run check` OK, `bun run test` passed in two shards (915 passed, 8 skipped), `bun run init-project --check` OK.
@@ -15,10 +15,9 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Next
 
-1. The user reads the notes of `0.1.2` and decides whether to push and release it: tag `alurkerja/v0.1.2` on the last commit (skill `websiap-release`).
-2. The user decides whether the role names Penyusun, Anggota, Tamu stay. They are only in `ORG_ROLE_LABELS`, error texts, and three admin texts.
-3. The user tries one install before the app is made visible in the catalog. Never deploy without being asked.
-4. Then the user picks from what is left of Phase 6: analytics charts, AI workflow generator, Slack/Google Sheets, mobile polish and Web Push.
+1. The user decides whether the role names Penyusun, Anggota, Tamu stay. They are only in `ORG_ROLE_LABELS`, error texts, and three admin texts.
+2. The user tries one install before the app is made visible in the catalog. Never deploy without being asked.
+3. Then the user picks from what is left of Phase 6: analytics charts, AI workflow generator, Slack/Google Sheets, mobile polish and Web Push.
 
 Seen, not fixed (the user decides):
 
