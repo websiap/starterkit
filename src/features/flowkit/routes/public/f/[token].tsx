@@ -25,6 +25,7 @@ function FormView({
   return (
     <PublicLayout>
       <main class="page" style="max-width:560px;margin:2rem auto;padding:0 1rem">
+        <style>{`.flowkit-form-submit{appearance:none;border:0;font-family:inherit;font-size:0.95rem;font-weight:600;line-height:1.2;min-height:44px;padding:12px 20px;cursor:pointer;justify-content:center}.flowkit-form-submit:focus-visible{outline:2px solid var(--accent);outline-offset:3px}`}</style>
         <h1>{title}</h1>
         {description && <p style="color:#555;margin-bottom:1.5rem">{description}</p>}
 
@@ -68,7 +69,7 @@ function FormView({
               </label>
             ))}
             <div>
-              <button type="submit" class="button">{submitLabel}</button>
+              <button type="submit" class="button flowkit-form-submit">{submitLabel}</button>
             </div>
           </form>
         )}

@@ -69,6 +69,9 @@ describe('Phase 4: Public Form trigger (/f/:token)', () => {
     const html = await getRes.text()
     expect(html).toContain('Formulir Kontak')
     expect(html).toContain('name="nama"')
+    expect(html).toContain('flowkit-form-submit')
+    expect(html).toContain('min-height:44px')
+    expect(html).toContain(':focus-visible')
 
     // Missing required field returns 400 with Indonesian error
     const missingBody = new URLSearchParams({ nama: '' })
