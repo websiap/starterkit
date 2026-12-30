@@ -1,0 +1,202 @@
+// Upgrade test from cms/v0.2.1 to 0.2.2: rewinds a fresh database to the schema 0.2.1 built, fills the account,
+// settings, MCP grant, and main CMS tables, applies the migrations added since cms/v0.2.1, and proves every row stays.
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { describe, expect, it } from 'vitest'
+import { applyMigrations, migrations } from '@/server/migrations'
+
+const ADDED_SINCE_0_2_1 = [
+  'auth_0006_verified_emails',
+  'auth_0007_google_waiting',
+  'mail_0001_outbox',
+  'mcp_0003_native_clients',
+  'mcp_0004_token_names',
+]
+
+const PRESERVED_TABLES = [
+  'users',
+  'settings',
+  'cms_types',
+  'cms_schema_revisions',
+  'cms_entries',
+  'cms_entry_revisions',
+  'cms_media',
+  'cms_templates',
+  'cms_template_revisions',
+  'cms_bindings',
+  'cms_migrations',
+  'cms_migration_revisions',
+] as const
+
+const hasTable = (sql: SqlStorage, name: string) =>
+  sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", name).toArray().length === 1
+
+const rows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>
+  sql.exec<Record<string, SqlStorageValue>>(`SELECT * FROM ${table} ORDER BY ${orderBy}`).toArray()
+
+const snapshot = (sql: SqlStorage) => Object.fromEntries(PRESERVED_TABLES.map(table => [
+  table,
+  rows(sql, table, table === 'cms_schema_revisions' ? 'type_id, version'
+    : table === 'cms_entry_revisions' ? 'entry_id, revision'
+      : table === 'cms_template_revisions' ? 'template_id, revision'
+        : table === 'cms_migration_revisions' ? 'migration_id, revision'
+          : 'rowid'),
+]))
+
+const recorded = (sql: SqlStorage) =>
+  sql.exec<{ name: string }>('SELECT name FROM _migrations ORDER BY rowid').toArray().map(row => row.name)
+
+describe('upgrade from cms/v0.2.1', () => {
+  it('applies the migrations added since cms/v0.2.1 without losing or altering existing rows', async () => {
+    const result = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), (_, state) => {
+      const storage = state.storage
+      const sql = storage.sql
+
+      // Rewind the fresh database back to the schema produced by cms/v0.2.1.
+      const placeholders = ADDED_SINCE_0_2_1.map(() => '?').join(', ')
+      sql.exec('DROP TABLE auth_google_waiting')
+      sql.exec('DROP TABLE auth_verified_emails')
+      sql.exec('DROP TABLE mail_outbox')
+      sql.exec('DROP TABLE mcp_native_clients')
+      sql.exec('ALTER TABLE mcp_grants DROP COLUMN name')
+      sql.exec(`DELETE FROM _migrations WHERE name IN (${placeholders})`, ...ADDED_SINCE_0_2_1)
+
+      const beforeMigrations = recorded(sql)
+      for (const name of ADDED_SINCE_0_2_1) expect(beforeMigrations).not.toContain(name)
+
+      // Account and app settings.
+      const now = '2026-12-06T12:00:00.000Z'
+      sql.exec(
+        "INSERT INTO users (username, password_hash, role, must_change_password, active, created_at, display_name) VALUES ('owner', 'pbkdf2$hash', 'admin', 0, 1, ?, 'Pemilik Ruang')",
+        now,
+      )
+      const userId = sql.exec<{ id: number }>("SELECT id FROM users WHERE username = 'owner'").one().id
+      sql.exec(
+        "INSERT INTO settings (key, value, updated_at, updated_by) VALUES ('site.title', '\"Ruang Uji\"', ?, ?)",
+        now, userId,
+      )
+
+      // Existing MCP grant (before mcp_0004_token_names added the `name` column).
+      sql.exec(
+        `INSERT INTO mcp_grants (user_id, client_id, resource, scopes, config_fp, user_fp, created_at, idle_expires_at, expires_at, revoked_at, last_refreshed_at)
+         VALUES (?, 'https://claude.ai/oauth/mcp-oauth-client-metadata', 'https://ruang.example/mcp', 'mcp:read', ?, ?, 1000, 2000, 3000, NULL, 1500)`,
+        userId, 'a'.repeat(64), 'b'.repeat(64),
+      )
+      const grantBefore = sql.exec<Record<string, SqlStorageValue>>('SELECT * FROM mcp_grants').toArray()
+
+      // Custom content type + schema revision.
+      const produkDef = JSON.stringify({
+        formatVersion: 1,
+        id: 'produk',
+        label: 'Produk',
+        titleField: 'nama',
+        fields: [{ name: 'nama', type: 'text', label: 'Nama', required: true, public: true }],
+      })
+      sql.exec('INSERT INTO cms_types (id, schema_version, created_at, updated_at) VALUES (?, 1, ?, ?)', 'produk', now, now)
+      sql.exec('INSERT INTO cms_schema_revisions (type_id, version, definition, created_by, created_at) VALUES (?, 1, ?, ?, ?)', 'produk', produkDef, userId, now)
+
+      // Entries across built-in and custom types (published, draft, hierarchical child).
+      sql.exec(
+        `INSERT INTO cms_entries (type_id, revision, slug, parent_id, published_revision, published_slug, published_parent_id, published_at, created_at, updated_at)
+         VALUES ('artikel', 1, 'cerita-pertama', NULL, 1, 'cerita-pertama', NULL, ?, ?, ?)`,
+        now, now, now,
+      )
+      const artikelId = sql.exec<{ id: number }>("SELECT id FROM cms_entries WHERE slug = 'cerita-pertama'").one().id
+      sql.exec(
+        "INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, parent_id, data, action, created_by, created_at) VALUES (?, 1, 1, 'cerita-pertama', NULL, ?, 'save', ?, ?)",
+        artikelId, JSON.stringify({ judul: 'Cerita Pertama', isi: 'Isi artikel.' }), userId, now,
+      )
+
+      sql.exec(
+        `INSERT INTO cms_entries (type_id, revision, slug, parent_id, published_revision, published_slug, published_parent_id, published_at, created_at, updated_at)
+         VALUES ('halaman', 1, 'tentang', NULL, 1, 'tentang', NULL, ?, ?, ?)`,
+        now, now, now,
+      )
+      const parentId = sql.exec<{ id: number }>("SELECT id FROM cms_entries WHERE slug = 'tentang'").one().id
+      sql.exec(
+        "INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, parent_id, data, action, created_by, created_at) VALUES (?, 1, 1, 'tentang', NULL, ?, 'save', ?, ?)",
+        parentId, JSON.stringify({ judul: 'Tentang', isi: 'Tentang kami.' }), userId, now,
+      )
+
+      sql.exec(
+        `INSERT INTO cms_entries (type_id, revision, slug, parent_id, published_revision, published_slug, published_parent_id, published_at, created_at, updated_at)
+         VALUES ('halaman', 1, 'tim', ?, NULL, NULL, NULL, NULL, ?, ?)`,
+        parentId, now, now,
+      )
+      const childId = sql.exec<{ id: number }>("SELECT id FROM cms_entries WHERE slug = 'tim'").one().id
+      sql.exec(
+        "INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, parent_id, data, action, created_by, created_at) VALUES (?, 1, 1, 'tim', ?, ?, 'migrate', ?, ?)",
+        childId, parentId, JSON.stringify({ judul: 'Tim', isi: 'Draf tim.' }), userId, now,
+      )
+
+      sql.exec(
+        `INSERT INTO cms_entries (type_id, revision, slug, parent_id, published_revision, published_slug, published_parent_id, published_at, created_at, updated_at)
+         VALUES ('produk', 1, 'kopi-gayo', NULL, 1, 'kopi-gayo', NULL, ?, ?, ?)`,
+        now, now, now,
+      )
+      const produkEntryId = sql.exec<{ id: number }>("SELECT id FROM cms_entries WHERE slug = 'kopi-gayo'").one().id
+      sql.exec(
+        "INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, parent_id, data, action, created_by, created_at) VALUES (?, 1, 1, 'kopi-gayo', NULL, ?, 'save', ?, ?)",
+        produkEntryId, JSON.stringify({ nama: 'Kopi Gayo' }), userId, now,
+      )
+
+      // Media metadata.
+      sql.exec(
+        "INSERT INTO cms_media (object_key, file_name, content_type, size, created_by, created_at) VALUES ('media/kopi.png', 'kopi.png', 'image/png', 1024, ?, ?)",
+        userId, now,
+      )
+
+      // Custom template + revision + binding.
+      sql.exec(
+        "INSERT INTO cms_templates (id, type_id, view, revision, published_revision, published_at, created_at, updated_at) VALUES ('produk-detail', 'produk', 'detail', 1, 1, ?, ?, ?)",
+        now, now, now,
+      )
+      sql.exec(
+        "INSERT INTO cms_template_revisions (template_id, revision, layout, action, created_by, created_at) VALUES ('produk-detail', 1, ?, 'save', ?, ?)",
+        JSON.stringify({ type: 'section', children: [{ type: 'heading', props: { level: 1 }, bind: { text: 'entry.nama' } }] }), userId, now,
+      )
+      sql.exec(
+        "INSERT INTO cms_bindings (pattern, template_id, created_by, created_at) VALUES ('/katalog/:slug', 'produk-detail', ?, ?)",
+        userId, now,
+      )
+
+      // Schema migration draft + revision.
+      sql.exec(
+        "INSERT INTO cms_migrations (type_id, revision, base_schema_version, activated_schema_version, activated_at, created_at, updated_at) VALUES ('produk', 1, 1, NULL, NULL, ?, ?)",
+        now, now,
+      )
+      const migrationId = sql.exec<{ id: number }>("SELECT id FROM cms_migrations WHERE type_id = 'produk'").one().id
+      sql.exec(
+        "INSERT INTO cms_migration_revisions (migration_id, revision, document, created_by, created_at) VALUES (?, 1, ?, ?, ?)",
+        migrationId, JSON.stringify({ formatVersion: 1, type: 'produk', baseSchemaVersion: 1 }), userId, now,
+      )
+
+      const before = snapshot(sql)
+
+      // Apply the new migrations just like Worker startup does.
+      applyMigrations(storage)
+
+      const after = snapshot(sql)
+      const grantAfter = sql.exec<Record<string, SqlStorageValue>>('SELECT * FROM mcp_grants').toArray()
+      const afterMigrations = recorded(sql)
+      const newTables = ['auth_verified_emails', 'auth_google_waiting', 'mail_outbox', 'mcp_native_clients'].map(name => ({
+        name,
+        exists: hasTable(sql, name),
+        count: sql.exec<{ count: number }>(`SELECT count(*) AS count FROM ${name}`).one().count,
+      }))
+
+      return { before, after, grantBefore, grantAfter, afterMigrations, newTables }
+    })
+
+    expect([...result.afterMigrations].sort()).toEqual(migrations.map(migration => migration.name).sort())
+    expect(result.afterMigrations.slice(-ADDED_SINCE_0_2_1.length)).toEqual(ADDED_SINCE_0_2_1)
+    expect(result.after).toEqual(result.before)
+    expect(result.grantAfter).toEqual(result.grantBefore.map(row => ({ ...row, name: '' })))
+    expect(result.newTables).toEqual([
+      { name: 'auth_verified_emails', exists: true, count: 0 },
+      { name: 'auth_google_waiting', exists: true, count: 0 },
+      { name: 'mail_outbox', exists: true, count: 0 },
+      { name: 'mcp_native_clients', exists: true, count: 0 },
+    ])
+  })
+})
