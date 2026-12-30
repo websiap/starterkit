@@ -1,6 +1,8 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
 ## 0.1.1
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.0.
+
 Versi ini menjaga pekerjaan organisasi saat sebuah akun dihapus.
 
 - Dulu, menghapus akun ikut menghapus alur kerja, halaman SOP, komentar, jadwal, dan formulir publik yang dibuat akun itu. Sekarang akun yang masih punya pekerjaan organisasi tidak bisa dihapus. Aplikasi menyebutkan pekerjaannya dan menyarankan "Nonaktifkan": orangnya tidak bisa masuk lagi, dan semua pekerjaannya tetap ada. Pekerjaan yang sudah terhapus di versi lama tidak bisa dikembalikan oleh pembaruan ini.
