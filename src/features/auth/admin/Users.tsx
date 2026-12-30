@@ -15,7 +15,8 @@ import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
 import { pinOf, roleTitle, secretWord } from '@/app.config'
 import { SIGNUP_CAN_OPEN } from './NewGoogleMembers'
-import { CreateUserDialog, DeleteUserDialog, RenameUserDialog, ResetPasswordDialog } from './UserDialogs'
+import { useConfirmsAdminChanges } from './OwnPassword'
+import { CreateUserDialog, DeleteUserDialog, MakeAdminDialog, RenameUserDialog, ResetPasswordDialog } from './UserDialogs'
 import { t } from '@/locale'
 
 const FACETS: Facet[] = [
@@ -24,12 +25,13 @@ const FACETS: Facet[] = [
 ]
 const FACET_IDS = FACETS.map((facet) => facet.id)
 
-type Dialog = { kind: 'create' } | { kind: 'name' | 'password' | 'deactivate' | 'delete'; user: AuthUser } | { kind: 'role'; user: AuthUser; role: AuthRole }
+type Dialog = { kind: 'create' } | { kind: 'name' | 'password' | 'make-admin' | 'deactivate' | 'delete'; user: AuthUser } | { kind: 'role'; user: AuthUser; role: AuthRole }
 
 export default function Users() {
   const { user: me } = useOutletContext<Workspace>()
   const settings = getPublicSettings()
   const googleOnly = settings['auth.loginMode'] === 'google-only'
+  const confirms = useConfirmsAdminChanges()
   const table = useDataTable<AuthUser>({ endpoint: '/api/admin/users', facets: FACET_IDS, defaultSort: '-created_at' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
 
@@ -43,6 +45,7 @@ export default function Users() {
   /** With member PINs the other role signs in with the other kind, so the dialog asks for a new one (an account without a password has none to replace). */
   function changeRole(user: AuthUser, role: AuthRole) {
     if (pinOf('member') && user.has_password !== false) setDialog({ kind: 'role', user, role })
+    else if (role === 'admin' && confirms) setDialog({ kind: 'make-admin', user })
     else void change(user, { role }, t('Peran {username} diubah ke {role}.', { username: user.username, role: roleTitle(role) }))
   }
   function done(message: string, target?: AuthUser) {
@@ -103,6 +106,7 @@ export default function Users() {
     {dialog?.kind === 'password' && (!googleOnly || dialog.user.role === 'admin') && <ResetPasswordDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message, dialog.user)} />}
     {dialog?.kind === 'name' && <RenameUserDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     {dialog?.kind === 'role' && <ResetPasswordDialog user={dialog.user} newRole={dialog.role} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
+    {dialog?.kind === 'make-admin' && <MakeAdminDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     {dialog?.kind === 'delete' && <DeleteUserDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     <AlertDialog open={dialog?.kind === 'deactivate'} onOpenChange={(open) => { if (!open) setDialog(null) }}>
       <AlertDialogContent>
