@@ -19,7 +19,7 @@ Every step of the plan (Phases 1 to 5) is done, including the Step 4.3 MCP Inspe
 - `src/features/cms/admin/{types,entries,media,templates,migrations}/` and `admin/Dashboard.tsx`: the admin. It must stay under `features/cms/admin/`, because Tailwind scans only `features/*/admin/**` (`src/ui/style.css`, a file from `main`).
 - CMS migrations: `cms_0001` to `cms_0003` (legacy, kept), `cms_0004_content_types` to `cms_0007_templates`, `cms_0008_builtin_types`, `cms_0009_drop_legacy`, `cms_0010_migrations`, and `cms_0011_entry_revision_migrate`. Starter migrations added since `cms/v0.2.1`: `auth_0006_verified_emails`, `auth_0007_google_waiting`, `mail_0001_outbox`, `mcp_0003_native_clients`, and `mcp_0004_token_names`.
 - Public template styles: `src/project/cms-templates.css`, linked from `src/project/head.tsx`. Note: `src/project/theme.css` still loads DM Sans and Manrope from Google Fonts for public pages; the starter's admin/app shell serves DM Sans locally. R2 binding `MEDIA` (bucket `ruang-cms-media`), typed in `src/project/env.d.ts`.
-- Release metadata: `src/project/installer.json` (`Ruang`, unchanged and still accurate) and `src/project/release-notes.md` (`## 0.2.2`, 1651 chars).
+- Release metadata: `src/project/installer.json` (`Ruang`, unchanged and still accurate) and `src/project/release-notes.md` (`## 0.2.2`, 1218 chars).
 - CMS writes that touch several rows run inside `storage.transactionSync` (`atomic` in `plugin.ts`).
 - Tests: `src/features/cms/{content-types,entries,media,templates,builtin,tools,migrations,upgrade}.test.ts`. Test types must not use the built-in IDs.
 - [RECOVERY.md](RECOVERY.md): SQL and R2 backup, restore, and the `/api/admin/media/check` verification.
