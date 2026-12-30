@@ -141,18 +141,20 @@ function postViews(sql: SqlStorage, viewer: Viewer | null, posts: PostRow[]): Po
 export function history(sql: SqlStorage, userId: number, id: number): RevisionPage | Fail {
   const viewer = viewerOf(sql, userId), post = postRow(sql, id)
   if (!viewer?.rights.approved || !post || !canSee(sql, viewer, post)) return missing
-  type Row = { id: number; editor_id: number | null; title: string | null; body: string; tags: string | null; created_at: string }
-  const old = sql.exec<Row>('SELECT id, editor_id, title, body, tags, created_at FROM uj_revisions WHERE post_id = ? ORDER BY id', id).toArray()
+  type Row = { id: number; editor_id: number | null; title: string | null; body: string; tags: string | null; created_at: string; removed_by: number | null; removed_at: string | null }
+  const old = sql.exec<Row>('SELECT id, editor_id, title, body, tags, created_at, removed_by, removed_at FROM uj_revisions WHERE post_id = ? ORDER BY id', id).toArray()
   const question = questionRef(sql, questionIdOf(post))
   const isQuestion = post.kind === 'question'
-  const contents = [...old.map(row => ({ title: row.title, body: row.body, tags: row.tags ? JSON.parse(row.tags) as string[] : [] })),
-    { title: isQuestion ? question.title : null, body: post.body, tags: isQuestion ? tagsOf(sql, id).map(tag => tag.name) : [] }]
-  const person = people(sql, [post.author_id, ...old.map(row => row.editor_id)])
+  const person = people(sql, [post.author_id, ...old.flatMap(row => [row.editor_id, row.removed_by])])
+  const contents = [...old.map(row => ({
+    id: row.id, title: row.title, body: row.body, tags: row.tags ? JSON.parse(row.tags) as string[] : [],
+    removed: row.removed_at === null ? null : { by: viewer.moderator ? person(row.removed_by) : null, at: row.removed_at },
+  })), { id: null, title: isQuestion ? question.title : null, body: post.body, tags: isQuestion ? tagsOf(sql, id).map(tag => tag.name) : [], removed: null }]
   // A revision row holds the version an edit replaced, so version n was made by the edit of row n - 1.
   const revisions = contents.map((content, n): Revision => n === 0
-    ? { id: 0, ...content, editor: person(post.author_id), created_at: post.created_at }
-    : { id: old[n - 1]!.id, ...content, editor: person(old[n - 1]!.editor_id), created_at: old[n - 1]!.created_at })
-  return { question, kind: post.kind, post_id: id, revisions: revisions.reverse() }
+    ? { ...content, editor: person(post.author_id), created_at: post.created_at }
+    : { ...content, editor: person(old[n - 1]!.editor_id), created_at: old[n - 1]!.created_at })
+  return { question, kind: post.kind, post_id: id, mine: post.author_id === viewer.id, moderate: viewer.moderator, revisions: revisions.reverse() }
 }
 
 // ---- Search ----

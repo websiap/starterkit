@@ -81,3 +81,10 @@ export async function expectCountsRight() {
   }))
   expect(wrong).toEqual({ votes: [], listed: [], answers: [], tags: [], search: [], points: [] })
 }
+
+/** Every table with a value that contains `text`: also the search index's own tables, where a text is kept in pieces. */
+export function tablesWith(sql: SqlStorage, text: string): string[] {
+  const holds = (value: SqlStorageValue) => (value instanceof ArrayBuffer ? new TextDecoder().decode(value) : String(value)).includes(text)
+  return sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'uj\\_%' ESCAPE '\\' ORDER BY name").toArray()
+    .map(table => table.name).filter(name => [...sql.exec(`SELECT * FROM "${name}"`).raw()].some(row => row.some(holds)))
+}

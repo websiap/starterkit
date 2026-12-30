@@ -35,6 +35,7 @@ const ACTIONS: Record<string, (button: HTMLElement, id: number) => unknown> = {
   withdraw: (_, id) => openDialog({ kind: 'withdraw', id }),
   remove: (_, id) => openDialog({ kind: 'remove', id }),
   removeComment: (_, id) => openDialog({ kind: 'removeComment', id }),
+  removeVersion: (_, id) => openDialog({ kind: 'removeVersion', id }),
   close: (_, id) => openDialog({ kind: 'close', id, title: data.page === 'question' ? data.title : '' }),
   reportPost: (_, id) => openDialog({ kind: 'report', target: { post_id: id } }),
   reportComment: (_, id) => openDialog({ kind: 'report', target: { comment_id: id } }),

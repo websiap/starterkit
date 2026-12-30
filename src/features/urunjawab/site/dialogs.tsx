@@ -15,7 +15,7 @@ import { act } from './act'
 import { EditSheet } from './forms'
 
 type Open =
-  | { kind: 'remove' | 'removeComment' | 'withdraw'; id: number }
+  | { kind: 'remove' | 'removeComment' | 'removeVersion' | 'withdraw'; id: number }
   | { kind: 'edit'; post: EditablePost; createTag: boolean }
   | { kind: 'close'; id: number; title: string }
   | { kind: 'report'; target: { post_id: number } | { comment_id: number } }
@@ -26,6 +26,11 @@ export const openDialog = (dialog: Open) => { opener = document.activeElement; s
 const CONFIRM = {
   remove: { title: 'Hapus tulisan ini?', description: 'Tulisan tidak akan terlihat lagi. Moderator masih bisa memulihkannya.', label: 'Hapus', run: (id: number) => act(`posts/${id}`, 'DELETE', 'Tulisan dihapus.') },
   removeComment: { title: 'Hapus komentar ini?', description: 'Komentar tidak bisa dipulihkan.', label: 'Hapus', run: (id: number) => act(`comments/${id}`, 'DELETE', 'Komentar dihapus.') },
+  removeVersion: {
+    title: 'Hapus versi ini selamanya?', label: 'Hapus selamanya',
+    description: 'Judul, isi, dan tag versi ini hilang dari database dan tidak bisa dipulihkan. Versi lain tidak berubah. Siapa yang menghapus dan kapan tetap tercatat. File backup yang sudah ada masih memuatnya.',
+    run: (id: number) => act(`mod/revisions/${id}`, 'DELETE', 'Versi dihapus selamanya.'),
+  },
   withdraw: { title: 'Cabut persetujuan akun ini?', description: 'Tulisan yang sudah tayang tetap ada. Tulisan berikutnya ditinjau dulu, dan akun ini tidak bisa berkomentar atau memberi suara.', label: 'Cabut persetujuan', run: (id: number) => act(`mod/users/${id}/withdraw`, 'POST', 'Persetujuan dicabut.', {}) },
 } as const
 

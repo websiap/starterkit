@@ -1,0 +1,64 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { expect, it } from 'vitest'
+import { applyMigrations, migrations } from '@/server/migrations'
+import { history, search } from './queries'
+import { removeVersion } from './moderation'
+import { tablesWith } from './test-helpers'
+
+// A database made by 0.1.1 (tag urunjawab/v0.1.1; its last migration of this plugin is `urunjawab_0007_rate`), with a row
+// in every table and search rows replaced the way 0.1.1 did it.
+const V011 = migrations.filter(migration => !/^urunjawab_00(0[89]|[1-9]\d)_/.test(migration.name))
+const AT = '2026-12-26T01:02:03.000Z', WORD = '漢字仮'
+
+function fill(storage: DurableObjectStorage) {
+  const { sql } = storage
+  sql.exec(`INSERT INTO users (id, username, password_hash, role, display_name) VALUES (1, 'pemilik', 'x', 'admin', 'Pemilik'), (2, 'budi', 'x', 'member', 'Budi')`)
+  sql.exec(`INSERT INTO uj_profiles (user_id, handle, bio, points, approved_at, is_moderator, created_at) VALUES (1, 'pemilik', '', 0, NULL, 0, '${AT}'), (2, 'budi', 'Halo', 15, '${AT}', 0, '${AT}')`)
+  const post = (id: number, kind: string, question: number | null, body: string, status: string, reason = '') =>
+    sql.exec('INSERT INTO uj_posts (id, kind, question_id, author_id, body, status, reject_reason, vote_count, created_at, updated_at, edited_by) VALUES (?, ?, ?, 2, ?, ?, ?, ?, ?, ?, 1)', id, kind, question, body, status, reason, id === 1 ? 1 : 0, AT, AT)
+  post(1, 'question', null, 'Isi sekarang tanpa nomor telepon.', 'published')
+  post(2, 'answer', 1, 'Jawaban yang tayang sejak awal.', 'published')
+  post(3, 'question', null, 'Pertanyaan yang sudah dihapus dulu.', 'deleted')
+  post(4, 'question', null, 'Pertanyaan yang ditolak moderator.', 'rejected', 'Kurang jelas.')
+  post(5, 'question', null, 'Pertanyaan yang masih menunggu.', 'pending')
+  sql.exec(`INSERT INTO uj_questions (post_id, title, slug, listed, answer_count, accepted_answer_id, hot, created_at) VALUES (1, 'Judul pertanyaan pertama', 'judul-pertanyaan-pertama', 1, 1, 2, 3.5, '${AT}'),
+    (3, 'Judul pertanyaan ketiga', 'judul', 0, 0, NULL, 0, '${AT}'), (4, 'Judul pertanyaan keempat', 'judul', 0, 0, NULL, 0, '${AT}'), (5, 'Judul pertanyaan kelima', 'judul', 0, 0, NULL, 0, '${AT}')`)
+  sql.exec("INSERT INTO uj_tags (id, slug, name, description, question_count) VALUES (1, 'tanggal', 'Tanggal', 'Hari dan jam.', 1); INSERT INTO uj_question_tags (question_id, tag_id) VALUES (1, 1), (3, 1)")
+  sql.exec(`INSERT INTO uj_votes (post_id, voter_id, value, created_at) VALUES (1, 1, 1, '${AT}')`)
+  sql.exec(`INSERT INTO uj_comments (id, post_id, author_id, body, created_at) VALUES (1, 1, 1, 'Komentar', '${AT}')`)
+  sql.exec(`INSERT INTO uj_revisions (id, post_id, editor_id, title, body, tags, created_at) VALUES (1, 1, 2, 'Judul pertanyaan lama', 'Nomor saya ${WORD} yang lama.', '["Tanggal"]', '${AT}'), (2, 1, 1, 'Judul pertanyaan lama', 'Versi di tengah tanpa nomor.', '["Tanggal"]', '${AT}')`)
+  sql.exec(`INSERT INTO uj_notifications (user_id, kind, post_id, comment_id, actor_id, created_at) VALUES (2, 'comment', 1, 1, 1, '${AT}')`)
+  sql.exec(`INSERT INTO uj_reports (post_id, reporter_id, reason, note, status, handled_by, created_at, handled_at) VALUES (1, 2, 'other', 'Catatan', 'dismissed', 1, '${AT}', '${AT}')`)
+  sql.exec("INSERT INTO uj_rate (key, count, reset_at) VALUES ('x', 1, 9999999999999)")
+}
+const TABLES = ['users', 'uj_profiles', 'uj_posts', 'uj_questions', 'uj_tags', 'uj_question_tags', 'uj_votes', 'uj_comments', 'uj_revisions', 'uj_notifications', 'uj_reports', 'uj_rate', 'uj_search']
+/** Every row, with only the columns 0.1.1 had. */
+const rowsOf = (sql: SqlStorage, columns: Record<string, string>) => Object.fromEntries(TABLES.map(table => [table, sql.exec(`SELECT ${columns[table]} FROM ${table} ORDER BY 1, 2`).toArray()]))
+
+it('upgrades a database of 0.1.1 with all its rows', () => runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_, state) => {
+  const { storage } = state, { sql } = storage
+  await storage.deleteAll()
+  applyMigrations(storage, V011)
+  fill(storage)
+  // Separate transactions, as separate requests were: the first text's words stay behind in the index.
+  const write = (body: string) => storage.transactionSync(() => { sql.exec('DELETE FROM uj_search WHERE rowid = 1'); sql.exec("INSERT INTO uj_search (rowid, title, body) VALUES (1, 'Judul pertanyaan pertama', ?)", body) })
+  write(`Nomor saya ${WORD} yang lama.`)
+  write('Isi sekarang tanpa nomor telepon.')
+  storage.transactionSync(() => sql.exec("INSERT INTO uj_search (rowid, title, body) VALUES (2, '', 'Jawaban yang tayang sejak awal.')"))
+  expect(tablesWith(sql, WORD)).toEqual(['uj_revisions', 'uj_search_data'])
+
+  const columns = Object.fromEntries(TABLES.map(table => [table, [...(table === 'uj_search' ? ['rowid'] : []), ...sql.exec<{ name: string }>(`PRAGMA table_info(${table})`).toArray().map(column => column.name)].join()]))
+  const before = rowsOf(sql, columns)
+  for (const table of TABLES) expect([table, before[table]!.length > 0]).toEqual([table, true])
+  applyMigrations(storage)
+  expect(rowsOf(sql, columns)).toEqual(before)
+  expect(sql.exec('PRAGMA foreign_key_check').toArray()).toEqual([])
+
+  // The old index is clean, search still answers, and an old version can be removed.
+  expect(tablesWith(sql, WORD)).toEqual(['uj_revisions'])
+  expect(search(sql, 'telepon', 1).items.map(item => item.id)).toEqual([1])
+  expect(removeVersion(sql, 1, 1)).toEqual({ removed: true })
+  expect(tablesWith(sql, WORD)).toEqual([])
+  expect(history(sql, 2, 1)).toMatchObject({ revisions: [{ id: null, removed: null }, { id: 2, body: 'Versi di tengah tanpa nomor.', removed: null }, { id: 1, title: null, body: '', removed: { by: null } }] })
+}))

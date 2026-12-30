@@ -70,6 +70,7 @@ const plugin = definePlugin({
     urunjawabReject: write(({ storage }: RpcContext, userId: number, id: number, reason: unknown) => moderation.review(storage, userId, id, { approve: false, reason })),
     urunjawabDeleted: read(({ sql }: RpcContext, userId: number) => moderation.deletedPosts(sql, userId)),
     urunjawabRestore: write(({ storage }: RpcContext, userId: number, id: number) => moderation.restore(storage, userId, id)),
+    urunjawabRemoveVersion: write(({ sql }: RpcContext, userId: number, id: number) => moderation.removeVersion(sql, userId, id)),
     urunjawabReports: read(({ sql }: RpcContext, userId: number) => moderation.reports(sql, userId)),
     urunjawabSettle: write(({ storage }: RpcContext, userId: number, id: number, removeContent: boolean) => moderation.settle(storage, userId, id, removeContent)),
     urunjawabWithdraw: write(({ sql }: RpcContext, userId: number, target: number) => moderation.withdraw(sql, userId, target)),

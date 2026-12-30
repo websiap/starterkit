@@ -152,4 +152,13 @@ export const migrations: Migration[] = [
     sql: `CREATE TABLE uj_rate (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL) WITHOUT ROWID;
   CREATE INDEX uj_rate_reset ON uj_rate(reset_at);`,
   },
+  {
+    // A removed version keeps its row, without the text. The index is built again because words of replaced texts stayed
+    // in its segments (`unindex` in posts.ts).
+    name: 'urunjawab_0008_removed_versions',
+    sql: `ALTER TABLE uj_revisions ADD COLUMN removed_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE uj_revisions ADD COLUMN removed_at TEXT;
+  CREATE INDEX uj_revisions_remover ON uj_revisions(removed_by) WHERE removed_by IS NOT NULL;
+  INSERT INTO uj_search(uj_search) VALUES ('rebuild');`,
+  },
 ]

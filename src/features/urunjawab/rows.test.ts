@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { findTag, listQuestions, questionPage, search, similar, sitemap } from './queries'
+import { clearCache } from './cache'
 import { adminSummary, moderationCounts } from './moderation'
 import { community, db } from './test-helpers'
 
@@ -64,5 +65,8 @@ it('keeps what reads a whole table through writes', async () => {
     expect([first.questions, sites.questions.length]).toEqual([QUESTIONS, QUESTIONS])
     sql.exec('UPDATE uj_questions SET listed = 0 WHERE post_id = 1')
     expect([adminSummary(sql, false).questions, sitemap(sql).questions.length]).toEqual([QUESTIONS, QUESTIONS])
+    // Except when a version is removed: an address may hold its title.
+    clearCache(sql, 'urunjawabRemoveVersion')
+    expect(sitemap(sql).questions).toHaveLength(QUESTIONS - 1)
   })
 })

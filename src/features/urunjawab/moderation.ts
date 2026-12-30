@@ -68,6 +68,18 @@ export function withdraw(sql: SqlStorage, userId: number, target: number): { app
   return { approved: false }
 }
 
+/**
+ * Erases an old version of a post for good: somebody's personal data that an edit took out. The row stays without the
+ * text, since it also says who made the next version, and keeps who removed it and when.
+ */
+export function removeVersion(sql: SqlStorage, userId: number, id: number, now = Date.now()): { removed: true } | Fail {
+  if (!moderates(sql, userId) || !sql.exec('SELECT 1 FROM uj_revisions WHERE id = ? AND removed_at IS NULL', id).toArray().length) return fail('Versi tidak ditemukan.', 404)
+  const at = new Date(now).toISOString()
+  ensureProfile(sql, userId, at)
+  sql.exec("UPDATE uj_revisions SET title = NULL, body = '', tags = NULL, removed_by = ?, removed_at = ? WHERE id = ?", userId, at, id)
+  return { removed: true }
+}
+
 // ---- Reports ----
 
 export type ReportInput = { postId: number | null; commentId: number | null; reason: unknown; note: unknown }

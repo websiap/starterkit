@@ -96,7 +96,7 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 
 ### `uj_revisions`
 
-`id`, `post_id`, `editor_id` NULL (set null), `title` NULL, `body`, `tags` NULL (JSON), `created_at`: the version that an edit replaced.
+`id`, `post_id`, `editor_id` NULL (set null), `title` NULL, `body`, `tags` NULL (JSON), `created_at`: the version that an edit replaced. `removed_by` NULL (set null), `removed_at` NULL: a removed version keeps its row, with an empty body and no title or tags (section 9).
 
 ### `uj_reports`
 
@@ -108,7 +108,7 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 
 ### `uj_search`, `uj_rate`
 
-`uj_search`: FTS5 (`title`, `body`, trigram), rowid = post id; holds published posts only, written in the same transaction as the post. `uj_rate`: rate counters, left out of backups (`rowlessTables`).
+`uj_search`: FTS5 (`title`, `body`, trigram), rowid = post id; holds published posts only, written in the same transaction as the post. Its `secure-delete` option is on, so the words of a replaced text do not stay in the index. `uj_rate`: rate counters, left out of backups (`rowlessTables`).
 
 ## 4. Browsing
 
@@ -144,7 +144,7 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 
 **Editing and deleting**
 
-- Authors edit their own posts. On the question page "Sunting" opens a sheet over it; `/tanya?sunting=<id>` is the same form as a page (a new tab, and "Sunting dan kirim lagi"). Each edit of a published post stores the replaced version as a revision, except the author's own edits within 5 minutes of the last change. Members see the history at `/t/<id>/riwayat`.
+- Authors edit their own posts. On the question page "Sunting" opens a sheet over it; `/tanya?sunting=<id>` is the same form as a page (a new tab, and "Sunting dan kirim lagi"). Each edit of a published post stores the replaced version as a revision, except the author's own edits within 5 minutes of the last change. Members see the history at `/t/<id>/riwayat`. There its author reads how to ask a moderator to remove a version with personal data (section 9).
 - An edit based on an old version is refused (409): "Tulisan ini sudah diubah orang lain. Muat ulang lalu coba lagi."
 - An author deletes a question only while it has no published answers: "Pertanyaan yang sudah dijawab tidak bisa dihapus." An accepted answer cannot be deleted by its author: "Jawaban yang diterima tidak bisa dihapus."
 - Deleting only hides the post (`deleted`); a moderator can restore it. When a moderator deletes the accepted answer, the question has no accepted answer any more, also after the answer is restored: the asker accepts again. Comments are deleted by their author or a moderator and cannot be edited.
@@ -196,6 +196,7 @@ Withdrawing a vote or acceptance takes its points back, and so does deleting the
 - **Withdrawing approval**: a button on the account's public profile, shown to moderators only.
 - After sending, the author reads "Tulisanmu menunggu ditinjau moderator." and finds it in `/app/tulisan`.
 - **Reports**: any signed-in member reports a post or comment, once while it is open: "Kamu sudah melaporkan ini." A moderator deletes the content, or dismisses the report. Reports never hide content by themselves.
+- **Removing an old version**: in the history, a moderator erases one old version for good ("Hapus versi ini", after a confirmation). Its title, body, and tags leave the database, the search index, and the caches; the history keeps when it was removed, and shows moderators who did it. Its author cannot do it alone, because that could hide abuse: they ask through a report ("Minta ke moderator"). The current version is edited, not removed. Backup files made before still hold the text, and so does Cloudflare's own 30-day recovery of the database.
 - **Closing**: a reason is required ("Pilih alasan menutup."); `duplicate` also needs the other question, which must be published and not this one: "Pilih pertanyaan lain yang sama." The page shows the reason and the link.
 - **Tags** (`/app/moderasi/tag`): rename, describe, merge into another tag ("Pilih tag tujuan."), delete one that no question uses ("Tag masih dipakai pertanyaan."). A name has 2–35 characters ("Nama tag harus 2–35 karakter.") and is unique ("Nama tag sudah dipakai. Gabungkan kalau maksudnya sama.").
 - **Moderators** (`/admin/moderator`): an admin adds or removes them. Making someone a moderator also approves the account, and the approval stays when the role ends.
@@ -279,6 +280,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-25 | A daily limit answers 429; a missing or failed Turnstile token refuses a new account's post when the keys are set. |
 | TC-26 | A question with an answer has valid `QAPage` data and a canonical URL; an old slug redirects 301. |
 | TC-27 | Viewing pages writes no rows. |
+| TC-29 | A moderator removes an old version: its text is in no table, index, page, or cache; the time and the moderator stay. Its author and other members get 404, and the author is told how to ask. |
 | TC-28 | Browser: ask, get approved, answer, vote, and accept, at desktop width and at 360 px. |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px.

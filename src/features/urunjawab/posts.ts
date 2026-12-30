@@ -103,14 +103,22 @@ export function setStatus(sql: SqlStorage, id: number, next: PostStatus, at: str
   refreshHeat(sql, questionIdOf(post))
   if (is) index(sql, id)
   else {
-    sql.exec('DELETE FROM uj_search WHERE rowid = ?', id)
+    unindex(sql, id)
     sql.exec("UPDATE uj_reports SET status = 'handled', handled_by = ?, handled_at = ? WHERE post_id = ? AND status = 'open'", by, at, id)
   }
 }
 
+/**
+ * Takes a post out of the search index. FTS5 normally only marks a deleted text's words, which then stay in the database;
+ * `secure-delete` removes them. The option is not part of a backup file, so it is checked here rather than set once.
+ */
+function unindex(sql: SqlStorage, id: number): void {
+  if (!sql.exec("SELECT 1 FROM uj_search_config WHERE k = 'secure-delete' AND v = 1").toArray().length) sql.exec("INSERT INTO uj_search(uj_search, rank) VALUES ('secure-delete', 1)")
+  sql.exec('DELETE FROM uj_search WHERE rowid = ?', id)
+}
 /** Writes the search row of a published post. */
 function index(sql: SqlStorage, id: number): void {
-  sql.exec('DELETE FROM uj_search WHERE rowid = ?', id)
+  unindex(sql, id)
   sql.exec(`INSERT INTO uj_search (rowid, title, body) SELECT p.id, COALESCE(q.title, ''), p.body
     FROM uj_posts p LEFT JOIN uj_questions q ON q.post_id = p.id WHERE p.id = ?`, id)
 }

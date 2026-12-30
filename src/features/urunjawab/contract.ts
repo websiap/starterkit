@@ -92,8 +92,9 @@ export type PostListItem = { id: number; kind: PostKind; status: PostStatus; rej
 /** A post as a moderator reviews it. */
 export type ReviewItem = { id: number; kind: PostKind; body: string; tags: TagRef[]; author: Person | null; created_at: string; question: QuestionRef }
 export type ReportItem = { id: number; reason: ReportReason; note: string; reporter: Person | null; created_at: string; post: ReviewItem; comment: { id: number; body: string; author: Person | null } | null }
-export type Revision = { id: number; title: string | null; body: string; tags: string[]; editor: Person | null; created_at: string }
-export type RevisionPage = { question: QuestionRef; kind: PostKind; post_id: number; revisions: Revision[] }
+/** `id` is null for the current version. A removed version has no text; `removed.by` is told to moderators only. */
+export type Revision = { id: number | null; title: string | null; body: string; tags: string[]; editor: Person | null; created_at: string; removed: { by: Person | null; at: string } | null }
+export type RevisionPage = { question: QuestionRef; kind: PostKind; post_id: number; mine: boolean; moderate: boolean; revisions: Revision[] }
 export type Profile = Person & { bio: string; level: number | null; moderator: boolean; joined: string; questions: PostListItem[]; answers: PostListItem[]; approval: { user_id: number; approved: boolean } | null }
 export type MyProfile = { handle: string | null; bio: string; points: number; level: number; reputation: boolean; thresholds: number[] }
 export type NotificationItem = { id: number; kind: NotificationKind; actor: Person | null; question: QuestionRef; post_id: number; comment_id: number | null; created_at: string; unread: boolean }
