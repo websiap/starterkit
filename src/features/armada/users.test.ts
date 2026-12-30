@@ -28,6 +28,9 @@ describe('the admin\'s list of users', () => {
     const find = async (q: string) => (await (await o.get(`/api/admin/armada/users?${new URLSearchParams({ q })}`)).json<ListPage<AuthUser>>()).items.map((user) => user.display_name)
     for (const q of ['081234567890', '0812 3456 7890', '0812-3456', '+62 812-3456-7890', '6281234567890', '4567 890', 'rina']) expect(await find(q)).toEqual(['Rina'])
     expect(await find('08')).toHaveLength(2)
+    // As "Pemesan" in Pesan Mobil asks.
+    const active = await (await o.get('/api/admin/armada/users?q=%2B62+813-9999&status=active&sort=username')).json<ListPage<AuthUser>>()
+    expect(active.items.map((user) => user.display_name)).toEqual(['Dewi'])
     expect(await find('0855')).toEqual([])
   })
 

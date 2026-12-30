@@ -7,6 +7,7 @@ import { conflict, invalid, isFailure, missing, purposeLabel, type Booking, type
 import { tellAdmins, tellPerson } from './notifications'
 import { heldDuring, isTaken, MAX_DAYS } from './overlap'
 import { isActive, nameOf, viewerOf, type Viewer } from './people'
+import { numberSearch } from './phone'
 import { actionsFor, isShown, shownStatus, shownWhere, type Action, type Status } from './status'
 import { DAY, floorMinute, instantOf, iso, rangeText } from './time'
 
@@ -51,15 +52,21 @@ export function listAllBookings(sql: SqlStorage, userId: number, search: string,
   const params = new URLSearchParams(search)
   const cars = sql.exec<{ id: number }>('SELECT id FROM armada_cars').toArray()
   const spec: ListSpec = {
-    // A phone number is found as typed in Indonesia too: 0812… beside 62812….
-    search: "(u.display_name || ' ' || u.username || ' 0' || substr(u.username, 3) || ' ' || c.name || ' ' || c.plate || ' ' || replace(c.plate, ' ', ''))",
+    search: "(u.display_name || ' ' || u.username || ' ' || c.name || ' ' || c.plate || ' ' || replace(c.plate, ' ', ''))",
     sort: SORT, defaultSort: (params.get('tab') || 'pending') === 'pending' ? 'start' : '-created', tieBreaker: 'b.id',
     facets: {
       car: { column: 'b.car_id', values: Object.fromEntries(cars.map(({ id }) => [String(id), id])) },
       purpose: { column: 'b.purpose', values: { dinas: 'dinas', pribadi: 'pribadi' } },
     },
   }
-  return bookingPage(sql, viewerOf(sql, userId), params, spec, iso(at), { where: '1', params: [] })
+  const typed = (params.get('q') ?? '').trim(), digits = numberSearch(typed)
+  let match = EVERY
+  if (digits !== typed) {
+    // Typed as a phone number (0812…, +62 812-…), which may still be part of a car's name or plate ("Mobil 02").
+    params.delete('q')
+    match = { where: `(instr(${spec.search}, ?) > 0 OR instr(u.username, ?) > 0)`, params: [typed, digits] }
+  }
+  return bookingPage(sql, viewerOf(sql, userId), params, spec, iso(at), EVERY, match)
 }
 
 /** The caller's running and next bookings, for the home page. */
@@ -81,10 +88,14 @@ export function openBookings(sql: SqlStorage, userId: number, carId: number, at 
     .toArray().map((row) => toBooking(row, viewerOf(sql, userId), now))
 }
 
-function bookingPage(sql: SqlStorage, viewer: Viewer, params: URLSearchParams, spec: ListSpec, now: string, scope: { where: string; params: SqlStorageValue[] }): BookingPage {
+type Where = { where: string; params: SqlStorageValue[] }
+const EVERY: Where = { where: '1', params: [] }
+
+/** `scope` also limits the tabs' counts; `match`, a search, only the list. */
+function bookingPage(sql: SqlStorage, viewer: Viewer, params: URLSearchParams, spec: ListSpec, now: string, scope: Where, match = EVERY): BookingPage {
   const tab = params.get('tab') || 'pending'
-  const chosen = isShown(tab) ? shownWhere(tab, now) : { where: '1', params: [] }
-  const page = listPage<Row>(sql, TABLES, COLUMNS, spec, parseListQuery(params, spec), { where: `${scope.where} AND ${chosen.where}`, params: [...scope.params, ...chosen.params] })
+  const chosen = isShown(tab) ? shownWhere(tab, now) : EVERY
+  const page = listPage<Row>(sql, TABLES, COLUMNS, spec, parseListQuery(params, spec), { where: `${scope.where} AND ${chosen.where} AND ${match.where}`, params: [...scope.params, ...chosen.params, ...match.params] })
   const count = (shown: 'pending' | 'approved') => {
     const { where, params } = shownWhere(shown, now)
     return sql.exec<{ total: number }>(`SELECT count(*) AS total FROM armada_bookings b WHERE ${scope.where} AND ${where}`, ...scope.params, ...params).one().total

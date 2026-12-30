@@ -244,6 +244,11 @@ describe('all bookings', () => {
     expect(await ids('?q=rina')).toEqual([later.id])
     expect(await ids('?q=08123456')).toEqual([sooner.id])
     expect(await ids('?q=d9ab')).toEqual([sooner.id])
+    for (const q of ['0812-3456-7890', '+62 812 3456', '62812 3456', '4567 890']) expect(await ids(`?${new URLSearchParams({ q })}`)).toEqual([sooner.id])
+    // Digits may be part of a car's name too.
+    await o.put(`/api/admin/armada/cars/${car.id}`, { ...car, name: 'Mobil 02' })
+    expect(await ids('?q=02')).toEqual([later.id])
+    expect((await (await o.get(`${ADMIN}?q=0812-3456`)).json<BookingPage>()).counts).toEqual({ pending: 2, approved: 0 })
     expect(await ids(`?car=${car.id}`)).toEqual([later.id])
     expect(await ids('?purpose=pribadi')).toEqual([sooner.id])
     // An admin sees the number of somebody without a name.

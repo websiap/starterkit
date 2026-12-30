@@ -54,7 +54,7 @@ Roles are the starter's: `admin` ("Admin") and `member` ("Pegawai"). Access is d
 
 - An admin makes each account on the "Pengguna" page (`/app/pengguna`: the starter's page and dialogs, with the phone number under each name): phone number, display name, role, and a temporary password that must be changed at the first sign-in.
 - The phone number is the starter's username, stored as digits: `0812…`, `+62 812…`, and `62812…` are one account (`6281234567890`). A value with letters passes as typed, so the first admin may use a plain name. Label "Nomor telepon", phone keyboard.
-- The page's search finds a name or a number, whole or in part, typed any of those ways, with spaces or dashes (`GET /api/admin/armada/users`, admins only).
+- The page's search finds a name or a number, whole or in part, typed any of those ways, with spaces or dashes (`GET /api/admin/armada/users`, admins only). "Pemesan" in Pesan Mobil searches the same way.
 - Public signup is off, and its setting is hidden.
 - There is no Google login: accounts have no email, so no Google account belongs to one, and "Google-only" would shut every employee out. Its settings are hidden, refused by the API, and a value saved in 0.1.0 does not count.
 - Passwords have at least 8 characters, and a session in use lasts 30 days.
@@ -201,7 +201,7 @@ A collision at the save returns to step 2 with the message and a fresh list; not
 ### Pesanan Saya (`/app/pesanan`) and Semua Pesanan (`/app/semua-pesanan`, admins)
 
 - Tabs: Menunggu, Disetujui, Selesai, Ditolak, Dibatalkan, Kedaluwarsa, Semua. The first two show their number. Newest booking first; sort by start; paged.
-- "Semua Pesanan" adds search by booker and car, and filters by car and purpose. Its first tab is the approval queue, earliest start first, with "Setujui" and "Tolak" on each row.
+- "Semua Pesanan" adds search by booker (name, or phone number typed any way of section 2) and car, and filters by car and purpose. Its first tab is the approval queue, earliest start first, with "Setujui" and "Tolak" on each row.
 
 ### Detail (`/app/pesanan/:id`)
 

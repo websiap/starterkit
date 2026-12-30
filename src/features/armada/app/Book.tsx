@@ -5,6 +5,7 @@ import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { BOOKING_LIMITS, fuelLabel, PURPOSES, purposeLabel, type BookingDetail, type Car, type Purpose } from '@/features/armada/contract'
+import { phoneText } from '@/features/armada/phone'
 import { addWall, dayOf, durationText, HOUR, instantOf, nextHour, rangeText } from '@/features/armada/time'
 import type { AuthUser } from '@/features/auth/contract'
 import type { ListPage } from '@/features/list/contract'
@@ -179,8 +180,8 @@ function BookForm({ again }: { again: BookingDetail | null }) {
 
 /** Active accounts, for an admin who books for somebody else. */
 const findPeople = async (query: string): Promise<ComboboxOption[]> => {
-  const page = await request<ListPage<AuthUser>>(`/api/admin/users?${new URLSearchParams({ q: query, status: 'active', sort: 'username' })}`)
-  return page.items.map((person) => ({ value: String(person.id), label: person.display_name || person.username, description: person.username }))
+  const page = await request<ListPage<AuthUser>>(`/api/admin/armada/users?${new URLSearchParams({ q: query, status: 'active', sort: 'username' })}`)
+  return page.items.map((person) => ({ value: String(person.id), label: person.display_name || phoneText(person.username), description: phoneText(person.username) }))
 }
 
 function Choice({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {

@@ -53,7 +53,7 @@ export default function AllBookings() {
   return <div className="space-y-6">
     <PageHeader title="Semua Pesanan" description="Setujui atau tolak pesanan pegawai, dan lihat semua pemakaian mobil." />
     <BookingTabs tab={tab} counts={(table.data as BookingPage | undefined)?.counts} onChange={(next) => table.setExtra({ tab: next === FIRST_TAB ? '' : next })} />
-    <DataTable table={table} columns={columns} facets={facets} rowKey={(booking) => booking.id} searchPlaceholder="Cari pemesan atau mobil…" empty={queue ? 'Tidak ada pesanan yang menunggu.' : 'Tidak ada pesanan di sini.'} />
+    <DataTable table={table} columns={columns} facets={facets} rowKey={(booking) => booking.id} searchPlaceholder="Cari nama, nomor, atau mobil…" empty={queue ? 'Tidak ada pesanan yang menunggu.' : 'Tidak ada pesanan di sini.'} />
     {ask && <NoteDialog ask={ask} onClose={() => setAsk(null)} />}
   </div>
 }

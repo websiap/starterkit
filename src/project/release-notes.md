@@ -11,6 +11,7 @@ Perbaikan penting:
 Yang diperbaiki:
 - Halaman Pengguna menampilkan nomor telepon di bawah nama. Hanya admin yang melihatnya.
 - Pengguna bisa dicari dengan nama atau nomor telepon. Nomor boleh ditulis 08..., +62..., dengan spasi, atau dengan tanda hubung.
+- Cara mencari nomor yang sama berlaku saat admin memilih Pemesan di Pesan Mobil dan mencari di Semua Pesanan.
 - Nama pemesan dan nama mobil di kalender bulanan tidak lagi terpotong. Di HP, ketuk sebuah tanggal untuk melihat daftar pesanannya di bawah kalender.
 - Saat admin membuka pesanan orang lain, menu yang ditandai sekarang Semua Pesanan, bukan Pesanan Saya.
 
