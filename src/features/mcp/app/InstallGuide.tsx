@@ -26,8 +26,8 @@ const link = (href: string, text: string) => <a href={href} target="_blank" rel=
 const step = (text: ReactNode, below: ReactNode) => <>{text}<div className="mt-2">{below}</div></>
 const approve = () => you('Halaman persetujuan terbuka di browser. Masuk dengan akun Anda, lalu setujui.', 'Halaman persetujuan terbuka di browser. Masuk dengan akunmu, lalu setujui.')
 
-/** The consent page does not know which coding app asks (clients.ts), so its name there is a general one. */
-const approveCoding = () => <>{approve()} {t('Di sana aplikasi ini disebut {name}.', { name: nativeClientName })}</>
+/** For an app that registers itself: the consent page gives it a general name (clients.ts). */
+const approveUnnamed = () => <>{approve()} {t('Di sana aplikasi ini disebut {name}.', { name: nativeClientName })}</>
 
 /** The apps an account may connect now, by the preset that allows each (`clients`, see McpListing). */
 function appsFor(clients: string[], url: string, name: string): App[] {
@@ -73,7 +73,7 @@ function appsFor(clients: string[], url: string, name: string): App[] {
       steps: [
         step(t('Buka terminal, lalu jalankan perintah ini.'), <CopyText text={claudeCodeCommand(name, url)} label={t('Salin perintah')} />),
         rich('Buka Claude Code, ketik {command}, pilih {name}, lalu masuk.', { command: <code>/mcp</code>, name: menu(name) }),
-        approveCoding(),
+        approve(),
       ],
     },
     {
@@ -82,7 +82,7 @@ function appsFor(clients: string[], url: string, name: string): App[] {
       steps: [
         step(t('Buka terminal, lalu jalankan perintah ini.'), <CopyText text={codexCommand(name, url)} label={t('Salin perintah')} />),
         step(t('Jika browser tidak terbuka sendiri, jalankan perintah ini.'), <CopyText text={codexLogin(name)} label={t('Salin perintah masuk')} />),
-        approveCoding(),
+        approve(),
       ],
     },
     {
@@ -92,7 +92,7 @@ function appsFor(clients: string[], url: string, name: string): App[] {
         step(t('Klik tombol ini, lalu setujui pemasangan di Cursor.'), <Button asChild variant="outline" size="sm"><a href={cursorInstallLink(name, url)}><ExternalLink />{t('Pasang di Cursor')}</a></Button>),
         step(rich('Jika tombol itu tidak bekerja, tempel teks ini ke file {file}.', { file: <code>~/.cursor/mcp.json</code> }), <CopyText text={jsonConfig(name, url)} label={t('Salin konfigurasi')} />),
         rich('Di Cursor, buka {customize} dan pastikan {name} menyala. Masuk jika diminta.', { customize: menu('Customize'), name: menu(name) }),
-        approveCoding(),
+        approveUnnamed(),
       ],
     },
     {
@@ -100,7 +100,7 @@ function appsFor(clients: string[], url: string, name: string): App[] {
       steps: [
         t('Di aplikasi AI itu, cari pengaturan MCP, lalu tambahkan server baru.'),
         step(t('Tempel alamat ini. Jika diminta memilih jenis, pilih HTTP.'), address),
-        approveCoding(),
+        approveUnnamed(),
       ],
     },
   )

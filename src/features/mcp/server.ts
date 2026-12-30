@@ -4,7 +4,7 @@
 import type { AuthError } from '@/features/auth/contract'
 import { activeAccount, administrator, sessionHash } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/read'
-import { presetByClientId } from './clients'
+import { clientName } from './clients'
 import { codingAgentsAllowed, mcpAllows, oauthClientAllowed, runtimeOf, type McpRuntime } from './config'
 import { parseScopes, type ManualTokenDays, type McpAuthResult, type McpConnection, type McpScope } from './contract'
 import { rateWindowsOf } from './limits'
@@ -185,7 +185,7 @@ export function listConnections(sql: SqlStorage, userId: number, now = Date.now(
   return rows.flatMap(row => {
     const scopes = parseScopes(row.scopes)
     const manual = row.client_id === MANUAL_CLIENT
-    return scopes ? [{ id: row.id, client: manual ? row.name || t('Token akses') : presetByClientId(row.client_id)?.name ?? row.client_id, manual, scopes, created_at: iso(row.created_at), last_refreshed_at: iso(row.last_refreshed_at), expires_at: iso(row.expires_at) }] : []
+    return scopes ? [{ id: row.id, client: manual ? row.name || t('Token akses') : clientName(row.client_id), manual, scopes, created_at: iso(row.created_at), last_refreshed_at: iso(row.last_refreshed_at), expires_at: iso(row.expires_at) }] : []
   })
 }
 
