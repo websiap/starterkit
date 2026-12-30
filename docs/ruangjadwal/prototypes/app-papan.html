@@ -18,7 +18,7 @@
 // does the same two steps.
 const { esc } = UI, $ = (id) => document.getElementById(id)
 const phone = matchMedia('(max-width: 767px)').matches
-let view = phone ? 'class' : 'all', who = 1, picked = null, reason = '', blocked = null, undo = [], redo = [], saved = true, timer = null, blocks = [], list = [], bad = new Map(), drag = null
+let view = phone ? 'class' : 'all', who = 0, picked = null, reason = '', blocked = null, undo = [], redo = [], saved = true, timer = null, blocks = [], list = [], bad = new Map(), drag = null
 const PERIOD = 46
 const WEEK = [1, 2, 3, 4, 5, 6, 7].filter((day) => S.BELLS.some((b) => b.days[day]))
 const LISTS = { class: () => S.CLASSES, teacher: () => S.TEACHERS, room: () => S.ROOMS }
@@ -28,6 +28,8 @@ const teachersOf = (b) => S.names(b.lesson.teachers.map(S.teacher)), classesOf =
 
 function render() {
   const keepScroll = ['grid-scroll', 'tray-scroll'].map((id) => [id, $(id)?.scrollLeft ?? 0, $(id)?.scrollTop ?? 0]), focus = document.activeElement?.dataset?.key
+  if (view !== 'all' && !LISTS[view]().length) view = 'all'
+  if (view !== 'all' && !LISTS[view]().some((x) => x.id === who)) who = LISTS[view]()[0].id
   blocks = S.blocks(); list = S.placed(draft().places)
   const clashes = S.conflicts(draft().places), tray = blocks.filter((b) => !list.some((x) => x.key === b.key))
   bad = new Map(clashes.flatMap((c) => [[c.key, c.text], ...(c.by ? [[c.by, c.text]] : [])]))
@@ -37,7 +39,7 @@ function render() {
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="sr-only">Papan</h1>
       <select class="input w-full bg-card font-medium sm:w-72" aria-label="Draf" onchange="openDraft(Number(this.value))">${S.db.drafts.map((x) => `<option value="${x.id}" ${x.id === d.id ? 'selected' : ''}>${esc(x.name)}${x.status === 'published' ? ' (terbit)' : ''}</option>`).join('')}</select>
-      <div class="tabs-list w-full sm:w-fit" role="tablist" aria-label="Tampilan">${[['all', 'Semua'], ['class', 'Kelas'], ['teacher', 'Guru'], ['room', 'Ruang']].map(([k, l]) => `<button class="tabs-trigger" role="tab" aria-selected="${view === k}" onclick="show('${k}')">${l}</button>`).join('')}</div>
+      <div class="tabs-list w-full sm:w-fit" role="tablist" aria-label="Tampilan">${[['all', 'Semua'], ['class', 'Kelas'], ['teacher', 'Guru'], ['room', 'Ruang']].map(([k, l]) => `<button class="tabs-trigger" role="tab" aria-selected="${view === k}" ${k !== 'all' && !LISTS[k]().length ? 'disabled' : ''} onclick="show('${k}')">${l}</button>`).join('')}</div>
       ${view === 'all' ? '' : `<select class="input w-full bg-card sm:w-52" aria-label="Pilih yang ditampilkan" onchange="who=Number(this.value);render()">${LISTS[view]().map((x) => `<option value="${x.id}" ${x.id === who ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`}
       <div class="flex w-full items-center gap-1 sm:ml-auto sm:w-auto">
         ${readOnly() ? '<button class="btn btn-primary" onclick="copyDraft()"><i data-lucide="copy"></i>Salin jadi draf</button>' : `
@@ -148,7 +150,7 @@ function pickBar() {
 let sought = -1
 function seek(kind) { const all = document.querySelectorAll(`.target[data-day][data-kind=${kind}]`), el = all[++sought % all.length]; el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); el.focus({ preventScroll: true }) }
 const tell = (el) => { if (blocked) return; reason = `${S.DAYS[el.dataset.day]} jam ${el.dataset.period}: ${el.title}`; $('reason').textContent = reason }
-function show(next, id) { view = next; if (id) who = id; else if (next !== 'all' && !LISTS[next]().some((x) => x.id === who)) who = 1; render() }
+function show(next, id) { view = next; if (id) who = id; render() }
 function openDraft(id) { S.db.current = id; S.save(); clearTimeout(timer); saved = true; picked = null; undo = []; redo = []; render() }
 function pick(key) { picked = key; reason = ''; blocked = null; render() }
 function cancel() { picked = null; reason = ''; blocked = null; render() }
