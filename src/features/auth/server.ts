@@ -196,13 +196,16 @@ export function administrator(sql: SqlStorage, hash: string | null): Credentials
   return user
 }
 
+/** Attempts at the signed-in person's own password, wherever it is asked: one count per session. */
+const ownPasswordKeys = (hash: string | null) => [`confirm:${hash}`]
+
 /**
  * Checks the password of the signed-in admin, typed again for something an open session alone may not do. Null when it
  * is right. Call it before the transaction that acts, and call `administrator` again inside that one. Wrong passwords
  * count against the session, not the account: whoever holds a session cannot lock the owner out, who signs in again.
  */
 export async function confirmAdmin(storage: Storage, pepper: string, hash: string | null, password: unknown): Promise<AuthError | null> {
-  const keys = [`confirm:${hash}`]
+  const keys = ownPasswordKeys(hash)
   const started = storage.transactionSync(() => {
     const user = administrator(storage.sql, hash)
     if ('error' in user) return user
@@ -589,6 +592,7 @@ export async function logout(storage: Storage, token: string | null): Promise<Au
   return { success: true }
 }
 
+/** Wrong current passwords count against the session, as in `confirmAdmin`: the person signs in again and goes on. */
 export async function changePassword(storage: Storage, pepper: string, token: string | null, currentPassword: unknown, newPassword: unknown): Promise<AuthMutationResult> {
   if (!plausiblePassword(currentPassword)) return { error: t('Kata sandi saat ini salah.'), status: 400 }
   if (!validPassword(newPassword) && !validSecret(newPassword, 'member')) return { error: t('Kata sandi baru harus {passwordRule}.', { passwordRule: PASSWORD_RULE }), status: 400 }
@@ -598,7 +602,11 @@ export async function changePassword(storage: Storage, pepper: string, token: st
   if (!user) return unauthorized
   if (!passwordAllowed(storage.sql, user.role)) return passwordDisabled
   if (!validSecret(newPassword, user.role)) return { error: pinOf(user.role) ? t('PIN baru harus {digits} angka.', { digits: pinOf(user.role)! }) : t('Kata sandi baru harus {passwordRule}.', { passwordRule: PASSWORD_RULE }), status: 400 }
+  const keys = ownPasswordKeys(tokenHash)
+  const limited = storage.transactionSync(() => reserveAttemptKeys(storage.sql, keys))
+  if (limited) return limited
   if (!(await verifyPassword(currentPassword, user.password_hash, pepper)).ok) return { error: t('{label} saat ini salah.', { label: secretLabel(user.role) }), status: 400 }
+  clearAttemptKeys(storage.sql, keys)
   const hash = await hashPassword(newPassword, pepper)
   return storage.transactionSync(() => {
     const current = sessionUser(storage.sql, tokenHash)
