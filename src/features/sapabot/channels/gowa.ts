@@ -2,6 +2,7 @@
 // Supports X-Webhook-Signature-256 anti-replay HMAC, X-Webhook-Request-Id dedupe,
 // group filtering (@g.us), owner takeover detection (is_from_me), and device disconnect alerts.
 import type { ChannelConfig, IncomingAttachment, IncomingMessage } from '../contract'
+import { NOT_SET_UP } from './send-error'
 import { sleepMs, throwIfRefused, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
 
 export const GOWA_ALERT_EVENTS = new Set([
@@ -176,7 +177,7 @@ export function parseGowaEvent(body: unknown, requestId?: string): ParsedGowaEve
 export const gowaAdapter: ChannelAdapter = {
   id: 'gowa',
   async sendReply(input: SendReplyInput, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch) {
-    if (!cfg.gowaBaseUrl) throw new Error('GOWA Base URL belum diatur.')
+    if (!cfg.gowaBaseUrl) throw new Error(NOT_SET_UP.gowa)
     const endpoint = `${cfg.gowaBaseUrl.replace(/\/+$/, '')}/send/message`
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (cfg.gowaUsername || cfg.gowaPassword) {

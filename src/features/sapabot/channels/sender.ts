@@ -2,6 +2,7 @@
 import { database } from '@/server/db'
 import type { ChannelConfig, ChannelId, FixedReply, TicketAlert } from '../contract'
 import { gowaAdapter } from './gowa'
+import { sendErrorOf } from './send-error'
 import { ChannelRefusal, type ChannelAdapter, type SendReplyInput } from './shared'
 import { telegramAdapter, notifyOwnerTelegram } from './telegram'
 import { whatsappAdapter } from './whatsapp'
@@ -37,7 +38,7 @@ export async function sendFixedReply(
       return await adapter.sendMenu(channelUserId, { body, rows }, cfg, fetchImpl)
     } catch (err) {
       if (!(err instanceof ChannelRefusal && err.status >= 400 && err.status < 500)) throw err
-      console.warn('[sapabot] buttons refused, sending numbered text:', err)
+      console.warn('[sapabot] buttons refused, sending numbered text:', sendErrorOf(err, cfg))
     }
   }
   await adapter.sendReply({ channel, channelUserId, chunks: [text] }, cfg, fetchImpl)

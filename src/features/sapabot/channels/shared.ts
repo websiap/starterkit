@@ -56,7 +56,7 @@ export class ChannelRefusal extends Error {
 
 export async function throwIfRefused(response: Response, what: string): Promise<void> {
   if (response.ok) return
-  const detail = (await response.text().catch(() => '')).slice(0, 200)
+  const detail = (await response.text().catch(() => '')).slice(0, 500)
   throw new ChannelRefusal(`${what} HTTP ${response.status}: ${detail}`, response.status)
 }
 

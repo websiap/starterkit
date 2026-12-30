@@ -332,6 +332,10 @@ export interface MessageRow {
 export interface ThreadMessage extends Omit<MessageRow, 'media_ref'> {
   /** Staff can open the customer's photo. */
   has_photo: boolean
+  /** What `send_error` (the channel's own words, without secrets) means and what to do. Null when nothing went wrong. */
+  send_problem: string | null
+  /** The message may have arrived all the same. */
+  send_uncertain: boolean
   /** What `auto_ref` stands for: the name of the reply or menu, or the label of the chosen option. Null when it is deleted. */
   auto_name: string | null
 }

@@ -1,6 +1,7 @@
 // Telegram Bot API channel adapter + owner alert helper.
 import type { AutoRow } from '../auto/decide'
 import { OTHER_ATTACHMENT, type ChannelConfig, type IncomingAttachment, type IncomingMessage } from '../contract'
+import { NOT_SET_UP } from './send-error'
 import { ChannelRefusal, maskTelegramToken, sleepMs, throwIfRefused, type ChannelAdapter, type SendReplyInput } from './shared'
 
 interface TelegramUser {
@@ -186,7 +187,7 @@ export async function sendTelegramText(
   fetchImpl: typeof fetch = fetch,
   rows: AutoRow[] = [],
 ): Promise<void> {
-  if (!token) throw new Error('Telegram Bot Token belum diatur.')
+  if (!token) throw new Error(NOT_SET_UP.telegram)
   await telegramCall(token, 'sendMessage', {
     chat_id: chatId, text,
     ...(rows.length > 0 && { reply_markup: { inline_keyboard: rows.map(row => [{ text: `${row.key}. ${row.label}`, callback_data: row.ref }]) } }),

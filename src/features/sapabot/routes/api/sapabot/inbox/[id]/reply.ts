@@ -1,6 +1,7 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { explainSendError, sendErrorOf } from '@/features/sapabot/channels/send-error'
 import { sendChannelReply } from '@/features/sapabot/channels/sender'
 import { SPAM_SNOOZE_MS } from '@/features/sapabot/conversations'
 
@@ -21,10 +22,9 @@ export const POST: Handler<Env> = async (c) => {
       chCfg,
     )
   } catch (err) {
-    return c.json(
-      { error: `Gagal mengirim ke kanal ${conv.channel}: ${err instanceof Error ? err.message : String(err)}` },
-      502,
-    )
+    const detail = sendErrorOf(err, chCfg)
+    console.error('[sapabot/inbox] reply not sent:', detail)
+    return c.json({ error: explainSendError(conv.channel, detail).problem, detail }, 502)
   }
 
   await db.sapabotAppendMessage({ conversationId: id, role: 'owner', content: text })

@@ -5,6 +5,7 @@ import { recordAiUsage } from './ai-usage'
 import { noAnswer, numberedText, type AutoSend } from './auto/decide'
 import { answerWithin, type AutoMemory } from './auto/limits'
 import { activeEntries, countUse, namesOf } from './auto/server'
+import { explainSendError, withoutSecrets } from './channels/send-error'
 import { isWaUserId } from './contract'
 import type {
   AiCall,
@@ -395,7 +396,18 @@ export function lastMessages(sql: SqlStorage, conversationId: string, limit = 20
 export function threadMessages(sql: SqlStorage, conversationId: string, limit: number): ThreadMessage[] {
   const rows = lastMessages(sql, conversationId, limit)
   const names = namesOf(sql, rows.flatMap(row => row.auto_ref ?? []))
-  return rows.map(({ media_ref, ...row }) => ({ ...row, has_photo: media_ref !== null, auto_name: names.get(row.auto_ref ?? '') ?? null }))
+  const channel = getConversationById(sql, conversationId)?.channel
+  return rows.map(({ media_ref, send_error, ...row }) => {
+    const failed = channel && send_error !== null ? explainSendError(channel, send_error) : null
+    return {
+      ...row,
+      has_photo: media_ref !== null,
+      auto_name: names.get(row.auto_ref ?? '') ?? null,
+      send_error: send_error && withoutSecrets(send_error),
+      send_problem: failed?.problem ?? null,
+      send_uncertain: failed?.uncertain ?? false,
+    }
+  })
 }
 
 /** Telegram's id of the photo in a message of this conversation. */

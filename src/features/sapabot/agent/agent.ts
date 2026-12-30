@@ -8,6 +8,7 @@ import {
 } from '../contract'
 import { NEW_MEMORY, type AutoMemory } from '../auto/limits'
 import { DAILY_CAP_MESSAGE, SPAM_SNOOZE_MS } from '../conversations'
+import { sendErrorOf } from '../channels/send-error'
 import { notifyTicket, sendChannelReply, sendFixedReply } from '../channels/sender'
 import { acknowledgeTelegramPress } from '../channels/telegram'
 import { transcribeAudio } from '../media/transcribe'
@@ -30,9 +31,6 @@ const DELIVERIES_KEPT = 50
 
 /** A channel that hangs must not hold up the conversation's next messages. */
 const FIXED_REPLY_TIMEOUT_MS = 15_000
-
-/** Why a send failed, short enough to keep with the message. */
-const reasonOf = (err: unknown) => String(err instanceof Error ? err.message : err).slice(0, 300)
 
 /** A stored customer message that waits for the AI. Without `id` it comes from v0.1.0, which stored it only when answering. */
 type PendingMessage = { id?: string; text: string; receivedAt: number }
@@ -199,9 +197,9 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       try {
         await sendFixedReply(channel, channelUserId, reply, channelCfg, fetchInTime)
       } catch (err) {
-        console.error('[SapabotAgent] fixed reply not sent:', err)
-        const timedOut = err instanceof Error && err.name === 'TimeoutError'
-        await db.sapabotSetSendError(reply.id, timedOut ? 'Kanal tidak menjawab dalam 15 detik.' : reasonOf(err))
+        const error = sendErrorOf(err, channelCfg)
+        console.error('[SapabotAgent] fixed reply not sent:', error)
+        await db.sapabotSetSendError(reply.id, error)
       }
     }
     if (alert) await notifyTicket(this.env, channelCfg, alert, conversationId)
@@ -435,8 +433,9 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     try {
       await sendChannelReply({ channel, channelUserId, chunks, interChunkDelayMs }, channelCfg)
     } catch (err) {
-      console.error('[SapabotAgent] reply not sent:', err)
-      await database(this.env).sapabotSetSendError(messageId, reasonOf(err))
+      const error = sendErrorOf(err, channelCfg)
+      console.error('[SapabotAgent] reply not sent:', error)
+      await database(this.env).sapabotSetSendError(messageId, error)
     }
   }
 }

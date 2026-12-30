@@ -7,9 +7,10 @@ import { toast } from 'sonner'
 import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
-import { request, type Workspace } from '@/ui/shared'
+import { request, RequestError, type Workspace } from '@/ui/shared'
 import { customerNumber, type ConversationRow, type InboxConversationItem, type ThreadMessage } from '../contract'
 import { normalizeText } from '../auto/contract'
+import { SendProblem } from './SendProblem'
 import { useLiveInbox } from './useLiveInbox'
 
 const CHANNEL_LABEL: Record<string, string> = {
@@ -81,7 +82,8 @@ export default function InboxPage() {
       setReplyText('')
       toast.success('Balasan terkirim (bot dijeda 1 jam untuk percakapan ini).')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Gagal mengirim balasan.')
+      const detail = err instanceof RequestError ? (err.data as { detail?: string }).detail : undefined
+      toast.error(err instanceof Error ? err.message : 'Gagal mengirim balasan.', { description: detail && `Teks asli: ${detail}`, duration: detail ? 15_000 : undefined })
     } finally {
       setSending(false)
     }
@@ -333,8 +335,10 @@ export default function InboxPage() {
                           <span className="truncate">Balasan otomatis{m.auto_name && `: ${m.auto_name}`}</span>
                         </Badge>
                       )}
-                      {m.send_error && (
-                        <p className="mt-1 max-w-[82%] text-xs break-words text-destructive">Gagal terkirim: {m.send_error}</p>
+                      {m.send_problem && (
+                        <div className="mt-1 max-w-[82%]">
+                          <SendProblem problem={m.send_problem} uncertain={m.send_uncertain} error={m.send_error} />
+                        </div>
                       )}
                       {tools.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">

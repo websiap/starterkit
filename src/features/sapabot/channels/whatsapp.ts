@@ -1,5 +1,6 @@
 // WhatsApp Cloud API (Meta) channel adapter + signed media proxy.
 import { isWaUserId, OTHER_ATTACHMENT, type ChannelConfig, type IncomingAttachment, type IncomingMessage, type WaIdentityChange } from '../contract'
+import { NOT_SET_UP } from './send-error'
 import { hmacSha256Hex, sleepMs, throwIfRefused, timingSafeEqualStr, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
 import { whatsAppMenu } from './whatsapp-menu'
 
@@ -169,7 +170,7 @@ export async function parseWhatsAppEvents(
 /** Sends one message. `content` holds its type and what belongs to that type. */
 async function sendWhatsApp(channelUserId: string, content: Record<string, unknown>, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch): Promise<void> {
   if (!cfg.waPhoneNumberId || !cfg.waAccessToken) {
-    throw new Error('Kredensial WhatsApp Cloud API belum lengkap.')
+    throw new Error(NOT_SET_UP.whatsapp)
   }
   const res = await fetchImpl(`${GRAPH_API}/${encodeURIComponent(cfg.waPhoneNumberId)}/messages`, {
     method: 'POST',
