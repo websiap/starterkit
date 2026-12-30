@@ -122,6 +122,17 @@ const declaration = defineSettings({
     // Paket B: arrival assumption and waiting period for points and affiliate commissions (settle.ts).
     'shopkit.arrivalDays': { section, type: 'number', label: 'Anggap sampai setelah', default: 14, min: 3, max: 60, integer: true, hidden: true },
     'shopkit.waitDays': { section, type: 'number', label: 'Masa tunggu', default: 7, min: 0, max: 60, integer: true, hidden: true },
+    // Paket B stage 1: Loyalty points (points.ts). All hidden; edited on Apps > Poin Loyalitas (16d).
+    'shopkit.points': { section, type: 'boolean', label: 'Poin Loyalitas', default: false, hidden: true },
+    'shopkit.pointsFrom': { section, type: 'text', label: 'Hitung belanja sejak', default: '', maxLength: 10, hidden: true },
+    'shopkit.pointsFor': { section, type: 'text', label: 'Siapa yang mendapat poin', default: 'all', maxLength: 500, hidden: true },
+    'shopkit.pointsPer': { section, type: 'number', label: 'Belanja per poin', default: 50_000, min: 1_000, max: 100_000_000, integer: true, hidden: true },
+    'shopkit.pointsWhen': {
+      section, type: 'select', label: 'Kapan poin bisa dipakai', default: 'arrived', hidden: true,
+      options: [{ value: 'arrived', label: 'Setelah pesanan sampai' }, { value: 'paid', label: 'Begitu order Terbayar' }],
+    },
+    'shopkit.pointsYearly': { section, type: 'boolean', label: 'Masa berlaku per tahun', default: true, hidden: true },
+    'shopkit.pointsUntil': { section, type: 'text', label: 'Berlaku sampai', default: '01-31', maxLength: 5, hidden: true },
   },
 })
 export default declaration

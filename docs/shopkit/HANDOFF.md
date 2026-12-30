@@ -7,14 +7,16 @@ Branch `usecase/shopkit` (this worktree: `/Users/fadlee/Projects/websiap-starter
 workflow succeeded 2026-12-30). Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), and Phase 15 steps 15a to 15i (Paket A)
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B (Phase 16, approved 2026-12-31)**: step **16a** (turnover base and `settleOrder` one door) is committed locally at `56b75ec283`
-(not pushed); Refund Ditolak (`refund_rejected`) can now also be packed and sent via `canSendPayment` in `order.ts` (this commit, not pushed). No UI, points, balance, or affiliate code of Paket B exists yet (16b+ not started). `src/project/installer.json` does not mention Paket A's
-features yet.
+**Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`, turnover base + `settleOrder`) and **16b** (this commit, `ledger.ts`,
+`points.ts`, migration `shopkit_0044_points`, alarm closing/jobs, 4 RPCs) are committed locally (not pushed); Refund Ditolak (`refund_rejected`) can
+now also be packed and sent (`335caa3819`). No rewards (16c), routes/UI (16d), balance, or affiliate code exists yet. `src/project/installer.json`
+does not mention Paket A's features yet.
 
-Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; `bun run test --maxWorkers=2`: **145 files passed, 1,185 passed,
-8 skipped, 0 failed** (135 s). TC-31 mutation checks caught removing `settleOrder` from `paymentAction`, `shippingAction`, `applyTransaction`,
-and `requestRefund` (all four restored). Two test shards at once need `--maxWorkers=3` each; with the default they overload an 8-core computer
-and time out.
+Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **73 files passed,
+557 passed, 7 skipped** (152 s), shard 2/2 **73 files passed, 641 passed, 1 skipped** (156 s), total **146 files passed, 1,198 passed, 8 skipped,
+0 failed**. Six intentional rule breaks for 16b were caught by `points.test.ts` (all restored). `settleOrder` row cost on one paid order: points
+off = 7 read / 2 written, points on (`when: 'paid'`) = 23 read / 5 written. Two test shards at once need `--maxWorkers=3` each; with the default they
+overload an 8-core computer and time out.
 
 Seen in Chromium at 1280 and 360 px on a throwaway copy (Paket A): a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; menus of limited staff accounts; feature off; tracking from the
@@ -30,10 +32,10 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **Paket B, PLAN.md Phase 16, step 16b** (Points: `ledger.ts`, `points.ts`, migration `shopkit_0044_points`, alarm closing and jobs).
-   Read SPEC.md "Paket B" Stage 1 and [phases/F16-paket-b.md](phases/F16-paket-b.md) ("16b. Points"). First action: write the points tests
-   (TC-34 to TC-38, TC-42, and extend TC-31 for points) before implementing. `shopkitOrderShippingAction` and `shopkitRequestRefund` in
-   `plugin.ts` are not wrapped in `rescheduled` yet; 16b must wrap them.
+1. **Paket B, PLAN.md Phase 16, step 16c** (Rewards, server side: catalog, windows, redemptions, emails, limits, migration `shopkit_0045`).
+   Read SPEC.md "Paket B" Stage 1 (Hadiah, Jadwal, Redeeming, Emails) and [phases/F16-paket-b.md](phases/F16-paket-b.md). First action: design
+   and write failing tests for TC-39, TC-40, and TC-41 before implementing. Note: `shopkitOrderShippingAction`, `shopkitRequestRefund`, and
+   `shopkitSavePointSettings` in `plugin.ts` are now wrapped in `expiry.rescheduled`.
 2. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 3. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
@@ -70,10 +72,14 @@ full region names so code changes cannot break them.
 
 ## What exists
 
-- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0043`, RPC methods `shopkit*`).
-- **Paket B (16a)**: `turnover.ts` (pure `netOf`, `arrivedDay`, `readyAt`), `settle.ts` (`settleOrder` returning whether it wrote, `recount`),
-  `turnover.test.ts` (TC-31, TC-32, TC-33), `shopkit_0043_turnover` (no backfill; partial index `WHERE earns = 1 AND ready = 0 AND ready_at IS
-  NOT NULL`), hidden settings `shopkit.arrivalDays` (3–60, default 14) and `shopkit.waitDays` (0–60, default 7).
+- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0044`, RPC methods `shopkit*`).
+- **Paket B (16a + 16b)**: `turnover.ts` (pure `netOf`, `arrivedDay`, `readyAt`), `settle.ts` (`settleOrder` returning whether it wrote, optional
+  `{ countFrom }`; `recount`), `ledger.ts` (sole writer: `amountOf`, `post` with allowlisted table and optional `minAfter`), `points.ts` (periods,
+  `settlePoints`, idempotent `closeCustomerPeriod`, `runPointsAlarm`, `pointsDue`, settings, `customerPoints`, `adjustPoints`),
+  `turnover.test.ts` (TC-31 extended to points, TC-32, TC-33), `points.test.ts` (TC-34 to TC-38, TC-42), `shopkit_0043_turnover` (no backfill;
+  partial index `WHERE earns = 1 AND ready = 0 AND ready_at IS NOT NULL`), `shopkit_0044_points` (`shopkit_point_periods`, `shopkit_point_entries`,
+  `shopkit_settle_jobs`), hidden settings `shopkit.arrivalDays` (3–60, default 14), `shopkit.waitDays` (0–60, default 7), `shopkit.points`,
+  `pointsFrom`, `pointsFor`, `pointsPer`, `pointsWhen`, `pointsYearly`, `pointsUntil`.
 - **Paket A**: reviews (`review.ts`, `reviews.ts`, `site/reviews.tsx`), tracking (`tracking.ts`, `marketing.ts`, `site/tracking.ts`,
   `site/track.ts`, `site/purchase.ts`), Lacak (`tracking-link.ts`), Checkout Links (`checkout-link.ts`), sitemap/robots (`sitemap.ts`,
   `sitemap-copy.ts`), Google Merchant feed (`feed.ts`, `feeds.ts`).

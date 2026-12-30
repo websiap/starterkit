@@ -950,4 +950,37 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   CREATE INDEX shopkit_turnover_customer_period ON shopkit_turnover(customer_id, period_id);
   CREATE INDEX shopkit_turnover_pending ON shopkit_turnover(ready_at) WHERE earns = 1 AND ready = 0 AND ready_at IS NOT NULL;`,
   },
+  {
+    // Paket B points: periods (yearly or open-ended), append-only point ledger (per customer and period), and
+    // batched settle jobs run by the alarm. No table here is rowless: backups keep all of them.
+    name: 'shopkit_0044_points',
+    sql: `CREATE TABLE shopkit_point_periods (
+    id INTEGER PRIMARY KEY,
+    first_day TEXT NOT NULL,
+    last_day TEXT,
+    usable_until TEXT,
+    rupiah_per_point INTEGER NOT NULL CHECK(rupiah_per_point BETWEEN 1000 AND 100000000),
+    closed_at INTEGER
+  );
+  CREATE INDEX shopkit_point_periods_days ON shopkit_point_periods(first_day, last_day);
+  CREATE TABLE shopkit_point_entries (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER,
+    period_id INTEGER NOT NULL REFERENCES shopkit_point_periods(id),
+    delta INTEGER NOT NULL CHECK(delta != 0),
+    after INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('order', 'staff', 'expire', 'carry')),
+    order_id INTEGER REFERENCES shopkit_orders(id) ON DELETE SET NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_point_entries_customer_period ON shopkit_point_entries(customer_id, period_id, id);
+  CREATE INDEX shopkit_point_entries_period ON shopkit_point_entries(period_id, customer_id);
+  CREATE TABLE shopkit_settle_jobs (
+    kind TEXT PRIMARY KEY,
+    from_day TEXT,
+    after_id INTEGER NOT NULL DEFAULT 0
+  );`,
+  },
 ]

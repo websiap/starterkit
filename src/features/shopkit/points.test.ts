@@ -1,0 +1,612 @@
+import { describe, expect, it } from 'vitest'
+import type { Product } from './contract'
+import type { OrderCreated } from './order'
+import { BUYER, productInput } from './order.sample'
+import { alarm, dayOf, inMain, main, poShop } from './po.sample'
+import { closeCustomerPeriod, customerPoints, pointsDue, runPointsAlarm, type CustomerPointsView, type PointSettingsView } from './points'
+import { post } from './ledger'
+import { settleOrder } from './settle'
+import { call } from '../../../tests/helpers'
+
+type DbWithPoints = {
+  shopkitPointSettings(): Promise<PointSettingsView>
+  shopkitSavePointSettings(actorId: number, input: unknown): Promise<{ ok: true } | { errors: Record<string, string> }>
+  shopkitCustomerPoints(code: string, page?: number): Promise<CustomerPointsView | null>
+  shopkitAdjustPoints(actorId: number, input: { customerCode: string; periodId: number | null; delta: number; seen: number; reason: string }): Promise<{ ok: true; balance: number; periodId: number } | { status: 409; error: string } | { errors: Record<string, string> } | null>
+}
+const db = () => main() as unknown as DbWithPoints
+
+type EntryRow = { id: number; customer_id: number | null; period_id: number; delta: number; after: number; kind: string; order_id: number | null; reason: string; actor_id: number | null; at: number }
+type PeriodRow = { id: number; first_day: string; last_day: string | null; usable_until: string | null; rupiah_per_point: number; closed_at: number | null }
+
+const jakarta = (year: number, month: number, day: number, hour = 0, minute = 0) =>
+  Date.UTC(year, month - 1, day, hour - 7, minute, 0)
+
+const entriesOf = (sql: SqlStorage) =>
+  sql.exec<EntryRow>('SELECT * FROM shopkit_point_entries ORDER BY id').toArray()
+
+const periodsOf = (sql: SqlStorage) =>
+  sql.exec<PeriodRow>('SELECT * FROM shopkit_point_periods ORDER BY id').toArray()
+
+/** Asserts every ledger row's `after` equals the running sum of `delta` per (customer_id, period_id). */
+export function assertPointLedgerInvariant(sql: SqlStorage) {
+  const running = new Map<string, number>()
+  for (const row of entriesOf(sql)) {
+    const key = `${row.customer_id ?? 'null'}:${row.period_id}`
+    const next = (running.get(key) ?? 0) + row.delta
+    expect(row.delta, `entry ${row.id} delta non-zero`).not.toBe(0)
+    expect(row.after, `entry ${row.id} (${key}) running sum`).toBe(next)
+    running.set(key, next)
+  }
+}
+
+async function setupStore(zone = 'Asia/Jakarta') {
+  const shop = await poShop()
+  const { send, admin } = shop
+  const general = await (await send('general')).json<Record<string, unknown>>()
+  expect((await send('general', 'PUT', { ...general, timezone: zone })).status).toBe(200)
+  const paySettings = await (await send('payment')).json<Record<string, unknown>>()
+  expect((await send('payment', 'PUT', { ...paySettings, uniqueCode: 'off', cod: true })).status).toBe(200)
+  const courier = (await (await send('couriers')).json<{ id: number }[]>())[0]!
+  const makeProd = async (name: string, price: number, extra: object = {}) => {
+    const r = await send('products', 'POST', productInput(100, {
+      name, priceRules: [{ opts: [], minQty: 1, price, compareAt: null, cost: null }], ...extra,
+    }))
+    expect(r.status, await r.clone().text()).toBe(201)
+    return r.json<Product>()
+  }
+  let ip = 10
+  const place = async (prod: Product, price: number, email: string, cookie?: string, payment: 'transfer' | 'cod' = 'transfer') => {
+    const r = await call('/api/shopkit/checkout', {
+      method: 'POST', ip: `203.0.114.${ip++}`, cookie,
+      body: { ...BUYER, email, lines: [{ code: prod.code, combo: [], qty: 1 }], shipping: `courier:${courier.id}`, payment, expectedTotal: price + 10_000 },
+    })
+    expect(r.status, await r.clone().text()).toBe(201)
+    return r.json<OrderCreated>()
+  }
+  const markPaid = async (o: OrderCreated) => {
+    expect((await send(`orders/${o.number}/payment`, 'POST', { action: 'paid' })).status).toBe(200)
+  }
+  const markDelivered = async (o: OrderCreated) => {
+    expect((await send(`orders/${o.number}/shipping`, 'POST', { action: 'ship', courier: 'JNE', resi: `R${o.number}`, items: null })).status).toBe(200)
+    expect((await send(`orders/${o.number}/shipping`, 'POST', { action: 'delivered' })).status).toBe(200)
+  }
+  const orderId = (o: OrderCreated) => inMain((sql) => sql.exec<{ id: number }>('SELECT id FROM shopkit_orders WHERE number = ?', o.number).one().id)
+  const customerId = (code: string) => inMain((sql) => sql.exec<{ id: number }>('SELECT id FROM shopkit_customers WHERE code = ?', code).one().id)
+  const enablePoints = async (patch: Record<string, unknown> = {}) => {
+    const cur = await db().shopkitPointSettings()
+    const res = await db().shopkitSavePointSettings(1, {
+      enabled: true, from: cur.from || '2026-01-01', for: cur.for, per: cur.per, when: cur.when,
+      yearly: cur.yearly, until: cur.until, arrivalDays: cur.arrivalDays, waitDays: cur.waitDays, ...patch,
+    })
+    expect(res).toEqual({ ok: true })
+  }
+  const drainAlarm = async (limit = 10) => {
+    for (let i = 0; i < limit; i++) {
+      const has = await inMain((_sql, storage) => storage.getAlarm())
+      if (has === null) break
+      await inMain((_sql, storage) => storage.setAlarm(Date.now()))
+      await alarm()
+    }
+  }
+  return { ...shop, admin, courier, makeProd, place, markPaid, markDelivered, orderId, customerId, enablePoints, drainAlarm }
+}
+
+describe('TC-34 accumulation (floor(sum/rate), never per order)', () => {
+  it('gives 1 point for 30k + 30k at 50k/pt, 2nd on +40k; and 1 point for three 25k (0.5 pt) orders', async () => {
+    const s = await setupStore()
+    await s.enablePoints({ from: dayOf(Date.now()), when: 'paid', per: 50_000 })
+    const p30 = await s.makeProd('Barang 30k', 30_000)
+    const p40 = await s.makeProd('Barang 40k', 40_000)
+    const p25 = await s.makeProd('Barang 25k', 25_000)
+
+    const o1 = await s.place(p30, 30_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o1)
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals.usable).toBe(0)
+
+    const o2 = await s.place(p30, 30_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o2)
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals.usable).toBe(1)
+
+    const o3 = await s.place(p40, 40_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o3)
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals.usable).toBe(2)
+
+    // Siti: three orders of 25,000 (0.5 point each) -> sum 75,000 -> floor(75000 / 50000) = 1 point!
+    for (let i = 0; i < 3; i++) {
+      const o = await s.place(p25, 25_000, s.siti.email, s.siti.cookie)
+      await s.markPaid(o)
+    }
+    const siti = await db().shopkitCustomerPoints(s.siti.code)
+    expect(siti?.totals.usable).toBe(1)
+    await inMain(assertPointLedgerInvariant)
+  })
+})
+
+describe('TC-35 year boundary by store time zone', () => {
+  it('turns at Asia/Jakarta midnight (17:00 UTC) and differs in Asia/Jayapura (15:00 UTC)', async () => {
+    const s = await setupStore('Asia/Jakarta')
+    await s.enablePoints({ from: '2026-01-01', when: 'arrived', per: 50_000, yearly: true, until: '01-31' })
+    const p100 = await s.makeProd('Barang 100k', 100_000)
+
+    // 2026-12-31 23:59 WIB = 2026-12-31 16:59 UTC -> year 2026 even when delivered on 2027-01-05.
+    const o2026 = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o2026)
+    const id2026 = await s.orderId(o2026)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', jakarta(2026, 12, 31, 23, 59), id2026)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', id2026)
+      settleOrder(sql, id2026, jakarta(2026, 12, 31, 23, 59))
+    })
+    await s.markDelivered(o2026)
+    await inMain((sql) => {
+      sql.exec(`UPDATE shopkit_order_events SET at = ? WHERE order_id = ? AND type = 'delivered'`, jakarta(2027, 1, 5, 10, 0), id2026)
+      sql.exec('UPDATE shopkit_turnover SET ready_at = NULL, ready = 0 WHERE order_id = ?', id2026)
+      settleOrder(sql, id2026, jakarta(2027, 1, 13, 0, 0))
+    })
+
+    // 2027-01-01 00:00 WIB = 2026-12-31 17:00 UTC -> year 2027.
+    const o2027 = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o2027)
+    const id2027 = await s.orderId(o2027)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', jakarta(2027, 1, 1, 0, 0), id2027)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', id2027)
+      settleOrder(sql, id2027, jakarta(2027, 1, 1, 0, 0))
+    })
+
+    const periods = await inMain(periodsOf)
+    expect(periods.map((p) => [p.first_day, p.last_day, p.usable_until])).toEqual([
+      ['2026-01-01', '2026-12-31', '2027-01-31'],
+      ['2027-01-01', '2027-12-31', '2028-01-31'],
+    ])
+    const rows = await inMain((sql) => sql.exec<{ order_id: number; paid_day: string; period_id: number }>('SELECT order_id, paid_day, period_id FROM shopkit_turnover ORDER BY order_id').toArray())
+    expect(rows).toEqual([
+      { order_id: id2026, paid_day: '2026-12-31', period_id: periods[0]!.id },
+      { order_id: id2027, paid_day: '2027-01-01', period_id: periods[1]!.id },
+    ])
+
+    // Asia/Jayapura (UTC+9): 2026-12-31 15:00 UTC is 2027-01-01 00:00 WIT -> year 2027.
+    const general = await (await s.send('general')).json<Record<string, unknown>>()
+    expect((await s.send('general', 'PUT', { ...general, timezone: 'Asia/Jayapura' })).status).toBe(200)
+    const oJayapura = await s.place(p100, 100_000, s.siti.email, s.siti.cookie)
+    await s.markPaid(oJayapura)
+    const idJ = await s.orderId(oJayapura)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', Date.UTC(2026, 11, 31, 15, 0, 0), idJ)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', idJ)
+      settleOrder(sql, idJ, Date.UTC(2026, 11, 31, 15, 0, 0))
+    })
+    const jRow = await inMain((sql) => sql.exec<{ paid_day: string; period_id: number }>('SELECT paid_day, period_id FROM shopkit_turnover WHERE order_id = ?', idJ).one())
+    expect(jRow).toEqual({ paid_day: '2027-01-01', period_id: periods[1]!.id })
+  })
+})
+
+describe('TC-36 full year playthrough and closing rules', () => {
+  it('plays through a whole year with hand-written numbers, late alarm, idempotent close, interrupted close, and post-close refund', async () => {
+    const s = await setupStore('Asia/Jakarta')
+    await s.enablePoints({ from: '2026-01-01', when: 'arrived', per: 50_000, yearly: true, until: '01-31' })
+    const p120 = await s.makeProd('Buku 120k', 120_000)
+    const p80 = await s.makeProd('Buku 80k', 80_000)
+    const p100 = await s.makeProd('Buku 100k', 100_000)
+    const budiId = await s.customerId(s.budi.code)
+    const sitiId = await s.customerId(s.siti.code)
+
+    // --- Budi ---
+    // Order 1: paid 2026-03-01, delivered 2026-03-05 -> ready 2026-03-13 (120k -> 2 pts).
+    const b1 = await s.place(p120, 120_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(b1); await s.markDelivered(b1)
+    const b1Id = await s.orderId(b1)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', jakarta(2026, 3, 1, 10, 0), b1Id)
+      sql.exec(`UPDATE shopkit_order_events SET at = ? WHERE order_id = ? AND type = 'delivered'`, jakarta(2026, 3, 5, 10, 0), b1Id)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', b1Id)
+      settleOrder(sql, b1Id, jakarta(2026, 3, 13, 0, 0))
+    })
+    const p2026 = (await inMain(periodsOf))[0]!
+    expect(p2026).toMatchObject({ first_day: '2026-01-01', last_day: '2026-12-31', usable_until: '2027-01-31', rupiah_per_point: 50_000 })
+    // Order 2: paid 2026-12-20 (80k), NOT shipped yet -> waits across year boundary!
+    const b2 = await s.place(p80, 80_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(b2)
+    const b2Id = await s.orderId(b2)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', jakarta(2026, 12, 20, 10, 0), b2Id)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', b2Id)
+      settleOrder(sql, b2Id, jakarta(2026, 12, 20, 10, 0))
+    })
+    // Before closing: Budi has 2 usable pts (from 120k), 2 pending pts (floor((120k+80k)/50k) - 2 = 2).
+    const budiBefore = await inMain((sql) => ({
+      e: entriesOf(sql).filter((x) => x.customer_id === budiId),
+    }))
+    expect(budiBefore.e.map((x) => [x.kind, x.delta, x.after])).toEqual([['order', 2, 2]])
+
+    // --- Siti ---
+    // Order 1: paid 2026-05-01, delivered 2026-05-05 (100k -> 2 pts).
+    // Staff takes 1 pt (after = 1). Full refund (order delta -2 -> after = -1!).
+    const s1 = await s.place(p100, 100_000, s.siti.email, s.siti.cookie)
+    await s.markPaid(s1); await s.markDelivered(s1)
+    const s1Id = await s.orderId(s1)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', jakarta(2026, 5, 1, 10, 0), s1Id)
+      sql.exec(`UPDATE shopkit_order_events SET at = ? WHERE order_id = ? AND type = 'delivered'`, jakarta(2026, 5, 5, 10, 0), s1Id)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', s1Id)
+      settleOrder(sql, s1Id, jakarta(2026, 5, 13, 0, 0))
+    })
+    expect(await db().shopkitAdjustPoints(1, { customerCode: s.siti.code, periodId: p2026.id, delta: -1, seen: 2, reason: 'Tukar manual' })).toMatchObject({ ok: true, balance: 1 })
+    await inMain((sql) => {
+      sql.exec(`UPDATE shopkit_orders SET payment_status = 'refunded', refund_amount = 110000 WHERE id = ?`, s1Id)
+      settleOrder(sql, s1Id, jakarta(2026, 6, 1, 0, 0))
+    })
+    const sitiEntriesBefore = await inMain((sql) => entriesOf(sql).filter((x) => x.customer_id === sitiId))
+    expect(sitiEntriesBefore.map((x) => [x.kind, x.delta, x.after])).toEqual([['order', 2, 2], ['staff', -1, 1], ['order', -2, -1]])
+
+    // Simulate interrupted close: close ONLY Budi first, before alarm runs for Siti.
+    await inMain((sql) => { closeCustomerPeriod(sql, budiId, p2026, jakarta(2027, 1, 31, 0, 0)) })
+    // Run closing alarm for everyone (and run it TWICE to confirm idempotency!).
+    await inMain((sql) => { runPointsAlarm(sql, jakarta(2027, 1, 31, 0, 0)) })
+    const afterFirstClose = await inMain(entriesOf)
+    await inMain((sql) => { runPointsAlarm(sql, jakarta(2027, 1, 31, 0, 5)) })
+    const afterSecondClose = await inMain(entriesOf)
+    expect(afterSecondClose).toEqual(afterFirstClose)
+
+    const periods = await inMain(periodsOf)
+    expect(periods).toHaveLength(2)
+    expect(periods[0]!.closed_at).not.toBeNull()
+    const p2027 = periods[1]!
+
+    // Budi: 2 pts expired in 2026; waiting order b2 moved to 2027 (not lost!).
+    const budiAfterClose = afterFirstClose.filter((x) => x.customer_id === budiId)
+    expect(budiAfterClose.map((x) => [x.period_id, x.kind, x.delta, x.after])).toEqual([
+      [p2026.id, 'order', 2, 2],
+      [p2026.id, 'expire', -2, 0],
+    ])
+    const b2Period = await inMain((sql) => sql.exec<{ period_id: number }>('SELECT period_id FROM shopkit_turnover WHERE order_id = ?', b2Id).one().period_id)
+    expect(b2Period).toBe(p2027.id)
+
+    // Siti: -1 carried out of 2026 (+1 carry -> 0) and carried into 2027 (-1 carry -> -1) EXACTLY ONCE.
+    const sitiAfterClose = afterFirstClose.filter((x) => x.customer_id === sitiId)
+    expect(sitiAfterClose.map((x) => [x.period_id, x.kind, x.delta, x.after])).toEqual([
+      [p2026.id, 'order', 2, 2],
+      [p2026.id, 'staff', -1, 1],
+      [p2026.id, 'order', -2, -1],
+      [p2026.id, 'carry', 1, 0],
+      [p2027.id, 'carry', -1, -1],
+    ])
+
+    // Refund of b1 AFTER closing changes turnover only, NOT points!
+    await inMain((sql) => {
+      sql.exec(`UPDATE shopkit_orders SET payment_status = 'refunded', refund_amount = 130000 WHERE id = ?`, b1Id)
+      settleOrder(sql, b1Id, jakarta(2027, 2, 5, 0, 0))
+    })
+    expect(await inMain((sql) => sql.exec<{ net: number }>('SELECT net FROM shopkit_turnover WHERE order_id = ?', b1Id).one().net)).toBe(0)
+    expect(await inMain(entriesOf)).toEqual(afterFirstClose)
+
+    // Now b2 (80k) arrives in 2027 -> Budi earns floor(80k/50k) = 1 pt in 2027.
+    await s.markDelivered(b2)
+    await inMain((sql) => {
+      sql.exec(`UPDATE shopkit_order_events SET at = ? WHERE order_id = ? AND type = 'delivered'`, jakarta(2027, 2, 10, 10, 0), b2Id)
+      sql.exec('UPDATE shopkit_turnover SET ready_at = NULL, ready = 0 WHERE order_id = ?', b2Id)
+      settleOrder(sql, b2Id, jakarta(2027, 2, 18, 0, 0))
+    })
+    expect(await inMain((sql) => entriesOf(sql).filter((x) => x.customer_id === budiId && x.period_id === p2027.id).map((x) => [x.kind, x.delta, x.after]))).toEqual([
+      ['order', 1, 1],
+    ])
+
+    // Siti buys 100k in 2027 (2 pts): first covers -1 carry, leaving +1 pt!
+    const s2 = await s.place(p100, 100_000, s.siti.email, s.siti.cookie)
+    await s.markPaid(s2); await s.markDelivered(s2)
+    const s2Id = await s.orderId(s2)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', jakarta(2027, 2, 20, 10, 0), s2Id)
+      sql.exec(`UPDATE shopkit_order_events SET at = ? WHERE order_id = ? AND type = 'delivered'`, jakarta(2027, 2, 21, 10, 0), s2Id)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', s2Id)
+      settleOrder(sql, s2Id, jakarta(2027, 3, 1, 0, 0))
+    })
+    expect(await inMain((sql) => entriesOf(sql).filter((x) => x.customer_id === sitiId && x.period_id === p2027.id).map((x) => [x.kind, x.delta, x.after]))).toEqual([
+      ['carry', -1, -1],
+      ['order', 2, 1],
+    ])
+    await inMain(assertPointLedgerInvariant)
+  })
+
+  it('handles late alarm: refund after usable_until closes first (turnover only); waiting order moves to next year', async () => {
+    const s = await setupStore('Asia/Jakarta')
+    await s.enablePoints({ from: '2026-01-01', when: 'paid', per: 50_000, yearly: true, until: '01-31' })
+    const p100 = await s.makeProd('Buku 100k', 100_000)
+
+    const o1 = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o1)
+    const id1 = await s.orderId(o1)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', jakarta(2026, 6, 1, 10, 0), id1)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', id1)
+      sql.exec('DELETE FROM shopkit_point_entries')
+      settleOrder(sql, id1, jakarta(2026, 6, 1, 10, 0))
+    })
+    // Alarm has NOT run yet; it is now 2027-02-05 (> usable_until 2027-01-31).
+    // Before closing: customerPoints reports usable = 0 because usable_until has passed!
+    const viewLate = await inMain((sql) => customerPoints(sql, s.budi.code, 1, jakarta(2027, 2, 5, 0, 0)))
+    expect(viewLate?.totals.usable).toBe(0)
+
+    // Refund o1!
+    await inMain((sql) => {
+      sql.exec(`UPDATE shopkit_orders SET payment_status = 'refunded', refund_amount = 110000 WHERE id = ?`, id1)
+      settleOrder(sql, id1, jakarta(2027, 2, 5, 0, 0))
+    })
+    const rows = await inMain(entriesOf)
+    // Points were NOT taken back (old period closed first); instead +2 expired!
+    expect(rows.map((x) => [x.kind, x.delta, x.after])).toEqual([['order', 2, 2], ['expire', -2, 0]])
+    expect(await inMain((sql) => sql.exec<{ net: number }>('SELECT net FROM shopkit_turnover WHERE order_id = ?', id1).one().net)).toBe(0)
+    await inMain(assertPointLedgerInvariant)
+  })
+
+  it('late alarm: order ready BEFORE usable_until settles in old period; order ready AFTER moves to next year', async () => {
+    const s = await setupStore('Asia/Jakarta')
+    await s.enablePoints({ from: '2026-01-01', when: 'arrived', per: 50_000, yearly: true, until: '01-31' })
+    const p100 = await s.makeProd('Buku 100k', 100_000)
+
+    // Budi: delivered 2027-01-10 -> ready_at 2027-01-18 (< 2027-01-31) -> settles in 2026 and expires.
+    const oBefore = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(oBefore); await s.markDelivered(oBefore)
+    const idBefore = await s.orderId(oBefore)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', jakarta(2026, 12, 28, 10, 0), idBefore)
+      sql.exec(`UPDATE shopkit_order_events SET at = ? WHERE order_id = ? AND type = 'delivered'`, jakarta(2027, 1, 10, 10, 0), idBefore)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', idBefore)
+      settleOrder(sql, idBefore, jakarta(2027, 1, 10, 10, 0))
+    })
+    // Siti: delivered 2027-01-28 -> ready_at 2027-02-05 (>= 2027-01-31) -> moves to 2027!
+    const oAfter = await s.place(p100, 100_000, s.siti.email, s.siti.cookie)
+    await s.markPaid(oAfter); await s.markDelivered(oAfter)
+    const idAfter = await s.orderId(oAfter)
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', jakarta(2026, 12, 28, 10, 0), idAfter)
+      sql.exec(`UPDATE shopkit_order_events SET at = ? WHERE order_id = ? AND type = 'delivered'`, jakarta(2027, 1, 28, 10, 0), idAfter)
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', idAfter)
+      settleOrder(sql, idAfter, jakarta(2027, 1, 28, 10, 0))
+    })
+
+    // Late alarm runs on 2027-02-10.
+    await inMain((sql) => { runPointsAlarm(sql, jakarta(2027, 2, 10, 0, 0)) })
+    const [p2026, p2027] = await inMain(periodsOf)
+    const entries = await inMain(entriesOf)
+    const budiId = await s.customerId(s.budi.code)
+    const sitiId = await s.customerId(s.siti.code)
+    expect(entries.filter((e) => e.customer_id === budiId).map((e) => [e.period_id, e.kind, e.delta, e.after])).toEqual([
+      [p2026!.id, 'order', 2, 2],
+      [p2026!.id, 'expire', -2, 0],
+    ])
+    expect(entries.filter((e) => e.customer_id === sitiId).map((e) => [e.period_id, e.kind, e.delta, e.after])).toEqual([
+      [p2027!.id, 'order', 2, 2],
+    ])
+    await inMain(assertPointLedgerInvariant)
+  })
+})
+
+describe('TC-37 eligibility and customer type/group changes', () => {
+  it('excludes guest, manual, and unchosen groups; changing group/type does not affect older orders', async () => {
+    const s = await setupStore()
+    await s.enablePoints({ from: '2026-01-01', when: 'paid', for: [s.gold], per: 50_000 })
+    const p100 = await s.makeProd('Barang 100k', 100_000)
+
+    // Guest order: turnover exists, earns = 0.
+    const oGuest = await s.place(p100, 100_000, 'guest@example.com')
+    await s.markPaid(oGuest)
+    const gId = await s.orderId(oGuest)
+    expect(await inMain((sql) => sql.exec<{ earns: number; net: number }>('SELECT earns, net FROM shopkit_turnover WHERE order_id = ?', gId).one())).toEqual({ earns: 0, net: 100_000 })
+
+    // Manual customer in Gold: earns = 0 (not login).
+    const manual = await (await s.send('customers', 'POST', {
+      firstName: 'Manual', lastName: '', email: 'manual@example.com', phone: '', newsletter: false,
+      type: 'manual', tags: [], notes: '', addresses: [], resellerGroupId: s.gold,
+    })).json<{ code: string }>()
+    const oManual = await s.place(p100, 100_000, 'manual@example.com')
+    await s.markPaid(oManual)
+    const mId = await s.orderId(oManual)
+    expect(await inMain((sql) => sql.exec<{ earns: number }>('SELECT earns FROM shopkit_turnover WHERE order_id = ?', mId).one().earns)).toBe(0)
+
+    // Turn manual into login: older order stays earns = 0, new order earns!
+    expect((await s.send(`customers/${manual.code}/password`, 'PUT', { password: 'Password-Manual-1' })).status).toBe(200)
+    const oManual2 = await s.place(p100, 100_000, 'manual@example.com')
+    await s.markPaid(oManual2)
+    expect((await db().shopkitCustomerPoints(manual.code))?.totals.usable).toBe(2)
+
+    // Switch pointsFor to Silver only; move Siti from Gold to Silver -> Siti's old order stays earns = 0, new earns!
+    await s.enablePoints({ for: [s.silver] })
+    const oSiti1 = await s.place(p100, 100_000, s.siti.email, s.siti.cookie)
+    await s.markPaid(oSiti1)
+    expect((await db().shopkitCustomerPoints(s.siti.code))?.totals.usable).toBe(0)
+    await inMain((sql) => { sql.exec('UPDATE shopkit_customers SET reseller_group_id = ? WHERE code = ?', s.silver, s.siti.code) })
+    const oSiti2 = await s.place(p100, 100_000, s.siti.email, s.siti.cookie)
+    await s.markPaid(oSiti2)
+    expect((await db().shopkitCustomerPoints(s.siti.code))?.totals.usable).toBe(2)
+    const sitiRows = await inMain((sql) => sql.exec<{ order_id: number; group_id: number; earns: number }>('SELECT order_id, group_id, earns FROM shopkit_turnover WHERE order_id IN (?, ?) ORDER BY order_id',
+      sql.exec<{ id: number }>('SELECT id FROM shopkit_orders WHERE number = ?', oSiti1.number).one().id,
+      sql.exec<{ id: number }>('SELECT id FROM shopkit_orders WHERE number = ?', oSiti2.number).one().id,
+    ).toArray())
+    expect(sitiRows.map((r) => [r.group_id, r.earns])).toEqual([[s.gold, 0], [s.silver, 1]])
+  })
+})
+
+describe('TC-38 refunds, negative balance, staff adjustment, and off mode', () => {
+  it('takes back points on partial/whole refund even below zero and when points are turned off; cancel_refund restores', async () => {
+    const s = await setupStore()
+    await s.enablePoints({ from: '2026-01-01', when: 'paid', per: 50_000 })
+    const p150 = await s.makeProd('Barang 150k', 150_000)
+
+    const o1 = await s.place(p150, 150_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o1)
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals.usable).toBe(3)
+
+    // Staff takes 2 pts -> 1 left.
+    const periodId = (await inMain(periodsOf))[0]!.id
+    expect(await db().shopkitAdjustPoints(1, { customerCode: s.budi.code, periodId, delta: -2, seen: 3, reason: 'Penyesuaian uji' })).toMatchObject({ ok: true, balance: 1 })
+    // Rejects stale seen, bad reason, and going below zero by hand.
+    expect(await db().shopkitAdjustPoints(1, { customerCode: s.budi.code, periodId, delta: 1, seen: 3, reason: 'Stale seen' })).toMatchObject({ status: 409 })
+    expect(await db().shopkitAdjustPoints(1, { customerCode: s.budi.code, periodId, delta: 1, seen: 1, reason: 'No' })).toMatchObject({ errors: { reason: expect.any(String) } })
+    expect(await db().shopkitAdjustPoints(1, { customerCode: s.budi.code, periodId, delta: -2, seen: 1, reason: 'Terlalu banyak' })).toMatchObject({ status: 409 })
+
+    // Turn points OFF: refund of already-earning order STILL takes points back!
+    await s.enablePoints({ enabled: false })
+    expect((await s.send(`orders/${o1.number}/payment`, 'POST', { action: 'refund', mode: 'total', amount: null, reason: 'Refund penuh' })).status).toBe(200)
+    const afterRefund = (await db().shopkitCustomerPoints(s.budi.code))!
+    expect(afterRefund.totals).toMatchObject({ balance: -2, usable: 0 })
+
+    // cancel_refund restores +3 -> back to 1!
+    expect((await s.send(`orders/${o1.number}/payment`, 'POST', { action: 'cancel_refund' })).status).toBe(200)
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals).toMatchObject({ balance: 1, usable: 1 })
+
+    // Delete customer with points succeeds, leaving rows with customer_id = NULL.
+    expect((await s.send(`customers/${s.budi.code}`, 'DELETE')).status).toBe(200)
+    const kept = await inMain(entriesOf)
+    expect(kept.length).toBeGreaterThan(0)
+    expect(kept.every((e) => e.customer_id === null)).toBe(true)
+    await inMain(assertPointLedgerInvariant)
+  })
+})
+
+describe('TC-42 setting changes, switching on/off/on, and alarm safety', () => {
+  it('keeps running period rate when it has entries; counts earlier same-day orders on switch-on without double counting', async () => {
+    const s = await setupStore()
+    const p100 = await s.makeProd('Barang 100k', 100_000)
+
+    // Points OFF: order placed and paid sets no extra alarm and writes no point entries.
+    const oEarly = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(oEarly)
+    expect(await inMain(entriesOf)).toEqual([])
+    expect(await inMain((_sql, storage) => storage.getAlarm())).toBeNull()
+
+    // Switch ON with from = today: picks up oEarly via count job!
+    const today = dayOf(Date.now())
+    await s.enablePoints({ from: today, when: 'paid', per: 50_000 })
+    await s.drainAlarm()
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals.usable).toBe(2)
+
+    // Turn OFF, then ON again from Jan 1 -> oEarly is NOT counted twice!
+    await s.enablePoints({ enabled: false })
+    await s.enablePoints({ enabled: true, from: '2026-01-01', when: 'paid', per: 50_000 })
+    await s.drainAlarm()
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals.usable).toBe(2)
+
+    // Change pointsPer while running period has entries -> running period stays at 50,000!
+    await s.enablePoints({ per: 100_000 })
+    const p = (await inMain(periodsOf))[0]!
+    expect(p.rupiah_per_point).toBe(50_000)
+    const o2 = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o2)
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals.usable).toBe(4)
+
+    // Switch pointsWhen from arrived to paid while an order waits -> ready job marks it ready!
+    await s.enablePoints({ when: 'arrived' })
+    const oWait = await s.place(p100, 100_000, s.siti.email, s.siti.cookie)
+    await s.markPaid(oWait)
+    expect((await db().shopkitCustomerPoints(s.siti.code))?.totals).toMatchObject({ usable: 0, pending: 2 })
+    await s.enablePoints({ when: 'paid' })
+    await s.drainAlarm()
+    expect((await db().shopkitCustomerPoints(s.siti.code))?.totals).toMatchObject({ usable: 2, pending: 0 })
+
+    // Changing arrivalDays / waitDays while an order waits recomputes ready_at via the ready job.
+    await s.enablePoints({ when: 'arrived', arrivalDays: 14, waitDays: 7 })
+    const oWait2 = await s.place(p100, 100_000, s.siti.email, s.siti.cookie)
+    await s.markPaid(oWait2)
+    await s.markDelivered(oWait2)
+    const idWait2 = await s.orderId(oWait2)
+    const beforeReady = await inMain((sql) => sql.exec<{ ready_at: number }>('SELECT ready_at FROM shopkit_turnover WHERE order_id = ?', idWait2).one().ready_at)
+    await s.enablePoints({ waitDays: 10 })
+    await s.drainAlarm()
+    const afterReady = await inMain((sql) => sql.exec<{ ready_at: number }>('SELECT ready_at FROM shopkit_turnover WHERE order_id = ?', idWait2).one().ready_at)
+    expect(afterReady - beforeReady).toBe(3 * 86_400_000)
+
+    // Once all jobs finish and nothing is due, pointsDue does NOT return "now" again.
+    expect(await inMain((sql) => sql.exec('SELECT 1 FROM shopkit_settle_jobs').toArray())).toEqual([])
+    const nextDue = await inMain((sql) => pointsDue(sql))
+    expect(nextDue === null || nextDue > Date.now() + 60_000).toBe(true)
+
+    // Multiple posts in one transaction keep `after` equal to exact running sum of delta.
+    const sitiId = await s.customerId(s.siti.code)
+    const pId = (await inMain(periodsOf))[0]!.id
+    await inMain((sql, storage) => {
+      storage.transactionSync(() => {
+        post(sql, 'shopkit_point_entries', { customerId: sitiId, periodId: pId, delta: 5, kind: 'staff', reason: 'Satu', actorId: 1, at: Date.now() })
+        post(sql, 'shopkit_point_entries', { customerId: sitiId, periodId: pId, delta: -2, kind: 'staff', reason: 'Dua', actorId: 1, at: Date.now() })
+        post(sql, 'shopkit_point_entries', { customerId: sitiId, periodId: pId, delta: 3, kind: 'staff', reason: 'Tiga', actorId: 1, at: Date.now() })
+      })
+    })
+    await inMain(assertPointLedgerInvariant)
+  })
+
+  it('non-expiring mode: updates empty period immediately, ends period with entries today on rate/mode change', async () => {
+    const s = await setupStore('Asia/Jakarta')
+    const p100 = await s.makeProd('Barang 100k', 100_000)
+    await s.enablePoints({ yearly: false, per: 50_000, when: 'paid', from: '2026-01-01' })
+    const o1 = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o1)
+    expect((await inMain(periodsOf))[0]).toMatchObject({ last_day: null, usable_until: null, rupiah_per_point: 50_000 })
+
+    // Change rate while period has entries -> closes last_day to today!
+    const today = dayOf(Date.now())
+    await s.enablePoints({ per: 100_000 })
+    expect((await inMain(periodsOf))[0]).toMatchObject({ last_day: today, usable_until: null, rupiah_per_point: 50_000 })
+    await inMain(assertPointLedgerInvariant)
+  })
+
+  it('updates a running period with no entries when rate or yearly changes', async () => {
+    const s = await setupStore('Asia/Jakarta')
+    const today = dayOf(Date.now())
+    await s.enablePoints({ yearly: true, per: 50_000, until: '01-31', from: today })
+    // Seed an empty period by calling savePointSettings then adjust via finding directly.
+    await inMain((sql) => {
+      sql.exec('INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES (?, ?, ?, 50000, NULL)',
+        `${today.slice(0, 4)}-01-01`, `${today.slice(0, 4)}-12-31`, `${Number(today.slice(0, 4)) + 1}-01-31`)
+    })
+    await s.enablePoints({ per: 75_000, until: '02-15' })
+    expect((await inMain(periodsOf))[0]).toMatchObject({
+      rupiah_per_point: 75_000,
+      usable_until: `${Number(today.slice(0, 4)) + 1}-02-15`,
+    })
+  })
+
+  it('measures rows read and written for settling one paid order with points off vs on', async () => {
+    const s = await setupStore('Asia/Jakarta')
+    const p100 = await s.makeProd('Barang 100k', 100_000)
+    const measure = (orderId: number) => inMain((sql) => {
+      let read = 0
+      let written = 0
+      const wrapped = {
+        exec: (...args: Parameters<SqlStorage['exec']>) => {
+          const cur = sql.exec(...args)
+          const rows = cur.toArray()
+          read += cur.rowsRead
+          written += cur.rowsWritten
+          return {
+            toArray: () => rows,
+            one: () => rows[0]!,
+            rowsRead: cur.rowsRead,
+            rowsWritten: cur.rowsWritten,
+          }
+        },
+      } as unknown as SqlStorage
+      settleOrder(wrapped, orderId, Date.now())
+      return { read, written }
+    })
+
+    const oOff = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(oOff)
+    const idOff = await s.orderId(oOff)
+    await inMain((sql) => { sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', idOff) })
+    const offStats = await measure(idOff)
+
+    await s.enablePoints({ from: '2026-01-01', when: 'paid', per: 50_000 })
+    const oOn = await s.place(p100, 100_000, s.siti.email, s.siti.cookie)
+    await s.markPaid(oOn)
+    const idOn = await s.orderId(oOn)
+    await inMain((sql) => {
+      sql.exec('DELETE FROM shopkit_point_entries')
+      sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', idOn)
+    })
+    const onStats = await measure(idOn)
+    console.info(`POINTS_ROW_COST off=${JSON.stringify(offStats)} on=${JSON.stringify(onStats)}`)
+    expect(offStats.written).toBeGreaterThan(0)
+    expect(onStats.written).toBeGreaterThan(offStats.written)
+  })
+})

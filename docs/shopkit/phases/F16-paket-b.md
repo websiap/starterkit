@@ -90,10 +90,12 @@ it is not called on shipping changes. Before the step is done, run `rg "UPDATE s
 
 ### Data: migration `shopkit_0044_points`
 
-- `shopkit_point_periods`: `first_day`, `last_day` (null: no end), `usable_until` (day, null: does not expire), `rupiah_per_point`, `closed_at`.
-- `shopkit_point_entries`: `customer_id` (null after deletion), `period_id`, `delta` (not 0), `after`, `kind`, `order_id`, `reason`, `actor_id`, `at`. Index
-  `(customer_id, period_id, id)`. **`after` is per customer and period**, not per customer. Kinds now: `order`, `staff`, `expire`, `carry`; 16c adds the redemption's.
+- `shopkit_point_periods`: `first_day`, `last_day` (null: no end), `usable_until` (day, null: does not expire), `rupiah_per_point`, `closed_at`. Index `(first_day, last_day)`.
+- `shopkit_point_entries`: `customer_id` (null after deletion), `period_id`, `delta` (not 0), `after`, `kind`, `order_id`, `reason`, `actor_id`, `at`. Indexes
+  `(customer_id, period_id, id)` and `(period_id, customer_id)`. **`after` is per customer and period**, not per customer. Kinds now: `order`, `staff`, `expire`, `carry`; 16c adds the redemption's.
 - `shopkit_settle_jobs`: `kind` (primary key), `from_day`, `after_id`: work done in batches by the alarm.
+
+(Built in 16b: `settleOrder` takes optional `{ countFrom }` for the `count` job and closes an expired period before marking `ready = 1` or applying a post-closing refund; `shopkitSavePointSettings` also validates/saves `arrivalDays` and `waitDays`; `ledger.ts` accepts an optional `minAfter` check.)
 
 Settings (hidden): `shopkit.points`, `pointsFrom` (day), `pointsFor` (everyone, or groups and "tanpa grup"), `pointsPer`, `pointsWhen` (arrived or paid), `pointsYearly`,
 `pointsUntil` (month and day).

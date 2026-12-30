@@ -20,6 +20,7 @@ import * as orders from './orders'
 import * as feeds from './feeds'
 import * as marketing from './marketing'
 import * as orderAdmin from './order-admin'
+import * as points from './points'
 import * as expiry from './expiry'
 import * as customers from './customers'
 import type { EmailKey, EmailTemplateInput } from './email-templates'
@@ -124,7 +125,7 @@ const plugin = definePlugin({
     shopkitSaveStaffNote: write(({ sql }: RpcContext, actorId: number, number: string, note: string) => orderAdmin.saveStaffNote(sql, actorId, number, note)),
     shopkitOrderPaymentAction: write((ctx: RpcContext, actorId: number, number: string, action: PaymentAction, notify: Notify | null = null) => expiry.rescheduled(ctx, orderAdmin.paymentAction(ctx.storage, actorId, number, action, notify))),
     shopkitOrderStockAction: write(({ storage }: RpcContext, actorId: number, number: string, action: 'reduce' | 'restore') => orderAdmin.stockAction(storage, actorId, number, action)),
-    shopkitOrderShippingAction: write(({ storage }: RpcContext, actorId: number, number: string, action: ShippingAction, notify: Notify | null = null) => orderAdmin.shippingAction(storage, actorId, number, action, notify)),
+    shopkitOrderShippingAction: write((ctx: RpcContext, actorId: number, number: string, action: ShippingAction, notify: Notify | null = null) => expiry.rescheduled(ctx, orderAdmin.shippingAction(ctx.storage, actorId, number, action, notify))),
     shopkitPrintData: read(({ sql }: RpcContext, numbers: string[]) => orderAdmin.printData(sql, numbers)),
     shopkitMarkPrinted: write(({ sql }: RpcContext, numbers: string[], kind: PrintKind, printed: boolean) => orderAdmin.markPrinted(sql, numbers, kind, printed)),
     shopkitEditOrder: write((ctx: RpcContext, actorId: number, number: string, input: OrderEdit) => expiry.rescheduled(ctx, orderAdmin.editOrder(ctx.storage, actorId, number, input))),
@@ -236,7 +237,7 @@ const plugin = definePlugin({
     shopkitResetEmailTemplate: write(({ sql }: RpcContext, key: string) => notifications.resetEmailTemplate(sql, key)),
     shopkitSendTestEmail: write(({ sql }: RpcContext, key: string, to: unknown, notify: Notify) => notifications.sendTestEmail(sql, key, to, notify)),
     shopkitCancelOrder: write((ctx: RpcContext, number: string, secret: string, clientKey: string) => expiry.rescheduled(ctx, orders.cancelOrder(ctx.storage, number, secret, clientKey))),
-    shopkitRequestRefund: write(({ storage }: RpcContext, number: string, secret: string, reason: string, clientKey: string) => orders.requestRefund(storage, number, secret, reason, clientKey)),
+    shopkitRequestRefund: write((ctx: RpcContext, number: string, secret: string, reason: string, clientKey: string) => expiry.rescheduled(ctx, orders.requestRefund(ctx.storage, number, secret, reason, clientKey))),
     shopkitFindOrderLink: write(({ storage }: RpcContext, number: string, contact: string, clientKey: string) => orders.findOrderLink(storage, number, contact, clientKey)),
     shopkitPaymentSettings: read(({ sql }: RpcContext) => payments.paymentSettings(sql)),
     shopkitStartOnline: steps((ctx: RpcContext, number: string, secret: string, clientKey: string, origin: string) => online.startOnline(ctx, number, secret, clientKey, origin)),
@@ -253,6 +254,10 @@ const plugin = definePlugin({
     shopkitDeliveryNeeds: read(({ sql }: RpcContext) => couriers.deliveryNeeds(sql)),
     shopkitQuoteShipping: read(({ sql }: RpcContext, district: string, grams: number) => couriers.quoteShipping(sql, district, grams)),
     shopkitListStockHistory: read(({ sql }: RpcContext, search: string) => products.listStockHistory(sql, search)),
+    shopkitPointSettings: read(({ sql }: RpcContext) => points.pointSettings(sql)),
+    shopkitSavePointSettings: write((ctx: RpcContext, actorId: number, input: unknown) => expiry.rescheduled(ctx, points.savePointSettings(ctx.storage, actorId, input))),
+    shopkitCustomerPoints: read(({ sql }: RpcContext, code: string, page = 1) => points.customerPoints(sql, code, page)),
+    shopkitAdjustPoints: write(({ storage }: RpcContext, actorId: number, input: points.AdjustPointsInput) => points.adjustPoints(storage, actorId, input)),
   },
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   // Duitku's payment callback: signed, from its servers.

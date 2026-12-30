@@ -47,23 +47,35 @@ const readTurnover = (sql: SqlStorage) =>
 async function checkMatchesRecount(step: number, label: string, now = Date.now()) {
   const result = await inMain((sql, storage) => {
     const stored = readTurnover(sql)
+    const storedEntries = sql.exec<{ id: number; customer_id: number | null; period_id: number; delta: number; after: number; kind: string }>('SELECT id, customer_id, period_id, delta, after, kind FROM shopkit_point_entries ORDER BY id').toArray()
     const expectedIds = sql.exec<{ id: number }>('SELECT id FROM shopkit_orders WHERE paid_at IS NOT NULL AND customer_id IS NOT NULL ORDER BY id').toArray().map((r) => r.id)
     const unpaidWithRow = sql.exec<{ id: number }>('SELECT t.order_id AS id FROM shopkit_turnover t JOIN shopkit_orders o ON o.id = t.order_id WHERE o.paid_at IS NULL ORDER BY t.order_id').toArray().map((r) => r.id)
     let recounted: TurnoverRow[] = []
+    let recountedEntries: typeof storedEntries = []
     try {
       storage.transactionSync(() => {
         recount(sql, { limit: 1000 }, now)
         recounted = readTurnover(sql)
+        recountedEntries = sql.exec<typeof storedEntries[number]>('SELECT id, customer_id, period_id, delta, after, kind FROM shopkit_point_entries ORDER BY id').toArray()
         throw ROLLBACK
       })
     } catch (e) {
       if (e !== ROLLBACK) throw e
     }
-    return { stored, recounted, expectedIds, unpaidWithRow }
+    return { stored, recounted, storedEntries, recountedEntries, expectedIds, unpaidWithRow }
   })
   expect(result.unpaidWithRow, `step ${step} (${label}): unpaid order has turnover row`).toEqual([])
   expect(result.stored.map((r) => r.order_id), `step ${step} (${label}): turnover order ids`).toEqual(result.expectedIds)
   expect(result.stored, `step ${step} (${label}): stored turnover matches recount`).toEqual(result.recounted)
+  expect(result.storedEntries, `step ${step} (${label}): stored point entries match recount`).toEqual(result.recountedEntries)
+  // Running sum invariant on every point ledger row.
+  const running = new Map<string, number>()
+  for (const e of result.storedEntries) {
+    const key = `${e.customer_id ?? 'null'}:${e.period_id}`
+    const next = (running.get(key) ?? 0) + e.delta
+    expect(e.after, `step ${step} (${label}): entry ${e.id} running sum`).toBe(next)
+    running.set(key, next)
+  }
 }
 
 describe('TC-31 random sequence turnover consistency', () => {
@@ -77,6 +89,10 @@ describe('TC-31 random sequence turnover consistency', () => {
 
     const shop = await poShop()
     const { admin, send, budi, siti, period } = shop
+    // Enable loyalty points immediately on payment so TC-31 also exercises points ledger consistency and running sums.
+    expect(await (main() as unknown as { shopkitSavePointSettings(actorId: number, input: unknown): Promise<unknown> }).shopkitSavePointSettings(1, {
+      enabled: true, from: '2026-01-01', for: 'all', per: 50_000, when: 'paid', yearly: true, until: '01-31', arrivalDays: 14, waitDays: 7,
+    })).toEqual({ ok: true })
 
     // Enable COD and Duitku online payments.
     expect((await call('/api/admin/settings/shopkit-duitku', {

@@ -16,6 +16,7 @@ const ADDED_IN_0_2_0 = [
 
 const ADDED_AFTER_0_2_0 = [
   'shopkit_0043_turnover',
+  'shopkit_0044_points',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>
@@ -257,7 +258,12 @@ describe('upgrade from shopkit/v0.2.0 (TC-64)', () => {
       ).one()
       const turnoverExists = hasTable(sql, 'shopkit_turnover')
       const turnoverCount = turnoverExists ? readRows(sql, 'shopkit_turnover').length : -1
-      return { recordedBefore, recordedAfter, ordersBefore, ordersAfter, sumBefore, sumAfter, turnoverExists, turnoverCount }
+      const pointsTables = {
+        periods: hasTable(sql, 'shopkit_point_periods') ? readRows(sql, 'shopkit_point_periods').length : -1,
+        entries: hasTable(sql, 'shopkit_point_entries') ? readRows(sql, 'shopkit_point_entries').length : -1,
+        jobs: hasTable(sql, 'shopkit_settle_jobs') ? readRows(sql, 'shopkit_settle_jobs').length : -1,
+      }
+      return { recordedBefore, recordedAfter, ordersBefore, ordersAfter, sumBefore, sumAfter, turnoverExists, turnoverCount, pointsTables }
     })
 
     expect(result.recordedAfter.slice(result.recordedBefore.length)).toEqual([...ADDED_AFTER_0_2_0])
@@ -266,5 +272,6 @@ describe('upgrade from shopkit/v0.2.0 (TC-64)', () => {
     expect(result.sumAfter).toEqual(result.sumBefore)
     expect(result.turnoverExists).toBe(true)
     expect(result.turnoverCount).toBe(0)
+    expect(result.pointsTables).toEqual({ periods: 0, entries: 0, jobs: 0 })
   })
 })

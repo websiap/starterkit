@@ -13,6 +13,7 @@ import { checkDue, onlineDue } from './online'
 import { poDue, settleClosedPo } from './po-list'
 import { sendPoReminders } from './po-mail'
 import { moveOrderStock } from './orders'
+import { pointsDue, runPointsAlarm } from './points'
 import { settleOrder } from './settle'
 import { invalidateStorefrontCache } from './cache'
 
@@ -64,7 +65,7 @@ export function sendReminders(storage: Storage, now: number) {
 /** Points the alarm at the next expiry, reminder, or mail due, or clears it when nothing is. Shopkit owns the object's alarm. */
 export async function scheduleAlarm(storage: Storage) {
   const expiry = storage.sql.exec<{ at: number | null }>(`SELECT min(expires_at) AS at FROM shopkit_orders WHERE payment_status IN ${EXPIRING} AND expires_at IS NOT NULL`).one().at
-  const due = [expiry, remindersDue(storage.sql), abandonedDue(storage.sql), onlineDue(storage.sql), poDue(storage.sql), nextMailDue(storage.sql)].filter((v): v is number => v !== null)
+  const due = [expiry, remindersDue(storage.sql), abandonedDue(storage.sql), onlineDue(storage.sql), poDue(storage.sql), pointsDue(storage.sql), nextMailDue(storage.sql)].filter((v): v is number => v !== null)
   const next = due.length ? Math.min(...due) : null
   const current = await storage.getAlarm()
   if (next === null) { if (current !== null) await storage.deleteAlarm(); return }
@@ -97,7 +98,10 @@ export async function runAlarm(ctx: RpcContext) {
     expireDue(ctx.storage, now)
     sendReminders(ctx.storage, now)
     settleClosedPo(ctx.storage, now)
-    ctx.storage.transactionSync(() => sendPoReminders(ctx.storage.sql, now))
+    ctx.storage.transactionSync(() => {
+      sendPoReminders(ctx.storage.sql, now)
+      runPointsAlarm(ctx.storage.sql, now)
+    })
   })
   const due = nextMailDue(ctx.storage.sql)
   if (due !== null && due <= Date.now()) await deliverDue({ storage: ctx.storage, env: ctx.env, write: ctx.write }).catch(() => undefined)
