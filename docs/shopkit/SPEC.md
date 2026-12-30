@@ -187,8 +187,8 @@ Bulk: print, mark packed.
 Also `stock_status` (Telah Dikurangi / Belum Dikurangi) and print marks (Invoice, Packing Slip, Thermal).
 
 List tabs map to statuses: **Aktif** = not failed/rejected/cancelled/expired/refunded and not finished; **Berhasil**
-= paid and shipped/delivered or none; **Gagal** = failed, rejected, cancelled, expired; **Selesai** = delivered or
-(paid and none).
+= paid or Refund Ditolak, and shipped/delivered or none; **Gagal** = failed, rejected, cancelled, expired; **Selesai** = delivered or
+((paid or Refund Ditolak) and none). Refund Ditolak is also treated like Terbayar for digital product delivery, downloads, and resends.
 
 **Detail** (`/admin/order/detail/:id`): items with variation, price, qty, total; discounts; ongkir; kode unik;
 total; tab **Laba** ((harga − modal) × qty − diskon). Side column: Waktu Order, Link Invoice (copy), Catatan
@@ -799,7 +799,8 @@ Sebagai Pelanggan" they are refused: "Masuk dengan akun pelanggan sendiri untuk 
 ### Stage 1: Poin Loyalitas
 
 **Optional.** `shopkit.points`, off by default, switched on at Apps > **Poin Loyalitas** (`/admin/app/points`). Off stops new points and
-hides everything; taking back after a refund goes on, and nothing is deleted. When switching on, staff choose **Hitung belanja sejak**:
+hides everything; orders paid while points were on still give their points when they become ready after switching off, taking back after a
+refund goes on, and nothing is deleted (the points show again when switched back on). When switching on, staff choose **Hitung belanja sejak**:
 today (default) or 1 January of this year. The second counts orders already paid, with each customer's group of today, in batches.
 
 **Rules** (tab Aturan):
@@ -1095,6 +1096,8 @@ Added the same day:
 17. **A withheld commission is never told to someone who only typed an email or phone** (worker; the user left the choice open).
 18. **Three gaps closed while preparing the build** (worker, reported to the user): net 0 also with a kode unik that was taken off, a partly refunded order
     that is never sent, and what is ready stays ready. Each is in the text above.
+19. **Orders paid while points were on still earn after switching off** (the user, 2026-12-31): only orders paid while points are off earn
+    nothing. Points remain hidden while off and show again when switched back on.
 
 ### Open questions
 

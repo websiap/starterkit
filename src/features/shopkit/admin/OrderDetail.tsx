@@ -9,7 +9,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Copy, CopyPlus, ExternalLink, ImageOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatNumber, orderReadyLabel, preorderLabel, rupiah, whatsappLink } from '@/features/shopkit/format'
-import { ORDER_EVENT_LABELS, PRINT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/shopkit/order'
+import { isPaidActive, ORDER_EVENT_LABELS, PRINT_LABELS, STAFF_NOTE_MAX, type AdminOrder } from '@/features/shopkit/order'
 import { Button } from '@/ui/components/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
@@ -293,7 +293,7 @@ function OrderLabelRow({ order }: { order: AdminOrder }) {
 
 function DigitalRow({ order, sentAt }: { order: AdminOrder; sentAt: number | null }) {
   const [open, setOpen] = useState(false)
-  const paid = order.paymentStatus === 'paid'
+  const paid = isPaidActive(order.paymentStatus)
   return <Row label="Produk Digital">
     <div className="flex items-center justify-between gap-2">
       <span>{sentAt ? `Dikirim ${time.format(new Date(sentAt))}` : paid ? 'Belum dikirim' : 'Dikirim otomatis saat Terbayar'}</span>

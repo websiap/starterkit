@@ -2,6 +2,7 @@
 // and delivery once paid.
 import type { DigitalFile } from './contract'
 import { queueOrderMail, type Notify } from './notifications'
+import { isPaidActive } from './order'
 import { digitalFilesOf } from './products'
 
 /**
@@ -43,7 +44,7 @@ type PaidRow = { id: number; number: string; secret: string; payment_status: str
  * becomes Terbayar and when staff resend. False when there is nothing to send (no digital item, not paid).
  */
 export function deliverDigital(sql: SqlStorage, order: PaidRow, notify: Notify | null, actorId: number | null, resend = false): boolean {
-  if (order.payment_status !== 'paid') return false
+  if (!isPaidActive(order.payment_status)) return false
   const products = orderDigital(sql, order.id)
   if (!products.length) return false
   const now = Date.now()
@@ -58,14 +59,14 @@ export function deliverDigital(sql: SqlStorage, order: PaidRow, notify: Notify |
 export function resendDigital(sql: SqlStorage, number: string, notify: Notify, actorId: number): { ok: true } | { status: 409; error: string } | null {
   const row = sql.exec<PaidRow>('SELECT id, number, secret, payment_status FROM shopkit_orders WHERE number = ?', number).toArray()[0]
   if (!row) return null
-  if (row.payment_status !== 'paid') return { status: 409, error: 'Produk digital dikirim setelah order terbayar.' }
+  if (!isPaidActive(row.payment_status)) return { status: 409, error: 'Produk digital dikirim setelah order terbayar.' }
   return deliverDigital(sql, row, notify, actorId, true) ? { ok: true } : { status: 409, error: 'Order ini tidak berisi produk digital.' }
 }
 
 /** A file a paid order's buyer may download: its R2 key and name. Null for a wrong secret, an unpaid order, or another file. */
 export function digitalDownload(sql: SqlStorage, number: string, secret: string, key: string): { key: string; name: string } | null {
   const row = sql.exec<PaidRow>('SELECT id, number, secret, payment_status FROM shopkit_orders WHERE number = ?', number).toArray()[0]
-  if (!row || !secret || row.secret !== secret || row.payment_status !== 'paid') return null
+  if (!row || !secret || row.secret !== secret || !isPaidActive(row.payment_status)) return null
   const file = orderDigital(sql, row.id).flatMap((p) => p.files).find((f) => f.kind === 'file' && f.key === key)
   return file?.kind === 'file' ? { key: file.key, name: file.name } : null
 }

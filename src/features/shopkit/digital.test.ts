@@ -191,4 +191,62 @@ describe('digital delivery', () => {
     expect(await detail(placed.number)).toMatchObject({ digital: null })
     expect(await (await call(`/invoice/${placed.number}?s=${placed.secret}`)).text()).not.toContain('Produk Digital')
   })
+
+  it('treats Refund Ditolak like Terbayar for digital downloads, invoice, resend, and Aktif/Berhasil/Selesai tabs', async () => {
+    const store = await readyStore(admin, 10)
+    const file = await (await uploadFile('%PDF resep', 'Resep.pdf')).json<{ key: string; name: string; size: number }>()
+    const ebook = await (await call('/api/admin/shopkit/products', {
+      method: 'POST', cookie: admin,
+      body: { ...digitalProduct([{ kind: 'file', ...file }, { kind: 'link', name: 'Bonus', url: 'https://video.example.com/bonus' }], 'Kode: REJECT-OK'), priceRules: [{ opts: [], minQty: 1, price: 30_000, compareAt: null, cost: null }] },
+    })).json<Product>()
+    const created = await call('/api/shopkit/checkout', {
+      method: 'POST', ip: '203.0.113.92',
+      body: { ...BUYER, district: '', address: '', postalCode: '', lines: [{ code: ebook.code, combo: [], qty: 1 }], shipping: 'digital', payment: 'transfer', expectedTotal: 30_000 },
+    })
+    expect(created.status).toBe(201)
+    const placed = await created.json<OrderCreated>()
+    const download = (secret = placed.secret) => call(`/invoice/${placed.number}/digital/${file.key}?s=${encodeURIComponent(secret)}`)
+    const invoice = async () => (await call(`/invoice/${placed.number}?s=${placed.secret}`)).text()
+    const resend = () => call(`/api/admin/shopkit/orders/${placed.number}/digital`, { method: 'POST', cookie: admin, body: {} })
+    const tabNumbers = async (tab: string) =>
+      ((await (await call(`/api/admin/shopkit/orders?tab=${tab}`, { cookie: admin })).json<{ items: { number: string }[] }>()).items).map((o) => o.number)
+
+    // Unpaid: refused.
+    expect((await download()).status).toBe(404)
+    expect((await resend()).status).toBe(409)
+
+    // Paid -> refund_requested: closed!
+    expect((await call(`/api/admin/shopkit/orders/${placed.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'paid' } })).status).toBe(200)
+    expect((await call(`/api/shopkit/invoice/${placed.number}/refund`, { method: 'POST', body: { secret: placed.secret, reason: 'Minta batal' } })).status).toBe(200)
+    expect((await download()).status).toBe(404)
+    expect((await resend()).status).toBe(409)
+    expect(await invoice()).not.toContain('Kode: REJECT-OK')
+    expect(await tabNumbers('active')).toContain(placed.number)
+    expect(await tabNumbers('done')).not.toContain(placed.number)
+    expect(await tabNumbers('succeeded')).not.toContain(placed.number)
+
+    // Refund Ditolak: buyer keeps download & invoice links, staff can resend, digital order leaves Aktif and enters Selesai & Berhasil.
+    expect((await call(`/api/admin/shopkit/orders/${placed.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'reject_refund', reason: 'Sudah diterima' } })).status).toBe(200)
+    expect((await download()).status).toBe(200)
+    expect((await download('salah')).status).toBe(404)
+    expect((await resend()).status).toBe(200)
+    expect(await invoice()).toContain('Kode: REJECT-OK')
+    expect(await invoice()).toContain('https://video.example.com/bonus')
+    expect(await tabNumbers('active')).not.toContain(placed.number)
+    expect(await tabNumbers('done')).toContain(placed.number)
+    expect(await tabNumbers('succeeded')).toContain(placed.number)
+
+    // Physical order with Refund Ditolak and shipped appears in Berhasil.
+    const phys = await store.order(1)
+    expect((await call(`/api/admin/shopkit/orders/${phys.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'paid' } })).status).toBe(200)
+    expect((await call(`/api/shopkit/invoice/${phys.number}/refund`, { method: 'POST', body: { secret: phys.secret, reason: 'Minta refund' } })).status).toBe(200)
+    expect((await call(`/api/admin/shopkit/orders/${phys.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'reject_refund', reason: 'Tetap kirim' } })).status).toBe(200)
+    expect((await call(`/api/admin/shopkit/orders/${phys.number}/shipping`, { method: 'POST', cookie: admin, body: { action: 'ship', courier: 'JNE', resi: 'P1', items: null } })).status).toBe(200)
+    expect(await tabNumbers('succeeded')).toContain(phys.number)
+
+    // Refunded: closed again.
+    expect((await call(`/api/admin/shopkit/orders/${placed.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'refund', mode: 'total', amount: null, reason: 'Batal akhir' } })).status).toBe(200)
+    expect((await download()).status).toBe(404)
+    expect((await resend()).status).toBe(409)
+  })
 })

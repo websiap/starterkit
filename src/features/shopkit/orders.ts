@@ -17,7 +17,7 @@ import { checkoutCustomer } from './customers'
 import { queueOrderMail, sendsEmail, type Notify } from './notifications'
 import { nextInvoiceNumber } from './general'
 import { orderReviews } from './reviews'
-import { REFUND_REASON_MAX, type CheckoutChoice, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
+import { isPaidActive, REFUND_REASON_MAX, type CheckoutChoice, type CheckoutInput, type CheckoutPreview, type OrderCreated, type PaymentReport, type PaymentReportView, type PaymentStatus, type StoreInvoice } from './order'
 import { onlineReady } from './duitku'
 import { applyUniqueCode, ONLINE_MIN, pickUniqueCode, type UniqueCodeMode } from './payment'
 import { rupiah } from './format'
@@ -204,7 +204,7 @@ type OrderRow = {
 
 /** The invoice page's order, for whoever holds its secret link. Null when the number or secret is wrong. */
 function invoiceDigital(sql: SqlStorage, row: OrderRow): StoreInvoice['digital'] {
-  if (row.payment_status !== 'paid') {
+  if (!isPaidActive(row.payment_status)) {
     return sql.exec('SELECT 1 FROM shopkit_order_items WHERE order_id = ? AND digital = 1 LIMIT 1', row.id).toArray().length ? { ready: false, emailed: sendsEmail(sql, 'order_digital'), products: [] } : null
   }
   const products = orderDigital(sql, row.id)

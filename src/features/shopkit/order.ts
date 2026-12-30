@@ -15,8 +15,13 @@ export type PaymentStatus = 'unpaid' | 'confirmable' | 'processing' | 'cod' | 'f
   | 'refund_requested' | 'refunded' | 'refund_rejected' | 'awaiting_shipping_cost'
 export type ShippingStatus = 'unshipped' | 'packed' | 'partial' | 'shipped' | 'delivered' | 'none' | 'return_sent' | 'return_received'
 
+/** Payment statuses whose orders are paid and not refunded or requesting a refund (Terbayar and Refund Ditolak). */
+export const PAID_ACTIVE_STATUSES: readonly PaymentStatus[] = ['paid', 'refund_rejected']
+export const PAID_ACTIVE_SQL = `('paid', 'refund_rejected')`
+export const isPaidActive = (status: string): boolean => (PAID_ACTIVE_STATUSES as readonly string[]).includes(status)
+
 /** Payment statuses whose orders may be packed and sent (Terbayar, Refund Ditolak, and Bayar di Tempat). */
-export const SHIPPABLE_PAYMENT_STATUSES: readonly PaymentStatus[] = ['paid', 'refund_rejected', 'cod']
+export const SHIPPABLE_PAYMENT_STATUSES: readonly PaymentStatus[] = [...PAID_ACTIVE_STATUSES, 'cod']
 export const SHIPPABLE_PAYMENT_SQL = `('paid', 'refund_rejected', 'cod')`
 export const canSendPayment = (status: string): boolean => (SHIPPABLE_PAYMENT_STATUSES as readonly string[]).includes(status)
 

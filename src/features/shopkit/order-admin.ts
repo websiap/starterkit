@@ -10,7 +10,7 @@ import { rupiah } from './format'
 import { moveOrderStock, takeUniqueCode } from './orders'
 import { onlineReady } from './duitku'
 import { applyUniqueCode, PAYMENT_METHOD_LABELS, type PaymentMethod, type UniqueCodeMode } from './payment'
-import { canSendPayment, SHIPPABLE_PAYMENT_SQL, STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type OrderEditItem, type PrintKind, type ReturnView, type ShipmentView, type ShippingAction } from './order'
+import { canSendPayment, PAID_ACTIVE_SQL, SHIPPABLE_PAYMENT_SQL, STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type OrderEditItem, type PrintKind, type ReturnView, type ShipmentView, type ShippingAction } from './order'
 import { general } from './general'
 import { memberRules, validCombo } from './cart-pricing'
 import { buyerPrice, comboLabel, matches, priceFor, weightFor } from './pricing'
@@ -25,7 +25,7 @@ import { queueOrderMail, type Notify } from './notifications'
 import { orderLabels, orderLabelsSql } from './labels'
 
 const FAILED = `('failed', 'rejected', 'cancelled', 'expired')`
-const DONE = `(shipping_status = 'delivered' OR (payment_status = 'paid' AND shipping_status = 'none'))`
+const DONE = `(shipping_status = 'delivered' OR (payment_status IN ${PAID_ACTIVE_SQL} AND shipping_status = 'none'))`
 
 /**
  * Berdu's list tabs. Belum Dikirim is what can be shipped now: paid or Bayar di Tempat, not yet sent. Aktif is every
@@ -39,7 +39,7 @@ export const TABS: Record<string, string> = {
   unpaid: `payment_status IN ('unpaid', 'confirmable', 'awaiting_shipping_cost')`,
   paid: `payment_status = 'paid'`,
   refunded: `payment_status = 'refunded'`,
-  succeeded: `payment_status = 'paid' AND shipping_status IN ('shipped', 'delivered', 'none')`,
+  succeeded: `payment_status IN ${PAID_ACTIVE_SQL} AND shipping_status IN ('shipped', 'delivered', 'none')`,
   failed: `payment_status IN ${FAILED}`,
   done: DONE,
 }

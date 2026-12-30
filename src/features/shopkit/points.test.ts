@@ -728,6 +728,44 @@ describe('16b review fixes (A to G)', () => {
     expect(cur.from).toBe('2025-01-01')
     expect(await db().shopkitSavePointSettings(1, { ...cur, enabled: true, per: 60_000 })).toEqual({ ok: true })
   })
+
+  it('decision 19: order paid while on still earns when ready after switching off; order paid while off earns nothing; switching back on with today gives nothing twice', async () => {
+    const s = await setupStore('Asia/Jakarta')
+    const p100 = await s.makeProd('Buku 100k', 100_000)
+    await s.enablePoints({ from: dayOf(Date.now()), when: 'arrived', per: 50_000, waitDays: 7 })
+
+    // Paid while ON (waiting for arrival).
+    const oOn = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(oOn)
+    await s.markDelivered(oOn)
+
+    // Switch OFF.
+    await s.enablePoints({ enabled: false })
+
+    // Paid while OFF -> earns nothing!
+    const oOff = await s.place(p100, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(oOff)
+    await s.markDelivered(oOff)
+
+    // oOn becomes ready after waitDays -> STILL gets its 2 points (one entry); oOff gets nothing.
+    await inMain((sql) => { runPointsAlarm(sql, Date.now() + 9 * 86_400_000) })
+    const afterOff = await inMain(entriesOf)
+    expect(afterOff.map((e) => [e.kind, e.delta, e.after])).toEqual([['order', 2, 2]])
+    const offId = await s.orderId(oOff)
+    expect(await inMain((sql) => sql.exec<{ earns: number }>('SELECT earns FROM shopkit_turnover WHERE order_id = ?', offId).one().earns)).toBe(0)
+
+    // Switch back ON with 'today' -> nothing twice! Wait: oOff was paid today, so count job visits it if paid today;
+    // SPEC says switching on with today counts orders paid earlier the same day, so move oOff to yesterday to verify oOn is never doubled.
+    await inMain((sql) => {
+      sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', Date.now() - 86_400_000, offId)
+      sql.exec('UPDATE shopkit_turnover SET paid_day = ? WHERE order_id = ?', dayOf(Date.now() - 86_400_000), offId)
+    })
+    await s.enablePoints({ enabled: true, from: dayOf(Date.now()), when: 'arrived', per: 50_000 })
+    await inMain((sql) => { runPointsAlarm(sql, Date.now() + 10 * 86_400_000) })
+    const afterReEnable = await inMain(entriesOf)
+    expect(afterReEnable).toEqual(afterOff)
+    await inMain(assertPointLedgerInvariant)
+  })
 })
 
 function mulberry32(seed: number) {
