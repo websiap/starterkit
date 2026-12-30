@@ -11,12 +11,11 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Next
 
-1. Phase 0, step 1: `src/project/config.ts`, then the plugin `jadwal` with its schema.
-2. Phase 1: rules and solver, without UI. Stop at the decision gate and report.
+1. Phase 1: rules and solver, without UI. Stop at the decision gate and report.
 
 ## What exists
 
-Nothing beyond the starter and these documents.
+The plugin `src/features/jadwal/`: the whole schema (`schema.ts`) and an empty start page. No `Db` methods yet.
 
 ## Good to know
 

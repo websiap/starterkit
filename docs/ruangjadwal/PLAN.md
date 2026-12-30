@@ -1,6 +1,6 @@
 # RuangJadwal: build plan
 
-Status: phase 0, step 1 (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 1, step 1 (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
@@ -22,8 +22,8 @@ The riskiest part comes first: phase 1 builds the rules and the solver without a
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
 - [x] SPEC approved by the user (2026-12-30).
 - [x] PLAN approved by the user up to the decision gate (2026-12-31).
-- [ ] `src/project/config.ts`: disable `home`, `notes`, and `mcp`; `areas: 'combined'`.
-- [ ] Plugin `jadwal` with the whole schema of SPEC section 3 in its first migration, and a start page so `/app` and `/` answer.
+- [x] `src/project/config.ts`: disable `home`, `notes`, and `mcp`; `areas: 'combined'`.
+- [x] Plugin `jadwal` with the whole schema of SPEC section 3 in its first migration, and a start page so `/app` and `/` answer.
 
 The prototypes are reviewed in phase 2, after the gate: they are worth making only when the solver works.
 
@@ -121,3 +121,4 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 
 - 2026-12-30: project created; SPEC written and approved (user), `56a1b653c`.
 - 2026-12-31: plan written; phases 0 and 1 up to the decision gate approved (user).
+- 2026-12-31: phase 0 done: config, plugin `jadwal` with the whole schema, start pages.
