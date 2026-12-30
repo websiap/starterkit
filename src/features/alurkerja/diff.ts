@@ -1,7 +1,7 @@
 // Structured diff between published and draft WorkflowSchemaV1 using immutable task & widget keys.
 // Pure TypeScript, shared by Builder UI and tests.
 
-import type { WorkflowSchemaV1, WorkflowTaskV1, WorkflowWidgetV1 } from './contract'
+import { CONTENT_LABELS, FIELD_LABELS, type WorkflowSchemaV1, type WorkflowTaskV1, type WorkflowWidgetV1 } from './contract'
 
 export type DiffChangeKind = 'added' | 'removed' | 'modified'
 
@@ -24,8 +24,8 @@ export type WorkflowDiff = {
 }
 
 function widgetLabel(w: WorkflowWidgetV1): string {
-  if (w.kind === 'field') return `${w.label} (${w.type}, ${w.key})`
-  return `${w.label || w.type} (${w.type})`
+  const type = w.kind === 'field' ? FIELD_LABELS[w.type] : CONTENT_LABELS[w.type]
+  return w.label && w.label !== type ? `${w.label} (${type})` : type
 }
 
 function taskMetaSignature(t: WorkflowTaskV1): string {
@@ -50,14 +50,14 @@ export function diffWorkflowSchemas(published: WorkflowSchemaV1 | null, draft: W
         kind: 'added',
         section: 'task',
         label: `Tugas: ${t.title}`,
-        detail: `${t.widgets.length} blok${t.isStop ? ' · Stop Task' : ''}${t.kind === 'approval' ? ' · Persetujuan' : ''}`,
+        detail: `${t.widgets.length} blok${t.isStop ? ' · Tugas penghenti' : ''}${t.kind === 'approval' ? ' · Persetujuan' : ''}`,
       })
     }
     for (const r of draft.rules) {
-      items.push({ kind: 'added', section: 'rule', label: `Aturan logika: ${r.note || r.id}` })
+      items.push({ kind: 'added', section: 'rule', label: `Aturan: ${r.note || 'tanpa catatan'}` })
     }
     for (const s of draft.roleSlots) {
-      items.push({ kind: 'added', section: 'role', label: `Slot peran: ${s.label}` })
+      items.push({ kind: 'added', section: 'role', label: `Peran: ${s.label}` })
     }
     return {
       hasChanges: items.length > 0 || draft.tasks.length > 0,
@@ -77,13 +77,13 @@ export function diffWorkflowSchemas(published: WorkflowSchemaV1 | null, draft: W
   const draftSlots = new Map(draft.roleSlots.map((s) => [s.key, s]))
   for (const [k, s] of draftSlots) {
     const prev = pubSlots.get(k)
-    if (!prev) items.push({ kind: 'added', section: 'role', label: `Slot peran: ${s.label}` })
+    if (!prev) items.push({ kind: 'added', section: 'role', label: `Peran: ${s.label}` })
     else if (JSON.stringify(prev) !== JSON.stringify(s)) {
-      items.push({ kind: 'modified', section: 'role', label: `Slot peran: ${s.label}` })
+      items.push({ kind: 'modified', section: 'role', label: `Peran: ${s.label}` })
     }
   }
   for (const [k, s] of pubSlots) {
-    if (!draftSlots.has(k)) items.push({ kind: 'removed', section: 'role', label: `Slot peran: ${s.label}` })
+    if (!draftSlots.has(k)) items.push({ kind: 'removed', section: 'role', label: `Peran: ${s.label}` })
   }
 
   // Tasks by immutable key
@@ -105,16 +105,16 @@ export function diffWorkflowSchemas(published: WorkflowSchemaV1 | null, draft: W
     const changes: string[] = []
     if (prev.idx !== idx) changes.push(`urutan #${prev.idx + 1} → #${idx + 1}`)
     if (prev.task.title !== task.title) changes.push(`judul "${prev.task.title}" → "${task.title}"`)
-    if (prev.task.isStop !== task.isStop) changes.push(task.isStop ? 'Stop Task diaktifkan' : 'Stop Task dinonaktifkan')
-    if (prev.task.kind !== task.kind) changes.push(`jenis ${prev.task.kind} → ${task.kind}`)
+    if (prev.task.isStop !== task.isStop) changes.push(task.isStop ? 'dijadikan tugas penghenti' : 'tidak lagi menjadi tugas penghenti')
+    if (prev.task.kind !== task.kind) changes.push(task.kind === 'approval' ? 'dijadikan persetujuan' : 'tidak lagi menjadi persetujuan')
     if (JSON.stringify(prev.task.approval ?? null) !== JSON.stringify(task.approval ?? null)) {
-      changes.push('konfigurasi persetujuan diubah')
+      changes.push('pengaturan persetujuan diubah')
     }
     if (JSON.stringify(prev.task.permissions ?? null) !== JSON.stringify(task.permissions ?? null)) {
       changes.push('izin tugas diubah')
     }
     if (JSON.stringify(prev.task.dueRule ?? null) !== JSON.stringify(task.dueRule ?? null)) {
-      changes.push('tenggat dinamis diubah')
+      changes.push('tenggat diubah')
     }
     if (changes.length === 0 && taskMetaSignature(prev.task) !== taskMetaSignature(task)) {
       changes.push('pengaturan penugasan diubah')
@@ -152,13 +152,13 @@ export function diffWorkflowSchemas(published: WorkflowSchemaV1 | null, draft: W
   const draftRules = new Map(draft.rules.map((r) => [r.id, r]))
   for (const [id, r] of draftRules) {
     const prev = pubRules.get(id)
-    if (!prev) items.push({ kind: 'added', section: 'rule', label: `Aturan logika: ${r.note || id}` })
+    if (!prev) items.push({ kind: 'added', section: 'rule', label: `Aturan: ${r.note || 'tanpa catatan'}` })
     else if (JSON.stringify(prev) !== JSON.stringify(r)) {
-      items.push({ kind: 'modified', section: 'rule', label: `Aturan logika: ${r.note || id}` })
+      items.push({ kind: 'modified', section: 'rule', label: `Aturan: ${r.note || 'tanpa catatan'}` })
     }
   }
   for (const [id, r] of pubRules) {
-    if (!draftRules.has(id)) items.push({ kind: 'removed', section: 'rule', label: `Aturan logika: ${r.note || id}` })
+    if (!draftRules.has(id)) items.push({ kind: 'removed', section: 'rule', label: `Aturan: ${r.note || 'tanpa catatan'}` })
   }
 
   const summary = {

@@ -34,7 +34,7 @@ const WEBHOOKS = '/api/admin/alurkerja/webhooks'
 export default function Integrations() {
   return (
     <div className="space-y-6">
-      <PageHeader title="API, Webhook & Telegram" description="Hubungkan AlurKerja dengan sistem lain: kunci untuk REST API, webhook yang memberi tahu saat pekerjaan bergerak, dan bot Telegram untuk notifikasi anggota." />
+      <PageHeader title="API, Webhook & Telegram" description="Hubungkan AlurKerja dengan sistem lain: kunci API untuk membaca dan mengisi data, webhook untuk memberi tahu saat pekerjaan bergerak, dan bot Telegram untuk notifikasi anggota. Kunci API dan webhook dipasang oleh pembuat sistem lain itu." />
       <Tabs defaultValue="keys" className="space-y-4">
         <TabsList>
           <TabsTrigger value="keys">Kunci API</TabsTrigger>
@@ -125,7 +125,7 @@ function ApiKeys() {
         </>
       )}
       <div className="space-y-2 rounded-xl border bg-card p-4 text-sm">
-        <p className="font-medium">Cara memakai</p>
+        <p className="font-medium">Cara memakai, untuk pembuat sistem lain</p>
         <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs">{`curl ${window.location.origin}/api/v1/runs \\\n  -H "Authorization: Bearer <kunci API>"`}</pre>
         <p className="text-xs break-words text-muted-foreground">
           Tersedia: <code>/me</code>, <code>/workflows</code>, <code>/runs</code>, <code>/runs/:id/tasks/:kunci/complete</code>, dan <code>/datasets/:id/rows</code> di bawah <code>/api/v1</code>.
@@ -147,7 +147,7 @@ function ApiKeys() {
         </div>
         <label className="flex items-start gap-2.5 text-sm">
           <Checkbox className="mt-0.5" checked={write} onCheckedChange={(checked) => setWrite(checked === true)} />
-          <span>Boleh menulis<span className="block text-xs text-muted-foreground">Memulai eksekusi, mengisi field, menyelesaikan tugas, dan menambah baris data set.</span></span>
+          <span>Boleh menulis<span className="block text-xs text-muted-foreground">Memulai eksekusi, mengisi tugas, menyelesaikan tugas, dan menambah baris data set.</span></span>
         </label>
       </FormSheet>
       <CopyOnce value={made} title="Kunci API siap" description="Salin sekarang dan simpan di tempat aman: kunci ini tidak bisa ditampilkan lagi." onClose={() => setMade(null)} />
@@ -209,7 +209,7 @@ function Webhooks() {
         </>
       )}
       <p className="text-xs break-words text-muted-foreground">
-        Setiap kiriman ditandatangani: <code>X-AlurKerja-Signature</code> berisi <code>sha256=</code> dan HMAC-SHA256 dari <code>{'<X-AlurKerja-Timestamp>.<isi>'}</code>. Kiriman yang gagal dicoba ulang, paling banyak tiga kali.
+        Untuk pembuat sistem penerima: setiap kiriman ditandatangani. <code>X-AlurKerja-Signature</code> berisi <code>sha256=</code> dan HMAC-SHA256 dari <code>{'<X-AlurKerja-Timestamp>.<isi>'}</code>. Kiriman yang gagal dicoba ulang, paling banyak tiga kali.
       </p>
       {editing && <WebhookSheet key={editing === 'new' ? 'new' : editing.id} hook={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={reload} onSecret={setMade} />}
       <CopyOnce value={made} title="Rahasia webhook" description="Salin sekarang: penerima memakainya untuk memeriksa tanda tangan, dan rahasia ini tidak bisa ditampilkan lagi." onClose={() => setMade(null)} />
@@ -258,7 +258,7 @@ function WebhookSheet({ hook, onClose, onSaved, onSecret }: { hook: Webhook | nu
       open
       onOpenChange={(open) => !open && onClose()}
       title={hook ? 'Ubah webhook' : 'Webhook baru'}
-      description="Isi kiriman menyebut eksekusi, tugas, dan pelakunya, tanpa nilai field."
+      description="Isi kiriman menyebut eksekusi, tugas, dan pelakunya, tanpa jawaban isian."
       dirty={JSON.stringify(input) !== JSON.stringify(initial)}
       busy={busy}
       onSubmit={() => void save()}
@@ -268,7 +268,7 @@ function WebhookSheet({ hook, onClose, onSaved, onSecret }: { hook: Webhook | nu
         <Input id="ak-hook-name" required maxLength={80} value={input.name} placeholder="Mis. ERP kantor" onChange={(e) => setInput({ ...input, name: e.target.value })} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="ak-hook-url">URL tujuan (https)</Label>
+        <Label htmlFor="ak-hook-url">Alamat tujuan (https://…)</Label>
         <Input id="ak-hook-url" type="url" required maxLength={2000} value={input.url} placeholder="https://contoh.com/webhook" onChange={(e) => setInput({ ...input, url: e.target.value })} />
       </div>
       <fieldset className="space-y-2">

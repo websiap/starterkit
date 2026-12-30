@@ -7,7 +7,7 @@ import { parseApprovalDecisionInput, parsePositiveId } from '@/features/alurkerj
 export const POST: Handler<Env> = async (c) => {
   const id = parsePositiveId(c.req.param('id'))
   const taskKey = c.req.param('taskKey')
-  if (!id || !taskKey) return c.json({ error: 'Parameter persetujuan tidak valid.' }, 400)
+  if (!id || !taskKey) return c.json({ error: 'Permintaan persetujuan tidak valid.' }, 400)
   const body = await c.req.json().catch(() => null)
   const input = parseApprovalDecisionInput(body)
   if (!input) return c.json({ error: 'Keputusan persetujuan tidak valid.' }, 400)

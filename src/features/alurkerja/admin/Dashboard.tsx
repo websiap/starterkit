@@ -21,7 +21,7 @@ export default function Dashboard() {
   const tiles = [
     { label: 'Anggota aktif', value: activeCount },
     { label: 'Admin', value: adminCount },
-    { label: 'Builder', value: builderCount },
+    { label: 'Penyusun', value: builderCount },
     { label: 'Grup', value: groups?.length },
   ]
 
@@ -47,7 +47,7 @@ export default function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle>Peran &amp; Grup</CardTitle>
-            <CardDescription>Tetapkan peran organisasi (Admin, Builder, User, Guest) dan kelompokkan anggota ke dalam grup tim.</CardDescription>
+            <CardDescription>Tetapkan peran organisasi (Admin, Penyusun, Anggota, Tamu) dan kelompokkan anggota ke dalam grup tim.</CardDescription>
           </CardHeader>
           <CardFooter>
             <Button asChild>
@@ -69,7 +69,7 @@ export default function Dashboard() {
         <Card>
           <CardHeader>
             <CardTitle>Log Aktivitas</CardTitle>
-            <CardDescription>Pantau jejak audit append-only untuk seluruh eksekusi, persetujuan, file, dan Data Set.</CardDescription>
+            <CardDescription>Lihat siapa melakukan apa pada eksekusi, persetujuan, file, dan Data Set.</CardDescription>
           </CardHeader>
           <CardFooter>
             <Button asChild variant="outline">

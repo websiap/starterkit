@@ -32,7 +32,7 @@ export default function RunsList() {
     <div className="space-y-6">
       <PageHeader
         title="Eksekusi"
-        description="Pantau seluruh eksekusi checklist yang sedang berjalan maupun yang telah selesai."
+        description="Pantau seluruh eksekusi yang sedang berjalan maupun yang telah selesai."
       />
 
       {error && (

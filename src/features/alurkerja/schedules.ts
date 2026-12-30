@@ -27,7 +27,7 @@ const NOT_FOUND = { ok: false as const, status: 404, error: 'Jadwal tidak ditemu
 export function automationActor(sql: SqlStorage, actorId: number): Result<OrgMembership> {
   const actor = getMembership(sql, actorId)
   if (actor?.orgRole === 'admin' || actor?.orgRole === 'builder') return { ok: true, data: actor }
-  return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengelola otomasi.' }
+  return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengelola otomasi.' }
 }
 
 const rows = (sql: SqlStorage, id: number | null): Row[] =>

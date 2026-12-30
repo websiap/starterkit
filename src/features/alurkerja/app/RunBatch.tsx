@@ -8,7 +8,7 @@ import { request } from '@/ui/shared'
 import { defaultRoleMap, RoleSelects } from './RoleSelects'
 
 const hint = (field: FormFieldWidgetV1) =>
-  field.type === 'date' ? 'Format YYYY-MM-DD'
+  field.type === 'date' ? 'Tulis tahun-bulan-tanggal, misalnya 2026-12-31'
     : field.type === 'multi_choice' ? 'Pisahkan beberapa pilihan dengan titik koma'
       : field.options?.length ? `Pilihan: ${field.options.slice(0, 6).join(', ')}` : undefined
 

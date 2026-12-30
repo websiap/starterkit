@@ -179,7 +179,7 @@ describe('AlurKerja Phase 0 — org roles & groups (TC-01)', () => {
 
     const guest = fakeUser(10, 'member')
     setSessionMembership({ userId: 10, orgRole: 'guest', groupIds: [] })
-    expect(client.roleLabel?.(guest)).toBe('Guest')
+    expect(client.roleLabel?.(guest)).toBe('Tamu')
     expect(client.navVisible?.(guest, '/app/mcp')).toBe(false)
     expect(client.navVisible?.(guest, '/app/library')).toBe(false)
     expect(client.navVisible?.(guest, '/app/pages')).toBe(false)
@@ -189,7 +189,7 @@ describe('AlurKerja Phase 0 — org roles & groups (TC-01)', () => {
 
     const builder = fakeUser(11, 'member')
     setSessionMembership({ userId: 11, orgRole: 'builder', groupIds: [1] })
-    expect(client.roleLabel?.(builder)).toBe('Builder')
+    expect(client.roleLabel?.(builder)).toBe('Penyusun')
     expect(client.navVisible?.(builder, '/app/mcp')).toBe(true)
     expect(client.navVisible?.(builder, '/app/automations')).toBe(true)
 

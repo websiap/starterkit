@@ -60,7 +60,7 @@ export function getMembership(sql: SqlStorage, userId: number): OrgMembership | 
 export function checkMcpAccess(sql: SqlStorage, actorId: number): Result<{ orgRole: OrgRole }> {
   const actor = getMembership(sql, actorId)
   if (!actor) return { ok: false, status: 404, error: 'Pengguna tidak ditemukan.' }
-  if (actor.orgRole === 'guest') return { ok: false, status: 403, error: 'Akses MCP tidak tersedia untuk peran Guest.' }
+  if (actor.orgRole === 'guest') return { ok: false, status: 403, error: 'Peran Tamu tidak bisa menghubungkan aplikasi AI (MCP).' }
   return { ok: true, data: { orgRole: actor.orgRole } }
 }
 

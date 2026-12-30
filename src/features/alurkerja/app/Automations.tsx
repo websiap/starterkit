@@ -30,7 +30,7 @@ const KIND_TEXT: Record<SharedKind, { add: string; title: string; description: s
   form: {
     add: 'Buat formulir publik',
     title: 'Formulir publik baru',
-    description: 'Siapa pun yang memegang tautan bisa memulai eksekusi dengan mengisi field tugas pertama, tanpa akun.',
+    description: 'Siapa pun yang memegang tautan bisa memulai eksekusi dengan mengisi tugas pertama, tanpa akun.',
     empty: 'Bagikan tautan formulir, misalnya untuk permintaan layanan. Setiap kiriman memulai satu eksekusi.',
     ready: 'Formulir publik siap',
     revoke: 'Formulir di tautan ini langsung berhenti menerima kiriman. Eksekusi yang sudah ada tidak berubah.',
@@ -38,8 +38,8 @@ const KIND_TEXT: Record<SharedKind, { add: string; title: string; description: s
   hook: {
     add: 'Buat pemicu',
     title: 'Pemicu masuk baru',
-    description: 'Sistem lain memulai eksekusi dengan mengirim POST berisi JSON ke alamat rahasia.',
-    empty: 'Hubungkan sistem lain: satu POST JSON ke alamat pemicu memulai satu eksekusi.',
+    description: 'Sistem lain, misalnya toko daring, memulai eksekusi dengan mengirim data ke alamat rahasia.',
+    empty: 'Hubungkan sistem lain, misalnya toko daring: setiap data yang dikirim ke alamat pemicu memulai satu eksekusi.',
     ready: 'Pemicu masuk siap',
     revoke: 'Sistem yang memakai alamat ini tidak bisa lagi memulai eksekusi.',
   },
@@ -230,9 +230,9 @@ function SharedLinks({ kind, workflows }: { kind: SharedKind; workflows: Workflo
       )}
       {kind === 'hook' && (
         <div className="space-y-2 rounded-xl border bg-card p-4 text-sm">
-          <p className="font-medium">Isi permintaan</p>
+          <p className="font-medium">Untuk pembuat sistem lain itu: contoh kiriman</p>
           <pre className="overflow-x-auto rounded-lg bg-muted p-3 text-xs">{'POST <alamat pemicu>\nContent-Type: application/json\n\n{ "title": "Pesanan 1042", "values": { "nama": "Budi" } }'}</pre>
-          <p className="text-xs text-muted-foreground">Kunci di dalam values adalah kunci field pada alur kerja. Maksimal 60 permintaan per menit untuk setiap pemicu.</p>
+          <p className="text-xs text-muted-foreground">Nama di dalam values adalah kode isian pada alur kerja. Maksimal 60 kiriman per menit untuk setiap pemicu.</p>
         </div>
       )}
       <FormSheet

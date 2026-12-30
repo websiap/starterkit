@@ -185,7 +185,7 @@ export function addComment(
     "SELECT COALESCE(NULLIF(display_name, ''), username) AS name FROM users WHERE id = ?",
     actorId,
   ).toArray()[0]
-  const authorName = authorRow?.name ?? `User #${actorId}`
+  const authorName = authorRow?.name ?? `Pengguna #${actorId}`
 
   notifyUsers(
     sql,
@@ -358,7 +358,7 @@ export function globalSearch(sql: SqlStorage, actorId: number, rawQuery: string)
         id: `wf:${w.id}`,
         kind: 'workflow',
         label: w.emoji ? `${w.emoji} ${w.title}` : w.title,
-        description: w.published_version_id ? 'Alur kerja terbit' : 'Draft alur kerja',
+        description: w.published_version_id ? 'Alur kerja terbit' : 'Draf alur kerja',
         href: `/app/library/${w.id}`,
       })
       if (items.length >= 5) break

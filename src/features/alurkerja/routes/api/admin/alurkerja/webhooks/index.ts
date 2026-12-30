@@ -13,7 +13,7 @@ export const GET: Handler<Env> = async (c) => c.json(await database(c.env).alurk
 export const POST: Handler<Env> = async (c) => {
   const input = parseWebhookInput(await jsonInput(c))
   if (!input.ok) return c.json({ error: input.error }, 400)
-  if (!settingsKeyUsable(c.env.SETTINGS_KEY)) return c.json({ error: 'SETTINGS_KEY belum diatur di server.' }, 500)
+  if (!settingsKeyUsable(c.env.SETTINGS_KEY)) return c.json({ error: 'Kunci rahasia aplikasi (SETTINGS_KEY) belum dipasang di server. Minta pemasang aplikasi untuk mengisinya.' }, 500)
   const secret = newToken()
   const result = await database(c.env).alurkerjaSaveWebhook(c.get('user').id, input.data, { secret: await encryptSecret(c.env.SETTINGS_KEY, WEBHOOK_SECRET, secret) })
   return result.ok ? c.json({ webhook: result.data, secret }, 201) : c.json({ error: result.error }, result.status as ContentfulStatusCode)

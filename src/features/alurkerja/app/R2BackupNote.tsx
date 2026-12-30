@@ -6,12 +6,12 @@ export default function R2BackupNote() {
   return (
     <Alert role="note">
       <HardDrive aria-hidden />
-      <AlertTitle>File lampiran di Cloudflare R2 tidak ikut dalam file .sql</AlertTitle>
+      <AlertTitle>File yang diunggah tidak ikut dalam backup ini</AlertTitle>
       <AlertDescription>
         <p>
-          Daftar metadata file pada tabel <code>ak_files</code> ikut tersimpan di backup database ini, tetapi isi file
-          yang diunggah ke widget <code>file</code> dan form <code>file_upload</code> tersimpan terpisah di bucket
-          Cloudflare R2 (<code>FILES</code>). Cadangkan bucket R2 secara berkala jika diperlukan.
+          Backup ini memuat nama dan daftar file, tetapi tidak memuat isi file yang diunggah ke alur kerja dan tugas.
+          Isi file tersimpan terpisah di penyimpanan file (Cloudflare R2) akun Cloudflare Anda. Salin juga dari sana bila
+          Anda memerlukan cadangannya.
         </p>
       </AlertDescription>
     </Alert>

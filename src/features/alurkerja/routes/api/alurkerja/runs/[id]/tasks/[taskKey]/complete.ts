@@ -7,7 +7,7 @@ import { parsePositiveId } from '@/features/alurkerja/contract'
 export const POST: Handler<Env> = async (c) => {
   const id = parsePositiveId(c.req.param('id'))
   const taskKey = c.req.param('taskKey')
-  if (!id || !taskKey) return c.json({ error: 'Parameter tugas tidak valid.' }, 400)
+  if (!id || !taskKey) return c.json({ error: 'Permintaan tugas tidak valid.' }, 400)
   const res = await database(c.env).alurkerjaCompleteTask(c.get('user').id, id, taskKey)
   if (!res.ok) return c.json({ error: res.error }, res.status as ContentfulStatusCode)
   return c.json(res.data)

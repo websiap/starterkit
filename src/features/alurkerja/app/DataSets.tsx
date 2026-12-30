@@ -41,10 +41,10 @@ import { request } from '@/ui/shared'
 const COL_TYPE_LABELS: Record<DataSetColumnType, string> = {
   text: 'Teks',
   number: 'Angka',
-  date: 'Tanggal (YYYY-MM-DD)',
+  date: 'Tanggal (mis. 2026-12-31)',
   select: 'Pilihan',
   email: 'Email',
-  url: 'URL',
+  url: 'Alamat web',
 }
 
 type EditableColumn = {
@@ -243,7 +243,7 @@ export default function DataSetsPage() {
         id: c.key,
         label: c.label,
         required: c.required,
-        hint: c.type === 'select' && c.options?.length ? `Opsi: ${c.options.join(', ')}` : COL_TYPE_LABELS[c.type],
+        hint: c.type === 'select' && c.options?.length ? `Pilihan: ${c.options.join(', ')}` : COL_TYPE_LABELS[c.type],
       })),
     [activeDs],
   )
@@ -276,7 +276,7 @@ export default function DataSetsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Data Set"
-        description="Tabel data terstruktur untuk referensi dropdown lintas alur kerja, impor CSV/TSV, dan pencarian cepat."
+        description="Tabel daftar, misalnya divisi atau klien, yang menjadi sumber pilihan di semua alur kerja. Isinya bisa ditempel dari Excel."
         actions={
           canManage ? (
             <Button size="sm" onClick={openNewDataSet}>
@@ -302,7 +302,7 @@ export default function DataSetsPage() {
         <EmptyState
           icon={Database}
           title="Belum ada Data Set"
-          description="Buat Data Set pertama untuk menyimpan daftar referensi (divisi, klien, vendor, lokasi) yang bisa dipakai oleh field Dropdown."
+          description="Buat Data Set pertama untuk menyimpan daftar referensi (divisi, klien, vendor, lokasi) yang bisa dipakai oleh isian pilihan tunggal."
           action={
             canManage ? (
               <Button size="sm" onClick={openNewDataSet}>
@@ -353,7 +353,7 @@ export default function DataSetsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <CopyTsv rows={tsvRows} label="Salin TSV" />
+                  <CopyTsv rows={tsvRows} label="Salin untuk Excel" />
                   <Button asChild size="sm" variant="outline">
                     <a href={`/api/alurkerja/datasets/${activeDs.id}/export${debouncedSearch ? `?q=${encodeURIComponent(debouncedSearch)}` : ''}`}>
                       <Download />
@@ -364,7 +364,7 @@ export default function DataSetsPage() {
                     <>
                       <Button type="button" size="sm" variant="outline" onClick={() => setImportOpen(true)}>
                         <Upload />
-                        Impor CSV/TSV
+                        Impor dari Excel atau CSV
                       </Button>
                       <Button type="button" size="sm" variant="outline" onClick={() => openEditDataSet(activeDs)}>
                         <Settings2 />
@@ -434,7 +434,7 @@ export default function DataSetsPage() {
                                   variant="ghost"
                                   size="icon"
                                   className="size-7"
-                                  aria-label="Edit baris"
+                                  aria-label="Ubah baris"
                                   onClick={() => openRowSheet(row)}
                                 >
                                   <Pencil className="size-3.5" />
@@ -467,8 +467,8 @@ export default function DataSetsPage() {
       <FormSheet
         open={dsSheetOpen}
         onOpenChange={setDsSheetOpen}
-        title={editingDsId ? 'Edit Data Set & Kolom' : 'Data Set baru'}
-        description="Definisikan kolom bertipe untuk validasi otomatis dan referensi dropdown."
+        title={editingDsId ? 'Ubah Data Set dan kolomnya' : 'Data Set baru'}
+        description="Tentukan nama dan jenis setiap kolom. Isi baris diperiksa menurut jenis kolomnya."
         dirty={dsDirty}
         busy={savingDs}
         wide
@@ -524,7 +524,7 @@ export default function DataSetsPage() {
               <div key={idx} className="space-y-2 rounded-lg border p-3">
                 <div className="grid gap-2 sm:grid-cols-3">
                   <div className="space-y-1">
-                    <Label className="text-xs">Label</Label>
+                    <Label className="text-xs">Nama kolom</Label>
                     <Input
                       value={col.label}
                       onChange={(e) => {
@@ -541,7 +541,7 @@ export default function DataSetsPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">Kunci (snake_case)</Label>
+                    <Label className="text-xs">Kode (huruf kecil, angka, garis bawah)</Label>
                     <Input
                       className="font-mono text-xs"
                       value={col.key}
@@ -552,7 +552,7 @@ export default function DataSetsPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs">Tipe</Label>
+                    <Label className="text-xs">Jenis</Label>
                     <select
                       className="flex h-9 w-full rounded-md border bg-background px-2.5 text-sm"
                       value={col.type}
@@ -573,7 +573,7 @@ export default function DataSetsPage() {
 
                 {col.type === 'select' && (
                   <div className="space-y-1">
-                    <Label className="text-xs">Daftar opsi (pisahkan dengan koma)</Label>
+                    <Label className="text-xs">Daftar pilihan (pisahkan dengan koma)</Label>
                     <Input
                       value={col.optionsText}
                       onChange={(e) =>
@@ -617,7 +617,7 @@ export default function DataSetsPage() {
       <FormSheet
         open={rowSheetOpen}
         onOpenChange={setRowSheetOpen}
-        title={editingRowId ? 'Edit baris' : `Tambah baris — ${activeDs?.name ?? ''}`}
+        title={editingRowId ? 'Ubah baris' : `Tambah baris — ${activeDs?.name ?? ''}`}
         dirty={rowDirty}
         busy={savingRow}
         onSubmit={saveRow}

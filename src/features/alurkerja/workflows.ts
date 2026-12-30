@@ -227,7 +227,7 @@ export function saveFolder(sql: SqlStorage, actorId: number, input: FolderInput,
       return { ok: false, status: 404, error: 'Folder tidak ditemukan.' }
     }
     if (!canManageScope(actor, existing.scope, existing.owner_id)) {
-      return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengelola folder organisasi.' }
+      return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengelola folder organisasi.' }
     }
   }
 
@@ -235,10 +235,10 @@ export function saveFolder(sql: SqlStorage, actorId: number, input: FolderInput,
   const targetOwnerId = existing ? existing.owner_id : actor.userId
 
   if (existing && input.scope !== existing.scope) {
-    return { ok: false, status: 400, error: 'Cakupan folder tidak dapat diubah.' }
+    return { ok: false, status: 400, error: 'Folder organisasi tidak bisa dijadikan pribadi, dan sebaliknya.' }
   }
   if (!canManageScope(actor, targetScope, targetOwnerId)) {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengelola folder organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengelola folder organisasi.' }
   }
 
   if (input.parentId !== null) {
@@ -251,7 +251,7 @@ export function saveFolder(sql: SqlStorage, actorId: number, input: FolderInput,
       return { ok: false, status: 404, error: 'Folder induk tidak ditemukan.' }
     }
     if (parent.scope !== targetScope || (targetScope === 'private' && parent.owner_id !== targetOwnerId)) {
-      return { ok: false, status: 400, error: 'Subfolder harus berada pada cakupan dan pemilik yang sama.' }
+      return { ok: false, status: 400, error: 'Folder organisasi dan folder pribadi tidak bisa dicampur.' }
     }
     if (id !== undefined && hasFolderCycle(sql, id, input.parentId)) {
       return { ok: false, status: 400, error: 'Folder tidak dapat dipindahkan ke dalam dirinya sendiri.' }
@@ -304,7 +304,7 @@ export function deleteFolder(sql: SqlStorage, actorId: number, id: number): Resu
     return { ok: false, status: 404, error: 'Folder tidak ditemukan.' }
   }
   if (!canManageScope(actor, folder.scope, folder.owner_id)) {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat menghapus folder organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat menghapus folder organisasi.' }
   }
 
   const childFolders = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM ak_folders WHERE parent_id = ?', id).one().c
@@ -348,14 +348,14 @@ export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSa
       return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
     }
     if (!canManageScope(actor, existing.scope, existing.owner_id)) {
-      return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengubah alur kerja organisasi.' }
+      return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengubah alur kerja organisasi.' }
     }
   }
 
   const targetScope = input.scope
   const targetOwnerId = existing ? existing.owner_id : actor.userId
   if (!canManageScope(actor, targetScope, targetOwnerId)) {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengelola alur kerja organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengelola alur kerja organisasi.' }
   }
 
   if (input.folderId !== null) {
@@ -368,7 +368,7 @@ export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSa
       return { ok: false, status: 404, error: 'Folder tujuan tidak ditemukan.' }
     }
     if (folder.scope !== targetScope || (targetScope === 'private' && folder.owner_id !== targetOwnerId)) {
-      return { ok: false, status: 400, error: 'Folder harus sesuai dengan cakupan alur kerja.' }
+      return { ok: false, status: 400, error: 'Alur kerja organisasi harus disimpan di folder organisasi, dan alur kerja pribadi di folder pribadi.' }
     }
   }
 
@@ -438,7 +438,7 @@ export function archiveWorkflow(sql: SqlStorage, actorId: number, id: number, ar
     return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
   }
   if (!canManageScope(actor, existing.scope, existing.owner_id)) {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengarsipkan alur kerja organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengarsipkan alur kerja organisasi.' }
   }
 
   const now = Date.now()
@@ -473,14 +473,14 @@ export function publishWorkflow(sql: SqlStorage, actorId: number, id: number): R
     return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
   }
   if (!canManageScope(actor, existing.scope, existing.owner_id)) {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat menerbitkan alur kerja organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat menerbitkan alur kerja organisasi.' }
   }
 
   let parsedRaw: unknown
   try {
     parsedRaw = JSON.parse(existing.draft_json)
   } catch {
-    return { ok: false, status: 400, error: 'Draft alur kerja tidak valid.' }
+    return { ok: false, status: 400, error: 'Draf alur kerja tidak valid.' }
   }
   const parsed = parseWorkflowSchema(parsedRaw)
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error }

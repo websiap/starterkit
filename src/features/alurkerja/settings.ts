@@ -39,7 +39,7 @@ const declaration = defineSettings({
       section: 'alurkerja',
       type: 'number',
       label: 'Maksimum ukuran unggahan file (MB)',
-      description: 'Batas ukuran unggahan file ke R2 untuk widget file dan form file_upload (1–95 MB).',
+      description: 'Batas ukuran setiap file yang diunggah ke alur kerja atau diisikan pada tugas (1–95 MB).',
       default: 25,
       min: 1,
       max: 95,

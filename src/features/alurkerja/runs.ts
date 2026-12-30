@@ -118,7 +118,7 @@ function actorDisplayName(sql: SqlStorage, userId: number): string {
     "SELECT COALESCE(NULLIF(display_name, ''), username) AS name FROM users WHERE id = ?",
     userId,
   ).toArray()[0]
-  return row?.name ?? `User #${userId}`
+  return row?.name ?? `Pengguna #${userId}`
 }
 
 function filterValidPrincipals(sql: SqlStorage, refs: PrincipalRef[]): PrincipalRef[] {
@@ -570,7 +570,7 @@ export function startValues(sql: SqlStorage, { actor, schema }: Startable, initi
     const entry = fieldIndex.get(key)
     if (!entry) continue
     if (restricted.fields.has(key)) {
-      return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengubah field pada tugas ini.' }
+      return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengubah isian pada tugas ini.' }
     }
     const checked = validateFieldWithLookup(sql, entry.field, raw)
     if (!checked.ok) return { ok: false, status: 400, error: checked.error }
@@ -793,12 +793,12 @@ export function updateRunValues(
   if (input.values) {
     for (const [key, raw] of Object.entries(input.values)) {
       const entry = fieldIndex.get(key)
-      if (!entry) return { ok: false, status: 400, error: `Field "${key}" tidak ditemukan pada versi ini.` }
+      if (!entry) return { ok: false, status: 400, error: `Isian "${key}" tidak ditemukan pada versi ini.` }
       const targetTask = taskRunByKey.get(entry.taskKey)
       const taskDef = taskDefByKey.get(entry.taskKey)
       if (!targetTask || !taskDef) return { ok: false, status: 404, error: 'Tugas tidak ditemukan.' }
       if (!canEditOrCompleteTask(actor, taskDef, targetTask)) {
-        return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengubah field pada tugas ini.' }
+        return { ok: false, status: 403, error: 'Anda tidak memiliki izin mengubah isian pada tugas ini.' }
       }
       const checked = validateFieldWithLookup(sql, entry.field, raw)
       if (!checked.ok) return { ok: false, status: 400, error: checked.error }
@@ -900,7 +900,7 @@ export function completeTask(
   // Required fields validation (skip hidden fields!)
   for (const widget of taskDef.widgets) {
     if (widget.kind === 'field' && widget.required && !hiddenFields.has(widget.key) && isFieldEmpty(values[widget.key])) {
-      return { ok: false, status: 400, error: 'Isi semua field wajib sebelum menyelesaikan tugas.' }
+      return { ok: false, status: 400, error: 'Lengkapi semua isian wajib sebelum menyelesaikan tugas.' }
     }
   }
 
@@ -997,7 +997,7 @@ export function decideApproval(
 
   const state = target.approvalState ?? buildInitialApprovalState(taskDef)
   if (!state || state.steps.length === 0) {
-    return { ok: false, status: 400, error: 'Konfigurasi persetujuan tidak valid.' }
+    return { ok: false, status: 400, error: 'Pengaturan persetujuan tidak valid.' }
   }
   if (target.status === 'approved') {
     return { ok: false, status: 400, error: 'Tugas ini sudah disetujui.' }

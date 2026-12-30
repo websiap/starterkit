@@ -15,7 +15,7 @@ export const POST: Handler<Env> = async (c) => {
   const user = c.get('user')!
   const body = await c.req.json().catch(() => null)
   const input = parseSavedViewInput(body)
-  if (!input) return c.json({ error: 'Input tampilan tersimpan tidak valid.' }, 400)
+  if (!input) return c.json({ error: 'Data tampilan tersimpan tidak valid.' }, 400)
   const result = await database(c.env).alurkerjaSaveSavedView(user.id, input)
   if (!result.ok) return c.json({ error: result.error }, result.status as ContentfulStatusCode)
   return c.json(result.data, 201)

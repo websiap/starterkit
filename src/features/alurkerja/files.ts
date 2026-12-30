@@ -80,7 +80,7 @@ export function prepareFileUpload(sql: SqlStorage, actorId: number, target: File
       return { ok: false, status: 404, error: 'Alur kerja tidak ditemukan.' }
     }
     if (!canManageScope(actor, wf.scope, wf.owner_id)) {
-      return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengunggah file ke alur kerja organisasi.' }
+      return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengunggah file ke alur kerja organisasi.' }
     }
     const r2Prefix = wf.scope === 'private' ? `users/${wf.owner_id}/workflows/${wf.id}` : `org/workflows/${wf.id}`
     return { ok: true, data: { r2Prefix, maxBytes, scope: wf.scope, workflowId: wf.id, runId: null } }
@@ -117,7 +117,7 @@ export function prepareFileUpload(sql: SqlStorage, actorId: number, target: File
   }
   const field = taskDef.widgets.find((w) => w.kind === 'field' && w.key === target.widgetKey && w.type === 'file_upload')
   if (!field) {
-    return { ok: false, status: 400, error: 'Field unggahan file tidak ditemukan pada tugas ini.' }
+    return { ok: false, status: 400, error: 'Isian file tidak ditemukan pada tugas ini.' }
   }
 
   const r2Prefix = run.scope === 'private' ? `users/${run.owner_id}/runs/${run.id}` : `org/runs/${run.id}`

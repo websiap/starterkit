@@ -9,7 +9,7 @@ export const PATCH: Handler<Env> = async (c) => {
   if (!id) return c.json({ error: 'ID eksekusi tidak valid.' }, 400)
   const body = await c.req.json().catch(() => null)
   const input = parseUpdateRunValuesInput(body)
-  if (!input) return c.json({ error: 'Data nilai form tidak valid.' }, 400)
+  if (!input) return c.json({ error: 'Data isian tidak valid.' }, 400)
   const res = await database(c.env).alurkerjaUpdateRunValues(c.get('user').id, id, input)
   if (!res.ok) return c.json({ error: res.error }, res.status as ContentfulStatusCode)
   return c.json(res.data)

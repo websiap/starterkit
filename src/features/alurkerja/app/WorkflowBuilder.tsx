@@ -22,7 +22,10 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  APPROVAL_MODE_LABELS,
+  CONTENT_LABELS,
   CONTENT_WIDGET_TYPES,
+  FIELD_LABELS,
   FORM_FIELD_TYPES,
   type ApprovalMode,
   type ContentWidgetType,
@@ -68,33 +71,6 @@ import { Textarea } from '@/ui/components/textarea'
 import { PageHeader } from '@/ui/page'
 import { request, useUnsaved } from '@/ui/shared'
 
-const CONTENT_LABELS: Record<ContentWidgetType, string> = {
-  text: 'Teks kaya (TipTap)',
-  image: 'Gambar (URL)',
-  file: 'File lampiran (R2)',
-  video: 'Video (URL)',
-  subtasks: 'Checklist sub-tugas',
-  embed: 'Embed (YouTube/Figma/Loom/Docs)',
-  snippet: 'Snippet dinamis ({{field}})',
-  page: 'Halaman SOP tertaut',
-  send_email: 'Kirim email',
-}
-
-const FIELD_LABELS: Record<FormFieldType, string> = {
-  short_text: 'Teks singkat',
-  long_text: 'Teks panjang',
-  email: 'Email',
-  website: 'Website (URL)',
-  file_upload: 'Unggah file (R2)',
-  date: 'Tanggal',
-  numbers: 'Angka',
-  dropdown: 'Dropdown (Pilihan tunggal)',
-  multi_choice: 'Pilihan ganda',
-  user: 'Pengguna',
-  table: 'Tabel (Baris terstruktur)',
-  hidden: 'Field tersembunyi',
-}
-
 const LOGIC_OP_LABELS: Record<LogicOp, string> = {
   is: 'sama dengan',
   is_not: 'tidak sama dengan',
@@ -102,9 +78,9 @@ const LOGIC_OP_LABELS: Record<LogicOp, string> = {
   not_contains: 'tidak mengandung',
   is_empty: 'kosong',
   is_not_empty: 'tidak kosong',
-  gt: 'lebih dari (>)',
-  lt: 'kurang dari (<)',
-  in: 'salah satu dari (pisah koma)',
+  gt: 'lebih dari',
+  lt: 'kurang dari',
+  in: 'salah satu dari (pisahkan dengan koma)',
 }
 
 function makeKey(prefix: string): string {
@@ -147,7 +123,7 @@ function DueRuleEditor({
             }
           }}
         />
-        Aktifkan tenggat dinamis (Dynamic Due Date)
+        Beri tenggat otomatis
       </label>
       {value && (
         <div className="grid gap-2 sm:grid-cols-3">
@@ -168,7 +144,7 @@ function DueRuleEditor({
           >
             <option value="run_start">Setelah eksekusi dimulai</option>
             {allowTaskAnchor && priorTasks.length > 0 && <option value="task_completed">Setelah tugas selesai</option>}
-            {dateFields.length > 0 && <option value="date_field">Dari field tanggal</option>}
+            {dateFields.length > 0 && <option value="date_field">Dari isian tanggal</option>}
           </select>
 
           {value.anchor === 'task_completed' && (
@@ -186,7 +162,7 @@ function DueRuleEditor({
 
           {value.anchor === 'date_field' && (
             <select
-              aria-label="Field tanggal patokan"
+              aria-label="Isian tanggal patokan"
               className="h-9 max-w-full rounded-md border border-input bg-background px-2 text-xs"
               value={value.anchorKey ?? ''}
               onChange={(e) => onChange({ ...value, anchorKey: e.target.value })}
@@ -383,10 +359,10 @@ export default function WorkflowBuilder() {
         widget = { kind: 'content', type: 'subtasks', key, label: 'Daftar sub-tugas', items: [{ key: makeKey('s'), label: 'Sub-tugas pertama' }] }
         break
       case 'embed':
-        widget = { kind: 'content', type: 'embed', key, label: 'Embed', url: 'https://www.youtube.com/embed/dQw4w9WgXcQ' }
+        widget = { kind: 'content', type: 'embed', key, label: 'Sematan', url: 'https://www.youtube.com/embed/dQw4w9WgXcQ' }
         break
       case 'snippet':
-        widget = { kind: 'content', type: 'snippet', key, label: 'Ringkasan dinamis', template: allFields[0] ? `Ringkasan: {{${allFields[0].key}}}` : 'Tulis template dengan {{kunci_field}}' }
+        widget = { kind: 'content', type: 'snippet', key, label: 'Ringkasan', template: allFields[0] ? `Ringkasan: {{${allFields[0].key}}}` : 'Tulis teks di sini. Sisipkan jawaban dengan {{kode_isian}}.' }
         break
       case 'send_email':
         widget = {
@@ -416,7 +392,7 @@ export default function WorkflowBuilder() {
       key,
       label: FIELD_LABELS[type],
       required: false,
-      ...(type === 'dropdown' || type === 'multi_choice' ? { options: ['Opsi 1', 'Opsi 2'] } : {}),
+      ...(type === 'dropdown' || type === 'multi_choice' ? { options: ['Pilihan 1', 'Pilihan 2'] } : {}),
       ...(type === 'table'
         ? {
             columns: [
@@ -505,7 +481,7 @@ export default function WorkflowBuilder() {
 
   function addLogicRule() {
     if (!allFields.length) {
-      toast.error('Tambahkan minimal satu form field terlebih dahulu sebelum membuat aturan logika.')
+      toast.error('Tambahkan minimal satu isian pada tugas sebelum membuat aturan.')
       return
     }
     const targetTask = schema?.tasks[1]?.key ?? schema?.tasks[0]?.key ?? ''
@@ -549,10 +525,10 @@ export default function WorkflowBuilder() {
       setDirty(false)
       setLastSavedText(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }))
       qc.setQueryData([wfUrl], saved)
-      if (!silent) toast.success('Draft tersimpan.')
+      if (!silent) toast.success('Draf tersimpan.')
       return true
     } catch (err) {
-      if (!silent) toast.error(err instanceof Error ? err.message : 'Gagal menyimpan draft.')
+      if (!silent) toast.error(err instanceof Error ? err.message : 'Gagal menyimpan draf.')
       return false
     } finally {
       setSaving(false)
@@ -635,7 +611,7 @@ export default function WorkflowBuilder() {
             {wf.publishedVersionNo ? (
               <Badge variant="default">Terbit v{wf.publishedVersionNo}</Badge>
             ) : (
-              <Badge variant="secondary">Draft</Badge>
+              <Badge variant="secondary">Draf</Badge>
             )}
             {dirty ? (
               <Badge variant="outline">Belum disimpan</Badge>
@@ -644,7 +620,7 @@ export default function WorkflowBuilder() {
             ) : null}
           </span>
         }
-        description="Susun tugas, Stop Task, logika kondisional AST, persetujuan, widget & form field, lalu bandingkan sebelum terbit."
+        description="Susun tugas, isian, aturan, dan persetujuannya. Bandingkan dengan versi terbit sebelum menerbitkan."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => setDiffOpen(true)}>
@@ -653,7 +629,7 @@ export default function WorkflowBuilder() {
             </Button>
             <Button variant="outline" size="sm" disabled={saving || !dirty} onClick={() => void persistDraft(false)}>
               <Save className="size-4" />
-              {saving ? 'Menyimpan...' : 'Simpan draft'}
+              {saving ? 'Menyimpan...' : 'Simpan draf'}
             </Button>
             <Button size="sm" disabled={publishing || saving} onClick={() => void handlePublish()}>
               <UploadCloud className="size-4" />
@@ -674,7 +650,7 @@ export default function WorkflowBuilder() {
           <TabsTrigger value="tasks">Tugas ({schema.tasks.length})</TabsTrigger>
           <TabsTrigger value="logic">
             <GitBranch className="mr-1.5 size-3.5" />
-            Logika ({schema.rules.length})
+            Aturan ({schema.rules.length})
           </TabsTrigger>
           <TabsTrigger value="settings">
             <SlidersHorizontal className="mr-1.5 size-3.5" />
@@ -719,13 +695,13 @@ export default function WorkflowBuilder() {
                         {task.isStop && (
                           <Badge variant="secondary" className="gap-0.5 px-1.5 py-0 text-[10px]">
                             <Hand className="size-2.5" />
-                            Stop
+                            Penghenti
                           </Badge>
                         )}
                         {task.kind === 'approval' && (
                           <Badge variant="default" className="gap-0.5 px-1.5 py-0 text-[10px]">
                             <BadgeCheck className="size-2.5" />
-                            Approval
+                            Persetujuan
                           </Badge>
                         )}
                         <span className="text-[11px] text-muted-foreground">{task.widgets.length} blok</span>
@@ -766,7 +742,7 @@ export default function WorkflowBuilder() {
                         onClick={() => updateTask(selectedTask.key, (t) => ({ ...t, isStop: !t.isStop }))}
                       >
                         <Hand className="size-3.5" />
-                        {selectedTask.isStop ? 'Stop aktif' : 'Jadikan Stop'}
+                        {selectedTask.isStop ? 'Tugas penghenti' : 'Jadikan penghenti'}
                       </Button>
                       <Button
                         type="button"
@@ -775,7 +751,7 @@ export default function WorkflowBuilder() {
                         onClick={() => toggleApprovalMode(selectedTask)}
                       >
                         <BadgeCheck className="size-3.5" />
-                        {selectedTask.kind === 'approval' ? 'Mode Approval' : 'Jadikan Approval'}
+                        {selectedTask.kind === 'approval' ? 'Tugas persetujuan' : 'Jadikan persetujuan'}
                       </Button>
                       <Button
                         type="button"
@@ -794,10 +770,10 @@ export default function WorkflowBuilder() {
                     <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-semibold uppercase tracking-wide text-primary">
-                          Konfigurasi Persetujuan
+                          Pengaturan persetujuan
                         </span>
                         <select
-                          aria-label="Mode persetujuan"
+                          aria-label="Cara menyetujui"
                           className="h-8 max-w-full rounded-md border border-input bg-background px-2 text-xs"
                           value={selectedTask.approval.mode}
                           onChange={(e) =>
@@ -807,9 +783,9 @@ export default function WorkflowBuilder() {
                             }))
                           }
                         >
-                          <option value="single">Tunggal (Single)</option>
-                          <option value="sequential">Berjenjang (Sequential)</option>
-                          <option value="parallel">Paralel (Semua tahap wajib setuju)</option>
+                          <option value="single">{APPROVAL_MODE_LABELS.single}</option>
+                          <option value="sequential">{APPROVAL_MODE_LABELS.sequential}</option>
+                          <option value="parallel">{APPROVAL_MODE_LABELS.parallel}</option>
                         </select>
                       </div>
 
@@ -933,21 +909,21 @@ export default function WorkflowBuilder() {
                   {/* Role slot, default assignee & permissions */}
                   <div className="grid gap-3 md:grid-cols-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="ak-task-slot" className="text-xs">Slot Peran</Label>
+                      <Label htmlFor="ak-task-slot" className="text-xs">Peran</Label>
                       <select
                         id="ak-task-slot"
                         className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                         value={selectedTask.roleSlotKey ?? ''}
                         onChange={(e) => updateTask(selectedTask.key, (t) => ({ ...t, roleSlotKey: e.target.value || null }))}
                       >
-                        <option value="">(Tanpa slot peran)</option>
+                        <option value="">(Tanpa peran)</option>
                         {schema.roleSlots.map((slot) => (
                           <option key={slot.key} value={slot.key}>{slot.label}</option>
                         ))}
                       </select>
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="ak-task-assignee" className="text-xs">Penanggung jawab default</Label>
+                      <Label htmlFor="ak-task-assignee" className="text-xs">Penanggung jawab bawaan</Label>
                       <select
                         id="ak-task-assignee"
                         className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
@@ -990,7 +966,7 @@ export default function WorkflowBuilder() {
                       >
                         <option value="all">Semua peserta eksekusi</option>
                         <option value="assignees_only">Hanya penanggung jawab</option>
-                        <option value="restricted">Terbatas (hanya user/grup tertentu)</option>
+                        <option value="restricted">Terbatas (pengguna atau grup tertentu)</option>
                       </select>
                     </div>
                   </div>
@@ -999,7 +975,7 @@ export default function WorkflowBuilder() {
                     <div className="space-y-1.5 rounded-lg border bg-muted/20 p-3">
                       <Label className="text-xs">Siapa yang boleh melihat &amp; mengerjakan tugas terbatas ini:</Label>
                       <select
-                        aria-label="User atau grup diizinkan"
+                        aria-label="Pengguna atau grup yang diizinkan"
                         className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                         value={encodePrincipal(selectedTask.permissions.allow?.[0])}
                         onChange={(e) => {
@@ -1032,30 +1008,30 @@ export default function WorkflowBuilder() {
                   {/* Widgets list */}
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold">Widget Konten &amp; Form Field</h3>
+                      <h3 className="text-sm font-semibold">Isi tugas</h3>
                       <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                         <select
-                          aria-label="Tambah widget konten"
+                          aria-label="Tambah blok"
                           className="h-8 w-full max-w-full rounded-md border border-input bg-background px-2 text-xs sm:w-auto"
                           value=""
                           onChange={(e) => {
                             if (e.target.value) addContentWidget(e.target.value as ContentWidgetType)
                           }}
                         >
-                          <option value="">+ Widget konten...</option>
+                          <option value="">+ Blok...</option>
                           {CONTENT_WIDGET_TYPES.map((type) => (
                             <option key={type} value={type}>{CONTENT_LABELS[type]}</option>
                           ))}
                         </select>
                         <select
-                          aria-label="Tambah form field"
+                          aria-label="Tambah isian"
                           className="h-8 w-full max-w-full rounded-md border border-input bg-background px-2 text-xs sm:w-auto"
                           value=""
                           onChange={(e) => {
                             if (e.target.value) addFieldWidget(e.target.value as FormFieldType)
                           }}
                         >
-                          <option value="">+ Form field...</option>
+                          <option value="">+ Isian...</option>
                           {FORM_FIELD_TYPES.map((type) => (
                             <option key={type} value={type}>{FIELD_LABELS[type]}</option>
                           ))}
@@ -1065,7 +1041,7 @@ export default function WorkflowBuilder() {
 
                     {selectedTask.widgets.length === 0 ? (
                       <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
-                        Tambahkan widget konten (instruksi, gambar, video, sub-tugas, embed, snippet, halaman SOP, email) atau form field di atas.
+                        Tambahkan blok (petunjuk, gambar, video, sub-tugas, halaman SOP, email) atau isian di atas.
                       </div>
                     ) : (
                       selectedTask.widgets.map((widget, wIdx) => (
@@ -1075,7 +1051,7 @@ export default function WorkflowBuilder() {
                               <Badge variant={widget.kind === 'field' ? 'default' : 'outline'}>
                                 {widget.kind === 'field' ? FIELD_LABELS[widget.type] : CONTENT_LABELS[widget.type]}
                               </Badge>
-                              <code className="text-xs text-muted-foreground">{widget.key}</code>
+                              {widget.kind === 'field' && <code className="text-xs text-muted-foreground">{widget.key}</code>}
                             </div>
                             <div className="flex items-center gap-1">
                               <Button variant="ghost" size="icon" className="size-7" disabled={wIdx === 0} onClick={() => moveWidget(selectedTask.key, wIdx, -1)}>
@@ -1130,7 +1106,7 @@ export default function WorkflowBuilder() {
                               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
                                 <div className="flex min-w-0 items-center gap-2">
                                   <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />
-                                  <span className="truncate font-medium">{widget.filename || `File #${widget.fileId}`}</span>
+                                  <span className="truncate font-medium">{widget.filename || 'File tanpa nama'}</span>
                                   {widget.sizeBytes ? (
                                     <span className="text-muted-foreground">({Math.max(1, Math.round(widget.sizeBytes / 1024))} KB)</span>
                                   ) : null}
@@ -1168,7 +1144,7 @@ export default function WorkflowBuilder() {
                             <div className="space-y-2">
                               <Input
                                 value={widget.label ?? ''}
-                                placeholder="Judul snippet (opsional)"
+                                placeholder="Judul (opsional)"
                                 onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, label: e.target.value })}
                               />
                               <Textarea
@@ -1179,7 +1155,7 @@ export default function WorkflowBuilder() {
                               />
                               {allFields.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1 text-xs">
-                                  <span className="text-muted-foreground">Sisipkan field:</span>
+                                  <span className="text-muted-foreground">Sisipkan isian:</span>
                                   {allFields.slice(0, 8).map((f) => (
                                     <button
                                       key={f.key}
@@ -1244,7 +1220,7 @@ export default function WorkflowBuilder() {
                               </div>
                               {allFields.length > 0 && (
                                 <p className="text-xs break-words text-muted-foreground">
-                                  Field yang bisa disisipkan: {allFields.slice(0, 12).map((f) => `{{${f.key}}}`).join(' ')}
+                                  Isian yang bisa disisipkan: {allFields.slice(0, 12).map((f) => `{{${f.key}}}`).join(' ')}
                                 </p>
                               )}
                               <div className="space-y-1">
@@ -1288,7 +1264,7 @@ export default function WorkflowBuilder() {
                             <div className="space-y-2">
                               <Input
                                 value={widget.label ?? ''}
-                                placeholder="Judul checklist sub-tugas"
+                                placeholder="Judul daftar sub-tugas"
                                 onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, label: e.target.value })}
                               />
                               {widget.items.map((item, sIdx) => (
@@ -1321,12 +1297,12 @@ export default function WorkflowBuilder() {
                                 onClick={() =>
                                   updateWidget(selectedTask.key, wIdx, {
                                     ...widget,
-                                    items: [...widget.items, { key: makeKey('s'), label: `Item ${widget.items.length + 1}` }],
+                                    items: [...widget.items, { key: makeKey('s'), label: `Sub-tugas ${widget.items.length + 1}` }],
                                   })
                                 }
                               >
                                 <Plus className="size-3.5" />
-                                Tambah item
+                                Tambah sub-tugas
                               </Button>
                             </div>
                           )}
@@ -1335,14 +1311,14 @@ export default function WorkflowBuilder() {
                             <div className="space-y-2.5">
                               <div className="grid gap-2 sm:grid-cols-2">
                                 <div className="space-y-1">
-                                  <Label className="text-xs">Label field</Label>
+                                  <Label className="text-xs">Nama isian</Label>
                                   <Input
                                     value={widget.label}
                                     onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, label: e.target.value })}
                                   />
                                 </div>
                                 <div className="space-y-1">
-                                  <Label className="text-xs">Kunci field (unik, huruf kecil &amp; `_`)</Label>
+                                  <Label className="text-xs">Kode isian (huruf kecil, angka, garis bawah)</Label>
                                   <Input
                                     value={widget.key}
                                     onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, key: e.target.value })}
@@ -1361,7 +1337,7 @@ export default function WorkflowBuilder() {
                                   <Input
                                     className="h-8 max-w-xs text-xs"
                                     value={widget.defaultValue ?? ''}
-                                    placeholder="Nilai default field tersembunyi"
+                                    placeholder="Nilai isian tersembunyi"
                                     onChange={(e) => updateWidget(selectedTask.key, wIdx, { ...widget, defaultValue: e.target.value })}
                                   />
                                 )}
@@ -1369,9 +1345,9 @@ export default function WorkflowBuilder() {
                               {widget.type === 'dropdown' && (
                                 <div className="space-y-2 rounded-md border bg-muted/20 p-3">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <Label className="text-xs">Sumber opsi dropdown:</Label>
+                                    <Label className="text-xs">Asal pilihan:</Label>
                                     <select
-                                      aria-label="Sumber opsi dropdown"
+                                      aria-label="Asal pilihan"
                                       className="h-8 rounded-md border border-input bg-background px-2 text-xs"
                                       value={widget.dataSetLookup ? 'dataset' : 'manual'}
                                       onChange={(e) => {
@@ -1391,13 +1367,13 @@ export default function WorkflowBuilder() {
                                           updateWidget(selectedTask.key, wIdx, {
                                             ...widget,
                                             dataSetLookup: null,
-                                            options: widget.options?.length ? widget.options : ['Opsi 1', 'Opsi 2'],
+                                            options: widget.options?.length ? widget.options : ['Pilihan 1', 'Pilihan 2'],
                                           })
                                         }
                                       }}
                                     >
-                                      <option value="manual">Opsi manual</option>
-                                      <option value="dataset">Lookup dari Data Set</option>
+                                      <option value="manual">Ditulis sendiri</option>
+                                      <option value="dataset">Diambil dari Data Set</option>
                                     </select>
                                   </div>
 
@@ -1423,7 +1399,7 @@ export default function WorkflowBuilder() {
                                         </select>
                                       </div>
                                       <div className="space-y-1">
-                                        <Label className="text-xs">Kolom referensi</Label>
+                                        <Label className="text-xs">Kolom yang dipakai</Label>
                                         <select
                                           className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                                           value={widget.dataSetLookup.columnKey}
@@ -1444,7 +1420,7 @@ export default function WorkflowBuilder() {
                                     </div>
                                   ) : (
                                     <div className="space-y-1">
-                                      <Label className="text-xs">Daftar opsi (satu per baris)</Label>
+                                      <Label className="text-xs">Daftar pilihan (satu per baris)</Label>
                                       <Textarea
                                         rows={3}
                                         value={(widget.options ?? []).join('\n')}
@@ -1461,7 +1437,7 @@ export default function WorkflowBuilder() {
                               )}
                               {widget.type === 'multi_choice' && (
                                 <div className="space-y-1">
-                                  <Label className="text-xs">Daftar opsi (satu per baris)</Label>
+                                  <Label className="text-xs">Daftar pilihan (satu per baris)</Label>
                                   <Textarea
                                     rows={3}
                                     value={(widget.options ?? []).join('\n')}
@@ -1482,7 +1458,7 @@ export default function WorkflowBuilder() {
                                       <Input
                                         className="h-8 text-xs"
                                         value={col.label}
-                                        placeholder="Label kolom"
+                                        placeholder="Nama kolom"
                                         onChange={(e) => {
                                           const columns = (widget.columns ?? []).map((c, i) => (i === cIdx ? { ...c, label: e.target.value } : c))
                                           updateWidget(selectedTask.key, wIdx, { ...widget, columns })
@@ -1491,7 +1467,7 @@ export default function WorkflowBuilder() {
                                       <Input
                                         className="h-8 font-mono text-xs"
                                         value={col.key}
-                                        placeholder="kunci_kolom"
+                                        placeholder="kode_kolom"
                                         onChange={(e) => {
                                           const columns = (widget.columns ?? []).map((c, i) => (i === cIdx ? { ...c, key: e.target.value } : c))
                                           updateWidget(selectedTask.key, wIdx, { ...widget, columns })
@@ -1566,9 +1542,9 @@ export default function WorkflowBuilder() {
           <Card>
             <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <CardTitle className="text-base">Aturan Logika Kondisional (JSON AST)</CardTitle>
+                <CardTitle className="text-base">Aturan tampil dan sembunyi</CardTitle>
                 <p className="text-xs text-muted-foreground">
-                  Dievaluasi deterministik tanpa <code>eval()</code> di browser maupun server. Field wajib atau Stop Task yang disembunyikan tidak memblokir eksekusi.
+                  Tampilkan atau sembunyikan isian dan tugas menurut jawaban yang diisi. Isian wajib dan tugas penghenti yang disembunyikan tidak menahan pekerjaan.
                 </p>
               </div>
               <Button type="button" size="sm" onClick={addLogicRule}>
@@ -1579,7 +1555,7 @@ export default function WorkflowBuilder() {
             <CardContent className="space-y-4">
               {schema.rules.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">
-                  Belum ada aturan logika. Tambahkan aturan untuk menyembunyikan atau menampilkan field/tugas secara otomatis.
+                  Belum ada aturan. Tambahkan aturan untuk menampilkan atau menyembunyikan isian atau tugas secara otomatis.
                 </p>
               ) : (
                 schema.rules.map((rule, rIdx) => (
@@ -1588,13 +1564,13 @@ export default function WorkflowBuilder() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="secondary">Aturan #{rIdx + 1}</Badge>
                         <select
-                          aria-label="Mode cocok"
+                          aria-label="Kapan aturan berlaku"
                           className="h-8 rounded-md border border-input bg-background px-2 text-xs"
                           value={rule.match}
                           onChange={(e) => updateLogicRule(rule.id, (r) => ({ ...r, match: e.target.value as 'all' | 'any' }))}
                         >
-                          <option value="all">Cocok SEMUA kondisi (AND)</option>
-                          <option value="any">Cocok SALAH SATU kondisi (OR)</option>
+                          <option value="all">Semua kondisi cocok</option>
+                          <option value="any">Salah satu kondisi cocok</option>
                         </select>
                       </div>
                       <Button type="button" variant="ghost" size="icon" className="size-7" onClick={() => removeLogicRule(rule.id)}>
@@ -1605,13 +1581,13 @@ export default function WorkflowBuilder() {
                     <Input
                       className="h-8 text-xs"
                       value={rule.note ?? ''}
-                      placeholder="Catatan aturan (opsional, mis. Sembunyikan alamat kirim untuk WFO)"
+                      placeholder="Catatan aturan (opsional, mis. Sembunyikan alamat kirim untuk yang bekerja di kantor)"
                       onChange={(e) => updateLogicRule(rule.id, (r) => ({ ...r, note: e.target.value }))}
                     />
 
                     {/* Conditions */}
                     <div className="space-y-2">
-                      <div className="text-xs font-medium text-muted-foreground">JIKA (Kondisi):</div>
+                      <div className="text-xs font-medium text-muted-foreground">Jika:</div>
                       {rule.conditions.map((cond, cIdx) => (
                         <div key={cIdx} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
                           <select
@@ -1697,7 +1673,7 @@ export default function WorkflowBuilder() {
 
                     {/* Actions */}
                     <div className="space-y-2 border-t pt-2">
-                      <div className="text-xs font-medium text-muted-foreground">MAKA (Aksi):</div>
+                      <div className="text-xs font-medium text-muted-foreground">Maka:</div>
                       {rule.actions.map((act, aIdx) => (
                         <div key={aIdx} className="grid gap-2 sm:grid-cols-[120px_120px_1fr_auto]">
                           <select
@@ -1725,7 +1701,7 @@ export default function WorkflowBuilder() {
                               }))
                             }}
                           >
-                            <option value="field">Field</option>
+                            <option value="field">Isian</option>
                             <option value="task">Tugas</option>
                           </select>
                           <select
@@ -1810,7 +1786,7 @@ export default function WorkflowBuilder() {
                   value={folderId ?? ''}
                   onChange={(e) => { setFolderId(e.target.value ? Number(e.target.value) : null); setDirty(true) }}
                 >
-                  <option value="">(Root)</option>
+                  <option value="">(Di luar folder)</option>
                   {(lib?.folders ?? []).map((f) => (
                     <option key={f.id} value={f.id}>{f.name}</option>
                   ))}
@@ -1831,7 +1807,7 @@ export default function WorkflowBuilder() {
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-base">Slot Peran (Role Assignment)</CardTitle>
+              <CardTitle className="text-base">Peran</CardTitle>
               <Button type="button" size="sm" variant="outline" onClick={addRoleSlot}>
                 <Plus className="size-4" />
                 Tambah peran
@@ -1840,7 +1816,7 @@ export default function WorkflowBuilder() {
             <CardContent className="space-y-3">
               {schema.roleSlots.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  Tambahkan slot peran (mis. HR &amp; GA, IT Support, Manajer) agar penugasan tugas dapat dipetakan sekaligus saat memulai eksekusi.
+                  Tambahkan peran, misalnya HR, IT Support, atau Manajer. Saat eksekusi dimulai, Anda cukup memilih satu orang atau grup untuk setiap peran.
                 </p>
               ) : (
                 schema.roleSlots.map((slot, idx) => (
@@ -1866,7 +1842,7 @@ export default function WorkflowBuilder() {
                         }))
                       }}
                     >
-                      <option value="">(Default: pilih saat mulai)</option>
+                      <option value="">(Pilih saat mulai)</option>
                       {(directory?.groups ?? []).map((g) => (
                         <option key={`g-${g.id}`} value={`group:${g.id}`}>Grup: {g.name}</option>
                       ))}
@@ -1900,10 +1876,10 @@ export default function WorkflowBuilder() {
       <Dialog open={diffOpen} onOpenChange={setDiffOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Bandingkan Draft dengan Versi Terbit</DialogTitle>
+            <DialogTitle>Bandingkan draf dengan versi terbit</DialogTitle>
             <DialogDescription>
               {wf.publishedVersionNo
-                ? `Membandingkan draft saat ini dengan versi terbit v${wf.publishedVersionNo}. Eksekusi yang sedang berjalan tetap terpin ke versinya.`
+                ? `Membandingkan draf saat ini dengan versi terbit v${wf.publishedVersionNo}. Eksekusi yang sedang berjalan tetap memakai versinya semula.`
                 : 'Alur kerja ini belum pernah diterbitkan. Menerbitkan akan membuat versi v1.'}
             </DialogDescription>
           </DialogHeader>
@@ -1917,7 +1893,7 @@ export default function WorkflowBuilder() {
               </div>
               {diff.items.length === 0 ? (
                 <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
-                  Tidak ada perbedaan antara draft dan versi terbit saat ini.
+                  Tidak ada perbedaan antara draf dan versi terbit saat ini.
                 </p>
               ) : (
                 <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-lg border p-3">

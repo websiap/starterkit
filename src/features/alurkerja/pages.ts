@@ -190,14 +190,14 @@ export function savePage(
       return { ok: false, status: 404, error: 'Halaman SOP tidak ditemukan.' }
     }
     if (!canManagePage(actor, existing.scope, existing.owner_id)) {
-      return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengubah halaman SOP organisasi.' }
+      return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengubah halaman SOP organisasi.' }
     }
   }
 
   const targetScope = input.scope
   const targetOwnerId = existing ? existing.owner_id : actor.userId
   if (!canManagePage(actor, targetScope, targetOwnerId)) {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengelola halaman SOP organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengelola halaman SOP organisasi.' }
   }
 
   if (input.folderId !== null) {
@@ -210,12 +210,12 @@ export function savePage(
       return { ok: false, status: 404, error: 'Folder tujuan tidak ditemukan.' }
     }
     if (folder.scope !== targetScope || (targetScope === 'private' && folder.owner_id !== targetOwnerId)) {
-      return { ok: false, status: 400, error: 'Folder harus sesuai dengan cakupan halaman SOP.' }
+      return { ok: false, status: 400, error: 'Halaman SOP organisasi harus disimpan di folder organisasi, dan halaman pribadi di folder pribadi.' }
     }
   }
 
   const sanitized = parseRichDoc(input.content)
-  if (!sanitized) return { ok: false, status: 400, error: 'Format dokumen SOP tidak valid.' }
+  if (!sanitized) return { ok: false, status: 400, error: 'Isi dokumen SOP tidak valid.' }
   const contentJson = JSON.stringify(sanitized)
   const nextReviewAt = input.reviewCycleDays ? now + input.reviewCycleDays * DAY_MS : null
 
@@ -299,7 +299,7 @@ export function publishPage(sql: SqlStorage, actorId: number, id: number, now = 
     return { ok: false, status: 404, error: 'Halaman SOP tidak ditemukan.' }
   }
   if (!canManagePage(actor, existing.scope, existing.owner_id)) {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat menerbitkan halaman SOP organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat menerbitkan halaman SOP organisasi.' }
   }
 
   const nextReviewAt = existing.review_cycle_days ? now + existing.review_cycle_days * DAY_MS : existing.next_review_at
@@ -325,7 +325,7 @@ export function archivePage(sql: SqlStorage, actorId: number, id: number, archiv
     return { ok: false, status: 404, error: 'Halaman SOP tidak ditemukan.' }
   }
   if (!canManagePage(actor, existing.scope, existing.owner_id)) {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengarsipkan halaman SOP organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengarsipkan halaman SOP organisasi.' }
   }
   sql.exec(
     'UPDATE ak_pages SET status = ?, updated_at = ? WHERE id = ?',
@@ -399,7 +399,7 @@ export function restorePageRevision(
     return { ok: false, status: 404, error: 'Halaman SOP tidak ditemukan.' }
   }
   if (!canManagePage(actor, page.scope, page.owner_id)) {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat memulihkan versi halaman SOP organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat memulihkan versi halaman SOP organisasi.' }
   }
 
   const rev = sql.exec<{ title: string; content_json: string }>(
@@ -407,7 +407,7 @@ export function restorePageRevision(
     pageId,
     versionNo,
   ).toArray()[0]
-  if (!rev) return { ok: false, status: 404, error: 'Versi revisi tidak ditemukan.' }
+  if (!rev) return { ok: false, status: 404, error: 'Versi ini tidak ditemukan.' }
 
   const nextVersionNo = page.current_version_no + 1
   sql.exec(

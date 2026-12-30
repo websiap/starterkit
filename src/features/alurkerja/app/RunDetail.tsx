@@ -24,16 +24,17 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { LOCALE } from '@/locale'
-import type {
-  DirectoryPayload,
-  FileFieldValue,
-  FileMeta,
-  PrincipalRef,
-  RunDetail,
-  RunFieldValue,
-  RunValues,
-  TableColumnDef,
-  TableRowValue,
+import {
+  APPROVAL_MODE_LABELS,
+  type DirectoryPayload,
+  type FileFieldValue,
+  type FileMeta,
+  type PrincipalRef,
+  type RunDetail,
+  type RunFieldValue,
+  type RunValues,
+  type TableColumnDef,
+  type TableRowValue,
 } from '@/features/alurkerja/contract'
 import { evaluateRunLogic, interpolateSnippet } from '@/features/alurkerja/logic'
 import { PUBLIC_FIELD_TYPES } from '@/features/alurkerja/contract-automation'
@@ -214,7 +215,7 @@ export default function RunDetailPage() {
 
   function principalLabel(ref: PrincipalRef): string {
     if (ref.type === 'group') return `Grup: ${groupNameMap.get(ref.id) ?? `#${ref.id}`}`
-    return userNameMap.get(ref.id) ?? `User #${ref.id}`
+    return userNameMap.get(ref.id) ?? `Pengguna #${ref.id}`
   }
 
   function setFieldValue(key: string, value: RunFieldValue) {
@@ -290,10 +291,10 @@ export default function RunDetailPage() {
       const updated = await request<RunDetail>(`/api/alurkerja/runs/${run.id}/values`, 'PATCH', { values: patch })
       qc.setQueryData([runUrl], updated)
       setDirtyKeys(new Set())
-      if (!silent) toast.success('Nilai form tersimpan.')
+      if (!silent) toast.success('Isian tersimpan.')
       return true
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Gagal menyimpan nilai form.')
+      toast.error(err instanceof Error ? err.message : 'Gagal menyimpan isian.')
       return false
     } finally {
       setSavingValues(false)
@@ -510,12 +511,12 @@ export default function RunDetailPage() {
                     {tr.isStop && (
                       <Badge variant="secondary" className="gap-0.5 px-1.5 py-0 text-[10px]">
                         <Hand className="size-2.5" />
-                        Stop
+                        Penghenti
                       </Badge>
                     )}
                     {tr.kind === 'approval' && (
                       <Badge variant={rejected ? 'destructive' : 'outline'} className="px-1.5 py-0 text-[10px]">
-                        {rejected ? 'Ditolak' : tr.status === 'approved' ? 'Disetujui' : 'Approval'}
+                        {rejected ? 'Ditolak' : tr.status === 'approved' ? 'Disetujui' : 'Persetujuan'}
                       </Badge>
                     )}
                     {tr.dueAt !== null && <span>{formatDue(tr.dueAt, run.timezone)}</span>}
@@ -543,7 +544,7 @@ export default function RunDetailPage() {
                     {activeTaskRun.kind === 'approval' && (
                       <Badge variant={activeTaskRun.status === 'rejected' ? 'destructive' : 'default'} className="gap-1">
                         <BadgeCheck className="size-3" />
-                        Persetujuan ({activeTaskRun.approvalState?.mode ?? 'single'})
+                        Persetujuan
                       </Badge>
                     )}
                   </div>
@@ -599,7 +600,7 @@ export default function RunDetailPage() {
               {activeTaskRun.kind === 'approval' && activeTaskRun.approvalState && (
                 <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
                   <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Tahap Persetujuan ({activeTaskRun.approvalState.mode})
+                    Tahap persetujuan ({APPROVAL_MODE_LABELS[activeTaskRun.approvalState.mode]})
                   </div>
                   <div className="space-y-1.5">
                     {activeTaskRun.approvalState.steps.map((st, idx) => (
@@ -718,9 +719,9 @@ export default function RunDetailPage() {
                           <div className="flex min-w-0 items-center gap-2">
                             <Paperclip className="size-4 shrink-0 text-primary" />
                             <div className="min-w-0">
-                              <div className="truncate font-medium">{widget.label || widget.filename || `File #${widget.fileId}`}</div>
+                              <div className="truncate font-medium">{widget.label || widget.filename || 'File tanpa nama'}</div>
                               <div className="text-xs text-muted-foreground">
-                                {widget.filename || `File #${widget.fileId}`}
+                                {widget.filename || 'File tanpa nama'}
                                 {widget.sizeBytes ? ` · ${Math.max(1, Math.round(widget.sizeBytes / 1024))} KB` : ''}
                               </div>
                             </div>
@@ -749,7 +750,7 @@ export default function RunDetailPage() {
                           <div className="aspect-video overflow-hidden rounded-lg border">
                             <iframe
                               src={widget.url}
-                              title={widget.label || 'Embed'}
+                              title={widget.label || 'Sematan'}
                               className="size-full"
                               sandbox="allow-scripts allow-same-origin allow-presentation"
                               allowFullScreen
@@ -790,7 +791,7 @@ export default function RunDetailPage() {
                   if (widget.type === 'hidden') {
                     return (
                       <div key={widget.key} className="rounded-lg border border-dashed bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-                        Field tersembunyi <strong>{widget.label}</strong>: <code>{String(val ?? widget.defaultValue ?? '–')}</code>
+                        Isian tersembunyi <strong>{widget.label}</strong>: <code>{String(val ?? widget.defaultValue ?? '–')}</code>
                       </div>
                     )
                   }
@@ -883,7 +884,7 @@ export default function RunDetailPage() {
                             ) : (
                               <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed py-4 text-xs text-muted-foreground hover:bg-muted/40">
                                 <Upload className="size-4" />
-                                <span>{uploadingFieldKey === widget.key ? 'Mengunggah file…' : 'Pilih file untuk diunggah ke R2'}</span>
+                                <span>{uploadingFieldKey === widget.key ? 'Mengunggah file…' : 'Pilih file untuk diunggah'}</span>
                                 <input
                                   id={fieldId}
                                   type="file"
@@ -992,7 +993,7 @@ export default function RunDetailPage() {
                     )}
                     {taskApprovals.length > 0 && (
                       <div className="space-y-1.5 rounded-lg bg-muted/40 p-3 text-xs">
-                        <div className="font-semibold">Riwayat Persetujuan (Append-only)</div>
+                        <div className="font-semibold">Riwayat persetujuan</div>
                         {taskApprovals.map((rec) => (
                           <div key={rec.id} className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                             <Badge variant={rec.decision === 'approved' ? 'default' : 'destructive'} className="text-[10px]">

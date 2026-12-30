@@ -9,7 +9,7 @@ import { database } from '@/server/db'
 import type { Env } from '@/server/types'
 
 const call = <T>(token: string, method: string, params?: Record<string, unknown>) => callTelegram<T>((url, init) => fetch(url, init), token, method, params)
-const noKey = (c: Context<Env>) => c.json({ error: 'SETTINGS_KEY belum diatur di server.' }, 500)
+const noKey = (c: Context<Env>) => c.json({ error: 'Kunci rahasia aplikasi (SETTINGS_KEY) belum dipasang di server. Minta pemasang aplikasi untuk mengisinya.' }, 500)
 
 export const GET: Handler<Env> = async (c) => c.json({ bot: await database(c.env).alurkerjaGetTelegramBot() })
 

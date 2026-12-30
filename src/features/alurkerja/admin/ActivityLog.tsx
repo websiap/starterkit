@@ -6,23 +6,22 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
 
-const ENTITY_FACETS: Facet[] = [
-  {
-    id: 'entity_type',
-    title: 'Entitas',
-    options: [
-      { value: 'workflow', label: 'Alur Kerja' },
-      { value: 'run', label: 'Eksekusi' },
-      { value: 'task_run', label: 'Tugas' },
-      { value: 'approval', label: 'Persetujuan' },
-      { value: 'page', label: 'Halaman SOP' },
-      { value: 'file', label: 'File' },
-      { value: 'dataset', label: 'Data Set' },
-      { value: 'comment', label: 'Komentar' },
-      { value: 'saved_view', label: 'Tampilan' },
-    ],
-  },
+const ENTITY_OPTIONS = [
+  { value: 'workflow', label: 'Alur Kerja' },
+  { value: 'run', label: 'Eksekusi' },
+  { value: 'task_run', label: 'Tugas' },
+  { value: 'approval', label: 'Persetujuan' },
+  { value: 'page', label: 'Halaman SOP' },
+  { value: 'file', label: 'File' },
+  { value: 'dataset', label: 'Data Set' },
+  { value: 'comment', label: 'Komentar' },
+  { value: 'saved_view', label: 'Tampilan' },
+  { value: 'org', label: 'Organisasi' },
 ]
+
+const ENTITY_FACETS: Facet[] = [{ id: 'entity_type', title: 'Bagian', options: ENTITY_OPTIONS }]
+
+const entityLabel = (type: string) => ENTITY_OPTIONS.find((option) => option.value === type)?.label ?? 'Lainnya'
 
 function formatDateTime(ms: number): string {
   return new Intl.DateTimeFormat(LOCALE, {
@@ -44,26 +43,20 @@ const COLUMNS: Column<ActivityLogItem>[] = [
   },
   {
     id: 'actor_label',
-    header: 'Aktor',
+    header: 'Pelaku',
     sortable: true,
     className: 'font-medium whitespace-nowrap',
     cell: (row) => row.actorLabel,
   },
   {
-    id: 'action',
-    header: 'Aksi',
-    sortable: true,
-    cell: (row) => <Badge variant="outline" className="font-mono text-[11px]">{row.action}</Badge>,
-  },
-  {
     id: 'entity_type',
-    header: 'Entitas',
+    header: 'Bagian',
     sortable: true,
-    cell: (row) => <Badge variant="secondary" className="text-[11px]">{row.entityType}</Badge>,
+    cell: (row) => <Badge variant="secondary" className="text-[11px]">{entityLabel(row.entityType)}</Badge>,
   },
   {
     id: 'summary',
-    header: 'Ringkasan',
+    header: 'Kejadian',
     cell: (row) => <span className="text-sm">{row.summary}</span>,
   },
 ]
@@ -79,7 +72,7 @@ export default function ActivityLogPage() {
     <div className="space-y-6">
       <PageHeader
         title="Log Aktivitas"
-        description="Jejak audit append-only untuk perubahan alur kerja, eksekusi, persetujuan, SOP, file, dan Data Set."
+        description="Catatan siapa melakukan apa pada alur kerja, eksekusi, persetujuan, SOP, file, dan Data Set. Catatan ini tidak bisa diubah."
       />
       <DataTable
         table={table}

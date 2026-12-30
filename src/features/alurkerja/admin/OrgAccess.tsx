@@ -125,7 +125,7 @@ export default function OrgAccess() {
     <div className="space-y-6">
       <PageHeader
         title="Peran & Grup"
-        description="Atur peran organisasi (Admin, Builder, User, Guest) dan grup tim untuk penugasan alur kerja."
+        description="Atur peran organisasi (Admin, Penyusun, Anggota, Tamu) dan grup tim untuk penugasan alur kerja."
         actions={
           <Button onClick={openNewGroup}>
             <Plus />
@@ -197,7 +197,7 @@ export default function OrgAccess() {
             </table>
           </div>
           <p className="text-xs text-muted-foreground">
-            Mengubah peran antara Admin dan non-Admin akan mencabut sesi aktif pengguna tersebut agar hak akses segera diperbarui.
+            Bila seseorang dijadikan Admin atau berhenti menjadi Admin, orang itu harus masuk lagi.
           </p>
         </TabsContent>
 

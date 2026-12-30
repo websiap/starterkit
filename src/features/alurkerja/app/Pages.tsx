@@ -215,7 +215,7 @@ export default function Pages() {
     <div className="space-y-6">
       <PageHeader
         title="Halaman SOP"
-        description="Dokumen prosedur & kebijakan berversi (TipTap JSON tervalidasi) yang dapat ditautkan ke tugas alur kerja."
+        description="Tulis prosedur dan kebijakan. Setiap perubahan tersimpan di riwayat, dan halaman bisa dipasang pada tugas alur kerja."
         actions={
           <div className="flex flex-wrap gap-2">
             {activePage && (
@@ -272,8 +272,8 @@ export default function Pages() {
           title="Belum ada halaman SOP"
           description={
             canManage
-              ? 'Buat dokumen SOP berversi agar tim memiliki panduan resmi yang selalu mutakhir.'
-              : 'Belum ada halaman SOP terbit di cakupan ini.'
+              ? 'Buat dokumen SOP agar tim memiliki panduan resmi yang selalu mutakhir.'
+              : 'Belum ada halaman SOP yang terbit di sini.'
           }
           action={
             canManage ? (
@@ -329,7 +329,7 @@ export default function Pages() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-xl font-semibold">{activePage.title}</h2>
                       <Badge variant={activePage.status === 'published' ? 'default' : 'secondary'}>
-                        {activePage.status === 'published' ? 'Terbit' : 'Draft'}
+                        {activePage.status === 'published' ? 'Terbit' : 'Draf'}
                       </Badge>
                       <Badge variant="outline">v{activePage.currentVersionNo}</Badge>
                     </div>
@@ -338,7 +338,7 @@ export default function Pages() {
                       {activePage.reviewCycleDays && (
                         <span className="inline-flex items-center gap-1">
                           <CalendarClock className="size-3.5" />
-                          Review tiap {activePage.reviewCycleDays} hari (berikutnya {formatDate(activePage.nextReviewAt)})
+                          Ditinjau ulang tiap {activePage.reviewCycleDays} hari (berikutnya {formatDate(activePage.nextReviewAt)})
                         </span>
                       )}
                     </p>
@@ -359,7 +359,7 @@ export default function Pages() {
                         }}
                       >
                         {editing ? <Eye className="size-4" /> : <Pencil className="size-4" />}
-                        {editing ? 'Pratinjau' : 'Edit'}
+                        {editing ? 'Pratinjau' : 'Ubah'}
                       </Button>
                       {activePage.status !== 'published' && (
                         <Button size="sm" disabled={publishing} onClick={() => void publishPage()}>
@@ -387,7 +387,7 @@ export default function Pages() {
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="ak-page-review">Siklus review (hari, opsional)</Label>
+                        <Label htmlFor="ak-page-review">Tinjau ulang setiap (hari, opsional)</Label>
                         <Input
                           id="ak-page-review"
                           type="number"
@@ -408,7 +408,7 @@ export default function Pages() {
                         value={editFolderId ?? ''}
                         onChange={(e) => setEditFolderId(e.target.value ? Number(e.target.value) : null)}
                       >
-                        <option value="">(Root)</option>
+                        <option value="">(Di luar folder)</option>
                         {(libData?.folders ?? []).map((f) => (
                           <option key={f.id} value={f.id}>{f.name}</option>
                         ))}
@@ -426,7 +426,7 @@ export default function Pages() {
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="ak-page-note">Catatan revisi (opsional)</Label>
+                      <Label htmlFor="ak-page-note">Catatan perubahan (opsional)</Label>
                       <Input
                         id="ak-page-note"
                         value={editNote}
@@ -470,7 +470,7 @@ export default function Pages() {
         open={newSheetOpen}
         onOpenChange={setNewSheetOpen}
         title="Buat halaman SOP baru"
-        description="Dokumen disimpan sebagai TipTap JSON berversi."
+        description="Isi dokumen bisa ditulis setelah halaman dibuat."
         dirty={newTitle.trim().length > 0}
         busy={creating}
         onSubmit={() => void createPage()}
@@ -487,7 +487,7 @@ export default function Pages() {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="ak-new-page-review">Siklus review (hari, opsional)</Label>
+          <Label htmlFor="ak-new-page-review">Tinjau ulang setiap (hari, opsional)</Label>
           <Input
             id="ak-new-page-review"
             type="number"
@@ -503,7 +503,7 @@ export default function Pages() {
         open={historyOpen}
         onOpenChange={setHistoryOpen}
         title="Riwayat Versi SOP"
-        description="Setiap perubahan isi membuat snapshot revisi baru yang dapat dipulihkan."
+        description="Setiap perubahan isi tersimpan sebagai versi baru, dan versi lama bisa dipulihkan."
         dirty={false}
         busy={false}
         submitLabel="Tutup"

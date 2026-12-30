@@ -69,7 +69,7 @@ export default defineClient({
     { id: 'alurkerja.library', area: 'app', label: 'Buka Pustaka Alur Kerja', keywords: ['workflow', 'sop', 'template'], icon: FolderKanban, href: '/app/library' },
     { id: 'alurkerja.pages', area: 'app', label: 'Buka Halaman SOP', keywords: ['dokumen', 'kebijakan', 'page'], icon: FileText, href: '/app/pages' },
     { id: 'alurkerja.datasets', area: 'app', label: 'Buka Data Set', keywords: ['tabel', 'csv', 'lookup'], icon: Database, href: '/app/datasets' },
-    { id: 'alurkerja.reports', area: 'app', label: 'Buka Laporan & Ekspor CSV', keywords: ['laporan', 'report', 'csv'], icon: BarChart3, href: '/app/reports' },
+    { id: 'alurkerja.reports', area: 'app', label: 'Buka Laporan', keywords: ['laporan', 'report', 'csv'], icon: BarChart3, href: '/app/reports' },
     { id: 'alurkerja.integrations', area: 'admin', label: 'Buka API, Webhook & Telegram', keywords: ['api', 'webhook', 'telegram', 'bot', 'kunci', 'integrasi'], icon: Webhook, href: '/admin/integrations', role: 'admin' },
     { id: 'alurkerja.activity', area: 'admin', label: 'Buka Log Aktivitas', keywords: ['audit', 'log'], icon: History, href: '/admin/activity', role: 'admin' },
   ],

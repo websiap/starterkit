@@ -34,7 +34,7 @@ export function TemplatePicker({ value, schema, onChange }: { value: WorkflowTem
         <div className="space-y-1.5 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
           <p className="font-medium text-foreground">{schema.tasks.length} tugas</p>
           <ol className="list-decimal space-y-0.5 pl-4">{schema.tasks.map((task) => <li key={task.key}>{task.title}</li>)}</ol>
-          {schema.tasks.some((task) => task.kind === 'approval') && <p>Untuk sementara Anda menjadi penyetujunya. Ganti di builder sebelum menerbitkan.</p>}
+          {schema.tasks.some((task) => task.kind === 'approval') && <p>Untuk sementara Anda menjadi penyetujunya. Ganti pada tugas persetujuannya sebelum menerbitkan.</p>}
         </div>
       )}
     </fieldset>

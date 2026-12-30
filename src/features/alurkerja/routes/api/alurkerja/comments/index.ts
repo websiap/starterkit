@@ -9,7 +9,7 @@ export const GET: Handler<Env> = async (c) => {
   const entityType = c.req.query('entityType')
   const entityId = parsePositiveId(c.req.query('entityId'))
   if (!isCommentEntityType(entityType) || !entityId) {
-    return c.json({ error: 'Parameter komentar tidak valid.' }, 400)
+    return c.json({ error: 'Permintaan komentar tidak valid.' }, 400)
   }
   const result = await database(c.env).alurkerjaListComments(user.id, entityType, entityId)
   if (!result.ok) return c.json({ error: result.error }, result.status as ContentfulStatusCode)

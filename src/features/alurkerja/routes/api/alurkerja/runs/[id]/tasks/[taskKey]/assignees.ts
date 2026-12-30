@@ -7,7 +7,7 @@ import { parsePositiveId, parsePrincipalList } from '@/features/alurkerja/contra
 export const PUT: Handler<Env> = async (c) => {
   const id = parsePositiveId(c.req.param('id'))
   const taskKey = c.req.param('taskKey')
-  if (!id || !taskKey) return c.json({ error: 'Parameter tugas tidak valid.' }, 400)
+  if (!id || !taskKey) return c.json({ error: 'Permintaan tugas tidak valid.' }, 400)
   const body = await c.req.json().catch(() => null) as { assignees?: unknown } | null
   const assignees = parsePrincipalList(body?.assignees)
   if (!assignees) return c.json({ error: 'Daftar penanggung jawab tidak valid.' }, 400)

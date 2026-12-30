@@ -348,7 +348,7 @@ export function saveSavedView(
     return { ok: false, status: 404, error: 'Tampilan tersimpan tidak ditemukan.' }
   }
   if (input.scope === 'org' && actor.orgRole !== 'admin' && actor.orgRole !== 'builder') {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat menyimpan tampilan organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat menyimpan tampilan organisasi.' }
   }
 
   const columnsJson = JSON.stringify(input.columns)
@@ -379,7 +379,7 @@ export function saveSavedView(
     return { ok: false, status: 404, error: 'Tampilan tersimpan tidak ditemukan.' }
   }
   if (existing.scope === 'org' && actor.orgRole !== 'admin' && actor.orgRole !== 'builder') {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengubah tampilan organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengubah tampilan organisasi.' }
   }
 
   const row = sql.exec<SavedViewRow>(
@@ -411,7 +411,7 @@ export function deleteSavedView(sql: SqlStorage, actorId: number, id: number, no
     return { ok: false, status: 404, error: 'Tampilan tersimpan tidak ditemukan.' }
   }
   if (existing.scope === 'org' && actor.orgRole !== 'admin' && actor.orgRole !== 'builder') {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat menghapus tampilan organisasi.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat menghapus tampilan organisasi.' }
   }
   sql.exec('DELETE FROM ak_saved_views WHERE id = ?', id)
   logActivity(sql, actorId, 'saved_view.deleted', 'saved_view', id, `Menghapus tampilan laporan "${existing.name}"`, undefined, now)

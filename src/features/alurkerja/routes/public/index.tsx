@@ -9,7 +9,7 @@ export const GET: Handler<Env> = (c) => c.render(
     <main class="hero">
       <p class="eyebrow">SOP &amp; ALUR KERJA TIM</p>
       <h1>{siteTitle(c.get('publicSettings'))}</h1>
-      <p>Kelola SOP berversi, jalankan checklist dengan logika kondisional dan persetujuan berjenjang, serta pantau progres tim dalam satu ruang kerja.</p>
+      <p>Simpan SOP beserta riwayat perubahannya, jalankan daftar tugas yang menyesuaikan jawaban, minta persetujuan bertahap, dan pantau kemajuan tim di satu tempat.</p>
       <a class="button" href={ADMIN_HOME}>Masuk ke aplikasi</a>
     </main>
   </PublicLayout>

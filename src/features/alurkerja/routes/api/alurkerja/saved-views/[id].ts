@@ -10,7 +10,7 @@ export const PUT: Handler<Env> = async (c) => {
   if (!id) return c.json({ error: 'ID tampilan tersimpan tidak valid.' }, 400)
   const body = await c.req.json().catch(() => null)
   const input = parseSavedViewInput(body)
-  if (!input) return c.json({ error: 'Input tampilan tersimpan tidak valid.' }, 400)
+  if (!input) return c.json({ error: 'Data tampilan tersimpan tidak valid.' }, 400)
   const result = await database(c.env).alurkerjaSaveSavedView(user.id, input, id)
   if (!result.ok) return c.json({ error: result.error }, result.status as ContentfulStatusCode)
   return c.json(result.data)

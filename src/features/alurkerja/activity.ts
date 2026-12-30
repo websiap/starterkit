@@ -41,7 +41,7 @@ function actorLabelOf(sql: SqlStorage, actorId: number | null): string {
     "SELECT COALESCE(NULLIF(display_name, ''), username) AS name FROM users WHERE id = ?",
     actorId,
   ).toArray()[0]
-  return (row?.name ?? `User #${actorId}`).slice(0, 160)
+  return (row?.name ?? `Pengguna #${actorId}`).slice(0, 160)
 }
 
 /** Appends one immutable audit row to `ak_activity_log`. Must be called inside a DO write transaction. */

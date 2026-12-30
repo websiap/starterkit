@@ -23,7 +23,7 @@ One name per concept, in code and in the UI.
 | `workflow` | Alur Kerja | Reusable SOP/process template with `draft` and `published` versions. |
 | `workflowVersion` | Versi | Immutable snapshot created on Publish; active runs stay pinned to it. |
 | `task` | Tugas | One step inside a workflow template (or standalone ad-hoc task). |
-| `widget` | Widget | Content/display block (`text`, `image`, `file`, `video`, `page`, `send_email`, `subtasks`, `embed`, `snippet`) or form field (12 types) inside a task. |
+| `widget` | Blok (content), Isian (form field) | Content/display block (`text`, `image`, `file`, `video`, `page`, `send_email`, `subtasks`, `embed`, `snippet`) or form field (12 types) inside a task. |
 | `workflowRun` | Eksekusi | One running or completed instance of a published workflow. |
 | `taskRun` | Tugas Eksekusi | One task inside a workflow run with status, assignees, due date, and form values. |
 | `stopTask` | Tugas Penghenti | Enforces sequential completion: tasks below cannot complete until this task completes. |
@@ -31,7 +31,7 @@ One name per concept, in code and in the UI.
 | `page` | Halaman SOP | Standalone versioned rich-text SOP/policy document (TipTap JSON) with review cycle. |
 | `dataSet` | Data Set | Structured reference table usable for lookup/auto-fill across workflows. |
 | `savedView` | Tampilan Tersimpan | Saved filter/column preset in Reports. |
-| `orgRole` | Peran Organisasi | `admin`, `builder`, `user`, or `guest` (stored in plugin table; mapped to starter `admin`/`member`). |
+| `orgRole` | Peran Organisasi: Admin, Penyusun, Anggota, Tamu | `admin`, `builder`, `user`, or `guest` (stored in plugin table; mapped to starter `admin`/`member`). |
 | `group` | Grup | Named team of accounts for collective role/task assignment. |
 | `job` | Job | Background task row in `ak_jobs` driven by the single Durable Object `alarm` hook. |
 | `apiKey` | Kunci API | Bearer / `X-API-Key` secret (SHA-256 hash only) for `/api/v1/*`. |
@@ -41,7 +41,7 @@ One name per concept, in code and in the UI.
 - All AlurKerja code lives in `src/features/alurkerja/` (and `src/project/`); `Db` methods start with `alurkerja`, migrations start with `alurkerja_`, and tables start with `ak_`.
 - Single-org app: one deployed Worker serves one organization. No multi-tenant SaaS billing/quotas.
 - Access is resolved inside the Durable Object (`server.ts`); a record the user may not see answers 404.
-- UI text and API errors are in Indonesian (`id-ID`). Code, comments, and docs are in English.
+- UI text and API errors are in plain Indonesian (`id-ID`) that a layperson understands: no "field", "widget", "draft", "TipTap", "R2", or a raw value of the code; block, field, and approval names come from the label maps at the end of `contract.ts`. Technical words stay only where the reader builds another system (`/admin/integrations`, incoming triggers, `/api/v1`). Code, comments, and docs are in English.
 - Conditional logic uses a pure TypeScript JSON AST evaluator (never `eval()` or `new Function()`).
 - External `fetch()` calls (webhooks, SMTP, AI/LLM, Google Sheets) never run inside `write(...)`; use `steps(...)` or the single `alarm` hook with `ctx.write(...)` per DB step.
 - File uploads live in Cloudflare R2 (not DO SQLite), with `backupNote` and `userDeleted` cleanup.

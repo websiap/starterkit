@@ -274,7 +274,7 @@ export default function Library() {
     <div className="space-y-6">
       <PageHeader
         title="Pustaka & Folder"
-        description="Kelola folder SOP dan template alur kerja berversi untuk organisasi atau ruang pribadi Anda."
+        description="Simpan alur kerja dan foldernya, untuk organisasi atau untuk Anda sendiri."
         actions={
           canManageCurrent ? (
             <div className="flex flex-wrap gap-2">
@@ -327,7 +327,7 @@ export default function Library() {
       </div>
 
       {!search.trim() && (
-        <nav aria-label="Breadcrumb folder" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+        <nav aria-label="Letak folder" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
           <button
             type="button"
             className={currentFolderId === null ? 'font-medium text-foreground' : 'hover:text-foreground'}
@@ -402,7 +402,7 @@ export default function Library() {
             title="Belum ada alur kerja di lokasi ini"
             description={
               canManageCurrent
-                ? 'Buat alur kerja pertama dari templat siap pakai, atau susun sendiri checklist SOP Anda.'
+                ? 'Buat alur kerja pertama dari templat siap pakai, atau susun sendiri daftar tugasnya.'
                 : 'Belum ada alur kerja terbit di folder ini.'
             }
             action={
@@ -428,10 +428,10 @@ export default function Library() {
                       {wf.publishedVersionNo ? (
                         <Badge variant="default">Terbit v{wf.publishedVersionNo}</Badge>
                       ) : (
-                        <Badge variant="secondary">Draft</Badge>
+                        <Badge variant="secondary">Draf</Badge>
                       )}
                       {wf.publishedVersionNo && wf.hasDraftChanges && (
-                        <Badge variant="outline">Draft diubah</Badge>
+                        <Badge variant="outline">Ada draf baru</Badge>
                       )}
                       {wf.status === 'archived' && <Badge variant="destructive">Arsip</Badge>}
                     </div>
@@ -458,7 +458,7 @@ export default function Library() {
                       <Button asChild size="sm" variant="outline">
                         <Link to={`/app/library/${wf.id}`}>
                           <Pencil className="size-3.5" />
-                          Edit
+                          Ubah
                         </Link>
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => void toggleArchive(wf)}>
@@ -506,7 +506,7 @@ export default function Library() {
             value={folderParentId ?? ''}
             onChange={(e) => setFolderParentId(e.target.value ? Number(e.target.value) : null)}
           >
-            <option value="">(Root {scope === 'org' ? 'Organisasi' : 'Pribadi'})</option>
+            <option value="">(Di luar folder)</option>
             {(lib?.folders ?? [])
               .filter((f) => f.id !== editingFolder?.id)
               .map((f) => (
@@ -520,7 +520,7 @@ export default function Library() {
         open={wfSheetOpen}
         onOpenChange={setWfSheetOpen}
         title="Buat alur kerja baru"
-        description="Setelah dibuat, Anda dapat menyusun daftar tugas, widget, form field, lalu menerbitkannya."
+        description="Setelah dibuat, susun tugas dan isiannya, lalu terbitkan."
         dirty={template !== null || wfTitle.trim().length > 0 || wfDesc.trim().length > 0}
         busy={savingWf}
         submitLabel="Buat alur kerja"
@@ -560,7 +560,7 @@ export default function Library() {
         open={runTarget !== null}
         onOpenChange={(open) => !open && setRunTarget(null)}
         title={`Jalankan: ${runTarget?.title ?? ''}`}
-        description={`Eksekusi baru akan dipin ke versi terbit v${runTarget?.publishedVersionNo ?? 1}.`}
+        description={`Eksekusi ini memakai versi terbit v${runTarget?.publishedVersionNo ?? 1}.`}
         dirty={
           runTarget !== null
           && (runTitle !== runTarget.title || JSON.stringify(roleMap) !== JSON.stringify(initialRoleMap))
@@ -590,7 +590,7 @@ export default function Library() {
         open={deletingFolder !== null}
         onOpenChange={(open) => !open && setDeletingFolder(null)}
         title={`Hapus folder "${deletingFolder?.name ?? ''}"?`}
-        description="Folder hanya bisa dihapus jika sudah tidak memiliki subfolder maupun alur kerja di dalamnya."
+        description="Folder hanya bisa dihapus jika sudah kosong: tanpa folder lain dan tanpa alur kerja."
         confirmLabel="Hapus folder"
         destructive
         onConfirm={confirmDeleteFolder}

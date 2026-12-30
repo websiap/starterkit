@@ -83,7 +83,7 @@ export function Telegram() {
         />
       )}
       <p className="text-xs break-words text-muted-foreground">
-        Pesan berisi judul yang sama dengan lonceng notifikasi (nama tugas dan eksekusi) dan tautannya, tanpa nilai field. Isinya melewati server Telegram.
+        Pesan berisi judul yang sama dengan lonceng notifikasi (nama tugas dan eksekusi) dan tautannya, tanpa jawaban isian. Isinya melewati server Telegram.
       </p>
       <FormSheet
         open={open}

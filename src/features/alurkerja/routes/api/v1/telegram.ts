@@ -13,7 +13,7 @@ type Update = { message?: { text?: string; chat?: { id?: number; type?: string; 
  * `/stop` reach the database: anyone on Telegram may write to the bot.
  */
 export const POST: Handler<Env> = async (c) => {
-  if (!settingsKeyUsable(c.env.SETTINGS_KEY)) return c.json({ error: 'SETTINGS_KEY belum diatur di server.' }, 500)
+  if (!settingsKeyUsable(c.env.SETTINGS_KEY)) return c.json({ error: 'Kunci rahasia aplikasi (SETTINGS_KEY) belum dipasang di server. Minta pemasang aplikasi untuk mengisinya.' }, 500)
   const given = c.req.header('X-Telegram-Bot-Api-Secret-Token') ?? ''
   // Hashes are compared, so the time it takes says nothing about the secret.
   if (await hashToken(given) !== await hashToken(await telegramWebhookSecret(c.env.SETTINGS_KEY))) return c.json({ error: 'Tidak diizinkan.' }, 401)

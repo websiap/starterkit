@@ -392,7 +392,7 @@ describe('AlurKerja Phase 2 — Conditional Logic AST, Diff, Approvals, Permissi
       },
     })
     expect(badPage.status).toBe(400)
-    expect((await badPage.json<{ error: string }>()).error).toBe('Format dokumen SOP tidak valid.')
+    expect((await badPage.json<{ error: string }>()).error).toBe('Isi dokumen SOP tidak valid.')
 
     // Create org folder and SOP page inside it
     const folder = await (

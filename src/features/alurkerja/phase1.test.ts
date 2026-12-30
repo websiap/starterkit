@@ -268,7 +268,7 @@ describe('AlurKerja Phase 1 — Library, Builder, Runs & My Work (TC-02..TC-05)'
       body: { title: 'Duplikat', emoji: '', description: '', scope: 'org', folderId: null, draft: dupSchema },
     })
     expect(dupRes.status).toBe(400)
-    expect((await dupRes.json<{ error: string }>()).error).toBe('Kunci field duplikat atau tidak valid.')
+    expect((await dupRes.json<{ error: string }>()).error).toBe('Kode isian harus berbeda untuk setiap isian, dan hanya memakai huruf kecil, angka, dan garis bawah.')
 
     // Create empty workflow -> publish fails
     const emptyWf = await (
@@ -384,7 +384,7 @@ describe('AlurKerja Phase 1 — Library, Builder, Runs & My Work (TC-02..TC-05)'
       cookie: adminCookie,
     })
     expect(missingReq.status).toBe(400)
-    expect((await missingReq.json<{ error: string }>()).error).toBe('Isi semua field wajib sebelum menyelesaikan tugas.')
+    expect((await missingReq.json<{ error: string }>()).error).toBe('Lengkapi semua isian wajib sebelum menyelesaikan tugas.')
 
     // Fill required fields for t1, complete t1
     await call(`/api/alurkerja/runs/${run.id}/values`, {

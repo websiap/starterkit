@@ -91,13 +91,13 @@ function makeR2Key(prefix: string, filename: string): string {
 export async function handleFileUpload(c: Context<Env>): Promise<Response> {
   const user = c.get('user')!
   const form = await c.req.formData().catch(() => null)
-  if (!form) return c.json({ error: 'Input unggahan tidak valid.' }, 400)
+  if (!form) return c.json({ error: 'Data unggahan tidak valid.' }, 400)
 
   const file = form.get('file')
   if (!(file instanceof File)) return c.json({ error: 'Pilih file yang akan diunggah.' }, 400)
 
   const target = parseFileUploadTarget(form)
-  if (!target) return c.json({ error: 'Target unggahan file tidak valid.' }, 400)
+  if (!target) return c.json({ error: 'Tempat menyimpan file tidak valid.' }, 400)
 
   const db = database(c.env)
   const prepared = await db.alurkerjaPrepareFileUpload(user.id, target)

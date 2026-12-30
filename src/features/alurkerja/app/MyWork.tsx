@@ -254,7 +254,7 @@ export default function MyWork() {
                               {item.isStop && (
                                 <Badge variant="secondary" className="gap-1 text-[11px]">
                                   <Hand className="size-3" />
-                                  Stop
+                                  Penghenti
                                 </Badge>
                               )}
                             </div>

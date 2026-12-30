@@ -19,7 +19,7 @@ export function RoleSelects({ slots, value, onChange }: { slots: RoleSlot[]; val
   if (!slots.length) return null
   return (
     <div className="space-y-3">
-      <Label>Penugasan Peran (Role Assignment)</Label>
+      <Label>Siapa yang mengisi tiap peran</Label>
       {slots.map((slot) => (
         <div key={slot.key} className="space-y-1">
           <Label htmlFor={`slot-${slot.key}`} className="text-xs text-muted-foreground">{slot.label}</Label>
@@ -35,7 +35,7 @@ export function RoleSelects({ slots, value, onChange }: { slots: RoleSlot[]; val
               onChange(next)
             }}
           >
-            <option value="">(Gunakan penanggung jawab default / pemulai)</option>
+            <option value="">(Penanggung jawab bawaan, atau yang memulai)</option>
             {(directory?.groups ?? []).length > 0 && (
               <optgroup label="Grup">
                 {directory!.groups.map((g) => (

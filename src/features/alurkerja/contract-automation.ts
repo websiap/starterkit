@@ -286,7 +286,7 @@ export function parseWebhookInput(body: unknown): Parsed<WebhookInput> {
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   if (!name || name.length > 80) return { ok: false, error: 'Nama webhook wajib diisi (maksimal 80 karakter).' }
   const url = webhookUrl(body.url)
-  if (!url) return { ok: false, error: 'URL webhook harus berupa alamat https publik.' }
+  if (!url) return { ok: false, error: 'Alamat tujuan webhook harus diawali https:// dan bisa dibuka dari internet.' }
   const events = WEBHOOK_EVENTS.filter((event) => Array.isArray(body.events) && body.events.includes(event))
   if (!events.length) return { ok: false, error: 'Pilih minimal satu kejadian.' }
   return { ok: true, data: { name, url, events, active: body.active !== false } }
@@ -318,5 +318,5 @@ export function parseBotToken(body: unknown): Parsed<{ token: string; botId: str
   const match = BOT_TOKEN.exec(token)
   return match
     ? { ok: true, data: { token, botId: match[1]! } }
-    : { ok: false, error: 'Token bot berbentuk 123456:ABC-DEF... dari @BotFather.' }
+    : { ok: false, error: 'Token bot tidak benar. Salin dari @BotFather; bentuknya 123456:ABC-DEF...' }
 }

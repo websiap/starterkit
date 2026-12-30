@@ -15,7 +15,7 @@ import { consent } from './tools'
 const BOTH: McpScope[] = ['mcp:read', 'mcp:write']
 const READ_TOOLS = ['dataSetList', 'dataSetQuery', 'myWork', 'pageGet', 'pageSearch', 'runGet', 'runList', 'workflowGet', 'workflowList'].map(name => `alurkerja.${name}`)
 const WRITE_TOOLS = ['approvalDecide', 'commentAdd', 'runStart', 'taskComplete', 'taskCreate', 'taskUpdateFields'].map(name => `alurkerja.${name}`)
-const GUEST_ERROR = 'Akses MCP tidak tersedia untuk peran Guest.'
+const GUEST_ERROR = 'Peran Tamu tidak bisa menghubungkan aplikasi AI (MCP).'
 
 type Account = { id: number; cookie: string; caller: ToolCaller }
 type ToolTask = {
@@ -160,7 +160,7 @@ describe('alurkerja tools: work of a permitted account (TC-13)', () => {
     const at = { runId: started.id }
 
     // Rules of the runner: required field, Stop Task, unknown field, value outside the Data Set, approval by its own tool.
-    expect(await run(nadia, 'taskComplete', { ...at, taskKey: 't_isi' })).toEqual({ ok: false, code: 'invalid_request', message: 'Isi semua field wajib sebelum menyelesaikan tugas.' })
+    expect(await run(nadia, 'taskComplete', { ...at, taskKey: 't_isi' })).toEqual({ ok: false, code: 'invalid_request', message: 'Lengkapi semua isian wajib sebelum menyelesaikan tugas.' })
     expect(await run(nadia, 'taskComplete', { ...at, taskKey: 't_rahasia' })).toMatchObject({ ok: false, message: 'Selesaikan tugas penghenti di atas terlebih dahulu.' })
     expect(await run(nadia, 'taskUpdateFields', { ...at, values: { tidak_ada: 'x' } })).toMatchObject({ ok: false, code: 'invalid_request' })
     expect(await run(nadia, 'taskUpdateFields', { ...at, values: { kota: 'Paris' } })).toMatchObject({ ok: false, code: 'invalid_request' })

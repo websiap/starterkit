@@ -68,7 +68,7 @@ function sharedTask(sql: SqlStorage, actorId: number, runId: number, taskKey: st
   }
   if (task.kind !== 'task') return { ok: false, status: 400, error: 'Tugas persetujuan tidak bisa dibagikan lewat tautan publik.' }
   if (task.permissions?.mode === 'restricted') return { ok: false, status: 400, error: 'Tugas terbatas tidak bisa dibagikan lewat tautan publik.' }
-  if (!publicFields(task).length) return { ok: false, status: 400, error: 'Tugas ini tidak punya field yang bisa diisi lewat tautan publik.' }
+  if (!publicFields(task).length) return { ok: false, status: 400, error: 'Tugas ini tidak punya isian yang bisa diisi lewat tautan publik.' }
   return { ok: true, data: { actor, run: run.data, task, status: taskRun.isHidden ? 'hidden' : taskRun.status } }
 }
 
@@ -90,7 +90,7 @@ export function createLink(sql: SqlStorage, actorId: number, input: LinkInput, t
       const values = startValues(sql, startable.data)
       if (!values.ok) return values
       if (!formTask(startable.data, values.data)) {
-        return { ok: false, status: 400, error: 'Alur ini belum punya tugas awal dengan field yang bisa diisi publik.' }
+        return { ok: false, status: 400, error: 'Alur ini belum punya tugas awal dengan isian yang bisa diisi publik.' }
       }
     }
     workflowId = input.workflowId!

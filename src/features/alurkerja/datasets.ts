@@ -226,7 +226,7 @@ export function saveDataSet(
     return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }
   }
   if (actor.orgRole !== 'admin' && actor.orgRole !== 'builder') {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengelola Data Set.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengelola Data Set.' }
   }
 
   const dup = sql.exec<{ id: number }>(
@@ -278,7 +278,7 @@ export function deleteDataSet(sql: SqlStorage, actorId: number, id: number, now 
     return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }
   }
   if (actor.orgRole !== 'admin' && actor.orgRole !== 'builder') {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat menghapus Data Set.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat menghapus Data Set.' }
   }
   const existing = queryDataSetRow(sql, id)
   if (!existing) return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }
@@ -303,7 +303,7 @@ export function saveDataSetRow(
     return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }
   }
   if (actor.orgRole !== 'admin' && actor.orgRole !== 'builder') {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengubah baris Data Set.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengubah baris Data Set.' }
   }
   const ds = queryDataSetRow(sql, dataSetId)
   if (!ds) return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }
@@ -393,7 +393,7 @@ export function deleteDataSetRow(
     return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }
   }
   if (actor.orgRole !== 'admin' && actor.orgRole !== 'builder') {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat menghapus baris Data Set.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat menghapus baris Data Set.' }
   }
   const existing = sql.exec<{ id: number }>(
     'SELECT id FROM ak_data_set_rows WHERE id = ? AND data_set_id = ?',
@@ -420,7 +420,7 @@ export function previewDataSetImport(
     return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }
   }
   if (actor.orgRole !== 'admin' && actor.orgRole !== 'builder') {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengimpor Data Set.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengimpor Data Set.' }
   }
   const ds = queryDataSetRow(sql, dataSetId)
   if (!ds) return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }
@@ -449,7 +449,7 @@ export function commitDataSetImport(
     return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }
   }
   if (actor.orgRole !== 'admin' && actor.orgRole !== 'builder') {
-    return { ok: false, status: 403, error: 'Hanya Admin atau Builder yang dapat mengimpor Data Set.' }
+    return { ok: false, status: 403, error: 'Hanya Admin atau Penyusun yang dapat mengimpor Data Set.' }
   }
   const ds = queryDataSetRow(sql, dataSetId)
   if (!ds) return { ok: false, status: 404, error: 'Data Set tidak ditemukan.' }

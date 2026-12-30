@@ -200,7 +200,7 @@ describe('AlurKerja Phase 3 — R2 Files, Data Sets, Reports, Realtime Collabora
       body: {},
     })
     expect(completeBefore.status).toBe(400)
-    expect((await completeBefore.json<{ error: string }>()).error).toBe('Isi semua field wajib sebelum menyelesaikan tugas.')
+    expect((await completeBefore.json<{ error: string }>()).error).toBe('Lengkapi semua isian wajib sebelum menyelesaikan tugas.')
 
     // Guest uploads PDF to assigned task's `file_upload` field
     const runFileForm = new FormData()

@@ -10,9 +10,9 @@ export type OrgRole = (typeof ORG_ROLES)[number]
 
 export const ORG_ROLE_LABELS: Record<OrgRole, string> = {
   admin: 'Admin',
-  builder: 'Builder',
-  user: 'User',
-  guest: 'Guest',
+  builder: 'Penyusun',
+  user: 'Anggota',
+  guest: 'Tamu',
 }
 
 export type OrgMembership = {
@@ -649,36 +649,36 @@ function parseApprovalConfig(raw: unknown): ApprovalConfig | null | undefined {
 function parseLogicRules(raw: unknown): { ok: true; rules: LogicRuleV1[] } | { ok: false; error: string } {
   if (raw === undefined || raw === null) return { ok: true, rules: [] }
   if (!Array.isArray(raw) || raw.length > 100) {
-    return { ok: false, error: 'Daftar aturan logika tidak valid.' }
+    return { ok: false, error: 'Daftar aturan tidak valid.' }
   }
   const ids = new Set<string>()
   const rules: LogicRuleV1[] = []
   for (const item of raw) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      return { ok: false, error: 'Aturan logika tidak valid.' }
+      return { ok: false, error: 'Aturan tidak valid.' }
     }
     const obj = item as Record<string, unknown>
     const id = typeof obj.id === 'string' ? obj.id.trim() : ''
     if (!KEY_RE.test(id) || ids.has(id)) {
-      return { ok: false, error: 'ID aturan logika duplikat atau tidak valid.' }
+      return { ok: false, error: 'Ada aturan yang tercatat dua kali. Hapus salah satunya.' }
     }
     const match = obj.match === 'any' ? 'any' : obj.match === 'all' ? 'all' : null
-    if (!match) return { ok: false, error: 'Mode cocok aturan logika harus all (AND) atau any (OR).' }
+    if (!match) return { ok: false, error: 'Pilih apakah aturan berlaku saat semua atau salah satu kondisi cocok.' }
     const note = typeof obj.note === 'string' ? obj.note.trim().slice(0, 200) : undefined
 
     if (!Array.isArray(obj.conditions) || obj.conditions.length === 0 || obj.conditions.length > 20) {
-      return { ok: false, error: 'Aturan logika membutuhkan minimal satu kondisi.' }
+      return { ok: false, error: 'Setiap aturan membutuhkan minimal satu kondisi.' }
     }
     const conditions: LogicCondition[] = []
     for (const c of obj.conditions) {
       if (!c || typeof c !== 'object' || Array.isArray(c)) {
-        return { ok: false, error: 'Kondisi logika tidak valid.' }
+        return { ok: false, error: 'Kondisi pada aturan tidak valid.' }
       }
       const cond = c as Record<string, unknown>
       const fieldKey = typeof cond.fieldKey === 'string' ? cond.fieldKey.trim() : ''
       const op = cond.op as LogicOp
       if (!FIELD_KEY_RE.test(fieldKey) || !(LOGIC_OPS as readonly string[]).includes(op)) {
-        return { ok: false, error: 'Field atau operator kondisi logika tidak valid.' }
+        return { ok: false, error: 'Isian atau pembanding pada kondisi aturan tidak valid.' }
       }
       let value: string | number | string[] | null | undefined = undefined
       if (cond.value !== undefined && cond.value !== null) {
@@ -687,26 +687,26 @@ function parseLogicRules(raw: unknown): { ok: true; rules: LogicRuleV1[] } | { o
         else if (Array.isArray(cond.value) && cond.value.every((x) => typeof x === 'string')) {
           value = (cond.value as string[]).map((x) => x.trim()).filter(Boolean).slice(0, 50)
         } else {
-          return { ok: false, error: 'Nilai pembanding kondisi logika tidak valid.' }
+          return { ok: false, error: 'Nilai pembanding pada kondisi aturan tidak valid.' }
         }
       }
       conditions.push({ fieldKey, op, ...(value !== undefined ? { value } : {}) })
     }
 
     if (!Array.isArray(obj.actions) || obj.actions.length === 0 || obj.actions.length > 30) {
-      return { ok: false, error: 'Aturan logika membutuhkan minimal satu aksi.' }
+      return { ok: false, error: 'Setiap aturan membutuhkan minimal satu aksi.' }
     }
     const actions: LogicAction[] = []
     for (const a of obj.actions) {
       if (!a || typeof a !== 'object' || Array.isArray(a)) {
-        return { ok: false, error: 'Aksi logika tidak valid.' }
+        return { ok: false, error: 'Aksi pada aturan tidak valid.' }
       }
       const act = a as Record<string, unknown>
       const effect = act.effect === 'show' ? 'show' : act.effect === 'hide' ? 'hide' : null
       const targetType = act.targetType === 'field' ? 'field' : act.targetType === 'task' ? 'task' : null
       const targetKey = typeof act.targetKey === 'string' ? act.targetKey.trim() : ''
       if (!effect || !targetType || !KEY_RE.test(targetKey)) {
-        return { ok: false, error: 'Target aksi logika tidak valid.' }
+        return { ok: false, error: 'Isian atau tugas yang dituju aturan tidak valid.' }
       }
       actions.push({ effect, targetType, targetKey })
     }
@@ -742,11 +742,11 @@ export type SchemaParseResult =
 /** Strictly validates a `WorkflowSchemaV1` draft/version document. Pure TS; never imports TipTap. */
 export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, error: 'Struktur alur kerja tidak valid.' }
+    return { ok: false, error: 'Isi alur kerja tidak valid.' }
   }
   const obj = raw as Record<string, unknown>
   if (obj.schemaVersion !== undefined && obj.schemaVersion !== 1) {
-    return { ok: false, error: 'Versi skema alur kerja tidak didukung.' }
+    return { ok: false, error: 'Versi alur kerja ini tidak didukung aplikasi.' }
   }
 
   // Role slots
@@ -758,18 +758,18 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
   const slotKeys = new Set<string>()
   for (const item of rawSlots) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      return { ok: false, error: 'Slot peran tidak valid.' }
+      return { ok: false, error: 'Peran tidak valid.' }
     }
     const slot = item as Record<string, unknown>
     const key = typeof slot.key === 'string' ? slot.key.trim() : ''
     const label = typeof slot.label === 'string' ? slot.label.trim() : ''
     if (!KEY_RE.test(key) || slotKeys.has(key) || !label || label.length > 80) {
-      return { ok: false, error: 'Slot peran duplikat atau tidak valid.' }
+      return { ok: false, error: 'Ada peran yang sama dua kali atau tidak valid.' }
     }
     let defaultAssignee: PrincipalRef | null = null
     if (slot.defaultAssignee !== undefined && slot.defaultAssignee !== null) {
       const parsed = parsePrincipalRef(slot.defaultAssignee)
-      if (!parsed) return { ok: false, error: 'Penanggung jawab default peran tidak valid.' }
+      if (!parsed) return { ok: false, error: 'Penanggung jawab bawaan peran tidak valid.' }
       defaultAssignee = parsed
     }
     slotKeys.add(key)
@@ -800,7 +800,7 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
     const taskKey = typeof t.key === 'string' ? t.key.trim() : ''
     const title = typeof t.title === 'string' ? t.title.trim() : ''
     if (!KEY_RE.test(taskKey) || taskKeys.has(taskKey)) {
-      return { ok: false, error: 'Kunci tugas duplikat atau tidak valid.' }
+      return { ok: false, error: 'Ada tugas yang tercatat dua kali atau tidak valid.' }
     }
     if (!title || title.length > 200) {
       return { ok: false, error: 'Judul tugas wajib diisi (maksimal 200 karakter).' }
@@ -809,7 +809,7 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
     const isStop = Boolean(t.isStop)
     const roleSlotKey = typeof t.roleSlotKey === 'string' && t.roleSlotKey.trim() ? t.roleSlotKey.trim() : null
     if (roleSlotKey && !slotKeys.has(roleSlotKey)) {
-      return { ok: false, error: 'Slot peran pada tugas tidak ditemukan.' }
+      return { ok: false, error: 'Peran pada tugas tidak ditemukan.' }
     }
     const defaultAssignees = t.defaultAssignees === undefined ? [] : parsePrincipalList(t.defaultAssignees)
     if (!defaultAssignees) {
@@ -825,7 +825,7 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
     }
     const approval = parseApprovalConfig(t.approval)
     if (approval === undefined) {
-      return { ok: false, error: 'Konfigurasi persetujuan tugas tidak valid.' }
+      return { ok: false, error: 'Pengaturan persetujuan tugas tidak valid.' }
     }
     if (kind === 'approval' && !approval) {
       return { ok: false, error: 'Tugas persetujuan memerlukan minimal satu tahap penyetuju.' }
@@ -833,27 +833,27 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
 
     const rawWidgets = t.widgets === undefined ? [] : t.widgets
     if (!Array.isArray(rawWidgets) || rawWidgets.length > 80) {
-      return { ok: false, error: 'Daftar widget tugas tidak valid.' }
+      return { ok: false, error: 'Isi tugas tidak valid.' }
     }
 
     const widgets: WorkflowWidgetV1[] = []
     for (const rawWidget of rawWidgets) {
       if (!rawWidget || typeof rawWidget !== 'object' || Array.isArray(rawWidget)) {
-        return { ok: false, error: 'Widget tidak valid.' }
+        return { ok: false, error: 'Blok tidak valid.' }
       }
       const w = rawWidget as Record<string, unknown>
       if (w.kind === 'field') {
         const key = typeof w.key === 'string' ? w.key.trim() : ''
         if (!FIELD_KEY_RE.test(key) || fieldKeys.has(key)) {
-          return { ok: false, error: 'Kunci field duplikat atau tidak valid.' }
+          return { ok: false, error: 'Kode isian harus berbeda untuk setiap isian, dan hanya memakai huruf kecil, angka, dan garis bawah.' }
         }
         const type = w.type as FormFieldType
         if (!(FORM_FIELD_TYPES as readonly string[]).includes(type)) {
-          return { ok: false, error: 'Jenis form field tidak didukung.' }
+          return { ok: false, error: 'Jenis isian tidak didukung.' }
         }
         const label = typeof w.label === 'string' ? w.label.trim() : ''
         if (!label || label.length > 160) {
-          return { ok: false, error: 'Label form field wajib diisi.' }
+          return { ok: false, error: 'Nama isian wajib diisi.' }
         }
         const required = Boolean(w.required)
         const placeholder = typeof w.placeholder === 'string' ? w.placeholder.trim().slice(0, 200) : undefined
@@ -868,7 +868,7 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
             const dsId = typeof lk.dataSetId === 'number' && Number.isSafeInteger(lk.dataSetId) && lk.dataSetId > 0 ? lk.dataSetId : null
             const colKey = typeof lk.columnKey === 'string' ? lk.columnKey.trim() : ''
             if (!dsId || !FIELD_KEY_RE.test(colKey)) {
-              return { ok: false, error: 'Referensi Data Set pada dropdown tidak valid.' }
+              return { ok: false, error: 'Data Set untuk pilihan tunggal tidak valid.' }
             }
             dataSetLookup = { dataSetId: dsId, columnKey: colKey }
           }
@@ -880,11 +880,11 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
               .slice(0, 200)
           }
           if (!dataSetLookup && (!options || !options.length)) {
-            return { ok: false, error: 'Tambahkan minimal satu opsi atau pilih Data Set pada dropdown.' }
+            return { ok: false, error: 'Tambahkan minimal satu pilihan atau pilih Data Set pada isian pilihan tunggal.' }
           }
         } else if (type === 'multi_choice') {
           if (!Array.isArray(w.options)) {
-            return { ok: false, error: 'Field pilihan membutuhkan daftar opsi.' }
+            return { ok: false, error: 'Isian pilihan membutuhkan daftar pilihan.' }
           }
           options = w.options
             .filter((opt): opt is string => typeof opt === 'string')
@@ -892,25 +892,25 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
             .filter(Boolean)
             .slice(0, 200)
           if (!options.length) {
-            return { ok: false, error: 'Tambahkan minimal satu opsi pada field pilihan.' }
+            return { ok: false, error: 'Tambahkan minimal satu pilihan pada isian pilihan.' }
           }
         }
         if (type === 'table') {
           if (!Array.isArray(w.columns) || w.columns.length === 0 || w.columns.length > 20) {
-            return { ok: false, error: 'Field tabel membutuhkan minimal satu kolom.' }
+            return { ok: false, error: 'Isian tabel membutuhkan minimal satu kolom.' }
           }
           const colKeys = new Set<string>()
           columns = []
           for (const rc of w.columns) {
             if (!rc || typeof rc !== 'object' || Array.isArray(rc)) {
-              return { ok: false, error: 'Definisi kolom tabel tidak valid.' }
+              return { ok: false, error: 'Pengaturan kolom tabel tidak valid.' }
             }
             const col = rc as Record<string, unknown>
             const colKey = typeof col.key === 'string' ? col.key.trim() : ''
             const colLabel = typeof col.label === 'string' ? col.label.trim() : ''
             const colType = col.type === 'number' ? 'number' : col.type === 'text' ? 'text' : null
             if (!FIELD_KEY_RE.test(colKey) || colKeys.has(colKey) || !colLabel || colLabel.length > 80 || !colType) {
-              return { ok: false, error: 'Kolom tabel duplikat atau tidak valid.' }
+              return { ok: false, error: 'Kode kolom tabel harus berbeda untuk setiap kolom, dan hanya memakai huruf kecil, angka, dan garis bawah.' }
             }
             colKeys.add(colKey)
             columns.push({ key: colKey, label: colLabel, type: colType })
@@ -933,27 +933,27 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
       } else if (w.kind === 'content') {
         const key = typeof w.key === 'string' ? w.key.trim() : ''
         if (!KEY_RE.test(key) || widgetKeys.has(key)) {
-          return { ok: false, error: 'Kunci widget duplikat atau tidak valid.' }
+          return { ok: false, error: 'Ada blok yang tercatat dua kali atau tidak valid.' }
         }
         const type = w.type as ContentWidgetType
         if (!(CONTENT_WIDGET_TYPES as readonly string[]).includes(type)) {
-          return { ok: false, error: 'Jenis widget konten tidak didukung.' }
+          return { ok: false, error: 'Jenis blok tidak didukung.' }
         }
         const label = typeof w.label === 'string' && w.label.trim() ? w.label.trim().slice(0, 160) : undefined
         widgetKeys.add(key)
 
         if (type === 'text') {
           const doc = parseRichDoc(w.doc)
-          if (!doc) return { ok: false, error: 'Format teks kaya tidak valid.' }
+          if (!doc) return { ok: false, error: 'Isi teks tidak valid.' }
           widgets.push({ kind: 'content', type: 'text', key, ...(label ? { label } : {}), doc })
         } else if (type === 'image') {
           const url = safeHttpUrl(w.url)
-          if (!url) return { ok: false, error: 'URL gambar harus berupa tautan http(s) yang valid.' }
+          if (!url) return { ok: false, error: 'Alamat gambar harus diawali http:// atau https://.' }
           const alt = typeof w.alt === 'string' ? w.alt.trim().slice(0, 200) : undefined
           widgets.push({ kind: 'content', type: 'image', key, ...(label ? { label } : {}), url, ...(alt ? { alt } : {}) })
         } else if (type === 'file') {
           const fileId = typeof w.fileId === 'number' && Number.isSafeInteger(w.fileId) && w.fileId > 0 ? w.fileId : null
-          if (!fileId) return { ok: false, error: 'Unggah file terlebih dahulu untuk widget file.' }
+          if (!fileId) return { ok: false, error: 'Unggah file terlebih dahulu untuk blok file.' }
           const filename = typeof w.filename === 'string' && w.filename.trim() ? w.filename.trim().slice(0, 200) : undefined
           const contentType = typeof w.contentType === 'string' && w.contentType.trim() ? w.contentType.trim().slice(0, 120) : undefined
           const sizeBytes = typeof w.sizeBytes === 'number' && Number.isSafeInteger(w.sizeBytes) && w.sizeBytes > 0 ? w.sizeBytes : undefined
@@ -969,27 +969,27 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
           })
         } else if (type === 'video') {
           const url = safeHttpUrl(w.url)
-          if (!url) return { ok: false, error: 'URL video harus berupa tautan http(s) yang valid.' }
+          if (!url) return { ok: false, error: 'Alamat video harus diawali http:// atau https://.' }
           widgets.push({ kind: 'content', type: 'video', key, ...(label ? { label } : {}), url })
         } else if (type === 'embed') {
           const url = safeEmbedUrl(w.url)
-          if (!url) return { ok: false, error: 'URL embed harus HTTPS dari penyedia yang diizinkan (YouTube, Vimeo, Loom, Figma, Google Docs/Drive, Miro, Canva).' }
+          if (!url) return { ok: false, error: 'Alamat sematan harus diawali https:// dan berasal dari layanan yang didukung (YouTube, Vimeo, Loom, Figma, Google Docs/Drive, Miro, Canva).' }
           widgets.push({ kind: 'content', type: 'embed', key, ...(label ? { label } : {}), url })
         } else if (type === 'subtasks') {
           if (!Array.isArray(w.items) || w.items.length === 0 || w.items.length > 50) {
-            return { ok: false, error: 'Widget sub-tugas membutuhkan minimal satu item.' }
+            return { ok: false, error: 'Daftar sub-tugas membutuhkan minimal satu sub-tugas.' }
           }
           const subKeys = new Set<string>()
           const items: SubtaskItem[] = []
           for (const rawItem of w.items) {
             if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
-              return { ok: false, error: 'Item sub-tugas tidak valid.' }
+              return { ok: false, error: 'Sub-tugas tidak valid.' }
             }
             const item = rawItem as Record<string, unknown>
             const subKey = typeof item.key === 'string' ? item.key.trim() : ''
             const subLabel = typeof item.label === 'string' ? item.label.trim() : ''
             if (!KEY_RE.test(subKey) || subKeys.has(subKey) || !subLabel || subLabel.length > 200) {
-              return { ok: false, error: 'Item sub-tugas duplikat atau kosong.' }
+              return { ok: false, error: 'Ada sub-tugas yang kosong atau tercatat dua kali.' }
             }
             subKeys.add(subKey)
             items.push({ key: subKey, label: subLabel })
@@ -997,12 +997,12 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
           widgets.push({ kind: 'content', type: 'subtasks', key, ...(label ? { label } : {}), items })
         } else if (type === 'snippet') {
           if (typeof w.template !== 'string' || w.template.length > 4000) {
-            return { ok: false, error: 'Template snippet maksimal 4.000 karakter.' }
+            return { ok: false, error: 'Teks otomatis maksimal 4.000 karakter.' }
           }
           widgets.push({ kind: 'content', type: 'snippet', key, ...(label ? { label } : {}), template: w.template })
         } else if (type === 'page') {
           const pageId = typeof w.pageId === 'number' && Number.isSafeInteger(w.pageId) && w.pageId > 0 ? w.pageId : null
-          if (!pageId) return { ok: false, error: 'Pilih halaman SOP yang valid untuk widget halaman.' }
+          if (!pageId) return { ok: false, error: 'Pilih halaman SOP untuk blok halaman SOP.' }
           widgets.push({ kind: 'content', type: 'page', key, ...(label ? { label } : {}), pageId })
         } else if (type === 'send_email') {
           const part = (value: unknown, max: number) => (value === undefined ? '' : typeof value === 'string' && value.length <= max ? value.trim() : null)
@@ -1010,7 +1010,7 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
           const subject = part(w.subject, 200)
           const body = part(w.body, 10_000)
           if (to === null || subject === null || body === null) {
-            return { ok: false, error: 'Widget email: penerima maksimal 1.000, subjek 200, dan isi 10.000 karakter.' }
+            return { ok: false, error: 'Blok email: penerima maksimal 1.000, subjek 200, dan isi 10.000 karakter.' }
           }
           widgets.push({
             kind: 'content', type: 'send_email', key, ...(label ? { label } : {}),
@@ -1018,7 +1018,7 @@ export function parseWorkflowSchema(raw: unknown): SchemaParseResult {
           })
         }
       } else {
-        return { ok: false, error: 'Jenis widget tidak dikenal.' }
+        return { ok: false, error: 'Jenis blok tidak dikenal.' }
       }
     }
 
@@ -1064,7 +1064,7 @@ export function parseStoredSchema(raw: string): WorkflowSchemaV1 {
 
 export function parseWorkflowSaveInput(body: unknown): { ok: true; data: WorkflowSaveInput } | { ok: false; error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return { ok: false, error: 'Input alur kerja tidak valid.' }
+    return { ok: false, error: 'Data alur kerja tidak valid.' }
   }
   const data = body as Record<string, unknown>
   const title = typeof data.title === 'string' ? data.title.trim() : ''
@@ -1074,7 +1074,7 @@ export function parseWorkflowSaveInput(body: unknown): { ok: true; data: Workflo
   const emoji = typeof data.emoji === 'string' ? data.emoji.trim().slice(0, 16) : ''
   const description = typeof data.description === 'string' ? data.description.trim().slice(0, 1000) : ''
   const scope: LibraryScope = data.scope === 'private' ? 'private' : data.scope === 'org' ? 'org' : ('' as LibraryScope)
-  if (!scope) return { ok: false, error: 'Cakupan alur kerja harus org atau private.' }
+  if (!scope) return { ok: false, error: 'Pilih apakah alur kerja ini milik organisasi atau pribadi.' }
 
   let folderId: number | null = null
   if (data.folderId !== undefined && data.folderId !== null) {
@@ -1149,7 +1149,7 @@ export function parseApprovalDecisionInput(body: unknown): ApprovalDecisionInput
 
 export function parsePageSaveInput(body: unknown): { ok: true; data: PageSaveInput } | { ok: false; error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return { ok: false, error: 'Input halaman SOP tidak valid.' }
+    return { ok: false, error: 'Data halaman SOP tidak valid.' }
   }
   const data = body as Record<string, unknown>
   const title = typeof data.title === 'string' ? data.title.trim() : ''
@@ -1157,7 +1157,7 @@ export function parsePageSaveInput(body: unknown): { ok: true; data: PageSaveInp
     return { ok: false, error: 'Judul halaman SOP wajib diisi (maksimal 160 karakter).' }
   }
   const scope: LibraryScope = data.scope === 'private' ? 'private' : data.scope === 'org' ? 'org' : ('' as LibraryScope)
-  if (!scope) return { ok: false, error: 'Cakupan halaman SOP harus org atau private.' }
+  if (!scope) return { ok: false, error: 'Pilih apakah halaman SOP ini milik organisasi atau pribadi.' }
 
   let folderId: number | null = null
   if (data.folderId !== undefined && data.folderId !== null) {
@@ -1169,14 +1169,14 @@ export function parsePageSaveInput(body: unknown): { ok: true; data: PageSaveInp
 
   const content = parseRichDoc(data.content)
   if (!content) {
-    return { ok: false, error: 'Format dokumen SOP tidak valid.' }
+    return { ok: false, error: 'Isi dokumen SOP tidak valid.' }
   }
 
   let reviewCycleDays: number | null = null
   if (data.reviewCycleDays !== undefined && data.reviewCycleDays !== null && data.reviewCycleDays !== '') {
     const days = Number(data.reviewCycleDays)
     if (!Number.isInteger(days) || days < 7 || days > 3650) {
-      return { ok: false, error: 'Siklus review harus antara 7 sampai 3650 hari.' }
+      return { ok: false, error: 'Jarak tinjau ulang harus antara 7 sampai 3650 hari.' }
     }
     reviewCycleDays = days
   }
@@ -1239,15 +1239,15 @@ export function validateFieldValue(
       return { ok: true, value: v || null }
     }
     case 'email': {
-      if (typeof raw !== 'string') return { ok: false, error: `Format email pada "${field.label}" tidak valid.` }
+      if (typeof raw !== 'string') return { ok: false, error: `Alamat email pada "${field.label}" tidak valid.` }
       const v = raw.trim().toLowerCase()
       if (!v) return { ok: true, value: null }
-      if (v.length > 254 || !EMAIL_RE.test(v)) return { ok: false, error: `Format email pada "${field.label}" tidak valid.` }
+      if (v.length > 254 || !EMAIL_RE.test(v)) return { ok: false, error: `Alamat email pada "${field.label}" tidak valid.` }
       return { ok: true, value: v }
     }
     case 'website': {
       const url = safeHttpUrl(raw)
-      if (!url) return { ok: false, error: `URL pada "${field.label}" tidak valid.` }
+      if (!url) return { ok: false, error: `Alamat web pada "${field.label}" tidak valid. Awali dengan http:// atau https://.` }
       return { ok: true, value: url }
     }
     case 'file_upload': {
@@ -1265,10 +1265,10 @@ export function validateFieldValue(
       return { ok: true, value: { fileId, filename, contentType, sizeBytes } }
     }
     case 'date': {
-      if (typeof raw !== 'string') return { ok: false, error: `Tanggal pada "${field.label}" harus YYYY-MM-DD.` }
+      if (typeof raw !== 'string') return { ok: false, error: `Tanggal pada "${field.label}" harus ditulis tahun-bulan-tanggal, misalnya 2026-12-31.` }
       const v = raw.trim()
       if (!v) return { ok: true, value: null }
-      if (!ISO_DATE_RE.test(v)) return { ok: false, error: `Tanggal pada "${field.label}" harus YYYY-MM-DD.` }
+      if (!ISO_DATE_RE.test(v)) return { ok: false, error: `Tanggal pada "${field.label}" harus ditulis tahun-bulan-tanggal, misalnya 2026-12-31.` }
       return { ok: true, value: v }
     }
     case 'numbers': {
@@ -1446,7 +1446,7 @@ export type DataSetImportIssue = {
 
 export function parseDataSetInput(body: unknown): { ok: true; data: DataSetInput } | { ok: false; error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return { ok: false, error: 'Input Data Set tidak valid.' }
+    return { ok: false, error: 'Data Set tidak valid.' }
   }
   const obj = body as Record<string, unknown>
   const name = typeof obj.name === 'string' ? obj.name.trim() : ''
@@ -1461,17 +1461,17 @@ export function parseDataSetInput(body: unknown): { ok: true; data: DataSetInput
   const columns: DataSetColumn[] = []
   for (const rawCol of obj.columns) {
     if (!rawCol || typeof rawCol !== 'object' || Array.isArray(rawCol)) {
-      return { ok: false, error: 'Definisi kolom Data Set tidak valid.' }
+      return { ok: false, error: 'Pengaturan kolom Data Set tidak valid.' }
     }
     const c = rawCol as Record<string, unknown>
     const key = typeof c.key === 'string' ? c.key.trim() : ''
     const label = typeof c.label === 'string' ? c.label.trim() : ''
     const type = c.type as DataSetColumnType
     if (!FIELD_KEY_RE.test(key) || seenKeys.has(key)) {
-      return { ok: false, error: 'Kunci kolom Data Set duplikat atau tidak valid (huruf kecil, angka, _).' }
+      return { ok: false, error: 'Kode kolom Data Set harus berbeda untuk setiap kolom, dan hanya memakai huruf kecil, angka, dan garis bawah.' }
     }
     if (!label || label.length > 80) {
-      return { ok: false, error: 'Label kolom Data Set wajib diisi.' }
+      return { ok: false, error: 'Nama kolom Data Set wajib diisi.' }
     }
     if (!(DATA_SET_COLUMN_TYPES as readonly string[]).includes(type)) {
       return { ok: false, error: 'Jenis kolom Data Set tidak didukung.' }
@@ -1479,11 +1479,11 @@ export function parseDataSetInput(body: unknown): { ok: true; data: DataSetInput
     let options: string[] | undefined
     if (type === 'select') {
       if (!Array.isArray(c.options)) {
-        return { ok: false, error: `Kolom pilihan "${label}" membutuhkan daftar opsi.` }
+        return { ok: false, error: `Kolom pilihan "${label}" membutuhkan daftar pilihan.` }
       }
       options = [...new Set(c.options.filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter(Boolean))].slice(0, 200)
       if (!options.length) {
-        return { ok: false, error: `Tambahkan minimal satu opsi pada kolom "${label}".` }
+        return { ok: false, error: `Tambahkan minimal satu pilihan pada kolom "${label}".` }
       }
     }
     seenKeys.add(key)
@@ -1541,7 +1541,7 @@ export function validateDataSetRow(
       }
       case 'date': {
         if (!ISO_DATE_RE.test(str)) {
-          issues.push({ row: rowIndex, field: col.key, message: `Kolom "${col.label}" harus berformat YYYY-MM-DD.` })
+          issues.push({ row: rowIndex, field: col.key, message: `Kolom "${col.label}" harus ditulis tahun-bulan-tanggal, misalnya 2026-12-31.` })
         } else {
           data[col.key] = str
           parts.push(str)
@@ -1561,7 +1561,7 @@ export function validateDataSetRow(
       case 'url': {
         const url = safeHttpUrl(str)
         if (!url) {
-          issues.push({ row: rowIndex, field: col.key, message: `URL pada "${col.label}" harus http(s) yang valid.` })
+          issues.push({ row: rowIndex, field: col.key, message: `Alamat web pada "${col.label}" harus diawali http:// atau https://.` })
         } else {
           data[col.key] = url
           parts.push(url)
@@ -1570,7 +1570,7 @@ export function validateDataSetRow(
       }
       case 'select': {
         if (col.options && !col.options.includes(str)) {
-          issues.push({ row: rowIndex, field: col.key, message: `Nilai "${str}" bukan opsi valid untuk "${col.label}".` })
+          issues.push({ row: rowIndex, field: col.key, message: `Nilai "${str}" tidak ada dalam daftar pilihan "${col.label}".` })
         } else {
           data[col.key] = str
           parts.push(str)
@@ -1720,4 +1720,38 @@ export type ActivityLogItem = {
   entityId: number | null
   summary: string
   createdAt: number
+}
+
+/** What a person reads for each kind of block and field, in the builder and in the comparison with the published version. */
+export const CONTENT_LABELS: Record<ContentWidgetType, string> = {
+  text: 'Teks',
+  image: 'Gambar dari internet',
+  file: 'File lampiran',
+  video: 'Video dari internet',
+  subtasks: 'Daftar sub-tugas',
+  embed: 'Sematan (YouTube, Figma, Loom, Google Docs)',
+  snippet: 'Teks otomatis dari isian',
+  page: 'Halaman SOP',
+  send_email: 'Kirim email',
+}
+
+export const FIELD_LABELS: Record<FormFieldType, string> = {
+  short_text: 'Teks singkat',
+  long_text: 'Teks panjang',
+  email: 'Email',
+  website: 'Alamat web',
+  file_upload: 'Unggah file',
+  date: 'Tanggal',
+  numbers: 'Angka',
+  dropdown: 'Pilihan tunggal',
+  multi_choice: 'Pilihan ganda',
+  user: 'Pengguna',
+  table: 'Tabel',
+  hidden: 'Isian tersembunyi',
+}
+
+export const APPROVAL_MODE_LABELS: Record<ApprovalMode, string> = {
+  single: 'Satu tahap',
+  sequential: 'Bertahap, satu per satu',
+  parallel: 'Semua tahap sekaligus',
 }
