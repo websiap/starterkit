@@ -7,9 +7,9 @@ and the starter up to `38c03d5139`; the tag is on origin and its Release workflo
 paid in full), and Phase 15 steps 15a to 15i (Paket A) of [PLAN.md](PLAN.md) are done; its log says what each step built and where.
 Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B (points and rewards, customer balance, affiliates) is written, not built**: SPEC.md "Paket B" is a draft, PLAN.md has it as Phase 16. The
-user approved the outline, not yet the text; six open questions wait in the SPEC, each with a recommendation. This commit holds documents
-only and is not pushed.
+**Paket B (points and rewards, customer balance, affiliates) is approved, not built**: SPEC.md "Paket B" (approved by the user on 2026-12-31, no open
+questions), PLAN.md Phase 16 (14 steps in three stages), and `phases/F16-paket-b.md` with what a worker needs for 16a and 16b. No code or
+migration of it exists yet.
 
 `src/project/installer.json` does not mention Paket A's features yet.
 
@@ -43,8 +43,9 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **Paket B**: the user reads SPEC.md "Paket B", answers its "Open questions", and approves. Put the answers under its "Decisions", set the status
-   line, then start PLAN.md, Phase 16, step 16a. Do not build before that. The next migration number is `shopkit_0043`.
+1. **Paket B, PLAN.md Phase 16, step 16a**, once the user gives the go (they may give it to another worker). Read SPEC.md "Paket B" up to the
+   end of Stage 1, then `phases/F16-paket-b.md`. First action: write the random-sequence test (TC-31) and watch it fail. The next migration
+   is `shopkit_0043`.
 2. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user says to go on: it needs the user's accounts at Google, Meta,
    and TikTok, and an explicit go for a deploy.
 3. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
@@ -62,6 +63,8 @@ Known, left as is:
 - Every order clears the storefront cache (stock may have changed), so a busy store rebuilds it often. With 500 products
   and 5,000 orders: home 6,000 rows when not cached, the staff order list 5,000 to 10,000 rows per view, a 30-day sales
   report 35,000.
+- An order with status Refund Ditolak cannot be packed or sent (`shippingAction` allows Terbayar and Bayar di Tempat only). Staff can get
+  around it with Refund Order and then Batalkan Refund. Found on 2026-12-31 by reading the code; not decided by the user.
 - Two simultaneous Bayar Sekarang clicks can open two Duitku pages; paying online after reporting a transfer marks the
   pending report accepted.
 - A manual sync to a new region version deletes and writes everything again (estimated 60,000 to 80,000 rows written, near the Free Plan's

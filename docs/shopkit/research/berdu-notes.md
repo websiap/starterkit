@@ -150,7 +150,16 @@ help center, https://help.berdu.id/id/category/afiliasi-1ioajoy/ (4 articles, da
 - Payout: for the month before (earned in August, paid in September), on the set date, once the minimum is reached; the amounts are in
   Laporan. (/id/article/pencairan-afiliasi-dan-laporan-transaksi-172rrlf/)
 - Export has "Transaksi Afiliasi".
-- Not seen: what an affiliate sees in their account, the list of transactions, last or first click, what a refund does.
+- Seen in a trial store with sample data (2026-12-31, by the orchestrator):
+  - A commission exists only once the order is marked Terbayar (nothing shows before), and is then "Valid" and payable at once: 10% of
+    Rp100.000 = Rp10.000. Staff can Tandai Invalid, rename it, and add one by hand ("Penghasilan Baru": name, amount, date).
+  - The order page shows Dari Afiliasi, Kode Afiliasi, and Pertama Dilihat.
+  - Program tabs: Transaksi, Pelanggan, Pencairan, Dapat Dicairkan.
+  - The customer's page in admin: Program, Kode, bank, number, owner's name; totals Saldo, Total, Bulan Ini, Bulan Lalu; tabs Saldo,
+    Penghasilan Afiliasi, Pencairan Afiliasi.
+  - The affiliate, at `/account/affiliate`: balance, code, program, bank, Ubah Pengaturan, Buat Link (Link Asal to Link Afiliasi), totals of
+    this month, last month, and all, a chart per day, commissions (date, name, amount, state), and payments. No buyer and no order number.
+- Not seen: last or first click when there are several, what a refund does to a commission.
 
 ## Saldo Pelanggan & Poin Loyalitas
 Sources: the same forms, and the changelog of 24 June 2023, https://changelog.berdu.id/blog/24-juni-2023 (read 2026-12-31). The app is
@@ -164,7 +173,10 @@ marked "alpha" in Berdu.
   them back.
 - Checkout: balance lower than the total: a tick "Gunakan poin" lowers the amount to pay. Higher: the balance is one of the payment
   methods and pays everything. Cancelled, expired, or rejected orders give the used balance back.
-- Berdu also has top-up by the customer. Not seen: the balance history, a refund of an order paid with a balance.
+- Seen in a trial store with sample data (2026-12-31, by the orchestrator): the staff dialog has Setel / Tambah / Pengurangan, Deskripsi, and
+  a note for admins; the history has Waktu, Saldo Akhir, Delta, Alasan, Deskripsi, Catatan. At checkout a balance below the total shows the
+  tick "Gunakan Saldo Uji (Rp 25.000)" above the payment methods. Partial payment: "Tidak mensupport pre-order".
+- Berdu also has top-up by the customer. Not seen: a refund of an order paid with a balance.
 
 ## Other apps
 - Smart Notif: Nama, Pemicu (Order Baru, Order telah dibayar/dipacking/Terkirim, Upaya Pengiriman, Order telah sampai,

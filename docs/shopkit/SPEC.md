@@ -730,8 +730,8 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser).
 
 ## Paket B: poin, saldo, dan afiliasi
 
-Status: **draft (2026-12-31)**. The user approved the outline (first paragraph of "Decisions"). This text, the proposed decisions, and
-the answers to "Open questions" are not approved yet. Nothing is built.
+Status: **approved by the user on 2026-12-31**, with all decisions below. Nothing is built. How to build it: PLAN.md, Phase 16, and
+`phases/F16-paket-b.md`.
 
 One store can follow Berdu's way and another a publisher's partner program, by settings only (`research/berdu-notes.md`,
 `research/partner-program-notes.md`). Three stages, each releasable alone: **1** points and rewards, **2** customer balance, **3**
@@ -747,7 +747,9 @@ branches have no points, no affiliate program, and no commissions (searched 2026
 **Net** (`net`) of an order = goods after discounts on goods, without shipping and kode unik. With Ubah Total it is never more than
 total − kode unik − the shipping the buyer paid. A refund comes off the goods first: net = max(0, net − everything refunded). So "Total"
 and "Total Dikurangi Ongkir" both leave 0, and a Nilai Khusus of Rp50.000 on goods of Rp200.000 leaves Rp150.000. Paying with balance
-changes nothing: a balance is a way to pay, not a discount.
+changes nothing: a balance is a way to pay, not a discount. Net is also 0 once the money the store still holds (total − everything
+refunded) is no more than that shipping plus a kode unik that was added: a kode unik that was taken off would otherwise leave up to
+Rp999 after a full refund.
 
 **Turnover.** Every order that becomes Terbayar and belongs to a customer gets one row in `shopkit_turnover`: net, the day it was paid,
 and the reseller group at that moment. This also happens while points are off, because the group cannot be found out later, and the
@@ -766,12 +768,15 @@ to 60 days, default 7), then becomes usable at the start of the next day. "Arriv
 | Semua Terkirim, never marked | **Anggap sampai setelah** days (setting, 3 to 60, default 14) after the last shipment: many stores never press Tandai Sampai |
 | Tidak Perlu (all digital) | when it was paid |
 | Retur Diterima | when the return came in: staff have the Masa tunggu to refund it |
+| Sudah Direfund for a part of its value, and not sent or only partly | when it was refunded: the app sends nothing after that |
 | Belum Dikirim, Sudah Dipacking, Terkirim Sebagian, Retur Dikirim | not yet: it waits |
 
 For Bayar di Tempat the later of arrival and Terbayar counts. While a refund is requested (Ingin Refund) nothing becomes ready; Refund
 Ditolak goes on. A partly refunded order goes on with what is left. A store may choose "Begitu order Terbayar" for points instead
 (Berdu's way): then there is no waiting, and the page says that a refund may come after the points were used. Commission always waits.
-Masa tunggu and Anggap sampai setelah are one setting each for points and commission, shown on both pages under Apps.
+Masa tunggu and Anggap sampai setelah are one setting each for points and commission, shown on both pages under Apps; a change also
+counts for orders that still wait. **What became ready stays ready**: a later refund request, return, or cancelled shipment does not
+hide it again; only money refunded takes back.
 
 **One door.** `settleOrder(sql, orderId)` reads one order, works out what turnover, points, balance, and commission should be, and
 writes only the difference. It runs inside the write of every change to an order's payment, shipping, refund, or total: checkout, staff
@@ -948,16 +953,28 @@ all affiliates. An unknown or stopped code: "Kode afiliasi tidak ditemukan."
 
 **Whose order.** The affiliate and the percentage of that moment are written with the order. Guests and signed-in buyers count alike.
 
-- **Own purchase**: the buyer's customer account, email, or phone is the affiliate's. The affiliate's own code is ignored (their coupon
-  is refused: "Kode afiliasimu sendiri tidak bisa dipakai."), so it earns no commission; the order stays an ordinary purchase. Someone
-  using another phone and email cannot be detected: staff see name and address with each commission, and can refuse it while it waits,
-  with a reason. The affiliate reads that reason, and the form says so: it must not name the buyer.
+- **Own purchase** earns no commission; the order stays an ordinary purchase, with ordinary points. It is one when the buyer is signed in
+  as the affiliate, or when the email or phone of the order is the affiliate's (capitals ignored, 08… and +62… alike).
+  - **Signed in as the affiliate**: their own coupon is refused, "Kode afiliasimu sendiri tidak bisa dipakai.", and their link is ignored.
+  - **Known only from the typed email or phone** (a guest, or someone signed in with another account): **nothing in the store tells.** The
+    coupon is accepted with its discount, and preview, checkout, invoice, emails, and errors are the same as for any buyer; only the
+    commission is withheld. Otherwise anyone with a code could try emails and phone numbers to find out whose it is. The price of this
+    rule: an affiliate who signs out can use the discount of their own coupon, as anyone else can.
+  - The commission is written as Batal, Rp0, "Pembelian sendiri". Staff see it with the order; the affiliate sees that row like any other.
+  - Someone using another phone and email cannot be detected: staff see name and address with each commission, and can refuse it while it
+    waits, with a reason. The affiliate reads that reason, and the form says so: it must not name the buyer.
 - **Reseller buyers** pay a reseller price, so they earn the affiliate nothing unless "Hitung pembelian reseller" is on.
 - Never: staff drafts, PO List orders.
 
 **Commission** = net × percentage, rounded down. States: **Tertunda** (from Terbayar until arrival and Masa tunggu), **Siap Dicairkan**,
 **Dicairkan**, **Batal**. Before Terbayar it shows as "Menunggu pembayaran". A refund lowers it in proportion; one already paid out is
 taken from the next payout, and the ledger may be below zero until then.
+
+**Staff change a commission by hand** (Ubah Komisi on the affiliate, as Berdu's "Penghasilan Baru"; `affiliate.manage`): plus or minus, a
+reason (5 to 200 characters) that the affiliate reads, at most Rp10.000.000 at a time, for any member, also a stopped one. It is a row in
+the commission ledger without an order, Siap Dicairkan at once, dated the day it is made: a plus goes into the payout of the month
+after, a minus lowers the next payout. By hand it cannot go below zero: "Komisi yang belum dicairkan tidak cukup." A row is never
+changed; a mistake is put right with the opposite one. Lists and the export show it as "Penyesuaian".
 
 **Payout** (tab Pencairan), as in Berdu, is for the months before: what became ready up to the last day of last month, minus what was
 taken back since, once it reaches Pembayaran Minimal; less waits for the next month. On the Tanggal Pencairan Home shows how many wait.
@@ -984,7 +1001,7 @@ buyer**: no name, contact, place, order number, or products.
 | `balance.edit` Ubah saldo pelanggan | Ubah Saldo (Berdu's Kewenangan) |
 | `balance.manage` Atur saldo | Apps > Saldo Pelanggan |
 | `affiliate.view` Lihat afiliasi | Members and commissions, without bank accounts |
-| `affiliate.manage` Atur afiliasi | App and program settings, approve, stop, refuse a commission |
+| `affiliate.manage` Atur afiliasi | App and program settings, approve, stop, refuse a commission, Ubah Komisi |
 | `affiliate.payout` Cairkan komisi | Pencairan, with bank accounts |
 
 Nobody limited gets them by itself, each includes its `.view`, and a route without a rule stays refused. Refunding still needs only
@@ -1044,7 +1061,7 @@ after arrival; taken back in proportion; bank account only, no identity card pho
 the balance; no top-up or cash-out; one balance and one program; balance pays part or all; everything off by default; tiers later,
 turnover from stage 1.
 
-Proposed here, not confirmed:
+Worked out in this spec, and approved by the user the same day:
 
 1. **The year of a purchase is the year it was paid**, in the store's time zone, however late it arrives.
 2. **"Arrived" without Tandai Sampai** is 14 days after the last shipment, then 7 days of waiting. Both can be changed.
@@ -1058,21 +1075,29 @@ Proposed here, not confirmed:
 8. **Affiliates see no order number and no products**: someone who sent the link to one friend would know what that friend bought.
 9. **A table per ledger, one function for all**: points are not rupiah, and one shared table would make adding up the wrong thing easy.
 
+Asked as open questions, and answered by the user with the recommendation:
+
+10. **A purchase through one's own affiliate link earns no commission, but ordinary points.** Changed from the outline ("earns nothing"):
+    an affiliate who tests their own link would otherwise lose a year's points without noticing.
+11. **An order still under way when the points' year closes moves to the new year.** Voiding it would punish the customer for a late
+    courier or a long Pre Order.
+12. **Points already spent when an order is refunded go below zero**, covered by the next purchases, never taken from the balance.
+13. **Reseller buyers earn an affiliate nothing by default**, with a switch: their price already holds a discount.
+14. **One commission percentage per store**, not per product and category as in Berdu. Such rows can come later without changing old
+    commissions, because each keeps its own percentage.
+15. **After Tolak at Pelacakan the affiliate code is kept only for that visit.** Keeping it longer goes against what the visitor will
+    think they refused.
+
+Added the same day:
+
+16. **Staff can add or lower a commission by hand**, with a reason (the user).
+17. **A withheld commission is never told to someone who only typed an email or phone** (worker; the user left the choice open).
+18. **Three gaps closed while preparing the build** (worker, reported to the user): net 0 also with a kode unik that was taken off, a partly refunded order
+    that is never sent, and what is ready stays ready. Each is in the text above.
+
 ### Open questions
 
-Each has a recommendation that this text already follows.
-
-1. **An affiliate buys through their own link: no commission, or no points either?** Recommended: no commission, but ordinary points. An
-   affiliate who tests their own link would otherwise lose a year's points without noticing.
-2. **An order still under way when the points' year closes: move it to the new year, or void it?** Recommended: move. The strict partner
-   rule ("what is left is void") would punish the customer for a late courier or a long Pre Order.
-3. **Points already spent when an order is refunded: below zero, or the store's loss?** Recommended: below zero, covered by the next
-   purchases, never taken from the balance.
-4. **Do reseller buyers earn an affiliate commission?** Recommended: no by default, with a switch; their price already holds a discount.
-5. **One commission percentage for the store, or also per product and category as in Berdu?** Recommended: one in this version. Berdu's
-   rows can be added later without changing old commissions, because each keeps its own percentage.
-6. **A visitor pressed Tolak at Pelacakan: keep the affiliate code?** Recommended: only for that visit. Keeping it 30 days earns
-   affiliates more, but goes against what the visitor will think they refused.
+None.
 
 ### Not included (Paket B)
 
@@ -1093,7 +1118,7 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 |---|---|
 | TC-30 | All off (default): no page, menu entry, checkout field, export column, or API of Paket B is there, and the tests from before pass unchanged. |
 | TC-31 | Random sequences of all payment, shipping, refund, expiry, and online actions: after each, every stored row equals what `recount` finds from the orders and the values fixed at the time, and each ledger's sum equals its last `after`. |
-| TC-32 | Net: product and shipping discounts, kode unik both ways, Ubah Total up and down, gifts, bundles, reseller prices, a PO List product refunded alone. |
+| TC-32 | Net: product and shipping discounts, kode unik both ways (0 after a full refund and after Total Dikurangi Ongkir), Ubah Total up and down, gifts, bundles, reseller prices, a PO List product refunded alone. |
 | TC-33 | Each row of the "Arrived" table, one minute before and after the moment; Bayar di Tempat paid after delivery; a refund request holds it, Refund Ditolak lets go; a cancelled shipment starts again. |
 | TC-34 | Two ready orders of Rp30.000 at Rp50.000 per point give 1 point; a third of Rp40.000 gives the second. |
 | TC-35 | An order paid on 31 December 23:59 store time and one a minute later are in different years; the first, delivered in January, is of the old one. |
@@ -1117,7 +1142,7 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 | TC-53 | A page's HTML and cache headers are the same with and without the affiliate parameter, and no request is made for a click. |
 | TC-54 | The last active code within Masa Aktif counts, one second before and after its end; an unknown or stopped one does not push it out. A coupon beats the link. |
 | TC-55 | `HEMAT-ABC` works as an ordinary coupon of that name, and otherwise as HEMAT with affiliate ABC; alone, unknown, and stopped are refused with their messages. |
-| TC-56 | Own purchase by account, by email in capitals, and by phone as 08… or +62…, earns no commission and does earn points. A reseller's purchase follows the switch. |
+| TC-56 | Own purchase by account, by email in capitals, and by phone as 08… or +62…, earns no commission and does earn points; through one's own link or coupon alike. A reseller's purchase follows the switch. |
 | TC-57 | (browser) After Tolak the code is gone when the browser closes; with ids set, no request to Meta, TikTok, or Google holds it. |
 | TC-58 | No answer to an affiliate holds a buyer's name, contact, place, order number, secret, or product. |
 | TC-59 | A payout holds only what was ready by the end of last month, respects the minimum, and happens once with two staff at once; a later refund lowers the next; Batalkan Pencairan restores both ledgers. |
@@ -1128,6 +1153,8 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go 
 | TC-64 | A restored backup holds every new table, and "Cocokkan" finds no difference. The upgrade from 0.2.0 with orders in every status changes no order's total, status, or report. |
 | TC-65 | Row counts of the "Cost" table hold, within a quarter, for 500 customers and 5,000 orders. |
 | TC-66 | (browser) The whole flow of each stage on phone and desktop: both ways of the settings (Berdu's, and a partner program). |
+| TC-67 | Ubah Komisi adds and lowers with a reason, never below zero, also with two staff at once; a plus is in the next month's payout, a minus lowers the next one; without `affiliate.manage` it is refused. |
+| TC-68 | With an affiliate's coupon, the answers of preview, checkout, and invoice for a guest who types the affiliate's email or phone equal those for a stranger's (order number and secret apart); only the affiliate's own session is refused. |
 
 ## Notifications
 

@@ -244,19 +244,18 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
       events); Merchant Center reads the feed from a deployed store. Needs the user's accounts and an explicit go for the deploy.
       Exit: what could not be checked is listed in HANDOFF.md. Tests: TC-29; TC-13 and TC-21 again on the built app.
 
-### 16. Paket B: poin, saldo, dan afiliasi (outline approved by the user 2026-12-31; SPEC is a draft)
-Spec: SPEC.md, "Paket B". **Do not start before the user approves it and answers its "Open questions".**
+### 16. Paket B: poin, saldo, dan afiliasi (SPEC approved by the user 2026-12-31; not started)
+Spec: SPEC.md, "Paket B". **Next: 16a.** Build notes for 16a and 16b (tables, rules, call sites, test recipes): [phases/F16-paket-b.md](phases/F16-paket-b.md).
 Everything is in the plugin `shopkit`; no starter change is needed. Each step is one session, ends with green `check` and `test`, and brings its
 own route rules in `permissions.ts` and its own tables. The next migration is `shopkit_0043`; appended one by one, so a stage can be released alone.
 Three stages in this order: 2 needs the base of 1, 3 needs the base of 1, and commission into the balance needs 2.
 
 **Stage 1: points and rewards**
 
-- [ ] 16a. **The base (risky).** `ledger.ts` (the one writer; copy the rules of `usecase/bimbel` `balance.ts`), `turnover.ts` (pure: net, arrival, ready
-      day) and `settleOrder`, called wherever `payment_status`, `shipping_status`, `total`, or a refund changes: `orders.ts`, `order-admin.ts`,
+- [ ] 16a. **The base (risky).** `turnover.ts` (pure: net, arrival, ready day) and `settle.ts` with `settleOrder`, called wherever `payment_status`, `shipping_status`, `total`, or a refund changes: `orders.ts`, `order-admin.ts`,
       `online.ts`, `expiry.ts`, `drafts.ts` (`refreshPoResults` already stands at some of them). `recount`. Migration: turnover. Nothing shows yet.
-      Exit: orders in every state have the right turnover row, and the store's own tests pass unchanged. Tests: TC-31 (turnover), TC-32, TC-33.
-- [ ] 16b. **Points.** Periods, accumulation, takeback, the alarm's daily part and closing, starting date, settings, Ubah Poin. Migration: periods, entries.
+      Exit: orders in every state have the right turnover row, and the store's own tests pass unchanged (only `upgrade.test.ts` learns the new migration). Tests: TC-31 (turnover), TC-32, TC-33.
+- [ ] 16b. **Points.** `ledger.ts` (the one writer; the rules of `origin/usecase/bimbel` `src/features/bimbel/balance.ts`), periods, accumulation, takeback, the alarm's daily part and closing, starting date, settings, Ubah Poin. Migration: periods, entries.
       Exit: a year can be played through in a test, from the first order to closing. Tests: TC-34 to TC-38, TC-42; TC-31 for points.
 - [ ] 16c. **Rewards, server side.** Catalog, windows, redemptions, emails, limits. Migration: rewards, windows, redemptions.
       Exit: a partner redeems twice in the allowed ways and not a third time. Tests: TC-39, TC-40, TC-41.
@@ -287,11 +286,11 @@ Three stages in this order: 2 needs the base of 1, 3 needs the base of 1, and co
 - [ ] 16k. **Program and members.** App settings, program, codes, `/daftar-afiliasi` (from the reseller signup), terms with versions, stop, permissions.
       Exit: a customer joins by both ways and has a code. Tests: TC-61; TC-30, TC-62 for affiliates.
 - [ ] 16l. **Whose order (risky).** The code in the browser and its removal from the address before the tags run, consent, last click, coupon + code,
-      own purchase, resellers; the row written with the order.
-      Exit: the right affiliate, or none, stands on each order, and public pages stay as they were. Tests: TC-53 to TC-57.
-- [ ] 16m. **Commission and payout.** Commission in `settleOrder`, its ledger, refusing one, payouts to bank and balance, Batalkan Pencairan, Home's reminder.
-      Exit: a month is earned, refunded in part, and paid once. Tests: TC-59, TC-60; TC-31 for commission.
-- [ ] 16n. **Screens**: `/akun/afiliasi` with the link maker, the tabs under Pelanggan > Afiliasi, exports, emails; proof of the stage as in 16e.
+      own purchase (told only to the affiliate's own session), resellers; the row written with the order.
+      Exit: the right affiliate, or none, stands on each order, and public pages stay as they were. Tests: TC-53 to TC-57, TC-68.
+- [ ] 16m. **Commission and payout.** Commission in `settleOrder`, its ledger, refusing one, Ubah Komisi by hand, payouts to bank and balance, Batalkan Pencairan, Home's reminder.
+      Exit: a month is earned, refunded in part, and paid once. Tests: TC-59, TC-60, TC-67; TC-31 for commission.
+- [ ] 16n. **Screens**: `/akun/afiliasi` with the link maker, the tabs under Pelanggan > Afiliasi (with Ubah Komisi), exports, emails; proof of the stage as in 16e.
       Exit: stage 3 can be released. Tests: TC-58; TC-63 to TC-66 for affiliates.
 
 **Riskiest, and what proves them**
@@ -774,3 +773,5 @@ payment gateway (Duitku).
   publisher's public partner guide (`research/berdu-notes.md`, `research/partner-program-notes.md`). Found in the code while designing: "Semua Sampai" exists only
   when staff press it, so arrival needs a day count; an expired order can still become Terbayar (Duitku's late answer), after its balance went back;
   a Bayar di Tempat order refused at the door can be neither rejected nor refunded, so its return gives the balance back.
+- 2026-12-31: the user approved Paket B with every recommendation, and added commission by hand (TC-67). Own purchases known only from a typed email or
+  phone are withheld without a word (TC-68). Reading the code again for `phases/F16-paket-b.md` closed three gaps in the SPEC (its decision 18).

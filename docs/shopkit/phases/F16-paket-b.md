@@ -1,0 +1,153 @@
+# F16 Paket B: build notes for 16a and 16b
+
+Goal: every order has one correct turnover row, and points follow from it, over the turn of a year.
+
+Status: not started. Rules: SPEC.md, "Paket B", from "The base" to the end of "Stage 1" (it wins over this file). Steps and exits: PLAN.md, Phase 16.
+Line numbers below are of commit `7d02cbc37b`; find the function by name if they moved. Table and column names here are a design, not built yet:
+change them when the code asks for it, and write down why in PLAN's log.
+
+All paths are in `src/features/shopkit/`. Everything runs in the Durable Object, inside the transaction of the change that caused it.
+
+## 16a. Turnover and the one door
+
+### Files
+
+- `turnover.ts`: pure functions, no SQL. `netOf(facts)`, `arrivedDay(facts, zone, arrivalDays)`, `readyAt(...)`. Days with `dayIn`, `dayStart`, `addDays` from
+  `report.ts` (not the other `dayStart` in `order-admin.ts`); the zone is the setting `shopkit.timezone`.
+- `settle.ts`: `settleOrder(sql, orderId, now = Date.now())` and `recount`. No `await`, no transaction of its own.
+- Settings in `settings.ts`, hidden: `shopkit.arrivalDays` (3 to 60, default 14), `shopkit.waitDays` (0 to 60, default 7).
+
+### Data: migration `shopkit_0043_turnover`
+
+`shopkit_turnover`: `order_id` (primary key, references `shopkit_orders`, cascade), `customer_id`, `group_id` (both may be null), `paid_day` (`YYYY-MM-DD`), `net` (≥ 0),
+`earns` (0/1), `period_id` (null until 16b), `ready_at` (ms, null: not known yet), `ready` (0/1). Indexes: `(customer_id, period_id)`, and
+`(ready_at) WHERE earns = 1 AND ready = 0 AND ready_at IS NOT NULL`, so a store without points gets no alarm from it. No backfill: a migration that
+writes a row per old order costs the day's write limit.
+
+**`upgrade.test.ts` breaks with every new migration**: it takes all migrations not in `ADDED_IN_0_2_0` for old ones. Make a list of what is new after 0.2.0,
+leave it out of the 0.1.1 set too, and add an upgrade from 0.2.0 (TC-64).
+
+### What `settleOrder` does
+
+1. Read the order and its turnover row. **`paid_at IS NULL` means it was never Terbayar: stop.** `markPaid` sets `paid_at`, and so do the two branches of
+   `applyTransaction` that go straight to Ingin Refund. Nothing ever clears it, and Batalkan Refund keeps it. Do not use `payment_status` for this.
+2. No customer and no row: stop. A row whose customer was deleted keeps following its order.
+3. **Fixed at the first time**, then only read from the row: `group_id` (`shopkit_customers.reseller_group_id` now), `paid_day`, `earns`, `period_id`. In 16a `earns` is 0.
+4. `net`, always from the order as it is now:
+   - goods = `subtotal` − the sum of `shopkit_order_discounts.amount` where `shipping = 0`, at least 0;
+   - shipping paid = `shipping_cost` − the discounts where `shipping = 1`, at least 0 (as in the `refund` case of `paymentAction`);
+   - refunds = `orders.refund_amount` + the sum of `shopkit_order_items.refund_amount` (`itemRefunds`). They do not overlap: a whole refund leaves out what products got back;
+   - held = `total` − refunds. If held ≤ shipping paid + max(0, `unique_code`): net = 0;
+   - else net = max(0, min(goods, `total` − `unique_code` − shipping paid) − refunds).
+   `unique_code` is negative when the store takes it off the total. `applyTransaction` sets it to 0 and lowers `total` before `markPaid`.
+5. Ready. If the row says `ready = 1`, it stays. If its stored `ready_at` ≤ `now`, it became ready before this change, also when the alarm is late: set it to 1.
+   Otherwise compute `ready_at` again from the order, and `ready = ready_at ≤ now`.
+6. Write only when something differs.
+
+`ready_at` = the start of day (arrived day + `waitDays` + 1). Arrived day, from the SPEC's table:
+
+| Status | From |
+|---|---|
+| `refund_requested` (any shipping) | null |
+| `delivered` | the latest `delivered` row in `shopkit_order_events` (there is no column for it) |
+| `shipped` | latest `shopkit_shipments.created_at`, plus `arrivalDays` |
+| `none` (digital) | `paid_at` |
+| `return_received` | `shopkit_returns.received_at` |
+| `refunded` with `unshipped`, `packed`, or `partial` | the latest `refunded` event |
+| anything else | null |
+
+Never earlier than `paid_at` (Bayar di Tempat is often paid after delivery).
+
+### Where to call it
+
+At the end of the transaction, once, when the action succeeded; not inside `markPaid`, whose callers change more afterwards. `paymentAction` and
+`shippingAction` return from inside a `switch`: move the body into an inner function and settle after it.
+
+| Function | File | Matters from |
+|---|---|---|
+| `paymentAction` (229), `shippingAction` (384) | `order-admin.ts` | 16a |
+| `applyTransaction` (93), every branch that changes the order | `online.ts` | 16a |
+| `requestRefund` (334) | `orders.ts` | 16a |
+| `createOrder` (106), `reportPayment` (299), `cancelOrder` (320) | `orders.ts` | 16g; call it now, it costs one read |
+| `editOrder` (595) | `order-admin.ts` | 16g; the same |
+| `expireDue` (75) | `expiry.ts` | 16g; the same |
+| `finalizeDraft` (90) | `drafts.ts` | 16g; the same |
+
+`deleteCustomer` (`customers.ts`) sets `customer_id` to null in turnover, as it does for orders. `refreshPoResults` is the pattern to follow, not a list to copy:
+it is not called on shipping changes. Before the step is done, run `rg "UPDATE shopkit_orders SET"` and `rg "refund_amount ="` again and account for every hit.
+
+### `recount`
+
+`recount(sql, { afterId, limit, fromDay }, now)` settles many orders in order of id and returns the last id. It must give what the calls gave: that is the check.
+
+## 16b. Points
+
+### Files
+
+- `ledger.ts`: the only code that inserts into a ledger table. `amountOf` (the last row's `after`, or 0) and `post`. It takes a table from a fixed
+  list, never from input. Balance and commission use it later, so keep points' rules out of it; build only what points need.
+- `points.ts`: periods, `settlePoints`, closing, Ubah Poin, settings. Called by `settleOrder` after the turnover row is written.
+
+### Data: migration `shopkit_0044_points`
+
+- `shopkit_point_periods`: `first_day`, `last_day` (null: no end), `usable_until` (day, null: does not expire), `rupiah_per_point`, `closed_at`.
+- `shopkit_point_entries`: `customer_id` (null after deletion), `period_id`, `delta` (not 0), `after`, `kind`, `order_id`, `reason`, `actor_id`, `at`. Index
+  `(customer_id, period_id, id)`. **`after` is per customer and period**, not per customer. Kinds now: `order`, `staff`, `expire`, `carry`; 16c adds the redemption's.
+- `shopkit_settle_jobs`: `kind` (primary key), `from_day`, `after_id`: work done in batches by the alarm.
+
+Settings (hidden): `shopkit.points`, `pointsFrom` (day), `pointsFor` (everyone, or groups and "tanpa grup"), `pointsPer`, `pointsWhen` (arrived or paid), `pointsYearly`,
+`pointsUntil` (month and day).
+
+### Rules
+
+- **Earns**: points are on, `paid_day` ≥ `pointsFrom`, the customer's `type` is `login`, and the group is chosen. Fixed in the turnover row.
+- **Period**: found or made when the first earning row needs it. Yearly: 1 January to 31 December of `paid_day`. It keeps `rupiah_per_point` and `usable_until` of
+  that moment; a changed setting updates a period only while it has no entries.
+- **Points of an order's customer and period**: target = floor(sum of `net` where `earns = 1 AND ready = 1` ÷ `rupiah_per_point`); given = the sum of `delta` of kind `order` in
+  that period; post target − given when it is not 0. Never add up points per order. "Tertunda" is the same with the waiting rows included, minus target.
+- `pointsWhen` = paid: `ready_at` = `paid_at`.
+- **Usable** = max(0, the sum over periods still usable on this day). Judge by the date, not by `closed_at`: the alarm may be late. Spending takes from the
+  positive period that ends first.
+- **Closing** a period, one customer at a time, and safe to run twice: waiting rows get the new period's id; what is above zero gets an `expire` row; what is below gets a
+  `carry` row up to 0 and the same amount as `carry` in the new period; then settle the new period. After closing, a refund changes `net` only.
+  If `settleOrder` meets an order of a period past its day that the alarm has not closed, it closes that customer first.
+- **Switching on** writes `pointsFrom` and a job `count` from that day, also for "today" (orders paid earlier the same day). The job reads orders by id, 200 per
+  step, and is the one place that may change `earns` and `period_id` of an existing row. It uses the group kept in the row, and today's group when there is no row.
+- **A change of `arrivalDays`, `waitDays`, or `pointsWhen`** writes a job that settles the rows with `ready = 0` again.
+- **Ubah Poin**: reason 5 to 200 characters, at most 1,000,000, the amount the staff member saw is sent along, not below zero.
+
+### The alarm (`expiry.ts`)
+
+- `scheduleAlarm`: add the earliest `ready_at` (with the partial index), the next closing, and "now" while a job or a closing has work left. `runAlarm`: one more part inside its
+  `ctx.write`, with the same 200-row limit for each kind of work.
+- **Methods that now move the alarm must be wrapped in `rescheduled`.** `shopkitOrderShippingAction` and `shopkitRequestRefund` in `plugin.ts` are not today.
+- The alarm and `steps` do not trigger `afterWrite`. Points change nothing in the storefront's cache, so nothing is needed there.
+
+### Db methods
+
+| Method | Kind | Does |
+|---|---|---|
+| `shopkitPointSettings` | read | settings, and the running period |
+| `shopkitSavePointSettings` | write, `rescheduled` | saves them, starts a job |
+| `shopkitCustomerPoints` | read | per period: usable, Tertunda, last day; history, 20 per page |
+| `shopkitAdjustPoints` | write | Ubah Poin |
+
+The two writes go in `NON_STOREFRONT_WRITES` and `NON_DISCOVERY_WRITES` (`cache.ts`). Routes come in 16d (each with its rule in `permissions.ts`); tests call `database(env)` until then.
+
+## Tests
+
+- Helpers: `readyStore` and `BUYER` (`order.sample.ts`), `inMain`, `restored`, `dayOf` (`po.sample.ts`), `call`, `bootstrapAdmin` (`tests/helpers.ts`). The mail stays off without settings.
+- **Time.** Shopkit's tests do not fake the clock: functions take `now`, and tests move `paid_at`, `created_at`, or an event's `at` with an `UPDATE` through `inMain`, then settle. Set the
+  alarm with `state.storage.setAlarm(Date.now())` and run it with `runDurableObjectAlarm` (`notifications.test.ts`).
+- **TC-31, written first.** A few orders of different kinds (transfer, Bayar di Tempat, digital, a PO List order, online through a faked Duitku answer as in `online.test.ts`). A
+  random generator with a printed seed picks an order and an action, also actions that are refused. After each action compare all turnover rows, and from 16b
+  the points, with what `recount` gives on the same data, then undo the recount (`transactionSync` that throws). Take one `settleOrder` call out and see it fail.
+- TC-31 proves that no call is missing, not that the sums are right: both sides use `netOf`. **TC-32 and TC-33 therefore compare with numbers written by hand.**
+  Include: a kode unik taken off, with a full refund and with Total Dikurangi Ongkir (0 both times); Ubah Total below the goods; a PO List product refunded alone, then the whole order.
+- Run settle twice on every state: the second run writes nothing (`rowsWritten` of its cursors, or compare the rows).
+- 16b: TC-35 with the zone Asia/Jakarta (the year turns at 17.00 UTC), TC-36 with the alarm late, closing run twice, and two periods open in January.
+
+## Later steps
+
+Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.
+Commission (16m) needs its own `ready_at`: it waits for arrival also when `pointsWhen` is paid.
