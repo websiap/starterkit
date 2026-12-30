@@ -52,9 +52,11 @@ Roles are the starter's: `admin` ("Admin") and `member` ("Pegawai"). Access is d
 
 ### Accounts
 
-- An admin makes each account on the starter's "Pengguna" page (served at `/app/pengguna`): phone number, display name, role, and a temporary password that must be changed at the first sign-in.
+- An admin makes each account on the "Pengguna" page (`/app/pengguna`: the starter's page and dialogs, with the phone number under each name): phone number, display name, role, and a temporary password that must be changed at the first sign-in.
 - The phone number is the starter's username, stored as digits: `0812…`, `+62 812…`, and `62812…` are one account (`6281234567890`). A value with letters passes as typed, so the first admin may use a plain name. Label "Nomor telepon", phone keyboard.
+- The page's search finds a name or a number, whole or in part, typed any of those ways, with spaces or dashes (`GET /api/admin/armada/users`, admins only).
 - Public signup is off, and its setting is hidden.
+- There is no Google login: accounts have no email, so no Google account belongs to one, and "Google-only" would shut every employee out. Its settings are hidden, refused by the API, and a value saved in 0.1.0 does not count.
 - Passwords have at least 8 characters, and a session in use lasts 30 days.
 - An account with bookings cannot be deleted; the starter already answers "Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja." Switching one off: section 8.
 
@@ -236,7 +238,7 @@ List with search and a filter on availability; add and change in a side sheet; a
 - Views Bulan, Minggu, and Daftar; previous, next, "Hari ini"; a filter by car. Phones open on Daftar, wider screens on Bulan.
 - Shows bookings that are Menunggu, Disetujui, or Selesai. Ditolak and Dibatalkan are not shown, nor Kedaluwarsa.
 - A booking appears on every day it touches in the office's zone, also when it began before the range on screen. One finished early appears until `held_until`. One that ends at 00.00 is not shown on the day that then begins.
-- Each entry: car, time, booker's name, a Dinas/Pribadi label, and a colour with a text label for the status. Own bookings stand out. A click opens the detail page for the booker and admins, and a small card with the same fields for everyone else.
+- Each entry: car, time, booker's name, a Dinas/Pribadi label, and a colour with a text label for the status. Own bookings read "Anda". Names are never cut off: they wrap. Below 1024 px the month's cells have no room for names: they show coloured bars, and a tap on a day lists its bookings under the month (on wider screens it opens the week). A click on a booking opens the detail page for the booker and admins, and a small card with the same fields for everyone else.
 - One request covers at most 62 days; more answers 400 "Rentang terlalu panjang.".
 
 ## 11. Home (`/app`)
@@ -249,7 +251,7 @@ List with search and a filter on availability; add and change in a side sheet; a
 
 `/` and `/admin` lead to `/app`.
 
-The sidebar has three groups: "Menu" for everyone (Beranda, Pesan Mobil, Pesanan Saya, Kalender), and for admins "Pengelolaan" (Semua Pesanan, Mobil, Pengguna, Laporan), all under `/app`, and "Sistem" (Pengaturan, Logo & aplikasi, Backup), the starter's pages under `/admin`. An employee who opens an admin page's address gets the 404 page.
+The sidebar has three groups: "Menu" for everyone (Beranda, Pesan Mobil, Pesanan Saya, Kalender), and for admins "Pengelolaan" (Semua Pesanan, Mobil, Pengguna, Laporan), all under `/app`, and "Sistem" (Pengaturan, Logo & aplikasi, Backup), the starter's pages under `/admin`. An employee who opens an admin page's address gets the 404 page. A booking's page sits under "Pesanan Saya" (`/app/pesanan/:id`), or for an admin under "Semua Pesanan" (`/app/semua-pesanan/:id`), so that the right entry is highlighted; somebody else's booking always moves to the second.
 
 ## 12. Notifications
 
