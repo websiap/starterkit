@@ -135,8 +135,9 @@ Reads live in `src/features/settings/read.ts`, because `register` (in `features/
 
 - `getSecret(storage, env, key)` → `Promise<string | null>`. Env value wins when the declaration has `env` and that env var is non-empty. Otherwise decrypts the stored value. Server-only; never returned by any route.
 - `adminSettings(storage, env, token)` → every non-hidden setting with its current value, `isDefault`, `updated_at`, `updated_by` username. Secrets appear as the secret shape described under Secrets, never with a value.
-- `saveSettings(storage, env, token, sectionId, changes)` where `changes` is `{ [key]: value | null }` (`null` = reset to default; for a secret, `null` = delete). The admin check happens inside, from the session token.
+- `saveSettings(storage, env, token, sectionId, changes, registry?, password?)` where `changes` is `{ [key]: value | null }` (`null` = reset to default; for a secret, `null` = delete). The admin check happens inside, from the session token.
   - Errors: `401`/`403` (not an admin), `404` (unknown section), `400` (`changes` is not an object), `422` with `{ errors: { [key]: message } }`.
+  - Turning `auth.confirmAdminChanges` off also needs `password`, the acting admin's own: `400` when missing or wrong, `403` for an admin without one, `429` after five wrong ones in a session.
   - Every key must be registered, belong to `sectionId`, not be hidden, and (for env-locked secrets) not be locked. An unknown, hidden, or wrong-section key all get the same message, so hidden keys are not revealed.
   - Validate everything first (and encrypt secrets). On any error write nothing.
   - Otherwise check the admin again and write all rows in one `transactionSync`, set `updated_at` and `updated_by`. Saving a value equal to the default still writes a row.
@@ -144,7 +145,7 @@ Reads live in `src/features/settings/read.ts`, because `register` (in `features/
 
 Settings live in the SQLite of the `Db` object only. A project's other Durable Object classes have their own storage and cannot read the table; they call an RPC method on `Db` that reads the values (and decrypts a secret) and returns them. Do that at the point of use, not once at startup, so a change applies to the next operation.
 
-`Db` gets thin RPC methods: `adminSettings(token)`, `saveSettings(token, sectionId, changes)`, `publicSettings()`. Admin methods check the admin role like the other admin operations.
+`Db` gets thin RPC methods: `adminSettings(token)`, `saveSettings(token, sectionId, changes, password?)`, `publicSettings()`. Admin methods check the admin role like the other admin operations.
 
 Worker code outside the Durable Object reads public settings through the `publicSettings()` RPC: see "Public settings in pages".
 
@@ -169,7 +170,7 @@ Worker code outside the Durable Object reads public settings through the `public
 | Route | Access | Purpose |
 |---|---|---|
 | `GET /api/admin/settings` | admin (by folder) | Current values and metadata only (output of `listSettingsForAdmin`) |
-| `PUT /api/admin/settings/:section` | admin | Body `{ changes }`. `200` with fresh values, or `422` with `{ errors }` |
+| `PUT /api/admin/settings/:section` | admin | Body `{ changes, current_password? }`. `200` with fresh values, or `422` with `{ errors }` |
 | `GET /api/auth/settings` | public (under `/api/auth`) | Public settings only |
 
 The admin bundle imports the declarations (registry plus overrides) directly, so the API never sends field definitions. Client and server are built from the same commit, so they always agree.
