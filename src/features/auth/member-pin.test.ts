@@ -15,9 +15,9 @@ const PIN = '739164'
 const NEW_PASSWORD = 'Permanent-admin-123!'
 
 const create = (cookie: string, username: string, password: string, role = 'member') =>
-  call('/api/admin/users', { method: 'POST', cookie, body: { username, password, role } })
+  call('/api/admin/users', { method: 'POST', cookie, body: { username, password, role, current_password: PASSWORD } })
 const login = (username: string, password: string, ip?: string) => call('/api/auth/login', { method: 'POST', ip, body: { username, password } })
-const update = (cookie: string, id: number, body: object) => call(`/api/admin/users/${id}`, { method: 'PUT', cookie, body })
+const update = (cookie: string, id: number, body: object) => call(`/api/admin/users/${id}`, { method: 'PUT', cookie, body: { ...body, current_password: PASSWORD } })
 const change = (cookie: string, currentPassword: string, newPassword: string) =>
   call('/api/auth/password', { method: 'POST', cookie, body: { currentPassword, newPassword } })
 const errorOf = async (response: Response) => (await response.json<{ error: string }>()).error
