@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams, type NavigateOptions } from 'react-router-dom'
 import { BarChart3, Printer } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
@@ -182,12 +182,61 @@ const filterSavings = (data: SavingsBalances, groupKey: string, text: string): S
   return { classes, students, balance: students.reduce((sum, s) => sum + s.balance, 0) }
 }
 
+/**
+ * The search parameters, and a way to change them that keeps a change still on its way. An address change waits for the
+ * session check (the area's loader) and a newer one replaces it, while `setSearchParams` starts from the address on
+ * screen: a filter picked meanwhile would undo the search, or the search the filter. So each change starts from the
+ * last one asked for.
+ */
+function useAddress() {
+  const [params, setParams] = useSearchParams()
+  const { key } = useLocation()
+  const latest = useRef(params)
+  useEffect(() => { latest.current = params }, [params, key])
+  const change = (patch: Record<string, string>, options?: NavigateOptions) => {
+    const next = new URLSearchParams(latest.current)
+    for (const [name, value] of Object.entries(patch)) if (value) next.set(name, value); else next.delete(name)
+    latest.current = next
+    setParams(next, options)
+  }
+  return { params, change }
+}
+
+/**
+ * Keeps its own text and writes it, trimmed, to the address after a pause in typing (as the starter's `SearchBox` in
+ * DataTable.tsx, which is not exported); an emptied box is written at once. `value` coming back as we sent it is our own
+ * echo and is ignored; another `value` (Back, a link) replaces the text.
+ */
+function SearchBox({ value, onSearch }: { value: string; onSearch: (text: string) => void }) {
+  const [text, setText] = useState(value)
+  const sent = useRef(value)
+  const search = useRef(onSearch)
+  useEffect(() => { search.current = onSearch })
+  useEffect(() => {
+    if (value === sent.current) return
+    sent.current = value
+    setText(value)
+  }, [value])
+  useEffect(() => {
+    const next = text.trim()
+    if (next === sent.current) return
+    const send = () => { sent.current = next; search.current(next) }
+    if (!next) return send()
+    const timer = setTimeout(send, 300)
+    return () => clearTimeout(timer)
+  }, [text])
+  return <Input className="h-9 w-52" type="search" placeholder="Cari nama atau NIS…" aria-label="Cari siswa" value={text} onChange={event => setText(event.target.value)} />
+}
+
 function SavingsTab({ me }: { me: Me }) {
   const today = me.today
   const { printing, print } = usePrint<true>()
-  const [params, setParams] = useSearchParams()
-  const view = useViewParam()
-  const set = (key: string, value: string) => setParams(current => { const next = new URLSearchParams(current); if (value) next.set(key, value); else next.delete(key); return next }, { replace: true })
+  const { params, change } = useAddress()
+  const view = { id: params.get('view'), open: (id: string | number) => change({ view: String(id) }), close: () => change({ view: '' }) }
+  const set = (key: string, value: string) => change({ [key]: value }, { replace: true })
+  // A new box per reset: it also drops text that has not reached the address yet.
+  const [resets, setResets] = useState(0)
+  const reset = () => { setResets(count => count + 1); change({ kelompok: '', cari: '', view: '' }, { replace: true }) }
   const query = useQuery<SavingsBalances>({ queryKey: ['/api/schoolpay/reports/savings'] })
   const all = query.data
   const groupKey = params.get('kelompok') ?? ''
@@ -206,13 +255,13 @@ function SavingsTab({ me }: { me: Me }) {
           <SelectTrigger className="w-56" aria-label="Kelompok"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value={ANY}>Semua kelompok</SelectItem>{all.classes.map(k => <SelectItem key={k.key} value={k.key}>{k.group === 'kelas' ? `Kelas ${k.className}` : k.className}</SelectItem>)}</SelectContent>
         </Select>
-        <Input className="h-9 w-52" type="search" placeholder="Cari nama atau NIS…" aria-label="Cari siswa" value={text} onChange={e => set('cari', e.target.value)} />
+        <SearchBox key={resets} value={text} onSearch={next => set('cari', next)} />
         <CopyTsv rows={tsv} />
         <Button variant="outline" size="sm" disabled={data.students.length === 0} onClick={() => print(true)}><Printer />Cetak</Button>
       </div>
       <p className="text-sm text-muted-foreground">
         {filtered
-          ? <>{label}: <Money value={data.balance} className="text-base font-semibold text-foreground" /> dari {data.students.length} siswa · saldo semua tabungan <Money value={all.balance} /> · <button type="button" className="underline underline-offset-4" onClick={() => setParams({ tab: 'tabungan' }, { replace: true })}>Hapus filter</button></>
+          ? <>{label}: <Money value={data.balance} className="text-base font-semibold text-foreground" /> dari {data.students.length} siswa · saldo semua tabungan <Money value={all.balance} /> · <button type="button" className="underline underline-offset-4" onClick={reset}>Hapus filter</button></>
           : <>Saldo semua tabungan: <Money value={all.balance} className="text-base font-semibold text-foreground" /> dari {all.students.length} siswa</>}
       </p>
       {all.students.length === 0 ? <EmptyState title="Belum ada saldo tabungan" /> : (
