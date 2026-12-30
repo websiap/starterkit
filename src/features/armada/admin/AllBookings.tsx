@@ -35,7 +35,7 @@ export default function AllBookings() {
 
   const columns: Column<Booking>[] = [
     { id: 'start', header: 'Waktu', sortable: true, className: 'whitespace-normal', cell: (booking) => <div className="space-y-1.5 leading-snug">
-      <AreaLink to={`/app/pesanan/${booking.id}`} className="font-medium hover:text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</AreaLink>
+      <AreaLink to={`/app/semua-pesanan/${booking.id}`} className="font-medium hover:text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</AreaLink>
       <div className="space-y-1.5 md:hidden">
         <p className="text-sm">{booking.booker.name} · {purposeLabel(booking.purpose)}</p>
         <p className="text-sm text-muted-foreground">{booking.car.name} · {booking.car.plate}</p>

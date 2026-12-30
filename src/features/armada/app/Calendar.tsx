@@ -19,6 +19,7 @@ import type { Workspace } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { AreaLink } from './AreaLink'
 import { BookingStatus } from './BookingStatus'
+import { ALL_LIST, OWN_LIST } from './lists'
 import { useOffice } from './office'
 
 type View = 'bulan' | 'minggu' | 'daftar'
@@ -85,7 +86,7 @@ const usePieceTime = () => {
 /** Opens the booking for its booker and admins, and a small card with the same fields for everybody else. */
 function Entry({ entry, className, children }: { entry: CalendarEntry; className?: string; children: ReactNode }) {
   const { user } = useOutletContext<Workspace>(), office = useOffice()
-  if (entry.own || user.role === 'admin') return <AreaLink to={`/app/pesanan/${entry.id}`} className={className}>{children}</AreaLink>
+  if (entry.own || user.role === 'admin') return <AreaLink to={`${(entry.own ? OWN_LIST : ALL_LIST).to}/${entry.id}`} className={className}>{children}</AreaLink>
   return <Popover>
     <PopoverTrigger asChild><button type="button" className={cn('text-left', className)}>{children}</button></PopoverTrigger>
     <PopoverContent className="space-y-1.5 text-sm">

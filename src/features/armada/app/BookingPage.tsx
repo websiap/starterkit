@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { Ban, Check, ChevronLeft, Flag, Pencil, RotateCcw, Undo2, X } from 'lucide-react'
 import { purposeLabel, type BookingDetail, type LogAction } from '@/features/armada/contract'
 import { durationText } from '@/features/armada/time'
@@ -14,6 +14,7 @@ import { PageHeader } from '@/ui/page'
 import { AreaLink } from './AreaLink'
 import { BookingStatus } from './BookingStatus'
 import { ChangeSheet } from './ChangeSheet'
+import { listOf, type BookingList } from './lists'
 import { approveAsk, NoteDialog, rejectAsk, type Ask } from './NoteDialog'
 import { useOffice } from './office'
 
@@ -23,16 +24,18 @@ const LOG: Record<LogAction, string> = {
 }
 
 export default function BookingPage() {
-  const { id } = useParams()
+  const { id } = useParams(), { pathname } = useLocation()
   const url = `/api/armada/bookings/${id}`
   const { data: booking, error } = useQuery<BookingDetail>({ queryKey: [url] })
-  const back = { to: '/app/pesanan', label: 'Pesanan Saya' }
+  const back = listOf(pathname, booking?.own ?? true)
   if (error) return <div className="space-y-6"><PageHeader back={back} title="Pesanan" /><Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert></div>
   if (!booking) return <div className="space-y-6"><PageHeader back={back} title={<Skeleton className="h-8 w-48" />} /><Skeleton className="h-64 w-full" /></div>
-  return <Detail booking={booking} url={url} back={booking.own ? back : { to: '/app/semua-pesanan', label: 'Semua Pesanan' }} />
+  // An admin on somebody else's booking, from a notification say.
+  if (!pathname.startsWith(`${back.to}/`)) return <Navigate to={`${back.to}/${booking.id}`} replace />
+  return <Detail booking={booking} url={url} back={back} />
 }
 
-function Detail({ booking, url, back }: { booking: BookingDetail; url: string; back: { to: string; label: string } }) {
+function Detail({ booking, url, back }: { booking: BookingDetail; url: string; back: BookingList }) {
   const office = useOffice()
   const [ask, setAsk] = useState<Ask | null>(null)
   const [changing, setChanging] = useState(false)

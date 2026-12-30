@@ -78,7 +78,7 @@ function OpenBookings({ carId }: { carId: number }) {
     <p className="font-medium">Mobil ini masih punya {data.items.length} pesanan</p>
     <p>Pesanan itu tidak ikut batal. Buka satu per satu untuk membatalkan atau memindahkannya.</p>
     <ul className="space-y-3">{data.items.map((booking) => <li key={booking.id} className="space-y-1">
-      <AreaLink to={`/app/pesanan/${booking.id}`} className="font-medium text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</AreaLink>
+      <AreaLink to={`/app/semua-pesanan/${booking.id}`} className="font-medium text-primary hover:underline">{office.range(booking.starts_at, booking.ends_at)}</AreaLink>
       <p>{booking.booker.name}</p><BookingStatus booking={booking} />
     </li>)}</ul>
   </div>
