@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Check, Clock, Copy, Download, ExternalLink, History
 import { toast } from 'sonner'
 import type { AppFieldDef, AppMeta, AppOperationMeta, Connection, FlowDetail, Step, StepType } from '@/features/flowkit/contract'
 import { buildFlowExport } from '@/features/flowkit/templates'
+import { resolveEditorSelectValue } from '@/features/flowkit/schedule'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card } from '@/ui/components/card'
@@ -388,11 +389,12 @@ export default function FlowEditorPage() {
       )
     }
     if (field.type === 'select' && field.options) {
+      const selectValue = resolveEditorSelectValue(selectedStep?.app_key ?? '', field.key, val, field.defaultValue)
       return (
         <div key={field.key} className="space-y-1.5">
           <Label>{field.label}</Label>
           <Select
-            value={String(val ?? field.defaultValue ?? '')}
+            value={selectValue}
             onValueChange={v => {
               const matched = field.options?.find(o => String(o.value) === v)
               setDraftParams(prev => ({ ...prev, [field.key]: matched ? matched.value : v }))

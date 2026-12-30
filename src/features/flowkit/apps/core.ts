@@ -1,6 +1,7 @@
 // Phase 1 built-in core apps (7 apps, zero external credentials required):
 // webhook, scheduler, http, filter, formatter, delay, datastore.
 import { isPlainObject, type JsonValue } from '../contract'
+import { SCHEDULE_TIMEZONE_OPTIONS, scheduleTimezoneOffsetMs } from '../schedule'
 import { assertSafeUrl } from './ssrf'
 import type { AppDefinition, OperationContext, OperationResult } from './types'
 
@@ -36,21 +37,25 @@ export function computeNextScheduleAt(
   if (actionKey === 'everyDay') {
     const hour = Math.max(0, Math.min(23, Math.floor(Number(params.hour ?? 0) || 0)))
     const minute = Math.max(0, Math.min(59, Math.floor(Number(params.minute ?? 0) || 0)))
-    const next = new Date(now)
+    const offsetMs = scheduleTimezoneOffsetMs(params.timezone)
+    const shiftedNow = now + offsetMs
+    const next = new Date(shiftedNow)
     next.setUTCHours(hour, minute, 0, 0)
-    if (next.getTime() <= now) next.setUTCDate(next.getUTCDate() + 1)
-    return next.getTime()
+    if (next.getTime() <= shiftedNow) next.setUTCDate(next.getUTCDate() + 1)
+    return next.getTime() - offsetMs
   }
   if (actionKey === 'everyWeek') {
     const dayOfWeek = Math.max(0, Math.min(6, Math.floor(Number(params.dayOfWeek ?? 1) || 0))) // 0 = Sun
     const hour = Math.max(0, Math.min(23, Math.floor(Number(params.hour ?? 0) || 0)))
     const minute = Math.max(0, Math.min(59, Math.floor(Number(params.minute ?? 0) || 0)))
-    const next = new Date(now)
+    const offsetMs = scheduleTimezoneOffsetMs(params.timezone)
+    const shiftedNow = now + offsetMs
+    const next = new Date(shiftedNow)
     next.setUTCHours(hour, minute, 0, 0)
     const diffDays = (dayOfWeek - next.getUTCDay() + 7) % 7
     next.setUTCDate(next.getUTCDate() + diffDays)
-    if (next.getTime() <= now) next.setUTCDate(next.getUTCDate() + 7)
-    return next.getTime()
+    if (next.getTime() <= shiftedNow) next.setUTCDate(next.getUTCDate() + 7)
+    return next.getTime() - offsetMs
   }
   return now + clampMin * MINUTE_MS
 }
@@ -186,7 +191,7 @@ const schedulerApp: AppDefinition = {
     {
       key: 'everyHour',
       name: 'Setiap Jam',
-      description: 'Menjalankan alur satu kali setiap jam pada menit tertentu (UTC).',
+      description: 'Menjalankan alur satu kali setiap jam pada menit tertentu.',
       type: 'trigger',
       triggerMode: 'schedule',
       fields: [{ key: 'minute', label: 'Menit (0–59)', type: 'number', required: true, defaultValue: 0 }],
@@ -195,11 +200,20 @@ const schedulerApp: AppDefinition = {
     {
       key: 'everyDay',
       name: 'Setiap Hari',
-      description: 'Menjalankan alur setiap hari pada jam & menit tertentu (UTC).',
+      description: 'Menjalankan alur setiap hari pada jam & menit tertentu sesuai zona waktu.',
       type: 'trigger',
       triggerMode: 'schedule',
       fields: [
-        { key: 'hour', label: 'Jam UTC (0–23)', type: 'number', required: true, defaultValue: 0 },
+        {
+          key: 'timezone',
+          label: 'Zona Waktu',
+          type: 'select',
+          required: true,
+          defaultValue: 'WIB',
+          description: 'Jadwal lama tanpa zona waktu tetap berjalan dalam UTC sampai diubah.',
+          options: [...SCHEDULE_TIMEZONE_OPTIONS],
+        },
+        { key: 'hour', label: 'Jam (0–23)', type: 'number', required: true, defaultValue: 7 },
         { key: 'minute', label: 'Menit (0–59)', type: 'number', required: true, defaultValue: 0 },
       ],
       run: scheduleTriggerRun('everyDay'),
@@ -207,7 +221,7 @@ const schedulerApp: AppDefinition = {
     {
       key: 'everyWeek',
       name: 'Setiap Minggu',
-      description: 'Menjalankan alur setiap minggu pada hari dan jam tertentu (UTC).',
+      description: 'Menjalankan alur setiap minggu pada hari dan jam tertentu sesuai zona waktu.',
       type: 'trigger',
       triggerMode: 'schedule',
       fields: [
@@ -227,7 +241,16 @@ const schedulerApp: AppDefinition = {
             { label: 'Sabtu', value: 6 },
           ],
         },
-        { key: 'hour', label: 'Jam UTC (0–23)', type: 'number', required: true, defaultValue: 0 },
+        {
+          key: 'timezone',
+          label: 'Zona Waktu',
+          type: 'select',
+          required: true,
+          defaultValue: 'WIB',
+          description: 'Jadwal lama tanpa zona waktu tetap berjalan dalam UTC sampai diubah.',
+          options: [...SCHEDULE_TIMEZONE_OPTIONS],
+        },
+        { key: 'hour', label: 'Jam (0–23)', type: 'number', required: true, defaultValue: 7 },
         { key: 'minute', label: 'Menit (0–59)', type: 'number', required: true, defaultValue: 0 },
       ],
       run: scheduleTriggerRun('everyWeek'),

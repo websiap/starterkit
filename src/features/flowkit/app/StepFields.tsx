@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { Plus, Trash2 } from 'lucide-react'
 import type { Step } from '@/features/flowkit/contract'
+import { normalizeScheduleTimezone, WEEKDAY_LABELS } from '@/features/flowkit/schedule'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
@@ -216,8 +217,16 @@ export function summarizeStep(step: Step): string {
   if (step.app_key === 'scheduler') {
     if (step.action_key === 'everyNMinutes') return `Setiap ${String(p.minutes ?? 15)} menit`
     if (step.action_key === 'everyHour') return `Setiap jam menit :${String(p.minute ?? 0).padStart(2, '0')}`
-    if (step.action_key === 'everyDay') return `Setiap hari ${String(p.hour ?? 0).padStart(2, '0')}:${String(p.minute ?? 0).padStart(2, '0')} UTC`
-    if (step.action_key === 'everyWeek') return `Mingguan ${String(p.hour ?? 0).padStart(2, '0')}:${String(p.minute ?? 0).padStart(2, '0')} UTC`
+    if (step.action_key === 'everyDay') {
+      const tz = normalizeScheduleTimezone(p.timezone)
+      return `Setiap hari ${String(p.hour ?? 0).padStart(2, '0')}:${String(p.minute ?? 0).padStart(2, '0')} ${tz}`
+    }
+    if (step.action_key === 'everyWeek') {
+      const tz = normalizeScheduleTimezone(p.timezone)
+      const dayIdx = Math.max(0, Math.min(6, Math.floor(Number(p.dayOfWeek ?? 1) || 0)))
+      const day = WEEKDAY_LABELS[dayIdx] ?? 'Senin'
+      return `Mingguan ${day} ${String(p.hour ?? 0).padStart(2, '0')}:${String(p.minute ?? 0).padStart(2, '0')} ${tz}`
+    }
   }
   if (step.app_key === 'http') {
     const method = String(p.method ?? 'GET')
