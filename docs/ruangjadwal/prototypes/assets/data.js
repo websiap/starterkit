@@ -3,46 +3,46 @@
 // the real solver in solver.ts; the ones here are short and slow. Names are fictional. Bump the version in KEY when the
 // seed's shape changes.
 (() => {
-const KEY = 'ruangjadwal-proto-v1'
+const KEY = 'ruangjadwal-proto-v2'
 
 window.PROTO = {
-  app: { name: 'RuangJadwal', tagline: '2026/2027 Genap', home: 'app-papan.html' },
+  app: { name: 'RuangJadwal', tagline: '2026/2027 Genap', home: 'app-susun.html' },
   roles: [{ id: 'admin', label: 'Admin', user: { name: 'Admin Jadwal', detail: 'Admin' } }],
   nav: [
     { label: null, items: [
+      { id: 'susun', label: 'Susun jadwal', icon: 'list-checks', href: 'app-susun.html' },
       { id: 'papan', label: 'Papan', icon: 'layout-grid', href: 'app-papan.html' },
-      { id: 'buat', label: 'Buat jadwal', icon: 'wand-sparkles', href: 'app-buat.html' },
-      { id: 'pelajaran', label: 'Pelajaran', icon: 'book-open', href: 'app-pelajaran.html' },
-    ] },
-    { label: 'Data (belum ada di prototipe)', items: [
-      { id: 'guru', label: 'Guru', icon: 'users', href: '#' },
-      { id: 'kelas', label: 'Kelas', icon: 'school', href: '#' },
-      { id: 'mapel', label: 'Mapel', icon: 'library', href: '#' },
-      { id: 'ruang', label: 'Ruang', icon: 'door-open', href: '#' },
-      { id: 'pola', label: 'Pola jam', icon: 'clock', href: '#' },
     ] },
   ],
 }
 
 const DAYS = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Ahad']
 const at = (text) => { const [h, m] = text.split('.').map(Number); return h * 60 + m }
-/** Periods of `minutes` from 07.00, with a break of 20 minutes after each number in `breaks`. */
-function hours(count, minutes, breaks) {
-  const list = []; let time = at('07.00')
-  for (let n = 1; n <= count; n++) { list.push({ n, start: time, end: time + minutes }); time += minutes; if (breaks.includes(n)) { list.push({ start: time, end: time + 20, label: 'Istirahat' }); time += 20 } }
+/** The entries of a day from the few numbers of a bell pattern: numbered periods and breaks. */
+function hours(bell, count) {
+  const list = []; let time = bell.start
+  for (let n = 1; n <= count; n++) {
+    list.push({ n, start: time, end: time + bell.minutes }); time += bell.minutes
+    const pause = bell.breaks.find((x) => x.after === n)
+    if (pause && n < count) { list.push({ start: time, end: time + pause.minutes, label: 'Istirahat' }); time += pause.minutes }
+  }
   return list
 }
-const week = (minutes, breaks) => Object.fromEntries([1, 2, 3, 4, 5, 6].map((day) => [day, day === 5 ? hours(5, minutes, [3]) : hours(8, minutes, breaks)]))
+/** Works out the days again after a change; `counts` is the number of periods per day, Senin first. */
+const ring = (bell) => { bell.days = Object.fromEntries(bell.counts.flatMap((count, i) => count ? [[i + 1, hours(bell, count)]] : [])); return bell }
 
-// The master data has no screen here, so it is not stored.
-const BELLS = [{ id: 1, name: 'SMP', days: week(40, [3, 6]) }, { id: 2, name: 'SMA', days: week(45, [4, 6]) }]
-const CLASSES = ['VII-A', 'VII-B', 'VIII-A', 'VIII-B', 'X-A', 'X-B'].map((name, i) => ({ id: i + 1, name, bell: i < 4 ? 1 : 2 }))
+const seedBells = () => [
+  ring({ id: 1, name: 'SMP', start: at('07.00'), minutes: 40, counts: [8, 8, 8, 8, 5, 8, 0], breaks: [{ after: 3, minutes: 20 }, { after: 6, minutes: 20 }] }),
+  ring({ id: 2, name: 'SMA', start: at('07.00'), minutes: 45, counts: [8, 8, 8, 8, 5, 8, 0], breaks: [{ after: 4, minutes: 20 }, { after: 6, minutes: 20 }] }),
+]
+const seedClasses = () => ['VII-A', 'VII-B', 'VIII-A', 'VIII-B', 'X-A', 'X-B'].map((name, i) => ({ id: i + 1, name, level: name.split('-')[0], bell: i < 4 ? 1 : 2 }))
 const ROOMS = [{ id: 1, name: 'Lab IPA', capacity: 1 }, { id: 2, name: 'Lab Komputer', capacity: 1 }, { id: 3, name: 'Lapangan', capacity: 2 }]
-const SUBJECTS = [['Matematika', 'MTK'], ['B. Indonesia', 'BIN'], ['B. Inggris', 'BIG'], ['IPA', 'IPA'], ['IPS', 'IPS'], ['PAI', 'PAI'], ['PPKn', 'PKN'], ['PJOK', 'PJK'], ['Seni Budaya', 'SBD'], ['Informatika', 'INF'], ['B. Arab', 'ARB'], ['Tahfiz', 'THF'], ['Fisika', 'FIS'], ['Kimia', 'KIM'], ['Biologi', 'BIO'], ['Sejarah', 'SEJ']]
-  .map(([name, code], i) => ({ id: i + 1, name, code, hue: [215, 150, 30, 95, 55, 275, 0, 190, 325, 240, 125, 170, 200, 345, 75, 15][i] }))
+const HUES = [215, 150, 30, 95, 55, 275, 0, 190, 325, 240, 125, 170, 200, 345, 75, 15]
+const seedSubjects = () => [['Matematika', 'MTK'], ['B. Indonesia', 'BIN'], ['B. Inggris', 'BIG'], ['IPA', 'IPA'], ['IPS', 'IPS'], ['PAI', 'PAI'], ['PPKn', 'PKN'], ['PJOK', 'PJK'], ['Seni Budaya', 'SBD'], ['Informatika', 'INF'], ['B. Arab', 'ARB'], ['Tahfiz', 'THF'], ['Fisika', 'FIS'], ['Kimia', 'KIM'], ['Biologi', 'BIO'], ['Sejarah', 'SEJ']]
+  .map(([name, code], i) => ({ id: i + 1, name, code, hue: HUES[i], rooms: [], activity: false }))
 const whole = (day) => ({ day, start: 0, end: 1440 })
-const TEACHERS = [['Fauzan Hakim', 'FZH'], ['Ratna Dewi', 'RTD'], ['Salsabila Nur', 'SLN'], ['Teguh Pratama', 'TGP'], ['Wulan Sari', 'WLS', [whole(3)]], ['Bagus Wicaksono', 'BGW', [whole(6)]], ['Hendra Kusuma', 'HDK', [whole(1)]], ['Laila Rahma', 'LLR'], ['Yusuf Ramadhan', 'YSR'], ['Dimas Aryo', 'DMA', [whole(2), whole(4), whole(5), whole(6), { day: 3, start: at('08.20'), end: 1440 }]], ['Rizky Maulana', 'RZM'], ['Nadia Putri', 'NDP', [whole(5)]], ['Hasan Basri', 'HSB'], ['Umar Said', 'UMS']]
-  .map(([name, code, no = []], i) => ({ id: i + 1, name, code, no }))
+const seedTeachers = () => [['Fauzan Hakim', 'FZH'], ['Ratna Dewi', 'RTD'], ['Salsabila Nur', 'SLN'], ['Teguh Pratama', 'TGP'], ['Wulan Sari', 'WLS', [whole(3)]], ['Bagus Wicaksono', 'BGW', [whole(6)]], ['Hendra Kusuma', 'HDK', [whole(1)]], ['Laila Rahma', 'LLR'], ['Yusuf Ramadhan', 'YSR'], ['Dimas Aryo', 'DMA', [whole(2), whole(4), whole(5), whole(6), { day: 3, start: at('08.20'), end: 1440 }]], ['Rizky Maulana', 'RZM'], ['Nadia Putri', 'NDP', [whole(5)]], ['Hasan Basri', 'HSB'], ['Umar Said', 'UMS']]
+  .map(([name, code, no = []], i) => ({ id: i + 1, name, code, no, subjects: [...new Set(PLAN.filter((x) => x[1] === i + 1).map((x) => x[0]))] }))
 
 /** subject, teacher, classes, blocks, rooms; classes in one inner list have the lesson together. */
 const PLAN = [
@@ -52,7 +52,7 @@ const PLAN = [
   [13, 7, [5, 6], [2, 2]], [14, 7, [5, 6], [2, 2]], [15, 6, [5, 6], [2, 2], [1]], [16, 8, [5, 6], [2]],
 ]
 // "lesson:block" → "day period room", made with the real solver from the data above.
-const PLACES = /*PLACES*/{"1:0":"5 4 0","1:1":"1 2 0","1:2":"3 3 0","2:0":"2 7 0","2:1":"4 2 0","2:2":"6 6 0","3:0":"6 2 0","3:1":"4 4 0","3:2":"1 1 0","4:0":"6 4 0","4:1":"1 4 0","4:2":"4 1 0","5:0":"4 5 0","5:1":"2 1 0","5:2":"3 7 0","6:0":"1 5 0","6:1":"6 5 0","6:2":"3 8 0","7:0":"3 7 0","7:1":"2 7 0","7:2":"5 3 0","8:0":"3 5 0","8:1":"5 1 0","8:2":"1 4 0","9:0":"6 7 0","9:1":"2 5 0","9:2":"4 6 0","10:0":"4 7 0","10:1":"1 2 0","10:2":"6 6 0","11:0":"3 1 0","11:1":"1 5 0","12:0":"1 7 0","12:1":"3 3 0","13:0":"4 7 0","13:1":"1 7 0","14:0":"2 2 0","14:1":"5 4 0","15:0":"1 5 0","15:1":"5 2 0","16:0":"2 4 0","16:1":"4 5 0","17:0":"4 1 0","17:1":"6 8 0","18:0":"4 3 0","18:1":"6 7 0","19:0":"4 5 1","19:1":"2 5 1","20:0":"1 1 1","20:1":"4 7 1","21:0":"2 7 1","21:1":"5 4 1","22:0":"3 7 1","22:1":"5 2 1","23:0":"3 4 0","23:1":"5 1 0","24:0":"6 1 0","24:1":"3 2 0","25:0":"6 5 0","25:1":"2 2 0","26:0":"6 7 0","26:1":"1 7 0","27:0":"6 2 0","27:1":"1 4 0","28:0":"6 4 0","28:1":"4 4 0","29:0":"1 2 0","29:1":"6 1 0","30:0":"3 1 0","30:1":"1 1 0","31:0":"2 5 0","31:1":"5 4 0","32:0":"2 3 0","32:1":"5 3 0","33:0":"3 1 0","34:0":"1 5 0","35:0":"1 7 0","37:0":"1 1 0","38:0":"1 3 0","39:0":"6 7 3","40:0":"4 2 3","41:0":"3 5 3","42:0":"4 1 0","43:0":"3 7 0","44:0":"3 5 0","45:0":"6 2 0","46:0":"2 2 2","47:0":"2 4 2","48:0":"3 7 2","49:0":"3 5 2","50:0":"6 5 2","51:0":"6 3 2","52:0":"1 5 0","52:1":"6 4 0","53:0":"4 5 0","53:1":"1 7 0","54:0":"4 7 0","54:1":"3 2 0","55:0":"2 1 0","55:1":"5 4 0","56:0":"1 3 0","56:1":"5 2 0","57:0":"6 1 0","57:1":"1 1 0","58:0":"1 1 0","58:1":"6 6 0","58:2":"4 3 0","58:3":"3 6 0","58:4":"2 4 0","59:0":"6 3 0","59:1":"2 6 0","59:2":"3 4 0","59:3":"1 3 0","59:4":"5 3 0","60:0":"1 4 0","60:1":"2 1 0","60:2":"6 4 0","60:3":"3 1 0","60:4":"4 1 0","61:0":"2 3 0","61:1":"6 1 0","61:2":"4 4 0","61:3":"1 6 0","61:4":"3 3 0","62:0":"6 7 0","62:1":"1 7 0","62:2":"5 1 0","62:3":"3 8 0","63:0":"2 7 0","63:1":"3 7 0","63:2":"6 8 0","63:3":"5 4 0","64:0":"6 1 0","64:1":"3 3 0","65:0":"5 1 0","65:1":"3 1 0","66:0":"4 7 0","66:1":"2 7 0","67:0":"4 5 0","67:1":"2 5 0","68:0":"4 3 1","68:1":"2 3 1","69:0":"4 1 1","69:1":"2 1 1","70:0":"6 3 0","71:0":"4 7 0"}/*END*/
+const PLACES = /*PLACES*/{"1:0":"6 7 0","1:1":"4 2 0","1:2":"2 1 0","2:0":"1 7 0","2:1":"3 4 0","2:2":"5 3 0","3:0":"5 4 0","3:1":"1 5 0","3:2":"3 1 0","4:0":"4 4 0","4:1":"3 2 0","4:2":"6 6 0","5:0":"4 1 0","5:1":"2 1 0","5:2":"6 8 0","6:0":"1 1 0","6:1":"5 1 0","6:2":"3 8 0","7:0":"3 5 0","7:1":"6 2 0","7:2":"1 3 0","8:0":"3 7 0","8:1":"6 4 0","8:2":"1 4 0","9:0":"3 2 0","9:1":"1 1 0","9:2":"6 1 0","10:0":"1 5 0","10:1":"4 7 0","10:2":"3 4 0","11:0":"6 1 0","11:1":"4 7 0","12:0":"2 3 0","12:1":"4 5 0","13:0":"5 4 0","13:1":"2 2 0","14:0":"5 1 0","14:1":"2 4 0","15:0":"4 5 0","15:1":"6 5 0","16:0":"4 1 0","16:1":"6 7 0","17:0":"1 5 0","17:1":"5 3 0","18:0":"4 3 0","18:1":"1 7 0","19:0":"4 4 1","19:1":"2 5 1","20:0":"5 4 1","20:1":"2 7 1","21:0":"3 5 1","21:1":"5 2 1","22:0":"3 7 1","22:1":"1 1 1","23:0":"1 4 0","23:1":"6 5 0","24:0":"3 1 0","24:1":"1 2 0","25:0":"6 7 0","25:1":"4 1 0","26:0":"2 4 0","26:1":"6 1 0","27:0":"1 1 0","27:1":"6 4 0","28:0":"4 1 0","28:1":"6 1 0","29:0":"6 2 0","29:1":"2 4 0","30:0":"5 1 0","30:1":"1 3 0","31:0":"6 5 0","31:1":"3 7 0","32:0":"2 5 0","32:1":"6 7 0","33:0":"3 1 0","34:0":"1 5 0","35:0":"1 7 0","37:0":"1 1 0","38:0":"1 3 0","39:0":"4 7 3","40:0":"2 1 3","41:0":"3 5 3","42:0":"1 7 0","43:0":"2 1 0","44:0":"2 5 0","45:0":"5 4 0","46:0":"2 7 2","47:0":"6 7 2","48:0":"3 7 2","49:0":"1 7 2","50:0":"4 5 2","51:0":"4 7 2","52:0":"5 1 0","52:1":"3 7 0","53:0":"6 2 0","53:1":"4 5 0","54:0":"4 7 0","54:1":"2 7 0","55:0":"3 5 0","55:1":"6 4 0","56:0":"3 3 0","56:1":"1 3 0","57:0":"1 5 0","57:1":"5 3 0","58:0":"6 1 0","58:1":"4 1 0","58:2":"3 3 0","58:3":"2 4 0","58:4":"1 6 0","59:0":"2 6 0","59:1":"3 6 0","59:2":"4 4 0","59:3":"6 6 0","59:4":"1 1 0","60:0":"5 1 0","60:1":"1 3 0","60:2":"3 4 0","60:3":"4 3 0","60:4":"6 4 0","61:0":"4 6 0","61:1":"1 4 0","61:2":"5 3 0","61:3":"6 3 0","61:4":"2 3 0","62:0":"5 4 0","62:1":"3 8 0","62:2":"6 7 0","62:3":"1 7 0","63:0":"3 7 0","63:1":"6 8 0","63:2":"1 8 0","63:3":"5 5 0","64:0":"2 7 0","64:1":"6 3 0","65:0":"6 5 0","65:1":"4 1 0","66:0":"5 1 0","66:1":"2 5 0","67:0":"6 1 0","67:1":"3 1 0","68:0":"2 3 1","68:1":"3 1 1","69:0":"2 1 1","69:1":"3 3 1","70:0":"4 3 0","71:0":"6 3 0"}/*END*/
 
 function seed() {
   const lessons = PLAN.flatMap(([subject, teacher, classes, blocks, rooms = []]) => classes.map((c) => ({ subject, teachers: [teacher], classes: [c].flat(), blocks, rooms, across: false, note: '' }))).map((x, i) => ({ id: i + 1, ...x }))
@@ -61,26 +61,30 @@ function seed() {
   // The second draft shows what a later change of the data does: a clash, and lessons without a place.
   const other = structuredClone(places), mine = Object.keys(other).filter((k) => lessons[k.split(':')[0] - 1].classes[0] === 1 && other[k].length === 2), theirs = Object.keys(other).filter((k) => lessons[k.split(':')[0] - 1].teachers[0] === 1 && lessons[k.split(':')[0] - 1].classes[0] === 2 && other[k].length === 2)
   if (theirs.length) { const own = mine.find((k) => lessons[k.split(':')[0] - 1].teachers[0] === 1); const gone = mine.find((k) => k !== own && other[k].day === other[theirs[0]].day && other[k].period === other[theirs[0]].period); if (gone) delete other[gone]; Object.assign(other[own], { day: other[theirs[0]].day, period: other[theirs[0]].period }) }
+  const subjects = seedSubjects(); for (const [id, , , , rooms = []] of PLAN) subjects[id - 1].rooms = rooms
   return {
-    lessons,
+    full: 24, bells: seedBells(), classes: seedClasses(), subjects, teachers: seedTeachers(), lessons,
     drafts: [
       { id: 1, name: 'Draf 1', status: 'draft', places },
       { id: 2, name: 'Draf 2 (sebelum data berubah)', status: 'draft', places: other },
       { id: 3, name: 'Jadwal awal semester', status: 'published', places: structuredClone(places) },
     ],
     current: 1,
-    next: { lesson: lessons.length + 1, draft: 4 },
+    next: { lesson: lessons.length + 1, draft: 4, id: 100 },
   }
 }
+/** A school that has entered nothing yet. */
+const blank = () => ({ full: 24, bells: [ring({ id: 1, name: 'Umum', start: at('07.00'), minutes: 40, counts: [8, 8, 8, 8, 5, 8, 0], breaks: [{ after: 4, minutes: 20 }] })], classes: [], subjects: [], teachers: [], lessons: [], drafts: [], current: 0, next: { lesson: 1, draft: 1, id: 100 } })
 
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.lessons) return v } catch {} return seed() }
 const db = load()
 const save = () => localStorage.setItem(KEY, JSON.stringify(db))
+const { bells: BELLS, classes: CLASSES, subjects: SUBJECTS, teachers: TEACHERS } = db
 
 const find = (list, id) => list.find((x) => x.id === id)
 const clock = (m) => String(Math.floor(m / 60)).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0')
 const subject = (id) => find(SUBJECTS, id), teacher = (id) => find(TEACHERS, id), klass = (id) => find(CLASSES, id), room = (id) => find(ROOMS, id)
-const names = (list) => list.map((x) => x.name).join(' + ')
+const names = (list) => list.map((x) => x.name).join(' + ') || 'tanpa guru'
 const bellOf = (classId) => find(BELLS, klass(classId).bell)
 const periods = (bell, day) => (bell.days[day] ?? []).filter((x) => x.n)
 
@@ -91,7 +95,7 @@ function blocks() {
 /** The clock times of a block in this place, or null when it does not fit there (H5). */
 function spot(block, day, period) {
   const bell = bellOf(block.lesson.classes[0]), list = periods(bell, day).slice(period - 1, period - 1 + block.length)
-  if (list.length < block.length) return null
+  if (!list.length || list.length < block.length) return null
   const start = list[0].start, end = list[list.length - 1].end
   if (!block.lesson.across && bell.days[day].some((x) => !x.n && x.start >= start && x.end <= end)) return null
   return { day, start, end }
@@ -131,7 +135,7 @@ function conflicts(places) {
 
 /** Empty periods of classes and idle periods of teachers, as SPEC 9 counts them (roughly). */
 function quality(places) {
-  const list = placed(places), idle = (own, first) => { let sum = 0; for (let day = 1; day < 7; day++) { const x = own.filter((b) => b.day === day).sort((a, b) => a.start - b.start); if (!x.length) continue; let end = first ? at('07.00') : x[0].start; for (const b of x) { let gap = b.start - end; if (first) gap = periods(bellOf(b.lesson.classes[0]), day).filter((p) => p.start >= end && p.end <= b.start).length * 40; else if (gap <= 25) gap = 0; sum += Math.round(Math.max(0, gap) / 42); end = Math.max(end, b.end) } } return sum }
+  const list = placed(places), idle = (own, first) => { let sum = 0; for (let day = 1; day < 8; day++) { const x = own.filter((b) => b.day === day).sort((a, b) => a.start - b.start); if (!x.length) continue; let end = first ? bellOf(own[0].lesson.classes[0]).start : x[0].start; for (const b of x) { let gap = b.start - end; if (first) gap = periods(bellOf(b.lesson.classes[0]), day).filter((p) => p.start >= end && p.end <= b.start).length * 40; else if (gap <= 25) gap = 0; sum += Math.round(Math.max(0, gap) / 42); end = Math.max(end, b.end) } } return sum }
   return { classes: CLASSES.reduce((n, c) => n + idle(list.filter((b) => b.lesson.classes.includes(c.id)), true), 0), teachers: TEACHERS.reduce((n, t) => n + idle(list.filter((b) => b.lesson.teachers.includes(t.id)), false), 0) }
 }
 
@@ -139,28 +143,101 @@ const hoursOf = (l) => l.blocks.reduce((a, b) => a + b, 0)
 const classHours = (id) => db.lessons.filter((l) => l.classes.includes(id)).reduce((n, l) => n + hoursOf(l), 0)
 const classRoom = (id) => Object.keys(bellOf(id).days).reduce((n, day) => n + periods(bellOf(id), Number(day)).length, 0)
 const teacherHours = (id) => db.lessons.filter((l) => l.teachers.includes(id)).reduce((n, l) => n + hoursOf(l), 0)
-const teacherFree = (id) => Object.keys(BELLS[0].days).reduce((n, day) => n + periods(BELLS[0], Number(day)).filter((p) => !teacher(id).no.some((m) => meet(m, { day: Number(day), ...p }))).length, 0)
+/** Periods a week a teacher can teach: of the bell pattern with the most of the teacher's classes. */
+const teacherFree = (id) => { const own = BELLS.map((b) => [db.lessons.filter((l) => l.teachers.includes(id) && klass(l.classes[0]).bell === b.id).length, b]).sort((a, b) => b[0] - a[0])[0][1]; return Object.keys(own.days).reduce((n, day) => n + periods(own, Number(day)).filter((p) => !teacher(id).no.some((m) => meet(m, { day: Number(day), ...p }))).length, 0) }
 
-/** SPEC 8, "Cek data": what can never work, and what will be hard. */
+/** SPEC 8, "Cek data": what can never work, and what will be hard. `step` is where it is fixed. */
 function checkData() {
   const errors = [], warnings = []
   for (const c of CLASSES) {
-    const n = classHours(c.id), m = classRoom(c.id), href = 'app-pelajaran.html?kelas=' + c.id
-    if (n > m) errors.push({ text: `${c.name}: ${n} jam pelajaran, hanya ada ${m} jam.`, href, action: 'Lihat pelajaran' })
-    if (!n) warnings.push({ text: `${c.name} belum punya pelajaran.`, href, action: 'Tambah pelajaran' })
+    const n = classHours(c.id), m = classRoom(c.id)
+    if (n > m) errors.push({ text: `${c.name}: ${n} jam pelajaran, hanya ada ${m} jam.`, step: 'mapel', action: 'Atur jam mapel' })
+    if (!n) warnings.push({ text: `${c.name} belum punya pelajaran.`, step: 'mapel', action: 'Isi mapel' })
   }
+  const free = db.lessons.filter((l) => !l.teachers.length && !subject(l.subject).activity)
+  if (free.length) warnings.push({ text: `${free.length} pelajaran belum punya guru. Tempatnya tetap dicarikan, tanpa melihat jadwal guru.`, step: 'tugas', action: 'Bagi tugas' })
   for (const t of TEACHERS) {
-    const n = teacherHours(t.id), m = teacherFree(t.id), href = 'app-pelajaran.html?guru=' + t.id
-    if (n > m) errors.push({ text: `${t.name}: ${n} jam mengajar, hanya ada ${m} jam kosong.`, href, action: 'Lihat pelajaran' })
-    else if (n && n >= m * 0.9) warnings.push({ text: `${t.name}: ${n} jam mengajar dari ${m} jam kosong. Jadwalnya akan sulit disusun.`, href, action: 'Lihat pelajaran' })
+    const n = teacherHours(t.id), m = teacherFree(t.id)
+    if (n > m) errors.push({ text: `${t.name}: ${n} jam mengajar, hanya bisa ${m} jam.`, step: 'tugas', action: 'Kurangi tugasnya', teacher: t.id })
+    else if (n && n >= m * 0.9) warnings.push({ text: `${t.name}: ${n} jam mengajar, bisa ${m} jam. Jadwalnya akan sulit disusun.`, step: 'tugas', action: 'Lihat tugasnya', teacher: t.id })
   }
   return { errors, warnings }
+}
+
+// Helpers for the guided page.
+const OPTIONS = { 1: ['1'], 2: ['2', '1+1'], 3: ['2+1', '3', '1+1+1'], 4: ['2+2', '2+1+1', '1+1+1+1'], 5: ['2+2+1', '3+2', '1+1+1+1+1'], 6: ['2+2+2', '3+3', '2+2+1+1', '1+1+1+1+1+1'], 7: ['2+2+2+1', '3+2+2'], 8: ['2+2+2+2', '3+3+2'], 9: ['2+2+2+2+1', '3+3+3'], 10: ['2+2+2+2+2', '3+3+2+2'] }
+const levels = () => [...new Set(CLASSES.map((c) => c.level))]
+const ofLevel = (level) => CLASSES.filter((c) => c.level === level)
+const lessonsOf = (subjectId, classId) => db.lessons.filter((l) => l.subject === subjectId && l.classes.includes(classId))
+/** The split of a subject in a level: "2+2+1", '' for none, or null when its classes differ. */
+function split(subjectId, level) { const found = new Set(ofLevel(level).map((c) => lessonsOf(subjectId, c.id).map((l) => l.blocks.join('+')).join(' '))); return found.size > 1 ? null : [...found][0] ?? '' }
+/** Gives all classes of a level this split, with the teachers they have; '' takes the subject away. */
+function setSplit(subjectId, level, text) {
+  for (const c of ofLevel(level)) {
+    const [first, ...more] = lessonsOf(subjectId, c.id)
+    for (const l of text ? more : [first, ...more].filter(Boolean)) { l.classes = l.classes.filter((id) => id !== c.id); if (!l.classes.length) db.lessons.splice(db.lessons.indexOf(l), 1) }
+    if (text && first) first.blocks = text.split('+').map(Number)
+    if (text && !first) db.lessons.push({ id: db.next.lesson++, subject: subjectId, teachers: [], classes: [c.id], blocks: text.split('+').map(Number), rooms: [...subject(subjectId).rooms], across: false, note: '' })
+  }
+  save()
+}
+/** Hours that need a teacher in a week, all or of one subject. Classes together count once, two teachers twice. */
+const taught = (subjectId) => db.lessons.filter((l) => !subject(l.subject).activity && (!subjectId || l.subject === subjectId)).reduce((n, l) => n + hoursOf(l) * Math.max(1, l.teachers.length), 0)
+/** Shares out the lessons without a teacher among those who teach the subject; returns how many are left. */
+function share() {
+  const todo = db.lessons.filter((l) => !l.teachers.length && !subject(l.subject).activity).sort((a, b) => TEACHERS.filter((t) => t.subjects.includes(a.subject)).length - TEACHERS.filter((t) => t.subjects.includes(b.subject)).length || hoursOf(b) - hoursOf(a))
+  for (const l of todo) {
+    const level = klass(l.classes[0]).level, known = (t) => db.lessons.some((x) => x.subject === l.subject && x.teachers.includes(t.id) && klass(x.classes[0]).level === level)
+    const able = TEACHERS.filter((t) => t.subjects.includes(l.subject) && teacherHours(t.id) + hoursOf(l) <= Math.min(teacherFree(t.id), Math.max(db.full, 1)))
+    const best = able.sort((a, b) => Number(known(b)) - Number(known(a)) || teacherHours(a.id) - teacherHours(b.id))[0]
+    if (best) l.teachers = [best.id]
+  }
+  save()
+  return db.lessons.filter((l) => !l.teachers.length && !subject(l.subject).activity).length
+}
+/** A short code that is not used yet, from a name: "Fauzan Hakim" → FZH. */
+function codeFor(name, list) {
+  const words = name.toUpperCase().replace(/[^A-Z ]/g, '').split(/ +/).filter(Boolean), flat = words.join(''), tries = [words[0]?.length === 1 && words[1] ? words[0] + words[1].slice(0, 3) : '', words.length > 2 ? words.slice(0, 3).map((w) => w[0]).join('') : '', (words[0] ?? 'X').slice(0, 2) + (words[1]?.[0] ?? words[0]?.[2] ?? ''), flat.slice(0, 3)]
+  for (const x of tries) if (x.length > 1 && !list.some((y) => y.code === x)) return x
+  for (let n = 1; ; n++) if (!list.some((y) => y.code === flat.slice(0, 2) + n)) return flat.slice(0, 2) + n
+}
+const taken = (list, name) => list.some((x) => x.name.toLowerCase() === name.toLowerCase())
+const add = {
+  level(level, count, bell) {
+    level = level.trim(); if (!level) throw new Error('Tulis nama tingkat, misalnya VII.')
+    const have = ofLevel(level).length; if (have + count > 26) throw new Error('Paling banyak 26 kelas per tingkat.')
+    for (let i = have; i < have + count; i++) { const name = `${level}-${String.fromCharCode(65 + i)}`; if (taken(CLASSES, name)) continue; const like = ofLevel(level)[0], id = db.next.id++; const copy = like ? db.lessons.filter((l) => l.classes.length === 1 && l.classes[0] === like.id) : []; CLASSES.push({ id, name, level, bell }); for (const l of copy) db.lessons.push({ ...structuredClone(l), id: db.next.lesson++, classes: [id], teachers: [] }) }
+    save()
+  },
+  subject(name, activity = false) { name = name.trim(); if (!name) throw new Error('Nama wajib diisi.'); if (taken(SUBJECTS, name)) throw new Error('Nama sudah dipakai.'); const x = { id: db.next.id++, name, code: codeFor(name, SUBJECTS), hue: HUES[SUBJECTS.length % HUES.length], rooms: [], activity }; SUBJECTS.push(x); save(); return x },
+  teacher(name) { name = name.trim(); if (!name) throw new Error('Nama wajib diisi.'); if (taken(TEACHERS, name)) throw new Error(`Nama sudah dipakai: ${name}.`); const x = { id: db.next.id++, name, code: codeFor(name, TEACHERS), no: [], subjects: [] }; TEACHERS.push(x); save(); return x },
+}
+function drop(kind, id) {
+  if (kind === 'class') { for (const l of [...db.lessons]) if (l.classes.includes(id)) { l.classes = l.classes.filter((x) => x !== id); if (!l.classes.length) db.lessons.splice(db.lessons.indexOf(l), 1) } CLASSES.splice(CLASSES.findIndex((x) => x.id === id), 1) }
+  const n = db.lessons.filter((l) => kind === 'subject' ? l.subject === id : kind === 'teacher' && l.teachers.includes(id)).length
+  if (n) throw new Error(`${(kind === 'subject' ? subject(id) : teacher(id)).name} masih dipakai di ${n} pelajaran.`)
+  if (kind === 'subject') { SUBJECTS.splice(SUBJECTS.findIndex((x) => x.id === id), 1); for (const t of TEACHERS) t.subjects = t.subjects.filter((x) => x !== id) }
+  if (kind === 'teacher') TEACHERS.splice(TEACHERS.findIndex((x) => x.id === id), 1)
+  save()
+}
+/** The state of each step of the guided page: what is there, and what is missing. */
+function steps() {
+  const { errors } = checkData(), over = levels().filter((x) => ofLevel(x).some((c) => classHours(c.id) > classRoom(c.id))), none = SUBJECTS.filter((s) => !s.activity && taught(s.id) && !TEACHERS.some((t) => t.subjects.includes(s.id))), left = db.lessons.filter((l) => !l.teachers.length && !subject(l.subject).activity).length
+  const week = [...new Set(BELLS.map((b) => Object.values(b.days).flat().filter((x) => x.n).length))]
+  return [
+    { id: 'jam', label: 'Jam belajar', note: `${week.join(' / ')} jam seminggu`, state: CLASSES.length ? 'done' : 'todo' },
+    { id: 'kelas', label: 'Kelas', note: CLASSES.length ? `${CLASSES.length} kelas` : 'Belum ada', state: CLASSES.length ? 'done' : 'todo' },
+    { id: 'mapel', label: 'Mapel', note: over.length ? `${over.join(', ')} kelebihan jam` : db.lessons.length ? `${SUBJECTS.length} mapel` : 'Belum ada', state: over.length ? 'bad' : db.lessons.length && CLASSES.every((c) => classHours(c.id)) ? 'done' : 'todo' },
+    { id: 'guru', label: 'Guru', note: none.length && TEACHERS.length ? `${none.length} mapel tanpa guru` : TEACHERS.length ? `${TEACHERS.length} guru` : 'Belum ada', state: !TEACHERS.length || none.length ? 'todo' : 'done' },
+    { id: 'tugas', label: 'Pembagian tugas', note: left ? `${left} belum dibagi` : errors.some((e) => e.teacher) ? 'Cek jam guru' : db.lessons.length ? 'Semua sudah dibagi' : 'Belum ada', state: errors.some((e) => e.teacher) ? 'bad' : left || !db.lessons.length ? 'todo' : 'done' },
+    { id: 'buat', label: 'Buat jadwal', note: db.drafts.length ? `${db.drafts.length} jadwal` : 'Belum ada', state: db.drafts.length ? 'done' : 'todo' },
+  ]
 }
 
 /** Why a block has no place: every place counted once, by its first reason. */
 function why(places, block) {
   const list = placed(places), counts = {}, moves = []; let total = 0
-  for (let day = 1; day < 7; day++) for (const { n } of periods(bellOf(block.lesson.classes[0]), day)) {
+  for (let day = 1; day < 8; day++) for (const { n } of periods(bellOf(block.lesson.classes[0]), day)) {
     if (!spot(block, day, n)) continue
     total++
     const { refused } = tryPlace(list, block, day, n)
@@ -180,7 +257,7 @@ function solver(fixed, chosen) {
   const places = structuredClone(fixed), all = blocks().filter((b) => b.lesson.classes.some((c) => chosen.includes(c)) && !places[b.key]?.locked)
   const mine = all.filter((b) => b.lesson.classes.every((c) => chosen.includes(c)))
   for (const b of mine) delete places[b.key]
-  const spots = (b) => { const out = []; for (let day = 1; day < 7; day++) for (const { n } of periods(bellOf(b.lesson.classes[0]), day)) if (!refusals([], b, day, n, null).length) out.push([day, n]); return out }
+  const spots = (b) => { const out = []; for (let day = 1; day < 8; day++) for (const { n } of periods(bellOf(b.lesson.classes[0]), day)) if (!refusals([], b, day, n, null).length) out.push([day, n]); return out }
   const choice = new Map(mine.map((b) => [b.key, spots(b)])), effort = {}
   let queue = [...mine].sort((a, b) => choice.get(b.key).length / b.length - choice.get(a.key).length / a.length), best = { left: Infinity }, still = 0
   const cost = () => { const q = quality(places); return q.classes * 5 + q.teachers }
@@ -243,18 +320,20 @@ function replace(places, key, day, period) {
 }
 
 window.S = {
-  db, save, DAYS, BELLS, CLASSES, ROOMS, SUBJECTS, TEACHERS, PLAN,
+  db, save, DAYS, BELLS, CLASSES, ROOMS, SUBJECTS, TEACHERS, OPTIONS, ring, levels, ofLevel, lessonsOf, split, setSplit, taught, share, add, drop, steps, codeFor,
   reset() { localStorage.removeItem(KEY); location.reload() },
+  /** Starts again: an empty school, or the sample. */
+  begin(empty) { localStorage.setItem(KEY, JSON.stringify(empty ? blank() : seed())); location.href = 'app-susun.html' },
   role: 'admin',
   find, clock, subject, teacher, klass, room, names, bellOf, periods, blocks, spot, meet, placed, refusals, tryPlace, exchange, replace, conflicts, quality, checkData, why, solver,
   hoursOf, classHours, classRoom, teacherHours, teacherFree,
-  draft: () => find(db.drafts, db.current) ?? db.drafts[0],
+  draft: () => find(db.drafts, db.current) ?? db.drafts[0] ?? { id: 0, name: 'Belum ada jadwal', status: 'none', places: {} },
   addDraft(name, places) { const d = { id: db.next.draft++, name, status: 'draft', places }; db.drafts.unshift(d); db.current = d.id; save(); return d },
   /** SPEC 7. `mode` is "each" (a lesson per class) or "together" (one lesson for all of them). */
   saveLesson(id, input, mode) {
     if (!input.subject) throw new Error('Pilih mapel.')
     if (!input.classes.length) throw new Error('Pilih paling sedikit satu kelas.')
-    if (!input.teachers.length) throw new Error('Pilih paling sedikit satu guru.')
+    if (!input.teachers.length && !subject(input.subject).activity) throw new Error('Pilih paling sedikit satu guru.')
     if (!/^[1-6](\+[1-6]){0,9}$/.test(input.blocks)) throw new Error('Blok harus ditulis seperti 2+2+1.')
     if (mode === 'together' && new Set(input.classes.map((c) => klass(c).bell)).size > 1) throw new Error('Kelas gabungan harus memakai pola jam yang sama.')
     const data = { ...input, blocks: input.blocks.split('+').map(Number) }

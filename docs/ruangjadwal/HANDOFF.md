@@ -5,17 +5,21 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-31)
 
 - Repository and branch: `usecase/ruangjadwal`, not pushed (the starter's repository is public; push only when the user agrees).
-- Current goal: `PLAN.md` phase 2. The three prototypes are made and wait for the user's review.
+- Current goal: `PLAN.md` phase 2. The prototypes (the guided page "Susun jadwal" and the board) wait for the user's review.
 - Uncommitted or half-done: nothing.
-- Checks: `bun run check` and `bun run test` pass (2026-12-31).
+- Checks: `bun run check` passes; `bun run test` last ran in full at the end of phase 1, since then only a solver test (passes), documents and prototypes changed (2026-12-31).
 
 ## Next
 
-1. The user reviews the prototypes. Two things in them are not in SPEC yet; put them in SPEC sections 9 and 10 when approved, or take them out:
-   - Buat jadwal asks what to start from ("Mulai dari"): an empty timetable, or a draft whose locked lessons and other classes stay.
-   - On a full board most places are refused, so a refused place offers "Keluarkan ..., taruh di sini": the lessons in the way go back to the tray.
-2. Test the solver with the school's anonymised data once the user gives a copy (allowed on 2026-12-31).
-3. Phase 3: data.
+1. The user reviews the prototypes. These are in them, or came out of the test with a real school, and are not in SPEC yet; put in SPEC what is approved, then adjust `PLAN.md` phases 3 to 5:
+   - One guided page of six steps replaces the separate screens for data, lessons and generating; each step shows what is missing.
+   - "Hitung kebutuhan guru": classes, hours per class and a full load give the teachers needed, compared with those registered; also per subject.
+   - A teacher has the subjects taught, a subject its room and whether it needs a teacher, a class its level; the school has a full load. "Bagikan otomatis" shares out the lessons with these.
+   - A lesson has 0 to 10 teachers (now 1 to 5): activities have none, a halaqah has many.
+   - A bell pattern has up to 24 entries a day (now 16): a boarding school goes from dawn to night.
+   - "Mulai dari" when generating: an empty timetable, or a draft whose locked lessons and other classes stay.
+   - "Keluarkan ..., taruh di sini" on a refused place: the lessons in the way go back to the tray.
+2. Phase 3: data.
 
 ## What exists
 

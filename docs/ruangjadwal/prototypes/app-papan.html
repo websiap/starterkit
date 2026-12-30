@@ -20,6 +20,7 @@ const { esc } = UI, $ = (id) => document.getElementById(id)
 const phone = matchMedia('(max-width: 767px)').matches
 let view = phone ? 'class' : 'all', who = 1, picked = null, reason = '', blocked = null, undo = [], redo = [], saved = true, timer = null, blocks = [], list = [], bad = new Map(), drag = null
 const PERIOD = 46
+const WEEK = [1, 2, 3, 4, 5, 6, 7].filter((day) => S.BELLS.some((b) => b.days[day]))
 const LISTS = { class: () => S.CLASSES, teacher: () => S.TEACHERS, room: () => S.ROOMS }
 const draft = () => S.draft(), readOnly = () => draft().status !== 'draft'
 const block = (key) => blocks.find((b) => b.key === key)
@@ -31,6 +32,7 @@ function render() {
   const clashes = S.conflicts(draft().places), tray = blocks.filter((b) => !list.some((x) => x.key === b.key))
   bad = new Map(clashes.flatMap((c) => [[c.key, c.text], ...(c.by ? [[c.by, c.text]] : [])]))
   const d = draft()
+  if (!S.db.drafts.length) { $('page').innerHTML = '<div class="mx-auto max-w-md space-y-4 py-16 text-center"><h1 class="text-xl font-semibold">Belum ada jadwal</h1><p class="text-sm text-muted-foreground">Isi data dan buat jadwal dulu, baru hasilnya bisa diatur di sini.</p><a class="btn btn-primary" href="app-susun.html">Susun jadwal</a></div>'; return }
   $('page').innerHTML = `
     <div class="flex flex-wrap items-center gap-2">
       <h1 class="sr-only">Papan</h1>
@@ -54,7 +56,7 @@ function render() {
     </div>
     ${picked ? pickBar() : ''}
     ${UI.dialog('locks', 'Kunci banyak pelajaran', `<p class="text-sm text-muted-foreground">Pelajaran yang dikunci tidak bisa dipindah, dan tetap di tempatnya saat jadwal dibuat lagi.</p>
-      <div class="grid gap-3 sm:grid-cols-2">${UI.field('Kelas', `<select id="k-class" class="input"><option value="">Semua kelas</option>${S.CLASSES.map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</select>`)}${UI.field('Hari', `<select id="k-day" class="input"><option value="">Semua hari</option>${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}">${S.DAYS[n]}</option>`).join('')}</select>`)}</div>
+      <div class="grid gap-3 sm:grid-cols-2">${UI.field('Kelas', `<select id="k-class" class="input"><option value="">Semua kelas</option>${S.CLASSES.map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</select>`)}${UI.field('Hari', `<select id="k-day" class="input"><option value="">Semua hari</option>${WEEK.map((n) => `<option value="${n}">${S.DAYS[n]}</option>`).join('')}</select>`)}</div>
       ${UI.field('Guru', `<select id="k-teacher" class="input"><option value="">Semua guru</option>${S.TEACHERS.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>`)}`, '<button class="btn btn-outline" onclick="lockMany(false)">Buka kunci</button><button class="btn btn-primary" onclick="lockMany(true)">Kunci</button>')}
     ${UI.dialog('sure', 'Terbitkan jadwal?', '<p id="sure-text" class="text-sm text-muted-foreground"></p>', '<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="publishNow()">Tetap terbitkan</button>')}`
   for (const [id, x, y] of keepScroll) if ($(id)) { $(id).scrollLeft = x; $(id).scrollTop = y }
@@ -72,7 +74,7 @@ function card(b, style, small) {
 function targets() {
   if (!picked || draft().places[picked]?.locked) return []
   const b = block(picked), now = draft().places[picked], out = []
-  for (let day = 1; day < 7; day++) for (const p of S.periods(S.bellOf(b.lesson.classes[0]), day)) {
+  for (const day of WEEK) for (const p of S.periods(S.bellOf(b.lesson.classes[0]), day)) {
     if (now && list.some((x) => x.key === picked) && now.day === day && now.period === p.n) continue
     const { refused } = S.tryPlace(list, b, day, p.n)
     const kind = !refused.length ? 'free' : S.exchange(draft().places, picked, day, p.n) ? 'swap' : 'no'
@@ -86,14 +88,14 @@ const target = (t, style) => `<button class="target" style="${style}" data-kind=
 function everything() {
   const all = targets()
   return `<div id="grid-scroll" class="overflow-auto rounded-xl border bg-card" style="max-height:calc(100svh - 15rem)">${S.BELLS.map((bell) => {
-    const columns = [1, 2, 3, 4, 5, 6].flatMap((day) => S.periods(bell, day).map((p, i, x) => ({ day, ...p, last: i === x.length - 1, pause: x[i + 1] && x[i + 1].start > p.end })))
+    const columns = WEEK.flatMap((day) => S.periods(bell, day).map((p, i, x) => ({ day, ...p, last: i === x.length - 1, pause: x[i + 1] && x[i + 1].start > p.end })))
     const col = (day, n) => columns.findIndex((c) => c.day === day && c.n === n) + 2
     const line = `display:grid;grid-template-columns:72px repeat(${columns.length},${PERIOD}px);width:max-content`
     const edge = (c) => c.last ? 'border-right:2px solid var(--muted-foreground)' : c.pause ? 'border-right:2px solid var(--input)' : 'border-right:1px solid var(--border)'
     return `<section aria-label="Pola jam ${bell.name}">
       <div class="sticky top-0 z-[8] border-b bg-muted" style="${line}">
         <div class="sticky left-0 z-[9] row-span-2 flex items-center border-r bg-muted px-2 text-xs font-semibold">${bell.name}</div>
-        ${[1, 2, 3, 4, 5, 6].map((day) => `<div class="px-2 pt-1 text-xs font-semibold" style="grid-row:1;grid-column:${col(day, 1)}/span ${S.periods(bell, day).length};border-right:2px solid var(--muted-foreground)">${S.DAYS[day]}</div>`).join('')}
+        ${WEEK.filter((day) => bell.days[day]).map((day) => `<div class="px-2 pt-1 text-xs font-semibold" style="grid-row:1;grid-column:${col(day, 1)}/span ${S.periods(bell, day).length};border-right:2px solid var(--muted-foreground)">${S.DAYS[day]}</div>`).join('')}
         ${columns.map((c, i) => `<div class="pb-1 text-center text-[10px] leading-tight text-muted-foreground" style="grid-row:2;grid-column:${i + 2};${edge(c)}"><b class="block text-xs text-foreground">${c.n}</b>${S.clock(c.start)}</div>`).join('')}
       </div>
       ${S.CLASSES.filter((c) => c.bell === bell.id).map((c) => {
@@ -111,13 +113,13 @@ function everything() {
 /** One class, teacher, or room: days across and the clock down, so lessons with other bells stand right too. */
 function one() {
   const own = list.filter((b) => view === 'class' ? b.lesson.classes.includes(who) : view === 'teacher' ? b.lesson.teachers.includes(who) : b.room === who)
-  const all = targets(), from = 420, to = Math.max(...S.BELLS.flatMap((b) => Object.values(b.days).flat().map((x) => x.end))), scale = 1.35, y = (m) => (m - from) * scale + 28
+  const all = targets(), from = Math.min(...S.BELLS.map((b) => b.start)), to = Math.max(...S.BELLS.flatMap((b) => Object.values(b.days).flat().map((x) => x.end))), scale = 1.35, y = (m) => (m - from) * scale + 28
   const bell = view === 'class' ? S.bellOf(who) : null
-  const box = (day, start, end) => `position:absolute;left:calc(38px + (100% - 38px) / 6 * ${day - 1} + 1px);width:calc((100% - 38px) / 6 - 2px);top:${y(start) + 1}px;height:${(end - start) * scale - 2}px`
+  const box = (day, start, end) => `position:absolute;left:calc(38px + (100% - 38px) / ${WEEK.length} * ${WEEK.indexOf(day)} + 1px);width:calc((100% - 38px) / ${WEEK.length} - 2px);top:${y(start) + 1}px;height:${(end - start) * scale - 2}px`
   const no = view === 'teacher' ? S.teacher(who).no : []
   return `<div class="relative rounded-xl border bg-card ${picked ? 'dim' : ''}" style="height:${y(to) + 6}px">
-    ${[1, 2, 3, 4, 5, 6].map((day) => `<div class="absolute top-0 truncate border-l py-1 text-center text-xs font-semibold" style="left:calc(38px + (100% - 38px) / 6 * ${day - 1});width:calc((100% - 38px) / 6);height:100%">${phone ? S.DAYS[day].slice(0, 3) : S.DAYS[day]}</div>`).join('')}
-    ${bell ? S.periods(bell, 1).map((p) => `<div class="absolute left-0 w-[37px] text-center text-[10px] leading-tight text-muted-foreground" style="top:${y(p.start) + 4}px"><b class="block text-xs text-foreground">${p.n}</b>${S.clock(p.start)}</div>`).join('') : Array.from({ length: Math.floor((to - from) / 60) + 1 }, (_, i) => from + i * 60).map((m) => `<div class="absolute right-0 left-0 border-t" style="top:${y(m)}px"><span class="pl-1 text-[10px] text-muted-foreground">${S.clock(m)}</span></div>`).join('')}
+    ${WEEK.map((day) => `<div class="absolute top-0 truncate border-l py-1 text-center text-xs font-semibold" style="left:calc(38px + (100% - 38px) / ${WEEK.length} * ${WEEK.indexOf(day)});width:calc((100% - 38px) / ${WEEK.length});height:100%">${phone ? S.DAYS[day].slice(0, 3) : S.DAYS[day]}</div>`).join('')}
+    ${bell ? S.periods(bell, WEEK.reduce((a, b) => (S.periods(bell, b).length > S.periods(bell, a).length ? b : a))).map((p) => `<div class="absolute left-0 w-[37px] text-center text-[10px] leading-tight text-muted-foreground" style="top:${y(p.start) + 4}px"><b class="block text-xs text-foreground">${p.n}</b>${S.clock(p.start)}</div>`).join('') : Array.from({ length: Math.floor((to - from) / 60) + 1 }, (_, i) => from + i * 60).map((m) => `<div class="absolute right-0 left-0 border-t" style="top:${y(m)}px"><span class="pl-1 text-[10px] text-muted-foreground">${S.clock(m)}</span></div>`).join('')}
     ${bell ? Object.entries(bell.days).map(([day, x]) => x.filter((p) => !p.n).map((p) => `<div class="flex items-center justify-center rounded bg-muted text-[10px] text-muted-foreground" style="${box(Number(day), p.start, p.end)}">${phone ? '' : p.label}</div>`).join('')).join('') : ''}
     ${no.map((m) => `<div class="flex items-start justify-center rounded pt-1 text-[10px] text-muted-foreground" style="${box(m.day, Math.max(from, m.start), Math.min(to, m.end))};background:repeating-linear-gradient(135deg,var(--muted) 0 5px,transparent 5px 10px)">Tidak bisa</div>`).join('')}
     ${own.map((b) => card(b, box(b.day, b.start, b.end))).join('')}
@@ -199,12 +201,20 @@ document.addEventListener('pointermove', (e) => {
   if (!drag.moved) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return
     drag.moved = true; pick(drag.key)
-    const g = document.createElement('div'); g.id = 'ghost'; g.className = 'card-cell'; g.style.setProperty('--hue', drag.hue); g.innerHTML = drag.html; document.body.append(g)
+    const g = document.createElement('div'); g.id = 'ghost'; g.className = 'card-cell'; g.style.setProperty('--hue', drag.hue); g.innerHTML = drag.html; document.body.append(g); nearEdge()
   }
+  drag.now = [e.clientX, e.clientY]
   Object.assign($('ghost').style, { left: e.clientX - 20 + 'px', top: e.clientY - 48 + 'px' })
   const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.target[data-day]')
   document.querySelectorAll('.target[data-over]').forEach((x) => { if (x !== over) delete x.dataset.over }); if (over) { over.dataset.over = true; tell(over) }
 })
+// A card held near an edge scrolls the board, so every day can be reached.
+function nearEdge() {
+  if (!drag) return
+  const box = $('grid-scroll'), [x, y] = drag.now ?? [0, 0], r = box?.getBoundingClientRect(), pull = (at, from, to) => at < from + 60 ? -14 : at > to - 60 ? 14 : 0
+  if (r && drag.now && y > r.top - 20 && y < r.bottom + 20) box.scrollBy(pull(x, r.left, r.right), pull(y, r.top, r.bottom))
+  requestAnimationFrame(nearEdge)
+}
 document.addEventListener('pointerup', (e) => {
   if (!drag?.moved) { drag = null; return }
   $('ghost')?.remove()

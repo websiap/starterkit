@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Susun jadwal · Prototype RuangJadwal</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<style>#toasts { bottom: 5.5rem }</style>
+<main id="page" data-page="susun" data-title="Susun jadwal" class="space-y-5"></main>
+<script>
+// Everything needed for a timetable on one page, in six steps. Each step says what is missing and fixes it on the spot;
+// the calculation beside it follows every change.
+const { esc } = UI, js = (value) => esc(JSON.stringify(value)), $ = (id) => document.getElementById(id)
+const DAY = ['', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Ahd'], clean = (n) => Math.round(n * 10) / 10, say = (n) => clean(n).toLocaleString('id')
+const title = (text, hint, actions = '') => `<div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0 flex-1 basis-64 space-y-1"><h2 class="text-xl font-semibold tracking-tight">${text}</h2><p class="text-sm text-muted-foreground">${hint}</p></div>${actions ? `<div class="flex flex-wrap gap-2">${actions}</div>` : ''}</div>`
+const attempt = (run, done) => { try { run(); if (done) P.toast(done); render(); return true } catch (e) { P.toast(e.message, 'error'); return false } }
+let step = new URLSearchParams(location.search).get('langkah') || (S.steps().find((x) => x.state !== 'done')?.id ?? 'buat')
+let opened = null, guess = {}
+const VIEWS = { jam: bells, kelas: classes, mapel: subjects, guru: teachers, tugas: duties, buat: () => making() }
+
+function go(id) { step = id; opened = null; history.replaceState(null, '', '?langkah=' + id); render(); scrollTo(0, 0) }
+function render() {
+  const all = S.steps(), at = all.findIndex((x) => x.id === step), next = all[at + 1], before = all[at - 1], focus = document.activeElement?.id, x = $('matrix')?.scrollLeft
+  const mark = (s, i) => s.state === 'done' ? '<i data-lucide="check" class="size-3.5"></i>' : s.state === 'bad' ? '!' : i + 1
+  $('page').innerHTML = `<h1 class="sr-only">Susun jadwal</h1>
+    <nav aria-label="Langkah" class="grid grid-cols-6 overflow-hidden rounded-xl border bg-card">${all.map((s, i) => `<button class="flex flex-col items-center gap-1.5 border-b-2 border-transparent p-2 text-center hover:bg-accent/60 aria-[current=step]:border-b-primary aria-[current=step]:bg-accent sm:p-3 lg:flex-row lg:items-center lg:gap-3 lg:text-left ${i ? 'border-l border-l-border' : ''}" ${s.id === step ? 'aria-current="step"' : ''} aria-label="Langkah ${i + 1}: ${s.label}, ${s.note}" onclick="go('${s.id}')">
+      <span class="grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${s.state === 'done' ? 'bg-primary text-primary-foreground' : s.state === 'bad' ? 'bg-destructive text-white' : 'border-2 border-input text-muted-foreground'}">${mark(s, i)}</span>
+      <span class="hidden min-w-0 sm:block"><span class="block text-xs font-medium lg:text-sm">${s.label}</span><span class="hidden truncate text-xs lg:block ${s.state === 'bad' ? 'text-destructive' : 'text-muted-foreground'}">${s.note}</span></span></button>`).join('')}</nav>
+    <p class="text-sm text-muted-foreground sm:hidden">Langkah ${at + 1} dari 6: <b class="text-foreground">${all[at].label}</b>, ${all[at].note.toLowerCase()}</p>
+    ${!S.CLASSES.length && step === 'jam' ? prepareList() : ''}
+    <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_270px]">
+      <section class="min-w-0 space-y-6">${VIEWS[step]()}
+        ${step === 'buat' ? '' : `<div class="flex items-center justify-between gap-2 border-t pt-4">${before ? `<button class="btn btn-ghost" onclick="go('${before.id}')"><i data-lucide="arrow-left"></i>${before.label}</button>` : '<span></span>'}<button class="btn btn-primary" onclick="go('${next.id}')">Lanjut: ${next.label}<i data-lucide="arrow-right"></i></button></div>`}
+      </section>
+      ${calculator()}
+    </div>${lessonSheet()}`
+  P.icons(); if ($('matrix')) $('matrix').scrollLeft = x ?? 0
+  if (focus && $(focus)) { $(focus).focus({ preventScroll: true }) }
+}
+
+const prepareList = () => `<div class="rounded-xl border bg-card p-5"><h2 class="font-semibold">Siapkan dulu empat hal ini</h2>
+  <ul class="mt-3 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">${[['Jam belajar', 'Jam masuk, lama satu jam pelajaran, dan waktu istirahat.'], ['Daftar kelas', 'Tingkat dan jumlah kelas di tiap tingkat.'], ['Mapel dan jamnya', 'Berapa jam seminggu untuk tiap tingkat.'], ['Daftar guru', 'Nama, mapel yang diajar, dan hari yang tidak bisa.']].map(([a, b]) => `<li><span class="block font-medium">${a}</span><span class="text-muted-foreground">${b}</span></li>`).join('')}</ul>
+  <p class="mt-4 text-sm text-muted-foreground">Belum lengkap juga tidak apa-apa. Semua tersimpan sendiri dan bisa dilanjutkan kapan saja.</p></div>`
+
+// The calculation. It starts from the data; a number typed here only answers "what if", and changes nothing.
+function calculator() {
+  const real = { classes: S.CLASSES.length, hours: S.CLASSES.length ? clean(S.CLASSES.reduce((n, c) => n + S.classHours(c.id), 0) / S.CLASSES.length) : 0 }
+  const seen = { classes: guess.classes ?? (real.classes || 6), hours: guess.hours ?? (real.hours || 40), full: S.db.full }
+  const own = guess.classes === undefined && guess.hours === undefined && real.hours > 0, total = own ? S.taught() : Math.round(seen.classes * seen.hours)
+  const week = Math.max(...S.BELLS.map((b) => b.counts.reduce((a, c) => a + c, 0))), byLoad = Math.ceil(total / Math.max(1, seen.full)), atOnce = Math.ceil(total / Math.max(1, week)), need = Math.max(byLoad, atOnce), have = S.TEACHERS.length
+  const input = (id, label, value, unit) => `<label class="flex items-center justify-between gap-2 text-sm"><span>${label}</span><span class="flex items-center gap-1.5"><input id="c-${id}" type="number" min="0" step="any" class="input h-8 w-20 bg-background px-2 text-right tabular-nums" value="${value}" onchange="suppose('${id}',Number(this.value))"><span class="w-8 text-xs text-muted-foreground">${unit}</span></span></label>`
+  return `<aside class="space-y-4 rounded-xl border bg-card p-4 xl:sticky xl:top-20" aria-label="Hitung kebutuhan guru"><h2 class="font-semibold">Hitung kebutuhan guru</h2>
+    <div class="space-y-2">${input('classes', 'Jumlah kelas', seen.classes, 'kelas')}${input('hours', 'Jam per kelas', seen.hours, 'jam')}${input('full', 'Beban satu guru', seen.full, 'jam')}</div>
+    <div class="border-t pt-3"><p class="text-sm text-muted-foreground">Idealnya butuh</p><p class="text-3xl font-semibold tabular-nums">${need} guru</p>
+      <p class="mt-1 text-sm text-muted-foreground">${total} jam mengajar seminggu dibagi ${seen.full} jam per guru.${atOnce > byLoad ? ` Setiap jam ada sekitar ${atOnce} kelas yang belajar bersamaan, jadi tidak bisa kurang dari itu.` : ''}</p></div>
+    ${have ? `<div class="border-t pt-3 text-sm"><p><b>${have} guru</b> sudah terdaftar, rata-rata ${say(total / have)} jam per guru.</p><p class="mt-1 ${have < need ? 'text-destructive' : 'text-success'}">${have < need ? `Kurang ${need - have} guru, atau naikkan beban per guru jadi ${Math.ceil(total / have)} jam.` : have === need ? 'Jumlahnya pas.' : `Cukup, lebih ${have - need} guru.`}</p></div>` : ''}
+    ${guess.classes !== undefined || guess.hours !== undefined ? `<p class="text-xs text-muted-foreground">Ini hanya perkiraan. Data sekolah tidak berubah.</p><button class="btn btn-outline btn-sm w-full" onclick="guess={};render()">${real.classes ? 'Pakai angka dari data' : 'Kembali ke awal'}</button>` : ''}</aside>`
+}
+function suppose(id, value) { if (id === 'full') { S.db.full = Math.max(1, value); S.save() } else guess[id] = Math.max(0, value); render() }
+
+// 1. Lesson times.
+function bells() {
+  return `${title('Jam belajar', 'Jam ke berapa mulai dan selesai dihitung sendiri. Buat pola lain bila ada tingkat yang jamnya berbeda.', '<button class="btn btn-outline" onclick="newBell()"><i data-lucide="plus"></i>Pola jam lain</button>')}
+    ${S.BELLS.map((b) => { const longest = b.counts.indexOf(Math.max(...b.counts)) + 1, list = b.days[longest] ?? [], last = list[list.length - 1], used = S.CLASSES.filter((c) => c.bell === b.id).length
+      return `<div class="space-y-5 rounded-xl border bg-card p-4">
+        <div class="flex flex-wrap items-end gap-3"><label class="flex-1 basis-36 flex flex-col gap-1.5 text-sm font-medium"><span>Nama pola</span><input id="b-name-${b.id}" class="input" maxlength="60" value="${esc(b.name)}" onchange="bell(${b.id},(x)=>x.name=this.value.trim()||x.name)"></label>
+          <label class="flex flex-col gap-1.5 text-sm font-medium"><span>Jam masuk</span><input id="b-start-${b.id}" type="time" class="input w-30" value="${S.clock(b.start).replace('.', ':')}" onchange="const [h,m]=this.value.split(':').map(Number);bell(${b.id},(x)=>x.start=h*60+m)"></label>
+          <label class="flex flex-col gap-1.5 text-sm font-medium"><span>Lama satu jam</span><span class="flex items-center gap-2"><input id="b-min-${b.id}" type="number" min="15" max="120" step="5" class="input w-20" value="${b.minutes}" onchange="bell(${b.id},(x)=>x.minutes=Math.min(120,Math.max(15,Number(this.value)||40)))"><span class="font-normal text-muted-foreground">menit</span></span></label>
+          ${S.BELLS.length > 1 && !used ? `<button class="btn btn-ghost btn-icon" aria-label="Hapus pola ${esc(b.name)}" onclick="S.BELLS.splice(S.BELLS.findIndex((x)=>x.id===${b.id}),1);S.save();render()"><i data-lucide="trash-2"></i></button>` : ''}</div>
+        <div class="space-y-2"><p class="text-sm font-medium">Jumlah jam tiap hari <span class="font-normal text-muted-foreground">(0 berarti libur)</span></p><div class="grid grid-cols-7 gap-1.5 sm:max-w-md">${b.counts.map((n, i) => `<label class="space-y-1 text-center text-xs text-muted-foreground"><span>${DAY[i + 1]}</span><input id="b-${b.id}-${i}" type="number" min="0" max="16" class="input px-1 text-center tabular-nums ${n ? '' : 'text-muted-foreground'}" aria-label="Jam hari ${S.DAYS[i + 1]}" value="${n}" onchange="bell(${b.id},(x)=>x.counts[${i}]=Math.min(16,Math.max(0,Number(this.value)||0)))"></label>`).join('')}</div></div>
+        <div class="space-y-2"><p class="text-sm font-medium">Istirahat</p><div class="space-y-2">${b.breaks.map((x, i) => `<div class="flex flex-wrap items-center gap-2 text-sm"><span>Setelah jam ke</span><input type="number" min="1" max="15" class="input h-8 w-16" aria-label="Istirahat setelah jam ke" value="${x.after}" onchange="bell(${b.id},(b)=>b.breaks[${i}].after=Number(this.value)||1)"><span>selama</span><input type="number" min="5" max="240" step="5" class="input h-8 w-18" aria-label="Lama istirahat" value="${x.minutes}" onchange="bell(${b.id},(b)=>b.breaks[${i}].minutes=Number(this.value)||15)"><span>menit</span><button class="btn btn-ghost btn-icon size-8" aria-label="Hapus istirahat" onclick="bell(${b.id},(b)=>b.breaks.splice(${i},1))"><i data-lucide="x"></i></button></div>`).join('')}<button class="btn btn-outline btn-sm" onclick="bell(${b.id},(b)=>b.breaks.push({after:(b.breaks.at(-1)?.after??1)+2,minutes:15}))"><i data-lucide="plus"></i>Istirahat</button></div></div>
+        ${last ? `<div class="space-y-2 border-t pt-4"><p class="text-sm"><b>${b.counts.reduce((a, c) => a + c, 0)} jam seminggu.</b> Hari ${S.DAYS[longest]} selesai pukul ${S.clock(last.end)}.</p><div class="flex flex-wrap gap-1 text-xs tabular-nums">${list.map((x) => x.n ? `<span class="rounded border bg-background px-1.5 py-1"><b>${x.n}</b> ${S.clock(x.start)}</span>` : `<span class="rounded bg-muted px-1.5 py-1 text-muted-foreground">istirahat ${x.end - x.start}'</span>`).join('')}</div></div>` : ''}
+      </div>` }).join('')}`
+}
+function bell(id, change) { const b = S.find(S.BELLS, id); change(b); b.breaks.sort((x, y) => x.after - y.after); S.ring(b); S.save(); render() }
+function newBell() { const like = S.BELLS[0], id = S.db.next.id++; S.BELLS.push(S.ring({ ...structuredClone(like), id, name: 'Pola ' + (S.BELLS.length + 1) })); S.save(); render(); $('b-name-' + id).select() }
+
+// 2. Classes.
+function classes() {
+  const bellSelect = (id, value, change, label) => S.BELLS.length > 1 ? `<select ${id ? `id="${id}"` : ''} class="input w-auto" aria-label="${label}" ${change ? `onchange="${change}"` : ''}>${S.BELLS.map((b) => `<option value="${b.id}" ${b.id === value ? 'selected' : ''}>Jam ${esc(b.name)}</option>`).join('')}</select>` : ''
+  return `${title('Kelas', 'Tulis tingkatnya dan berapa kelas di dalamnya. Kelas baru di tingkat yang sudah ada mengikuti mapel tingkat itu.')}
+    <form class="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4" onsubmit="event.preventDefault();attempt(()=>S.add.level($('k-level').value,Math.min(26,Number($('k-count').value)||1),Number($('k-bell')?.value??S.BELLS[0].id)))&&($('k-level').value='',$('k-level').focus())">
+      <label class="flex-1 basis-32 flex flex-col gap-1.5 text-sm font-medium"><span>Tingkat</span><input id="k-level" class="input" maxlength="30" placeholder="Misalnya VII" autocomplete="off"></label>
+      <label class="flex flex-col gap-1.5 text-sm font-medium"><span>Jumlah kelas</span><input id="k-count" type="number" min="1" max="26" class="input w-24" value="2"></label>${bellSelect('k-bell', S.BELLS[0].id, '', 'Pola jam')}
+      <button class="btn btn-primary"><i data-lucide="plus"></i>Tambah kelas</button></form>
+    ${S.levels().map((level) => { const own = S.ofLevel(level); return `<div class="space-y-3 rounded-xl border bg-card p-4"><div class="flex flex-wrap items-center gap-3"><h3 class="flex-1 font-semibold">Tingkat ${esc(level)} <span class="font-normal text-muted-foreground">${own.length} kelas</span></h3>${bellSelect('', own[0].bell, `for(const c of S.ofLevel(${js(level)}))c.bell=Number(this.value);S.save();render()`, 'Pola jam tingkat ' + level)}</div>
+      <div class="flex flex-wrap gap-2">${own.map((c) => `<span class="flex items-center rounded-md border bg-background"><input class="w-24 rounded-l-md bg-transparent px-2.5 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Nama kelas" maxlength="100" value="${esc(c.name)}" onchange="S.klass(${c.id}).name=this.value.trim()||S.klass(${c.id}).name;S.save();render()"><button class="px-2 py-1.5 text-muted-foreground hover:text-destructive" aria-label="Hapus ${esc(c.name)}" onclick="attempt(()=>S.drop('class',${c.id}),${js(c.name + ' dihapus.')})"><i data-lucide="x" class="size-3.5"></i></button></span>`).join('')}</div></div>` }).join('') || empty('Belum ada kelas.')}`
+}
+const empty = (text, action = '') => `<div class="space-y-3 rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground"><p>${text}</p>${action}</div>`
+
+// 3. Subjects: hours a week per level. The split into meetings follows, and changes with a click.
+const COMMON = [['Matematika', 5], ['B. Indonesia', 5], ['B. Inggris', 4], ['IPA', 4], ['IPS', 4], ['PAI', 3], ['PPKn', 2], ['PJOK', 2], ['Seni Budaya', 2], ['Informatika', 2]]
+function subjects() {
+  const levels = S.levels()
+  if (!levels.length) return title('Mapel', 'Jam pelajaran tiap mapel, per tingkat.') + empty('Isi kelas dulu, supaya jamnya bisa ditulis per tingkat.', '<button class="btn btn-outline" onclick="go(\'kelas\')">Isi kelas</button>')
+  const sums = levels.map((l) => { const all = S.ofLevel(l).map((c) => S.classHours(c.id)); return [Math.max(...all), S.classRoom(S.ofLevel(l)[0].id), Math.min(...all)] })
+  return `${title('Mapel', 'Tulis jam seminggu untuk tiap tingkat. Klik tulisan kecil seperti 2+2+1 untuk mengubah pembagiannya.')}
+    ${S.SUBJECTS.length ? `<div id="matrix" class="overflow-x-auto rounded-xl border bg-card"><table class="tbl"><thead><tr><th class="sticky left-0 z-[1] bg-card pl-3!">Mapel</th>${levels.map((l) => `<th class="text-center">${esc(l)}</th>`).join('')}<th>Ruang khusus</th><th class="text-center">Perlu guru</th><th></th></tr></thead><tbody>
+      ${S.SUBJECTS.map((s) => `<tr><td class="sticky left-0 z-[1] bg-card pl-3!"><span class="flex items-center gap-2"><span class="size-3 shrink-0 rounded-sm" style="background:hsl(${s.hue} 55% 60%)"></span><span class="font-medium">${esc(s.name)}</span></span></td>
+        ${levels.map((l, i) => { const text = S.split(s.id, l), hours = text === null ? '' : text.split(/[+ ]/).reduce((a, b) => a + Number(b), 0), more = (S.OPTIONS[hours] ?? []).length > 1; return `<td class="text-center"><input id="h-${s.id}-${i}" type="number" min="0" max="10" class="input mx-auto h-8 w-14 px-1 text-center tabular-nums" aria-label="Jam ${esc(s.name)} tingkat ${esc(l)}" value="${hours || ''}" placeholder="${text === null ? 'beda' : '–'}" onchange="setHours(${s.id},${js(l)},Number(this.value))"><button class="mt-0.5 block w-full text-xs text-muted-foreground tabular-nums ${more ? 'hover:text-foreground hover:underline' : ''}" ${more ? `onclick="nextSplit(${s.id},${js(l)})" title="Ubah pembagian"` : 'disabled'} aria-label="Pembagian ${esc(text || '')}">${text || '&nbsp;'}</button></td>` }).join('')}
+        <td><select class="input h-8 w-36" aria-label="Ruang khusus ${esc(s.name)}" onchange="setRoom(${s.id},Number(this.value))"><option value="0">Di kelas</option>${S.ROOMS.map((r) => `<option value="${r.id}" ${s.rooms.includes(r.id) ? 'selected' : ''}>${r.name}</option>`).join('')}</select></td>
+        <td class="text-center"><input type="checkbox" class="size-4 accent-primary" aria-label="${esc(s.name)} perlu guru" ${s.activity ? '' : 'checked'} onchange="S.subject(${s.id}).activity=!this.checked;S.save();render()"></td>
+        <td><button class="btn btn-ghost btn-icon size-8 text-muted-foreground" aria-label="Hapus ${esc(s.name)}" onclick="attempt(()=>S.drop('subject',${s.id}))"><i data-lucide="x"></i></button></td></tr>`).join('')}
+      </tbody><tfoot><tr class="border-t font-medium"><td class="sticky left-0 z-[1] bg-card pl-3!">Jumlah jam</td>${sums.map(([n, m, low]) => `<td class="text-center tabular-nums ${n > m ? 'text-destructive' : ''}">${low === n ? n : `${low}–${n}`} / ${m}<span class="block text-xs font-normal">${n > m ? `lebih ${n - m}` : n < m ? `sisa ${m - n}` : 'pas'}</span></td>`).join('')}<td colspan="3"></td></tr></tfoot></table></div>` : empty('Belum ada mapel. Tulis satu per satu di bawah, atau mulai dari daftar umum lalu ubah.', '<button class="btn btn-outline" onclick="fillCommon()">Isi dengan mapel umum</button>')}
+    <form class="flex gap-2" onsubmit="event.preventDefault();attempt(()=>S.add.subject($('s-name').value))&&$('s-name').focus()"><input id="s-name" class="input max-w-64 bg-card" maxlength="100" placeholder="Nama mapel atau kegiatan" aria-label="Nama mapel atau kegiatan" autocomplete="off"><button class="btn btn-outline"><i data-lucide="plus"></i>Tambah</button></form>
+    <p class="text-sm text-muted-foreground">Kegiatan seperti upacara atau kumpul wali kelas ditulis di sini juga. Hilangkan centang "Perlu guru".</p>`
+}
+function setHours(id, level, hours) { hours = Math.min(10, Math.max(0, hours || 0)); S.setSplit(id, level, hours ? S.OPTIONS[hours][0] : ''); render() }
+function nextSplit(id, level) { const now = S.split(id, level), list = S.OPTIONS[now.split('+').reduce((a, b) => a + Number(b), 0)]; S.setSplit(id, level, list[(list.indexOf(now) + 1) % list.length]); render() }
+function setRoom(id, room) { S.subject(id).rooms = room ? [room] : []; for (const l of S.db.lessons) if (l.subject === id) l.rooms = room ? [room] : []; S.save(); render() }
+function fillCommon() { for (const [name, hours] of COMMON) { const s = S.add.subject(name); for (const l of S.levels()) S.setSplit(s.id, l, S.OPTIONS[hours][0]) } render(); P.toast('Jamnya hanya contoh. Sesuaikan dengan sekolah.') }
+
+// 4. Teachers, next to what each subject needs.
+function teachers() {
+  const need = S.SUBJECTS.filter((s) => !s.activity).map((s) => ({ s, hours: S.taught(s.id), who: S.TEACHERS.filter((t) => t.subjects.includes(s.id)) })).filter((x) => x.hours)
+  return `${title('Guru', 'Tulis namanya, lalu pilih mapel yang diajar. Tabel di bawah menunjukkan mapel mana yang masih kurang guru.')}
+    <form class="space-y-3 rounded-xl border bg-card p-4" onsubmit="event.preventDefault();addTeachers()"><label class="flex flex-col gap-1.5 text-sm font-medium"><span>Tambah guru</span><textarea id="t-names" class="textarea" rows="2" placeholder="Satu nama per baris. Bisa ditempel langsung dari Excel."></textarea></label><button class="btn btn-primary"><i data-lucide="plus"></i>Tambah</button></form>
+    ${need.length ? `<div class="space-y-2"><h3 class="font-semibold">Kebutuhan per mapel</h3><div class="overflow-x-auto rounded-xl border bg-card"><table class="tbl"><thead><tr><th class="pl-3!">Mapel</th><th class="text-right">Jam</th><th class="text-right">Butuh</th><th class="text-right">Ada</th><th class="w-full pl-4!">Keadaan</th></tr></thead><tbody>${need.map(({ s, hours, who }) => { const n = hours / S.db.full, lack = who.length < n - 0.05; return `<tr><td class="pl-3! font-medium">${esc(s.name)}</td><td class="text-right tabular-nums">${hours}</td><td class="text-right tabular-nums">${say(Math.max(n, 0.1))} guru</td><td class="text-right tabular-nums">${who.length}</td><td class="pl-4! ${!who.length ? 'text-destructive' : lack ? 'text-warning' : 'text-muted-foreground'}">${!who.length ? 'Belum ada guru' : lack ? `Kurang ${Math.ceil(n - who.length)} guru` : 'Cukup'}</td></tr>` }).join('')}</tbody></table></div></div>` : ''}
+    ${S.TEACHERS.length ? `<div class="space-y-2"><h3 class="font-semibold">Daftar guru</h3><ul class="divide-y rounded-xl border bg-card">${S.TEACHERS.map((t) => { const off = [1, 2, 3, 4, 5, 6, 7].filter((d) => t.no.some((m) => m.day === d)), on = opened === t.id
+      return `<li><button class="flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-left hover:bg-muted/50" aria-expanded="${on}" onclick="opened=${on ? null : t.id};render()"><span class="min-w-36 flex-1 font-medium">${esc(t.name)} <span class="font-normal text-muted-foreground">${t.code}</span></span><span class="text-sm ${t.subjects.length ? 'text-muted-foreground' : 'text-warning'}">${t.subjects.map((id) => S.subject(id).name).join(', ') || 'Pilih mapelnya'}${off.length ? ` · tidak bisa ${off.map((d) => DAY[d]).join(', ')}` : ''}</span><i data-lucide="chevron-${on ? 'up' : 'down'}" class="size-4 text-muted-foreground"></i></button>
+        ${on ? `<div class="space-y-4 border-t bg-muted/30 p-3"><div class="space-y-1.5"><p class="text-sm font-medium">Mapel yang diajar</p><div class="flex flex-wrap gap-1.5">${S.SUBJECTS.filter((s) => !s.activity).map((s) => chip(s.name, t.subjects.includes(s.id), `flipSubject(${t.id},${s.id})`)).join('') || '<span class="text-sm text-muted-foreground">Belum ada mapel.</span>'}</div></div>
+          <div class="space-y-1.5"><p class="text-sm font-medium">Tidak bisa mengajar</p><div class="flex flex-wrap gap-1.5">${[1, 2, 3, 4, 5, 6, 7].filter((d) => S.BELLS.some((b) => b.days[d])).map((d) => chip(S.DAYS[d] + (t.no.some((m) => m.day === d && m.end - m.start < 1000) ? ' (sebagian)' : ''), off.includes(d), `flipDay(${t.id},${d})`)).join('')}</div><p class="text-xs text-muted-foreground">Untuk jam tertentu saja, aplikasinya nanti punya kisi hari dan jam. Belum ada di prototipe.</p></div>
+          <button class="btn btn-ghost btn-sm -ml-2 text-destructive" onclick="attempt(()=>S.drop('teacher',${t.id}),'Guru dihapus.')">Hapus guru</button></div>` : ''}</li>` }).join('')}</ul></div>` : ''}`
+}
+const chip = (label, on, action) => `<button type="button" class="rounded-md border bg-background px-2.5 py-1.5 text-sm hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed="${on}" onclick="${action}">${esc(label)}</button>`
+function addTeachers() { const list = [...new Set($('t-names').value.split('\n').map((x) => x.split('\t')[0].trim()).filter(Boolean))]; let last = null; if (attempt(() => { if (!list.length) throw new Error('Tulis paling sedikit satu nama.'); const twice = list.find((n) => S.TEACHERS.some((t) => t.name.toLowerCase() === n.toLowerCase())); if (twice) throw new Error(`Nama sudah dipakai: ${twice}.`); for (const n of list) last = S.add.teacher(n) }, `${list.length} guru ditambahkan.`)) { if (list.length === 1) { opened = last.id; render() } else $('t-names').value = '' } }
+function flipSubject(t, s) { const x = S.teacher(t); x.subjects = x.subjects.includes(s) ? x.subjects.filter((i) => i !== s) : [...x.subjects, s]; S.save(); render() }
+function flipDay(t, d) { const x = S.teacher(t); x.no = x.no.some((m) => m.day === d) ? x.no.filter((m) => m.day !== d) : [...x.no, { day: d, start: 0, end: 1440 }]; S.save(); render() }
+
+// 5. Who teaches which class.
+function duties() {
+  const used = S.SUBJECTS.filter((s) => !s.activity && S.db.lessons.some((l) => l.subject === s.id)), left = S.db.lessons.filter((l) => !l.teachers.length && !S.subject(l.subject).activity).length
+  if (!used.length) return title('Pembagian tugas', 'Siapa mengajar di kelas mana.') + empty('Isi mapel dan jamnya dulu.', '<button class="btn btn-outline" onclick="go(\'mapel\')">Isi mapel</button>')
+  const special = S.db.lessons.filter((l) => l.classes.length > 1 || l.teachers.length > 1)
+  const cell = (c, s) => { const own = S.lessonsOf(s.id, c.id); if (!own.length) return '<td class="bg-muted/40"></td>'
+    if (own.length > 1 || own[0].classes.length > 1 || own[0].teachers.length > 1) return `<td class="p-1!"><button class="h-9 w-full rounded-md border border-dashed px-1 text-xs hover:bg-accent" title="Ubah pelajaran khusus" onclick="editLesson(${own[0].id})">${own[0].teachers.map((t) => S.teacher(t).code).join('+') || 'pilih'}${own[0].classes.length > 1 ? ' *' : ''}</button></td>`
+    const l = own[0], able = S.TEACHERS.filter((t) => t.subjects.includes(s.id) || l.teachers.includes(t.id)), over = l.teachers[0] && S.teacherHours(l.teachers[0]) > S.teacherFree(l.teachers[0])
+    return `<td class="p-1!"><select class="h-9 w-full min-w-18 rounded-md border bg-background px-1 text-xs ${l.teachers.length ? over ? 'border-destructive text-destructive' : '' : 'border-warning text-warning'}" aria-label="Guru ${esc(s.name)} ${esc(c.name)}" title="${esc(l.teachers.length ? S.teacher(l.teachers[0]).name : 'Belum ada guru')}" onchange="S.find(S.db.lessons,${l.id}).teachers=Number(this.value)?[Number(this.value)]:[];S.save();render()"><option value="0">pilih</option>${able.map((t) => `<option value="${t.id}" ${l.teachers.includes(t.id) ? 'selected' : ''}>${t.code}</option>`).join('')}</select></td>` }
+  return `${title('Pembagian tugas', left ? `${left} pelajaran belum punya guru. Aplikasi bisa membaginya dulu, lalu ubah yang kurang cocok.` : 'Semua pelajaran sudah punya guru. Ubah langsung di tabel bila perlu.', `<button class="btn ${left ? 'btn-primary' : 'btn-outline'}" ${left ? '' : 'disabled'} onclick="shareOut()"><i data-lucide="wand-sparkles"></i>Bagikan otomatis</button>`)}
+    <div id="matrix" class="overflow-auto rounded-xl border bg-card" style="max-height:65svh"><table class="tbl"><thead class="sticky top-0 z-[2] bg-card"><tr><th class="sticky left-0 z-[1] bg-card pl-3!">Kelas</th>${used.map((s) => `<th class="px-1! text-center text-xs" title="${esc(s.name)}">${esc(s.code)}</th>`).join('')}</tr></thead><tbody>${S.CLASSES.map((c) => `<tr><td class="sticky left-0 z-[1] bg-card pl-3! font-medium">${esc(c.name)}</td>${used.map((s) => cell(c, s)).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="grid gap-6 lg:grid-cols-2">
+      <div class="space-y-2"><h3 class="font-semibold">Jam mengajar tiap guru</h3><ul class="space-y-2 rounded-xl border bg-card p-3 text-sm">${S.TEACHERS.map((t) => { const n = S.teacherHours(t.id), m = S.teacherFree(t.id), bad = n > m, high = n > S.db.full; return `<li class="grid grid-cols-[minmax(0,1fr)_84px_auto] items-center gap-2" title="Bisa mengajar ${m} jam seminggu"><span class="truncate">${esc(t.name)}</span><span class="h-1.5 overflow-hidden rounded-full bg-muted"><span class="block h-full ${bad ? 'bg-destructive' : high ? 'bg-warning' : 'bg-primary'}" style="width:${Math.min(100, n / Math.max(1, Math.min(m, S.db.full)) * 100)}%"></span></span><span class="w-20 text-right tabular-nums ${bad ? 'text-destructive' : high ? 'text-warning' : 'text-muted-foreground'}">${n} jam${bad ? `, bisa ${m}` : ''}</span></li>` }).join('')}</ul></div>
+      <div class="space-y-2"><h3 class="font-semibold">Pelajaran khusus</h3><div class="rounded-xl border bg-card p-3 text-sm">${special.length ? `<ul class="mb-3 space-y-1">${special.map((l) => `<li><button class="text-left hover:underline" onclick="editLesson(${l.id})"><b class="font-medium">${esc(S.subject(l.subject).name)}</b> ${esc(S.names(l.classes.map(S.klass)))}, ${esc(S.names(l.teachers.map(S.teacher)))}</button></li>`).join('')}</ul>` : '<p class="mb-3 text-muted-foreground">Kelas yang digabung, atau pelajaran dengan dua guru atau lebih seperti halaqah.</p>'}<button class="btn btn-outline btn-sm" onclick="editLesson(null)"><i data-lucide="plus"></i>Tambah pelajaran khusus</button></div></div>
+    </div>`
+}
+function shareOut() { const left = S.share(); render(); P.toast(left ? `${left} pelajaran belum terbagi. Guru mapelnya belum ada atau sudah penuh.` : 'Semua pelajaran sudah punya guru.', left ? 'error' : 'success') }
+</script>
+<script src="assets/lesson.js"></script>
+<script src="assets/make.js"></script>
+</body>
+</html>

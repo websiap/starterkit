@@ -126,7 +126,6 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 ## Later
 
 - Travel time between buildings (SPEC, open question 2).
-- A solver test with a real, anonymised school (SPEC, open question 3). The user allowed it on 2026-12-31; it waits for a copy of the data, which is not on this computer. The data and anything made from it stay out of git.
 
 ## Progress log
 
@@ -135,3 +134,5 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-31: phase 0 done: config, plugin `jadwal` with the whole schema, start pages.
 - 2026-12-31: phase 1 done: `rules.ts`, `solver.ts`, the generator of schools, TC-06 to TC-09 and TC-11 to TC-15. The gate's numbers are above; browser check of the start page at 1280 and 360 px.
 - 2026-12-31: gate passed (user). Prototypes of the three screens made, with the sample timetable from the real solver; checked in a browser at 1366 and 360 px.
+- 2026-12-31: solver tested with a real, anonymised school (SPEC, open question 3): every lesson placed, no conflicts, also with the lessons without a teacher locked in place. The data, its numbers and anything made from it stay out of git. What it asks of SPEC is in `HANDOFF.md`.
+- 2026-12-31: the user asked for one guided page instead of separate screens, with help such as how many teachers are needed. "Pelajaran" and "Buat jadwal" became steps of the new "Susun jadwal"; the board scrolls while a card is held near its edge. Checked in a browser: an empty school from the first step to a timetable on the board, the sample school, the board, 1366 and 360 px.
