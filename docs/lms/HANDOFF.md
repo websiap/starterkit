@@ -4,7 +4,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 
 ## Where things stand
 
-- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`). Push URL is switched off (`file:///push-dimatikan/...`) in this checkout; do not push or tag without permission.
+- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`). Push and tag only when the user asks.
 - Latest release tag: `lms/v0.3.2` (`0aafa0ab4e`). No GitHub Release or deploy by us. The deleted tag `lms/v0.1.0` may still have a build in the installer's R2 bucket `installer-releases` under `lms/0.1.0/` (remove it only on the user's request).
 - **Prepared locally, not pushed or tagged (`0.3.3`):**
   - Merged latest starter `main` (`38c03d5139`).
