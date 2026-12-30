@@ -1,34 +1,112 @@
 # RuangJadwal: build plan
 
-Status: not started (2026-12-30). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 0, step 1 (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+
+The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
 ## Execution rules
 
-- In the project's own repository, work on a branch and merge to `main` through a pull request; on a `usecase/*` branch of the starter, commit to that branch and never merge it into the starter's `main`. Take starter changes with `bun run sync-upstream`.
-- One plugin per area of the app; `Db` methods, migrations, and tables start with its name. Access is resolved in the Durable Object.
+- Commit to `usecase/ruangjadwal`, never merge it into the starter's `main`. Commits stay local: push, deploy, and release only when the user asks. Take starter changes with `bun run sync-upstream`.
+- One plugin, `src/features/jadwal/`; `Db` methods, migrations, and tables start with `jadwal`. Access is resolved in the Durable Object.
 - Every `Db` method that writes is wrapped in `write(...)`, one that only reads in `read(...)`.
-- Each step ends with `bun run check`, `bun run test`, and a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
-- A step that needs a starter change (a filter, a slot) is marked "needs main first": it is made in the starter, then synced.
+- Timetable rules live only in `rules.ts`. The solver, the board, and the server import it.
+- Each step ends with `bun run check` and `bun run test`; a step with a page also with a browser check at desktop width and at 360 px (local account `admin` / `Password123!@#`). Do not reset local data.
+- A piece from another `usecase/*` branch is copied with its tests, never imported. No starter file is edited.
+- Test data is generated. Never commit real names of teachers or students.
 - Rewrite `HANDOFF.md` at the end of every session.
 
 ## Phases
 
-<!-- Phases follow SPEC's features in an order that gives a usable app early. For a large project, keep one file per phase in phases/ (see phases/F0-example.md) and list them here as a table: Phase | File | Status. -->
-
 ### 0. Project setup
 
 - [x] Project created with `bun run new-project`; names checked by `bun run init-project --check`.
-- [ ] SPEC approved by the user.
-- [ ] Prototypes for the main screens reviewed by the user.
-- [ ] Starter plugins the app does not need disabled in `src/project/config.ts` (from SPEC).
+- [x] SPEC approved by the user (2026-12-30).
+- [x] PLAN approved by the user up to the decision gate (2026-12-31).
+- [ ] `src/project/config.ts`: disable `home`, `notes`, and `mcp`; `areas: 'combined'`.
+- [ ] Plugin `jadwal` with the whole schema of SPEC section 3 in its first migration, and a start page so `/app` and `/` answer.
 
-Exit: SPEC approved, prototypes reviewed.
+The prototypes are reviewed in phase 2, after the gate: they are worth making only when the solver works.
 
-### 1. <!-- first feature -->
+Exit: the app starts with an empty RuangJadwal page, and the schema is applied. Tests: none from SPEC; the starter's own tests pass.
 
-- [ ] <!-- step: migration, Db methods, routes, page -->
+### 1. Rules and solver, without UI
 
-Exit: <!-- what the user can do -->. Tests: <!-- TC ids from SPEC -->.
+In `src/features/jadwal/`, pure modules without storage or browser code.
+
+- [ ] `rules.ts`: the input types, H1 to H7 by clock time, the reasons with their messages, and the soft score of section 9.
+- [ ] A generator of schools that have a known solution (seeded, invented names), with size, fill, combined classes, several teachers, rooms, two bell patterns, and unavailable times as options.
+- [ ] `solver.ts`: place hardest first, then take out what is in the way and place it again; keep the best; locked and not chosen blocks stay; seeded; stops at a number of steps or when told.
+- [ ] Reasons for blocks not placed, counted over every possible place, and the single lesson that blocks one.
+- [ ] A benchmark script for the gate, in seconds, outside the test suite.
+
+Exit: the solver fills generated schools, and its result is checked by `rules.ts` alone. Tests: TC-06, TC-07, TC-08, TC-09, TC-11, TC-12, TC-13, TC-14, TC-15.
+
+### Decision gate
+
+Go on only when 40 classes with 75% and with 90% of the periods filled are placed completely in 10 of 10 seeds, each within 60 seconds. Report the numbers to the user either way; without a pass, stop before any UI.
+
+- [ ] Result reported, and the user agrees to go on.
+
+### 2. Prototypes
+
+- [ ] Papan, Pelajaran, and Buat jadwal as HTML in `prototypes/` (`websiap-prototype`), in Indonesian, with invented names.
+- [ ] Reviewed by the user; changes to SPEC made first.
+
+Exit: the user approved the three screens. Tests: none.
+
+### 3. Data
+
+- [ ] Terms and bell patterns, with the grid.
+- [ ] Teachers, classes, subjects, rooms (`DataTable` from `main`).
+- [ ] Unavailable times grid.
+- [ ] Lessons: form, for several classes, combined, per class and per teacher.
+- [ ] Import: pasting (`main`) and `.xlsx` (`usecase/ruangujian`, `xlsx-read.ts`).
+- [ ] First-run wizard (pattern from `usecase/resto`), sample data, copy a term.
+
+Exit: a school's data can be entered from nothing, or loaded as the sample. Tests: TC-02, TC-03, TC-04, TC-05.
+
+### 4. Generate
+
+- [ ] Cek data, with links to where each problem is fixed.
+- [ ] The solver in a Web Worker (pattern from `usecase/silsilah`), progress, Berhenti, Coba lagi.
+- [ ] The result as a new draft; the list of drafts; reasons for blocks not placed.
+
+Exit: the sample school gets a complete draft in the browser. Tests: TC-10, TC-16, TC-23.
+
+### 5. Board
+
+- [ ] The board of all classes, read only, then the views of one class, teacher, and room.
+- [ ] Move and swap by choosing and by dragging (`@dnd-kit`, as in `usecase/ruangtim`), with every place coloured; tray, lock, undo.
+- [ ] Automatic save with `revision`; the server's own check; conflicts at the top.
+- [ ] Measure the board of 40 classes on a slow computer (CPU throttled in the browser).
+
+Exit: a draft can be finished by hand, on a computer and on a phone. Tests: TC-17, TC-18, TC-19, TC-24.
+
+### 6. Publish and share
+
+- [ ] Publish with the snapshot, archive, copy to a draft, compare two.
+- [ ] The public link, served from memory; the member's view.
+
+Exit: a teacher opens the link on a phone and sees today. Tests: TC-01, TC-20, TC-21, TC-22.
+
+### 7. Print and Excel
+
+- [ ] Print pages per class, teacher, room, and the large table (`usecase/ruangujian`, `app/print/`).
+- [ ] Excel export (`usecase/ruangujian`, `xlsx-write.ts`).
+
+Exit: a published timetable goes to paper and to Excel. Tests: TC-25, TC-26.
+
+### 8. Whole-app check
+
+- [ ] One flow in the browser from `/setup` to the printed page; backup and restore with the app's tables; rows read and written measured against the Free Plan.
+
+Exit: every TC of SPEC has a passing test or a dated browser check in the log. Tests: none new.
+
+### 9. Second version: subject rules
+
+- [ ] SPEC section 13, first in `rules.ts` and the solver, then in the UI. Starts after the first version is in use.
+
+Exit: each subject rule is followed by the solver and the board. Tests: written in SPEC before this phase starts.
 
 ### Last. Release
 
@@ -36,8 +114,10 @@ Exit: <!-- what the user can do -->. Tests: <!-- TC ids from SPEC -->.
 
 ## Later
 
-<!-- Ideas agreed as out of scope for now. -->
+- Travel time between buildings (SPEC, open question 2).
+- A solver test with a real, anonymised school (SPEC, open question 3); needs the user's permission. Made-up data can be easier than a real timetable.
 
 ## Progress log
 
-- 2026-12-30: project created. <!-- Dated entries; mark user-driven changes "(user)". -->
+- 2026-12-30: project created; SPEC written and approved (user), `56a1b653c`.
+- 2026-12-31: plan written; phases 0 and 1 up to the decision gate approved (user).
