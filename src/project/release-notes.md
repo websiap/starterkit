@@ -2,10 +2,10 @@ Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, t
 
 ## 0.6.7
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.6.6.
-- Mengundang Pengelola, mengirim ulang undangannya, menjadikan seseorang Pengelola, mereset kata sandi Pengelola, atau menyerahkan Super User ke selain Pengelola kini meminta kata sandimu sendiri. Mematikan aturan ini di Pengaturan juga memintanya. Jadi, orang yang memakai perangkatmu tidak bisa mengambil alih akun Pengelola.
-- Pengelola yang perannya diturunkan tidak bisa lagi mengirim ulang undangan Pengelola yang dibuat sebelumnya.
-- Salah memasukkan kata sandi saat ini ketika mengganti kata sandi kini dibatasi per sesi masuk. Jika batas tercapai, kamu cukup masuk lagi.
-- Halaman Backup kini mengingatkan bahwa foto dan file tidak ikut di dalam file backup. Semuanya tetap di akun Cloudflare pemilik aplikasi, jadi simpan juga file aslinya.
-- Halaman Koneksi MCP kini memuat panduan pasang untuk setiap aplikasi AI yang diizinkan. Token akses manual bisa diberi nama dan masa berlaku 7, 30, atau 90 hari, atau 1 tahun khusus baca. Tombol "Buat token" muncul di atas setelah Pengelola mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
-- Pencarian dan filter di tabel Anggota tidak lagi kacau saat mengetik cepat.
-- Huruf DM Sans kini dimuat langsung dari aplikasi ini, bukan dari Google Fonts.
+- Mengundang Pengelola, menjadikan seseorang Pengelola, mengatur ulang kata sandi Pengelola, atau menyerahkan Super User ke orang yang belum menjadi Pengelola sekarang meminta kata sandimu sendiri. Jadi, orang yang memakai perangkatmu tidak bisa mengambil alih akun Pengelola.
+- Orang yang sudah tidak menjadi Pengelola tidak bisa lagi mengirim ulang undangan untuk Pengelola.
+- Salah memasukkan kata sandi lama saat menggantinya sekarang dibatasi. Jika terblokir, masuk ulang atau tunggu sebentar.
+- Halaman Koneksi MCP sekarang berisi cara memasang untuk setiap aplikasi AI yang diizinkan. Token untuk aplikasi AI bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun untuk token yang hanya membaca. Tombol "Buat token" muncul setelah Pengelola mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
+- Halaman Backup sekarang mengingatkan bahwa foto dan file tidak ikut di dalam file backup.
+- Pencarian dan filter di tabel Anggota tidak lagi kacau saat diubah dengan cepat.
+- Huruf di aplikasi tidak lagi diambil dari Google, jadi alamat internet anggota tim tidak ikut terkirim ke sana.

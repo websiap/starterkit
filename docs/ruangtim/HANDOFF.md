@@ -14,7 +14,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
     admin can no longer resend an Administrator invitation they sent before. Tests: `confirm-admin.test.ts`.
   - Release preparation: `src/features/ruangtim/upgrade.test.ts` (rewinds fresh DB to `ruangtim/v0.6.6`, seeds `users`,
     `settings`, `mcp_grants`, and all `rt_*` tables, runs `applyMigrations` twice, asserts every old row is preserved),
-    `src/project/release-notes.md` (`## 0.6.7`, 1,312 chars, plain Indonesian with backup warning for the 3 new
+    `src/project/release-notes.md` (`## 0.6.7`, 1,210 chars, plain Indonesian with backup warning for the 3 new
     migrations: `auth_0006_verified_emails`, `auth_0007_google_waiting`, `mcp_0004_token_names`).
   - `src/project/installer.json` checked and left unchanged (`title` and `description` still accurate).
 - **Earlier work:** Instant UX, create follow-up, instant labels, label management in Pengaturan ruang, and steady
