@@ -1,6 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { you } from '@/app.config'
 import { registry } from '@/features/settings/registry'
 import { NO_PASSWORD } from '@/features/auth/server'
 import { MULTIPLE_ADMINS, PASSWORD, STARTER_ACCOUNTS, bootstrapAdmin, call, roleChange, secretOf } from '../../../tests/helpers'
@@ -45,7 +46,7 @@ describe.skipIf(!STARTER_ACCOUNTS || !MULTIPLE_ADMINS || !offered)('auth.confirm
       expect((await act({})).status, name).toBe(400)
       await sql(sql => sql.exec("DELETE FROM auth_attempts WHERE key LIKE 'confirm:%'"))
       const wrong = await act({ current_password: ANOTHER })
-      expect([wrong.status, (await wrong.json<{ error: string }>()).error], name).toEqual([400, 'Kata sandi Anda salah.'])
+      expect([wrong.status, (await wrong.json<{ error: string }>()).error], name).toEqual([400, you('Kata sandi Anda salah.', 'Kata sandimu salah.')])
       expect(await users(), name).toEqual(before)
     }
   })
