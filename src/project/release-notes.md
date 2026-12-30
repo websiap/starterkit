@@ -10,6 +10,8 @@ Versi ini menjaga akses admin dan mempermudah menghubungkan aplikasi AI.
 - Di Peran & Grup, akun yang masih menunggu login Google pertama tidak bisa dijadikan Admin. Tunggu sampai orangnya masuk.
 - Saat mengganti kata sandi di Profil, lima kali salah mengisi kata sandi saat ini membuat Anda harus menunggu sampai 15 menit, atau keluar lalu masuk lagi.
 - Di tabel Pengguna, Laporan, dan Log Aktivitas, mengetik pencarian sambil memilih filter tidak lagi membatalkan salah satunya.
+- Tombol "Hapus" pada file yang diunggah kini bertanya dulu. File itu hilang dari isian, tetapi tetap disimpan bila masih dipakai di tempat lain, misalnya di eksekusi lain, komentar, atau halaman SOP.
+- File pada tugas atau eksekusi yang sudah selesai tidak bisa dihapus atau diganti. Buka kembali tugasnya dulu.
 - Halaman Koneksi MCP kini berisi cara memasang untuk setiap aplikasi: Claude, ChatGPT, Gemini, Claude Code, Codex, Cursor, dan aplikasi lain. Yang tampil hanya aplikasi yang diizinkan admin, setelah admin mengaktifkan MCP di Pengaturan.
 - Token akses manual di halaman itu bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun. Token yang bisa menulis berlaku paling lama 90 hari. Token lama tetap berlaku sampai tanggal berakhirnya.
 

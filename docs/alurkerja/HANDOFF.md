@@ -6,10 +6,10 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
 - Release `0.1.1` is the tag `alurkerja/v0.1.1` on `f1e3b61c4f` (user, 2026-12-30); its package is in the installer's bucket. Not deployed anywhere, no GitHub Release, and not made visible in the catalog by us.
-- `0.1.2` is **prepared, not tagged**. Its code is on origin: the starter's pull requests up to `2108d031ea` (the admin's own password, the limit in Profil, table search with a filter, the new Koneksi MCP page) and AlurKerja's own password question on `/admin/org`, refused for an account that waits for its first Google login. The upgrade test, the release notes, and this file are in the last two commits; `git status -sb` shows whether they are pushed.
+- `0.1.2` is **prepared, not tagged**. Its code is on origin: the starter's pull requests up to `2108d031ea` (the admin's own password, the limit in Profil, table search with a filter, the new Koneksi MCP page) and AlurKerja's own password question on `/admin/org`, refused for an account that waits for its first Google login. Four local commits come after that: the upgrade test, the first release notes, the fix of "Hapus" on a file (user, `TC-22`), and this file with the final notes; `git status -sb` shows whether they are pushed.
 - Migration since `0.1.1`: only `mcp_0004_token_names` (starter; a column with a default). The upgrade is proven by `accounts.test.ts` and was run on a copy of local data at the level of 0.1.1: every row of all 52 tables was the same.
 - Uncommitted or half-done: none.
-- Checks: `bun run check` OK, `bun run test` passed in two shards (901 passed, 8 skipped), `bun run init-project --check` OK.
+- Checks: `bun run check` OK, `bun run test` passed in two shards (915 passed, 8 skipped), `bun run init-project --check` OK.
 - Seen in a browser at 1280 and 390 px: see the log in `PLAN.md`. The commands of Koneksi MCP were not run against a real AI app from here.
 - Not tried for real: a real Telegram bot, mail through an SMTP server, a webhook to a server that answers, an install through the web installer, and removing a replaced file from a real R2 bucket. The refused deletion of an account is proven by tests only, not seen in a browser.
 
@@ -25,7 +25,7 @@ Seen, not fixed (the user decides):
 - Nobody can delete a run, workflow, or SOP page, and public forms have no privacy note. The user has not decided on those: do not build them.
 - An account that is only an assignee, an approver, or chosen in a form can be deleted; the record stays, but the name becomes "#id".
 - The starter's delete dialog says all data is deleted, before the refusal comes. That text belongs to `main`.
-- "Hapus" on an uploaded file (`deleteFile` in `files.ts`) deletes it at once, without a question, also when a comment, an SOP page, or another run refers to it, and also after the task was finished or approved. Another run can hold the same file only through the API or MCP. A fix can reuse `isReferenced`, but must leave out the run's own field, which holds the file while it is being deleted.
+- A field emptied through the REST API or MCP, or by "Hapus" in a run the file was not uploaded to, leaves the file in R2 when nothing refers to it any more: no loss, only storage. The next upload in the field it was uploaded to cleans it up.
 - The file of a block that is removed (not replaced) stays in R2, and so does its row in `ak_files`: `saveWorkflow` only looks at blocks that are still there.
 - On a phone, the title of a password dialog with a long username touches the close button (the starter's `FormDialog`).
 
@@ -38,14 +38,15 @@ Seen, not fixed (the user decides):
   - Durable Object modules: `server.ts` (roles, groups, `checkMcpAccess`), `workflows.ts`, `access.ts` (task permissions, `withoutRestricted`), `runs.ts`, `pages.ts`, `files.ts`, `datasets.ts`, `collab.ts`, `reports.ts`, `activity.ts`, `realtime.ts`; Phase 5: `jobs.ts` (queue, alarm time), `scheduler.ts` (what the alarm does), `schedules.ts`, `reminders.ts`, `links.ts` (public forms, triggers, rate limits), `batch.ts`, `emails.ts`, `webhooks.ts`, `apikeys.ts`; Phase 6: `telegram.ts` (bot, linked chats, messages); `accounts.ts` (why an account cannot be deleted).
   - Worker and shared modules: `tools.ts` (MCP), `api.ts` (REST: key, scope, answers), `views.ts` (what MCP and REST show of a run or workflow), `contract-automation.ts`, `templates.ts` (built-in templates, pure data), `crypto.ts`, `telegram-api.ts` (calls to the Bot API), `uploads.ts`, `csv.ts`, `contract.ts`, `richtext.ts`, `dates.ts`, `logic.ts`, `diff.ts`, `settings.ts` (`timezone`, `dateFormat`, `maxUploadMb`, `reminderHours`).
   - `client.ts`: sidebar, notification bell, `backupNote`, `⌘+K` commands and search, `session`, `roleLabel`, `navVisible` (hides Library, Pages, Data Sets, Reports, and `/app/mcp` from `guest`, and `/app/automations` from everyone but `admin` and `builder`), `logout`. SPA pages are in `app/` and `admin/`.
-  - Tests: `alurkerja.test.ts` (`TC-01`), `phase1.test.ts` (`TC-02`–`TC-05`), `phase2.test.ts` (`TC-06`–`TC-08`), `phase3.test.ts` (`TC-09`–`TC-12`), `tools.test.ts` (`TC-13`), `phase5.test.ts` (`TC-14`, `TC-15`), `templates.test.ts` (`TC-17`), `telegram.test.ts` (`TC-18`), `accounts.test.ts` (`TC-19`), `files.test.ts` (`TC-20`), `client.test.ts` (sidebar), `restricted.test.ts` (restricted tasks, `TC-07`).
+  - Tests: `alurkerja.test.ts` (`TC-01`), `phase1.test.ts` (`TC-02`–`TC-05`), `phase2.test.ts` (`TC-06`–`TC-08`), `phase3.test.ts` (`TC-09`–`TC-12`), `tools.test.ts` (`TC-13`), `phase5.test.ts` (`TC-14`, `TC-15`), `templates.test.ts` (`TC-17`), `telegram.test.ts` (`TC-18`), `accounts.test.ts` (`TC-19`), `files.test.ts` (`TC-20`, `TC-22`), `client.test.ts` (sidebar), `restricted.test.ts` (restricted tasks, `TC-07`).
 - `docs/alurkerja/`: approved `SPEC.md`, `PLAN.md`, `phases/F1`–`F3`, `F5`, `spec-interactive.html`, `prototypes/`.
 
 ## Good to know
 
 - The org role `admin` is `users.role = 'admin'`: any new way to give it asks for the acting admin's password (`setMemberRole` in `server.ts`).
 - Accounts: the trigger `ak_users_keep_work` refuses to delete a user with work of the organization, because the foreign keys of `0.1.0` cascade and a table cannot be rebuilt safely in a Durable Object. A new table with a column that refers to `users` and holds work goes into a new trigger (a new migration) and into `accounts.ts`.
-- Files: `dropReplacedFiles` and `isReferenced` (`files.ts`) decide whether an old file may go. A new place that can name a file must be added to `isReferenced`.
+- Files: `dropReplacedFiles` and `isReferenced` (`files.ts`) decide whether an old file may go. A new place that can name a file must be added to `isReferenced`. "Hapus" (`deleteFile`) empties the field first, so that `isReferenced` counts only the others. `filesLocked` (`contract.ts`) decides when files are part of finished work; a new way to change a file field must ask it.
+- The run status `archived` exists in the schema, but no code sets it: runs cannot be cancelled. `filesLocked` treats it as finished.
 - A page under `/app` needs a path below its sidebar entry, or "Tugas Saya" is marked.
 - Dev: `bun run dev`; local account `admin` / `Password123!@#`. Local data (`.wrangler/state`) belongs to each computer; on a new one, create the account on `/setup`. Do not reset it.
 - MCP tools (`tools.ts`): make every tool with the local `tool(...)` helper, which refuses `guest` before the tool runs, and add its arguments to `validArgs` in `tools.test.ts` (the guest test fails on a tool that is missing there). Times go out as ISO 8601.
