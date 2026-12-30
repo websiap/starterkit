@@ -9,9 +9,12 @@ import type { OrgMembership } from './contract'
 const inObject = <T>(name: string, run: (storage: DurableObjectStorage) => T) =>
   runInDurableObject(env.DB.get(env.DB.idFromName(name)), (_, state) => run(state.storage))
 
-/** Migrations made after release 0.1.0 (tag alurkerja/v0.1.0). */
-const AFTER_0_1_0 = ['auth_0006_verified_emails', 'auth_0007_google_waiting', 'alurkerja_0007_keep_work']
-const RELEASE_0_1_0 = migrations.filter((m) => !AFTER_0_1_0.includes(m.name))
+/** Migrations made after release 0.1.1 (tag alurkerja/v0.1.1), and after 0.1.0. */
+const AFTER_0_1_1 = ['mcp_0004_token_names']
+const AFTER_0_1_0 = ['auth_0006_verified_emails', 'auth_0007_google_waiting', 'alurkerja_0007_keep_work', ...AFTER_0_1_1]
+const without = (names: string[]) => migrations.filter((m) => !names.includes(m.name))
+const RELEASE_0_1_0 = without(AFTER_0_1_0)
+const RELEASE_0_1_1 = without(AFTER_0_1_1)
 
 const AT = 1_760_000_000_000
 const insert = (sql: SqlStorage, table: string, row: Record<string, string | number | null>) =>
@@ -65,10 +68,10 @@ const snapshot = (sql: SqlStorage) => Object.fromEntries(tables(sql).map((name) 
 const account = (sql: SqlStorage, username: string) => insert(sql, 'users', { username, password_hash: 'x', role: 'member', created_at: '2026-12-01' })
 const remove = (sql: SqlStorage, id: number) => sql.exec('DELETE FROM users WHERE id = ?', id)
 
-/** An empty database as release 0.1.0 made it, filled with its data. */
-function fill010(storage: DurableObjectStorage) {
+/** An empty database as a release made it, filled with its data. */
+function fill(storage: DurableObjectStorage, release = RELEASE_0_1_0) {
   const { sql } = storage
-  applyMigrations(storage, RELEASE_0_1_0)
+  applyMigrations(storage, release)
   const [ani, budi] = [account(sql, 'ani'), account(sql, 'budi')]
   seedWork(sql, ani, budi)
   seedPersonal(sql, ani)
@@ -153,7 +156,7 @@ describe('data of release 0.1.0', () => {
   it('keeps every row in the upgrade, and is protected after it', async () => {
     await inObject(crypto.randomUUID(), (storage) => {
       storage.deleteAll()
-      const ani = fill010(storage)
+      const ani = fill(storage)
       const before = snapshot(storage.sql)
       applyMigrations(storage)
       expect(snapshot(storage.sql)).toEqual(before)
@@ -172,7 +175,7 @@ describe('data of release 0.1.0', () => {
     }
     const old = await inObject(crypto.randomUUID(), (storage) => {
       storage.deleteAll()
-      const ani = fill010(storage)
+      const ani = fill(storage)
       // A backup leaves out short-lived rows.
       return { ani, text: dump(storage), rows: { ...snapshot(storage.sql), ak_telegram_codes: [] } }
     })
@@ -186,5 +189,28 @@ describe('data of release 0.1.0', () => {
         return dump(storage)
       })
     }
+  })
+})
+
+describe('data of release 0.1.1', () => {
+  it('keeps every row of every table in the upgrade, MCP tokens without a name included', async () => {
+    await inObject(crypto.randomUUID(), (storage) => {
+      storage.deleteAll()
+      const { sql } = storage
+      const ani = fill(storage, RELEASE_0_1_1)
+      insert(sql, 'mcp_grants', {
+        user_id: ani, client_id: 'manual', resource: 'https://x.test/mcp', scopes: 'mcp:read', config_fp: 'a'.repeat(64), user_fp: 'b'.repeat(64),
+        created_at: AT, idle_expires_at: AT + 1, expires_at: AT + 1, last_refreshed_at: AT,
+      })
+      const all = () => Object.fromEntries(
+        sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '!_%' ESCAPE '!' AND name NOT LIKE 'sqlite!_%' ESCAPE '!'").toArray()
+          .map(({ name }) => [name, sql.exec(`SELECT * FROM ${name} ORDER BY rowid`).toArray()]),
+      )
+      const before = all()
+      expect(before.users).toHaveLength(2)
+      applyMigrations(storage)
+      expect(all()).toEqual({ ...before, mcp_grants: before.mcp_grants!.map((row) => ({ ...row, name: '' })) })
+      expect(() => remove(sql, ani)).toThrow(/FOREIGN KEY constraint/)
+    })
   })
 })
