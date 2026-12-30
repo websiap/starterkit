@@ -713,6 +713,28 @@ describe('auto replies', () => {
     expect(sent.map(m => m.text)).toEqual(['Baik, Kak.'])
   })
 
+  it('keeps the reason of a refused AI answer, and of a refused daily-limit text', async () => {
+    refusedChat = 'ai-refused'
+    const { id } = await conversation('ai-refused')
+    await say('ai-refused', 'ada kopi?')
+    await answer('ai-refused')
+    const refused = ['assistant', null, expect.stringContaining('chat not found')]
+    expect(await marks()).toEqual([['user', null, null], refused])
+    expect(JSON.stringify(await marks())).not.toContain('123:ABC')
+
+    for (let i = 0; i < 59; i++) await database(env).sapabotAppendMessage({ conversationId: id, role: 'assistant', content: `jawaban ${i}`, modelUsed: 'gpt-4o-mini' })
+    await say('ai-refused', 'dan sekarang?')
+    await answer('ai-refused')
+    expect(aiRequests).toHaveLength(1)
+    expect((await marks()).at(-1)).toEqual(refused)
+
+    refusedChat = null
+    await conversation('ai-sent')
+    await say('ai-sent', 'ada kopi?')
+    await answer('ai-sent')
+    expect((await marks()).at(-1)).toEqual(['assistant', null, null])
+  })
+
   it('says so when the channel does not answer in time', async () => {
     await entry()
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort(new DOMException('late', 'TimeoutError')))

@@ -334,26 +334,27 @@ function isAnswered(sql: SqlStorage, conversationId: string, since: number): boo
   ).toArray().length > 0
 }
 
-/** Before an AI turn: whether it may run. Over the daily limit it says so to the customer, and pauses. */
-export function startTurn(sql: SqlStorage, conversationId: string, now = Date.now()): 'go' | 'paused' | 'over-limit' {
+/**
+ * Before an AI turn: whether it may run. Over the daily limit it stores the text that says so to the customer, pauses,
+ * and returns the id of that text.
+ */
+export function startTurn(sql: SqlStorage, conversationId: string, now = Date.now()): 'go' | 'paused' | { overLimit: string } {
   if (isBotPaused(sql, conversationId, now)) return 'paused'
   if (!isOverDailyCap(sql, conversationId, DAILY_TURN_CAP, now)) return 'go'
   setConversationPausedUntil(sql, conversationId, now + DAILY_CAP_SNOOZE_MS)
-  appendMessage(sql, { conversationId, role: 'assistant', content: DAILY_CAP_MESSAGE, createdAt: now })
-  return 'over-limit'
+  return { overLimit: appendMessage(sql, { conversationId, role: 'assistant', content: DAILY_CAP_MESSAGE, createdAt: now }) }
 }
 
 /**
- * After an AI turn: stores the answer, unless a pause began while the AI worked. Then it returns false, and the answer
- * is not sent either. `ownPause` is the pause the AI set itself in this turn, which does not hold back its last words.
+ * After an AI turn: stores the answer and returns its id, unless a pause began while the AI worked. Then it returns null,
+ * and the answer is not sent either. `ownPause` is the pause the AI set itself in this turn, which does not hold back its last words.
  * What the turn cost counts either way.
  */
-export function finishTurn(sql: SqlStorage, answer: AppendMessageInput, ownPause: number | null, calls: AiCall[] = [], now = Date.now()): boolean {
+export function finishTurn(sql: SqlStorage, answer: AppendMessageInput, ownPause: number | null, calls: AiCall[] = [], now = Date.now()): string | null {
   recordAiUsage(sql, 'answer', calls, now)
   const pausedUntil = getConversationById(sql, answer.conversationId)?.paused_until ?? 0
-  if (getSetting(sql, 'sapabot.botPaused') || (pausedUntil > now && pausedUntil !== ownPause)) return false
-  appendMessage(sql, answer)
-  return true
+  if (getSetting(sql, 'sapabot.botPaused') || (pausedUntil > now && pausedUntil !== ownPause)) return null
+  return appendMessage(sql, answer)
 }
 
 type RawMessage = {

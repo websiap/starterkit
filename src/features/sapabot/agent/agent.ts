@@ -31,6 +31,9 @@ const DELIVERIES_KEPT = 50
 /** A channel that hangs must not hold up the conversation's next messages. */
 const FIXED_REPLY_TIMEOUT_MS = 15_000
 
+/** Why a send failed, short enough to keep with the message. */
+const reasonOf = (err: unknown) => String(err instanceof Error ? err.message : err).slice(0, 300)
+
 /** A stored customer message that waits for the AI. Without `id` it comes from v0.1.0, which stored it only when answering. */
 type PendingMessage = { id?: string; text: string; receivedAt: number }
 
@@ -198,7 +201,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
       } catch (err) {
         console.error('[SapabotAgent] fixed reply not sent:', err)
         const timedOut = err instanceof Error && err.name === 'TimeoutError'
-        await db.sapabotSetSendError(reply.id, timedOut ? 'Kanal tidak menjawab dalam 15 detik.' : String(err instanceof Error ? err.message : err).slice(0, 300))
+        await db.sapabotSetSendError(reply.id, timedOut ? 'Kanal tidak menjawab dalam 15 detik.' : reasonOf(err))
       }
     }
     if (alert) await notifyTicket(this.env, channelCfg, alert, conversationId)
@@ -298,7 +301,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const start = await db.sapabotStartTurn(convId)
     if (start !== 'go') {
       await done()
-      if (start === 'over-limit') await this.send(state, [DAILY_CAP_MESSAGE], 0, await db.sapabotChannelConfig())
+      if (start !== 'paused') await this.send(state, start.overLimit, [DAILY_CAP_MESSAGE], 0, await db.sapabotChannelConfig())
       return { processed: false }
     }
 
@@ -395,7 +398,7 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     }
 
     const total = (key: keyof AiCall['usage']) => calls.reduce((sum, { usage }) => sum + usage[key], 0)
-    const stored = await db.sapabotFinishTurn(
+    const messageId = await db.sapabotFinishTurn(
       {
         conversationId: convId,
         role: 'assistant',
@@ -412,24 +415,28 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     )
     await done({ toolCallsInLast2Turns: toolCallsMade.length, lastSearchKbScore: bestKbScore })
     // A pause began while the AI worked: the team has the conversation now.
-    if (!stored) return { processed: false }
+    if (!messageId) return { processed: false }
 
-    await this.send(state, chunkReply(assistantText, behavior.maxChunks), behavior.interChunkDelayMs, channelCfg)
+    await this.send(state, messageId, chunkReply(assistantText, behavior.maxChunks), behavior.interChunkDelayMs, channelCfg)
     if (failed) await this.answerWithoutAi(state, true)
     return { processed: true, reply: assistantText }
   }
 
-  /** The reply is stored already: a refused send is logged, not repeated. */
+  /** The reply is stored already: a refused send is not repeated, and its reason is kept with the message. */
   private async send(
     to: { channel: ChannelId; channelUserId: string },
+    messageId: string,
     chunks: string[],
     interChunkDelayMs: number,
     channelCfg: ChannelConfig,
   ): Promise<void> {
     if (chunks.length === 0) return
     const { channel, channelUserId } = to
-    await sendChannelReply({ channel, channelUserId, chunks, interChunkDelayMs }, channelCfg).catch(err =>
-      console.error('[SapabotAgent] reply not sent:', err),
-    )
+    try {
+      await sendChannelReply({ channel, channelUserId, chunks, interChunkDelayMs }, channelCfg)
+    } catch (err) {
+      console.error('[SapabotAgent] reply not sent:', err)
+      await database(this.env).sapabotSetSendError(messageId, reasonOf(err))
+    }
   }
 }
