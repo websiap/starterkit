@@ -2,12 +2,11 @@ Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, t
 
 ## 0.2.2
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.2.1.
-- Menambah admin, menjadikan petugas sebagai admin, atau mengganti kata sandi admin sekarang meminta kata sandi Anda sendiri. Mereset PIN petugas tidak memintanya.
-- Saat mengganti PIN atau kata sandi di halaman profil, salah memasukkan yang lama dibatasi lima kali dalam 15 menit. Jika terblokir, masuk ulang atau pakai perangkat lain.
-- Di mode Google-only, admin bisa menambah petugas lewat alamat email Google mereka. Panduan dan halaman login tidak lagi menyuruh membuka pendaftaran publik yang memang dimatikan.
-- Pendaftaran publik yang disembunyikan tetap mati, termasuk jika data lama pernah membukanya.
-- Halaman Petugas & akun kini menampilkan nama peran Petugas dan Admin pada tabel, saringan, dan jendela ubah peran.
-- Kolom pencarian di tabel tidak lagi menghapus spasi atau huruf saat mengetik cepat. Filter, urutan, dan pencarian tidak saling menimpa.
-- Pemberitahuan singkat kini muncul di pojok kanan atas. Judul halaman dan tombolnya lebih rapi di layar kecil.
-- Di ponsel, menu samping dan laci Lainnya langsung tertutup setelah dipilih. Pesan saat internet bermasalah juga lebih mudah dipahami.
-- Huruf aplikasi sekarang dibawa langsung di dalam aplikasi, jadi tetap tampil rapi saat tanpa sinyal.
+- Menambah admin, menjadikan petugas sebagai admin, atau mengganti kata sandi admin lain sekarang meminta kata sandi Anda sendiri. Mengatur ulang PIN petugas tidak memintanya.
+- Salah memasukkan PIN atau kata sandi lama di halaman profil dibatasi lima kali dalam 15 menit. Jika terblokir, masuk ulang atau tunggu sebentar.
+- Halaman Petugas & akun sekarang memakai sebutan Petugas dan Admin di tabel, filter, dan pilihan peran.
+- Jika petugas hanya boleh masuk lewat Google, admin bisa menambah petugas dengan alamat email Google mereka.
+- Pencarian di tabel tidak lagi menghapus huruf atau spasi saat mengetik cepat, dan filternya tidak lagi kacau.
+- Di ponsel, menu langsung tertutup setelah dipilih, dan judul halaman serta tombolnya lebih rapi. Pesan saat internet bermasalah juga lebih mudah dipahami.
+- Pemberitahuan singkat sekarang muncul di kanan atas.
+- Huruf di aplikasi tidak lagi diambil dari Google, jadi tulisan tetap rapi saat tidak ada sinyal.
