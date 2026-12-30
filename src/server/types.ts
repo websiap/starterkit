@@ -23,7 +23,7 @@ export type ServerRoute = Partial<Record<'GET' | 'POST' | 'PUT' | 'PATCH' | 'DEL
   publicSettings?: boolean
 }
 /**
- * `routes/public/[...path].tsx`: asked, in plugin order, for a GET page no route answers (pages stored in the
+ * `routes/public/[...path].tsx`: asked, in plugin order, for a page (GET or HEAD) no route answers (pages stored in the
  * database, say), before the 404 page. Returns `null` when the path is not its own.
  */
 export type FallbackRoute = { GET: (c: Context<Env>) => Response | null | Promise<Response | null> }
