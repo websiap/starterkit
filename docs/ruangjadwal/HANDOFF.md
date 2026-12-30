@@ -4,21 +4,22 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-30)
 
-- Repository and branch: <!-- e.g. `main`, everything pushed; or a feature branch and what is not pushed -->
-- Current goal: <!-- the phase and step from PLAN.md -->
-- Uncommitted or half-done: <!-- none, or what and where -->
-- Checks: <!-- `bun run check` and `bun run test` passed / what fails -->
+- Repository and branch: `usecase/ruangjadwal`, not pushed (the starter's repository is public; push only when the user agrees).
+- Current goal: `PLAN.md`. `SPEC.md` was approved by the user on 2026-12-30.
+- Uncommitted or half-done: `PLAN.md` and the prototypes are still the template.
+- Checks: `bun run check` and `bun run test` passed when the project was made; only documents changed since.
 
 ## Next
 
-1. <!-- the next step, concrete enough to start without asking -->
+1. Write the plan (`websiap-plan`). The SPEC's open questions do not block it.
+2. Build the rules and solver first, without UI: they decide whether the app is worth finishing. Prototype the board (`websiap-prototype`) after that.
 
 ## What exists
 
-<!-- Plugins, pages, and scripts the project has so far, one line each. Point to PLAN.md for step status instead of repeating it. -->
+Nothing beyond the starter and these documents.
 
 ## Good to know
 
 - Dev: `bun run dev`; local account `admin` / `Password123!@#` (create it on `/setup` when local data is new).
 - Prototypes: `python3 -m http.server -d docs/ruangjadwal/prototypes 8080`.
-- <!-- tool quirks, known failures, decisions waiting for the user -->
+- Rules and the KMI test case to learn from: the Absensi Santri repository, branch `refactor/structure`, `apps/web/src/features/jadwal/lib/scheduler/`.

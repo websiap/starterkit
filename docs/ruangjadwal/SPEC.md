@@ -1,55 +1,296 @@
 # RuangJadwal: requirements and design
 
-Status: draft (2026-12-30). <!-- "approved by the user on <date>"; approval covers this document, not the build. -->
+Status: approved by the user on 2026-12-30 (this document, not the build).
 
-<!-- One paragraph: who the app is for, the problem it solves, and the reference product if any (behaviour only, never its code, text, or images). -->
+RuangJadwal makes a school's weekly lesson timetable. The person in charge enters teachers, classes, subjects, rooms, and who teaches what; the app places every lesson without clashes, and the rest is finished by hand on a board. One deploy serves one school. The way of working follows aSc Timetables (behaviour only: never its code, text, or images). The rules come from the timetable workspace of Absensi Santri; its code is not ported, because its solver never moves a lesson once placed and ignores rooms and subject rules.
 
 Companions: [`spec-interactive.html`](spec-interactive.html) (overview and rule simulator) and [`prototypes/`](prototypes/index.html) (screens). This file wins on any disagreement. Build order: [`PLAN.md`](PLAN.md).
 
 ## 1. Scope
 
-<!-- In scope, as bullets. -->
+In scope, first version:
+
+- First-run wizard, and sample data that can be removed.
+- Bell patterns: lesson times that differ per level and per day, with breaks and activities.
+- Teachers, subjects, classes, rooms; import by pasting cells or from `.xlsx`.
+- Unavailable times of teachers, classes, subjects, and rooms.
+- Lessons: a subject for one or more classes, by one or more teachers, split into blocks (2+2+1 periods).
+- A check of the data before generating, automatic placement, and reasons for what could not be placed.
+- A board to move, swap, lock, and undo.
+- Drafts, one published timetable, a public link, printing, and Excel export.
+
+Second version: subject rules (section 13).
+
+Sized for **40 classes, 80 teachers, and 10 periods a day** on the Cloudflare Free Plan. Hard limits: 100 classes, 200 teachers, 100 subjects, 100 rooms, 1,500 lessons per term, 30 drafts per term.
+
+The UI is in Indonesian (`id-ID`).
 
 Out of scope unless the user asks:
 
-- <!-- what a reader might expect but is not built -->
+- Several schools in one deploy, subscriptions, payments.
+- Splitting a class into groups that have different lessons at the same time (boys/girls, electives).
+- Alternating weeks (A/B) and lessons that run only part of a term.
+- Two people editing the same draft at the same time (the second save is refused, section 10).
+- Teacher accounts, teachers entering their own unavailable times, substitutions, attendance, exam timetables.
+- Notifications by email or WhatsApp.
+- An API or any connection to Absensi Santri or another app; data leaves through Excel (section 12).
 
 ### Where we deliberately differ from the reference
 
-<!-- Delete when there is no reference product. -->
+- **Nothing to install, no file to pass around.** The data is in the school's own deploy.
+- **A lesson can be placed only where it fits.** The board refuses a clash and says which one, instead of accepting it with a warning.
+- **Unavailable times are clock times, not period numbers**, so they stay right when levels have different bells.
+
+### Reuse
+
+| Piece | Take from |
+|---|---|
+| Accounts, users page, logo, settings, backup, data tables, paste import with a preview | `main` |
+| Reading and writing `.xlsx` in the browser (`fflate`), print pages | `usecase/ruangujian` (`xlsx-read.ts`, `xlsx-write.ts`, `app/print/`) |
+| Dragging (`@dnd-kit`) | `usecase/ruangtim` (`app/board/`) |
+| Heavy work in a Web Worker | `usecase/silsilah` (`app/tree/useTreePreparation.ts`) |
+| First-run wizard | `usecase/resto` (`app/SetupWizard.tsx`) |
+
+New here: the solver and the board. No starter change is needed. One plugin, `src/features/jadwal/`; `Db` methods, tables, and migrations start with `jadwal`. The starter's `home`, `notes`, and `mcp` are disabled, and `areas` is `combined`.
 
 ## 2. Roles and access
 
-<!-- Each role, what it sees and changes, and how access is decided (in the Durable Object). A record the user may not see answers 404. -->
+Access is decided in the Durable Object. A record the user may not see answers 404. Public signup stays off (the starter's default).
 
 | Role | Sees | Changes |
 |---|---|---|
-| Admin | | |
+| Admin | Everything | Everything |
+| Member (only when an admin adds one) | The published timetable | Nothing |
+| Anyone with the public link | The published timetable, while the link is on | Nothing |
+
+The public link shows names of teachers, classes, subjects, and rooms, and nothing else: no unavailable times, notes, drafts, or codes.
 
 ## 3. Data model
 
-<!-- One subsection per table: columns, keys, and the rules the server enforces. Money as integer rupiah, dates as ISO strings. -->
+Ids are integers. `created_at` and `updated_at` are ISO strings in UTC. Times of day are minutes after midnight. Days are 1 (Senin) to 7 (Ahad). Names are compared without case. Tables start with `jadwal_`.
 
-## 4. Features
+### `jadwal_terms`
 
-<!-- One numbered section per feature (4, 5, ...): screens, actions, rules with their Indonesian error messages, edge cases. -->
+`id`, `name` UNIQUE (1–60, "2026/2027 Ganjil"), `active` (exactly one is), `created_at`.
 
-## N. Decisions (user, 2026-12-30)
+### `jadwal_bells` (UI: Pola jam)
 
-<!-- Numbered and in bold, one per decision. When one changes, keep it and add "Changed on <date> from ...". -->
+`id`, `name` UNIQUE (1–60), `days` (JSON: day → list of `{ start, end, kind, label }`), `updated_at`.
 
-1. **<!-- decision -->**
+- `kind` is `lesson` or `other` (Istirahat, Upacara, Salat). Lesson periods are numbered per day in time order. A day without periods is off.
+- At most 16 entries a day, in time order, without overlap: "Jam ke-{n} hari {hari} bertabrakan dengan jam sebelumnya."
+
+### `jadwal_teachers`, `jadwal_subjects`, `jadwal_rooms`, `jadwal_classes`
+
+All four: `id`, `name` UNIQUE (1–100), `code` UNIQUE (1–12, printed in small cells), `active`, `created_at`. Besides:
+
+- Teacher: `max_per_day` NULL (1–16 periods).
+- Subject: `color` (one of 12).
+- Room: `capacity` (1–20 lessons at the same time, default 1; a sports field may hold more).
+- Class: `level` (0–30, for grouping), `bell_id`, `room_id` NULL (its home room).
+
+### `jadwal_times` (UI: Waktu kosong)
+
+`term_id`, `owner_kind` (`teacher`|`class`|`subject`|`room`), `owner_id` (PK over the three), `marks` (JSON list of `{ day, start, end, mark }`), with `mark` `no` (Tidak bisa) or `avoid` (Sebaiknya jangan). A time without a mark is free. The server removes the row together with its owner.
+
+### `jadwal_lessons` (UI: Pelajaran), `jadwal_lesson_teachers`, `jadwal_lesson_classes`, `jadwal_lesson_rooms`
+
+Lesson: `id`, `term_id` (cascade), `subject_id`, `blocks` (JSON list of lengths, `[2,2,1]`: 1–10 blocks of 1–6 periods), `across_break` (default 0), `note` (0–200), `updated_at`.
+The links have a PK over both columns: 1–5 teachers, 1–20 classes, 0–10 rooms.
+
+- All classes of a lesson use the same bell pattern: "Kelas gabungan harus memakai pola jam yang sama."
+- Rooms are the ones the lesson **may** use, and each block gets one of them. Without any, the lesson uses the home room when it has one class, else no room.
+
+### `jadwal_drafts`
+
+`id`, `term_id` (cascade), `name` (1–60), `status` (`draft`|`published`|`archived`), `placements` (JSON list), `snapshot` (JSON, NULL while a draft), `revision`, `created_at`, `updated_at`, `published_at` NULL.
+
+- A placement is `{ lesson, block, length, day, period, room, locked }`; `period` is the number of its first lesson period in the classes' pattern. **All placements of a draft are one row**, so a save writes one row, not one per lesson.
+- A draft is live: it follows later changes of lessons and bells. A placement whose lesson or period no longer exists, or whose length changed, counts as not placed.
+- `snapshot` is a copy of everything needed to show the timetable (names, codes, colours, bells, lessons), made on publishing. A later change of the data never changes a published or archived timetable.
+
+### `jadwal_link`
+
+One row: `code` (16 random characters), `enabled`.
+
+## 4. First run and settings
+
+After `/setup`, an admin gets a wizard; everything can be changed later.
+
+1. **Sekolah**: name, city, first day of the week (Senin default; Sabtu or Ahad for schools that are off on Jumat).
+2. **Semester**: its name.
+3. **Pola jam**: the days, first lesson, minutes per period, number of periods, and breaks make one pattern to correct afterwards.
+4. **Mulai**: import data, or load the sample (6 classes, 14 teachers, 40 lessons), removable in one click while nothing else was added.
+
+Settings (starter engine): `jadwal.school`, `jadwal.city`, `jadwal.firstDay`, and the three priorities of section 9.
+
+**Semester.** A new term may copy the lessons and unavailable times of another. Teachers, classes, subjects, rooms, and bell patterns are shared by all terms. Deleting a term deletes its lessons and drafts, after typing its name; the active one is refused: "Semester aktif tidak bisa dihapus."
+
+## 5. Master data
+
+Screens **Guru**, **Kelas**, **Mapel**, **Ruang**: search, add, edit, deactivate, 50 per page. Each row shows its periods a week against the periods it has free, in red when over.
+
+- A missing code is made from the name, and can be changed.
+- **Import** by pasting cells or from `.xlsx`, both through the same preview: rows new, changed, or wrong before anything is saved. A known code updates its row. Every row is saved or none.
+- "Nama wajib diisi.", "Nama sudah dipakai.", "Kode sudah dipakai.", "Pola jam \"{name}\" tidak ada."
+- A record that a lesson uses cannot be deleted or deactivated: "{name} masih dipakai di {n} pelajaran."
+- **Pola jam** has a list and a grid of days × periods, "Salin ke hari lain", and duplicate. One that a class uses cannot be deleted: "Pola jam ini masih dipakai {n} kelas."
+
+## 6. Unavailable times
+
+A grid of days × periods, opened from a teacher, class, subject, or room. A click goes Bisa → Sebaiknya jangan → Tidak bisa; a click on a day or period header sets the whole row or column.
+
+- The grid shows the class's own bell pattern. For the others the user picks a pattern to look through. Marks are saved as clock times and apply to every pattern.
+- A period counts as marked when it **overlaps** the mark, even by a minute.
+
+## 7. Lessons
+
+Screen **Pelajaran**, viewed per class or per teacher, with the total of periods.
+
+- A lesson: subject, classes, teachers, blocks, rooms, whether a block may continue over a break. Blocks are picked from suggestions for a weekly total (5 → 2+2+1, 3+2, 1×5) or typed as `2+2+1`.
+- **Tambah untuk beberapa kelas** makes the same lesson separately for each chosen class. **Gabungkan** makes one lesson for all of them together. The form says which in words: "4 pelajaran, satu per kelas" or "1 pelajaran untuk 4 kelas sekaligus".
+- **Import**: class, subject, teacher, blocks, room. Several classes or teachers in a cell are separated with `+` and mean together. Names or codes both match. An unknown one is an error, never created.
+- "Pilih paling sedikit satu kelas.", "Pilih paling sedikit satu guru.", "Blok harus ditulis seperti 2+2+1.", "Guru \"{name}\" tidak ada."
+- The same subject and class twice is allowed (two teachers who share the hours), with a note: "Kelas ini sudah punya pelajaran {mapel}."
+
+## 8. Rules and the data check
+
+One pure module, `rules.ts`, without storage or browser code, is used by the solver, the board, and the server, so they can never disagree.
+
+**Hard rules.** A placement is a conflict when:
+
+| Id | Rule | Message |
+|---|---|---|
+| H1 | A class has two lessons at once | "{kelas} sudah ada {mapel}." |
+| H2 | A teacher has two lessons whose **clock times** overlap, also between bell patterns | "{guru} sudah mengajar {kelas} pukul {jam}." |
+| H3 | A room has more lessons at once than its capacity | "Ruang {ruang} sudah dipakai {kelas}." |
+| H4 | A teacher, class, subject, or room is marked Tidak bisa | "{name} tidak bisa pada jam ini." |
+| H5 | A block does not fit in the day, or runs over a break without permission | "Tidak cukup {n} jam berurutan." |
+| H6 | A teacher passes their maximum periods a day | "{guru} sudah {n} jam pada hari ini." |
+| H7 | A lesson has two blocks on one day, unless it has more blocks than the class has days | "{mapel} sudah ada pada hari ini." |
+
+Lessons that end when another starts do not overlap.
+
+**Cek data** runs before generating and lists what can never work, each with a link to where it is fixed. An error does not stop generating; the button then says "Tetap buat jadwal".
+
+- A class has more periods than its week: "{kelas}: {n} jam pelajaran, hanya ada {m} jam."
+- A teacher has more periods than their free time: "{guru}: {n} jam mengajar, hanya ada {m} jam kosong."
+- A block fits nowhere, even in an empty timetable.
+- The lessons that need one room are more than it can hold.
+- Locked lessons that clash.
+- Warnings: a class without lessons; a teacher whose hours fill 90% or more of their free time.
+
+## 9. Generating
+
+Screen **Buat jadwal**: choose what to place (all classes, or some), then start. It runs **in the browser, in a Web Worker**: the Free Plan gives a request too little CPU time, and here a long search costs nothing.
+
+- Locked lessons, and lessons of classes that were not chosen, stay where they are.
+- It first places every block, hardest first, then improves: it takes out a block that is in the way and places it again elsewhere, and keeps the best result so far.
+- The page shows real numbers (blocks placed of total, score, time) and **Berhenti**, which keeps the best result. It ends by itself when everything is placed and the score stopped improving, or at the chosen limit: Cepat 15 seconds, Normal 60, Teliti 300.
+- The result is a **new draft**; generating never changes an existing one.
+- The same data and seed give the same result for the same number of steps. "Coba lagi" uses another seed.
+- Leaving the page while it runs asks first: "Pembuatan jadwal masih berjalan."
+
+**Soft rules**, in order of weight. An unplaced block always weighs more than all of them together.
+
+| Rule | Priority (Abaikan, Penting, Sangat penting) |
+|---|---|
+| A class has no empty period between two lessons; free periods are at the end of the day | Sangat penting |
+| Few empty periods for a teacher between lessons | Penting |
+| Blocks of a lesson spread over the week, not on days next to each other | Penting |
+| Times marked Sebaiknya jangan are avoided | always |
+
+**Not placed.** Each remaining block says why, from counting every possible place: "Matematika 7A (2 jam): dari 40 tempat, 22 karena Pak Ahmad sudah mengajar, 18 karena 7A sudah terisi." When one lesson is all that blocks a place, it is named: "Bisa di Senin jam 3 kalau Fisika 8B dipindah."
+
+## 10. The board
+
+Screen **Papan**, for one draft: days and periods across, classes down. Other views: one class, one teacher, one room. The lessons not placed yet are in a tray.
+
+- Picking up a lesson colours every place: free, possible by swapping with one lesson, or refused with its reason. A lesson dropped on a refused place goes back.
+- **Tukar**: dropped on another lesson, both change places when both then fit.
+- Everything also works without dragging: choose a lesson, then a place. This is the way on phones and with a keyboard.
+- **Kunci** a lesson, or all of a class, teacher, or day. A locked lesson cannot be moved: "Pelajaran ini dikunci."
+- Undo and redo, 50 steps, until the page closes.
+- **Conflicts** can still appear in a draft, when the data changes afterwards. They are listed at the top and marked red; the board never makes a new one.
+- **Saving** is automatic, 2 seconds after the last change, and the page says "Tersimpan" or "Belum tersimpan". A save sends the `revision` it started from. Another one is refused: "Draf ini sudah diubah di tempat lain. Muat ulang untuk melanjutkan."
+- The server checks that each placement points to an existing lesson, block, period, and allowed room, works out the conflicts itself, and returns them.
+
+## 11. Drafts and publishing
+
+Screen **Jadwal**: the published timetable and the drafts of the term, each with blocks not placed, conflicts, and score. Rename, copy, delete, compare two (lessons that differ).
+
+- **Terbitkan** archives the timetable that was published in the term, in the same write. Refused with conflicts: "Masih ada {n} bentrok. Selesaikan dulu di papan." With blocks not placed it asks: "{n} pelajaran belum mendapat tempat. Tetap terbitkan?"
+- A published timetable cannot be changed: it is copied to a new draft and published again.
+- **Jadikan draf** also works for an archived one. Lessons that no longer exist are left out, and the app says how many.
+- The published timetable cannot be deleted: "Jadwal yang terbit tidak bisa dihapus."
+- "Paling banyak 30 draf per semester. Hapus yang tidak dipakai."
+
+## 12. Showing, printing, exporting
+
+- **Public link** `/j/<code>`: the published timetable of the active term; choose a class, teacher, or room; opens on today and is made for phones. Not indexed by search engines. An admin turns it off or renews it, and the old address then answers 404. Without a published timetable: "Jadwal belum diterbitkan."
+- **Print** (A4, from the browser, also to PDF): one page per class, per teacher, or per room, for one or all of them; and one large table of all classes. School name, logo, term, and publishing date at the top. A draft prints "DRAF".
+- **Excel**: a sheet per class, a sheet per teacher, and one list with a row per lesson period (day, period, start, end, class, subject, teacher, room).
+
+The public page is served from memory in the Durable Object and changes only on publishing, so visits read no rows.
+
+## 13. Second version: subject rules
+
+Per pair of subjects, or for one subject, for all or chosen classes: not on the same day; not directly after each other; only in the first or last n periods; at the same time in several classes. Each is hard or soft, and is added to `rules.ts`, so the solver, board, and server all follow it. **A rule that the solver does not follow is never shown in the UI.**
+
+## 14. Decisions (user, 2026-12-30)
+
+1. **One deploy per school, not a SaaS.** No tenant column anywhere.
+2. **A new app on the websiap starter, for Cloudflare Workers**, not a port of the workspace in Absensi Santri.
+3. **The name is RuangJadwal**, on the branch `usecase/ruangjadwal`.
+4. **No API to Absensi Santri.** RuangJadwal stands on its own.
+5. **No groups within a class.** Boys and girls are in separate classes already, so a class always has its lessons together.
+
+Proposed by the agent, confirmed with the approval of this document:
+
+6. **Size**: 40 classes, 80 teachers, 10 periods a day.
+7. **Bells may differ per level and per day.**
+8. **First version has combined classes, several teachers per lesson, and rooms.**
+9. **Only admins sign in.** Teachers read the timetable through the link or on paper.
+10. **The solver runs in the browser.** The page must stay open while it works.
+11. **Drafts follow the data; published timetables are frozen copies.**
 
 ## Open questions
 
-<!-- What the user has not answered yet, each with the decision it blocks. Remove a question once it is answered and recorded above. Delete the section when it is empty. -->
+1. How many classes, teachers, and periods does the largest target school have? Blocks: the solver's test sizes (decision 6).
+2. Does a teacher ever teach at two levels with different bells on one day? It works either way; the answer decides whether travel time between buildings is needed.
+3. May the solver be tested with the school's real, anonymised data? Made-up data alone does not show how full real teachers are.
 
-## N. Acceptance
+## 15. Acceptance
 
-Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a browser check.
+Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a browser check. "Solver" checks test the pure module, count steps instead of seconds, and use fixed seeds.
 
 | Id | Check |
 |---|---|
-| TC-01 | <!-- observable behaviour --> |
+| TC-01 | An anonymous visitor and a member cannot read or change master data, lessons, or drafts; a member reads the published timetable |
+| TC-02 | Overlapping periods in a bell pattern are refused with the day and period |
+| TC-03 | An import with one wrong row saves nothing; a known code updates its row |
+| TC-04 | A record in use cannot be deleted or deactivated, and the message has the count |
+| TC-05 | Classes with different bell patterns cannot share a lesson |
+| TC-06 | H1–H7: for each, one placement just inside the rule and one just outside |
+| TC-07 | H2 across patterns: 07.00–07.45 and 07.40–08.20 clash for one teacher; 07.00–07.45 and 07.45–08.25 do not |
+| TC-08 | A mark made through one pattern applies to a class with another |
+| TC-09 | A room with capacity 2 takes two lessons at once and refuses a third |
+| TC-10 | Cek data reports each case of section 8, and nothing for the sample data |
+| TC-11 | Solver: no result ever breaks a hard rule, over 50 generated schools |
+| TC-12 | Solver: places every block of generated schools known to have a solution, 40 classes with 75% and with 90% of periods filled, in 10 of 10 seeds each |
+| TC-13 | Solver: locked lessons and classes not chosen do not move |
+| TC-14 | Solver: the same seed and steps give the same result |
+| TC-15 | Solver: the reasons for a block not placed add up to the number of possible places |
+| TC-16 | Generating makes a new draft and leaves the others unchanged |
+| TC-17 | A save with an old revision is refused and changes nothing |
+| TC-18 | A save with an unknown lesson, period, or a room that is not allowed is refused |
+| TC-19 | A lesson whose blocks changed is not placed in the draft, and unchanged in the published timetable |
+| TC-20 | Publishing is refused with a conflict; without one it archives the previous timetable of the term in the same write |
+| TC-21 | The public link shows only the fields of section 2; off or renewed, the old address answers 404 |
+| TC-22 | A visit to the public page after the first reads no rows |
+| TC-23 | Browser: a full generate of 40 classes keeps the page responsive, and Berhenti keeps the best result |
+| TC-24 | Browser: move, swap, lock, and undo work by dragging, by keyboard, and by tapping at 360 px |
+| TC-25 | Browser: every class prints on one A4 page |
+| TC-26 | The Excel list has one row per placed lesson period and class |
 
-Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px.
+Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px (the board of all classes needs a wide screen; phones get the view of one class, teacher, or room).
