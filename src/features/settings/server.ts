@@ -1,4 +1,4 @@
-import { administrator, sessionHash } from '@/features/auth/server'
+import { administrator, confirmAdmin, sessionHash } from '@/features/auth/server'
 import {
   validateSetting,
   type AdminSettingsResult, type SaveSettingsResult, type SecretState, type SettingsError, type SettingsMap,
@@ -130,9 +130,9 @@ function secretsToClear(registry: Registry, rows: Map<string, Row>, writes: Writ
 /**
  * Admin only: saves changes to one section. `changes` maps setting key → new value, or `null` to
  * reset that key to its default (for a secret: delete it). Everything is validated first; if any
- * key fails nothing is written.
+ * key fails nothing is written. `password`: the admin's own, asked for turning `auth.confirmAdminChanges` off.
  */
-export async function saveSettings(storage: Storage, env: object, token: string | null, sectionId: string, changes: unknown, registry: Registry = defaultRegistry): Promise<SaveSettingsResult> {
+export async function saveSettings(storage: Storage, env: object, token: string | null, sectionId: string, changes: unknown, registry: Registry = defaultRegistry, password?: unknown): Promise<SaveSettingsResult> {
   const hash = await sessionHash(token)
   const denied = storage.transactionSync(() => {
     const actor = administrator(storage.sql, hash)
@@ -158,6 +158,14 @@ export async function saveSettings(storage: Storage, env: object, token: string 
     writes.push({ key, value: await encryptSecret(keyHex, key, checked.value as string) })
   }
   if (Object.keys(errors).length) return { errors, status: 422 }
+  // Otherwise whoever holds an admin's open session turns the check off first.
+  const CONFIRM = 'auth.confirmAdminChanges'
+  const confirmWrite = writes.find(({ key }) => key === CONFIRM)
+  if (confirmWrite && stateOf(registry, savedRows(storage.sql), CONFIRM).value === true
+    && (confirmWrite.value ?? (registry.settings[CONFIRM] as { default?: unknown }).default) !== true) {
+    const refused = await confirmAdmin(storage, envString(env, 'AUTH_PEPPER') ?? '', hash, password)
+    if (refused) return refused
+  }
   const authChange = !!registry.settings['auth.loginMode'] && writes.some(({ key }) =>
     ['auth.loginMode', 'auth.googleEnabled', 'auth.googleClientId', 'auth.googleClientSecret'].includes(key))
   const secretWrite = writes.find(({ key }) => key === 'auth.googleClientSecret')

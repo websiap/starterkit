@@ -2,8 +2,8 @@ import { getSetting } from '@/features/settings/read'
 import { getSecret } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { applyFilter } from '@/server/filters'
-import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, pinOf, secretLabel, secretWord, sessionDays } from '@/app.config'
-import { DELETE_WORD } from './contract'
+import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, pinOf, secretLabel, secretWord, sessionDays, you } from '@/app.config'
+import { DELETE_WORD, NO_OWN_PASSWORD } from './contract'
 import type { AuthError, AuthRole, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthUser, AuthUserResult, AuthUsersResult, CreateGoogleUserInput, CreateUserInput, DeleteAccountResult, SessionStatus, UpdateUserInput, UserStats } from './contract'
 import { t } from '@/locale'
 
@@ -195,6 +195,31 @@ export function administrator(sql: SqlStorage, hash: string | null): Credentials
   if (user.role !== 'admin') return { error: t('Hanya admin.'), status: 403 }
   return user
 }
+
+/**
+ * Checks the password of the signed-in admin, typed again for something an open session alone may not do. Null when it
+ * is right. Call it before the transaction that acts, and call `administrator` again inside that one. Wrong passwords
+ * count against the session, not the account: whoever holds a session cannot lock the owner out, who signs in again.
+ */
+export async function confirmAdmin(storage: Storage, pepper: string, hash: string | null, password: unknown): Promise<AuthError | null> {
+  const keys = [`confirm:${hash}`]
+  const started = storage.transactionSync(() => {
+    const user = administrator(storage.sql, hash)
+    if ('error' in user) return user
+    if (user.password_hash === NO_PASSWORD) return { error: NO_OWN_PASSWORD, status: 403 }
+    if (typeof password !== 'string' || !password) return needsConfirm()
+    return reserveAttemptKeys(storage.sql, keys) ?? { user }
+  })
+  if ('error' in started) return started
+  if (!plausiblePassword(password) || !(await verifyPassword(password, started.user.password_hash, pepper)).ok) return { error: you('Kata sandi Anda salah.', 'Kata sandimu salah.'), status: 400 }
+  clearAttemptKeys(storage.sql, keys)
+  return null
+}
+
+const needsConfirm = (): AuthError => ({ error: you('Isi kata sandi Anda untuk melanjutkan.', 'Isi kata sandimu untuk melanjutkan.'), status: 400 })
+
+/** Whether changes to admin accounts ask for the acting admin's own password (setting `auth.confirmAdminChanges`). */
+const confirmsAdminChanges = (sql: SqlStorage) => getSetting(sql, 'auth.confirmAdminChanges')
 
 function reserveAttempt(sql: SqlStorage, name: string, clientKey: string): AuthError | null {
   return reserveAttemptKeys(sql, [`client:${clientKey}`, [`${NAME}:${name}`, pinOf('member') ? MAX_NAME_ATTEMPTS_PIN : MAX_NAME_ATTEMPTS]])
@@ -622,14 +647,17 @@ export async function userStats(storage: Storage, token: string | null): Promise
   })
 }
 
-function createInput(value: unknown): CreateUserInput | null {
+/** Input as sent: the acting admin's own password is not checked yet. */
+type Confirmed<T> = Omit<T, 'current_password'> & { current_password: unknown }
+
+function createInput(value: unknown): Confirmed<CreateUserInput> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const input = value as Record<string, unknown>
   const username = loginValue(input.username)
   if (!username || (input.role !== 'admin' && input.role !== 'member') || !validSecret(input.password, input.role)) return null
   const name = input.display_name === undefined ? '' : displayName(input.display_name)
   if (name === null) return null
-  return { username, password: input.password, role: input.role, display_name: name }
+  return { username, password: input.password, role: input.role, display_name: name, current_password: input.current_password }
 }
 
 function createGoogleInput(value: object): CreateGoogleUserInput | null {
@@ -680,10 +708,17 @@ export async function createUser(storage: Storage, pepper: string, token: string
   const actor = administrator(storage.sql, tokenHash)
   if ('error' in actor) return actor
   if (!passwordAllowed(storage.sql, input.role)) return passwordDisabled
+  const asks = () => input.role === 'admin' && confirmsAdminChanges(storage.sql)
+  const confirmed = asks()
+  if (confirmed) {
+    const refused = await confirmAdmin(storage, pepper, tokenHash, input.current_password)
+    if (refused) return refused
+  }
   const hash = await hashPassword(input.password, pepper)
   return storage.transactionSync(() => {
     const currentActor = administrator(storage.sql, tokenHash)
     if ('error' in currentActor) return currentActor
+    if (asks() && !confirmed) return needsConfirm()
     const created = insertAccount(storage.sql, input.username, hash, input.role)
     if ('error' in created || !input.display_name) return created
     storage.sql.exec('UPDATE users SET display_name = ?, display_name_custom = 1 WHERE id = ?', input.display_name, created.user.id)
@@ -714,12 +749,12 @@ function insertUser(sql: SqlStorage, name: string, passwordHash: string, role: C
     VALUES (${values.map(() => '?').join(', ')}, ?, ?, ?, 1, ${NOW}) RETURNING *`, ...values, passwordHash, role, mustChange ? 1 : 0).one()
 }
 
-function updateInput(value: unknown): UpdateUserInput | null {
+function updateInput(value: unknown): Confirmed<UpdateUserInput> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const input = value as Record<string, unknown>
+  const { current_password, ...input } = value as Record<string, unknown>
   const keys = Object.keys(input)
   if (!keys.length || keys.some(key => key !== 'role' && key !== 'active' && key !== 'password' && key !== 'display_name')) return null
-  const result: UpdateUserInput = {}
+  const result: Confirmed<UpdateUserInput> = { current_password }
   if ('display_name' in input) {
     const name = displayName(input.display_name)
     if (name === null) return null
@@ -752,12 +787,22 @@ export async function updateUser(storage: Storage, pepper: string, token: string
   const tokenHash = await sessionHash(token)
   const actor = administrator(storage.sql, tokenHash)
   if ('error' in actor) return actor
+  const find = () => storage.sql.exec<Credentials>('SELECT * FROM users WHERE id = ?', id).toArray()[0]
+  // A new password for an admin account (one's own too), or the admin role for a member: each opens an admin account to whoever sent it.
+  const asks = (user: Credentials) => (user.role === 'admin' ? input.password !== undefined : input.role === 'admin') && confirmsAdminChanges(storage.sql)
+  const target = find()
+  const confirmed = !!target && asks(target)
+  if (confirmed) {
+    const refused = await confirmAdmin(storage, pepper, tokenHash, input.current_password)
+    if (refused) return refused
+  }
   const hash = input.password !== undefined ? await hashPassword(input.password, pepper) : null
   return storage.transactionSync(() => {
     const currentActor = administrator(storage.sql, tokenHash)
     if ('error' in currentActor) return currentActor
-    const user = storage.sql.exec<Credentials>('SELECT * FROM users WHERE id = ?', id).toArray()[0]
+    const user = find()
     if (!user) return { error: t('Pengguna tidak ditemukan.'), status: 404 }
+    if (asks(user) && !confirmed) return needsConfirm()
     const role = input.role ?? user.role
     if (hash && !passwordAllowed(storage.sql, role)) return passwordDisabled
     // With member PINs, a role change needs the other kind: a PIN must not open an admin account. An account without a password (Google) has nothing to replace.
