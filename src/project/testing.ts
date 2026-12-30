@@ -1,10 +1,10 @@
-import { call, cookieOf, loginName, secretOf } from '../../tests/helpers'
+import { PASSWORD, call, cookieOf, loginName, secretOf } from '../../tests/helpers'
 
 // The shared tests' account helpers for a project that signs in by email (src/project/config.ts `login`): the same
 // as the starter's, with `loginName(name)` (`<name>@example.test`) as what accounts sign in with.
 
 export function addAccount(adminCookie: string, name: string, role: 'member' | 'admin' = 'member') {
-  return call('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { username: loginName(name), password: secretOf(role), role } })
+  return call('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { username: loginName(name), password: secretOf(role), role, current_password: PASSWORD } })
 }
 
 export async function accountSession(adminCookie: string, name = 'alice', role: 'member' | 'admin' = 'member') {

@@ -1,6 +1,6 @@
 # Handoff: VaultKit (`usecase/vaultkit`)
 
-Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md). Updated 2026-12-26.
+Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md). Updated 2026-12-30.
 
 ## Where things stand
 
@@ -10,6 +10,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PL
   cleanup, password, KDF, stamp, key rotation). It needs migration `vaultkit_0004_trash` (one index).
 - Proven: `bun run check`, `init-project --check`, the full suite; browser at 360 px and 1280 px (dev server) and on a production build
   (headers, blocked framing, import of 3,000 items); `bw` CLI 2026.11.2 both ways, also after a new password (web and API) and a key rotation.
+- After v0.6.0, not released: the starter up to its pull request #42 is merged. Making an admin, or setting an admin's password, on the
+  users page now asks for the acting admin's own password (setting `auth.confirmAdminChanges`, on). Only `src/project/testing.ts` needed a
+  change; the vault plugin never creates or changes an admin account. The merge and this fix are committed locally, not pushed.
 - **Not proven:** a password change, KDF change, or key rotation started in an official app (only the CLI was tried, which has none of
   them; the API was called by a script with real keys). A real Chrome export file (the test file has its columns). Items the Android app made on
   the deploy, opened on the web (open since stage 1).
