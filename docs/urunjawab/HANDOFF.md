@@ -4,8 +4,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-30)
 
-- Branch `usecase/urunjawab`. Released: 0.1.1 (`urunjawab/v0.1.1`, 2026-12-25), in the installer catalog.
-- The fixes for 0.1.2 are done as local commits: **not pushed, not tagged**. `src/project/release-notes.md` has its section.
+- Branch `usecase/urunjawab`. Released: 0.1.2 (`urunjawab/v0.1.2` at `c579c950f8`, 2026-12-30), built for the installer catalog by the release workflow.
+- New in 0.1.2 (`src/project/release-notes.md`):
   - Moderators erase an old version of a post in Riwayat; its author asks through a report (TC-29).
   - Restoring a deleted post brings back its status from before (TC-30).
   - Members ask without a tag while the community has none; the overview says how to make the first ones (TC-31).
@@ -17,7 +17,7 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Next
 
-1. The user reviews the 0.1.2 commits; push, then tag only when asked (skill `websiap-release`).
+1. Fixes from here on go into 0.1.3; tag only when asked (skill `websiap-release`).
 2. By hand on a real install: a Google login by a new member, and Turnstile with the site's own keys (Cloudflare's test keys worked locally, 2026-12-24).
 3. Known, not fixed, for the user to decide:
    - Somebody who deletes an answer and writes a new one has two when a moderator restores the first.
