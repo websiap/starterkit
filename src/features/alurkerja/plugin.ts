@@ -549,8 +549,8 @@ const plugin = definePlugin({
       files.recordUploadedFile(sql, actorId, target, meta, now)),
     alurkerjaGetFileAccess: read(({ sql }: RpcContext, actorId: number, fileId: number) =>
       files.getFileAccess(sql, actorId, fileId)),
-    alurkerjaDeleteFile: write(({ sql }: RpcContext, actorId: number, fileId: number, now?: number) =>
-      files.deleteFile(sql, actorId, fileId, now)),
+    alurkerjaDeleteFile: write(({ sql }: RpcContext, actorId: number, fileId: number, field?: { runId: number; widgetKey: string }) =>
+      files.deleteFile(sql, actorId, fileId, field)),
     alurkerjaCleanupDeletedUserFiles: write(({ sql }: RpcContext, userId: number) =>
       files.cleanupDeletedUserFiles(sql, userId)),
 

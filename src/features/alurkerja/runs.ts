@@ -14,6 +14,9 @@ import {
 } from './access'
 import { expandPrincipalUserIds, logActivity, notifyUsers } from './activity'
 import {
+  FILES_LOCKED_ERROR,
+  fileIdOf,
+  filesLocked,
   isFieldEmpty,
   parseStoredSchema,
   validateFieldValue,
@@ -804,6 +807,11 @@ export function updateRunValues(
       if (!checked.ok) return { ok: false, status: 400, error: checked.error }
       // A page opened before the file was replaced still sends the old one: the new one stays.
       if (checked.value && typeof checked.value === 'object' && 'fileId' in checked.value && !fileExists(sql, checked.value.fileId)) continue
+      // The browser sends every field of the task, so an unchanged file is fine. The stored file stays either way.
+      const held = fileIdOf(currentValues[key])
+      if (entry.field.type === 'file_upload' && held !== null && held !== fileIdOf(checked.value) && filesLocked(row.status, targetTask.status)) {
+        return { ok: false, status: 409, error: FILES_LOCKED_ERROR }
+      }
       currentValues[key] = checked.value
       if (entry.field.type === 'date') updatedDateFields.add(key)
     }

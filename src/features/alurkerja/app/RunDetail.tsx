@@ -26,6 +26,7 @@ import { toast } from 'sonner'
 import { LOCALE } from '@/locale'
 import {
   APPROVAL_MODE_LABELS,
+  filesLocked,
   type DirectoryPayload,
   type FileFieldValue,
   type FileMeta,
@@ -52,6 +53,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { PageHeader } from '@/ui/page'
 import { request, useUnsaved } from '@/ui/shared'
@@ -167,6 +169,7 @@ export default function RunDetailPage() {
   const [actingTask, setActingTask] = useState(false)
   const [approvalNote, setApprovalNote] = useState('')
   const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>({})
+  const [removingFile, setRemovingFile] = useState<{ widgetKey: string; file: FileFieldValue } | null>(null)
   const [uploadingFieldKey, setUploadingFieldKey] = useState<string | null>(null)
 
   const valuesDirty = dirtyKeys.size > 0
@@ -262,15 +265,12 @@ export default function RunDetailPage() {
     }
   }
 
-  async function removeRunFieldFile(widgetKey: string, fileId: number) {
-    try {
-      await request(`/api/alurkerja/files/${fileId}`, 'DELETE')
-      setDraftValues((prev) => ({ ...prev, [widgetKey]: null }))
-      void qc.invalidateQueries({ queryKey: [runUrl] })
-      toast.success('File dihapus.')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Gagal menghapus file.')
-    }
+  /** Errors go to the dialog that asked (ConfirmDialog). */
+  async function removeRunFieldFile({ widgetKey, file }: { widgetKey: string; file: FileFieldValue }) {
+    await request(`/api/alurkerja/files/${file.fileId}?${new URLSearchParams({ runId: String(run!.id), widgetKey })}`, 'DELETE')
+    setDraftValues((prev) => ({ ...prev, [widgetKey]: null }))
+    void qc.invalidateQueries({ queryKey: [runUrl] })
+    toast.success('File dihapus dari isian ini.')
   }
 
   async function saveValues(silent = false): Promise<boolean> {
@@ -869,16 +869,18 @@ export default function RunDetailPage() {
                                       Unduh
                                     </a>
                                   </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 text-xs text-destructive"
-                                    onClick={() => void removeRunFieldFile(widget.key, fileVal.fileId)}
-                                  >
-                                    <Trash2 className="size-3.5" />
-                                    Hapus
-                                  </Button>
+                                  {!filesLocked(run.status, activeTaskRun.status) && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 text-xs text-destructive"
+                                      onClick={() => setRemovingFile({ widgetKey: widget.key, file: fileVal })}
+                                    >
+                                      <Trash2 className="size-3.5" />
+                                      Hapus
+                                    </Button>
+                                  )}
                                 </div>
                               </div>
                             ) : (
@@ -1092,6 +1094,18 @@ export default function RunDetailPage() {
           </div>
         </div>
       </FormSheet>
+
+      {removingFile && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setRemovingFile(null)}
+          destructive
+          title="Hapus file ini?"
+          description={<span className="wrap-anywhere">File &quot;{removingFile.file.filename}&quot; akan hilang dari isian ini. Bila tidak dipakai di tempat lain, file itu dihapus untuk selamanya dan tidak bisa dikembalikan.</span>}
+          confirmLabel="Hapus file"
+          onConfirm={() => removeRunFieldFile(removingFile)}
+        />
+      )}
     </div>
   )
 }

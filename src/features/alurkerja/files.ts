@@ -6,11 +6,15 @@ import { canEditOrCompleteTask, canViewTask } from './access'
 import { logActivity } from './activity'
 import { addJob } from './jobs'
 import {
+  FILES_LOCKED_ERROR,
+  fileIdOf,
+  filesLocked,
   parseStoredSchema,
   type FileFieldValue,
   type FileMeta,
   type FileUploadTarget,
   type LibraryScope,
+  type RunStatus,
   type RunValues,
 } from './contract'
 import { emitChange } from './realtime'
@@ -46,6 +50,15 @@ function maxUploadBytes(sql: SqlStorage): number {
   const configured = Number(getSetting(sql, 'alurkerja.maxUploadMb') ?? 25)
   const clamped = Number.isFinite(configured) ? Math.min(Math.max(Math.round(configured), 1), 95) : 25
   return clamped * 1024 * 1024
+}
+
+function parseValues(json: string): RunValues {
+  try {
+    const parsed = JSON.parse(json)
+    return parsed && typeof parsed === 'object' ? parsed as RunValues : {}
+  } catch {
+    return {}
+  }
 }
 
 function mapFileMeta(row: FileRow): FileMeta {
@@ -94,8 +107,10 @@ export function prepareFileUpload(sql: SqlStorage, actorId: number, target: File
     scope: LibraryScope
     owner_id: number
     schema_json: string
+    status: RunStatus
+    values_json: string
   }>(
-    `SELECT r.id, r.workflow_id, r.started_by, w.scope, w.owner_id, v.schema_json
+    `SELECT r.id, r.workflow_id, r.started_by, r.status, r.values_json, w.scope, w.owner_id, v.schema_json
      FROM ak_workflow_runs r
      JOIN ak_workflows w ON w.id = r.workflow_id
      JOIN ak_workflow_versions v ON v.id = r.version_id
@@ -118,6 +133,9 @@ export function prepareFileUpload(sql: SqlStorage, actorId: number, target: File
   const field = taskDef.widgets.find((w) => w.kind === 'field' && w.key === target.widgetKey && w.type === 'file_upload')
   if (!field) {
     return { ok: false, status: 400, error: 'Isian file tidak ditemukan pada tugas ini.' }
+  }
+  if (filesLocked(run.status, taskRun.status) && fileIdOf(parseValues(run.values_json)[target.widgetKey]) !== null) {
+    return { ok: false, status: 409, error: FILES_LOCKED_ERROR }
   }
 
   const r2Prefix = run.scope === 'private' ? `users/${run.owner_id}/runs/${run.id}` : `org/runs/${run.id}`
@@ -160,13 +178,7 @@ export function recordUploadedFile(
       target.runId,
     ).toArray()[0]
     if (run) {
-      let values: RunValues = {}
-      try {
-        const parsed = JSON.parse(run.values_json)
-        if (parsed && typeof parsed === 'object') values = parsed as RunValues
-      } catch {
-        values = {}
-      }
+      const values = parseValues(run.values_json)
       const fieldVal: FileFieldValue = {
         fileId: row.id,
         filename: row.filename,
@@ -201,9 +213,10 @@ export function recordUploadedFile(
 export const fileExists = (sql: SqlStorage, id: number): boolean => sql.exec('SELECT 1 FROM ak_files WHERE id = ?', id).toArray().length > 0
 
 /**
- * Whether anything but its own upload still refers to a file: another run, a version, a draft, a link typed into a page,
- * a comment, a note, or a data set, or, for a file of a run, a decision or a finished task recorded while it was there.
- * It reads all those texts once, which is fine for something as rare as replacing a file.
+ * Whether anything still refers to a file: a run, a version, a draft, a link typed into a page, a comment, a note, a
+ * description, a task of somebody's own, or a data set, or, for a file of a run, a decision or a finished task recorded
+ * while it was there. The field that lets go of the file must be written first, or it counts too.
+ * It reads all those texts once, which is fine for something as rare as replacing or removing a file.
  */
 function isReferenced(sql: SqlStorage, file: FileRow): boolean {
   // Stored JSON is written by JSON.stringify: no spaces, and a comma or brace after the number.
@@ -220,6 +233,9 @@ function isReferenced(sql: SqlStorage, file: FileRow): boolean {
     inText('body', 'ak_comments'),
     inText('note', 'ak_approvals'),
     inText('data_json', 'ak_data_set_rows'),
+    inText('description', 'ak_workflows'),
+    inText('description', 'ak_data_sets'),
+    inText('body_json', 'ak_standalone_tasks'),
   ].some((query) => sql.exec(`${query} LIMIT 1`, value, link).toArray().length > 0)
   if (found || file.run_id === null) return found
   return sql.exec(
@@ -339,15 +355,22 @@ export function getFileAccess(
   return { ok: false, status: 404, error: 'File tidak ditemukan.' }
 }
 
-/** Deletes a file record after checking edit permissions; returns its `r2Key` for R2 deletion. */
+/**
+ * "Hapus" on a file. `field`: the run and field it is removed from; without it, the ones it was uploaded to. That field
+ * becomes empty. The file itself goes only when it was uploaded to that run and nothing refers to it any more: then
+ * `r2Key` is the object to delete, otherwise null. A file of a template goes only when nothing shows it.
+ */
 export function deleteFile(
   sql: SqlStorage,
   actorId: number,
   fileId: number,
+  field?: { runId: number; widgetKey: string },
   now = Date.now(),
-): Result<{ deleted: true; r2Key: string }> {
+): Result<{ deleted: boolean; r2Key: string | null }> {
+  const notFound = { ok: false as const, status: 404, error: 'File tidak ditemukan.' }
+  const forbidden = { ok: false as const, status: 403, error: 'Anda tidak memiliki izin menghapus file ini.' }
   const actor = getMembership(sql, actorId)
-  if (!actor) return { ok: false, status: 404, error: 'File tidak ditemukan.' }
+  if (!actor) return notFound
 
   const row = sql.exec<FileRow>(
     `SELECT id, r2_key, owner_id, workflow_id, run_id, task_key, widget_key, filename, content_type, size_bytes, created_at
@@ -355,71 +378,55 @@ export function deleteFile(
      WHERE id = ?`,
     fileId,
   ).toArray()[0]
-  if (!row) return { ok: false, status: 404, error: 'File tidak ditemukan.' }
+  if (!row) return notFound
 
-  let allowed = actor.orgRole === 'admin'
-  if (!allowed && row.run_id !== null && row.task_key) {
-    const run = sql.exec<{ id: number; started_by: number; schema_json: string }>(
-      `SELECT r.id, r.started_by, v.schema_json
+  const from = field ?? (row.run_id !== null && row.widget_key ? { runId: row.run_id, widgetKey: row.widget_key } : null)
+  if (from) {
+    const run = sql.exec<{ id: number; started_by: number; status: RunStatus; values_json: string; schema_json: string }>(
+      `SELECT r.id, r.started_by, r.status, r.values_json, v.schema_json
        FROM ak_workflow_runs r
        JOIN ak_workflow_versions v ON v.id = r.version_id
        WHERE r.id = ?`,
-      row.run_id,
+      from.runId,
     ).toArray()[0]
-    if (!run || !canAccessRun(sql, actor, run)) {
-      return { ok: false, status: 404, error: 'File tidak ditemukan.' }
-    }
+    if (!run || !canAccessRun(sql, actor, run)) return notFound
     const schema = parseStoredSchema(run.schema_json)
-    const taskDef = schema.tasks.find((t) => t.key === row.task_key)
-    if (!canViewTask(actor, taskDef)) return { ok: false, status: 404, error: 'File tidak ditemukan.' }
-    const taskRun = loadTaskRunsForFileCheck(sql, run.id).find((t) => t.taskKey === row.task_key)
-    if (taskDef && taskRun && canEditOrCompleteTask(actor, taskDef, taskRun)) allowed = true
-  } else if (!allowed && row.workflow_id !== null) {
-    const wf = sql.exec<{ scope: LibraryScope; owner_id: number }>(
-      'SELECT scope, owner_id FROM ak_workflows WHERE id = ?',
-      row.workflow_id,
-    ).toArray()[0]
-    if (!wf) return { ok: false, status: 404, error: 'File tidak ditemukan.' }
-    if (wf.scope === 'private' && wf.owner_id !== actor.userId) {
-      return { ok: false, status: 404, error: 'File tidak ditemukan.' }
+    const taskDef = schema.tasks.find((t) => t.widgets.some((w) => w.kind === 'field' && w.key === from.widgetKey))
+    const taskRun = loadTaskRunsForFileCheck(sql, run.id).find((t) => t.taskKey === taskDef?.key)
+    if (!taskDef || !taskRun || !canViewTask(actor, taskDef)) return notFound
+    if (!canEditOrCompleteTask(actor, taskDef, taskRun)) return forbidden
+    const values = parseValues(run.values_json)
+    const holds = fileIdOf(values[from.widgetKey]) === row.id
+    if (field && !holds) return notFound
+    if (filesLocked(run.status, taskRun.status)) return { ok: false, status: 409, error: FILES_LOCKED_ERROR }
+    if (holds) {
+      values[from.widgetKey] = null
+      sql.exec('UPDATE ak_workflow_runs SET values_json = ?, updated_at = ? WHERE id = ?', JSON.stringify(values), now, run.id)
+      syncVisibilityAndRunStatus(sql, run.id, run.status, schema, values, now)
+      emitChange(sql, { t: 'run', runId: run.id })
     }
-    allowed = canManageScope(actor, wf.scope, wf.owner_id)
-  } else if (!allowed && row.owner_id === actor.userId) {
-    allowed = true
-  }
-
-  if (!allowed) {
-    return { ok: false, status: 403, error: 'Anda tidak memiliki izin menghapus file ini.' }
+    // Whoever may edit this run need not have a right to a file of another one.
+    if (row.run_id !== run.id || isReferenced(sql, row)) {
+      if (holds) logActivity(sql, actorId, 'file.removed', 'file', row.id, `Menghapus file "${row.filename}" dari isian`, { runId: run.id }, now)
+      return { ok: true, data: { deleted: false, r2Key: null } }
+    }
+  } else {
+    if (row.workflow_id !== null) {
+      const wf = sql.exec<{ scope: LibraryScope; owner_id: number }>(
+        'SELECT scope, owner_id FROM ak_workflows WHERE id = ?',
+        row.workflow_id,
+      ).toArray()[0]
+      if (actor.orgRole !== 'admin') {
+        if (!wf || (wf.scope === 'private' && wf.owner_id !== actor.userId)) return notFound
+        if (!canManageScope(actor, wf.scope, wf.owner_id)) return forbidden
+      }
+    } else if (actor.orgRole !== 'admin' && row.owner_id !== actor.userId) {
+      return forbidden
+    }
+    if (isReferenced(sql, row)) return { ok: false, status: 409, error: 'File ini masih dipakai, jadi tidak bisa dihapus.' }
   }
 
   sql.exec('DELETE FROM ak_files WHERE id = ?', row.id)
-
-  if (row.run_id !== null && row.widget_key) {
-    const run = sql.exec<{ id: number; status: 'active' | 'completed' | 'archived'; values_json: string; schema_json: string }>(
-      `SELECT r.id, r.status, r.values_json, v.schema_json
-       FROM ak_workflow_runs r
-       JOIN ak_workflow_versions v ON v.id = r.version_id
-       WHERE r.id = ?`,
-      row.run_id,
-    ).toArray()[0]
-    if (run) {
-      let values: RunValues = {}
-      try {
-        const parsed = JSON.parse(run.values_json)
-        if (parsed && typeof parsed === 'object') values = parsed as RunValues
-      } catch {
-        values = {}
-      }
-      const current = values[row.widget_key]
-      if (current && typeof current === 'object' && !Array.isArray(current) && 'fileId' in current && current.fileId === row.id) {
-        values[row.widget_key] = null
-        sql.exec('UPDATE ak_workflow_runs SET values_json = ?, updated_at = ? WHERE id = ?', JSON.stringify(values), now, run.id)
-        syncVisibilityAndRunStatus(sql, run.id, run.status, parseStoredSchema(run.schema_json), values, now)
-      }
-      emitChange(sql, { t: 'run', runId: run.id })
-    }
-  }
-
   logActivity(sql, actorId, 'file.deleted', 'file', row.id, `Menghapus file "${row.filename}"`, undefined, now)
   return { ok: true, data: { deleted: true, r2Key: row.r2_key } }
 }

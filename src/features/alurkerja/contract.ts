@@ -301,6 +301,17 @@ export type LibraryPayload = {
 export type RunStatus = 'active' | 'completed' | 'archived'
 export type TaskRunStatus = 'pending' | 'completed' | 'approved' | 'rejected'
 
+/**
+ * Whether the files of a task are part of finished work: they can be neither removed nor replaced until the task is
+ * reopened. A decided approval counts as finished, and so does every run that is not active (`archived` cannot be undone).
+ */
+export const filesLocked = (run: RunStatus, task: TaskRunStatus): boolean => run !== 'active' || task !== 'pending'
+export const FILES_LOCKED_ERROR = 'File pada tugas atau eksekusi yang sudah selesai tidak bisa dihapus atau diganti. Buka kembali tugasnya dulu.'
+
+/** The number of the file a field holds, if it holds one. */
+export const fileIdOf = (value: RunFieldValue | undefined): number | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value.fileId : null
+
 export type RunFieldValue = string | number | string[] | TableRowValue[] | FileFieldValue | null
 export type RunValues = Record<string, RunFieldValue>
 

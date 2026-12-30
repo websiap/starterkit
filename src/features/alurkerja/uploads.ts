@@ -166,15 +166,15 @@ export async function handleFileDownload(c: Context<Env>, fileId: number): Promi
   return new Response(object.body, { status: 200, headers })
 }
 
-/** Handles `DELETE /api/alurkerja/files/:id`. */
-export async function handleFileDelete(c: Context<Env>, fileId: number): Promise<Response> {
+/** Handles `DELETE /api/alurkerja/files/:id`: empties the field, and removes the file when nothing else refers to it (`deleteFile`). */
+export async function handleFileDelete(c: Context<Env>, fileId: number, field?: { runId: number; widgetKey: string }): Promise<Response> {
   const user = c.get('user')!
-  const result = await database(c.env).alurkerjaDeleteFile(user.id, fileId)
+  const result = await database(c.env).alurkerjaDeleteFile(user.id, fileId, field)
   if (!result.ok) {
     return c.json({ error: result.error }, result.status as ContentfulStatusCode)
   }
-  await c.env.FILES.delete(result.data.r2Key)
-  return c.json({ deleted: true })
+  if (result.data.r2Key !== null) await c.env.FILES.delete(result.data.r2Key)
+  return c.json({ deleted: result.data.deleted })
 }
 
 /** Worker `userDeleted` hook: purges all user-only R2 files under `users/<userId>/` and any orphan DB metadata. */
