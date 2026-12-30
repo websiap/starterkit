@@ -5,7 +5,7 @@
 // exports `access = 'public'` needs no session (not under /api/admin); one that exports `upload = { maxSize }` takes
 // multipart/form-data writes up to that size. A public route file that exports `publicSettings = false` skips the
 // per-request `publicSettings()` Durable Object RPC.
-import type { Handler } from 'hono'
+import type { Context, Handler } from 'hono'
 import type { Env, FallbackRoute, ServerRoute } from './types'
 
 export type RouteEntry = {
@@ -136,4 +136,17 @@ export function fallbackRoutes(modules: Record<string, Partial<FallbackRoute>>, 
     byPlugin.set(plugin, module.GET)
   }
   return activeNames.flatMap(name => byPlugin.get(name) ?? [])
+}
+
+/**
+ * The page of the first fallback that knows the path; `null` when none does. HEAD is answered like GET, as Hono does for
+ * routes (it leaves the body out): a crawler that checks a page with HEAD must not be told it is missing.
+ */
+export async function fallbackResponse(fallbacks: readonly FallbackRoute['GET'][], c: Context<Env>): Promise<Response | null> {
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return null
+  for (const fallback of fallbacks) {
+    const response = await fallback(c)
+    if (response) return response
+  }
+  return null
 }
