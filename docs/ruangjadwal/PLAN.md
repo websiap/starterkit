@@ -1,6 +1,6 @@
 # RuangJadwal: build plan
 
-Status: phase 1, step 1 (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: decision gate, waiting for the user (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
@@ -33,17 +33,28 @@ Exit: the app starts with an empty RuangJadwal page, and the schema is applied. 
 
 In `src/features/jadwal/`, pure modules without storage or browser code.
 
-- [ ] `rules.ts`: the input types, H1 to H7 by clock time, the reasons with their messages, and the soft score of section 9.
-- [ ] A generator of schools that have a known solution (seeded, invented names), with size, fill, combined classes, several teachers, rooms, two bell patterns, and unavailable times as options.
-- [ ] `solver.ts`: place hardest first, then take out what is in the way and place it again; keep the best; locked and not chosen blocks stay; seeded; stops at a number of steps or when told.
-- [ ] Reasons for blocks not placed, counted over every possible place, and the single lesson that blocks one.
-- [ ] A benchmark script for the gate, in seconds, outside the test suite.
+- [x] `rules.ts`: the input types, H1 to H7 by clock time, the reasons with their messages, and the soft score of section 9.
+- [x] A generator of schools that have a known solution (seeded, invented names), with size, fill, combined classes, several teachers, rooms, two bell patterns, and unavailable times as options.
+- [x] `solver.ts`: place hardest first, then take out what is in the way and place it again; keep the best; locked and not chosen blocks stay; seeded; stops at a number of steps or when told.
+- [x] Reasons for blocks not placed, counted over every possible place, and the single lesson that blocks one.
+- [x] A benchmark script for the gate, in seconds, outside the test suite.
 
 Exit: the solver fills generated schools, and its result is checked by `rules.ts` alone. Tests: TC-06, TC-07, TC-08, TC-09, TC-11, TC-12, TC-13, TC-14, TC-15.
 
 ### Decision gate
 
 Go on only when 40 classes with 75% and with 90% of the periods filled are placed completely in 10 of 10 seeds, each within 60 seconds. Report the numbers to the user either way; without a pass, stop before any UI.
+
+Measured on 2026-12-31 (Ryzen 5 3500X, one thread, `testing/bench.ts`), 40 classes and 10 seeds each:
+
+| Periods filled | Teachers | Complete | Slowest seed |
+|---|---|---|---|
+| 75% | 70, teaching 52% of their free periods | 10 of 10 | 0.2 s |
+| 90% | 80, teaching 55% | 10 of 10 | 0.4 s |
+| 90% | 80, teaching 70% | 10 of 10 | 0.7 s |
+| 90% | 80, teaching 78%, about half of them 80% or more | 10 of 10 | 10.4 s |
+
+Not complete: 100% filled with teachers at 74% (1 seed, 25 s: 1,491 of 1,513 blocks). The gate is passed on generated schools; a real one has not been tried.
 
 - [ ] Result reported, and the user agrees to go on.
 
@@ -122,3 +133,4 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-30: project created; SPEC written and approved (user), `56a1b653c`.
 - 2026-12-31: plan written; phases 0 and 1 up to the decision gate approved (user).
 - 2026-12-31: phase 0 done: config, plugin `jadwal` with the whole schema, start pages.
+- 2026-12-31: phase 1 done: `rules.ts`, `solver.ts`, the generator of schools, TC-06 to TC-09 and TC-11 to TC-15. The gate's numbers are above; browser check of the start page at 1280 and 360 px.
