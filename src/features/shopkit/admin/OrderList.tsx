@@ -4,7 +4,7 @@ import { allowed } from '../access-client'
 import { useState } from 'react'
 import { Calendar, ChevronDown, CircleCheck, Clock, ExternalLink, Eye, PackageCheck, Truck, XCircle } from 'lucide-react'
 import { rupiah } from '@/features/shopkit/format'
-import { ADMIN_PAYMENT_LABELS, ORDER_TABS, type OrderSummary, type PaymentStatus } from '@/features/shopkit/order'
+import { ADMIN_PAYMENT_LABELS, canSendPayment, ORDER_TABS, type OrderSummary, type PaymentStatus } from '@/features/shopkit/order'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
@@ -68,7 +68,7 @@ export default function OrderList() {
       <p className="truncate">{order.email}</p><p className="truncate text-xs text-muted-foreground">{order.phone}</p>
     </div> },
   ]
-  const packable = rows.filter((o) => selected.includes(o.number) && o.shipping_status === 'unshipped' && (o.payment_status === 'paid' || o.payment_status === 'cod'))
+  const packable = rows.filter((o) => selected.includes(o.number) && o.shipping_status === 'unshipped' && canSendPayment(o.payment_status))
   async function packSelected() {
     let done = 0
     for (const order of packable) {

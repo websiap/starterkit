@@ -10,7 +10,7 @@ import { rupiah } from './format'
 import { moveOrderStock, takeUniqueCode } from './orders'
 import { onlineReady } from './duitku'
 import { applyUniqueCode, PAYMENT_METHOD_LABELS, type PaymentMethod, type UniqueCodeMode } from './payment'
-import { STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type OrderEditItem, type PrintKind, type ReturnView, type ShipmentView, type ShippingAction } from './order'
+import { canSendPayment, SHIPPABLE_PAYMENT_SQL, STAFF_NOTE_MAX, type AdminOrder, type AdminOrderItem, type OrderEvent, type OrderSummary, type PaymentAction, type PaymentReportView, type PaymentStatus, type OrderEdit, type OrderEditItem, type PrintKind, type ReturnView, type ShipmentView, type ShippingAction } from './order'
 import { general } from './general'
 import { memberRules, validCombo } from './cart-pricing'
 import { buyerPrice, comboLabel, matches, priceFor, weightFor } from './pricing'
@@ -33,7 +33,7 @@ const DONE = `(shipping_status = 'delivered' OR (payment_status = 'paid' AND shi
  */
 export const TABS: Record<string, string> = {
   active: `payment_status NOT IN ${FAILED} AND payment_status <> 'refunded' AND NOT ${DONE}`,
-  unshipped: `shipping_status = 'unshipped' AND payment_status IN ('paid', 'cod')`,
+  unshipped: `shipping_status = 'unshipped' AND payment_status IN ${SHIPPABLE_PAYMENT_SQL}`,
   packed: `shipping_status = 'packed'`,
   shipped: `shipping_status IN ('partial', 'shipped', 'delivered')`,
   unpaid: `payment_status IN ('unpaid', 'confirmable', 'awaiting_shipping_cost')`,
@@ -395,7 +395,7 @@ export function shippingAction(storage: Storage, actorId: number, number: string
     const conflict = (error: string) => ({ status: 409 as const, error })
     const log = (type: string, detail = '') => sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, type, detail, actorId, now)
     const setStatus = (status: string) => sql.exec('UPDATE shopkit_orders SET shipping_status = ?, updated_at = ? WHERE id = ?', status, now, row.id)
-    const payable = row.payment_status === 'paid' || row.payment_status === 'cod'
+    const payable = canSendPayment(row.payment_status)
 
     const result = ((): StaffActionResult => {
     switch (input.action) {

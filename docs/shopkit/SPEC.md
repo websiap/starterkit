@@ -201,7 +201,8 @@ pembeli, Pelanggan (with reseller group), Dropshipper, Alamat (edit), Expiry, ta
 - Shipping: **Telah Dipacking**, **Kirim Barang** (`/admin/order/fullfill/:id`: Kirim Semua / Sebagian per item,
   Kurir, Nomor Resi, Kirim Email), **Ubah Nomor Resi**, **Batalkan Pengiriman**, **Tandai Sampai**, **Retur Barang**
   (`/admin/order/return/:id`: Semua / Sebagian, kurir, resi, catatan → Retur Dikirim; then **Retur Diterima** with
-  "Kembalikan Stok").
+  "Kembalikan Stok"). Orders with status Terbayar, Refund Ditolak, or Bayar di Tempat may be packed and sent (and appear
+  in Belum Dikirim and Home's Belum Dikirim count); Minta Refund, Telah direfund, and unpaid orders cannot.
 - Refund: **Refund Order** (Nilai: Total / Total Dikurangi Ongkir / Nilai Khusus; alasan; Kirim Email) and **Batalkan
   Refund**; on a buyer request **Refund Order** or **Tolak Refund** (alasan, Kirim Email). Refund never restores
   stock (Berdu's rule); returns do, when ticked.

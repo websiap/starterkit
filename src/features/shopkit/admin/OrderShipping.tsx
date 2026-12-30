@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
-import { SHIPMENT_LIMITS, type AdminOrder, type ShipmentView, type ShippingAction } from '@/features/shopkit/order'
+import { canSendPayment, SHIPMENT_LIMITS, type AdminOrder, type ShipmentView, type ShippingAction } from '@/features/shopkit/order'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
@@ -19,7 +19,7 @@ const time = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 
 export const sendShipping = (number: string, action: ShippingAction, sendEmail?: boolean) => request(`/api/admin/shopkit/orders/${encodeURIComponent(number)}/shipping`, 'POST', { ...action, sendEmail })
 
 /** Whether Kirim Barang is open for an order in this state. */
-export const canShip = (payment: string, shipping: string) => (payment === 'paid' || payment === 'cod') && ['unshipped', 'packed', 'partial'].includes(shipping)
+export const canShip = (payment: string, shipping: string) => canSendPayment(payment) && ['unshipped', 'packed', 'partial'].includes(shipping)
 /** Whether Retur Barang is open: something was sent, and the order has no return yet. */
 export const canReturn = (shipping: string) => ['partial', 'shipped', 'delivered'].includes(shipping)
 
@@ -34,7 +34,7 @@ export function OrderShippingBox({ order }: { order: AdminOrder }) {
   const [dialog, setDialog] = useState<'pack' | 'cancel_shipment' | 'delivered' | 'return_received' | null>(null)
   const [restock, setRestock] = useState(true)
   const [editing, setEditing] = useState<ShipmentView | null>(null)
-  const payable = order.paymentStatus === 'paid' || order.paymentStatus === 'cod'
+  const payable = canSendPayment(order.paymentStatus)
   const s = order.shippingStatus
   const names = new Map(order.items.map((i) => [i.position, `${i.name}${i.variant ? ` (${i.variant})` : ''}`]))
   const run = async (action: ShippingAction, message: string) => { await sendShipping(order.number, action); toast.success(message) }

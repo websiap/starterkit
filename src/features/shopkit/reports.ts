@@ -1,6 +1,7 @@
 // Laporan Penjualan and Home's figures, computed in the Durable Object from orders and their items.
 import { getSetting } from '@/features/settings/server'
 import { hasLabelSql } from './labels'
+import { SHIPPABLE_PAYMENT_SQL } from './order'
 import { addDays, BREAKDOWN_ROWS, dayIn, daysBetween, dayStart, FAILED_STATUSES, provinceOf, type HomeFigures, type ReportPoint, type ReportQuery, type ReportRow, type SalesReport } from './report'
 
 const PAYMENT_WHERE: Record<ReportQuery['payment'], string> = {
@@ -115,8 +116,8 @@ export function homeFigures(sql: SqlStorage, now = Date.now()): HomeFigures {
     today: sales(today), week: sales(addDays(today, -weekday)),
     needs: {
       confirmable: count(`payment_status = 'confirmable'`),
-      // As the order list's Belum Dikirim tab: paid or Bayar di Tempat, not packed or sent.
-      unshipped: count(`payment_status IN ('paid', 'cod') AND shipping_status = 'unshipped'`),
+      // As the order list's Belum Dikirim tab: paid, Refund Ditolak, or Bayar di Tempat, not packed or sent.
+      unshipped: count(`payment_status IN ${SHIPPABLE_PAYMENT_SQL} AND shipping_status = 'unshipped'`),
       refund: count(`payment_status = 'refund_requested'`),
     },
   }

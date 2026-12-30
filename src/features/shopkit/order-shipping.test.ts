@@ -3,6 +3,8 @@ import type { ListPage } from '@/features/list/contract'
 import type { Product } from './contract'
 import type { AdminOrder, OrderCreated, OrderSummary, StoreInvoice } from './order'
 import { BUYER, productInput, readyStore } from './order.sample'
+import { inMain } from './po.sample'
+import type { HomeView } from './report'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
 let admin = ''
@@ -108,5 +110,72 @@ describe('shipping actions (staff)', () => {
     expect((await ship(placed, { action: 'ship', courier: 'JNE', resi: 'P1', items: null })).status).toBe(200)
     expect(await stockOf(store.product.code)).toBe(5)
     expect((await call(`/api/shopkit/invoice/${cod.number}/cancel`, { method: 'POST', body: { secret: cod.secret } })).status).toBe(409)
+  })
+
+  it('allows Refund Ditolak orders to be packed, shipped, delivered, and returned while keeping refund_requested and refunded blocked', async () => {
+    const { store, placed } = await twoLineOrder()
+    const requestRefund = (o: OrderCreated) => call(`/api/shopkit/invoice/${o.number}/refund`, { method: 'POST', body: { secret: o.secret, reason: 'Barang kurang pas' } })
+    const rejectRefund = (o: OrderCreated) => call(`/api/admin/shopkit/orders/${o.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'reject_refund', reason: 'Sudah sesuai' } })
+    const refundOrder = (o: OrderCreated) => call(`/api/admin/shopkit/orders/${o.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'refund', mode: 'total', amount: null, reason: 'Disetujui' } })
+    const unshippedList = async () => (await (await call('/api/admin/shopkit/orders?tab=unshipped', { cookie: admin })).json<ListPage<OrderSummary>>()).items.map((o) => o.number)
+    const homeUnshipped = async () => (await (await call('/api/admin/shopkit/home', { cookie: admin })).json<HomeView>()).needs?.unshipped
+
+    await pay(placed)
+    const stockAfterPaid = await stockOf(store.product.code)
+    expect(stockAfterPaid).toBe(7)
+
+    // refund_requested stays blocked and absent from Belum Dikirim.
+    expect((await requestRefund(placed)).status).toBe(200)
+    expect((await ship(placed, { action: 'pack' })).status).toBe(409)
+    expect((await ship(placed, { action: 'ship', courier: 'JNE', resi: 'X1', items: null })).status).toBe(409)
+    expect(await unshippedList()).not.toContain(placed.number)
+    expect(await homeUnshipped()).toBe(0)
+
+    // Rejecting the refund opens packing, shipping, and Belum Dikirim again.
+    expect((await rejectRefund(placed)).status).toBe(200)
+    expect(await unshippedList()).toContain(placed.number)
+    expect(await homeUnshipped()).toBe(1)
+
+    expect((await ship(placed, { action: 'pack' })).status).toBe(200)
+    expect((await detail(placed)).shippingStatus).toBe('packed')
+    expect((await ship(placed, { action: 'ship', courier: 'JNE', resi: 'RR1', items: [{ position: 0, qty: 2 }] })).status).toBe(200)
+    expect((await detail(placed)).shippingStatus).toBe('partial')
+    expect((await ship(placed, { action: 'ship', courier: 'JNE', resi: 'RR2', items: null })).status).toBe(200)
+    expect((await detail(placed)).shippingStatus).toBe('shipped')
+    // Stock was already taken at checkout, so sending never takes it twice.
+    expect(await stockOf(store.product.code)).toBe(7)
+    // Turnover row gets its ready_at after shipping.
+    const readyAfterShip = await inMain((sql) =>
+      sql.exec<{ ready_at: number | null }>('SELECT t.ready_at FROM shopkit_turnover t JOIN shopkit_orders o ON o.id = t.order_id WHERE o.number = ?', placed.number).one().ready_at)
+    expect(readyAfterShip).not.toBeNull()
+
+    expect((await ship(placed, { action: 'delivered' })).status).toBe(200)
+    expect((await detail(placed)).shippingStatus).toBe('delivered')
+    expect((await ship(placed, { action: 'return', courier: 'JNE', resi: 'RET1', note: 'Tukar', items: [{ position: 0, qty: 1 }] })).status).toBe(200)
+    expect((await detail(placed)).shippingStatus).toBe('return_sent')
+    expect((await ship(placed, { action: 'return_received', restock: false })).status).toBe(200)
+    expect((await detail(placed)).shippingStatus).toBe('return_received')
+
+    // refunded stays blocked and absent from Belum Dikirim.
+    const refunded = await store.order(1)
+    await pay(refunded)
+    expect((await refundOrder(refunded)).status).toBe(200)
+    expect((await ship(refunded, { action: 'pack' })).status).toBe(409)
+    expect((await ship(refunded, { action: 'ship', courier: 'JNE', resi: 'REF1', items: null })).status).toBe(409)
+    expect(await unshippedList()).not.toContain(refunded.number)
+    expect(await homeUnshipped()).toBe(0)
+  })
+
+  it('takes stock once when sending a Refund Ditolak order with reduceStockOn = shipment', async () => {
+    await setGeneral({ reduceStockOn: 'shipment' })
+    const { store, placed } = await twoLineOrder()
+    await pay(placed)
+    expect(await stockOf(store.product.code)).toBe(10)
+    expect((await call(`/api/shopkit/invoice/${placed.number}/refund`, { method: 'POST', body: { secret: placed.secret, reason: 'Minta batal dulu' } })).status).toBe(200)
+    expect((await call(`/api/admin/shopkit/orders/${placed.number}/payment`, { method: 'POST', cookie: admin, body: { action: 'reject_refund', reason: 'Ditolak' } })).status).toBe(200)
+    expect((await ship(placed, { action: 'ship', courier: 'JNE', resi: 'RS1', items: [{ position: 0, qty: 2 }] })).status).toBe(200)
+    expect(await stockOf(store.product.code)).toBe(7)
+    expect((await ship(placed, { action: 'ship', courier: 'JNE', resi: 'RS2', items: null })).status).toBe(200)
+    expect(await stockOf(store.product.code)).toBe(7)
   })
 })

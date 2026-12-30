@@ -15,6 +15,11 @@ export type PaymentStatus = 'unpaid' | 'confirmable' | 'processing' | 'cod' | 'f
   | 'refund_requested' | 'refunded' | 'refund_rejected' | 'awaiting_shipping_cost'
 export type ShippingStatus = 'unshipped' | 'packed' | 'partial' | 'shipped' | 'delivered' | 'none' | 'return_sent' | 'return_received'
 
+/** Payment statuses whose orders may be packed and sent (Terbayar, Refund Ditolak, and Bayar di Tempat). */
+export const SHIPPABLE_PAYMENT_STATUSES: readonly PaymentStatus[] = ['paid', 'refund_rejected', 'cod']
+export const SHIPPABLE_PAYMENT_SQL = `('paid', 'refund_rejected', 'cod')`
+export const canSendPayment = (status: string): boolean => (SHIPPABLE_PAYMENT_STATUSES as readonly string[]).includes(status)
+
 /** Labels exactly as Berdu shows them to buyers. */
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   unpaid: 'Belum Dibayar', confirmable: 'Bisa Dikonfirmasi', processing: 'Sedang Diproses', cod: 'Bayar di Tempat', failed: 'Gagal', paid: 'Terbayar',

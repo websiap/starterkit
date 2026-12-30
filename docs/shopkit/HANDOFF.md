@@ -8,7 +8,7 @@ workflow succeeded 2026-12-30). Phases 0 to 10, 12, 14 (PO List), step 13 (Pre O
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
 **Paket B (Phase 16, approved 2026-12-31)**: step **16a** (turnover base and `settleOrder` one door) is committed locally at `56b75ec283`
-(not pushed). No UI, points, balance, or affiliate code exists yet (16b+ not started). `src/project/installer.json` does not mention Paket A's
+(not pushed); Refund Ditolak (`refund_rejected`) can now also be packed and sent via `canSendPayment` in `order.ts` (this commit, not pushed). No UI, points, balance, or affiliate code of Paket B exists yet (16b+ not started). `src/project/installer.json` does not mention Paket A's
 features yet.
 
 Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; `bun run test --maxWorkers=2`: **145 files passed, 1,185 passed,
@@ -50,8 +50,6 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 - Every order clears the storefront cache (stock may have changed), so a busy store rebuilds it often. With 500 products and 5,000 orders:
   home 6,000 rows when not cached, staff order list 5,000 to 10,000 rows per view, 30-day sales report 35,000.
-- An order with status Refund Ditolak (`refund_rejected`) cannot be packed or sent (`shippingAction` allows `paid` and `cod` only). Staff can
-  get around it with Refund Order and then Batalkan Refund. Approved to fix after this docs commit.
 - Two simultaneous Bayar Sekarang clicks can open two Duitku pages; paying online after reporting a transfer marks the pending report accepted.
 - A manual sync to a new region version deletes and writes everything again (estimated 60,000 to 80,000 rows written, near the Free Plan's
   100,000 a day). `GET regions` (Pengaturan > Pengiriman and General) counts all regions: about 19,000 rows read per view.
