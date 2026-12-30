@@ -7,10 +7,10 @@ import worker from '@/index'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
 import { Hono } from 'hono'
-import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
+import { fallbackResponse, fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { serverApiCors, serverApiMatcher } from '@/server/cors'
 import { rootPathRewriter, withRootPaths } from '@/server/root-paths'
-import type { Env } from '@/server/types'
+import type { Env, FallbackRoute } from '@/server/types'
 import { accountRoleLabel, areaLayout, areaLink, clientHooks, focusPage, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, sidebarHeader, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
@@ -246,6 +246,20 @@ describe('serverRoutes', () => {
     expect(fallbackRoutes(files, ['cms', 'home'])).toEqual([cms])
     expect(() => serverRoutes({ '/src/features/cms/routes/public/docs/[...path].tsx': { GET: handler } }, names, names)).toThrow(/only routes\/public\/\[\.\.\.path\]\.tsx/)
     expect(() => fallbackRoutes({ '/src/features/cms/routes/public/[...path].tsx': {} }, ['cms'])).toThrow(/exports GET/)
+  })
+
+  it('answers HEAD for a fallback page like GET, without a body', async () => {
+    const page = (path: string): FallbackRoute['GET'] => c => c.req.path === path ? c.text(`page ${path}`, 200, { 'X-Page': path }) : null
+    const app = new Hono<Env>()
+    app.notFound(async c => await fallbackResponse([page('/one'), page('/two')], c) ?? c.text('none', 404))
+
+    const get = await app.request('/two')
+    expect([get.status, get.headers.get('X-Page'), await get.text()]).toEqual([200, '/two', 'page /two'])
+    const head = await app.request('/two', { method: 'HEAD' })
+    expect([head.status, head.headers.get('X-Page'), await head.text()]).toEqual([200, '/two', ''])
+    expect((await app.request('/three', { method: 'HEAD' })).status).toBe(404)
+    // Only reads: a write to a fallback's path is not its page.
+    expect((await app.request('/two', { method: 'POST' })).status).toBe(404)
   })
 })
 
