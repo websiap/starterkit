@@ -142,3 +142,4 @@ Exit: ready for a first deploy. Tests: TC-27, TC-28.
 - 2026-12-25: editing from the question page opens a sheet; the edit page stays for new tabs and "Sunting dan kirim lagi". Tried in the browser at 1280 and 360 px.
 - 2026-12-25: the public header links admins to the admin panel and moderators to moderation.
 - 2026-12-25: 0.1.1 tagged at `070e8cc761` for the installer catalog (user asked).
+- 2026-12-30: fixes for 0.1.2: moderators erase an old version (TC-29, migration `urunjawab_0008_removed_versions`), restoring brings back the status from before (TC-30, `urunjawab_0009_deleted_from`), asking without a tag while there is none (TC-31), the overview's signup text, and role names. Upgrade test from 0.1.1 (`upgrade.test.ts`). Not tagged.

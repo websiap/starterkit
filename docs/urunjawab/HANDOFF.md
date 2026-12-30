@@ -2,18 +2,26 @@
 
 Rewrite this file (replace, do not append) at the end of every session and whenever work stops mid-step, in the same commit as the work. History belongs in `PLAN.md`'s log and in git.
 
-## Where the work stands (2026-12-25)
+## Where the work stands (2026-12-30)
 
-- Branch `usecase/urunjawab`, pushed to origin. Released as 0.1.1 (`urunjawab/v0.1.1`, 2026-12-25) in the installer catalog; the user installs it from websiap.
-- Phases 0 to 9 of `PLAN.md` are done: the public site, the app's pages, moderation, settings, quota limits, and the install steps in `README.md`.
-- New in 0.1.1: "Sunting" on the question page opens a sheet (`EditSheet` in `site/forms.tsx`); `/tanya?sunting=<id>` stays as the page. The public header links admins to `/admin` and moderators to `/app/moderasi`.
-- Checks: `bun run check`, `bun run test`, and `bun run init-project --check` pass.
+- Branch `usecase/urunjawab`. Released: 0.1.1 (`urunjawab/v0.1.1`, 2026-12-25), in the installer catalog.
+- The fixes for 0.1.2 are done as local commits: **not pushed, not tagged**. `src/project/release-notes.md` has its section.
+  - Moderators erase an old version of a post in Riwayat; its author asks through a report (TC-29).
+  - Restoring a deleted post brings back its status from before (TC-30).
+  - Members ask without a tag while the community has none; the overview says how to make the first ones (TC-31).
+  - The overview says exactly what signup with Google lacks; the role "member" shows as "Anggota".
+- Two new migrations: `urunjawab_0008_removed_versions` and `urunjawab_0009_deleted_from`. `upgrade.test.ts` upgrades data of 0.1.1.
+- Checks: `bun run check`, `bun run test` (in two shards), and `bun run init-project --check` pass. The new screens were looked at in the browser, at 360 and 1280 px.
 
 ## Next
 
-1. The user's first install from websiap. Setup steps: `README.md`, "UrunJawab".
-2. After it, check by hand what tests cannot: a real Google login by a new member, and Turnstile with the site's own keys (Cloudflare's test keys worked locally, 2026-12-24).
-3. Fixes from that install go into 0.1.2; tag only when asked.
+1. The user reviews the 0.1.2 commits; push, then tag only when asked (skill `websiap-release`).
+2. By hand on a real install: a Google login by a new member, and Turnstile with the site's own keys (Cloudflare's test keys worked locally, 2026-12-24).
+3. Known, not fixed, for the user to decide:
+   - The text of a deleted comment stays in `uj_comments` where nobody can read it, and a deleted post can never be erased for good (moderators still read it under `Dihapus`). Both may hold personal data.
+   - Somebody who deletes an answer and writes a new one has two when a moderator restores the first.
+   - Tags are made only by asking or editing a question; `/app/moderasi/tag` has no button to add one.
+   - Some sentences of the starter still say "member" (the users page, the login settings); they change on `main`.
 
 ## What exists
 
@@ -24,6 +32,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Good to know
 
 - Dev: `bun run dev`; local account `admin` / `Password123!@#`. Demo data: `bun scripts/seed-urunjawab-demo.ts http://localhost:<port>` with `SEED_USER` and `SEED_PASSWORD`; it makes members `budi`, `sari`, `agus`, `rina` (moderator), and `dewi` (not yet approved) with one password, in the script.
+- A row of `uj_revisions` holds the version an edit replaced and names who made the next one, so a removed version keeps its row.
+- FTS5 keeps the words of a deleted text unless `secure-delete` is on; `unindex` in `posts.ts` sees to that. `tablesWith` in `test-helpers.ts` looks for a text in every table, the index's own included.
 - `setStatus` in `posts.ts` is the only writer of a post's status; counts, points, and the search row follow from it. `expectCountsRight` in `test-helpers.ts` recounts them.
 - Visitors get public pages from a 30-second cache in the Worker; a signed-in person sees their own write at once.
 - A new query on a public page gets a line in `rows.test.ts`.
