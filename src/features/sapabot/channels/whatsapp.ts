@@ -5,6 +5,12 @@ import { whatsAppMenu } from './whatsapp-menu'
 
 const MEDIA_TTL_MS = 10 * 60 * 1000 // 10 minutes
 
+/**
+ * The only place that names Meta's version. v26.0 came on 2026-07-29 and has no end date yet: before raising it, read
+ * https://developers.facebook.com/docs/graph-api/changelog/versions and the WhatsApp changelog for what each version changes.
+ */
+const GRAPH_API = 'https://graph.facebook.com/v26.0'
+
 export function verifyWhatsAppSignature(rawBody: string, sigHeader: string | null | undefined, appSecret: string) {
   return verifySha256Signature(rawBody, sigHeader, appSecret)
 }
@@ -36,7 +42,7 @@ export async function serveWhatsAppMedia(
   }
 
   // Step 1: resolve media URL from Meta Graph API
-  const metaRes = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(mediaId)}`, {
+  const metaRes = await fetchImpl(`${GRAPH_API}/${encodeURIComponent(mediaId)}`, {
     headers: { Authorization: `Bearer ${cfg.waAccessToken}` },
   })
   if (!metaRes.ok) return new Response('media lookup failed', { status: 502 })
@@ -165,7 +171,7 @@ async function sendWhatsApp(channelUserId: string, content: Record<string, unkno
   if (!cfg.waPhoneNumberId || !cfg.waAccessToken) {
     throw new Error('Kredensial WhatsApp Cloud API belum lengkap.')
   }
-  const res = await fetchImpl(`https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.waPhoneNumberId)}/messages`, {
+  const res = await fetchImpl(`${GRAPH_API}/${encodeURIComponent(cfg.waPhoneNumberId)}/messages`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

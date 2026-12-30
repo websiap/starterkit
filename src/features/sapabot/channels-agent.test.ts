@@ -6,7 +6,8 @@ import { executeTool } from './agent/tools'
 import { parseGowaEvent, verifyGowaSignature } from './channels/gowa'
 import { hmacSha256Hex, maskTelegramToken } from './channels/shared'
 import { parseTelegramUpdate } from './channels/telegram'
-import { parseWhatsAppEvents, signWhatsAppMediaUrl, verifyWhatsAppSignature } from './channels/whatsapp'
+import { parseWhatsAppEvents, serveWhatsAppMedia, signWhatsAppMediaUrl, verifyWhatsAppSignature, whatsappAdapter } from './channels/whatsapp'
+import type { ChannelConfig } from './contract'
 import { chunkReply } from './replies/chunker'
 import { resolveDateInput } from './time/resolveDate'
 
@@ -100,6 +101,24 @@ describe('sapabot channel adapters (Telegram, WhatsApp Cloud, GOWA)', () => {
 
     const mediaUrl = await signWhatsAppMediaUrl('media-123', 'https://bot.example.com', secret, 1_700_000_000_000)
     expect(mediaUrl).toContain('/api/webhooks/whatsapp/media/media-123?')
+  })
+
+  it('calls one Graph API version that Meta still serves, for texts, menus, and media', async () => {
+    const asked: string[] = []
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      asked.push(String(input))
+      return String(input).startsWith('https://graph.facebook.com/') ? Response.json({ url: 'https://media.example.com/1' }) : new Response('audio')
+    }) as typeof fetch
+    const cfg = { waPhoneNumberId: '1', waAccessToken: 'token', waAppSecret: 'secret' } as ChannelConfig
+    await whatsappAdapter.sendReply({ channel: 'whatsapp', channelUserId: '628', chunks: ['Halo'] }, cfg, fetchImpl)
+    await whatsappAdapter.sendMenu!('628', { body: 'Pilih', rows: [{ key: '1', label: 'Kopi', ref: 'option:1' }] }, cfg, fetchImpl)
+    const address = new URL(await signWhatsAppMediaUrl('77', 'https://bot.example.com', 'secret'))
+    const media = await serveWhatsAppMedia('77', address.searchParams.get('exp'), address.searchParams.get('sig'), cfg, fetchImpl)
+    expect(await media.text()).toBe('audio')
+    // v21.0 ends on 2027-01-21, v22.0 on 2027-05-20.
+    expect(asked).toEqual([
+      'https://graph.facebook.com/v26.0/1/messages', 'https://graph.facebook.com/v26.0/1/messages', 'https://graph.facebook.com/v26.0/77', 'https://media.example.com/1',
+    ])
   })
 
   it('verifies GOWA anti-replay HMAC, ignores groups, detects is_from_me takeover & device alerts', async () => {
