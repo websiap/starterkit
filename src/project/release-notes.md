@@ -18,6 +18,7 @@ Tindak lanjut otomatis:
 
 WhatsApp Cloud API:
 - Memakai versi terbaru dari Meta, karena versi lama berhenti pada 21 Januari 2027. Anda tidak perlu mengubah apa pun. Setelah memperbarui, coba kirim satu pesan ke nomor sendiri.
+- Sebagian kegagalan baru dilaporkan Meta beberapa saat setelah pesan dikirim. Aplikasi belum membaca laporan itu, jadi pesan bisa tertulis terkirim padahal tidak sampai.
 
 Akun:
 - Mengganti kata sandi admin, menambah admin, atau menjadikan seseorang admin di menu Pengguna kini meminta kata sandi Anda sendiri. Bisa dimatikan di Pengaturan.

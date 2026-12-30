@@ -19,7 +19,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 
 ## Next
 
-PLAN step 8.12: try everything with the user's own Telegram, WhatsApp Cloud API, and GOWA accounts (TC-34), and update `installer.json`. Look at what Meta answers on Graph API v26.0 for a text, buttons, a list, a voice note, and a `recipient`. WhatsApp Cloud API and GOWA cannot start without those accounts, and send real messages: ask first.
+First, after 0.1.4 (decided on 2026-12-30): read Meta's status webhooks. WhatsApp Cloud API takes a message and reports most failures later (a number that is not on WhatsApp, the 24-hour window), so today such a message looks sent in the Inbox and in a campaign. `explainSendError` already has the texts for these codes; the id that Meta returns for a sent message is not kept yet.
+
+Decided with it: a 502 from a GOWA proxy stays "belum pasti", without a button to send again.
+
+Then PLAN step 8.12: try everything with the user's own Telegram, WhatsApp Cloud API, and GOWA accounts (TC-34), and update `installer.json`. Look at what Meta answers on Graph API v26.0 for a text, buttons, a list, a voice note, and a `recipient`. WhatsApp Cloud API and GOWA cannot start without those accounts, and send real messages: ask first.
 
 Waiting for the user: corrections to the example texts in `niche-examples.ts`.
 
