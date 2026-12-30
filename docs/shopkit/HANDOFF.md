@@ -1,18 +1,21 @@
 # Shopkit handoff
 
-## Status (2026-12-27)
+## Status (2026-12-30)
 
 Branch `usecase/shopkit`. Released: `shopkit/v0.1.0` (`cc30da1d86`) and `shopkit/v0.1.1` (`1a49621359`; three fixes, no
-migration, notes in `src/project/release-notes.md`). Phases 0 to 10, 12, 14 (PO List), and step 13 (Pre Order, paid in full)
-of [PLAN.md](PLAN.md) are done; its log says what each step built and where. Phase 11 (Import from Berdu) is put off by the user.
+migration, notes in `src/project/release-notes.md`). Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full),
+and Phase 15 steps 15a to 15i (Paket A) of [PLAN.md](PLAN.md) are done; its log says what each step built and where.
+Phase 11 (Import from Berdu) is put off by the user.
 
-**Current goal: Paket A, "promosi dan kepercayaan"** (SPEC.md, "Paket A", approved by the user on 2026-12-27 with all five
-recommendations; PLAN.md, Phase 15). Built and pushed: 15a (Lacak), 15b (Checkout Links), 15c (sitemap and robots), 15d to
-15f (Rating & Review: server side, store, admin), 15g and 15h (tracking). Committed locally, not pushed: 15i (product feed for Google
-Merchant, Meta, and TikTok). That is all the user asked for, so the work stopped there; nothing half-done. Four new
-migrations since 0.1.1: `shopkit_0039_tracking_url`, `shopkit_0040_reviews`, `shopkit_0041_review_template`, `shopkit_0042_tracked_at`.
+**Prepared locally for `0.2.0`, not pushed or tagged.** All starter merges up to `cff28eef24` and Paket A (15a to 15i) are
+included. Added: the 0.1.1 → 0.2.0 upgrade test (`src/features/shopkit/upgrade.test.ts`), the `## 0.2.0` release notes in
+`src/project/release-notes.md`, and this handoff. Six new migrations since 0.1.1: `auth_0007_google_waiting`,
+`mcp_0004_token_names`, `shopkit_0039_tracking_url`, `shopkit_0040_reviews`, `shopkit_0041_review_template`,
+`shopkit_0042_tracked_at`. `src/project/installer.json` is still accurate as written, though it does not yet mention Paket A
+features.
 
-Last run (2026-12-27): `check` passes; full test run: 1,153 passed, 8 skipped.
+Last run (2026-12-30): `bun run check` passes; `bun run init-project --check` passes; full test run (`--maxWorkers=2`):
+144 files passed, 1,178 passed, 8 skipped, 0 failed.
 Seen in Chromium at 1280 and 360 px, on a throwaway copy: a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; the menus of limited staff accounts; the feature off;
 tracking from the product page to one Purchase, with made-up ids and nothing sent (PLAN's log, 15g and 15h);
