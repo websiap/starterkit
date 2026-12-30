@@ -6,7 +6,7 @@ import { database } from '@/server/db'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { consentLines, tools } from '@/server/tools'
 import type { Env } from '@/server/types'
-import { presetByClientId } from './clients'
+import { clientName } from './clients'
 import { ConsentPage, NoticePage } from './consent'
 import { t } from '@/locale'
 
@@ -113,7 +113,7 @@ mcpHttp.get('/oauth/authorize', c => unlessBusy(c, async () => {
     case 'redirect': return c.redirect(result.url, 302)
     case 'login': return c.redirect(`/login?${new URLSearchParams({ next: url.pathname + url.search })}`)
     case 'password': return c.redirect('/password')
-    case 'consent': return page(c, 200, <ConsentPage nonce={result.nonce} client={presetByClientId(result.clientId)?.name ?? result.clientId} redirectOrigin={result.redirectOrigin} lines={consentLines(tools, result.scopes, result.role)} account={result.account} />)
+    case 'consent': return page(c, 200, <ConsentPage nonce={result.nonce} client={clientName(result.clientId)} redirectOrigin={result.redirectOrigin} lines={consentLines(tools, result.scopes, result.role)} account={result.account} />)
   }
 }, c => notice(c, 503, t('Sedang sibuk'), BUSY_MESSAGE)))
 
