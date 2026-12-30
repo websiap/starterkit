@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Everybody's calendar. The month grid and the agenda follow usecase/ruangtim (app/events/Calendar.tsx).
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -68,7 +68,7 @@ export default function Calendar() {
     </div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data ? !error && <Skeleton className="h-96 w-full" /> : <div className={cn('transition-opacity', isPlaceholderData && 'opacity-60')}>
-      {view === 'bulan' ? <Month days={days} month={month} today={today} pieces={pieces} onDay={(hari) => set({ hari, tampilan: 'minggu' })} />
+      {view === 'bulan' ? <Month days={days} month={month} day={day} today={today} pieces={pieces} onDay={(hari, week) => set({ hari, ...(week && { tampilan: 'minggu' }) })} />
         : view === 'minggu' ? <Week days={days} today={today} pieces={pieces} />
         : <Agenda today={today} pieces={pieces} />}
     </div>}
@@ -98,26 +98,46 @@ function Entry({ entry, className, children }: { entry: CalendarEntry; className
   </Popover>
 }
 
-function Month({ days, month, today, pieces, onDay }: { days: string[]; month: string; today: string; pieces: Pieces; onDay: (day: string) => void }) {
+/** `onDay` opens the day's week, except below `lg`: the cells have no room for names there, so the chosen day is listed below the month. */
+function Month({ days, month, day: chosen, today, pieces, onDay }: { days: string[]; month: string; day: string; today: string; pieces: Pieces; onDay: (day: string, week: boolean) => void }) {
   const { zone } = useOffice()
-  return <div className="overflow-hidden rounded-lg border">
-    <div className="grid grid-cols-7 border-b bg-muted/50 text-center text-xs font-medium text-muted-foreground">{WEEKDAYS.map((label) => <div key={label} className="py-1.5">{label}</div>)}</div>
-    <div className="grid grid-cols-7">{days.map((day) => {
-      const list = pieces.get(day)!
-      return <div key={day} className={cn('min-h-16 min-w-0 border-r border-b p-1 sm:min-h-28 [&:nth-child(7n)]:border-r-0', !day.startsWith(month) && 'bg-muted/30 text-muted-foreground')}>
-        <button type="button" onClick={() => onDay(day)} aria-label={`${longDay(day)}: ${list.length} pesanan`} aria-current={day === today ? 'date' : undefined}
-          className={cn('mb-1 flex size-6 items-center justify-center rounded-full text-xs hover:bg-accent', day === today && 'bg-primary font-semibold text-primary-foreground hover:bg-primary')}>{Number(day.slice(8))}</button>
-        <ul className="space-y-1">{list.slice(0, 3).map(({ entry, from }) => <li key={entry.id}>
-          {/* A phone has no room for text here: a coloured bar, and the day opens the week. */}
-          <span className={cn('block h-1.5 rounded-full border sm:hidden', LOOK[entry.shown])} />
-          <Entry entry={entry} className={cn('block w-full truncate rounded border-l-2 px-1 py-0.5 text-xs leading-tight text-foreground hover:opacity-80 max-sm:hidden', LOOK[entry.shown], entry.own && 'font-semibold')}>
-            <span className="tabular-nums">{clockText(from, zone)}</span> {entry.car.name} · {entry.booker}<span className="sr-only">, {purposeLabel(entry.purpose)}, {shownLabel(entry.shown)}</span>
-          </Entry>
-        </li>)}</ul>
-        {list.length > 3 && <button type="button" onClick={() => onDay(day)} className="mt-1 text-xs text-muted-foreground hover:underline"><span className="max-sm:sr-only">+{list.length - 3} lagi</span><span className="sm:hidden" aria-hidden>+{list.length - 3}</span></button>}
-      </div>
-    })}</div>
-  </div>
+  const list = useRef<HTMLDivElement>(null), tapped = useRef(false)
+  const show = () => list.current?.scrollIntoView({ block: 'nearest' })
+  const open = (day: string) => {
+    const narrow = window.matchMedia('(max-width: 1023px)').matches
+    onDay(day, !narrow)
+    if (narrow && day === chosen) show()
+    else tapped.current = narrow
+  }
+  // Once the chosen day's list is there.
+  useEffect(() => { if (tapped.current) { tapped.current = false; show() } }, [chosen])
+  return <>
+    <div className="overflow-hidden rounded-lg border">
+      <div className="grid grid-cols-7 border-b bg-muted/50 text-center text-xs font-medium text-muted-foreground">{WEEKDAYS.map((label) => <div key={label} className="py-1.5">{label}</div>)}</div>
+      <div className="grid grid-cols-7">{days.map((day) => {
+        const list = pieces.get(day)!
+        return <div key={day} className={cn('relative min-h-16 min-w-0 border-r border-b p-1 lg:min-h-28 [&:nth-child(7n)]:border-r-0', !day.startsWith(month) && 'bg-muted/30 text-muted-foreground', day === chosen && 'max-lg:bg-accent')}>
+          {/* Below `lg` the whole cell is the button. */}
+          <button type="button" onClick={() => open(day)} aria-label={`${longDay(day)}: ${list.length} pesanan`} aria-current={day === today ? 'date' : undefined}
+            className={cn('mb-1 flex size-6 items-center justify-center rounded-full text-xs hover:bg-accent max-lg:after:absolute max-lg:after:inset-0', day === today && 'bg-primary font-semibold text-primary-foreground hover:bg-primary')}>{Number(day.slice(8))}</button>
+          <ul className="space-y-1">{list.slice(0, 3).map(({ entry, from }) => <li key={entry.id}>
+            <span className={cn('block h-1.5 rounded-full border lg:hidden', LOOK[entry.shown])} />
+            {/* Names wrap: cut to one line they could not be told apart. */}
+            <Entry entry={entry} className={cn('block w-full rounded border-l-2 px-1 py-0.5 text-xs leading-tight break-words text-foreground hover:opacity-80 max-lg:hidden', LOOK[entry.shown])}>
+              <span className="block"><span className="tabular-nums">{clockText(from, zone)}</span> {entry.car.name}</span>
+              <span className="block font-semibold">{entry.own ? 'Anda' : entry.booker}</span><span className="sr-only">, {purposeLabel(entry.purpose)}, {shownLabel(entry.shown)}</span>
+            </Entry>
+          </li>)}</ul>
+          {list.length > 3 && <><span className="mt-1 block text-xs text-muted-foreground lg:hidden" aria-hidden>+{list.length - 3}</span>
+            <button type="button" onClick={() => open(day)} className="mt-1 text-xs text-muted-foreground hover:underline max-lg:hidden">+{list.length - 3} lagi</button></>}
+        </div>
+      })}</div>
+    </div>
+    {/* The margin keeps it clear of the phone's bottom bar when it scrolls into view. */}
+    <div ref={list} className="mt-4 scroll-mt-16 scroll-mb-24 lg:hidden" aria-live="polite">
+      <Day day={chosen} today={today} list={pieces.get(chosen) ?? []} />
+    </div>
+  </>
 }
 
 function Week({ days, today, pieces }: { days: string[]; today: string; pieces: Pieces }) {
@@ -134,17 +154,21 @@ function Week({ days, today, pieces }: { days: string[]; today: string; pieces: 
 }
 
 function Agenda({ today, pieces }: { today: string; pieces: Pieces }) {
-  const time = usePieceTime()
   const filled = [...pieces].filter(([, list]) => list.length > 0)
   if (!filled.length) return <p className="rounded-lg border px-3 py-10 text-center text-sm text-muted-foreground">Tidak ada pesanan pada bulan ini.</p>
-  return <div className="space-y-5">{filled.map(([day, list]) => <section key={day} className="space-y-2">
+  return <div className="space-y-5">{filled.map(([day, list]) => <Day key={day} day={day} today={today} list={list} />)}</div>
+}
+
+function Day({ day, today, list }: { day: string; today: string; list: Piece<CalendarEntry>[] }) {
+  const time = usePieceTime()
+  return <section className="space-y-2">
     <h3 className={cn('text-sm font-medium', day === today ? 'text-primary' : 'text-muted-foreground')}>{longDay(day)}{day === today && ' (hari ini)'}</h3>
-    <ul className="divide-y overflow-hidden rounded-lg border">{list.map((piece) => <li key={piece.entry.id}>
+    {!list.length ? <p className="text-sm text-muted-foreground">Tidak ada pesanan pada tanggal ini.</p> : <ul className="divide-y overflow-hidden rounded-lg border">{list.map((piece) => <li key={piece.entry.id}>
       <Entry entry={piece.entry} className={cn('flex w-full flex-wrap items-center justify-between gap-2 border-l-4 bg-card px-3 py-2.5 text-sm hover:bg-accent', LOOK[piece.entry.shown]?.split(' ')[0])}>
         <span className="min-w-0"><Lines piece={piece} time={time(piece)} /></span><BookingStatus booking={{ shown: piece.entry.shown, mark: null }} />
       </Entry>
-    </li>)}</ul>
-  </section>)}</div>
+    </li>)}</ul>}
+  </section>
 }
 
 const Lines = ({ piece: { entry }, time }: { piece: Piece<CalendarEntry>; time: string }) => <>
