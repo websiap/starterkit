@@ -10,10 +10,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { request } from '@/ui/shared'
 import { NewPasswordField } from '@/ui/NewPasswordField'
 import { LOGIN, NORMALIZE_USERNAME, PROJECT, USERNAME_LABEL, pinOf, roleTitle, secretLabel, secretWord } from '@/app.config'
+import { OwnPasswordField, useConfirmsAdminChanges } from './OwnPassword'
 import { t } from '@/locale'
 import { rich } from '@/ui/rich'
 
 type Done = (message: string) => void
+
+/** `current_password` when the dialog asked for it (`OwnPasswordField`). */
+const ownPassword = (data: FormData) => data.has('current_password') ? { current_password: data.get('current_password') } : {}
 
 /** A modal form. Errors stay inside the dialog so they sit next to the fields that caused them. Plugins may use it. */
 export function FormDialog({ title, description, submit, busyLabel, destructive, canSubmit = true, onClose, onSubmit, children }: {
@@ -51,6 +55,7 @@ export function CreateUserDialog({ googleOnly = false, onClose, onDone }: { goog
   const [login, setLogin] = useState('')
   const [role, setRole] = useState<AuthRole>('member')
   const byGoogle = googleOnly && role === 'member'
+  const confirms = useConfirmsAdminChanges() && role === 'admin'
   return <FormDialog title={t('Tambah pengguna')} description={byGoogle ? t('Orang ini masuk dengan akun Google-nya, tanpa kata sandi.') : t('Akun baru memakai {word} sementara yang wajib diganti saat masuk pertama kali.', { word: secretWord(role) })}
     submit={t('Tambah pengguna')} busyLabel={t('Menambah…')} onClose={onClose}
     onSubmit={async (data) => {
@@ -61,7 +66,7 @@ export function CreateUserDialog({ googleOnly = false, onClose, onDone }: { goog
         onDone(t('{email} ditambahkan. Minta orangnya masuk dengan Google memakai email itu.', { email }))
         return
       }
-      await request('/api/admin/users', 'POST', { username: String(data.get('username')), password: data.get('password'), role, display_name })
+      await request('/api/admin/users', 'POST', { username: String(data.get('username')), password: data.get('password'), role, display_name, ...ownPassword(data) })
       onDone(t('Pengguna {username} ditambahkan.', { username: String(data.get('username')) }))
     }}>
     <div className="space-y-2">
@@ -95,6 +100,7 @@ export function CreateUserDialog({ googleOnly = false, onClose, onDone }: { goog
       <Label htmlFor="new-password">{t('{label} sementara', { label: secretLabel(role) })}</Label>
       <NewPasswordField key={secretWord(role)} pin={pinOf(role)} id="new-password" name="password" required login={login} hint={t('Pengguna wajib menggantinya saat masuk pertama kali.')} />
     </div>}
+    {confirms && <OwnPasswordField />}
   </FormDialog>
 }
 
@@ -126,13 +132,14 @@ export function ResetPasswordDialog({ user, newRole, onClose, onDone }: { newRol
   const [password, setPassword] = useState('')
   const [generated, setGenerated] = useState(false)
   const role = newRole ?? user.role
+  const confirms = useConfirmsAdminChanges() && (role === 'admin' || user.role === 'admin')
   const pin = pinOf(role)
   const [word, label] = [secretWord(role), secretLabel(role)]
   const name = user.display_name || user.username
   return <FormDialog title={newRole ? t('Ubah peran {name} ke {role}', { name, role: roleTitle(newRole) }) : t('Reset {word} {name}', { word, name })} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}{newRole && `${t('Peran ini masuk dengan {word}.', { word })} `}{user.google_waiting ? t('Akun ini belum pernah masuk dengan Google. Setelah {word} dipasang, orangnya masuk dengan {username} dan {word} itu, bukan lewat Google.', { word, username: user.username }) : t('{label} sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.', { label })}</>}
     submit={newRole ? t('Ubah peran') : t('Reset {word}', { word })} busyLabel={t('Menyimpan…')} onClose={onClose}
     onSubmit={async (data) => {
-      await request(`/api/admin/users/${user.id}`, 'PUT', { password: data.get('password'), ...(newRole ? { role: newRole } : {}) })
+      await request(`/api/admin/users/${user.id}`, 'PUT', { password: data.get('password'), ...(newRole ? { role: newRole } : {}), ...ownPassword(data) })
       onDone(newRole ? t('Peran {name} diubah ke {role}.', { name, role: roleTitle(newRole) }) : t('{label} {name} direset.', { label, name }))
     }}>
     <div className="space-y-2">
@@ -141,6 +148,20 @@ export function ResetPasswordDialog({ user, newRole, onClose, onDone }: { newRol
         hint={t('Pengguna wajib menggantinya saat masuk berikutnya.')} />
       <Button type="button" variant="outline" onClick={() => { setPassword(pin ? randomPin(pin) : crypto.randomUUID().replaceAll('-', '')); setGenerated(true) }}>{t('Generate acak')}</Button>
     </div>
+    {confirms && <OwnPasswordField />}
+  </FormDialog>
+}
+
+/** Makes a member an admin, with the acting admin's own password (`auth.confirmAdminChanges`). */
+export function MakeAdminDialog({ user, onClose, onDone }: { user: AuthUser; onClose: () => void; onDone: Done }) {
+  const name = user.display_name || user.username
+  return <FormDialog title={t('Ubah peran {name} ke {role}', { name, role: roleTitle('admin') })} description={t('Orang ini bisa mengelola pengguna dan pengaturan aplikasi. Sesi aktifnya berakhir.')}
+    submit={t('Ubah peran')} busyLabel={t('Menyimpan…')} onClose={onClose}
+    onSubmit={async (data) => {
+      await request(`/api/admin/users/${user.id}`, 'PUT', { role: 'admin', ...ownPassword(data) })
+      onDone(t('Peran {name} diubah ke {role}.', { name, role: roleTitle('admin') }))
+    }}>
+    <OwnPasswordField />
   </FormDialog>
 }
 

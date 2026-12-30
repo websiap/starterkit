@@ -1,4 +1,5 @@
 import type { ListPage } from '@/features/list/contract'
+import { you } from '@/app.config'
 import { t } from '@/locale'
 
 export type AuthRole = 'admin' | 'member'
@@ -29,12 +30,16 @@ export type AuthUserResult = { user: AuthUser } | AuthError
 export type AuthUsersResult = ListPage<AuthUser> | AuthError
 export type UserStats = { total: number; admins: number; inactive: number; mustChange: number }
 export type AuthStatsResult = UserStats | AuthError
+/** Why an admin who only signs in with Google cannot confirm a change with a password, and how to get one. */
+export const NO_OWN_PASSWORD = you('Akun Anda belum punya kata sandi. Minta admin lain memasangnya di halaman Pengguna, atau minta pemilik akun Cloudflare aplikasi ini membuka pemulihan admin.', 'Akunmu belum punya kata sandi. Minta admin lain memasangnya di halaman Pengguna, atau minta pemilik akun Cloudflare aplikasi ini membuka pemulihan admin.')
 /** What somebody types to delete their own account (ProjectConfig `deleteOwnAccount`). */
 export const DELETE_WORD = t('HAPUS')
 /** `id` is the account the page showed: signing in as somebody else in another tab must not change whose account goes. */
 export type DeleteAccountInput = { id: number; confirm: string; password?: string }
 export type DeleteAccountResult = { success: true; id: number } | AuthError
-export type CreateUserInput = { username: string; password: string; role: AuthRole; display_name?: string }
+/** `current_password`: the acting admin's own, for a new admin (setting `auth.confirmAdminChanges`). */
+export type CreateUserInput = { username: string; password: string; role: AuthRole; display_name?: string; current_password?: string }
 /** A member added by its Google email, in Google-only mode: the first Google login with that address takes the account over. */
 export type CreateGoogleUserInput = { google_email: string; display_name?: string }
-export type UpdateUserInput = { display_name?: string; role?: AuthRole; active?: boolean; password?: string }
+/** `current_password`: the acting admin's own, for a new password of an admin account or a new admin (setting `auth.confirmAdminChanges`). */
+export type UpdateUserInput = { display_name?: string; role?: AuthRole; active?: boolean; password?: string; current_password?: string }
