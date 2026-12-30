@@ -7,15 +7,15 @@ migration, notes in `src/project/release-notes.md`). Phases 0 to 10, 12, 14 (PO 
 and Phase 15 steps 15a to 15i (Paket A) of [PLAN.md](PLAN.md) are done; its log says what each step built and where.
 Phase 11 (Import from Berdu) is put off by the user.
 
-**Prepared locally for `0.2.0`, not pushed or tagged.** All starter merges up to `cff28eef24` and Paket A (15a to 15i) are
-included. Added: the 0.1.1 → 0.2.0 upgrade test (`src/features/shopkit/upgrade.test.ts`), the `## 0.2.0` release notes in
-`src/project/release-notes.md`, and this handoff. Six new migrations since 0.1.1: `auth_0007_google_waiting`,
-`mcp_0004_token_names`, `shopkit_0039_tracking_url`, `shopkit_0040_reviews`, `shopkit_0041_review_template`,
-`shopkit_0042_tracked_at`. `src/project/installer.json` is still accurate as written, though it does not yet mention Paket A
-features.
+**Prepared locally for `0.2.0`, not pushed or tagged.** All starter merges up to `38c03d5139` (including the visible
+"Buat token" button on Koneksi MCP) and Paket A (15a to 15i) are included. Added: the 0.1.1 → 0.2.0 upgrade test
+(`src/features/shopkit/upgrade.test.ts`), the `## 0.2.0` release notes in `src/project/release-notes.md` (1,749 chars),
+and this handoff. Six new migrations since 0.1.1: `auth_0007_google_waiting`, `mcp_0004_token_names`,
+`shopkit_0039_tracking_url`, `shopkit_0040_reviews`, `shopkit_0041_review_template`, `shopkit_0042_tracked_at`.
+`src/project/installer.json` is still accurate as written, though it does not yet mention Paket A features.
 
 Last run (2026-12-30): `bun run check` passes; `bun run init-project --check` passes; full test run (`--maxWorkers=2`):
-144 files passed, 1,178 passed, 8 skipped, 0 failed.
+144 files passed, 1,179 passed, 8 skipped, 0 failed.
 Seen in Chromium at 1280 and 360 px, on a throwaway copy: a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; the menus of limited staff accounts; the feature off;
 tracking from the product page to one Purchase, with made-up ids and nothing sent (PLAN's log, 15g and 15h);
