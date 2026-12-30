@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, Cpu, Lock } from 'lucide-react'
-import { AccountFilter, FilterToolbar, GroupToggle, SearchInput, shortAccountName, useGroupedPreference } from '@/features/cf/admin/shared'
+import { AccountFilter, FilterToolbar, GroupToggle, SearchInput, shortAccountName, useGroupedPreference, useParamPatch } from '@/features/cf/admin/shared'
 import type { Worker, WorkersPage } from '@/features/cfworkers/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -17,20 +17,11 @@ const workerKey = (w: Worker) => `${w.account_id}/${w.name}`
 /** /admin/workers: Workers across accounts (flat table or grouped by account), read-only. `?worker=<account>/<name>` opens the detail sheet. */
 export default function Workers() {
   const { data, error } = useQuery<WorkersPage>({ queryKey: ['/api/admin/cfworkers'] })
-  const [params, setParams] = useSearchParams()
+  const [params, setParam] = useParamPatch()
   const only = params.get('account') ?? ''
   const q = params.get('q') ?? ''
   const openKey = params.get('worker') ?? ''
   const [grouped, setGrouped] = useGroupedPreference('cf:workers:grouped', false)
-
-  const setParam = (patch: Record<string, string>) => setParams((current) => {
-    const next = new URLSearchParams(current)
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next.set(k, v)
-      else next.delete(k)
-    }
-    return next
-  }, { replace: true })
 
   const term = q.trim().toLowerCase()
   const matches = (w: Worker) => !term || workerText(w).includes(term)

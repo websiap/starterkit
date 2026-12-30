@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { UNSAFE_DataRouterContext, useLocation, useSearchParams } from 'react-router-dom'
 import { Building2, Check, CircleAlert, CircleX, Clock, Copy, List, Minus, RotateCcw, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { PERM_INFO, PERMS, type Account, type Perm } from '@/features/cf/contract'
@@ -49,14 +50,29 @@ export function rankDomainMatch(name: string, query: string): number {
   return -1
 }
 
-/** Debounced value for search inputs. */
-export function useDebounced<T>(value: T, ms = 300): T {
-  const [current, setCurrent] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setCurrent(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return current
+/**
+ * The page's search params, and a function that changes some of them (an empty value removes one; `push` adds a history
+ * entry). A new address only comes back as `params` after the shell's loader has answered, and `setSearchParams` starts
+ * from the old params until then, so two quick changes (a search and a filter) would undo each other. Changes here build
+ * on the address the router is heading for, and are dropped when it is heading for another page. That address is read
+ * from the router itself: `useNavigation` tells it a render later, too late for a change right after a click.
+ */
+export function useParamPatch(): [URLSearchParams, (patch: Record<string, string>, options?: { push?: boolean }) => void] {
+  const [params, setParams] = useSearchParams()
+  const { pathname } = useLocation()
+  const router = useContext(UNSAFE_DataRouterContext)!.router
+  const patch = (values: Record<string, string>, { push = false } = {}) => {
+    const heading = router.state.navigation.location ?? router.state.location
+    if (heading.pathname !== pathname) return
+    const before = new URLSearchParams(heading.search)
+    const next = new URLSearchParams(before)
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    if (next.toString() !== before.toString()) setParams(next, { replace: !push })
+  }
+  return [params, patch]
 }
 
 /** Persists a page's flat-vs-grouped listing toggle in localStorage (default: false = flat table). */
@@ -107,7 +123,15 @@ export function PermBadges({ perms }: { perms: Perm[] }) {
   </div>
 }
 
-/** Search input with a clear (×) button when non-empty. */
+/** How often the toolbar's reset was pressed, so that a search box in it also drops text it has not sent yet. */
+const ResetCount = createContext(0)
+
+/**
+ * Search box with a clear (×) button. It keeps its own text and reports the trimmed text after a pause in typing, or at
+ * once when it is empty (the approach of the starter's SearchBox in src/ui/data-table/DataTable.tsx). The address is slow
+ * to answer, so `value` may still bring a text sent earlier: those echoes are skipped, and only another value (Reset,
+ * Back, a link) replaces the text. Pages need no debounce of their own.
+ */
 export function SearchInput({ value, onChange, placeholder, ariaLabel, className }: {
   value: string
   onChange: (value: string) => void
@@ -115,19 +139,50 @@ export function SearchInput({ value, onChange, placeholder, ariaLabel, className
   ariaLabel?: string
   className?: string
 }) {
+  const [text, setText] = useState(value)
+  const current = useRef(value)
+  /** Texts sent that have not come back as `value`, oldest first. */
+  const sent = useRef<string[]>([])
+  const report = useRef(onChange)
+  useEffect(() => { report.current = onChange })
+  useEffect(() => {
+    current.current = value
+    const echo = sent.current.indexOf(value)
+    sent.current = echo < 0 ? [] : sent.current.slice(echo + 1)
+    if (echo < 0) setText(value)
+  }, [value])
+  useEffect(() => {
+    const q = text.trim()
+    const send = () => {
+      if (q === (sent.current.at(-1) ?? current.current)) return
+      sent.current.push(q)
+      report.current(q)
+    }
+    if (!q) { send(); return }
+    const timer = setTimeout(send, 300)
+    return () => clearTimeout(timer)
+  }, [text])
+  const resets = useContext(ResetCount)
+  const seenResets = useRef(resets)
+  useEffect(() => {
+    if (seenResets.current === resets) return
+    seenResets.current = resets
+    setText('')
+  }, [resets])
+
   return <div className={cn('relative min-w-52 flex-1', className)}>
     <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
     <Input
-      className={cn('h-9 pl-8', value && 'pr-8')}
+      className={cn('h-9 pl-8', text && 'pr-8')}
       placeholder={placeholder}
       aria-label={ariaLabel ?? placeholder}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
     />
-    {value && <button
+    {text && <button
       type="button"
       aria-label="Hapus pencarian"
-      onClick={() => onChange('')}
+      onClick={() => setText('')}
       className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
     ><X className="size-3.5" /></button>}
   </div>
@@ -196,9 +251,10 @@ export function FilterToolbar({ children, active, onReset, count, className }: {
   count?: ReactNode
   className?: string
 }) {
+  const [resets, setResets] = useState(0)
   return <div className={cn('flex flex-wrap items-center gap-2', className)}>
-    {children}
-    {active && onReset && <Button type="button" variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={onReset}><RotateCcw className="size-3.5" />Atur ulang</Button>}
+    <ResetCount value={resets}>{children}</ResetCount>
+    {active && onReset && <Button type="button" variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { onReset(); setResets((n) => n + 1) }}><RotateCcw className="size-3.5" />Atur ulang</Button>}
     {count !== undefined && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>}
   </div>
 }

@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Cable, ChevronDown, Globe, History, KeyRound } from 'lucide-react'
 import type { ActivityKind, ActivityPage, Token } from '@/features/cf/contract'
@@ -11,28 +10,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { AccountFilter, FilterToolbar, SearchInput, shortAccountName, useDebounced } from './shared'
+import { AccountFilter, FilterToolbar, SearchInput, shortAccountName, useParamPatch } from './shared'
 
 const ICON = { token: KeyRound, dns: Globe, tunnel: Cable }
 const when = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** Every change the app made on Cloudflare, newest first, kept 90 days (docs/cf-manager/SPEC.md "Activity log"). */
 export default function Activity() {
-  const [params, setParams] = useSearchParams()
+  const [params, setParam] = useParamPatch()
   const kind = (params.get('kind') ?? '') as ActivityKind | ''
   const account = params.get('account') ?? ''
   const q = params.get('q') ?? ''
-  const term = useDebounced(q.trim(), 250)
+  const term = q.trim()
   const [open, setOpen] = useState<number | null>(null)
-
-  const setParam = (patch: Record<string, string>) => setParams((current) => {
-    const next = new URLSearchParams(current)
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next.set(k, v)
-      else next.delete(k)
-    }
-    return next
-  }, { replace: true })
 
   const { data: tokens } = useQuery<Token[]>({ queryKey: ['/api/admin/cf/tokens'] })
   const query = new URLSearchParams({

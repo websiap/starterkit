@@ -3,14 +3,14 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import type { OverviewTabProps } from '@/features/cf/admin/tabs'
-import { CopyButton, shortAccountName, TableSkeleton, useDebounced } from '@/features/cf/admin/shared'
+import { CopyButton, shortAccountName, TableSkeleton } from '@/features/cf/admin/shared'
 import type { RecordHit } from '@/features/cfdns/contract'
 import { Badge } from '@/ui/components/badge'
 import { Card } from '@/ui/components/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 
 function useRecordHits({ q, account }: OverviewTabProps) {
-  const term = useDebounced(q.trim(), 250)
+  const term = q.trim()
   const query = useQuery<RecordHit[]>({
     queryKey: [`/api/admin/cfdns/search?q=${encodeURIComponent(term)}`],
     enabled: term.length >= 2,

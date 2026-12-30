@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowRight, Building2, ChevronDown, ChevronUp, Globe, KeyRound, RefreshCw, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
 import { request } from '@/ui/shared'
-import { AccountFilter, FilterToolbar, rankDomainMatch, relative, SearchInput, shortAccountName, TableSkeleton } from './shared'
+import { AccountFilter, FilterToolbar, rankDomainMatch, relative, SearchInput, shortAccountName, TableSkeleton, useParamPatch } from './shared'
 import { overviewTabs, type OverviewTab, type OverviewTabProps } from './tabs'
 
 const PROBLEM: Record<string, string> = {
@@ -35,7 +35,7 @@ function TabCount({ tab, props, onReport }: { tab: TabEntry; props: OverviewTabP
 /** The admin home (docs/cf-manager/SPEC.md "Navigation"): every account at once, read from the snapshot. */
 export default function Overview() {
   const { data, error } = useQuery<Data>({ queryKey: ['/api/admin/cf/overview'], refetchInterval: (q) => (q.state.data?.queued ? 3000 : false) })
-  const [params, setParams] = useSearchParams()
+  const [params, setParam] = useParamPatch()
   const q = params.get('q') ?? ''
   const account = params.get('account') ?? ''
   const [showAllProblems, setShowAllProblems] = useState(false)
@@ -46,15 +46,6 @@ export default function Overview() {
     onSuccess: ({ queued }) => toast.success(queued ? `${queued} akun masuk antrean sinkron.` : 'Tidak ada akun yang bisa disinkronkan.'),
     onError: (e) => toast.error(e.message),
   })
-
-  const setParam = (patch: Record<string, string>) => setParams((current) => {
-    const next = new URLSearchParams(current)
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next.set(k, v)
-      else next.delete(k)
-    }
-    return next
-  }, { replace: true })
 
   // All accounts (including ones with 0 zones), with fallback to zones for safety.
   const accountOptions = useMemo(() => {

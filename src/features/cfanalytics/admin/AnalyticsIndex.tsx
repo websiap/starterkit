@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, BarChart3, Building2, ChevronRight, Cpu, HardDrive, Lock, TriangleAlert } from 'lucide-react'
-import { AccountFilter, FilterToolbar, GroupToggle, relative, SearchInput, shortAccountName, TableSkeleton, useGroupedPreference } from '@/features/cf/admin/shared'
+import { AccountFilter, FilterToolbar, GroupToggle, relative, SearchInput, shortAccountName, TableSkeleton, useGroupedPreference, useParamPatch } from '@/features/cf/admin/shared'
 import { workerMaxShare, type AnalyticsAccountRow, type AnalyticsPage, type UsageWorker } from '@/features/cfanalytics/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -21,22 +21,13 @@ type QuotaFilter = '' | 'attention' | 'ok' | 'no_perm'
 /** /admin/analytics: cross-account Free-plan quota overview + per-Worker usage breakdown, read from snapshot with live refresh. */
 export default function AnalyticsIndex() {
   const { data, error } = useQuery<AnalyticsPage>({ queryKey: ['/api/admin/cfanalytics'] })
-  const [params, setParams] = useSearchParams()
+  const [params, setParam] = useParamPatch()
   const view = params.get('view') === 'workers' ? 'workers' : 'accounts'
   const q = params.get('q') ?? ''
   const onlyAccount = params.get('filterAccount') ?? ''
   const quotaFilter = (params.get('status') ?? '') as QuotaFilter
   const openAccountId = params.get('account') ?? ''
   const [grouped, setGrouped] = useGroupedPreference('cf:analytics:workers:grouped', false)
-
-  const setParam = (patch: Record<string, string>) => setParams((current) => {
-    const next = new URLSearchParams(current)
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next.set(k, v)
-      else next.delete(k)
-    }
-    return next
-  }, { replace: true })
 
   const accounts = data?.accounts ?? []
   const openAccount = useMemo(

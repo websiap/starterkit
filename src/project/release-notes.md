@@ -1,6 +1,16 @@
 Release notes of CF Manager, newest first. The installer catalog shows the section of each version as plain text
 (`scripts/lib/release-notes.ts`): simple Indonesian, what to do before upgrading first. Text above the first version is ignored.
 
+## 0.4.3
+
+Perbaikan kotak pencarian di Ringkasan, DNS, Tunnel, Workers, Analytics, dan Aktivitas:
+- Huruf tidak lagi hilang dan kursor tidak lagi meloncat saat Anda mengetik atau menghapus dengan cepat.
+- Hasil dicari setelah Anda berhenti mengetik sebentar, jadi halaman tidak tersendat di setiap huruf.
+- Mengubah filter tepat setelah mengetik tidak lagi membatalkan pencarian, dan pencarian tidak membatalkan filter.
+- Tombol × dan Atur ulang langsung mengosongkan kotak pencarian.
+
+Kotak pencarian di daftar token dan di daftar record sebuah domain ikut memakai cara yang sama.
+
 ## 0.4.2
 
 Sebelum memperbarui:

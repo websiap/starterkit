@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Building2, ChevronRight, ChevronsUpDown, Globe } from 'lucide-react'
-import { AccountFilter, CopyButton, FilterToolbar, GroupToggle, rankDomainMatch, SearchInput, shortAccountName, TableSkeleton, useDebounced, useGroupedPreference } from '@/features/cf/admin/shared'
+import { AccountFilter, CopyButton, FilterToolbar, GroupToggle, rankDomainMatch, SearchInput, shortAccountName, TableSkeleton, useGroupedPreference, useParamPatch } from '@/features/cf/admin/shared'
 import type { DnsZone, RecordHit } from '@/features/cfdns/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -28,22 +28,13 @@ function SortHead({ label, active, desc, onSort, className }: { label: string; a
 /** /admin/dns: every account's zones (flat sortable table or grouped by account), and cross-account record search. */
 export default function DnsIndex() {
   const { data: zones, error } = useQuery<DnsZone[]>({ queryKey: ['/api/admin/cfdns/zones'] })
-  const [params, setParams] = useSearchParams()
+  const [params, setParam] = useParamPatch()
   const openZone = zones?.find((z) => z.zone_id === params.get('zone')) ?? null
   const search = params.get('search') ?? ''
   const account = params.get('account') ?? ''
   const statusFilter = params.get('status') ?? ''
   const [grouped, setGrouped] = useGroupedPreference('cf:dns:grouped', false)
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false })
-
-  const setParam = (patch: Record<string, string>) => setParams((current) => {
-    const next = new URLSearchParams(current)
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next.set(k, v)
-      else next.delete(k)
-    }
-    return next
-  }, { replace: true })
 
   const openZoneLink = (zoneId: string, recordQ?: string) => {
     const next = new URLSearchParams(params)
@@ -53,14 +44,9 @@ export default function DnsIndex() {
     return `/admin/dns?${next}`
   }
 
-  const closeZone = () => setParams((current) => {
-    const next = new URLSearchParams(current)
-    next.delete('zone')
-    next.delete('q')
-    return next
-  })
+  const closeZone = () => setParam({ zone: '', q: '' }, { push: true })
 
-  const term = useDebounced(search.trim(), 250)
+  const term = search.trim()
   const hitsQuery = useQuery<RecordHit[]>({ queryKey: [`/api/admin/cfdns/search?q=${encodeURIComponent(term)}`], enabled: term.length >= 2 })
   const recordHits = useMemo(() => (hitsQuery.data ?? []).filter((h) => !account || h.account_id === account), [hitsQuery.data, account])
 

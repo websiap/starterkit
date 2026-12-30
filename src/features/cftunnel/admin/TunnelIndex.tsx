@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { useMemo } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, Cable, ChevronRight, Cloud, HardDrive } from 'lucide-react'
-import { AccountFilter, FilterToolbar, GroupToggle, SearchInput, shortAccountName, TableSkeleton, useGroupedPreference } from '@/features/cf/admin/shared'
+import { AccountFilter, FilterToolbar, GroupToggle, SearchInput, shortAccountName, TableSkeleton, useGroupedPreference, useParamPatch } from '@/features/cf/admin/shared'
 import type { Tunnel } from '@/features/cftunnel/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -24,20 +24,11 @@ export function StatusBadge({ status, conns }: { status: string; conns: number }
 export default function TunnelIndex() {
   const { data, error } = useQuery<Tunnel[]>({ queryKey: ['/api/admin/cftunnel/tunnels'] })
   const navigate = useNavigate()
-  const [params, setParams] = useSearchParams()
+  const [params, setParam] = useParamPatch()
   const q = params.get('q') ?? ''
   const account = params.get('account') ?? ''
   const statusFilter = params.get('status') ?? ''
   const [grouped, setGrouped] = useGroupedPreference('cf:tunnel:grouped', false)
-
-  const setParam = (patch: Record<string, string>) => setParams((current) => {
-    const next = new URLSearchParams(current)
-    for (const [k, v] of Object.entries(patch)) {
-      if (v) next.set(k, v)
-      else next.delete(k)
-    }
-    return next
-  }, { replace: true })
 
   const accountOptions = useMemo(() => {
     const map = new Map<string, { account_id: string; name: string; count: number }>()
