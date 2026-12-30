@@ -97,8 +97,9 @@ describe('TC-31 random sequence turnover consistency', () => {
     const shop = await poShop()
     const { admin, send, budi, siti, period } = shop
     // Enable loyalty points immediately on payment so TC-31 also exercises points ledger consistency and running sums.
+    const yearStart = `${dayOf(Date.now()).slice(0, 4)}-01-01`
     expect(await (main() as unknown as { shopkitSavePointSettings(actorId: number, input: unknown): Promise<unknown> }).shopkitSavePointSettings(1, {
-      enabled: true, from: '2026-01-01', for: 'all', per: 50_000, when: 'paid', yearly: true, until: '01-31', arrivalDays: 14, waitDays: 7,
+      enabled: true, from: yearStart, for: 'all', per: 50_000, when: 'paid', yearly: true, until: '01-31', arrivalDays: 14, waitDays: 7,
     })).toEqual({ ok: true })
 
     // Enable COD and Duitku online payments.
@@ -372,7 +373,7 @@ describe('TC-31 random sequence turnover consistency', () => {
     })
     expect(idempotency.after).toEqual(idempotency.before)
     expect(idempotency.cursor.done).toBe(true)
-  })
+  }, 20_000)
 })
 
 const wib = (year: number, month: number, day: number, hour = 0, minute = 0) =>

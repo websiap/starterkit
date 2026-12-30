@@ -8,18 +8,17 @@ workflow succeeded 2026-12-30). Phases 0 to 10, 12, 14 (PO List), step 13 (Pre O
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
 **Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`, turnover base + `settleOrder`) and **16b** (`caca8cdabf`, review
-fixes A–G at `9df7110b3b`, decision 19 at `eedcf8b866`, and the rate-job-while-off fix + 6-seed fuzz test in this commit) are committed locally
-(not pushed); Refund Ditolak (`refund_rejected`) can now be packed/sent (`335caa3819`) and is treated like Terbayar for digital products and
-Berhasil/Selesai tabs (`eedcf8b866`). No rewards (16c), routes/UI (16d), balance, or affiliate code exists yet. `src/project/installer.json` does
-not mention Paket A's features yet.
+fixes A–G at `9df7110b3b`, decision 19 at `eedcf8b866`, rate-job-while-off fix + 6-seed fuzz test at `a72eaf6a58`, and date-independent tests in
+this commit) are committed locally (not pushed); Refund Ditolak (`refund_rejected`) can now be packed/sent (`335caa3819`) and is treated like
+Terbayar for digital products and Berhasil/Selesai tabs (`eedcf8b866`). No rewards (16c), routes/UI (16d), balance, or affiliate code exists yet.
+`src/project/installer.json` does not mention Paket A's features yet.
 
 Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **73 files passed,
-573 passed, 7 skipped** (181.58 s, including all 26 tests in `points.test.ts`), shard 2/2 **72 passed, 1 timed out** (`turnover.test.ts` TC-31 at
-5000 ms under 6-worker load; **640 passed, 1 skipped** in 184.14 s), immediate rerun of `turnover.test.ts` alone **5 passed** (1.13 s; TC-31 in
-594 ms) -> **146 files, 1,214 passed, 8 skipped**. One-shot 65-seed fuzz sweep (`7000 + i * 131` for `i = 1..64` plus `2026123102`): 0 invariant
-failures (64/65 passed everything; `seed=9358` passed all 180 invariant steps and stopped at 2028-01-07 before the Feb 1 clock assertion).
-`settleOrder` row cost on one paid order: points off = 7 read / 2 written, points on (`when: 'paid'`) = 23 read / 5 written. Two test shards at
-once need `--maxWorkers=3` each; with the default they overload an 8-core computer and time out.
+573 passed, 7 skipped** (124.59 s), shard 2/2 **73 files passed, 641 passed, 1 skipped** (125.67 s), total **146 files passed, 1,214 passed, 8
+skipped, 0 failed**. `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (33 tests) also passed with a shifted clock at `2026-12-31 23:50`,
+`2027-01-01 00:10`, `2027-01-15 12:00`, `2027-07-01 12:00`, and `2028-02-29 12:00` WIB. `settleOrder` row cost on one paid order: points off = 7
+read / 2 written, points on (`when: 'paid'`) = 23 read / 5 written. Two test shards at once need `--maxWorkers=3` each; with the default they
+overload an 8-core computer and time out.
 
 Seen in Chromium at 1280 and 360 px on a throwaway copy (Paket A): a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; menus of limited staff accounts; feature off; tracking from the
