@@ -6,7 +6,7 @@ import { activeAccount, administrator, sessionHash } from '@/features/auth/serve
 import { getSetting } from '@/features/settings/read'
 import { presetByClientId } from './clients'
 import { codingAgentsAllowed, mcpAllows, oauthClientAllowed, runtimeOf, type McpRuntime } from './config'
-import { parseScopes, type McpAuthResult, type McpConnection, type McpScope } from './contract'
+import { parseScopes, type ManualTokenDays, type McpAuthResult, type McpConnection, type McpScope } from './contract'
 import { rateWindowsOf } from './limits'
 import { configFingerprint, newToken, sha256Hex, tokenHash, userFingerprint } from './tokens'
 import { t } from '@/locale'
@@ -17,6 +17,7 @@ const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 export const ACCESS_TTL = 15 * MINUTE
 export const REFRESH_IDLE = 7 * DAY
+/** An OAuth grant's. A manual token has the lifetime its user chose (`MANUAL_TOKEN_DAYS`). */
 export const GRANT_LIFETIME = 30 * DAY
 export const MAX_GRANTS_PER_USER = 10
 /** Spent refresh hashes kept per grant until it expires; reaching the cap ends the grant (the client reconnects). */
@@ -95,13 +96,14 @@ export async function issueGrant(storage: Storage, input: { userId: number; clie
   return 'error' in issued ? issued : { ...issued, refreshToken }
 }
 
-/** A browser user creates a non-refreshable token with a fixed lifetime and the same grant checks. */
-export async function createManualToken(storage: Storage, userId: number, scopes: McpScope[], now = Date.now()) {
-  const issued = await mintGrant(storage, { userId, scopes, clientId: MANUAL_CLIENT }, null, now)
-  return 'error' in issued ? issued : { token: issued.accessToken, expires_at: iso(now + GRANT_LIFETIME) }
+/** A browser user creates a non-refreshable token with the same grant checks. The route validated `input` (contract.ts). */
+export async function createManualToken(storage: Storage, userId: number, input: { scopes: McpScope[]; days: ManualTokenDays; name: string }, now = Date.now()) {
+  const lifetime = input.days * DAY
+  const issued = await mintGrant(storage, { userId, scopes: input.scopes, clientId: MANUAL_CLIENT, name: input.name, lifetime }, null, now)
+  return 'error' in issued ? issued : { token: issued.accessToken, expires_at: iso(now + lifetime) }
 }
 
-async function mintGrant(storage: Storage, input: { userId: number; clientId: string; scopes: McpScope[] }, refreshToken: string | null, now: number): Promise<AccessIssued | IssueError> {
+async function mintGrant(storage: Storage, input: { userId: number; clientId: string; scopes: McpScope[]; name?: string; lifetime?: number }, refreshToken: string | null, now: number): Promise<AccessIssued | IssueError> {
   const { sql } = storage
   const config = runtime(sql)
   const account = activeAccount(sql, input.userId)
@@ -115,11 +117,13 @@ async function mintGrant(storage: Storage, input: { userId: number; clientId: st
     prune(sql, now)
     const active = sql.exec<{ n: number }>('SELECT count(*) AS n FROM mcp_grants WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?', input.userId, now).one().n
     if (active >= MAX_GRANTS_PER_USER) return { error: 'too_many_grants' as const }
-    const idle = now + (refreshToken === null ? GRANT_LIFETIME : REFRESH_IDLE)
-    const accessUntil = now + (refreshToken === null ? GRANT_LIFETIME : ACCESS_TTL)
-    const grantId = sql.exec<{ id: number }>(`INSERT INTO mcp_grants (user_id, client_id, resource, scopes, config_fp, user_fp, created_at, idle_expires_at, expires_at, last_refreshed_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      input.userId, input.clientId, config.resource, input.scopes.join(' '), configFp, userFp, now, idle, now + GRANT_LIFETIME, now).one().id
+    // Without a refresh token nothing renews the grant: its token lives as long as the grant, with no idle end before.
+    const until = now + (input.lifetime ?? GRANT_LIFETIME)
+    const idle = refreshToken === null ? until : now + REFRESH_IDLE
+    const accessUntil = refreshToken === null ? until : now + ACCESS_TTL
+    const grantId = sql.exec<{ id: number }>(`INSERT INTO mcp_grants (user_id, client_id, resource, scopes, config_fp, user_fp, created_at, idle_expires_at, expires_at, last_refreshed_at, name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      input.userId, input.clientId, config.resource, input.scopes.join(' '), configFp, userFp, now, idle, until, now, input.name ?? '').one().id
     sql.exec('INSERT INTO mcp_access_tokens (token_hash, grant_id, expires_at) VALUES (?, ?, ?)', accessHash, grantId, accessUntil)
     if (refreshHash !== null) sql.exec('INSERT INTO mcp_refresh_tokens (token_hash, grant_id, expires_at) VALUES (?, ?, ?)', refreshHash, grantId, idle)
     return { grantId, accessToken, scopes: input.scopes, expiresIn: (accessUntil - now) / 1000 }
@@ -176,12 +180,12 @@ export async function refreshGrant(storage: Storage, refreshToken: unknown, clie
 
 /** The user's live connections, newest first. Another user's grant never appears. */
 export function listConnections(sql: SqlStorage, userId: number, now = Date.now()): McpConnection[] {
-  const rows = sql.exec<GrantRow>(`SELECT ${GRANT_COLUMNS} FROM mcp_grants g
+  const rows = sql.exec<GrantRow & { name: string }>(`SELECT ${GRANT_COLUMNS}, g.name FROM mcp_grants g
     WHERE g.user_id = ? AND g.revoked_at IS NULL AND g.expires_at > ? ORDER BY g.id DESC`, userId, now).toArray()
   return rows.flatMap(row => {
     const scopes = parseScopes(row.scopes)
     const manual = row.client_id === MANUAL_CLIENT
-    return scopes ? [{ id: row.id, client: manual ? t('Token akses') : presetByClientId(row.client_id)?.name ?? row.client_id, manual, scopes, created_at: iso(row.created_at), last_refreshed_at: iso(row.last_refreshed_at), expires_at: iso(row.expires_at) }] : []
+    return scopes ? [{ id: row.id, client: manual ? row.name || t('Token akses') : presetByClientId(row.client_id)?.name ?? row.client_id, manual, scopes, created_at: iso(row.created_at), last_refreshed_at: iso(row.last_refreshed_at), expires_at: iso(row.expires_at) }] : []
   })
 }
 

@@ -92,7 +92,7 @@ export function clientRedirect(redirectUri: string, issuer: string, params: Reco
 /** What the two discovery documents and CORS are built from, or null while MCP is off. Read from settings, never from the request. */
 export function metadata(sql: SqlStorage) {
   const config = runtime(sql)
-  return config ? { issuer: config.origin, resource: config.resource, scopes: [...MCP_SCOPES], origins: browserOrigins(config), registration: config.clients.some(client => client.dynamic) || codingAgentsAllowed(config), codingAgents: codingAgentsAllowed(config), access: config.access } : null
+  return config ? { issuer: config.origin, resource: config.resource, scopes: [...MCP_SCOPES], origins: browserOrigins(config), registration: config.clients.some(client => client.dynamic) || codingAgentsAllowed(config), codingAgents: codingAgentsAllowed(config), clients: config.clients.map(client => client.id), access: config.access } : null
 }
 
 // ---- Registration -----------------------------------------------------------------------------------------------
