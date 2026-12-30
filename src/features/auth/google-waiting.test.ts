@@ -6,7 +6,7 @@ import { invalidatePublicSettings } from '@/features/settings/read'
 import { database } from '@/server/db'
 import type { AuthUser, AuthUserResult } from './contract'
 import { NO_PASSWORD, insertAccount, loginValue, recordVerifiedEmail } from './server'
-import { MULTIPLE_ADMINS, SIGNUP_EDITABLE, bootstrapAdmin, call, loginName, secretOf } from '../../../tests/helpers'
+import { MULTIPLE_ADMINS, PASSWORD, SIGNUP_EDITABLE, bootstrapAdmin, call, loginName, secretOf } from '../../../tests/helpers'
 
 // A member added by its Google email in Google-only mode; the first Google login with that address takes it over.
 const GMAIL = 'ani.lestari@gmail.com'
@@ -124,7 +124,7 @@ describe('the first Google login', () => {
 
   it('never opens an account that is an admin, has a password, or has a Google identity', async () => {
     const { id } = userOf(await add(GMAIL))
-    expect(await change(id, { role: 'admin' })).toMatchObject({ status: 409 })
+    expect(await change(id, { role: 'admin', current_password: PASSWORD })).toMatchObject({ status: 409 })
     // Rows only a plugin's own SQL could make.
     for (const [spoil, repair] of [
       ...(MULTIPLE_ADMINS ? [["UPDATE users SET role = 'admin' WHERE id = ?", "UPDATE users SET role = 'member' WHERE id = ?"]] : []),
