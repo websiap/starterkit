@@ -28,6 +28,11 @@ export default defineConfig({
     include: ['tests/**/*.test.ts', 'src/features/*/**/*.test.ts'],
     exclude: (project.disabled ?? []).map(name => `src/features/${name}/**`),
     setupFiles: ['./tests/setup.ts'],
+    // GitHub's runners stall for seconds: a test of a pure function in tests/plugins.test.ts took 5.8 s there (run
+    // 52710105173), and the afterEach of tests/setup.ts, a few milliseconds of work, more than 10 s (run 52715644336).
+    // Elsewhere Vitest's defaults, so a slow test shows. A test's or hook's own timeout goes before these.
+    testTimeout: process.env.GITHUB_ACTIONS ? 20_000 : 5_000,
+    hookTimeout: process.env.GITHUB_ACTIONS ? 30_000 : 10_000, // testTimeout does not cover hooks
     // Vitest turns CSS it does not include into an empty module, ?raw imports too: tests/templates.test.ts reads the
     // starter's theme to compare it with the prototype kit's.
     css: { include: [/src\/ui\/style\.css/] },
