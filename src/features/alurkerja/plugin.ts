@@ -21,6 +21,7 @@ import type {
   WorkflowSaveInput,
 } from './contract'
 import * as alurkerja from './server'
+import { accountKeptReason } from './accounts'
 import * as workflows from './workflows'
 import * as runs from './runs'
 import * as pages from './pages'
@@ -443,6 +444,27 @@ const plugin = definePlugin({
     expires_at INTEGER NOT NULL
   );`,
     },
+    {
+      // An account that made something for the organization cannot be deleted, only deactivated: the cascades above would
+      // take its workflows, pages, comments, schedules, and links along. A trigger instead of new foreign keys, because
+      // that needs these tables rebuilt, and dropping the old ones would itself cascade. The message is what the starter
+      // looks for (`removeAccount`, features/auth/server.ts). Still deleted with an account: its notifications, Telegram
+      // chat, API keys, group memberships, personal tasks, and private report views.
+      name: 'alurkerja_0007_keep_work',
+      sql: `CREATE TRIGGER ak_users_keep_work BEFORE DELETE ON users
+  WHEN EXISTS (SELECT 1 FROM ak_folders WHERE owner_id = OLD.id)
+    OR EXISTS (SELECT 1 FROM ak_workflows WHERE owner_id = OLD.id)
+    OR EXISTS (SELECT 1 FROM ak_pages WHERE owner_id = OLD.id)
+    OR EXISTS (SELECT 1 FROM ak_comments WHERE author_id = OLD.id)
+    OR EXISTS (SELECT 1 FROM ak_schedules WHERE owner_id = OLD.id)
+    OR EXISTS (SELECT 1 FROM ak_share_links WHERE created_by = OLD.id)
+    OR EXISTS (SELECT 1 FROM ak_saved_views WHERE owner_id = OLD.id AND scope = 'org')
+    OR EXISTS (SELECT 1 FROM ak_files WHERE owner_id = OLD.id)
+    OR EXISTS (SELECT 1 FROM ak_data_sets WHERE created_by = OLD.id)
+  BEGIN
+    SELECT RAISE(ABORT, 'FOREIGN KEY constraint failed: the account has work in AlurKerja');
+  END;`,
+    },
   ],
   rowlessTables: ['ak_rate_limits', 'ak_telegram_codes'],
   // The REST API: routes/api/v1 check an API key, the token of an incoming trigger, or Telegram's secret
@@ -451,6 +473,7 @@ const plugin = definePlugin({
   rpc: {
     // Phase 0: Org roles & groups
     alurkerjaGetMembership: read(({ sql }: RpcContext, userId: number) => alurkerja.getMembership(sql, userId)),
+    alurkerjaAccountKeptReason: read(({ sql }: RpcContext, userId: number) => accountKeptReason(sql, userId)),
     alurkerjaListDirectory: read(({ sql }: RpcContext, actorId: number) => alurkerja.listDirectory(sql, actorId)),
     alurkerjaListMembers: read(({ sql }: RpcContext) => alurkerja.listMembers(sql)),
     alurkerjaSetMemberRole: write(({ sql }: RpcContext, targetUserId: number, orgRole: OrgRole) => alurkerja.setMemberRole(sql, targetUserId, orgRole)),

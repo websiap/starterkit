@@ -5,6 +5,8 @@ export default {
   appName: 'AlurKerja',
   areas: 'combined',
   disabled: ['notes', 'home'],
+  // The starter's route, with the reason when an account still has work (features/alurkerja/accounts.ts).
+  replace: { '/api/admin/users/:id': 'alurkerja' },
   // Sidebar headings of the starter's own entries; those of AlurKerja are in its client.ts.
   nav: {
     group: {

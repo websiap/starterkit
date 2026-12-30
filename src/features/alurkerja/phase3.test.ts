@@ -226,18 +226,14 @@ describe('AlurKerja Phase 3 — R2 Files, Data Sets, Reports, Realtime Collabora
     })
     expect(completeAfter.status).toBe(200)
 
-    // 4. `userDeleted` cleans up user-only R2 objects (`users/<member.id>/...`)
-    const beforeList = await env.FILES.list({ prefix: `users/${member.id}/` })
-    expect(beforeList.objects.length).toBe(1)
-
-    const delUser = await call(`/api/admin/users/${member.id}`, {
-      method: 'DELETE',
-      cookie: adminCookie,
-    })
-    expect(delUser.status).toBe(200)
-
-    const afterList = await env.FILES.list({ prefix: `users/${member.id}/` })
-    expect(afterList.objects.length).toBe(0)
+    // 4. An account with work stays, and so do its files; an object left behind by an account without work goes with it.
+    const remove = (id: number) => call(`/api/admin/users/${id}`, { method: 'DELETE', cookie: adminCookie })
+    const objects = async (id: number) => (await env.FILES.list({ prefix: `users/${id}/` })).objects.length
+    expect((await remove(member.id)).status).toBe(409)
+    expect(await objects(member.id)).toBe(1)
+    await env.FILES.put(`users/${outsider.id}/sisa.txt`, 'x')
+    expect((await remove(outsider.id)).status).toBe(200)
+    expect(await objects(outsider.id)).toBe(0)
   })
 
   it('validates Data Set CSV/TSV import and serves live Dropdown lookup options (TC-10)', async () => {
