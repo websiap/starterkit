@@ -153,6 +153,11 @@ function writeMemberRole(sql: SqlStorage, targetUserId: number, orgRole: OrgRole
   ).toArray()[0]
   if (!target) return { ok: false, status: 404, error: 'Pengguna tidak ditemukan.' }
 
+  // As the starter's `updateUser`: whoever takes over a waiting account is known only by an address an admin typed.
+  if (orgRole === 'admin' && sql.exec('SELECT 1 FROM auth_google_waiting WHERE user_id = ?', targetUserId).toArray().length) {
+    return { ok: false, status: 409, error: 'Akun ini masih menunggu login Google pertama. Ubah perannya setelah orangnya masuk.' }
+  }
+
   if (target.role === 'admin' && orgRole !== 'admin' && target.active === 1) {
     const activeAdmins = sql.exec<{ total: number }>(
       `SELECT COUNT(*) AS total FROM users WHERE role = 'admin' AND active = 1`,

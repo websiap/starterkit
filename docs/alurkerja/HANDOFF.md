@@ -6,9 +6,9 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
 - Release `0.1.1` is the tag `alurkerja/v0.1.1` on `f1e3b61c4f` (user, 2026-12-30); its package is in the installer's bucket. Not deployed anywhere, no GitHub Release, and not made visible in the catalog by us.
-- After it, **committed locally and not pushed**: the merge of the starter's `main` (pull request #42) and the admin's own password for making somebody an admin on `/admin/org`. Neither is in `0.1.1`. While they are not pushed, GitHub Actions cannot bring `main` to this branch.
+- After it, **committed locally and not pushed**: the merge of the starter's `main` (pull request #42) and the admin's own password for making somebody an admin on `/admin/org`, which is refused for an account that waits for its first Google login. None of it is in `0.1.1`. While they are not pushed, GitHub Actions cannot bring `main` to this branch.
 - Uncommitted or half-done: none.
-- Checks: `bun run check` OK, `bun run test` passed in two shards (892 passed, 8 skipped), `bun run init-project --check` OK.
+- Checks: `bun run check` OK, `bun run test` passed in two shards (893 passed, 8 skipped), `bun run init-project --check` OK.
 - Not tried for real: a real Telegram bot, mail through an SMTP server, a webhook to a server that answers, an install through the web installer, and removing a replaced file from a real R2 bucket. The refused deletion of an account is proven by tests only, not seen in a browser.
 
 ## Next
@@ -24,7 +24,6 @@ Seen, not fixed (the user decides):
 - An account that is only an assignee, an approver, or chosen in a form can be deleted; the record stays, but the name becomes "#id".
 - The starter's delete dialog says all data is deleted, before the refusal comes. That text belongs to `main`.
 - "Hapus" on an uploaded file deletes it even when another run refers to it. The file of a block that is removed (not replaced) stays in R2.
-- `setMemberRole` can make an admin of an account that still waits for its first Google login. The starter's `updateUser` refuses that (409), because such an account is known only by a typed address.
 
 ## What exists
 

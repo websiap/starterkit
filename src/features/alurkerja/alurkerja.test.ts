@@ -153,6 +153,17 @@ describe('AlurKerja Phase 0 — org roles & groups (TC-01)', () => {
       expect((await setRole(cookie, member.id, 'admin', own)).status).toBe(403)
     })
 
+    it('refuses an account that waits for its first Google login, and allows it other roles', async () => {
+      const { cookie } = await bootstrapAdmin('boss')
+      const member = await createMember(cookie, 'rina')
+      await sql((db) => { db.exec("INSERT INTO auth_google_waiting (user_id, email) VALUES (?, 'rina@example.test')", member.id) })
+      expect(await errorOf(await setRole(cookie, member.id, 'admin', own))).toEqual([409, 'Akun ini masih menunggu login Google pertama. Ubah perannya setelah orangnya masuk.'])
+      expect((await rows())[0]).toContainEqual({ id: member.id, role: 'member' })
+      expect((await setRole(cookie, member.id, 'builder')).status).toBe(200)
+      await sql((db) => { db.exec('DELETE FROM auth_google_waiting') })
+      expect((await setRole(cookie, member.id, 'admin', own)).status).toBe(200)
+    })
+
     it('checks the session again in the write: one that ended during the password check changes nothing', async () => {
       const { cookie } = await bootstrapAdmin('boss')
       const member = await createMember(cookie, 'rina')
