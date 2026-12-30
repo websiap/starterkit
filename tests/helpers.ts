@@ -38,8 +38,8 @@ export function secretOf(role: 'member' | 'admin', password: string = PASSWORD):
   return String(hash).padStart(digits, '4').slice(-digits)
 }
 
-/** The body that changes an account's role: with ProjectConfig `memberPin` it also needs the other kind of secret. */
-export const roleChange = (role: 'member' | 'admin') => ({ role, ...(pinOf('member') ? { password: secretOf(role) } : {}) })
+/** The body that changes an account's role: with ProjectConfig `memberPin` it also needs the other kind of secret, and for an admin the password of the admin who does it (`bootstrapAdmin`). */
+export const roleChange = (role: 'member' | 'admin') => ({ role, current_password: PASSWORD, ...(pinOf('member') ? { password: secretOf(role) } : {}) })
 
 /** The name a test account signs in with: `name`, or `name@example.test` in a project that signs in by email. */
 export const loginName = (name: string) => (LOGIN === 'email' ? `${name}@example.test` : name)
@@ -88,7 +88,7 @@ export const addAccount = (...args: Parameters<typeof starterAddAccount>) => (pr
 export const accountSession = (...args: Parameters<typeof starterAccountSession>) => (project.accountSession ?? starterAccountSession)(...args)
 
 function starterAddAccount(adminCookie: string, name: string, role: 'member' | 'admin' = 'member') {
-  return call('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { username: name, password: secretOf(role), role } })
+  return call('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { username: name, password: secretOf(role), role, current_password: PASSWORD } })
 }
 
 async function starterAccountSession(adminCookie: string, name = 'alice', role: 'member' | 'admin' = 'member') {

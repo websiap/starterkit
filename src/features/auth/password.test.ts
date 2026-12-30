@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { PASSWORD_ITERATIONS, emailValue, hashPassword, verifyPassword } from '@/features/auth/server'
-import { PASSWORD, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
+import { PASSWORD, STARTER_ACCOUNTS, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
 
 const PEPPER = env.AUTH_PEPPER
 const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('')
@@ -79,6 +79,37 @@ describe('password hashing', () => {
     const response = await call('/api/auth/login', { method: 'POST', body: { username: loginName('owner'), password: 'Recovered-password-123!' } })
     expect(response.status).toBe(200)
     expect((await response.json<{ user: { must_change_password: boolean } }>()).user.must_change_password).toBe(true)
+  })
+})
+
+describe.skipIf(!STARTER_ACCOUNTS)('changing the own password', () => {
+  const NEW = 'Another-password-123!'
+  const WRONG = 'Wrong-password-123!'
+  const change = (cookie: string, currentPassword: string, newPassword = NEW) => call('/api/auth/password', { method: 'POST', cookie, body: { currentPassword, newPassword } })
+  const signIn = async () => (await call('/api/auth/login', { method: 'POST', body: { username: loginName('owner'), password: PASSWORD } })).headers.get('set-cookie')!.split(';')[0]!
+
+  it('limits wrong passwords per session, also when sent at once; another session of the same account goes on', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const other = await signIn()
+    const answers = await Promise.all(Array.from({ length: 8 }, () => change(cookie, WRONG)))
+    expect(answers.map(answer => answer.status).sort()).toEqual([400, 400, 400, 400, 400, 429, 429, 429])
+    const blocked = await change(cookie, PASSWORD)
+    expect([blocked.status, (await blocked.json<{ error: string }>()).error]).toEqual([429, 'Terlalu banyak percobaan. Coba lagi nanti.'])
+    expect((await change(other, PASSWORD)).status).toBe(200)
+  })
+
+  it('counts only wrong passwords, and lets the session try again after 15 minutes', async () => {
+    const { cookie } = await bootstrapAdmin()
+    for (let i = 0; i < 6; i++) expect((await change(cookie, PASSWORD, 'short')).status).toBe(400) // the new one is refused: no attempt
+    for (let i = 0; i < 5; i++) expect((await change(cookie, WRONG)).status).toBe(400)
+    expect((await change(cookie, PASSWORD)).status).toBe(429)
+    const wait = await runInDurableObject(main(), (_, state) => {
+      const { reset_at } = state.storage.sql.exec<{ reset_at: number }>("SELECT reset_at FROM auth_attempts WHERE key LIKE 'confirm:%'").one()
+      state.storage.sql.exec("UPDATE auth_attempts SET reset_at = 1 WHERE key LIKE 'confirm:%'")
+      return reset_at - Date.now()
+    })
+    expect(wait).toBeLessThanOrEqual(15 * 60_000)
+    expect((await change(cookie, PASSWORD)).status).toBe(200)
   })
 })
 

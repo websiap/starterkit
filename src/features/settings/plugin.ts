@@ -21,7 +21,7 @@ const plugin = definePlugin({
   ],
   rpc: {
     adminSettings: read(({ storage, env }: RpcContext, token: string | null) => settings.adminSettings(storage, env, token)),
-    saveSettings: write(({ storage, env }: RpcContext, token: string | null, sectionId: string, changes: unknown) => settings.saveSettings(storage, env, token, sectionId, changes)),
+    saveSettings: write(({ storage, env }: RpcContext, token: string | null, sectionId: string, changes: unknown, password?: unknown) => settings.saveSettings(storage, env, token, sectionId, changes, undefined, password)),
     publicSettings: read(({ sql }: RpcContext) => settings.publicSettings(sql)),
   },
 })
