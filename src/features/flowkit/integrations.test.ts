@@ -195,6 +195,84 @@ describe('Phase 3: WhatsApp (GOWA) trigger + AI structuredExtract + GOWA reply',
   })
 })
 
+describe('Phase 3: WhatsApp (Meta Cloud API) sendMessage', () => {
+  it('calls Meta Graph API v26.0 with bearer auth, JSON headers, and text body', async () => {
+    const { user } = await bootstrapAdmin('owner')
+    const db = database(env)
+
+    const waConn = await db.flowkitCreateConnection(user.id, {
+      app_key: 'whatsapp',
+      name: 'WA Cloud',
+      credentials: { provider: 'cloud', accessToken: 'meta_tok_123', phoneNumberId: '100200300' },
+    })
+
+    const created = await db.flowkitCreateFlow(user.id, { name: 'WA Cloud Notify' })
+    if ('error' in created) throw new Error(created.error)
+    const flow = created.flow
+
+    await db.flowkitAddStep(user.id, flow.id, {
+      type: 'trigger',
+      app_key: 'webhook',
+      action_key: 'catchRawWebhook',
+      parameters: { workSynchronously: true },
+    })
+    await db.flowkitAddStep(user.id, flow.id, {
+      type: 'action',
+      app_key: 'whatsapp',
+      action_key: 'sendMessage',
+      connection_id: waConn.id,
+      parameters: {
+        to: '+62 812-3456-7890',
+        text: 'Halo {{trigger.body.name}}',
+      },
+    })
+    await db.flowkitUpdateFlow(user.id, flow.id, { status: 'active' })
+
+    const calls: { url: string; method: string; headers: Record<string, string>; body: Record<string, unknown> }[] = []
+    const realFetch = globalThis.fetch
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.startsWith('https://graph.facebook.com/')) {
+        const headers = Object.fromEntries(new Headers(init?.headers).entries())
+        calls.push({
+          url,
+          method: init?.method ?? 'GET',
+          headers,
+          body: JSON.parse(String(init?.body ?? '{}')),
+        })
+        return Promise.resolve(Response.json({ messages: [{ id: 'wamid.test123' }] }))
+      }
+      return realFetch(input, init)
+    })
+
+    const res = await hookRequest(`/api/hooks/${flow.hook_token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Budi' }),
+    })
+    expect(res.status).toBe(200)
+    expect(calls).toEqual([
+      {
+        url: 'https://graph.facebook.com/v26.0/100200300/messages',
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer meta_tok_123',
+          'content-type': 'application/json',
+        },
+        body: {
+          messaging_product: 'whatsapp',
+          to: '6281234567890',
+          type: 'text',
+          text: { body: 'Halo Budi' },
+        },
+      },
+    ])
+    const execs = await db.flowkitListExecutions(user.id, flow.id, 1)
+    const detail = await db.flowkitGetExecution(user.id, execs[0]!.id)
+    expect(detail?.steps[1]?.output).toEqual({ ok: true, provider: 'cloud', messageId: 'wamid.test123' })
+  })
+})
+
 describe('Phase 3: Google Sheets Service Account JWT + appendRow & lookupRows', () => {
   it('signs real RS256 JWT with WebCrypto, exchanges token, and appends row', async () => {
     const { user } = await bootstrapAdmin('owner')

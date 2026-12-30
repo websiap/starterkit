@@ -179,6 +179,12 @@ const telegramApp: AppDefinition = {
  * 2. WhatsApp — Meta Cloud API & GOWA (adapted from usecase/sapabot)
  * ========================================================================= */
 
+/**
+ * The only place that names Meta's version. v26.0 came on 2026-07-29 and has no end date yet: before raising it, read
+ * https://developers.facebook.com/docs/graph-api/changelog/versions and the WhatsApp changelog for what each version changes.
+ */
+const GRAPH_API = 'https://graph.facebook.com/v26.0'
+
 const whatsappApp: AppDefinition = {
   key: 'whatsapp',
   name: 'WhatsApp (Cloud / GOWA)',
@@ -304,7 +310,7 @@ const whatsappApp: AppDefinition = {
         const token = requireCred(ctx, 'accessToken', 'Cloud API Access Token')
         const phoneNumberId = requireCred(ctx, 'phoneNumberId', 'Cloud Phone Number ID')
         const cleanTo = to.replace(/[^0-9]/g, '')
-        const res = await ctx.fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`, {
+        const res = await ctx.fetch(`${GRAPH_API}/${encodeURIComponent(phoneNumberId)}/messages`, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${token}`,
