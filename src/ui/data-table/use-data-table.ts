@@ -1,6 +1,6 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { readListState, writeListState, type ListPage, type ListState } from '@/features/list/contract'
 
 export type DataTableConfig<T = unknown> = {
@@ -22,11 +22,13 @@ export type DataTableConfig<T = unknown> = {
 
 /**
  * List state lives in the page URL, so refresh, Back, and shared links keep the same view.
+ * The URL follows a change only after the Shell's loader has answered. Until then `useAddress` holds the parameters the
+ * URL is going to, so the table shows them at once and a second change builds on the first instead of undoing it.
  * The previous page of rows stays in `data` while the next one loads (no flicker); pages seen before show at once.
  * Writes made through `request` refetch the list, so callers need no manual reload.
  */
 export function useDataTable<T>({ endpoint, facets = [], defaultSort, refresh, extra = [] }: DataTableConfig<T>) {
-  const [params, setParams] = useSearchParams()
+  const [params, go] = useAddress()
   const state = useMemo(() => readListState(params, facets), [params, facets])
   const extraValues = useMemo(() => Object.fromEntries(extra.map((key) => [key, params.get(key) ?? ''])), [params, extra])
   /** The list state plus the extra parameters, as a query string (also what an export link needs). */
@@ -41,15 +43,31 @@ export function useDataTable<T>({ endpoint, facets = [], defaultSort, refresh, e
     const next = { ...state, ...patch }
     if (!('page' in patch)) next.page = 1
     if (next.sort === defaultSort) next.sort = ''
-    setParams(withExtra(writeListState(next), extraValues), { replace: 'q' in patch })
-  }, [state, defaultSort, setParams, extraValues])
+    go(withExtra(writeListState(next), extraValues), 'q' in patch)
+  }, [state, defaultSort, go, extraValues])
 
   /** Changes extra parameters (an empty string removes one) and returns to page 1. */
   const setExtra = useCallback((patch: Record<string, string>) => {
-    setParams(withExtra(writeListState({ ...state, page: 1 }), { ...extraValues, ...patch }))
-  }, [state, setParams, extraValues])
+    go(withExtra(writeListState({ ...state, page: 1 }), { ...extraValues, ...patch }), false)
+  }, [state, go, extraValues])
 
   return { state, effectiveSort: state.sort || defaultSort, data, loading: data === undefined || isPlaceholderData, error: error?.message, update, extra: extraValues, setExtra, query }
+}
+
+/** The URL's parameters, or those of a change still on its way there. A new history entry (its `key`) ends the wait: the change arrived, or Back took its place. */
+function useAddress(): [URLSearchParams, (next: URLSearchParams, replace: boolean) => void] {
+  const [params, setParams] = useSearchParams()
+  const { key } = useLocation()
+  const [pending, setPending] = useState<{ from: string; params: URLSearchParams; replace: boolean } | null>(null)
+  const waiting = pending?.from === key ? pending : null
+  if (pending && !waiting) setPending(null) // Back can return to `from`, where it must not come alive again
+  const go = useCallback((next: URLSearchParams, wanted: boolean) => {
+    // A change that takes the place of one still on its way also takes over its history entry.
+    const replace = wanted && waiting?.replace !== false
+    setPending({ from: key, params: next, replace })
+    setParams(next, { replace })
+  }, [key, waiting, setParams])
+  return [waiting?.params ?? params, go]
 }
 
 function withExtra(params: URLSearchParams, extra: Record<string, string>) {
