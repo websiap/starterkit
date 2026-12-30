@@ -1,5 +1,28 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.1.5
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.4.
+
+WhatsApp Cloud API:
+- Aplikasi kini membaca laporan dari Meta tentang pesan yang ternyata tidak sampai. Dulu pesan seperti itu tetap tertulis terkirim.
+- Kotak Masuk menandainya "Gagal terkirim" dengan alasannya, misalnya nomor tidak terdaftar di WhatsApp, sudah lewat 24 jam, atau ada masalah pembayaran di Meta. Ini berlaku untuk jawaban bot, balasan otomatis, balasan tim, kampanye, dan tindak lanjut.
+- Kalau jawaban panjang dikirim dalam beberapa pesan, tertulis bagian mana yang tidak sampai.
+- Laporan bisa datang beberapa saat setelah pesan dikirim. Anda tidak perlu mengatur apa pun di Meta.
+- Laporan hanya terbaca untuk pesan yang dikirim setelah memperbarui. Tanda "sampai" atau "dibaca" tidak ditampilkan.
+- Fitur ini belum dicoba dengan akun WhatsApp sungguhan.
+
+Kampanye dan tindak lanjut otomatis:
+- Pelanggan yang pesannya dilaporkan gagal pindah ke "gagal" di Riwayat Kampanye. Kirim lagi dengan kode dan segmen yang sama untuk mencobanya lagi. Yang sudah menerima tidak dikirimi dua kali.
+- Tindak lanjut yang dilaporkan gagal dicoba lagi, paling banyak tiga kali.
+
+Semua kanal:
+- Jawaban AI dan balasan tim kini menunggu paling lama 15 detik. Kalau WhatsApp atau GOWA tidak menjawab, tertulis bahwa pesan mungkin sudah sampai.
+
+Koneksi MCP, hanya kalau Anda menyalakan Akses MCP di Pengaturan:
+- Halamannya kini berisi cara memasang untuk Claude, ChatGPT, Gemini, dan aplikasi lain. Token manual bisa diberi nama dan masa berlaku.
+- Halaman ini tidak ada di menu. Buka dengan menambahkan /app/mcp di belakang alamat aplikasi Anda.
+- Aplikasi AI yang terhubung baru bisa membaca profil akun Anda, belum percakapan pelanggan.
+
 ## 0.1.4
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.3.
 

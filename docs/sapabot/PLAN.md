@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3, 8.4, and 8.11a as `sapabot/v0.1.2`; steps 8.5 to 8.11i as `sapabot/v0.1.3`; step 8.13 as `sapabot/v0.1.4`. **Next: Meta's status webhooks** (see `HANDOFF.md`), then step 8.12, which needs the user's channel accounts. Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3, 8.4, and 8.11a as `sapabot/v0.1.2`; steps 8.5 to 8.11i as `sapabot/v0.1.3`; step 8.13 as `sapabot/v0.1.4`. Step 8.14 is done and not released. **Next: step 8.12**, which needs the user's channel accounts. Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -149,6 +149,9 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 - [x] **8.13 Failed sends, for 0.1.4**, asked by the user on 2026-12-30. Graph API v26.0; reasons in plain words; campaigns and follow-ups that failed go out again, and are shown. Migrations `sapabot_0010_campaign_status` and `sapabot_0011_followup_status`. Rules: SPEC 7.7.
   Exit: `send-error.test.ts`, `failed-sends.test.ts`, `channels-agent.test.ts` (version).
 
+- [x] **8.14 WhatsApp's delivery reports, for 0.1.5**, asked by the user on 2026-12-30. A message that Meta took and did not deliver no longer reads as sent: Inbox, campaigns, follow-ups. Answers of the AI and replies of the team wait 15 seconds at most. Migration `sapabot_0012_wa_sent`. Rules: SPEC 7.7; costs: 7.10.
+  Exit: `delivery.test.ts`, `jobs.test.ts` (nightly clean-up).
+
 ## Later
 
 - Templates that staff pick by hand in the Inbox, from the same texts.
@@ -165,6 +168,7 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 ---
 
 ## Log
+- **2026-12-30**: Step 8.14 built from Meta's status webhook reference, its rules for the order of reports, and its error codes, read that day. An arrival deletes the id: the nightly clean-up would have to delete that row anyway, so remembering "it arrived" costs nothing extra. 21 faults were put in on purpose; 20 were caught, and the 21st got a test. Tried with signed webhooks against a local copy, never with a real WhatsApp account.
 - **2026-12-30**: Released `sapabot/v0.1.4` (step 8.13) at `7bc06abc7f`.
 - **2026-12-30**: Step 8.13 built. Both faults were first seen in a test on the code of 0.1.3: the second send of a campaign skipped the refused customer as a duplicate, and the history counted that customer as "terkirim". For the Graph API, Meta's [version list](https://developers.facebook.com/docs/graph-api/changelog/versions), the changelogs of v22.0 to v26.0, and the [WhatsApp changelog](https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog) up to 2026-12-23 were read: nothing this app sends or reads changed. From v24.0 on, status webhooks leave out `conversation`, which the app does not read. v26.0 drops `pretty`, `debug`, `date_format`, `/?ids=`, and ETags, which it does not use. Meta's examples already say v27.0, which its version list does not have.
 - **2026-12-28**: Fixed the CI of `ef33244268`: all tests passed, but the search by meaning and the AI client handed on a promise that was refused at once, which Vitest counts as an unhandled rejection. Both now await it.
