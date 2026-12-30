@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { accountSession, call } from '../../../tests/helpers'
-import type { McpConnection } from './contract'
+import type { McpConnection, McpListing } from './contract'
 import { you } from '@/app.config'
 import { BASE_URL, CLAUDE, issue, latestUserId, mcpWorld, saveMcp } from './testing'
 
@@ -56,6 +56,19 @@ describe('GET /api/mcp/connections', () => {
     expect(mine.connections).toHaveLength(1)
     expect(mine.connections[0]).toMatchObject({ client: 'Claude', scopes: ['mcp:read', 'mcp:write'] })
     expect((await (await call('/api/mcp/connections', { cookie: bob })).json<{ connections: unknown[] }>()).connections).toHaveLength(1)
+  })
+
+  it('names the apps this account may connect now', async () => {
+    const { admin, alice } = await mcpWorld()
+    const clients = async (cookie: string) => (await (await call('/api/mcp/connections', { cookie })).json<McpListing>()).clients
+    expect(await clients(alice)).toEqual(['claude'])
+    await saveMcp(admin, { 'mcp.allowedClients': ['coding-agent', 'chatgpt', 'inspector'] })
+    expect(await clients(alice)).toEqual(['chatgpt', 'coding-agent']) // the Inspector only runs against localhost
+    await saveMcp(admin, { 'mcp.access': 'admin' })
+    expect(await clients(alice)).toEqual([])
+    expect(await clients(admin)).toEqual(['chatgpt', 'coding-agent'])
+    await saveMcp(admin, { 'mcp.enabled': false })
+    expect(await clients(admin)).toBeUndefined()
   })
 
   it('still lists connections while MCP is off, with no address, so they can be revoked', async () => {
