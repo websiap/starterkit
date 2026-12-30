@@ -11,7 +11,7 @@ type Page = ListPage<AuthUser>
 const NEW_PASSWORD = secretOf('member', 'Permanent-member-123!')
 
 async function addUser(admin: string, username: string, role = 'member') {
-  const response = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: secretOf(role as 'member' | 'admin'), role } })
+  const response = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: secretOf(role as 'member' | 'admin'), role, current_password: PASSWORD } })
   expect(response.status).toBe(201)
   return (await response.json<{ user: AuthUser }>()).user
 }
