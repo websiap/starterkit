@@ -2,19 +2,18 @@
 
 Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/feedback/PLAN.md`.
 
-## Where the work stands (2026-12-27)
+## Where the work stands (2026-12-30)
 
 - Branch `usecase/feedback`, worktree `/home/fadlee/Projects/websiap-starterkit-feedback`. Phases 0 to 5d are built and
-  released up to `feedback/v0.6.2`.
-- **0.6.3 is ready to release, committed and not pushed** (PLAN's log, 2026-12-27): sign-in names of the team hidden
-  from visitors, "AI belum diatur" in the product list, Inbox width, invented demo names, and the notes in
-  `src/project/release-notes.md`. No new migration of this plugin; the starter brought `auth_0006`, `auth_0007`, and
-  `mcp_0003` since 0.6.2, so an updated install cannot go back.
-- Nothing is uncommitted. `bun run check`, `bun run test`, and `bun run init-project --check` pass.
+  released up to `feedback/v0.6.3` (tagged and on origin). There is no unreleased section in the release notes.
+- **Committed, not pushed:** the merge of the starter up to its pull request #42 (changes to admin accounts ask for the
+  acting admin's own password, setting `auth.confirmAdminChanges`), and a faster crawl in `web.test.ts`. Nothing in this
+  project creates or changes an admin account, so no code here had to follow.
+- `bun run check`, `bun run test`, and `bun run init-project --check` pass.
 
 ## Next
 
-1. The user reviews 0.6.3, then: push the branch, and the lightweight tag `feedback/v0.6.3` alone (`websiap-release`).
+1. The user reviews, then: push the branch.
 2. The page draft on `usecase/installer` (`docs/installer/content/feedback.md`, "What does not work yet") still lists the
    sign-in name and "AI hidup": both are fixed in 0.6.3.
 3. Still open: the fixes of the agent in 0.5.1 were seen working in the 0.6.0 production pass only; no email
@@ -54,6 +53,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 - AI locally: `bun scripts/fake-ai.ts` (port 5390), base URL `http://localhost:5390/v1`, any key, model `fake`; keywords
   in the message pick its tools (the file's header). Agent tests stub `globalThis.fetch`.
 - Website crawls run from the dev server's Durable Object, so `http://localhost:<port>` works; steps are 1 s apart.
+- "Check branches" runners stall for seconds at a time; the test that then passes its 5 s timeout differs per run: the
+  page cap in `web.test.ts` (2026-12-30, it made some 800 round trips into the Durable Object; its loop now runs inside
+  the object), in the next run two of the starter's MCP tests, which only `main` can change.
 - A new migration needs a dev server restart. `HTMLRewriter`'s `onEndTag` throws for an element without an end tag,
   which `crawl.ts` catches.
 - The prototype (`docs/feedback/prototype/index.html`) has a private copy at

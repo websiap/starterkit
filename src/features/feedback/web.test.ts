@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
+import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseSiteUrl, type Product, type WebPage, type WebSite } from '@/features/feedback/contract'
@@ -43,17 +43,27 @@ async function setup() {
   return { cookie, product }
 }
 
-/** Runs the alarm until no crawl step is left (steps wait a second between pages, so each is made due first). */
-async function crawl() {
+/**
+ * Runs the alarm until no crawl step is left (steps wait a second between pages, so each is made due first). The loop
+ * runs inside the object: a `runDurableObjectAlarm` and its checks per step are some 800 round trips for a crawl to the
+ * page cap, which took over 5 s on a busy CI runner.
+ */
+const crawl = () => runInDurableObject(main(), async (db, { storage }) => {
+  const count = (query: string, ...values: number[]) => storage.sql.exec<{ n: number }>(query, ...values).one().n
   for (let step = 0; step < 300; step++) {
-    const due = await sql(db => db.exec<{ n: number }>("SELECT COUNT(*) AS n FROM fb_jobs WHERE kind = 'web_crawl' AND run_at < ?", Date.now() + 60_000).one().n)
-    const crawling = await sql(db => db.exec<{ n: number }>("SELECT COUNT(*) AS n FROM fb_web_sites WHERE status = 'crawling'").one().n)
-    if (!due || !crawling) return
-    await sql(db => db.exec("UPDATE fb_jobs SET run_at = 0 WHERE kind = 'web_crawl'"))
-    await runDurableObjectAlarm(main())
+    const due = count("SELECT COUNT(*) AS n FROM fb_jobs WHERE kind = 'web_crawl' AND run_at < ?", Date.now() + 60_000)
+    if (!due || !count("SELECT COUNT(*) AS n FROM fb_web_sites WHERE status = 'crawling'")) return
+    storage.sql.exec("UPDATE fb_jobs SET run_at = 0 WHERE kind = 'web_crawl'")
+    // No alarm set: the runtime is running it by itself right now.
+    if (await storage.getAlarm() === null) {
+      await scheduler.wait(5)
+      continue
+    }
+    await storage.deleteAlarm()
+    await db.alarm()
   }
   throw new Error('The crawl did not end.')
-}
+})
 
 const sites = async (cookie: string, productId: number) => (await call(`/api/admin/feedback/web?productId=${productId}`, { cookie })).json<WebSite[]>()
 const pages = async (cookie: string, productId: number, id: number) => (await call(`/api/admin/feedback/web/${id}?productId=${productId}`, { cookie })).json<WebPage[]>()
