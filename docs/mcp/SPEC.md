@@ -175,7 +175,7 @@ The two mechanisms:
 
 **Coding agents (approved 2026-12-19).** Add one opt-in `coding-agent` choice to `mcp.allowedClients`. It covers pinned native CIMD identifiers for Claude Code (`https://claude.ai/oauth/claude-code-client-metadata`) and Codex (`https://chatgpt.com/oauth/codex/client.json`), with HTTP `/callback` at `localhost` or `127.0.0.1`, any valid port. Other clients can use DCR, or the manual token option. No arbitrary external metadata fetch.
 
-- DCR for public coding agents accepts canonical HTTP loopback URLs (`localhost`, `127.0.0.1`, `[::1]`), with no credentials, query or fragment, and reviewed exact HTTPS relays for VS Code and Cursor. Register the submitted callbacks; ignore the port (not host or path) for native callbacks, per RFC 8252. At exchange compare the exact redirect used at authorization, including port. Reject unknown external hosts and confidential-client authentication methods. Client-supplied names are not identities; consent and connections name DCR clients "Coding agent".
+- DCR for public coding agents accepts canonical HTTP loopback URLs (`localhost`, `127.0.0.1`, `[::1]`), with no credentials, query or fragment, and reviewed exact HTTPS relays for VS Code and Cursor. Register the submitted callbacks; ignore the port (not host or path) for native callbacks, per RFC 8252. At exchange compare the exact redirect used at authorization, including port. Reject unknown external hosts and confidential-client authentication methods. Client-supplied names are not identities; consent and connections name DCR clients "Coding agent". The two pinned IDs are named "Claude Code" and "Codex" (`clientName` in `clients.ts`). Their callbacks are loopback, so the name says which client ID was used; another program on the user's own computer could use the same ID.
 - Store deduplicated DCR registrations in `mcp_native_clients` (rowless, up to 1,000 rows, 90-day registration lifetime, prune expired rows on registration). Expiration requires re-registration for new authorizations; issued grants retain their own expiry and revocation policy. Existing IP and pending limits apply. No outbound requests during registration. DCR is advertised when Gemini or coding agents are enabled.
 - The existing hosted presets retain their restrictions. Agents without compatible automatic OAuth can use the manual token option if they support Streamable HTTP and Bearer authorization. Verify real-client compatibility separately.
 
@@ -204,7 +204,7 @@ Invalidation is checked when a token is used, not pushed by other features, so n
 | Role changed | Grants permanently invalid | Same user fingerprint |
 | Account deactivated | All calls stop at once | Live `active` check |
 | `mcp.access` set to admins only | Members' consent, calls, code exchange and refresh stop at once (pause); admins unaffected | Live setting checked in every step; not in the fingerprint, so setting it back resumes members' unexpired grants |
-| Account reactivated | Unexpired grants resume | Accepted tradeoff (≤30 days); user or admin can revoke. A permanent cut would need an auth security stamp added on `main` |
+| Account reactivated | Unexpired grants resume | Accepted tradeoff (≤30 days, or the lifetime chosen for a manual token, at most a year for a read-only one); user or admin can revoke. A permanent cut would need an auth security stamp added on `main` |
 | Account deleted | Rows removed | Foreign-key cascade |
 | Browser logout | No effect on delegated connections | By design |
 
@@ -215,8 +215,8 @@ A login-time password-hash upgrade (`auth/server.ts`, when the hash parameters c
 ### 7.4 Manual access tokens
 
 - A signed-in eligible account may create a token in `/app/mcp` only while the coding-agent option is enabled. Use an existing grant with internal client ID `mcp-manual`, one opaque access token with the same hash storage, and no refresh token. This ID is not an OAuth client.
-- User chooses read-only (default) or read and write. The token expires after 30 days, with no earlier idle expiry. It counts toward the same ten-grant cap. Account, role, password, settings binding, MCP toggle, backup and per-user call limits match OAuth.
-- `POST /api/mcp/connections` requires a same-origin eligible session. It returns the token once in a no-store response. The browser displays it once with a copy button and Bearer header instructions. No token in listings, URLs, logs or persistent browser storage. Existing individual and admin revoke-all controls apply.
+- User chooses read-only (default) or read and write. It ends after 7, 30 (default) or 90 days, or after 365 days when it is read-only: a fixed list the server checks (`MANUAL_TOKEN_DAYS`, `tokenDaysFor` in `contract.ts`), so no token is without an end. The user may name it (up to 60 characters, column `name`, `mcp_0004_token_names`; "Token akses" without one). There is no earlier idle expiry, and OAuth grants keep their own lifetime. It counts toward the same ten-grant cap. Account, role, password, settings binding, MCP toggle, backup and per-user call limits match OAuth.
+- `POST /api/mcp/connections` requires a same-origin eligible session. It returns the token once in a no-store response. The browser displays it once with a copy button, and the command or configuration for Claude Code, Codex and a generic `mcpServers` JSON with the token in it. No token in listings, URLs, logs or persistent browser storage. Existing individual and admin revoke-all controls apply.
 
 ## 8. Settings
 
@@ -248,7 +248,8 @@ MCP reads write nothing: no admission row, no last-use update. The connections p
 Use existing UI patterns; no new shell.
 
 - Admin Settings: MCP toggle, canonical URL, allowed presets, endpoint copy, Indonesian guide, misconfiguration warning, "Cabut semua koneksi" with confirmation.
-- `/app/mcp`: own connections with client, scopes, created/expiry/last-refresh times, revoke with confirmation, and manual token creation when coding-agent access is allowed. Works in combined areas and for admins as users; never shows another user's grant. Available while runtime-disabled; absent when build-disabled. Its sidebar entry is hidden from members while `mcp.access` is `admin` (their paused grants stay; an admin's "Cabut semua koneksi" ends them).
+- `/app/mcp`, top to bottom: the address; "Cara memasang", one tab per app the account may connect now (`clients` in the listing: preset IDs, empty when MCP is not open to the role, left out while MCP is off), with an example request and help; the manual token form, folded; then own connections with client or token name, scopes, created/expiry/last-refresh times, revoke with confirmation, and manual token creation when coding-agent access is allowed. Works in combined areas and for admins as users; never shows another user's grant. Available while runtime-disabled; absent when build-disabled. Its sidebar entry is hidden from members while `mcp.access` is `admin` (their paused grants stay; an admin's "Cabut semua koneksi" ends them).
+- The steps and commands come from the apps' own documentation, never from memory. The sources, with the date they were read, are comments in `app/InstallGuide.tsx` and `snippets.ts`: read them again before changing a step.
 - `/oauth/authorize`: focused consent page outside the SPA shell, using the normal login and safe return. Works with password and Google-only login. No tokens in URLs, storage, page HTML or analytics.
 
 Approval is never an agent-supplied boolean or preview token. A future sensitive tool must bind a server-recorded human decision to user, grant, operation, normalized arguments, record version, expiry and single use; otherwise it stays browser-only.
