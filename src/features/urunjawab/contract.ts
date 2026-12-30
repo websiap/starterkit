@@ -35,6 +35,7 @@ export type Sort = keyof typeof SORTS
 
 export const MESSAGES = {
   missing: 'Tulisan tidak ditemukan.',
+  commentMissing: 'Komentar tidak ditemukan.',
   title: 'Judul harus 15–150 karakter.',
   question: 'Isi pertanyaan harus 20–20.000 karakter.',
   answer: 'Jawaban harus 20–20.000 karakter.',
@@ -87,7 +88,7 @@ export type QuestionList = { items: QuestionSummary[]; next: string | null }
 export type CommentView = { id: number; body: string; author: Person | null; created_at: string; mine: boolean }
 export type PostView = {
   id: number; kind: PostKind; status: PostStatus; reject_reason: string; body: string; vote_count: number; my_vote: -1 | 0 | 1
-  created_at: string; edited: boolean; author: Person | null; mine: boolean; comments: CommentView[]
+  created_at: string; edited: boolean; author: Person | null; mine: boolean; comments: CommentView[]; erased: Erased | null
   can: { edit: boolean; remove: boolean; history: boolean }
 }
 export type QuestionRef = { id: number; title: string; slug: string }
@@ -105,6 +106,14 @@ export type EditablePost = { id: number; kind: PostKind; title: string; body: st
 export type PostListItem = { id: number; kind: PostKind; status: PostStatus; reject_reason: string; excerpt: string; vote_count: number; accepted: boolean; created_at: string; question: QuestionRef }
 /** A post as a moderator reviews it. */
 export type ReviewItem = { id: number; kind: PostKind; body: string; tags: TagRef[]; author: Person | null; created_at: string; question: QuestionRef }
+/** Who erased something for good, and when. */
+export type Erased = { by: Person | null; at: string }
+/**
+ * A deleted post, or a deleted comment with the post it was under. Once erased it has no text. `comments` go with the
+ * post when it is erased; `answers` of a question stay.
+ */
+export type DeletedItem = { id: number; post: ReviewItem; comment: { id: number; body: string; author: Person | null } | null; deleted_at: string; erased: Erased | null; comments: number; answers: number }
+export type DeletedPage = { items: DeletedItem[]; next: boolean }
 export type ReportItem = { id: number; reason: ReportReason; note: string; reporter: Person | null; created_at: string; post: ReviewItem; comment: { id: number; body: string; author: Person | null } | null }
 /** `id` is null for the current version. A removed version has no text; `removed.by` is told to moderators only. */
 export type Revision = { id: number | null; title: string | null; body: string; tags: string[]; editor: Person | null; created_at: string; removed: { by: Person | null; at: string } | null }

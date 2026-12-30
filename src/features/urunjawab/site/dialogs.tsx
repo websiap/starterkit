@@ -25,7 +25,7 @@ export const openDialog = (dialog: Open) => { opener = document.activeElement; s
 
 const CONFIRM = {
   remove: { title: 'Hapus tulisan ini?', description: 'Tulisan tidak akan terlihat lagi. Moderator masih bisa memulihkannya.', label: 'Hapus', run: (id: number) => act(`posts/${id}`, 'DELETE', 'Tulisan dihapus.') },
-  removeComment: { title: 'Hapus komentar ini?', description: 'Komentar tidak bisa dipulihkan.', label: 'Hapus', run: (id: number) => act(`comments/${id}`, 'DELETE', 'Komentar dihapus.') },
+  removeComment: { title: 'Hapus komentar ini?', description: 'Komentar tidak akan terlihat lagi dan tidak bisa dipulihkan. Moderator masih bisa membacanya, dan bisa menghapusnya permanen.', label: 'Hapus', run: (id: number) => act(`comments/${id}`, 'DELETE', 'Komentar dihapus.') },
   removeVersion: {
     title: 'Hapus versi ini selamanya?', label: 'Hapus selamanya',
     description: 'Judul, isi, dan tag versi ini hilang dari database dan tidak bisa dipulihkan. Versi lain tidak berubah. Siapa yang menghapus dan kapan tetap tercatat. File backup yang sudah ada masih memuatnya.',

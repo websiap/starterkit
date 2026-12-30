@@ -1,8 +1,8 @@
 // Review of new accounts, reports, tags, and moderators (docs/urunjawab/SPEC.md, section 9). Runs only inside the
 // Durable Object. Someone who may not moderate gets the same answer as for something that does not exist.
 import {
-  LIMITS, REPORT_REASONS, fail, missing, parseTag, text,
-  type AdminSummary, type Counts, type Fail, type Moderator, type PostStatus, type ReportItem, type ReportReason, type ReviewItem, type Tag,
+  LIMITS, MESSAGES, REPORT_REASONS, fail, missing, parseTag, text,
+  type AdminSummary, type Counts, type DeletedItem, type DeletedPage, type Fail, type Moderator, type PostStatus, type ReportItem, type ReportReason, type ReviewItem, type Tag,
 } from './contract'
 import { getSetting } from '@/features/settings/read'
 import { keptBySize } from './cache'
@@ -28,8 +28,25 @@ function reviewItems(sql: SqlStorage, where: string, ...params: unknown[]): Revi
 /** Waiting posts, the longest waiting first. */
 export const queue = (sql: SqlStorage, userId: number): ReviewItem[] | Fail =>
   moderates(sql, userId) ? reviewItems(sql, "p.status = 'pending' ORDER BY p.updated_at, p.id LIMIT 50") : missing
-export const deletedPosts = (sql: SqlStorage, userId: number): ReviewItem[] | Fail =>
-  moderates(sql, userId) ? reviewItems(sql, "p.status = 'deleted' ORDER BY p.updated_at DESC, p.id DESC LIMIT 50") : missing
+
+const DELETED_PAGE = 50
+/** Deleted posts and comments, the last deleted first; what is erased comes after them, as a trace. */
+export function deletedItems(sql: SqlStorage, userId: number, page: number): DeletedPage | Fail {
+  if (!moderates(sql, userId)) return missing
+  type Row = { post_id: number; comment_id: number | null; body: string | null; author_id: number | null; at: string; erased_by: number | null; erased_at: string | null; comments: number; answers: number }
+  // Comments that were erased with their post have no line of their own.
+  const rows = sql.exec<Row>(`SELECT d.*, CASE WHEN d.comment_id IS NULL THEN (SELECT COUNT(*) FROM uj_comments WHERE post_id = d.post_id AND erased_at IS NULL) ELSE 0 END AS comments,
+      CASE WHEN d.comment_id IS NULL THEN (SELECT COUNT(*) FROM uj_posts WHERE question_id = d.post_id AND erased_at IS NULL) ELSE 0 END AS answers
+    FROM (SELECT * FROM (SELECT id AS post_id, NULL AS comment_id, NULL AS body, NULL AS author_id, updated_at AS at, erased_by, erased_at FROM uj_posts WHERE status = 'deleted'
+      UNION ALL SELECT c.post_id, c.id, c.body, c.author_id, c.deleted_at, c.erased_by, c.erased_at FROM uj_comments c JOIN uj_posts p ON p.id = c.post_id WHERE c.deleted_at IS NOT NULL AND p.erased_at IS NULL)
+      ORDER BY erased_at IS NOT NULL, at DESC, post_id DESC, comment_id DESC LIMIT ? OFFSET ?) d`, DELETED_PAGE + 1, (page - 1) * DELETED_PAGE).toArray()
+  const shown = rows.slice(0, DELETED_PAGE), person = people(sql, shown.flatMap(row => [row.author_id, row.erased_by]))
+  const items = shown.map(({ post_id, comment_id, body, author_id, at, erased_by, erased_at, comments, answers }): DeletedItem => ({
+    id: comment_id ?? post_id, post: reviewItems(sql, 'p.id = ?', post_id)[0]!, comment: comment_id === null ? null : { id: comment_id, body: body!, author: person(author_id) },
+    deleted_at: at, erased: erased_at === null ? null : { by: person(erased_by), at: erased_at }, comments, answers,
+  }))
+  return { items, next: rows.length > DELETED_PAGE }
+}
 
 export function review(storage: Storage, userId: number, id: number, decision: { approve: true } | { approve: false; reason: unknown }, now = Date.now()): { status: string } | Fail {
   const { sql } = storage, at = new Date(now).toISOString()
@@ -55,7 +72,7 @@ export function restore(storage: Storage, userId: number, id: number, now = Date
   const { sql } = storage
   return attempt(storage, () => {
     const post = postRow(sql, id)
-    if (!moderates(sql, userId) || post?.status !== 'deleted') return missing
+    if (!moderates(sql, userId) || post?.status !== 'deleted' || post.erased_at !== null) return missing
     return { status: restoreStatus(sql, post, new Date(now).toISOString()) }
   })
 }
@@ -78,6 +95,56 @@ export function removeVersion(sql: SqlStorage, userId: number, id: number, now =
   ensureProfile(sql, userId, at)
   sql.exec("UPDATE uj_revisions SET title = NULL, body = '', tags = NULL, removed_by = ?, removed_at = ? WHERE id = ?", userId, at, id)
   return { removed: true }
+}
+
+// What an erased row says in place of its text: the columns do not take an empty one.
+const ERASED = { title: 'Pertanyaan dihapus permanen', body: 'Tulisan ini dihapus permanen.', comment: 'Dihapus permanen.' }
+
+/** Empties comments, with the notes of their reports and the notifications about them. */
+function eraseComments(sql: SqlStorage, column: 'id' | 'post_id', value: number, by: number, at: string): void {
+  const these = `(SELECT id FROM uj_comments WHERE ${column} = ?)`
+  sql.exec(`UPDATE uj_reports SET note = '', handled_by = CASE status WHEN 'open' THEN ? ELSE handled_by END, handled_at = COALESCE(handled_at, ?),
+    status = CASE status WHEN 'open' THEN 'handled' ELSE status END WHERE comment_id IN ${these}`, by, at, value)
+  sql.exec(`DELETE FROM uj_notifications WHERE comment_id IN ${these}`, value)
+  sql.exec(`UPDATE uj_comments SET body = ?, deleted_at = COALESCE(deleted_at, ?), erased_by = ?, erased_at = ? WHERE ${column} = ? AND erased_at IS NULL`, ERASED.comment, at, by, at, value)
+}
+
+/**
+ * Erases a deleted post for good: its text, old versions, comments, the notes of its reports, and the tags that only it
+ * has. The emptied row stays: votes, answers, and the accepted answer point at it. The answers under a question are other
+ * people's: they stay as they are, and like those of any deleted question only moderators can open them.
+ */
+export function erasePost(storage: Storage, userId: number, id: number, now = Date.now()): { erased: true } | Fail {
+  const { sql } = storage, at = new Date(now).toISOString()
+  return attempt(storage, () => {
+    const post = postRow(sql, id)
+    if (!moderates(sql, userId) || post?.status !== 'deleted' || post.erased_at !== null) return missing
+    ensureProfile(sql, userId, at)
+    eraseComments(sql, 'post_id', id, userId, at)
+    sql.exec("UPDATE uj_reports SET note = '' WHERE post_id = ?", id)
+    sql.exec("UPDATE uj_revisions SET title = NULL, body = '', tags = NULL, removed_by = ?, removed_at = ? WHERE post_id = ? AND removed_at IS NULL", userId, at, id)
+    // Nobody can follow them any more, those about the answers of an erased question included.
+    sql.exec('DELETE FROM uj_notifications WHERE post_id = ?1 OR post_id IN (SELECT id FROM uj_posts WHERE question_id = ?1)', id)
+    if (post.kind === 'question') {
+      sql.exec(`DELETE FROM uj_tags WHERE id IN (SELECT tag_id FROM uj_question_tags WHERE question_id = ?1)
+        AND NOT EXISTS (SELECT 1 FROM uj_question_tags WHERE tag_id = uj_tags.id AND question_id != ?1)`, id)
+      sql.exec('DELETE FROM uj_question_tags WHERE question_id = ?', id)
+      sql.exec("UPDATE uj_questions SET title = ?, slug = 'dihapus' WHERE post_id = ?", ERASED.title, id)
+    }
+    sql.exec("UPDATE uj_posts SET body = ?, reject_reason = '', erased_by = ?, erased_at = ? WHERE id = ?", ERASED.body, userId, at, id)
+    return { erased: true }
+  })
+}
+
+/** Erases a deleted comment for good; the emptied row keeps who did it and when. */
+export function eraseComment(storage: Storage, userId: number, id: number, now = Date.now()): { erased: true } | Fail {
+  const { sql } = storage, at = new Date(now).toISOString()
+  return attempt(storage, () => {
+    if (!moderates(sql, userId) || !sql.exec('SELECT 1 FROM uj_comments WHERE id = ? AND deleted_at IS NOT NULL AND erased_at IS NULL', id).toArray().length) return fail(MESSAGES.commentMissing, 404)
+    ensureProfile(sql, userId, at)
+    eraseComments(sql, 'id', id, userId, at)
+    return { erased: true }
+  })
 }
 
 // ---- Reports ----

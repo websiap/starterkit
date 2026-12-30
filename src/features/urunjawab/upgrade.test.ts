@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { expect, it } from 'vitest'
 import { applyMigrations, migrations } from '@/server/migrations'
 import { history, search } from './queries'
-import { removeVersion, restore, review } from './moderation'
+import { deletedItems, eraseComment, erasePost, removeVersion, restore, review } from './moderation'
 import { tablesWith } from './test-helpers'
 
 // A database made by 0.1.1 (tag urunjawab/v0.1.1; its last migration of this plugin is `urunjawab_0007_rate`), with a row
@@ -21,12 +21,14 @@ function fill(storage: DurableObjectStorage) {
   post(2, 'answer', 1, 'Jawaban yang tayang sejak awal.', 'published')
   post(3, 'question', null, 'Pertanyaan yang sudah dihapus dulu.', 'deleted')
   post(4, 'question', null, 'Pertanyaan yang ditolak moderator.', 'rejected', 'Kurang jelas.')
+  post(6, 'question', null, 'Pertanyaan terhapus dengan 字仮名 di dalamnya.', 'deleted')
   post(5, 'question', null, 'Pertanyaan yang masih menunggu.', 'pending')
   sql.exec(`INSERT INTO uj_questions (post_id, title, slug, listed, answer_count, accepted_answer_id, hot, created_at) VALUES (1, 'Judul pertanyaan pertama', 'judul-pertanyaan-pertama', 1, 1, 2, 3.5, '${AT}'),
-    (3, 'Judul pertanyaan ketiga', 'judul', 0, 0, NULL, 0, '${AT}'), (4, 'Judul pertanyaan keempat', 'judul', 0, 0, NULL, 0, '${AT}'), (5, 'Judul pertanyaan kelima', 'judul', 0, 0, NULL, 0, '${AT}')`)
+    (3, 'Judul pertanyaan ketiga', 'judul', 0, 0, NULL, 0, '${AT}'), (4, 'Judul pertanyaan keempat', 'judul', 0, 0, NULL, 0, '${AT}'), (5, 'Judul pertanyaan kelima', 'judul', 0, 0, NULL, 0, '${AT}'), (6, 'Judul pertanyaan 字仮名', 'judul', 0, 0, NULL, 0, '${AT}')`)
   sql.exec("INSERT INTO uj_tags (id, slug, name, description, question_count) VALUES (1, 'tanggal', 'Tanggal', 'Hari dan jam.', 1); INSERT INTO uj_question_tags (question_id, tag_id) VALUES (1, 1), (3, 1)")
   sql.exec(`INSERT INTO uj_votes (post_id, voter_id, value, created_at) VALUES (1, 1, 1, '${AT}')`)
   sql.exec(`INSERT INTO uj_comments (id, post_id, author_id, body, created_at) VALUES (1, 1, 1, 'Komentar', '${AT}')`)
+  sql.exec(`INSERT INTO uj_comments (id, post_id, author_id, body, created_at, deleted_at) VALUES (2, 1, 2, 'Komentar 字仮名', '${AT}', '${AT}')`)
   sql.exec(`INSERT INTO uj_revisions (id, post_id, editor_id, title, body, tags, created_at) VALUES (1, 1, 2, 'Judul pertanyaan lama', 'Nomor saya ${WORD} yang lama.', '["Tanggal"]', '${AT}'), (2, 1, 1, 'Judul pertanyaan lama', 'Versi di tengah tanpa nomor.', '["Tanggal"]', '${AT}')`)
   sql.exec(`INSERT INTO uj_notifications (user_id, kind, post_id, comment_id, actor_id, created_at) VALUES (2, 'comment', 1, 1, 1, '${AT}')`)
   sql.exec(`INSERT INTO uj_reports (post_id, reporter_id, reason, note, status, handled_by, created_at, handled_at) VALUES (1, 2, 'other', 'Catatan', 'dismissed', 1, '${AT}', '${AT}')`)
@@ -65,4 +67,13 @@ it('upgrades a database of 0.1.1 with all its rows', () => runInDurableObject(en
   expect(removeVersion(sql, 1, 1)).toEqual({ removed: true })
   expect(tablesWith(sql, WORD)).toEqual([])
   expect(history(sql, 2, 1)).toMatchObject({ revisions: [{ id: null, removed: null }, { id: 2, body: 'Versi di tengah tanpa nomor.', removed: null }, { id: 1, title: null, body: '', removed: { by: null } }] })
+
+  // What 0.1.1 deleted can be found and erased, comments too.
+  expect(tablesWith(sql, '字仮名')).toEqual(['uj_comments', 'uj_posts', 'uj_questions'])
+  const deleted = deletedItems(sql, 1, 1)
+  if ('error' in deleted) throw new Error(deleted.error)
+  expect(deleted.items.map(item => [item.comment !== null, item.id])).toEqual([[false, 6], [true, 2]])
+  expect([erasePost(storage, 1, 6), eraseComment(storage, 1, 2)]).toEqual([{ erased: true }, { erased: true }])
+  expect(tablesWith(sql, '字仮名')).toEqual([])
+  expect(sql.exec('PRAGMA foreign_key_check').toArray()).toEqual([])
 }))

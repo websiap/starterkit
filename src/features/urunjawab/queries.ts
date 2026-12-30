@@ -125,22 +125,23 @@ function postViews(sql: SqlStorage, viewer: Viewer | null, posts: PostRow[]): Po
   const edited = new Set(sql.exec<{ post_id: number }>(`SELECT DISTINCT post_id FROM uj_revisions WHERE post_id IN (${marks(ids)})`, ...ids).toArray().map(row => row.post_id))
   const votes = new Map(viewer ? sql.exec<{ post_id: number; value: number }>(`SELECT post_id, value FROM uj_votes WHERE voter_id = ? AND post_id IN (${marks(ids)})`, viewer.id, ...ids)
     .toArray().map(row => [row.post_id, row.value as 1 | -1]) : [])
-  const person = people(sql, [...posts, ...comments].map(row => row.author_id))
+  const person = people(sql, [...[...posts, ...comments].map(row => row.author_id), ...posts.map(post => post.erased_by)])
   const mine = (row: { author_id: number | null }) => viewer !== null && row.author_id === viewer.id
   return posts.map(post => ({
     id: post.id, kind: post.kind, status: post.status, reject_reason: post.reject_reason, body: post.body, vote_count: post.vote_count, my_vote: votes.get(post.id) ?? 0,
     created_at: post.created_at, edited: edited.has(post.id), author: person(post.author_id), mine: mine(post),
+    erased: post.erased_at === null ? null : { by: person(post.erased_by), at: post.erased_at },
     comments: comments.filter(comment => comment.post_id === post.id).map((comment): CommentView => ({
       id: comment.id, body: comment.body, author: person(comment.author_id), created_at: comment.created_at, mine: mine(comment),
     })),
-    can: { edit: canEdit(viewer, post), remove: canRemove(viewer, post), history: edited.has(post.id) && viewer?.rights.approved === true },
+    can: { edit: canEdit(viewer, post), remove: canRemove(viewer, post), history: post.erased_at === null && edited.has(post.id) && viewer?.rights.approved === true },
   }))
 }
 
 /** Every version of a post, the current one first. Each names who made that version, and when. */
 export function history(sql: SqlStorage, userId: number, id: number): RevisionPage | Fail {
   const viewer = viewerOf(sql, userId), post = postRow(sql, id)
-  if (!viewer?.rights.approved || !post || !canSee(sql, viewer, post)) return missing
+  if (!viewer?.rights.approved || !post || post.erased_at !== null || !canSee(sql, viewer, post)) return missing
   type Row = { id: number; editor_id: number | null; title: string | null; body: string; tags: string | null; created_at: string; removed_by: number | null; removed_at: string | null }
   const old = sql.exec<Row>('SELECT id, editor_id, title, body, tags, created_at, removed_by, removed_at FROM uj_revisions WHERE post_id = ? ORDER BY id', id).toArray()
   const question = questionRef(sql, questionIdOf(post))

@@ -166,4 +166,15 @@ export const migrations: Migration[] = [
     name: 'urunjawab_0009_deleted_from',
     sql: "ALTER TABLE uj_posts ADD COLUMN deleted_from TEXT CHECK(deleted_from IN ('pending', 'published', 'rejected'));",
   },
+  {
+    // An erased post or comment keeps its row, without the text, for what points at it and for who erased it and when.
+    name: 'urunjawab_0010_erased',
+    sql: `ALTER TABLE uj_posts ADD COLUMN erased_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE uj_posts ADD COLUMN erased_at TEXT;
+  CREATE INDEX uj_posts_eraser ON uj_posts(erased_by) WHERE erased_by IS NOT NULL;
+  ALTER TABLE uj_comments ADD COLUMN erased_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE uj_comments ADD COLUMN erased_at TEXT;
+  CREATE INDEX uj_comments_eraser ON uj_comments(erased_by) WHERE erased_by IS NOT NULL;
+  CREATE INDEX uj_comments_deleted ON uj_comments(deleted_at) WHERE deleted_at IS NOT NULL;`,
+  },
 ]

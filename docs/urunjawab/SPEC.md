@@ -55,7 +55,7 @@ Starter roles stay `admin` and `member`. Moderator is a flag this plugin keeps. 
 | Visitor (no session) | Published questions, answers, comments, tags, profiles | Nothing |
 | New member (not yet approved) | The above, and their own waiting or rejected posts | Asks and answers (each waits for review, at most 3 waiting), edits their own waiting or rejected posts, reports |
 | Member (approved) | Same, plus edit history | Asks, answers, comments, votes; edits and deletes their own; accepts an answer to their question; more by level (section 8) |
-| Moderator | Everything published, waiting, rejected, or deleted; reports | Reviews, edits, closes, deletes and restores any post or comment, manages tags, withdraws an account's approval |
+| Moderator | Everything published, waiting, rejected, or deleted; reports | Reviews, edits, closes, deletes, restores, and erases any post (comments: deletes and erases), manages tags, withdraws an account's approval |
 | Admin | Everything | All a moderator does; settings, accounts, moderators |
 
 - **Approval**: an account becomes approved when a moderator approves its first post. Admins and moderators count as approved.
@@ -74,7 +74,7 @@ Ids are integers. Times are ISO strings in UTC. Text is stored as Markdown and r
 
 ### `uj_posts` (questions and answers)
 
-`id`, `kind` (`question`|`answer`), `question_id` NULL (answers only), `author_id` NULL (set null), `body`, `status` (`pending`|`published`|`rejected`|`deleted`), `reject_reason`, `deleted_from` NULL (the status before a deletion), `vote_count`, `created_at`, `updated_at`, `edited_by` NULL.
+`id`, `kind` (`question`|`answer`), `question_id` NULL (answers only), `author_id` NULL (set null), `body`, `status` (`pending`|`published`|`rejected`|`deleted`), `reject_reason`, `deleted_from` NULL (the status before a deletion), `vote_count`, `created_at`, `updated_at`, `edited_by` NULL, `erased_by` NULL (set null), `erased_at` NULL.
 
 One table for both, so votes, comments, revisions, reports, review, and search each point to one place.
 
@@ -92,7 +92,9 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 
 ### `uj_comments`
 
-`id`, `post_id`, `author_id` NULL (set null), `body`, `created_at`, `deleted_at` NULL.
+`id`, `post_id`, `author_id` NULL (set null), `body`, `created_at`, `deleted_at` NULL, `erased_by` NULL (set null), `erased_at` NULL.
+
+An erased post or comment (section 9) keeps its row with a fixed text in place of its own.
 
 ### `uj_revisions`
 
@@ -189,7 +191,7 @@ Withdrawing a vote or acceptance takes its points back, and so does deleting the
 
 ## 9. Moderation
 
-`/app/moderasi` has three tabs: `Antrean`, `Laporan`, and `Dihapus` (deleted posts, each with `Pulihkan`).
+`/app/moderasi` has three tabs: `Antrean`, `Laporan`, and `Dihapus` (deleted posts and comments, 50 per page, the last deleted first; posts have `Pulihkan`, all have `Hapus permanen`).
 
 - **Review queue**: waiting posts, oldest first. `Setujui` publishes the post and approves the account; the account's other waiting posts stay in the queue. `Tolak` needs a reason (5–300 characters: "Tulis alasan penolakan."), which the author sees; editing a rejected post sends it back to the queue.
 - A new account may have 3 posts waiting: "Tunggu tulisanmu yang lain ditinjau dulu."
@@ -197,6 +199,10 @@ Withdrawing a vote or acceptance takes its points back, and so does deleting the
 - After sending, the author reads "Tulisanmu menunggu ditinjau moderator." and finds it in `/app/tulisan`.
 - **Reports**: any signed-in member reports a post or comment, once while it is open: "Kamu sudah melaporkan ini." A moderator deletes the content, or dismisses the report. Reports never hide content by themselves.
 - **Removing an old version**: in the history, a moderator erases one old version for good ("Hapus versi ini", after a confirmation). Its title, body, and tags leave the database, the search index, and the caches; the history keeps when it was removed, and shows moderators who did it. Its author cannot do it alone, because that could hide abuse: they ask through a report ("Minta ke moderator"). The current version is edited, not removed. Backup files made before still hold the text, and so does Cloudflare's own 30-day recovery of the database.
+- **Erasing for good**: `Hapus permanen` is a second step, only for something already deleted, for admins and moderators. The author, members, and visitors get the answer of something missing.
+  - A post loses its body, title, reason of rejection, old versions, the comments under it (other people's too), the notes of its reports, notifications about it, and the tags that no other question has. A comment loses its text and the notes of its reports. The dialog says what goes and how many comments.
+  - The answers under an erased question are other people's: they stay stored as they were, with their votes and points, and are not public, as under any deleted question. Only moderators open that page, to delete and erase an answer when needed. The dialog says so.
+  - The emptied row stays, because votes, answers, and the accepted answer point at it; it holds who erased it and when, which `Dihapus` shows after everything else. It cannot be restored.
 - **Closing**: a reason is required ("Pilih alasan menutup."); `duplicate` also needs the other question, which must be published and not this one: "Pilih pertanyaan lain yang sama." The page shows the reason and the link.
 - **Tags** (`/app/moderasi/tag`): rename, describe, merge into another tag ("Pilih tag tujuan."), delete one that no question uses ("Tag masih dipakai pertanyaan."). A name has 2–35 characters ("Nama tag harus 2–35 karakter.") and is unique ("Nama tag sudah dipakai. Gabungkan kalau maksudnya sama.").
 - **Moderators** (`/admin/moderator`): an admin adds or removes them. Making someone a moderator also approves the account, and the approval stays when the role ends.
@@ -283,6 +289,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-29 | A moderator removes an old version: its text is in no table, index, page, or cache; the time and the moderator stay. Its author and other members get 404, and the author is told how to ask. |
 | TC-30 | Restoring a rejected or waiting post makes it rejected or waiting again, not published; one deleted by 0.1.1 waits for review. |
 | TC-31 | While no tag exists, a new member asks without one; once there is a tag, a question needs one. Members without the right still cannot make a tag. |
+| TC-32 | Erasing a deleted question, answer, or comment leaves its text in no table, index, page, or cache; answers of others stay and are public nowhere; votes, points, counts, and unread notifications stay right; the trace names who and when. Everyone but moderators gets 404 (a visitor 401), and so does a moderator for something not deleted or already erased. |
 | TC-28 | Browser: ask, get approved, answer, vote, and accept, at desktop width and at 360 px. |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px.

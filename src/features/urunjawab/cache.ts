@@ -21,8 +21,8 @@ const PRIVATE_WRITES = new Set([
 ])
 export function clearCache(sql: SqlStorage, method: string): void {
   if (!PRIVATE_WRITES.has(method)) caches.delete(sql)
-  // The kept sitemap may still hold the address made from a removed title.
-  if (method === 'urunjawabRemoveVersion') kept.delete(sql)
+  // The kept sitemap may still hold the address made from an erased title.
+  if (method === 'urunjawabRemoveVersion' || method === 'urunjawabErasePost') kept.delete(sql)
 }
 
 const HOUR = 60 * 60 * 1000

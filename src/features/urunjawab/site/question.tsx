@@ -26,7 +26,7 @@ function Actions({ post, data, next }: Of & { post: PostView }) {
   return <div class="-ml-2 flex flex-wrap">
     {post.can.edit && <a class={ACTION} href={`/tanya?sunting=${post.id}`} data-edit={post.id}><Icon name="pencil" />Sunting</a>}
     {post.can.remove && act('trash', 'Hapus', { 'data-remove': post.id })}
-    {post.status === 'deleted' && rights?.moderate && act('undo', 'Pulihkan', { 'data-restore': post.id })}
+    {post.status === 'deleted' && !post.erased && rights?.moderate && act('undo', 'Pulihkan', { 'data-restore': post.id })}
     {post.kind === 'question' && rights?.close && post.status === 'published' && (question.closed_reason
       ? act('unlock', 'Buka lagi', { 'data-reopen': post.id }) : act('lock', 'Tutup', { 'data-close': post.id }))}
     {!post.mine && post.status === 'published' && act('flag', 'Laporkan', { 'data-report-post': post.id })}
@@ -66,6 +66,7 @@ function Comments({ post, data, next }: Of & { post: PostView }) {
 function Notice({ post }: { post: PostView }) {
   if (post.status === 'pending') return <p class="mb-3 rounded-lg bg-warning/10 px-3 py-2 text-sm">Menunggu ditinjau moderator. Baru kamu dan moderator yang bisa melihatnya.</p>
   if (post.status === 'rejected') return <p class="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm"><b>Ditolak moderator.</b> {post.reject_reason} Sunting untuk mengirimnya lagi.</p>
+  if (post.erased) return <p class="mb-3 rounded-lg bg-muted px-3 py-2 text-sm">Dihapus permanen oleh <Author person={post.erased.by} />, <Ago at={post.erased.at} />. Hanya moderator yang bisa membuka halaman ini, untuk memeriksa jawaban yang masih tersimpan di bawahnya.</p>
   if (post.status === 'deleted') return <p class="mb-3 rounded-lg bg-muted px-3 py-2 text-sm">Tulisan ini dihapus. Hanya moderator yang bisa melihatnya.</p>
   return null
 }
@@ -104,7 +105,7 @@ export function QuestionBody({ data }: { data: QuestionPage }) {
         ? <>Lihat <a class={LINK} href={questionPath(question.duplicate_of)}>{question.duplicate_of.title}</a></> : 'Pertanyaan ini tidak menerima jawaban baru.'}</p>}
       <div class="flex gap-3 py-6 sm:gap-5"><Votes post={question} data={data} next={next} /><div class="min-w-0 flex-1">
         <Notice post={question} />
-        <Body post={question} />
+        {!question.erased && <Body post={question} />}
         <div class="mt-4 flex flex-wrap items-center justify-between gap-3"><Actions post={question} data={data} next={next} /><Byline post={question} verb="bertanya" /></div>
         <Comments post={question} data={data} next={next} />
       </div></div>

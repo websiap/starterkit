@@ -14,7 +14,7 @@ import { ensureProfile, viewerOf, type Viewer } from './viewer'
 export type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 export type PostRow = {
   id: number; kind: PostKind; question_id: number | null; author_id: number | null; body: string; status: PostStatus; reject_reason: string; deleted_from: Exclude<PostStatus, 'deleted'> | null
-  vote_count: number; created_at: string; updated_at: string; edited_by: number | null
+  vote_count: number; created_at: string; updated_at: string; edited_by: number | null; erased_by: number | null; erased_at: string | null
 }
 export type QuestionRow = {
   post_id: number; title: string; slug: string; listed: number; answer_count: number; accepted_answer_id: number | null

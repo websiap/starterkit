@@ -75,7 +75,7 @@ export function removeComment(storage: Storage, userId: number, id: number, now 
   return attempt(storage, () => {
     const viewer = viewerOf(sql, userId)
     const row = sql.exec<{ author_id: number | null }>('SELECT author_id FROM uj_comments WHERE id = ? AND deleted_at IS NULL', id).toArray()[0]
-    if (!viewer || !row || !(viewer.moderator || row.author_id === viewer.id)) return fail('Komentar tidak ditemukan.', 404)
+    if (!viewer || !row || !(viewer.moderator || row.author_id === viewer.id)) return fail(MESSAGES.commentMissing, 404)
     sql.exec('UPDATE uj_comments SET deleted_at = ? WHERE id = ?', at, id)
     sql.exec("UPDATE uj_reports SET status = 'handled', handled_by = ?, handled_at = ? WHERE comment_id = ? AND status = 'open'", viewer.id, at, id)
     return { deleted: true }

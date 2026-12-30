@@ -12,12 +12,13 @@ import { Textarea } from '@/ui/components/textarea'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { toast } from 'sonner'
-import { LIMITS, REPORT_REASONS, RESTORED, postPath, type ReportItem, type ReviewItem } from '../contract'
+import { LIMITS, REPORT_REASONS, RESTORED, postPath, type DeletedItem, type DeletedPage, type ReportItem, type ReviewItem } from '../contract'
+import { nf } from '../format'
 import { Ago, Author, Post, run } from './parts'
 import { useCounts } from './session'
 import { LINK } from './styles'
 
-const TABS = { antrean: { label: 'Antrean', url: 'queue', empty: 'Tidak ada tulisan yang menunggu' }, laporan: { label: 'Laporan', url: 'reports', empty: 'Tidak ada laporan terbuka' }, dihapus: { label: 'Dihapus', url: 'deleted', empty: 'Belum ada tulisan yang dihapus' } } as const
+const TABS = { antrean: { label: 'Antrean', url: 'queue', empty: 'Tidak ada tulisan yang menunggu' }, laporan: { label: 'Laporan', url: 'reports', empty: 'Tidak ada laporan terbuka' }, dihapus: { label: 'Dihapus', url: 'deleted', empty: 'Belum ada tulisan atau komentar yang dihapus' } } as const
 type Tab = keyof typeof TABS
 const MOD = '/api/urunjawab/mod'
 
@@ -27,12 +28,12 @@ export default function Moderation() {
   const [params, setParams] = useSearchParams()
   const wanted = params.get('tab') ?? 'antrean'
   const tab: Tab = Object.hasOwn(TABS, wanted) ? wanted as Tab : 'antrean'
-  const { data, error } = useQuery<{ items: (ReviewItem | ReportItem)[] }>({ queryKey: [`${MOD}/${TABS[tab].url}`] })
+  const { data, error } = useQuery<{ items: (ReviewItem | ReportItem)[] }>({ queryKey: [`${MOD}/${TABS[tab].url}`], enabled: tab !== 'dihapus' })
   return <div className="space-y-6">
     <PageHeader title="Antrean & laporan" description="Tinjau tulisan akun baru dan laporan anggota. Yang paling lama menunggu di atas." />
     <Tabs value={tab} onValueChange={value => setParams(value === 'antrean' ? {} : { tab: value }, { replace: true })}><TabsList>{Object.entries(TABS).map(([id, { label }]) => <TabsTrigger key={id} value={id}>{label}{counts[id] !== undefined && <span className="text-muted-foreground tabular-nums">{counts[id]}</span>}</TabsTrigger>)}</TabsList></Tabs>
     {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
-    {data && (data.items.length ? <div className="max-w-3xl space-y-4">{data.items.map(item => tab === 'laporan' ? <Report key={item.id} report={item as ReportItem} /> : tab === 'dihapus' ? <Deleted key={item.id} post={item as ReviewItem} /> : <Waiting key={item.id} post={item as ReviewItem} />)}
+    {tab === 'dihapus' ? <DeletedList page={Math.max(1, Number(params.get('halaman')) || 1)} onPage={page => setParams({ tab, ...(page > 1 ? { halaman: String(page) } : {}) })} /> : data && (data.items.length ? <div className="max-w-3xl space-y-4">{data.items.map(item => tab === 'laporan' ? <Report key={item.id} report={item as ReportItem} /> : <Waiting key={item.id} post={item as ReviewItem} />)}
       {data.items.length === 50 && <p className="text-sm text-muted-foreground">Menampilkan 50 pertama.</p>}</div>
       : <EmptyState className="max-w-3xl" icon={ShieldCheck} title={TABS[tab].empty} />)}
   </div>
@@ -69,7 +70,40 @@ function Report({ report: { id, reason, note, reporter, created_at, post, commen
       <Button variant="outline" disabled={busy} onClick={() => send(`reports/${id}`, 'POST', 'Laporan diabaikan.', {})}>Abaikan laporan</Button></div>
   </Card>
 }
-function Deleted({ post }: { post: ReviewItem }) {
+function DeletedList({ page, onPage }: { page: number; onPage: (page: number) => void }) {
+  const { data, error } = useQuery<DeletedPage>({ queryKey: [`${MOD}/deleted?halaman=${page}`] })
+  if (error) return <p role="alert" className="text-sm text-destructive">{error.message}</p>
+  if (!data) return null
+  if (!data.items.length && page === 1) return <EmptyState className="max-w-3xl" icon={ShieldCheck} title={TABS.dihapus.empty} />
+  return <div className="max-w-3xl space-y-4">
+    {data.items.map(item => <Deleted key={`${item.comment ? 'komentar' : 'tulisan'}-${item.id}`} item={item} />)}
+    {(page > 1 || data.next) && <div className="flex items-center gap-2 text-sm">{page > 1 && <Button variant="outline" onClick={() => onPage(page - 1)}>Sebelumnya</Button>}
+      <span className="text-muted-foreground">Halaman {page}</span>{data.next && <Button variant="outline" onClick={() => onPage(page + 1)}>Berikutnya</Button>}</div>}
+  </div>
+}
+function Deleted({ item: { id, post, comment, deleted_at, erased, comments, answers } }: { item: DeletedItem }) {
   const { busy, send } = useSend()
-  return <Card><Post post={post} /><Button variant="outline" disabled={busy} onClick={() => send(`posts/${post.id}/restore`, 'POST', ({ status }: { status: keyof typeof RESTORED }) => RESTORED[status], {})}><Undo2 />Pulihkan</Button></Card>
+  const [erasing, setErasing] = useState(false)
+  const question = !comment && post.kind === 'question'
+  const what = comment ? 'Komentar' : question ? 'Pertanyaan' : 'Jawaban'
+  if (erased) return <Card><p className="text-sm text-muted-foreground"><b className="font-medium text-foreground">{what}</b> dihapus permanen oleh <Author person={erased.by} />, <Ago at={erased.at} />.
+    {question && answers > 0 && <> <a className={LINK} href={postPath(post)}>Lihat {nf(answers)} jawaban yang masih tersimpan</a></>}</p></Card>
+  // What is lost, and what is not, before it cannot be undone.
+  const lost = comment ? ['Isi komentar dan keterangan laporannya hilang dari database.'] : [
+    question ? 'Judul, isi, semua versi lama, keterangan laporan, dan tag yang hanya dipakai pertanyaan ini hilang dari database.' : 'Isi, semua versi lama, dan keterangan laporannya hilang dari database.',
+    ...(comments ? [`${nf(comments)} komentar di bawahnya ikut hilang, termasuk komentar orang lain.`] : []),
+    ...(question && answers ? [`${nf(answers)} jawaban di bawahnya tidak ikut dihapus. Jawaban itu tetap tersimpan, tetapi tidak tayang lagi. Hanya moderator yang bisa membukanya.`] : []),
+  ]
+  return <Card>
+    {comment ? <div className="space-y-3"><p className="text-sm text-muted-foreground">Komentar oleh <Author person={comment.author} /> pada <a className={LINK} href={postPath(post)}>{post.question.title}</a></p><p className="text-sm break-words whitespace-pre-line">{comment.body}</p></div>
+      : <Post post={post} />}
+    <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+      {!comment && <Button variant="outline" disabled={busy} onClick={() => send(`posts/${id}/restore`, 'POST', ({ status }: { status: keyof typeof RESTORED }) => RESTORED[status], {})}><Undo2 />Pulihkan</Button>}
+      <Button variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setErasing(true)}><Trash2 />Hapus permanen</Button>
+      <span className="ml-auto text-xs text-muted-foreground">Dihapus <Ago at={deleted_at} /></span></div>
+    <ConfirmDialog open={erasing} onOpenChange={setErasing} title={`Hapus ${what.toLowerCase()} ini selamanya?`} description="Ini tidak bisa dibatalkan atau dipulihkan." confirmLabel="Hapus permanen" destructive
+      onConfirm={async () => { await request(`${MOD}/${comment ? 'comments' : 'posts'}/${id}`, 'DELETE'); toast.success(`${what} dihapus permanen.`) }}>
+      <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">{[...lost, 'Siapa yang menghapus dan kapan tetap tercatat.', 'File backup yang sudah ada masih memuat teksnya.'].map(line => <li key={line}>{line}</li>)}</ul>
+    </ConfirmDialog>
+  </Card>
 }
