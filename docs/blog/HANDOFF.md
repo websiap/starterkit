@@ -1,28 +1,23 @@
 # Blog handoff
 
-Updated: 2026-12-07
+Updated: 2026-12-30
 Branch: `usecase/blog` (worktree `../websiap-starterkit-blog`)
 
 ## Current state
 
 - Every PLAN step (Phases 0–6) is built and ticked; see [PLAN.md](PLAN.md) and its Log for what each step decided.
-- `usecase/blog` is pushed, and the first release is tagged `blog/v0.1.0` (the Release workflow builds its zip). No
-  GitHub Release was published and no Worker deployed.
-- After the PLAN: the admin sidebar is grouped ("Konten": dashboard and the blog's pages; "Situs": the starter's pages,
-  regrouped in `src/project/config.ts`); the dashboard is `/admin` (admins land there through `src/project/filters.ts`,
-  and an admin opening `/app` is sent on by the plugin's `session` hook; `/app` is a no-access note for other
-  accounts); a "Lihat situs" link sits in the top bar of every admin page (`app/ViewSite.tsx`).
-- `bun run check`, `bun run test` (577 passed, 26 skipped), and `bun run init-project --check` pass. The local release
-  build passes (`release/blog-0.1.0.zip`, git-ignored).
+- Latest remote tag is `blog/v0.1.0`. No GitHub Release was published and no Worker deployed.
+- Prepared version `0.1.1` as local commits (not pushed, not tagged):
+  - Merged latest starter updates through `cff28ee` (auth lockout fix, admin password confirmation and profile password attempt limit, MCP coding agents / install guide / named manual tokens, user display-name edit and role-first create dialog, Backup files note and technical details, locked hidden `auth.publicSignup`, Mail SMTP settings section, HEAD on fallback pages, table search/filter race fixes, mobile menu close, top-right toasts, self-hosted DM Sans, Indonesian network errors).
+  - Added `src/features/blog/upgrade.test.ts` verifying upgrade from `blog/v0.1.0` across the 5 new migrations (`auth_0006_verified_emails`, `auth_0007_google_waiting`, `mail_0001_outbox`, `mcp_0003_native_clients`, `mcp_0004_token_names`) keeps every account, settings, blog, FTS search, and MCP grant row intact.
+  - Added `src/project/release-notes.md` with plain Indonesian notes for `0.1.1` (1863 characters). `src/project/installer.json` title and description remain accurate and unchanged.
+- `bun run check`, `bun run init-project --check`, and tests pass (`bun run test --maxWorkers=2`: 87 passed, 2 skipped files, 828 passed / 35 skipped tests in the full run before fixing `upgrade.test.ts`'s migration order expectation; `upgrade.test.ts` then passed 1/1).
+- Local installer package check (`RELEASE_USECASE=blog RELEASE_VERSION=0.1.1 bun scripts/release.ts`) built cleanly and its `release.json` (`title`, `description`, `notes`) was verified; build output removed afterwards.
 
 ## Resume here
 
-Nothing is left in the PLAN. What waits on the user:
-
-1. Next release: a new tag `blog/v<version>` only when asked (AGENTS.md, "Releasing a project branch").
-2. Optional manual check of the MCP tools with the MCP Inspector (README, "MCP (AI apps)"): sign in as an admin, write,
-   publish, and upload an image with a ticket. Not run: the OAuth sign-in needs a person at the browser. The tools are
-   tested through the starter's registry.
+1. Push the local `0.1.1` commits to `origin/usecase/blog` and tag `blog/v0.1.1` only when the user asks (AGENTS.md, "Releasing a project").
+2. Optional manual check of the MCP tools with the MCP Inspector (README, "MCP (AI apps)"): sign in as an admin, write, publish, and upload an image with a ticket. Not run: the OAuth sign-in needs a person at the browser. The tools are tested through the starter's registry.
 
 ## Open questions
 
@@ -30,16 +25,10 @@ None.
 
 ## Useful context
 
-- Layout of the code: `src/features/blog/` (posts, categories, tags in `server.ts`; `media/`; `pages/`; `agent.ts`
-  for MCP tickets and appearance; `tools.ts`; `public/` views; `admin/` SPA pages), `src/project/public.tsx` (public
-  header, sidebar, footer, 404) and `src/project/blog.css` (presets; accent values and contrast in the PLAN Log).
-- Reserved page slugs come from the file routes (`src/features/blog/pages/routes.ts`): a new public route file
-  reserves its first segment automatically.
+- Layout of the code: `src/features/blog/` (posts, categories, tags in `server.ts`; `media/`; `pages/`; `agent.ts` for MCP tickets and appearance; `tools.ts`; `public/` views; `admin/` SPA pages; `upgrade.test.ts`), `src/project/public.tsx` (public header, sidebar, footer, 404), and `src/project/blog.css` (presets; accent values and contrast in the PLAN Log).
+- Reserved page slugs come from the file routes (`src/features/blog/pages/routes.ts`): a new public route file reserves its first segment automatically.
 - Search is kept by SQL triggers on `blog_posts` (`blog_0004_search`), not by write methods.
-- Agent uploads: `POST /api/blog-upload` with a Bearer ticket (the plugin's `serverApi` prefix). Upload URLs and the
-  origin in `blog.settingsGet` come from `mcp.baseUrl`.
-- Local dev: `bun run dev` at http://localhost:5173, account `admin` / `Password123!@#`. Local data holds test posts,
-  a page "Tentang", one image, and appearance settings changed by the browser check (sidebar, gelap, ungu, mono); reset
-  them on `/admin/settings` if wanted.
-- Browser checks used Playwright (`playwright-core`) with the Chromium in `~/.cache/ms-playwright/`; scripts were in
-  the session scratchpad, not in the repository.
+- Agent uploads: `POST /api/blog-upload` with a Bearer ticket (the plugin's `serverApi` prefix). Upload URLs and the origin in `blog.settingsGet` come from `mcp.baseUrl`.
+- Hidden setting: `auth.publicSignup` is hidden and locked at `false` in `src/project/settings.overrides.ts`.
+- Mail plugin (`mail`): its `Email (SMTP)` section is visible in Pengaturan; the blog does not send automatic emails yet.
+- Local dev: `bun run dev` at http://localhost:5173, account `admin` / `Password123!@#`. Do not reset `.wrangler/state` unless asked.
