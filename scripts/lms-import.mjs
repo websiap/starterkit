@@ -7,7 +7,8 @@
 //
 // --dry-run reads and checks everything and prints counts; it sends nothing. The signed-in account must be an admin
 // (the one created on /setup). Accounts that already exist are left alone. Temporary passwords go to --out only
-// (mode 600, outside this repository): usernames and passwords are never printed.
+// (mode 600, outside this repository): usernames and passwords are never printed. A new admin account asks for the
+// signed-in admin's own password again (setting auth.confirmAdminChanges): the script sends LMS_ADMIN_PASSWORD.
 import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -78,10 +79,12 @@ bundle.notes = all(`SELECT n.enrollment_id, n.note, n.updated_at, l.slug AS less
   .filter((row) => enrollmentIds.has(row.enrollment_id) && row.note.trim())
   .map((row) => ({ username: row.username, course: courseSlug.get(row.course_id), lesson: row.lesson, note: row.note, updated_at: iso(row.updated_at) }))
 
-// The accounts that matter: every admin, and every member with an enrollment in an imported course.
+// The accounts that matter: every admin, and every member with an enrollment in an imported course. Admins come first:
+// only they need the password again, so a refusal stops the run before any member is made.
 const enrolledNames = new Set(bundle.enrollments.map((row) => row.username.toLowerCase()))
 const accounts = all('SELECT username, role FROM users').filter((user) => user.role === 'admin' || enrolledNames.has(user.username.toLowerCase()))
   .map((user) => ({ username: user.username, role: user.role === 'admin' ? 'admin' : 'member' }))
+  .sort((a, b) => Number(b.role === 'admin') - Number(a.role === 'admin'))
 db.close()
 
 const checked = parseBundle(bundle)
@@ -120,7 +123,10 @@ for (const account of accounts) {
   if (found.status !== 200) throw new Error(`Daftar akun gagal dibaca (${found.status}).`)
   if (found.data.items.some((user) => user.username.toLowerCase() === account.username.toLowerCase())) { existing++; continue }
   const password = temporaryPassword()
-  const result = await api('/api/admin/users', 'POST', { username: account.username, password, role: account.role })
+  const result = await api('/api/admin/users', 'POST', { username: account.username, password, role: account.role, ...(account.role === 'admin' ? { current_password: adminPassword } : {}) })
+  if (result.status !== 201 && account.role === 'admin') {
+    throw new Error(`Membuat akun admin ditolak (${result.status}): ${result.data.error ?? ''} Akun admin baru meminta kata sandi admin yang masuk (LMS_ADMIN_PASSWORD); periksa, lalu jalankan lagi.`)
+  }
   if (result.status !== 201) throw new Error(`Membuat akun ke-${created.length + existing + 1} gagal (${result.status}): ${result.data.error ?? ''}`)
   created.push({ username: account.username, password, role: account.role })
 }

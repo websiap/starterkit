@@ -1,6 +1,6 @@
 # Handoff: LMS (`usecase/lms`)
 
-Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-12-22 (after `lms/v0.3.2`).
+Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-12-30 (after `lms/v0.3.2`).
 
 ## Where things stand
 
@@ -24,6 +24,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
   addresses with a trailing slash answered 404 on production; they now redirect (301) to the address without it
   (`routes/public/[...path].tsx`). It also carries the starter's changes since `lms/v0.3.1` (mail plugin, MCP access,
   login lockout, UI).
+- After `lms/v0.3.2`, not released: the starter up to its pull request #42 (new admin accounts and admin passwords ask
+  for the acting admin's own password, setting `auth.confirmAdminChanges`) is merged and on origin. `scripts/lms-import.mjs`
+  now sends that password (`LMS_ADMIN_PASSWORD`) for a new admin and makes admins first; committed locally, not pushed.
+  Checked with a made-up old database against a dev server with its own state, with the right and a wrong password. No
+  other code of this project creates or changes accounts. A release needs `src/project/release-notes.md` (not there yet).
 - **Next** (each needs the user's request): the user backs up and updates `member.zaduna.id` to `lms/v0.3.2` through the
   installer, then check there that `/courses/tajwid-santri/` redirects, and login, admin, and the player; check the header logo on desktop and phone after the update; the user fills the
   durations of "Sebait Doa…" (39 of 41 empty) with "Ambil durasi YouTube"; in

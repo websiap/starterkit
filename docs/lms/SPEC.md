@@ -74,7 +74,8 @@ Worker as an admin:
 
 1. Creates the second admin and the 5 members through the starter's `/api/admin/users` (temporary password generated
    by the script, `must_change_password`), and writes `username,password` to a file outside the repository
-   (mode 600) for the user to hand out.
+   (mode 600) for the user to hand out. A new admin needs the acting admin's own password again
+   (`auth.confirmAdminChanges`): the script sends the one it signed in with, and makes admins before members.
 2. Sends courses, topics, lessons (without `test`), enrollments and completions to `POST /api/admin/lms/import`, which
    resolves users by username and inserts everything in one `write(...)`. It refuses to run when a course already
    exists.
