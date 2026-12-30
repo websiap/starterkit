@@ -12,7 +12,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { toast } from 'sonner'
-import { LIMITS, REPORT_REASONS, postPath, type ReportItem, type ReviewItem } from '../contract'
+import { LIMITS, REPORT_REASONS, RESTORED, postPath, type ReportItem, type ReviewItem } from '../contract'
 import { Ago, Author, Post, run } from './parts'
 import { useCounts } from './session'
 import { LINK } from './styles'
@@ -41,7 +41,7 @@ const Card = ({ children }: { children: ReactNode }) => <article className="spac
 /** One write at a time per card: `send` answers whether it went through. */
 function useSend() {
   const [busy, setBusy] = useState(false)
-  const send = async (path: string, method: string, message: string, body?: unknown) => { setBusy(true); await run(`${MOD}/${path}`, method, message, body); setBusy(false) }
+  const send = async <T,>(path: string, method: string, message: string | ((result: T) => string), body?: unknown) => { setBusy(true); await run(`${MOD}/${path}`, method, message, body); setBusy(false) }
   return { busy, send }
 }
 
@@ -71,5 +71,5 @@ function Report({ report: { id, reason, note, reporter, created_at, post, commen
 }
 function Deleted({ post }: { post: ReviewItem }) {
   const { busy, send } = useSend()
-  return <Card><Post post={post} /><Button variant="outline" disabled={busy} onClick={() => send(`posts/${post.id}/restore`, 'POST', 'Tulisan dipulihkan.', {})}><Undo2 />Pulihkan</Button></Card>
+  return <Card><Post post={post} /><Button variant="outline" disabled={busy} onClick={() => send(`posts/${post.id}/restore`, 'POST', ({ status }: { status: keyof typeof RESTORED }) => RESTORED[status], {})}><Undo2 />Pulihkan</Button></Card>
 }

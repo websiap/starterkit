@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { Toaster } from '@/ui/components/sonner'
 import { request } from '@/ui/shared'
 import { takeFlash } from '../app/flash'
-import type { EditablePost } from '../contract'
+import { RESTORED, type EditablePost } from '../contract'
 import { nf } from '../format'
 import { act } from './act'
 import { Dialogs, openDialog } from './dialogs'
@@ -26,12 +26,14 @@ async function vote(button: HTMLElement) {
   for (const other of box.querySelectorAll<HTMLElement>('[data-vote]')) other.setAttribute('aria-pressed', String(Number(other.dataset.vote) === result.my_vote))
 }
 
+const restored = ({ status }: { status: keyof typeof RESTORED }) => RESTORED[status]
+
 /** What each `data-*` button does. One that throws shows its message. */
 const ACTIONS: Record<string, (button: HTMLElement, id: number) => unknown> = {
   vote: button => vote(button),
   accept: (button, id) => button.dataset.accepted === 'true' ? act(`posts/${id}/accept`, 'DELETE', 'Tanda diterima dicabut.') : act(`posts/${id}/accept`, 'POST', 'Jawaban diterima.', {}),
   reopen: (_, id) => act(`questions/${id}/close`, 'DELETE', 'Pertanyaan dibuka lagi.'),
-  restore: (_, id) => act(`mod/posts/${id}/restore`, 'POST', 'Tulisan dipulihkan.', {}),
+  restore: (_, id) => act(`mod/posts/${id}/restore`, 'POST', restored, {}),
   withdraw: (_, id) => openDialog({ kind: 'withdraw', id }),
   remove: (_, id) => openDialog({ kind: 'remove', id }),
   removeComment: (_, id) => openDialog({ kind: 'removeComment', id }),

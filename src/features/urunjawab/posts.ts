@@ -13,7 +13,7 @@ import { ensureProfile, viewerOf, type Viewer } from './viewer'
 
 export type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 export type PostRow = {
-  id: number; kind: PostKind; question_id: number | null; author_id: number | null; body: string; status: PostStatus; reject_reason: string
+  id: number; kind: PostKind; question_id: number | null; author_id: number | null; body: string; status: PostStatus; reject_reason: string; deleted_from: Exclude<PostStatus, 'deleted'> | null
   vote_count: number; created_at: string; updated_at: string; edited_by: number | null
 }
 export type QuestionRow = {
@@ -87,7 +87,9 @@ export function setAccepted(sql: SqlStorage, questionId: number, answerId: numbe
 export function setStatus(sql: SqlStorage, id: number, next: PostStatus, at: string, by: number | null = null, reason = ''): void {
   const post = postRow(sql, id)!
   const was = post.status === 'published', is = next === 'published'
-  sql.exec('UPDATE uj_posts SET status = ?, reject_reason = ? WHERE id = ?', next, reason, id)
+  // A deleted post remembers what it was, for `restoreStatus`.
+  if (next === 'deleted') sql.exec("UPDATE uj_posts SET status = 'deleted', deleted_from = status WHERE id = ?", id)
+  else sql.exec('UPDATE uj_posts SET status = ?, reject_reason = ?, deleted_from = NULL WHERE id = ?', next, reason, id)
   if (was === is) return
   const step = is ? 1 : -1
   addPoints(sql, post.author_id, step * pointsFromVotes(sql, post))
@@ -106,6 +108,13 @@ export function setStatus(sql: SqlStorage, id: number, next: PostStatus, at: str
     unindex(sql, id)
     sql.exec("UPDATE uj_reports SET status = 'handled', handled_by = ?, handled_at = ? WHERE post_id = ? AND status = 'open'", by, at, id)
   }
+}
+
+/** Brings a deleted post back as it was. When that is not known, it waits for review: it may have been refused. */
+export function restoreStatus(sql: SqlStorage, post: PostRow, at: string): PostStatus {
+  const status = post.deleted_from ?? 'pending'
+  setStatus(sql, post.id, status, at, null, status === 'rejected' ? post.reject_reason : '')
+  return status
 }
 
 /**

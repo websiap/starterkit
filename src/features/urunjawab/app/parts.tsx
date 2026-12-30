@@ -26,6 +26,6 @@ export const Post = ({ post }: { post: ReviewItem }) => <div className="min-w-0 
 
 export const problem = (error: unknown) => { toast.error(error instanceof Error ? error.message : 'Permintaan gagal. Coba lagi.') }
 /** A write from a button: says how it went. The lists on the page load again by themselves (`request`). */
-export async function run(path: string, method: string, message: string, body?: unknown): Promise<boolean> {
-  try { await request(path, method, body); toast.success(message); return true } catch (error) { problem(error); return false }
+export async function run<T>(path: string, method: string, message: string | ((result: T) => string), body?: unknown): Promise<boolean> {
+  try { const result = await request<T>(path, method, body); toast.success(typeof message === 'string' ? message : message(result)); return true } catch (error) { problem(error); return false }
 }

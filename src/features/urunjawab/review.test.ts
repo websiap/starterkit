@@ -48,6 +48,27 @@ describe('review of new accounts', () => {
     expect((await api(budi, 'GET', 'mine')).body.items).toMatchObject([{ status: 'pending', reject_reason: '' }])
   })
 
+  it('restores a refused or waiting post as it was, never to the public (TC-30)', async () => {
+    const { admin } = await community()
+    const budi = await person(admin, 'budi', { approved: false }), sari = await person(admin, 'sari')
+    const target = await ask(sari)
+    const refusedOne = await ask(budi), waiting = await answer(budi, target)
+    await api(admin, 'POST', `mod/posts/${refusedOne}/reject`, { reason: 'Tulis pesan galatnya.' })
+    for (const id of [refusedOne, waiting]) expect((await api(budi, 'DELETE', `posts/${id}`)).status).toBe(200)
+    await expectCountsRight()
+
+    expect((await api(admin, 'POST', `mod/posts/${refusedOne}/restore`)).body).toEqual({ status: 'rejected' })
+    expect((await api(admin, 'POST', `mod/posts/${waiting}/restore`)).body).toEqual({ status: 'pending' })
+    refused(await api(sari, 'GET', `posts/${refusedOne}`), 404)
+    expect([(await question(refusedOne)).listed, (await question(target)).answer_count]).toEqual([0, 0])
+    expect((await api(budi, 'GET', 'mine')).body.items).toMatchObject([{ id: waiting, status: 'pending' }, { id: refusedOne, status: 'rejected', reject_reason: 'Tulis pesan galatnya.' }])
+    expect((await api(admin, 'GET', 'mod/queue')).body.items).toMatchObject([{ id: waiting }])
+    await expectCountsRight()
+    // From there the usual review goes on.
+    expect((await api(admin, 'POST', `mod/posts/${waiting}/approve`)).body).toEqual({ status: 'published' })
+    await expectCountsRight()
+  })
+
   it('refuses a new account’s fourth waiting post, its comments, and its votes (TC-05)', async () => {
     const { admin } = await community()
     const budi = await person(admin, 'budi', { approved: false }), sari = await person(admin, 'sari')

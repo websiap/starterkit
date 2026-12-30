@@ -51,6 +51,13 @@ export const MESSAGES = {
   pending: 'Tulisanmu menunggu ditinjau moderator.',
 } as const
 
+/** What a moderator reads after restoring a post: it is again what it was before the deletion. */
+export const RESTORED: Record<Exclude<PostStatus, 'deleted'>, string> = {
+  published: 'Tulisan dipulihkan dan tayang lagi.',
+  pending: 'Tulisan dipulihkan ke antrean. Tinjau dulu sebelum tayang.',
+  rejected: 'Tulisan dipulihkan dan tetap ditolak, seperti sebelum dihapus.',
+}
+
 /** A refusal: the message for the person and the HTTP status of the route's answer. */
 export type Fail = { error: string; status: 400 | 403 | 404 | 409 | 429 }
 export const fail = (error: string, status: Fail['status'] = 400): Fail => ({ error, status })

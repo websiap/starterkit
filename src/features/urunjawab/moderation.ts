@@ -2,12 +2,12 @@
 // Durable Object. Someone who may not moderate gets the same answer as for something that does not exist.
 import {
   LIMITS, REPORT_REASONS, fail, missing, parseTag, text,
-  type AdminSummary, type Counts, type Fail, type Moderator, type ReportItem, type ReportReason, type ReviewItem, type Tag,
+  type AdminSummary, type Counts, type Fail, type Moderator, type PostStatus, type ReportItem, type ReportReason, type ReviewItem, type Tag,
 } from './contract'
 import { getSetting } from '@/features/settings/read'
 import { keptBySize } from './cache'
 import { notify } from './notifications'
-import { announceAnswer, attempt, postRow, publicPost, remove, setStatus, tagsOf, type PostRow, type Storage } from './posts'
+import { announceAnswer, attempt, postRow, publicPost, remove, restoreStatus, setStatus, tagsOf, type PostRow, type Storage } from './posts'
 import { removeComment } from './reactions'
 import { spend } from './rate'
 import { ensureProfile, people, viewerOf } from './viewer'
@@ -51,12 +51,12 @@ export function review(storage: Storage, userId: number, id: number, decision: {
   })
 }
 
-export function restore(storage: Storage, userId: number, id: number, now = Date.now()): { status: string } | Fail {
+export function restore(storage: Storage, userId: number, id: number, now = Date.now()): { status: PostStatus } | Fail {
   const { sql } = storage
   return attempt(storage, () => {
-    if (!moderates(sql, userId) || postRow(sql, id)?.status !== 'deleted') return missing
-    setStatus(sql, id, 'published', new Date(now).toISOString())
-    return { status: 'published' }
+    const post = postRow(sql, id)
+    if (!moderates(sql, userId) || post?.status !== 'deleted') return missing
+    return { status: restoreStatus(sql, post, new Date(now).toISOString()) }
   })
 }
 

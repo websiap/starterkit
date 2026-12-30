@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { expect, it } from 'vitest'
 import { applyMigrations, migrations } from '@/server/migrations'
 import { history, search } from './queries'
-import { removeVersion } from './moderation'
+import { removeVersion, restore, review } from './moderation'
 import { tablesWith } from './test-helpers'
 
 // A database made by 0.1.1 (tag urunjawab/v0.1.1; its last migration of this plugin is `urunjawab_0007_rate`), with a row
@@ -54,6 +54,10 @@ it('upgrades a database of 0.1.1 with all its rows', () => runInDurableObject(en
   applyMigrations(storage)
   expect(rowsOf(sql, columns)).toEqual(before)
   expect(sql.exec('PRAGMA foreign_key_check').toArray()).toEqual([])
+
+  // 0.1.1 did not keep what a deleted post was: it goes through review.
+  expect(restore(storage, 1, 3)).toEqual({ status: 'pending' })
+  expect(review(storage, 1, 3, { approve: true })).toEqual({ status: 'published' })
 
   // The old index is clean, search still answers, and an old version can be removed.
   expect(tablesWith(sql, WORD)).toEqual(['uj_revisions'])

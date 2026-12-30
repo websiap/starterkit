@@ -74,7 +74,7 @@ Ids are integers. Times are ISO strings in UTC. Text is stored as Markdown and r
 
 ### `uj_posts` (questions and answers)
 
-`id`, `kind` (`question`|`answer`), `question_id` NULL (answers only), `author_id` NULL (set null), `body`, `status` (`pending`|`published`|`rejected`|`deleted`), `reject_reason`, `vote_count`, `created_at`, `updated_at`, `edited_by` NULL.
+`id`, `kind` (`question`|`answer`), `question_id` NULL (answers only), `author_id` NULL (set null), `body`, `status` (`pending`|`published`|`rejected`|`deleted`), `reject_reason`, `deleted_from` NULL (the status before a deletion), `vote_count`, `created_at`, `updated_at`, `edited_by` NULL.
 
 One table for both, so votes, comments, revisions, reports, review, and search each point to one place.
 
@@ -147,7 +147,7 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 - Authors edit their own posts. On the question page "Sunting" opens a sheet over it; `/tanya?sunting=<id>` is the same form as a page (a new tab, and "Sunting dan kirim lagi"). Each edit of a published post stores the replaced version as a revision, except the author's own edits within 5 minutes of the last change. Members see the history at `/t/<id>/riwayat`. There its author reads how to ask a moderator to remove a version with personal data (section 9).
 - An edit based on an old version is refused (409): "Tulisan ini sudah diubah orang lain. Muat ulang lalu coba lagi."
 - An author deletes a question only while it has no published answers: "Pertanyaan yang sudah dijawab tidak bisa dihapus." An accepted answer cannot be deleted by its author: "Jawaban yang diterima tidak bisa dihapus."
-- Deleting only hides the post (`deleted`); a moderator can restore it. When a moderator deletes the accepted answer, the question has no accepted answer any more, also after the answer is restored: the asker accepts again. Comments are deleted by their author or a moderator and cannot be edited.
+- Deleting only hides the post (`deleted`); a moderator can restore it, to what it was before: a waiting post returns to the queue and a rejected one stays rejected. A post deleted by 0.1.1 or older, where that is not known, returns to the queue. When a moderator deletes the accepted answer, the question has no accepted answer any more, also after the answer is restored: the asker accepts again. Comments are deleted by their author or a moderator and cannot be edited.
 
 ## 6. Votes and accepted answers
 
@@ -281,6 +281,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-26 | A question with an answer has valid `QAPage` data and a canonical URL; an old slug redirects 301. |
 | TC-27 | Viewing pages writes no rows. |
 | TC-29 | A moderator removes an old version: its text is in no table, index, page, or cache; the time and the moderator stay. Its author and other members get 404, and the author is told how to ask. |
+| TC-30 | Restoring a rejected or waiting post makes it rejected or waiting again, not published; one deleted by 0.1.1 waits for review. |
 | TC-28 | Browser: ask, get approved, answer, vote, and accept, at desktop width and at 360 px. |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px.

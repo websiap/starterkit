@@ -161,4 +161,9 @@ export const migrations: Migration[] = [
   CREATE INDEX uj_revisions_remover ON uj_revisions(removed_by) WHERE removed_by IS NOT NULL;
   INSERT INTO uj_search(uj_search) VALUES ('rebuild');`,
   },
+  {
+    // What a deleted post was before, so that restoring it brings that back. Unknown (NULL) for posts deleted by 0.1.1.
+    name: 'urunjawab_0009_deleted_from',
+    sql: "ALTER TABLE uj_posts ADD COLUMN deleted_from TEXT CHECK(deleted_from IN ('pending', 'published', 'rejected'));",
+  },
 ]
