@@ -1,6 +1,6 @@
 # RuangJadwal: build plan
 
-Status: decision gate, waiting for the user (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 2, step 2: waiting for the user's review (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
@@ -56,11 +56,11 @@ Measured on 2026-12-31 (Ryzen 5 3500X, one thread, `testing/bench.ts`), 40 class
 
 Not complete: 100% filled with teachers at 74% (1 seed, 25 s: 1,491 of 1,513 blocks). The gate is passed on generated schools; a real one has not been tried.
 
-- [ ] Result reported, and the user agrees to go on.
+- [x] Result reported, and the user agrees to go on (2026-12-31).
 
 ### 2. Prototypes
 
-- [ ] Papan, Pelajaran, and Buat jadwal as HTML in `prototypes/` (`websiap-prototype`), in Indonesian, with invented names.
+- [x] Papan, Pelajaran, and Buat jadwal as HTML in `prototypes/` (`websiap-prototype`), in Indonesian, with invented names.
 - [ ] Reviewed by the user; changes to SPEC made first.
 
 Exit: the user approved the three screens. Tests: none.
@@ -126,7 +126,7 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 ## Later
 
 - Travel time between buildings (SPEC, open question 2).
-- A solver test with a real, anonymised school (SPEC, open question 3); needs the user's permission. Made-up data can be easier than a real timetable.
+- A solver test with a real, anonymised school (SPEC, open question 3). The user allowed it on 2026-12-31; it waits for a copy of the data, which is not on this computer. The data and anything made from it stay out of git.
 
 ## Progress log
 
@@ -134,3 +134,4 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-31: plan written; phases 0 and 1 up to the decision gate approved (user).
 - 2026-12-31: phase 0 done: config, plugin `jadwal` with the whole schema, start pages.
 - 2026-12-31: phase 1 done: `rules.ts`, `solver.ts`, the generator of schools, TC-06 to TC-09 and TC-11 to TC-15. The gate's numbers are above; browser check of the start page at 1280 and 360 px.
+- 2026-12-31: gate passed (user). Prototypes of the three screens made, with the sample timetable from the real solver; checked in a browser at 1366 and 360 px.

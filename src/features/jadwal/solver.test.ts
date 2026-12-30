@@ -88,6 +88,20 @@ describe('TC-13: what stays', () => {
   })
 })
 
+test('a choice that turns out wrong is taken back', () => {
+  // One class with three periods: Matematika fits in 1 or 2, Fisika in 1 or 3, Kimia only in 3. Matematika in 1 and
+  // Fisika in 3 are both fine by themselves, and leave Kimia without a place.
+  const hours = [1, 2, 3].map(n => ({ start: n * 60, end: n * 60 + 60, kind: 'lesson' as const, label: '' }))
+  const never = (id: number, periods: number[]) => ({ kind: 'teacher' as const, id, marks: periods.map(n => ({ day: 1, start: n * 60, end: n * 60 + 60, mark: 'no' as const })) })
+  const school: School = {
+    bells: [{ id: 1, days: { 1: hours } }], classes: [{ id: 1, name: 'X', bell: 1, room: null }], rooms: [],
+    teachers: [1, 2, 3].map(id => ({ id, name: `Guru ${id}`, maxPerDay: null })), subjects: ['Matematika', 'Fisika', 'Kimia'].map((name, i) => ({ id: i + 1, name })),
+    times: [never(1, [3]), never(2, [2]), never(3, [1, 2])],
+    lessons: [1, 2, 3].map(id => ({ id, subject: id, classes: [1], teachers: [id], rooms: [], blocks: [1], acrossBreak: false })),
+  }
+  for (let seed = 1; seed <= 20; seed++) expect(order(solve(school, seed, 200).placements).map(({ period }) => period)).toEqual([2, 1, 3])
+})
+
 test('TC-14: the same seed and steps give the same result, however the steps are divided', () => {
   const { school } = makeSchool({ seed: 7, classes: 8, fill: 0.9, bells: 2, labs: 1 })
   const model = compile(school)
