@@ -2,6 +2,7 @@ Catatan rilis untuk katalog installer. Satu bagian per versi, terbaru di atas, t
 
 ## 0.1.1
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.0.
+- Pengiriman WhatsApp lewat Meta sekarang memakai versi terbaru, karena versi lama berhenti pada 21 Januari 2027. Setelah memperbarui, coba kirim satu pesan ke nomor sendiri.
 - Menambah admin, menjadikan seseorang admin, atau mengganti kata sandi admin lain sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun admin.
 - Salah memasukkan kata sandi lama saat menggantinya sekarang dibatasi.
 - Admin bisa mengubah nama tampilan akun di halaman Pengguna.

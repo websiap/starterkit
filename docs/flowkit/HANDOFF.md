@@ -3,7 +3,9 @@
 ## Where the work stands
 
 - **`flowkit/v0.1.0` is released.** Preparation for **`0.1.1`** is committed locally (not yet pushed or tagged) in worktree `../websiap-starterkit-flowkit` on branch `usecase/flowkit`, on top of starter `main` (`38c03d5139`).
-- Changes for `0.1.1` come from the starter: admin password confirmation for admin account changes (`auth.confirmAdminChanges`), rate limiting wrong current passwords on profile password change, admin display name editing, adding Google-only members by Google email, updated MCP connections page (install guide, Claude Code/Codex labels, named expiring manual tokens with top `Buat token` button), table search/filter race fix on `Pengguna`, phone sidebar close on click, self-hosted DM Sans fonts, and size-capped backup dump chunks.
+- Changes for `0.1.1`:
+  - **Flowkit**: moved WhatsApp Meta Cloud API from `v21.0` (sunset 2027-01-21) to `v26.0` using a single `GRAPH_API` constant in `src/features/flowkit/apps/messaging.ts`, covered by a mocked test in `src/features/flowkit/integrations.test.ts`.
+  - **Starter (`main` `38c03d5139`)**: admin password confirmation for admin account changes (`auth.confirmAdminChanges`), rate limiting wrong current passwords on profile password change, admin display name editing, adding Google-only members by Google email, updated MCP connections page (install guide, Claude Code/Codex labels, named expiring manual tokens with top `Buat token` button), table search/filter race fix on `Pengguna`, phone sidebar close on click, self-hosted DM Sans fonts, and size-capped backup dump chunks.
 - Starter migrations added since `flowkit/v0.1.0`: `auth_0006_verified_emails`, `auth_0007_google_waiting`, `mcp_0003_native_clients`, `mcp_0004_token_names`.
 - Flowkit ships **17 apps**:
   - **9 Core apps**: `webhook`, `scheduler`, `http` (SSRF-guarded), `filter` (visual rules builder), `formatter`, `delay` (DO `alarm` resume), `datastore`, `expression` (eval-free AST evaluator), `form` (zero-JS SSR public forms at `/f/:token`).
@@ -32,5 +34,6 @@
 
 - Public forms (`/f/:token`) return `404` while a flow is in `draft` or `paused` status; activate the flow to publish the form.
 - Flow JSON export (`buildFlowExport`) strips `hook_token`, `hook_secret`, `connection_id`, and `last_test` so exports are safe to share.
+- WhatsApp Meta Cloud API (`v26.0`, `GRAPH_API` in `src/features/flowkit/apps/messaging.ts`) is verified with mocked tests only; sending through Meta has not been tried with a real account.
 - `bun run check`, `bun run init-project --check`, and `bun run test` (Vitest inside workerd; never `bun test`). Use `--maxWorkers=2` when running alongside other test suites.
 - Local dev data lives at `.wrangler/state/v3/do/flowkit-FlowkitDb/`. Do not run `dev` and `preview` at the same time (shared local data).
