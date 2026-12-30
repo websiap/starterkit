@@ -4,11 +4,17 @@
 
 Worktree: `websiap-starterkit-resto` on `usecase/resto`, next to the main checkout.
 
-As of 2026-12-26. Making the app sellable (from 2026-12-24). Steps 0–18 of [PLAN.md](PLAN.md) are built. `check` and `init-project --check` clean; tests: 92 files, 894 passed, 1 skipped.
+As of 2026-12-31. Steps 0–18 of [PLAN.md](PLAN.md) are built. Merged starter `main` `38c03d5139`. `bun run check` and `bun run init-project --check` clean; tests: 98 files passed, 947 passed, 1 skipped.
 
+- **Prepared locally (not pushed, not tagged)**: `0.3.2` release prep on top of `resto/v0.3.1` (`32bb4136b7`):
+  - Two new starter migrations since `0.3.1`: `auth_0007_google_waiting` and `mcp_0004_token_names` (no new `resto` migrations).
+  - Added `src/features/resto/upgrade.test.ts` covering upgrade from the exact `resto/v0.3.1` schema across 39 data tables (7 starter tables including `mcp_grants`, plus all 32 `resto_*` data tables).
+  - Added `src/project/release-notes.md` with `## 0.3.2` (plain Indonesian, 812 chars). No MCP or R2-bucket notes (`mcp` is disabled; no R2 binding in `wrangler.jsonc`).
+  - `src/project/installer.json` (`title` and `description`) left unchanged; still accurate.
 - **Released**: `resto/v0.3.1` at `32bb4136b7` (2026-12-26), pushed: three layout fixes found after 0.3.0 (PLAN log): the kiosk screens' missing styles (files now in `app/kiosk/`), the cashier on phones from 360 px, and the restaurant's logo on the customer's screen. No new migrations. CI and the Release workflow passed, and the package is in the installer's bucket; how the installer lists 0.3.1 was not checked. No GitHub Release and no deploy.
 - Before it: `resto/v0.3.0` at `b43f075b4d` (`resto_0014` to `resto_0019`: charges, discounts, refunds, fewer rows written, one customer screen per cashier).
 - After updating from 0.2.0: reload open cashier tabs (an old tab cannot change quantities).
+- After updating from 0.3.1 to 0.3.2: database changes cannot be rolled back to 0.3.1, so download a backup first.
 
 Built before that and already released: the sidebar and screens of revision 2, the kiosk at `/layar` (kitchen, waiter, customer), and the flat rows-read work (`rows-read.test.ts`). The plan's log has the details.
 
@@ -16,7 +22,8 @@ Checked in a browser on 2026-12-26, on throwaway data and a production build: a 
 
 ## Next
 
-1. The open findings below: the user has not decided which to fix next.
+1. Review, push, and tag `resto/v0.3.2` when ready (and verify the release package in the installer catalog).
+2. The open findings below: the user has not decided which to fix next.
 
 Open findings:
 
@@ -37,5 +44,5 @@ Open findings:
 - `notes` and `mcp` are disabled in `src/project/config.ts`, so their tests are skipped.
 - Sidebar entries link through the starter's `href(user)` (`livePath` in `app/navState.ts`), giving the screen of the outlet last visited (localStorage `resto.outlet`), or `/app/resto/go/<screen>` without one. The outlet switcher is the `sidebarHeader` slot (`app/OutletSwitcher.tsx`).
 - Local dev data (not reset): `admin` / `Password123!@#`.
-- `bun run test` runs with `--maxWorkers=2`; account-heavy fixtures are slow. Do not inflate timeouts to hide it.
+- `bun run test` already runs with `--maxWorkers=2`; do not pass `--maxWorkers=2` a second time (Vitest errors on duplicate flag). Account-heavy fixtures are slow; do not inflate timeouts to hide it.
 - Browser checks use the dev server the user runs on http://localhost:5173 (it hot-reloads). When none is running, start one on another port and stop it afterwards.
