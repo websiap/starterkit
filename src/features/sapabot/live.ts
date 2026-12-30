@@ -17,6 +17,7 @@ const NOTIFY_METHODS = new Set([
   'sapabotReceive',
   'sapabotNoAnswer',
   'sapabotSetSendError',
+  'sapabotFinishCampaignSend',
   'sapabotStartTurn',
   'sapabotFinishTurn',
   'sapabotCreateLead',

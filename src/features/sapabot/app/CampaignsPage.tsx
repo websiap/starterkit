@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Megaphone, Send } from 'lucide-react'
 import { toast } from 'sonner'
@@ -8,13 +8,15 @@ import { PageHeader, EmptyState } from '@/ui/page'
 import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
 import { request, type Workspace } from '@/ui/shared'
-import type { CampaignResult, SegmentId, SegmentSummary } from '../campaigns'
+import type { CampaignResult, CampaignSummary, SegmentId, SegmentSummary } from '../campaigns'
+import { customerNumber } from '../contract'
+import { SendProblem } from './SendProblem'
 
 interface CampaignsPayload {
   segments: SegmentSummary[]
   sentLast24h: number
   dailyCap: number
-  recent: { campaign_key: string; total_sent: number; last_sent_at: number }[]
+  recent: CampaignSummary[]
 }
 
 export default function CampaignsPage() {
@@ -119,12 +121,19 @@ export default function CampaignsPage() {
           ) : (
             <div className="divide-y">
               {recent.map(r => (
-                <div key={r.campaign_key} className="flex items-center justify-between py-2.5 text-sm">
-                  <div>
-                    <p className="font-medium">{r.campaign_key}</p>
-                    <p className="text-xs text-muted-foreground">{new Date(r.last_sent_at).toLocaleString('id-ID')}</p>
+                <div key={r.campaign_key} className="space-y-2 py-2.5 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium break-words">{r.campaign_key}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(r.last_sent_at).toLocaleString('id-ID')}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge variant="secondary">{r.sent} terkirim</Badge>
+                      {r.failed > 0 && <Badge variant="destructive">{r.failed} gagal</Badge>}
+                      {r.uncertain > 0 && <Badge variant="warning">{r.uncertain} belum pasti</Badge>}
+                    </div>
                   </div>
-                  <Badge variant="secondary">{r.total_sent} terkirim</Badge>
+                  {r.problems.length > 0 && <CampaignProblems campaign={r} isOwner={isOwner} />}
                 </div>
               ))}
             </div>
@@ -132,6 +141,33 @@ export default function CampaignsPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+function CampaignProblems({ campaign: { failed, uncertain, problems }, isOwner }: { campaign: CampaignSummary; isOwner: boolean }) {
+  return (
+    <details>
+      <summary className="cursor-pointer text-xs text-muted-foreground">Lihat siapa dan alasannya</summary>
+      <div className="mt-2 space-y-3">
+        {isOwner && failed > 0 && (
+          <p className="text-xs">Untuk mencoba lagi yang gagal, kirim dengan kode kampanye dan segmen yang sama. Yang sudah menerima tidak dikirimi lagi.</p>
+        )}
+        {uncertain > 0 && (
+          <p className="text-xs">Yang belum pasti mungkin sudah menerima, jadi tidak dikirimi lagi dengan kode ini. Pastikan lewat Kotak Masuk.</p>
+        )}
+        <ul className="max-h-96 space-y-3 overflow-y-auto">
+          {problems.map(p => (
+            <li key={p.conversation_id}>
+              <Link to={`/app/inbox?c=${encodeURIComponent(p.conversation_id)}`} className="font-medium underline-offset-4 hover:underline">
+                {p.display_name || customerNumber(p.channel_user_id)}
+              </Link>
+              <SendProblem problem={p.problem} uncertain={p.uncertain} error={p.error} />
+            </li>
+          ))}
+        </ul>
+        {failed + uncertain > problems.length && <p className="text-xs text-muted-foreground">Dan {failed + uncertain - problems.length} pelanggan lain.</p>}
+      </div>
+    </details>
   )
 }
 
@@ -154,7 +190,8 @@ function NewCampaign({ segments }: { segments: SegmentSummary[] }) {
         messageText: messageText.trim(),
       })
       setLastResult(res)
-      toast.success(`Kampanye selesai: ${res.sent} terkirim, ${res.skippedDuplicate} duplikat dilewati.`)
+      if (res.failed + res.uncertain > 0) toast.warning(`Kampanye selesai: ${res.sent} terkirim, ${res.failed} gagal, ${res.uncertain} belum pasti. Lihat Riwayat Kampanye.`)
+      else toast.success(`Kampanye selesai: ${res.sent} terkirim, ${res.skippedDuplicate} duplikat dilewati.`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal mengirim kampanye.')
     } finally {
@@ -227,7 +264,8 @@ function NewCampaign({ segments }: { segments: SegmentSummary[] }) {
       {lastResult && (
         <div className="rounded-md border bg-muted/40 p-3 text-xs">
           Audiens: {lastResult.audience} · Terkirim: <strong>{lastResult.sent}</strong> · Duplikat dilewati:{' '}
-          {lastResult.skippedDuplicate} · Kuota/window dilewati: {lastResult.skippedQuota} · Gagal: {lastResult.failed}
+          {lastResult.skippedDuplicate} · Kuota/window dilewati: {lastResult.skippedQuota} · Gagal: {lastResult.failed} · Belum pasti:{' '}
+          {lastResult.uncertain}
         </div>
       )}
     </form>

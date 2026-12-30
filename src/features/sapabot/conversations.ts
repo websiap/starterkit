@@ -174,6 +174,17 @@ function insertMessage(sql: SqlStorage, input: AppendMessageInput & { id: string
   return rowsWritten > 0
 }
 
+/**
+ * Stores a message of the bot with what became of it (`error` null: it was sent). Another try with the same `id` replaces
+ * the one that failed: the thread shows one message.
+ */
+export function storeSent(sql: SqlStorage, message: { id: string; conversationId: string; content: string; modelUsed?: string }, error: string | null, now = Date.now()) {
+  sql.exec('DELETE FROM sb_messages WHERE id = ?', message.id)
+  insertMessage(sql, { ...message, role: 'assistant', createdAt: now })
+  if (error !== null) setSendError(sql, message.id, error)
+  touchConversation(sql, message.conversationId, now)
+}
+
 /** Why the channel refused a stored message, for the Inbox. */
 export function setSendError(sql: SqlStorage, id: string, error: string) {
   sql.exec('UPDATE sb_messages SET send_error = ? WHERE id = ?', error, id)
@@ -317,8 +328,9 @@ function isRecentlySent(sql: SqlStorage, conversationId: string, ref: string, no
  */
 function withMenuOnScreen(sql: SqlStorage, conversationId: string, auto: AutoMemory): AutoMemory {
   if (!auto.menu) return auto
+  // A campaign or follow-up that did not arrive closes nothing: the customer still sees the menu.
   const last = sql.exec<{ auto_ref: string | null }>(
-    `SELECT auto_ref FROM sb_messages WHERE conversation_id = ? AND role != 'user'
+    `SELECT auto_ref FROM sb_messages WHERE conversation_id = ? AND role != 'user' AND (send_error IS NULL OR auto_ref IS NOT NULL)
      ORDER BY created_at DESC, rowid DESC LIMIT 1`, conversationId,
   ).toArray()[0]
   return last?.auto_ref ? auto : { ...auto, menu: null }

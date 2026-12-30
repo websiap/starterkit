@@ -306,4 +306,13 @@ export const migrations: Migration[] = [
       ALTER TABLE sb_conversation_insights ADD COLUMN draft_failed INTEGER NOT NULL DEFAULT 0 CHECK (draft_failed IN (0, 1));
     `,
   },
+  {
+    // What became of a campaign message to one customer: `unknown` from the claim until the channel answered, and for good
+    // when it did not (the message may have arrived). Only `failed` is sent again. Up to 0.1.3 nobody kept it, so the
+    // rows of then stay as they counted: sent.
+    name: 'sapabot_0010_campaign_status',
+    sql: `
+      ALTER TABLE sb_template_sends ADD COLUMN status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'failed', 'unknown'));
+    `,
+  },
 ]

@@ -80,6 +80,6 @@ describe('writes outside /api/admin', () => {
     expect(fetched).toEqual([])
     expect(await (await write(send, owner, promo)).json()).toMatchObject({ sent: 1 })
     expect(fetched).toHaveLength(1)
-    expect(await (await call('/api/sapabot/campaigns', { cookie: staff })).json()).toMatchObject({ sentLast24h: 1, recent: [{ campaign_key: 'promo', total_sent: 1 }] })
+    expect(await (await call('/api/sapabot/campaigns', { cookie: staff })).json()).toMatchObject({ sentLast24h: 1, recent: [{ campaign_key: 'promo', sent: 1 }] })
   })
 })

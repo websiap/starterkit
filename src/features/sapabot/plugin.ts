@@ -14,6 +14,7 @@ import { runAlarm } from './automation/runner'
 import { ensureRecurringJobs, forgetOldJobs, getNextNightlyRunAt, rescheduleNightlyJob, startJobs } from './jobs'
 import * as telegram from './channels/telegram-connection'
 import * as campaigns from './campaigns'
+import type { SendOutcome } from './channels/sender'
 import * as costs from './costs'
 import { recordAiUsage } from './ai-usage'
 import { getSetting } from '@/features/settings/read'
@@ -274,6 +275,9 @@ const plugin = definePlugin({
     sapabotClaimCampaignSend: write(
       ({ sql }, campaignKey: string, conversationId: string, kind: 'freeform' | 'template', now?: number) =>
         campaigns.claimCampaignSend(sql, campaignKey, conversationId, kind, now),
+    ),
+    sapabotFinishCampaignSend: write(({ sql }, campaignKey: string, conversationId: string, content: string, outcome: SendOutcome) =>
+      campaigns.finishCampaignSend(sql, campaignKey, conversationId, content, outcome),
     ),
     sapabotRecentCampaigns: read(({ sql }, limit?: number) => campaigns.listRecentCampaignSends(sql, limit)),
     sapabotCreateTrackedLink: write(

@@ -2,7 +2,7 @@
 import { database } from '@/server/db'
 import type { ChannelConfig, ChannelId, FixedReply, TicketAlert } from '../contract'
 import { gowaAdapter } from './gowa'
-import { sendErrorOf } from './send-error'
+import { explainSendError, sendErrorOf } from './send-error'
 import { ChannelRefusal, type ChannelAdapter, type SendReplyInput } from './shared'
 import { telegramAdapter, notifyOwnerTelegram } from './telegram'
 import { whatsappAdapter } from './whatsapp'
@@ -24,6 +24,28 @@ export async function sendChannelReply(
 ): Promise<void> {
   await pickAdapter(input.channel).sendReply(input, cfg, fetchImpl)
 }
+
+/** What became of a message: `unknown` may have arrived. `error` is the text to keep for the Inbox. */
+export interface SendOutcome {
+  status: 'sent' | 'failed' | 'unknown'
+  error: string | null
+}
+
+/** Sends one text that no customer waits for (a campaign, a follow-up), and says what became of it instead of throwing. */
+export async function trySend(channel: ChannelId, channelUserId: string, text: string, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch): Promise<SendOutcome> {
+  try {
+    await sendChannelReply({ channel, channelUserId, chunks: [text] }, cfg, fetchInTime(fetchImpl))
+    return { status: 'sent', error: null }
+  } catch (err) {
+    const error = sendErrorOf(err, cfg)
+    return { status: explainSendError(channel, error).uncertain ? 'unknown' : 'failed', error }
+  }
+}
+
+/** A channel that hangs must not hold up what comes next. */
+const CHANNEL_TIMEOUT_MS = 15_000
+export const fetchInTime = (fetchImpl: typeof fetch = fetch): typeof fetch =>
+  (request, init) => fetchImpl(request, { ...init, signal: AbortSignal.timeout(CHANNEL_TIMEOUT_MS) })
 
 /**
  * Sends a fixed reply in one message, with buttons where the channel has them. A channel that refuses the buttons gets the

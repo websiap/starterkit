@@ -94,11 +94,14 @@ describe('pages for the Pemilik only', () => {
     expect(buttonsOf(Insights, 'member', insights)).toEqual([])
     for (const [page, data] of [[Insights, insights], [Improvements, { improvements: { ...improvements.improvements, suggestions: [] } }]] as const) expect(render(page, 'member', data)).not.toMatch(/Tekan|Tombol|Anda/)
 
-    const campaigns = { campaigns: { segments: [], sentLast24h: 1, dailyCap: 250, recent: [{ campaign_key: 'promo', total_sent: 1, last_sent_at: 1 }] } }
+    const campaigns = { campaigns: { segments: [], sentLast24h: 1, dailyCap: 250, recent: [{ campaign_key: 'promo', sent: 1, failed: 1, uncertain: 0, last_sent_at: 1, problems: [
+      { conversation_id: 'c1', display_name: 'Budi', channel: 'telegram', channel_user_id: '1', error: 'kata kanal', problem: 'Alasannya.', uncertain: false },
+    ] }] } }
     expect(buttonsOf(Campaigns, 'admin', campaigns)).toEqual(['Ubah batas', 'Kirim Kampanye'])
     expect(buttonsOf(Campaigns, 'member', campaigns)).toEqual([])
     expect(render(Campaigns, 'member', campaigns)).not.toContain('<form')
-    for (const text of ['promo', '1 / 250 pesan']) expect(render(Campaigns, 'member', campaigns)).toContain(text)
+    for (const text of ['promo', '1 / 250 pesan', '1 gagal', 'Budi', 'Alasannya.', 'kata kanal', '/app/inbox?c=c1']) expect(render(Campaigns, 'member', campaigns)).toContain(text)
+    expect(['admin', 'member'].map(role => render(Campaigns, role as Role, campaigns).includes('Untuk mencoba lagi yang gagal'))).toEqual([true, false])
 
     const kb = { kb: { docs: [], semantic: { enabled: true, totalChunks: 1, indexedChunks: 1 } } }
     expect(buttonsOf(Kb, 'admin', kb)).toEqual(['Impor dari Web', 'Tambah Dokumen', 'Matikan', 'Bangun ulang', 'Tambah Dokumen Pertama'])

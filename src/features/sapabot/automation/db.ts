@@ -22,13 +22,13 @@ export const MAX_LESSONS = 15
 
 /**
  * The conversation has an exchange to grade: a customer message, and an answer (bot or team) since the last analysis.
- * Customer messages alone, such as those stored while the conversation is paused, do not cost an AI call. One that the AI
+ * One that did not reach the customer is no answer. Customer messages alone, such as those stored while the conversation is paused, do not cost an AI call. One that the AI
  * graded in an unusable form waits for a new message: the same text would mostly fail, and be paid for, again.
  */
 const HAS_NEW_ANSWER = `c.last_message_at > COALESCE(c.grade_failed_at, 0)
          AND EXISTS (SELECT 1 FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user')
          AND EXISTS (SELECT 1 FROM sb_messages m WHERE m.conversation_id = c.id AND m.role != 'user'
-                       AND m.auto_ref IS NULL AND m.created_at > COALESCE(i.analyzed_at, 0))`
+                       AND m.auto_ref IS NULL AND m.send_error IS NULL AND m.created_at > COALESCE(i.analyzed_at, 0))`
 
 export function pickPendingInsights(sql: SqlStorage, now = Date.now(), limit = 10): { id: string; last_message_at: number; open_tickets: number }[] {
   return sql

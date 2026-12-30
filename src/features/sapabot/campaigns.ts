@@ -1,8 +1,10 @@
 // Broadcast campaigns, audience segments, anti-duplicate send lock, and privacy-friendly tracked links.
 import { database } from '@/server/db'
-import { sendChannelReply } from './channels/sender'
+import { explainSendError } from './channels/send-error'
+import { trySend, type SendOutcome } from './channels/sender'
 import { sleepMs } from './channels/shared'
 import type { ChannelId } from './contract'
+import { storeSent } from './conversations'
 
 export type SegmentId = 'in_window_24h' | 'hot_opportunities' | 'telegram_all' | 'gowa_recent_7d'
 
@@ -28,7 +30,10 @@ export interface CampaignResult {
   sent: number
   skippedDuplicate: number
   skippedQuota: number
+  /** Refused: the next send with the same code tries them again. */
   failed: number
+  /** The channel did not answer. The message may have arrived, so it is not sent again. */
+  uncertain: number
 }
 
 const WINDOW_23H_MS = 23 * 60 * 60 * 1000
@@ -132,14 +137,20 @@ export function listSegments(sql: SqlStorage, now = Date.now()): SegmentSummary[
   return defs.map(d => ({ ...d, count: getSegmentMembers(sql, d.id, now).length }))
 }
 
+/** Messages that customers got, or may have got, for the daily limit. */
 export function countCampaignSends24h(sql: SqlStorage, now = Date.now()): number {
   return (
     sql
-      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_template_sends WHERE sent_at >= ?', now - 24 * 60 * 60 * 1000)
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM sb_template_sends WHERE sent_at >= ? AND status != 'failed'", now - 24 * 60 * 60 * 1000)
       .toArray()[0]?.n ?? 0
   )
 }
 
+/**
+ * Takes a customer for this campaign. False for one who got the message, or may have got it (a send that is going on, or
+ * that ended without an answer): the campaign's code promises that nobody gets it twice. One whom the channel refused is
+ * taken again.
+ */
 export function claimCampaignSend(
   sql: SqlStorage,
   campaignKey: string,
@@ -147,32 +158,50 @@ export function claimCampaignSend(
   kind: 'freeform' | 'template',
   now = Date.now(),
 ): boolean {
-  const exists = sql
-    .exec<{ id: number }>(
-      'SELECT id FROM sb_template_sends WHERE campaign_key = ? AND conversation_id = ?',
-      campaignKey,
-      conversationId,
-    )
-    .toArray()[0]
-  if (exists) return false
-  sql.exec(
-    'INSERT OR IGNORE INTO sb_template_sends (campaign_key, conversation_id, kind, sent_at) VALUES (?, ?, ?, ?)',
-    campaignKey,
-    conversationId,
-    kind,
-    now,
-  )
-  return true
+  return sql.exec(
+    `INSERT INTO sb_template_sends (campaign_key, conversation_id, kind, sent_at, status) VALUES (?, ?, ?, ?, 'unknown')
+     ON CONFLICT(campaign_key, conversation_id) DO UPDATE SET kind = excluded.kind, sent_at = excluded.sent_at, status = 'unknown'
+       WHERE status = 'failed'
+     RETURNING 1`,
+    campaignKey, conversationId, kind, now,
+  ).toArray().length > 0
 }
 
-export function listRecentCampaignSends(sql: SqlStorage, limit = 50): {
+const messageIdOf = (campaignKey: string, conversationId: string) => `${conversationId}:campaign:${campaignKey}`
+
+/** Keeps what became of a claimed message, with the campaign and in the customer's thread. */
+export function finishCampaignSend(sql: SqlStorage, campaignKey: string, conversationId: string, content: string, { status, error }: SendOutcome) {
+  sql.exec('UPDATE sb_template_sends SET status = ? WHERE campaign_key = ? AND conversation_id = ?', status, campaignKey, conversationId)
+  storeSent(sql, { id: messageIdOf(campaignKey, conversationId), conversationId, content }, error)
+}
+
+export interface CampaignProblem {
+  conversation_id: string
+  display_name: string | null
+  channel: ChannelId
+  channel_user_id: string
+  /** Null when the message, and the reason with it, is gone after 90 days, or the app stopped while sending. */
+  error: string | null
+  problem: string
+  uncertain: boolean
+}
+
+export interface CampaignSummary {
   campaign_key: string
-  total_sent: number
+  sent: number
+  failed: number
+  uncertain: number
   last_sent_at: number
-}[] {
-  return sql
-    .exec<{ campaign_key: string; total_sent: number; last_sent_at: number }>(
-      `SELECT campaign_key, COUNT(*) AS total_sent, MAX(sent_at) AS last_sent_at
+  /** Who did not get it, or perhaps not: at most 100 of each campaign. */
+  problems: CampaignProblem[]
+}
+
+const PROBLEMS_SHOWN = 100
+
+export function listRecentCampaignSends(sql: SqlStorage, limit = 50): CampaignSummary[] {
+  const campaigns = sql
+    .exec<Omit<CampaignSummary, 'problems'>>(
+      `SELECT campaign_key, SUM(status = 'sent') AS sent, SUM(status = 'failed') AS failed, SUM(status = 'unknown') AS uncertain, MAX(sent_at) AS last_sent_at
        FROM sb_template_sends
        GROUP BY campaign_key
        ORDER BY last_sent_at DESC
@@ -180,6 +209,30 @@ export function listRecentCampaignSends(sql: SqlStorage, limit = 50): {
       limit,
     )
     .toArray()
+  return campaigns.map(campaign => ({ ...campaign, problems: campaign.failed + campaign.uncertain > 0 ? problemsOf(sql, campaign.campaign_key) : [] }))
+}
+
+function problemsOf(sql: SqlStorage, campaignKey: string): CampaignProblem[] {
+  return sql
+    .exec<{ conversation_id: string; display_name: string | null; channel: string; channel_user_id: string; status: string; error: string | null }>(
+      `SELECT s.conversation_id, c.display_name, c.channel, c.channel_user_id, s.status, m.send_error AS error
+       FROM sb_template_sends s
+       JOIN sb_conversations c ON c.id = s.conversation_id
+       LEFT JOIN sb_messages m ON m.id = s.conversation_id || ':campaign:' || s.campaign_key
+       WHERE s.campaign_key = ? AND s.status != 'sent'
+       ORDER BY s.status, s.sent_at DESC
+       LIMIT ?`,
+      campaignKey, PROBLEMS_SHOWN,
+    )
+    .toArray()
+    .map(({ status, ...row }) => {
+      const channel = row.channel as ChannelId
+      const uncertain = status === 'unknown'
+      const known = uncertain
+        ? 'Hasil pengirimannya tidak diketahui. Pesan ini mungkin sudah sampai.'
+        : 'Pesan ini tidak terkirim. Alasannya sudah tidak tersimpan.'
+      return { ...row, channel, uncertain, problem: row.error === null ? known : explainSendError(channel, row.error).problem }
+    })
 }
 
 export function createTrackedLink(
@@ -239,6 +292,7 @@ export async function sendCampaign(
     skippedDuplicate: 0,
     skippedQuota: 0,
     failed: 0,
+    uncertain: 0,
   }
 
   for (const m of members) {
@@ -258,20 +312,17 @@ export async function sendCampaign(
       continue
     }
 
-    try {
-      await sendChannelReply(
-        { channel: m.channel, channelUserId: m.channel_user_id, chunks: [opts.messageText], interChunkDelayMs: 0 },
-        chCfg,
-        opts.fetchImpl,
-      )
-      await db.sapabotAppendMessage({ conversationId: m.id, role: 'assistant', content: opts.messageText })
-      result.sent++
-      spent++
-      if (m.channel === 'gowa' && gowaDelay > 0) await sleepMs(gowaDelay)
-    } catch (err) {
+    const outcome = await trySend(m.channel, m.channel_user_id, opts.messageText, chCfg, opts.fetchImpl)
+    await db.sapabotFinishCampaignSend(opts.campaignKey, m.id, opts.messageText, outcome)
+    if (outcome.status === 'failed') {
       result.failed++
-      console.error(`[sapabot/campaigns] failed for ${m.id}:`, err)
+      console.error(`[sapabot/campaigns] refused for ${m.id}:`, outcome.error)
+      continue
     }
+    if (outcome.status === 'sent') result.sent++
+    else result.uncertain++
+    spent++
+    if (m.channel === 'gowa' && gowaDelay > 0) await sleepMs(gowaDelay)
   }
 
   return result

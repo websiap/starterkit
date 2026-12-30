@@ -9,7 +9,7 @@ import {
 import { NEW_MEMORY, type AutoMemory } from '../auto/limits'
 import { DAILY_CAP_MESSAGE, SPAM_SNOOZE_MS } from '../conversations'
 import { sendErrorOf } from '../channels/send-error'
-import { notifyTicket, sendChannelReply, sendFixedReply } from '../channels/sender'
+import { fetchInTime, notifyTicket, sendChannelReply, sendFixedReply } from '../channels/sender'
 import { acknowledgeTelegramPress } from '../channels/telegram'
 import { transcribeAudio } from '../media/transcribe'
 import { applyBudgetGuard, costOfUsage } from '../pricing'
@@ -28,9 +28,6 @@ const HISTORY_MESSAGES = 20
 
 /** How many handled deliveries the agent remembers. An older one is still known by its message row. */
 const DELIVERIES_KEPT = 50
-
-/** A channel that hangs must not hold up the conversation's next messages. */
-const FIXED_REPLY_TIMEOUT_MS = 15_000
 
 /** A stored customer message that waits for the AI. Without `id` it comes from v0.1.0, which stored it only when answering. */
 type PendingMessage = { id?: string; text: string; receivedAt: number }
@@ -192,10 +189,9 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     if (replies.length === 0 && !alert) return
     const db = database(this.env)
     const channelCfg = await db.sapabotChannelConfig()
-    const fetchInTime: typeof fetch = (request, init) => fetch(request, { ...init, signal: AbortSignal.timeout(FIXED_REPLY_TIMEOUT_MS) })
     for (const reply of replies) {
       try {
-        await sendFixedReply(channel, channelUserId, reply, channelCfg, fetchInTime)
+        await sendFixedReply(channel, channelUserId, reply, channelCfg, fetchInTime())
       } catch (err) {
         const error = sendErrorOf(err, channelCfg)
         console.error('[SapabotAgent] fixed reply not sent:', error)
