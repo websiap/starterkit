@@ -1,26 +1,30 @@
 # Handoff: bimbel
 
-## Where the work stands (2026-12-24)
+## Where the work stands (2026-12-31)
 
-- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A), `v0.4.0` (phase B) and **`bimbel/v0.5.0` (2026-12-24, phase C, commit `d1804c9a5e`)**. All phases of PLAN are done. The commit with this text came after the tag and holds only documents. The installer catalog was not touched: whether it offers v0.5.0 depends on its own setting.
-- **Phase C is built** (PLAN steps 0 to 6), reviewed and released: the approved prototype (SPEC §9, decisions 25–28), migration `bimbel_0006_student_attendance` (reviewed and accepted: final, never edit), student attendance (`student-attendance.ts`, `app/StudentAttendance.tsx`), session packages (`packages.ts`, `refills.ts`, `app/Packages.tsx`), credit notes that cancel sessions, settling the debt of an enrollment that ends, fees per visit (`visits.ts`), the report `Sisa sesi` (`sessionReport`), the packages and lessons on `Kartu siswa`, and seed data for both plan types.
+- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Released: `bimbel/v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0` (phase A), `v0.4.0` (phase B), and **`bimbel/v0.5.0` (2026-12-24, phase C, commit `d1804c9a5e`)**. All phases of PLAN are done.
+- **Release `0.5.1` is prepared locally (not tagged yet)** on top of starter `main` `38c03d5139` (merged at `eec640b16f`):
+  - `src/features/bimbel/upgrade.test.ts` verifies the upgrade from `bimbel/v0.5.0` across all 40 persistent tables (plus `mcp_grants`) and the 3 new starter migrations (`auth_0006_verified_emails`, `auth_0007_google_waiting`, `mcp_0004_token_names`).
+  - `src/features/bimbel/seed.test.ts` handles month-end merging: `Reguler` SPP is due on day 31, so on the last day of a month the two past months and current month share one due date and merge into 40 invoices (56 total instead of 96+); the test checks `bimbel_invoice_lines > 120` and `bimbel_invoices > 55` on month-end (`> 60` otherwise).
+  - `src/project/release-notes.md` has section `## 0.5.1` for the installer catalog.
+  - `src/project/installer.json` (`title`, `description`) was reviewed and left unchanged.
 - Nothing is half-done.
-- `bun run check` and `bun run test` pass (100 test files, 981 tests, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
+- `bun run check`, `bun run init-project --check`, and `bun run test --maxWorkers=2` pass (113 test files, 1087 passed, 8 skipped). On a busy computer a test can pass its 5-second limit; run the two halves with `--maxWorkers=2 --shard=1/2` and `2/2`, or rerun one file alone before looking for a bug.
 - The user says nobody uses bimbel in production yet, only tests. Migrations 0001 to 0006 are released and append only; ask before adding another.
 
 ## Next
 
-No phase is planned; wait for the user. PLAN's **Later** holds what was put off. If a fix needs another column or table, ask first.
+Wait for the user to tag `bimbel/v0.5.1` (after confirming the release notes in `src/project/release-notes.md`). No further phase is planned; PLAN's **Later** holds what was put off. If a fix needs another column or table, ask first.
 
 Settled: months before a leave that were never billed can still be billed with `Buat tagihan` (SPEC §6.10). The user was told twice and did not object.
 
-Not done, each needs its own request: a GitHub Release, release notes in the installer catalog, a deployment.
+Not done, each needs its own request: tagging/pushing `bimbel/v0.5.1`, a GitHub Release, publishing to the installer catalog, a deployment.
 
 ## What exists
 
-- `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`, `bimbel_0004_programs`: released, never edit; `bimbel_0005_balance`: phase B, final; `bimbel_0006_student_attendance`: phase C), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code.
+- `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`, `bimbel_0003_student_promotions`, `bimbel_0004_programs`: released, never edit; `bimbel_0005_balance`: phase B, final; `bimbel_0006_student_attendance`: phase C), `settings.ts`, `contract.ts` (types and parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain, `app/` (React pages), `routes/`, `seed.ts`, tests next to the code (including `upgrade.test.ts`).
 - Money: `programs.ts` (fee items, prices), `periods.ts` (pure: what a fee asks for in a month, with its discount), `discounts.ts`, `pauses.ts` (leave), `enrollments.ts`, `invoices.ts` (issue, void, overdue, report), `allocations.ts` (the only place that puts money on invoice lines or takes it off), `payments.ts` (payment = receipt; `hold` writes a waiting transfer, `settle` makes a payment count), `transfers.ts` (waiting transfers: list, verify, reject), `requests.ts` (bills sent with a unique code, and finding their transfer), `rules.ts` (the options of the dialog `Transfer & denda`), `balance.ts` (ledger, credit notes, refunds, the report `Saldo siswa`), `ageing.ts` (pure: `Umur piutang` from the rows of `Tunggakan`), `latefees.ts` (one fee per late invoice), `autobilling.ts` (the one alarm for both: the next billing run is kept beside it as `bimbel:billingAt`), `preview.ts` (the browser's preview of an enrollment, same functions as the server), `wa.ts` (message texts), `line-money.ts` (what is paid and credited on a line, as SQL).
-- `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, `mobileNav`. `src/project/installer.json`: catalog title and description.
+- `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, `mobileNav`, `roleLabels` (`Admin Pusat`, `Staf`). `src/project/installer.json`: catalog title and description. `src/project/release-notes.md`: installer catalog notes (`## 0.5.1`).
 - The pieces to copy from other branches are named per step in PLAN; the old-to-new data mapping and the measured row counts are in SPEC §6.18 and §6.19.
 
 ## Good to know
