@@ -2,31 +2,35 @@
 
 ## Where the work stands
 
-- **All planned phases (Phase 0 through Phase 4) are complete and committed locally (not pushed)** in worktree `../websiap-starterkit-flowkit` on branch `usecase/flowkit`.
-- Flowkit ships **17 apps** in a `310.25 kB` gzip Worker bundle (client `/app` `21.44 kB` gzip):
+- **`flowkit/v0.1.0` is released.** Preparation for **`0.1.1`** is committed locally (not yet pushed or tagged) in worktree `../websiap-starterkit-flowkit` on branch `usecase/flowkit`, on top of starter `main` (`38c03d5139`).
+- Changes for `0.1.1` come from the starter: admin password confirmation for admin account changes (`auth.confirmAdminChanges`), rate limiting wrong current passwords on profile password change, admin display name editing, adding Google-only members by Google email, updated MCP connections page (install guide, Claude Code/Codex labels, named expiring manual tokens with top `Buat token` button), table search/filter race fix on `Pengguna`, phone sidebar close on click, self-hosted DM Sans fonts, and size-capped backup dump chunks.
+- Starter migrations added since `flowkit/v0.1.0`: `auth_0006_verified_emails`, `auth_0007_google_waiting`, `mcp_0003_native_clients`, `mcp_0004_token_names`.
+- Flowkit ships **17 apps**:
   - **9 Core apps**: `webhook`, `scheduler`, `http` (SSRF-guarded), `filter` (visual rules builder), `formatter`, `delay` (DO `alarm` resume), `datastore`, `expression` (eval-free AST evaluator), `form` (zero-JS SSR public forms at `/f/:token`).
   - **8 External integrations**: `telegram`, `whatsapp` (Cloud API + GOWA), `email` (starter SMTP + custom SMTP via `cloudflare:sockets`), `sheets` (Google Service Account RS256 JWT via WebCrypto), `ai` (OpenAI / Anthropic / OpenRouter direct `fetch`), `rss` (zero-dep RSS 2.0/Atom polling with `flowkit_poll_seen` dedup), `slack`, `discord`.
-- Platform features: starter templates & portable Flow JSON export/import, live execution feed over hibernatable WebSockets (`/api/flowkit/ws`), and **14 MCP tools** (`tools.ts`: `listApps`, `listConnections`, `listFlows`, `getFlow`, `listExecutions`, `getExecution`, `createFlow`, `updateFlow`, `deleteFlow`, `addStep`, `updateStep`, `deleteStep`, `testStep`, `triggerFlow` with final output) so AI clients can fully design, build, test, debug, and run workflows.
-- Verified with `bun run init-project --check`, `bun run check`, `bun run build`, full `bun run test`, and `ego-browser` QA (desktop + 390 px mobile).
+- Platform features: starter templates & portable Flow JSON export/import, live execution feed over hibernatable WebSockets (`/api/flowkit/ws`), and **14 MCP tools** (`tools.ts`: `listApps`, `listConnections`, `listFlows`, `getFlow`, `listExecutions`, `getExecution`, `createFlow`, `updateFlow`, `deleteFlow`, `addStep`, `updateStep`, `deleteStep`, `testStep`, `triggerFlow` with final output).
+- Added `src/features/flowkit/upgrade.test.ts` (verifies `flowkit/v0.1.0` -> `0.1.1` schema upgrade keeps every account, setting, MCP row, and Flowkit table row intact) and `src/project/release-notes.md` (`## 0.1.1`).
 
 ## Next
 
-- Push `usecase/flowkit` to `origin` when ready.
-- Optional before first release (`flowkit/v0.1.0`): run `RELEASE_USECASE=flowkit RELEASE_VERSION=0.1.0 bun scripts/release.ts` to verify installer ZIP metadata (`title` & Indonesian `description` in `release.json`), and live-smoke any third-party credentials (Telegram/WhatsApp/Google Sheets/AI) with disposable accounts.
+- Review and push the local `0.1.1` commits on `usecase/flowkit` to `origin`.
+- Tag `flowkit/v0.1.1` on the pushed commit (`git push origin refs/tags/flowkit/v0.1.1`) to trigger the installer package workflow.
+- Optional: live-smoke any third-party credentials (Telegram/WhatsApp/Google Sheets/AI) with disposable accounts.
 
 ## What exists
 
-- Project config & metadata: `src/project/config.ts` (`appName: 'Flowkit'`, `areas: 'combined'`, `disabled: ['home', 'notes']`), `src/project/installer.json`, `wrangler.jsonc`, `src/durable-objects.ts`.
+- Project config & metadata: `src/project/config.ts` (`appName: 'Flowkit'`, `areas: 'combined'`, `disabled: ['home', 'notes']`), `src/project/installer.json`, `src/project/release-notes.md`, `wrangler.jsonc`, `src/durable-objects.ts`.
 - Docs: `AGENTS.project.md`, `docs/flowkit/SPEC.md`, `docs/flowkit/PLAN.md`, `docs/flowkit/HANDOFF.md`, `docs/flowkit/spec-interactive.html` (`https://8ed799d2.ht-ml.app/`).
 - Plugin `src/features/flowkit/`:
   - Core & Engine: `schema.ts`, `contract.ts`, `settings.ts`, `crypto.ts`, `template.ts`, `templates.ts`, `live.ts`, `tools.ts`, `server.ts`, `engine.ts`, `plugin.ts`.
   - Apps (`apps/`): `types.ts`, `ssrf.ts`, `core.ts`, `expression.ts`, `forms.ts`, `messaging.ts`, `data-ai.ts`, `registry.ts`.
   - Routes: `routes/api/hooks/[token].ts` (`serverApi`), `routes/api/flowkit/**` (including `templates.ts`, `flows/import.ts`, `flows/[id]/steps/reorder.ts`, `ws.ts`), `routes/public/index.tsx`, `routes/public/f/[token].tsx`, `routes/app/**`, `routes/admin/index.tsx`.
   - SPA UI: `client.ts`, `app/{FlowsPage,FlowEditorPage,StepFields,ExecutionsPage,ConnectionsPage,DatastorePage}.tsx`.
-  - Tests: `flowkit.test.ts`, `routes.test.ts`, `integrations.test.ts`, `phase4.test.ts`.
+  - Tests: `flowkit.test.ts`, `routes.test.ts`, `integrations.test.ts`, `phase4.test.ts`, `upgrade.test.ts`.
 
 ## Good to know
 
 - Public forms (`/f/:token`) return `404` while a flow is in `draft` or `paused` status; activate the flow to publish the form.
 - Flow JSON export (`buildFlowExport`) strips `hook_token`, `hook_secret`, `connection_id`, and `last_test` so exports are safe to share.
-- Local dev data lives at `.wrangler/state/v3/do/flowkit-FlowkitDb/`.
+- `bun run check`, `bun run init-project --check`, and `bun run test` (Vitest inside workerd; never `bun test`). Use `--maxWorkers=2` when running alongside other test suites.
+- Local dev data lives at `.wrangler/state/v3/do/flowkit-FlowkitDb/`. Do not run `dev` and `preview` at the same time (shared local data).
