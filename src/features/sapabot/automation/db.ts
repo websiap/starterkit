@@ -1,7 +1,8 @@
 // SQLite helpers for Phase 6 automation (insights, customer facts, flywheel suggestions, follow-ups, watchdog, purge).
 // Runs inside Durable Object `Db`.
 import { getSetting } from '@/features/settings/read'
-import { claimWebhookRequestId } from '../conversations'
+import type { SendOutcome } from '../channels/sender'
+import { claimWebhookRequestId, storeSent } from '../conversations'
 import type { AutonomyLevel, ImprovementSuggestion, InsightRow, Resolution, Sentiment, SuggestionPayload } from '../contract'
 
 export const IDLE_FOR_INSIGHTS_MS = 3 * 60 * 60 * 1000 // 3h
@@ -377,6 +378,10 @@ export interface FollowupCandidate {
   reason: 'hot' | 'active'
 }
 
+/** How often a follow-up is tried in all, one sweep (30 minutes) apart. */
+export const FOLLOWUP_ATTEMPTS = 3
+
+/** Customers for a follow-up: those who never had one, then those whose follow-up failed and has tries left. */
 export function pickFollowupCandidates(sql: SqlStorage, now = Date.now(), limit = 6): FollowupCandidate[] {
   const rows = sql
     .exec<{
@@ -389,7 +394,7 @@ export function pickFollowupCandidates(sql: SqlStorage, now = Date.now(), limit 
     }>(
       `SELECT * FROM (
          SELECT c.id, c.channel, c.channel_user_id, c.display_name,
-                i.sale_opportunity,
+                i.sale_opportunity, COALESCE(f.attempts, 0) AS attempts,
                 (SELECT MAX(created_at) FROM sb_messages m WHERE m.conversation_id = c.id AND m.role = 'user') AS last_user_at,
                 (SELECT COUNT(*) FROM (
                    SELECT role, LAG(role) OVER (ORDER BY m.created_at, m.rowid) AS previous
@@ -400,14 +405,14 @@ export function pickFollowupCandidates(sql: SqlStorage, now = Date.now(), limit 
          FROM sb_conversations c
          LEFT JOIN sb_conversation_insights i ON i.conversation_id = c.id
          LEFT JOIN sb_followup_sends f ON f.conversation_id = c.id
-         WHERE f.conversation_id IS NULL
+         WHERE (f.conversation_id IS NULL OR (f.status = 'failed' AND f.attempts < ${FOLLOWUP_ATTEMPTS}))
            AND (c.paused_until IS NULL OR c.paused_until < ?)
        )
        WHERE last_user_at IS NOT NULL
          AND last_user_at <= ? AND last_user_at >= ?
          AND last_role = 'assistant'
          AND (COALESCE(sale_opportunity, 0) = 1 OR exchanges >= 4)
-       ORDER BY COALESCE(sale_opportunity, 0) DESC, exchanges DESC
+       ORDER BY attempts, COALESCE(sale_opportunity, 0) DESC, exchanges DESC
        LIMIT ?`,
       now,
       now - FOLLOWUP_MIN_IDLE_MS,
@@ -424,26 +429,32 @@ export function pickFollowupCandidates(sql: SqlStorage, now = Date.now(), limit 
   }))
 }
 
+/** Follow-ups that customers got, or may have got, for the daily limit. A failed one would otherwise block its own next try. */
 export function countFollowupsSentLast24h(sql: SqlStorage, now = Date.now()): number {
   return (
     sql
-      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM sb_followup_sends WHERE sent_at >= ?', now - 24 * 60 * 60 * 1000)
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM sb_followup_sends WHERE sent_at >= ? AND status != 'failed'", now - 24 * 60 * 60 * 1000)
       .toArray()[0]?.n ?? 0
   )
 }
 
+/** Takes a conversation for a follow-up. False when it got one, may have got one, or has no tries left. */
 export function claimFollowupSend(sql: SqlStorage, conversationId: string, reason: 'hot' | 'active', now = Date.now()): boolean {
-  const exists = sql
-    .exec<{ conversation_id: string }>('SELECT conversation_id FROM sb_followup_sends WHERE conversation_id = ?', conversationId)
-    .toArray()[0]
-  if (exists) return false
-  sql.exec(
-    'INSERT OR IGNORE INTO sb_followup_sends (conversation_id, reason, sent_at) VALUES (?, ?, ?)',
-    conversationId,
-    reason,
-    now,
-  )
-  return true
+  return sql.exec(
+    `INSERT INTO sb_followup_sends (conversation_id, reason, sent_at, status) VALUES (?, ?, ?, 'unknown')
+     ON CONFLICT(conversation_id) DO UPDATE SET reason = excluded.reason, sent_at = excluded.sent_at, status = 'unknown', attempts = attempts + 1
+       WHERE status = 'failed' AND attempts < ${FOLLOWUP_ATTEMPTS}
+     RETURNING 1`,
+    conversationId, reason, now,
+  ).toArray().length > 0
+}
+
+export const followupMessageId = (conversationId: string) => `${conversationId}:followup`
+
+/** Keeps what became of a claimed follow-up. `message` is null when the AI wrote none: then there is nothing to show. */
+export function finishFollowupSend(sql: SqlStorage, conversationId: string, message: { content: string; modelUsed?: string } | null, { status, error }: SendOutcome) {
+  sql.exec('UPDATE sb_followup_sends SET status = ? WHERE conversation_id = ?', status, conversationId)
+  if (message) storeSent(sql, { ...message, id: followupMessageId(conversationId), conversationId }, error)
 }
 
 export function countRecentBotFailures(sql: SqlStorage, windowMs = 30 * 60 * 1000, now = Date.now()): number {

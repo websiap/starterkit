@@ -1,14 +1,17 @@
-// Campaign messages that a channel does not take: sent again when that is safe, never twice, and shown.
+// Campaign and follow-up messages that a channel does not take: sent again when that is safe, never twice, and shown.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { env, runInDurableObject } from 'cloudflare:test'
 import { database } from '@/server/db'
 import { applyMigrations } from '@/server/migrations'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
+import { claimFollowupSend } from './automation/db'
+import { runFollowups } from './automation/followup'
 import { NEW_MEMORY, type AutoMemory } from './auto/limits'
 import { claimCampaignSend, listRecentCampaignSends, sendCampaign, type CampaignSummary } from './campaigns'
 import type { ThreadMessage } from './contract'
-import { saveTelegram } from './testing'
+import { inDatabase, saveTelegram } from './testing'
 
+const HOUR = 60 * 60 * 1000
 const REFUSED = () => Response.json({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }, { status: 403 })
 const TIMEOUT = () => { throw new DOMException('late', 'TimeoutError') }
 
@@ -17,16 +20,25 @@ let cookie: string
 let telegram: Record<string, () => Response>
 /** Every try, taken or not. */
 let tries: { chat: string; text: string }[]
+let aiAnswer: () => Response
+let aiAsked: string[]
 
-const fetchImpl = (async (_: RequestInfo | URL, init?: RequestInit) => {
+const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const body = JSON.parse(String(init?.body))
-  tries.push({ chat: body.chat_id, text: body.text })
-  return telegram[body.chat_id]?.() ?? Response.json({ ok: true })
+  if (String(input).startsWith('https://api.telegram.org/')) {
+    tries.push({ chat: body.chat_id, text: body.text })
+    return telegram[body.chat_id]?.() ?? Response.json({ ok: true })
+  }
+  aiAsked.push(JSON.stringify(body.messages))
+  return aiAnswer()
 }) as typeof fetch
+const aiSays = (content: string) => () => Response.json({ choices: [{ message: { content } }], usage: { prompt_tokens: 40, completion_tokens: 15 } })
 
 beforeEach(async () => {
   telegram = {}
   tries = []
+  aiAsked = []
+  aiAnswer = aiSays('Masih ada yang bisa dibantu, Kak?')
   cookie = (await bootstrapAdmin()).cookie
   await saveTelegram()
 })
@@ -121,6 +133,97 @@ describe('campaigns', () => {
     expect(await send()).toMatchObject({ failed: 1 })
     expect((await write('1', auto)).replies.map(r => r.text)).toEqual(['Tim kami membalas.'])
     expect((await inbox(conversationId)).filter(m => m.send_error)).toHaveLength(1)
+  })
+})
+
+describe('follow-ups', () => {
+  const later = (hours: number) => runFollowups(env, { now: Date.now() + hours * HOUR, fetchImpl })
+  const lead = async (user: string) => {
+    const id = await customer(user, user)
+    await database(env).sapabotAppendMessage({ conversationId: id, role: 'assistant', content: 'Paket pro Rp250.000.' })
+    await inDatabase(({ sql }) => sql.exec(
+      "INSERT INTO sb_conversation_insights (conversation_id, analyzed_at, sentiment, resolution, bot_score, sale_opportunity) VALUES (?, 1, 'neutral', 'abandoned', 5, 1)", id,
+    ))
+    return id
+  }
+  beforeEach(async () => {
+    const changes = { 'sapabot.aiProvider': 'openai', 'sapabot.aiApiKey': 'sk-test', 'sapabot.followupEnabled': true }
+    expect((await call('/api/admin/sapabot/agent/settings', { method: 'PUT', cookie, body: { changes } })).status).toBe(200)
+  })
+
+  it('tries a refused one again, with the same text and without asking the AI twice', async () => {
+    const id = await lead('refused')
+    telegram = { refused: REFUSED }
+    expect(await later(5)).toEqual({ sent: 0, skipped: 0, errors: 1 })
+    expect((await inbox(id)).at(-1)).toMatchObject({ content: 'Masih ada yang bisa dibantu, Kak?', send_error: expect.stringContaining('blocked') })
+    telegram = {}
+    expect(await later(5.5)).toEqual({ sent: 1, skipped: 0, errors: 0 })
+    expect(aiAsked).toHaveLength(1)
+    expect((await inbox(id)).filter(m => m.role === 'assistant').map(m => m.send_error)).toEqual([null, null])
+    expect(await later(6)).toEqual({ sent: 0, skipped: 0, errors: 0 })
+  })
+
+  it('gives up after three tries, leaves the daily limit alone, and explains the last one in the Inbox', async () => {
+    const id = await lead('blocked')
+    telegram = { blocked: REFUSED }
+    for (const hours of [5, 5.5, 6]) {
+      expect(await later(hours)).toEqual({ sent: 0, skipped: 0, errors: 1 })
+      expect(await database(env).sapabotCountFollowups24h(Date.now() + hours * HOUR)).toBe(0)
+    }
+    expect(await later(6.5)).toEqual({ sent: 0, skipped: 0, errors: 0 })
+    expect(tries).toHaveLength(3)
+    expect(aiAsked).toHaveLength(1)
+    expect((await inbox(id)).filter(m => m.send_problem)).toMatchObject([{ send_problem: expect.stringContaining('memblokir'), send_uncertain: false }])
+  })
+
+  it('never repeats one that may have arrived', async () => {
+    const id = await lead('slow')
+    telegram = { slow: TIMEOUT }
+    expect(await later(5)).toEqual({ sent: 0, skipped: 0, errors: 1 })
+    telegram = {}
+    expect(await later(5.5)).toEqual({ sent: 0, skipped: 0, errors: 0 })
+    expect(tries).toHaveLength(1)
+    expect((await inbox(id)).at(-1)).toMatchObject({ send_uncertain: true, send_problem: expect.stringContaining('mungkin sudah sampai') })
+  })
+
+  it('tries again when the AI failed or wrote nothing, three times at most', async () => {
+    const id = await lead('ai')
+    aiAnswer = () => new Response('down', { status: 500 })
+    expect(await later(5)).toEqual({ sent: 0, skipped: 0, errors: 1 })
+    aiAnswer = aiSays('```\n```')
+    expect(await later(5.5)).toEqual({ sent: 0, skipped: 0, errors: 1 })
+    expect((await inbox(id)).map(m => m.content)).toEqual(['Halo', 'Paket pro Rp250.000.'])
+    aiAnswer = aiSays('Halo Kak!')
+    expect(await later(6)).toEqual({ sent: 1, skipped: 0, errors: 0 })
+    expect(tries.map(t => t.text)).toEqual(['Halo Kak!'])
+  })
+
+  it('writes a new text when the conversation went on, without the one that never arrived', async () => {
+    const id = await lead('went-on')
+    telegram = { 'went-on': REFUSED }
+    await later(5)
+    await database(env).sapabotAppendMessage({ conversationId: id, role: 'user', content: 'Ada warna lain?', createdAt: Date.now() + 1 })
+    await database(env).sapabotAppendMessage({ conversationId: id, role: 'assistant', content: 'Ada merah.', createdAt: Date.now() + 2 })
+    telegram = {}
+    aiAnswer = aiSays('Jadi pilih yang merah, Kak?')
+    expect(await later(6)).toEqual({ sent: 1, skipped: 0, errors: 0 })
+    expect(aiAsked).toHaveLength(2)
+    expect(aiAsked[1]).not.toContain('Masih ada yang bisa dibantu')
+    expect((await inbox(id)).map(m => m.content)).toContain('Jadi pilih yang merah, Kak?')
+  })
+})
+
+it('keeps every follow-up of 0.1.3 as sent (sapabot_0011_followup_status)', async () => {
+  await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), (_, { storage }) => {
+    const { sql } = storage
+    for (const column of ['status', 'attempts']) sql.exec(`ALTER TABLE sb_followup_sends DROP COLUMN ${column}`)
+    sql.exec("DELETE FROM _migrations WHERE name = 'sapabot_0011_followup_status'")
+    sql.exec("INSERT INTO sb_conversations (id, channel, channel_user_id, started_at, last_message_at) VALUES ('c1', 'telegram', '1', 1, 1)")
+    sql.exec("INSERT INTO sb_followup_sends (conversation_id, reason, sent_at) VALUES ('c1', 'hot', 5)")
+    applyMigrations(storage)
+    applyMigrations(storage)
+    expect(sql.exec('SELECT * FROM sb_followup_sends').toArray()).toEqual([{ conversation_id: 'c1', reason: 'hot', sent_at: 5, status: 'sent', attempts: 1 }])
+    expect(claimFollowupSend(sql, 'c1', 'hot')).toBe(false)
   })
 })
 

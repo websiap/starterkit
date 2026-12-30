@@ -315,4 +315,12 @@ export const migrations: Migration[] = [
       ALTER TABLE sb_template_sends ADD COLUMN status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'failed', 'unknown'));
     `,
   },
+  {
+    // The same for follow-ups, with how often one was tried: a failed one is tried again, at most 3 times in all.
+    name: 'sapabot_0011_followup_status',
+    sql: `
+      ALTER TABLE sb_followup_sends ADD COLUMN status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'failed', 'unknown'));
+      ALTER TABLE sb_followup_sends ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1;
+    `,
+  },
 ]

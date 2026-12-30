@@ -259,6 +259,9 @@ const plugin = definePlugin({
     sapabotClaimFollowup: write(({ sql }, conversationId: string, reason: 'hot' | 'active', now?: number) =>
       autoDb.claimFollowupSend(sql, conversationId, reason, now),
     ),
+    sapabotFinishFollowup: write(({ sql }, conversationId: string, message: { content: string; modelUsed?: string } | null, outcome: SendOutcome) =>
+      autoDb.finishFollowupSend(sql, conversationId, message, outcome),
+    ),
     sapabotCountBotFailures: read(({ sql }, windowMs?: number, now?: number) =>
       autoDb.countRecentBotFailures(sql, windowMs, now),
     ),
