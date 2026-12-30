@@ -4,8 +4,8 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/cf-manager`, synced with `origin/main` at `4a828504a`. Latest release: 0.4.2, tag `cf-manager/v0.4.2` on `bc37a1395f`; its workflow succeeded and the catalog offers it. It has not been tried on a real Cloudflare account.
-- Committed locally, not pushed: the search boxes for 0.4.3 (section 0.4.3 in `src/project/release-notes.md`). Fast typing lost most letters on every page, because the box waited for the address, and each address change first runs the shell's loader (`/api/auth/me`).
+- Branch `usecase/cf-manager`, synced with `origin/main` at `4a828504a`. Latest release: 0.4.3, tag `cf-manager/v0.4.3` on `07397c6683`; its workflow succeeded and the installer catalog offers it. Neither 0.4.2 nor 0.4.3 has been tried on a real Cloudflare account. Nothing is waiting to be pushed.
+- 0.4.3 fixed the search boxes. Fast typing lost most letters on every page, because the box waited for the address, and each address change first runs the shell's loader (`/api/auth/me`).
   - `SearchInput` (`cf/admin/shared.tsx`) keeps its own text and reports it after 300 ms, at once when empty. Pages have no debounce of their own any more.
   - `useParamPatch` (same file) is the only way these pages change their address: it builds on the address the router is heading for, so a search and a filter changed together do not undo each other, and a late search does not cancel a click to another page.
 - Plugins:
@@ -18,10 +18,9 @@ Rewrite this file at the end of every session.
 
 ## Next
 
-1. Push and release 0.4.3 when the user asks.
-2. Verify against live ~20 Cloudflare accounts (including Workers repositories, cross-account search, and the DNS batch: point a test hostname with an A record to a tunnel; the batch has only been tested against the fake).
-3. Phase 5 (switch over): with the user, delete the old Workers (`tunnel-manager`, `dns-manager`) and their D1 `cf-tunnel-manager-db`, then remove the import route and script (`/api/admin/cf/import`, `src/features/cf/scripts/import.mjs`, `cf-import` in `package.json`) and its tests. Ask before any deletion.
-4. Ideas noted, not planned: rotate the legacy tokens (the UI marks them), Workers writes, BIND export, bulk DNS actions.
+1. Verify against live ~20 Cloudflare accounts (including Workers repositories, cross-account search, and the DNS batch: point a test hostname with an A record to a tunnel; the batch has only been tested against the fake).
+2. Phase 5 (switch over): with the user, delete the old Workers (`tunnel-manager`, `dns-manager`) and their D1 `cf-tunnel-manager-db`, then remove the import route and script (`/api/admin/cf/import`, `src/features/cf/scripts/import.mjs`, `cf-import` in `package.json`) and its tests. Ask before any deletion.
+3. Ideas noted, not planned: rotate the legacy tokens (the UI marks them), Workers writes, BIND export, bulk DNS actions.
 
 ## Good to know
 
