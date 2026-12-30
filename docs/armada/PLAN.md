@@ -109,3 +109,4 @@ Email and reminders, car photos, drivers, a log of real kilometres, maintenance 
 - 2026-12-25: the admins' daily pages moved from `/admin` to `/app` (`semua-pesanan`, `mobil`, `pengguna`, `laporan`), and the sidebar grouped into Menu, Pengelolaan, and Sistem (user). The paths in the phases above are the old ones.
 - 2026-12-25: v0.1.0 released (tag `armada/v0.1.0`, 5e8c155d0).
 - 2026-12-30: four faults of 0.1.0 fixed for 0.1.1: Google login could lock everybody out (now off for good), the users page has the phone numbers and finds them, an admin on somebody else's booking has "Semua Pesanan" highlighted, and names in the calendar's month are whole.
+- 2026-12-30: v0.1.1 released (tag `armada/v0.1.1`, a45bbf6e1).

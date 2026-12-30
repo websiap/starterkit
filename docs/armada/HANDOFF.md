@@ -4,19 +4,19 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2026-12-30)
 
-- Repository and branch: `usecase/armada` in its own worktree. Released: `armada/v0.1.0` (5e8c155d0). No deployed Worker by us.
-- Done: phases 1 to 7 of `PLAN.md`, and four faults of 0.1.0 fixed for a future 0.1.1 (log in `PLAN.md`): Google login off for good, phone numbers on the users page (and found however typed there, in "Pemesan", and in Semua Pesanan), the highlighted menu entry, whole names in the calendar's month. The notes for 0.1.1 are in `src/project/release-notes.md`.
-- Not pushed: the commits of 2026-12-30. Not tagged: 0.1.1.
+- Repository and branch: `usecase/armada` in its own worktree. Released: `armada/v0.1.1` (a45bbf6e1; the Release workflow passed and uploaded the package for the installer) after `armada/v0.1.0`. No deployed Worker by us.
+- Done: phases 1 to 7 of `PLAN.md`, and four faults of 0.1.0 fixed in 0.1.1 (log in `PLAN.md`): Google login off for good, phone numbers on the users page (and found however typed there, in "Pemesan", and in Semua Pesanan), the highlighted menu entry, whole names in the calendar's month. The notes for 0.1.1 are in `src/project/release-notes.md`.
+- Not pushed: the commit that records this release. On `origin` after the tag: only merges of the starter, not in 0.1.1.
 - Uncommitted or half-done: none.
 - Checks: `bun run check`, `bun run test`, and `bun run init-project --check` pass; the changed pages checked in the browser at 1280, 768, and 360 px.
 
 ## Next
 
-1. The user reviews and pushes; then 0.1.1 is tagged when they ask (skill `websiap-release`). No migration of armada's own is new; the starter's `auth_0007_google_waiting` is, so the notes start with the backup.
+1. No current goal. The next release needs a new section in `src/project/release-notes.md`.
 2. Found, not fixed (the user decides):
    - A page that does not exist under `/app` highlights "Beranda" (starter, `useCurrentItem` in `src/ui/Shell.tsx`).
    - The starter's text writes "member" where this project says "Pegawai" (the setting "Minta kata sandi saat mengubah akun admin").
-3. Not checked yet: that websiap.my.id lists Armada, an install from there to the end, and the app on a real phone (needs a deployed Worker and an uploaded icon).
+3. Not checked yet: that websiap.my.id lists Armada 0.1.1, an install from there to the end, and the app on a real phone (needs a deployed Worker and an uploaded icon).
 
 ## What exists
 
