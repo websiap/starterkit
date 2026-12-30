@@ -18,7 +18,7 @@ import { CopyText } from './CopyText'
 // - Gemini: https://support.google.com/gemini/answer/17209137
 // - Claude Code, Codex, Cursor: see ../snippets.ts
 
-type App = { id: string; label: string; /** Who can use it, when not everybody. */ note?: string; steps: ReactNode[] }
+type App = { id: string; label: string; /** Who can use it, when not everybody. */ note?: string; /** Takes a manual token instead of the consent page. */ token?: boolean; steps: ReactNode[] }
 
 const menu = (name: string) => <strong className="font-medium">{name}</strong>
 const link = (href: string, text: string) => <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4">{text}</a>
@@ -69,7 +69,7 @@ function appsFor(clients: string[], url: string, name: string): App[] {
   })
   if (clients.includes(CODING_AGENT_ID)) apps.push(
     {
-      id: 'claude-code', label: 'Claude Code',
+      id: 'claude-code', label: 'Claude Code', token: true,
       steps: [
         step(t('Buka terminal, lalu jalankan perintah ini.'), <CopyText text={claudeCodeCommand(name, url)} label={t('Salin perintah')} />),
         rich('Buka Claude Code, ketik {command}, pilih {name}, lalu masuk.', { command: <code>/mcp</code>, name: menu(name) }),
@@ -77,7 +77,7 @@ function appsFor(clients: string[], url: string, name: string): App[] {
       ],
     },
     {
-      id: 'codex', label: 'Codex',
+      id: 'codex', label: 'Codex', token: true,
       note: t('Sekali pasang, berlaku untuk Codex di terminal, di editor, dan di aplikasi desktop ChatGPT.'),
       steps: [
         step(t('Buka terminal, lalu jalankan perintah ini.'), <CopyText text={codexCommand(name, url)} label={t('Salin perintah')} />),
@@ -86,7 +86,7 @@ function appsFor(clients: string[], url: string, name: string): App[] {
       ],
     },
     {
-      id: 'cursor', label: 'Cursor',
+      id: 'cursor', label: 'Cursor', token: true,
       note: t('Cursor sekarang bernama Grok Build.'),
       steps: [
         step(t('Klik tombol ini, lalu setujui pemasangan di Cursor.'), <Button asChild variant="outline" size="sm"><a href={cursorInstallLink(name, url)}><ExternalLink />{t('Pasang di Cursor')}</a></Button>),
@@ -96,7 +96,7 @@ function appsFor(clients: string[], url: string, name: string): App[] {
       ],
     },
     {
-      id: 'other', label: t('Aplikasi lain'),
+      id: 'other', label: t('Aplikasi lain'), token: true,
       steps: [
         t('Di aplikasi AI itu, cari pengaturan MCP, lalu tambahkan server baru.'),
         step(t('Tempel alamat ini. Jika diminta memilih jenis, pilih HTTP.'), address),
@@ -108,7 +108,12 @@ function appsFor(clients: string[], url: string, name: string): App[] {
 }
 
 /** "Cara memasang": one tab per app the admin allows, an example to try, and what to do when it fails. */
-export function InstallGuide({ clients, endpoint }: { clients: string[]; endpoint: string }) {
+export function InstallGuide({ clients, endpoint, onCreateToken }: {
+  clients: string[]
+  endpoint: string
+  /** Opens the manual token dialog from the pressed button; left out when this account cannot make one. */
+  onCreateToken?: (from: HTMLElement) => void
+}) {
   const site = useSiteTitle()
   const apps = appsFor(clients, endpoint, serverName(site))
   if (apps.length === 0) return null
@@ -126,6 +131,7 @@ export function InstallGuide({ clients, endpoint }: { clients: string[]; endpoin
         <ol className="list-decimal space-y-3 pl-5 marker:text-muted-foreground">
           {app.steps.map((text, index) => <li key={index} className="pl-1">{text}</li>)}
         </ol>
+        {app.token && onCreateToken && <p className="text-muted-foreground">{t('Aplikasi tidak bisa membuka halaman persetujuan?')} <Button type="button" variant="link" className="h-auto p-0 underline" onClick={event => onCreateToken(event.currentTarget)}>{t('Buat token')}</Button></p>}
       </TabsContent>)}
     </Tabs>
     <div className="space-y-2 border-t pt-4 text-sm">
