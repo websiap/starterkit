@@ -20,3 +20,19 @@ export function phoneNumber(typed: string): string | null {
 
 /** ProjectConfig `username.normalize`: a number becomes its stored digits; a plain name (the first admin's) stays. */
 export const loginName = (typed: string): string => phoneNumber(typed) ?? typed
+
+/** A stored login as people write it: `0812-3456-7890`, `+60123456789`. A plain name stays. */
+export function phoneText(login: string): string {
+  if (!/^[1-9]\d{7,14}$/.test(login)) return login
+  if (!login.startsWith('62')) return `+${login}`
+  const local = `0${login.slice(2)}`
+  return local.startsWith('08') ? local.replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3') : local
+}
+
+/** What to look for in the stored logins when `typed` is a number or a part of one (`0812-34`, `+62 812`); other text stays. */
+export function numberSearch(typed: string): string {
+  if (!/^\+?[\d\s().-]*\d[\d\s().-]*$/.test(typed)) return typed
+  const digits = typed.replace(/\D/g, '')
+  if (digits.startsWith('00')) return digits.slice(2)
+  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits
+}
