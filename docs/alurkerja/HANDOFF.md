@@ -6,14 +6,16 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
 - Release `0.1.1` is the tag `alurkerja/v0.1.1` on `f1e3b61c4f` (user, 2026-12-30); its package is in the installer's bucket. Not deployed anywhere, no GitHub Release, and not made visible in the catalog by us.
-- After it, **committed locally and not pushed**: the merge of the starter's `main` (pull request #42) and the admin's own password for making somebody an admin on `/admin/org`, which is refused for an account that waits for its first Google login. None of it is in `0.1.1`. While they are not pushed, GitHub Actions cannot bring `main` to this branch.
+- `0.1.2` is **prepared, not tagged**. Its code is on origin: the starter's pull requests up to `2108d031ea` (the admin's own password, the limit in Profil, table search with a filter, the new Koneksi MCP page) and AlurKerja's own password question on `/admin/org`, refused for an account that waits for its first Google login. The upgrade test, the release notes, and this file are in the last two commits; `git status -sb` shows whether they are pushed.
+- Migration since `0.1.1`: only `mcp_0004_token_names` (starter; a column with a default). The upgrade is proven by `accounts.test.ts` and was run on a copy of local data at the level of 0.1.1: every row of all 52 tables was the same.
 - Uncommitted or half-done: none.
-- Checks: `bun run check` OK, `bun run test` passed in two shards (893 passed, 8 skipped), `bun run init-project --check` OK.
+- Checks: `bun run check` OK, `bun run test` passed in two shards (901 passed, 8 skipped), `bun run init-project --check` OK.
+- Seen in a browser at 1280 and 390 px: see the log in `PLAN.md`. The commands of Koneksi MCP were not run against a real AI app from here.
 - Not tried for real: a real Telegram bot, mail through an SMTP server, a webhook to a server that answers, an install through the web installer, and removing a replaced file from a real R2 bucket. The refused deletion of an account is proven by tests only, not seen in a browser.
 
 ## Next
 
-1. The user decides whether to push, and whether the password question goes into a `0.1.2` (it needs a section in `src/project/release-notes.md`).
+1. The user reads the notes of `0.1.2` and decides whether to push and release it: tag `alurkerja/v0.1.2` on the last commit (skill `websiap-release`).
 2. The user decides whether the role names Penyusun, Anggota, Tamu stay. They are only in `ORG_ROLE_LABELS`, error texts, and three admin texts.
 3. The user tries one install before the app is made visible in the catalog. Never deploy without being asked.
 4. Then the user picks from what is left of Phase 6: analytics charts, AI workflow generator, Slack/Google Sheets, mobile polish and Web Push.
@@ -23,7 +25,9 @@ Seen, not fixed (the user decides):
 - Nobody can delete a run, workflow, or SOP page, and public forms have no privacy note. The user has not decided on those: do not build them.
 - An account that is only an assignee, an approver, or chosen in a form can be deleted; the record stays, but the name becomes "#id".
 - The starter's delete dialog says all data is deleted, before the refusal comes. That text belongs to `main`.
-- "Hapus" on an uploaded file deletes it even when another run refers to it. The file of a block that is removed (not replaced) stays in R2.
+- "Hapus" on an uploaded file (`deleteFile` in `files.ts`) deletes it at once, without a question, also when a comment, an SOP page, or another run refers to it, and also after the task was finished or approved. Another run can hold the same file only through the API or MCP. A fix can reuse `isReferenced`, but must leave out the run's own field, which holds the file while it is being deleted.
+- The file of a block that is removed (not replaced) stays in R2, and so does its row in `ak_files`: `saveWorkflow` only looks at blocks that are still there.
+- On a phone, the title of a password dialog with a long username touches the close button (the starter's `FormDialog`).
 
 ## What exists
 

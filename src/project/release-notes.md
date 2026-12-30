@@ -1,5 +1,18 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.1.2
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.1.
+
+Versi ini menjaga akses admin dan mempermudah menghubungkan aplikasi AI.
+
+- Menjadikan seseorang Admin, menambah akun admin, dan mengganti kata sandi akun admin lain kini meminta kata sandi Anda sendiri. Ini berlaku di halaman Pengguna dan di Peran & Grup, supaya orang lain yang memakai perangkat Anda tidak bisa mengambil alih aplikasi. Admin bisa mematikannya di Pengaturan.
+- Admin yang hanya masuk dengan Google perlu punya kata sandi untuk melakukan hal di atas. Admin lain bisa memasangnya di halaman Pengguna.
+- Di Peran & Grup, akun yang masih menunggu login Google pertama tidak bisa dijadikan Admin. Tunggu sampai orangnya masuk.
+- Saat mengganti kata sandi di Profil, lima kali salah mengisi kata sandi saat ini membuat Anda harus menunggu sampai 15 menit, atau keluar lalu masuk lagi.
+- Di tabel Pengguna, Laporan, dan Log Aktivitas, mengetik pencarian sambil memilih filter tidak lagi membatalkan salah satunya.
+- Halaman Koneksi MCP kini berisi cara memasang untuk setiap aplikasi: Claude, ChatGPT, Gemini, Claude Code, Codex, Cursor, dan aplikasi lain. Yang tampil hanya aplikasi yang diizinkan admin, setelah admin mengaktifkan MCP di Pengaturan.
+- Token akses manual di halaman itu bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun. Token yang bisa menulis berlaku paling lama 90 hari. Token lama tetap berlaku sampai tanggal berakhirnya.
+
 ## 0.1.1
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.0.
 
