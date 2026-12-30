@@ -9,7 +9,12 @@ Data pribadi di versi lama:
 - Admin dan moderator bisa menghapus satu versi lama sebuah tulisan untuk selamanya. Buka Riwayat di bawah tulisannya, lalu tekan "Hapus versi ini". Gunanya misalnya kalau ada nomor telepon yang sudah disunting tetapi masih terbaca di riwayat.
 - Isinya benar-benar hilang dari database. Yang tersisa hanya catatan siapa yang menghapus dan kapan.
 - Penulis tidak bisa menghapusnya sendiri. Di halaman Riwayat sekarang ada tombol untuk memintanya ke moderator.
-- File backup yang dibuat sebelum penghapusan masih memuat teks itu. Hapus juga file tersebut kalau perlu.
+
+Hapus permanen:
+- Pertanyaan, jawaban, dan komentar yang sudah dihapus bisa dihapus permanen oleh admin dan moderator, di tab Dihapus. Ini tidak bisa dibatalkan.
+- Komentar di bawah tulisan itu ikut hilang. Jawaban orang lain tetap tersimpan, tetapi tidak tayang.
+
+File backup yang dibuat sebelum penghapusan masih memuat teksnya. Hapus juga file itu kalau perlu.
 
 Komunitas yang masih kosong:
 - Anggota bisa bertanya tanpa tag selama belum ada tag sama sekali. Sebelumnya pertanyaan pertama tidak bisa dikirim.
@@ -21,4 +26,5 @@ Memulihkan tulisan:
 
 Yang juga berubah:
 - Ringkasan menjelaskan dengan tepat apa yang kurang agar anggota bisa mendaftar dengan Google.
+- Admin mengisi kata sandinya sendiri saat mengubah akun admin. Ini bisa dimatikan di Pengaturan.
 - Peran "member" sekarang tampil sebagai "Anggota".
