@@ -21,7 +21,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, [SPEC.md](./SPEC.md), and [PLAN.md](
 
 ## Good to know
 
-- Push on `origin` is disabled in this checkout (`file:///push-dimatikan/...`) on purpose.
+- Push and tag only when the user asks.
 - Local accounts: `admin` (password in `AGENTS.md`), officers `budi` (PIN 904173) and `agus` (PIN 628471). Local data
   only.
 - Offline checks need `bun run preview`, not `bun run dev` (the service worker is for production builds only). Do not
