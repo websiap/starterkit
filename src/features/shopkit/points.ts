@@ -519,8 +519,9 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
           'UPDATE shopkit_point_periods SET rupiah_per_point = ?, last_day = ?, usable_until = ? WHERE id = ?',
           input.per, nextLast, nextUntil, current.id,
         )
-        // A new rate on an empty open period must also settle orders that are already ready.
-        if (input.per !== prevPer && input.enabled) {
+        // A new rate on an empty open period must also settle orders that are already ready
+        // (including orders paid while points were on before a switch-off, per decision 19).
+        if (input.per !== prevPer) {
           sql.exec(
             `INSERT INTO shopkit_settle_jobs (kind, from_day, after_id) VALUES ('rate', ?, 0)
              ON CONFLICT(kind) DO UPDATE SET from_day = excluded.from_day, after_id = 0`,
@@ -532,9 +533,10 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
       }
     }
 
-    // Switching off drops any pending count/rate job so nothing backfills after being turned off.
+    // Switching off drops any pending count job so nothing backfills while off,
+    // while keeping any pending rate job for orders already paid while points were on (decision 19).
     if (!input.enabled) {
-      sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind IN ('count', 'rate')")
+      sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'count'")
     } else {
       // Switching on (or moving start date earlier while on) schedules the `count` job, including today's earlier orders.
       const shouldCount = !prevEnabled || (input.from && (!prevFrom || input.from < prevFrom))

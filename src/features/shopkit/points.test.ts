@@ -766,6 +766,26 @@ describe('16b review fixes (A to G)', () => {
     expect(afterReEnable).toEqual(afterOff)
     await inMain(assertPointLedgerInvariant)
   })
+
+  it('I: rate changed while points are off on a period without entries settles already-paid orders', async () => {
+    const s = await setupStore()
+    const from = `${dayOf(Date.now()).slice(0, 4)}-01-01`
+    await s.enablePoints({ from, when: 'paid', per: 50_000 })
+    await inMain((sql) => { runPointsAlarm(sql) })
+    const p = await s.makeProd('I', 40_000)
+    const o = await s.place(p, 40_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o)
+    const id = await s.orderId(o)
+    await setPaid(id, Date.now() - 86_400_000)
+    await inMain((sql) => { settleOrder(sql, id) })
+    await s.enablePoints({ enabled: false })
+    await s.enablePoints({ enabled: false, per: 10_000 })
+    await inMain((sql) => { runPointsAlarm(sql) })
+    await s.enablePoints({ enabled: true, from: dayOf(Date.now()) })
+    await inMain((sql) => { runPointsAlarm(sql) })
+    await inMain((sql) => { runPointsAlarm(sql) })
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals.usable).toBe(4)
+  })
 })
 
 function mulberry32(seed: number) {
@@ -778,11 +798,12 @@ function mulberry32(seed: number) {
   }
 }
 
+const FUZZ_SEEDS = [2026123102, 7524, 8310, 7131, 7262, 7393] as const
+
 describe('randomized points invariants across two year ends', () => {
-  it('holds running sums, no period overlap, single open-ended period, order sum == floor(net/rate), and idempotent alarm', async () => {
-    const seed = 2026123102
-    console.info(`points-fuzz seed=${seed}`)
-    const rng = mulberry32(seed)
+  for (const seed of FUZZ_SEEDS) {
+    it(`seed=${seed}: holds running sums, no period overlap, single open-ended period, order sum == floor(net/rate), and idempotent alarm`, async () => {
+      const rng = mulberry32(seed)
     const pick = <T,>(items: readonly T[]) => items[Math.floor(rng() * items.length)]!
 
     const s = await setupStore('Asia/Jakarta')
@@ -953,5 +974,6 @@ describe('randomized points invariants across two year ends', () => {
       await checkAll(step, op)
     }
     expect(clock).toBeGreaterThan(jakarta(2028, 2, 1))
-  })
+    })
+  }
 })
