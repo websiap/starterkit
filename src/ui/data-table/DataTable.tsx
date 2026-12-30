@@ -97,6 +97,8 @@ type Props<T> = {
 
 export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, searchPlaceholder, actions, empty = t('Tidak ada data.') }: Props<T>) {
   const { state, effectiveSort, data, loading, error, update } = table
+  // A new search box per reset: text typed but not sent yet goes too.
+  const [resets, setResets] = useState(0)
   const total = data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / state.size))
   const filtered = state.q !== '' || Object.values(state.filters).some((values) => values.length > 0)
@@ -111,10 +113,10 @@ export function DataTable<T>({ table, columns, rowKey, facets = [], toolbar, sea
 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-2">
-      <SearchBox value={state.q} placeholder={searchPlaceholder} onSearch={(q) => update({ q })} />
+      <SearchBox key={resets} value={state.q} placeholder={searchPlaceholder} onSearch={(q) => update({ q })} />
       {facets.map((facet) => <FacetFilter key={facet.id} facet={facet} selected={state.filters[facet.id] ?? []} onChange={(values) => update({ filters: { ...state.filters, [facet.id]: values } })} />)}
       {toolbar}
-      {filtered && <Button variant="ghost" size="sm" onClick={() => update({ q: '', filters: Object.fromEntries(Object.keys(state.filters).map((id) => [id, []])) })}>{t('Atur ulang')}</Button>}
+      {filtered && <Button variant="ghost" size="sm" onClick={() => { setResets((count) => count + 1); update({ q: '', filters: Object.fromEntries(Object.keys(state.filters).map((id) => [id, []])) }) }}>{t('Atur ulang')}</Button>}
     </div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <div className={`rounded-md border transition-opacity ${data && loading ? 'opacity-60' : ''}`} aria-busy={loading}>
