@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { accountSession, call, loginName } from '../../../tests/helpers'
-import { ACCESS_TTL, GRANT_LIFETIME, MAX_GRANTS_PER_USER, MAX_SPENT_REFRESH, REFRESH_IDLE, authenticate as authenticateAt, issueGrant, refreshGrant } from './server'
+import { MAX_TOKEN_NAME, type McpListing } from './contract'
+import plugin from './plugin'
+import { ACCESS_TTL, GRANT_LIFETIME, MAX_GRANTS_PER_USER, MAX_SPENT_REFRESH, REFRESH_IDLE, authenticate as authenticateAt, issueGrant, prune, refreshGrant } from './server'
 import { newToken, sha256Hex, tokenHash } from './tokens'
 import { CHATGPT, CLAUDE, authenticate, inMain, issue, latestUserId, mcpWorld, saveMcp } from './testing'
 
@@ -210,7 +212,50 @@ describe('connections', () => {
 
 describe('manual coding-agent credentials', () => {
   const endpoint = '/api/mcp/connections'
-  const create = (cookie: string, scope: unknown = 'mcp:read') => call(endpoint, { method: 'POST', cookie, body: { scope } })
+  const create = (cookie: string, scope: unknown = 'mcp:read', more: object = {}) => call(endpoint, { method: 'POST', cookie, body: { scope, ...more } })
+  const listed = async (cookie: string) => (await call(endpoint, { cookie })).json<McpListing>()
+
+  it('lives as long as chosen, from a fixed list: a year only for a token that cannot write', async () => {
+    const { admin, alice } = await mcpWorld()
+    await saveMcp(admin, { 'mcp.allowedClients': ['coding-agent'] })
+    for (const [scope, days] of [['mcp:read', 7], ['mcp:read', 90], ['mcp:read', 365], ['mcp:read mcp:write', 90]] as const) {
+      const response = await create(alice, scope, { days })
+      expect(response.status, `${scope} ${days}`).toBe(201)
+      const { token, expires_at } = await response.json<{ token: string; expires_at: string }>()
+      const expiry = Date.parse(expires_at)
+      expect(Math.abs(expiry - Date.now() - days * DAY), `${scope} ${days}`).toBeLessThan(10_000)
+      // Neither the idle end, the access token's own end, nor the pruning of a later write cuts it short.
+      await inMain(state => prune(state.storage.sql, expiry - 1))
+      expect(await inMain(state => authenticateAt(state.storage.sql, state, token, expiry - 1)), `${scope} ${days}`).toMatchObject({ ok: true })
+      expect(await inMain(state => authenticateAt(state.storage.sql, state, token, expiry)), `${scope} ${days}`).toMatchObject({ ok: false })
+      for (const { id } of (await listed(alice)).connections) await call(`${endpoint}/${id}`, { method: 'DELETE', cookie: alice })
+    }
+    for (const days of [0, -7, 1, 31, 366, 7.5, '30', null, [30]]) expect((await create(alice, 'mcp:read', { days })).status, JSON.stringify(days)).toBe(400)
+    expect((await create(alice, 'mcp:read mcp:write', { days: 365 })).status).toBe(400)
+    expect((await listed(alice)).connections).toEqual([])
+  })
+
+  it('carries the name its user gave, and a general one without', async () => {
+    const { admin, alice } = await mcpWorld()
+    await saveMcp(admin, { 'mcp.allowedClients': ['coding-agent'] })
+    const longest = 'é'.repeat(MAX_TOKEN_NAME)
+    for (const name of ['  Laptop kantor ', '', '   ', undefined, longest]) expect((await create(alice, 'mcp:read', { name })).status, JSON.stringify(name)).toBe(201)
+    for (const name of [`${longest}x`, 'a\nb', 42, null, ['x']]) expect((await create(alice, 'mcp:read', { name })).status, JSON.stringify(name)).toBe(400)
+    expect((await listed(alice)).connections.map(item => item.client)).toEqual([longest, 'Token akses', 'Token akses', 'Token akses', 'Laptop kantor'])
+  })
+
+  it('keeps working when it was made before tokens had names', async () => {
+    const { admin, alice } = await mcpWorld()
+    await saveMcp(admin, { 'mcp.allowedClients': ['coding-agent'] })
+    const { token } = await (await create(alice)).json<{ token: string }>()
+    const migration = plugin.migrations!.find(item => item.name === 'mcp_0004_token_names')!
+    await inMain(state => {
+      state.storage.sql.exec('ALTER TABLE mcp_grants DROP COLUMN name')
+      state.storage.sql.exec(migration.sql!)
+    })
+    expect(await authenticate(token)).toMatchObject({ ok: true })
+    expect((await listed(alice)).connections).toMatchObject([{ client: 'Token akses', manual: true }])
+  })
 
   it('requires sign-in, same origin, allowed setting and a valid scope; honors admins-only mode', async () => {
     const { admin, alice } = await mcpWorld()
