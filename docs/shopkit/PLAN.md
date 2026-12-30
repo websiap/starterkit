@@ -244,9 +244,74 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
       events); Merchant Center reads the feed from a deployed store. Needs the user's accounts and an explicit go for the deploy.
       Exit: what could not be checked is listed in HANDOFF.md. Tests: TC-29; TC-13 and TC-21 again on the built app.
 
+### 16. Paket B: poin, saldo, dan afiliasi (outline approved by the user 2026-12-31; SPEC is a draft)
+Spec: SPEC.md, "Paket B". **Do not start before the user approves it and answers its "Open questions".**
+Everything is in the plugin `shopkit`; no starter change is needed. Each step is one session, ends with green `check` and `test`, and brings its
+own route rules in `permissions.ts` and its own tables. The next migration is `shopkit_0043`; appended one by one, so a stage can be released alone.
+Three stages in this order: 2 needs the base of 1, 3 needs the base of 1, and commission into the balance needs 2.
+
+**Stage 1: points and rewards**
+
+- [ ] 16a. **The base (risky).** `ledger.ts` (the one writer; copy the rules of `usecase/bimbel` `balance.ts`), `turnover.ts` (pure: net, arrival, ready
+      day) and `settleOrder`, called wherever `payment_status`, `shipping_status`, `total`, or a refund changes: `orders.ts`, `order-admin.ts`,
+      `online.ts`, `expiry.ts`, `drafts.ts` (`refreshPoResults` already stands at some of them). `recount`. Migration: turnover. Nothing shows yet.
+      Exit: orders in every state have the right turnover row, and the store's own tests pass unchanged. Tests: TC-31 (turnover), TC-32, TC-33.
+- [ ] 16b. **Points.** Periods, accumulation, takeback, the alarm's daily part and closing, starting date, settings, Ubah Poin. Migration: periods, entries.
+      Exit: a year can be played through in a test, from the first order to closing. Tests: TC-34 to TC-38, TC-42; TC-31 for points.
+- [ ] 16c. **Rewards, server side.** Catalog, windows, redemptions, emails, limits. Migration: rewards, windows, redemptions.
+      Exit: a partner redeems twice in the allowed ways and not a third time. Tests: TC-39, TC-40, TC-41.
+- [ ] 16d. **Screens in admin.** Apps > Poin Loyalitas (Aturan, Hadiah, Jadwal), Penukaran Hadiah, the customer's card, the refund dialog's warning, exports,
+      permissions, deleting a customer. Reuse `SectionNav`, `ImagesField`, `ExportMenu`.
+      Exit: staff set up both ways, and limited staff see only their part. Tests: TC-30, TC-62, TC-63 for points.
+- [ ] 16e. **`/akun/poin`** and proof of the stage: phone and desktop, upgrade from 0.2.0, restored backup, measured rows, release notes.
+      Exit: stage 1 can be released. Tests: TC-52, TC-64, TC-65, TC-66 for points.
+
+**Stage 2: balance**
+
+- [ ] 16f. **Balance, base.** Entries with the database's own check, Ubah Saldo, Apps > Saldo Pelanggan with the total and Cocokkan, `/akun/saldo`, permissions.
+      Checkout does not know it yet.
+      Exit: staff change a balance, and two at once cannot overspend it. Tests: TC-43 (ledger), TC-52, TC-62, TC-63 for the balance.
+- [ ] 16g. **Paying with it (riskiest).** `orders.balance_used`, `dueOf` in one place, the method `balance` (the column is made anew, as in
+      the Duitku migration: measure the rows with 5,000 orders first), taking it at checkout, giving it back, taking it again for a late payment, Duitku's amount and check.
+      Before writing: list every reader of an order's `total` and mark each as "full value" or "still to pay" (dozens of places).
+      Exit: an order paid in part or whole goes through every end without losing or doubling a rupiah. Tests: TC-43 to TC-47; TC-31 for the balance.
+- [ ] 16h. **Sisa bayar on every screen**: checkout, invoice, confirmation, order detail and list, print, emails, WhatsApp, reports, export.
+      Exit: no place asks for more than Sisa bayar. Tests: TC-44 (texts), TC-50.
+- [ ] 16i. **Changes and refunds of mixed orders (risky)**: Ubah Metode, Ubah Total, Edit Order, ongkir, refunds in parts, Batalkan Refund, PO List products.
+      Exit: the parts always add up to what was paid. Tests: TC-48, TC-49.
+- [ ] 16j. **Points into balance**, by hand and "Langsung jadi saldo"; proof of the stage as in 16e.
+      Exit: a store set up in Berdu's way works, and stage 2 can be released. Tests: TC-51; TC-64 to TC-66 for the balance.
+
+**Stage 3: affiliates**
+
+- [ ] 16k. **Program and members.** App settings, program, codes, `/daftar-afiliasi` (from the reseller signup), terms with versions, stop, permissions.
+      Exit: a customer joins by both ways and has a code. Tests: TC-61; TC-30, TC-62 for affiliates.
+- [ ] 16l. **Whose order (risky).** The code in the browser and its removal from the address before the tags run, consent, last click, coupon + code,
+      own purchase, resellers; the row written with the order.
+      Exit: the right affiliate, or none, stands on each order, and public pages stay as they were. Tests: TC-53 to TC-57.
+- [ ] 16m. **Commission and payout.** Commission in `settleOrder`, its ledger, refusing one, payouts to bank and balance, Batalkan Pencairan, Home's reminder.
+      Exit: a month is earned, refunded in part, and paid once. Tests: TC-59, TC-60; TC-31 for commission.
+- [ ] 16n. **Screens**: `/akun/afiliasi` with the link maker, the tabs under Pelanggan > Afiliasi, exports, emails; proof of the stage as in 16e.
+      Exit: stage 3 can be released. Tests: TC-58; TC-63 to TC-66 for affiliates.
+
+**Riskiest, and what proves them**
+
+1. **16g, a balance in checkout and payments.** It touches every place that asks for money. Proof: TC-44 compares the amount everywhere for one order, TC-45 to
+   TC-47 cover each end, and the list of readers of `total` is in the log.
+2. **16a, one door.** One forgotten place leaves points or money wrong without a message. Proof: TC-31 plays random actions and compares with a fresh count after each;
+   it is written first and must fail while a call is missing (take one out to see it).
+3. **A late payment of an order whose balance went back** (16g). Proof: TC-47, through Duitku's answer and by staff.
+4. **Refunds of mixed payments** (16i): a way to cash out or to be paid twice. Proof: TC-49 with many partial refunds, random amounts.
+5. **The turn of the year** (16b): two periods open, late orders, a late alarm. Proof: TC-35, TC-36 with a set clock.
+6. **Who the affiliate is** (16l), next to consent and cached pages. Proof: TC-53 by comparing HTML and headers, TC-57 in a browser with all other hosts closed.
+   Buying for oneself under another name cannot be proved away; staff can refuse a commission.
+
 ### Later (pick after the core, with the user)
+**Next package after Paket B, wanted by the user:** partner tiers, discount levels that rise and fall with net turnover (rules to express:
+`research/partner-program-notes.md`; the turnover is recorded from 16a on).
+
 Not started: courier rate provider API (Biteship or another), provider online booking and tracking, QRIS
-auto-matching, Pre Order with DP, Multi Gudang, Afiliasi, Saldo Pelanggan and Poin Loyalitas, Smart Notif, Segmen,
+auto-matching, Pre Order with DP, Multi Gudang, Smart Notif, Segmen,
 Newsletter, Blog, page-view counter, Berdu API import, Formulir Data (a general form builder; reseller signup got its
 own page instead); and, left out of Paket A: review photos, an automatic email asking for a review, several pixels per
 service, Conversions API, brand and GTIN fields.
@@ -704,3 +769,8 @@ payment gateway (Duitku).
   Neither does TikTok, which only lists addresses to let through
   (https://ads.tiktok.com/help/article/list-of-catalog-product-issues-and-suggested-actions).
   Price for a Jumlah Minimal: Google asks for the price of the smallest quantity (https://support.google.com/merchants/answer/6324371).
+- 2026-12-30: `0.2.0` released: tag `shopkit/v0.2.0` on `7d02cbc37b`, the Release workflow succeeded.
+- 2026-12-31: SPEC "Paket B" (draft) and Phase 16 written from the user's outline; documents only. Research: Berdu's changelog and help center and a
+  publisher's public partner guide (`research/berdu-notes.md`, `research/partner-program-notes.md`). Found in the code while designing: "Semua Sampai" exists only
+  when staff press it, so arrival needs a day count; an expired order can still become Terbayar (Duitku's late answer), after its balance went back;
+  a Bayar di Tempat order refused at the door can be neither rejected nor refunded, so its return gives the balance back.

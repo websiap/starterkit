@@ -134,16 +134,37 @@ Admin picks products+variant+qty and coupon -> URL
 Warning: deleting product/variation breaks link. Accepting this URL format keeps migrated links working.
 
 ## Affiliate (Program Afiliasi)
-App settings: Aktif, Query Code (default "affiliate", i.e. ?affiliate=CODE), Pemisah Kode Kupon ("-").
-Programs at /admin/affiliate/list|new: Nama Afiliasi, Masa Aktif (hari, attribution window), Pembayaran Minimal (Rp),
-Tanggal Pencairan (day of month or none), Komisi rules ("Ketentuan Baru"): Nama, Target (Order / Order tanpa diskon ongkir /
-Produk / Katalog Produk / Kategori Produk / Daftar Baru / Formulir Data Terkumpul), Komisi (%). Affiliates join via
-Formulir Data Kegiatan "Pendaftaran Afiliasi". Export has "Transaksi Afiliasi".
+Sources: the admin forms of a trial store (2026-12-12, and again on 2026-12-31 on a fresh store; forms only, nothing saved) and Berdu's
+help center, https://help.berdu.id/id/category/afiliasi-1ioajoy/ (4 articles, dated August 2022, read 2026-12-31).
+- App settings (Apps > Program Afiliasi): Aktif, Query Code (default "affiliate", i.e. `?affiliate=CODE`), Pemisah Kode Kupon (default "-";
+  "=" gives errors).
+- Programs in Pelanggan > Afiliasi, at /admin/affiliate/list|new: Nama Afiliasi, Masa Aktif (hari, attribution window, default 30), Pembayaran
+  Minimal (Rp), Tanggal Pencairan (Tidak Ada or 1 to 31), Komisi rows: Nama, Target (Order / Order tanpa diskon ongkir / Produk / Katalog
+  Produk / Kategori Produk / Daftar Baru / Formulir Data Terkumpul), Komisi (%). "Ketentuan Baru" adds a row.
+- Who joins: staff edit a customer who can sign in and choose the program; or a form with the Kegiatan "Pendaftaran Afiliasi".
+  (/id/article/membuat-afiliasi-tzlrex/)
+- Link: any page of the store + `?` (or `&`) + query code + `=` + the customer's affiliate code. The affiliate signs in, opens "lihat
+  afiliasi", and uses "Buat Link". (/id/article/affiliate-link-untuk-kembangkan-bisnismu-1tqqu3l/)
+- Coupon: a discount with the ticks "kupon" and "afiliasi"; the buyer types coupon code + separator + affiliate code. The code is on the
+  customer's detail page. (/id/article/kupon-diskon-untuk-affiliate-marketing-11tos23/)
+- Payout: for the month before (earned in August, paid in September), on the set date, once the minimum is reached; the amounts are in
+  Laporan. (/id/article/pencairan-afiliasi-dan-laporan-transaksi-172rrlf/)
+- Export has "Transaksi Afiliasi".
+- Not seen: what an affiliate sees in their account, the list of transactions, last or first click, what a refund does.
 
 ## Saldo Pelanggan & Poin Loyalitas
-Saldo: named balance, "Ijinkan pembayaran sebagian di checkout", Kewenangan (which staff may change balances).
-Poin Loyalitas: Nama, which Saldo it credits, Target (Produk dikurangi diskon / Produk saja / Flat), Poin or %,
-conditions (Total Pembelian, Metode Pengiriman, Lokasi Pengiriman, Pelanggan, Produk, Metode Pembayaran), schedule.
+Sources: the same forms, and the changelog of 24 June 2023, https://changelog.berdu.id/blog/24-juni-2023 (read 2026-12-31). The app is
+marked "alpha" in Berdu.
+- Saldo (Apps > Saldo Pelanggan, tab Saldo Pelanggan): Nama Saldo Pelanggan, "Ijinkan pembayaran sebagian di checkout", Kewenangan > Ubah
+  Saldo Pelanggan (per staff). A store may have several. It must also be switched on as a payment method in Pengaturan > Pembayaran.
+- Poin Loyalitas (tab Loyalti Poin): Nama, the Saldo it credits, Target (Produk dikurangi diskon / Produk saja / Flat), Poin, %, Batasi
+  dengan Kondisi (Total Pembelian, Metode Pengiriman, Lokasi Pengiriman, Pelanggan Terpilih, Produk Terpilih, Metode Pembayaran),
+  Jadwal (start, end, or Tidak ada batas waktu), Tags, notes. **No field for expiry of points, none for a waiting time.**
+- Points go into the balance at once when an order is marked Terbayar, only for a signed-in customer. Marking it unpaid takes
+  them back.
+- Checkout: balance lower than the total: a tick "Gunakan poin" lowers the amount to pay. Higher: the balance is one of the payment
+  methods and pays everything. Cancelled, expired, or rejected orders give the used balance back.
+- Berdu also has top-up by the customer. Not seen: the balance history, a refund of an order paid with a balance.
 
 ## Other apps
 - Smart Notif: Nama, Pemicu (Order Baru, Order telah dibayar/dipacking/Terkirim, Upaya Pengiriman, Order telah sampai,

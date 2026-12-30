@@ -20,3 +20,7 @@ Research on the store this project follows: `docs/shopkit/research/berdu-notes.m
 - Paket A's names (SPEC, "Paket A"): a rating with its text is `review` in code and "Ulasan" on screen (the feature is
   "Rating & Review"); `tracking` is ad pixels ("Pelacakan"), `trackingLink` is a courier's page for a resi ("Lacak"); `feed` is the
   product catalog for Google Merchant.
+- Paket B's names (SPEC, "Paket B", planned): `turnover` is a customer's net purchases per order; `net` is goods after discounts, without
+  shipping; `points` "Poin", `reward` "Hadiah", `redemption` "Penukaran"; `balance` "Saldo"; `affiliate` "Afiliasi", `commission` "Komisi",
+  `payout` "Pencairan"; pending is "Tertunda". `total` is an order's full value and `dueOf` "Sisa bayar", the money still asked for. Only
+  `ledger.ts` writes a ledger, and `settleOrder` follows every change of an order.

@@ -59,7 +59,9 @@ approved it: see "Paket A".
 | Email templates with variables, Riwayat Email | Yes | Through the starter's `mail` plugin (own SMTP). Section editor later; text/HTML with variables first. |
 | WhatsApp templates | Yes | `wa.me` links filled from templates; no WhatsApp API. |
 | Formulir Data, reseller signup form | Later | Simple form builder after the core. |
-| Afiliasi, Saldo Pelanggan, Poin Loyalitas, Smart Notif, Checkout Tertinggal, Order Custom Labels, Spesifikasi Produk | Later | |
+| Afiliasi, Saldo Pelanggan, Poin Loyalitas | Planned, optional | "Paket B" (draft, 2026-12-31). One balance and one program; no top-up. |
+| Checkout Tertinggal, Order Custom Labels, Spesifikasi Produk | Yes | Phase 12. |
+| Smart Notif | Later | |
 | Laporan Penjualan, Laba, per-product report | Yes | Page View: a simple counter later. |
 | Staff with granular permissions | Partly | All staff are starter admins at first (full access). Per-action permissions later. |
 | Extra pages (Halaman Tambahan) | Yes | Markdown, at `/halaman/:slug`, linked in the footer. |
@@ -378,7 +380,7 @@ partner's list, extensions, and actions), and `po.report` (Lihat laporan PO; the
 quantity), `_po_events`, `_po_members` (highest total, group at closing, extension, action), `_po_results`, and
 `shopkit_order_items.po_entry_id`. What is left of a list is computed from orders that stand, never stored.
 
-**Not included:** automatic tiers, points, DP, automatic discount cuts, retail price (HET) checks, deactivation after six
+**Not included:** automatic tiers, points (planned in "Paket B"), DP, automatic discount cuts, retail price (HET) checks, deactivation after six
 months without orders.
 
 **Acceptance.**
@@ -726,6 +728,407 @@ A Vitest test through `call()` or `Db` RPC, unless marked (browser).
 | TC-28 | Limited staff without the permission are refused by each new route and see no menu for it; `review.moderate` includes `review.view`. |
 | TC-29 | (deployed) Merchant Center reads the feed without errors in its format, and the largest feed stays within the plan's CPU limit. |
 
+## Paket B: poin, saldo, dan afiliasi
+
+Status: **draft (2026-12-31)**. The user approved the outline (first paragraph of "Decisions"). This text, the proposed decisions, and
+the answers to "Open questions" are not approved yet. Nothing is built.
+
+One store can follow Berdu's way and another a publisher's partner program, by settings only (`research/berdu-notes.md`,
+`research/partner-program-notes.md`). Three stages, each releasable alone: **1** points and rewards, **2** customer balance, **3**
+affiliates. Everything is off by default; off, the store looks and works as before.
+
+Reused: the money ledger rules of `usecase/bimbel` (`balance.ts`: only grows, undoing adds the opposite row, no change below 0) and the
+"one function writes the ledger" rule of `usecase/akuntansi` (its decision 0002); Shopkit's own `refreshPoResults` pattern (recompute
+one order after each change), reseller signup page and form, `SectionNav`, exports, email templates, and `alarm`. `main` and the other
+branches have no points, no affiliate program, and no commissions (searched 2026-12-31). No starter change is needed.
+
+### The base: net purchases, arrival, and one door
+
+**Net** (`net`) of an order = goods after discounts on goods, without shipping and kode unik. With Ubah Total it is never more than
+total − kode unik − the shipping the buyer paid. A refund comes off the goods first: net = max(0, net − everything refunded). So "Total"
+and "Total Dikurangi Ongkir" both leave 0, and a Nilai Khusus of Rp50.000 on goods of Rp200.000 leaves Rp150.000. Paying with balance
+changes nothing: a balance is a way to pay, not a discount.
+
+**Turnover.** Every order that becomes Terbayar and belongs to a customer gets one row in `shopkit_turnover`: net, the day it was paid,
+and the reseller group at that moment. This also happens while points are off, because the group cannot be found out later, and the
+later tier package needs it. The row follows the order: it is always what the order says now.
+
+**When a purchase counts, and for which year.** On the day it is paid (`paid_at`, store time zone). Bayar di Tempat: when staff mark it
+Terbayar. An order paid on 30 December and delivered in January belongs to December's year. Unpaid, rejected, cancelled, and expired
+orders never count.
+
+**When it is ready.** What an order earns waits (**Tertunda**) until the goods have arrived and the **Masa tunggu** is over (setting, 0
+to 60 days, default 7), then becomes usable at the start of the next day. "Arrived" is the day of:
+
+| Order | Arrived |
+|---|---|
+| Semua Sampai (couriers, own delivery, and Ambil di Toko alike) | when staff pressed Tandai Sampai |
+| Semua Terkirim, never marked | **Anggap sampai setelah** days (setting, 3 to 60, default 14) after the last shipment: many stores never press Tandai Sampai |
+| Tidak Perlu (all digital) | when it was paid |
+| Retur Diterima | when the return came in: staff have the Masa tunggu to refund it |
+| Belum Dikirim, Sudah Dipacking, Terkirim Sebagian, Retur Dikirim | not yet: it waits |
+
+For Bayar di Tempat the later of arrival and Terbayar counts. While a refund is requested (Ingin Refund) nothing becomes ready; Refund
+Ditolak goes on. A partly refunded order goes on with what is left. A store may choose "Begitu order Terbayar" for points instead
+(Berdu's way): then there is no waiting, and the page says that a refund may come after the points were used. Commission always waits.
+Masa tunggu and Anggap sampai setelah are one setting each for points and commission, shown on both pages under Apps.
+
+**One door.** `settleOrder(sql, orderId)` reads one order, works out what turnover, points, balance, and commission should be, and
+writes only the difference. It runs inside the write of every change to an order's payment, shipping, refund, or total: checkout, staff
+actions, buyer actions, expiry in the alarm, and Duitku's answer. Running it twice changes nothing. `recount` does the same for many
+orders, for switching on with an earlier start date and as the check on everything else. Only what was fixed at the time (the group,
+whether it earns, the affiliate and percentage) is read from the stored row.
+
+**Ledgers.** Points, balance, and commission each have their own ledger table with the same columns: customer, `delta`, `after` (the
+amount after this row), kind, order or other source, reason, staff member, time. `ledger.ts` is the only code that writes them. Rows are
+never changed or deleted; undoing adds a row. The current amount is `after` of the last row, one indexed read, and the sum of all
+`delta` must equal it. The balance table has `CHECK (after >= 0)`: the database itself refuses to overspend. Points and commission may
+go below zero, but only by taking back (below). Every check and its write are one synchronous transaction in the Durable Object, so two
+tabs cannot spend the same money. Every request that spends or changes an amount carries the amount the person saw; if it changed,
+nothing is written: "Jumlahnya baru saja berubah. Muat ulang halaman." That also stops a double click.
+
+**Only the customer spends.** Using a balance, redeeming, saving a bank account, and joining need the customer's own session. In "Login
+Sebagai Pelanggan" they are refused: "Masuk dengan akun pelanggan sendiri untuk melakukan ini."
+
+### Stage 1: Poin Loyalitas
+
+**Optional.** `shopkit.points`, off by default, switched on at Apps > **Poin Loyalitas** (`/admin/app/points`). Off stops new points and
+hides everything; taking back after a refund goes on, and nothing is deleted. When switching on, staff choose **Hitung belanja sejak**:
+today (default) or 1 January of this year. The second counts orders already paid, with each customer's group of today, in batches.
+
+**Rules** (tab Aturan):
+
+- **Siapa yang mendapat poin**: every customer who can sign in (default), or chosen: reseller groups, and "Pelanggan tanpa grup".
+  Decided when the order is paid and kept. Guests and Manual customers earn nothing (Berdu's rule); their orders do count for turnover.
+  A draft made by staff for a customer who can sign in earns, and so do Pre Order and PO List orders.
+- **Belanja per poin**: rupiah for 1 point (default Rp50.000, Rp1.000 to Rp100.000.000).
+- **Kapan poin bisa dipakai**: "Setelah pesanan sampai" (default) or "Begitu order Terbayar". Masa tunggu and Anggap sampai setelah.
+- **Masa berlaku**: "Per tahun" (default) or "Tidak hangus" (Berdu's way).
+- **Poin dipakai untuk**: Hadiah, and from stage 2 Saldo, or both.
+
+**Points come from the accumulated net of the period, not per order**: points = net of all ready orders of the period ÷ Belanja per
+poin, rounded down. Two orders of Rp30.000 at Rp50.000 per point give 1 point, and Rp10.000 stays for the next. The ledger gets the
+difference each time that number changes, so an order may add 0 points. Tertunda = what the waiting orders would add.
+
+**Periods.** Per year: orders paid from 1 January to 31 December, usable until **Berlaku sampai**, a day in the next year up to 31 March
+(default 31 January). It may not be before the end of a redeem window of that year. Then the period closes:
+
+- What is left is void, as a ledger row "Hangus". From that day it cannot be spent, also if the alarm that writes the rows is late.
+- An order of that year still waiting (sent late, a long Pre Order) moves to the new year, so nothing a customer paid for is lost.
+- A negative amount moves to the new year too.
+
+In January two periods can be usable: spending takes from the one that ends first. Not expiring means one period without an end. Belanja
+per poin and Masa berlaku are fixed once a period has points; a change applies from the next one ("Berlaku mulai 1 Januari 2028").
+Without yearly periods a change starts a new period the next day; the page warns that customers lose their remainder.
+
+**Refund after the points were spent.** The points are taken back anyway and the ledger may go below zero: "Poinmu −20: 20 poin
+berikutnya menutup poin dari pesanan yang direfund." Nothing can be redeemed until it is above zero. Nothing is ever taken from the
+customer's balance or a delivered reward. The refund dialog says beforehand: "Pelanggan ini sudah memakai poinnya: 20 poin akan menjadi
+minus." A refund of an order of a closed period changes the turnover, not the points.
+
+**Staff change points** (Ubah Poin on the customer's page): plus or minus with a reason (5 to 200 characters), at most 1,000,000 at a
+time, not below zero. It counts in the running period, or in an older one that is still open.
+
+**Hadiah** (tab): name, points, description, image, stock (empty: no limit), visible or not, order, and what the customer must fill in:
+nothing, **nomor rekening** (bank, number, owner's name), or **alamat kirim** (one of their addresses). The form says: "Toko tidak
+meminta foto KTP atau KK." No upload exists. A reward someone asked for can be hidden, not deleted.
+
+**Jadwal** (tab): **Kapan saja** (default) or windows with a name, first and last day, the period they belong to, and "maksimal"
+redemptions per customer; and a maximum per customer per year (default no limit). Once mid-year and once at the end, or twice at the end
+= windows with 1 and 2, and 2 per year. Windows of one period do not overlap. Refused and cancelled requests do not count.
+
+**Redeeming** (`/akun/poin`): one kind of reward per request, with a quantity. The points and stock are taken at the request, so nothing
+is promised twice. States: **Menunggu** → **Disetujui** → **Selesai** (delivered, with a note such as the transfer date or resi), or
+**Ditolak** with a reason, or **Dibatalkan** by the customer while Menunggu. Ditolak and Dibatalkan give points and stock back. If their
+period has closed meanwhile, the points go to the running one when staff refused, and are void when the customer cancelled (the page
+says so before). Staff handle them at Pelanggan > **Penukaran Hadiah** (`/admin/customer/redemption`), and Home counts those that wait.
+
+**`/akun/poin`** shows usable points per period with their last day, Tertunda, how much more to spend for the next point, rewards with
+what can be redeemed now, the next window, requests, and history (20 per page). `/akun` links to it. Product pages promise no points:
+with accumulation the number would be wrong.
+
+Messages: "Poinmu belum cukup untuk hadiah ini.", "Penukaran dibuka <tanggal> sampai <tanggal>.", "Kamu sudah menukar <n> kali di jadwal
+ini.", "Batas penukaran tahun ini sudah tercapai.", "Stok hadiah ini habis.", "Isi bank, nomor rekening, dan nama pemiliknya.", "Isi
+alasan (5 sampai 200 karakter)."
+
+**Emails** (each can be switched off): Penukaran Hadiah Baru (staff), Disetujui, Ditolak, Selesai (customer), and Poin Akan Hangus
+(once, 30 days before Berlaku sampai, only to who has points left, 50 per alarm step).
+
+### Stage 2: Saldo Pelanggan
+
+**Optional.** `shopkit.balance`, off by default, at Apps > **Saldo Pelanggan** (`/admin/app/balance`). One balance per customer, in
+rupiah, only for customers who can sign in. It comes from points, commission (stage 3), staff, and refunds of orders paid with it.
+**Customers cannot buy it or cash it out**, and the money part of a refund does not go into it (e-money rules are not checked). It does
+not expire. Off: it cannot be used and grows no more; amounts stay, returns to it go on, and the page shows the total customers still
+hold.
+
+**Points into balance.** **Nilai 1 poin** (Rp1 to Rp1.000.000). The customer changes any whole number at `/akun/poin`, any time while
+the period is open. If points are for the balance only, staff may choose **Langsung jadi saldo**: each point that becomes usable changes
+by itself, after a negative amount is covered. This is Berdu's way.
+
+**At checkout**, only signed in, after the discounts and shipping are known (coupons, minimum purchase, reseller and PO prices do not
+see the balance):
+
+- Balance lower than the total: a tick **Gunakan saldo Rp…** lowers what is left to pay. Setting "Ijinkan pembayaran sebagian di
+  checkout" (default on).
+- Balance equal or higher: **Saldo** is one of the payment methods and pays everything. The order is Terbayar at once, without kode
+  unik, expiry, or confirmation; stock and the email follow as for any paid order.
+
+An order keeps `total` (the full value, as today) and `balance_used`. **Sisa bayar** = total − `balance_used`, computed in one function
+(`dueOf`), is what every place that asks for money uses:
+
+| Part | With a balance |
+|---|---|
+| Kode unik | On Sisa bayar; none when the balance pays all |
+| Bank transfer | The invoice, the confirmation form, and staff's check use Sisa bayar |
+| Pembayaran Online | Duitku gets Sisa bayar and must answer with that amount. Below Rp10.000: "Sisa yang dibayar online minimal Rp10.000. Pilih metode lain, atau jangan pakai saldo." |
+| Bayar di Tempat | Sisa bayar at the door |
+| Diskon with condition Metode Pembayaran | Looks at the method for the rest; does not apply when the balance pays all |
+| Dihitung oleh Staf (Menunggu Ongkir) | No balance in this version: the total is not known. "Saldo belum bisa dipakai kalau ongkir dihitung staf." |
+| Pre Order, PO List, digital, dropship | Allowed |
+| Laporan Penjualan, Home, Laba, Purchase of Pelacakan | The full total. The report adds "Dibayar dengan saldo" and the method Saldo |
+| Emails, print, WhatsApp, export | Total, Saldo, Sisa bayar; variables `{{ balance_used }}` and `{{ amount_due }}` (`order_price` stays the total) |
+
+**The balance is taken when the order is made** and is held by it.
+
+- Cancelled, rejected, or expired: all of it goes back, once. So does a Bayar di Tempat order that was refused at the door: not Terbayar
+  and Retur Diterima.
+- **An order that is paid after all** (it expired, or came back; Duitku's late answer, or staff press Tandai Terbayar): the balance went
+  back, so it is taken again. If it is no longer there, staff get "Saldo yang dipakai order ini sudah dikembalikan dan tidak cukup
+  lagi."; an online payment becomes Ingin Refund with that reason, as with a PO List's order. Money is never dropped.
+- Ubah Metode, Ubah Total, Edit Order, and ongkir keep the held balance; the rest is computed again. A total not above it is refused:
+  "Total harus lebih besar dari saldo yang dipakai (Rp…)." While the ongkir is not known, the goods after discounts must be above it.
+
+**Refund of a mixed payment**: at most what was really paid (money + held balance − earlier refunds). It goes back to the balance first,
+up to the part paid with it; the rest is money, which the store transfers itself. The dialog, the email, and the history show both
+amounts. Refund Produk of a PO List order follows the same rule. Batalkan Refund takes the balance again, and is refused when it is
+spent: "Saldo pelanggan sudah dipakai, jadi refund tidak bisa dibatalkan."
+
+**Staff change a balance** (Ubah Saldo on the customer's page): plus or minus, reason (5 to 200 characters), at most Rp10.000.000 at a
+time, never below zero: "Saldo tidak cukup." Drafts by staff cannot use a balance.
+
+**Pages.** Apps > Saldo Pelanggan: the settings, the total held, customers with a balance, and what came in and out per month by kind.
+"Cocokkan" adds up every ledger and names differences; it changes nothing. `/akun/saldo`: amount and history. Email: Saldo Bertambah
+(customer; not for returns of an order), off by default.
+
+### Stage 3: Afiliasi
+
+**Optional.** Apps > **Afiliasi** (`/admin/app/affiliate`), as in Berdu: **Aktif** (off), **Query Code** (default `affiliate`; 2 to 20
+of a-z, 0-9, `_`; not a name the store's pages already use), **Pemisah Kode Kupon** (`-` default, `_` or `.`). One program per store, at
+Pelanggan > **Afiliasi** (`/admin/affiliate/list`, tabs Anggota, Komisi, Pencairan, Program). Off: links and affiliate coupons do
+nothing, the pages answer 404; commission already earned stays and can be paid.
+
+**Program**: Nama Afiliasi, **Masa Aktif** (days, 1 to 365, default 30), **Komisi** (%, 0.1 to 90 of the net), **Hitung pembelian
+reseller** (default off), **Pembayaran Minimal** (default Rp50.000), **Tanggal Pencairan** (Tidak Ada, or 1 to 31; in a shorter month
+its last day), **Dibayar lewat** (Transfer bank, Saldo, or the affiliate chooses; Saldo needs stage 2), sign-up open or not, approval by
+staff (default) or at once, and the **Syarat** (Markdown).
+
+**Joining.** `/daftar-afiliasi`, signed in: the program, the terms, a tick "Saya setuju", and where commission goes. Each changed text
+of the terms is kept as a version, with who agreed to which and when. Or staff pick a customer who can sign in and press Jadikan
+Afiliasi; that customer accepts the terms at `/akun/afiliasi` before the link works. Everyone gets a **Kode Afiliasi** (8 letters and
+digits, never reused; staff may change it to 3 to 20, a changed one stops working). Staff can stop an affiliate, with a reason: new
+orders earn nothing, earned commission goes on.
+
+**The link** is any storefront page with `?affiliate=KODE`. `/akun/afiliasi` makes one from a pasted address of this store, or from a
+product.
+
+- Pages stay publicly cached: the server does nothing with it. The browser keeps the code and the time (localStorage `shopkit.afiliasi`,
+  the last 3), and takes the parameter out of the address bar, before any tracking tag runs, so tags never see it and a copied address
+  does not carry it on.
+- Checkout sends them, and the server takes **the last click** within Masa Aktif whose code is active. All orders in that time count. An
+  unknown code never pushes out a good one. No row is written for a click, so there are no click counts.
+- **Consent.** The code says nothing about the visitor, goes to no other service, and is not part of Pelacakan's question. Still, after
+  **Tolak** it is kept only for this visit (sessionStorage), and what was kept is removed. The help text offers a sentence about it for
+  the store's own privacy page.
+
+**Affiliate coupon.** A discount gets the tick **Afiliasi** (Berdu's), only with a Kode Kupon. The buyer types code + separator +
+affiliate code: `HEMAT-RINA2027`. A coupon with exactly the typed text wins; else the text is split at the last separator. The coupon
+beats the link. Alone it is refused, and it is not offered in the list: "Kupon ini dipakai bersama kode afiliasi." Its limits count over
+all affiliates. An unknown or stopped code: "Kode afiliasi tidak ditemukan."
+
+**Whose order.** The affiliate and the percentage of that moment are written with the order. Guests and signed-in buyers count alike.
+
+- **Own purchase**: the buyer's customer account, email, or phone is the affiliate's. The affiliate's own code is ignored (their coupon
+  is refused: "Kode afiliasimu sendiri tidak bisa dipakai."), so it earns no commission; the order stays an ordinary purchase. Someone
+  using another phone and email cannot be detected: staff see name and address with each commission, and can refuse it while it waits,
+  with a reason. The affiliate reads that reason, and the form says so: it must not name the buyer.
+- **Reseller buyers** pay a reseller price, so they earn the affiliate nothing unless "Hitung pembelian reseller" is on.
+- Never: staff drafts, PO List orders.
+
+**Commission** = net × percentage, rounded down. States: **Tertunda** (from Terbayar until arrival and Masa tunggu), **Siap Dicairkan**,
+**Dicairkan**, **Batal**. Before Terbayar it shows as "Menunggu pembayaran". A refund lowers it in proportion; one already paid out is
+taken from the next payout, and the ledger may be below zero until then.
+
+**Payout** (tab Pencairan), as in Berdu, is for the months before: what became ready up to the last day of last month, minus what was
+taken back since, once it reaches Pembayaran Minimal; less waits for the next month. On the Tanggal Pencairan Home shows how many wait.
+Staff transfer the money themselves, then press **Tandai Dibayar** (date, note), or **Masukkan ke Saldo**; for one affiliate or several.
+The payout keeps amount, months, and bank account of that time. **Batalkan Pencairan** with a reason adds the opposite rows, for one
+into the balance only while it is still there. The app pays nothing by itself. Tax on commission and rewards is the store's own matter;
+the app computes none.
+
+**What an affiliate sees** (`/akun/afiliasi`): code, link maker, coupons to use, terms, bank account or Saldo, totals per state,
+payouts, and per commission the date, net value, commission, and state, with the reason when it is Batal. **Never anything of the
+buyer**: no name, contact, place, order number, or products.
+
+**Emails**: Pendaftaran Afiliasi Baru (staff), Afiliasi Disetujui, Ditolak, and Komisi Dicairkan (affiliate).
+
+### Access, menus, exports, deletion, backup
+
+| Permission | Allows |
+|---|---|
+| `point.view` Lihat poin dan penukaran | Points on a customer's page, Penukaran Hadiah without bank accounts |
+| `point.redeem` Proses penukaran hadiah | Setujui, Tolak, Selesai; sees bank account and address |
+| `point.edit` Ubah poin pelanggan | Ubah Poin |
+| `point.manage` Atur poin dan hadiah | Apps > Poin Loyalitas |
+| `balance.view` Lihat saldo pelanggan | Balance and history, the totals |
+| `balance.edit` Ubah saldo pelanggan | Ubah Saldo (Berdu's Kewenangan) |
+| `balance.manage` Atur saldo | Apps > Saldo Pelanggan |
+| `affiliate.view` Lihat afiliasi | Members and commissions, without bank accounts |
+| `affiliate.manage` Atur afiliasi | App and program settings, approve, stop, refuse a commission |
+| `affiliate.payout` Cairkan komisi | Pencairan, with bank accounts |
+
+Nobody limited gets them by itself, each includes its `.view`, and a route without a rule stays refused. Refunding still needs only
+`order.refund`: the parts follow from the order. Payment and balance settings are apart: `settings.payment` does not switch the balance
+on.
+
+- **Menus**: Pelanggan becomes Pelanggan, Penukaran Hadiah, Afiliasi (tabs); Apps gets Poin Loyalitas, Saldo Pelanggan, Afiliasi. What
+  is off is shown only under Apps.
+- **Customer's page**: cards Poin, Saldo, and Afiliasi with the kode, history, and actions.
+- **Export** (`data.export` and the records' own view): Poin, Penukaran Hadiah, Saldo, Transaksi Afiliasi, Pencairan; bank accounts only
+  with the permission that shows them. The order export gets Saldo Dipakai, Sisa Bayar, and Afiliasi only while the feature is on.
+- **Deleting a customer** is refused while they have a balance, an order that holds one, commission waiting or unpaid, or a reward asked
+  for: "Pelanggan ini masih punya saldo Rp…. Selesaikan dulu." Points alone do not stop it: the dialog says how many are lost. Ledger
+  rows stay without the customer, for the totals; bank accounts, addresses, and the agreement are erased.
+- **Backup** holds every new table; none is `rowlessTables`. The affiliate's bank account is in the backup file, as customers' addresses
+  are.
+- **Limits** with `reserveAttemptKeys`: redeeming, changing points, and joining, 10 per customer in 15 minutes.
+
+### Data (Paket B)
+
+From migration `shopkit_0043` on, each stage only its own tables.
+
+- Stage 1: `shopkit_turnover` (order, customer, group, paid day, net, earns, period, state, `ready_at`), `shopkit_point_periods` (first
+  and last day, closing day, rupiah per point, closed at), `shopkit_point_entries`, `shopkit_rewards`, `shopkit_reward_windows`,
+  `shopkit_redemptions` (reward and points as they were, quantity, state, bank or address, note).
+- Stage 2: `shopkit_balance_entries`; `orders.balance_used` (default 0); the value `balance` for `orders.payment_method`, whose `CHECK`
+  needs the column made anew, as for Duitku.
+- Stage 3: `shopkit_affiliates` (customer, code, state, bank account, where to), `shopkit_affiliate_terms`, `shopkit_commissions`
+  (order, affiliate, percentage, net, amount, through link or coupon, state, `ready_at`), `shopkit_commission_entries`,
+  `shopkit_payouts`; `discounts.affiliate`.
+
+### Cost (Free Plan)
+
+Estimated, not measured; step tests measure the rows. An index counts as one more row written (Cloudflare, D1 pricing, which Durable
+Objects follow).
+
+| What | Rows |
+|---|---|
+| Public pages, also through an affiliate link | 0 more; nothing is added to a cached page, no request per click |
+| One order from payment to ready points | about 14 written in all, 10 read per change |
+| The same with balance and commission | about 31 written |
+| 1,000 orders a day | 14,000 written (14% of the day's limit) with points, 31,000 (31%) with everything |
+| Checkout, signed in | 2 more read for the balance; up to 4 when an affiliate code is sent |
+| `/akun/poin`, `/akun/saldo`, `/akun/afiliasi` | under 200 read, not cached: they are private |
+| A point calculation | the customer's orders of that period: 50, or 1,000 for a very busy partner |
+| Becoming ready | one alarm a day, just after midnight, at most 200 orders per step, found by an index |
+| Closing a year | about 3 written per customer with points left: 1,500 for 500, 30,000 for 10,000 |
+| Switching on "sejak 1 Januari" | about 3 written per paid order; 200 orders per step |
+| Total held and "Cocokkan" | every ledger row; kept in memory until the next change, "Cocokkan" only by hand |
+
+New writes that change no price, stock, or page go into `NON_STOREFRONT_WRITES`.
+
+### Decisions (2026-12-31)
+
+From the user, with the outline: three stages in this order; points apart from the balance; accumulated net; pending until some days
+after arrival; taken back in proportion; bank account only, no identity card photo; the store transfers commission itself, or it goes to
+the balance; no top-up or cash-out; one balance and one program; balance pays part or all; everything off by default; tiers later,
+turnover from stage 1.
+
+Proposed here, not confirmed:
+
+1. **The year of a purchase is the year it was paid**, in the store's time zone, however late it arrives.
+2. **"Arrived" without Tandai Sampai** is 14 days after the last shipment, then 7 days of waiting. Both can be changed.
+3. **Only customers who can sign in earn points**, also for orders staff make for them, and for orders made with their email without
+   signing in: those are in their order list today too. Spending always needs the sign-in.
+4. **A refund comes off the goods first**, then shipping: the simplest rule that gives 0 for a full refund.
+5. **`total` stays the full value** and Sisa bayar is separate. The other way (a balance lowers the total) would have made sales
+   reports, minimum purchases, and tracking too low.
+6. **The balance part of a refund goes back to the balance, first.** Otherwise a refund would be a way to cash out.
+7. **Last click, 30 days, percentage fixed at the order.** A coupon beats a link.
+8. **Affiliates see no order number and no products**: someone who sent the link to one friend would know what that friend bought.
+9. **A table per ledger, one function for all**: points are not rupiah, and one shared table would make adding up the wrong thing easy.
+
+### Open questions
+
+Each has a recommendation that this text already follows.
+
+1. **An affiliate buys through their own link: no commission, or no points either?** Recommended: no commission, but ordinary points. An
+   affiliate who tests their own link would otherwise lose a year's points without noticing.
+2. **An order still under way when the points' year closes: move it to the new year, or void it?** Recommended: move. The strict partner
+   rule ("what is left is void") would punish the customer for a late courier or a long Pre Order.
+3. **Points already spent when an order is refunded: below zero, or the store's loss?** Recommended: below zero, covered by the next
+   purchases, never taken from the balance.
+4. **Do reseller buyers earn an affiliate commission?** Recommended: no by default, with a switch; their price already holds a discount.
+5. **One commission percentage for the store, or also per product and category as in Berdu?** Recommended: one in this version. Berdu's
+   rows can be added later without changing old commissions, because each keeps its own percentage.
+6. **A visitor pressed Tolak at Pelacakan: keep the affiliate code?** Recommended: only for that visit. Keeping it 30 days earns
+   affiliates more, but goes against what the visitor will think they refused.
+
+### Not included (Paket B)
+
+Partner tiers that rise and fall with turnover (the next package), top-up and cash-out, refunds of money into the balance, balance with
+"Dihitung oleh Staf" or in staff drafts, choosing how much of the balance to use, expiry of the balance, several balances or programs,
+commission for sign-ups or per product, category, or catalog, commission on several levels, click counts, setting an affiliate on an
+order by hand, transfers through a bank or gateway, tax, points for reviews or sign-ups, points per product or with conditions, points
+promised on product pages, identity cards, gifts of points between customers, WhatsApp messages, and importing points or balances (staff
+can add a starting amount with a reason).
+
+Not checked: the rules on e-money and on tax for prizes and commission; whether the store's own terms are legally enough.
+
+### Acceptance (Paket B)
+
+A Vitest test through `call()` or `Db` RPC, unless marked (browser). Numbers go on after Paket A.
+
+| Id | Check |
+|---|---|
+| TC-30 | All off (default): no page, menu entry, checkout field, export column, or API of Paket B is there, and the tests from before pass unchanged. |
+| TC-31 | Random sequences of all payment, shipping, refund, expiry, and online actions: after each, every stored row equals what `recount` finds from the orders and the values fixed at the time, and each ledger's sum equals its last `after`. |
+| TC-32 | Net: product and shipping discounts, kode unik both ways, Ubah Total up and down, gifts, bundles, reseller prices, a PO List product refunded alone. |
+| TC-33 | Each row of the "Arrived" table, one minute before and after the moment; Bayar di Tempat paid after delivery; a refund request holds it, Refund Ditolak lets go; a cancelled shipment starts again. |
+| TC-34 | Two ready orders of Rp30.000 at Rp50.000 per point give 1 point; a third of Rp40.000 gives the second. |
+| TC-35 | An order paid on 31 December 23:59 store time and one a minute later are in different years; the first, delivered in January, is of the old one. |
+| TC-36 | Closing: left-over points void once; waiting orders and a negative amount move; after the closing day nothing is spent, also before the alarm ran. |
+| TC-37 | A guest, a Manual customer, and a group not chosen earn nothing; turnover is there for each; moving to a chosen group does not change older orders. |
+| TC-38 | A refund takes back exactly the difference, in part and whole, also below zero; Batalkan Refund gives it again. |
+| TC-39 | Two redemptions at once with points for one: one succeeds. Stock and "maksimal" per window and per year hold in the same way. |
+| TC-40 | Windows of 1 and 2 with 2 per year allow once mid-year and once at the end, or twice at the end, and no more. |
+| TC-41 | Ditolak and Dibatalkan give points and stock back once; a refusal after closing gives them to the running period. |
+| TC-42 | A changed Belanja per poin leaves the running period as it is. "Sejak 1 Januari" gives what the orders would have given, and a second run changes nothing. |
+| TC-43 | Two checkouts at once with one balance: one succeeds; the other writes no order, takes no stock, and uses no coupon. The database refuses a row below zero. |
+| TC-44 | Part paid with balance, for transfer with kode unik both ways, Duitku, and Bayar di Tempat: Sisa bayar is the same on checkout, invoice, confirmation, staff pages, print, emails, and in the request to Duitku. |
+| TC-45 | Balance equal to or above the total: Terbayar at once, stock once, no kode unik or expiry, digital products delivered, one Purchase with the full total. |
+| TC-46 | Cancelled, rejected, and expired (by staff and by the alarm) orders, and an unpaid Bayar di Tempat order that came back, give the balance back exactly once. |
+| TC-47 | An expired mixed order paid late takes the balance again; when it is spent, staff are refused and an online payment becomes Ingin Refund for the money received. |
+| TC-48 | Ubah Metode, Ubah Total, Edit Order, and ongkir keep the held balance right and refuse a total not above it. |
+| TC-49 | Refunds of a mixed order, in one or more parts: balance first, never more than was paid by either; Batalkan Refund only while the balance is there. |
+| TC-50 | Sales reports and Home give the same numbers whether an order was paid with money or balance; the new figure equals the sum of `balance_used`. |
+| TC-51 | "Langsung jadi saldo": a paid order gives balance at once (Berdu's way), and new points cover a negative amount first. |
+| TC-52 | A staff session as the customer, a guest who types the customer's email, and another customer cannot use, see, or change a balance, points, or an affiliate account. |
+| TC-53 | A page's HTML and cache headers are the same with and without the affiliate parameter, and no request is made for a click. |
+| TC-54 | The last active code within Masa Aktif counts, one second before and after its end; an unknown or stopped one does not push it out. A coupon beats the link. |
+| TC-55 | `HEMAT-ABC` works as an ordinary coupon of that name, and otherwise as HEMAT with affiliate ABC; alone, unknown, and stopped are refused with their messages. |
+| TC-56 | Own purchase by account, by email in capitals, and by phone as 08… or +62…, earns no commission and does earn points. A reseller's purchase follows the switch. |
+| TC-57 | (browser) After Tolak the code is gone when the browser closes; with ids set, no request to Meta, TikTok, or Google holds it. |
+| TC-58 | No answer to an affiliate holds a buyer's name, contact, place, order number, secret, or product. |
+| TC-59 | A payout holds only what was ready by the end of last month, respects the minimum, and happens once with two staff at once; a later refund lowers the next; Batalkan Pencairan restores both ledgers. |
+| TC-60 | Commission into the balance adds the same amount to one ledger as it takes from the other, in one write. |
+| TC-61 | Terms: the link works only after agreeing; the version agreed to stays readable after a change. |
+| TC-62 | Limited staff are refused by each new route without its permission, see no menu for it, and never get a bank account without `point.redeem` or `affiliate.payout`. |
+| TC-63 | Deleting a customer is refused in each case listed, works after settling, and leaves no name, bank account, or address in the new tables. |
+| TC-64 | A restored backup holds every new table, and "Cocokkan" finds no difference. The upgrade from 0.2.0 with orders in every status changes no order's total, status, or report. |
+| TC-65 | Row counts of the "Cost" table hold, within a quarter, for 500 customers and 5,000 orders. |
+| TC-66 | (browser) The whole flow of each stage on phone and desktop: both ways of the settings (Berdu's, and a partner program). |
+
 ## Notifications
 
 - **Email** through the starter's `mail` plugin (own SMTP; off until configured). Buyer pages promise an email only
@@ -823,6 +1226,7 @@ the store's time zone. Public codes (`P-…`, `C-…`) are random base-62 string
 - `regions` (code, level, parent, name, normalized), `postal_codes` (kecamatan, code). Not in backups if loaded
   from the bundled asset (`rowlessTables`), since they can be reloaded.
 - `rate_cache` (short-lived, `rowlessTables`). `templates` (email and WhatsApp).
+- Paket B (planned): turnover, point periods and entries, rewards, balance entries, affiliates, commissions, payouts: see "Paket B", Data.
 - Paket A: `reviews`; `products.review_count` and `review_sum`; `orders.tracked_at`; `couriers.tracking_url`.
 - Settings through the starter's `settings.ts` (General, Pembayaran, Pengiriman, Tampilan options).
 

@@ -1,18 +1,17 @@
 # Shopkit handoff
 
-## Status (2026-12-30)
+## Status (2026-12-31)
 
-Branch `usecase/shopkit`. Released: `shopkit/v0.1.0` (`cc30da1d86`) and `shopkit/v0.1.1` (`1a49621359`; three fixes, no
-migration, notes in `src/project/release-notes.md`). Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full),
-and Phase 15 steps 15a to 15i (Paket A) of [PLAN.md](PLAN.md) are done; its log says what each step built and where.
+Branch `usecase/shopkit`. Released: `shopkit/v0.1.0` (`cc30da1d86`), `shopkit/v0.1.1` (`1a49621359`), and `shopkit/v0.2.0` (`7d02cbc37b`: Paket A
+and the starter up to `38c03d5139`; the tag is on origin and its Release workflow succeeded on 2026-12-30). Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order,
+paid in full), and Phase 15 steps 15a to 15i (Paket A) of [PLAN.md](PLAN.md) are done; its log says what each step built and where.
 Phase 11 (Import from Berdu) is put off by the user.
 
-**Prepared locally for `0.2.0`, not pushed or tagged.** All starter merges up to `38c03d5139` (including the visible
-"Buat token" button on Koneksi MCP) and Paket A (15a to 15i) are included. Added: the 0.1.1 → 0.2.0 upgrade test
-(`src/features/shopkit/upgrade.test.ts`), the `## 0.2.0` release notes in `src/project/release-notes.md` (1,762 chars),
-and this handoff. Six new migrations since 0.1.1: `auth_0007_google_waiting`, `mcp_0004_token_names`,
-`shopkit_0039_tracking_url`, `shopkit_0040_reviews`, `shopkit_0041_review_template`, `shopkit_0042_tracked_at`.
-`src/project/installer.json` is still accurate as written, though it does not yet mention Paket A features.
+**Paket B (points and rewards, customer balance, affiliates) is written, not built**: SPEC.md "Paket B" is a draft, PLAN.md has it as Phase 16. The
+user approved the outline, not yet the text; six open questions wait in the SPEC, each with a recommendation. This commit holds documents
+only and is not pushed.
+
+`src/project/installer.json` does not mention Paket A's features yet.
 
 Last run (2026-12-30): `bun run check` passes; `bun run init-project --check` passes; full test run (`--maxWorkers=2`):
 144 files passed, 1,179 passed, 8 skipped, 0 failed.
@@ -44,14 +43,16 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user says to go on: it needs the user's accounts at Google, Meta,
-   and TikTok, and an explicit go for a deploy. The next migration number is `shopkit_0043`.
-2. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
-3. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
+1. **Paket B**: the user reads SPEC.md "Paket B", answers its "Open questions", and approves. Put the answers under its "Decisions", set the status
+   line, then start PLAN.md, Phase 16, step 16a. Do not build before that. The next migration number is `shopkit_0043`.
+2. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user says to go on: it needs the user's accounts at Google, Meta,
+   and TikTok, and an explicit go for a deploy.
+3. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
+4. The installer's page for Shopkit (`docs/installer/content/shopkit.md`, another branch) needs changes for 0.1.1: the region list
    is fetched "otomatis, sekali, saat Home toko baru dibuka", and three points of "What does not work yet" are gone.
-4. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
+5. Duitku's callback, on a deployed Worker (it cannot reach localhost). The rest is proven against the real sandbox
    (2026-12-22). The keys are only in one computer's local database; enter them again in Pengaturan aplikasi after a deploy.
-5. After Paket A, the user picks: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
+6. After Paket B, the user wants partner tiers. Otherwise to pick: Phase 11, courier rates from a provider, Pre Order follow-ups (the estimate on printed
    invoices and packing slips, or DP; research in `research/berdu-notes.md`, "Pre Order"), or another item from "Later" in
    PLAN.md. Still undecided from `websiap-nicostore`: a single-page adaptive product form, a generic Indonesian `docs`
    plugin, and an Indonesian `scripts/seed.ts`.
