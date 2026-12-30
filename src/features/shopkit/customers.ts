@@ -115,6 +115,7 @@ export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | { 
   sql.exec('DELETE FROM shopkit_customer_resets WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_events WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_orders SET customer_id = NULL WHERE customer_id = ?', row.id)
+  sql.exec('UPDATE shopkit_turnover SET customer_id = NULL WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_po_members SET customer_id = NULL WHERE customer_id = ?', row.id)
   return { ok: true }
 }

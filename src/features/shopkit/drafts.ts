@@ -13,6 +13,7 @@ import { nextInvoiceNumber } from './general'
 import { queueOrderMail, type Notify } from './notifications'
 import { orderItems, stockShortage } from './order-admin'
 import { moveOrderStock, randomSecret, takeUniqueCode } from './orders'
+import { settleOrder } from './settle'
 import { applyUniqueCode, type UniqueCodeMode } from './payment'
 import { memberRules } from './cart-pricing'
 import { buyerPrice, comboLabel, weightFor } from './pricing'
@@ -142,6 +143,7 @@ export function finalizeDraft(storage: Storage, actorId: number, number: string,
     sql.exec(`INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, 'created', ?, ?, ?)`, orderId, `Dari draft ${row.number}`, actorId, now)
     sql.exec('DELETE FROM shopkit_drafts WHERE id = ?', row.id)
     queueOrderMail(sql, 'order_invoice', orderNumber, notify)
+    settleOrder(sql, orderId, now)
     return { number: orderNumber }
   })
 }

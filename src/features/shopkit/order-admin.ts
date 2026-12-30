@@ -20,6 +20,7 @@ import { lineGrams } from './shipping'
 import { listBankAccounts } from './payments'
 import { poHasRoom, poOfOrder } from './po-list'
 import { refreshPoResults } from './po-results'
+import { settleOrder } from './settle'
 import { queueOrderMail, type Notify } from './notifications'
 import { orderLabels, orderLabelsSql } from './labels'
 
@@ -243,6 +244,7 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
     const setStatus = (status: PaymentStatus) => sql.exec('UPDATE shopkit_orders SET payment_status = ?, updated_at = ? WHERE id = ?', status, now, row.id)
     const base = (cost: number | null) => row.subtotal - row.discount + (cost ?? 0)
 
+    const result = ((): StaffActionResult => {
     switch (input.action) {
       case 'paid': {
         if (row.payment_status === 'awaiting_shipping_cost') return conflict('Isi ongkos kirim dulu.')
@@ -373,6 +375,9 @@ export function paymentAction(storage: Storage, actorId: number, number: string,
         return { ok: true }
       }
     }
+    })()
+    if (result && 'ok' in result) settleOrder(sql, row.id, now)
+    return result
   })
 }
 
@@ -392,6 +397,7 @@ export function shippingAction(storage: Storage, actorId: number, number: string
     const setStatus = (status: string) => sql.exec('UPDATE shopkit_orders SET shipping_status = ?, updated_at = ? WHERE id = ?', status, now, row.id)
     const payable = row.payment_status === 'paid' || row.payment_status === 'cod'
 
+    const result = ((): StaffActionResult => {
     switch (input.action) {
       case 'pack': {
         if (!payable || row.shipping_status !== 'unshipped') return conflict('Hanya order terbayar atau Bayar di Tempat yang belum dikirim yang bisa dipacking.')
@@ -482,6 +488,9 @@ export function shippingAction(storage: Storage, actorId: number, number: string
         return { ok: true }
       }
     }
+    })()
+    if (result && 'ok' in result) settleOrder(sql, row.id, now)
+    return result
   })
 }
 
@@ -647,6 +656,7 @@ export function editOrder(storage: Storage, actorId: number, number: string, inp
     const fmt = (v: number | null) => v === null ? 'menunggu ongkir' : rupiah(v)
     sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, ?, ?)', row.id, 'edited',
       `${items.map((i) => `${i.qty} × ${i.name}${i.variant ? ` (${i.variant})` : ''}`).join(', ')}. Total ${fmt(row.total)} → ${fmt(total)}`, actorId, now)
+    settleOrder(sql, row.id, now)
     return { ok: true }
   })
 }

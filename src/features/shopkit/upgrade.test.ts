@@ -14,6 +14,10 @@ const ADDED_IN_0_2_0 = [
   'shopkit_0042_tracked_at',
 ] as const
 
+const ADDED_AFTER_0_2_0 = [
+  'shopkit_0043_turnover',
+] as const
+
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>
   sql.exec<Record<string, SqlStorageValue>>(`SELECT * FROM ${table} ORDER BY ${orderBy}`).toArray()
 
@@ -26,7 +30,8 @@ const columnNames = (sql: SqlStorage, table: string) =>
 const pickColumns = (row: Record<string, SqlStorageValue>, columns: string[]) =>
   Object.fromEntries(columns.map(column => [column, row[column]]))
 
-const MIGRATIONS_0_1_1 = migrations.filter(m => !(ADDED_IN_0_2_0 as readonly string[]).includes(m.name))
+const MIGRATIONS_0_2_0 = migrations.filter(m => !(ADDED_AFTER_0_2_0 as readonly string[]).includes(m.name))
+const MIGRATIONS_0_1_1 = MIGRATIONS_0_2_0.filter(m => !(ADDED_IN_0_2_0 as readonly string[]).includes(m.name))
 
 const SEEDED_TABLES = [
   { name: 'users', orderBy: 'id' },
@@ -159,8 +164,8 @@ describe('upgrade from shopkit/v0.1.1 to 0.2.0', () => {
       const templatesBefore = readRows(sql, 'shopkit_whatsapp_templates', 'position')
 
       // Upgrade to 0.2.0 and ensure re-running is a no-op.
-      applyMigrations(storage)
-      applyMigrations(storage)
+      applyMigrations(storage, MIGRATIONS_0_2_0)
+      applyMigrations(storage, MIGRATIONS_0_2_0)
 
       const recordedAfter = sql.exec<{ name: string }>('SELECT name FROM _migrations ORDER BY rowid').toArray().map(r => r.name)
       const diffs = SEEDED_TABLES.flatMap(({ name, orderBy }) => {
@@ -182,8 +187,8 @@ describe('upgrade from shopkit/v0.1.1 to 0.2.0', () => {
       return { recordedBefore, recordedAfter, diffs, templatesBefore, templatesAfter, newColumns, newTables }
     })
 
-    expect(new Set(result.recordedAfter)).toEqual(new Set(migrations.map(m => m.name)))
-    expect(result.recordedAfter.length).toBe(migrations.length)
+    expect(new Set(result.recordedAfter)).toEqual(new Set(MIGRATIONS_0_2_0.map(m => m.name)))
+    expect(result.recordedAfter.length).toBe(MIGRATIONS_0_2_0.length)
     expect(result.recordedAfter.slice(result.recordedBefore.length)).toEqual([...ADDED_IN_0_2_0])
     expect(result.diffs).toEqual([])
     expect(result.templatesAfter.slice(0, result.templatesBefore.length)).toEqual(result.templatesBefore)
@@ -200,5 +205,66 @@ describe('upgrade from shopkit/v0.1.1 to 0.2.0', () => {
       trackedAt: 0,
     })
     expect(result.newTables).toEqual({ googleWaiting: 0, reviews: 0 })
+  })
+})
+
+describe('upgrade from shopkit/v0.2.0 (TC-64)', () => {
+  it('adds shopkit_turnover without backfilling or changing existing orders and reports', async () => {
+    const result = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_instance, { storage }) => {
+      await storage.deleteAll()
+      const sql = storage.sql
+      const now = 1_766_000_000_000
+
+      applyMigrations(storage, MIGRATIONS_0_2_0)
+      const recordedBefore = sql.exec<{ name: string }>('SELECT name FROM _migrations ORDER BY rowid').toArray().map(r => r.name)
+
+      sql.exec(
+        "INSERT INTO shopkit_customers (id, code, first_name, last_name, email, phone, newsletter, type, created_at, updated_at) VALUES (1, 'C-ONE01', 'Rina', '', 'rina@example.com', '081200000001', 0, 'login', ?, ?)",
+        now, now,
+      )
+      const statuses: [number, string, string, string, number | null, number, number | null][] = [
+        [1, 'TB-1', 'unpaid', 'unshipped', null, 60_000, null],
+        [2, 'TB-2', 'paid', 'delivered', now, 110_000, null],
+        [3, 'TB-3', 'paid', 'shipped', now, 80_000, null],
+        [4, 'TB-4', 'refunded', 'unshipped', now, 90_000, 90_000],
+        [5, 'TB-5', 'cancelled', 'unshipped', null, 50_000, null],
+        [6, 'TB-6', 'paid', 'none', now, 40_000, null],
+      ]
+      for (const [id, num, pay, ship, paidAt, total, refund] of statuses) {
+        sql.exec(
+          `INSERT INTO shopkit_orders (
+             id, number, secret, customer_id, source, email, name, phone, district, region_label, address, postal_code,
+             courier_id, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code,
+             subtotal, discount, total, payment_status, shipping_status, stock_status, staff_note, paid_at, refund_amount, created_at, updated_at
+           ) VALUES (?, ?, ?, 1, 'store', 'rina@example.com', 'Rina', '081200000001', '35.78.01', 'Surabaya', 'Jl. A', '60222',
+             1, 0, 'JNE', '', 10000, 200, 'transfer', 0, ?, 0, ?, ?, ?, 'reduced', '', ?, ?, ?, ?)`,
+          id, num, `sec-${id}`, total - 10_000, total, pay, ship, paidAt, refund, now, now,
+        )
+      }
+
+      const ordersBefore = readRows(sql, 'shopkit_orders', 'id')
+      const sumBefore = sql.exec<{ paid_total: number; paid_count: number }>(
+        "SELECT coalesce(sum(total), 0) AS paid_total, count(*) AS paid_count FROM shopkit_orders WHERE payment_status = 'paid'",
+      ).one()
+
+      applyMigrations(storage)
+      applyMigrations(storage)
+
+      const recordedAfter = sql.exec<{ name: string }>('SELECT name FROM _migrations ORDER BY rowid').toArray().map(r => r.name)
+      const ordersAfter = readRows(sql, 'shopkit_orders', 'id')
+      const sumAfter = sql.exec<{ paid_total: number; paid_count: number }>(
+        "SELECT coalesce(sum(total), 0) AS paid_total, count(*) AS paid_count FROM shopkit_orders WHERE payment_status = 'paid'",
+      ).one()
+      const turnoverExists = hasTable(sql, 'shopkit_turnover')
+      const turnoverCount = turnoverExists ? readRows(sql, 'shopkit_turnover').length : -1
+      return { recordedBefore, recordedAfter, ordersBefore, ordersAfter, sumBefore, sumAfter, turnoverExists, turnoverCount }
+    })
+
+    expect(result.recordedAfter.slice(result.recordedBefore.length)).toEqual([...ADDED_AFTER_0_2_0])
+    expect(result.recordedAfter.length).toBe(migrations.length)
+    expect(result.ordersAfter).toEqual(result.ordersBefore)
+    expect(result.sumAfter).toEqual(result.sumBefore)
+    expect(result.turnoverExists).toBe(true)
+    expect(result.turnoverCount).toBe(0)
   })
 })

@@ -13,6 +13,7 @@ import { checkDue, onlineDue } from './online'
 import { poDue, settleClosedPo } from './po-list'
 import { sendPoReminders } from './po-mail'
 import { moveOrderStock } from './orders'
+import { settleOrder } from './settle'
 import { invalidateStorefrontCache } from './cache'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'getAlarm' | 'setAlarm' | 'deleteAlarm'>
@@ -81,6 +82,7 @@ export function expireDue(storage: Storage, now: number): number {
       sql.exec(`UPDATE shopkit_order_payments SET status = 'rejected' WHERE order_id = ? AND status = 'pending'`, order.id)
       if (order.stock_status === 'reduced') moveOrderStock(sql, order.id, order.number, 1, 'restore')
       sql.exec('INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, ?, ?, NULL, ?)', order.id, 'expired', 'Otomatis: lewat batas waktu bayar', now)
+      settleOrder(sql, order.id, now)
     }
     if (due.length > 0) invalidateStorefrontCache(sql)
     return due.length

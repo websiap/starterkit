@@ -244,15 +244,15 @@ The small, finished-by-themselves steps come first; tracking comes before the fe
       events); Merchant Center reads the feed from a deployed store. Needs the user's accounts and an explicit go for the deploy.
       Exit: what could not be checked is listed in HANDOFF.md. Tests: TC-29; TC-13 and TC-21 again on the built app.
 
-### 16. Paket B: poin, saldo, dan afiliasi (SPEC approved by the user 2026-12-31; not started)
-Spec: SPEC.md, "Paket B". **Next: 16a.** Build notes for 16a and 16b (tables, rules, call sites, test recipes): [phases/F16-paket-b.md](phases/F16-paket-b.md).
+### 16. Paket B: poin, saldo, dan afiliasi (SPEC approved by the user 2026-12-31; in progress)
+Spec: SPEC.md, "Paket B". **Next: 16b.** Build notes for 16a and 16b (tables, rules, call sites, test recipes): [phases/F16-paket-b.md](phases/F16-paket-b.md).
 Everything is in the plugin `shopkit`; no starter change is needed. Each step is one session, ends with green `check` and `test`, and brings its
-own route rules in `permissions.ts` and its own tables. The next migration is `shopkit_0043`; appended one by one, so a stage can be released alone.
+own route rules in `permissions.ts` and its own tables. The next migration is `shopkit_0044`; appended one by one, so a stage can be released alone.
 Three stages in this order: 2 needs the base of 1, 3 needs the base of 1, and commission into the balance needs 2.
 
 **Stage 1: points and rewards**
 
-- [ ] 16a. **The base (risky).** `turnover.ts` (pure: net, arrival, ready day) and `settle.ts` with `settleOrder`, called wherever `payment_status`, `shipping_status`, `total`, or a refund changes: `orders.ts`, `order-admin.ts`,
+- [x] 16a. **The base (risky).** `turnover.ts` (pure: net, arrival, ready day) and `settle.ts` with `settleOrder`, called wherever `payment_status`, `shipping_status`, `total`, or a refund changes: `orders.ts`, `order-admin.ts`,
       `online.ts`, `expiry.ts`, `drafts.ts` (`refreshPoResults` already stands at some of them). `recount`. Migration: turnover. Nothing shows yet.
       Exit: orders in every state have the right turnover row, and the store's own tests pass unchanged (only `upgrade.test.ts` learns the new migration). Tests: TC-31 (turnover), TC-32, TC-33.
 - [ ] 16b. **Points.** `ledger.ts` (the one writer; the rules of `origin/usecase/bimbel` `src/features/bimbel/balance.ts`), periods, accumulation, takeback, the alarm's daily part and closing, starting date, settings, Ubah Poin. Migration: periods, entries.
@@ -775,3 +775,6 @@ payment gateway (Duitku).
   a Bayar di Tempat order refused at the door can be neither rejected nor refunded, so its return gives the balance back.
 - 2026-12-31: the user approved Paket B with every recommendation, and added commission by hand (TC-67). Own purchases known only from a typed email or
   phone are withheld without a word (TC-68). Reading the code again for `phases/F16-paket-b.md` closed three gaps in the SPEC (its decision 18).
+- 2026-12-31: Phase 16 step 16a done (local commit pending push). Added `turnover.ts` (pure `netOf`, `arrivedDay`, `readyAt`), `settle.ts` (`settleOrder` returning whether it wrote, and `recount`), migration `shopkit_0043_turnover` (no backfill; partial index `WHERE earns = 1 AND ready = 0 AND ready_at IS NOT NULL`), and hidden settings `shopkit.arrivalDays` (3–60, default 14) and `shopkit.waitDays` (0–60, default 7). `deleteCustomer` now clears `shopkit_turnover.customer_id = NULL`. `upgrade.test.ts` splits `ADDED_AFTER_0_2_0` out of 0.1.1/0.2.0 and adds TC-64 (`0.2.0` -> `0.2.0 + 0043`). Tests in `turnover.test.ts` (TC-31 written red first, seed 20261231; TC-32 and TC-33 with hand-written expected values and timestamps). Removing each of the four critical call sites made TC-31 fail: `paymentAction` (step 2), `shippingAction` (step 3), `applyTransaction` (step 1), `requestRefund` (step 4). SQL audit in `src/features/shopkit`:
+  - `UPDATE shopkit_orders SET`: `orders.ts` (`createOrder` 187/189, `reportPayment` 314, `cancelOrder` 331, `requestRefund` 349 -> all call `settleOrder`); `order-admin.ts` (`saveStaffNote` 190, `takeStock` 198, `stockAction` 511/515, `markPrinted` 526 -> no turnover effect; `markPaid` 204 -> settled by callers; `paymentAction` 241/244/288/292/300/314/322/330/349/351/362/363/372, `shippingAction` 397/479, `editOrder` 649 -> all call `settleOrder`); `online.ts` (`applyTransaction` 109/114/122/126 -> calls `settleOrder`); `expiry.ts` (`sendReminders` 50/57 -> no turnover effect; `expireDue` 81 -> calls `settleOrder`); `drafts.ts` (`finalizeDraft` 142 -> calls `settleOrder`); `customers.ts` (`deleteCustomer` 117 -> clears `shopkit_turnover.customer_id`); `digital.ts` (`markDigitalItems` 16/17 -> only called by `finalizeDraft`/`editOrder`, which settle; `deliverDigital` 51 -> no turnover effect); `labels.ts` (73 -> `updated_at` only); `marketing.ts` (48 -> `tracked_at` only); `migrations.ts` (361/726 -> historical); remaining hits are `*.test.ts`.
+  - `refund_amount =`: `order-admin.ts` (314/330 on `shopkit_orders`, 348/361 on `shopkit_order_items` -> all inside `paymentAction`, which settles; 121/329/332/345/358 -> reads/checks only); `exports.ts` (105 -> read-only).

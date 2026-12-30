@@ -932,4 +932,22 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     name: 'shopkit_0042_tracked_at',
     sql: 'ALTER TABLE shopkit_orders ADD COLUMN tracked_at INTEGER DEFAULT 0;',
   },
+  {
+    // Paket B base: net purchases per paid order belonging to a customer. No backfill: existing orders are untouched
+    // until settled or recounted. The partial index lets the alarm find only rows that earn and still wait.
+    name: 'shopkit_0043_turnover',
+    sql: `CREATE TABLE shopkit_turnover (
+    order_id INTEGER PRIMARY KEY REFERENCES shopkit_orders(id) ON DELETE CASCADE,
+    customer_id INTEGER,
+    group_id INTEGER,
+    paid_day TEXT NOT NULL,
+    net INTEGER NOT NULL CHECK(net >= 0),
+    earns INTEGER NOT NULL DEFAULT 0 CHECK(earns IN (0, 1)),
+    period_id INTEGER,
+    ready_at INTEGER,
+    ready INTEGER NOT NULL DEFAULT 0 CHECK(ready IN (0, 1))
+  );
+  CREATE INDEX shopkit_turnover_customer_period ON shopkit_turnover(customer_id, period_id);
+  CREATE INDEX shopkit_turnover_pending ON shopkit_turnover(ready_at) WHERE earns = 1 AND ready = 0 AND ready_at IS NOT NULL;`,
+  },
 ]

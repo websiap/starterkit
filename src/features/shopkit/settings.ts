@@ -119,6 +119,9 @@ const declaration = defineSettings({
       validate: (value) => (!value || VERIFICATION.test(value) ? null : 'Tempel kode dari Google, atau seluruh tag <meta>-nya.'),
     },
     'shopkit.resellerSignup': { section, type: 'boolean', label: 'Pendaftaran Reseller', default: false, hidden: true, public: true },
+    // Paket B: arrival assumption and waiting period for points and affiliate commissions (settle.ts).
+    'shopkit.arrivalDays': { section, type: 'number', label: 'Anggap sampai setelah', default: 14, min: 3, max: 60, integer: true, hidden: true },
+    'shopkit.waitDays': { section, type: 'number', label: 'Masa tunggu', default: 7, min: 0, max: 60, integer: true, hidden: true },
   },
 })
 export default declaration

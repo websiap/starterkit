@@ -26,6 +26,7 @@ import { listBankAccounts } from './payments'
 import { poCheckout } from './po-list'
 import { matches, priceFor } from './pricing'
 import { getProduct, preorderOf, refreshStockTotal, writeHistory } from './products'
+import { settleOrder } from './settle'
 import type { ShippingOption } from './shipping'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -188,6 +189,7 @@ export function createOrder(storage: Storage, input: CheckoutInput, clientKey: s
     if (notify) sql.exec('UPDATE shopkit_orders SET origin = ? WHERE id = ?', notify.origin, orderId)
     queueOrderMail(sql, 'order_invoice', number, notify)
     queueOrderMail(sql, 'staff_new_order', number, notify)
+    settleOrder(sql, orderId, now)
     return { created: { number, secret, url: `/invoice/${encodeURIComponent(number)}?s=${secret}` } }
   })
 }
@@ -313,6 +315,7 @@ export function reportPayment(storage: Storage, number: string, secret: string, 
     if (reduce) moveOrderStock(sql, row.id, row.number, -1, 'reported')
     event(sql, row.id, 'payment_reported', `${rupiah(input.amount)} dari ${input.fromBank} a.n. ${input.fromName}`)
     queueOrderMail(sql, 'staff_payment_report', row.number, notify)
+    settleOrder(sql, row.id, now)
     return { ok: true }
   })
 }
@@ -324,9 +327,11 @@ export function cancelOrder(storage: Storage, number: string, secret: string, cl
     const row = orderFor(sql, number, secret)
     if (!row) return MISSING
     if (!cancellable(row)) return { status: 409, error: 'Pesanan ini tidak bisa dibatalkan lagi.' }
-    sql.exec(`UPDATE shopkit_orders SET payment_status = 'cancelled', stock_status = 'not_reduced', updated_at = ? WHERE id = ?`, Date.now(), row.id)
+    const now = Date.now()
+    sql.exec(`UPDATE shopkit_orders SET payment_status = 'cancelled', stock_status = 'not_reduced', updated_at = ? WHERE id = ?`, now, row.id)
     if (row.stock_status === 'reduced') moveOrderStock(sql, row.id, row.number, 1, 'restore')
     event(sql, row.id, 'cancelled', 'Dibatalkan pembeli')
+    settleOrder(sql, row.id, now)
     return { ok: true }
   })
 }
@@ -340,8 +345,10 @@ export function requestRefund(storage: Storage, number: string, secret: string, 
     if (row.payment_status !== 'paid') return { status: 409, error: 'Refund hanya bisa diminta untuk pesanan yang sudah dibayar.' }
     const text = reason.trim()
     if (text.length < 5 || text.length > REFUND_REASON_MAX) return { errors: { reason: `Tulis alasan refund (5 sampai ${REFUND_REASON_MAX} karakter).` } }
-    sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, updated_at = ? WHERE id = ?`, text, Date.now(), row.id)
+    const now = Date.now()
+    sql.exec(`UPDATE shopkit_orders SET payment_status = 'refund_requested', refund_reason = ?, updated_at = ? WHERE id = ?`, text, now, row.id)
     event(sql, row.id, 'refund_requested', text)
+    settleOrder(sql, row.id, now)
     return { ok: true }
   })
 }
