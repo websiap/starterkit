@@ -26,7 +26,7 @@ Migration `alurkerja_0004_phase3` (append-only, plugin `alurkerja`):
 - `/app/datasets`, `/app/datasets/:id` — Data Set manager, column editor, row CRUD, `PasteImport`, `CopyTsv`, CSV export.
 - `/app/reports` — Saved Views rail, `DataTable` with workflow/assignee/overdue/custom-field filters, CSV export.
 - `/admin/activity` — Admin append-only Activity Log `DataTable`.
-- `/app/workflows/:id`, `/app/runs/:id`, `/app/pages` — `file` widget, `file_upload` field, Dropdown Data Set lookup, and `CommentsPanel`.
+- `/app/library/:id`, `/app/runs/:id`, `/app/pages` — `file` widget, `file_upload` field, Dropdown Data Set lookup, and `CommentsPanel`.
 - Top bar — `NotificationBell` (with `useLive` WebSocket) + `⌘+K` global search; `/admin/backup` — `R2BackupNote`.
 
 ## Steps

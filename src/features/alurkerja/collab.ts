@@ -359,7 +359,7 @@ export function globalSearch(sql: SqlStorage, actorId: number, rawQuery: string)
         kind: 'workflow',
         label: w.emoji ? `${w.emoji} ${w.title}` : w.title,
         description: w.published_version_id ? 'Alur kerja terbit' : 'Draft alur kerja',
-        href: `/app/workflows/${w.id}`,
+        href: `/app/library/${w.id}`,
       })
       if (items.length >= 5) break
     }

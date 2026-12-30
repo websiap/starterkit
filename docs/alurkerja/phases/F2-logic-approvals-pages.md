@@ -34,7 +34,7 @@ Migration `alurkerja_0003_phase2` (append-only, plugin `alurkerja`):
 
 ## Screens
 
-- `/app/workflows/:id` — added **Bandingkan** diff dialog, **Logika** AST tab, Approval & Permissions config, and `table`/`snippet`/`page` editors.
+- `/app/library/:id` — added **Bandingkan** diff dialog, **Logika** AST tab, Approval & Permissions config, and `table`/`snippet`/`page` editors.
 - `/app/runs/:id` — live AST hide/show, starter `LineEditor` for `table`, live `snippet` interpolation, expandable SOP `page` preview, and Approval bar + append-only history.
 - `/app/pages` & `/app/pages/:id` — SOP Pages two-pane manager with TipTap `RichEditor`, review cycle settings, and Revision History restore drawer.
 

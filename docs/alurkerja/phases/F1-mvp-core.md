@@ -205,7 +205,7 @@ All access rules run in `server.ts` inside `AlurkerjaDb` (unpermitted records re
 
 - `/app` — `Tugas Saya` (replaces Phase 0 placeholder `Home.tsx`; reference: [`../prototypes/app-my-work.html`](../prototypes/app-my-work.html)).
 - `/app/library` — `Pustaka` (folders + workflows + start run dialog; hidden from `guest`; reference: [`../prototypes/app-library.html`](../prototypes/app-library.html)).
-- `/app/workflows/:id` — `Editor Alur Kerja` (task list, widgets/fields editor, role slots, due rules, Publish; hidden from `guest`; reference: [`../prototypes/app-builder.html`](../prototypes/app-builder.html)).
+- `/app/library/:id` — `Editor Alur Kerja` (task list, widgets/fields editor, role slots, due rules, Publish; hidden from `guest`; reference: [`../prototypes/app-builder.html`](../prototypes/app-builder.html)).
 - `/app/runs` & `/app/runs/:id` — `Eksekusi` (checklist runner, Stop Task indicators, form fields, subtasks, due dates; reference: [`../prototypes/app-run.html`](../prototypes/app-run.html)).
 
 ## Steps
@@ -213,5 +213,5 @@ All access rules run in `server.ts` inside `AlurkerjaDb` (unpermitted records re
 1. [x] Add migration `alurkerja_0002_workflows` in `plugin.ts` and `schemaVersion: 1` + pure-TS TipTap JSON validator + timezone due-date calculator in `contract.ts` / `dates.ts`.
 2. [x] Implement Library & Folder RPC methods + routes (`/api/alurkerja/library`, `/api/alurkerja/folders/*`, `/api/alurkerja/workflows/*`) and tests (`TC-02`, `TC-03`).
 3. [x] Implement Runner, Stop Task, Reopen, Role Assignments (`ak_task_assignees`), Dynamic Due Dates, and `Tugas Saya` RPC methods + routes (`/api/alurkerja/runs/*`, `/api/alurkerja/my-work`, `/api/alurkerja/tasks/*`) and tests (`TC-04`, `TC-05`).
-4. [x] Install TipTap browser packages (client-only) and build `/app` (`Tugas Saya`), `/app/library`, `/app/workflows/:id`, `/app/runs`, `/app/runs/:id`, plus sidebar entries & `navVisible` updates in `client.ts`.
+4. [x] Install TipTap browser packages (client-only) and build `/app` (`Tugas Saya`), `/app/library`, `/app/library/:id`, `/app/runs`, `/app/runs/:id`, plus sidebar entries & `navVisible` updates in `client.ts`.
 5. [x] Run `bun run init-project --check`, `bun run check`, `bun run test`, `bun run build` (verify Worker size < 3 MB gzipped), and browser check at desktop width and at 360 px.

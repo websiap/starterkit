@@ -212,7 +212,7 @@ export default function Library() {
       })
       setWfSheetOpen(false)
       toast.success('Alur kerja dibuat.')
-      navigate(`/app/workflows/${created.id}`)
+      navigate(`/app/library/${created.id}`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal membuat alur kerja.')
     } finally {
@@ -456,7 +456,7 @@ export default function Library() {
                   {canManageCurrent && (
                     <>
                       <Button asChild size="sm" variant="outline">
-                        <Link to={`/app/workflows/${wf.id}`}>
+                        <Link to={`/app/library/${wf.id}`}>
                           <Pencil className="size-3.5" />
                           Edit
                         </Link>
