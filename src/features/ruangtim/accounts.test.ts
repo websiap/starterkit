@@ -1,7 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { bootstrapAdmin, call, cookieOf, PASSWORD as OWNER_PASSWORD } from '../../../tests/helpers'
 import { LIMITS, type CreateInvitationsResult, type InvitationPreview, type Me, type Member } from './contract'
 
 // Phase 0: the Super User from setup, invitations and joining, Anggota, and each person's settings.
@@ -9,11 +9,13 @@ import { LIMITS, type CreateInvitationsResult, type InvitationPreview, type Me, 
 const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
 const html = (path: string, cookie = '') => call(path, { cookie, headers: { 'Content-Type': 'text/html' } })
 const PASSWORD = 'Rahasia-123'
+/** The owner's own password, for what opens an admin account (confirm-admin.test.ts). */
+const own = { current_password: OWNER_PASSWORD }
 
 const tokenOf = (link: string) => new URL(link).pathname.split('/').pop()!
 
 async function invite(cookie: string, text: string, role = 'member', roomIds: number[] = []) {
-  const response = await call('/api/ruangtim/invitations', { method: 'POST', cookie, body: { text, role, roomIds } })
+  const response = await call('/api/ruangtim/invitations', { method: 'POST', cookie, body: { text, role, roomIds, ...own } })
   return { status: response.status, body: await response.json<CreateInvitationsResult & { error?: string }>() }
 }
 
@@ -192,7 +194,7 @@ describe('roles and Pengelolaan', () => {
     const budi = await join(cookie, 'budi@example.test')
     const admin = await join(cookie, 'adi@example.test', 'admin')
     const patch = (who: string, id: number, body: object) => call(`/api/admin/ruangtim/members/${id}`, { method: 'PATCH', cookie: who, body })
-    expect((await patch(cookie, budi.id, { role: 'admin' })).status).toBe(200)
+    expect((await patch(cookie, budi.id, { role: 'admin', ...own })).status).toBe(200)
     expect(await inMain(sql => sql.exec<{ role: string }>('SELECT role FROM users WHERE id = ?', budi.id).one().role)).toBe('admin')
     expect((await me(budi.cookie)).role).toBe('admin')
     expect((await patch(cookie, budi.id, { role: 'contributor' })).status).toBe(200)
@@ -236,7 +238,7 @@ describe('roles and Pengelolaan', () => {
     const budi = await join(cookie, 'budi@example.test')
     const admin = await join(cookie, 'adi@example.test', 'admin')
     expect((await call('/api/admin/ruangtim/transfer', { method: 'POST', cookie: admin.cookie, body: { userId: budi.id } })).status).toBe(403)
-    expect((await call('/api/admin/ruangtim/transfer', { method: 'POST', cookie, body: { userId: budi.id } })).status).toBe(200)
+    expect((await call('/api/admin/ruangtim/transfer', { method: 'POST', cookie, body: { userId: budi.id, ...own } })).status).toBe(200)
     expect((await me(budi.cookie)).role).toBe('owner')
     expect((await me(cookie)).role).toBe('admin')
     const roles = await inMain(sql => sql.exec<{ id: number; role: string }>("SELECT users.id, users.role FROM users WHERE id IN (?, ?)", user.id, budi.id).toArray())

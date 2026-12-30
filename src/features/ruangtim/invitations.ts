@@ -5,8 +5,9 @@
 import { validPassword, hashPassword } from '@/features/auth/server'
 import { APP_NAME, PASSWORD_MIN } from '@/app.config'
 import { enqueueMail, mailEnabled, mailStatus } from '@/features/mail/server'
-import { can, canSeeRoom, effectiveRole, invitableRoles, isOverrideRole, ROLE_LABELS, starterRole, type CompanyRole } from './access'
+import { can, canSeeRoom, effectiveRole, invitableRoles, isOverrideRole, makesAdmin, ROLE_LABELS, starterRole, type CompanyRole } from './access'
 import { fullNameValue, invitationLine, type CreateInvitationsResult, type Failure, type Invitation, type InvitationInput, type InvitationPreview, type InvitationStatus, type IssuedInvitation, type Ok } from './contract'
+import { confirmPlan, type OwnPassword } from './own-password'
 import { personOf, type Person } from './person'
 import { changed } from './realtime'
 import { timeZoneOf } from './members'
@@ -99,11 +100,12 @@ const mayHandle = (person: Person, row: InvitationRow) => can(person.role, 'memb
 
 /**
  * One invitation per line (an email with an optional name). Lines without an email, repeated emails, and emails that
- * already have an account are skipped and reported. An earlier open invitation to the same email is revoked.
+ * already have an account are skipped and reported. An earlier open invitation to the same email is revoked. A link for
+ * an Administrator opens an admin account to whoever holds it, so making one asks for the acting admin's own password
+ * (own-password.ts).
  */
-export async function createInvitations(storage: Storage, userId: number, origin: string, input: InvitationInput): Promise<CreateInvitationsResult | Failure> {
-  const tokens = await Promise.all(input.lines.map(() => newToken()))
-  return storage.transactionSync(() => {
+export async function createInvitations(storage: Storage, pepper: string, userId: number, own: OwnPassword, origin: string, input: InvitationInput): Promise<CreateInvitationsResult | Failure> {
+  const checked = await confirmPlan(storage, pepper, own, () => {
     const person = personOf(storage.sql, userId)
     if ('error' in person) return person
     if (!can(person.role, 'company.invite')) return forbidden
@@ -111,6 +113,14 @@ export async function createInvitations(storage: Storage, userId: number, origin
     if (input.roomIds.some(id => !mayAddTo(storage.sql, person, id))) return { error: 'Ada ruang yang tidak bisa kamu tambahi anggota.', status: 403 }
     // Real people never join sample data: removing it would remove them too.
     if (isSampleMode(storage.sql)) return SAMPLE_HOLD
+    return { person, opensAdmin: makesAdmin(null, input.role) }
+  })
+  if ('error' in checked) return checked
+  const tokens = await Promise.all(input.lines.map(() => newToken()))
+  return storage.transactionSync(() => {
+    const plan = checked()
+    if ('error' in plan) return plan
+    const { person } = plan
     const now = Date.now()
     const expiresAt = now + inviteDays(storage.sql) * DAY
     const result: CreateInvitationsResult = { created: [], skipped: [] }
@@ -170,15 +180,27 @@ export function revokeInvitation(storage: Storage, userId: number, id: number): 
   })
 }
 
-/** A new link (the old one stops working) and a new expiry. With `sendEmail`, also emailed when mail is set up. */
-export async function resendInvitation(storage: Storage, userId: number, origin: string, id: number, sendEmail = false): Promise<IssuedInvitation | Failure> {
-  const token = await newToken()
-  return storage.transactionSync(() => {
+/**
+ * A new link (the old one stops working) and a new expiry. With `sendEmail`, also emailed when mail is set up. The same
+ * limits as a new invitation: a role one may give, and one's own password for an Administrator.
+ */
+export async function resendInvitation(storage: Storage, pepper: string, userId: number, own: OwnPassword, origin: string, id: number, sendEmail = false): Promise<IssuedInvitation | Failure> {
+  const checked = await confirmPlan(storage, pepper, own, () => {
     const person = personOf(storage.sql, userId)
     if ('error' in person) return person
     if (!can(person.role, 'company.invite')) return forbidden
     const row = handled(storage.sql, person, id)
     if ('error' in row) return row
+    // Somebody demoted to Manager still handles the invitations they sent before, but gives no role above their own.
+    if (!invitableRoles(person.role).includes(row.role)) return { error: 'Kamu tidak bisa mengundang dengan peran ini.', status: 403 }
+    return { row, opensAdmin: makesAdmin(null, row.role) }
+  })
+  if ('error' in checked) return checked
+  const token = await newToken()
+  return storage.transactionSync(() => {
+    const plan = checked()
+    if ('error' in plan) return plan
+    const { row } = plan
     const expiresAt = Date.now() + inviteDays(storage.sql) * DAY
     storage.sql.exec('UPDATE rt_invitations SET token_hash = ?, expires_at = ? WHERE id = ?', token.hash, expiresAt, id)
     const issued: IssuedInvitation = { ...invitationOf(storage.sql, { ...row, expires_at: expiresAt }), link: linkTo(origin, token.raw) }

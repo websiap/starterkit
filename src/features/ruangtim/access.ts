@@ -23,6 +23,9 @@ export const isOverrideRole = (value: unknown): value is OverrideRole => OVERRID
 /** The starter's role (`users.role`) that follows a company role: `admin` opens Pengelolaan (/admin). */
 export const starterRole = (role: CompanyRole): 'admin' | 'member' => (role === 'owner' || role === 'admin' ? 'admin' : 'member')
 
+/** Whether going from `current` (null: no account yet) to `next` gives somebody an admin account they did not have. */
+export const makesAdmin = (current: CompanyRole | null, next: CompanyRole) => starterRole(next) === 'admin' && (current === null || starterRole(current) !== 'admin')
+
 /** Super User and Administrator: full access everywhere, never lowered by an override. */
 export const isCompanyAdmin = (role: CompanyRole) => role === 'owner' || role === 'admin'
 

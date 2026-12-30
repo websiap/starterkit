@@ -6,9 +6,10 @@ import { hashPassword } from '@/features/auth/server'
 import { isSampleMode, isSamplePerson } from './sample'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { ListPage } from '@/features/list/contract'
-import { can, canChangeRole, canManagePerson, starterRole, type CompanyRole } from './access'
+import { can, canChangeRole, canManagePerson, makesAdmin, starterRole, type CompanyRole } from './access'
 import { EMPTY_PREFS, LIMITS, type CompanyInput, type Failure, type Me, type Member, type MemberChange, type Ok, type Prefs, type PrefsChange, type ProfileInput } from './contract'
 import { hqId, joinRoom, visibleRooms } from './rooms'
+import { confirmPlan, type OwnPassword } from './own-password'
 import { personOf } from './person'
 import { changed } from './realtime'
 import { temporaryPassword } from './tokens'
@@ -198,23 +199,34 @@ function targetOf(sql: SqlStorage, targetId: number) {
     JOIN users ON users.id = m.user_id WHERE m.user_id = ?`, targetId).toArray()[0] ?? null
 }
 
-/** Changes a person's company role (and the starter role with it) or deactivates and reactivates them. */
-export function changeMember(storage: Storage, userId: number, targetId: number, change: MemberChange): Ok | Failure {
-  return storage.transactionSync(() => {
+/**
+ * Changes a person's company role (and the starter role with it) or deactivates and reactivates them. Making somebody
+ * Administrator asks for the acting admin's own password (own-password.ts).
+ */
+export async function changeMember(storage: Storage, pepper: string, userId: number, own: OwnPassword, targetId: number, change: MemberChange): Promise<Ok | Failure> {
+  const checked = await confirmPlan(storage, pepper, own, () => {
     const person = personOf(storage.sql, userId)
     if ('error' in person) return person
     if (!can(person.role, 'members.manage')) return forbidden
     const target = targetOf(storage.sql, targetId)
     if (!target) return personNotFound
-    if (change.role !== undefined && change.role !== target.role) {
-      if (!canChangeRole(person, target, change.role)) return { error: 'Peran orang ini tidak bisa kamu ubah.', status: 403 }
-      storage.sql.exec('UPDATE rt_members SET role = ? WHERE user_id = ?', change.role, targetId)
-      storage.sql.exec('UPDATE users SET role = ? WHERE id = ?', starterRole(change.role), targetId)
+    const role = change.role !== undefined && change.role !== target.role ? change.role : null
+    const active = change.active !== undefined && change.active !== (target.active === 1) ? change.active : null
+    if (role && !canChangeRole(person, target, role)) return { error: 'Peran orang ini tidak bisa kamu ubah.', status: 403 }
+    if (active !== null && !canManagePerson(person, target)) return { error: 'Orang ini tidak bisa kamu nonaktifkan.', status: 403 }
+    return { role, active, opensAdmin: role !== null && makesAdmin(target.role, role) }
+  })
+  if ('error' in checked) return checked
+  return storage.transactionSync(() => {
+    const plan = checked()
+    if ('error' in plan) return plan
+    if (plan.role) {
+      storage.sql.exec('UPDATE rt_members SET role = ? WHERE user_id = ?', plan.role, targetId)
+      storage.sql.exec('UPDATE users SET role = ? WHERE id = ?', starterRole(plan.role), targetId)
     }
-    if (change.active !== undefined && change.active !== (target.active === 1)) {
-      if (!canManagePerson(person, target)) return { error: 'Orang ini tidak bisa kamu nonaktifkan.', status: 403 }
-      storage.sql.exec('UPDATE users SET active = ? WHERE id = ?', change.active ? 1 : 0, targetId)
-      if (!change.active) storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', targetId)
+    if (plan.active !== null) {
+      storage.sql.exec('UPDATE users SET active = ? WHERE id = ?', plan.active ? 1 : 0, targetId)
+      if (!plan.active) storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', targetId)
     }
     changed(storage.sql, { t: 'people' })
     changed(storage.sql, { t: 'user', userId: targetId })
@@ -240,9 +252,12 @@ export function removeMember(storage: Storage, userId: number, targetId: number)
   })
 }
 
-/** Sets a temporary password the person must change at their next sign-in, and ends their sessions. */
-export async function resetPassword(storage: Storage, pepper: string, userId: number, targetId: number): Promise<{ password: string } | Failure> {
-  const check = () => {
+/**
+ * Sets a temporary password the person must change at their next sign-in, and ends their sessions. For an
+ * Administrator it asks for the acting admin's own password (own-password.ts), never for anybody else.
+ */
+export async function resetPassword(storage: Storage, pepper: string, userId: number, own: OwnPassword, targetId: number): Promise<{ password: string } | Failure> {
+  const checked = await confirmPlan(storage, pepper, own, () => {
     const person = personOf(storage.sql, userId)
     if ('error' in person) return person
     if (!can(person.role, 'members.manage')) return forbidden
@@ -250,24 +265,26 @@ export async function resetPassword(storage: Storage, pepper: string, userId: nu
     if (!target) return personNotFound
     if (!canManagePerson(person, target)) return { error: 'Kata sandi orang ini tidak bisa kamu atur ulang.', status: 403 }
     if (isSamplePerson(storage.sql, targetId)) return SAMPLE_PERSON
-    return null
-  }
-  const refused = check()
-  if (refused) return refused
+    return { opensAdmin: starterRole(target.role) === 'admin' }
+  })
+  if ('error' in checked) return checked
   const password = temporaryPassword()
   const hash = await hashPassword(password, pepper)
   return storage.transactionSync(() => {
-    const again = check()
-    if (again) return again
+    const plan = checked()
+    if ('error' in plan) return plan
     storage.sql.exec('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', hash, targetId)
     storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', targetId)
     return { password }
   })
 }
 
-/** The Super User hands their role to an active person, and becomes Administrator. */
-export function transferOwner(storage: Storage, userId: number, targetId: number): Ok | Failure {
-  return storage.transactionSync(() => {
+/**
+ * The Super User hands their role to an active person, and becomes Administrator. To somebody who is not an
+ * Administrator yet, it asks for their own password (own-password.ts).
+ */
+export async function transferOwner(storage: Storage, pepper: string, userId: number, own: OwnPassword, targetId: number): Promise<Ok | Failure> {
+  const checked = await confirmPlan(storage, pepper, own, () => {
     const person = personOf(storage.sql, userId)
     if ('error' in person) return person
     if (!can(person.role, 'owner.transfer')) return forbidden
@@ -275,13 +292,19 @@ export function transferOwner(storage: Storage, userId: number, targetId: number
     if (!target || target.active !== 1) return personNotFound
     if (target.id === person.id) return { error: 'Pilih orang lain.', status: 400 }
     if (isSamplePerson(storage.sql, targetId)) return SAMPLE_PERSON
+    return { opensAdmin: makesAdmin(target.role, 'owner') }
+  })
+  if ('error' in checked) return checked
+  return storage.transactionSync(() => {
+    const plan = checked()
+    if ('error' in plan) return plan
     // The partial unique index allows one owner at a time: step down first.
-    storage.sql.exec("UPDATE rt_members SET role = 'admin' WHERE user_id = ?", person.id)
-    storage.sql.exec("UPDATE rt_members SET role = 'owner' WHERE user_id = ?", target.id)
-    storage.sql.exec("UPDATE users SET role = 'admin' WHERE id IN (?, ?)", person.id, target.id)
+    storage.sql.exec("UPDATE rt_members SET role = 'admin' WHERE user_id = ?", userId)
+    storage.sql.exec("UPDATE rt_members SET role = 'owner' WHERE user_id = ?", targetId)
+    storage.sql.exec("UPDATE users SET role = 'admin' WHERE id IN (?, ?)", userId, targetId)
     changed(storage.sql, { t: 'people' })
-    changed(storage.sql, { t: 'user', userId: person.id })
-    changed(storage.sql, { t: 'user', userId: target.id })
+    changed(storage.sql, { t: 'user', userId })
+    changed(storage.sql, { t: 'user', userId: targetId })
     return { success: true }
   })
 }

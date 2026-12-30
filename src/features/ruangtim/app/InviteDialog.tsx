@@ -11,7 +11,8 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Textarea } from '@/ui/components/textarea'
 import { request } from '@/ui/shared'
-import { invitableRoles, ROLE_LABELS, type CompanyRole } from '../access'
+import { OwnPasswordField, useConfirmsAdminChanges } from '@/features/auth/admin/OwnPassword'
+import { invitableRoles, makesAdmin, ROLE_LABELS, type CompanyRole } from '../access'
 import { LIMITS, type CreateInvitationsResult, type Invitation, type IssuedInvitation, type Me } from '../contract'
 import { dateFormat } from './format'
 import { ROLE_HINTS } from './people'
@@ -88,6 +89,8 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
   const [role, setRole] = useState<CompanyRole>('member')
   const [rooms, setRooms] = useState<number[]>(roomId ? [roomId] : [])
   const [sendEmail, setSendEmail] = useState(true)
+  const [ownPassword, setOwnPassword] = useState('')
+  const asksPassword = useConfirmsAdminChanges() && makesAdmin(null, role)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const [error, setError] = useState('')
@@ -108,7 +111,7 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
   function close(next: boolean) {
     if (pending.current) return
     onOpenChange(next)
-    if (!next) { setText(''); setResult(null); setError(''); setRole('member'); setRooms(roomId ? [roomId] : []); setSendEmail(true) }
+    if (!next) { setText(''); setResult(null); setError(''); setRole('member'); setRooms(roomId ? [roomId] : []); setSendEmail(true); setOwnPassword('') }
   }
 
   async function submit(event: FormEvent) {
@@ -116,7 +119,10 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
     if (pending.current || !lines || lines > LIMITS.invitationsAtOnce) return
     pending.current = true
     setBusy(true); setError('')
-    try { setResult(await request<CreateInvitationsResult>('/api/ruangtim/invitations', 'POST', { text, role, roomIds: rooms, sendEmail: me.company.mail && sendEmail })) }
+    try {
+      setResult(await request<CreateInvitationsResult>('/api/ruangtim/invitations', 'POST', { text, role, roomIds: rooms, sendEmail: me.company.mail && sendEmail, ...(asksPassword ? { current_password: ownPassword } : {}) }))
+      setOwnPassword('')
+    }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Gagal membuat undangan.') }
     finally { pending.current = false; setBusy(false) }
   }
@@ -146,7 +152,7 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
         </div>
         <div className="space-y-2">
           <Label htmlFor="invite-role">Peran di perusahaan</Label>
-          <Select value={role} onValueChange={value => setRole(value as CompanyRole)}>
+          <Select value={role} onValueChange={value => { setRole(value as CompanyRole); setOwnPassword('') }}>
             <SelectTrigger id="invite-role" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>{roles.map(option => <SelectItem key={option} value={option}>{ROLE_LABELS[option]}</SelectItem>)}</SelectContent>
           </Select>
@@ -163,6 +169,7 @@ export function InviteDialog({ me, open, onOpenChange, roomId }: { me: Me; open:
           <Checkbox checked={sendEmail} onCheckedChange={on => setSendEmail(on === true)} className="mt-0.5" />
           <span>Kirim juga lewat email<span className="block text-xs text-muted-foreground">Tautan tetap tampil untuk dibagikan lewat WhatsApp atau disalin.</span></span>
         </label>}
+        {asksPassword && <OwnPasswordField value={ownPassword} onChange={event => setOwnPassword(event.target.value)} />}
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={() => close(false)}>Batal</Button>

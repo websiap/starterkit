@@ -20,6 +20,9 @@ Rules for this project branch (`usecase/ruangtim`). `AGENTS.md` (from `main`) st
   (`person.ts`) inside the same `transactionSync` as the check and the write. Never trust a role sent by the client.
 - Accounts are created only by the plugin: the Super User through `afterWrite` after the starter's `register`, everyone
   else by joining an invitation. The starter's users page and API are replaced (`replace` in `src/project/config.ts`).
+- Whatever gives somebody an admin account (a role, a password, an invitation link) goes through `confirmPlan`
+  (`own-password.ts`): the checks run, then the acting admin's own password, then the same checks again in the
+  transaction that writes. In the browser, show the starter's `OwnPasswordField` in the same cases (`makesAdmin`).
 - Company role labels (UI): Super User (`owner`), Administrator (`admin`), Manager, Kontributor (`contributor`),
   Anggota (`member`). The starter's `roleLabels` (Pengelola, Anggota) only show on Pengelolaan's starter pages.
 - Room and card access goes through `scope.ts` (`roomScope`, `cardScope`, `writableCard`); a card's creator and its

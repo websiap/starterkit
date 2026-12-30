@@ -647,6 +647,12 @@ messages). People are found on Anggota, not here.
   signs in, when the email already has an account) and lands on Beranda. Expired or revoked links say so and suggest
   asking the inviter.
 - Managers invite from a room's **Tambah anggota** (role `member` or `contributor`, into that room).
+- An open admin session is not enough to open an admin account (the starter's setting `auth.confirmAdminChanges`, on by
+  default): the acting admin types their own password to make somebody Administrator, reset an Administrator's
+  password, create or resend an invitation as Administrator, or hand Super User to somebody who is not an
+  Administrator yet. Nothing else asks. Wrong passwords count per session together with the starter's.
+- Resending follows the same role limits as inviting: somebody demoted to Manager can revoke, not resend, the
+  Administrator invitations they sent before.
 
 ### Pengaturan (`/admin/settings`, plugin sections)
 

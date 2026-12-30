@@ -1,14 +1,23 @@
 # Handoff: Ruang Tim (`usecase/ruangtim`)
 
 Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ruangtim/SPEC.md`, and
-`docs/ruangtim/PLAN.md` (checklist and evidence). Updated 2026-12-17.
+`docs/ruangtim/PLAN.md` (checklist and evidence). Updated 2026-12-30.
 
 ## Where things stand
 
 - **Repository/branch:** `websiap/starterkit`, branch `usecase/ruangtim`, worktree
   `/Users/fadlee/Projects/websiap-starterkit-ruangtim` (tracks `origin/usecase/ruangtim`). The starter's
   checkout is `/Users/fadlee/Projects/websiap-starterkit` on `main`; starter changes belong there.
-- **Latest release:** lightweight tag `ruangtim/v0.6.3` on the commit that records it: the steady "Terakhir dibuka"
+- **Not pushed, not released (2026-12-30):** the starter's check of admin changes (PR #42, `auth.confirmAdminChanges`) now
+  covers Ruang Tim's own account code: role to Administrator, an Administrator's password reset, an invitation or a
+  resend as Administrator, and Super User handed to somebody who is not an Administrator. Server: `own-password.ts`
+  (`confirmPlan`), used by `members.ts` and `invitations.ts`. Browser: `AdminAccessDialog` in `admin/Anggota.tsx`,
+  `app/InviteDialog.tsx`, and `app/WorkspaceContext.tsx` (the layout's own invite dialog sits outside the outlet whose
+  context the starter's `OwnPasswordField` reads). A demoted admin can no longer resend an Administrator invitation.
+  Tests: `confirm-admin.test.ts`. `bun run check`, `init-project --check`, and all tests pass (942 passed, 83 skipped, run
+  as two shards); every dialog checked in the browser at 1280 px, the layout's invite dialog at 390 px, setting on and off.
+- **Latest release:** lightweight tag `ruangtim/v0.6.6` (see `git log ruangtim/v0.6.3..ruangtim/v0.6.6`). Before it,
+  `ruangtim/v0.6.3`: the steady "Terakhir dibuka"
   list, on top of `ruangtim/v0.6.2` (label management in Pengaturan ruang), `ruangtim/v0.6.1` (inline pending dots, instant labels) and `ruangtim/v0.6.0`
   (Instant create follow-up, starter PR #27). No Worker deployment.
 - **In v0.6.3:** "Terakhir dibuka" in the sidebar keeps its order when a listed room is clicked
@@ -17,7 +26,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   released as `ruangtim/v0.6.0`. It covers all Ruang Tim create triggers, including quick-add cards, lists,
   checklist items, copies, folders, documents, announcements, events, rooms, check-ins, labels, uploads, chats and
   dialogs. See `PLAN.md` "Instant create follow-up" and progress log. The working tree is clean.
-- **Verification on this working tree (2026-12-17):**
+- **Verification of the Instant UX work (2026-12-17):**
   - `bun run check` passes.
   - `bun run init-project --check` passes; no starter file edited.
   - `bun run test`: 84 files passed, 6 skipped; **818 tests passed, 65 skipped** (after merging starter PR #27).
@@ -41,12 +50,12 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Instant labels (in v0.6.1): a label created in the card's label picker shows as chosen at once (`LabelPicker` drafts; `createLabel`
   in `app/tasks.ts` puts the saved label in the cached board) instead of after the POST and a board refetch. Checked
   in the browser at 1,000 ms latency: chip after about 10 ms, two labels in a row, failure returns the name to the input.
-- No uncommitted or half-done files. No new dependencies. Migration
+- No half-done work. No new dependencies. Migration
   `ruangtim_0009_task_create_ids` is appended; `ruangtim_0008_send_ids` remains from UX-4.
 
 ## Next
 
-- The planned Instant UX and create follow-up phases have no remaining implementation steps, and `ruangtim/v0.6.3`
+- The planned Instant UX and create follow-up phases have no remaining implementation steps, and `ruangtim/v0.6.6`
   is the latest tag. The next action is the user's call: deploy the Worker when separately authorised, or start a new feature/spec.
 - Before any production deploy, review the new server migrations `ruangtim_0008_send_ids` and
   `ruangtim_0009_task_create_ids` (unique send IDs and durable create receipts). Offline write queue remains

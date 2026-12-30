@@ -29,6 +29,7 @@ import * as invitations from './invitations'
 import * as itemAccess from './item-access'
 import * as jobs from './jobs'
 import * as members from './members'
+import type { OwnPassword } from './own-password'
 import * as dev from './dev'
 import * as notifications from './notifications'
 import * as posts from './posts'
@@ -723,16 +724,16 @@ const plugin = definePlugin({
 
     // Anggota
     ruangtimListMembers: read(({ storage }: RpcContext, userId: number, search: string) => members.listMembers(storage, userId, search)),
-    ruangtimChangeMember: write(({ storage }: RpcContext, userId: number, targetId: number, change: MemberChange) => members.changeMember(storage, userId, targetId, change)),
+    ruangtimChangeMember: write(({ storage, env }: RpcContext, userId: number, own: OwnPassword, targetId: number, change: MemberChange) => members.changeMember(storage, env.AUTH_PEPPER, userId, own, targetId, change)),
     ruangtimRemoveMember: write(({ storage }: RpcContext, userId: number, targetId: number) => members.removeMember(storage, userId, targetId)),
-    ruangtimResetPassword: write(({ storage, env }: RpcContext, userId: number, targetId: number) => members.resetPassword(storage, env.AUTH_PEPPER, userId, targetId)),
-    ruangtimTransferOwner: write(({ storage }: RpcContext, userId: number, targetId: number) => members.transferOwner(storage, userId, targetId)),
+    ruangtimResetPassword: write(({ storage, env }: RpcContext, userId: number, own: OwnPassword, targetId: number) => members.resetPassword(storage, env.AUTH_PEPPER, userId, own, targetId)),
+    ruangtimTransferOwner: write(({ storage, env }: RpcContext, userId: number, own: OwnPassword, targetId: number) => members.transferOwner(storage, env.AUTH_PEPPER, userId, own, targetId)),
 
     // Invitations
     ruangtimListInvitations: read(({ storage }: RpcContext, userId: number) => invitations.listInvitations(storage, userId)),
-    ruangtimCreateInvitations: write(({ storage }: RpcContext, userId: number, origin: string, input: InvitationInput) => invitations.createInvitations(storage, userId, origin, input)),
+    ruangtimCreateInvitations: write(({ storage, env }: RpcContext, userId: number, own: OwnPassword, origin: string, input: InvitationInput) => invitations.createInvitations(storage, env.AUTH_PEPPER, userId, own, origin, input)),
     ruangtimRevokeInvitation: write(({ storage }: RpcContext, userId: number, id: number) => invitations.revokeInvitation(storage, userId, id)),
-    ruangtimResendInvitation: write(({ storage }: RpcContext, userId: number, origin: string, id: number, sendEmail?: boolean) => invitations.resendInvitation(storage, userId, origin, id, sendEmail === true)),
+    ruangtimResendInvitation: write(({ storage, env }: RpcContext, userId: number, own: OwnPassword, origin: string, id: number, sendEmail?: boolean) => invitations.resendInvitation(storage, env.AUTH_PEPPER, userId, own, origin, id, sendEmail === true)),
     ruangtimPreviewInvitation: read(({ storage }: RpcContext, token: string) => invitations.previewInvitation(storage, token, APP_NAME)),
     ruangtimAcceptInvitation: write(({ storage, env }: RpcContext, token: string, fullName: unknown, password: unknown) => invitations.acceptInvitation(storage, env.AUTH_PEPPER, token, fullName, password)),
 

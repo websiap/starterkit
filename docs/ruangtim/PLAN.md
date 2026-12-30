@@ -394,6 +394,7 @@ Verification (2026-12-17, isolated production preview with sample data, 1,000 ms
 - 2026-12-17 — Patch release `ruangtim/v0.6.1`: inline pending dots and instant labels in the card's label picker.
 - 2026-12-17 — Patch release `ruangtim/v0.6.2`: the room's labels can be renamed, recolored and deleted from Pengaturan ruang.
 - 2026-12-17 — Patch release `ruangtim/v0.6.3`: recently opened rooms stay in place in the sidebar when clicked.
+- 2026-12-30 — The acting admin's own password is asked before Ruang Tim opens an admin account (starter PR #42).
 
 ## Open questions
 

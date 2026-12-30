@@ -19,6 +19,7 @@ import { LIMITS, type Me, type RoomSummary } from '../contract'
 import { useUnread } from './comm'
 import { NewDocDialog } from './docs/NewDocDialog'
 import { InviteDialog } from './InviteDialog'
+import { WorkspaceContext } from './WorkspaceContext'
 import { NotificationBell } from './Notifications'
 import { useLive, useLiveStatus, type LiveStatus } from './live'
 import { useMe } from './me'
@@ -245,7 +246,7 @@ function OfflineBanner() {
   </div>
 }
 
-export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
+export default function Layout({ user, groups, logout, outlet }: AreaLayoutProps) {
   const { data: me, error } = useMe()
   const [creating, setCreating] = useState<Creating>(null)
   useWarmNavigation(!!me)
@@ -295,7 +296,7 @@ export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
       <div className={cn('w-full min-w-0 max-w-[1440px] p-4 pb-24 md:p-8 md:pb-12')}>{outlet}</div>
     </SidebarInset>
     <BottomNav me={me} onCreate={setCreating} />
-    <InviteDialog me={me} open={creating === 'invite'} onOpenChange={close} />
+    <WorkspaceContext user={user}><InviteDialog me={me} open={creating === 'invite'} onOpenChange={close} /></WorkspaceContext>
     <QuickCreate me={me} open={creating === 'task'} onOpenChange={close} onSwitch={setCreating} />
     <Suspense fallback={<div role="status" className="fixed inset-x-0 top-16 z-50 mx-auto w-fit rounded-lg border bg-background px-4 py-2 text-sm shadow-sm">Menyiapkan formulir…</div>}>
       {creating === 'post' && <PostDialog me={me} open onOpenChange={close} />}

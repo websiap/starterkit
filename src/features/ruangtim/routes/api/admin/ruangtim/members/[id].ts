@@ -4,9 +4,9 @@ import { database } from '@/server/db'
 import { jsonInput } from '@/features/auth/http'
 import { plugins } from '@/server/plugins'
 import { memberChange } from '../../../../../contract'
-import { answer, idParam, invalid, userIdOf } from '../../../../../http'
+import { answer, idParam, invalid, ownPasswordOf, userIdOf } from '../../../../../http'
 
-/** `{ role }` or `{ active }`. */
+/** `{ role, current_password? }` or `{ active }`. The password is the acting admin's own, to make somebody Administrator. */
 export const PATCH: Handler<Env> = async c => {
   const id = idParam(c)
   if (!id) return c.json({ error: 'Orang tidak ditemukan.' }, 404)
@@ -14,7 +14,7 @@ export const PATCH: Handler<Env> = async c => {
   if (!body) return invalid(c)
   const change = memberChange(body)
   if ('error' in change) return answer(c, change)
-  return answer(c, await database(c.env).ruangtimChangeMember(userIdOf(c), id, change))
+  return answer(c, await database(c.env).ruangtimChangeMember(userIdOf(c), ownPasswordOf(c, body), id, change))
 }
 
 /** Removes the account; what the person wrote stays. */

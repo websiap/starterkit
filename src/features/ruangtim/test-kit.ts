@@ -1,16 +1,16 @@
 // Helpers for the plugin's API tests (imported by *.test.ts only): a company with one person per role, JSON calls
 // that answer status and body, and multipart uploads.
 import { exports } from 'cloudflare:workers'
-import { bootstrapAdmin, call, cookieOf, ORIGIN } from '../../../tests/helpers'
+import { bootstrapAdmin, call, cookieOf, ORIGIN, PASSWORD as OWNER_PASSWORD } from '../../../tests/helpers'
 import type { CreateInvitationsResult, Me } from './contract'
 
 export const PASSWORD = 'Rahasia-123'
 
 export type Session = { cookie: string; id: number; name: string }
 
-/** Invites `email` with `role` (as `inviterCookie`), joins, and signs in. */
+/** Invites `email` with `role` (as `inviterCookie`; an `admin` only by the owner, whose password it sends), joins, and signs in. */
 export async function joinAs(inviterCookie: string, email: string, role: string, fullName: string): Promise<Session> {
-  const invited = await call('/api/ruangtim/invitations', { method: 'POST', cookie: inviterCookie, body: { text: email, role } })
+  const invited = await call('/api/ruangtim/invitations', { method: 'POST', cookie: inviterCookie, body: { text: email, role, current_password: OWNER_PASSWORD } })
   const body = await invited.json<CreateInvitationsResult>()
   const token = new URL(body.created[0]!.link).pathname.split('/').pop()!
   const joined = await call(`/api/ruangtim/gabung/${token}`, { method: 'POST', body: { fullName, password: PASSWORD } })

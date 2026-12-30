@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Anggota (Pengelolaan): the company's people and open invitations. Roles, deactivation, removal, temporary
 // passwords, and handing over Super User. The server decides; this page hides what the signed-in person cannot do.
-import { useRef, useState } from 'react'
+import { useRef, useState, type ComponentProps } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Crown, KeyRound, Mail, RotateCw, Shield, Trash2, UserCheck, UserPlus, UserX, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -16,7 +16,8 @@ import { useDataTable } from '@/ui/data-table/use-data-table'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { queryClient, request } from '@/ui/shared'
-import { canChangeRole, canManagePerson, can, COMPANY_ROLES, ROLE_LABELS, type CompanyRole } from '../access'
+import { OwnPasswordField, useConfirmsAdminChanges } from '@/features/auth/admin/OwnPassword'
+import { canChangeRole, canManagePerson, can, COMPANY_ROLES, makesAdmin, ROLE_LABELS, starterRole, type CompanyRole } from '../access'
 import type { Invitation, IssuedInvitation, Me, Member } from '../contract'
 import { SensitiveDialog } from '../app/feedback'
 import { dateFormat, relativeTime } from '../app/format'
@@ -34,30 +35,56 @@ type Dialog =
   | { kind: 'role' | 'deactivate' | 'remove' | 'password' | 'transfer'; member: Member }
   | { kind: 'temporary'; member: Member; password: string }
   | { kind: 'links'; invitations: IssuedInvitation[] }
-  | { kind: 'revoke'; invitation: Invitation }
+  | { kind: 'revoke' | 'resend'; invitation: Invitation }
+
+/**
+ * A `SensitiveDialog` for a change that may open an admin account: when it does (`opensAdmin`) and the setting is on,
+ * it asks for the signed-in admin's own password. `onConfirm` gets what to add to the request's body.
+ */
+function AdminAccessDialog({ opensAdmin, onConfirm, children, ...props }: Omit<ComponentProps<typeof SensitiveDialog>, 'open' | 'onConfirm'> & {
+  opensAdmin: boolean
+  onConfirm: (own: { current_password?: string }) => unknown
+}) {
+  const [password, setPassword] = useState('')
+  const asks = useConfirmsAdminChanges() && opensAdmin
+  return <SensitiveDialog {...props} open onConfirm={() => onConfirm(asks ? { current_password: password } : {})}>
+    {(children || asks) && <div className="space-y-4">
+      {children}
+      {asks && <OwnPasswordField value={password} onChange={event => setPassword(event.target.value)} />}
+    </div>}
+  </SensitiveDialog>
+}
 
 function RoleDialog({ member, me, onClose }: { member: Member; me: Me; onClose: () => void }) {
   const [role, setRole] = useState<CompanyRole>(member.role)
   const options = COMPANY_ROLES.filter(option => option === member.role || canChangeRole(me, member, option))
-  return <SensitiveDialog open onOpenChange={open => { if (!open) onClose() }} title={`Ubah peran ${member.fullName}`}
+  return <AdminAccessDialog opensAdmin={makesAdmin(member.role, role)} onOpenChange={open => { if (!open) onClose() }} title={`Ubah peran ${member.fullName}`}
     effect={`${member.fullName} akan menjadi ${ROLE_LABELS[role]}: ${ROLE_HINTS[role].toLowerCase()}`}
-    action="Ubah peran" onConfirm={async () => {
+    action="Ubah peran" onConfirm={async own => {
       if (role === member.role) return
-      await request(`/api/admin/ruangtim/members/${member.id}`, 'PATCH', { role })
+      await request(`/api/admin/ruangtim/members/${member.id}`, 'PATCH', { role, ...own })
       toast.success(`${member.fullName} sekarang ${ROLE_LABELS[role]}.`)
     }}>
     <Select value={role} onValueChange={value => setRole(value as CompanyRole)}>
       <SelectTrigger className="w-full" aria-label="Peran baru"><SelectValue /></SelectTrigger>
       <SelectContent>{options.map(option => <SelectItem key={option} value={option}>{ROLE_LABELS[option]}</SelectItem>)}</SelectContent>
     </Select>
-  </SensitiveDialog>
+  </AdminAccessDialog>
 }
 
 function copy(text: string) {
   navigator.clipboard.writeText(text).then(() => toast.success('Disalin.'), () => toast.error('Tidak bisa menyalin.'))
 }
 
-function Invitations({ me, onLinks, onRevoke }: { me: Me; onLinks: (invitations: IssuedInvitation[]) => void; onRevoke: (invitation: Invitation) => void }) {
+async function resendInvitation(me: Me, invitation: Invitation, own: { current_password?: string } = {}) {
+  const issued = await request<IssuedInvitation>(`/api/ruangtim/invitations/${invitation.id}/resend`, 'POST', { sendEmail: me.company.mail, ...own })
+  void queryClient.invalidateQueries({ queryKey: ['/api/ruangtim/invitations'] })
+  return issued
+}
+
+/** `onConfirmResend`: a new link for an Administrator asks for one's own password first, in a dialog of the page. */
+function Invitations({ me, onLinks, onConfirmResend, onRevoke }: { me: Me; onLinks: (invitations: IssuedInvitation[]) => void; onConfirmResend: (invitation: Invitation) => void; onRevoke: (invitation: Invitation) => void }) {
+  const confirms = useConfirmsAdminChanges()
   const { data, error } = useQuery<Invitation[]>({ queryKey: ['/api/ruangtim/invitations'] })
   const [resending, setResending] = useState<number | null>(null)
   const pending = useRef(false)
@@ -67,12 +94,10 @@ function Invitations({ me, onLinks, onRevoke }: { me: Me; onLinks: (invitations:
   if (!data.length) return <EmptyState icon={Mail} title="Tidak ada undangan terbuka" description="Undangan yang belum dipakai tampil di sini sampai orangnya bergabung." />
   async function resend(invitation: Invitation) {
     if (pending.current) return
+    if (confirms && makesAdmin(null, invitation.role)) return onConfirmResend(invitation)
     pending.current = true
     setResending(invitation.id)
-    try {
-      onLinks([await request<IssuedInvitation>(`/api/ruangtim/invitations/${invitation.id}/resend`, 'POST', { sendEmail: me.company.mail })])
-      void queryClient.invalidateQueries({ queryKey: ['/api/ruangtim/invitations'] })
-    }
+    try { onLinks([await resendInvitation(me, invitation)]) }
     catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal mengirim ulang.') }
     finally { pending.current = false; setResending(null) }
   }
@@ -149,7 +174,8 @@ export default function Anggota() {
             ]} />} />
       </TabsContent>
       <TabsContent value="invitations" className="pt-4">
-        <Invitations me={me} onLinks={invitations => setDialog({ kind: 'links', invitations })} onRevoke={invitation => setDialog({ kind: 'revoke', invitation })} />
+        <Invitations me={me} onLinks={invitations => setDialog({ kind: 'links', invitations })} onConfirmResend={invitation => setDialog({ kind: 'resend', invitation })}
+          onRevoke={invitation => setDialog({ kind: 'revoke', invitation })} />
       </TabsContent>
     </Tabs>
 
@@ -164,18 +190,24 @@ export default function Anggota() {
         await request(`/api/admin/ruangtim/members/${dialog.member.id}`, 'DELETE')
         toast.success(`${dialog.member.fullName} dihapus.`)
       }} />}
-    {dialog?.kind === 'password' && <SensitiveDialog open onOpenChange={open => { if (!open) close() }} title={`Atur ulang kata sandi ${dialog.member.fullName}?`}
+    {dialog?.kind === 'password' && <AdminAccessDialog opensAdmin={starterRole(dialog.member.role) === 'admin'} onOpenChange={open => { if (!open) close() }} title={`Atur ulang kata sandi ${dialog.member.fullName}?`}
       effect="Ia keluar dari semua sesi dan masuk lagi dengan kata sandi sementara, lalu wajib menggantinya."
-      action="Buat kata sandi sementara" onConfirm={async () => {
-        const { password } = await request<{ password: string }>(`/api/admin/ruangtim/members/${dialog.member.id}/password`, 'POST')
+      action="Buat kata sandi sementara" onConfirm={async own => {
+        const { password } = await request<{ password: string }>(`/api/admin/ruangtim/members/${dialog.member.id}/password`, 'POST', own)
         // The confirmation dialog closes after this resolves; open the next one on the following tick.
         setTimeout(() => setDialog({ kind: 'temporary', member: dialog.member, password }))
       }} />}
-    {dialog?.kind === 'transfer' && <SensitiveDialog open onOpenChange={open => { if (!open) close() }} title={`Jadikan ${dialog.member.fullName} Super User?`}
+    {dialog?.kind === 'transfer' && <AdminAccessDialog opensAdmin={makesAdmin(dialog.member.role, 'owner')} onOpenChange={open => { if (!open) close() }} title={`Jadikan ${dialog.member.fullName} Super User?`}
       effect={`${dialog.member.fullName} menjadi satu-satunya Super User. Kamu menjadi Administrator dan tidak bisa membatalkannya sendiri.`}
-      action="Serahkan Super User" destructive onConfirm={async () => {
-        await request('/api/admin/ruangtim/transfer', 'POST', { userId: dialog.member.id })
+      action="Serahkan Super User" destructive onConfirm={async own => {
+        await request('/api/admin/ruangtim/transfer', 'POST', { userId: dialog.member.id, ...own })
         window.location.reload()
+      }} />}
+    {dialog?.kind === 'resend' && <AdminAccessDialog opensAdmin={makesAdmin(null, dialog.invitation.role)} onOpenChange={open => { if (!open) close() }} title={`Kirim ulang undangan ${dialog.invitation.email}?`}
+      effect={`Tautan barunya membuka akun ${ROLE_LABELS[dialog.invitation.role]}. Tautan lama langsung berhenti berlaku.`}
+      action="Kirim ulang" onConfirm={async own => {
+        const invitation = await resendInvitation(me, dialog.invitation, own)
+        setTimeout(() => setDialog({ kind: 'links', invitations: [invitation] }))
       }} />}
     {dialog?.kind === 'revoke' && <SensitiveDialog open onOpenChange={open => { if (!open) close() }} title={`Cabut undangan ${dialog.invitation.email}?`}
       effect="Tautannya langsung berhenti berlaku. Kamu bisa mengundang email ini lagi kapan saja."
