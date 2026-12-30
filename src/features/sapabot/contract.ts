@@ -361,6 +361,12 @@ export interface AppendMessageInput {
   mediaRef?: string | null
 }
 
+/** What WhatsApp Cloud API reports about a message it took: it arrived (`error` null), or why it did not. */
+export interface WaReport {
+  waId: string
+  error: string | null
+}
+
 export interface ReceiveInput {
   channel: ChannelId
   channelUserId: string

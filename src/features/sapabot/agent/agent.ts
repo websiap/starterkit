@@ -191,7 +191,8 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     const channelCfg = await db.sapabotChannelConfig()
     for (const reply of replies) {
       try {
-        await sendFixedReply(channel, channelUserId, reply, channelCfg, fetchInTime())
+        const waId = await sendFixedReply(channel, channelUserId, reply, channelCfg, fetchInTime())
+        if (waId) await this.keepWaId(waId, reply.id)
       } catch (err) {
         const error = sendErrorOf(err, channelCfg)
         console.error('[SapabotAgent] fixed reply not sent:', error)
@@ -416,6 +417,11 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     return { processed: true, reply: assistantText }
   }
 
+  /** For WhatsApp's later report about it. The message is out: a database that is out of reach must not call it failed. */
+  private async keepWaId(waId: string, messageId: string, part?: number, parts?: number): Promise<void> {
+    await database(this.env).sapabotKeepWaId(waId, messageId, part, parts).catch(err => console.error('[SapabotAgent] WhatsApp id not kept:', err))
+  }
+
   /** The reply is stored already: a refused send is not repeated, and its reason is kept with the message. */
   private async send(
     to: { channel: ChannelId; channelUserId: string },
@@ -427,7 +433,8 @@ export class SapabotAgent extends DurableObject<Cloudflare.Env> {
     if (chunks.length === 0) return
     const { channel, channelUserId } = to
     try {
-      await sendChannelReply({ channel, channelUserId, chunks, interChunkDelayMs }, channelCfg)
+      const onSent = (waId: string, part: number, parts: number) => this.keepWaId(waId, messageId, part, parts)
+      await sendChannelReply({ channel, channelUserId, chunks, interChunkDelayMs, onSent }, channelCfg, fetchInTime())
     } catch (err) {
       const error = sendErrorOf(err, channelCfg)
       console.error('[SapabotAgent] reply not sent:', error)

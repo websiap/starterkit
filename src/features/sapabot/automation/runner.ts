@@ -40,6 +40,7 @@ async function runOneJob(ctx: RpcContext, job: JobRow): Promise<void> {
       if ((await db.sapabotPurgeOldMessages(PURGE_BATCH)) < PURGE_BATCH) break
     }
     await db.sapabotForgetOldJobs()
+    await db.sapabotForgetOldWaIds()
     await syncIfEnabled(env)
     // These three ask the owner's paid AI, or apply what it proposed: only when the owner chose so. The claims keep the
     // buttons from doing the same work at the same time.

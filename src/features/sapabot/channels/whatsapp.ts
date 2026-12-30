@@ -1,6 +1,6 @@
 // WhatsApp Cloud API (Meta) channel adapter + signed media proxy.
-import { isWaUserId, OTHER_ATTACHMENT, type ChannelConfig, type IncomingAttachment, type IncomingMessage, type WaIdentityChange } from '../contract'
-import { NOT_SET_UP } from './send-error'
+import { isWaUserId, OTHER_ATTACHMENT, type ChannelConfig, type IncomingAttachment, type IncomingMessage, type WaIdentityChange, type WaReport } from '../contract'
+import { NOT_SET_UP, reportText } from './send-error'
 import { hmacSha256Hex, sleepMs, throwIfRefused, timingSafeEqualStr, verifySha256Signature, type ChannelAdapter, type SendReplyInput } from './shared'
 import { whatsAppMenu } from './whatsapp-menu'
 
@@ -87,6 +87,12 @@ interface WhatsAppWebhookPayload {
           /** For `type: 'system'`: the customer changed the phone number. */
           system?: { type?: string; wa_id?: string; user_id?: string; previous_user_id?: string }
         }>
+        /** What became of messages this number sent. */
+        statuses?: Array<{
+          id?: string
+          status?: string
+          errors?: Array<{ code?: number; title?: string; error_data?: { details?: string } }>
+        }>
       }
     }>
   }>
@@ -102,6 +108,23 @@ export function parseWhatsAppIdentityChanges(body: unknown): WaIdentityChange[] 
         ? [{ oldPhone: from, oldUserId: system.previous_user_id, newPhone: system.wa_id, newUserId: system.user_id }]
         : [],
     )
+}
+
+/**
+ * Reports about messages that Meta took earlier: only those that say that one arrived, or did not. `sent` says neither.
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status
+ */
+export function parseWhatsAppReports(body: unknown): WaReport[] {
+  return ((body as WhatsAppWebhookPayload)?.entry ?? [])
+    .flatMap(entry => entry.changes ?? [])
+    .flatMap(change => change.value?.statuses ?? [])
+    .flatMap(({ id, status, errors }): WaReport[] => {
+      if (!id) return []
+      if (status === 'delivered' || status === 'read' || status === 'played') return [{ waId: id, error: null }]
+      if (status !== 'failed') return []
+      const { code, title, error_data } = errors?.[0] ?? {}
+      return [{ waId: id, error: reportText({ code, title, details: error_data?.details }) }]
+    })
 }
 
 type WhatsAppMessage = NonNullable<NonNullable<NonNullable<NonNullable<WhatsAppWebhookPayload['entry']>[number]['changes']>[number]['value']>['messages']>[number]
@@ -167,8 +190,8 @@ export async function parseWhatsAppEvents(
   return out
 }
 
-/** Sends one message. `content` holds its type and what belongs to that type. */
-async function sendWhatsApp(channelUserId: string, content: Record<string, unknown>, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch): Promise<void> {
+/** Sends one message, and returns Meta's id of it. `content` holds its type and what belongs to that type. */
+async function sendWhatsApp(channelUserId: string, content: Record<string, unknown>, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch): Promise<string | undefined> {
   if (!cfg.waPhoneNumberId || !cfg.waAccessToken) {
     throw new Error(NOT_SET_UP.whatsapp)
   }
@@ -186,6 +209,9 @@ async function sendWhatsApp(channelUserId: string, content: Record<string, unkno
     }),
   })
   await throwIfRefused(res, 'WhatsApp Cloud API')
+  // Meta took it: an answer that cannot be read must not make it a failed one.
+  const answer = await res.json().catch(() => null) as { messages?: { id?: string }[] } | null
+  return answer?.messages?.[0]?.id
 }
 
 export const whatsappAdapter: ChannelAdapter = {
@@ -193,13 +219,11 @@ export const whatsappAdapter: ChannelAdapter = {
   sendMenu: (channelUserId, menu, cfg, fetchImpl) =>
     sendWhatsApp(channelUserId, { type: 'interactive', interactive: whatsAppMenu(menu) }, cfg, fetchImpl),
   async sendReply(input: SendReplyInput, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch) {
-    for (let i = 0; i < input.chunks.length; i++) {
-      const chunk = input.chunks[i]!.trim()
-      if (!chunk) continue
-      await sendWhatsApp(input.channelUserId, { type: 'text', text: { body: chunk } }, cfg, fetchImpl)
-      if (i < input.chunks.length - 1 && input.interChunkDelayMs) {
-        await sleepMs(input.interChunkDelayMs)
-      }
+    const chunks = input.chunks.map(chunk => chunk.trim()).filter(Boolean)
+    for (const [index, body] of chunks.entries()) {
+      if (index > 0 && input.interChunkDelayMs) await sleepMs(input.interChunkDelayMs)
+      const waId = await sendWhatsApp(input.channelUserId, { type: 'text', text: { body } }, cfg, fetchImpl)
+      if (waId) await input.onSent?.(waId, index + 1, chunks.length)
     }
   },
 }

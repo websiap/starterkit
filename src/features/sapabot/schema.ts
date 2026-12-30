@@ -323,4 +323,20 @@ export const migrations: Migration[] = [
       ALTER TABLE sb_followup_sends ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1;
     `,
   },
+  {
+    // The messages that WhatsApp Cloud API took and did not report as arrived, by Meta's id (delivery.ts). `error`: it
+    // reported a failure. Without `message_id`: that report came before the id was kept. No foreign key: another try of a
+    // campaign stores its message anew.
+    name: 'sapabot_0012_wa_sent',
+    sql: `
+      CREATE TABLE sb_wa_sent (
+        wa_id TEXT PRIMARY KEY,
+        message_id TEXT,
+        part INTEGER NOT NULL DEFAULT 1,
+        parts INTEGER NOT NULL DEFAULT 1,
+        error TEXT,
+        at INTEGER NOT NULL
+      ) WITHOUT ROWID;
+    `,
+  },
 ]

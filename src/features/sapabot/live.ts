@@ -56,7 +56,11 @@ export function receiveStaff(sql: SqlStorage, socket: WebSocket) {
 }
 
 export function broadcastAfterWrite(state: DurableObjectState, method: string) {
-  if (!NOTIFY_METHODS.has(method)) return
+  if (NOTIFY_METHODS.has(method)) broadcast(state, method)
+}
+
+/** For a write that only sometimes changes what staff see: each refresh of their pages reads the database. */
+export function broadcast(state: DurableObjectState, method: string) {
   const sockets = state.getWebSockets(SOCKET_TAG).filter(s => s.readyState === WebSocket.OPEN)
   if (sockets.length === 0) return
   const event: LiveEvent = { t: 'changed', method, at: Date.now() }

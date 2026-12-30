@@ -111,7 +111,10 @@ export default function CampaignsPage() {
         {isOwner && <NewCampaign segments={segments} />}
 
         <div className="rounded-lg border bg-card p-5">
-          <h2 className="mb-3 text-sm font-semibold">Riwayat Kampanye</h2>
+          <h2 className="text-sm font-semibold">Riwayat Kampanye</h2>
+          <p className="mt-1 mb-3 text-xs text-muted-foreground">
+            WhatsApp Cloud API bisa baru melaporkan pesan yang tidak sampai beberapa saat setelah dikirim. Buka lagi halaman ini untuk melihat hasil terbaru.
+          </p>
           {recent.length === 0 ? (
             <EmptyState
               icon={Megaphone}

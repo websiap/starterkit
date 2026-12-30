@@ -25,17 +25,25 @@ export async function sendChannelReply(
   await pickAdapter(input.channel).sendReply(input, cfg, fetchImpl)
 }
 
+/** Sends one text in one message. Returns the id that WhatsApp Cloud API gave it. */
+export async function sendText(channel: ChannelId, channelUserId: string, text: string, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch): Promise<string | undefined> {
+  let waId: string | undefined
+  await sendChannelReply({ channel, channelUserId, chunks: [text], onSent: async id => { waId = id } }, cfg, fetchImpl)
+  return waId
+}
+
 /** What became of a message: `unknown` may have arrived. `error` is the text to keep for the Inbox. */
 export interface SendOutcome {
   status: 'sent' | 'failed' | 'unknown'
   error: string | null
+  /** Meta's id of it, to match a later report (delivery.ts). */
+  waId?: string
 }
 
 /** Sends one text that no customer waits for (a campaign, a follow-up), and says what became of it instead of throwing. */
 export async function trySend(channel: ChannelId, channelUserId: string, text: string, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch): Promise<SendOutcome> {
   try {
-    await sendChannelReply({ channel, channelUserId, chunks: [text] }, cfg, fetchInTime(fetchImpl))
-    return { status: 'sent', error: null }
+    return { status: 'sent', error: null, waId: await sendText(channel, channelUserId, text, cfg, fetchInTime(fetchImpl)) }
   } catch (err) {
     const error = sendErrorOf(err, cfg)
     return { status: explainSendError(channel, error).uncertain ? 'unknown' : 'failed', error }
@@ -49,21 +57,21 @@ export const fetchInTime = (fetchImpl: typeof fetch = fetch): typeof fetch =>
 
 /**
  * Sends a fixed reply in one message, with buttons where the channel has them. A channel that refuses the buttons gets the
- * same as numbered text, once. After a timeout nothing is sent again: the first may have arrived.
+ * same as numbered text, once. After a timeout nothing is sent again: the first may have arrived. Returns WhatsApp's id of it.
  */
 export async function sendFixedReply(
   channel: ChannelId, channelUserId: string, { text, body, rows }: FixedReply, cfg: ChannelConfig, fetchImpl: typeof fetch = fetch,
-): Promise<void> {
+): Promise<string | undefined> {
   const adapter = pickAdapter(channel)
   if (rows.length > 0 && adapter.sendMenu) {
     try {
-      return await adapter.sendMenu(channelUserId, { body, rows }, cfg, fetchImpl)
+      return (await adapter.sendMenu(channelUserId, { body, rows }, cfg, fetchImpl)) || undefined
     } catch (err) {
       if (!(err instanceof ChannelRefusal && err.status >= 400 && err.status < 500)) throw err
       console.warn('[sapabot] buttons refused, sending numbered text:', sendErrorOf(err, cfg))
     }
   }
-  await adapter.sendReply({ channel, channelUserId, chunks: [text] }, cfg, fetchImpl)
+  return sendText(channel, channelUserId, text, cfg, fetchImpl)
 }
 
 export interface OwnerAlert {

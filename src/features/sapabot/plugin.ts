@@ -8,6 +8,7 @@ import * as convs from './conversations'
 import * as autoReplies from './auto/server'
 import type { AutoReplyInput } from './auto/contract'
 import type { PreviewInput } from './auto/preview'
+import * as delivery from './delivery'
 import * as live from './live'
 import * as autoDb from './automation/db'
 import { runAlarm } from './automation/runner'
@@ -34,6 +35,7 @@ import type {
   NoAnswerInput,
   ReceiveInput,
   WaIdentityChange,
+  WaReport,
   Resolution,
   Sentiment,
   SuggestionPayload,
@@ -138,6 +140,12 @@ const plugin = definePlugin({
     sapabotReceive: write(async (ctx, input: ReceiveInput) => convs.receiveMessage(ctx.storage, input, await sapabot.hasAi(ctx))),
     sapabotNoAnswer: write(({ storage }, input: NoAnswerInput) => convs.answerWithoutAi(storage, input)),
     sapabotSetSendError: write(({ sql }, messageId: string, error: string) => convs.setSendError(sql, messageId, error)),
+    sapabotKeepWaId: write(({ sql, state }, waId: string, messageId: string, part?: number, parts?: number) => {
+      if (delivery.keepWaId(sql, waId, messageId, part, parts)) live.broadcast(state, 'sapabotKeepWaId')
+    }),
+    sapabotWaReports: write(({ sql, state }, reports: WaReport[]) => {
+      if (delivery.applyWaReports(sql, reports)) live.broadcast(state, 'sapabotWaReports')
+    }),
     sapabotStartTurn: write(({ sql }, conversationId: string) => convs.startTurn(sql, conversationId)),
     sapabotFinishTurn: write(({ sql }, answer: AppendMessageInput, ownPause: number | null, calls: AiCall[]) =>
       convs.finishTurn(sql, answer, ownPause, calls),
@@ -267,6 +275,7 @@ const plugin = definePlugin({
     ),
     sapabotPurgeOldMessages: write(({ sql }, limit?: number, now?: number) => autoDb.purgeOldMessages(sql, limit, now)),
     sapabotForgetOldJobs: write(({ sql }) => forgetOldJobs(sql)),
+    sapabotForgetOldWaIds: write(({ sql }) => delivery.forgetOldWaIds(sql)),
 
     // Campaigns, Tracked Links, Costs, & Quick Agent Controls
     sapabotListSegments: read(({ sql }, now?: number) => campaigns.listSegments(sql, now)),

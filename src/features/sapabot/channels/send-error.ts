@@ -37,6 +37,38 @@ export function sendErrorOf(err: unknown, cfg: ChannelConfig): string {
   return withoutSecrets(text).slice(0, 600)
 }
 
+// A failure that WhatsApp Cloud API reports after it took the message. Of an answer in several parts it names those that
+// did not arrive: `WhatsApp Cloud API report (part 2,3 of 3): {"code":131026,...}`.
+const REPORT = 'WhatsApp Cloud API report'
+const REPORT_START = new RegExp(`^${REPORT}(?: \\(part ([\\d,]+) of (\\d+)\\))?: `)
+
+export const reportText = (reason: unknown) => `${REPORT}: ${JSON.stringify(reason)}`
+export const isReport = (error: string) => REPORT_START.test(error)
+
+/** The parts that failed, of how many. Null when there is only one part, or none arrived. */
+function failedParts(error: string): { failed: number[]; of: number } | null {
+  const [, parts, of] = REPORT_START.exec(error) ?? []
+  return parts ? { failed: parts.split(',').map(Number), of: Number(of) } : null
+}
+
+const withParts = (error: string, failed: number[], of: number) => error.replace(REPORT_START, `${REPORT} (part ${failed.join(',')} of ${of}): `)
+
+/** `kept` is the report about another part of the same answer. Its reason stays: mostly all have the same. */
+export function addFailedPart(kept: string | null, error: string, part: number, of: number): string {
+  if (of === 1) return error
+  const failed = new Set([...(kept === null ? [] : failedParts(kept)?.failed ?? []), part])
+  return withParts(kept ?? error, [...failed].sort((a, b) => a - b), of)
+}
+
+/** Null when every part arrived after all. */
+export function dropFailedPart(kept: string, part: number): string | null {
+  const parts = failedParts(kept)
+  const failed = parts?.failed.filter(other => other !== part) ?? []
+  return parts && failed.length > 0 ? withParts(kept, failed, parts.of) : null
+}
+
+const listed = (numbers: number[]) => numbers.join(', ').replace(/, (\d+)$/, ' dan $1')
+
 /** Cloudflare and proxies answer with these when they did not get through to the server at all. */
 const NEVER_REACHED = [503, 521, 522, 523, 525, 526, 530]
 
@@ -50,11 +82,15 @@ const MAYBE_ARRIVED = 'Pesan ini mungkin sudah sampai: pastikan dulu ke pelangga
  */
 export function explainSendError(channel: ChannelId, error: string): SendProblem {
   const name = NAMES[channel]
-  const certain = (problem: string): SendProblem => ({ problem, uncertain: false })
-  const status = Number(/ HTTP (\d{3}):/.exec(error)?.[1] ?? 0)
+  const reported = isReport(error)
+  const parts = failedParts(error)
+  const which = parts && parts.failed.length < parts.of ? `Bagian ${listed(parts.failed)} dari ${parts.of} tidak sampai. ` : ''
+  const certain = (problem: string): SendProblem => ({ problem: which + problem, uncertain: false })
+  const status = reported ? 0 : Number(/ HTTP (\d{3}):/.exec(error)?.[1] ?? 0)
 
   if (error === NOT_SET_UP[channel]) return certain(`${name} belum diatur lengkap. Pemilik perlu melengkapinya di Koneksi Kanal.`)
-  if (!status || status === 408 || status === 504 || status === 524) {
+  // A report says for certain that the message did not arrive.
+  if (!reported && (!status || status === 408 || status === 504 || status === 524)) {
     return /timed? ?out|tidak menjawab/i.test(error) || status
       ? { problem: `${name} tidak menjawab tepat waktu. ${MAYBE_ARRIVED}`, uncertain: true }
       : { problem: `Sambungan ke ${name} terputus. ${MAYBE_ARRIVED}`, uncertain: true }
@@ -73,6 +109,10 @@ export function explainSendError(channel: ChannelId, error: string): SendProblem
   if (channel === 'whatsapp') {
     if (code === 131047) return certain('Sudah lebih dari 24 jam sejak pesan terakhir pelanggan, dan WhatsApp tidak lagi mengizinkan balasan. Tunggu sampai pelanggan menulis lagi, atau hubungi lewat cara lain.')
     if (code === 131030) return certain('Nomor WhatsApp bisnis ini masih nomor uji coba, yang hanya bisa mengirim ke nomor terdaftar. Pemilik perlu mendaftarkan nomor pelanggan di Meta, atau memakai nomor bisnis yang asli.')
+    if (code === 131042) return certain('Meta tidak mengirim pesan ini karena ada masalah pembayaran. Pemilik perlu memeriksa metode pembayaran akun WhatsApp Business di Meta.')
+    if (code === 368 || code === 131031 || code === 130497) return certain('Meta membatasi akun WhatsApp Business ini, jadi pesan tidak dikirim. Pemilik perlu memeriksa status akun di Meta.')
+    if (code === 130403) return certain('Pelanggan ini diblokir dari akun WhatsApp Business Anda. Buka blokirnya di Meta sebelum mengirim lagi.')
+    if (code === 131049 || code === 130472) return certain('WhatsApp menahan pesan ini supaya pelanggan tidak menerima terlalu banyak pesan promosi. Tunggu paling cepat 24 jam sebelum mencoba lagi.')
     if ([3, 10, 131005].includes(code) || (code >= 200 && code <= 299)) return certain('Token WhatsApp tidak punya izin mengirim pesan. Pemilik perlu membuat token dengan izin itu di Meta, lalu memasangnya di Koneksi Kanal.')
     if (status === 401 || code === 0 || code === 190) return certain('WhatsApp menolak token: salah atau sudah kedaluwarsa. Pemilik perlu membuat token baru di Meta, lalu memasangnya di Koneksi Kanal.')
   }

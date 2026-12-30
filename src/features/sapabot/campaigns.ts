@@ -5,6 +5,7 @@ import { trySend, type SendOutcome } from './channels/sender'
 import { sleepMs } from './channels/shared'
 import type { ChannelId } from './contract'
 import { storeSent } from './conversations'
+import { campaignMessageId, keepWaId } from './delivery'
 
 export type SegmentId = 'in_window_24h' | 'hot_opportunities' | 'telegram_all' | 'gowa_recent_7d'
 
@@ -167,12 +168,15 @@ export function claimCampaignSend(
   ).toArray().length > 0
 }
 
-const messageIdOf = (campaignKey: string, conversationId: string) => `${conversationId}:campaign:${campaignKey}`
-
 /** Keeps what became of a claimed message, with the campaign and in the customer's thread. */
-export function finishCampaignSend(sql: SqlStorage, campaignKey: string, conversationId: string, content: string, { status, error }: SendOutcome) {
-  sql.exec('UPDATE sb_template_sends SET status = ? WHERE campaign_key = ? AND conversation_id = ?', status, campaignKey, conversationId)
-  storeSent(sql, { id: messageIdOf(campaignKey, conversationId), conversationId, content }, error)
+export function finishCampaignSend(sql: SqlStorage, campaignKey: string, conversationId: string, content: string, { status, error, waId }: SendOutcome) {
+  // No longer `unknown`: WhatsApp reported meanwhile that an earlier try, which it had called failed, arrived. That counts.
+  const open = sql.exec(
+    "UPDATE sb_template_sends SET status = ? WHERE campaign_key = ? AND conversation_id = ? AND status = 'unknown' RETURNING 1", status, campaignKey, conversationId,
+  ).toArray().length > 0
+  const id = campaignMessageId(campaignKey, conversationId)
+  storeSent(sql, { id, conversationId, content }, open ? error : null)
+  if (open && waId) keepWaId(sql, waId, id)
 }
 
 export interface CampaignProblem {

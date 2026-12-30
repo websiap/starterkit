@@ -156,6 +156,7 @@ describe('the deletion after 90 days', () => {
       oldMessages(sql, 'new', 3, PURGE_AGE_MS - DAY_MS)
       sql.exec("INSERT INTO sb_tickets (id, conversation_id, summary, status, created_at) VALUES ('t1', 'ticket', 'x', 'open', 1), ('t2', 'solved', 'x', 'resolved', 1), ('t3', NULL, 'x', 'open', 1)")
       sql.exec("INSERT INTO sb_jobs (kind, state, run_at, created_at, updated_at) VALUES ('mail_delivery', 'succeeded', 1, 1, 1)")
+      sql.exec("INSERT INTO sb_wa_sent (wa_id, message_id, at) VALUES ('wamid.old', 'm', 1)")
     })
     const night = async () => {
       await inDatabase(({ sql }) => sql.exec("UPDATE sb_jobs SET run_at = 1 WHERE kind = 'nightly_maintenance' AND state = 'pending'"))
@@ -164,6 +165,7 @@ describe('the deletion after 90 days', () => {
     await night()
     expect([await left('old'), await left('ticket'), await left('solved'), await left('new')]).toEqual([103, 3, 0, 3])
     expect(await inDatabase(({ sql }) => sql.exec("SELECT count(*) AS n FROM sb_jobs WHERE kind = 'mail_delivery'").one().n)).toBe(0)
+    expect(await inDatabase(({ sql }) => sql.exec('SELECT count(*) AS n FROM sb_wa_sent').one().n)).toBe(0)
     await night()
     expect([await left('old'), await left('ticket')]).toEqual([0, 3])
     // The team closed the ticket: nothing keeps the messages any more.

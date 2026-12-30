@@ -8,7 +8,8 @@ import { buildSystemPrompt } from '../agent/prompt'
 import { trySend } from '../channels/sender'
 import type { ChannelId } from '../contract'
 import { plainReply } from '../replies/plain'
-import { followupMessageId, type FollowupCandidate } from './db'
+import { followupMessageId } from '../delivery'
+import type { FollowupCandidate } from './db'
 
 export async function runFollowups(
   env: Cloudflare.Env,

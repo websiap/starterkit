@@ -2,7 +2,8 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { timingSafeEqualStr } from '@/features/sapabot/channels/shared'
-import { parseWhatsAppEvents, parseWhatsAppIdentityChanges, verifyWhatsAppSignature } from '@/features/sapabot/channels/whatsapp'
+import { sendErrorOf } from '@/features/sapabot/channels/send-error'
+import { parseWhatsAppEvents, parseWhatsAppIdentityChanges, parseWhatsAppReports, verifyWhatsAppSignature } from '@/features/sapabot/channels/whatsapp'
 
 export const GET: Handler<Env> = async (c) => {
   const mode = c.req.query('hub.mode')
@@ -29,6 +30,10 @@ export const POST: Handler<Env> = async (c) => {
   } catch {
     return c.text('bad json', 400)
   }
+
+  // Reports go to the database only: no agent wakes up for one.
+  const reports = parseWhatsAppReports(body).map(report => ({ ...report, error: report.error && sendErrorOf(report.error, cfg) }))
+  if (reports.length > 0) await db.sapabotWaReports(reports)
 
   for (const change of parseWhatsAppIdentityChanges(body)) await db.sapabotChangeWaIdentity(change)
 

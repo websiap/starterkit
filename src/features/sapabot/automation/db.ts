@@ -3,6 +3,7 @@
 import { getSetting } from '@/features/settings/read'
 import type { SendOutcome } from '../channels/sender'
 import { claimWebhookRequestId, storeSent } from '../conversations'
+import { followupMessageId, keepWaId } from '../delivery'
 import type { AutonomyLevel, ImprovementSuggestion, InsightRow, Resolution, Sentiment, SuggestionPayload } from '../contract'
 
 export const IDLE_FOR_INSIGHTS_MS = 3 * 60 * 60 * 1000 // 3h
@@ -449,12 +450,14 @@ export function claimFollowupSend(sql: SqlStorage, conversationId: string, reaso
   ).toArray().length > 0
 }
 
-export const followupMessageId = (conversationId: string) => `${conversationId}:followup`
-
 /** Keeps what became of a claimed follow-up. `message` is null when the AI wrote none: then there is nothing to show. */
-export function finishFollowupSend(sql: SqlStorage, conversationId: string, message: { content: string; modelUsed?: string } | null, { status, error }: SendOutcome) {
-  sql.exec('UPDATE sb_followup_sends SET status = ? WHERE conversation_id = ?', status, conversationId)
-  if (message) storeSent(sql, { ...message, id: followupMessageId(conversationId), conversationId }, error)
+export function finishFollowupSend(sql: SqlStorage, conversationId: string, message: { content: string; modelUsed?: string } | null, { status, error, waId }: SendOutcome) {
+  // As for a campaign (`finishCampaignSend`): an earlier try may have arrived meanwhile.
+  const open = sql.exec("UPDATE sb_followup_sends SET status = ? WHERE conversation_id = ? AND status = 'unknown' RETURNING 1", status, conversationId).toArray().length > 0
+  if (!message) return
+  const id = followupMessageId(conversationId)
+  storeSent(sql, { ...message, id, conversationId }, open ? error : null)
+  if (open && waId) keepWaId(sql, waId, id)
 }
 
 export function countRecentBotFailures(sql: SqlStorage, windowMs = 30 * 60 * 1000, now = Date.now()): number {

@@ -45,6 +45,8 @@ export interface SendReplyInput {
   channelUserId: string
   chunks: string[]
   interChunkDelayMs?: number
+  /** For each part that WhatsApp Cloud API took: Meta's id of it, and which part of how many it is. Must not throw. */
+  onSent?: (waId: string, part: number, parts: number) => Promise<void>
 }
 
 /** The channel answered, and refused the message. */
@@ -63,6 +65,6 @@ export async function throwIfRefused(response: Response, what: string): Promise<
 export interface ChannelAdapter {
   id: ChannelId
   sendReply(input: SendReplyInput, cfg: ChannelConfig, fetchImpl?: typeof fetch): Promise<void>
-  /** Sends a text with options to press, in one message. A channel without it gets numbered lines. */
-  sendMenu?(channelUserId: string, menu: { body: string; rows: AutoRow[] }, cfg: ChannelConfig, fetchImpl?: typeof fetch): Promise<void>
+  /** Sends a text with options to press, in one message. A channel without it gets numbered lines. WhatsApp Cloud API gives its id. */
+  sendMenu?(channelUserId: string, menu: { body: string; rows: AutoRow[] }, cfg: ChannelConfig, fetchImpl?: typeof fetch): Promise<string | void>
 }

@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { explainSendError, sendErrorOf } from '@/features/sapabot/channels/send-error'
-import { sendChannelReply } from '@/features/sapabot/channels/sender'
+import { fetchInTime, sendText } from '@/features/sapabot/channels/sender'
 import { SPAM_SNOOZE_MS } from '@/features/sapabot/conversations'
 
 export const POST: Handler<Env> = async (c) => {
@@ -16,18 +16,18 @@ export const POST: Handler<Env> = async (c) => {
   if (!conv) return c.json({ error: 'Percakapan tidak ditemukan.' }, 404)
 
   const chCfg = await db.sapabotChannelConfig()
+  let waId: string | undefined
   try {
-    await sendChannelReply(
-      { channel: conv.channel, channelUserId: conv.channel_user_id, chunks: [text], interChunkDelayMs: 0 },
-      chCfg,
-    )
+    waId = await sendText(conv.channel, conv.channel_user_id, text, chCfg, fetchInTime())
   } catch (err) {
     const detail = sendErrorOf(err, chCfg)
     console.error('[sapabot/inbox] reply not sent:', detail)
     return c.json({ error: explainSendError(conv.channel, detail).problem, detail }, 502)
   }
 
-  await db.sapabotAppendMessage({ conversationId: id, role: 'owner', content: text })
+  const messageId = await db.sapabotAppendMessage({ conversationId: id, role: 'owner', content: text })
   await db.sapabotSetConvPaused(id, Date.now() + SPAM_SNOOZE_MS)
+  // Sent and stored: a failure here must not make staff send it again.
+  if (waId) await db.sapabotKeepWaId(waId, messageId).catch(err => console.error('[sapabot/inbox] WhatsApp id not kept:', err))
   return c.json({ ok: true })
 }
