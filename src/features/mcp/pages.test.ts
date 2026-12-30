@@ -71,6 +71,15 @@ describe('GET /api/mcp/connections', () => {
     expect(await clients(admin)).toBeUndefined()
   })
 
+  it('lets an admin make a manual token whenever MCP runs and Coding agent is allowed, so the page can name the reason', async () => {
+    const { admin } = await mcpWorld()
+    const listing = async () => (await call('/api/mcp/connections', { cookie: admin })).json<McpListing>()
+    await saveMcp(admin, { 'mcp.access': 'admin' })
+    expect(await listing()).toMatchObject({ endpoint: `${BASE_URL}/mcp`, canCreateToken: false })
+    await saveMcp(admin, { 'mcp.allowedClients': ['claude', 'coding-agent'] })
+    expect(await listing()).toMatchObject({ endpoint: `${BASE_URL}/mcp`, canCreateToken: true })
+  })
+
   it('still lists connections while MCP is off, with no address, so they can be revoked', async () => {
     const { admin, alice, aliceId } = await mcpWorld()
     await issue(aliceId)
