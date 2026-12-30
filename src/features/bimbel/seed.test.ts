@@ -21,7 +21,13 @@ describe('bun run seed', () => {
     expect(await count('bimbel_students')).toBe(40)
     expect(await count('bimbel_programs')).toBe(4)
     expect(await count('bimbel_sessions')).toBeGreaterThan(10)
-    expect(await count('bimbel_invoices')).toBeGreaterThan(60)
+    // Regular SPP is due on the 31st: on the last day of a month, the two past months and this month share one due date
+    // and merge into one invoice per student (40 instead of 80, giving 56 invoices instead of 96+).
+    const { today } = await send<{ today: string }>('GET', '/api/bimbel/defaults')
+    const [year, month, day] = today.split('-').map(Number) as [number, number, number]
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+    expect(await count('bimbel_invoice_lines')).toBeGreaterThan(120)
+    expect(await count('bimbel_invoices')).toBeGreaterThan(day === lastDay ? 55 : 60)
     expect(await count('bimbel_payments')).toBeGreaterThan(30)
     expect(await count('bimbel_attendance')).toBeGreaterThan(50)
     expect(await withSql(sql => sql.exec<{ n: number }>("SELECT count(*) AS n FROM bimbel_students WHERE teacher_id IS NOT NULL").one().n)).toBeGreaterThan(20)
