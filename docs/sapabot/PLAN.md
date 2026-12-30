@@ -1,6 +1,6 @@
 # SapaBot — Implementation Plan
 
-Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3, 8.4, and 8.11a as `sapabot/v0.1.2`; steps 8.5 to 8.11i are done and not released. **Next: step 8.12**, which needs the user's channel accounts. Phase 5 is optional.
+Status: Phases 0-4, 6, and 7 are released as `sapabot/v0.1.0`. Phase 8 (SPEC section 7, approved on 2026-12-23): steps 8.1 and 8.2 are released as `sapabot/v0.1.1`; steps 8.3, 8.4, and 8.11a as `sapabot/v0.1.2`; steps 8.5 to 8.11i as `sapabot/v0.1.3`; step 8.13 as `sapabot/v0.1.4`. **Next: Meta's status webhooks** (see `HANDOFF.md`), then step 8.12, which needs the user's channel accounts. Phase 5 is optional.
 
 Phased checklist for `usecase/sapabot`. Read `docs/sapabot/SPEC.md` and `AGENTS.project.md` before starting any phase.
 Every phase ends with `bun run check`, `bun run test`, `bun run init-project --check`, and a manual browser pass (desktop + mobile) before moving on.
@@ -159,11 +159,13 @@ Looked at and not used: `usecase/jagawp` (its keyword checks a web page), `useca
 - [x] `sapabot/v0.1.0`: tagged on 2026-12-13 at `32d0cea164` and pushed.
 - [x] `sapabot/v0.1.1`: the bug fixes of steps 8.1 and 8.2, tagged on 2026-12-23 at `d3aeb1ab87` and pushed; the Release workflow passed and uploaded the installer package.
 - [x] `sapabot/v0.1.2`: WhatsApp customers who hide their number (step 8.11a), on top of steps 8.3 and 8.4 without a page. Tagged on 2026-12-24 at `880969eb42` and pushed; the Release workflow passed and uploaded the installer package.
-- [ ] The version with auto replies, after Phase 8 and only when the user asks.
+- [x] `sapabot/v0.1.3`: the version with auto replies (steps 8.5 to 8.11i), at `3ae52ecc2e`.
+- [x] `sapabot/v0.1.4`: failed sends (step 8.13), tagged on 2026-12-30 at `7bc06abc7f` and pushed; the Release workflow passed and uploaded the installer package.
 
 ---
 
 ## Log
+- **2026-12-30**: Released `sapabot/v0.1.4` (step 8.13) at `7bc06abc7f`.
 - **2026-12-30**: Step 8.13 built. Both faults were first seen in a test on the code of 0.1.3: the second send of a campaign skipped the refused customer as a duplicate, and the history counted that customer as "terkirim". For the Graph API, Meta's [version list](https://developers.facebook.com/docs/graph-api/changelog/versions), the changelogs of v22.0 to v26.0, and the [WhatsApp changelog](https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog) up to 2026-12-23 were read: nothing this app sends or reads changed. From v24.0 on, status webhooks leave out `conversation`, which the app does not read. v26.0 drops `pretty`, `debug`, `date_format`, `/?ids=`, and ETags, which it does not use. Meta's examples already say v27.0, which its version list does not have.
 - **2026-12-28**: Fixed the CI of `ef33244268`: all tests passed, but the search by meaning and the AI client handed on a promise that was refused at once, which Vitest counts as an unhandled rejection. Both now await it.
 - **2026-12-28**: Step 8.11i built: `ownerOnly` on `kb/reindex`, no button for the Tim CS. What they save is still sent by itself. The notes of 0.1.3 tell owners who had Vectorize on in 0.1.2 that documents are now sent by themselves.
