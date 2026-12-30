@@ -7,7 +7,7 @@ import {
 import { getSetting } from '@/features/settings/read'
 import { keptBySize } from './cache'
 import { notify } from './notifications'
-import { announceAnswer, attempt, postRow, publicPost, remove, restoreStatus, setStatus, tagsOf, type PostRow, type Storage } from './posts'
+import { announceAnswer, attempt, hasTags, postRow, publicPost, remove, restoreStatus, setStatus, tagsOf, type PostRow, type Storage } from './posts'
 import { removeComment } from './reactions'
 import { spend } from './rate'
 import { ensureProfile, people, viewerOf } from './viewer'
@@ -199,7 +199,7 @@ export function adminSummary(sql: SqlStorage, turnstile: boolean): AdminSummary 
   return {
     members: total('users WHERE active = 1'), questions: total('uj_questions WHERE listed = 1'),
     waiting: count("uj_posts WHERE status = 'pending'"), reports: count("uj_reports WHERE status = 'open'"),
-    google: getSetting(sql, 'auth.googleEnabled') && getSetting(sql, 'auth.publicSignup'), turnstile,
+    google: getSetting(sql, 'auth.googleEnabled') && getSetting(sql, 'auth.publicSignup'), turnstile, tags: hasTags(sql),
   }
 }
 

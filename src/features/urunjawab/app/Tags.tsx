@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Combobox, type ComboboxOption } from '@/ui/Combobox'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Textarea } from '@/ui/components/textarea'
@@ -26,7 +27,7 @@ export default function Tags() {
   return <div className="space-y-6">
     <PageHeader title="Tag" description="Rapikan nama, keterangan, dan tag yang maksudnya sama." />
     {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
-    {data && !tags.length && <EmptyState className="max-w-3xl" icon={TagIcon} title="Belum ada tag" description="Tag dibuat bersama pertanyaan." />}
+    {data && !tags.length && <EmptyState className="max-w-3xl" icon={TagIcon} title="Belum ada tag" description="Tulis tag saat mengajukan atau menyunting pertanyaan. Selama belum ada tag, pertanyaan anggota dikirim tanpa tag." action={<Button asChild><a href="/tanya">Ajukan pertanyaan bertag</a></Button>} />}
     {tags.length > 0 && <>
       <Input type="search" className="max-w-xs" aria-label="Cari tag" placeholder="Cari tag" value={query} onChange={event => setQuery(event.target.value)} />
       {shown.length ? <ul className={CARD_LIST}>{shown.map(tag => <li key={tag.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">

@@ -140,8 +140,13 @@ export function announceAnswer(sql: SqlStorage, answerId: number, at: string): v
 
 // ---- Tags ----
 
-/** The ids of `tags`, making the ones that do not exist when the viewer may. */
+export const hasTags = (sql: SqlStorage) => sql.exec('SELECT 1 FROM uj_tags LIMIT 1').toArray().length > 0
+/**
+ * The ids of `tags`, making the ones that do not exist when the viewer may. A question needs one only once there are
+ * tags: most members may not make any, so a new community could not ask its first question.
+ */
 function tagIds(sql: SqlStorage, viewer: Viewer, tags: TagRef[]): number[] | Fail {
+  if (!tags.length && hasTags(sql)) return fail(MESSAGES.tags)
   const ids: number[] = []
   const unknown: TagRef[] = []
   for (const tag of tags) {

@@ -108,7 +108,7 @@ export type NotificationItem = { id: number; kind: NotificationKind; actor: Pers
 /** `moderation` is null for someone who does not moderate. */
 export type Counts = { unread: number; moderation: { waiting: number; reports: number } | null }
 export type Moderator = { user_id: number; handle: string; name: string }
-export type AdminSummary = { members: number; questions: number; waiting: number; reports: number; google: boolean; turnstile: boolean }
+export type AdminSummary = { members: number; questions: number; waiting: number; reports: number; google: boolean; turnstile: boolean; tags: boolean }
 
 // ---- Input ----
 
@@ -145,7 +145,8 @@ export function parseQuestion(value: unknown): QuestionInput | Fail {
     if (!tag) return fail(MESSAGES.tagName)
     if (!tags.has(tag.slug)) tags.set(tag.slug, tag)
   }
-  if (tags.size < LIMITS.tags[0] || tags.size > LIMITS.tags[1]) return fail(MESSAGES.tags)
+  // None at all is refused in the Durable Object, which knows whether there are tags to choose from (`tagIds`).
+  if (tags.size > LIMITS.tags[1]) return fail(MESSAGES.tags)
   return { title, body, tags: [...tags.values()] }
 }
 export function parseAnswer(value: unknown): { body: string } | Fail {

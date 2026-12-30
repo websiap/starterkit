@@ -188,19 +188,21 @@ function SimilarQuestions({ title }: { title: string }) {
 }
 
 function TagField({ tags, onChange, createTag }: { tags: string[]; onChange: (tags: string[]) => void; createTag: boolean }) {
-  const [known, setKnown] = useState<Tag[]>([])
+  const [known, setKnown] = useState<Tag[] | null>(null)
   const [text, setText] = useState('')
   useEffect(() => { request<{ items: Tag[] }>('/api/urunjawab/tags').then(found => setKnown(found.items), () => {}) }, [])
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-  const left = known.filter(tag => !tags.some(chosen => same(chosen, tag.name)))
+  const left = (known ?? []).filter(tag => !tags.some(chosen => same(chosen, tag.name)))
   function add(value: string) {
     const name = value.replace(/,/g, ' ').replace(/\s+/g, ' ').trim()
     // The tag's own spelling when it exists.
-    const tag = known.find(item => same(item.name, name) || same(item.slug, name))?.name ?? name
+    const tag = known?.find(item => same(item.name, name) || same(item.slug, name))?.name ?? name
     if (tag && !tags.some(chosen => same(chosen, tag))) onChange([...tags, tag])
     setText('')
   }
   const suggestions = left.filter(tag => text.trim() && tag.name.toLowerCase().includes(text.trim().toLowerCase())).slice(0, 6)
+  const none = known?.length === 0
+  if (none && !createTag) return <p className="rounded-lg bg-muted px-3 py-2 text-sm">Komunitas ini belum punya tag, jadi pertanyaanmu dikirim tanpa tag.</p>
   return <div className="space-y-2">
     <Label htmlFor="tag">Tag</Label>
     <div className="flex flex-wrap items-center gap-2">
@@ -212,6 +214,6 @@ function TagField({ tags, onChange, createTag }: { tags: string[]; onChange: (ta
     {suggestions.length > 0 && <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tag yang cocok">{suggestions.map(tag =>
       // Before the input's blur would take the unfinished text as a tag.
       <button key={tag.id} type="button" className={`${TAG} border border-input bg-background hover:bg-accent`} onPointerDown={event => event.preventDefault()} onClick={() => add(tag.name)}>{tag.name}</button>)}</div>}
-    <p id="tag-petunjuk" className="text-xs text-muted-foreground">1 sampai 5 tag. Tekan Enter setelah tiap tag. {createTag ? 'Tag baru dibuat saat pertanyaan dikirim.' : 'Pilih dari tag yang tersedia.'}</p>
+    <p id="tag-petunjuk" className="text-xs text-muted-foreground">{none ? 'Belum ada tag, jadi boleh dikosongkan.' : '1 sampai 5 tag.'} Tekan Enter setelah tiap tag. {createTag ? 'Tag baru dibuat saat pertanyaan dikirim.' : 'Pilih dari tag yang tersedia.'}</p>
   </div>
 }

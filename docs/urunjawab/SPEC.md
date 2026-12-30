@@ -137,7 +137,7 @@ Tag: `id`, `slug` UNIQUE, `name` (2–35), `description` (0–500), `question_co
 | Question body 20–20,000 characters | "Isi pertanyaan harus 20–20.000 karakter." |
 | Answer body 20–20,000 characters | "Jawaban harus 20–20.000 karakter." |
 | Comment 2–600 characters | "Komentar harus 2–600 karakter." |
-| 1–5 tags | "Pilih 1 sampai 5 tag." |
+| 1–5 tags; none is fine while the community has no tags at all, since most members may not make one | "Pilih 1 sampai 5 tag." |
 | A new tag needs the right to create one (section 8) | "Tag \"{tag}\" belum ada. Pilih tag yang tersedia." |
 | Closed question takes no new answers | "Pertanyaan ini sudah ditutup." |
 | Comment or vote before approval | "Kamu bisa berkomentar dan memberi suara setelah tulisan pertamamu disetujui." |
@@ -221,7 +221,7 @@ Sidebar in `/app`: `Notifikasi` (the landing page), `Tulisan saya` (own posts by
 
 - Opening `Notifikasi` marks what it lists as read. Nobody is notified of their own action.
 - The top bar shows the number of unread notifications and, for moderators, the number of waiting posts and open reports. These load with each page; nothing polls.
-- `/admin` shows members, questions, posts waiting, open reports, and what setup still lacks: "Login Google belum aktif, jadi anggota belum bisa mendaftar." and "Turnstile belum diisi."
+- `/admin` shows members, questions, posts waiting, open reports, and what setup still lacks: "Login Google belum aktif, jadi anggota belum bisa mendaftar." and "Turnstile belum diisi." While there is no tag it says how to make the first ones: by asking a question with tags, or by editing one.
 
 ## 11. Quota and scale
 
@@ -282,6 +282,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-27 | Viewing pages writes no rows. |
 | TC-29 | A moderator removes an old version: its text is in no table, index, page, or cache; the time and the moderator stay. Its author and other members get 404, and the author is told how to ask. |
 | TC-30 | Restoring a rejected or waiting post makes it rejected or waiting again, not published; one deleted by 0.1.1 waits for review. |
+| TC-31 | While no tag exists, a new member asks without one; once there is a tag, a question needs one. Members without the right still cannot make a tag. |
 | TC-28 | Browser: ask, get approved, answer, vote, and accept, at desktop width and at 360 px. |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px.

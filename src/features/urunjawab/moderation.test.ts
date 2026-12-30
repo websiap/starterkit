@@ -93,7 +93,7 @@ describe('approval and moderators', () => {
     refused(await api(budi, 'GET', 'mod/queue'), 404)
     // The approval that came with the role stays.
     expect((await post(await ask(budi))).status).toBe('published')
-    expect(await (await call('/api/admin/urunjawab/summary', { cookie: admin })).json()).toEqual({ members: 2, questions: 1, waiting: 0, reports: 0, google: false, turnstile: false })
+    expect(await (await call('/api/admin/urunjawab/summary', { cookie: admin })).json()).toEqual({ members: 2, questions: 1, waiting: 0, reports: 0, google: false, turnstile: false, tags: true })
   })
 })
 
