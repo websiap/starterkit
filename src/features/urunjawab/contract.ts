@@ -58,6 +58,13 @@ export const RESTORED: Record<Exclude<PostStatus, 'deleted'>, string> = {
   rejected: 'Tulisan dipulihkan dan tetap ditolak, seperti sebelum dihapus.',
 }
 
+/** What the login settings still lack before members sign up as meant: with Google, and only so (SPEC, section 12). */
+export function signupTodo({ google, signup, googleOnly }: LoginState): string | null {
+  if (!google) return signup ? 'Login Google belum aktif, dan orang bisa mendaftar dengan kata sandi. Anggota seharusnya mendaftar dengan Google saja.' : 'Login Google belum aktif, jadi anggota belum bisa mendaftar.'
+  if (!signup) return 'Pendaftaran publik belum dibuka, jadi anggota baru belum bisa mendaftar dengan Google.'
+  return googleOnly ? null : 'Orang masih bisa mendaftar dengan kata sandi. Ubah Mode login ke "Google-only untuk pengguna".'
+}
+
 /** A refusal: the message for the person and the HTTP status of the route's answer. */
 export type Fail = { error: string; status: 400 | 403 | 404 | 409 | 429 }
 export const fail = (error: string, status: Fail['status'] = 400): Fail => ({ error, status })
@@ -108,7 +115,9 @@ export type NotificationItem = { id: number; kind: NotificationKind; actor: Pers
 /** `moderation` is null for someone who does not moderate. */
 export type Counts = { unread: number; moderation: { waiting: number; reports: number } | null }
 export type Moderator = { user_id: number; handle: string; name: string }
-export type AdminSummary = { members: number; questions: number; waiting: number; reports: number; google: boolean; turnstile: boolean; tags: boolean }
+export type AdminSummary = { members: number; questions: number; waiting: number; reports: number; turnstile: boolean; tags: boolean; login: LoginState }
+/** The starter's login settings: Google login on, public signup open, and members limited to Google. */
+export type LoginState = { google: boolean; signup: boolean; googleOnly: boolean }
 
 // ---- Input ----
 

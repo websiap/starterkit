@@ -199,7 +199,8 @@ export function adminSummary(sql: SqlStorage, turnstile: boolean): AdminSummary 
   return {
     members: total('users WHERE active = 1'), questions: total('uj_questions WHERE listed = 1'),
     waiting: count("uj_posts WHERE status = 'pending'"), reports: count("uj_reports WHERE status = 'open'"),
-    google: getSetting(sql, 'auth.googleEnabled') && getSetting(sql, 'auth.publicSignup'), turnstile, tags: hasTags(sql),
+    turnstile, tags: hasTags(sql),
+    login: { google: getSetting(sql, 'auth.googleEnabled'), signup: getSetting(sql, 'auth.publicSignup'), googleOnly: getSetting(sql, 'auth.loginMode') === 'google-only' },
   }
 }
 

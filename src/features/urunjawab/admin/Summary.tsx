@@ -4,13 +4,13 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
-import type { AdminSummary } from '../contract'
+import { signupTodo, type AdminSummary } from '../contract'
 import { nf } from '../format'
 import { LINK } from '../app/styles'
 
 export default function Summary() {
   const { data, error } = useQuery<AdminSummary>({ queryKey: ['/api/admin/urunjawab/summary'] })
-  const todo = data ? [!data.google && 'Login Google belum aktif, jadi anggota belum bisa mendaftar.', !data.turnstile && 'Turnstile belum diisi.'].filter(item => item !== false) : []
+  const todo = data ? [signupTodo(data.login), !data.turnstile && 'Turnstile belum diisi.'].filter(item => typeof item === 'string') : []
   const box = 'max-w-4xl space-y-2 rounded-xl border border-warning/40 bg-warning/10 p-4'
   const link = (to: string, n: number | undefined): ReactNode => n ? <Link className="text-primary hover:underline" to={to}>{nf(n)}</Link> : nf(n ?? 0)
   return <div className="space-y-6">

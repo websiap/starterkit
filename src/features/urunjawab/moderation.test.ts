@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { call } from '../../../tests/helpers'
 import { ANSWER, QUESTION, addTags, answer, api, ask, community, db, expectCountsRight, person, pointsOf, post, question, refused, setting, tagCount } from './test-helpers'
-import { MESSAGES } from './contract'
+import { roleLabel } from '@/app.config'
+import { MESSAGES, signupTodo, type AdminSummary } from './contract'
 
 const tagId = (slug: string) => db(sql => sql.exec<{ id: number }>('SELECT id FROM uj_tags WHERE slug = ?', slug).one().id)
 
@@ -93,7 +94,26 @@ describe('approval and moderators', () => {
     refused(await api(budi, 'GET', 'mod/queue'), 404)
     // The approval that came with the role stays.
     expect((await post(await ask(budi))).status).toBe('published')
-    expect(await (await call('/api/admin/urunjawab/summary', { cookie: admin })).json()).toEqual({ members: 2, questions: 1, waiting: 0, reports: 0, google: false, turnstile: false, tags: true })
+    expect(await (await call('/api/admin/urunjawab/summary', { cookie: admin })).json()).toEqual({ members: 2, questions: 1, waiting: 0, reports: 0, turnstile: false, tags: true, login: { google: false, signup: false, googleOnly: false } })
+  })
+})
+
+describe('the overview', () => {
+  it('says what keeps members from signing up with Google, and only so', async () => {
+    const { admin } = await community()
+    const todo = async (google: boolean, signup: boolean, mode: string) => {
+      await db(sql => { for (const [key, value] of Object.entries({ googleEnabled: google, publicSignup: signup, loginMode: mode })) sql.exec("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, '')", `auth.${key}`, JSON.stringify(value)) })
+      return signupTodo((await (await call('/api/admin/urunjawab/summary', { cookie: admin })).json<AdminSummary>()).login)
+    }
+    expect(await todo(false, false, 'password')).toBe('Login Google belum aktif, jadi anggota belum bisa mendaftar.')
+    expect(await todo(false, true, 'password')).toContain('orang bisa mendaftar dengan kata sandi')
+    expect(await todo(true, false, 'google-only')).toContain('Pendaftaran publik belum dibuka')
+    expect(await todo(true, true, 'password')).toContain('Ubah Mode login')
+    expect(await todo(true, true, 'google-only')).toBeNull()
+  })
+
+  it('names the roles in Indonesian', () => {
+    expect([roleLabel('admin'), roleLabel('member')]).toEqual(['Admin', 'Anggota'])
   })
 })
 

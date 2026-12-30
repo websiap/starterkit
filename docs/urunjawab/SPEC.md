@@ -221,7 +221,7 @@ Sidebar in `/app`: `Notifikasi` (the landing page), `Tulisan saya` (own posts by
 
 - Opening `Notifikasi` marks what it lists as read. Nobody is notified of their own action.
 - The top bar shows the number of unread notifications and, for moderators, the number of waiting posts and open reports. These load with each page; nothing polls.
-- `/admin` shows members, questions, posts waiting, open reports, and what setup still lacks: "Login Google belum aktif, jadi anggota belum bisa mendaftar." and "Turnstile belum diisi." While there is no tag it says how to make the first ones: by asking a question with tags, or by editing one.
+- `/admin` shows members, questions, posts waiting, open reports, and what setup still lacks: Google login that is off, public signup that is closed, signup with a password that is still open (members sign up with Google only), and "Turnstile belum diisi." While there is no tag it says how to make the first ones: by asking a question with tags, or by editing one.
 
 ## 11. Quota and scale
 
