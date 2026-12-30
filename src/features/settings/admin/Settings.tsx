@@ -12,6 +12,7 @@ import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
 import { updatePublicSettings, usePublicSettings } from '@/ui/site'
 import { SecretField, SettingField } from './SettingField'
 import GoogleGuide from '@/features/auth/admin/GoogleGuide'
+import { OwnPasswordField } from '@/features/auth/admin/OwnPassword'
 import { NewGoogleMembers } from '@/features/auth/admin/NewGoogleMembers'
 import McpGuide from '@/features/mcp/admin/McpGuide'
 import MailTest from '@/features/mail/admin/MailTest'
@@ -33,6 +34,7 @@ function SectionCard({ section, settings, onStatus }: {
   const [edits, setEdits] = useState<Edits>({})
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const [ownPassword, setOwnPassword] = useState('')
   const dirty = Object.keys(edits).length > 0
   // The section's on/off setting (when the page shows it), counting an unsaved edit. While off, only it is shown.
   const toggle = section.toggle && section.toggle in settings ? section.toggle : null
@@ -45,6 +47,12 @@ function SectionCard({ section, settings, onStatus }: {
   const signupClosed = usePublicSettings()['auth.publicSignup'] === false
   const loginMode = settings['auth.loginMode']
   const googleOnly = (loginMode && !isSecret(loginMode) && loginMode.value === 'google-only') || edits['auth.loginMode'] === 'google-only'
+
+  // Turning this off asks for the admin's own password (saveSettings in ../server.ts).
+  const confirm = settings['auth.confirmAdminChanges'], confirmEdit = edits['auth.confirmAdminChanges']
+  const asksPassword = confirmEdit !== undefined && !!confirm && !isSecret(confirm) && confirm.value === true
+    && (confirmEdit ?? registry.settings['auth.confirmAdminChanges'].default) === false
+  useEffect(() => { if (!asksPassword) setOwnPassword('') }, [asksPassword])
 
   useEffect(() => { onStatus(section.id, { dirty, busy }) }, [section.id, dirty, busy, onStatus])
   useEffect(() => () => onStatus(section.id, { dirty: false, busy: false }), [section.id, onStatus])
@@ -76,7 +84,7 @@ function SectionCard({ section, settings, onStatus }: {
     }
     setBusy(true); setServerErrors({})
     try {
-      const result = await request<Listing>(`${ENDPOINT}/${section.id}`, 'PUT', { changes })
+      const result = await request<Listing>(`${ENDPOINT}/${section.id}`, 'PUT', { changes, ...(asksPassword ? { current_password: ownPassword } : {}) })
       queryClient.setQueryData<Listing>([ENDPOINT], (old) => old && { settings: { ...old.settings, ...result.settings } })
       // Public values (the site title, for one) show in the open page at once.
       const publicValues: Record<string, unknown> = {}
@@ -120,11 +128,12 @@ function SectionCard({ section, settings, onStatus }: {
           onChange={(next) => setEdit(key, same(next, state.value) ? undefined : next)}
           onReset={() => setEdit(key, state.isDefault ? undefined : null)} />
       })}
+      {asksPassword && <OwnPasswordField value={ownPassword} onChange={(event) => setOwnPassword(event.target.value)} />}
       {section.id === 'mail' && !off && <MailTest dirty={dirty} />}
     </CardContent>
     <CardFooter className="justify-end gap-2">
       {dirty && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEdits({}); setServerErrors({}) }}>{t('Batalkan')}</Button>}
-      <Button type="button" disabled={!dirty || busy || invalid} onClick={save}>{busy ? t('Menyimpan…') : t('Simpan')}</Button>
+      <Button type="button" disabled={!dirty || busy || invalid || (asksPassword && !ownPassword)} onClick={save}>{busy ? t('Menyimpan…') : t('Simpan')}</Button>
     </CardFooter>
   </Card>
 }
