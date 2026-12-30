@@ -10,6 +10,7 @@ import {
   type OrgMember,
   type OrgRole,
 } from '@/features/alurkerja/contract'
+import { OwnPasswordField, useConfirmsAdminChanges } from '@/features/auth/admin/OwnPassword'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -19,6 +20,7 @@ import { Label } from '@/ui/components/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { FormSheet } from '@/ui/FormSheet'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
@@ -36,6 +38,8 @@ export default function OrgAccess() {
   const { data: groups, error: groupsErr } = useQuery<OrgGroup[]>({ queryKey: ['/api/admin/alurkerja/groups'] })
 
   const [busyMember, setBusyMember] = useState<number | null>(null)
+  const confirmsAdmin = useConfirmsAdminChanges()
+  const [newAdmin, setNewAdmin] = useState<OrgMember | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editingGroup, setEditingGroup] = useState<OrgGroup | null>(null)
   const [groupName, setGroupName] = useState('')
@@ -70,13 +74,18 @@ export default function OrgAccess() {
     setGroupMembers((prev) => (prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]))
   }
 
+  async function saveRole(member: OrgMember, orgRole: OrgRole, more: object = {}) {
+    await request(`/api/admin/alurkerja/members/${member.id}`, 'PATCH', { orgRole, ...more })
+    toast.success(`Peran ${member.displayName || member.username} diubah menjadi ${ORG_ROLE_LABELS[orgRole]}.`)
+    await qc.invalidateQueries({ queryKey: ['/api/admin/alurkerja/members'] })
+  }
+
   async function changeRole(member: OrgMember, orgRole: OrgRole) {
     if (member.orgRole === orgRole) return
+    if (orgRole === 'admin' && confirmsAdmin) return setNewAdmin(member)
     setBusyMember(member.id)
     try {
-      await request(`/api/admin/alurkerja/members/${member.id}`, 'PATCH', { orgRole })
-      toast.success(`Peran ${member.displayName || member.username} diubah menjadi ${ORG_ROLE_LABELS[orgRole]}.`)
-      await qc.invalidateQueries({ queryKey: ['/api/admin/alurkerja/members'] })
+      await saveRole(member, orgRole)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal mengubah peran.')
     } finally {
@@ -292,6 +301,22 @@ export default function OrgAccess() {
           </div>
         </div>
       </FormSheet>
+
+      {newAdmin && (
+        <FormDialog
+          title={`Jadikan ${newAdmin.displayName || newAdmin.username} Admin?`}
+          description="Orang ini bisa mengelola pengguna dan pengaturan aplikasi, dan melihat semua pekerjaan organisasi. Orang ini harus masuk lagi."
+          submit="Jadikan Admin"
+          busyLabel="Menyimpan…"
+          onClose={() => setNewAdmin(null)}
+          onSubmit={async (data) => {
+            await saveRole(newAdmin, 'admin', { current_password: data.get('current_password') })
+            setNewAdmin(null)
+          }}
+        >
+          <OwnPasswordField />
+        </FormDialog>
+      )}
 
       <ConfirmDialog
         open={deletingGroup !== null}

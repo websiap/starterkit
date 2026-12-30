@@ -46,7 +46,7 @@ Out of scope unless the user asks:
 
 Access is enforced inside the Durable Object (`server.ts`). A record the user cannot view returns `404` so its existence never leaks.
 
-The starter's `users.role` (`admin` / `member`) stays intact: `admin` maps to org `admin`; `member` maps to org `builder`, `user`, or `guest` stored in `ak_memberships` (default `user` when missing). An `afterWrite` hook keeps `ak_memberships` synchronized when an admin changes `users.role` through the starter's `/admin/users` screen and invalidates the DO in-memory membership cache (`WeakMap<SqlStorage, ...>`). `client.ts` resolves the display label via `roleLabel` and hides unauthorized sidebar entries (including `/app/mcp` for `guest`) via `navVisible`.
+The starter's `users.role` (`admin` / `member`) stays intact: `admin` maps to org `admin`; `member` maps to org `builder`, `user`, or `guest` stored in `ak_memberships` (default `user` when missing). An `afterWrite` hook keeps `ak_memberships` synchronized when an admin changes `users.role` through the starter's `/admin/users` screen and invalidates the DO in-memory membership cache (`WeakMap<SqlStorage, ...>`). `client.ts` resolves the display label via `roleLabel` and hides unauthorized sidebar entries (including `/app/mcp` for `guest`) via `navVisible`. Setting the org role `admin` writes `users.role`, so it gives the full rights of a starter admin and asks for the acting admin's own password as the starter does (`setMemberRole`, `confirmAdmin`).
 
 | Role | Sees | Changes |
 |---|---|---|
@@ -177,5 +177,6 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-18 | Telegram: an admin sets up the bot (a refused token keeps nothing); a code links one private chat once, and an expired code, a group, or a call without the secret does not; reminders reach linked members only; a failure is retried at most 3 times; a chat that blocked the bot is unlinked. |
 | TC-19 | Deleting an account that made anything for the organization is refused in plain Indonesian and changes no row; an account without work goes with its personal rows only. A 0.1.0 database and a 0.1.0 backup keep every row in the upgrade. |
 | TC-20 | A replaced upload leaves R2 after the new one is stored, stays while a run, version, page, comment, or recorded decision refers to it, and is not brought back by a page opened before. |
+| TC-21 | Making somebody an admin on `/admin/org` asks for the acting admin's own password in the same cases as the starter (`auth.confirmAdminChanges`): refused without it or with a wrong one, five tries per session, never for other roles or while the setting is off; the session is checked again in the write. |
 
 Plus: `bun run init-project --check`, `bun run check`, and `bun run test` pass.

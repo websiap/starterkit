@@ -1,3 +1,5 @@
+import { administrator, confirmAdmin, sessionHash } from '@/features/auth/server'
+import { getSetting } from '@/features/settings/read'
 import type { DirectoryPayload, GroupInput, OrgGroup, OrgMember, OrgMembership, OrgRole } from './contract'
 
 type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: string }
@@ -124,7 +126,27 @@ export function listMembers(sql: SqlStorage): OrgMember[] {
   }))
 }
 
-export function setMemberRole(sql: SqlStorage, targetUserId: number, orgRole: OrgRole): Result<OrgMember> {
+/**
+ * Sets a member's role. The org role `admin` is the starter's admin role (`users.role`), so making somebody an admin asks
+ * for the acting admin's own password in the same cases as the starter's `updateUser` (`auth.confirmAdminChanges`).
+ */
+export async function setMemberRole(storage: DurableObjectStorage, pepper: string, token: string | null, targetUserId: number, orgRole: OrgRole, password: unknown): Promise<Result<OrgMember>> {
+  const { sql } = storage
+  const hash = await sessionHash(token)
+  const target = sql.exec<{ role: string }>('SELECT role FROM users WHERE id = ?', targetUserId).toArray()[0]
+  if (orgRole === 'admin' && target && target.role !== 'admin' && getSetting(sql, 'auth.confirmAdminChanges')) {
+    const refused = await confirmAdmin(storage, pepper, hash, password)
+    if (refused) return { ok: false, ...refused }
+  }
+  // Without a password check nothing was awaited since the target and the setting were read, so they still hold here.
+  return storage.transactionSync(() => {
+    const actor = administrator(sql, hash)
+    if ('error' in actor) return { ok: false, ...actor }
+    return writeMemberRole(sql, targetUserId, orgRole)
+  })
+}
+
+function writeMemberRole(sql: SqlStorage, targetUserId: number, orgRole: OrgRole): Result<OrgMember> {
   const target = sql.exec<{ id: number; role: string; active: number }>(
     'SELECT id, role, active FROM users WHERE id = ?',
     targetUserId,

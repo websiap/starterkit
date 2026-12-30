@@ -5,16 +5,16 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-30)
 
 - Repository and branch: `usecase/alurkerja`, in a worktree next to the starter's main checkout (`../websiap-starterkit-alurkerja`).
-- Current goal: `0.1.1`, four faults of `0.1.0` (user). All four are fixed, each in its own commit, **committed locally and not pushed**. Not tagged: the user decides. The last tag is `alurkerja/v0.1.0`.
-- `src/project/release-notes.md` has the section `## 0.1.1`.
+- Release `0.1.1` is the tag `alurkerja/v0.1.1` on `f1e3b61c4f` (user, 2026-12-30); its package is in the installer's bucket. Not deployed anywhere, no GitHub Release, and not made visible in the catalog by us.
+- After it, **committed locally and not pushed**: the merge of the starter's `main` (pull request #42) and the admin's own password for making somebody an admin on `/admin/org`. Neither is in `0.1.1`. While they are not pushed, GitHub Actions cannot bring `main` to this branch.
 - Uncommitted or half-done: none.
-- Checks: `bun run check` OK, `bun run test` passed in two shards (877 passed, 8 skipped), `bun run init-project --check` OK. Main screens seen in a browser at 1280 px and the builder at 360 px, as admin on old local data.
-- Not tried for real: a real Telegram bot, mail through an SMTP server, a webhook to a server that answers, an install through the web installer, and removing a replaced file from a real R2 bucket.
+- Checks: `bun run check` OK, `bun run test` passed in two shards (892 passed, 8 skipped), `bun run init-project --check` OK.
+- Not tried for real: a real Telegram bot, mail through an SMTP server, a webhook to a server that answers, an install through the web installer, and removing a replaced file from a real R2 bucket. The refused deletion of an account is proven by tests only, not seen in a browser.
 
 ## Next
 
-1. The user reviews the new wording, above all the role names (Penyusun, Anggota, Tamu). They are only in `ORG_ROLE_LABELS`, error texts, and three admin texts.
-2. Push and release `0.1.1` only when the user asks (skill `websiap-release`).
+1. The user decides whether to push, and whether the password question goes into a `0.1.2` (it needs a section in `src/project/release-notes.md`).
+2. The user decides whether the role names Penyusun, Anggota, Tamu stay. They are only in `ORG_ROLE_LABELS`, error texts, and three admin texts.
 3. The user tries one install before the app is made visible in the catalog. Never deploy without being asked.
 4. Then the user picks from what is left of Phase 6: analytics charts, AI workflow generator, Slack/Google Sheets, mobile polish and Web Push.
 
@@ -24,6 +24,7 @@ Seen, not fixed (the user decides):
 - An account that is only an assignee, an approver, or chosen in a form can be deleted; the record stays, but the name becomes "#id".
 - The starter's delete dialog says all data is deleted, before the refusal comes. That text belongs to `main`.
 - "Hapus" on an uploaded file deletes it even when another run refers to it. The file of a block that is removed (not replaced) stays in R2.
+- `setMemberRole` can make an admin of an account that still waits for its first Google login. The starter's `updateUser` refuses that (409), because such an account is known only by a typed address.
 
 ## What exists
 
@@ -39,6 +40,7 @@ Seen, not fixed (the user decides):
 
 ## Good to know
 
+- The org role `admin` is `users.role = 'admin'`: any new way to give it asks for the acting admin's password (`setMemberRole` in `server.ts`).
 - Accounts: the trigger `ak_users_keep_work` refuses to delete a user with work of the organization, because the foreign keys of `0.1.0` cascade and a table cannot be rebuilt safely in a Durable Object. A new table with a column that refers to `users` and holds work goes into a new trigger (a new migration) and into `accounts.ts`.
 - Files: `dropReplacedFiles` and `isReferenced` (`files.ts`) decide whether an old file may go. A new place that can name a file must be added to `isReferenced`.
 - A page under `/app` needs a path below its sidebar entry, or "Tugas Saya" is marked.
