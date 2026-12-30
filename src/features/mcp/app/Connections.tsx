@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Plug, Trash2 } from 'lucide-react'
+import { KeyRound, Plug, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { McpConnection, McpListing } from '@/features/mcp/contract'
 import { you } from '@/app.config'
@@ -12,7 +13,7 @@ import { Card, CardContent } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
-import { request } from '@/ui/shared'
+import { request, type Workspace } from '@/ui/shared'
 import { LOCALE, t } from '@/locale'
 import { CopyText } from './CopyText'
 import { InstallGuide } from './InstallGuide'
@@ -31,6 +32,10 @@ export default function Connections() {
   const { data, error } = useQuery<McpListing>({ queryKey: [ENDPOINT] })
   const [revoking, setRevoking] = useState<McpConnection | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const { user } = useOutletContext<Workspace>()
+  const [creating, setCreating] = useState(false)
+  const [opener, setOpener] = useState<HTMLElement | null>(null)
+  const createToken = (from: HTMLElement) => { setOpener(from); setCreating(true) }
 
   async function revoke(connection: McpConnection) {
     await request(`${ENDPOINT}/${connection.id}`, 'DELETE')
@@ -38,7 +43,10 @@ export default function Connections() {
   }
 
   return <div className="max-w-3xl space-y-6">
-    <PageHeader title={t('Koneksi MCP')} description={you('Aplikasi AI yang Anda izinkan bertindak atas nama akun ini. Hak akses akun Anda tetap berlaku, dan Anda bisa mencabut akses kapan saja.', 'Aplikasi AI yang kamu izinkan bertindak atas nama akun ini. Hak akses akunmu tetap berlaku, dan kamu bisa mencabut akses kapan saja.')} />
+    <PageHeader title={t('Koneksi MCP')} description={you('Aplikasi AI yang Anda izinkan bertindak atas nama akun ini. Hak akses akun Anda tetap berlaku, dan Anda bisa mencabut akses kapan saja.', 'Aplikasi AI yang kamu izinkan bertindak atas nama akun ini. Hak akses akunmu tetap berlaku, dan kamu bisa mencabut akses kapan saja.')}
+      actions={data?.canCreateToken && <Button type="button" onClick={event => createToken(event.currentTarget)}><KeyRound />{t('Buat token')}</Button>} />
+    {/* MCP is on and open to every admin, so for an admin only the missing Coding agent takes the button away. */}
+    {data?.endpoint && !data.canCreateToken && user.role === 'admin' && <p className="text-sm text-muted-foreground">{t('Untuk membuat token akses manual, izinkan Coding agent di Pengaturan, bagian Akses MCP.')}</p>}
 
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error && <div className="space-y-3"><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></div>}
@@ -54,8 +62,8 @@ export default function Connections() {
       </CardContent></Card>
       {/* No app at all: MCP is open to admins only, and this account is not one. */}
       {data.clients?.length === 0 && <Alert role="status"><AlertDescription>{t('Di situs ini hanya admin yang bisa menghubungkan aplikasi AI.')}</AlertDescription></Alert>}
-      <InstallGuide clients={data.clients ?? []} endpoint={data.endpoint} />
-      {data.canCreateToken && <ManualToken endpoint={data.endpoint} time={time} />}
+      <InstallGuide clients={data.clients ?? []} endpoint={data.endpoint} onCreateToken={data.canCreateToken ? createToken : undefined} />
+      <ManualToken open={creating} onOpenChange={setCreating} opener={opener} endpoint={data.endpoint} time={time} />
     </>}
 
     {data && data.connections.length === 0 && <EmptyState icon={Plug} title={t('Belum ada aplikasi yang terhubung')}
