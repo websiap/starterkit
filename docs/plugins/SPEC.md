@@ -138,7 +138,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 | `routes/api/notes/[id].ts` | `/api/notes/:id` |
 | `routes/public/notes/[id].tsx` | `/notes/:id`, server-rendered |
 | `routes/public/index.tsx` | `/` |
-| `routes/public/[...path].tsx` | a fallback: any GET page no route answers, before the 404 page |
+| `routes/public/[...path].tsx` | a fallback: any page (GET or HEAD) no route answers, before the 404 page |
 | `routes/app/notes/index.tsx` | `/app/notes` in the React SPA |
 | `routes/admin/users.tsx` | `/admin/users` |
 
@@ -148,7 +148,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 - An API route file that exports `access = 'public'` needs no session: anonymous visitors call it (a donation form). The browser checks (same Origin, JSON body) still apply to its writes. Which file answers is decided as Hono decides (static paths first), so a public `[id].ts` never opens a private `new.ts` beside it. An `/api/admin` route cannot be public.
 - A public route file (`routes/public/*.tsx`) that renders its own response without reading `c.get('publicSettings')` (a standalone HTML page, XML sitemap, `robots.txt`, redirect, or binary file) may export `publicSettings = false` to skip the per-request `publicSettings()` Durable Object RPC. If the handler returns `c.notFound()`, the 404 handler still loads `publicSettings` for the 404 page and fallback routes.
 - Two plugins cannot serve the same method and path: the build fails and names both files. To replace a starter page, disable the plugin that serves it.
-- A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
+- A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. HEAD is answered like GET, without the body. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
 - A plugin can serve its own SPA outside `/app` and `/admin` with `spaPage()` from `src/server/spa.tsx`.
 
 ### Tools (`tools.ts`)
