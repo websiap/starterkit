@@ -10,7 +10,7 @@ Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak b
 - Feed produk, awalnya mati: nyalakan di Apps > Google Merchant untuk mendapat alamat katalog bagi Google, Meta, dan TikTok.
 - Pelacakan iklan dan feed produk belum pernah dicoba dengan akun Google, Meta, atau TikTok sungguhan.
 - Menambah staf, menjadikan seseorang staf, atau mengganti kata sandi staf sekarang meminta kata sandi Anda sendiri.
-- Halaman Koneksi MCP berisi cara memasang untuk setiap aplikasi AI. Token bisa diberi nama dan masa berlaku. Tombol "Buat token" muncul setelah admin mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
+- Halaman Koneksi MCP berisi cara memasang untuk setiap aplikasi AI. Token bisa diberi nama dan masa berlaku. Tombol "Buat token" muncul setelah admin mengizinkan Coding agent di menu Integrasi & Sistem, bagian Akses MCP.
 - Halaman Backup mengingatkan bahwa foto dan file tidak ikut di dalam file backup.
 - Pencarian dan filter di tabel tidak lagi kacau saat mengetik cepat.
 
