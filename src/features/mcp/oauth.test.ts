@@ -1,6 +1,7 @@
 import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { ORIGIN, PASSWORD, STARTER_ACCOUNTS, accountSession, call, cookieOf, loginName, secretOf } from '../../../tests/helpers'
+import type { McpListing } from './contract'
 import { CLAUDE, BASE_URL, CHATGPT, authenticate, inMain, mcpWorld, saveMcp } from './testing'
 
 // The OAuth flow through the real Worker, with real browser sessions: authorize, consent, code, tokens, refresh, revoke.
@@ -677,11 +678,13 @@ describe('coding-agent native OAuth registration', () => {
     await saveMcp(world.admin, { 'mcp.allowedClients': ['claude', 'coding-agent'] })
   }
 
+  const connected = async (world: Setup) => (await (await call('/api/mcp/connections', { cookie: world.alice })).json<McpListing>()).connections.map(item => item.client)
+
   it('deduplicates ephemeral loopback registrations and completes a PKCE grant', async () => {
     const world = await setup()
     await enable(world)
     const uri = 'http://localhost:49152/callback'
-    const response = await register(world, uri, { client_name: 'ignored', token_endpoint_auth_method: 'none' })
+    const response = await register(world, uri, { client_name: 'Claude Code', token_endpoint_auth_method: 'none' })
     expect(response.status).toBe(201)
     const registration = await response.json<{ client_id: string; client_name: string }>()
     expect(registration.client_id).toMatch(/^mcp_native_[A-Za-z0-9_-]{43}$/)
@@ -693,6 +696,7 @@ describe('coding-agent native OAuth registration', () => {
     const page = await authorize(world, world.alice, query(challenge, { client_id: registration.client_id, redirect_uri: callback }))
     expect(page.status, await page.clone().text()).toBe(200)
     expect(await page.clone().text()).toContain('Coding agent')
+    expect(await page.clone().text()).not.toContain('Claude Code') // the name it gave itself
     const decision = await formPost('/oauth/authorize', { nonce: await nonceOf(page), decision: 'approve' }, { cookie: world.alice, ip: world.ip })
     expect(decision.status).toBe(303)
     const redirect = location(decision)
@@ -704,17 +708,23 @@ describe('coding-agent native OAuth registration', () => {
     const renewed = await exchange(world, { grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: registration.client_id })
     expect(renewed.status).toBe(200)
     expect(await authenticate((await renewed.json<Tokens>()).access_token)).toMatchObject({ ok: true, user: { id: world.aliceId } })
+    expect(await connected(world)).toEqual(['Coding agent'])
   })
 
-  it.each(['https://claude.ai/oauth/claude-code-client-metadata', 'https://chatgpt.com/oauth/codex/client.json'])('accepts the pinned native client %s only when enabled', async client_id => {
+  it.each([
+    ['Claude Code', 'https://claude.ai/oauth/claude-code-client-metadata'],
+    ['Codex', 'https://chatgpt.com/oauth/codex/client.json'],
+  ])('accepts the pinned client of %s only when enabled, and names it', async (name, client_id) => {
     const world = await setup()
     const { challenge } = await pkce()
     const redirect_uri = 'http://127.0.0.1:55023/callback'
     expect((await authorize(world, world.alice, query(challenge, { client_id, redirect_uri }))).status).toBe(400)
     await enable(world)
+    expect(await (await authorize(world, world.alice, query(challenge, { client_id, redirect_uri }))).text()).toContain(`Izinkan ${name} memakai`)
     const flow = await approve(world, world.alice, { client_id, redirect_uri })
     const token = await exchange(world, tokenFields(flow, { client_id, redirect_uri }))
     expect(token.status).toBe(200)
+    expect(await connected(world)).toEqual([name])
     expect(await authenticate((await token.json<Tokens>()).access_token)).toMatchObject({ ok: true, user: { id: world.aliceId } })
     for (const uri of ['http://localhost:1255/oauth/callback', 'http://[::1]:3456/callback', 'https://vscode.dev/redirect']) {
       expect((await authorize(world, world.alice, query(challenge, { client_id, redirect_uri: uri }))).status).toBe(400)

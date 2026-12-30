@@ -57,15 +57,18 @@ export function normalizeNativeRedirect(uri: string): string | null {
 }
 
 export const isNativeClientId = (clientId: string) => NATIVE_CLIENT_IDS.includes(clientId as typeof NATIVE_CLIENT_IDS[number])
+/** A client that registered itself: the name it sends proves nothing, so people see this one. */
 export const nativeClientName = t('Coding agent')
+const PINNED_NAMES: Record<string, string> = { [CLAUDE_CODE_CLIENT_ID]: 'Claude Code', [CODEX_CLIENT_ID]: 'Codex' }
 
 export function nativeRedirectAllowed(clientId: string, uri: string): boolean {
   if (isNativeClientId(clientId)) return !!validLoopbackUri(uri, true)
   return /^mcp_native_[A-Za-z0-9_-]{43}$/.test(clientId) && normalizeNativeRedirect(uri) !== null
 }
 
-export const presetByClientId = (clientId: string) => CLIENT_PRESETS.find(preset => preset.id !== CODING_AGENT_ID && preset.clientId === clientId)
-  ?? (isNativeClientId(clientId) || /^mcp_native_[A-Za-z0-9_-]{43}$/.test(clientId) ? { name: nativeClientName } : undefined)
+/** What people see for an OAuth client, on the consent page and in their connections. */
+export const clientName = (clientId: string) => CLIENT_PRESETS.find(preset => preset.id !== CODING_AGENT_ID && preset.clientId === clientId)?.name
+  ?? PINNED_NAMES[clientId] ?? (/^mcp_native_[A-Za-z0-9_-]{43}$/.test(clientId) ? nativeClientName : clientId)
 
 export const CLIENT_PRESETS: ClientPreset[] = [
   { id: 'claude', name: 'Claude', label: t('Claude (claude.ai, aplikasi desktop dan seluler)'), clientId: 'https://claude.ai/oauth/mcp-oauth-client-metadata', redirectUris: ['https://claude.ai/api/mcp/auth_callback'] },
