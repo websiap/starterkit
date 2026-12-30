@@ -81,13 +81,18 @@ const plugin = definePlugin({
   );
   CREATE INDEX mcp_native_clients_expiry ON mcp_native_clients(expires_at);`,
     },
+    {
+      // What the user called a manual token; '' for one without a name (every older one) and for OAuth grants.
+      name: 'mcp_0004_token_names',
+      sql: `ALTER TABLE mcp_grants ADD COLUMN name TEXT NOT NULL DEFAULT '' CHECK(length(name) <= 60);`,
+    },
   ],
   rowlessTables: ['mcp_grants', 'mcp_access_tokens', 'mcp_refresh_tokens', 'mcp_consents', 'mcp_codes', 'mcp_native_clients'],
   rpc: {
     // A read: it writes nothing, so MCP calls never wait for a backup. The Worker calls it for every MCP request.
     mcpAuthenticate: read(({ sql, state }: RpcContext, token: unknown) => mcp.authenticate(sql, state, token)),
     mcpListConnections: read(({ sql }: RpcContext, userId: number) => mcp.listConnections(sql, userId)),
-    mcpCreateManualToken: write(({ storage }: RpcContext, userId: number, scopes: Parameters<typeof mcp.createManualToken>[2]) => mcp.createManualToken(storage, userId, scopes)),
+    mcpCreateManualToken: write(({ storage }: RpcContext, userId: number, input: Parameters<typeof mcp.createManualToken>[2]) => mcp.createManualToken(storage, userId, input)),
     mcpRevokeConnection: write(({ sql }: RpcContext, userId: number, id: number) => mcp.revokeConnection(sql, userId, id)),
     mcpRevokeAll: write(({ storage }: RpcContext, token: string | null) => mcp.revokeAll(storage, token)),
     // The OAuth endpoints (src/features/mcp/http.tsx). Each writes (consents, codes, grants), so each takes the backup
