@@ -4,7 +4,7 @@
 import { nextMailDue } from '@/features/mail/server'
 import { nextReminderAt } from './reminders'
 
-export type JobKind = 'schedule' | 'run_batch' | 'webhook' | 'telegram'
+export type JobKind = 'schedule' | 'run_batch' | 'webhook' | 'telegram' | 'file_delete'
 export type JobRow = { id: number; kind: JobKind; ref_id: number; payload_json: string; run_at: number; attempts: number }
 
 const MINUTE = 60_000

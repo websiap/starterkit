@@ -4,6 +4,7 @@
 import { getSetting } from '@/features/settings/read'
 import { canEditOrCompleteTask, canViewTask } from './access'
 import { logActivity } from './activity'
+import { addJob } from './jobs'
 import {
   parseStoredSchema,
   type FileFieldValue,
@@ -178,6 +179,7 @@ export function recordUploadedFile(
       emitChange(sql, { t: 'run', runId: run.id })
     }
   } else {
+    // The file it replaces goes when the draft that uses the new one is saved (saveWorkflow).
     emitChange(sql, { t: 'library' })
   }
 
@@ -191,7 +193,70 @@ export function recordUploadedFile(
     { runId: row.run_id, workflowId: row.workflow_id, sizeBytes: row.size_bytes },
     now,
   )
+  if (target.type === 'run_field') dropReplacedFiles(sql, actorId, { runId: target.runId }, target.widgetKey, row.id, now)
   return { ok: true, data: mapFileMeta(row) }
+}
+
+/** Whether a file still exists, so that a page opened before it was replaced cannot save its old number again. */
+export const fileExists = (sql: SqlStorage, id: number): boolean => sql.exec('SELECT 1 FROM ak_files WHERE id = ?', id).toArray().length > 0
+
+/**
+ * Whether anything but its own upload still refers to a file: another run, a version, a draft, a link typed into a page,
+ * a comment, a note, or a data set, or, for a file of a run, a decision or a finished task recorded while it was there.
+ * It reads all those texts once, which is fine for something as rare as replacing a file.
+ */
+function isReferenced(sql: SqlStorage, file: FileRow): boolean {
+  // Stored JSON is written by JSON.stringify: no spaces, and a comma or brace after the number.
+  const value = `*"fileId":${file.id}[,}]*`
+  const link = `*/alurkerja/files/${file.id}[^0-9]*`
+  const inText = (column: string, table: string) => `SELECT 1 FROM ${table} WHERE ${column} || ' ' GLOB ?2`
+  const inJson = (column: string, table: string) => `SELECT 1 FROM ${table} WHERE ${column} GLOB ?1 OR ${column} GLOB ?2`
+  const found = [
+    inJson('draft_json', 'ak_workflows'),
+    inJson('schema_json', 'ak_workflow_versions'),
+    inJson('values_json', 'ak_workflow_runs'),
+    inText('content_json', 'ak_pages'),
+    inText('content_json', 'ak_page_revisions'),
+    inText('body', 'ak_comments'),
+    inText('note', 'ak_approvals'),
+    inText('data_json', 'ak_data_set_rows'),
+  ].some((query) => sql.exec(`${query} LIMIT 1`, value, link).toArray().length > 0)
+  if (found || file.run_id === null) return found
+  return sql.exec(
+    `SELECT 1 FROM ak_approvals WHERE run_id = ?1 AND created_at >= ?2
+     UNION ALL
+     SELECT 1 FROM ak_activity_log l JOIN ak_task_runs t ON t.id = l.entity_id
+     WHERE l.entity_type = 'task_run' AND l.action = 'task.completed' AND l.created_at >= ?2 AND t.run_id = ?1 AND t.task_key = ?3
+     LIMIT 1`,
+    file.run_id,
+    file.created_at,
+    file.task_key,
+  ).toArray().length > 0
+}
+
+/** Removes the older files of one widget, now that it holds `currentId`, except those something still refers to. The alarm deletes the objects. */
+export function dropReplacedFiles(
+  sql: SqlStorage,
+  actorId: number,
+  owner: { runId: number } | { workflowId: number },
+  widgetKey: string,
+  currentId: number,
+  now: number,
+): void {
+  const [where, id] = 'runId' in owner ? ['run_id = ?', owner.runId] as const : ['run_id IS NULL AND workflow_id = ?', owner.workflowId] as const
+  const older = sql.exec<FileRow>(
+    `SELECT id, r2_key, owner_id, workflow_id, run_id, task_key, widget_key, filename, content_type, size_bytes, created_at
+     FROM ak_files WHERE ${where} AND widget_key = ? AND id < ? ORDER BY id DESC LIMIT 20`,
+    id,
+    widgetKey,
+    currentId,
+  ).toArray().filter((file) => !isReferenced(sql, file))
+  if (!older.length) return
+  for (const file of older) {
+    sql.exec('DELETE FROM ak_files WHERE id = ?', file.id)
+    logActivity(sql, actorId, 'file.deleted', 'file', file.id, `Menghapus file lama "${file.filename}" karena sudah diganti`, undefined, now)
+  }
+  addJob(sql, 'file_delete', { keys: older.map((file) => file.r2_key) }, now)
 }
 
 /** Checks if `actorId` may download `fileId`; returns R2 key + metadata or 404. */

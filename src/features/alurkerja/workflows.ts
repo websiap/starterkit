@@ -13,9 +13,11 @@ import {
   type WorkflowSaveInput,
   type WorkflowSchemaV1,
   type WorkflowSummary,
+  type WorkflowWidgetV1,
 } from './contract'
 import { restrictedParts, withoutRestricted } from './access'
 import { logActivity } from './activity'
+import { dropReplacedFiles, fileExists } from './files'
 import { emitChange } from './realtime'
 import { getMembership } from './server'
 
@@ -326,6 +328,12 @@ export function getWorkflow(sql: SqlStorage, actorId: number, id: number): Resul
   return { ok: true, data: mapWorkflowDetail(actor, row) }
 }
 
+type FileWidget = Extract<WorkflowWidgetV1, { type: 'file' }>
+
+/** The file widgets of a schema by key. */
+const fileWidgets = (schema: WorkflowSchemaV1 | null): Map<string, FileWidget> =>
+  new Map((schema?.tasks ?? []).flatMap((t) => t.widgets).filter((w): w is FileWidget => w.kind === 'content' && w.type === 'file').map((w) => [w.key, w]))
+
 export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSaveInput, id?: number): Result<WorkflowDetail> {
   const actor = getMembership(sql, actorId)
   if (!actor || actor.orgRole === 'guest') {
@@ -366,6 +374,15 @@ export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSa
 
   const parsed = parseWorkflowSchema(input.draft)
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error }
+  const oldFiles = fileWidgets(existing ? parseStoredSchema(existing.draft_json) : null)
+  const newFiles = fileWidgets(parsed.schema)
+  for (const [key, widget] of newFiles) {
+    // A builder opened before the file was replaced still sends the old one: the new one stays.
+    const old = oldFiles.get(key)
+    if (old && old.fileId !== widget.fileId && !fileExists(sql, widget.fileId)) {
+      Object.assign(widget, { fileId: old.fileId, filename: old.filename, contentType: old.contentType, sizeBytes: old.sizeBytes })
+    }
+  }
   const draftJson = JSON.stringify(parsed.schema)
   const now = Date.now()
 
@@ -403,6 +420,9 @@ export function saveWorkflow(sql: SqlStorage, actorId: number, input: WorkflowSa
     now,
     id,
   )
+  for (const [key, { fileId }] of newFiles) {
+    if (oldFiles.get(key)?.fileId !== fileId) dropReplacedFiles(sql, actorId, { workflowId: id }, key, fileId, now)
+  }
   emitChange(sql, { t: 'library' })
   return { ok: true, data: mapWorkflowDetail(actor, queryWorkflowRow(sql, id)!) }
 }

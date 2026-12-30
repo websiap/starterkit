@@ -39,6 +39,7 @@ import {
 } from './contract'
 import { resolveLookupOptions } from './datasets'
 import { computeDueAt, dueBucket, isoDateToAnchorMs, isoDateToMorningMs, type DueDateRule } from './dates'
+import { fileExists } from './files'
 import { emailStates, emailWidgets, queueEmail, sendOnComplete } from './emails'
 import { evaluateLogic } from './logic'
 import { loadLinkedPages } from './pages'
@@ -801,6 +802,8 @@ export function updateRunValues(
       }
       const checked = validateFieldWithLookup(sql, entry.field, raw)
       if (!checked.ok) return { ok: false, status: 400, error: checked.error }
+      // A page opened before the file was replaced still sends the old one: the new one stays.
+      if (checked.value && typeof checked.value === 'object' && 'fileId' in checked.value && !fileExists(sql, checked.value.fileId)) continue
       currentValues[key] = checked.value
       if (entry.field.type === 'date') updatedDateFields.add(key)
     }
