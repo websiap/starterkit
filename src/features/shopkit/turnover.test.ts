@@ -76,6 +76,13 @@ async function checkMatchesRecount(step: number, label: string, now = Date.now()
     expect(e.after, `step ${step} (${label}): entry ${e.id} running sum`).toBe(next)
     running.set(key, next)
   }
+  // No overlapping periods and at most one open-ended period.
+  const periods = await inMain((sql) =>
+    sql.exec<{ id: number; first_day: string; last_day: string | null }>('SELECT id, first_day, last_day FROM shopkit_point_periods ORDER BY first_day, id').toArray())
+  expect(periods.filter((p) => p.last_day === null).length, `step ${step} (${label}): open-ended periods`).toBeLessThanOrEqual(1)
+  for (let i = 0; i < periods.length - 1; i++) {
+    expect(periods[i]!.last_day !== null && periods[i]!.last_day! < periods[i + 1]!.first_day, `step ${step} (${label}): periods overlap`).toBe(true)
+  }
 }
 
 describe('TC-31 random sequence turnover consistency', () => {

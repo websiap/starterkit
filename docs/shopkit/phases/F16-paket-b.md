@@ -95,7 +95,7 @@ it is not called on shipping changes. Before the step is done, run `rg "UPDATE s
   `(customer_id, period_id, id)` and `(period_id, customer_id)`. **`after` is per customer and period**, not per customer. Kinds now: `order`, `staff`, `expire`, `carry`; 16c adds the redemption's.
 - `shopkit_settle_jobs`: `kind` (primary key), `from_day`, `after_id`: work done in batches by the alarm.
 
-(Built in 16b: `settleOrder` takes optional `{ countFrom }` for the `count` job and closes an expired period before marking `ready = 1` or applying a post-closing refund; `shopkitSavePointSettings` also validates/saves `arrivalDays` and `waitDays`; `ledger.ts` accepts an optional `minAfter` check.)
+(Built in 16b: `settleOrder` takes optional `{ countFrom }` for the `count` job and closes an expired period before marking `ready = 1` or applying a post-closing refund; `shopkitSavePointSettings` also validates/saves `arrivalDays` and `waitDays`, restricts `pointsFrom` to today / 1 January of this year / unchanged stored date, drops pending `count`/`rate` jobs when switched off, and queues a batched `rate` job when rate changes on an empty open period; `usable_until` is inclusive — closes at the start of the day after it; `shopkitAdjustPoints` is wrapped in `rescheduled` and allows positive deltas on negative balances; `ledger.ts` accepts an optional `minAfter` check.)
 
 Settings (hidden): `shopkit.points`, `pointsFrom` (day), `pointsFor` (everyone, or groups and "tanpa grup"), `pointsPer`, `pointsWhen` (arrived or paid), `pointsYearly`,
 `pointsUntil` (month and day).

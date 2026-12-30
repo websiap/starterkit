@@ -257,7 +257,7 @@ const plugin = definePlugin({
     shopkitPointSettings: read(({ sql }: RpcContext) => points.pointSettings(sql)),
     shopkitSavePointSettings: write((ctx: RpcContext, actorId: number, input: unknown) => expiry.rescheduled(ctx, points.savePointSettings(ctx.storage, actorId, input))),
     shopkitCustomerPoints: read(({ sql }: RpcContext, code: string, page = 1) => points.customerPoints(sql, code, page)),
-    shopkitAdjustPoints: write(({ storage }: RpcContext, actorId: number, input: points.AdjustPointsInput) => points.adjustPoints(storage, actorId, input)),
+    shopkitAdjustPoints: write((ctx: RpcContext, actorId: number, input: points.AdjustPointsInput) => expiry.rescheduled(ctx, points.adjustPoints(ctx.storage, actorId, input))),
   },
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   // Duitku's payment callback: signed, from its servers.

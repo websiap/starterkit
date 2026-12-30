@@ -115,15 +115,15 @@ export const periodHasEntries = (sql: SqlStorage, periodId: number): boolean =>
 export const periodOf = (sql: SqlStorage, periodId: number): PointPeriodRow | null =>
   sql.exec<PointPeriodRow>('SELECT * FROM shopkit_point_periods WHERE id = ?', periodId).toArray()[0] ?? null
 
-/** Whether a period is still usable on `today` (YYYY-MM-DD in store time zone). Closed from `usable_until` onwards. */
+/** Whether a period is still usable on `today` (YYYY-MM-DD in store time zone). Includes `usable_until` itself. */
 export const isPeriodUsable = (period: Pick<PointPeriodRow, 'usable_until' | 'closed_at'>, today: string): boolean =>
-  period.closed_at === null && (period.usable_until === null || today < period.usable_until)
+  period.closed_at === null && (period.usable_until === null || today <= period.usable_until)
 
-/** Whether a period has passed its closing day (`usable_until <= today`) even if the alarm has not closed it yet. */
+/** Whether a period has passed its closing day (`today > usable_until`) even if the alarm has not closed it yet. */
 export const isPeriodPastClosing = (period: Pick<PointPeriodRow, 'usable_until' | 'closed_at'>, today: string): boolean =>
-  period.closed_at === null && period.usable_until !== null && today >= period.usable_until
+  period.closed_at === null && period.usable_until !== null && today > period.usable_until
 
-/** Finds the period covering `paidDay`, or creates one from the current settings. */
+/** Finds the period covering `paidDay`, or creates one from the current settings without overlapping any period. */
 export function findOrCreatePeriod(sql: SqlStorage, paidDay: string): PointPeriodRow {
   const existing = sql.exec<PointPeriodRow>(
     'SELECT * FROM shopkit_point_periods WHERE first_day <= ? AND (last_day IS NULL OR last_day >= ?) ORDER BY id DESC LIMIT 1',
@@ -139,23 +139,55 @@ export function findOrCreatePeriod(sql: SqlStorage, paidDay: string): PointPerio
     'SELECT last_day FROM shopkit_point_periods WHERE last_day IS NOT NULL AND last_day < ? ORDER BY last_day DESC LIMIT 1',
     paidDay,
   ).toArray()[0]?.last_day ?? null
+  const earliestAfter = sql.exec<{ first_day: string }>(
+    'SELECT first_day FROM shopkit_point_periods WHERE first_day > ? ORDER BY first_day ASC LIMIT 1',
+    paidDay,
+  ).toArray()[0]?.first_day ?? null
 
-  if (yearly) {
-    const year = paidDay.slice(0, 4)
-    const yearStart = `${year}-01-01`
-    const firstDay = latestEnded && latestEnded >= yearStart ? addDays(latestEnded, 1) : yearStart
-    const lastDay = `${year}-12-31`
-    const usableUntil = `${Number(year) + 1}-${until}`
+  if (!yearly) {
+    // Keep at most one open-ended running period: if one exists after the latest ended period, expand its first_day back.
+    const open = sql.exec<PointPeriodRow>(
+      'SELECT * FROM shopkit_point_periods WHERE last_day IS NULL AND usable_until IS NULL AND closed_at IS NULL ORDER BY id DESC LIMIT 1',
+    ).toArray()[0]
+    if (open) {
+      const priorEnd = sql.exec<{ last_day: string | null }>(
+        'SELECT last_day FROM shopkit_point_periods WHERE last_day IS NOT NULL AND last_day < ? ORDER BY last_day DESC LIMIT 1',
+        open.first_day,
+      ).toArray()[0]?.last_day ?? null
+      if (priorEnd === null || paidDay > priorEnd) {
+        if (paidDay < open.first_day) {
+          return sql.exec<PointPeriodRow>(
+            'UPDATE shopkit_point_periods SET first_day = ? WHERE id = ? RETURNING *',
+            paidDay, open.id,
+          ).one()
+        }
+        return open
+      }
+    }
+    const firstDay = latestEnded ? addDays(latestEnded, 1) : paidDay
+    // If an earlier period sits before another period, bound last_day so periods never overlap.
+    if (earliestAfter) {
+      const lastDay = addDays(earliestAfter, -1)
+      return sql.exec<PointPeriodRow>(
+        'INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES (?, ?, NULL, ?, NULL) RETURNING *',
+        firstDay, lastDay, per,
+      ).one()
+    }
     return sql.exec<PointPeriodRow>(
-      'INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES (?, ?, ?, ?, NULL) RETURNING *',
-      firstDay, lastDay, usableUntil, per,
+      'INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES (?, NULL, NULL, ?, NULL) RETURNING *',
+      firstDay, per,
     ).one()
   }
 
-  const firstDay = latestEnded ? addDays(latestEnded, 1) : paidDay
+  const year = paidDay.slice(0, 4)
+  const yearStart = `${year}-01-01`
+  const yearEnd = `${year}-12-31`
+  const firstDay = latestEnded && latestEnded >= yearStart ? addDays(latestEnded, 1) : yearStart
+  const lastDay = earliestAfter && earliestAfter <= yearEnd ? addDays(earliestAfter, -1) : yearEnd
+  const usableUntil = `${Number(year) + 1}-${until}`
   return sql.exec<PointPeriodRow>(
-    'INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES (?, NULL, NULL, ?, NULL) RETURNING *',
-    firstDay, per,
+    'INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES (?, ?, ?, ?, NULL) RETURNING *',
+    firstDay, lastDay, usableUntil, per,
   ).one()
 }
 
@@ -202,7 +234,8 @@ export function settlePoints(sql: SqlStorage, customerId: number, periodId: numb
 export function closeCustomerPeriod(sql: SqlStorage, customerId: number, period: PointPeriodRow, now = Date.now()): void {
   if (period.closed_at !== null || period.usable_until === null) return
   const timeZone = getSetting(sql, 'shopkit.timezone')
-  const closeAt = dayStart(period.usable_until, timeZone)
+  // Closing happens at the start of the day AFTER usable_until, so usable_until itself stays usable all day.
+  const closeAt = dayStart(addDays(period.usable_until, 1), timeZone)
 
   // Step 1: any order that became ready before closing day belongs to the closing period (even if alarm ran late).
   const preReady = sql.exec<{ order_id: number }>(
@@ -275,7 +308,7 @@ export function pointsDue(sql: SqlStorage, now = Date.now()): number | null {
   const closingDay = sql.exec<{ day: string | null }>(
     'SELECT min(usable_until) AS day FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL',
   ).one().day
-  const closing = closingDay === null ? null : dayStart(closingDay, getSetting(sql, 'shopkit.timezone'))
+  const closing = closingDay === null ? null : dayStart(addDays(closingDay, 1), getSetting(sql, 'shopkit.timezone'))
   const candidates = [ready, closing].filter((v): v is number => v !== null)
   return candidates.length ? Math.min(...candidates) : null
 }
@@ -313,6 +346,23 @@ export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
     else sql.exec("UPDATE shopkit_settle_jobs SET after_id = ? WHERE kind = 'ready'", rows.at(-1)!.order_id)
   }
 
+  // 2b. Batched rate job (rate changed on an empty open period: settle customers who already have ready rows).
+  const rateJob = sql.exec<{ from_day: string; after_id: number }>(
+    "SELECT from_day, after_id FROM shopkit_settle_jobs WHERE kind = 'rate'",
+  ).toArray()[0]
+  if (rateJob) {
+    const periodId = Number(rateJob.from_day)
+    const rows = sql.exec<{ customer_id: number }>(
+      `SELECT DISTINCT customer_id FROM shopkit_turnover
+       WHERE period_id = ? AND earns = 1 AND ready = 1 AND customer_id IS NOT NULL AND customer_id > ?
+       ORDER BY customer_id ASC LIMIT ?`,
+      periodId, rateJob.after_id, BATCH,
+    ).toArray()
+    for (const r of rows) settlePoints(sql, r.customer_id, periodId, null, now)
+    if (rows.length < BATCH) sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'rate'")
+    else sql.exec("UPDATE shopkit_settle_jobs SET after_id = ? WHERE kind = 'rate'", rows.at(-1)!.customer_id)
+  }
+
   // 3. Earning turnover rows whose ready_at has arrived (uses partial index).
   const dueReady = sql.exec<{ order_id: number }>(
     `SELECT order_id FROM shopkit_turnover
@@ -322,10 +372,10 @@ export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
   ).toArray()
   for (const r of dueReady) settleOrder(sql, r.order_id, now)
 
-  // 4. Period closings past usable_until (one batch of up to 200 customers per period).
+  // 4. Period closings past usable_until (day after usable_until; up to 200 customers per period).
   const today = dayIn(now, timeZone)
   const duePeriods = sql.exec<PointPeriodRow>(
-    'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until <= ? ORDER BY usable_until ASC, id ASC',
+    'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until < ? ORDER BY usable_until ASC, id ASC',
     today,
   ).toArray()
   for (const period of duePeriods) {
@@ -388,13 +438,17 @@ type SavePointInput = {
   waitDays: number
 }
 
-function validatePointInput(value: unknown): { value: SavePointInput } | { errors: Record<string, string> } {
+function validatePointInput(value: unknown, today: string, prevFrom: string): { value: SavePointInput } | { errors: Record<string, string> } {
   if (!value || typeof value !== 'object') return { errors: { form: 'Data tidak valid.' } }
   const v = value as Record<string, unknown>
   const errors: Record<string, string> = {}
   const enabled = v.enabled === true
   const from = typeof v.from === 'string' ? v.from.trim() : ''
+  const yearStart = `${today.slice(0, 4)}-01-01`
   if (from && !isValidDay(from)) errors.from = 'Tanggal mulai tidak valid.'
+  else if (from && from !== today && from !== yearStart && from !== prevFrom) {
+    errors.from = 'Pilih hari ini atau 1 Januari tahun ini.'
+  }
   if (enabled && !from) errors.from = 'Pilih tanggal mulai hitung belanja.'
   const per = v.per
   if (typeof per !== 'number' || !Number.isInteger(per) || per < 1_000 || per > 100_000_000) {
@@ -427,19 +481,19 @@ function validatePointInput(value: unknown): { value: SavePointInput } | { error
 
 /** Saves point settings inside a transaction and schedules `count` / `ready` jobs when needed. */
 export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>, actorId: number, raw: unknown, now = Date.now()): { ok: true } | { errors: Record<string, string> } {
-  const parsed = validatePointInput(raw)
+  const { sql } = storage
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  const prevFrom = getSetting(sql, 'shopkit.pointsFrom')
+  const parsed = validatePointInput(raw, today, prevFrom)
   if ('errors' in parsed) return parsed
   const input = parsed.value
-  const { sql } = storage
   storage.transactionSync(() => {
     const prevEnabled = getSetting(sql, 'shopkit.points')
-    const prevFrom = getSetting(sql, 'shopkit.pointsFrom')
     const prevPer = getSetting(sql, 'shopkit.pointsPer')
     const prevWhen = getSetting(sql, 'shopkit.pointsWhen')
     const prevYearly = getSetting(sql, 'shopkit.pointsYearly')
     const prevArrival = getSetting(sql, 'shopkit.arrivalDays')
     const prevWait = getSetting(sql, 'shopkit.waitDays')
-    const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
 
     putSetting(sql, 'shopkit.points', input.enabled, actorId)
     if (input.from) putSetting(sql, 'shopkit.pointsFrom', input.from, actorId)
@@ -465,19 +519,32 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
           'UPDATE shopkit_point_periods SET rupiah_per_point = ?, last_day = ?, usable_until = ? WHERE id = ?',
           input.per, nextLast, nextUntil, current.id,
         )
+        // A new rate on an empty open period must also settle orders that are already ready.
+        if (input.per !== prevPer && input.enabled) {
+          sql.exec(
+            `INSERT INTO shopkit_settle_jobs (kind, from_day, after_id) VALUES ('rate', ?, 0)
+             ON CONFLICT(kind) DO UPDATE SET from_day = excluded.from_day, after_id = 0`,
+            String(current.id),
+          )
+        }
       } else if (!prevYearly && (input.per !== prevPer || input.yearly !== prevYearly)) {
         sql.exec('UPDATE shopkit_point_periods SET last_day = ? WHERE id = ?', today, current.id)
       }
     }
 
-    // Switching on (or moving start date earlier while on) schedules the `count` job, including today's earlier orders.
-    const shouldCount = input.enabled && (!prevEnabled || (input.from && (!prevFrom || input.from < prevFrom)))
-    if (shouldCount && input.from) {
-      sql.exec(
-        `INSERT INTO shopkit_settle_jobs (kind, from_day, after_id) VALUES ('count', ?, 0)
-         ON CONFLICT(kind) DO UPDATE SET from_day = CASE WHEN excluded.from_day < shopkit_settle_jobs.from_day THEN excluded.from_day ELSE shopkit_settle_jobs.from_day END, after_id = 0`,
-        input.from,
-      )
+    // Switching off drops any pending count/rate job so nothing backfills after being turned off.
+    if (!input.enabled) {
+      sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind IN ('count', 'rate')")
+    } else {
+      // Switching on (or moving start date earlier while on) schedules the `count` job, including today's earlier orders.
+      const shouldCount = !prevEnabled || (input.from && (!prevFrom || input.from < prevFrom))
+      if (shouldCount && input.from) {
+        sql.exec(
+          `INSERT INTO shopkit_settle_jobs (kind, from_day, after_id) VALUES ('count', ?, 0)
+           ON CONFLICT(kind) DO UPDATE SET from_day = CASE WHEN excluded.from_day < shopkit_settle_jobs.from_day THEN excluded.from_day ELSE shopkit_settle_jobs.from_day END, after_id = 0`,
+          input.from,
+        )
+      }
     }
 
     // Changing arrivalDays, waitDays, or pointsWhen re-settles waiting rows (ready = 0).
@@ -593,9 +660,9 @@ export function adjustPoints(
     if (!period || !isPeriodUsable(period, today)) return { status: 409 as const, error: 'Periode poin ini sudah ditutup.' }
     const current = amountOf(sql, 'shopkit_point_entries', customer.id, period.id)
     if (current !== input.seen) return { status: 409 as const, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }
-    if (current + input.delta < 0) return { status: 409 as const, error: 'Poin tidak cukup.' }
+    if (input.delta < 0 && current + input.delta < 0) return { status: 409 as const, error: 'Poin tidak cukup.' }
     post(sql, 'shopkit_point_entries', {
-      customerId: customer.id, periodId: period.id, delta: input.delta, kind: 'staff', reason, actorId, at: now, minAfter: 0,
+      customerId: customer.id, periodId: period.id, delta: input.delta, kind: 'staff', reason, actorId, at: now, ...(input.delta < 0 ? { minAfter: 0 } : {}),
     })
     return { ok: true as const, balance: current + input.delta, periodId: period.id }
   })

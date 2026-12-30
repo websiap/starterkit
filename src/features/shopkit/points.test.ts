@@ -3,7 +3,7 @@ import type { Product } from './contract'
 import type { OrderCreated } from './order'
 import { BUYER, productInput } from './order.sample'
 import { alarm, dayOf, inMain, main, poShop } from './po.sample'
-import { closeCustomerPeriod, customerPoints, pointsDue, runPointsAlarm, type CustomerPointsView, type PointSettingsView } from './points'
+import { adjustPoints, closeCustomerPeriod, customerPoints, pointsDue, runPointsAlarm, type CustomerPointsView, type PointSettingsView } from './points'
 import { post } from './ledger'
 import { settleOrder } from './settle'
 import { call } from '../../../tests/helpers'
@@ -28,7 +28,7 @@ const entriesOf = (sql: SqlStorage) =>
 const periodsOf = (sql: SqlStorage) =>
   sql.exec<PeriodRow>('SELECT * FROM shopkit_point_periods ORDER BY id').toArray()
 
-/** Asserts every ledger row's `after` equals the running sum of `delta` per (customer_id, period_id). */
+/** Asserts every ledger row's `after` equals running sum of `delta`, no periods overlap, and at most one period is open-ended. */
 export function assertPointLedgerInvariant(sql: SqlStorage) {
   const running = new Map<string, number>()
   for (const row of entriesOf(sql)) {
@@ -37,6 +37,14 @@ export function assertPointLedgerInvariant(sql: SqlStorage) {
     expect(row.delta, `entry ${row.id} delta non-zero`).not.toBe(0)
     expect(row.after, `entry ${row.id} (${key}) running sum`).toBe(next)
     running.set(key, next)
+  }
+  const periods = periodsOf(sql).sort((a, b) => a.first_day.localeCompare(b.first_day) || a.id - b.id)
+  const openEnded = periods.filter((p) => p.last_day === null)
+  expect(openEnded.length, 'at most one open-ended period').toBeLessThanOrEqual(1)
+  for (let i = 0; i < periods.length - 1; i++) {
+    const a = periods[i]!
+    const b = periods[i + 1]!
+    expect(a.last_day !== null && a.last_day < b.first_day, `periods ${a.id} (${a.first_day}..${a.last_day}) and ${b.id} (${b.first_day}..${b.last_day}) overlap`).toBe(true)
   }
 }
 
@@ -241,11 +249,12 @@ describe('TC-36 full year playthrough and closing rules', () => {
     expect(sitiEntriesBefore.map((x) => [x.kind, x.delta, x.after])).toEqual([['order', 2, 2], ['staff', -1, 1], ['order', -2, -1]])
 
     // Simulate interrupted close: close ONLY Budi first, before alarm runs for Siti.
-    await inMain((sql) => { closeCustomerPeriod(sql, budiId, p2026, jakarta(2027, 1, 31, 0, 0)) })
+    // usable_until is 2027-01-31, so the closing moment is 2027-02-01 00:00 WIB.
+    await inMain((sql) => { closeCustomerPeriod(sql, budiId, p2026, jakarta(2027, 2, 1, 0, 0)) })
     // Run closing alarm for everyone (and run it TWICE to confirm idempotency!).
-    await inMain((sql) => { runPointsAlarm(sql, jakarta(2027, 1, 31, 0, 0)) })
+    await inMain((sql) => { runPointsAlarm(sql, jakarta(2027, 2, 1, 0, 0)) })
     const afterFirstClose = await inMain(entriesOf)
-    await inMain((sql) => { runPointsAlarm(sql, jakarta(2027, 1, 31, 0, 5)) })
+    await inMain((sql) => { runPointsAlarm(sql, jakarta(2027, 2, 1, 0, 5)) })
     const afterSecondClose = await inMain(entriesOf)
     expect(afterSecondClose).toEqual(afterFirstClose)
 
@@ -608,5 +617,303 @@ describe('TC-42 setting changes, switching on/off/on, and alarm safety', () => {
     console.info(`POINTS_ROW_COST off=${JSON.stringify(offStats)} on=${JSON.stringify(onStats)}`)
     expect(offStats.written).toBeGreaterThan(0)
     expect(onStats.written).toBeGreaterThan(offStats.written)
+  })
+})
+
+describe('16b review fixes (A to G)', () => {
+  const setPaid = (id: number, at: number) => inMain((sql) => {
+    sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', at, id)
+    sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', id)
+  })
+  const now0 = jakarta(2026, 12, 20, 10, 0)
+
+  it('A: points are usable through the last minute of usable_until (31 January) and close on 1 February', async () => {
+    const s = await setupStore()
+    await s.enablePoints({ when: 'paid', per: 50_000 })
+    const p = await s.makeProd('A', 100_000)
+    const o = await s.place(p, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o)
+    const id = await s.orderId(o)
+    await inMain((sql) => { sql.exec('DELETE FROM shopkit_point_entries'); sql.exec('DELETE FROM shopkit_point_periods') })
+    await setPaid(id, now0)
+    await inMain((sql) => { settleOrder(sql, id, now0) })
+    const r = await inMain((sql) => [
+      customerPoints(sql, s.budi.code, 1, jakarta(2027, 1, 30, 12))?.totals.usable,
+      customerPoints(sql, s.budi.code, 1, jakarta(2027, 1, 31, 23, 59))?.totals.usable,
+      customerPoints(sql, s.budi.code, 1, jakarta(2027, 2, 1, 0, 0))?.totals.usable,
+    ])
+    expect(r).toEqual([2, 2, 0])
+    // Running alarm at 23:59 on 31 Jan does NOT close the period; at 00:00 on 1 Feb it closes.
+    await inMain((sql) => { runPointsAlarm(sql, jakarta(2027, 1, 31, 23, 59)) })
+    expect((await inMain(periodsOf))[0]!.closed_at).toBeNull()
+    await inMain((sql) => { runPointsAlarm(sql, jakarta(2027, 2, 1, 0, 0)) })
+    expect((await inMain(periodsOf))[0]!.closed_at).not.toBeNull()
+  })
+
+  it('B: not expiring, counted from 1 January, orders confirmed out of order stay in one period', async () => {
+    const s = await setupStore()
+    const p = await s.makeProd('B', 30_000)
+    const ids: number[] = []
+    for (let i = 0; i < 3; i++) {
+      const o = await s.place(p, 30_000, s.budi.email, s.budi.cookie)
+      await s.markPaid(o)
+      ids.push(await s.orderId(o))
+    }
+    await setPaid(ids[0]!, jakarta(2026, 1, 10, 9))
+    await setPaid(ids[1]!, jakarta(2026, 1, 5, 9))
+    await setPaid(ids[2]!, jakarta(2026, 1, 12, 9))
+    await s.enablePoints({ from: '2026-01-01', yearly: false, when: 'paid', per: 45_000 })
+    await inMain((sql) => { runPointsAlarm(sql, now0) })
+    const r = await inMain((sql) => ({
+      periods: periodsOf(sql).length,
+      usable: customerPoints(sql, s.budi.code, 1, now0)?.totals.usable,
+    }))
+    expect(r).toEqual({ periods: 1, usable: 2 })
+  })
+
+  it('C: switched off while the count job still waits drops the job and gives nothing', async () => {
+    const s = await setupStore()
+    const p = await s.makeProd('C', 100_000)
+    const o = await s.place(p, 100_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o)
+    await s.enablePoints({ when: 'paid', per: 50_000 })
+    await s.enablePoints({ enabled: false })
+    const n = await inMain((sql) => { runPointsAlarm(sql, Date.now()); return entriesOf(sql).length })
+    expect(n).toBe(0)
+  })
+
+  it('D: a lower rate on a period without entries settles orders that are already ready', async () => {
+    const s = await setupStore()
+    await s.enablePoints({ when: 'paid', per: 50_000 })
+    const p = await s.makeProd('D', 40_000)
+    const o = await s.place(p, 40_000, s.budi.email, s.budi.cookie)
+    await s.markPaid(o)
+    await inMain((sql) => { runPointsAlarm(sql) })
+    await s.enablePoints({ per: 10_000 })
+    await inMain((sql) => { runPointsAlarm(sql) })
+    expect((await db().shopkitCustomerPoints(s.budi.code))?.totals.usable).toBe(4)
+  })
+
+  it('E: staff may add points to a negative amount', async () => {
+    const s = await setupStore()
+    await s.enablePoints({ when: 'paid', per: 50_000 })
+    const cid = await s.customerId(s.budi.code)
+    await db().shopkitAdjustPoints(1, { customerCode: s.budi.code, periodId: null, delta: 1, seen: 0, reason: 'Bonus awal' })
+    const r = await inMain((sql, storage) => {
+      const pid = periodsOf(sql)[0]!.id
+      post(sql, 'shopkit_point_entries', { customerId: cid, periodId: pid, delta: -6, kind: 'order', at: Date.now() })
+      return adjustPoints(storage, 1, { customerCode: s.budi.code, periodId: pid, delta: 3, seen: -5, reason: 'Koreksi sebagian' })
+    })
+    expect(r).toMatchObject({ ok: true, balance: -2 })
+  })
+
+  it('F: a period made by Ubah Poin schedules its closing alarm', async () => {
+    const s = await setupStore()
+    await s.enablePoints({ when: 'paid', per: 50_000 })
+    await inMain((sql) => { runPointsAlarm(sql) })
+    await inMain((_q, st) => st.deleteAlarm())
+    expect(await db().shopkitAdjustPoints(1, { customerCode: s.budi.code, periodId: null, delta: 5, seen: 0, reason: 'Bonus awal' })).toMatchObject({ ok: true })
+    expect(await inMain((_q, st) => st.getAlarm())).not.toBeNull()
+  })
+
+  it('G: refuses a start date outside today or 1 January of this year, while keeping an unchanged stored date', async () => {
+    const s = await setupStore()
+    const c = await db().shopkitPointSettings()
+    expect(await db().shopkitSavePointSettings(1, { ...c, enabled: true, from: '2020-01-01' })).toHaveProperty('errors')
+    // Seed an older stored date (e.g. from last year) and confirm saving other settings keeps it valid.
+    await inMain((sql) => {
+      sql.exec("INSERT INTO settings (key, value, updated_at, updated_by) VALUES ('shopkit.pointsFrom', '\"2025-01-01\"', '2026-01-01T00:00:00.000Z', 1) ON CONFLICT(key) DO UPDATE SET value = '\"2025-01-01\"'")
+    })
+    const cur = await db().shopkitPointSettings()
+    expect(cur.from).toBe('2025-01-01')
+    expect(await db().shopkitSavePointSettings(1, { ...cur, enabled: true, per: 60_000 })).toEqual({ ok: true })
+  })
+})
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+describe('randomized points invariants across two year ends', () => {
+  it('holds running sums, no period overlap, single open-ended period, order sum == floor(net/rate), and idempotent alarm', async () => {
+    const seed = 2026123102
+    console.info(`points-fuzz seed=${seed}`)
+    const rng = mulberry32(seed)
+    const pick = <T,>(items: readonly T[]) => items[Math.floor(rng() * items.length)]!
+
+    const s = await setupStore('Asia/Jakarta')
+    const pA = await s.makeProd('Fuzz A', 30_000)
+    const pB = await s.makeProd('Fuzz B', 70_000)
+    const customers = [s.budi, s.siti]
+    const budiId = await s.customerId(s.budi.code)
+    const sitiId = await s.customerId(s.siti.code)
+    const cIds = [budiId, sitiId]
+    const orderIds: number[] = []
+
+    let clock = jakarta(2026, 11, 15, 10, 0)
+    const saveSettings = (patch: Record<string, unknown>) => inMain((sql, storage) => {
+      const cur = {
+        enabled: sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.points'").toArray()[0]?.value === 'true',
+        from: JSON.parse(sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.pointsFrom'").toArray()[0]?.value ?? '""') as string,
+        for: 'all' as const,
+        per: Number(sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.pointsPer'").toArray()[0]?.value ?? '50000'),
+        when: JSON.parse(sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.pointsWhen'").toArray()[0]?.value ?? '"arrived"') as 'arrived' | 'paid',
+        yearly: sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.pointsYearly'").toArray()[0]?.value !== 'false',
+        until: JSON.parse(sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.pointsUntil'").toArray()[0]?.value ?? '"01-31"') as string,
+        arrivalDays: Number(sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.arrivalDays'").toArray()[0]?.value ?? '14'),
+        waitDays: Number(sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.waitDays'").toArray()[0]?.value ?? '7'),
+      }
+      const next = { ...cur, ...patch }
+      if (next.enabled && !next.from) next.from = dayOf(clock)
+      const saveFn = (raw: unknown) => {
+        // Save directly through settings + points logic at the simulated clock.
+        return savePointSettingsAt(storage, 1, raw, clock)
+      }
+      return saveFn(next)
+    })
+
+    const { savePointSettings: savePointSettingsAt } = await import('./points')
+    await saveSettings({ enabled: true, from: '2026-01-01', per: 50_000, when: 'arrived', yearly: true, until: '01-31', waitDays: 5 })
+
+    const checkAll = async (step: number, label: string) => {
+      await inMain((sql) => {
+        assertPointLedgerInvariant(sql)
+        const today = dayOf(clock)
+        const periods = periodsOf(sql)
+        for (const p of periods) {
+          if (p.closed_at !== null) continue
+          if (p.usable_until !== null && today > p.usable_until) continue
+          for (const cid of cIds) {
+            const readyNet = sql.exec<{ n: number }>(
+              'SELECT coalesce(sum(net), 0) AS n FROM shopkit_turnover WHERE customer_id = ? AND period_id = ? AND earns = 1 AND ready = 1',
+              cid, p.id,
+            ).one().n
+            const orderPts = sql.exec<{ n: number }>(
+              "SELECT coalesce(sum(delta), 0) AS n FROM shopkit_point_entries WHERE customer_id = ? AND period_id = ? AND kind = 'order'",
+              cid, p.id,
+            ).one().n
+            // When rate changed on an empty period or a count job is still pending, alarm settles it next.
+            const pendingJobs = sql.exec('SELECT 1 FROM shopkit_settle_jobs LIMIT 1').toArray().length
+            if (pendingJobs === 0) {
+              expect(orderPts, `step ${step} (${label}): c=${cid} p=${p.id} orderPts vs floor(${readyNet}/${p.rupiah_per_point})`).toBe(Math.floor(readyNet / p.rupiah_per_point))
+            }
+          }
+        }
+        // Running runPointsAlarm a second time at the exact same timestamp writes 0 rows when no jobs are pending.
+        const before = entriesOf(sql)
+        runPointsAlarm(sql, clock)
+        const after1 = entriesOf(sql)
+        const jobsLeft = sql.exec('SELECT 1 FROM shopkit_settle_jobs LIMIT 1').toArray().length
+        if (jobsLeft === 0) {
+          runPointsAlarm(sql, clock)
+          const after2 = entriesOf(sql)
+          expect(after2, `step ${step} (${label}): second runPointsAlarm wrote rows`).toEqual(after1)
+          void before
+        }
+      })
+    }
+
+    const ops = ['order', 'deliver', 'refund', 'cancel_refund', 'advance', 'advance', 'toggle', 'rate', 'when', 'yearly', 'adjust', 'alarm'] as const
+    for (let step = 1; step <= 180; step++) {
+      const op = pick(ops)
+      switch (op) {
+        case 'order': {
+          const who = pick(customers)
+          const prod = pick([pA, pB])
+          const price = prod.code === pA.code ? 30_000 : 70_000
+          const o = await s.place(prod, price, who.email, who.cookie)
+          await s.markPaid(o)
+          const id = await s.orderId(o)
+          // Simulate an order sometimes paid a few days earlier (out-of-order confirmation).
+          const paidTime = clock - (rng() > 0.7 ? Math.floor(rng() * 10 + 1) * 86_400_000 : 0)
+          await inMain((sql) => {
+            sql.exec('UPDATE shopkit_orders SET paid_at = ? WHERE id = ?', paidTime, id)
+            sql.exec('DELETE FROM shopkit_turnover WHERE order_id = ?', id)
+            sql.exec('DELETE FROM shopkit_point_entries WHERE order_id = ?', id)
+            settleOrder(sql, id, clock)
+          })
+          orderIds.push(id)
+          break
+        }
+        case 'deliver': {
+          if (!orderIds.length) break
+          const id = pick(orderIds)
+          await inMain((sql) => {
+            const st = sql.exec<{ shipping_status: string; payment_status: string }>('SELECT shipping_status, payment_status FROM shopkit_orders WHERE id = ?', id).one()
+            if (st.shipping_status === 'unshipped' && st.payment_status === 'paid') {
+              sql.exec("UPDATE shopkit_orders SET shipping_status = 'delivered' WHERE id = ?", id)
+              sql.exec("INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, 'delivered', '', 1, ?)", id, clock)
+              settleOrder(sql, id, clock)
+            }
+          })
+          break
+        }
+        case 'refund': {
+          if (!orderIds.length) break
+          const id = pick(orderIds)
+          await inMain((sql) => {
+            const o = sql.exec<{ payment_status: string; total: number }>('SELECT payment_status, total FROM shopkit_orders WHERE id = ?', id).one()
+            if (o.payment_status === 'paid') {
+              sql.exec("UPDATE shopkit_orders SET payment_status = 'refunded', refund_amount = ? WHERE id = ?", o.total, id)
+              sql.exec("INSERT INTO shopkit_order_events (order_id, type, detail, actor_id, at) VALUES (?, 'refunded', '', 1, ?)", id, clock)
+              settleOrder(sql, id, clock)
+            }
+          })
+          break
+        }
+        case 'cancel_refund': {
+          if (!orderIds.length) break
+          const id = pick(orderIds)
+          await inMain((sql) => {
+            const o = sql.exec<{ payment_status: string }>('SELECT payment_status FROM shopkit_orders WHERE id = ?', id).one()
+            if (o.payment_status === 'refunded') {
+              sql.exec("UPDATE shopkit_orders SET payment_status = 'paid', refund_amount = NULL WHERE id = ?", id)
+              settleOrder(sql, id, clock)
+            }
+          })
+          break
+        }
+        case 'advance':
+          clock += Math.floor(rng() * 45 + 1) * 86_400_000
+          break
+        case 'toggle': {
+          const on = rng() > 0.4
+          await saveSettings({ enabled: on, from: on ? pick([dayOf(clock), `${dayOf(clock).slice(0, 4)}-01-01`]) : undefined })
+          break
+        }
+        case 'rate':
+          await saveSettings({ per: pick([25_000, 50_000, 100_000]) })
+          break
+        case 'when':
+          await saveSettings({ when: pick(['arrived', 'paid']) })
+          break
+        case 'yearly':
+          await saveSettings({ yearly: rng() > 0.5 })
+          break
+        case 'adjust': {
+          const who = pick(customers)
+          const delta = pick([2, -1, 1, -2])
+          await inMain((sql, storage) => {
+            const cur = customerPoints(sql, who.code, 1, clock)
+            const open = cur?.periods.find((p) => !p.closed)
+            if (open) adjustPoints(storage, 1, { customerCode: who.code, periodId: open.periodId, delta, seen: open.balance, reason: 'Fuzz adj' }, clock)
+          })
+          break
+        }
+        case 'alarm':
+          await inMain((sql) => { runPointsAlarm(sql, clock) })
+          break
+      }
+      // Run alarm to clear any queued jobs before verifying orderPts == floor(net/rate).
+      await inMain((sql) => { runPointsAlarm(sql, clock) })
+      await checkAll(step, op)
+    }
+    expect(clock).toBeGreaterThan(jakarta(2028, 2, 1))
   })
 })
