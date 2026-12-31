@@ -4,10 +4,14 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 
 ## Where the work stands (2027-01-01)
 
-- Branch `usecase/pantaw`, not pushed.
-- Phases 0–5 and the local documentation part of Phase 6 (`README.md` Pantaw guide and code-audited `SPEC.md` section 8 cost estimate) are complete and committed on `usecase/pantaw`.
-- Checks: `bun run check`, `bun run init-project --check`, `bun run build`, and `bun run test` pass (re-run when picking up).
-- UI checked in headless Chromium at 1280×800 and 360×800 for `/admin/servers/:id`, `/admin/alerts`, and `/admin/settings` ("Peringatan Telegram") — zero overflow, zero console errors.
+- Branch `usecase/pantaw`, pushed. Phases 0-5 done; Phase 6 has the README only.
+- Release `0.1.0` prepared (`src/project/installer.json`, `release-notes.md`); tag `pantaw/v0.1.0` waits for the user's confirmation of the notes.
+- Not deployed. Not proven: real Telegram delivery, an agent over the internet (TC-14), measured Free Plan cost (SPEC section 8 is an estimate).
+
+## Next
+
+1. Tag `pantaw/v0.1.0`.
+2. Phase 6 on a deploy, on the user's word.
 
 ## Next
 

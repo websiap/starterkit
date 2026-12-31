@@ -1,0 +1,4 @@
+{
+  "title": "Pantaw",
+  "description": "Pantau server Anda dari browser: status hidup atau mati, pemakaian CPU, memori, disk, dan jaringan, daftar container Docker, serta peringatan Telegram. Memakai agent Beszel resmi."
+}
