@@ -10,7 +10,7 @@ is at `5e1c7e5d39`. `shopkit_0049` and everything before it are pushed and relea
 Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16e
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B Stage 2 (16f + 16g + 16h + 16i) is DONE locally** (on top of `5e1c7e5d39`, not pushed, not tagged, not deployed):
+**Paket B Stage 2 (16f + 16g + 16h + 16i + 16j) is DONE and PROVED locally** (on top of `5e1c7e5d39`, not pushed, not tagged, not bumped, not deployed):
 - `dd2232358f` — mark `0.3.1` released in HANDOFF
 - `0f4174f7db` — 16f Part 1: `shopkit_0050_balance`, `balance-contract.ts`, `balance.ts`, `ledger.ts` (`postBalance`), `Apps > Saldo Pelanggan`, `CustomerBalanceCard`, `/akun/saldo`, `balance_added` (default off), `balance.*` permissions, `balance.test.ts`
 - `e75ce964de` — Bank Indonesia compliance hints (texts only) in `Apps > Poin Loyalitas` (`Tidak hangus` + reward `requires === 'bank'`)
@@ -24,11 +24,14 @@ of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the u
 - `7979ed9b24` — **16h review fixes H1–H4** (`amountToPayOf` / `isAwaitingPayment` / `isMoneyReceived`, unconditional `{{ order_price }}` rewrite outside `Total:` lines incl. subjects, COD line removed from packing slip, `Saldo` method filter gated on `balanceOn() || balanceUsed()`)
 - `a5c32a5ef8`, `f2d326b978` — **16i** (`shopkit_0053_mixed_refunds` `ADD COLUMN` only, `splitRefund`, `isCodReturned`, balance-first mixed/PO refunds + atomic `Batalkan Refund`, `Ubah Metode`/`Ubah Total`/`Edit Order`/`shipping_cost` on mixed orders, customer deletion allowed for paid/finished held orders, returned COD hidden everywhere, `Refund Saldo`/`Refund Uang` export columns, `mixed-orders.test.ts`)
 - `606fe2d16f` — **16i review fixes J1–J4** (`reject_refund`/`cancel_refund` reclaim returned balance via `reclaimOrderBalance` or refuse with SPEC text; `refundPreview` returns `toBalance`/`toMoney`/`customerDeleted` consumed by all three refund dialogs via `useRefundPreview` + `RefundSplitNote`; pending Duitku links keep `status = 'pending'` and `check_at` while `prepare()` skips links `<= max(event.at)` and `applyTransaction` normalizes `unique_code`/`total` on late `refund_requested` matches; `ONLINE_MIN` scoped to `balance_used > 0`)
-- Plus local commit: **16j part 1** (points into balance: `shopkit_0054_point_convert` `ADD COLUMN` only with `balance_entry_id` + `shopkit_point_conversions`; settings `pointsUse`/`pointsValue`/`pointsAutoBalance`; manual `POST /api/shopkit/points/convert` with own-session TC-52, rate limit, idempotency, stale 409; `Langsung jadi saldo` inside `ledger.ts` `post()` covering minuses first and skipping `carry`/closed/off/deleted/non-login; `refundPreview.balanceUntouched`; `COUNT_DAILY_LIMIT_AUTO = 3_000`; `Saldo`-only wording across admin/storefront/emails/exports; `points-convert.test.ts`).
+- `dcd5524b5e` — **16j part 1** (points into balance: `shopkit_0054_point_convert` `ADD COLUMN` only with `balance_entry_id` + `shopkit_point_conversions`; settings `pointsUse`/`pointsValue`/`pointsAutoBalance`; manual `POST /api/shopkit/points/convert` with own-session TC-52, rate limit, idempotency, stale 409; `Langsung jadi saldo` inside `ledger.ts` `post()` covering minuses first and skipping `carry`/closed/off/deleted/non-login; `refundPreview.balanceUntouched`; `COUNT_DAILY_LIMIT_AUTO = 3_000`; `Saldo`-only wording across admin/storefront/emails/exports; `points-convert.test.ts`).
+- `c7bd94d208` — **16j review repairs K1–K5** (confirm dialog + 409 `autoConvertWarning` before auto-converting waiting points; shared `3,000/day` `auto_budget` across `count`/`ready`/`rate` in auto mode; `"Sisa <n> poin"` / `"Diubah jadi saldo Rp<x>"` / `"Dari <n> poin"` wording; `AdjustPointsDialog` auto-convert preview + toast; K5 refund warning under `paid`; exact independent books in 3,000-step random simulation).
+- Plus local commit: **16j part 2 (Stage 2 proof)** (`stage2-proof.test.ts`: TC-62 HTTP permission matrix, TC-52 privacy, TC-64 `0.3.1` + full Stage 2 backup/restore with continuation & `reconcileBalances`, TC-65 row costs vs `0.3.1` baseline + 500-customer expiry alarm; live `shopkit/v0.3.1` → `HEAD` HTTP upgrade on port `5198` with byte-for-byte `export-031.csv` parity; TC-66 Chromium proof at 1280 & 360 px for Default & Berdu ways; `## 0.4.0` prepared in `src/project/release-notes.md` without bumping/tagging).
 
-No 16j part 2 (Stage 2 proof) or Stage 3 affiliate code exists yet.
+No Stage 3 affiliate code (16k–16n) exists yet.
 
-Last run (2027-01-01): `bun run check` pass; `bun run init-project --check` pass; full 2-shard suite **160 files, 1,373 passed, 8 skipped, 0 failed** (shard 1: 80 files / 680 passed / 7 skipped; shard 2: 80 files / 693 passed / 1 skipped).
+Last run (2027-01-01): `bun run check` pass; `bun run init-project --check` pass; full 2-shard suite on `c7bd94d208` **160 files, 1,376 passed, 8 skipped, 0 failed** (shard 1: 80/683/7; shard 2: 80/693/1). Re-run after adding `stage2-proof.test.ts` below.
+16j part 2 measured costs (`stage2-proof.test.ts`, see `phases/F16-paket-b.md`): lifecycle everything off = **112/67** (matches `0.3.1`), balance + points ON (`paid`) = **165/76**; checkout off/bal = **55/24** vs **72/33**; mixed refund = **38/21**; cancel refund = **42/18**; manual convert = **28/19**; 500-customer expiry alarm = **3 batches, 4,506/3,000** (`balanceDue` = **3/3 read**); `countStep` (50 orders) auto OFF/ON = **2,524/304 (`6.08`/o)** vs **4,076/956 (`19.12`/o)**.
 16g measured costs (see `phases/F16-paket-b.md`): migration `ADD COLUMN` only = **370 read / 2–4 written** at 5k & 50k orders (recreating `payment_method` would write **100,378** at 50k); checkout off = **72/24**, on unused = **75/22**, on used = **92/31**; order lifecycle off = **111/67** (points off) / **168/78** (points on).
 16f measured row costs (see `phases/F16-paket-b.md`): at 5k customers / 50k entries, `balanceOverview` cold = **46 read**, `customerBalance` = **36 read**,
 `storeBalance` = **15 read**, `adjustBalance` = **16 read / 14 written**, `reconcileBalances` = **60,004 read** (`ok: true`, 50,001 entries), order lifecycle off = **110/67** (unchanged);
@@ -58,12 +61,14 @@ need a deployed store); real multi-day alarm rollover of the count job and arriv
 
 Seen in Chromium (`agent-browser`, throwaway copy on port 5198, 16f, 1280 & 360 px, 0 overflows, all screenshots inspected): `Apps > Saldo Pelanggan` off/on/`Masa berlaku saldo`/`Akan hangus (30 hari)`/`Cocokkan` (`Semua saldo cocok`), customer detail `Saldo` card (`Berlaku sampai 31 Desember 2027.`) + `Ubah Saldo` dialog (exact hint about corrections/gifts not advance payments, new date preview `31 Desember 2027`), `/akun` Saldo link card, `/akun/saldo` (`Berlaku sampai` + prolonged note + history row), and BI compliance hint under `"Tidak hangus"` in `Apps > Poin Loyalitas`. Throwaway copy deleted and port 5198 confirmed free.
 
+Seen in Chromium (`agent-browser`, throwaway copy on port 5198, 16j TC-66, 1280 & 360 px, 0 console errors, 0 overflows, all screenshots inspected; server stopped): Default way (`use: 'both'`, `when: 'arrived'`: `Apps > Saldo Pelanggan`, `Apps > Poin Loyalitas`, customer detail, `/akun/poin` manual convert `5` pts → `Rp5.000`, `/akun/saldo` `Berlaku sampai 1 Januari 2028`, `Dari 5 poin`, `© 2027 Shopkit`) and Berdu's way (`use: 'balance'`, `autoBalance: true`, `when: 'paid'`: `Apps > Poin Loyalitas` K5 amber refund warning, `/akun/poin` Saldo-only hiding Rewards/Schedule tabs while keeping existing `RD-7KLM8L`, history showing `Diubah jadi saldo Rp5.000` once & `Sisa X poin`, full-balance `#270101000006` paid immediately + auto-converted `5` pts → `Rp5.000`, part-balance `#270101000007` unpaid `Sisa yang harus ditransfer Rp10.849` then refunded `Rp52.000` = `saldo Rp50.000, uang Rp2.000`, `/akun/saldo` `Rp55.000`, admin order detail & customer detail).
+
 Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
 
 ## Next
 
-1. **Review and push local 16f–16i commits** (orchestrator `t7` / user approval — local only right now).
-2. **Paket B, PLAN.md Phase 16, step 16j** (points into balance, by hand and `"Langsung jadi saldo"`, plus proof of Stage 2).
+1. **Review and push Stage 2 (16f–16j) and approve `0.4.0` release** (orchestrator `t7` / user approval — local only right now; `## 0.4.0` release notes are ready in `src/project/release-notes.md`, not bumped/tagged/built).
+2. **Paket B Stage 3, PLAN.md Phase 16, step 16k–16n** (affiliates).
 3. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 4. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
@@ -102,15 +107,15 @@ full region names so code changes cannot break them.
 
 ## What exists
 
-- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0052`, RPC methods `shopkit*`).
-- **Paket B Stage 2 (16f + 16g, local)**: `balance-contract.ts` (pure validators, `addMonthsClamped`, `isBalanceExpired`, `effectiveBalanceAmount`,
+- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0054`, RPC methods `shopkit*`).
+- **Paket B Stage 2 (16f–16j, local)**: `balance-contract.ts` (pure validators, `addMonthsClamped`, `isBalanceExpired`, `effectiveBalanceAmount`,
   `nextBalanceValidUntil`, `formatBalanceDate`), `balance.ts` (`balanceSettings`, `saveBalanceSettings`, `balanceOverview`, `reconcileBalances`,
   `customerBalance`, `adjustBalance`, `balanceSummary`, `storeBalance`, `effectiveBalanceOf`, `expireCustomerBalanceIfNeeded`, `balanceDue`,
-  `runBalanceAlarm`, `holdOrderBalance`, `returnOrderBalance`, `reclaimOrderBalance`), `payment.ts` (`dueOf`/`ORDER_DUE_SQL`,
-  `effectivePaymentMethod`/`ORDER_METHOD_SQL`, `refundableTotalOf`), `ledger.ts` (`postBalance`, `balanceOf` — sole writer, refuses expired debits, stores `month`),
+  `runBalanceAlarm`, `holdOrderBalance`, `returnOrderBalance`, `reclaimOrderBalance`, `returnBalanceRefund`, `reclaimBalanceRefund`), `payment.ts` (`dueOf`/`ORDER_DUE_SQL`,
+  `effectivePaymentMethod`/`ORDER_METHOD_SQL`, `refundableTotalOf`, `splitRefund`, `isCodReturned`, `amountToPayOf`, `isAwaitingPayment`, `isBalanceClosed`), `ledger.ts` (`postBalance`, `balanceOf`, `maybeAutoConvertPoints` — sole writer), `points.ts` (`convertPoints`, `waitingAutoConvertImpact`, shared `auto_budget`),
   `admin/BalanceSettings.tsx`, `admin/CustomerBalanceCard.tsx`, `site/BalancePage.tsx`, `site/CheckoutPage.tsx` (balance tick + `Saldo` method + `seenBalance` + `checkoutKey`),
-  `routes/admin/app/balance.tsx` (read-only for `balance.view`), `routes/public/akun/saldo.tsx`, `routes/public/invoice/[number].tsx` (`Sisa bayar`),
-  `balance.test.ts`, `balance-expiry.test.ts`, `order-balance.test.ts`, `shopkit_0050_balance`–`shopkit_0052_order_balance` (local only).
+  `routes/admin/app/balance.tsx` (read-only for `balance.view`), `routes/public/akun/saldo.tsx`, `routes/api/shopkit/points/convert.ts`, `routes/public/invoice/[number].tsx` (`Sisa bayar`),
+  `balance.test.ts`, `balance-expiry.test.ts`, `order-balance.test.ts`, `order-balance-screens.test.ts`, `mixed-orders.test.ts`, `points-convert.test.ts`, `stage2-proof.test.ts`, `shopkit_0050_balance`–`shopkit_0054_point_convert` (local only).
 - **Paket B (16a + 16b + 16c + 16d + 16e part 1)**: `turnover.ts` (pure `netOf`, `arrivedDay`, `readyAt`), `settle.ts` (`settleOrder`, `recount`),
   `ledger.ts` (sole writer), `points.ts` (periods, `settlePoints`, idempotent `closeCustomerPeriod`, paced `count` job 200/step 1m apart 8,000/day,
   `countPreview`, `runPointsAlarm`, `pointsDue`, settings with `today`/`timeZone`, `customerPoints`, rate-limited `adjustPoints`), `rewards.ts` (rewards/windows/redemptions,

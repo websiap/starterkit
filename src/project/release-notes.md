@@ -1,5 +1,20 @@
 Release notes for shop owners, newest first (rules: `scripts/lib/release-notes.ts`).
 
+## 0.4.0
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.3.1.
+Saldo Pelanggan dan penukaran poin ke saldo membantu pelanggan menyimpan kredit belanja di akunnya. Awalnya mati; nyalakan di Apps > Saldo Pelanggan kalau ingin memakainya. Kalau dibiarkan mati, toko Anda tidak berubah.
+- Saldo hanya untuk pelanggan yang bisa login. Pelanggan tidak bisa membeli saldo (top up) atau mencairkannya ke uang tunai.
+- Saldo punya masa berlaku (bawaan 12 bulan, bisa diatur 1–60 bulan). Setiap saldo baru yang masuk memperpanjang tanggal berlakunya. Saat dimatikan, masa berlaku dijeda; saat dinyalakan lagi, saldo yang ada mendapat minimal 30 hari tambahan.
+- Saat checkout, pelanggan bisa membayar sebagian atau seluruh pesanan dengan saldo. Jika masih ada sisa, halaman invoice, cetak, email, dan WhatsApp menampilkan Sisa bayar.
+- Pengembalian uang (refund) dari pesanan yang memakai saldo mengembalikan saldo lebih dulu, lalu sisanya dalam bentuk uang. Dialog refund menampilkan jumlah yang perlu Anda transfer.
+- Ubah metode bayar, ubah total, edit pesanan, dan isi ongkir tetap menjaga saldo yang dipakai pesanan.
+- Di Apps > Poin Loyalitas, pilih poin dipakai untuk Hadiah, Saldo, atau keduanya. Mode Saldo saja menyediakan pilihan Langsung jadi saldo (dengan konfirmasi sebelum mengubah poin yang masih menunggu).
+- Jika pesanan direfund setelah poin menjadi saldo, yang dikurangi adalah poinnya, bukan saldo pelanggan.
+- Laporan penjualan, Home, dan ekspor pesanan tetap mencatat nilai penuh pesanan, ditambah catatan saldo yang dipakai.
+- Dua email saldo baru: Saldo Bertambah (awalnya mati) dan Saldo Akan Hangus (awalnya menyala). Email terkirim setelah email toko aktif.
+- Hak Akses menambah izin lihat, ubah, dan kelola Saldo Pelanggan. Staf terbatas tidak otomatis mendapat izin baru.
+- Belum pernah dicoba di toko sungguhan: email saldo ke kotak masuk asli, callback Duitku untuk pesanan campuran, dan tampilan di iPhone asli.
+
 ## 0.3.1
 Perbaikan kecepatan, poin di bulan Januari, dan hak akses staf.
 - Daftar Order di admin jauh lebih ringan dan cepat dibuka untuk toko dengan ribuan sampai puluhan ribu pesanan, termasuk setelah toko sempat sepi.

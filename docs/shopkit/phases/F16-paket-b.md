@@ -611,7 +611,7 @@ For an order with `total`, `balance_used`, `balance_state`, `customer_id`, and e
 
 ### Migration `shopkit_0054_point_convert` (`ADD COLUMN` only — zero table rebuild)
 
-- `ALTER TABLE shopkit_point_entries ADD COLUMN balance_entry_id INTEGER REFERENCES shopkit_balance_entries(id) ON DELETE SET NULL;` (preserves the released table's CHECK constraint and avoids rebuilding 50k rows against the 100k/day Free Plan write limit).
+- `ALTER TABLE shopkit_point_entries ADD COLUMN balance_entry_id INTEGER;` (no forward FK to `0050` `shopkit_balance_entries` so backups replay cleanly even without `PRAGMA foreign_keys=OFF`; preserves the released table's CHECK constraint and avoids rebuilding 50k rows against the 100k/day Free Plan write limit).
 - New empty table `shopkit_point_conversions` (`id`, `customer_id`, `idempotency_key`, `points`, `point_value`, `amount`, `balance_entry_id`, `created_at`, `UNIQUE(customer_id, idempotency_key)`).
 - Conversion rows write `kind = 'redeem'` with `balance_entry_id` set; history displays `"Diubah jadi saldo"` on `/akun/poin`, staff `CustomerDetail`, and `exportPointsPage` whenever `balance_entry_id IS NOT NULL`.
 - `deleteCustomer` clears `shopkit_point_conversions.customer_id = NULL`.
@@ -654,6 +654,50 @@ For an order with `total`, `balance_used`, `balance_state`, `customer_id`, and e
 ### Omzet & points
 
 - `settleOrder` and `refundPreview` use `refund_amount` = `toBalance + toMoney`, so turnover and points after partial refunds, product refunds, and `Batalkan Refund` equal those of the same order paid all in money.
+
+## Stage 2 proof (16j part 2)
+
+### TC-62 HTTP permission matrix (`stage2-proof.test.ts`)
+
+| Route | none | `balance.view` | `balance.edit` | `balance.manage` | `full` (admin) |
+|---|---|---|---|---|---|
+| `GET /api/admin/shopkit/balance` | 403 | 403 | 403 | 200 | 200 |
+| `PUT /api/admin/shopkit/balance` | 403 | 403 | 403 | 200 | 200 |
+| `GET /api/admin/shopkit/balance/overview` | 403 | 200 | 200 | 200 | 200 |
+| `POST /api/admin/shopkit/balance/reconcile` | 403 | 403 | 403 | 200 | 200 |
+| `GET /api/admin/shopkit/customers/C-P1001/balance` | 403 | 200 | 200 | 200 | 200 |
+| `POST /api/admin/shopkit/customers/C-P1001/balance` | 403 | 403 | 200 | 403 | 409\* |
+
+*\*`admin` ran after `balance.edit` had changed the balance from `20000` to `21000` with `seen: 20000`, proving both the write and optimistic concurrency.*
+
+**TC-52:** `/akun/saldo` redirects guests (`302 /akun/masuk`); `/api/shopkit/balance` returns `401` for guests, `200` with `no-store` (no `actor`/staff names) for own session, and isolates other customers; `POST /api/shopkit/points/convert` returns `401` for guests, `403` for `"Login Sebagai Pelanggan"` staff sessions and cross-origin requests, and `200` (`no-store`) for own session.
+
+### TC-64 live `0.3.1` → `HEAD` upgrade & backup restore
+
+- **Live HTTP upgrade (`shopkit/v0.3.1` tag → `HEAD` on throwaway port `5198`):** 5 orders across unpaid, paid, delivered, partial refund (`30.000`), and rejected, plus points (`22` → redeem `RD-7KLM8L` → `17`), exported CSV (`export-031.csv`), and backup (`backup-031.bin`, `3,866 B`). After booting `HEAD` on the exact `.wrangler/state`: migrations `shopkit_0048`–`0054` all applied; orders, totals, statuses, `salesReport` (`401571`, 5 orders, 7 qty, `350000` products, `175000` profit), `points.totals` (`usable: 17, balance: 17, pending: 0`), `redemptions`, and `export-031.csv` (**byte-for-byte equal**) did not change; only `home.today` added `"balanceUsed": 0` (same `total: 231138, orders: 3`). `balanceEnabled: false`, `/akun/saldo` → `404`, `reconcileBalances` → `{ ok: true, checkedEntries: 0 }`.
+- **Automated restore (`stage2-proof.test.ts`):** `0.3.1` dump (`shopkit_0049`) upgrades cleanly with `0` balance/conversion rows; full Stage 2 dump (all 6 tables: `shopkit_balance_entries`, `shopkit_customer_balances`, `shopkit_balance_totals`, `shopkit_balance_monthly`, `shopkit_balance_alarm`, `shopkit_point_conversions` — none in `plugin.rowlessTables`) restores byte-for-byte identical, passes `reconcileBalances`, rejects a held order once, cancels a mixed refund cleanly, and passes `reconcileBalances` again.
+
+### TC-65 Stage 2 row-cost measurements (`stage2-proof.test.ts`)
+
+| Operation | Read | Written | Notes |
+|---|---|---|---|
+| Full lifecycle, **everything off** | **112** | **67** | Exact match with `0.3.1` (`67` written) |
+| Full lifecycle, **balance + points ON (`paid`)** | **165** | **76** | +9 written/order for holding balance & earning points |
+| Checkout (off / balance used) | 55 / **72** | 24 / **33** | +9 written when holding balance |
+| Mixed refund (partial) | **38** | **21** | Balance first + money remainder |
+| `Batalkan Refund` (mixed) | **42** | **18** | Atomic reclaim |
+| Manual point conversion | **28** | **19** | Single transaction |
+| 500-customer expiry alarm (3 batches) | **4,506** | **3,000** | `balanceDue` before/after: **3 / 3 read** (O(1)) |
+| Admin `homeFigures` / `listOrders` / `salesReport` / `export` (off) | 10 / 9 / 9 / 12 | 0 | Small seed; 0 extra writes |
+| Admin `homeFigures` / `listOrders` / `salesReport` / `export` (on) | 10 / 10 / 9 / 13 | 0 | +0–1 read |
+| `countStep` (50 orders, auto OFF / ON) | 2,524 / **4,076** | 304 (`6.08`/o) / **956 (`19.12`/o)** | Shared daily cap `3,000/day` in auto mode (`K2`) |
+
+### TC-66 browser proof (`agent-browser`, port `5198`, 1280 & 360 px)
+
+- 0 console errors, 0 horizontal overflows (`scrollWidth === clientWidth`) across every screen checked:
+  - Default way (`use: 'both'`, `when: 'arrived'`): `Apps > Saldo Pelanggan`, `Apps > Poin Loyalitas`, customer detail, `/akun/poin` (manual convert `5` pts → `Rp5.000`), `/akun/saldo` (`Berlaku sampai 1 Januari 2028`, `Dari 5 poin`, footer `© 2027 Shopkit`).
+  - Berdu's way (`use: 'balance'`, `autoBalance: true`, `when: 'paid'`): `Apps > Poin Loyalitas` (K5 amber refund note visible), `/akun/poin` (Saldo-only hides Rewards/Schedule tabs, existing `RD-7KLM8L` stays visible, history shows `Diubah jadi saldo Rp5.000` once & `Sisa X poin`), full-balance order `#270101000006` (paid immediately, auto-converted `5` pts → `Rp5.000`), part-balance order `#270101000007` (unpaid invoice `Sisa yang harus ditransfer Rp10.849`, then refunded `Rp52.000` = `saldo Rp50.000, uang Rp2.000`), `/akun/saldo` full history (`Rp55.000`), admin order detail & customer detail.
+- Minor cosmetic note spotted during screenshot review (not blocking): `CustomerBalanceCard.tsx` prints `"Pembayaran pesanan #..."` beneath `"Pembayaran pesanan · #..."`, whereas `/akun/saldo` already suppresses that duplicate auto-reason.
 
 ## Later steps
 
