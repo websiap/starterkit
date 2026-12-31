@@ -1,1 +1,5 @@
-export { default } from '@/features/shopkit/admin/PoPeriodReport'
+/** @jsxImportSource react */
+import { withAccess } from '@/features/shopkit/admin/RequireAccess'
+import Page from '@/features/shopkit/admin/PoPeriodReport'
+
+export default withAccess(Page)

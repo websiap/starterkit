@@ -23,7 +23,7 @@ describe('Paket B 16d part 2: admin UI visibility & pure helpers', () => {
 
     expect(menuTarget(viewOnly, '/admin/customer')).toBe('/admin/customer/redemption')
     expect(menuTarget(redeemOnly, '/admin/customer')).toBe('/admin/customer/redemption')
-    expect(menuTarget(editOnly, '/admin/customer')).toBe('/admin/customer/redemption')
+    expect(menuTarget(editOnly, '/admin/customer')).toBe('/admin/customer')
     expect(menuTarget(manageOnly, '/admin/app')).toBe('/admin/app/points')
     expect(menuTarget(manageOnly, '/admin/customer')).toBe('/admin/customer/redemption')
     expect(menuTarget(none, '/admin/app')).toBeNull()

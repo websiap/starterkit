@@ -12,7 +12,7 @@ import { FormPage } from '@/ui/FormPage'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { PERMISSION_GROUPS, withViews, type Permission, type StaffMember } from '../permissions'
+import { PERMISSION_GROUPS, requiredBy, withViews, type Permission, type StaffMember } from '../permissions'
 
 const SECTIONS = [...new Set(PERMISSION_GROUPS.map((g) => g.section))]
 const API = '/api/admin/shopkit/staff'
@@ -67,10 +67,15 @@ function Editor({ member }: { member: StaffMember }) {
               <legend className="sr-only">{group.label}</legend>
               <div className="mb-3 flex items-center justify-between gap-2"><p className="font-medium">{group.label}</p>
                 <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => set(keys, !all)}>{all ? 'Kosongkan' : 'Pilih semua'}</Button></div>
-              <div className={wide ? itemsClass : 'space-y-2.5'}>{group.items.map((item) => <label key={item.key} className="flex items-start gap-2.5 text-sm">
-                <Checkbox className="mt-0.5" checked={picked.includes(item.key)} onCheckedChange={(on) => set([item.key], on === true)} />
-                <span>{item.label}{'hint' in item && <span className="block text-xs text-muted-foreground">{item.hint}</span>}</span>
-              </label>)}</div>
+              <div className={wide ? itemsClass : 'space-y-2.5'}>{group.items.map((item) => {
+                const neededBy = requiredBy(picked, item.key)
+                const locked = neededBy.length > 0
+                return <label key={item.key} className="flex items-start gap-2.5 text-sm">
+                  <Checkbox className="mt-0.5" checked={picked.includes(item.key)} disabled={locked} onCheckedChange={(on) => set([item.key], on === true)} />
+                  <span>{item.label}{'hint' in item && <span className="block text-xs text-muted-foreground">{item.hint}</span>}
+                    {locked && <span className="block text-xs text-muted-foreground">Diperlukan oleh {neededBy.join(', ')}.</span>}</span>
+                </label>
+              })}</div>
             </fieldset>
           })}</div>
         </section>

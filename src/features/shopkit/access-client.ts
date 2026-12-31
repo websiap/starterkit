@@ -28,3 +28,5 @@ export const pointsOn = () => access.pointsOn === true
 export const pointsOpen = () => access.pointsOn === true || access.pointsOpen === true
 /** React hook so pages re-render right after toggling points or closing the last open redemption. */
 export const usePointsState = () => useSyncExternalStore(subscribe, () => `${pointsOn() ? 1 : 0}:${pointsOpen() ? 1 : 0}`)
+/** React hook returning the current access object, re-rendering after `loadAccess()` updates it. */
+export const useAccess = (): Access => useSyncExternalStore(subscribe, () => access)

@@ -1,8 +1,9 @@
 import { describe, expect, it, beforeEach } from 'vitest'
+import { env, runInDurableObject } from 'cloudflare:test'
 import type { Product } from './contract'
 import type { AdminOrder } from './order'
 import { productInput, readyStore } from './order.sample'
-import { menuTarget, pageAllowed, parseAccess, PERMISSIONS, routeAccess, withViews, type Access, type Permission, type StaffMember } from './permissions'
+import { menuTarget, pageAllowed, parseAccess, PERMISSIONS, requiredBy, routeAccess, withViews, type Access, type Permission, type StaffMember } from './permissions'
 import { accountSession, bootstrapAdmin, call, MULTIPLE_ADMINS } from '../../../tests/helpers'
 
 const API = '/api/admin/shopkit'
@@ -15,12 +16,49 @@ const adminRoutes = (() => {
   })
 })()
 
+const adminPageFiles = import.meta.glob('./routes/admin/**/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+
 describe('permissions', () => {
   it('has a rule for every admin route of shopkit, and none for the starter\'s', () => {
     const missing = adminRoutes.filter(({ method, path }) => routeAccess(method, path) === null).map(({ method, path }) => `${method} ${path}`)
     expect(adminRoutes.length).toBeGreaterThan(50)
     expect(missing).toEqual([])
     for (const path of ['/mcp', '/api/admin/users', '/api/admin/backup', `${API}/unknown`]) expect(routeAccess('GET', path)).toBeNull()
+  })
+
+  it('guards every non-redirect shopkit admin page route with withAccess and a rule in pageAllowed', () => {
+    const unguarded: string[] = []
+    const unmapped: string[] = []
+    const none: Access = { full: false, permissions: [] }
+    for (const [file, src] of Object.entries(adminPageFiles)) {
+      if (src.includes('Navigate')) continue
+      const path = '/admin/' + file.replace('./routes/admin/', '').replace(/\.tsx$/, '').replace(/\/index$/, '').replace(/\[\w+\]/g, 'X1')
+      const normalized = path === '/admin/index' ? '/admin' : path
+      if (!src.includes('withAccess(')) unguarded.push(normalized)
+      if (normalized !== '/admin' && pageAllowed(none, normalized)) unmapped.push(normalized)
+    }
+    expect(unguarded).toEqual([])
+    expect(unmapped).toEqual([])
+  })
+
+  it('enforces cross-group prerequisites, reports requiredBy labels, and checks dynamic admin pages', () => {
+    expect(withViews(['point.edit'])).toEqual(['customer.view', 'point.view', 'point.edit'])
+    const picked = withViews(['point.redeem', 'point.edit'])
+    expect(requiredBy(picked, 'point.view')).toEqual(['Proses penukaran hadiah', 'Ubah poin pelanggan'])
+    expect(requiredBy(picked, 'customer.view')).toEqual(['Ubah poin pelanggan'])
+    expect(requiredBy(picked, 'point.edit')).toEqual([])
+    expect(requiredBy(withViews(['point.redeem']), 'customer.view')).toEqual([])
+    expect(requiredBy(withViews(['customer.edit']), 'customer.view')).toEqual(['Tambah dan edit pelanggan'])
+
+    const onlyOrders: Access = { full: false, permissions: ['order.view'] }
+    expect(pageAllowed(onlyOrders, '/admin/order/list')).toBe(true)
+    expect(pageAllowed(onlyOrders, '/admin/order/detail/ORD-1')).toBe(true)
+    expect(pageAllowed(onlyOrders, '/admin/order/edit/ORD-1')).toBe(false)
+    expect(pageAllowed(onlyOrders, '/admin/customer')).toBe(false)
+    expect(pageAllowed(onlyOrders, '/admin/customer/C-001/detail')).toBe(false)
+    expect(pageAllowed(onlyOrders, '/admin/customer/redemption')).toBe(false)
+    expect(pageAllowed(onlyOrders, '/admin/staff')).toBe(false)
+    expect(pageAllowed(onlyOrders, '/admin/staff/2')).toBe(false)
   })
 
   it('adds the view an action needs, refuses unknown keys, and picks a menu\'s first open page', () => {
@@ -263,5 +301,23 @@ describe.skipIf(!MULTIPLE_ADMINS)('hak akses staf', () => {
     expect(await status('reports/sales?data=profit')).toBe(403)
     const sales = await (await call(`${API}/reports/sales`, { cookie: staff })).json<{ totals: { profit: number } }>()
     expect(sales.totals.profit).toBe(0)
+  })
+
+  it('leaves an existing staff row with point.edit without customer.view untouched until saved again', async () => {
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_i, { storage }) => {
+      storage.sql.exec(
+        'INSERT INTO shopkit_staff_access (user_id, permissions, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET permissions = excluded.permissions',
+        staffId, JSON.stringify(['point.view', 'point.edit']), Date.now(), 1,
+      )
+    })
+    const before = await (await call(`${API}/access`, { cookie: staff })).json<{ permissions: string[] }>()
+    expect(before.permissions).toEqual(['point.view', 'point.edit'])
+    expect(await status('customers')).toBe(403)
+
+    // Saving again through the API applies the new cross-group prerequisite.
+    await limit(['point.edit'])
+    const after = await (await call(`${API}/access`, { cookie: staff })).json<{ permissions: string[] }>()
+    expect(after.permissions).toEqual(['customer.view', 'point.view', 'point.edit'])
+    expect(await status('customers')).toBe(200)
   })
 })

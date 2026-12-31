@@ -79,12 +79,53 @@ export type StaffMember = { id: number; username: string; name: string; active: 
 
 export const can = (access: Access, ...any: Permission[]) => access.full || any.some((p) => access.permissions.includes(p))
 
-const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view', review: 'review.view', point: 'point.view' }
+export const NO_ACCESS_TEXT = 'Anda tidak punya akses untuk ini. Minta pemilik toko mengaturnya di Hak Akses.'
 
-/** Known permissions once each, in list order, with the `view` that any other permission of the same records needs. */
-export function withViews(keys: readonly unknown[]): Permission[] {
+const VIEWS: Record<string, Permission> = { order: 'order.view', product: 'product.view', customer: 'customer.view', discount: 'discount.view', po: 'po.view', review: 'review.view', point: 'point.view' }
+const EXTRA_REQUIRES: Partial<Record<Permission, readonly Permission[]>> = {
+  'point.edit': ['customer.view'],
+}
+
+const PERMISSION_LABELS = Object.fromEntries(
+  PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => [i.key, i.label])),
+) as Record<Permission, string>
+
+/** Direct prerequisites of `key`: its group's `view` permission plus any cross-group prerequisite. */
+export function prerequisites(key: Permission): readonly Permission[] {
+  const out: Permission[] = []
+  const view = VIEWS[key.split('.')[0]!]
+  if (view && view !== key) out.push(view)
+  for (const req of EXTRA_REQUIRES[key] ?? []) if (req !== key && !out.includes(req)) out.push(req)
+  return out
+}
+
+/** Labels of currently picked permissions that require `key` (so `key` stays ticked while they are on). */
+export function requiredBy(picked: readonly Permission[], key: Permission): string[] {
+  return PERMISSIONS
+    .filter((p) => p !== key && picked.includes(p) && prerequisites(p).includes(key))
+    .map((p) => PERMISSION_LABELS[p])
+}
+
+/** Known permissions once each, in list order, adding only same-group `view` (for reading existing stored rows). */
+export function withSameGroupViews(keys: readonly unknown[]): Permission[] {
   const set = new Set<unknown>(keys)
   for (const key of PERMISSIONS) if (set.has(key) && VIEWS[key.split('.')[0]!]) set.add(VIEWS[key.split('.')[0]!]!)
+  return PERMISSIONS.filter((p) => set.has(p))
+}
+
+/** Known permissions once each, in list order, with every prerequisite that any picked permission needs. */
+export function withViews(keys: readonly unknown[]): Permission[] {
+  const set = new Set<unknown>(keys)
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const key of PERMISSIONS) {
+      if (!set.has(key)) continue
+      for (const req of prerequisites(key)) {
+        if (!set.has(req)) { set.add(req); changed = true }
+      }
+    }
+  }
   return PERMISSIONS.filter((p) => set.has(p))
 }
 
@@ -213,10 +254,43 @@ const MENUS: Record<string, string[]> = {
   '/admin/app': ['/admin/app/checkoutLinks', '/admin/app/tracking', '/admin/app/googleShopping', '/admin/app/points'],
   '/admin/store': ['/admin/store/general', '/admin/store/payment', '/admin/store/shipping', '/admin/store/email', '/admin/store/whatsapp'],
 }
+// Dynamic sub-pages by pattern (`*` is one segment); checked after exact `PAGES` matches.
+const PAGE_PATTERNS: [pattern: string, access: RouteAccess][] = [
+  ['/admin/order/detail/*', ['order.view']],
+  ['/admin/order/edit/*', ['order.edit']],
+  ['/admin/order/fullfill/*', ['order.shipping']],
+  ['/admin/order/return/*', ['order.shipping']],
+  ['/admin/order/draft/new', ['order.create']],
+  ['/admin/order/draft/edit/*', ['order.create']],
+  ['/admin/product/new', ['product.create']],
+  ['/admin/product/edit/*', ['product.edit']],
+  ['/admin/product/detail/*', ['report.sales']],
+  ['/admin/product/bundle/*', ['product.bundle']],
+  ['/admin/product/bundle/edit/*', ['product.bundle']],
+  ['/admin/product/catalog/*', ['product.organize']],
+  ['/admin/product/catalog/edit/*', ['product.organize']],
+  ['/admin/customer/new', ['customer.edit']],
+  ['/admin/customer/*/detail', ['customer.view']],
+  ['/admin/customer/*/edit', ['customer.edit']],
+  ['/admin/discount/new', ['discount.edit']],
+  ['/admin/discount/edit/*', ['discount.edit']],
+  ['/admin/po/new', ['po.manage']],
+  ['/admin/po/edit/*', ['po.manage']],
+  ['/admin/po/detail/*', ['po.view']],
+  ['/admin/po/report/*', ['po.report']],
+  ['/admin/design/page/new', ['design.pages']],
+  ['/admin/design/page/edit/*', ['design.pages']],
+  ['/admin/staff', 'full'],
+  ['/admin/staff/*', 'full'],
+]
 /** Whether a page is open to this access; one not listed (Staf, Backup, Hak Akses) needs full access. */
 export function pageAllowed(access: Access, path: string): boolean {
-  const need = PAGES[path]
-  return access.full || need === 'staff' || (Array.isArray(need) && can(access, ...need))
+  if (access.full) return true
+  const normalized = path.length > 1 ? path.replace(/\/+$/, '') : path
+  const need = Object.hasOwn(PAGES, normalized)
+    ? PAGES[normalized]!
+    : PAGE_PATTERNS.find(([pattern]) => matches(pattern, normalized))?.[1]
+  return need === 'staff' || (Array.isArray(need) && can(access, ...need))
 }
 /** The page a sidebar entry opens: its first open one, or null when none is. */
 export const menuTarget = (access: Access, path: string): string | null =>

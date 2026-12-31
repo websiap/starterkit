@@ -66,7 +66,7 @@ describe('16d part 1: permissions, TC-30, TC-62, privacy, pacing, refund preview
     expect(PERMISSIONS).toContain('point.edit')
     expect(PERMISSIONS).toContain('point.manage')
     expect(withViews(['point.redeem'])).toEqual(['point.view', 'point.redeem'])
-    expect(withViews(['point.edit'])).toEqual(['point.view', 'point.edit'])
+    expect(withViews(['point.edit'])).toEqual(['customer.view', 'point.view', 'point.edit'])
     expect(withViews(['point.manage'])).toEqual(['point.view', 'point.manage'])
 
     const s = await poShop()

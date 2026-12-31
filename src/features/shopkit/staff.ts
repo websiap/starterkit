@@ -1,8 +1,8 @@
 // Hak akses staf (Durable Object only): each staff account's permissions. An account without a row has full access.
-import { FULL_ACCESS, withViews, type Access, type StaffMember } from './permissions'
+import { FULL_ACCESS, withSameGroupViews, type Access, type StaffMember } from './permissions'
 
 type Row = { id: number; username: string; display_name: string | null; active: number; permissions: string | null }
-const parsed = (json: string): Access => ({ full: false, permissions: withViews(JSON.parse(json) as unknown[]) })
+const parsed = (json: string): Access => ({ full: false, permissions: withSameGroupViews(JSON.parse(json) as unknown[]) })
 
 /**
  * What a staff account may do now. The store always has someone with full access: when the last such account is gone

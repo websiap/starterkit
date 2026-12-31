@@ -6,9 +6,9 @@ import type { AdminRequest } from '@/server/plugin'
 import type { Env } from '@/server/types'
 import type { Product } from './contract'
 import type { AdminOrder } from './order'
-import { can, routeAllowed, type Access, type Permission } from './permissions'
+import { can, NO_ACCESS_TEXT, routeAllowed, type Access, type Permission } from './permissions'
 
-export const NO_ACCESS = 'Anda tidak punya akses untuk ini. Minta pemilik toko mengaturnya di Hak Akses.'
+export const NO_ACCESS = NO_ACCESS_TEXT
 
 export async function adminAccess(env: Cloudflare.Env, user: AuthUser, { method, path }: AdminRequest): Promise<string | null> {
   return routeAllowed(await database(env).shopkitStaffAccess(user.id) as Access, method, path) ? null : NO_ACCESS
