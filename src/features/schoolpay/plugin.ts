@@ -27,10 +27,10 @@ const plugin = definePlugin({
     schoolpayOnboarding: read(({ sql }: RpcContext, userId: number) => onboarding.onboardingOf(sql, userId)),
     schoolpayOnboardingFinish: write(({ sql }: RpcContext, userId: number) => onboarding.finishOnboarding(sql, userId)),
     schoolpayOnboardingHide: write(({ sql }: RpcContext, userId: number) => onboarding.hideSetup(sql, userId)),
-    schoolpayDemoStart: write(({ storage, env }: RpcContext, userId: number, input: unknown) => onboarding.startDemo(storage, env.AUTH_PEPPER, userId, input)),
+    schoolpayDemoStart: write(({ storage, env }: RpcContext, userId: number, token: string | null, input: unknown) => onboarding.startDemo(storage, env.AUTH_PEPPER, userId, token, input)),
     schoolpayDemoBatch: write(({ sql }: RpcContext, userId: number, input: unknown) => onboarding.demoBatch(sql, userId, input)),
     schoolpayDemoFinish: write(({ sql }: RpcContext, userId: number) => onboarding.finishDemo(sql, userId)),
-    schoolpayReset: write(({ storage, env }: RpcContext, userId: number, input: unknown) => onboarding.resetSchool(storage, env.AUTH_PEPPER, userId, input)),
+    schoolpayReset: write(({ storage, env }: RpcContext, userId: number, token: string | null, input: unknown) => onboarding.resetSchool(storage, env.AUTH_PEPPER, userId, token, input)),
 
     schoolpayYearList: read(({ sql }: RpcContext, userId: number) => masters.listYears(sql, userId)),
     schoolpayYearCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => masters.createYear(sql, userId, input)),

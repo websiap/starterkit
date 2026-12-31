@@ -1,4 +1,4 @@
-import { activeAccount, verifyPassword } from '@/features/auth/server'
+import { administrator, confirmAdmin, sessionHash } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/read'
 import { allow } from './access'
 import { writeAudit } from './audit'
@@ -83,12 +83,12 @@ export function hideSetup(sql: SqlStorage, userId: number): { success: true } | 
   return { success: true }
 }
 
-/** The signed-in account's own password, retyped. Null when it matches. */
-async function passwordProblem(sql: SqlStorage, pepper: string, userId: number, password: unknown): Promise<SchoolpayError | null> {
-  const account = activeAccount(sql, userId)
-  const ok = typeof password === 'string' && password.length > 0 && password.length <= 128 && account
-    ? (await verifyPassword(password, account.passwordHash, pepper)).ok : false
-  return ok ? null : invalid('Kata sandi salah.', { password: 'Kata sandi salah.' })
+/** The signed-in bendahara's own password, retyped; shares the starter's per-session attempt limit (`confirmAdmin`). */
+async function passwordProblem(storage: Storage, pepper: string, hash: string | null, password: unknown): Promise<SchoolpayError | null> {
+  const refused = await confirmAdmin(storage, pepper, hash, password)
+  if (!refused) return null
+  return refused.status === 400 ? { error: refused.error, status: 400, errors: { password: refused.error } }
+    : { error: refused.error, status: refused.status as SchoolpayError['status'] }
 }
 
 /**
@@ -96,14 +96,17 @@ async function passwordProblem(sql: SqlStorage, pepper: string, userId: number, 
  * seed for the demo accounts. Only on an empty school. Always the small seed: the five-year one writes more rows than
  * Cloudflare's free daily quota (SPEC 13.2).
  */
-export async function startDemo(storage: Storage, pepper: string, userId: number, value: unknown): Promise<{ ok: true } | SchoolpayError> {
+export async function startDemo(storage: Storage, pepper: string, userId: number, token: string | null, value: unknown): Promise<{ ok: true } | SchoolpayError> {
   const sql = storage.sql
   const input = asRecord(value)
-  const problem = await passwordProblem(sql, pepper, userId, input?.password)
+  const hash = await sessionHash(token)
+  const problem = await passwordProblem(storage, pepper, hash, input?.password)
+  if (problem) return problem
   return storage.transactionSync(() => {
+    const current = administrator(sql, hash)
+    if ('error' in current) return { error: current.error, status: current.status as SchoolpayError['status'] }
     const actor = allow(sql, userId, 'bendahara')
     if (isError(actor)) return actor
-    if (problem) return problem
     if (hasYear(sql) || hasTransactions(sql)) return conflict('Data contoh hanya bisa dibuat pada sekolah yang masih kosong. Reset dulu bila perlu.')
     sql.exec(`INSERT INTO schoolpay_state (key, value) VALUES ('demo', 'running'), ('demo_started_at', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
       ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
@@ -162,14 +165,17 @@ const SCHOOL_TABLES = [
  * moved. Deletes the school's data, guardian accounts and (with sample data) the cashier accounts the seed made; keeps
  * the bendahara, earlier cashiers and every setting. Returns the proof files the route then deletes from R2.
  */
-export async function resetSchool(storage: Storage, pepper: string, userId: number, value: unknown): Promise<{ proofKeys: string[] } | SchoolpayError> {
+export async function resetSchool(storage: Storage, pepper: string, userId: number, token: string | null, value: unknown): Promise<{ proofKeys: string[] } | SchoolpayError> {
   const sql = storage.sql
   const input = asRecord(value)
-  const problem = await passwordProblem(sql, pepper, userId, input?.password)
+  const hash = await sessionHash(token)
+  const problem = await passwordProblem(storage, pepper, hash, input?.password)
+  if (problem) return problem
   return storage.transactionSync(() => {
+    const current = administrator(sql, hash)
+    if ('error' in current) return { error: current.error, status: current.status as SchoolpayError['status'] }
     const actor = allow(sql, userId, 'bendahara')
     if (isError(actor)) return actor
-    if (problem) return problem
     if (input?.confirm !== RESET_WORD) return invalid(`Ketik ${RESET_WORD} untuk melanjutkan.`, { confirm: `Ketik ${RESET_WORD}.` })
     if (!resettable(sql)) return conflict('Reset tidak tersedia: sudah ada transaksi sungguhan. Catatan keuangan tidak pernah dihapus.')
     const demo = demoState(sql)

@@ -33,7 +33,7 @@ export type DemoBatchOp = { pay: Record<string, unknown>; voidReason?: string } 
 export const DEMO_BATCH_MAX = 250
 
 /** The error shape every server function returns; `reply()` in http.ts turns it into a JSON error. */
-export type SchoolpayError = { error: string; status: 400 | 403 | 404 | 409; /** Field messages of a 400 for a form. */ errors?: Record<string, string> }
+export type SchoolpayError = { error: string; status: 400 | 401 | 403 | 404 | 409 | 429; /** Field messages of a 400 for a form. */ errors?: Record<string, string> }
 
 export const isError = (value: unknown): value is SchoolpayError =>
   !!value && typeof value === 'object' && 'error' in value && 'status' in value

@@ -212,7 +212,8 @@ without fear. Decided with the user in three rounds (private artifact https://cl
   screen notes that making and resetting sample data uses about half of Cloudflare's free daily write quota (100,000
   rows). The five-year seed of `bun run seed` writes about 170,000 rows, more than the free quota in one go, so it stays
   a local tool (decided 2026-12-06, after a test deploy ran out of quota). The bendahara
-  retypes their password; the demo cashier `kasir1` and the demo guardian `0812 0000 0001` get that password and must
+  retypes their password (checked with the starter's `confirmAdmin`, sharing the per-session limit of §13.3); the demo
+  cashier `kasir1` and the demo guardian `0812 0000 0001` get that password and must
   change it at their first sign-in.
 - The seed runs in the bendahara's browser through the app's own API (the same `seedDemo` as `bun run seed`), with a
   progress bar; the tab must stay open. It does not change the school profile. Its payments and savings entries go in
@@ -229,7 +230,10 @@ without fear. Decided with the user in three rounds (private artifact https://cl
 - The one exception to "financial records are never edited or deleted". Bendahara only, and only while the data is sample
   data or the school has no transaction yet: no cashier payment (voided ones count), no savings entry, no guardian
   transfer request.
-- Guards: the bendahara retypes their password and types `RESET`.
+- Guards: the bendahara retypes their password (checked with the starter's `confirmAdmin`: 5 wrong tries block that
+  session for up to 15 minutes with `429`, shared with sample data and admin confirmation; a right password clears the
+  count and never locks the account out; a bendahara without a password gets `403` explaining how to set one) and types
+  `RESET`.
 - Deletes, in one write: every academic year, class, student, payment type, invoice, transaction, savings entry,
   scholarship and category, transfer request (and its proof file in R2, after the write), counter, payment method other
   than the three built-in ones (re-created), the audit log, guardian accounts, and with sample data the cashier accounts

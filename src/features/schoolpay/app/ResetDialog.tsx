@@ -1,10 +1,12 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
+import { NO_OWN_PASSWORD } from '@/features/auth/contract'
+import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Input } from '@/ui/components/input'
-import { queryClient, request } from '@/ui/shared'
+import { queryClient, request, type Workspace } from '@/ui/shared'
 import { RESET_WORD } from '../contract'
 import { Field } from './fields'
 import { ME_URL, loadMe } from './me'
@@ -32,12 +34,14 @@ export async function afterReset(navigate: (to: string) => void) {
  */
 export function ResetDialog({ demo, onClose }: { demo: boolean; onClose: () => void }) {
   const navigate = useNavigate()
+  const outlet = useOutletContext<Workspace | null>()
+  const noPassword = outlet?.user?.has_password === false
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   return (
     <FormDialog title={demo ? 'Hapus data contoh' : 'Mulai ulang dari awal'} destructive
       description={demo ? 'Semua data contoh dihapus, lalu panduan awal dimulai lagi untuk mengisi data asli sekolah.' : 'Semua data yang sudah diisi dihapus, lalu panduan awal dimulai lagi. Hanya bisa selama belum ada transaksi.'}
-      submit="Hapus dan mulai ulang" busyLabel="Menghapus…" canSubmit={password.length > 0 && confirm === RESET_WORD} onClose={onClose}
+      submit="Hapus dan mulai ulang" busyLabel="Menghapus…" canSubmit={!noPassword && password.length > 0 && confirm === RESET_WORD} onClose={onClose}
       onSubmit={async () => {
         await request(RESET_URL, 'POST', { password, confirm })
         toast.success(demo ? 'Data contoh dihapus. Silakan mulai dengan data asli.' : 'Data sekolah dihapus. Silakan mulai lagi.')
@@ -54,9 +58,13 @@ export function ResetDialog({ demo, onClose }: { demo: boolean; onClose: () => v
           <p className="text-muted-foreground">Akun bendahara, akun kasir yang dibuat sendiri, profil sekolah, dan semua pengaturan.</p>
         </div>
       </div>
-      <Field label="Kata sandi Anda" htmlFor="reset-password">
-        <Input id="reset-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
-      </Field>
+      {noPassword ? (
+        <Alert role="note"><AlertDescription>{NO_OWN_PASSWORD}</AlertDescription></Alert>
+      ) : (
+        <Field label="Kata sandi Anda" htmlFor="reset-password">
+          <Input id="reset-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+        </Field>
+      )}
       <Field label={<>Ketik <span className="font-mono font-semibold">{RESET_WORD}</span> untuk melanjutkan</>} htmlFor="reset-confirm">
         <Input id="reset-confirm" autoComplete="off" value={confirm} onChange={e => setConfirm(e.target.value)} required />
       </Field>

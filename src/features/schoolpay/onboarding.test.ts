@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { PASSWORD, call } from '../../../tests/helpers'
+import { NO_OWN_PASSWORD } from '@/features/auth/contract'
+import { NO_PASSWORD } from '@/features/auth/server'
+import { PASSWORD, call, cookieOf } from '../../../tests/helpers'
 import type { Me, PaymentMethod, Receipt, SetupStatus } from './contract'
 import { migrations } from './migrations'
 import { SeedError, seedDemo, type Send } from './seed'
@@ -162,4 +164,59 @@ describe('reset', () => {
     // The audit log is append-only again.
     await expect(withSql(sql => sql.exec('DELETE FROM schoolpay_audit'))).rejects.toThrow(/append-only/)
   }, 120_000)
+
+  it('limits wrong password attempts per session across sample data and reset, keeps counts on refusal, and never locks out a right password', async () => {
+    const s = await setup()
+    const demo = (password: string, cookie = s.admin) => s.send('POST', '/api/schoolpay/onboarding/demo', { password }, cookie)
+    const reset = (body: unknown, cookie = s.admin) => s.send('POST', '/api/schoolpay/onboarding/reset', body, cookie)
+    const loginAgain = async () => cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'owner', password: PASSWORD } }))
+
+    // Empty password returns 400 with field error and does not count as an attempt.
+    const missing = await demo('')
+    expect(missing.status).toBe(400)
+    expect((await missing.json<{ errors?: { password?: string } }>()).errors?.password).toBeTruthy()
+
+    // Five wrong attempts across demo and reset (including a reset refused for wrong confirm word) lock that session.
+    for (let i = 0; i < 3; i++) {
+      const r = await demo('salah-sekali-12345')
+      expect(r.status).toBe(400)
+      expect((await r.json<{ errors?: { password?: string } }>()).errors?.password).toBeTruthy()
+    }
+    for (let i = 0; i < 2; i++) {
+      const r = await reset({ password: 'salah-sekali-12345', confirm: 'reset' })
+      expect(r.status).toBe(400)
+      expect((await r.json<{ errors?: { password?: string } }>()).errors?.password).toBeTruthy()
+    }
+    const blockedDemo = await demo(PASSWORD)
+    expect(blockedDemo.status).toBe(429)
+    expect((await blockedDemo.json<{ error: string }>()).error).toMatch(/Terlalu banyak percobaan/)
+    const blockedReset = await reset({ password: PASSWORD, confirm: 'RESET' })
+    expect(blockedReset.status).toBe(429)
+
+    // A new session starts fresh; 4 wrong attempts then a right password on a refused action clears the count.
+    const second = await loginAgain()
+    for (let i = 0; i < 4; i++) expect((await reset({ password: 'salah-sekali-12345', confirm: 'RESET' }, second)).status).toBe(400)
+    expect((await reset({ password: PASSWORD, confirm: 'wrong-word' }, second)).status).toBe(400)
+    expect((await demo('salah-sekali-12345', second)).status).toBe(400)
+
+    // A right password on a non-empty school (refused 409) never locks out, while wrong ones still count.
+    await s.send('POST', '/api/schoolpay/years', { startYear: 2026 })
+    const third = await loginAgain()
+    for (let i = 0; i < 6; i++) expect((await demo(PASSWORD, third)).status).toBe(409)
+    for (let i = 0; i < 5; i++) expect((await demo('salah-sekali-12345', third)).status).toBe(400)
+    expect((await demo(PASSWORD, third)).status).toBe(429)
+
+    // A bendahara without a password (Google-only login) gets a clear 403 explanation, not "Kata sandi salah".
+    const ownerId = await userIdOf('owner')
+    await withSql(sql => sql.exec('UPDATE users SET password_hash = ? WHERE id = ?', NO_PASSWORD, ownerId))
+    await withSql(sql => sql.exec('DELETE FROM auth_attempts'))
+    const noPwDemo = await demo('apa-saja-123456', third)
+    expect(noPwDemo.status).toBe(403)
+    expect((await noPwDemo.json<{ error: string }>()).error).toBe(NO_OWN_PASSWORD)
+    const noPwReset = await reset({ password: 'apa-saja-123456', confirm: 'RESET' }, third)
+    expect(noPwReset.status).toBe(403)
+    expect((await noPwReset.json<{ error: string }>()).error).toBe(NO_OWN_PASSWORD)
+    expect(NO_OWN_PASSWORD).toMatch(/bendahara/i)
+    expect(NO_OWN_PASSWORD).toMatch(/Pengguna/)
+  })
 })

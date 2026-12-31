@@ -1,15 +1,16 @@
 /** @jsxImportSource react */
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import { Check, ChevronLeft, ChevronRight, ClipboardPaste, Database, FlaskConical, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { NO_OWN_PASSWORD } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
-import { RequestError, request } from '@/ui/shared'
+import { RequestError, request, type Workspace } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { RESET_WORD, type SetupStatus } from '../contract'
 import { SeedError, seedDemo, type Send } from '../seed'
@@ -194,6 +195,8 @@ const browserSend: Send = async (method, path, body, allow = []) => {
  */
 function DemoStart({ retry, onStart, onBack, onRestart }: { retry: boolean; onStart: () => void; onBack?: () => void; onRestart: () => void }) {
   const navigate = useNavigate()
+  const outlet = useOutletContext<Workspace | null>()
+  const noPassword = outlet?.user?.has_password === false
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [run, setRun] = useState<{ fraction: number; line: string } | null>(null)
@@ -244,17 +247,21 @@ function DemoStart({ retry, onStart, onBack, onRestart }: { retry: boolean; onSt
         <p className="text-muted-foreground">Catatan kuota: membuat data contoh lalu menghapusnya memakai sekitar setengah kuota tulis harian paket gratis Cloudflare (100.000 baris per hari). Sebaiknya lakukan sekali saja dalam sehari.</p>
       </div>
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); void start() }}>
-        <Field label="Kata sandi Anda" htmlFor="demo-password" hint="Untuk memastikan ini Anda. Akun contoh kasir1 dan wali 0812 0000 0001 memakai kata sandi yang sama dan wajib menggantinya saat pertama masuk.">
-          <Input id="demo-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
-        </Field>
+        {noPassword ? (
+          <Alert role="note"><AlertDescription>{NO_OWN_PASSWORD}</AlertDescription></Alert>
+        ) : (
+          <Field label="Kata sandi Anda" htmlFor="demo-password" hint="Untuk memastikan ini Anda. Akun contoh kasir1 dan wali 0812 0000 0001 memakai kata sandi yang sama dan wajib menggantinya saat pertama masuk.">
+            <Input id="demo-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+          </Field>
+        )}
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
         <div className="flex flex-wrap items-center gap-2 border-t pt-4">
           {onBack && <Button type="button" variant="ghost" onClick={onBack}><ChevronLeft />Kembali</Button>}
-          {retry && <Button type="button" variant="outline" disabled={!password} onClick={() => void (async () => {
+          {retry && <Button type="button" variant="outline" disabled={noPassword || !password} onClick={() => void (async () => {
             try { await browserSend('POST', RESET_URL, { password, confirm: RESET_WORD }); await afterReset(navigate); onRestart() } catch (failure) { setError(failure instanceof Error ? failure.message : 'Gagal menghapus.') }
           })()}>Hapus, mulai dengan data asli</Button>}
           <span className="flex-1" />
-          <Button type="submit" className="ml-auto" disabled={!password}>{retry || started ? 'Hapus dan buat lagi' : 'Buat data contoh'}<ChevronRight /></Button>
+          <Button type="submit" className="ml-auto" disabled={noPassword || !password}>{retry || started ? 'Hapus dan buat lagi' : 'Buat data contoh'}<ChevronRight /></Button>
         </div>
       </form>
     </section>
