@@ -141,7 +141,7 @@ const retiringWarnings = (read: Read) => {
 /** What is set now, and the button that opens the form. Without `onEdit` it is only to be read. */
 export function SectionCard({ id, read, onEdit, children }: { id: SectionId; read: Read; onEdit?: () => void; children?: ReactNode }) {
   const { title, description, icon: Icon, rows } = SECTIONS[id]
-  const warnings = id === 'koneksi' && onEdit ? Object.values(retiringWarnings(read)).filter(Boolean) : []
+  const warnings = id === 'koneksi' && onEdit ? Object.entries(retiringWarnings(read)).filter(([, warning]) => warning !== null) : []
   return (
     <section aria-labelledby={`agen-${id}`} className="flex flex-col gap-4 rounded-lg border bg-card p-5">
       <div className="flex items-start justify-between gap-3">
@@ -162,10 +162,10 @@ export function SectionCard({ id, read, onEdit, children }: { id: SectionId; rea
           </div>
         ))}
       </dl>
-      {warnings.map(w => (
-        <p key={w!.model} role="alert" className="flex items-start gap-2 text-sm text-warning">
+      {warnings.map(([tier, warning]) => (
+        <p key={tier} role="alert" className="flex items-start gap-2 text-sm text-warning">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 break-words">{w!.message}</span>
+          <span className="min-w-0 break-words">{warning!.message}</span>
         </p>
       ))}
       {children && <div className="mt-auto space-y-3 pt-1 text-xs text-muted-foreground">{children}</div>}
