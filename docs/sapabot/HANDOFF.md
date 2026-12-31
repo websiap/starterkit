@@ -5,7 +5,12 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/sapabot/SPEC.md`, and `docs/sa
 ## Where the work stands (2026-12-31)
 
 - **Branch and worktree**: `usecase/sapabot` at `../websiap-starterkit-sapabot`.
-- **0.1.7** is prepared locally (not tagged yet; no GitHub Release, no deploy). It holds:
+- **0.1.8** is prepared locally (not tagged yet; no GitHub Release, no deploy). It holds:
+  - AI replies that return no text (for example when thinking uses the token budget) or exhaust all tool rounds are now treated as failures in `SapabotAgent` (`agent/turn.ts`, `agent/agent.ts`): the apology and menu are sent, tokens and cost still count, and `Uji Bot` (`/app/agent/uji`, `playground.ts`) displays why no text reply came back.
+  - Failed AI turns (`answerWithoutAi` with `failed: true`) and failed ordinary outgoing replies (immediate refusals via `agent.ts` and late WhatsApp delivery reports via `delivery.ts`, excluding campaigns which Riwayat Kampanye already lists) open one ticket through `openTicket` and alert the owner once, guarded by `conv.open_ticket_id` so outages never flood the owner with duplicate tickets or alerts.
+  - The Inbox conversation list shows `Gagal terkirim` or `Belum pasti terkirim` when the newest outgoing message failed or may not have arrived (`last_send_state`, indexed by `idx_sb_msg_conv_created`), clearing when a later outgoing message succeeds or is reported as delivered.
+  - No new migrations (still `sapabot_0001` to `sapabot_0012`). No starter changes since `sapabot/v0.1.7`.
+- **0.1.7** is released: `sapabot/v0.1.7` on `92f449ff2e`. It holds:
   - Prefixed model ID compatibility for OpenAI-compatible services (OpenRouter, LiteLLM, custom proxies): `bareModelName` (`src/features/sapabot/pricing.ts`) strips routing prefixes and lowercases for `modelRequestOptions` (`src/features/sapabot/agent/client.ts`) and built-in rate fallback (`ratesForModel`: custom full name -> built-in full name -> built-in bare name, plus dot-to-hyphen fallback for `claude-*` names so `anthropic/claude-haiku-5.5` and `anthropic/claude-sonnet-4.6` resolve their rates while GPT/Grok keep dots). The model ID sent in the request stays exactly as typed; unknown models keep the legacy request shape; `retiringOpenAiModel` still applies only to the official OpenAI address. Strict Claude 4.7+/5+/Fable rules (including dot-form `4.7`/`5.5`) now also apply on the OpenAI-compatible road, and the `Model hemat (opsional)` / `Model pintar (opsional)` hints in Agen Saya > Koneksi AI say to write the model name exactly as used by the OpenAI-compatible service with examples (`openai/gpt-6-luna` / `openai/gpt-6-sol`). Not tried with a real AI API key (mocked answers only).
   - Starter changes from `main` `6b4ecd1ac9` (PR #46): `min-w-0` on `SidebarInset` to stop wide pages from overflowing sideways; starter UI/API texts respect `roleLabels` (`Pemilik` / `Tim CS`), `nav.rename`, and disabled `notes` (MCP write notice no longer mentions notes).
   - No new migrations (still `sapabot_0001` to `sapabot_0012`).
@@ -56,7 +61,7 @@ Waiting for the user: corrections to the example texts in `niche-examples.ts`.
 - **Seen, not fixed**:
   - Photos from WhatsApp Cloud API and GOWA cannot be opened in the Inbox; the AI sees no picture at all.
   - WhatsApp Cloud API and GOWA are saved without a check; the page says so.
-  - A failure that WhatsApp reports later alerts nobody: staff see it when they open the conversation or Riwayat Kampanye. The list of the Inbox shows no mark, and Kampanye does not refresh by itself.
+  - Kampanye does not refresh by itself after a late WhatsApp delivery report.
   - A conversation that began with a hidden number keeps showing `Nomor disembunyikan` when the number shows up later.
   - A message that may have arrived cannot be sent again with the same campaign code, also when the owner knows that it did not arrive: only by hand from the Inbox, or with a new code.
   - A follow-up that the AI could not write three times is only logged: there is no text to show.
