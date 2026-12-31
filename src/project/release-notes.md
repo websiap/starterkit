@@ -3,14 +3,13 @@ Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the 
 ## 0.3.2
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.3.1.
 
-Server, hak akses, riwayat sesi, rekaman, dan peringatan Anda tidak berubah. Jika ada server dengan agent lebih lama dari 0.2.0, selesaikan pekerjaan di semua terminalnya dulu karena terminal itu ditutup saat aplikasi diperbarui. Terminal di server dengan agent 0.2.0 tetap berjalan dan tersambung lagi setelah pembaruan.
+Selesaikan dulu pekerjaan di semua terminal. Terminal di server dengan agent yang lebih lama dari 0.2.0, atau yang dibuka sebelum versi 0.3.1, ditutup saat aplikasi diperbarui.
 
-- Menambah admin, menjadikan seseorang admin, dan mengganti kata sandi admin di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun admin. Aturan ini bisa dimatikan di Pengaturan, bagian Akun & Login. Mematikan aturan ini juga meminta kata sandi Anda.
+Server, hak akses, riwayat sesi, rekaman, dan peringatan Anda tidak berubah. Agent di server tidak perlu diperbarui kalau sudah versi 0.2.0.
+
+- Menambah admin, menjadikan seseorang admin, dan mengganti kata sandi admin di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun admin. Aturan ini bisa dimatikan di Pengaturan, bagian Akun & Login. Mematikannya juga meminta kata sandi Anda.
 - Salah mengisi kata sandi lama berkali-kali saat menggantinya sekarang dibatasi.
-- Pencarian dan filter di tabel Pengguna tidak lagi saling membatalkan saat diubah dengan cepat.
-- Tombol Atur ulang di tabel Pengguna sekarang ikut mengosongkan kotak pencarian.
-
-Agent di server tidak perlu diperbarui kalau sudah versi 0.2.0.
+- Pencarian dan filter di tabel Pengguna tidak lagi saling membatalkan saat diubah dengan cepat. Tombol "Atur ulang" juga membersihkan teks pencarian yang belum selesai dikirim.
 
 ## 0.3.1
 Sebelum memperbarui:
