@@ -1,5 +1,20 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.1.8
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.7.
+
+Memori, ruang, dokumen, relasi, Daftar Tolak, dan kunci API Anda tidak berubah. Koneksi MCP yang sudah aktif tetap bisa dipakai.
+
+- Menambah admin, menjadikan seseorang admin, dan mengganti kata sandi admin di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun admin. Aturan ini bisa dimatikan di Pengaturan, bagian Akun & Login.
+- Salah mengisi kata sandi lama berkali-kali saat menggantinya sekarang dibatasi.
+- Pencarian dan filter di halaman Memori dan Pengguna tidak lagi saling membatalkan saat diubah dengan cepat. Tombol "Atur ulang" juga membersihkan teks pencarian yang belum selesai dikirim.
+
+Kalau Anda menghubungkan aplikasi AI:
+- Halaman Koneksi MCP sekarang berisi cara memasang untuk setiap aplikasi AI yang diizinkan admin.
+- Token bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun untuk token yang hanya membaca.
+- Tombol "Buat token" muncul setelah admin mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
+- Claude Code dan Codex sekarang tampil dengan namanya sendiri di daftar koneksi.
+
 ## 0.1.7
 Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu dari menu Backup.
 
