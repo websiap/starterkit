@@ -114,7 +114,7 @@ The links have a PK over both columns: 0–10 teachers, 1–20 classes, 0–10 r
 
 ### `jadwal_link`
 
-One row: `code` (16 random characters), `enabled`.
+One row: `code` (16 random characters), `enabled`. It is made, switched on, when a timetable is published for the first time.
 
 ## 4. First run and settings
 
@@ -153,7 +153,7 @@ Rules for all lists:
 - A missing code is made from the name, and can be changed.
 - **Import** by pasting cells or from `.xlsx`, both through the same preview: rows new, changed, or wrong before anything is saved. A known code updates its row. Every row is saved or none; wrong rows can be left out only by saying so. An empty cell leaves what is there.
 - "Nama wajib diisi.", "Nama sudah dipakai: {name}.", "Kode sudah dipakai: {code}.", "Pola jam \"{name}\" tidak ada."
-- A teacher or room that a lesson of this term uses cannot be deleted: "{name} masih dipakai di {n} pelajaran." A record that only another term uses goes out of use (`active` 0): it stays in that term and leaves the lists of the others, and adding its name brings it back. A subject or class is deleted with its lessons, after a question that has the count; it is refused when the published timetable of the term has them.
+- A teacher or room that a lesson of this term uses cannot be deleted: "{name} masih dipakai di {n} pelajaran." A record that only another term uses goes out of use (`active` 0): it stays in that term and leaves the lists of the others, and adding its name brings it back. A subject or class is deleted with its lessons, after a question that has the count; it is refused when the published timetable of the term has them: "{name} masih ada di jadwal yang terbit. Kosongkan jamnya dan terbitkan jadwal baru dulu, baru {name} bisa dihapus."
 - A pattern that a class uses cannot be deleted: "Pola jam ini masih dipakai {n} kelas."
 
 ## 6. Unavailable times
@@ -251,21 +251,23 @@ Screen **Papan**, for one draft: days and periods across, classes down. Other vi
 
 ## 11. Drafts and publishing
 
-Screen **Jadwal**: the published timetable and the drafts of the term, each with blocks not placed, lessons without a teacher, conflicts, and empty periods of classes and teachers side by side, so the better one can be chosen. Rename, copy, delete, compare two (lessons that differ).
+Screen **Jadwal**: the published timetable and the drafts of the term, each with blocks not placed, lessons without a teacher, conflicts, and empty periods of classes and teachers side by side, so the better one can be chosen. Rename, copy, delete, and the link. The archive only names its timetables; each opens on the board, to look at.
 
-- **Terbitkan** archives the timetable that was published in the term, in the same write. Refused with conflicts: "Masih ada {n} bentrok. Selesaikan dulu di papan." With blocks not placed it asks: "{n} pertemuan belum mendapat tempat. Tetap terbitkan?" and the same for lessons without a teacher (a block is a "pertemuan" in the UI, a lesson a "pelajaran"). Afterwards the page says who can see it now, with the public link, Cetak, and Excel.
-- A published timetable cannot be changed: it is copied to a new draft and published again.
+- **Bandingkan** puts two of them side by side: their numbers, and the lessons that differ in time, room, or teacher, for all classes or one. Blocks of a lesson with the same length are alike.
+
+- **Terbitkan** archives the timetable that was published in the term, in the same write. Refused with conflicts: "Masih ada {n} bentrok. Selesaikan dulu di papan." With blocks not placed it asks: "{n} pertemuan belum mendapat tempat. Tetap terbitkan?" and the same for lessons without a teacher (a block is a "pertemuan" in the UI, a lesson a "pelajaran"). The question has the numbers of that moment; when the data changed since, publishing is refused and asked again. Afterwards the page says who can see it now, with the public link, Cetak, and Excel.
+- A published timetable cannot be changed: it is copied to a new draft and published again. The board shows it without the tools, with the data of the day it was published.
 - **Jadikan draf** also works for an archived one. Lessons that no longer exist are left out, and the app says how many.
 - The published timetable cannot be deleted: "Jadwal yang terbit tidak bisa dihapus."
 - "Paling banyak 30 draf per semester. Hapus yang tidak dipakai."
 
 ## 12. Showing, printing, exporting
 
-- **Public link** `/j/<code>`: the published timetable of the active term; choose a class, teacher, or room; opens on today and is made for phones. Not indexed by search engines. An admin turns it off or renews it, and the old address then answers 404. Without a published timetable: "Jadwal belum diterbitkan."
+- **Public link** `/j/<code>`: the published timetable of the active term; choose a class, teacher, or room, by name or by searching; opens on today by the clock of the phone, marks the lesson that is on now, and remembers the choice on that phone. A wide screen shows the whole week. A member sees the same page after signing in, at **Jadwal**, also when the link is off. Not indexed by search engines. An admin turns it off or renews it, and the old address then answers 404. Without a published timetable: "Jadwal belum diterbitkan."
 - **Print** (A4, from the browser, also to PDF): one page per class, per teacher, or per room, for one or all of them; and one large table of all classes. School name, logo, term, and publishing date at the top. A draft prints "DRAF".
 - **Excel**: a sheet per class, a sheet per teacher, and one list with a row per lesson period (day, period, start, end, class, subject, teacher, room).
 
-The public page is served from memory in the Durable Object and changes only on publishing, so visits read no rows.
+The public page is served from memory in the Durable Object and changes only on publishing, with another active term, or with the link, so visits read no rows (three when the object has slept). The timetable is inside the page, so a visit is one request.
 
 ## 13. Second version: subject rules
 

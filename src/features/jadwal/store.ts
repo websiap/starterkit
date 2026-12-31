@@ -1,8 +1,9 @@
 // Reading and writing the school's data with SQL. Runs only in the Durable Object. The changes themselves are in server.ts.
 import { getSetting } from '@/features/settings/read'
 import { putSetting } from '@/features/settings/server'
-import { LIMITS, type Draft, type DraftInfo, type FullClass, type FullLesson, type Part, type State } from './contract'
+import { LIMITS, type Draft, type DraftInfo, type FullClass, type FullLesson, type Part, type PublicLink, type State } from './contract'
 import { TOO_MANY_DRAFTS, codeFor, lessonsOf } from './data'
+import { publicOf } from './publish'
 import type { FixedTime, OwnerKind, Placement, Priority } from './rules'
 
 /** A change that the rules refuse, with the message for the person. */
@@ -38,7 +39,8 @@ const parts: { [P in Part]: (sql: SqlStorage, term: number | null) => State[P] }
   rooms: (sql, term) => sql.exec<State['rooms'][number]>(`SELECT id, name, code, capacity, site_id AS site FROM jadwal_rooms WHERE ${visible('room')} ORDER BY id`, term).toArray(),
   classes: (sql, term) => sql.exec<State['classes'][number]>(`SELECT id, name, code, level, bell_id AS bell, room_id AS room, site_id AS site, teacher_id AS teacher FROM jadwal_classes WHERE ${visible('class')} ORDER BY id`, term).toArray(),
   times: (sql, term) => sql.exec<{ kind: OwnerKind; id: number; marks: string }>('SELECT owner_kind AS kind, owner_id AS id, marks FROM jadwal_times WHERE term_id = ?', term).toArray().map(row => ({ ...row, marks: JSON.parse(row.marks) })),
-  drafts: (sql, term) => sql.exec<State['drafts'][number]>('SELECT id, name, status, revision, created_at AS createdAt FROM jadwal_drafts WHERE term_id = ? ORDER BY id DESC', term).toArray(),
+  drafts: (sql, term) => sql.exec<State['drafts'][number]>('SELECT id, name, status, revision, created_at AS createdAt, published_at AS publishedAt FROM jadwal_drafts WHERE term_id = ? ORDER BY id DESC', term).toArray(),
+  link: sql => readLink(sql),
   lessons: (sql, term) => {
     const link = (kind: string) => grouped(sql, `SELECT lesson_id AS a, ${kind}_id AS b FROM jadwal_lesson_${kind === 'class' ? 'classes' : `${kind}s`} JOIN jadwal_lessons ON jadwal_lessons.id = lesson_id WHERE term_id = ?`, term)
     const teachers = link('teacher'), classes = link('class'), rooms = link('room')
@@ -60,8 +62,29 @@ export function readState(sql: SqlStorage, wanted: number | null): State | null 
 }
 
 export function readDraft(sql: SqlStorage, id: number): Draft | null {
-  const row = sql.exec<{ id: number; revision: number; placements: string }>('SELECT id, revision, placements FROM jadwal_drafts WHERE id = ?', id).toArray()[0]
-  return row ? { ...row, placements: JSON.parse(row.placements) } : null
+  const row = sql.exec<{ revision: number; placements: string; snapshot: string | null }>('SELECT revision, placements, snapshot FROM jadwal_drafts WHERE id = ?', id).toArray()[0]
+  return row ? { id, revision: row.revision, placements: JSON.parse(row.placements), ...(row.snapshot ? { snapshot: JSON.parse(row.snapshot) } : {}) } : null
+}
+
+const readLink = (sql: SqlStorage): PublicLink | null => {
+  const row = sql.exec<{ code: string; enabled: number }>('SELECT code, enabled FROM jadwal_link').toArray()[0]
+  return row ? { code: row.code, enabled: row.enabled === 1 } : null
+}
+
+// What the public link and the members get, kept in memory so that visits read no rows (TC-22). By database, so tests
+// never share it.
+const shown = new WeakMap<SqlStorage, { link: PublicLink | null; school: string; text: string | null }>()
+/** After a change of the published timetable, the active term, or the link. */
+export const forgetPublished = (sql: SqlStorage) => { shown.delete(sql) }
+/** The link, and the published timetable of the active term as JSON (`Published`), or null. */
+export function readPublished(sql: SqlStorage) {
+  const kept = shown.get(sql)
+  if (kept) return kept
+  const row = sql.exec<{ placements: string; snapshot: string; at: string }>("SELECT placements, snapshot, published_at AS at FROM jadwal_drafts WHERE status = 'published' AND term_id = ?", activeTerm(sql)).toArray()[0]
+  const timetable = row && publicOf(JSON.parse(row.snapshot), JSON.parse(row.placements), row.at)
+  const now = { link: readLink(sql), school: timetable?.school ?? '', text: timetable ? JSON.stringify(timetable) : null }
+  shown.set(sql, now)
+  return now
 }
 
 // Writing.
@@ -76,6 +99,7 @@ export class Data {
   constructor(readonly sql: SqlStorage, readonly term: number, readonly actor: number) {}
   private touched = new Set<Part>()
   touch(...names: Part[]) { for (const name of names) this.touched.add(name) }
+  has(...names: Part[]) { return names.some(name => this.touched.has(name)) }
   private get touchedParts() { return [...this.touched] }
 
   private kept: FullLesson[] | null = null
@@ -260,6 +284,11 @@ export class Data {
 
   // Drafts.
 
+  /** The name of a class or subject that may be deleted: one that the published timetable does not have. */
+  unpublished(kind: 'class' | 'subject', id: number) {
+    const name = this.nameOf(kind, id), row = this.rows<{ snapshot: string }>("SELECT snapshot FROM jadwal_drafts WHERE term_id = ? AND status = 'published'", this.term)[0]
+    if (row && (JSON.parse(row.snapshot) as State).lessons.some(lesson => (kind === 'class' ? lesson.classes.includes(id) : lesson.subject === id))) refuse(`${name} masih ada di jadwal yang terbit. Kosongkan jamnya dan terbitkan jadwal baru dulu, baru ${name} bisa dihapus.`)
+  }
   draft(id: number) { return this.rows<{ name: string; status: DraftInfo['status']; revision: number; placements: string }>('SELECT name, status, revision, placements FROM jadwal_drafts WHERE id = ? AND term_id = ?', id, this.term)[0] ?? refuse('Draf ini sudah dihapus. Muat ulang halaman.') }
   addDraft(name: string, placements: Placement[] | string): number {
     if (this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM jadwal_drafts WHERE term_id = ? AND status = 'draft'", this.term)[0]!.n >= LIMITS.drafts) refuse(TOO_MANY_DRAFTS)

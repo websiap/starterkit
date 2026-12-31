@@ -1,25 +1,13 @@
 import { describe, expect, test } from 'vitest'
-import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
+import { accountSession, call } from '../../../tests/helpers'
 import { NEW_BELL, daysOf, planOf } from './bells'
 import { checkData, statusOf } from './check'
-import type { Answer, Change, Draft, Input, State } from './contract'
+import type { Answer, Draft } from './contract'
 import { classHours, loadOf, missing, teacherFree, teacherHours, weekOf, weightsOf } from './data'
 import { WEIGHTS, compile, open as openTimetable, placementsOf, type Placement } from './rules'
 import { createSolver, keep } from './solver'
+import { start as open } from './testing/app'
 
-/** A school after the first run, and how to change and read it. */
-async function open(sample = false) {
-  const { cookie } = await bootstrapAdmin()
-  const post = (name: string, input: unknown, term: number | null = null) => call(`/api/admin/jadwal/${name}`, { method: 'POST', cookie, body: { term, input } })
-  const change = async <C extends Change>(name: C, input: Input<C>, term?: number): Promise<Answer<C>> => {
-    const response = await post(name, input, term), body = await response.json<Answer<C> & { error?: string }>()
-    if (response.status !== 200) throw new Error(body.error)
-    return body
-  }
-  const state = async (term?: number) => (await call(`/api/admin/jadwal${term ? `?term=${term}` : ''}`, { cookie })).json<State>()
-  await change('start', { school: 'Sekolah Contoh', city: 'Bandung', firstDay: 1, term: '2026/2027 Ganjil', sample })
-  return { cookie, post, change, state }
-}
 /** Two classes of 7, two subjects, three teachers, a laboratory. */
 async function small() {
   const app = await open(), bell = (await app.state()).bells[0]!.id

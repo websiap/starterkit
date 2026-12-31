@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { NEW_BELL, daysOf, planOf, type Plan } from './bells'
 import type { State } from './contract'
 import { codeFor, hoursOf, parseSplit, readTeachers, share, shortNames, splitOptions, splitWords, stepsOf, teacherHours, teachersNeeded } from './data'
-import { bell, lesson, school, teacher } from './testing/state'
+import { lesson, school, teacher } from './testing/state'
 
 describe('the few numbers of a bell pattern', () => {
   const plans: Record<string, Plan> = {

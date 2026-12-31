@@ -15,14 +15,31 @@ export type Term = { id: number; name: string; active: boolean }
 /** The soft rules whose weight a school chooses (SPEC 9). */
 export type Preference = Exclude<keyof Weights, 'avoid'>
 /** A draft without its placements: those are read one draft at a time. */
-export type DraftInfo = { id: number; name: string; status: 'draft' | 'published' | 'archived'; revision: number; createdAt: string }
-export type Draft = { id: number; revision: number; placements: Placement[] }
+export type DraftInfo = { id: number; name: string; status: 'draft' | 'published' | 'archived'; revision: number; createdAt: string; publishedAt: string | null }
+/** `snapshot` is the data of a published or archived timetable as it was then; a draft has none and follows the data. */
+export type Draft = { id: number; revision: number; placements: Placement[]; snapshot?: State }
+/** The public address `/j/<code>`, made when a timetable is published for the first time. */
+export type PublicLink = { code: string; enabled: boolean }
+
+/** One lesson of the published timetable, for people who only look at it. */
+export type Card = { day: number; period: number; length: number; start: number; end: number; subject: number; classes: number[]; teachers: number[]; rooms: number[] }
+type Named = { id: number; name: string }
+/**
+ * The published timetable as the public link and members get it: names and times, and nothing else of the school
+ * (SPEC 2). `days` starts with the first day of the school's week.
+ */
+export type Published = {
+  school: string; city: string; term: string; publishedAt: string; days: number[]
+  breaks: { bell: number; day: number; start: number; end: number; label: string }[]
+  subjects: (Named & { color: number })[]; classes: (Named & { bell: number })[]; teachers: Named[]; rooms: Named[]
+  cards: Card[]
+}
 
 /** Everything the pages show of one term. It is also a `School`, so the rules and the solver take it as it is. */
 export type State = Omit<School, 'bells' | 'teachers' | 'subjects' | 'rooms' | 'classes' | 'lessons'> & {
   term: number | null; terms: Term[]
   bells: FullBell[]; teachers: FullTeacher[]; subjects: FullSubject[]; rooms: FullRoom[]; classes: FullClass[]; lessons: FullLesson[]
-  drafts: DraftInfo[]
+  drafts: DraftInfo[]; link: PublicLink | null
   about: { school: string; city: string; firstDay: number; load: number; sample: boolean; priorities: Record<Preference, Priority> }
 }
 export type Part = Exclude<keyof State, 'term'>
@@ -110,6 +127,10 @@ export const CHANGES = {
   renameDraft: object({ id, name: shortName }),
   copyDraft: object({ id }),
   deleteDraft: object({ id }),
+  /** `left` and `noTeacher` are what the person was told and agreed to: blocks without a place, lessons without a teacher. */
+  publishDraft: object({ id, revision: id, left: int(0, LIMITS.lessons * LIMITS.blocks), noTeacher: int(0, LIMITS.lessons) }),
+  setLink: object({ enabled: bool }),
+  renewLink: object({}),
   importRows: object({ kind: one<ImportKind>('teachers', 'classes', 'subjects', 'rooms', 'lessons'), commit: bool, rows: list(list(text(200), 6), LIMITS.importRows) }),
 }
 export type Change = keyof typeof CHANGES
@@ -118,7 +139,7 @@ export type Input<C extends Change> = ReturnType<(typeof CHANGES)[C]>
 /** One row of an import: what saving it does, or what is wrong and in which column. */
 export type ImportedRow = { state: 'new' | 'changed' | 'same' } | { state: 'wrong'; column: number; message: string }
 /** What a change answers besides the parts of the state it touched. */
-export type Results = { importRows: { rows: ImportedRow[] }; replaceTeacher: { lessons: number }; share: { left: number }; addTerm: { id: number }; addDraft: { id: number; left: number }; saveDraft: { revision: number; clashes: number } }
+export type Results = { importRows: { rows: ImportedRow[] }; replaceTeacher: { lessons: number }; share: { left: number }; addTerm: { id: number }; addDraft: { id: number; left: number }; saveDraft: { revision: number; clashes: number }; copyDraft: { id: number; left: number } }
 export type Answer<C extends Change> = { state: Partial<State>; result: C extends keyof Results ? Results[C] : null }
 
 /** Reads a request for a change. Throws BadInput for an unknown one or for wrong input. */

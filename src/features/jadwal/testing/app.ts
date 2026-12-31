@@ -1,0 +1,17 @@
+// A school on the real server for tests: opened as an admin, with ways to change and read it.
+import { bootstrapAdmin, call } from '../../../../tests/helpers'
+import type { Answer, Change, Input, State } from '../contract'
+
+/** A school after the first run, empty or with the sample. */
+export async function start(sample = false) {
+  const { cookie } = await bootstrapAdmin()
+  const post = (name: string, input: unknown, term: number | null = null) => call(`/api/admin/jadwal/${name}`, { method: 'POST', cookie, body: { term, input } })
+  const change = async <C extends Change>(name: C, input: Input<C>, term?: number): Promise<Answer<C>> => {
+    const response = await post(name, input, term), body = await response.json<Answer<C> & { error?: string }>()
+    if (response.status !== 200) throw new Error(body.error)
+    return body
+  }
+  const state = async (term?: number) => (await call(`/api/admin/jadwal${term ? `?term=${term}` : ''}`, { cookie })).json<State>()
+  await change('start', { school: 'Sekolah Contoh', city: 'Bandung', firstDay: 1, term: '2026/2027 Ganjil', sample })
+  return { cookie, post, change, state }
+}

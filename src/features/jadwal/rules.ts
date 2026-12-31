@@ -548,6 +548,8 @@ const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(
 const names = (model: Model, b: number, kind: OwnerKind) => model.blocks[b].owners.filter(owner => model.owners[owner].kind === kind).map(owner => model.owners[owner].name).join(' + ')
 export const subjectName = (model: Model, b: number) => model.owners[model.blocks[b].subject].name
 export const className = (model: Model, b: number) => names(model, b, 'class')
+/** The rooms a placed block is held in. */
+export const roomsOf = ({ model, room }: Timetable, b: number) => [...model.blocks[b].held, ...(room[b] >= 0 ? [room[b]] : [])].map(owner => model.owners[owner])
 
 /** Says why `block` cannot have this spot; blocks named in it must be placed. */
 export function refusalText(timetable: Timetable, block: number, { rule, owner, by }: Refusal, spot: Spot): string {

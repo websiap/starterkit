@@ -1,5 +1,5 @@
 // The words on the cards. Worked out once per lesson, not per card and change.
-import { DAY_NAMES, type Model, type Timetable } from '../../rules'
+import { DAY_NAMES, roomsOf, type Model, type Timetable } from '../../rules'
 import type { State } from '../../contract'
 import { clock } from '../../bells'
 import { byId, shortNames, teachingOf } from '../../data'
@@ -22,7 +22,7 @@ export function labelsOf(state: State, model: Model): Label[] {
   return model.blocks.map(({ lesson, fixed }) => ({ ...lessons[lesson]!, fixed: fixed ? `${DAY_NAMES[fixed.day]} jam ${fixed.period}` : '' }))
 }
 
-export const roomNames = ({ model, room }: Timetable, b: number) => [...model.blocks[b]!.held, ...(room[b]! >= 0 ? [room[b]!] : [])].map(owner => model.owners[owner]!.name).join(' + ')
+export const roomNames = (timetable: Timetable, b: number) => roomsOf(timetable, b).map(({ name }) => name).join(' + ')
 export const timeText = (timetable: Timetable, b: number) => { const spot = timetable.spotOf(b); return spot ? `${DAY_NAMES[spot.day]} ${clock(spot.start)}–${clock(spot.end)}` : 'belum mendapat tempat' }
 
 /** Everything about a card in one line, for the bar above the board and for screen readers. */

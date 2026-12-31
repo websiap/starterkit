@@ -188,6 +188,7 @@ export const STALE_DRAFT = 'Draf ini sudah diubah di tempat lain. Muat ulang unt
 export const STALE_DATA = 'Data sekolah sudah diubah di tempat lain. Muat ulang untuk melanjutkan.'
 /** The drafts that count for the limit; a published or archived timetable does not. */
 export const draftsOf = (state: State) => state.drafts.filter(({ status }) => status === 'draft')
+export const publishedOf = (state: State) => state.drafts.find(({ status }) => status === 'published')
 
 export type StepId = 'jam' | 'kelas' | 'mapel' | 'guru' | 'tugas' | 'buat'
 export type Step = { id: StepId; label: string; note: string; state: 'done' | 'todo' | 'bad' }
@@ -205,7 +206,7 @@ export const uncovered = (state: State) => state.subjects.filter(({ id, teaching
 
 /** What each step has, and what it still needs. */
 export function stepsOf(state: State): Step[] {
-  const { classes, lessons, subjects, teachers, drafts } = state
+  const { classes, lessons, subjects, teachers } = state, drafts = draftsOf(state).length, published = publishedOf(state) !== undefined
   const over = levelsOf(overfull(state)), none = uncovered(state).length, left = missing(state).length, heavy = overloaded(state).length
   const weeks = [...new Set(state.bells.map(weekOf))]
   return [
@@ -214,7 +215,7 @@ export function stepsOf(state: State): Step[] {
     { id: 'mapel', label: 'Mapel', note: over.length ? `${over.join(', ')} kelebihan jam` : lessons.length ? `${subjects.length} mapel` : 'Belum ada', state: over.length ? 'bad' : lessons.length && classes.every(({ id }) => classHours(state, id)) ? 'done' : 'todo' },
     { id: 'guru', label: 'Guru', note: !teachers.length ? 'Belum ada' : none ? `${none} mapel tanpa guru` : `${teachers.length} guru`, state: teachers.length && !none ? 'done' : 'todo' },
     { id: 'tugas', label: 'Pembagian tugas', note: heavy ? `${heavy} guru kelebihan jam` : left ? `${left} belum dibagi` : lessons.length ? 'Semua sudah dibagi' : 'Belum ada', state: heavy ? 'bad' : left || !lessons.length ? 'todo' : 'done' },
-    { id: 'buat', label: 'Buat jadwal', note: drafts.length ? `${drafts.length} draf` : 'Belum ada', state: drafts.length ? 'done' : 'todo' },
+    { id: 'buat', label: 'Buat jadwal', note: published ? 'Sudah terbit' : drafts ? `${drafts} draf` : 'Belum ada', state: published || drafts ? 'done' : 'todo' },
   ]
 }
 

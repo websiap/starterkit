@@ -9,12 +9,13 @@ import { Button } from '@/ui/components/button'
 import { checkData, statusOf, unplaced, type Finding } from '../../check'
 import { LIMITS, type Draft, type Preference } from '../../contract'
 import { TOO_MANY_DRAFTS, byId, draftsOf } from '../../data'
-import { compile, moveText, open, why, whyText, type Model, type Placement, type Priority, type Timetable } from '../../rules'
+import { compile, open, type Model, type Placement, type Priority } from '../../rules'
 import { keep } from '../../solver'
 import { CARD, Chip, Chips, Empty, Field, SELECT, Title } from '../bits'
 import { TIMES, useRun } from '../generate/run'
 import { useLinks } from '../links'
 import { draftKey, useSchool } from '../school'
+import { Reasons } from '../timetables/Reasons'
 import { Drafts } from './Drafts'
 import { useStep } from './steps'
 
@@ -88,12 +89,4 @@ function Finished({ model }: { model: Model }) {
     {left.length > 0 && <section className="space-y-2" aria-label="Kenapa tidak mendapat tempat"><h3 className="font-semibold">Kenapa tidak mendapat tempat</h3><Reasons timetable={timetable} blocks={left} /></section>}
     <div className="flex flex-wrap gap-2">{draft !== null && <Button asChild><Link to={links.board(draft)}><LayoutGrid />Buka di papan</Link></Button>}{status.noTeacher > 0 && <Button variant="outline" onClick={() => go('tugas')}><Users />Bagi tugas</Button>}
       <Button variant="outline" disabled={!base || !draft || full} title={full ? TOO_MANY_DRAFTS : 'Mencari lagi dari awal dengan urutan lain; hasilnya draf baru'} onClick={() => start(base!)}><RefreshCw />Coba lagi</Button>{draft !== null && <Button variant="ghost" onClick={clear}>Kembali ke pilihan</Button>}</div></>
-}
-
-/** Why blocks have no place, and which one lesson stands in the way. Blocks of a lesson with the same length are one row. */
-export function Reasons({ timetable, blocks }: { timetable: Timetable; blocks: number[] }) {
-  const [all, setAll] = useState(false), { model } = timetable, rows = new Map<string, number[]>()
-  for (const b of blocks) { const { lesson, length } = model.blocks[b]!, key = `${lesson} ${length}`; rows.set(key, [...rows.get(key) ?? [], b]) }
-  return <ul className={`${CARD} divide-y px-4 text-sm`}>{[...rows].slice(0, all ? undefined : SHOWN).map(([key, [b, ...more]]) => { const reason = why(timetable, b!); return <li key={key} className="py-3">{whyText(model, b!, reason)} {moveText(model, b!, reason)}{more.length > 0 && ` Berlaku untuk ${more.length + 1} pertemuan.`}</li> })}
-    {!all && rows.size > SHOWN && <li className="py-2"><Button variant="ghost" size="sm" onClick={() => setAll(true)}>Tampilkan {rows.size - SHOWN} lainnya</Button></li>}</ul>
 }

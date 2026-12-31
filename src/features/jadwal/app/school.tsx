@@ -33,6 +33,9 @@ export type School = {
 const Context = createContext<School | null>(null)
 export const useSchool = () => useContext(Context)!
 
+/** Shows a published timetable with the data it was published with, instead of the data of now. Nothing inside changes data. */
+export const Frozen = ({ snapshot, children }: { snapshot: State; children: ReactNode }) => <Context value={{ ...useSchool(), state: snapshot }}>{children}</Context>
+
 export const useSchoolState = (term: number | null) => useQuery<State>({ queryKey: stateKey(term), staleTime: 60_000 })
 
 export function SchoolProvider({ term, state, children }: { term: number | null; state: State; children: ReactNode }) {

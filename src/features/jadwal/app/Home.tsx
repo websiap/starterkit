@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import type { ReactNode } from 'react'
-import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { Navigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -14,10 +14,10 @@ export default function Home() {
   return <SchoolPage><RunProvider><Guide /></RunProvider></SchoolPage>
 }
 
-/** A page on the data of one term (`?semester=`, else the active one). Only an admin has it. */
+/** A page on the data of one term (`?semester=`, else the active one). Only an admin has it; others go to the published timetable. */
 export function SchoolPage({ children }: { children: ReactNode }) {
   const { user } = useOutletContext<Workspace>()
-  return user.role === 'admin' ? <School>{children}</School> : <div className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight">Jadwal</h1><p className="text-muted-foreground">Jadwal belum diterbitkan.</p></div>
+  return user.role === 'admin' ? <School>{children}</School> : <Navigate to="/app/jadwal" replace />
 }
 
 function School({ children }: { children: ReactNode }) {

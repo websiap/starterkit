@@ -2,11 +2,13 @@
 // transaction and answers the parts of the state it touched, so the page is up to date without asking again.
 import { NEW_BELL, daysOf } from './bells'
 import { LIMITS, type Answer, type Change, type Input, type Results } from './contract'
-import { STALE_DATA, STALE_DRAFT, lessonsOf, missing, same, share } from './data'
+import { statusOf } from './check'
+import { STALE_DATA, STALE_DRAFT, missing, same, share } from './data'
 import { importRows } from './import'
-import { DAY_NAMES, compile, conflicts, open, placementsOf, type BellEntry } from './rules'
+import { freeze, newCode } from './publish'
+import { DAY_NAMES, compile, conflicts, open, placementsOf, type BellEntry, type Placement } from './rules'
 import { fillSample } from './sample'
-import { Data, Refusal, TABLES, activeTerm, readState, refuse, termExists, type Kind } from './store'
+import { Data, Refusal, TABLES, activeTerm, forgetPublished, readState, refuse, termExists, type Kind } from './store'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -168,7 +170,7 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
     }
   },
   deleteClass(data, { id }) {
-    data.nameOf('class', id)
+    data.unpublished('class', id)
     for (const lesson of data.lessons) if (lesson.classes.includes(id)) { if (lesson.classes.length > 1) data.putLesson({ ...lesson, classes: lesson.classes.filter(item => item !== id) }); else data.removeLesson(lesson.id) }
     data.drop('class', id)
   },
@@ -198,7 +200,7 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
     if (fixed) data.setFixed(id, fixed.classes, fixed.times, fixed.together)
   },
   deleteSubject(data, { id }) {
-    data.nameOf('subject', id)
+    data.unpublished('subject', id)
     for (const lesson of data.lessons) if (lesson.subject === id) data.removeLesson(lesson.id)
     data.drop('subject', id)
   },
@@ -284,14 +286,34 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
     data.touch('drafts')
   },
   copyDraft(data, { id }) {
-    const { name, placements } = data.draft(id)
-    data.addDraft(`Salinan ${name}`.slice(0, 60), placements)
+    const { name, status, placements } = data.draft(id), title = `Salinan ${name}`.slice(0, 60)
+    if (status === 'draft') return { id: data.addDraft(title, placements), left: 0 }
+    // A timetable of long ago: what the data does not have any more is left out, and counted.
+    const old: Placement[] = JSON.parse(placements), kept = placementsOf(open(compile(readState(data.sql, data.term)!), old))
+    return { id: data.addDraft(title, kept), left: old.length - kept.length }
   },
   deleteDraft(data, { id }) {
     if (data.draft(id).status === 'published') refuse('Jadwal yang terbit tidak bisa dihapus.')
     data.run('DELETE FROM jadwal_drafts WHERE id = ?', id)
     data.touch('drafts')
   },
+  /** Freezes a draft as the timetable in effect; the one before it goes to the archive in the same write (TC-20). */
+  publishDraft(data, { id, revision, left, noTeacher }) {
+    const draft = data.draft(id)
+    if (draft.status !== 'draft') refuse('Jadwal ini sudah terbit.')
+    if (draft.revision !== revision) refuse(STALE_DRAFT)
+    const state = readState(data.sql, data.term)!, timetable = open(compile(state), JSON.parse(draft.placements)), now = statusOf(state, timetable)
+    if (now.clashes) refuse(`Masih ada ${now.clashes} bentrok. Selesaikan dulu di papan.`)
+    if (now.total - now.placed !== left || now.noTeacher !== noTeacher) refuse(STALE_DATA)
+    const at = new Date().toISOString()
+    data.run("UPDATE jadwal_drafts SET status = 'archived' WHERE term_id = ? AND status = 'published'", data.term)
+    data.run("UPDATE jadwal_drafts SET status = 'published', placements = ?, snapshot = ?, revision = revision + 1, updated_at = ?, published_at = ? WHERE id = ?", JSON.stringify(placementsOf(timetable)), JSON.stringify(freeze(state)), at, at, id)
+    data.run('INSERT OR IGNORE INTO jadwal_link (id, code) VALUES (1, ?)', newCode())
+    data.touch('drafts', 'link')
+  },
+  setLink(data, { enabled }) { data.run('UPDATE jadwal_link SET enabled = ?', Number(enabled)); data.touch('link') },
+  /** Another address; the old one stops working. */
+  renewLink(data) { data.run('UPDATE jadwal_link SET code = ?', newCode()); data.touch('link') },
   importRows: (data, input) => ({ rows: importRows(data, input) }),
 }
 
@@ -305,8 +327,9 @@ class Undo extends Error { constructor(readonly answer: unknown) { super('undo')
 /** Runs one change for a term. `error` has the message of a rule that refused it; then nothing changed. */
 export function change<C extends Change>(storage: Storage, actor: number, term: number | null, name: C, input: Input<C>): Answer<C> | { error: string } {
   const { sql } = storage
+  let shows = false
   try {
-    return storage.transactionSync(() => {
+    const answer = storage.transactionSync(() => {
       if (name === 'start') return start(sql, actor, input as Input<'start'>) as Answer<C>
       const id = term ?? activeTerm(sql)
       if (id === null || !termExists(sql, id)) return refuse('Semester ini sudah dihapus. Muat ulang halaman.')
@@ -314,8 +337,11 @@ export function change<C extends Change>(storage: Storage, actor: number, term: 
       const run = changes[name as Exclude<Change, 'start'>] as (data: Data, input: unknown) => unknown
       const result = run(data, input) ?? null
       if (name === 'importRows' && !(input as Input<'importRows'>).commit) throw new Undo({ state: {}, result })
+      shows = data.has('terms', 'link')
       return { state: data.answer(), result } as Answer<C>
     })
+    if (shows) forgetPublished(sql)
+    return answer
   } catch (error) {
     if (error instanceof Undo) return error.answer as Answer<C>
     if (error instanceof Refusal) return { error: error.message }

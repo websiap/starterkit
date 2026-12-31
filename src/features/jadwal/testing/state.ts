@@ -9,5 +9,5 @@ export const school = (more: Partial<State>): State => ({
   term: 1, terms: [], sites: [], travel: 15, bells: [bell], rooms: [], times: [], teachers: [], lessons: [],
   subjects: [1, 2].map(id => ({ id, name: ['Matematika', 'IPA'][id - 1]!, code: ['MTK', 'IPA'][id - 1]!, color: 0, teaching: 'teacher', rooms: [] })),
   classes: [1, 2, 3].map(id => ({ id, name: `VII-${id}`, code: `VII${id}`, level: 'VII', bell: 1, room: null, site: null, teacher: null })),
-  about: { school: '', city: '', firstDay: 1, load: 24, sample: false, priorities: { classGaps: 'veryImportant', teacherGaps: 'important', spread: 'important' } }, drafts: [], ...more,
+  about: { school: '', city: '', firstDay: 1, load: 24, sample: false, priorities: { classGaps: 'veryImportant', teacherGaps: 'important', spread: 'important' } }, drafts: [], link: null, ...more,
 })
