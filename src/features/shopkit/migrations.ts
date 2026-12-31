@@ -1210,4 +1210,12 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   CREATE UNIQUE INDEX shopkit_orders_checkout_key ON shopkit_orders(checkout_key) WHERE checkout_key IS NOT NULL;
   CREATE INDEX shopkit_orders_balance_held ON shopkit_orders(customer_id) WHERE balance_state = 'held';`,
   },
+  {
+    // Paket B Stage 2 (16i): store exact balance/money refund split per refund (ADD COLUMN only; zero table rebuild).
+    name: 'shopkit_0053_mixed_refunds',
+    sql: `ALTER TABLE shopkit_orders ADD COLUMN refund_balance INTEGER NOT NULL DEFAULT 0 CHECK(refund_balance >= 0);
+  ALTER TABLE shopkit_orders ADD COLUMN refund_money INTEGER NOT NULL DEFAULT 0 CHECK(refund_money >= 0);
+  ALTER TABLE shopkit_order_items ADD COLUMN refund_balance INTEGER NOT NULL DEFAULT 0 CHECK(refund_balance >= 0);
+  ALTER TABLE shopkit_order_items ADD COLUMN refund_money INTEGER NOT NULL DEFAULT 0 CHECK(refund_money >= 0);`,
+  },
 ]

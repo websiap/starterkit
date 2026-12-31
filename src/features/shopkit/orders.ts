@@ -325,7 +325,7 @@ type OrderRow = {
   note: string; shipping_name: string; shipping_estimate: string; pickup: number; payment_method: StoreInvoice['paymentMethod']
   subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; grams: number
   balance_used: number; balance_state: 'none' | 'held' | 'returned'; balance_full: number
-  stock_status: 'reduced' | 'not_reduced'; refund_reason: string | null; refund_amount: number | null; tracked_at: number | null
+  stock_status: 'reduced' | 'not_reduced'; refund_reason: string | null; refund_amount: number | null; refund_balance: number; refund_money: number; tracked_at: number | null
 }
 
 /** The invoice page's order, for whoever holds its secret link. Null when the number or secret is wrong. */
@@ -364,6 +364,8 @@ export function storeInvoice(sql: SqlStorage, number: string, secret: string): S
       from_name AS fromName, amount, proof, status FROM shopkit_order_payments WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`, row.id).toArray()[0] ?? null,
     refundReason: row.refund_reason,
     refunded: row.payment_status === 'refunded' ? row.refund_amount : null,
+    refundedBalance: row.payment_status === 'refunded' ? row.refund_balance : 0,
+    refundedMoney: row.payment_status === 'refunded' ? (row.refund_balance > 0 || row.refund_money > 0 ? row.refund_money : (row.refund_amount ?? 0)) : 0,
     shipments: withTracking(sql, sql.exec<{ courier: string; resi: string; at: number }>('SELECT courier, resi, created_at AS at FROM shopkit_shipments WHERE order_id = ? ORDER BY created_at, id', row.id).toArray()),
     can: { pay: !row.balance_full && row.payment_method === 'online' && row.payment_status === 'unpaid' && onlineReady(sql), report: transfer && row.payment_status === 'unpaid', cancel: cancellable(row), refund: row.payment_status === 'paid' },
     digital: invoiceDigital(sql, row),

@@ -170,17 +170,57 @@ export function hasBalanceEverUsed(sql: SqlStorage): boolean {
   return sql.exec("SELECT 1 FROM shopkit_balance_monthly WHERE kind = 'order_pay' LIMIT 1").toArray().length > 0
 }
 
-/** Exact deletion refusal reason when a customer holds an active positive balance or an order holding a balance, else null. */
+/** Exact deletion refusal reason when a customer holds an active positive balance or an open order holding a balance, else null. */
 export function balanceDeleteBlockReason(sql: SqlStorage, customerId: number, now = Date.now()): string | null {
   const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
   const amount = effectiveBalanceOf(sql, customerId, today)
   if (amount > 0) return `Pelanggan ini masih punya saldo ${rupiah(amount)}. Selesaikan dulu.`
   const held = sql.exec<{ number: string }>(
-    "SELECT number FROM shopkit_orders WHERE customer_id = ? AND balance_state = 'held' LIMIT 1",
+    `SELECT number FROM shopkit_orders
+     WHERE customer_id = ? AND balance_state = 'held'
+       AND payment_status IN ('unpaid', 'confirmable', 'awaiting_shipping_cost', 'processing', 'cod', 'refund_requested')
+     LIMIT 1`,
     customerId,
   ).toArray()[0]
   if (held) return `Pelanggan ini masih punya pesanan (#${held.number}) yang memakai saldo. Selesaikan dulu.`
   return null
+}
+
+export const ORDER_CANCEL_REFUND_SPENT_ERROR = 'Saldo pelanggan sudah dipakai, jadi refund tidak bisa dibatalkan.'
+export const ORDER_CANCEL_REFUND_DELETED_ERROR = 'Akun pelanggan sudah dihapus, jadi refund saldo tidak bisa dibatalkan.'
+
+/** Credits the balance portion of a mixed-order refund (or PO product refund). Runs even while Saldo Pelanggan is off. */
+export function returnBalanceRefund(
+  sql: SqlStorage,
+  orderId: number,
+  customerId: number | null,
+  amount: number,
+  reason: string,
+  actorId: number | null,
+  now: number,
+): void {
+  if (amount <= 0 || customerId === null) return
+  postBalance(sql, { customerId, delta: amount, kind: 'refund', orderId, reason, actorId, at: now })
+}
+
+/** Re-debits the balance portion when staff presses Batalkan Refund (order or PO product). */
+export function reclaimBalanceRefund(
+  sql: SqlStorage,
+  orderId: number,
+  orderNumber: string,
+  customerId: number | null,
+  amount: number,
+  actorId: number | null,
+  now: number,
+): { ok: true } | { ok: false; error: string } {
+  if (amount <= 0) return { ok: true }
+  if (customerId === null) return { ok: false, error: ORDER_CANCEL_REFUND_DELETED_ERROR }
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  if (effectiveBalanceOf(sql, customerId, today) < amount) {
+    return { ok: false, error: ORDER_CANCEL_REFUND_SPENT_ERROR }
+  }
+  postBalance(sql, { customerId, delta: -amount, kind: 'order_pay', orderId, reason: `Pembatalan refund pesanan #${orderNumber}`, actorId, at: now })
+  return { ok: true }
 }
 
 /**

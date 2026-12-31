@@ -71,7 +71,7 @@ export type AdminOrderItem = {
   /** Paid from a PO List. */
   po: boolean
   /** Given back while the rest of the order stands: the store did not make it. It is not shipped. */
-  refund: { amount: number; note: string } | null
+  refund: { amount: number; note: string; balance?: number; money?: number } | null
 }
 /**
  * A pre-order's expected ready date (YYYY-MM-DD, store time zone): the latest of its items' dates and of payment +
@@ -92,7 +92,7 @@ export type AdminOrder = {
   shipping: { name: string; estimate: string; cost: number | null; grams: number; pickup: boolean }
   note: string; staffNote: string; refundReason: string | null
   /** Refund Order (`amount`) or Tolak Refund (`amount` null), with staff's reason. */
-  refund: { amount: number | null; note: string } | null
+  refund: { amount: number | null; note: string; balance?: number; money?: number } | null
   items: AdminOrderItem[]; subtotal: number; discount: number; discounts: OrderDiscount[]; uniqueCode: number; total: number | null
   /** Laba: (harga − modal) × qty over items with a modal price, minus the discount. */
   profit: { total: number; missingCost: number }
@@ -401,6 +401,8 @@ export type StoreInvoice = {
   refundReason: string | null
   /** The value refunded, once Telah direfund. */
   refunded: number | null
+  refundedBalance?: number
+  refundedMoney?: number
   shipments: { courier: string; resi: string; at: number; track: TrackingLink | null }[]
   /** What the buyer may do now. */
   can: { pay: boolean; report: boolean; cancel: boolean; refund: boolean }

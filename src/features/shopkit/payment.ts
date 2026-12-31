@@ -33,19 +33,23 @@ const CLOSED_UNPAID_STATUSES = new Set(['cancelled', 'rejected', 'expired', 'fai
 const WAITING_PAYMENT_STATUSES = new Set(['unpaid', 'confirmable', 'awaiting_shipping_cost', 'cod', 'processing'])
 const PAID_MONEY_STATUSES = new Set(['paid', 'refund_requested', 'refund_rejected'])
 
+/** True when a COD order came back (`Retur Diterima`): nothing left to collect or pay. */
+export const isCodReturned = (paymentStatus: string, shippingStatus?: string): boolean =>
+  paymentStatus === 'cod' && shippingStatus === 'return_received'
 /** True once an order has ended with nothing left to pay and its held balance already went back. */
-export const isBalanceClosed = (paymentStatus: string, balanceState?: 'none' | 'held' | 'returned'): boolean =>
-  balanceState === 'returned' && CLOSED_UNPAID_STATUSES.has(paymentStatus)
+export const isBalanceClosed = (paymentStatus: string, balanceState?: 'none' | 'held' | 'returned', shippingStatus?: string): boolean =>
+  balanceState === 'returned' && (CLOSED_UNPAID_STATUSES.has(paymentStatus) || isCodReturned(paymentStatus, shippingStatus))
 /** True while an order still waits for money from the buyer. */
-export const isAwaitingPayment = (paymentStatus: string): boolean => WAITING_PAYMENT_STATUSES.has(paymentStatus)
+export const isAwaitingPayment = (paymentStatus: string, shippingStatus?: string): boolean =>
+  WAITING_PAYMENT_STATUSES.has(paymentStatus) && !isCodReturned(paymentStatus, shippingStatus)
 /** True once the order's money came in (`paid`, `refund_requested`, `refund_rejected`). */
 export const isMoneyReceived = (paymentStatus: string): boolean => PAID_MONEY_STATUSES.has(paymentStatus)
 
 /**
  * What the buyer still has to pay right now:
- * - While waiting (`unpaid`, `confirmable`, `awaiting_shipping_cost`, `cod`, `processing`): `dueOf(total, balanceUsed)`.
+ * - While waiting (`unpaid`, `confirmable`, `awaiting_shipping_cost`, `cod` unless returned, `processing`): `dueOf(total, balanceUsed)`.
  * - Once money arrived (`paid`, `refund_requested`, `refund_rejected`): `0`.
- * - Once closed (`cancelled`, `rejected`, `expired`, `failed`, `refunded`): `null`.
+ * - Once closed (`cancelled`, `rejected`, `expired`, `failed`, `refunded`, returned `cod`): `null`.
  * Keep `dueOf` for Duitku and staff payment-amount comparisons (the cash/online portion of the order).
  */
 export const amountToPayOf = (
@@ -53,10 +57,28 @@ export const amountToPayOf = (
   total: number | null,
   balanceUsed = 0,
   _balanceState: 'none' | 'held' | 'returned' = 'none',
+  shippingStatus?: string,
 ): number | null => {
-  if (WAITING_PAYMENT_STATUSES.has(paymentStatus)) return dueOf(total, balanceUsed)
+  if (isAwaitingPayment(paymentStatus, shippingStatus)) return dueOf(total, balanceUsed)
   if (PAID_MONEY_STATUSES.has(paymentStatus)) return 0
   return null
+}
+
+/**
+ * Single rule for splitting a refund amount (balance first, up to remaining held balance; rest is money).
+ * When `balanceState !== 'held'` or the customer account was deleted (`!hasCustomer`), returns all money.
+ */
+export function splitRefund(
+  amount: number,
+  balanceUsed: number,
+  balanceState: 'none' | 'held' | 'returned',
+  prevItemBalance: number,
+  hasCustomer: boolean,
+): { toBalance: number; toMoney: number; balanceLeft: number } {
+  const safe = Math.max(0, amount)
+  const balanceLeft = balanceState === 'held' && hasCustomer ? Math.max(0, balanceUsed - prevItemBalance) : 0
+  const toBalance = Math.min(safe, balanceLeft)
+  return { toBalance, toMoney: safe - toBalance, balanceLeft }
 }
 
 /** The least Duitku takes, in rupiah. */
