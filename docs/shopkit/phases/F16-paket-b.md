@@ -553,6 +553,57 @@ Single pure helpers in `payment.ts`: `dueOf(total, balanceUsed)`, `effectivePaym
 - **Browser fixes (a–e):** (a) `balance_returned` (`Saldo dikembalikan`) and `balance_reclaimed` (`Saldo dipakai ulang`) added to `ORDER_EVENT_LABELS`, guarded by source-scan test; (b) `isBalanceClosed` on invoice/print/export; (c) `/akun/saldo` links `#orderNumber` to `/invoice/<number>?s=<secret>` and hides duplicate auto-generated `Pembayaran pesanan #…` reason; (d) `"Ijinkan"` -> `"Izinkan"` in `settings.ts` and `BalanceSettings.tsx`; (e) storefront footer year in `Document.tsx` uses `dayIn(Date.now(), general.timezone).slice(0, 4)`.
 - **Measured costs (`order-balance-screens.test.ts`, 34 orders):** `salesReport` = `283 read`, `homeFigures` = `236 read`, `listOrders` = `88 read` (zero extra queries or rows added by 16h; `balance.test.ts` at 5k customers unchanged at `46`/`36`/`15`/`16/14`/`60,003`).
 
+## 16i. Changes and refunds of mixed orders (money rules)
+
+### Migration `shopkit_0053_mixed_refunds` (`ADD COLUMN` only — zero table rebuild)
+
+- `shopkit_orders`: `refund_balance INTEGER NOT NULL DEFAULT 0`, `refund_money INTEGER NOT NULL DEFAULT 0`.
+- `shopkit_order_items`: `refund_balance INTEGER NOT NULL DEFAULT 0`, `refund_money INTEGER NOT NULL DEFAULT 0`.
+- Every refund stores its exact `(toBalance, toMoney)` split at the moment it is made; it is never re-derived from `orders.total` later. Pre-0053 rows have `0` balance refunded (`balance_used = 0` for all pre-16i refunds) and full `refund_amount` treated as money.
+
+### Refund split ("balance first")
+
+For an order with `total`, `balance_used`, `balance_state`, `customer_id`, and earlier refunded items (`prevItemBalance = SUM(items.refund_balance)`):
+
+1. `cap = refundableTotalOf(total, balance_used, balance_state)` (`total - balance_used` when `balance_state === 'returned'`, else `total`).
+2. `most = max(0, cap - SUM(items.refund_amount))` (for PO item refund: `min(item.price * item.qty, most)`).
+3. `balanceLeftToReturn = (balance_state === 'held' && customer_id !== null) ? max(0, balance_used - prevItemBalance) : 0`.
+4. `toBalance = min(amount, balanceLeftToReturn)`, `toMoney = amount - toBalance`.
+5. If `toBalance > 0`, credit via `ledger.ts` `postBalance({ kind: 'refund', delta: toBalance, orderId, reason, actorId, at })` (runs even while `shopkit.balance` is off).
+6. **Invariants:**
+   - `refund_balance + SUM(items.refund_balance) <= balance_used`
+   - When `customer_id !== null`: `refund_money + SUM(items.refund_money) <= dueOf(total, balance_used)`
+   - When `customer_id === null` (deleted customer): all money (`toBalance = 0`, `toMoney = amount`), dialog explains `"Akun pelanggan sudah dihapus."`
+   - Total refunded (`balance + money`) `<= total` (or `<= dueOf(total, balance_used)` when `balance_state === 'returned'`).
+
+### `Batalkan Refund` (whole order and PO product)
+
+- Atomic check inside `transactionSync`: only succeeds if `payment_status === 'refunded'` (whole order) or `item.refund_amount !== null` (product). Double clicks or concurrent staff calls succeed once.
+- When `refundBalance > 0`:
+  - If `customer_id === null`: refuse `409` (`"Akun pelanggan sudah dihapus, jadi refund saldo tidak bisa dibatalkan."`).
+  - If `effectiveBalanceOf(sql, customer_id, today) < refundBalance`: refuse `409` (`"Saldo pelanggan sudah dipakai, jadi refund tidak bisa dibatalkan."`). Nothing changed.
+  - Otherwise debit via `postBalance({ kind: 'order_pay', delta: -refundBalance, orderId, reason, actorId, at })`, then clear `refund_amount`, `refund_note`, `refund_balance = 0`, `refund_money = 0`.
+- When `refundBalance === 0`: clear refund with no ledger write.
+
+### `Ubah Total`, `Ubah Metode`, `Edit Order`, `shipping_cost`
+
+- **Full-balance orders (`balance_full === 1`):** already `paid`; all four actions are refused by status checks so a paid order can never have less paid than its total.
+- **Part-balance orders (`balance_used > 0 && balance_state === 'held' && !balance_full`):**
+  - Keep `balance_used` and `balance_state = 'held'`.
+  - Refuse any total `<= balance_used` with `"Total harus lebih besar dari saldo yang dipakai (Rp…)."`. While `shipping_cost` is null, goods after discounts (`subtotal - discount`) must exceed `balance_used`.
+  - Recompute `kode unik` from `Sisa bayar` (`base - balance_used`), keeping `orders.total = base + unique_code`.
+  - Keep `ONLINE_MIN` (`Rp10.000`) on `Sisa bayar` for `Pembayaran Online`.
+  - Whenever `total` changes or method changes away from `online`, mark pending `shopkit_online_payments` rows `'expired'` (`check_at = NULL`) so an old Duitku link can never pay an old amount unnoticed.
+
+### Customer deletion & returned COD
+
+- `balanceDeleteBlockReason`: blocks deletion only when an order with `balance_state = 'held'` still waits for money (`unpaid`, `confirmable`, `awaiting_shipping_cost`, `processing`, `cod`) or has `refund_requested`. Finished/paid orders no longer block deletion.
+- Returned COD (`payment_status === 'cod' && shipping_status === 'return_received'`): treated as closed by `isBalanceClosed` and `isAwaitingPayment`; shows `Saldo dikembalikan` and asks for nothing on invoice, admin detail, admin list, print, WhatsApp, email, and export.
+
+### Omzet & points
+
+- `settleOrder` and `refundPreview` use `refund_amount` = `toBalance + toMoney`, so turnover and points after partial refunds, product refunds, and `Batalkan Refund` equal those of the same order paid all in money.
+
 ## Later steps
 
 Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.

@@ -241,18 +241,13 @@ describe('Paket B 16g: Paying with customer balance', () => {
     expect(html).toContain('Saldo dipakai')
     expect(html).toContain('Sisa bayar')
 
-    // 16i guards: refund, total, method, and editOrder are refused while balance is held.
-    await inMain((sql, storage) => {
-      const blocked = 'Order yang memakai saldo belum bisa diubah atau direfund di versi ini.'
-      expect(paymentAction(storage, 1, created.number, { action: 'total', total: 70_000 })).toEqual({ status: 409, error: blocked })
-      expect(paymentAction(storage, 1, created.number, { action: 'method', method: 'cod' })).toEqual({ status: 409, error: blocked })
-      expect(editOrder(storage, 1, created.number, {
-        items: [{ position: 0, qty: 1, price: 60_000 }], name: 'Budi', phone: '081234567890', email: s.budi.email,
-        pickup: false, district: '35.78.01', address: 'Jl. Mawar 1', postalCode: '60221',
-        shippingName: 'Kurir Kota', shippingCost: 10_000, shippingEstimate: '', dropshipper: null,
-      })).toEqual({ status: 409, error: blocked })
+    // 16i: total/method/editOrder/refund now work on mixed orders (keeping held balance; see mixed-orders.test.ts).
+    await inMain((_sql, storage) => {
+      expect(paymentAction(storage, 1, created.number, { action: 'total', total: 55_000 })).toEqual({
+        status: 409,
+        error: 'Total harus lebih besar dari saldo yang dipakai (Rp55.000).',
+      })
       expect(paymentAction(storage, 1, created.number, { action: 'paid' })).toEqual({ ok: true })
-      expect(paymentAction(storage, 1, created.number, { action: 'refund', mode: 'total', amount: null, reason: 'Coba refund' })).toEqual({ status: 409, error: blocked })
     })
 
     // Online payment with remainder >= Rp10.000: Duitku receives exact Sisa bayar.

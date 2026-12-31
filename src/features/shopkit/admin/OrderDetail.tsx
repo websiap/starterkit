@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Order > Detail Order (`/admin/order/detail/:number`): items with Laba, the buyer's payment reports, Riwayat, and the
 // side column Berdu shows. Payment and shipping actions join in the next steps of Phase 5.
-import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isAwaitingPayment, isBalanceClosed, isMoneyReceived } from '../payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isAwaitingPayment, isBalanceClosed, isCodReturned, isMoneyReceived } from '../payment'
 import { allowed } from '../access-client'
 import { AdminLink } from './RequireAccess'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -149,7 +149,7 @@ function PaymentBox({ order }: { order: AdminOrder }) {
     : s === 'confirmable' && !order.payments.some((p) => p.status === 'pending') ? `Pembayaran online masuk, tetapi jumlahnya tidak sama dengan ${usedBalance > 0 ? 'sisa bayar' : 'total order'}. Lihat Riwayat, lalu tandai terbayar atau hubungi pembeli.`
     : s === 'confirmable' ? 'Pembeli sudah mengirim konfirmasi pembayaran. Cek mutasi rekening, lalu konfirmasi atau tolak.'
     : s === 'unpaid' ? `Menunggu ${order.paymentMethod === 'online' ? 'pembayaran online' : 'transfer'} ${due === null ? '' : rupiah(due)}${order.expiresAt ? `, expired ${time.format(new Date(order.expiresAt))}` : ''}.`
-    : s === 'cod' ? `Dibayar saat barang diterima${due === null ? '' : ` (${rupiah(due)})`}.`
+    : s === 'cod' ? (isCodReturned(s, order.shippingStatus) ? 'Order Bayar di Tempat diretur; tidak ada yang perlu ditagih.' : `Dibayar saat barang diterima${due === null ? '' : ` (${rupiah(due)})`}.`)
     : s === 'paid' ? `Dibayar${order.paidAt ? ` ${time.format(new Date(order.paidAt))}` : ''}.`
     : null
   return <section className="space-y-3 rounded-xl border bg-card p-4">
@@ -164,9 +164,9 @@ function Items({ order }: { order: AdminOrder }) {
   const refunds = order.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0)
   const usedBalance = order.balanceUsed ?? 0
   const due = dueOf(order.total, usedBalance)
-  const awaiting = isAwaitingPayment(order.paymentStatus)
+  const awaiting = isAwaitingPayment(order.paymentStatus, order.shippingStatus)
   const moneyIn = isMoneyReceived(order.paymentStatus)
-  const closedBalance = isBalanceClosed(order.paymentStatus, order.balanceState)
+  const closedBalance = isBalanceClosed(order.paymentStatus, order.balanceState, order.shippingStatus)
   const lines: [string, ReactNode][] = [
     ['Subtotal', rupiah(order.subtotal)],
     [order.shipping.pickup ? 'Ambil di Toko' : `Ongkos kirim (${order.shipping.name})`, order.shipping.cost === null ? 'Menunggu ongkir' : rupiah(order.shipping.cost)],
@@ -306,7 +306,7 @@ function Side({ order, sticky = false }: { order: AdminOrder; sticky?: boolean }
     {order.note && <Row label="Catatan pembeli"><p className="wrap-anywhere whitespace-pre-line">{order.note}</p></Row>}
     {order.refundReason && <Row label="Alasan refund (pembeli)"><p className="wrap-anywhere whitespace-pre-line">{order.refundReason}</p></Row>}
     {order.refund && <Row label={order.refund.amount === null ? 'Refund ditolak' : 'Refund'}>
-      {order.refund.amount !== null && <p className="font-medium tabular-nums">{rupiah(order.refund.amount)}</p>}
+      {order.refund.amount !== null && <p className="font-medium tabular-nums">{rupiah(order.refund.amount)}{(order.refund.balance ?? 0) > 0 && <span className="font-normal text-muted-foreground"> (saldo {rupiah(order.refund.balance!)}, uang {rupiah(order.refund.money ?? 0)})</span>}</p>}
       <p className="wrap-anywhere whitespace-pre-line text-muted-foreground">{order.refund.note}</p></Row>}
     <StaffNote order={order} />
   </aside>

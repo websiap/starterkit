@@ -1,4 +1,4 @@
-import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isAwaitingPayment, isBalanceClosed, isMoneyReceived } from '@/features/shopkit/payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isAwaitingPayment, isBalanceClosed, isCodReturned, isMoneyReceived } from '@/features/shopkit/payment'
 import type { Handler } from 'hono'
 import type { Child } from 'hono/jsx'
 import type { Env } from '@/server/types'
@@ -81,9 +81,9 @@ function Invoice({ order: o, data }: { order: AdminOrder; data: PrintData }) {
   const unpaid = o.paymentMethod === 'transfer' && ['unpaid', 'confirmable'].includes(o.paymentStatus)
   const usedBalance = o.balanceUsed ?? 0
   const due = dueOf(o.total, usedBalance)
-  const awaiting = isAwaitingPayment(o.paymentStatus)
+  const awaiting = isAwaitingPayment(o.paymentStatus, o.shippingStatus)
   const moneyIn = isMoneyReceived(o.paymentStatus)
-  const closedBalance = isBalanceClosed(o.paymentStatus, o.balanceState)
+  const closedBalance = isBalanceClosed(o.paymentStatus, o.balanceState, o.shippingStatus)
   return <section class="doc">
     <div class="head">
       <div><h2>{data.store.name}</h2><div class="muted small"><StoreLines store={data.store} /></div></div>
@@ -119,7 +119,7 @@ function Invoice({ order: o, data }: { order: AdminOrder; data: PrintData }) {
     <div class="cols" style="margin-top:20px">
       <div><p class="label">Pembayaran</p><p>{DISPLAY_PAYMENT_METHOD_LABELS[o.paymentMethod]}</p>
         {unpaid && usedBalance > 0 && due !== null && <p class="small"><strong>Sisa yang harus ditransfer: {rupiah(due)}</strong></p>}
-        {o.paymentStatus === 'cod' && usedBalance > 0 && due !== null && <p class="small"><strong>Tagih COD: {rupiah(due)}</strong></p>}
+        {o.paymentStatus === 'cod' && !isCodReturned(o.paymentStatus, o.shippingStatus) && usedBalance > 0 && due !== null && <p class="small"><strong>Tagih COD: {rupiah(due)}</strong></p>}
         {unpaid && data.accounts.map((a) => <p class="small">{a.bank} <span class="mono">{a.number}</span> a.n. {a.name}</p>)}</div>
       <div>{o.note && <><p class="label">Catatan pembeli</p><p>{o.note}</p></>}</div>
     </div>
@@ -145,9 +145,9 @@ function Slip({ order: o, data }: { order: AdminOrder; data: PrintData }) {
 function Thermal({ order: o, data }: { order: AdminOrder; data: PrintData }) {
   const usedBalance = o.balanceUsed ?? 0
   const due = dueOf(o.total, usedBalance)
-  const awaiting = isAwaitingPayment(o.paymentStatus)
+  const awaiting = isAwaitingPayment(o.paymentStatus, o.shippingStatus)
   const moneyIn = isMoneyReceived(o.paymentStatus)
-  const closedBalance = isBalanceClosed(o.paymentStatus, o.balanceState)
+  const closedBalance = isBalanceClosed(o.paymentStatus, o.balanceState, o.shippingStatus)
   return <section class="doc thermal">
     <p class="c"><strong>{data.store.name}</strong></p>
     {data.store.phone && <p class="c">{data.store.phone}</p>}
@@ -173,7 +173,7 @@ function Thermal({ order: o, data }: { order: AdminOrder; data: PrintData }) {
           : <div class="row"><span>Saldo dipakai</span><span>{rupiah(usedBalance)}</span></div>)}
     {refundOf(o) > 0 && <div class="row"><span>Refund produk</span><span>−{rupiah(refundOf(o))}</span></div>}
     <hr /><p>{DISPLAY_PAYMENT_METHOD_LABELS[o.paymentMethod]} · {ADMIN_PAYMENT_LABELS[o.paymentStatus]}</p>
-    {o.paymentStatus === 'cod' && usedBalance > 0 && due !== null && <p><strong>Tagih COD: {rupiah(due)}</strong></p>}
+    {o.paymentStatus === 'cod' && !isCodReturned(o.paymentStatus, o.shippingStatus) && usedBalance > 0 && due !== null && <p><strong>Tagih COD: {rupiah(due)}</strong></p>}
     <p class="c" style="margin-top:6px">Terima kasih</p>
   </section>
 }

@@ -2,7 +2,7 @@
 // Payment actions on an order (Berdu's): Tandai Terbayar, Konfirmasi Pembayaran / Belum Dibayar for a buyer's report,
 // Tolak Order, Tandai Expired, Ubah Metode, Ubah Total, and the rate of a Menunggu Ongkir order. The server decides
 // what each state allows; `paymentChoices` only hides what it would refuse.
-import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, refundableTotalOf, type PaymentMethod } from '../payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, refundableTotalOf, splitRefund, type PaymentMethod } from '../payment'
 import { paymentPermission } from '../permissions'
 import { allowed } from '../access-client'
 import { useState } from 'react'
@@ -19,7 +19,9 @@ import { SendEmailTick } from './fields'
 import { RefundPointsWarning } from './RefundPointsWarning'
 
 export type PaymentDialog = 'paid' | 'reject_report' | 'reject' | 'expire' | 'method' | 'total' | 'shipping_cost' | 'refund' | 'reject_refund' | 'cancel_refund'
-type Facts = Pick<OrderSummary, 'payment_status' | 'shipping_status' | 'payment_method' | 'total' | 'balance_used' | 'balance_state'> & { shipping_cost?: number | null; shipping_paid?: number | null }
+type Facts = Pick<OrderSummary, 'payment_status' | 'shipping_status' | 'payment_method' | 'total' | 'balance_used' | 'balance_state'> & {
+  shipping_cost?: number | null; shipping_paid?: number | null; item_refund_balance?: number; has_customer?: boolean
+}
 
 const NOT_SENT = ['unshipped', 'packed']
 const WAITING = ['unpaid', 'confirmable', 'awaiting_shipping_cost']
@@ -29,16 +31,15 @@ export const paymentChoices = (o: Facts) => stateChoices(o).filter((choice) => a
 
 function stateChoices(o: Facts): PaymentDialog[] {
   const s = o.payment_status
-  const holdsBalance = (o.balance_used ?? 0) > 0 && o.balance_state === 'held'
   const choices: PaymentDialog[] = []
   if (s === 'awaiting_shipping_cost' || (s === 'cod' && o.shipping_cost === null)) choices.push('shipping_cost')
   if (s === 'confirmable') choices.push('paid', 'reject_report')
   else if (['unpaid', 'cod', 'expired'].includes(s) && o.total !== null) choices.push('paid')
-  if (!holdsBalance && ['unpaid', 'confirmable', 'cod'].includes(s) && o.total !== null) choices.push('total')
-  if (!holdsBalance && ['unpaid', 'cod'].includes(s) && NOT_SENT.includes(o.shipping_status) && o.total !== null && o.shipping_cost !== null) choices.push('method')
+  if (['unpaid', 'confirmable', 'cod'].includes(s) && o.total !== null) choices.push('total')
+  if (['unpaid', 'cod'].includes(s) && NOT_SENT.includes(o.shipping_status) && o.total !== null && o.shipping_cost !== null) choices.push('method')
   if (WAITING.includes(s)) choices.push('expire')
   if ((WAITING.includes(s) || s === 'cod') && NOT_SENT.includes(o.shipping_status)) choices.push('reject')
-  if (!holdsBalance && ['paid', 'refund_requested', 'refund_rejected'].includes(s) && o.total !== null) choices.push('refund')
+  if (['paid', 'refund_requested', 'refund_rejected'].includes(s) && o.total !== null) choices.push('refund')
   if (s === 'refund_requested') choices.push('reject_refund')
   if (s === 'refunded') choices.push('cancel_refund')
   return choices
@@ -146,7 +147,18 @@ export function PaymentActionDialog({ number, facts, dialog, report, onClose }: 
           {maxRefund !== null && facts.balance_state === 'returned' && (facts.balance_used ?? 0) > 0 && <p className="text-xs text-muted-foreground">Maksimal {rupiah(maxRefund)} (uang yang diterima; saldo sudah dikembalikan).</p>}</div>}
         <div className="space-y-1.5"><Label htmlFor="refund-reason">Alasan</Label>
           <Textarea id="refund-reason" className="field-sizing-fixed" rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
-        {value !== null && <p className="text-sm">Direfund: <span className="font-medium tabular-nums">{rupiah(value)}</span></p>}
+        {value !== null && (() => {
+          const split = splitRefund(value, facts.balance_used ?? 0, facts.balance_state ?? 'none', facts.item_refund_balance ?? 0, facts.has_customer !== false)
+          const deletedHeld = (facts.balance_used ?? 0) > 0 && facts.balance_state === 'held' && facts.has_customer === false
+          return <div className="space-y-1 text-sm">
+            <p>Direfund: <span className="font-medium tabular-nums">{rupiah(value)}</span></p>
+            {(facts.balance_used ?? 0) > 0 && (deletedHeld
+              ? <p className="text-xs text-muted-foreground">Akun pelanggan sudah dihapus. Seluruh refund ({rupiah(split.toMoney)}) harus ditransfer sendiri oleh toko.</p>
+              : split.toBalance > 0
+                ? <p className="text-xs text-muted-foreground">Kembali ke saldo: <strong>{rupiah(split.toBalance)}</strong>. Harus ditransfer sendiri oleh toko: <strong>{rupiah(split.toMoney)}</strong>.</p>
+                : <p className="text-xs text-muted-foreground">Seluruh refund ({rupiah(split.toMoney)}) harus ditransfer sendiri oleh toko.</p>)}
+          </div>
+        })()}
         <RefundPointsWarning orderNumber={number} input={mode === 'custom' ? (amount !== null ? { mode, amount } : null) : { mode }} />
         <SendEmailTick checked={email} onChange={setEmail} />
       </ConfirmDialog>
@@ -174,6 +186,8 @@ export function OrderPaymentActions({ order }: { order: AdminOrder }) {
   const shippingOff = order.discounts.filter((d) => d.shipping).reduce((sum, d) => sum + d.amount, 0)
   const facts: Facts = { payment_status: order.paymentStatus, shipping_status: order.shippingStatus, payment_method: order.paymentMethod,
     balance_used: order.balanceUsed ?? 0, balance_state: order.balanceState ?? 'none',
+    item_refund_balance: order.items.reduce((sum, i) => sum + (i.refund?.balance ?? 0), 0),
+    has_customer: order.customer !== null,
     total: order.total === null ? null : order.total - order.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0),
     shipping_cost: order.shipping.cost, shipping_paid: order.shipping.cost === null ? null : Math.max(0, order.shipping.cost - shippingOff) }
   const choices = paymentChoices(facts)

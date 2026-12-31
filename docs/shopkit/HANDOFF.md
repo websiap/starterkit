@@ -10,7 +10,7 @@ is at `5e1c7e5d39`. `shopkit_0049` and everything before it are pushed and relea
 Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), Phase 15 steps 15a to 15i (Paket A), and Phase 16 steps 16a to 16e
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B Stage 2 (16f + 16g + 16h) is DONE locally** (on top of `5e1c7e5d39`, not pushed, not tagged, not deployed):
+**Paket B Stage 2 (16f + 16g + 16h + 16i) is DONE locally** (on top of `5e1c7e5d39`, not pushed, not tagged, not deployed):
 - `dd2232358f` — mark `0.3.1` released in HANDOFF
 - `0f4174f7db` — 16f Part 1: `shopkit_0050_balance`, `balance-contract.ts`, `balance.ts`, `ledger.ts` (`postBalance`), `Apps > Saldo Pelanggan`, `CustomerBalanceCard`, `/akun/saldo`, `balance_added` (default off), `balance.*` permissions, `balance.test.ts`
 - `e75ce964de` — Bank Indonesia compliance hints (texts only) in `Apps > Poin Loyalitas` (`Tidak hangus` + reward `requires === 'bank'`)
@@ -21,11 +21,12 @@ of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the u
 - `8a7fd57176` — **16g** (`shopkit_0052_order_balance` `ADD COLUMN` only, `dueOf`/`ORDER_DUE_SQL`, `effectivePaymentMethod`/`ORDER_METHOD_SQL`, idempotent `holdOrderBalance`/`returnOrderBalance`/`reclaimOrderBalance`, checkout balance UI + `seenBalance` + `checkoutKey` + `allowPartial`, invoice `Sisa bayar`, Duitku & staff late payment reclaim, 16i guards, `order-balance.test.ts`)
 - `fa9cdf250a` — **16g review fixes G1–G3** (`refundableTotalOf` single rule for late-Duitku `balance_state = 'returned'` refunds/turnover/points/dialogs, `reduceStockOn = 'shipment'` respected on full balance, `staff_new_order` queued on full balance)
 - `546e0ec656`, `d58563cdc2` — **16h** (`Sisa bayar` across admin detail/list, print/thermal, emails/WhatsApp via `{{ balance_used }}`/`{{ amount_due }}` + `renderOrderTemplate`, report/Home `balanceUsed`, export `Saldo Dipakai`/`Sisa Bayar` at end, fixes 5a–5e, `order-balance-screens.test.ts`)
-- Plus this commit: **16h review fixes H1–H4** (`amountToPayOf` / `isAwaitingPayment` / `isMoneyReceived` so paid/refund-requested/refund-rejected orders never show `Sisa bayar`, unconditional `{{ order_price }}` rewrite outside `Total:` lines incl. subjects, COD line removed from packing slip, `Saldo` method filter gated on `balanceOn() || balanceUsed()`).
+- `7979ed9b24` — **16h review fixes H1–H4** (`amountToPayOf` / `isAwaitingPayment` / `isMoneyReceived`, unconditional `{{ order_price }}` rewrite outside `Total:` lines incl. subjects, COD line removed from packing slip, `Saldo` method filter gated on `balanceOn() || balanceUsed()`)
+- Plus local 16i commits: **16i** (`shopkit_0053_mixed_refunds` `ADD COLUMN` only, `splitRefund`, `isCodReturned`, balance-first mixed/PO refunds + atomic `Batalkan Refund`, `Ubah Metode`/`Ubah Total`/`Edit Order`/`shipping_cost` on mixed orders, pending Duitku expiry on total/method change, customer deletion allowed for paid/finished held orders, returned COD hidden everywhere, `Refund Saldo`/`Refund Uang` export columns, `mixed-orders.test.ts`).
 
-No 16i mixed-order edits/refunds, 16j points-to-balance, or Stage 3 affiliate code exists yet.
+No 16j points-to-balance or Stage 3 affiliate code exists yet.
 
-Last run (2027-01-01): `bun run check` pass; `bun run init-project --check` pass; full 2-shard suite **158 files, 1,354 passed, 8 skipped, 0 failed** (shard 1: 79 files / 671 passed / 7 skipped; shard 2: 79 files / 683 passed / 1 skipped).
+Last run (2027-01-01): `bun run check` pass; `bun run init-project --check` pass; full 2-shard suite **159 files, 1,360 passed, 8 skipped, 0 failed** (shard 1: 80 files / 673 passed / 7 skipped; shard 2: 79 files / 687 passed / 1 skipped).
 16g measured costs (see `phases/F16-paket-b.md`): migration `ADD COLUMN` only = **370 read / 2–4 written** at 5k & 50k orders (recreating `payment_method` would write **100,378** at 50k); checkout off = **72/24**, on unused = **75/22**, on used = **92/31**; order lifecycle off = **111/67** (points off) / **168/78** (points on).
 16f measured row costs (see `phases/F16-paket-b.md`): at 5k customers / 50k entries, `balanceOverview` cold = **46 read**, `customerBalance` = **36 read**,
 `storeBalance` = **15 read**, `adjustBalance` = **16 read / 14 written**, `reconcileBalances` = **60,004 read** (`ok: true`, 50,001 entries), order lifecycle off = **110/67** (unchanged);
@@ -59,8 +60,8 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **Review and push local 16f–16h commits** (orchestrator `t7` / user approval — local only right now).
-2. **Paket B, PLAN.md Phase 16, step 16i** (changes and refunds of mixed orders, lifting the temporary 409 guards from 16g).
+1. **Review and push local 16f–16i commits** (orchestrator `t7` / user approval — local only right now).
+2. **Paket B, PLAN.md Phase 16, step 16j** (points into balance, by hand and `"Langsung jadi saldo"`, plus proof of Stage 2).
 3. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 4. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.

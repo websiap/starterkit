@@ -74,11 +74,11 @@ export default function OrderList() {
       const used = order.balance_used ?? 0
       const due = dueOf(order.total, used)
       const note = used <= 0 ? null
-        : isBalanceClosed(order.payment_status, order.balance_state) ? `Saldo ${rupiah(used)} dikembalikan`
+        : isBalanceClosed(order.payment_status, order.balance_state, order.shipping_status) ? `Saldo ${rupiah(used)} dikembalikan`
         : order.balance_full ? 'Dibayar saldo'
         : isMoneyReceived(order.payment_status)
           ? order.balance_state === 'returned' ? `Saldo ${rupiah(used)} dikembalikan` : `Saldo ${rupiah(used)}`
-        : isAwaitingPayment(order.payment_status) && due !== null ? `Sisa ${rupiah(due)}`
+        : isAwaitingPayment(order.payment_status, order.shipping_status) && due !== null ? `Sisa ${rupiah(due)}`
         : `Saldo ${rupiah(used)}`
       return <div className="whitespace-nowrap tabular-nums">
         <span>{order.total === null ? 'Menunggu ongkir' : rupiah(order.total)}</span>

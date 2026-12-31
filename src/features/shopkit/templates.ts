@@ -53,7 +53,7 @@ export function orderVariables(order: AdminOrder, ctx: TemplateContext): Templat
     order_price: order.total === null ? waiting : rupiah(order.total),
     balance_used: rupiah(order.balanceUsed ?? 0),
     amount_due: (() => {
-      const toPay = amountToPayOf(order.paymentStatus, order.total, order.balanceUsed ?? 0, order.balanceState ?? 'none')
+      const toPay = amountToPayOf(order.paymentStatus, order.total, order.balanceUsed ?? 0, order.balanceState ?? 'none', order.shippingStatus)
       if (toPay !== null) return rupiah(toPay)
       return order.total === null ? waiting : 'Rp0'
     })(),
@@ -113,15 +113,23 @@ const BALANCE_SUMMARY_KEYS = new Set(['order_invoice', 'order_paid', 'order_expi
 export function renderOrderTemplate(
   template: string,
   vars: TemplateVariables,
-  order: Pick<AdminOrder, 'paymentStatus' | 'balanceUsed' | 'balanceState' | 'balanceFull' | 'total'>,
+  order: Pick<AdminOrder, 'paymentStatus' | 'shippingStatus' | 'balanceUsed' | 'balanceState' | 'balanceFull' | 'total' | 'refund'>,
   key?: string,
   opts: { isSubject?: boolean } = {},
 ): string {
   const used = order.balanceUsed ?? 0
+  const refundBal = order.refund?.balance ?? 0
+  const refundMoney = order.refund?.money ?? 0
+  if (key === 'order_refunded' && refundBal > 0 && !opts.isSubject) {
+    const base = renderTemplate(template, vars)
+    const splitNote = `Kembali ke saldo: ${rupiah(refundBal)}\nDitransfer/uang: ${rupiah(refundMoney)}`
+    const signOff = /\n\nSalam,\n[^\n]+\s*$/i
+    return signOff.test(base) ? base.replace(signOff, (m) => `\n\n${splitNote}${m}`) : `${base}\n\n${splitNote}`
+  }
   if (used <= 0 || AMOUNT_DUE_VAR.test(template)) return renderTemplate(template, vars)
-  const awaiting = isAwaitingPayment(order.paymentStatus)
+  const awaiting = isAwaitingPayment(order.paymentStatus, order.shippingStatus)
   const moneyIn = isMoneyReceived(order.paymentStatus)
-  const closed = isBalanceClosed(order.paymentStatus, order.balanceState)
+  const closed = isBalanceClosed(order.paymentStatus, order.balanceState, order.shippingStatus)
   const wantsNote = /\{\{\s*order_price\s*\}\}/i.test(template) || (!opts.isSubject && key !== undefined && BALANCE_SUMMARY_KEYS.has(key))
   if (!wantsNote) return renderTemplate(template, vars)
 

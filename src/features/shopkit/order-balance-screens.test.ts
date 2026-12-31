@@ -192,10 +192,10 @@ describe('Paket B 16h: Sisa bayar on every screen & fixes', () => {
       expect(printThermal, label).not.toContain('Sisa bayar')
 
       const tbl = await inMain((sql) => exportTable(sql, 'orders', ORIGIN, { tab: '', from: '', to: '', label: null }))
-      expect(tbl.header.slice(-2), label).toEqual(['Saldo Dipakai', 'Sisa Bayar'])
+      expect(tbl.header.slice(-4), label).toEqual(['Saldo Dipakai', 'Sisa Bayar', 'Refund Saldo', 'Refund Uang'])
       const row = tbl.rows.find((r) => r[0] === ord.number)!
-      expect(row.at(-2), label).toBe(20_000)
-      expect(row.at(-1), label).toBeNull()
+      expect(row.at(-4), label).toBe(20_000)
+      expect(row.at(-3), label).toBeNull()
     }
   })
 
@@ -408,11 +408,11 @@ describe('Paket B 16h: Sisa bayar on every screen & fixes', () => {
 
     // On-balance CSV export includes Saldo Dipakai & Sisa Bayar at the END, and full balance shows Metode 'Saldo'
     const onExport = await inMain((sql) => exportTable(sql, 'orders', ORIGIN, { tab: '', from: '', to: '', label: null }))
-    expect(onExport.header.slice(-2)).toEqual(['Saldo Dipakai', 'Sisa Bayar'])
+    expect(onExport.header.slice(-4)).toEqual(['Saldo Dipakai', 'Sisa Bayar', 'Refund Saldo', 'Refund Uang'])
     const row3 = onExport.rows.find((r) => r[0] === o3.created.number)!
     expect(row3[4]).toBe('Saldo')
-    expect(row3.at(-2)).toBe(60_000)
-    expect(row3.at(-1)).toBe(0)
+    expect(row3.at(-4)).toBe(60_000)
+    expect(row3.at(-3)).toBe(0)
 
     // Random mix of 30 orders across payment methods, partial/full balance, and closed statuses
     await inMain((sql, storage) => {
@@ -523,10 +523,12 @@ describe('Paket B 16h: Sisa bayar on every screen & fixes', () => {
     expect(printThermal).toContain('Dibayar lewat Transfer Bank')
     expect(printThermal).toContain(rupiahText(cashPaid))
 
-    // CSV export: Sisa Bayar is 0 once paid
+    // CSV export: Sisa Bayar is 0 once paid, Refund Saldo/Uang are 0
     const tbl = await inMain((sql) => exportTable(sql, 'orders', ORIGIN, { tab: '', from: '', to: '', label: null }))
     const row = tbl.rows.find((r) => r[0] === number)!
-    expect(row.at(-2)).toBe(20_000)
+    expect(row.at(-4)).toBe(20_000)
+    expect(row.at(-3)).toBe(0)
+    expect(row.at(-2)).toBe(0)
     expect(row.at(-1)).toBe(0)
 
     // Exhaustive matrix: every payment_status x (part, full, returned) on template vars + email + invoice HTML
