@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { navLabel, roleLabel } from '@/app.config'
 import { Button } from '@/ui/components/button'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/ui/components/sheet'
 import { t } from '@/locale'
@@ -24,9 +25,9 @@ export default function GoogleGuide() {
       <li>{rich('Pada {field}, tambahkan URL berikut persis, termasuk protokol dan port bila ada:', { field: <strong>Authorized redirect URIs</strong> })}<code className="mt-2 block break-all rounded border p-3 select-all">{callback}</code><p className="mt-2">{t('Tambahkan URL localhost dan produksi secara terpisah bila memakai keduanya. Produksi harus HTTPS. Alur server ini tidak memerlukan Authorized JavaScript origins.')}</p></li>
       <li>{rich('Klik Create. Salin {id} dan {secret}. Simpan secret dengan aman saat ditampilkan; Google tidak menampilkannya kembali setelah dialog pembuatan ditutup. Jangan membagikan atau memasukkannya ke Git.', { id: <strong>Client ID</strong>, secret: <strong>Client Secret</strong> })}</li>
       <li>{t('Tutup panduan ini, lalu isi Client ID dan Client Secret pada form Login Google. Aktifkan login Google dan klik Simpan. Secret disimpan terenkripsi dan hanya status tersimpan yang ditampilkan.')}</li>
-      <li className="space-y-2"><NewGoogleMembers /><p>{t('Akun Google baru menjadi member, bukan admin. Akun lama yang memakai kata sandi tidak ikut tersambung ke Google.')}</p></li>
+      <li className="space-y-2"><NewGoogleMembers /><p>{t('Akun Google baru menjadi {member}, bukan {admin}. Akun lama yang memakai kata sandi tidak ikut tersambung ke Google.', { member: roleLabel('member'), admin: roleLabel('admin') })}</p></li>
     </ol>
-    <p>{rich('Jika muncul {code}, cocokkan Authorized redirect URIs dengan URL di atas. Jika akses ditolak saat Testing, periksa daftar Test users. Jika secret hilang, buat secret pengganti di Google lalu simpan nilai baru di Pengaturan.', { code: <code>redirect_uri_mismatch</code> })}</p>
+    <p>{rich('Jika muncul {code}, cocokkan Authorized redirect URIs dengan URL di atas. Jika akses ditolak saat Testing, periksa daftar Test users. Jika secret hilang, buat secret pengganti di Google lalu simpan nilai baru di {settings}.', { code: <code>redirect_uri_mismatch</code>, settings: navLabel('/admin/settings', t('Pengaturan')) })}</p>
     <p>{t('Cadangkan SETTINGS_KEY bersama database: tanpa kunci itu secret tersimpan tidak dapat dibaca kembali.')}</p>
     <a className="underline" href="https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred" target="_blank" rel="noreferrer">{t('Dokumentasi resmi Google')}</a>
     </div>
