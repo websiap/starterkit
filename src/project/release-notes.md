@@ -1,12 +1,12 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
 ## 0.1.6
-Hanya kalau Anda menyalakan Akses MCP di Pengaturan:
-- Di halaman Koneksi MCP, tombol "Buat token" kini ada di bagian atas halaman dan di bawah panduan untuk Claude Code, Codex, Cursor, serta Aplikasi lain.
-- Tombol ini menggantikan formulir lipat sebelumnya dan membuka jendela untuk membuat token manual.
-- Tombol "Buat token" muncul setelah Pemilik mengizinkan Coding agent di Pengaturan, bagian Akses MCP. Jika belum diizinkan, Pemilik melihat petunjuk tempat mengaturnya di halaman Koneksi MCP.
-- Jika "Yang boleh memakai MCP" diatur ke "Semua pengguna", Tim CS juga bisa memakai tombol itu. Jika diatur ke "Hanya admin", hanya Pemilik yang bisa memakainya.
-- Setelah token dibuat, jendela tetap terbuka sampai Anda menekan "Saya sudah menyalin token", agar tidak tertutup sebelum token disalin.
+Penting untuk pengguna OpenAI: model gpt-4o, gpt-4o-mini, gpt-4.1, dan gpt-4.1-mini berhenti pada 14 Januari 2027. Perbarui aplikasi sebelum tanggal itu agar bot tetap menjawab.
+- Kalau Anda mengisi sendiri salah satu nama model itu di Agen Saya, bagian Koneksi AI (di dalam Lanjutan), kosongkan isiannya untuk memakai model bawaan baru atau ganti ke model lain. Aplikasi menampilkan peringatan di sana.
+- Model bawaan OpenAI kini gpt-6-luna (hemat) dan gpt-6-sol (pintar). Biaya dan gaya jawaban bisa berubah, jadi coba dulu di tab Uji Bot setelah memperbarui.
+- Model bawaan xAI (Grok) diganti dari model lama yang sudah berhenti ke grok-4.3 (hemat) dan grok-4.7 (pintar).
+- Model Claude bawaan tetap sama; kalau Anda mengisi Claude terbaru, aplikasi otomatis menyesuaikan agar permintaan tidak ditolak.
+- Kalau Anda menyalakan Akses MCP, tombol "Buat token" kini ada di bagian atas halaman Koneksi MCP dan di bawah panduan Claude Code, Codex, Cursor, serta Aplikasi lain.
 
 ## 0.1.5
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.4.
