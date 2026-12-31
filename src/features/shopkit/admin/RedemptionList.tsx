@@ -124,8 +124,8 @@ export default function RedemptionList() {
 }
 
 function StatusBadge({ status }: { status: RedemptionStatus }) {
-  const variant = status === 'done' ? 'default' : status === 'rejected' || status === 'cancelled' ? 'destructive' : status === 'approved' ? 'outline' : 'secondary'
-  return <Badge variant={variant}>{REDEMPTION_STATUS_LABELS[status]}</Badge>
+  const variant = status === 'done' ? 'default' : status === 'rejected' ? 'destructive' : status === 'cancelled' ? 'secondary' : status === 'approved' ? 'outline' : 'secondary'
+  return <Badge variant={variant} className={status === 'cancelled' ? 'text-muted-foreground' : undefined}>{REDEMPTION_STATUS_LABELS[status]}</Badge>
 }
 
 function RedemptionSheet({ code, onClose, onChanged }: { code: string | null; onClose: () => void; onChanged: () => void }) {

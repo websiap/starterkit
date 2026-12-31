@@ -97,7 +97,7 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
     body: `{{ customer_name }} ({{ customer_email }}) mendaftar jadi reseller. Periksa lalu setujui atau tolak:\n{{ application_link }}` },
   { key: 'points_expiring', group: 'Poin', label: 'Poin Akan Hangus', description: 'Sekali, 30 hari sebelum berlaku sampai, ke pelanggan yang masih punya poin.', to: 'buyer', vars: 'points',
     subject: 'Poinmu di {{ store_name }} akan hangus pada {{ usable_until }}',
-    body: `Halo {{ customer_name }},\n\nKamu masih punya {{ points_amount }} poin yang berlaku sampai {{ usable_until }}. Tukarkan sebelum tanggal itu di:\n{{ points_link }}${sign}` },
+    body: `Halo {{ customer_name }},\n\nKamu masih punya {{ points_amount }} poin yang berlaku paling lambat {{ usable_until }}. Tukarkan paling lambat tanggal itu di:\n{{ points_link }}${sign}` },
   { key: 'redemption_approved', group: 'Poin', label: 'Penukaran Disetujui', description: 'Saat staf menyetujui permintaan penukaran hadiah.', to: 'buyer', vars: 'points',
     subject: 'Penukaran {{ redemption_code }} disetujui',
     body: `Halo {{ customer_name }},\n\nPermintaan penukaranmu ({{ redemption_code }}) untuk {{ reward_qty }} x {{ reward_name }} ({{ points_total }} poin) sudah disetujui dan sedang diproses.\n\nLihat statusnya di:\n{{ points_link }}${sign}` },
