@@ -53,6 +53,21 @@ export const DEFAULT_MODEL_RATES: Record<string, ModelRates> = {
 // Longest keys first so "gpt-4o-mini-2024-07-18" matches "gpt-4o-mini" instead of "gpt-4o".
 const SORTED_RATE_KEYS = Object.keys(DEFAULT_MODEL_RATES).sort((a, b) => b.length - a.length)
 
+/** Bare model name without routing prefixes (e.g. "openrouter/openai/gpt-6-sol" → "gpt-6-sol"). */
+export function bareModelName(modelId: string): string {
+  const trimmed = modelId.trim().toLowerCase()
+  const slash = trimmed.lastIndexOf('/')
+  return slash >= 0 ? trimmed.slice(slash + 1) : trimmed
+}
+
+function defaultRatesFor(modelId: string): ModelRates | null {
+  const exact = DEFAULT_MODEL_RATES[modelId]
+  if (exact) return exact
+  // Prefix match only on a `-` boundary (dated snapshots or `-latest`), so "grok-4.7" never matches "grok-4".
+  const prefix = SORTED_RATE_KEYS.find(k => modelId.startsWith(`${k}-`))
+  return prefix ? DEFAULT_MODEL_RATES[prefix]! : null
+}
+
 export function ratesForModel(modelId: string, customPrices: AiPriceRow[] = []): ModelRates {
   const custom = customPrices.find(p => p.model_id === modelId)
   if (custom) {
@@ -62,11 +77,11 @@ export function ratesForModel(modelId: string, customPrices: AiPriceRow[] = []):
       outputPer1M: custom.output_per_1m,
     }
   }
-  const exact = DEFAULT_MODEL_RATES[modelId]
-  if (exact) return exact
-  // Prefix match only on a `-` boundary (dated snapshots or `-latest`), so "grok-4.7" never matches "grok-4".
-  const prefix = SORTED_RATE_KEYS.find(k => modelId.startsWith(`${k}-`))
-  if (prefix) return DEFAULT_MODEL_RATES[prefix]!
+  const full = defaultRatesFor(modelId)
+  if (full) return full
+  const bare = bareModelName(modelId)
+  const bareRates = bare !== modelId ? defaultRatesFor(bare) : null
+  if (bareRates) return bareRates
   // Conservative fallback when an unknown custom model is used.
   return { inputPer1M: 0.5, cachedPer1M: 0.1, outputPer1M: 1.5 }
 }

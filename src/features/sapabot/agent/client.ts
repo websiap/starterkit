@@ -1,6 +1,7 @@
 // Lightweight multi-provider LLM client (native fetch, no external SDK).
 // Supports OpenAI/xAI/OpenAI-compatible Chat Completions and Anthropic Messages API (with prompt caching).
 import type { AiCall, LlmProvider } from '../contract'
+import { bareModelName } from '../pricing'
 import type { ResolvedEndpoint } from './provider'
 
 export type ChatMessage =
@@ -105,17 +106,20 @@ const DEFAULT_REQUEST_OPTIONS: ModelRequestOptions = {
 }
 
 /**
- * Per-model request compatibility matched by model ID only, so custom OpenAI-compatible
- * base URLs with unknown models keep the exact legacy request shape.
+ * Per-model request compatibility matched by bare model ID only (ignoring routing prefixes like
+ * `openai/` or `openrouter/openai/`), so custom OpenAI-compatible base URLs with unknown models
+ * keep the exact legacy request shape. The full `modelId` is still sent as typed.
  */
 export function modelRequestOptions(provider: LlmProvider, modelId: string): ModelRequestOptions {
-  const id = modelId.trim().toLowerCase()
-  if (provider === 'anthropic') {
-    // Claude 4.7+ (4.7, 4.8, 5, 5.5, 5.6, ...) and Fable reject temperature/top_p/top_k and enable
-    // adaptive thinking by default (thinking shares `max_tokens`). Keep present 4.5/4.6 defaults unchanged.
-    const strictClaude = /^claude-(?:(?:opus|sonnet)-4-(?:[7-9]|\d{2})|(?:opus|sonnet|haiku)-[5-9]|fable-)/.test(id)
-    return strictClaude ? { useMaxCompletionTokens: false, omitTemperature: true, minMaxTokens: 1024 } : DEFAULT_REQUEST_OPTIONS
+  const id = bareModelName(modelId)
+  // Claude 4.7+ (4.7, 4.8, 5, 5.5, 5.6, ...) and Fable reject temperature/top_p/top_k and enable
+  // adaptive thinking by default (thinking shares `max_tokens`). Keep present 4.5/4.6 defaults unchanged.
+  // Applies on both Anthropic's native API and OpenAI-compatible gateways (e.g. `anthropic/claude-haiku-5.5`).
+  const strictClaude = /^claude-(?:(?:opus|sonnet)-4[.-](?:[7-9]|\d{2})|(?:opus|sonnet|haiku)-[5-9]|fable-)/.test(id)
+  if (strictClaude) {
+    return { useMaxCompletionTokens: false, omitTemperature: true, minMaxTokens: 1024 }
   }
+  if (provider === 'anthropic') return DEFAULT_REQUEST_OPTIONS
   // OpenAI GPT-6 Luna & Sol: Chat Completions supports function calling ONLY with `reasoning_effort: "none"`.
   // `max_tokens` is deprecated/rejected by reasoning models; use `max_completion_tokens`.
   // Omit `temperature` because model pages do not confirm custom temperature with `reasoning_effort: "none"`.

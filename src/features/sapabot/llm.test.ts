@@ -5,7 +5,7 @@ import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { complete, completeWithFailover, modelRequestOptions } from './agent/client'
 import { buildSystemPrompt } from './agent/prompt'
 import { DEFAULT_MODELS, inferProvider, resolveFallbackEndpoint, resolvePrimaryEndpoint, retiringOpenAiModel, selectTier, type ResolvedEndpoint } from './agent/provider'
-import { applyBudgetGuard, costOfUsage, ratesForModel } from './pricing'
+import { applyBudgetGuard, bareModelName, costOfUsage, ratesForModel } from './pricing'
 import { parsePlaygroundInput, type ResolvedAiConfig } from './contract'
 
 function baseAiCfg(overrides: Partial<ResolvedAiConfig> = {}): ResolvedAiConfig {
@@ -57,6 +57,10 @@ describe('sapabot provider resolution & tier selection', () => {
     expect(inferProvider(baseAiCfg({ modelFast: 'gpt-4o-mini' }))).toBe('openai')
     expect(inferProvider(baseAiCfg({ baseUrl: 'https://api.anthropic.com' }))).toBe('anthropic')
     expect(inferProvider(baseAiCfg({ baseUrl: 'https://my-proxy.example.com/v1' }))).toBe('openai')
+    // Prefixed names with a custom OpenAI-compatible address stay on the OpenAI-compatible road.
+    for (const modelFast of ['openai/gpt-6-luna', 'cx/gpt-6-luna', 'cx/gpt-6.2-sol', 'openrouter/openai/gpt-6-sol', 'anthropic/claude-haiku-5.5', 'x-ai/grok-4.7']) {
+      expect(inferProvider(baseAiCfg({ baseUrl: 'https://openrouter.ai/api/v1', modelFast }))).toBe('openai')
+    }
   })
 
   it('auto-upgrades to smart tier on Indonesian frustration keywords or hard turns', () => {
@@ -130,6 +134,30 @@ describe('sapabot provider resolution & tier selection', () => {
     expect(ratesForModel('grok-4')).toEqual({ inputPer1M: 3.0, cachedPer1M: 0.75, outputPer1M: 15.0 })
     // Unknown model sharing a prefix without `-` must NOT match `grok-4`.
     expect(ratesForModel('grok-4.9')).toEqual({ inputPer1M: 0.5, cachedPer1M: 0.1, outputPer1M: 1.5 })
+  })
+
+  it('resolves rates for prefixed model names: custom full name, then full name, then bare name', () => {
+    expect(bareModelName('  OpenRouter/OpenAI/GPT-6-Sol ')).toBe('gpt-6-sol')
+    expect(bareModelName('anthropic/claude-haiku-5.5')).toBe('claude-haiku-5.5')
+    expect(bareModelName('gpt-6-luna')).toBe('gpt-6-luna')
+
+    expect(ratesForModel('openai/gpt-6-luna')).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
+    expect(ratesForModel('cx/gpt-6-luna')).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
+    expect(ratesForModel('cx/gpt-6.2-sol')).toEqual({ inputPer1M: 2.0, cachedPer1M: 0.1, outputPer1M: 10.0 })
+    expect(ratesForModel('openrouter/openai/gpt-6-sol')).toEqual({ inputPer1M: 2.0, cachedPer1M: 0.2, outputPer1M: 10.0 })
+    expect(ratesForModel('anthropic/claude-haiku-5-5')).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
+    expect(ratesForModel('x-ai/grok-4.7')).toEqual({ inputPer1M: 2.0, cachedPer1M: 0.5, outputPer1M: 6.0 })
+    expect(ratesForModel('OPENAI/GPT-6-LUNA')).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
+    expect(ratesForModel('vendor/unknown-model')).toEqual({ inputPer1M: 0.5, cachedPer1M: 0.1, outputPer1M: 1.5 })
+    // Dot-form Claude ID is not in DEFAULT_MODEL_RATES, so it uses the fallback unless priced by the owner.
+    expect(ratesForModel('anthropic/claude-haiku-5.5')).toEqual({ inputPer1M: 0.5, cachedPer1M: 0.1, outputPer1M: 1.5 })
+
+    // Owner's price for the full name wins over built-in bare rate.
+    const customFull = [{ model_id: 'openai/gpt-6-luna', input_per_1m: 0.12, cached_per_1m: 0.02, output_per_1m: 0.6 }]
+    expect(ratesForModel('openai/gpt-6-luna', customFull)).toEqual({ inputPer1M: 0.12, cachedPer1M: 0.02, outputPer1M: 0.6 })
+    // Owner's price for the bare name does not override a different full name.
+    const customBare = [{ model_id: 'gpt-6-luna', input_per_1m: 9, cached_per_1m: 9, output_per_1m: 9 }]
+    expect(ratesForModel('openai/gpt-6-luna', customBare)).toEqual({ inputPer1M: 0.1, cachedPer1M: 0.01, outputPer1M: 0.5 })
   })
 
   it('warns on retiring OpenAI models only for the official OpenAI address', () => {
@@ -321,6 +349,67 @@ describe('sapabot LLM client & failover', () => {
     expect(fallbackBody).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'none', max_completion_tokens: 150 })
     expect(fallbackBody.temperature).toBeUndefined()
     expect(fallbackBody.max_tokens).toBeUndefined()
+  })
+
+  it('matches prefixed OpenAI-compatible model names while sending the exact typed name', async () => {
+    expect(modelRequestOptions('openai', 'openai/gpt-6-luna')).toEqual({ useMaxCompletionTokens: true, omitTemperature: true, reasoningEffort: 'none' })
+    expect(modelRequestOptions('openai', 'cx/gpt-6-luna')).toEqual({ useMaxCompletionTokens: true, omitTemperature: true, reasoningEffort: 'none' })
+    expect(modelRequestOptions('openai', 'cx/gpt-6.2-sol')).toEqual({ useMaxCompletionTokens: true, omitTemperature: true, minMaxTokens: 1024 })
+    expect(modelRequestOptions('openai', 'openrouter/openai/gpt-6-sol')).toEqual({ useMaxCompletionTokens: true, omitTemperature: true, reasoningEffort: 'none' })
+    expect(modelRequestOptions('openai', 'anthropic/claude-haiku-5.5')).toEqual({ useMaxCompletionTokens: false, omitTemperature: true, minMaxTokens: 1024 })
+    expect(modelRequestOptions('openai', 'anthropic/claude-opus-4.7')).toEqual({ useMaxCompletionTokens: false, omitTemperature: true, minMaxTokens: 1024 })
+    expect(modelRequestOptions('openai', 'anthropic/claude-haiku-4-5-20251001')).toEqual({ useMaxCompletionTokens: false, omitTemperature: false })
+    expect(modelRequestOptions('openai', 'x-ai/grok-4.3')).toEqual({ useMaxCompletionTokens: true, omitTemperature: false, reasoningEffort: 'none' })
+    expect(modelRequestOptions('openai', 'x-ai/grok-4.7')).toEqual({ useMaxCompletionTokens: true, omitTemperature: false, reasoningEffort: 'low' })
+    expect(modelRequestOptions('openai', 'vendor/my-unknown-model')).toEqual({ useMaxCompletionTokens: false, omitTemperature: false })
+
+    const send = async (modelId: string, maxTokens = 150) => {
+      let body: Record<string, unknown> = {}
+      const fakeFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        body = JSON.parse(String(init?.body ?? '{}'))
+        return Response.json({ choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } })
+      }) as typeof fetch
+      const endpoint: ResolvedEndpoint = { provider: 'openai', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', modelId, supportsPromptCache: false }
+      await complete(endpoint, { system: ['s'], messages: [{ role: 'user', content: 'hi' }], temperature: 0.4, maxTokens }, { fetchImpl: fakeFetch })
+      return body
+    }
+
+    for (const modelId of ['openai/gpt-6-luna', 'cx/gpt-6-luna', 'openrouter/openai/gpt-6-sol']) {
+      const b = await send(modelId, 150)
+      expect(b.model).toBe(modelId)
+      expect(b.reasoning_effort).toBe('none')
+      expect(b.max_completion_tokens).toBe(150)
+      expect(b.max_tokens).toBeUndefined()
+      expect(b.temperature).toBeUndefined()
+    }
+
+    const sol62 = await send('cx/gpt-6.2-sol', 150)
+    expect(sol62.model).toBe('cx/gpt-6.2-sol')
+    expect(sol62.reasoning_effort).toBeUndefined()
+    expect(sol62.max_completion_tokens).toBe(1024)
+    expect(sol62.max_tokens).toBeUndefined()
+    expect(sol62.temperature).toBeUndefined()
+
+    const haiku55 = await send('anthropic/claude-haiku-5.5', 150)
+    expect(haiku55.model).toBe('anthropic/claude-haiku-5.5')
+    expect(haiku55.max_tokens).toBe(1024)
+    expect(haiku55.max_completion_tokens).toBeUndefined()
+    expect(haiku55.temperature).toBeUndefined()
+    expect(haiku55.reasoning_effort).toBeUndefined()
+
+    const grok47 = await send('x-ai/grok-4.7', 400)
+    expect(grok47.model).toBe('x-ai/grok-4.7')
+    expect(grok47.reasoning_effort).toBe('low')
+    expect(grok47.max_completion_tokens).toBe(400)
+    expect(grok47.max_tokens).toBeUndefined()
+    expect(grok47.temperature).toBe(0.4)
+
+    const unknown = await send('vendor/my-unknown-model', 150)
+    expect(unknown.model).toBe('vendor/my-unknown-model')
+    expect(unknown.max_tokens).toBe(150)
+    expect(unknown.max_completion_tokens).toBeUndefined()
+    expect(unknown.temperature).toBe(0.4)
+    expect(unknown.reasoning_effort).toBeUndefined()
   })
 
   // `bun run test` fails on an unhandled rejection, also when every test passes: that is what this one is for.
