@@ -6,11 +6,12 @@ export type EmailKey =
   | 'customer_welcome' | 'customer_reset' | 'customer_reseller_approved' | 'customer_reseller_rejected'
   | 'order_invoice' | 'order_paid' | 'order_shipped' | 'order_rejected' | 'order_refunded' | 'order_refund_rejected' | 'order_expiring' | 'order_unpaid' | 'order_digital' | 'cart_abandoned'
   | 'po_locked' | 'po_payment' | 'po_reminder' | 'po_cancelled'
-  | 'staff_new_order' | 'staff_payment_report' | 'staff_online_paid' | 'staff_reseller_application'
-export type EmailGroup = 'Pelanggan' | 'Order' | 'PO List' | 'Staf'
-/** `customer` templates get customer variables (and `reset_password_link`), `cart` ones a Checkout Tertinggal's, `po` ones a partner's list; the others an order's. */
+  | 'points_expiring' | 'redemption_approved' | 'redemption_rejected' | 'redemption_done'
+  | 'staff_new_order' | 'staff_payment_report' | 'staff_online_paid' | 'staff_reseller_application' | 'staff_redemption_new'
+export type EmailGroup = 'Pelanggan' | 'Order' | 'PO List' | 'Poin' | 'Staf'
+/** `customer` templates get customer variables (and `reset_password_link`), `cart` ones a Checkout Tertinggal's, `po` ones a partner's list, `points` ones points/rewards; the others an order's. */
 export type EmailDefinition = {
-  key: EmailKey; group: EmailGroup; label: string; description: string; to: 'buyer' | 'staff'; vars: 'order' | 'customer' | 'cart' | 'po'
+  key: EmailKey; group: EmailGroup; label: string; description: string; to: 'buyer' | 'staff'; vars: 'order' | 'customer' | 'cart' | 'po' | 'points'
   subject: string; body: string
   /** Sent even when turned off: Reset Password is how a buyer gets back in. */
   required?: boolean
@@ -94,6 +95,21 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
   { key: 'staff_reseller_application', group: 'Staf', label: 'Pendaftaran Reseller', description: 'Ke staf saat pelanggan mendaftar jadi reseller.', to: 'staff', vars: 'customer',
     subject: 'Pendaftaran reseller dari {{ customer_name }}',
     body: `{{ customer_name }} ({{ customer_email }}) mendaftar jadi reseller. Periksa lalu setujui atau tolak:\n{{ application_link }}` },
+  { key: 'points_expiring', group: 'Poin', label: 'Poin Akan Hangus', description: 'Sekali, 30 hari sebelum berlaku sampai, ke pelanggan yang masih punya poin.', to: 'buyer', vars: 'points',
+    subject: 'Poinmu di {{ store_name }} akan hangus pada {{ usable_until }}',
+    body: `Halo {{ customer_name }},\n\nKamu masih punya {{ points_amount }} poin yang berlaku sampai {{ usable_until }}. Tukarkan sebelum tanggal itu di:\n{{ points_link }}${sign}` },
+  { key: 'redemption_approved', group: 'Poin', label: 'Penukaran Disetujui', description: 'Saat staf menyetujui permintaan penukaran hadiah.', to: 'buyer', vars: 'points',
+    subject: 'Penukaran {{ redemption_code }} disetujui',
+    body: `Halo {{ customer_name }},\n\nPermintaan penukaranmu ({{ redemption_code }}) untuk {{ reward_qty }} x {{ reward_name }} ({{ points_total }} poin) sudah disetujui dan sedang diproses.\n\nLihat statusnya di:\n{{ points_link }}${sign}` },
+  { key: 'redemption_rejected', group: 'Poin', label: 'Penukaran Ditolak', description: 'Saat staf menolak permintaan penukaran hadiah.', to: 'buyer', vars: 'points',
+    subject: 'Penukaran {{ redemption_code }} ditolak',
+    body: `Halo {{ customer_name }},\n\nMohon maaf, permintaan penukaranmu ({{ redemption_code }}) untuk {{ reward_qty }} x {{ reward_name }} tidak bisa kami proses.\nAlasan: {{ reject_reason }}\n\nPoin sebesar {{ points_total }} sudah dikembalikan.\n\nLihat statusnya di:\n{{ points_link }}${sign}` },
+  { key: 'redemption_done', group: 'Poin', label: 'Penukaran Selesai', description: 'Saat staf menandai penukaran hadiah selesai dikirim/ditransfer.', to: 'buyer', vars: 'points',
+    subject: 'Penukaran {{ redemption_code }} selesai',
+    body: `Halo {{ customer_name }},\n\nPenukaranmu ({{ redemption_code }}) untuk {{ reward_qty }} x {{ reward_name }} sudah selesai.\nCatatan: {{ delivery_note }}\n\nLihat statusnya di:\n{{ points_link }}${sign}` },
+  { key: 'staff_redemption_new', group: 'Staf', label: 'Penukaran Hadiah Baru', description: 'Ke staf saat pelanggan mengajukan penukaran hadiah.', to: 'staff', vars: 'points',
+    subject: 'Penukaran hadiah baru {{ redemption_code }}',
+    body: `{{ customer_name }} mengajukan penukaran {{ redemption_code }}: {{ reward_qty }} x {{ reward_name }} ({{ points_total }} poin). Periksa di menu Penukaran Hadiah:\n{{ redemption_link }}` },
 ]
 
 /** Variables a template of this kind can use, for the editor's list. */
@@ -110,6 +126,7 @@ export const orderVariableNames = (reviews: boolean) => ORDER_VARIABLES.filter((
 export const CART_VARIABLES = ['customer_name', 'customer_email', 'products', 'products_total', 'recover_link', 'store_name'] as const
 export const PO_VARIABLES = ['customer_name', 'customer_email', 'po_name', 'po_link', 'po_items', 'po_total', 'po_left', 'po_left_items', 'pay_until', 'ready_on', 'cancelled_products', 'cancel_reason', 'account_link', 'store_name'] as const
 export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'reseller_group', 'reject_reason', 'signup_link', 'application_link', 'store_name'] as const
+export const POINTS_VARIABLES = ['customer_name', 'customer_email', 'points_amount', 'usable_until', 'points_link', 'redemption_code', 'redemption_link', 'reward_name', 'reward_qty', 'points_total', 'reject_reason', 'delivery_note', 'store_name'] as const
 
 export const emailDefinition = (key: string) => EMAIL_TEMPLATES.find((t) => t.key === key) ?? null
 

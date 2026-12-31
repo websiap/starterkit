@@ -149,6 +149,97 @@ The two writes go in `NON_STOREFRONT_WRITES` and `NON_DISCOVERY_WRITES` (`cache.
 - Run settle twice on every state: the second run writes nothing (`rowsWritten` of its cursors, or compare the rows).
 - 16b: TC-35 with the zone Asia/Jakarta (the year turns at 17.00 UTC), TC-36 with the alarm late, closing run twice, and two periods open in January.
 
+## 16c. Rewards (server side)
+
+Goal: catalog, windows, redemptions, limits, bank/address privacy, `Poin Akan Hangus` and redemption emails. No admin screens (16d), no `/akun/poin` (16e), no balance.
+
+Status: **in progress (2026-12-31; decisions 20 and 21 approved by the user).**
+
+### Files
+
+- `rewards.ts`: reward CRUD, window CRUD, redemption rules/state machine, privacy helpers (masking bank numbers, stripping personal data on customer deletion), `Poin Akan Hangus` alarm step (50 per step), redemption emails.
+- `migrations.ts`: `shopkit_0045_rewards` (appended after pushed `0043` and `0044`; never edit `0043` or `0044`).
+- `ledger.ts`: add `'redeem'` and `'redeem_refund'` (or `'redeem_return'`) to `PointEntryKind`; stays the sole writer.
+- `points.ts`: `savePointSettings` checks `pointsUntil` against existing window end dates; `pointsDue`/`runPointsAlarm` include `Poin Akan Hangus`.
+- `customers.ts`: `deleteCustomer` refuses while a redemption is `waiting` or `approved`, and erases bank/address snapshots (setting `customer_id = NULL`) once all are settled.
+- `email-templates.ts`: add the 5 templates (`staff_redemption_new`, `redemption_approved`, `redemption_rejected`, `redemption_done`, `points_expiring`).
+- `cache.ts`: add all new reward/redemption write RPCs to `NON_STOREFRONT_WRITES` and `NON_DISCOVERY_WRITES`.
+- `plugin.ts`: add RPCs; wrap alarm-moving writes (`shopkitSaveRewardWindow`, `shopkitDeleteRewardWindow` if needed, etc.) in `expiry.rescheduled`.
+- `settings.ts`: add hidden setting for schedule mode (`shopkit.rewardSchedule`: `'always' | 'windows'`, default `'always'`) and yearly max (`shopkit.rewardYearMax`: integer or 0/null for unlimited).
+- `upgrade.test.ts`: add `shopkit_0045_rewards` to `ADDED_AFTER_0_2_0` and prove the `shopkit_point_entries` rebuild preserves existing rows, ids, and indexes.
+
+### Data: migration `shopkit_0045_rewards`
+
+1. Rebuild `shopkit_point_entries` to expand `kind` `CHECK` to include `'redeem'` and `'redeem_return'`, keeping exact column order, existing rows, ids, foreign keys, and both indexes (`shopkit_point_entries_customer_period`, `shopkit_point_entries_period`). Note: no `PRAGMA foreign_keys = OFF` needed when no other table references `shopkit_point_entries`.
+2. `shopkit_rewards`: `id`, `name` (1–120), `points` (integer >= 1), `description` (text), `image` (R2 key or null), `stock` (integer >= 0 or null = unlimited), `visible` (0/1), `position` (integer), `requires` (`'none' | 'bank' | 'address'`), `created_at`, `updated_at`.
+3. `shopkit_reward_windows`: `id`, `period_id` (FK `shopkit_point_periods(id)`), `name` (1–80), `first_day` (`YYYY-MM-DD`), `last_day` (`YYYY-MM-DD`, inclusive, >= `first_day`), `max_per_customer` (integer >= 1 or null = unlimited), `created_at`, `updated_at`. Index `(period_id, first_day, last_day)`.
+4. `shopkit_redemptions`: `id`, `code` (unique, e.g. `RD-...`), `customer_id` (nullable after customer deletion), `reward_id` (FK `shopkit_rewards(id)`), `reward_name` (snapshot), `points_each` (snapshot), `qty` (integer >= 1), `points_total` (snapshot = `points_each * qty`), `window_id` (FK `shopkit_reward_windows(id)`, nullable for `'always'`), `limit_year` (TEXT `YYYY`: window's period year or request year), `status` (`'waiting' | 'approved' | 'done' | 'rejected' | 'cancelled'`), `requires` (`'none' | 'bank' | 'address'`), `bank_name` (nullable), `bank_number` (nullable), `bank_owner` (nullable), `address_json` (nullable snapshot of chosen address), `note` (note on `done`, e.g. transfer date / resi), `reject_reason` (reason on `rejected`, 5–200 chars), `actor_id` (last staff actor, nullable), `idempotency_key` (unique per customer when provided, stops duplicate retries), `created_at`, `updated_at`, `approved_at`, `done_at`, `rejected_at`, `cancelled_at`. Indexes: `(customer_id, status)`, `(status, id)`, `(customer_id, window_id)`, `(customer_id, limit_year)`.
+5. `shopkit_redemption_points`: `redemption_id` (FK `shopkit_redemptions(id)` ON DELETE CASCADE), `period_id` (FK `shopkit_point_periods(id)`), `points` (integer > 0), PRIMARY KEY `(redemption_id, period_id)`. Tracks exactly how many points came from each period so partial-period closing returns work accurately.
+6. `shopkit_point_expiry_notices`: `customer_id` (FK `shopkit_customers(id)` ON DELETE CASCADE), `period_id` (FK `shopkit_point_periods(id)`), `sent_at`, PRIMARY KEY `(customer_id, period_id)`. Ensures `Poin Akan Hangus` is sent once per customer and period (50 per alarm step).
+
+### States and who may do what
+
+- Customer (own session only; `staff_id !== null` refused with `"Masuk dengan akun pelanggan sendiri untuk melakukan ini."`; rate-limited 10 per customer per 15 min via `reserveAttemptKeys`):
+  - **Create redemption** → `waiting` (`Menunggu`). Requires `shopkit.points === true`, valid `seen` matching current available total (`"Jumlahnya baru saja berubah. Muat ulang halaman."`), reward visible, stock sufficient, window open (first minute of `first_day` to last minute of `last_day` inclusive in store time zone), window/yearly limit not exceeded, required bank fields (bank, number, owner) or own address id (foreign address → 404). Takes points (through `ledger.ts`) and decrements stock in the same synchronous transaction. Optional `idempotency_key` returns the existing redemption without taking points/stock again.
+  - **Cancel** (`Dibatalkan`): only own request (another customer → 404) while `waiting`. Gives stock back once; returns points per period (or voids closed period's share).
+- Staff (permission enforcement in routes at 16d; RPCs take `actorId`):
+  - `point.view`: list/get redemptions with **masked** bank number (e.g. `••••1234`) and no full address.
+  - `point.redeem`: **Approve** (`waiting` → `approved`), **Done** (`approved` → `done` with note), **Reject** (`waiting` [and `approved`, see (b) below] → `rejected` with 5–200 char reason; gives stock back once, returns points per period or to the running period if closed); sees full bank number and address.
+  - `point.manage`: reward & window CRUD, schedule mode & yearly max settings.
+- Two staff acting at once: checked inside one synchronous transaction against current `status` (optimistic/atomic transition); the second gets 409 and writes nothing.
+
+### Settling (a)–(f) from SPEC.md
+
+- **(a) Which periods' points a redemption in a window may use (and in January when two periods are usable):**
+  - SPEC line 827: *"In January two periods can be usable: spending takes from the one that ends first."*
+  - **Settled (confirmed by `t7`):** Spending takes from **ALL** currently usable periods, soonest-ending first (`usable_until ASC NULLS LAST, id ASC`). A period below zero gives nothing; positive periods give points up to the overall usable total `max(0, sum(balance over usable periods))`. The window decides only when and how often.
+- **(b) Redemption taking points from two periods on Ditolak / Dibatalkan (and Ditolak from Disetujui):**
+  - SPEC lines 849–851: *"Ditolak and Dibatalkan give points and stock back. If their period has closed meanwhile, the points go to the running one when staff refused, and are void when the customer cancelled (the page says so before)."*
+  - Handled per period using `shopkit_redemption_points` and `isPeriodUsable(period, today)` (by date, even when alarm is late): an open period gets its own share back; a closed period's share goes to the running period on `Ditolak` and is void on `Dibatalkan`.
+  - **Settled (SPEC decision 20):** allow `Ditolak` from both `waiting` (`Menunggu`) and `approved` (`Disetujui`), never from `done`/`rejected`/`cancelled`; customer `Dibatalkan` stays `waiting` only.
+- **(c) Which year "maximum per customer per year" counts (and requests vs qty):**
+  - SPEC lines 843–845 & TC-40 (line 1133): *"Windows of 1 and 2 with 2 per year allow once mid-year and once at the end, or twice at the end, and no more."*
+  - For yearly periods in window mode, `limit_year` = the window's period year (`period.first_day.slice(0, 4)`), so a period-2026 window in January 2027 counts toward 2026 as TC-40 requires. For `Kapan saja` mode and for **non-expiring (`yearly = false`)** periods, `limit_year` = calendar year of the request day in store time zone (`dayIn(now, timeZone).slice(0, 4)`). Refused and cancelled requests do not count.
+  - **Settled (SPEC decision 21):** count **requests** (`count(*)`), not `SUM(qty)`.
+- **(d) Points switched off, reward hidden/repriced, window changed/deleted, `Berlaku sampai` before window end:**
+  - Points off (SPEC line 801–803, settled with `t7`): no new redemption requests, **no customer cancel**, and no `Poin Akan Hangus` emails; waiting/approved requests can still be answered by staff (returning points and stock on `Ditolak`).
+  - Reward hidden/repriced (SPEC lines 841, 1030–1031): existing requests keep their snapshot (`reward_name`, `points_each`, `points_total`) unaffected; a reward with any request can be hidden, not deleted.
+  - Window changed/deleted: overlapping windows in the same period are refused (SPEC line 845); a window for a running year whose period does not exist yet creates that period via `findOrCreatePeriod` (never overlapping); a window with any existing request cannot be deleted (409); lowering `max_per_customer` blocks new requests beyond the new cap without touching existing ones.
+  - `Berlaku sampai` before window end (SPEC line 821): `savePointSettings` refuses if any window of an unclosed yearly period ends after `${year + 1}-${until}` (and switching `false -> true` checks existing windows too); `saveRewardWindow` refuses if `last_day > period.usable_until`.
+- **(e) Customer deleted while a request waits:**
+  - SPEC lines 1018–1020 & TC-63 (line 1156): `deleteCustomer` refuses while a redemption is `waiting` or `approved` (telling staff to settle it first). Once all are `done`/`rejected`/`cancelled`, deletion succeeds, sets `customer_id = NULL`, and erases `bank_name`, `bank_number`, `bank_owner`, and `address_json` from `shopkit_redemptions` (bank/address are kept until customer deletion, not cleared on `done`, so staff still have them if a transfer bounces).
+- **(f) Refund making points negative while a request waits, and negative debt in one period during January:**
+  - SPEC lines 831–833: points and stock were already taken at request time (line 847), so the refund takes the order's points back making the ledger negative; the waiting request stays valid and is never taken back from balance or delivered rewards. If later refused/cancelled while open, returned points offset the negative balance.
+  - **Settled (confirmed by `t7`):** Use ONE shared helper `usablePointsOf(balances) = max(0, sum(balances))` in both `customerPoints` (`totals.usable`) and `redeemReward`. With `2026 = -10` and `2027 = +50`, both show and allow spending at most `40`.
+
+### Alarm work: `Poin Akan Hangus`
+
+- Runs inside `runPointsAlarm` (`expiry.ts`) only when `shopkit.points === true`, `sendsEmail(sql, 'points_expiring')`, and a store `origin` is available (from `shopkit.pointsOrigin` or latest order's `origin`):
+  - For each unclosed yearly period where `today >= addDays(usable_until, -30)` and `today <= usable_until`:
+  - Find up to 50 customers (in `customer_id` order) with current balance `> 0` in that period, a valid email address, and no row in `shopkit_point_expiry_notices`.
+  - Queue `points_expiring` email and insert notice row so each customer is notified at most once.
+  - Never sent to customers with `balance <= 0`, never twice, and never after closing day (`today > usable_until`, even when alarm runs late).
+  - **Mail off / template off / no origin / no email:** `pointsExpiringDue` returns `null` (or skips those customers) so the alarm **never loops** and writes **no** fake notice row.
+  - **Customer gets first points inside the 30-day window:** because `pointsExpiringDue` checks for any unnotified customer with `balance > 0` during the window (and `settleOrder`/`adjustPoints` call `rescheduled`), that customer receives one notice when they gain points inside the 30 days.
+  - Otherwise `pointsExpiringDue` returns `dayStart(addDays(usable_until, -30), timeZone)` for upcoming periods.
+
+### Privacy & bank/address rules
+
+- Bank fields stored only when `requires === 'bank'`; address snapshot only when `requires === 'address'`.
+- Never logged, never put in `shopkit_customer_events` or `shopkit_order_events`, never sent in emails to staff or anyone else.
+- List view / `point.view` returns masked number (`••••` + last 4 digits, or `••••` if ≤ 4 digits) and no full address; full values only for `point.redeem` detail and the owning customer.
+- Another customer's request or saved address answers `null` (mapped to 404).
+
+### Planned Db methods (16c)
+
+- Rewards & windows (admin): `shopkitListRewards`, `shopkitSaveReward`, `shopkitDeleteReward`, `shopkitListRewardWindows`, `shopkitSaveRewardWindow`, `shopkitDeleteRewardWindow`, `shopkitSaveRewardSchedule` (rescheduled if needed).
+- Customer: `shopkitStoreRewards` (read: available rewards, usable points, next window, own requests), `shopkitRedeemReward` (write, rescheduled), `shopkitCancelRedemption` (write, rescheduled).
+- Staff: `shopkitListRedemptions` (read, masked bank when `!full`), `shopkitGetRedemption` (read, masked when `!full`), `shopkitActRedemption` (write, rescheduled).
+
+### Planned tests (16c)
+
+- Red-first tests in `rewards.test.ts`: TC-39 (concurrent points, stock, window limit, yearly limit, idempotency key/double-click), TC-40 (windows 1 & 2, max 2/yr), TC-41 (refuse/cancel refund once, closed-period refuse→running vs cancel→void, two-period split where only one closed), all state transitions & concurrent staff actions, window inclusive first/last minute edges in store time zone, points-off behavior, privacy (bank masking, no leaks in events/emails/logs, 404 for foreign request/address, `staff_id !== null` refused), emails (once each, off when disabled/mail off, `Poin Akan Hangus` 50-per-step batching, skip `<= 0`, skip past closing), customer deletion refusal & personal data scrub, `upgrade.test.ts` rebuild proof with existing rows/ids/indexes + `ADDED_AFTER_0_2_0`, extended randomized fuzz test (6 seeds in suite, 60+ sweep by hand), 5 shifted clocks (`2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31`, `2027-02-01`, `2028-02-29`), and 6+ intentional rule breaks.
+
 ## Later steps
 
 Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.

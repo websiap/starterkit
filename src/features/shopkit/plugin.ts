@@ -21,6 +21,7 @@ import * as feeds from './feeds'
 import * as marketing from './marketing'
 import * as orderAdmin from './order-admin'
 import * as points from './points'
+import * as rewards from './rewards'
 import * as expiry from './expiry'
 import * as customers from './customers'
 import type { EmailKey, EmailTemplateInput } from './email-templates'
@@ -255,9 +256,22 @@ const plugin = definePlugin({
     shopkitQuoteShipping: read(({ sql }: RpcContext, district: string, grams: number) => couriers.quoteShipping(sql, district, grams)),
     shopkitListStockHistory: read(({ sql }: RpcContext, search: string) => products.listStockHistory(sql, search)),
     shopkitPointSettings: read(({ sql }: RpcContext) => points.pointSettings(sql)),
-    shopkitSavePointSettings: write((ctx: RpcContext, actorId: number, input: unknown) => expiry.rescheduled(ctx, points.savePointSettings(ctx.storage, actorId, input))),
+    shopkitSavePointSettings: write((ctx: RpcContext, actorId: number, input: unknown, origin = '') => expiry.rescheduled(ctx, points.savePointSettings(ctx.storage, actorId, input, Date.now(), origin))),
     shopkitCustomerPoints: read(({ sql }: RpcContext, code: string, page = 1) => points.customerPoints(sql, code, page)),
     shopkitAdjustPoints: write((ctx: RpcContext, actorId: number, input: points.AdjustPointsInput) => expiry.rescheduled(ctx, points.adjustPoints(ctx.storage, actorId, input))),
+    shopkitListRewards: read(({ sql }: RpcContext) => rewards.listRewards(sql)),
+    shopkitSaveReward: write(({ sql }: RpcContext, input: unknown, id: number | null = null) => rewards.saveReward(sql, input, id)),
+    shopkitDeleteReward: write(({ sql }: RpcContext, id: number) => rewards.deleteReward(sql, id)),
+    shopkitSaveRewardSchedule: write(({ sql }: RpcContext, input: unknown, actorId = 1) => rewards.saveRewardSchedule(sql, input, actorId)),
+    shopkitListRewardWindows: read(({ sql }: RpcContext, periodId?: number) => rewards.listRewardWindows(sql, periodId)),
+    shopkitSaveRewardWindow: write((ctx: RpcContext, input: unknown, id: number | null = null) => expiry.rescheduled(ctx, rewards.saveRewardWindow(ctx.sql, input, id))),
+    shopkitDeleteRewardWindow: write((ctx: RpcContext, id: number) => expiry.rescheduled(ctx, rewards.deleteRewardWindow(ctx.sql, id))),
+    shopkitStoreRewards: read(({ sql }: RpcContext, sessionHash: string | null) => rewards.storeRewards(sql, sessionHash)),
+    shopkitRedeemReward: write((ctx: RpcContext, sessionHash: string | null, input: rewards.RedeemInput, clientKey: string, origin = '') => expiry.rescheduled(ctx, rewards.redeemReward(ctx.storage, sessionHash, input, clientKey, origin))),
+    shopkitCancelRedemption: write((ctx: RpcContext, sessionHash: string | null, code: string) => expiry.rescheduled(ctx, rewards.cancelRedemption(ctx.storage, sessionHash, code))),
+    shopkitListRedemptions: read(({ sql }: RpcContext, opts?: { status?: rewards.RedemptionStatus; page?: number; full?: boolean }) => rewards.listRedemptions(sql, opts)),
+    shopkitGetRedemption: read(({ sql }: RpcContext, code: string, full = false) => rewards.getRedemption(sql, code, full)),
+    shopkitActRedemption: write((ctx: RpcContext, actorId: number, code: string, action: rewards.RedemptionAction, origin = '') => expiry.rescheduled(ctx, rewards.actRedemption(ctx.storage, actorId, code, action, origin))),
   },
   /** Expires unpaid orders past their time (expiry.ts); it schedules itself. */
   // Duitku's payment callback: signed, from its servers.

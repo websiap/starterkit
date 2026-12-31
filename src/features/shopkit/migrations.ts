@@ -983,4 +983,99 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     after_id INTEGER NOT NULL DEFAULT 0
   );`,
   },
+  {
+    // Paket B stage 1 rewards: rebuild shopkit_point_entries to accept 'redeem' and 'redeem_return' (preserving ids,
+    // rows, foreign keys, and indexes), and add rewards, windows, redemptions, per-period allocations, and expiry notice tracking.
+    // No table here is rowless: backups keep all of them.
+    name: 'shopkit_0045_rewards',
+    sql: `CREATE TABLE shopkit_point_entries_new (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER,
+    period_id INTEGER NOT NULL REFERENCES shopkit_point_periods(id),
+    delta INTEGER NOT NULL CHECK(delta != 0),
+    after INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('order', 'staff', 'expire', 'carry', 'redeem', 'redeem_return')),
+    order_id INTEGER REFERENCES shopkit_orders(id) ON DELETE SET NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    at INTEGER NOT NULL
+  );
+  INSERT INTO shopkit_point_entries_new (id, customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at)
+    SELECT id, customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at FROM shopkit_point_entries;
+  DROP TABLE shopkit_point_entries;
+  ALTER TABLE shopkit_point_entries_new RENAME TO shopkit_point_entries;
+  CREATE INDEX shopkit_point_entries_customer_period ON shopkit_point_entries(customer_id, period_id, id);
+  CREATE INDEX shopkit_point_entries_period ON shopkit_point_entries(period_id, customer_id);
+  CREATE TABLE shopkit_rewards (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+    points INTEGER NOT NULL CHECK(points >= 1),
+    description TEXT NOT NULL DEFAULT '',
+    image TEXT,
+    stock INTEGER CHECK(stock IS NULL OR stock >= 0),
+    visible INTEGER NOT NULL DEFAULT 1 CHECK(visible IN (0, 1)),
+    position INTEGER NOT NULL DEFAULT 0,
+    requires TEXT NOT NULL DEFAULT 'none' CHECK(requires IN ('none', 'bank', 'address')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_rewards_order ON shopkit_rewards(visible, position, id);
+  CREATE TABLE shopkit_reward_windows (
+    id INTEGER PRIMARY KEY,
+    period_id INTEGER NOT NULL REFERENCES shopkit_point_periods(id),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    first_day TEXT NOT NULL,
+    last_day TEXT NOT NULL CHECK(last_day >= first_day),
+    max_per_customer INTEGER CHECK(max_per_customer IS NULL OR max_per_customer >= 1),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX shopkit_reward_windows_period ON shopkit_reward_windows(period_id, first_day, last_day);
+  CREATE TABLE shopkit_redemptions (
+    id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    customer_id INTEGER,
+    reward_id INTEGER NOT NULL REFERENCES shopkit_rewards(id),
+    reward_name TEXT NOT NULL,
+    points_each INTEGER NOT NULL CHECK(points_each >= 1),
+    qty INTEGER NOT NULL CHECK(qty >= 1),
+    points_total INTEGER NOT NULL CHECK(points_total >= 1),
+    voided_points INTEGER NOT NULL DEFAULT 0 CHECK(voided_points >= 0),
+    window_id INTEGER REFERENCES shopkit_reward_windows(id),
+    limit_year TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('waiting', 'approved', 'done', 'rejected', 'cancelled')),
+    requires TEXT NOT NULL CHECK(requires IN ('none', 'bank', 'address')),
+    bank_name TEXT,
+    bank_number TEXT,
+    bank_owner TEXT,
+    address_json TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    reject_reason TEXT NOT NULL DEFAULT '',
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    idempotency_key TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    approved_at INTEGER,
+    done_at INTEGER,
+    rejected_at INTEGER,
+    cancelled_at INTEGER
+  );
+  CREATE UNIQUE INDEX shopkit_redemptions_idempotency ON shopkit_redemptions(customer_id, idempotency_key) WHERE customer_id IS NOT NULL AND idempotency_key IS NOT NULL;
+  CREATE INDEX shopkit_redemptions_customer_status ON shopkit_redemptions(customer_id, status);
+  CREATE INDEX shopkit_redemptions_status ON shopkit_redemptions(status, id);
+  CREATE INDEX shopkit_redemptions_window ON shopkit_redemptions(customer_id, window_id);
+  CREATE INDEX shopkit_redemptions_year ON shopkit_redemptions(customer_id, limit_year);
+  CREATE TABLE shopkit_redemption_points (
+    redemption_id INTEGER NOT NULL REFERENCES shopkit_redemptions(id) ON DELETE CASCADE,
+    period_id INTEGER NOT NULL REFERENCES shopkit_point_periods(id),
+    points INTEGER NOT NULL CHECK(points > 0),
+    PRIMARY KEY (redemption_id, period_id)
+  );
+  CREATE TABLE shopkit_point_expiry_notices (
+    customer_id INTEGER NOT NULL REFERENCES shopkit_customers(id) ON DELETE CASCADE,
+    period_id INTEGER NOT NULL REFERENCES shopkit_point_periods(id),
+    sent_at INTEGER NOT NULL,
+    PRIMARY KEY (customer_id, period_id)
+  );`,
+  },
 ]

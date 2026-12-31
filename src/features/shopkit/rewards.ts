@@ -1,0 +1,989 @@
+// Paket B Stage 1: Rewards, windows, redemptions, privacy, and Poin Akan Hangus notices (Durable Object only).
+// Points and stock are taken synchronously inside one transaction with ledger.ts as the sole writer.
+import { reserveAttemptKeys } from '@/features/auth/server'
+import { getSetting, putSetting } from '@/features/settings/server'
+import { dateLabel, formatNumber } from './format'
+import { amountOf, post } from './ledger'
+import { queueCustomerMail, queuePointsMail, sendsEmail } from './notifications'
+import { findOrCreatePeriod, isPeriodUsable, periodOf, usablePointsOf, type PointPeriodRow } from './points'
+import { addDays, dayIn, dayStart } from './report'
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const EXPIRING_BATCH = 50
+const EXPIRING_DAYS = 30
+const REDEEM_LIMIT_PER_15M = 10
+const REDEMPTION_PAGE_SIZE = 20
+
+export type RewardRequires = 'none' | 'bank' | 'address'
+export type RewardScheduleMode = 'always' | 'windows'
+export type RedemptionStatus = 'waiting' | 'approved' | 'done' | 'rejected' | 'cancelled'
+
+/** Statuses from which staff may reject a redemption (SPEC decision 20). */
+export const REJECTABLE_STATUSES: readonly RedemptionStatus[] = ['waiting', 'approved']
+/** Window and yearly caps count requests, not qty (SPEC decision 21). */
+export const LIMIT_COUNT_SQL = 'count(*)'
+
+export type RewardRow = {
+  id: number
+  name: string
+  points: number
+  description: string
+  image: string | null
+  stock: number | null
+  visible: number
+  position: number
+  requires: RewardRequires
+  created_at: number
+  updated_at: number
+}
+
+export type RewardInput = {
+  name: string
+  points: number
+  description: string
+  image: string | null
+  stock: number | null
+  visible: boolean
+  position: number
+  requires: RewardRequires
+}
+
+export type RewardView = {
+  id: number
+  name: string
+  points: number
+  description: string
+  image: string | null
+  stock: number | null
+  visible: boolean
+  position: number
+  requires: RewardRequires
+  hasRequests: boolean
+}
+
+export type RewardWindowInput = {
+  periodId: number | null
+  year?: number
+  name: string
+  firstDay: string
+  lastDay: string
+  maxPerCustomer: number | null
+}
+
+export type RewardWindowView = {
+  id: number
+  periodId: number
+  periodFirstDay: string
+  periodLastDay: string | null
+  periodUsableUntil: string | null
+  name: string
+  firstDay: string
+  lastDay: string
+  maxPerCustomer: number | null
+  hasRequests: boolean
+}
+
+export type RedemptionAddress = {
+  name: string
+  phone: string
+  district: string
+  region: string
+  address: string
+  postalCode: string
+}
+
+export type RedemptionView = {
+  id: number
+  code: string
+  customerCode: string | null
+  customerName: string
+  rewardId: number
+  rewardName: string
+  pointsEach: number
+  qty: number
+  pointsTotal: number
+  voidedPoints: number
+  windowId: number | null
+  windowName: string | null
+  limitYear: string
+  status: RedemptionStatus
+  requires: RewardRequires
+  bankName: string | null
+  bankNumber: string | null
+  bankOwner: string | null
+  address: RedemptionAddress | null
+  note: string
+  rejectReason: string
+  createdAt: number
+  updatedAt: number
+  approvedAt: number | null
+  doneAt: number | null
+  rejectedAt: number | null
+  cancelledAt: number | null
+}
+
+export type RedeemInput = {
+  rewardId: number
+  qty: number
+  seen: number
+  idempotencyKey?: string
+  bankName?: string
+  bankNumber?: string
+  bankOwner?: string
+  addressId?: number
+}
+
+export type RedemptionAction =
+  | { action: 'approve' }
+  | { action: 'done'; note?: string }
+  | { action: 'reject'; reason: string }
+
+const isValidDay = (day: string) => DAY.test(day) && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day
+const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+
+/** Shortens a bank account number for views without `point.redeem` (keeps last 4 digits only). */
+export function maskBankNumber(value: string): string {
+  const clean = value.trim()
+  if (clean.length <= 4) return '••••'
+  return `••••${clean.slice(-4)}`
+}
+
+function newRedemptionCode(sql: SqlStorage): string {
+  for (;;) {
+    const code = 'RD-' + [...crypto.getRandomValues(new Uint8Array(6))].map((b) => ALPHABET[b % ALPHABET.length]).join('')
+    if (!sql.exec('SELECT 1 FROM shopkit_redemptions WHERE code = ?', code).toArray().length) return code
+  }
+}
+
+export function pointsOrigin(sql: SqlStorage): string | null {
+  const saved = (getSetting(sql, 'shopkit.pointsOrigin') ?? '').trim()
+  if (saved) return saved
+  const fromOrder = sql.exec<{ origin: string | null }>(
+    "SELECT origin FROM shopkit_orders WHERE origin IS NOT NULL AND origin <> '' ORDER BY id DESC LIMIT 1",
+  ).toArray()[0]?.origin
+  return fromOrder ? fromOrder.trim() : null
+}
+
+function customerSessionOf(sql: SqlStorage, hash: string | null, now = Date.now()): { customerId: number; isStaff: boolean } | null {
+  if (!hash) return null
+  const row = sql.exec<{ customer_id: number; staff_id: number | null }>(
+    'SELECT customer_id, staff_id FROM shopkit_customer_sessions WHERE hash = ? AND expires_at > ?',
+    hash, now,
+  ).toArray()[0]
+  if (!row) return null
+  return { customerId: row.customer_id, isStaff: row.staff_id !== null }
+}
+
+/** Usable periods for a customer ordered soonest-ending first (`usable_until ASC NULLS LAST, id ASC`). */
+export function usablePeriodsOf(sql: SqlStorage, customerId: number, today: string): { period: PointPeriodRow; balance: number }[] {
+  const rows = sql.exec<PointPeriodRow>(
+    `SELECT * FROM shopkit_point_periods
+     WHERE closed_at IS NULL AND (usable_until IS NULL OR usable_until >= ?)
+     ORDER BY CASE WHEN usable_until IS NULL THEN 1 ELSE 0 END, usable_until ASC, id ASC`,
+    today,
+  ).toArray()
+  return rows.map((period) => ({ period, balance: amountOf(sql, 'shopkit_point_entries', customerId, period.id) }))
+}
+
+function formatReward(sql: SqlStorage, r: RewardRow): RewardView {
+  const hasRequests = sql.exec('SELECT 1 FROM shopkit_redemptions WHERE reward_id = ? LIMIT 1', r.id).toArray().length > 0
+  return {
+    id: r.id,
+    name: r.name,
+    points: r.points,
+    description: r.description,
+    image: r.image,
+    stock: r.stock,
+    visible: !!r.visible,
+    position: r.position,
+    requires: r.requires,
+    hasRequests,
+  }
+}
+
+export function listRewards(sql: SqlStorage): RewardView[] {
+  return sql.exec<RewardRow>('SELECT * FROM shopkit_rewards ORDER BY position ASC, id ASC').toArray().map((r) => formatReward(sql, r))
+}
+
+export function saveReward(
+  sql: SqlStorage,
+  raw: unknown,
+  id: number | null,
+  now = Date.now(),
+): { id: number } | { errors: Record<string, string> } | null {
+  if (!raw || typeof raw !== 'object') return { errors: { form: 'Data tidak valid.' } }
+  const v = raw as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const name = typeof v.name === 'string' ? v.name.trim() : ''
+  if (!name || name.length > 120) errors.name = 'Isi nama hadiah (maks. 120 karakter).'
+  const points = v.points
+  if (typeof points !== 'number' || !Number.isInteger(points) || points < 1 || points > 1_000_000) {
+    errors.points = 'Poin hadiah harus bilangan bulat minimal 1.'
+  }
+  const description = typeof v.description === 'string' ? v.description.trim().slice(0, 2000) : ''
+  const image = typeof v.image === 'string' && v.image.trim() ? v.image.trim() : null
+  const stock = v.stock === null || v.stock === undefined ? null : v.stock
+  if (stock !== null && (typeof stock !== 'number' || !Number.isInteger(stock) || stock < 0)) {
+    errors.stock = 'Stok harus kosong (tak terbatas) atau bilangan bulat >= 0.'
+  }
+  const visible = v.visible !== false
+  const position = typeof v.position === 'number' && Number.isInteger(v.position) ? v.position : 0
+  const requires = v.requires === 'bank' || v.requires === 'address' ? v.requires : 'none'
+  if (Object.keys(errors).length) return { errors }
+
+  if (id !== null) {
+    const exists = sql.exec('SELECT 1 FROM shopkit_rewards WHERE id = ?', id).toArray().length > 0
+    if (!exists) return null
+    sql.exec(
+      `UPDATE shopkit_rewards SET name = ?, points = ?, description = ?, image = ?, stock = ?, visible = ?, position = ?, requires = ?, updated_at = ? WHERE id = ?`,
+      name, points as number, description, image, stock as number | null, visible ? 1 : 0, position, requires, now, id,
+    )
+    return { id }
+  }
+  const inserted = sql.exec<{ id: number }>(
+    `INSERT INTO shopkit_rewards (name, points, description, image, stock, visible, position, requires, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    name, points as number, description, image, stock as number | null, visible ? 1 : 0, position, requires, now, now,
+  ).one().id
+  return { id: inserted }
+}
+
+/** A reward someone asked for can be hidden, not deleted (SPEC line 841). */
+export function deleteReward(sql: SqlStorage, id: number): { ok: true } | { status: 409; error: string } | null {
+  const exists = sql.exec('SELECT 1 FROM shopkit_rewards WHERE id = ?', id).toArray().length > 0
+  if (!exists) return null
+  if (sql.exec('SELECT 1 FROM shopkit_redemptions WHERE reward_id = ? LIMIT 1', id).toArray().length > 0) {
+    return { status: 409, error: 'Hadiah ini sudah pernah ditukar. Sembunyikan saja.' }
+  }
+  sql.exec('DELETE FROM shopkit_rewards WHERE id = ?', id)
+  return { ok: true }
+}
+
+export function saveRewardSchedule(
+  sql: SqlStorage,
+  raw: unknown,
+  actorId = 1,
+): { ok: true } | { errors: Record<string, string> } {
+  if (!raw || typeof raw !== 'object') return { errors: { form: 'Data tidak valid.' } }
+  const v = raw as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const mode = v.mode === 'windows' ? 'windows' : v.mode === 'always' ? 'always' : null
+  if (!mode) errors.mode = 'Pilih jadwal penukaran.'
+  const yearMax = v.yearMax === null || v.yearMax === undefined ? 0 : v.yearMax
+  if (typeof yearMax !== 'number' || !Number.isInteger(yearMax) || yearMax < 0 || yearMax > 1000) {
+    errors.yearMax = 'Maksimal per tahun harus 0 (tanpa batas) sampai 1000.'
+  }
+  if (Object.keys(errors).length) return { errors }
+  putSetting(sql, 'shopkit.rewardSchedule', mode!, actorId)
+  putSetting(sql, 'shopkit.rewardYearMax', yearMax as number, actorId)
+  return { ok: true }
+}
+
+type WindowJoinRow = {
+  id: number
+  period_id: number
+  first_day: string
+  last_day: string
+  name: string
+  max_per_customer: number | null
+  p_first: string
+  p_last: string | null
+  p_until: string | null
+}
+
+export function listRewardWindows(sql: SqlStorage, periodId?: number): RewardWindowView[] {
+  const rows = periodId !== undefined
+    ? sql.exec<WindowJoinRow>(
+      `SELECT w.id, w.period_id, w.first_day, w.last_day, w.name, w.max_per_customer, p.first_day AS p_first, p.last_day AS p_last, p.usable_until AS p_until
+       FROM shopkit_reward_windows w JOIN shopkit_point_periods p ON p.id = w.period_id
+       WHERE w.period_id = ? ORDER BY w.first_day ASC, w.id ASC`,
+      periodId,
+    ).toArray()
+    : sql.exec<WindowJoinRow>(
+      `SELECT w.id, w.period_id, w.first_day, w.last_day, w.name, w.max_per_customer, p.first_day AS p_first, p.last_day AS p_last, p.usable_until AS p_until
+       FROM shopkit_reward_windows w JOIN shopkit_point_periods p ON p.id = w.period_id
+       ORDER BY w.first_day ASC, w.id ASC`,
+    ).toArray()
+  return rows.map((w) => ({
+    id: w.id,
+    periodId: w.period_id,
+    periodFirstDay: w.p_first,
+    periodLastDay: w.p_last,
+    periodUsableUntil: w.p_until,
+    name: w.name,
+    firstDay: w.first_day,
+    lastDay: w.last_day,
+    maxPerCustomer: w.max_per_customer,
+    hasRequests: sql.exec('SELECT 1 FROM shopkit_redemptions WHERE window_id = ? LIMIT 1', w.id).toArray().length > 0,
+  }))
+}
+
+export function saveRewardWindow(
+  sql: SqlStorage,
+  raw: unknown,
+  id: number | null,
+  now = Date.now(),
+): { id: number; periodId: number } | { errors: Record<string, string> } | null {
+  if (!raw || typeof raw !== 'object') return { errors: { form: 'Data tidak valid.' } }
+  const v = raw as Record<string, unknown>
+  const errors: Record<string, string> = {}
+  const name = typeof v.name === 'string' ? v.name.trim() : ''
+  if (!name || name.length > 80) errors.name = 'Isi nama jadwal (maks. 80 karakter).'
+  const firstDay = typeof v.firstDay === 'string' ? v.firstDay.trim() : ''
+  const lastDay = typeof v.lastDay === 'string' ? v.lastDay.trim() : ''
+  if (!isValidDay(firstDay)) errors.firstDay = 'Tanggal mulai tidak valid.'
+  if (!isValidDay(lastDay)) errors.lastDay = 'Tanggal akhir tidak valid.'
+  if (isValidDay(firstDay) && isValidDay(lastDay) && lastDay < firstDay) errors.lastDay = 'Tanggal akhir tidak boleh sebelum tanggal mulai.'
+  const maxPerCustomer = v.maxPerCustomer === null || v.maxPerCustomer === undefined ? null : v.maxPerCustomer
+  if (maxPerCustomer !== null && (typeof maxPerCustomer !== 'number' || !Number.isInteger(maxPerCustomer) || maxPerCustomer < 1 || maxPerCustomer > 1000)) {
+    errors.maxPerCustomer = 'Maksimal penukaran harus kosong atau minimal 1.'
+  }
+  if (Object.keys(errors).length) return { errors }
+
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
+  let period: PointPeriodRow | null = null
+  if (typeof v.periodId === 'number' && Number.isInteger(v.periodId)) {
+    period = periodOf(sql, v.periodId)
+    if (!period) return { errors: { periodId: 'Periode poin tidak ditemukan.' } }
+  } else if (typeof v.year === 'number' && Number.isInteger(v.year) && v.year >= 2000 && v.year <= 2100) {
+    period = findOrCreatePeriod(sql, `${v.year}-01-01`)
+  } else {
+    period = findOrCreatePeriod(sql, today)
+  }
+
+  if (period.closed_at !== null || !isPeriodUsable(period, today)) {
+    return { errors: { periodId: 'Periode poin ini sudah ditutup.' } }
+  }
+  if (firstDay < period.first_day) {
+    return { errors: { firstDay: 'Tanggal mulai jadwal tidak boleh sebelum awal periode.' } }
+  }
+  if (period.usable_until !== null && lastDay > period.usable_until) {
+    return { errors: { lastDay: `Tanggal akhir jadwal melewati batas Berlaku sampai (${dateLabel(period.usable_until)}).` } }
+  }
+
+  // Windows of one period must not overlap (SPEC line 845).
+  const overlap = sql.exec<{ name: string }>(
+    `SELECT name FROM shopkit_reward_windows
+     WHERE period_id = ? AND id IS NOT ? AND first_day <= ? AND last_day >= ? LIMIT 1`,
+    period.id, id, lastDay, firstDay,
+  ).toArray()[0]
+  if (overlap) {
+    return { errors: { firstDay: `Jadwal bertabrakan dengan "${overlap.name}".` } }
+  }
+
+  if (id !== null) {
+    const exists = sql.exec('SELECT 1 FROM shopkit_reward_windows WHERE id = ?', id).toArray().length > 0
+    if (!exists) return null
+    sql.exec(
+      `UPDATE shopkit_reward_windows SET period_id = ?, name = ?, first_day = ?, last_day = ?, max_per_customer = ?, updated_at = ? WHERE id = ?`,
+      period.id, name, firstDay, lastDay, maxPerCustomer as number | null, now, id,
+    )
+    return { id, periodId: period.id }
+  }
+  const inserted = sql.exec<{ id: number }>(
+    `INSERT INTO shopkit_reward_windows (period_id, name, first_day, last_day, max_per_customer, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    period.id, name, firstDay, lastDay, maxPerCustomer as number | null, now, now,
+  ).one().id
+  return { id: inserted, periodId: period.id }
+}
+
+/** Deleting a window that already has requests is refused so limit/audit history stays intact. */
+export function deleteRewardWindow(sql: SqlStorage, id: number): { ok: true } | { status: 409; error: string } | null {
+  const exists = sql.exec('SELECT 1 FROM shopkit_reward_windows WHERE id = ?', id).toArray().length > 0
+  if (!exists) return null
+  if (sql.exec('SELECT 1 FROM shopkit_redemptions WHERE window_id = ? LIMIT 1', id).toArray().length > 0) {
+    return { status: 409, error: 'Jadwal ini sudah punya penukaran dan tidak bisa dihapus.' }
+  }
+  sql.exec('DELETE FROM shopkit_reward_windows WHERE id = ?', id)
+  return { ok: true }
+}
+
+type RedemptionRow = {
+  id: number
+  code: string
+  customer_id: number | null
+  customer_code: string | null
+  customer_name: string | null
+  reward_id: number
+  reward_name: string
+  points_each: number
+  qty: number
+  points_total: number
+  voided_points: number
+  window_id: number | null
+  window_name: string | null
+  limit_year: string
+  status: RedemptionStatus
+  requires: RewardRequires
+  bank_name: string | null
+  bank_number: string | null
+  bank_owner: string | null
+  address_json: string | null
+  note: string
+  reject_reason: string
+  created_at: number
+  updated_at: number
+  approved_at: number | null
+  done_at: number | null
+  rejected_at: number | null
+  cancelled_at: number | null
+}
+
+function formatRedemption(row: RedemptionRow, full: boolean): RedemptionView {
+  let address: RedemptionAddress | null = null
+  if (full && row.address_json) {
+    try { address = JSON.parse(row.address_json) as RedemptionAddress } catch { address = null }
+  }
+  return {
+    id: row.id,
+    code: row.code,
+    customerCode: row.customer_code,
+    customerName: (row.customer_name ?? '').trim(),
+    rewardId: row.reward_id,
+    rewardName: row.reward_name,
+    pointsEach: row.points_each,
+    qty: row.qty,
+    pointsTotal: row.points_total,
+    voidedPoints: row.voided_points,
+    windowId: row.window_id,
+    windowName: row.window_name,
+    limitYear: row.limit_year,
+    status: row.status,
+    requires: row.requires,
+    bankName: row.bank_name,
+    bankNumber: row.bank_number ? (full ? row.bank_number : maskBankNumber(row.bank_number)) : null,
+    bankOwner: row.bank_owner,
+    address,
+    note: row.note,
+    rejectReason: row.reject_reason,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    approvedAt: row.approved_at,
+    doneAt: row.done_at,
+    rejectedAt: row.rejected_at,
+    cancelledAt: row.cancelled_at,
+  }
+}
+
+const REDEMPTION_SELECT = `SELECT r.*, c.code AS customer_code,
+  trim(coalesce(c.first_name, '') || ' ' || coalesce(c.last_name, '')) AS customer_name,
+  w.name AS window_name
+  FROM shopkit_redemptions r
+  LEFT JOIN shopkit_customers c ON c.id = r.customer_id
+  LEFT JOIN shopkit_reward_windows w ON w.id = r.window_id`
+
+export function listRedemptions(
+  sql: SqlStorage,
+  opts: { status?: RedemptionStatus; page?: number; full?: boolean } = {},
+): { items: RedemptionView[]; total: number; page: number; pageSize: number } {
+  const safePage = Math.max(1, Math.floor(opts.page ?? 1))
+  const where = opts.status ? 'WHERE r.status = ?' : ''
+  const args = opts.status ? [opts.status] : []
+  const total = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM shopkit_redemptions r ${where}`, ...args).one().n
+  const rows = sql.exec<RedemptionRow>(
+    `${REDEMPTION_SELECT} ${where} ORDER BY r.id DESC LIMIT ? OFFSET ?`,
+    ...args, REDEMPTION_PAGE_SIZE, (safePage - 1) * REDEMPTION_PAGE_SIZE,
+  ).toArray()
+  return {
+    items: rows.map((r) => formatRedemption(r, opts.full === true)),
+    total,
+    page: safePage,
+    pageSize: REDEMPTION_PAGE_SIZE,
+  }
+}
+
+export function getRedemption(sql: SqlStorage, code: string, full = false): RedemptionView | null {
+  const row = sql.exec<RedemptionRow>(`${REDEMPTION_SELECT} WHERE r.code = ?`, code).toArray()[0]
+  return row ? formatRedemption(row, full) : null
+}
+
+/** Active window covering `today` (picking the soonest-ending open period when two overlap in January). */
+function activeWindow(sql: SqlStorage, today: string): (WindowJoinRow & { period_id: number }) | null {
+  return sql.exec<WindowJoinRow>(
+    `SELECT w.id, w.period_id, w.first_day, w.last_day, w.name, w.max_per_customer, p.first_day AS p_first, p.last_day AS p_last, p.usable_until AS p_until
+     FROM shopkit_reward_windows w JOIN shopkit_point_periods p ON p.id = w.period_id
+     WHERE p.closed_at IS NULL AND (p.usable_until IS NULL OR p.usable_until >= ?)
+       AND w.first_day <= ? AND w.last_day >= ?
+     ORDER BY CASE WHEN p.usable_until IS NULL THEN 1 ELSE 0 END, p.usable_until ASC, w.id ASC LIMIT 1`,
+    today, today, today,
+  ).toArray()[0] ?? null
+}
+
+function nextWindow(sql: SqlStorage, today: string): WindowJoinRow | null {
+  return sql.exec<WindowJoinRow>(
+    `SELECT w.id, w.period_id, w.first_day, w.last_day, w.name, w.max_per_customer, p.first_day AS p_first, p.last_day AS p_last, p.usable_until AS p_until
+     FROM shopkit_reward_windows w JOIN shopkit_point_periods p ON p.id = w.period_id
+     WHERE p.closed_at IS NULL AND (p.usable_until IS NULL OR p.usable_until >= ?)
+       AND w.first_day > ?
+     ORDER BY w.first_day ASC, w.id ASC LIMIT 1`,
+    today, today,
+  ).toArray()[0] ?? null
+}
+
+/** Customer storefront summary for `/akun/poin` (returns null when points are off or not signed in). */
+export function storeRewards(sql: SqlStorage, sessionHash: string | null, now = Date.now()) {
+  if (!getSetting(sql, 'shopkit.points')) return null
+  const session = customerSessionOf(sql, sessionHash, now)
+  if (!session) return null
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
+  const open = usablePeriodsOf(sql, session.customerId, today)
+  const usable = usablePointsOf(open.map((x) => x.balance))
+  const mode = getSetting(sql, 'shopkit.rewardSchedule') as RewardScheduleMode
+  const win = mode === 'windows' ? activeWindow(sql, today) : null
+  const upcoming = mode === 'windows' && !win ? nextWindow(sql, today) : null
+  const rewards = sql.exec<RewardRow>('SELECT * FROM shopkit_rewards WHERE visible = 1 ORDER BY position ASC, id ASC').toArray()
+    .map((r) => formatReward(sql, r))
+  const requests = sql.exec<RedemptionRow>(
+    `${REDEMPTION_SELECT} WHERE r.customer_id = ? ORDER BY r.id DESC LIMIT 50`,
+    session.customerId,
+  ).toArray().map((r) => formatRedemption(r, true))
+  return {
+    usable,
+    scheduleMode: mode,
+    yearMax: getSetting(sql, 'shopkit.rewardYearMax'),
+    window: win ? { id: win.id, name: win.name, firstDay: win.first_day, lastDay: win.last_day, maxPerCustomer: win.max_per_customer } : null,
+    nextWindow: upcoming ? { id: upcoming.id, name: upcoming.name, firstDay: upcoming.first_day, lastDay: upcoming.last_day } : null,
+    rewards,
+    requests,
+  }
+}
+
+export type RedeemResult =
+  | { ok: true; code: string; status: RedemptionStatus; pointsTotal: number }
+  | { status: 401 | 403 | 409 | 429; error: string }
+  | { errors: Record<string, string> }
+  | null
+
+export function redeemReward(
+  storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>,
+  sessionHash: string | null,
+  input: RedeemInput,
+  _clientKey: string,
+  origin = '',
+  now = Date.now(),
+): RedeemResult {
+  const { sql } = storage
+  return storage.transactionSync((): RedeemResult => {
+    const session = customerSessionOf(sql, sessionHash, now)
+    if (!session) return { status: 401 as const, error: 'Silakan masuk ke akun pelanggan.' }
+    if (session.isStaff) return { status: 403 as const, error: 'Masuk dengan akun pelanggan sendiri untuk melakukan ini.' }
+    if (!getSetting(sql, 'shopkit.points')) return { status: 409 as const, error: 'Program poin sedang nonaktif.' }
+
+    // Deduplicate double-click / retry BEFORE consuming rate limit, points, or stock.
+    const idemKey = typeof input.idempotencyKey === 'string' && input.idempotencyKey.trim() ? input.idempotencyKey.trim().slice(0, 80) : null
+    if (idemKey) {
+      const prior = sql.exec<{ code: string; status: RedemptionStatus; points_total: number }>(
+        'SELECT code, status, points_total FROM shopkit_redemptions WHERE customer_id = ? AND idempotency_key = ?',
+        session.customerId, idemKey,
+      ).toArray()[0]
+      if (prior) {
+        return { ok: true as const, code: prior.code, status: prior.status, pointsTotal: prior.points_total }
+      }
+    }
+
+    const limited = reserveAttemptKeys(sql, [[`shopkit-redeem:${session.customerId}`, REDEEM_LIMIT_PER_15M]])
+    if (limited) return { status: 429 as const, error: limited.error }
+
+    if (!Number.isInteger(input.qty) || input.qty < 1 || input.qty > 1000) {
+      return { errors: { qty: 'Jumlah harus bilangan bulat minimal 1.' } }
+    }
+    if (!Number.isInteger(input.seen)) {
+      return { errors: { seen: 'Muat ulang halaman.' } }
+    }
+
+    const reward = sql.exec<RewardRow>('SELECT * FROM shopkit_rewards WHERE id = ? AND visible = 1', input.rewardId).toArray()[0]
+    if (!reward) return { status: 409 as const, error: 'Hadiah tidak tersedia.' }
+
+    let bankName: string | null = null
+    let bankNumber: string | null = null
+    let bankOwner: string | null = null
+    let addressJson: string | null = null
+    if (reward.requires === 'bank') {
+      const bn = typeof input.bankName === 'string' ? input.bankName.trim() : ''
+      const num = typeof input.bankNumber === 'string' ? input.bankNumber.trim() : ''
+      const owner = typeof input.bankOwner === 'string' ? input.bankOwner.trim() : ''
+      if (!bn || !num || !owner) {
+        return { errors: { bank: 'Isi bank, nomor rekening, dan nama pemiliknya.' } }
+      }
+      bankName = bn.slice(0, 80)
+      bankNumber = num.slice(0, 40)
+      bankOwner = owner.slice(0, 120)
+    } else if (reward.requires === 'address') {
+      if (typeof input.addressId !== 'number' || !Number.isInteger(input.addressId)) {
+        return { errors: { addressId: 'Pilih alamat pengiriman.' } }
+      }
+      const addr = sql.exec<RedemptionAddress>(
+        `SELECT a.name, a.phone, a.district, coalesce(r.label, '') AS region, a.address, a.postal_code AS postalCode
+         FROM shopkit_customer_addresses a LEFT JOIN shopkit_regions r ON r.code = a.district
+         WHERE a.id = ? AND a.customer_id = ?`,
+        input.addressId, session.customerId,
+      ).toArray()[0]
+      if (!addr) return null // foreign or missing address answers like 404
+      addressJson = JSON.stringify(addr)
+    }
+
+    const timeZone = getSetting(sql, 'shopkit.timezone')
+    const today = dayIn(now, timeZone)
+    const mode = getSetting(sql, 'shopkit.rewardSchedule') as RewardScheduleMode
+    let windowId: number | null = null
+    let limitYear = today.slice(0, 4)
+
+    if (mode === 'windows') {
+      const win = activeWindow(sql, today)
+      if (!win) {
+        const up = nextWindow(sql, today)
+        return {
+          status: 409 as const,
+          error: up ? `Penukaran dibuka ${dateLabel(up.first_day)} sampai ${dateLabel(up.last_day)}.` : 'Belum ada jadwal penukaran yang dibuka.',
+        }
+      }
+      windowId = win.id
+      // For yearly periods, count toward the window's period year (so a 2026 window in Jan 2027 counts toward 2026, TC-40).
+      // For non-expiring periods, count by the calendar year of the request day.
+      limitYear = win.p_until !== null ? win.p_first.slice(0, 4) : today.slice(0, 4)
+
+      const yearMax = getSetting(sql, 'shopkit.rewardYearMax')
+      if (yearMax > 0) {
+        const usedYear = sql.exec<{ n: number }>(
+          `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
+           WHERE customer_id = ? AND limit_year = ? AND status NOT IN ('rejected', 'cancelled')`,
+          session.customerId, limitYear,
+        ).one().n
+        if (usedYear >= yearMax) {
+          return { status: 409 as const, error: 'Batas penukaran tahun ini sudah tercapai.' }
+        }
+      }
+
+      if (win.max_per_customer !== null) {
+        const usedWin = sql.exec<{ n: number }>(
+          `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
+           WHERE customer_id = ? AND window_id = ? AND status NOT IN ('rejected', 'cancelled')`,
+          session.customerId, win.id,
+        ).one().n
+        if (usedWin >= win.max_per_customer) {
+          return { status: 409 as const, error: `Kamu sudah menukar ${usedWin} kali di jadwal ini.` }
+        }
+      }
+    } else {
+      const yearMax = getSetting(sql, 'shopkit.rewardYearMax')
+      if (yearMax > 0) {
+        const usedYear = sql.exec<{ n: number }>(
+          `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
+           WHERE customer_id = ? AND limit_year = ? AND status NOT IN ('rejected', 'cancelled')`,
+          session.customerId, limitYear,
+        ).one().n
+        if (usedYear >= yearMax) {
+          return { status: 409 as const, error: 'Batas penukaran tahun ini sudah tercapai.' }
+        }
+      }
+    }
+
+    if (reward.stock !== null && reward.stock < input.qty) {
+      return { status: 409 as const, error: 'Stok hadiah ini habis.' }
+    }
+
+    const open = usablePeriodsOf(sql, session.customerId, today)
+    const usableTotal = usablePointsOf(open.map((x) => x.balance))
+    if (input.seen !== usableTotal) {
+      return { status: 409 as const, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }
+    }
+    const pointsTotal = reward.points * input.qty
+    if (usableTotal < pointsTotal) {
+      return { status: 409 as const, error: 'Poinmu belum cukup untuk hadiah ini.' }
+    }
+
+    // Reserve stock atomically inside the same transaction.
+    if (reward.stock !== null) {
+      const updated = sql.exec('UPDATE shopkit_rewards SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ? RETURNING id', input.qty, now, reward.id, input.qty).toArray()
+      if (!updated.length) return { status: 409 as const, error: 'Stok hadiah ini habis.' }
+    }
+
+    const code = newRedemptionCode(sql)
+    const redemptionId = sql.exec<{ id: number }>(
+      `INSERT INTO shopkit_redemptions (
+         code, customer_id, reward_id, reward_name, points_each, qty, points_total, voided_points,
+         window_id, limit_year, status, requires, bank_name, bank_number, bank_owner, address_json,
+         idempotency_key, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      code, session.customerId, reward.id, reward.name, reward.points, input.qty, pointsTotal,
+      windowId, limitYear, reward.requires, bankName, bankNumber, bankOwner, addressJson,
+      idemKey, now, now,
+    ).one().id
+
+    // Deduct from positive usable periods, soonest-ending first.
+    let remaining = pointsTotal
+    for (const { period, balance } of open) {
+      if (remaining <= 0) break
+      if (balance <= 0) continue
+      const take = Math.min(remaining, balance)
+      post(sql, 'shopkit_point_entries', {
+        customerId: session.customerId,
+        periodId: period.id,
+        delta: -take,
+        kind: 'redeem',
+        reason: `Penukaran ${code}`,
+        actorId: null,
+        at: now,
+        minAfter: 0,
+      })
+      sql.exec('INSERT INTO shopkit_redemption_points (redemption_id, period_id, points) VALUES (?, ?, ?)', redemptionId, period.id, take)
+      remaining -= take
+    }
+    if (remaining !== 0) throw new Error('Redemption allocation mismatch')
+
+    const mailOrigin = origin || pointsOrigin(sql) || ''
+    if (mailOrigin) {
+      queuePointsMail(sql, 'staff_redemption_new', session.customerId, mailOrigin, {
+        redemption_code: code,
+        redemption_link: `${mailOrigin}/admin/customer/redemption`,
+        reward_name: reward.name,
+        reward_qty: formatNumber(input.qty),
+        points_total: formatNumber(pointsTotal),
+        points_link: `${mailOrigin}/akun/poin`,
+      })
+    }
+
+    return { ok: true as const, code, status: 'waiting' as const, pointsTotal }
+  })
+}
+
+function restoreStock(sql: SqlStorage, rewardId: number, qty: number, now: number) {
+  sql.exec('UPDATE shopkit_rewards SET stock = stock + ?, updated_at = ? WHERE id = ? AND stock IS NOT NULL', qty, now, rewardId)
+}
+
+export function cancelRedemption(
+  storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>,
+  sessionHash: string | null,
+  code: string,
+  now = Date.now(),
+): { ok: true; status: 'cancelled'; voidedPoints: number } | { status: 401 | 403 | 409; error: string } | null {
+  const { sql } = storage
+  return storage.transactionSync(() => {
+    const session = customerSessionOf(sql, sessionHash, now)
+    if (!session) return { status: 401 as const, error: 'Silakan masuk ke akun pelanggan.' }
+    if (session.isStaff) return { status: 403 as const, error: 'Masuk dengan akun pelanggan sendiri untuk melakukan ini.' }
+    if (!getSetting(sql, 'shopkit.points')) {
+      return { status: 409 as const, error: 'Program poin sedang nonaktif. Hubungi toko untuk membatalkan penukaran.' }
+    }
+    const row = sql.exec<{ id: number; reward_id: number; qty: number; status: RedemptionStatus }>(
+      'SELECT id, reward_id, qty, status FROM shopkit_redemptions WHERE code = ? AND customer_id = ?',
+      code, session.customerId,
+    ).toArray()[0]
+    if (!row) return null
+    if (row.status !== 'waiting') {
+      return { status: 409 as const, error: 'Penukaran yang sudah diproses tidak bisa dibatalkan.' }
+    }
+
+    const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+    const shares = sql.exec<{ period_id: number; points: number }>(
+      'SELECT period_id, points FROM shopkit_redemption_points WHERE redemption_id = ? ORDER BY period_id ASC',
+      row.id,
+    ).toArray()
+    let voidedPoints = 0
+    for (const share of shares) {
+      const period = periodOf(sql, share.period_id)
+      if (period && isPeriodUsable(period, today)) {
+        post(sql, 'shopkit_point_entries', {
+          customerId: session.customerId,
+          periodId: share.period_id,
+          delta: share.points,
+          kind: 'redeem_return',
+          reason: `Batal penukaran ${code}`,
+          actorId: null,
+          at: now,
+        })
+      } else {
+        // Customer cancel after closing voids the closed period's share (SPEC line 850).
+        voidedPoints += share.points
+      }
+    }
+
+    restoreStock(sql, row.reward_id, row.qty, now)
+    sql.exec(
+      "UPDATE shopkit_redemptions SET status = 'cancelled', voided_points = ?, cancelled_at = ?, updated_at = ? WHERE id = ?",
+      voidedPoints, now, now, row.id,
+    )
+    return { ok: true as const, status: 'cancelled' as const, voidedPoints }
+  })
+}
+
+export type ActRedemptionResult =
+  | { ok: true; status: RedemptionStatus }
+  | { status: 409; error: string }
+  | { errors: Record<string, string> }
+  | null
+
+export function actRedemption(
+  storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>,
+  actorId: number,
+  code: string,
+  input: RedemptionAction,
+  origin = '',
+  now = Date.now(),
+): ActRedemptionResult {
+  const { sql } = storage
+  return storage.transactionSync((): ActRedemptionResult => {
+    const row = sql.exec<{
+      id: number
+      customer_id: number | null
+      reward_id: number
+      reward_name: string
+      qty: number
+      points_total: number
+      status: RedemptionStatus
+    }>('SELECT id, customer_id, reward_id, reward_name, qty, points_total, status FROM shopkit_redemptions WHERE code = ?', code).toArray()[0]
+    if (!row) return null
+
+    const mailOrigin = origin || pointsOrigin(sql) || ''
+    const commonVars = {
+      redemption_code: code,
+      redemption_link: mailOrigin ? `${mailOrigin}/admin/customer/redemption` : '',
+      reward_name: row.reward_name,
+      reward_qty: formatNumber(row.qty),
+      points_total: formatNumber(row.points_total),
+      points_link: mailOrigin ? `${mailOrigin}/akun/poin` : '',
+    }
+
+    if (input.action === 'approve') {
+      if (row.status !== 'waiting') return { status: 409 as const, error: 'Status penukaran baru saja berubah.' }
+      sql.exec(
+        "UPDATE shopkit_redemptions SET status = 'approved', actor_id = ?, approved_at = ?, updated_at = ? WHERE id = ?",
+        actorId, now, now, row.id,
+      )
+      if (row.customer_id !== null && mailOrigin) {
+        queuePointsMail(sql, 'redemption_approved', row.customer_id, mailOrigin, commonVars)
+      }
+      return { ok: true as const, status: 'approved' as const }
+    }
+
+    if (input.action === 'done') {
+      if (row.status !== 'approved') return { status: 409 as const, error: 'Penukaran harus disetujui dulu.' }
+      const note = typeof input.note === 'string' ? input.note.trim().slice(0, 300) : ''
+      sql.exec(
+        "UPDATE shopkit_redemptions SET status = 'done', note = ?, actor_id = ?, done_at = ?, updated_at = ? WHERE id = ?",
+        note, actorId, now, now, row.id,
+      )
+      if (row.customer_id !== null && mailOrigin) {
+        queuePointsMail(sql, 'redemption_done', row.customer_id, mailOrigin, { ...commonVars, delivery_note: note || '-' })
+      }
+      return { ok: true as const, status: 'done' as const }
+    }
+
+    if (input.action === 'reject') {
+      const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
+      if (reason.length < 5 || reason.length > 200) return { errors: { reason: 'Isi alasan (5 sampai 200 karakter).' } }
+      if (!REJECTABLE_STATUSES.includes(row.status)) return { status: 409 as const, error: 'Penukaran ini tidak bisa ditolak.' }
+
+      const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+      const shares = sql.exec<{ period_id: number; points: number }>(
+        'SELECT period_id, points FROM shopkit_redemption_points WHERE redemption_id = ? ORDER BY period_id ASC',
+        row.id,
+      ).toArray()
+      if (row.customer_id !== null) {
+        let runningPeriodId: number | null = null
+        for (const share of shares) {
+          const period = periodOf(sql, share.period_id)
+          const targetPeriodId = period && isPeriodUsable(period, today)
+            ? share.period_id
+            : (runningPeriodId ??= findOrCreatePeriod(sql, today).id)
+          post(sql, 'shopkit_point_entries', {
+            customerId: row.customer_id,
+            periodId: targetPeriodId,
+            delta: share.points,
+            kind: 'redeem_return',
+            reason: `Tolak penukaran ${code}`,
+            actorId,
+            at: now,
+          })
+        }
+      }
+      restoreStock(sql, row.reward_id, row.qty, now)
+      sql.exec(
+        "UPDATE shopkit_redemptions SET status = 'rejected', reject_reason = ?, actor_id = ?, rejected_at = ?, updated_at = ? WHERE id = ?",
+        reason, actorId, now, now, row.id,
+      )
+      if (row.customer_id !== null && mailOrigin) {
+        queuePointsMail(sql, 'redemption_rejected', row.customer_id, mailOrigin, { ...commonVars, reject_reason: reason })
+      }
+      return { ok: true as const, status: 'rejected' as const }
+    }
+
+    return { errors: { action: 'Tindakan tidak dikenal.' } }
+  })
+}
+
+const EXPIRING_CUSTOMERS_SQL = `SELECT last.customer_id, e.after, c.email
+  FROM (
+    SELECT customer_id, max(id) AS last_id FROM shopkit_point_entries
+    WHERE period_id = ? AND customer_id IS NOT NULL GROUP BY customer_id
+  ) last
+  JOIN shopkit_point_entries e ON e.id = last.last_id
+  JOIN shopkit_customers c ON c.id = last.customer_id
+  LEFT JOIN shopkit_point_expiry_notices n ON n.customer_id = last.customer_id AND n.period_id = ?
+  WHERE e.after > 0 AND n.customer_id IS NULL AND c.email LIKE '%@%.%' AND c.email NOT LIKE '% %'
+  ORDER BY last.customer_id ASC LIMIT ?`
+
+/** Next time (ms) the alarm should wake for Poin Akan Hangus, or null when nothing is due / mail or template is off. */
+export function pointsExpiringDue(sql: SqlStorage, now = Date.now()): number | null {
+  if (!getSetting(sql, 'shopkit.points') || !sendsEmail(sql, 'points_expiring')) return null
+  if (!pointsOrigin(sql)) return null
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
+  const periods = sql.exec<{ id: number; usable_until: string }>(
+    'SELECT id, usable_until FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL ORDER BY usable_until ASC, id ASC',
+  ).toArray()
+  let earliest: number | null = null
+  for (const p of periods) {
+    if (today > p.usable_until) continue
+    const warnDay = addDays(p.usable_until, -EXPIRING_DAYS)
+    if (today < warnDay) {
+      const at = dayStart(warnDay, timeZone)
+      earliest = earliest === null ? at : Math.min(earliest, at)
+      continue
+    }
+    const candidates = sql.exec<{ customer_id: number; after: number; email: string }>(
+      EXPIRING_CUSTOMERS_SQL, p.id, p.id, 1,
+    ).toArray()
+    if (candidates.some((c) => validEmail(c.email))) return now
+  }
+  return earliest
+}
+
+/** Sends up to 50 Poin Akan Hangus notices per alarm step (once per customer and period, never past closing). */
+export function sendPointsExpiringNotices(sql: SqlStorage, now = Date.now()): number {
+  if (!getSetting(sql, 'shopkit.points') || !sendsEmail(sql, 'points_expiring')) return 0
+  const origin = pointsOrigin(sql)
+  if (!origin) return 0
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
+  const periods = sql.exec<{ id: number; usable_until: string }>(
+    'SELECT id, usable_until FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until >= ? ORDER BY usable_until ASC, id ASC',
+    today,
+  ).toArray()
+  let sent = 0
+  for (const p of periods) {
+    if (sent >= EXPIRING_BATCH) break
+    const warnDay = addDays(p.usable_until, -EXPIRING_DAYS)
+    if (today < warnDay) continue
+    const rows = sql.exec<{ customer_id: number; after: number; email: string }>(
+      EXPIRING_CUSTOMERS_SQL, p.id, p.id, EXPIRING_BATCH - sent,
+    ).toArray()
+    for (const r of rows) {
+      if (!validEmail(r.email)) continue
+      const ok = queueCustomerMail(sql, 'points_expiring', r.customer_id, origin, {
+        points_amount: formatNumber(r.after),
+        usable_until: dateLabel(p.usable_until),
+        points_link: `${origin}/akun/poin`,
+      })
+      if (ok) {
+        sql.exec('INSERT INTO shopkit_point_expiry_notices (customer_id, period_id, sent_at) VALUES (?, ?, ?)', r.customer_id, p.id, now)
+        sent++
+      }
+    }
+  }
+  return sent
+}

@@ -27,7 +27,7 @@ function view(def: EmailDefinition, row: Row | undefined): EmailTemplateView {
 
 export function listEmailTemplates(sql: SqlStorage): { templates: EmailTemplateView[]; mailEnabled: boolean; staffEmails: string[] } {
   const rows = new Map(sql.exec<Row>('SELECT key, subject, body, enabled FROM shopkit_email_templates').toArray().map((r) => [r.key, r]))
-  return { templates: EMAIL_TEMPLATES.filter((def) => def.group !== 'PO List' || getSetting(sql, 'shopkit.poList')).map((def) => view(def, rows.get(def.key))), mailEnabled: mailEnabled(sql), staffEmails: staffEmails(sql) }
+  return { templates: EMAIL_TEMPLATES.filter((def) => (def.group !== 'PO List' || getSetting(sql, 'shopkit.poList')) && ((def.group !== 'Poin' && def.key !== 'staff_redemption_new') || getSetting(sql, 'shopkit.points'))).map((def) => view(def, rows.get(def.key))), mailEnabled: mailEnabled(sql), staffEmails: staffEmails(sql) }
 }
 
 function template(sql: SqlStorage, key: EmailKey): EmailTemplateView {
@@ -101,6 +101,11 @@ export function queueCustomerMail(sql: SqlStorage, key: EmailKey, customerId: nu
   const vars = { customer_name: `${c.first_name} ${c.last_name}`.trim(), customer_email: c.email, account_link: `${origin}/akun`, store_name: storeName(sql), ...extra }
   send(sql, tpl, to, vars, `shopkit:customer:${key}:${customerId}`)
   return true
+}
+
+/** Queues a points/reward template email (never includes bank numbers or shipping addresses). */
+export function queuePointsMail(sql: SqlStorage, key: EmailKey, customerId: number, origin: string, extra: TemplateVariables = {}): boolean {
+  return queueCustomerMail(sql, key, customerId, origin, extra)
 }
 
 /** A template that is not about an order or a customer (Checkout Tertinggal), rendered; null when turned off. */

@@ -118,9 +118,17 @@ const NON_STOREFRONT_WRITES = new Set([
   'shopkitSaveReview',
   'shopkitDeleteReview',
   'shopkitReviewAction',
-  // Paket B points never touch storefront pages.
+  // Paket B points & rewards never touch storefront pages.
   'shopkitSavePointSettings',
   'shopkitAdjustPoints',
+  'shopkitSaveReward',
+  'shopkitDeleteReward',
+  'shopkitSaveRewardSchedule',
+  'shopkitSaveRewardWindow',
+  'shopkitDeleteRewardWindow',
+  'shopkitRedeemReward',
+  'shopkitCancelRedemption',
+  'shopkitActRedemption',
 ])
 
 // Writes about orders, buyers, and prices for some of them. They clear the storefront cache (stock may change), but not
@@ -134,6 +142,9 @@ const NON_DISCOVERY_WRITES = new Set([
   'shopkitSaveDiscount', 'shopkitDeleteDiscount', 'shopkitSaveCourier', 'shopkitDeleteCourier',
   'shopkitSavePo', 'shopkitActPo', 'shopkitFollowPo', 'shopkitDeletePo',
   'shopkitSavePointSettings', 'shopkitAdjustPoints',
+  'shopkitSaveReward', 'shopkitDeleteReward', 'shopkitSaveRewardSchedule',
+  'shopkitSaveRewardWindow', 'shopkitDeleteRewardWindow',
+  'shopkitRedeemReward', 'shopkitCancelRedemption', 'shopkitActRedemption',
 ])
 
 /** What search engines and product catalogs fetch, apart from the storefront's cache: orders do not clear it. */

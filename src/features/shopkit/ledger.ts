@@ -8,7 +8,7 @@ function assertTable(table: LedgerTable): void {
   if (!LEDGER_TABLES.has(table)) throw new Error(`Unknown ledger table: ${String(table)}`)
 }
 
-export type PointEntryKind = 'order' | 'staff' | 'expire' | 'carry'
+export type PointEntryKind = 'order' | 'staff' | 'expire' | 'carry' | 'redeem' | 'redeem_return'
 
 export type LedgerPost = {
   customerId: number

@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Loader2, Mail, RotateCcw, Send } from 'lucide-react'
 import { toast } from 'sonner'
-import { CART_VARIABLES, CUSTOMER_VARIABLES, EMAIL_LIMITS, orderVariableNames, PO_VARIABLES, type EmailGroup, type EmailTemplateView } from '@/features/shopkit/email-templates'
+import { CART_VARIABLES, CUSTOMER_VARIABLES, EMAIL_LIMITS, orderVariableNames, PO_VARIABLES, POINTS_VARIABLES, type EmailGroup, type EmailTemplateView } from '@/features/shopkit/email-templates'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -23,7 +23,7 @@ import { SectionNav, SETTINGS_LINKS } from './SectionNav'
 
 const API = '/api/admin/shopkit/email-templates'
 type List = { templates: EmailTemplateView[]; mailEnabled: boolean; staffEmails: string[] }
-const GROUPS: EmailGroup[] = ['Pelanggan', 'Order', 'PO List', 'Staf']
+const GROUPS: EmailGroup[] = ['Pelanggan', 'Order', 'PO List', 'Poin', 'Staf']
 
 export default function EmailTemplates() {
   const { data } = useQuery<List>({ queryKey: [API] })
@@ -105,7 +105,7 @@ function Editor({ template, staffEmails, mailEnabled }: { template: EmailTemplat
     } finally { setTesting(false) }
   }
 
-  const variables = template.vars === 'order' ? orderVariableNames(getPublicSettings()['shopkit.reviews'] === true) : template.vars === 'cart' ? CART_VARIABLES : template.vars === 'po' ? PO_VARIABLES : CUSTOMER_VARIABLES
+  const variables = template.vars === 'order' ? orderVariableNames(getPublicSettings()['shopkit.reviews'] === true) : template.vars === 'cart' ? CART_VARIABLES : template.vars === 'po' ? PO_VARIABLES : template.vars === 'points' ? POINTS_VARIABLES : CUSTOMER_VARIABLES
   return <section aria-labelledby="template-title" className="space-y-5 rounded-xl border bg-card p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>

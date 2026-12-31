@@ -108,15 +108,20 @@ export function deleteCustomer(sql: SqlStorage, code: string): { ok: true } | { 
   const running = sql.exec<{ name: string }>(`SELECT p.name FROM shopkit_customers c JOIN shopkit_po_members m ON m.customer_id = c.id JOIN shopkit_po_periods p ON p.id = m.period_id
     WHERE c.code = ? AND p.status IN ('published', 'payment') LIMIT 1`, code).toArray()[0]
   if (running) return { status: 409, error: `Pelanggan ini punya komitmen di periode PO "${running.name}" yang masih berjalan.` }
+  const openRedemption = sql.exec<{ code: string }>(`SELECT r.code FROM shopkit_customers c JOIN shopkit_redemptions r ON r.customer_id = c.id
+    WHERE c.code = ? AND r.status IN ('waiting', 'approved') LIMIT 1`, code).toArray()[0]
+  if (openRedemption) return { status: 409, error: `Pelanggan ini masih punya penukaran hadiah (${openRedemption.code}) yang belum selesai. Selesaikan dulu.` }
   const row = sql.exec<{ id: number }>('DELETE FROM shopkit_customers WHERE code = ? RETURNING id', code).toArray()[0]
   if (!row) return null
   sql.exec('DELETE FROM shopkit_customer_addresses WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_sessions WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_resets WHERE customer_id = ?', row.id)
   sql.exec('DELETE FROM shopkit_customer_events WHERE customer_id = ?', row.id)
+  sql.exec('DELETE FROM shopkit_point_expiry_notices WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_orders SET customer_id = NULL WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_turnover SET customer_id = NULL WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_point_entries SET customer_id = NULL WHERE customer_id = ?', row.id)
+  sql.exec('UPDATE shopkit_redemptions SET customer_id = NULL, bank_name = NULL, bank_number = NULL, bank_owner = NULL, address_json = NULL WHERE customer_id = ?', row.id)
   sql.exec('UPDATE shopkit_po_members SET customer_id = NULL WHERE customer_id = ?', row.id)
   return { ok: true }
 }

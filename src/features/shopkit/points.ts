@@ -4,7 +4,12 @@
 import { getSetting, putSetting } from '@/features/settings/server'
 import { amountOf, post, type PointEntryKind } from './ledger'
 import { addDays, dayIn, dayStart } from './report'
+import { pointsExpiringDue, sendPointsExpiringNotices } from './rewards'
 import { settleOrder } from './settle'
+
+/** Usable points across currently open periods: max(0, sum of balances across usable periods). Shared by display and spending. */
+export const usablePointsOf = (balances: number[]): number =>
+  Math.max(0, balances.reduce((sum, b) => sum + b, 0))
 
 const BATCH = 200
 const HISTORY_PAGE_SIZE = 20
@@ -309,7 +314,8 @@ export function pointsDue(sql: SqlStorage, now = Date.now()): number | null {
     'SELECT min(usable_until) AS day FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL',
   ).one().day
   const closing = closingDay === null ? null : dayStart(addDays(closingDay, 1), getSetting(sql, 'shopkit.timezone'))
-  const candidates = [ready, closing].filter((v): v is number => v !== null)
+  const expiring = pointsExpiringDue(sql, now)
+  const candidates = [ready, closing, expiring].filter((v): v is number => v !== null)
   return candidates.length ? Math.min(...candidates) : null
 }
 
@@ -396,6 +402,9 @@ export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
       sql.exec('UPDATE shopkit_point_periods SET closed_at = ? WHERE id = ?', now, period.id)
     }
   }
+
+  // 5. Poin Akan Hangus notices (50 per step, once per customer and period, never past closing).
+  sendPointsExpiringNotices(sql, now)
 }
 
 export function pointSettings(sql: SqlStorage, now = Date.now()): PointSettingsView {
@@ -480,13 +489,32 @@ function validatePointInput(value: unknown, today: string, prevFrom: string): { 
 }
 
 /** Saves point settings inside a transaction and schedules `count` / `ready` jobs when needed. */
-export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>, actorId: number, raw: unknown, now = Date.now()): { ok: true } | { errors: Record<string, string> } {
+export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>, actorId: number, raw: unknown, now = Date.now(), origin = ''): { ok: true } | { errors: Record<string, string> } {
   const { sql } = storage
   const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
   const prevFrom = getSetting(sql, 'shopkit.pointsFrom')
   const parsed = validatePointInput(raw, today, prevFrom)
   if ('errors' in parsed) return parsed
   const input = parsed.value
+
+  // Berlaku sampai may not be earlier than the end of a redeem window of an unclosed period (SPEC line 821).
+  if (input.yearly) {
+    const periods = sql.exec<PointPeriodRow>(
+      'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL',
+    ).toArray()
+    for (const p of periods) {
+      if (p.usable_until === null && periodHasEntries(sql, p.id)) continue
+      const targetUntil = `${Number(p.first_day.slice(0, 4)) + 1}-${input.until}`
+      const conflict = sql.exec<{ name: string; last_day: string }>(
+        'SELECT name, last_day FROM shopkit_reward_windows WHERE period_id = ? AND last_day > ? LIMIT 1',
+        p.id, targetUntil,
+      ).toArray()[0]
+      if (conflict) {
+        return { errors: { until: `Berlaku sampai tidak boleh sebelum akhir jadwal "${conflict.name}" (${conflict.last_day}).` } }
+      }
+    }
+  }
+
   storage.transactionSync(() => {
     const prevEnabled = getSetting(sql, 'shopkit.points')
     const prevPer = getSetting(sql, 'shopkit.pointsPer')
@@ -496,6 +524,7 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
     const prevWait = getSetting(sql, 'shopkit.waitDays')
 
     putSetting(sql, 'shopkit.points', input.enabled, actorId)
+    if (origin.trim()) putSetting(sql, 'shopkit.pointsOrigin', origin.trim().slice(0, 200), actorId)
     if (input.from) putSetting(sql, 'shopkit.pointsFrom', input.from, actorId)
     putSetting(sql, 'shopkit.pointsFor', input.for === 'all' ? 'all' : JSON.stringify(input.for), actorId)
     putSetting(sql, 'shopkit.pointsPer', input.per, actorId)
@@ -576,7 +605,7 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
   ).toArray().map((r) => r.period_id)
 
   const periods: CustomerPeriodPoints[] = []
-  let totalUsable = 0
+  const usableBalances: number[] = []
   let totalBalance = 0
   let totalPending = 0
 
@@ -610,11 +639,12 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
       nextPointIn,
     })
     if (usableNow) {
-      totalUsable += usable
+      usableBalances.push(balance)
       totalBalance += balance
       totalPending += pending
     }
   }
+  const totalUsable = usablePointsOf(usableBalances)
 
   const safePage = Math.max(1, Math.floor(page))
   const total = sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_point_entries WHERE customer_id = ?', customer.id).one().n

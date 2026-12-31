@@ -133,6 +133,12 @@ const declaration = defineSettings({
     },
     'shopkit.pointsYearly': { section, type: 'boolean', label: 'Masa berlaku per tahun', default: true, hidden: true },
     'shopkit.pointsUntil': { section, type: 'text', label: 'Berlaku sampai', default: '01-31', maxLength: 5, hidden: true },
+    'shopkit.pointsOrigin': { section, type: 'text', label: 'Alamat toko untuk email poin', default: '', maxLength: 200, hidden: true },
+    'shopkit.rewardSchedule': {
+      section, type: 'select', label: 'Jadwal penukaran', default: 'always', hidden: true,
+      options: [{ value: 'always', label: 'Kapan saja' }, { value: 'windows', label: 'Berdasarkan jadwal' }],
+    },
+    'shopkit.rewardYearMax': { section, type: 'number', label: 'Maksimal penukaran per tahun', default: 0, min: 0, max: 1000, integer: true, hidden: true },
   },
 })
 export default declaration

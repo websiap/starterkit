@@ -4,6 +4,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { applyMigrations, migrations } from '@/server/migrations'
+import { dumpChunks } from '@/features/backup/dump'
 
 const ADDED_IN_0_2_0 = [
   'auth_0007_google_waiting',
@@ -17,6 +18,7 @@ const ADDED_IN_0_2_0 = [
 const ADDED_AFTER_0_2_0 = [
   'shopkit_0043_turnover',
   'shopkit_0044_points',
+  'shopkit_0045_rewards',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>
@@ -262,6 +264,11 @@ describe('upgrade from shopkit/v0.2.0 (TC-64)', () => {
         periods: hasTable(sql, 'shopkit_point_periods') ? readRows(sql, 'shopkit_point_periods').length : -1,
         entries: hasTable(sql, 'shopkit_point_entries') ? readRows(sql, 'shopkit_point_entries').length : -1,
         jobs: hasTable(sql, 'shopkit_settle_jobs') ? readRows(sql, 'shopkit_settle_jobs').length : -1,
+        rewards: hasTable(sql, 'shopkit_rewards') ? readRows(sql, 'shopkit_rewards').length : -1,
+        windows: hasTable(sql, 'shopkit_reward_windows') ? readRows(sql, 'shopkit_reward_windows').length : -1,
+        redemptions: hasTable(sql, 'shopkit_redemptions') ? readRows(sql, 'shopkit_redemptions').length : -1,
+        redemptionPoints: hasTable(sql, 'shopkit_redemption_points') ? readRows(sql, 'shopkit_redemption_points').length : -1,
+        expiryNotices: hasTable(sql, 'shopkit_point_expiry_notices') ? readRows(sql, 'shopkit_point_expiry_notices').length : -1,
       }
       return { recordedBefore, recordedAfter, ordersBefore, ordersAfter, sumBefore, sumAfter, turnoverExists, turnoverCount, pointsTables }
     })
@@ -272,6 +279,94 @@ describe('upgrade from shopkit/v0.2.0 (TC-64)', () => {
     expect(result.sumAfter).toEqual(result.sumBefore)
     expect(result.turnoverExists).toBe(true)
     expect(result.turnoverCount).toBe(0)
-    expect(result.pointsTables).toEqual({ periods: 0, entries: 0, jobs: 0 })
+    expect(result.pointsTables).toEqual({ periods: 0, entries: 0, jobs: 0, rewards: 0, windows: 0, redemptions: 0, redemptionPoints: 0, expiryNotices: 0 })
+  })
+})
+
+const replaySql = (sql: SqlStorage, dump: string) => {
+  // workerd manages transactions outside raw BEGIN/COMMIT in exec scripts.
+  const cleaned = dump.replace(/^\s*(BEGIN TRANSACTION|COMMIT|PRAGMA foreign_keys=OFF);\s*$/gm, '')
+  sql.exec(cleaned)
+}
+
+describe('upgrade 0044 -> 0045 (shopkit_point_entries rebuild + backups)', () => {
+  it('keeps existing rows, ids, and indexes intact, allows redeem/redeem_return, rejects invalid kinds, and dumps/restores cleanly before and after 0045', async () => {
+    const migs0044 = migrations.filter((m) => m.name !== 'shopkit_0045_rewards')
+
+    // 1. Pre-0045 database with existing rows in shopkit_point_entries (non-contiguous ids).
+    const pre = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_instance, { storage }) => {
+      await storage.deleteAll()
+      const sql = storage.sql
+      const now = 1_766_000_000_000
+      applyMigrations(storage, migs0044)
+      sql.exec("INSERT INTO shopkit_customers (id, code, first_name, email, newsletter, type, created_at, updated_at) VALUES (1, 'C-1', 'Budi', 'b@example.com', 0, 'login', ?, ?)", now, now)
+      sql.exec("INSERT INTO shopkit_point_periods (id, first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES (1, '2026-01-01', '2026-12-31', '2027-01-31', 50000, NULL)")
+      sql.exec("INSERT INTO shopkit_point_entries (id, customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at) VALUES (2, 1, 1, 10, 10, 'order', NULL, 'o1', NULL, ?)", now)
+      sql.exec("INSERT INTO shopkit_point_entries (id, customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at) VALUES (7, 1, 1, 5, 15, 'staff', NULL, 'bonus', NULL, ?)", now)
+      sql.exec("INSERT INTO shopkit_point_entries (id, customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at) VALUES (12, 1, 1, -2, 13, 'expire', NULL, 'exp', NULL, ?)", now)
+      sql.exec("INSERT INTO shopkit_point_entries (id, customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at) VALUES (19, 1, 1, 1, 14, 'carry', NULL, 'car', NULL, ?)", now)
+
+      const beforeRows = readRows(sql, 'shopkit_point_entries', 'id')
+      const preDump = [...dumpChunks(sql, { appName: 'Shopkit', username: 'admin', now: new Date(now), mode: 'full' })].join('')
+
+      // Upgrade in place twice (idempotent).
+      applyMigrations(storage)
+      applyMigrations(storage)
+
+      const afterRows = readRows(sql, 'shopkit_point_entries', 'id')
+      const indexes = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'shopkit_point_entries' ORDER BY name").toArray().map((r) => r.name)
+
+      // Accept new kinds.
+      sql.exec("INSERT INTO shopkit_point_entries (id, customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at) VALUES (20, 1, 1, -4, 10, 'redeem', NULL, 'rd', NULL, ?)", now)
+      sql.exec("INSERT INTO shopkit_point_entries (id, customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at) VALUES (21, 1, 1, 4, 14, 'redeem_return', NULL, 'rr', NULL, ?)", now)
+
+      // Reject invalid kind.
+      let rejectedInvalid = false
+      try {
+        sql.exec("INSERT INTO shopkit_point_entries (id, customer_id, period_id, delta, after, kind, order_id, reason, actor_id, at) VALUES (22, 1, 1, 1, 15, 'bogus', NULL, 'bad', NULL, ?)", now)
+      } catch {
+        rejectedInvalid = true
+      }
+
+      // Seed rows in all new 0045 tables and take a post-0045 dump.
+      sql.exec("INSERT INTO shopkit_rewards (id, name, points, description, image, stock, visible, position, requires, created_at, updated_at) VALUES (1, 'Mug', 5, '', NULL, 3, 1, 0, 'none', ?, ?)", now, now)
+      sql.exec("INSERT INTO shopkit_reward_windows (id, period_id, name, first_day, last_day, max_per_customer, created_at, updated_at) VALUES (1, 1, 'Juni', '2026-06-01', '2026-06-30', 2, ?, ?)", now, now)
+      sql.exec("INSERT INTO shopkit_redemptions (id, code, customer_id, reward_id, reward_name, points_each, qty, points_total, voided_points, window_id, limit_year, status, requires, created_at, updated_at) VALUES (1, 'RD-TEST01', 1, 1, 'Mug', 5, 1, 5, 0, 1, '2026', 'done', 'none', ?, ?)", now, now)
+      sql.exec('INSERT INTO shopkit_redemption_points (redemption_id, period_id, points) VALUES (1, 1, 5)')
+      sql.exec('INSERT INTO shopkit_point_expiry_notices (customer_id, period_id, sent_at) VALUES (1, 1, ?)', now)
+      const postDump = [...dumpChunks(sql, { appName: 'Shopkit', username: 'admin', now: new Date(now), mode: 'full' })].join('')
+
+      return { beforeRows, afterRows, indexes, rejectedInvalid, preDump, postDump }
+    })
+
+    expect(pre.afterRows).toEqual(pre.beforeRows)
+    expect(pre.indexes).toContain('shopkit_point_entries_customer_period')
+    expect(pre.indexes).toContain('shopkit_point_entries_period')
+    expect(pre.rejectedInvalid).toBe(true)
+
+    // 2. Restore pre-0045 dump into fresh DO, then apply 0045 migration.
+    const restoredPre = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_instance, { storage }) => {
+      await storage.deleteAll()
+      replaySql(storage.sql, pre.preDump)
+      applyMigrations(storage)
+      return readRows(storage.sql, 'shopkit_point_entries', 'id')
+    })
+    expect(restoredPre).toEqual(pre.beforeRows)
+
+    // 3. Restore post-0045 dump into fresh DO and verify every new table's rows survive.
+    const restoredPost = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_instance, { storage }) => {
+      await storage.deleteAll()
+      replaySql(storage.sql, pre.postDump)
+      applyMigrations(storage)
+      return {
+        entries: readRows(storage.sql, 'shopkit_point_entries', 'id').length,
+        rewards: readRows(storage.sql, 'shopkit_rewards', 'id').length,
+        windows: readRows(storage.sql, 'shopkit_reward_windows', 'id').length,
+        redemptions: readRows(storage.sql, 'shopkit_redemptions', 'id').length,
+        redemptionPoints: readRows(storage.sql, 'shopkit_redemption_points', 'redemption_id, period_id').length,
+        expiryNotices: readRows(storage.sql, 'shopkit_point_expiry_notices', 'customer_id, period_id').length,
+      }
+    })
+    expect(restoredPost).toEqual({ entries: 6, rewards: 1, windows: 1, redemptions: 1, redemptionPoints: 1, expiryNotices: 1 })
   })
 })

@@ -799,7 +799,8 @@ Sebagai Pelanggan" they are refused: "Masuk dengan akun pelanggan sendiri untuk 
 ### Stage 1: Poin Loyalitas
 
 **Optional.** `shopkit.points`, off by default, switched on at Apps > **Poin Loyalitas** (`/admin/app/points`). Off stops new points and
-hides everything; orders paid while points were on still give their points when they become ready after switching off, taking back after a
+hides everything (customers cannot make new redemption requests or cancel waiting ones while off; staff can still answer waiting requests and
+return points and stock); orders paid while points were on still give their points when they become ready after switching off, taking back after a
 refund goes on, and nothing is deleted (the points show again when switched back on). When switching on, staff choose **Hitung belanja sejak**:
 today (default) or 1 January of this year. The second counts orders already paid, with each customer's group of today, in batches.
 
@@ -841,12 +842,13 @@ nothing, **nomor rekening** (bank, number, owner's name), or **alamat kirim** (o
 meminta foto KTP atau KK." No upload exists. A reward someone asked for can be hidden, not deleted.
 
 **Jadwal** (tab): **Kapan saja** (default) or windows with a name, first and last day, the period they belong to, and "maksimal"
-redemptions per customer; and a maximum per customer per year (default no limit). Once mid-year and once at the end, or twice at the end
-= windows with 1 and 2, and 2 per year. Windows of one period do not overlap. Refused and cancelled requests do not count.
+redemptions per customer; and a maximum per customer per year (default no limit). Limits count **requests**, not the quantity in one request.
+Once mid-year and once at the end, or twice at the end = windows with 1 and 2, and 2 per year. Windows of one period do not overlap. Refused
+and cancelled requests do not count.
 
 **Redeeming** (`/akun/poin`): one kind of reward per request, with a quantity. The points and stock are taken at the request, so nothing
 is promised twice. States: **Menunggu** → **Disetujui** → **Selesai** (delivered, with a note such as the transfer date or resi), or
-**Ditolak** with a reason, or **Dibatalkan** by the customer while Menunggu. Ditolak and Dibatalkan give points and stock back. If their
+**Ditolak** (from Menunggu or Disetujui, before Selesai) with a reason, or **Dibatalkan** by the customer while Menunggu. Ditolak and Dibatalkan give points and stock back. If their
 period has closed meanwhile, the points go to the running one when staff refused, and are void when the customer cancelled (the page
 says so before). Staff handle them at Pelanggan > **Penukaran Hadiah** (`/admin/customer/redemption`), and Home counts those that wait.
 
@@ -1098,6 +1100,10 @@ Added the same day:
     that is never sent, and what is ready stays ready. Each is in the text above.
 19. **Orders paid while points were on still earn after switching off** (the user, 2026-12-31): only orders paid while points are off earn
     nothing. Points remain hidden while off and show again when switched back on.
+20. **Staff may refuse an approved redemption before it is Selesai** (the user, 2026-12-31): `Ditolak` is allowed from both `Menunggu` and
+    `Disetujui` with a reason, returning points and stock once. Customer `Dibatalkan` remains `Menunggu` only.
+21. **Window and yearly redemption limits count requests, not quantity** (the user, 2026-12-31): a request with `qty > 1` counts as one
+    redemption toward window and yearly caps; points and stock already limit quantity.
 
 ### Open questions
 

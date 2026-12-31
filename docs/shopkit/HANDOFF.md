@@ -7,18 +7,17 @@ Branch `usecase/shopkit` (this worktree: `/Users/fadlee/Projects/websiap-starter
 workflow succeeded 2026-12-30). Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), and Phase 15 steps 15a to 15i (Paket A)
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`, turnover base + `settleOrder`) and **16b** (`caca8cdabf`, review
-fixes A–G at `9df7110b3b`, decision 19 at `eedcf8b866`, rate-job-while-off fix + 6-seed fuzz test at `a72eaf6a58`, and date-independent tests in
-this commit) are committed locally (not pushed); Refund Ditolak (`refund_rejected`) can now be packed/sent (`335caa3819`) and is treated like
-Terbayar for digital products and Berhasil/Selesai tabs (`eedcf8b866`). No rewards (16c), routes/UI (16d), balance, or affiliate code exists yet.
-`src/project/installer.json` does not mention Paket A's features yet.
+**Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`), **16b** (`caca8cdabf`, fixes A–G `9df7110b3b`, decision 19 `eedcf8b866`,
+rate-job fix `a72eaf6a58`, date-independent tests `15029cf55b` — all eight commits pushed to `origin/usecase/shopkit` at `15029cf55b`), and **16c**
+(rewards server side, migration `shopkit_0045_rewards`, SPEC decisions 20–21 — committed locally, not pushed) are done. No admin screens (16d),
+`/akun/poin` (16e), balance, or affiliate code exists yet. `src/project/installer.json` does not mention Paket A's features yet.
 
-Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **73 files passed,
-573 passed, 7 skipped** (124.59 s), shard 2/2 **73 files passed, 641 passed, 1 skipped** (125.67 s), total **146 files passed, 1,214 passed, 8
-skipped, 0 failed**. `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (33 tests) also passed with a shifted clock at `2026-12-31 23:50`,
-`2027-01-01 00:10`, `2027-01-15 12:00`, `2027-07-01 12:00`, and `2028-02-29 12:00` WIB. `settleOrder` row cost on one paid order: points off = 7
-read / 2 written, points on (`when: 'paid'`) = 23 read / 5 written. Two test shards at once need `--maxWorkers=3` each; with the default they
-overload an 8-core computer and time out.
+Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **74 files passed,
+593 passed, 7 skipped** (108.01 s), shard 2/2 **73 files passed, 642 passed, 1 skipped** (107.90 s), total **147 files passed, 1,235 passed, 8
+skipped, 0 failed**. `rewards.test.ts`, `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (54 tests) also passed with shifted clocks at
+`2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, and `2028-02-29 12:00` WIB; 64-seed rewards+points fuzz sweep passed
+64/64. Row costs: `settleOrder` points off = 7 read / 2 written, points on (`when: 'paid'`) = 23 read / 5 written; `redeemReward` = 20 read / 15
+written. Two test shards at once need `--maxWorkers=3` each; with the default they overload an 8-core computer and time out.
 
 Seen in Chromium at 1280 and 360 px on a throwaway copy (Paket A): a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; menus of limited staff accounts; feature off; tracking from the
@@ -34,10 +33,7 @@ Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order 
 
 ## Next
 
-1. **Paket B, PLAN.md Phase 16, step 16c** (Rewards, server side: catalog, windows, redemptions, emails, limits, migration `shopkit_0045`).
-   Read SPEC.md "Paket B" Stage 1 (Hadiah, Jadwal, Redeeming, Emails) and [phases/F16-paket-b.md](phases/F16-paket-b.md). First action: design
-   and write failing tests for TC-39, TC-40, and TC-41 before implementing. Note: `shopkitOrderShippingAction`, `shopkitRequestRefund`,
-   `shopkitSavePointSettings`, and `shopkitAdjustPoints` in `plugin.ts` are now wrapped in `expiry.rescheduled`.
+1. **Paket B, PLAN.md Phase 16, step 16d** (Admin screens: Apps > Poin Loyalitas with Aturan/Hadiah/Jadwal, Pelanggan > Penukaran Hadiah, customer card, refund dialog warning, exports, permissions, deleting a customer warning). See PLAN's Free Plan pacing note for "Sejak 1 Januari" (show paid order count & estimated rows written before saving; pace the `count` job). Every new `/api/admin/shopkit/*` route needs a rule in `permissions.ts` (`point.view`, `point.redeem`, `point.edit`, `point.manage`).
 2. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 3. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
