@@ -265,7 +265,14 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
           {formatNumber(initial.countJob.doneTotal)}{initial.countJob.total !== null ? ` dari ${formatNumber(initial.countJob.total)}` : ''} order selesai
           {' · '}Hari ini: {formatNumber(initial.countJob.doneToday)} / {formatNumber(initial.countJob.dailyLimit)} order.
         </p>
-        {initial.countJob.total !== null && initial.countJob.total > 0 && <div className="h-2 overflow-hidden rounded-full bg-muted">
+        {initial.countJob.total !== null && initial.countJob.total > 0 && <div
+          role="progressbar"
+          aria-label="Kemajuan penghitungan belanja"
+          aria-valuemin={0}
+          aria-valuemax={initial.countJob.total}
+          aria-valuenow={Math.min(initial.countJob.doneTotal, initial.countJob.total)}
+          className="h-2 w-full overflow-hidden rounded-full bg-muted"
+        >
           <div className="h-full bg-primary transition-all" style={{ width: `${Math.min(100, Math.round((initial.countJob.doneTotal / initial.countJob.total) * 100))}%` }} />
         </div>}
       </AlertDescription>
