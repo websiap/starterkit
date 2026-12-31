@@ -1,5 +1,20 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.1.2
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.1.1.
+
+Data bisnis, kode QR, hitungan scan, akun pemilik, dan pengaturan Anda tidak berubah. Kode QR dan kartu NFC yang sudah dicetak tetap bisa dipakai.
+
+- Tombol "Tambah Bisnis" dan kartu bisnis di halaman Semua Bisnis sekarang langsung membuka halamannya dengan benar.
+- Salah mengisi kata sandi lama berkali-kali saat menggantinya sekarang dibatasi.
+
+Kalau Anda menghubungkan aplikasi AI:
+- Halaman Koneksi MCP sekarang berisi cara memasang untuk setiap aplikasi AI yang diizinkan Super admin.
+- Token bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun untuk token yang hanya membaca.
+- Tombol "Buat token" muncul setelah Super admin mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
+- Claude Code dan Codex sekarang tampil dengan namanya sendiri di daftar koneksi.
+- Aplikasi AI yang terhubung hanya bisa membaca profil akun Anda. Data bisnis dan hitungan scan belum bisa dibaca dari sana.
+
 ## 0.1.1
 Versi ini memperbaiki keamanan, hitungan scan, dan halaman depan. Data, akun, pengaturan, dan kode QR yang sudah dicetak tetap berlaku.
 
