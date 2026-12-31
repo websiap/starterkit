@@ -97,7 +97,7 @@ export const EMAIL_TEMPLATES: EmailDefinition[] = [
     body: `{{ customer_name }} ({{ customer_email }}) mendaftar jadi reseller. Periksa lalu setujui atau tolak:\n{{ application_link }}` },
   { key: 'points_expiring', group: 'Poin', label: 'Poin Akan Hangus', description: 'Sekali, 30 hari sebelum berlaku sampai, ke pelanggan yang masih punya poin.', to: 'buyer', vars: 'points',
     subject: 'Poinmu di {{ store_name }} akan hangus pada {{ usable_until }}',
-    body: `Halo {{ customer_name }},\n\nKamu masih punya {{ points_amount }} poin yang berlaku sampai {{ usable_until }}. Tukarkan paling lambat tanggal itu di:\n{{ points_link }}${sign}` },
+    body: `Halo {{ customer_name }},\n\nKamu masih punya {{ points_amount }} poin yang berlaku sampai {{ usable_until }}.\n{{ redeem_note }}\nLihat poinmu di:\n{{ points_link }}${sign}` },
   { key: 'redemption_approved', group: 'Poin', label: 'Penukaran Disetujui', description: 'Saat staf menyetujui permintaan penukaran hadiah.', to: 'buyer', vars: 'points',
     subject: 'Penukaran {{ redemption_code }} disetujui',
     body: `Halo {{ customer_name }},\n\nPermintaan penukaranmu ({{ redemption_code }}) untuk {{ reward_qty }} x {{ reward_name }} ({{ points_total }} poin) sudah disetujui dan sedang diproses.\n\nLihat statusnya di:\n{{ points_link }}${sign}` },
@@ -126,7 +126,7 @@ export const orderVariableNames = (reviews: boolean) => ORDER_VARIABLES.filter((
 export const CART_VARIABLES = ['customer_name', 'customer_email', 'products', 'products_total', 'recover_link', 'store_name'] as const
 export const PO_VARIABLES = ['customer_name', 'customer_email', 'po_name', 'po_link', 'po_items', 'po_total', 'po_left', 'po_left_items', 'pay_until', 'ready_on', 'cancelled_products', 'cancel_reason', 'account_link', 'store_name'] as const
 export const CUSTOMER_VARIABLES = ['customer_name', 'customer_email', 'account_link', 'reset_password_link', 'reseller_group', 'reject_reason', 'signup_link', 'application_link', 'store_name'] as const
-export const POINTS_VARIABLES = ['customer_name', 'customer_email', 'points_amount', 'usable_until', 'points_link', 'redemption_code', 'redemption_link', 'reward_name', 'reward_qty', 'points_total', 'reject_reason', 'delivery_note', 'store_name'] as const
+export const POINTS_VARIABLES = ['customer_name', 'customer_email', 'points_amount', 'usable_until', 'redeem_note', 'points_link', 'redemption_code', 'redemption_link', 'reward_name', 'reward_qty', 'points_total', 'reject_reason', 'delivery_note', 'store_name'] as const
 
 export const emailDefinition = (key: string) => EMAIL_TEMPLATES.find((t) => t.key === key) ?? null
 

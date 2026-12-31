@@ -82,6 +82,63 @@ export function rewardAvailability(params: {
   return { canRedeem: true, reason: null, message: null, missingPoints: 0 }
 }
 
+/**
+ * Shared reminder sentence for `/akun/poin` and the `Poin Akan Hangus` email, reusing `rewardAvailability`:
+ * - open now (always or inside a window) and limits allow: "Tukarkan paling lambat <min(window.lastDay, usableUntil)>."
+ * - closed now, next window starts on or before usableUntil and year limit allows: "Penukaran dibuka <first> sampai <last>."
+ * - otherwise (no timely window, year limit or window limit reached): null (no call to redeem).
+ */
+export function expiringRedeemNote(params: {
+  usableUntil: string
+  scheduleMode: 'always' | 'windows'
+  window: { lastDay: string; maxPerCustomer: number | null } | null
+  nextWindow: { firstDay: string; lastDay: string } | null
+  yearMax: number
+  yearUsed: number
+  limitYear?: string
+  windowUsed: number
+  usable: number
+}): string | null {
+  const check = rewardAvailability({
+    scheduleMode: params.scheduleMode,
+    window: params.window ? { maxPerCustomer: params.window.maxPerCustomer } : null,
+    nextWindow: params.nextWindow,
+    yearMax: params.yearMax,
+    yearUsed: params.yearUsed,
+    limitYear: params.limitYear,
+    windowUsed: params.windowUsed,
+    rewardPoints: 1,
+    rewardStock: null,
+    qty: 1,
+    usable: params.usable,
+  })
+  if (check.reason === 'year_limit' || check.reason === 'window_limit' || check.reason === 'insufficient_points') {
+    return null
+  }
+  if (check.reason === 'window_closed') {
+    if (!params.nextWindow || params.nextWindow.firstDay > params.usableUntil) return null
+    const afterOpen = rewardAvailability({
+      scheduleMode: 'always',
+      window: null,
+      nextWindow: null,
+      yearMax: params.yearMax,
+      yearUsed: params.yearUsed,
+      limitYear: params.limitYear,
+      windowUsed: 0,
+      rewardPoints: 1,
+      rewardStock: null,
+      qty: 1,
+      usable: params.usable,
+    })
+    if (!afterOpen.canRedeem) return null
+    return `Penukaran dibuka ${dateLabel(params.nextWindow.firstDay)} sampai ${dateLabel(params.nextWindow.lastDay)}.`
+  }
+  const last = params.window && params.window.lastDay < params.usableUntil
+    ? params.window.lastDay
+    : params.usableUntil
+  return `Tukarkan paling lambat ${dateLabel(last)}.`
+}
+
 /** Validates a customer redemption payload (`POST /api/shopkit/points`). */
 export function parseRedeemPayload(value: unknown): {
   value: {

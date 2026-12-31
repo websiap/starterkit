@@ -65,11 +65,19 @@ const staffName = (sql: SqlStorage, actorId: number | null) => actorId === null 
 
 const storeName = (sql: SqlStorage) => general(sql).storeName || 'Toko'
 
+const LEGACY_EXPIRING_PHRASE = /Tukarkan (?:paling lambat|sebelum) tanggal itu di:/g
+
 function send(sql: SqlStorage, tpl: EmailTemplateView, to: string[], vars: TemplateVariables, ref: string, subjectPrefix = '') {
   const recipients = to.filter(isAddress)
   if (!recipients.length) return
+  let body = tpl.body
+  if (tpl.key === 'points_expiring') {
+    const note = vars.redeem_note?.trim() ?? ''
+    body = body.replace(LEGACY_EXPIRING_PHRASE, note ? `${note} Lihat di:` : 'Lihat poinmu di:')
+    if (!note) body = body.replace(/^[ \t]*\{\{\s*redeem_note\s*\}\}[ \t]*\n?/gm, '')
+  }
   const subject = (subjectPrefix + renderTemplate(tpl.subject, vars).replace(/\s+/g, ' ').trim()).slice(0, 300)
-  const text = renderTemplate(tpl.body, vars)
+  const text = renderTemplate(body, vars)
   for (const address of recipients) enqueueMail(sql, { to: address, subject, text, ref })
 }
 
@@ -154,6 +162,7 @@ export function sendTestEmail(sql: SqlStorage, key: string, to: unknown, notify:
     products: '2 × Kaos Polos (M, Hitam)', products_total: 'Rp170.000', recover_link: `${notify.origin}/checkout/pulihkan/contoh`,
     po_name: 'Cetakan ke-3', po_link: `${notify.origin}/akun/po`, po_items: '30 x Buku A\n20 x Buku B', po_total: '50', po_left: '20', po_left_items: '20 x Buku B', pay_until: '31 Des 2026', ready_on: '5 Jan 2027',
     cancelled_products: 'Buku B', cancel_reason: 'Mesin cetak rusak',
+    points_amount: '10', usable_until: '31 Jan 2027', redeem_note: 'Tukarkan paling lambat 31 Jan 2027.', points_link: `${notify.origin}/akun/poin`,
   }
   const vars = def.vars === 'order' ? orderVars(sql, order ?? sampleOrder(), notify) : sample
   send(sql, tpl, [to.trim().toLowerCase()], { ...sample, ...vars }, `shopkit:test:${key}`, '[Tes] ')

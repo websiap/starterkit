@@ -1088,3 +1088,171 @@ describe('16c review fixes (L and C)', () => {
     expect(await inMain((sql) => pointsExpiringDue(sql, jan31))).toBeNull()
   })
 })
+
+describe('expiring reminder (page + mail agree across schedule & limits)', () => {
+  const clearMailAndNotices = (sql: SqlStorage) => {
+    sql.exec('DELETE FROM mail_outbox')
+    sql.exec('DELETE FROM shopkit_point_expiry_notices')
+    sql.exec('UPDATE shopkit_point_periods SET warn_done_day = NULL, warn_pass_day = NULL, warn_after_id = 0')
+  }
+
+  it('matches across always, open window (< and > usableUntil), upcoming window (<= and > usableUntil), no window, limits, and January 2 periods', async () => {
+    const s = await setupRewardStore(jakarta(2026, 6, 15, 10))
+    await inMain((sql) => { enableMail(sql) })
+    await s.givePoints(s.budiId, '2026-06-15', 20, jakarta(2026, 6, 15, 10))
+    // Also give 2027 points so January has TWO open periods (2026 ending 31 Jan 2027 + 2027 ending 31 Jan 2028)
+    await s.givePoints(s.budiId, '2027-01-05', 30, jakarta(2027, 1, 5, 10))
+    const rId = await s.makeReward({ name: 'Voucher', points: 5, stock: 10 })
+
+    // 1. Always open (2027-01-10): "Tukarkan paling lambat 31 Jan 2027."
+    const jan10 = jakarta(2027, 1, 10, 10)
+    const c1 = await inMain((sql) => {
+      saveRewardSchedule(sql, { mode: 'always', yearMax: 0 })
+      const view = storeRewards(sql, s.budiSession.hash, jan10)!
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const mail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+      return { note: view.expiringSoon?.redeemNote, mail }
+    })
+    expect(c1.note).toBe('Tukarkan paling lambat 31 Jan 2027.')
+    expect(c1.mail).toContain('berlaku sampai 31 Jan 2027.')
+    expect(c1.mail).toContain('Tukarkan paling lambat 31 Jan 2027.')
+
+    // 2. Schedule mode, NO window -> null (no call to redeem)
+    const c2 = await inMain((sql) => {
+      saveRewardSchedule(sql, { mode: 'windows', yearMax: 0 })
+      const view = storeRewards(sql, s.budiSession.hash, jan10)!
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const mail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+      return { note: view.expiringSoon?.redeemNote, mail }
+    })
+    expect(c2.note).toBeNull()
+    expect(c2.mail).toContain('berlaku sampai 31 Jan 2027.')
+    expect(c2.mail).not.toMatch(/Tukarkan|Penukaran dibuka|\n\n\n/)
+
+    // 3. Schedule mode, upcoming window AFTER usableUntil (June 2027) -> null
+    const c3 = await inMain((sql) => {
+      const p27 = sql.exec<{ id: number }>("SELECT id FROM shopkit_point_periods WHERE first_day = '2027-01-01'").one().id
+      saveRewardWindow(sql, { periodId: p27, name: 'Juni 2027', firstDay: '2027-06-01', lastDay: '2027-06-30', maxPerCustomer: null }, null, jan10)
+      const view = storeRewards(sql, s.budiSession.hash, jan10)!
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const mail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+      return { note: view.expiringSoon?.redeemNote, mail }
+    })
+    expect(c3.note).toBeNull()
+    expect(c3.mail).not.toMatch(/Tukarkan|Penukaran dibuka/)
+
+    // 4. Schedule mode, upcoming window starting ON usableUntil (31 Jan 2027) -> "Penukaran dibuka 31 Jan 2027 sampai 31 Jan 2027."
+    const c4 = await inMain((sql) => {
+      const p26 = sql.exec<{ id: number }>("SELECT id FROM shopkit_point_periods WHERE first_day = '2026-01-01'").one().id
+      saveRewardWindow(sql, { periodId: p26, name: 'Akhir Jan', firstDay: '2027-01-31', lastDay: '2027-01-31', maxPerCustomer: 1 }, null, jan10)
+      const view = storeRewards(sql, s.budiSession.hash, jan10)!
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const mail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+      return { note: view.expiringSoon?.redeemNote, mail }
+    })
+    expect(c4.note).toBe('Penukaran dibuka 31 Jan 2027 sampai 31 Jan 2027.')
+    expect(c4.mail).toContain(c4.note!)
+
+    // 5. Open window ending BEFORE usableUntil (2027-01-05..2027-01-20), checked on FIRST day (Jan 5) and LAST day (Jan 20)
+    const c5 = await inMain((sql) => {
+      const wId = sql.exec<{ id: number }>("SELECT id FROM shopkit_reward_windows WHERE name = 'Akhir Jan'").one().id
+      const p26 = sql.exec<{ id: number }>("SELECT id FROM shopkit_point_periods WHERE first_day = '2026-01-01'").one().id
+      saveRewardWindow(sql, { periodId: p26, name: 'Jan Awal', firstDay: '2027-01-05', lastDay: '2027-01-20', maxPerCustomer: 1 }, wId, jan10)
+      const first = storeRewards(sql, s.budiSession.hash, jakarta(2027, 1, 5, 0, 1))!.expiringSoon?.redeemNote
+      const last = storeRewards(sql, s.budiSession.hash, jakarta(2027, 1, 20, 23, 59))!.expiringSoon?.redeemNote
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jakarta(2027, 1, 20, 10))
+      const mail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+      return { first, last, mail }
+    })
+    expect(c5.first).toBe('Tukarkan paling lambat 20 Jan 2027.')
+    expect(c5.last).toBe('Tukarkan paling lambat 20 Jan 2027.')
+    expect(c5.mail).toContain('Tukarkan paling lambat 20 Jan 2027.')
+
+    // 6. Open window ending AFTER usableUntil (2027 period window 2027-01-05..2027-02-15) -> earlier is 31 Jan 2027
+    const c6 = await inMain((sql) => {
+      sql.exec("DELETE FROM shopkit_reward_windows WHERE name = 'Jan Awal'")
+      const p27 = sql.exec<{ id: number }>("SELECT id FROM shopkit_point_periods WHERE first_day = '2027-01-01'").one().id
+      saveRewardWindow(sql, { periodId: p27, name: 'Lintas Feb', firstDay: '2027-01-05', lastDay: '2027-02-15', maxPerCustomer: null }, null, jan10)
+      const view = storeRewards(sql, s.budiSession.hash, jan10)!
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const mail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+      return { note: view.expiringSoon?.redeemNote, mail }
+    })
+    expect(c6.note).toBe('Tukarkan paling lambat 31 Jan 2027.')
+    expect(c6.mail).toContain('Tukarkan paling lambat 31 Jan 2027.')
+
+    // 7. Window limit used up (max 1) and yearly limit used up (yearMax 1) -> null on both page and mail
+    const c7 = await inMain((sql, storage) => {
+      sql.exec("DELETE FROM shopkit_reward_windows")
+      const p26 = sql.exec<{ id: number }>("SELECT id FROM shopkit_point_periods WHERE first_day = '2026-01-01'").one().id
+      saveRewardWindow(sql, { periodId: p26, name: 'Jan Limit', firstDay: '2027-01-05', lastDay: '2027-01-25', maxPerCustomer: 1 }, null, jan10)
+      redeemReward(storage, s.budiSession.hash, { rewardId: rId, qty: 1, seen: 50 }, 'lim1', 'https://toko.example', jan10)
+      const winView = storeRewards(sql, s.budiSession.hash, jan10)!
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const winMail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+
+      // Yearly limit reached for upcoming window (2026 window opening Jan 26..30, yearMax=1 already used in 2026)
+      saveRewardSchedule(sql, { mode: 'windows', yearMax: 1 })
+      sql.exec("UPDATE shopkit_reward_windows SET first_day = '2027-01-26', last_day = '2027-01-30', max_per_customer = 2 WHERE name = 'Jan Limit'")
+      const yrView = storeRewards(sql, s.budiSession.hash, jan10)!
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const yrMail = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+      return { winNote: winView.expiringSoon?.redeemNote, winMail, yrNote: yrView.expiringSoon?.redeemNote, yrMail }
+    })
+    expect(c7.winNote).toBeNull()
+    expect(c7.winMail).not.toMatch(/Tukarkan|Penukaran dibuka/)
+    expect(c7.yrNote).toBeNull()
+    expect(c7.yrMail).not.toMatch(/Tukarkan|Penukaran dibuka/)
+  })
+
+  it('guards unchanged/older saved points_expiring templates and preserves custom owner text', async () => {
+    const s = await setupRewardStore(jakarta(2026, 6, 15, 10))
+    await inMain((sql) => { enableMail(sql) })
+    await s.givePoints(s.budiId, '2026-06-15', 10, jakarta(2026, 6, 15, 10))
+    const jan10 = jakarta(2027, 1, 10, 10)
+
+    const out = await inMain((sql) => {
+      saveRewardSchedule(sql, { mode: 'windows', yearMax: 0 })
+      // Old unmodified default (0.3.0-rc) saved in DB
+      saveEmailTemplate(sql, 'points_expiring', {
+        subject: 'S', enabled: true,
+        body: 'Halo {{ customer_name }},\n\nKamu masih punya {{ points_amount }} poin yang berlaku sampai {{ usable_until }}. Tukarkan paling lambat tanggal itu di:\n{{ points_link }}',
+      })
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const oldNew = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+
+      // Older default ("sebelum tanggal itu") saved in DB
+      saveEmailTemplate(sql, 'points_expiring', {
+        subject: 'S', enabled: true,
+        body: 'Halo {{ customer_name }},\n\nKamu masih punya {{ points_amount }} poin yang berlaku sampai {{ usable_until }}. Tukarkan sebelum tanggal itu di:\n{{ points_link }}',
+      })
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const oldBefore = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+
+      // Custom owner text without the old phrase or {{ redeem_note }} stays untouched
+      saveEmailTemplate(sql, 'points_expiring', {
+        subject: 'S', enabled: true,
+        body: 'Catatan khusus toko untuk {{ customer_name }}: {{ points_amount }} poin s.d. {{ usable_until }}.',
+      })
+      clearMailAndNotices(sql)
+      sendPointsExpiringNotices(sql, jan10)
+      const custom = sql.exec<{ text_body: string }>('SELECT text_body FROM mail_outbox ORDER BY id DESC LIMIT 1').one().text_body
+      return { oldNew, oldBefore, custom }
+    })
+    expect(out.oldNew).not.toMatch(/Tukarkan paling lambat|Tukarkan sebelum/)
+    expect(out.oldNew).toContain('Lihat poinmu di:')
+    expect(out.oldBefore).not.toMatch(/Tukarkan paling lambat|Tukarkan sebelum/)
+    expect(out.oldBefore).toContain('Lihat poinmu di:')
+    expect(out.custom).toBe('Catatan khusus toko untuk Budi: 10 poin s.d. 31 Jan 2027.')
+  })
+})

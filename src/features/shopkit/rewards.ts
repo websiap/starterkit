@@ -7,7 +7,7 @@ import { dateLabel, formatNumber } from './format'
 import { amountOf, post } from './ledger'
 import { queueCustomerMail, queuePointsMail, sendsEmail } from './notifications'
 import { canCustomerEarnPoints, closePastPeriodsForCustomer, findOrCreatePeriod, isPeriodPastClosing, isPeriodUsable, periodOf, usablePointsOf, type PointPeriodRow, type PointsWhen } from './points'
-import { parseRewardPayload, rewardAvailability, type RewardAvailability } from './points-contract'
+import { expiringRedeemNote, parseRewardPayload, rewardAvailability, type RewardAvailability } from './points-contract'
 import { unusedMedia } from './products'
 import { addDays, dayIn, dayStart } from './report'
 
@@ -677,7 +677,7 @@ export type StorePointsView = {
   balance: number
   pending: number
   nextPointIn: number | null
-  expiringSoon: { amount: number; usableUntil: string } | null
+  expiringSoon: { amount: number; usableUntil: string; redeemNote: string | null } | null
   periods: {
     firstDay: string
     lastDay: string | null
@@ -741,7 +741,7 @@ export function storeRewards(
   let totalPending = 0
   let runningNextPointIn: number | null = canEarn ? defaultPer : null
   const periodsView: StorePointsView['periods'] = []
-  let expiringSoon: { amount: number; usableUntil: string } | null = null
+  let expiringCandidate: { amount: number; usableUntil: string } | null = null
 
   for (const { period, balance } of open) {
     const sums = sql.exec<{ ready_net: number; all_net: number }>(
@@ -769,10 +769,10 @@ export function storeRewards(
         running: isRunning,
       })
     }
-    if (!expiringSoon && period.usable_until !== null && balance > 0 && effectiveUsable > 0) {
+    if (!expiringCandidate && period.usable_until !== null && balance > 0 && effectiveUsable > 0) {
       const warnDay = addDays(period.usable_until, -EXPIRING_DAYS)
       if (today >= warnDay && today <= period.usable_until) {
-        expiringSoon = { amount: Math.min(balance, effectiveUsable), usableUntil: period.usable_until }
+        expiringCandidate = { amount: Math.min(balance, effectiveUsable), usableUntil: period.usable_until }
       }
     }
   }
@@ -798,6 +798,12 @@ export function storeRewards(
       session.customerId, win.id,
     ).one().n
     : 0
+  const expiringSoon = expiringCandidate ? {
+    ...expiringCandidate,
+    redeemNote: expiringNoteFor(sql, session.customerId, expiringCandidate.usableUntil, effectiveUsable, {
+      mode, win, upcoming, yearMax, today, yearUsed, limitYear, windowUsed,
+    }),
+  } : null
 
   const rewardRows = sql.exec<RewardRow>('SELECT * FROM shopkit_rewards WHERE visible = 1 ORDER BY position ASC, id ASC').toArray()
   const rewards: StorePointsReward[] = rewardRows.map((r) => ({
@@ -1416,6 +1422,59 @@ export function pointsExpiringDue(sql: SqlStorage, now = Date.now()): number | n
   return earliest
 }
 
+/** Computes the shared `redeem_note` sentence for both `/akun/poin` and `Poin Akan Hangus` emails. */
+function expiringNoteFor(
+  sql: SqlStorage,
+  customerId: number,
+  usableUntil: string,
+  usable: number,
+  ctx: {
+    mode: RewardScheduleMode
+    win: (WindowJoinRow & { period_id: number }) | null
+    upcoming: WindowJoinRow | null
+    yearMax: number
+    today: string
+    yearUsed?: number
+    limitYear?: string
+    windowUsed?: number
+  },
+): string | null {
+  const effectiveYear = ctx.win
+    ? (ctx.win.p_until !== null ? ctx.win.p_first.slice(0, 4) : ctx.today.slice(0, 4))
+    : ctx.upcoming && ctx.upcoming.first_day <= usableUntil
+      ? (ctx.upcoming.p_until !== null ? ctx.upcoming.p_first.slice(0, 4) : ctx.today.slice(0, 4))
+      : ctx.today.slice(0, 4)
+  const yearUsed = ctx.yearMax > 0
+    ? (ctx.limitYear === effectiveYear && typeof ctx.yearUsed === 'number'
+      ? ctx.yearUsed
+      : sql.exec<{ n: number }>(
+        `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
+         WHERE customer_id = ? AND limit_year = ? AND status NOT IN ('rejected', 'cancelled')`,
+        customerId, effectiveYear,
+      ).one().n)
+    : 0
+  const windowUsed = ctx.win && ctx.win.max_per_customer !== null
+    ? (typeof ctx.windowUsed === 'number'
+      ? ctx.windowUsed
+      : sql.exec<{ n: number }>(
+        `SELECT coalesce(${LIMIT_COUNT_SQL}, 0) AS n FROM shopkit_redemptions
+         WHERE customer_id = ? AND window_id = ? AND status NOT IN ('rejected', 'cancelled')`,
+        customerId, ctx.win.id,
+      ).one().n)
+    : 0
+  return expiringRedeemNote({
+    usableUntil,
+    scheduleMode: ctx.mode,
+    window: ctx.win ? { lastDay: ctx.win.last_day, maxPerCustomer: ctx.win.max_per_customer } : null,
+    nextWindow: ctx.upcoming ? { firstDay: ctx.upcoming.first_day, lastDay: ctx.upcoming.last_day } : null,
+    yearMax: ctx.yearMax,
+    yearUsed,
+    limitYear: effectiveYear,
+    windowUsed,
+    usable,
+  })
+}
+
 /**
  * Sends up to 50 Poin Akan Hangus notices per alarm step (once per customer and period, never past closing).
  * Resumes an unfinished pass from `warn_after_id` so earlier customers are not re-read; marks `warn_done_day`
@@ -1427,6 +1486,10 @@ export function sendPointsExpiringNotices(sql: SqlStorage, now = Date.now()): nu
   if (!origin) return 0
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
+  const mode = getSetting(sql, 'shopkit.rewardSchedule') as RewardScheduleMode
+  const win = mode === 'windows' ? activeWindow(sql, today) : null
+  const upcoming = mode === 'windows' && !win ? nextWindow(sql, today) : null
+  const yearMax = getSetting(sql, 'shopkit.rewardYearMax')
   const openPeriods = sql.exec<PointPeriodRow>('SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL').toArray()
   const periods = sql.exec<{ id: number; usable_until: string; warn_done_day: string | null; warn_pass_day: string | null; warn_after_id: number }>(
     'SELECT id, usable_until, warn_done_day, warn_pass_day, warn_after_id FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until >= ? ORDER BY usable_until ASC, id ASC',
@@ -1454,9 +1517,13 @@ export function sendPointsExpiringNotices(sql: SqlStorage, now = Date.now()): nu
           const usableTotal = effectiveUsableFor(sql, r.customer_id, today, openPeriods)
           if (usableTotal > 0) {
             const expiringAmount = Math.min(r.after, usableTotal)
+            const redeemNote = expiringNoteFor(sql, r.customer_id, p.usable_until, usableTotal, {
+              mode, win, upcoming, yearMax, today,
+            })
             const ok = queueCustomerMail(sql, 'points_expiring', r.customer_id, origin, {
               points_amount: formatNumber(expiringAmount),
               usable_until: dateLabel(p.usable_until),
+              redeem_note: redeemNote ?? '',
               points_link: `${origin}/akun/poin`,
             })
             if (ok) {

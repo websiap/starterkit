@@ -716,6 +716,9 @@ function ScheduleTab({ settings }: { settings: PointSettingsView }) {
           {mode === 'windows' && data.windows.length === 0 && <Alert variant="destructive">
             <AlertDescription>Belum ada jadwal penukaran. Saat ini pelanggan belum bisa menukar poin.</AlertDescription>
           </Alert>}
+          {mode === 'windows' && data.windows.length > 0 && settings.period?.usableUntil && !data.windows.some((w) => w.periodId === settings.period!.id && w.lastDay >= settings.today && w.firstDay <= settings.period!.usableUntil!) && <Alert>
+            <AlertDescription>Tidak ada jadwal penukaran yang dibuka sebelum Berlaku sampai ({dateLabel(settings.period.usableUntil)}) untuk {periodLabel(settings.period)}.</AlertDescription>
+          </Alert>}
           <Field id="year-max" label="Maksimal penukaran per pelanggan per tahun" error={errors.yearMax}
             hint="Isi 0 untuk tanpa batas. Batas ini menghitung jumlah permintaan penukaran, bukan jumlah barang.">
             <NumberInput id="year-max" value={yearMax} onChange={setYearMax} className="max-w-xs" aria-invalid={!!errors.yearMax || undefined} />

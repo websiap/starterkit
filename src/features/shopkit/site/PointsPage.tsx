@@ -107,7 +107,7 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
     </div>}
 
     {data.expiringSoon && <div role="note" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
-      {formatNumber(data.expiringSoon.amount)} poin berlaku sampai {dateLabel(data.expiringSoon.usableUntil)}. Tukarkan paling lambat tanggal itu.
+      {formatNumber(data.expiringSoon.amount)} poin berlaku sampai {dateLabel(data.expiringSoon.usableUntil)}.{data.expiringSoon.redeemNote ? ` ${data.expiringSoon.redeemNote}` : ''}
     </div>}
 
     {/* Summary */}
