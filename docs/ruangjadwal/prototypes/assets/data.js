@@ -79,17 +79,21 @@ const blank = () => ({ full: 24, bells: [ring({ id: 1, name: 'Umum', start: at('
 
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.lessons) return v } catch {} return seed() }
 const db = load()
+db.sites ??= []; db.travel ??= 15 // data saved before there were sites
 const save = () => localStorage.setItem(KEY, JSON.stringify(db))
-const { bells: BELLS, classes: CLASSES, rooms: ROOMS, subjects: SUBJECTS, teachers: TEACHERS } = db
+const { bells: BELLS, classes: CLASSES, rooms: ROOMS, subjects: SUBJECTS, teachers: TEACHERS, sites: SITES } = db
 
 const find = (list, id) => list.find((x) => x.id === id)
 const clock = (m) => String(Math.floor(m / 60)).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0')
-const subject = (id) => find(SUBJECTS, id), teacher = (id) => find(TEACHERS, id), klass = (id) => find(CLASSES, id), room = (id) => find(ROOMS, id)
+const subject = (id) => find(SUBJECTS, id), teacher = (id) => find(TEACHERS, id), klass = (id) => find(CLASSES, id), room = (id) => find(ROOMS, id), site = (id) => find(SITES, id)
 const names = (list) => list.map((x) => x.name).join(' + ') || 'tanpa guru'
 const bellOf = (classId) => find(BELLS, klass(classId).bell)
 const periods = (bell, day) => (bell.days[day] ?? []).filter((x) => x.n)
 const fixedOf = (block) => block.lesson.fixed?.[Number(block.key.split(':')[1])] ?? null
 const roomsOf = (block, roomId) => block.lesson.allRooms ? [...(block.lesson.rooms ?? [])] : roomId ? [roomId] : []
+
+/** Where a block is held: at its rooms, else where its class is. Nothing when the school has one site. */
+const sitesOf = (block, roomIds) => SITES.length ? [...new Set(roomIds.length ? roomIds.map((id) => room(id)?.site) : [klass(block.lesson.classes[0]).site])].filter(Boolean) : []
 
 /** Every block of every lesson: the unit that has a place. */
 function blocks() {
@@ -122,6 +126,14 @@ function refusals(list, block, day, period, roomId) {
     if (c) found.push({ rule: 'H1', by: x.key, text: `${klass(c).name} sudah ada ${subject(x.lesson.subject).name}.` })
     if (t) found.push({ rule: 'H2', by: x.key, text: `${teacher(t).name} sudah mengajar ${names(x.lesson.classes.map(klass))} pukul ${clock(x.start)}.` })
   }
+  // A teacher who changes site needs the time to get there.
+  const here = sitesOf(block, roomsOf(block, roomId))
+  if (here.length && db.travel) for (const x of others) {
+    const t = x.lesson.teachers.find((id) => block.lesson.teachers.includes(id)), gap = x.end <= s.start ? s.start - x.end : x.start - s.end
+    if (!t || gap < 0 || gap >= db.travel) continue
+    const there = sitesOf(x, x.rooms), away = there.find((id) => here.some((h) => h !== id))
+    if (away) found.push({ rule: 'H9', by: x.key, text: `${teacher(t).name} mengajar di ${site(away).name} ${x.end <= s.start ? `sampai pukul ${clock(x.end)}` : `mulai pukul ${clock(x.start)}`}, perlu ${db.travel} menit untuk pindah.` })
+  }
   for (const x of others) if (x.lesson.id === block.lesson.id && block.lesson.blocks.length <= Object.keys(bellOf(block.lesson.classes[0]).days).length) found.push({ rule: 'H7', by: x.key, text: `${subject(block.lesson.subject).name} sudah ada pada hari ini.` })
   for (const rid of roomsOf(block, roomId)) {
     const r = room(rid); if (!r) continue
@@ -152,10 +164,12 @@ function idleOf(own, first) {
   }
   return sum
 }
+/** Days on which a teacher has lessons at more than one site. */
+const siteDays = (list, teacherId) => { const days = {}; for (const b of list) if (b.lesson.teachers.includes(teacherId)) for (const id of sitesOf(b, b.rooms)) (days[b.day] ??= new Set()).add(id); return Object.values(days).filter((x) => x.size > 1).length }
 /** Empty periods of classes and idle periods of teachers, as SPEC 9 counts them (roughly). */
 function quality(places) {
   const list = placed(places)
-  return { classes: CLASSES.reduce((n, c) => n + idleOf(list.filter((b) => b.lesson.classes.includes(c.id)), true), 0), teachers: TEACHERS.reduce((n, t) => n + idleOf(list.filter((b) => b.lesson.teachers.includes(t.id)), false), 0) }
+  return { moves: SITES.length ? TEACHERS.reduce((n, t) => n + siteDays(list, t.id), 0) : 0, classes: CLASSES.reduce((n, c) => n + idleOf(list.filter((b) => b.lesson.classes.includes(c.id)), true), 0), teachers: TEACHERS.reduce((n, t) => n + idleOf(list.filter((b) => b.lesson.teachers.includes(t.id)), false), 0) }
 }
 
 const hoursOf = (l) => l.blocks.reduce((a, b) => a + b, 0)
@@ -329,16 +343,24 @@ const add = {
       if (taken(CLASSES, name)) continue
       const like = ofLevel(level)[0], id = db.next.id++
       const copy = like ? db.lessons.filter((l) => l.classes.length === 1 && l.classes[0] === like.id) : []
-      CLASSES.push({ id, name, level, bell, teacher: null })
+      CLASSES.push({ id, name, level, bell, teacher: null, site: like?.site ?? SITES[0]?.id ?? null })
       for (const l of copy) db.lessons.push({ ...structuredClone(l), id: db.next.lesson++, classes: [id], teachers: [], fixed: [] })
     }
     save()
   },
   subject(name, teaching = 'teacher') { name = name.trim(); if (!name) throw new Error('Nama wajib diisi.'); if (taken(SUBJECTS, name)) throw new Error('Nama sudah dipakai.'); const x = { id: db.next.id++, name, code: codeFor(name, SUBJECTS), hue: HUES[SUBJECTS.length % HUES.length], rooms: [], teaching }; SUBJECTS.push(x); save(); return x },
   teacher(name) { name = name.trim(); if (!name) throw new Error('Nama wajib diisi.'); if (taken(TEACHERS, name)) throw new Error(`Nama sudah dipakai: ${name}.`); const x = { id: db.next.id++, name, code: codeFor(name, TEACHERS), no: [], load: null, subjects: [] }; TEACHERS.push(x); save(); return x },
-  room(name, capacity = 1) { name = name.trim(); if (!name) throw new Error('Nama wajib diisi.'); if (taken(ROOMS, name)) throw new Error('Nama sudah dipakai.'); const x = { id: db.next.id++, name, capacity: Math.max(1, Math.min(20, Number(capacity) || 1)) }; ROOMS.push(x); save(); return x },
+  room(name, capacity = 1) { name = name.trim(); if (!name) throw new Error('Nama wajib diisi.'); if (taken(ROOMS, name)) throw new Error('Nama sudah dipakai.'); const x = { id: db.next.id++, name, capacity: Math.max(1, Math.min(20, Number(capacity) || 1)), site: SITES[0]?.id ?? null }; ROOMS.push(x); save(); return x },
+  site(name) { name = name.trim(); if (!name) throw new Error('Nama wajib diisi.'); if (taken(SITES, name)) throw new Error('Nama sudah dipakai.'); const x = { id: db.next.id++, name }; SITES.push(x); save(); return x },
 }
-const listOf = (kind) => ({ subject: SUBJECTS, teacher: TEACHERS, class: CLASSES, room: ROOMS })[kind]
+/** Turns sites on: two of them, with everything at the first. A school with one site never sees them. */
+function useSites() {
+  if (SITES.length) return
+  add.site('Lokasi 1'); add.site('Lokasi 2')
+  for (const x of [...CLASSES, ...ROOMS]) x.site = SITES[0].id
+  save()
+}
+const listOf = (kind) => ({ subject: SUBJECTS, teacher: TEACHERS, class: CLASSES, room: ROOMS, site: SITES })[kind]
 function rename(kind, id, name) {
   name = String(name ?? '').trim(); if (!name) throw new Error('Nama wajib diisi.')
   const list = listOf(kind), item = find(list, id)
@@ -348,7 +370,12 @@ function rename(kind, id, name) {
 }
 const uses = (kind, id) => db.lessons.filter((l) => kind === 'subject' ? l.subject === id : kind === 'class' ? l.classes.includes(id) : kind === 'teacher' ? l.teachers.includes(id) : kind === 'room' && l.rooms.includes(id)).length
 function drop(kind, id) {
-  if (kind === 'class') {
+  if (kind === 'site') {
+    const c = CLASSES.filter((x) => x.site === id).length, r = ROOMS.filter((x) => x.site === id).length
+    if (c || r) throw new Error(`${site(id).name} masih dipakai ${[c && `${c} kelas`, r && `${r} ruang`].filter(Boolean).join(' dan ')}.`)
+    SITES.splice(SITES.findIndex((x) => x.id === id), 1)
+    if (SITES.length < 2) { SITES.splice(0); for (const x of [...CLASSES, ...ROOMS]) x.site = null }
+  } else if (kind === 'class') {
     for (const l of [...db.lessons]) if (l.classes.includes(id)) { l.classes = l.classes.filter((x) => x !== id); if (!l.classes.length) db.lessons.splice(db.lessons.indexOf(l), 1) }
     CLASSES.splice(CLASSES.findIndex((x) => x.id === id), 1)
   } else if (kind === 'subject') {
@@ -391,7 +418,6 @@ function saveTeachers(rows) {
   save()
 }
 
-/** Replaces a teacher in all lessons, or only lessons of chosen classes; keeps draft placements untouched. */
 /** A teacher's name for a small card: the first name with its title, and only as much more as tells teachers apart. */
 function short(id) {
   const forms = (t) => {
@@ -418,6 +444,7 @@ function setClassTeacher(classId, teacherId) {
   if (old) for (const l of db.lessons) if (l.classes.length === 1 && l.classes[0] === classId && subject(l.subject).teaching === 'class_teacher' && l.teachers.includes(old)) l.teachers = l.teachers.flatMap((id) => id === old ? c.teacher ?? [] : id)
   save()
 }
+/** Replaces a teacher in all lessons, or only lessons of chosen classes; keeps draft placements untouched. */
 function replaceTeacher(from, to, classIds) {
   const target = teacher(to); if (!target) throw new Error('Guru pengganti tidak ditemukan.')
   const list = db.lessons.filter((l) => l.teachers.includes(from) && (!classIds || l.classes.some((c) => classIds.includes(c))))
@@ -448,7 +475,7 @@ function recap(places) {
     const own = list.filter((b) => b.lesson.teachers.includes(t.id))
     const days = Array.from({ length: 7 }, (_, i) => own.filter((b) => b.day === i + 1).reduce((n, b) => n + b.length, 0))
     const bothDays = Array.from({ length: 7 }, (_, i) => new Set(own.filter((b) => b.day === i + 1).map((b) => klass(b.lesson.classes[0]).bell)).size > 1 ? 1 : 0).reduce((a, b) => a + b, 0)
-    return { id: t.id, name: t.name, days, total: days.reduce((a, b) => a + b, 0), load: loadOf(t.id), idle: idleOf(own, false), bothDays }
+    return { bothSites: siteDays(list, t.id), id: t.id, name: t.name, days, total: days.reduce((a, b) => a + b, 0), load: loadOf(t.id), idle: idleOf(own, false), bothDays }
   })
 }
 
@@ -475,7 +502,7 @@ function why(places, block) {
     const { refused } = tryPlace(list, block, day, n)
     if (!refused.length) { counts['masih kosong'] = (counts['masih kosong'] ?? 0) + 1; continue }
     const r = refused[0], t = names(block.lesson.teachers.map(teacher))
-    const text = { H1: `karena ${names(block.lesson.classes.map(klass))} sudah terisi`, H2: `karena ${t} sudah mengajar`, H4: `karena ${t} tidak bisa`, H7: 'karena sudah ada pada hari itu', H3: 'karena ruang sudah dipakai', H8: 'karena waktu sudah ditetapkan' }[r.rule]
+    const text = { H1: `karena ${names(block.lesson.classes.map(klass))} sudah terisi`, H2: `karena ${t} sudah mengajar`, H4: `karena ${t} tidak bisa`, H7: 'karena sudah ada pada hari itu', H9: `karena ${t} perlu waktu pindah lokasi`, H3: 'karena ruang sudah dipakai', H8: 'karena waktu sudah ditetapkan' }[r.rule]
     counts[text] = (counts[text] ?? 0) + 1
     const by = new Set(refused.map((x) => x.by))
     if (by.size === 1 && !by.has(undefined)) moves.push({ day, period: n, by: [...by][0] })
@@ -501,7 +528,7 @@ function solver(fixed, chosen) {
   const spots = (b) => { const out = []; for (let day = 1; day < 8; day++) for (const { n } of periods(bellOf(b.lesson.classes[0]), day)) if (!refusals([], b, day, n, null).length) out.push([day, n]); return out }
   const choice = new Map(movable.map((b) => [b.key, spots(b)])), effort = {}
   let queue = [...movable].sort((a, b) => choice.get(b.key).length / b.length - choice.get(a.key).length / a.length), best = { left: Infinity }, still = 0
-  const cost = () => { const q = quality(places); return q.classes * 5 + q.teachers }
+  const cost = () => { const q = quality(places); return q.classes * 5 + q.teachers + q.moves }
   const put = (b, day, period, r) => { places[b.key] = { day, period, room: r, length: b.length, locked: false } }
   const keep = () => { const left = mine.filter((b) => !places[b.key]).length, c = cost(); if (left < best.left || (left === best.left && c < best.cost)) { best = { left, cost: c, places: structuredClone(places) }; still = 0; return true } return false }
   const state = { total: mine.length, placed: 0, cost: 0, done: false, get places() { return best.places ?? places } }
@@ -564,7 +591,7 @@ function replace(places, key, day, period) {
 }
 
 window.S = {
-  db, save, DAYS, BELLS, CLASSES, ROOMS, SUBJECTS, TEACHERS, ring, levels, ofLevel, lessonsOf, splitOf, setSplitFor, split, setSplit, setFixed, setTeaching, setClassTeacher, parseSplit, splitOptions, taught, share, add, rename, uses, drop, parseTeachers, saveTeachers, replaceTeacher, short, missing, loadOf, status, recap, steps, codeFor,
+  db, save, DAYS, BELLS, CLASSES, SITES, useSites, site, sitesOf, ROOMS, SUBJECTS, TEACHERS, ring, levels, ofLevel, lessonsOf, splitOf, setSplitFor, split, setSplit, setFixed, setTeaching, setClassTeacher, parseSplit, splitOptions, taught, share, add, rename, uses, drop, parseTeachers, saveTeachers, replaceTeacher, short, missing, loadOf, status, recap, steps, codeFor,
   reset() { localStorage.removeItem(KEY); location.reload() },
   /** Starts again: an empty school, or the sample. */
   begin(empty) { localStorage.setItem(KEY, JSON.stringify(empty ? blank() : seed())); location.href = 'app-susun.html' },

@@ -86,8 +86,12 @@ All four: `id`, `name` UNIQUE (1–100), `code` UNIQUE (1–12, printed in small
 
 - Teacher: `max_per_day` NULL (1–16 periods); `load` NULL (1–60 periods a week, else the school's full load); the subjects taught, in `jadwal_teacher_subjects`.
 - Subject: `color` (one of 12); `teaching`: `teacher` (default), `class_teacher` (Diajar guru kelas), or `none` (an activity without a teacher); `rooms` (JSON list of 0–10 rooms, the start value for its lessons).
-- Room: `capacity` (1–20 lessons at the same time, default 1; a sports field may hold more).
-- Class: `level` (0–30, for grouping), `bell_id`, `room_id` NULL (its home room), `teacher_id` NULL (Guru kelas).
+- Room: `capacity` (1–20 lessons at the same time, default 1; a sports field may hold more); `site_id` NULL.
+- Class: `level` (0–30, for grouping), `bell_id`, `room_id` NULL (its home room), `teacher_id` NULL (Guru kelas), `site_id` NULL.
+
+### `jadwal_sites` (UI: Lokasi)
+
+`id`, `name` UNIQUE (1–60). Optional, for schools with buildings or campuses far apart: there are none, or two or more. Then every class and room has one, at first the first site. A site with classes or rooms cannot be deleted: "{lokasi} masih dipakai 3 kelas dan 1 ruang." Deleting the last but one turns sites off again.
 
 ### `jadwal_times` (UI: Waktu kosong)
 
@@ -117,7 +121,7 @@ One row: `code` (16 random characters), `enabled`.
 
 After `/setup`, an admin gives the school's name, city, first day of the week (Senin default; Sabtu or Ahad for schools that are off on Jumat), and the name of the semester. Then the guided page of section 5 opens: empty, or with the sample (6 classes, 14 teachers, 40 lessons), removable in one click while nothing else was added.
 
-Settings (starter engine): `jadwal.school`, `jadwal.city`, `jadwal.firstDay`, `jadwal.load` (full load of a teacher, 24 periods a week), and the three priorities of section 9.
+Settings (starter engine): `jadwal.school`, `jadwal.city`, `jadwal.firstDay`, `jadwal.load` (full load of a teacher, 24 periods a week), `jadwal.travel` (0–240 minutes to change site, default 15), and the three priorities of section 9.
 
 **Semester.** A new term may copy the lessons and unavailable times of another. Teachers, classes, subjects, rooms, and bell patterns are shared by all terms. Deleting a term deletes its lessons and drafts, after typing its name; the active one is refused: "Semester aktif tidak bisa dihapus."
 
@@ -126,7 +130,7 @@ Settings (starter engine): `jadwal.school`, `jadwal.city`, `jadwal.firstDay`, `j
 Screen **Susun jadwal**: everything needed for a timetable on one page, in six steps, without leaving it. A bar at the top shows for each step what is there, what is missing (a number), or what is wrong (red). Any step can be opened at any time, and everything saves itself. An empty school first sees what to prepare: lesson times, classes, subjects with hours, teachers.
 
 1. **Jam belajar.** Per pattern: first lesson, minutes per period, periods per day (0 is off), breaks. The clock times are worked out and shown for every day that differs. **Atur per hari** gives a day its own first lesson and breaks (Friday). Times are shown and typed as 24 hours.
-2. **Kelas.** A level and its number of classes make the classes, named with letters (VII-A), numbers (X-1), or only the level (when it has one class). Names can be changed. A class can have a class teacher.
+2. **Kelas.** A level and its number of classes make the classes, named with letters (VII-A), numbers (X-1), or only the level (when it has one class). Names can be changed. A class can have a class teacher. One line offers **Lebih dari satu lokasi**; until it is chosen, nothing in the app mentions sites. After that: the names of the sites, the minutes to change site (one number for all of them), and a site beside each class and, in step 3, each room.
 3. **Mapel.** A table of hours a week, subjects by levels, with the sum per level against its week.
    - **Atur per kelas** opens a level into its classes, for majors with other subjects.
    - The split into blocks is chosen from a list that says it in words ("2+2+1: tiga pertemuan"), or typed. A total no split can hold is refused with a message, never changed silently; the limits are those of section 3.
@@ -189,8 +193,11 @@ One pure module, `rules.ts`, without storage or browser code, is used by the sol
 | H6 | A teacher passes their maximum periods a day | "{guru} sudah {n} jam pada hari ini." |
 | H7 | A lesson has two blocks on one day, unless it has more blocks than the class has days | "{mapel} sudah ada pada hari ini." |
 | H8 | A block with a fixed time is somewhere else | "{mapel} sudah ditetapkan {hari} jam {n}." |
+| H9 | A teacher has two lessons on one day at different sites, with fewer minutes between them than it takes to change site | "{guru} mengajar di {lokasi} sampai pukul {jam}, perlu {n} menit untuk pindah." |
 
 Lessons that end when another starts do not overlap.
+
+A lesson is held at the site of its rooms, or without rooms at the site of its (first) class. H9 looks at clock times, so a break counts as time to move. It is for teachers only: a class that goes to a room at another site gets no extra time.
 
 **Cek data** runs before generating and lists what can never work, each with a link to where it is fixed. An error does not stop generating; the button then says "Tetap buat jadwal".
 
@@ -219,6 +226,7 @@ Step **Buat jadwal** of the guided page: choose what to place (all classes, or s
 |---|---|
 | A class has no empty period between two lessons; free periods are at the end of the day | Sangat penting |
 | Few empty periods for a teacher between lessons | Penting |
+| Few days on which a teacher changes site | as empty periods for a teacher |
 | Blocks of a lesson spread over the week, not on days next to each other | Penting |
 | Times marked Sebaiknya jangan are avoided | always |
 
@@ -229,7 +237,7 @@ Step **Buat jadwal** of the guided page: choose what to place (all classes, or s
 Screen **Papan**, for one draft: days and periods across, classes down. Other views: one class, one teacher, one room. The lessons not placed yet are in a tray.
 
 - Cells show names as far as they fit, and codes in cells of one period; a teacher is the first name with its title, and more of the name when another teacher has the same (Ahmad F., Ahmad R.); the bar above the board gives everything in full for the lesson pointed at. The names of days stay visible while scrolling, and every lesson in the view of one class, teacher, or room shows its start time.
-- **Rekap guru**: all teachers in one table, with the periods of each day, the week against the load, idle periods, and days with lessons in more than one pattern. A row opens the teacher's timetable.
+- **Rekap guru**: all teachers in one table, with the periods of each day, the week against the load, idle periods, and days with lessons in more than one pattern or at more than one site. A row opens the teacher's timetable.
 - Picking up a lesson colours every place: free, possible by swapping with one lesson, or refused with its reason. A lesson dropped on a refused place goes back. When lessons in the way are all that refuses it, **Keluarkan {lessons}, taruh di sini** puts them in the tray.
 - **Tukar**: dropped on another lesson, both change places when both then fit.
 - Everything also works without dragging: choose a lesson, then a place. This is the way on phones and with a keyboard.
@@ -289,10 +297,7 @@ Asked for or approved by the user on 2026-12-31, after the review in [`REVIEW.md
 18. **Class teachers** for schools that work with them, and **hours per class** where a level has majors.
 19. **Pasting "name, subjects"** for teachers, class names with numbers, and one table of all teachers.
 20. **Electives are one combined lesson that takes all its rooms.** Decision 5 stands: no groups within a class.
-
-## Open questions
-
-1. Does a teacher ever teach at two levels with different bells on one day? It works either way; the answer decides whether travel time between buildings is needed.
+21. **Time to change site is an option**: some schools have teachers at two buildings or campuses.
 
 ## 15. Acceptance
 
@@ -305,7 +310,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-03 | An import with one wrong row saves nothing; a known code updates its row |
 | TC-04 | A record in use cannot be deleted or deactivated, and the message has the count |
 | TC-05 | Classes with different bell patterns cannot share a lesson |
-| TC-06 | H1–H8: for each, one placement just inside the rule and one just outside |
+| TC-06 | H1–H9: for each, one placement just inside the rule and one just outside |
 | TC-07 | H2 across patterns: 07.00–07.45 and 07.40–08.20 clash for one teacher; 07.00–07.45 and 07.45–08.25 do not |
 | TC-08 | A mark made through one pattern applies to a class with another |
 | TC-09 | A room with capacity 2 takes two lessons at once and refuses a third |
@@ -334,5 +339,6 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-32 | Pasted teachers: "Agus - Matematika, IPA" gives a name and two subjects; an unknown subject is shown before saving |
 | TC-33 | A result, a draft, and publishing name the lessons without a teacher; an activity is not counted |
 | TC-34 | Browser: an empty school gets a timetable on the guided page alone, at desktop width and at 360 px |
+| TC-35 | H9: exactly the time to change site is enough, one minute less is not, before and after the other lesson; a break counts; without sites nothing changes; a solver result never breaks it |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px (the board of all classes needs a wide screen; phones get the view of one class, teacher, or room).

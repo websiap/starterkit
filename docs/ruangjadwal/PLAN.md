@@ -70,14 +70,14 @@ Exit: the user approved the guided page and the board. Tests: none.
 ### 3. Data
 
 - [ ] The schema of SPEC 3 as it is now (nothing is deployed, so the first migration is changed).
-- [ ] `rules.ts` and `solver.ts`: fixed times (H8), `all_rooms`, lessons without teachers.
+- [ ] `rules.ts` and `solver.ts`: fixed times (H8), `all_rooms`, lessons without teachers, sites and the time to change them (H9).
 - [ ] The guided page, steps 1 to 5, with terms and bell patterns.
 - [ ] Unavailable times grid.
 - [ ] Pelajaran khusus; Bagikan otomatis; Ganti guru; the calculation of teachers.
 - [ ] Import: pasting (`main`) and `.xlsx` (`usecase/ruangujian`, `xlsx-read.ts`).
 - [ ] First run, sample data, copy a term.
 
-Exit: a school's data can be entered from nothing, or loaded as the sample. Tests: TC-02, TC-03, TC-04, TC-05, TC-27 to TC-32.
+Exit: a school's data can be entered from nothing, or loaded as the sample. Tests: TC-02, TC-03, TC-04, TC-05, TC-27 to TC-32, TC-35.
 
 ### 4. Generate
 
@@ -129,7 +129,7 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 
 ## Later
 
-- Travel time between buildings (SPEC, open question 2).
+- Different times between each pair of sites, if a school with three or more asks for it.
 
 ## Progress log
 
@@ -142,3 +142,4 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-31: the user asked for one guided page instead of separate screens, with help such as how many teachers are needed. "Pelajaran" and "Buat jadwal" became steps of the new "Susun jadwal"; the board scrolls while a card is held near its edge. Checked in a browser: an empty school from the first step to a timetable on the board, the sample school, the board, 1366 and 360 px.
 - 2026-12-31: prototypes tried by five workers as five invented schools; findings in [`REVIEW.md`](REVIEW.md). Two faults of the board fixed.
 - 2026-12-31: SPEC extended with the findings, and the prototypes changed to follow it (three workers, then a review that fixed what the tests had missed: saving a subject no longer changes its fixed times or a lesson's own rooms, single periods of a day off can be opened, short teacher names are never the same). Checked in a browser at 1366 and 360 px: an empty school from the first step to the board, fixed times, class teachers, electives, replacing a teacher, comparing drafts.
+- 2026-12-31: time to change site added as an option (user), in SPEC and the prototypes.

@@ -32,6 +32,7 @@ const block = (key) => blocks.find((b) => b.key === key)
 const fixedOf = (b) => b?.lesson.fixed?.[Number(b.key.split(':')[1])] ?? null
 const noTeacher = (b) => !b.lesson.teachers.length && S.subject(b.lesson.subject).teaching !== 'none'
 const roomsText = (b) => (b.rooms ?? (b.room ? [b.room] : [])).map((id) => S.room(id)?.name).filter(Boolean).join(' + ')
+const siteText = (b) => S.sitesOf(b, b.rooms ?? []).map((id) => S.site(id).name).join(' + ')
 const teachersOf = (b) => b.lesson.teachers.length ? S.names(b.lesson.teachers.map(S.teacher)) : noTeacher(b) ? 'belum punya guru' : 'tanpa guru'
 const classesOf = (b) => S.names(b.lesson.classes.map(S.klass))
 const shortTeachers = (b) => b.lesson.teachers.length ? b.lesson.teachers.map((id) => S.short(id)).join('+') : noTeacher(b) ? 'Tanpa guru' : ''
@@ -92,7 +93,7 @@ function about(key) {
   const s = S.subject(b.lesson.subject), at = list.find((x) => x.key === key), fix = fixedOf(b)
   const r = at ? roomsText(at) : b.lesson.rooms.map((id) => S.room(id)?.name).filter(Boolean).join(' + ')
   const t = b.lesson.teachers.length ? teachersOf(b) : noTeacher(b) ? 'belum punya guru' : 'tanpa guru'
-  el.textContent = `${s.name} · ${classesOf(b)} · ${t} · ${at ? `${S.DAYS[at.day]} ${S.clock(at.start)}–${S.clock(at.end)}` : 'Belum mendapat tempat'}${r ? ` · ${r}` : ''}${fix ? ` · Tetap ${S.DAYS[fix.day]} jam ${fix.period}` : ''}`
+  el.textContent = `${s.name} · ${classesOf(b)} · ${t} · ${at ? `${S.DAYS[at.day]} ${S.clock(at.start)}–${S.clock(at.end)}` : 'Belum mendapat tempat'}${r ? ` · ${r}` : ''}${at && siteText(at) ? ` · ${siteText(at)}` : ''}${fix ? ` · Tetap ${S.DAYS[fix.day]} jam ${fix.period}` : ''}`
   el.classList.remove('text-muted-foreground')
 }
 
@@ -109,9 +110,9 @@ function card(b, style, small) {
   } else if (small === 'tray') {
     inner = `<b class="truncate px-0.5">${esc(s.code)}</b><span class="px-0.5">${esc(missingT ? 'Tanpa guru' : classesOf(b))}</span>`
   } else {
-    const under = view === 'class' ? (b.lesson.teachers.length ? shortTeachers(b) : missingT ? 'Tanpa guru' : '') : classesOf(b)
+    const under = view === 'class' ? (b.lesson.teachers.length ? shortTeachers(b) : missingT ? 'Tanpa guru' : '') : classesOf(b), where = view === 'teacher' ? siteText(b) : ''
     const time = b.start != null ? S.clock(b.start) : ''
-    inner = `<b class="truncate px-0.5">${esc(s.code)}</b><span class="tabular-nums opacity-90">${time}</span><span class="px-0.5">${esc(under)}</span>`
+    inner = `<b class="truncate px-0.5">${esc(s.code)}</b><span class="tabular-nums opacity-90">${time}</span><span class="px-0.5">${esc(under)}</span>${where ? `<span class="truncate px-0.5">${esc(where)}</span>` : ''}`
   }
   return `<button class="card-cell ${view !== 'all' && small !== 'tray' ? 'flex flex-col justify-center' : ''}" style="--hue:${s.hue};${style}" data-key="${b.key}" data-picked="${picked === b.key}" data-bad="${bad.has(b.key)}" data-noteacher="${missingT}" title="${esc(text)}${bad.has(b.key) ? '\n' + esc(bad.get(b.key)) : ''}" aria-label="${esc(text)}" aria-pressed="${picked === b.key}" onmouseenter="about('${b.key}')" onfocus="about('${b.key}')" onclick="tap('${b.key}')">${inner}${warnIcon}${markIcon}</button>`
 }
@@ -199,6 +200,7 @@ function recapView() {
         ${th('total', 'Jumlah', 'text-right')}
         ${th('idle', 'Kosong', 'text-right')}
         ${showBoth ? th('bothDays', 'Hari dua pola', 'text-right') : ''}
+        ${S.SITES.length ? th('bothSites', 'Hari dua lokasi', 'text-right') : ''}
       </tr></thead>
       <tbody>${rows.map((r) => `<tr>
         <td class="sticky left-0 z-[1] border-r bg-card"><button class="text-left font-medium text-primary hover:underline" onclick="show('teacher',${r.id})">${esc(r.name)}</button></td>
@@ -206,6 +208,7 @@ function recapView() {
         <td class="text-right tabular-nums ${r.total > r.load ? 'font-semibold text-destructive' : ''}">${r.total} / ${r.load}</td>
         <td class="text-right tabular-nums">${r.idle}</td>
         ${showBoth ? `<td class="text-right tabular-nums">${r.bothDays}</td>` : ''}
+        ${S.SITES.length ? `<td class="text-right tabular-nums">${r.bothSites}</td>` : ''}
       </tr>`).join('')}</tbody>
     </table>
   </div>`
