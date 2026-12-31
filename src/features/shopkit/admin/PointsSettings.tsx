@@ -202,6 +202,7 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
   })
   const [baseline, setBaseline] = useState(form)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [confirmWarning, setConfirmWarning] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -251,17 +252,25 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
     set('for', next)
   }
 
-  async function save() {
+  async function save(confirmAutoConvert = false) {
     if (busy) return
     setBusy(true); setErrors({})
     try {
-      await request(POINTS_API, 'PUT', form)
+      await request(POINTS_API, 'PUT', confirmAutoConvert ? { ...form, confirmAutoConvert: true } : form)
+      setConfirmWarning(null)
       setBaseline(form)
       await refreshAccess()
       revalidator.revalidate()
       toast.success(form.enabled ? 'Aturan poin disimpan.' : 'Poin Loyalitas dinonaktifkan.')
       onSaved()
     } catch (failure) {
+      if (failure instanceof RequestError && failure.status === 409) {
+        const warn = (failure.data as { autoConvertWarning?: { kind: string }; error?: string } | null)?.autoConvertWarning
+        if (warn) {
+          setConfirmWarning(failure.message)
+          return
+        }
+      }
       const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
       if (fields) setErrors(fields)
       toast.error(fields ? 'Periksa isian yang ditandai.' : failure instanceof Error ? failure.message : 'Gagal menyimpan aturan poin.')
@@ -381,6 +390,9 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
                 <span><span className="block font-medium">Setelah pesanan dibayar</span><span className="block text-muted-foreground">Poin dihitung saat order berstatus terbayar.</span></span>
               </label>
             </fieldset>
+            {form.when === 'paid' && form.use !== 'rewards' && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
+              Perhatian: bila order direfund setelah poin menjadi saldo, yang ditarik kembali adalah poinnya (bukan saldo pelanggan).
+            </p>}
             {form.when === 'arrived' && <div className="grid gap-4 sm:grid-cols-2">
               <Field id="arrival-days" label="Anggap sampai setelah (hari)" error={errors.arrivalDays} hint="Jika resi belum ditandai sampai (3–60 hari).">
                 <NumberInput id="arrival-days" value={form.arrivalDays || null} onChange={(v) => set('arrivalDays', v ?? 0)} aria-invalid={!!errors.arrivalDays || undefined} />
@@ -516,6 +528,14 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
         </Side>
       </aside>
     </div>
+    <ConfirmDialog
+      open={confirmWarning !== null}
+      onOpenChange={(open) => { if (!open && !busy) setConfirmWarning(null) }}
+      title="Konfirmasi perubahan poin ke saldo"
+      description={confirmWarning ?? ''}
+      confirmLabel="Ya, Simpan"
+      onConfirm={async () => { await save(true) }}
+    />
   </form>
 }
 

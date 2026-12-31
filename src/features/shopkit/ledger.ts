@@ -284,7 +284,7 @@ function maybeAutoConvertPoints(
     delta: convertQty * pointValue,
     kind: 'point_convert',
     orderId,
-    reason: `Otomatis dari ${formatNumber(convertQty)} poin`,
+    reason: `Dari ${formatNumber(convertQty)} poin`,
     actorId,
     at,
   })

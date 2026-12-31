@@ -12,5 +12,7 @@ export const PUT: Handler<Env> = async (c) => {
   const body = await jsonInput(c)
   if (!body) return invalidRequest(c)
   const result = await database(c.env).shopkitSavePointSettings(c.get('user').id, body, new URL(c.req.url).origin)
-  return 'errors' in result ? c.json(result, 422) : c.json(result)
+  if ('errors' in result) return c.json(result, 422)
+  if ('status' in result) return c.json(result, result.status)
+  return c.json(result)
 }

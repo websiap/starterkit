@@ -760,7 +760,7 @@ export type StorePointsView = {
   rewards: StorePointsReward[]
   addresses: { id: number; name: string; phone: string; district: string; region: string; address: string; postalCode: string }[]
   requests: { items: StorePointsRequest[]; page: number; pageSize: number; hasMore: boolean }
-  history: { items: { id: number; period: string; delta: number; after: number; kind: string; balanceEntryId: number | null; orderNumber: string | null; reason: string; at: number }[]; page: number; pageSize: number; hasMore: boolean }
+  history: { items: { id: number; period: string; delta: number; after: number; kind: string; balanceEntryId: number | null; convertedAmount: number | null; orderNumber: string | null; reason: string; at: number }[]; page: number; pageSize: number; hasMore: boolean }
 }
 
 const STORE_PAGE_SIZE = 20
@@ -965,10 +965,12 @@ export function storeRewards(
 
   // Paginated history (LIMIT 21, NO users join so staff usernames never leak!).
   const histPage = Math.max(1, Math.floor(opts.page ?? 1))
-  const histRows = sql.exec<{ id: number; period_id: number; delta: number; after: number; kind: string; balance_entry_id: number | null; order_id: number | null; reason: string; at: number }>(
-    `SELECT id, period_id, delta, after, kind, balance_entry_id, order_id, reason, at
-     FROM shopkit_point_entries WHERE customer_id = ?
-     ORDER BY id DESC LIMIT ? OFFSET ?`,
+  const histRows = sql.exec<{ id: number; period_id: number; delta: number; after: number; kind: string; balance_entry_id: number | null; converted_amount: number | null; order_id: number | null; reason: string; at: number }>(
+    `SELECT e.id, e.period_id, e.delta, e.after, e.kind, e.balance_entry_id, b.delta AS converted_amount, e.order_id, e.reason, e.at
+     FROM shopkit_point_entries e
+     LEFT JOIN shopkit_balance_entries b ON b.id = e.balance_entry_id
+     WHERE e.customer_id = ?
+     ORDER BY e.id DESC LIMIT ? OFFSET ?`,
     session.customerId, STORE_PAGE_SIZE + 1, (histPage - 1) * STORE_PAGE_SIZE,
   ).toArray()
   const histHasMore = histRows.length > STORE_PAGE_SIZE
@@ -1035,6 +1037,7 @@ export function storeRewards(
         after: h.after,
         kind: h.kind,
         balanceEntryId: h.balance_entry_id,
+        convertedAmount: h.converted_amount,
         orderNumber: h.order_id !== null ? orderNumbers.get(h.order_id) ?? null : null,
         reason: h.reason,
         at: h.at,

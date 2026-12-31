@@ -80,7 +80,7 @@ export default function CustomerDetail() {
         {allowed('customer.delete') && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(true)}><Trash2 />Hapus</Button>}</div>} />
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <div className="min-w-0 space-y-6">
-        {showPoints && <CustomerPointsCard code={c.code} name={name} />}
+        {showPoints && <CustomerPointsCard code={c.code} name={name} customerType={c.type} />}
         {showBalance && <CustomerBalanceCard code={c.code} name={name} />}
         <section className="rounded-xl border bg-card">
           <h2 className="border-b px-4 py-3 font-medium">Order ({c.orderCount})</h2>
@@ -149,7 +149,7 @@ export default function CustomerDetail() {
   </div>
 }
 
-function CustomerPointsCard({ code, name }: { code: string; name: string }) {
+function CustomerPointsCard({ code, name, customerType }: { code: string; name: string; customerType: Customer['type'] }) {
   const [page, setPage] = useState(1)
   const [adjusting, setAdjusting] = useState(false)
   const { data, error, refetch } = useQuery<CustomerPointsView>({ queryKey: [`/api/admin/shopkit/customers/${code}/points?page=${page}`] })
@@ -178,7 +178,7 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
             <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Bisa dipakai</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.usable)}</p></div>
             <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Tertunda</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.pending)}</p></div>
             {data.totals.balance !== data.totals.usable && <div className="rounded-lg border p-3">
-              <p className="text-xs text-muted-foreground">Saldo berjalan</p>
+              <p className="text-xs text-muted-foreground">Poin berjalan</p>
               <p className="mt-1 text-lg font-semibold tabular-nums">{formatNumber(data.totals.balance)}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">{data.totals.balance < 0 ? 'Termasuk minus dari periode yang belum ditutup.' : 'Berbeda karena ada periode lain yang minus.'}</p>
             </div>}
@@ -209,18 +209,20 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
                   {data.history.items.map((h) => <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">
-                        {pointEntryKindLabel(h)}
+                        {h.balanceEntryId != null && h.convertedAmount != null
+                          ? `Diubah jadi saldo ${rupiah(h.convertedAmount)}`
+                          : pointEntryKindLabel(h)}
                         {h.orderNumber && <> · <AdminLink className="text-primary hover:underline" to={`/admin/order/detail/${encodeURIComponent(h.orderNumber)}`}>#{h.orderNumber}</AdminLink></>}
                         {h.actor && <span className="font-normal text-muted-foreground"> · {h.actor}</span>}
                       </p>
-                      {h.reason && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
+                      {h.reason && !(h.balanceEntryId != null && h.reason === 'Diubah jadi saldo') && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
                       <p className="text-xs text-muted-foreground">{time.format(new Date(h.at))}</p>
                     </div>
                     <div className="shrink-0 text-right tabular-nums">
                       <p className={h.delta > 0 ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'font-semibold text-destructive'}>
                         {h.delta > 0 ? `+${formatNumber(h.delta)}` : formatNumber(h.delta)}
                       </p>
-                      <p className="text-xs text-muted-foreground">{showHistoryPeriod && periodNames.get(h.periodId) ? `${periodNames.get(h.periodId)} · ` : ''}Saldo {formatNumber(h.after)}</p>
+                      <p className="text-xs text-muted-foreground">{showHistoryPeriod && periodNames.get(h.periodId) ? `${periodNames.get(h.periodId)} · ` : ''}Sisa {formatNumber(h.after)} poin</p>
                     </div>
                   </li>)}
                 </ul>
@@ -235,13 +237,16 @@ function CustomerPointsCard({ code, name }: { code: string; name: string }) {
           </div>
         </>}
     </div>
-    {adjusting && data && <AdjustPointsDialog code={code} name={name} periods={data.periods.filter((p) => !p.closed)} onClose={() => setAdjusting(false)} onSaved={() => { setAdjusting(false); void refetch() }} />}
+    {adjusting && data && <AdjustPointsDialog code={code} name={name} canAutoConvert={data.autoConvert?.active === true && customerType === 'login'} pointValue={data.autoConvert?.pointValue ?? 0} totalSignedBalance={data.totals.balance} periods={data.periods.filter((p) => !p.closed)} onClose={() => setAdjusting(false)} onSaved={() => { setAdjusting(false); void refetch() }} />}
   </section>
 }
 
-function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSaved }: {
+function AdjustPointsDialog({ code, name, canAutoConvert, pointValue, totalSignedBalance, periods: initialPeriods, onClose, onSaved }: {
   code: string
   name: string
+  canAutoConvert: boolean
+  pointValue: number
+  totalSignedBalance: number
   periods: CustomerPointsView['periods']
   onClose: () => void
   onSaved: () => void
@@ -262,6 +267,17 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
   const [busy, setBusy] = useState(false)
 
   const chosenPeriod = periods.find((p) => keyOf(p) === periodKey) ?? null
+  const autoPreview = (() => {
+    if (!canAutoConvert || direction !== 'add' || !amount || amount <= 0 || pointValue < 1) return null
+    const usableAfterAdd = Math.max(0, totalSignedBalance + amount)
+    const periodAfterAdd = seen + amount
+    const qty = Math.max(0, Math.min(amount, usableAfterAdd, periodAfterAdd))
+    if (qty <= 0) return `${formatNumber(amount)} poin ini menutup minus, jadi belum menjadi saldo.`
+    const rp = qty * pointValue
+    return qty === amount
+      ? `${formatNumber(amount)} poin ini langsung menjadi saldo ${rupiah(rp)}.`
+      : `${formatNumber(amount - qty)} poin menutup minus; ${formatNumber(qty)} poin langsung menjadi saldo ${rupiah(rp)}.`
+  })()
 
   async function refreshBalance(messagePrefix?: string) {
     if (refreshing) return
@@ -274,11 +290,11 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
       const nextSeen = matched ? matched.balance : 0
       setSeen(nextSeen)
       if (matched && keyOf(matched) !== periodKey) setPeriodKey(keyOf(matched))
-      setConflict(messagePrefix ? `${messagePrefix} Saldo terbaru sekarang ${formatNumber(nextSeen)} poin. Periksa lagi lalu simpan.` : '')
-      if (!messagePrefix) toast.success(`Saldo terbaru dimuat: ${formatNumber(nextSeen)} poin.`)
+      setConflict(messagePrefix ? `${messagePrefix} Jumlah poin terbaru sekarang ${formatNumber(nextSeen)} poin. Periksa lagi lalu simpan.` : '')
+      if (!messagePrefix) toast.success(`Poin terbaru dimuat: ${formatNumber(nextSeen)} poin.`)
     } catch {
-      if (messagePrefix) setConflict(`${messagePrefix} Tekan "Muat saldo terbaru" untuk memperbarui saldo.`)
-      else toast.error('Gagal memuat saldo terbaru.')
+      if (messagePrefix) setConflict(`${messagePrefix} Tekan "Muat poin terbaru" untuk memperbarui jumlah poin.`)
+      else toast.error('Gagal memuat poin terbaru.')
     } finally {
       setRefreshing(false)
     }
@@ -297,18 +313,20 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
     const abs = parsedAmount.value ?? amount ?? 0
     const delta = direction === 'add' ? abs : -abs
     try {
-      await request(`/api/admin/shopkit/customers/${code}/points`, 'POST', {
+      const res = await request<{ ok: true; convertedPoints?: number; convertedAmount?: number }>(`/api/admin/shopkit/customers/${code}/points`, 'POST', {
         periodId: chosenPeriod ? chosenPeriod.periodId : null,
         delta,
         seen,
         reason,
       })
-      toast.success('Poin pelanggan diperbarui.')
+      toast.success(res.convertedPoints && res.convertedPoints > 0
+        ? `${formatNumber(res.convertedPoints)} poin langsung menjadi saldo ${rupiah(res.convertedAmount ?? 0)}.`
+        : 'Poin pelanggan diperbarui.')
       await qc.invalidateQueries()
       onSaved()
     } catch (failure) {
       if (failure instanceof RequestError && failure.status === 409) {
-        const cleanMsg = (failure.message || 'Saldo poin baru saja berubah.').replace(/\s*Muat ulang halaman\.?\s*/i, ' ').trim()
+        const cleanMsg = (failure.message || 'Jumlah poin baru saja berubah.').replace(/\s*Muat ulang halaman\.?\s*/i, ' ').trim()
         await refreshBalance(cleanMsg)
       } else {
         const fields = failure instanceof RequestError ? (failure.data as { errors?: Record<string, string> } | null)?.errors : undefined
@@ -331,7 +349,7 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
           <AlertDescription className="space-y-2">
             <p>{conflict}</p>
             <Button type="button" size="sm" variant="outline" disabled={refreshing} onClick={() => void refreshBalance()}>
-              {refreshing ? 'Memuat…' : 'Muat saldo terbaru'}
+              {refreshing ? 'Memuat…' : 'Muat poin terbaru'}
             </Button>
           </AlertDescription>
         </Alert>}
@@ -345,7 +363,7 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
             }}
               options={periods.map((p) => ({
                 value: keyOf(p),
-                label: `${periodLabel(p)}${p.running ? ' (berjalan)' : ''} · saldo ${formatNumber(p.balance)}`,
+                label: `${periodLabel(p)}${p.running ? ' (berjalan)' : ''} · ${formatNumber(p.balance)} poin`,
               }))} />
           </Field>
           {chosenPeriod && !chosenPeriod.running && chosenPeriod.usableUntil && <p className="text-xs text-amber-700 dark:text-amber-400">
@@ -363,9 +381,10 @@ function AdjustPointsDialog({ code, name, periods: initialPeriods, onClose, onSa
             </label>
           </div>
         </fieldset>
-        <Field id="adj-amount" label="Jumlah poin" error={amountError ?? errors.delta} hint={`Saldo periode ini sekarang: ${formatNumber(seen)} poin. Bilangan bulat 1 sampai 1.000.000.`}>
+        <Field id="adj-amount" label="Jumlah poin" error={amountError ?? errors.delta} hint={`Poin periode ini sekarang: ${formatNumber(seen)} poin. Bilangan bulat 1 sampai 1.000.000.`}>
           <NumberInput id="adj-amount" name="amount" strict value={amount} onChange={(v) => { setAmount(v); if (errors.delta) setErrors(({ delta: _, ...rest }) => rest) }} onError={setAmountError} aria-invalid={!!(amountError || errors.delta) || undefined} />
         </Field>
+        {autoPreview && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{autoPreview}</p>}
         <Field id="adj-reason" label="Alasan" error={errors.reason} hint="5 sampai 200 karakter. Alasan ini akan tampil di riwayat poin pelanggan.">
           <Textarea id="adj-reason" className="field-sizing-fixed" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={!!errors.reason || undefined} />
         </Field>

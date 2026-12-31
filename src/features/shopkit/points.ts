@@ -3,12 +3,13 @@
 // target = floor(readyNet / rupiah_per_point); posts (target - sum(delta where kind = 'order')).
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting, putSetting } from '@/features/settings/server'
-import { formatNumber } from './format'
+import { formatNumber, rupiah } from './format'
 import { amountOf, post, postBalance, type PointEntryKind } from './ledger'
 import type { CountJobProgress, CountPreview, CountStoppedInfo, PointsUse } from './points-contract'
 import { addDays, dayIn, dayStart } from './report'
 import { customerSessionOf, pointsExpiringDue, sendPointsExpiringNotices } from './rewards'
 import { settleOrder } from './settle'
+import { arrivedDay, readyAt } from './turnover'
 
 /** Usable points across currently open periods: max(0, sum of balances across usable periods). Shared by display and spending. */
 export const usablePointsOf = (balances: number[]): number =>
@@ -96,6 +97,7 @@ export type PointHistoryEntry = {
   after: number
   kind: PointEntryKind
   balanceEntryId: number | null
+  convertedAmount: number | null
   orderNumber: string | null
   reason: string
   actor: string | null
@@ -105,6 +107,7 @@ export type PointHistoryEntry = {
 export type CustomerPointsView = {
   periods: CustomerPeriodPoints[]
   totals: { usable: number; balance: number; pending: number }
+  autoConvert: { active: boolean; pointValue: number } | null
   history: { items: PointHistoryEntry[]; total: number; page: number; pageSize: number }
 }
 
@@ -372,11 +375,12 @@ export function countPreview(sql: SqlStorage, fromDay?: string, now = Date.now()
 
 /** Next time (ms) the alarm should wake for points (jobs, ready_at, or closing), or null when nothing is scheduled. */
 export function pointsDue(sql: SqlStorage, now = Date.now()): number | null {
-  const jobs = sql.exec<{ kind: string; next_at: number | null }>("SELECT kind, next_at FROM shopkit_settle_jobs WHERE kind <> 'count_stopped'").toArray()
+  const jobs = sql.exec<{ kind: string; next_at: number | null }>(
+    "SELECT kind, next_at FROM shopkit_settle_jobs WHERE kind NOT IN ('count_stopped', 'auto_budget')",
+  ).toArray()
   const candidates: number[] = []
   for (const job of jobs) {
-    if (job.kind === 'count') candidates.push(job.next_at ?? now)
-    else return now
+    candidates.push(job.next_at ?? now)
   }
   const ready = sql.exec<{ at: number | null }>(
     'SELECT min(ready_at) AS at FROM shopkit_turnover WHERE earns = 1 AND ready = 0 AND ready_at IS NOT NULL',
@@ -392,21 +396,42 @@ export function pointsDue(sql: SqlStorage, now = Date.now()): number | null {
   return candidates.length ? Math.min(...candidates) : null
 }
 
+function readAutoBudgetUsed(sql: SqlStorage, today: string): number {
+  const row = sql.exec<{ day: string | null; done_today: number }>(
+    "SELECT day, done_today FROM shopkit_settle_jobs WHERE kind = 'auto_budget'",
+  ).toArray()[0]
+  return row && row.day === today ? row.done_today : 0
+}
+
+function addAutoBudgetUsed(sql: SqlStorage, today: string, used: number): number {
+  if (used <= 0) return readAutoBudgetUsed(sql, today)
+  const next = readAutoBudgetUsed(sql, today) + used
+  sql.exec(
+    `INSERT INTO shopkit_settle_jobs (kind, from_day, after_id, next_at, day, done_today, done_total, total)
+     VALUES ('auto_budget', NULL, 0, NULL, ?, ?, ?, NULL)
+     ON CONFLICT(kind) DO UPDATE SET day = excluded.day, done_today = excluded.done_today`,
+    today, next, next,
+  )
+  return next
+}
+
 /** Runs one batch (up to 200 items per work kind) inside the alarm's write lock. */
 export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
+  const autoMode = getSetting(sql, 'shopkit.pointsUse') === 'balance' && !!getSetting(sql, 'shopkit.pointsAutoBalance')
+  const tomorrow = dayStart(addDays(today, 1), timeZone)
+  let remainingAuto = autoMode ? Math.max(0, COUNT_DAILY_LIMIT_AUTO - readAutoBudgetUsed(sql, today)) : Infinity
 
-  // 1. Paced count job (switching points on with a start date): 200/step, 1 min apart, max 8,000/day.
+  // 1. Paced count job (switching points on with a start date): 200/step, 1 min apart, max 8,000/day (3,000 shared in auto mode).
   const countJob = sql.exec<{ from_day: string; after_id: number; next_at: number | null; day: string | null; done_today: number; done_total: number; total: number | null }>(
     "SELECT from_day, after_id, next_at, day, done_today, done_total, total FROM shopkit_settle_jobs WHERE kind = 'count'",
   ).toArray()[0]
   if (countJob && (countJob.next_at === null || countJob.next_at <= now)) {
     const dailyLimit = countDailyLimit(sql)
     const doneToday = countJob.day === today ? countJob.done_today : 0
-    const remainingToday = dailyLimit - doneToday
+    const remainingToday = autoMode ? remainingAuto : dailyLimit - doneToday
     if (remainingToday <= 0) {
-      const tomorrow = dayStart(addDays(today, 1), timeZone)
       sql.exec("UPDATE shopkit_settle_jobs SET next_at = ? WHERE kind = 'count'", tomorrow)
     } else {
       const limit = Math.min(BATCH, remainingToday)
@@ -416,14 +441,17 @@ export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
         start, countJob.after_id, limit,
       ).toArray()
       for (const r of rows) settleOrder(sql, r.id, now, { countFrom: countJob.from_day })
+      if (autoMode && rows.length > 0) {
+        addAutoBudgetUsed(sql, today, rows.length)
+        remainingAuto = Math.max(0, remainingAuto - rows.length)
+      }
       if (rows.length < limit) {
         sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'count'")
       } else {
         const nextDoneToday = doneToday + rows.length
         const nextDoneTotal = countJob.done_total + rows.length
-        const nextAt = nextDoneToday >= dailyLimit
-          ? dayStart(addDays(today, 1), timeZone)
-          : now + COUNT_STEP_MS
+        const exhausted = autoMode ? remainingAuto <= 0 : nextDoneToday >= dailyLimit
+        const nextAt = exhausted ? tomorrow : now + COUNT_STEP_MS
         sql.exec(
           "UPDATE shopkit_settle_jobs SET after_id = ?, day = ?, done_today = ?, done_total = ?, next_at = ? WHERE kind = 'count'",
           rows.at(-1)!.id, today, nextDoneToday, nextDoneTotal, nextAt,
@@ -432,35 +460,59 @@ export function runPointsAlarm(sql: SqlStorage, now = Date.now()): void {
     }
   }
 
-  // 2. Batched ready job (arrivalDays, waitDays, or pointsWhen changed).
-  const readyJob = sql.exec<{ after_id: number }>(
-    "SELECT after_id FROM shopkit_settle_jobs WHERE kind = 'ready'",
+  // 2. Batched ready job (arrivalDays, waitDays, or pointsWhen changed; shares 3,000/day cap in auto mode).
+  const readyJob = sql.exec<{ after_id: number; next_at: number | null }>(
+    "SELECT after_id, next_at FROM shopkit_settle_jobs WHERE kind = 'ready'",
   ).toArray()[0]
-  if (readyJob) {
-    const rows = sql.exec<{ order_id: number }>(
-      'SELECT order_id FROM shopkit_turnover WHERE ready = 0 AND order_id > ? ORDER BY order_id ASC LIMIT ?',
-      readyJob.after_id, BATCH,
-    ).toArray()
-    for (const r of rows) settleOrder(sql, r.order_id, now)
-    if (rows.length < BATCH) sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'ready'")
-    else sql.exec("UPDATE shopkit_settle_jobs SET after_id = ? WHERE kind = 'ready'", rows.at(-1)!.order_id)
+  if (readyJob && (readyJob.next_at === null || readyJob.next_at <= now)) {
+    if (autoMode && remainingAuto <= 0) {
+      sql.exec("UPDATE shopkit_settle_jobs SET next_at = ? WHERE kind = 'ready'", tomorrow)
+    } else {
+      const limit = Math.min(BATCH, remainingAuto)
+      const rows = sql.exec<{ order_id: number }>(
+        'SELECT order_id FROM shopkit_turnover WHERE ready = 0 AND order_id > ? ORDER BY order_id ASC LIMIT ?',
+        readyJob.after_id, limit,
+      ).toArray()
+      for (const r of rows) settleOrder(sql, r.order_id, now)
+      if (autoMode && rows.length > 0) {
+        addAutoBudgetUsed(sql, today, rows.length)
+        remainingAuto = Math.max(0, remainingAuto - rows.length)
+      }
+      if (rows.length < limit) sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'ready'")
+      else {
+        const nextAt = autoMode && remainingAuto <= 0 ? tomorrow : null
+        sql.exec("UPDATE shopkit_settle_jobs SET after_id = ?, next_at = ? WHERE kind = 'ready'", rows.at(-1)!.order_id, nextAt)
+      }
+    }
   }
 
-  // 2b. Batched rate job (rate changed on an empty open period: settle customers who already have ready rows).
-  const rateJob = sql.exec<{ from_day: string; after_id: number }>(
-    "SELECT from_day, after_id FROM shopkit_settle_jobs WHERE kind = 'rate'",
+  // 2b. Batched rate job (rate changed on an empty open period; shares 3,000/day cap in auto mode).
+  const rateJob = sql.exec<{ from_day: string; after_id: number; next_at: number | null }>(
+    "SELECT from_day, after_id, next_at FROM shopkit_settle_jobs WHERE kind = 'rate'",
   ).toArray()[0]
-  if (rateJob) {
-    const periodId = Number(rateJob.from_day)
-    const rows = sql.exec<{ customer_id: number }>(
-      `SELECT DISTINCT customer_id FROM shopkit_turnover
-       WHERE period_id = ? AND earns = 1 AND ready = 1 AND customer_id IS NOT NULL AND customer_id > ?
-       ORDER BY customer_id ASC LIMIT ?`,
-      periodId, rateJob.after_id, BATCH,
-    ).toArray()
-    for (const r of rows) settlePoints(sql, r.customer_id, periodId, null, now)
-    if (rows.length < BATCH) sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'rate'")
-    else sql.exec("UPDATE shopkit_settle_jobs SET after_id = ? WHERE kind = 'rate'", rows.at(-1)!.customer_id)
+  if (rateJob && (rateJob.next_at === null || rateJob.next_at <= now)) {
+    if (autoMode && remainingAuto <= 0) {
+      sql.exec("UPDATE shopkit_settle_jobs SET next_at = ? WHERE kind = 'rate'", tomorrow)
+    } else {
+      const periodId = Number(rateJob.from_day)
+      const limit = Math.min(BATCH, remainingAuto)
+      const rows = sql.exec<{ customer_id: number }>(
+        `SELECT DISTINCT customer_id FROM shopkit_turnover
+         WHERE period_id = ? AND earns = 1 AND ready = 1 AND customer_id IS NOT NULL AND customer_id > ?
+         ORDER BY customer_id ASC LIMIT ?`,
+        periodId, rateJob.after_id, limit,
+      ).toArray()
+      for (const r of rows) settlePoints(sql, r.customer_id, periodId, null, now)
+      if (autoMode && rows.length > 0) {
+        addAutoBudgetUsed(sql, today, rows.length)
+        remainingAuto = Math.max(0, remainingAuto - rows.length)
+      }
+      if (rows.length < limit) sql.exec("DELETE FROM shopkit_settle_jobs WHERE kind = 'rate'")
+      else {
+        const nextAt = autoMode && remainingAuto <= 0 ? tomorrow : null
+        sql.exec("UPDATE shopkit_settle_jobs SET after_id = ?, next_at = ? WHERE kind = 'rate'", rows.at(-1)!.customer_id, nextAt)
+      }
+    }
   }
 
   // 3. Earning turnover rows whose ready_at has arrived (uses partial index).
@@ -531,7 +583,7 @@ export function pointSettings(sql: SqlStorage, now = Date.now()): PointSettingsV
       rupiahPerPoint: current.rupiah_per_point,
       hasEntries: periodHasEntries(sql, current.id),
     } : null,
-    busy: sql.exec("SELECT 1 FROM shopkit_settle_jobs WHERE kind <> 'count_stopped' LIMIT 1").toArray().length > 0,
+    busy: sql.exec("SELECT 1 FROM shopkit_settle_jobs WHERE kind NOT IN ('count_stopped', 'auto_budget') LIMIT 1").toArray().length > 0,
     countJob: (() => {
       const row = sql.exec<{ from_day: string; done_total: number; total: number | null; day: string | null; done_today: number; next_at: number | null }>(
         "SELECT from_day, done_total, total, day, done_today, next_at FROM shopkit_settle_jobs WHERE kind = 'count'",
@@ -632,19 +684,121 @@ function validatePointInput(value: unknown, today: string, prevFrom: string, def
   return { value: { enabled, from, for: pointsFor, per: per as number, when: when as PointsWhen, yearly, until, arrivalDays: arrivalDays as number, waitDays: waitDays as number, use, pointValue: pointValue as number, autoBalance } }
 }
 
+export type AutoConvertWarning = { points: number; customers: number; amount: number; kind: 'immediate' | 'when_ready' }
+export type SavePointResult = { ok: true } | { errors: Record<string, string> } | { status: 409; error: string; autoConvertWarning: AutoConvertWarning }
+
+/** Computes waiting points (and those accelerated immediately by `input`) only when K1 confirmation is needed. */
+function waitingAutoConvertImpact(
+  sql: SqlStorage,
+  now: number,
+  timeZone: string,
+  input: Pick<SavePointInput, 'when' | 'arrivalDays' | 'waitDays' | 'pointValue'>,
+): { waitingPoints: number; waitingCustomers: number; immediatePoints: number; immediateCustomers: number } {
+  const rows = sql.exec<{
+    order_id: number; customer_id: number; period_id: number; net: number; ready: number; per: number
+    paid_at: number | null; payment_status: string; shipping_status: string
+  }>(
+    `SELECT t.order_id, t.customer_id, t.period_id, t.net, t.ready, p.rupiah_per_point AS per,
+            o.paid_at, o.payment_status, o.shipping_status
+     FROM shopkit_turnover t
+     JOIN shopkit_orders o ON o.id = t.order_id
+     JOIN shopkit_point_periods p ON p.id = t.period_id
+     JOIN shopkit_customers c ON c.id = t.customer_id
+     WHERE t.earns = 1 AND t.customer_id IS NOT NULL AND t.period_id IS NOT NULL
+       AND p.closed_at IS NULL AND c.type = 'login'`,
+  ).toArray()
+
+  const groups = new Map<string, { customerId: number; per: number; readyNet: number; allNet: number; immNet: number }>()
+  for (const r of rows) {
+    const key = `${r.customer_id}:${r.period_id}`
+    let g = groups.get(key)
+    if (!g) { g = { customerId: r.customer_id, per: r.per, readyNet: 0, allNet: 0, immNet: 0 }; groups.set(key, g) }
+    g.allNet += r.net
+    if (r.ready === 1) { g.readyNet += r.net; continue }
+    let becomesReadyNow = false
+    if (input.when === 'paid') {
+      becomesReadyNow = r.paid_at !== null && r.paid_at <= now
+    } else if (r.paid_at !== null) {
+      const deliveredAt = r.shipping_status === 'delivered'
+        ? sql.exec<{ at: number | null }>(`SELECT max(at) AS at FROM shopkit_order_events WHERE order_id = ? AND type = 'delivered'`, r.order_id).one().at
+        : null
+      const lastShippedAt = r.shipping_status === 'shipped'
+        ? sql.exec<{ at: number | null }>('SELECT max(created_at) AS at FROM shopkit_shipments WHERE order_id = ?', r.order_id).one().at
+        : null
+      const returnReceivedAt = r.shipping_status === 'return_received'
+        ? sql.exec<{ at: number | null }>('SELECT received_at AS at FROM shopkit_returns WHERE order_id = ?', r.order_id).toArray()[0]?.at ?? null
+        : null
+      const refundedAt = r.payment_status === 'refunded' && (r.shipping_status === 'unshipped' || r.shipping_status === 'packed' || r.shipping_status === 'partial')
+        ? sql.exec<{ at: number | null }>(`SELECT max(at) AS at FROM shopkit_order_events WHERE order_id = ? AND type = 'refunded'`, r.order_id).one().at
+        : null
+      const arrived = arrivedDay({
+        paymentStatus: r.payment_status as never,
+        shippingStatus: r.shipping_status as never,
+        paidAt: r.paid_at, deliveredAt, lastShippedAt, returnReceivedAt, refundedAt,
+      }, timeZone, input.arrivalDays)
+      const rAt = readyAt(arrived, timeZone, input.waitDays)
+      becomesReadyNow = rAt !== null && rAt <= now
+    }
+    if (becomesReadyNow) g.immNet += r.net
+  }
+
+  let waitingPoints = 0
+  let immediatePoints = 0
+  const waitCusts = new Set<number>()
+  const immCusts = new Set<number>()
+  for (const g of groups.values()) {
+    const base = Math.floor(g.readyNet / g.per)
+    const wp = Math.max(0, Math.floor(g.allNet / g.per) - base)
+    const ip = Math.max(0, Math.floor((g.readyNet + g.immNet) / g.per) - base)
+    if (wp > 0) { waitingPoints += wp; waitCusts.add(g.customerId) }
+    if (ip > 0) { immediatePoints += ip; immCusts.add(g.customerId) }
+  }
+  return { waitingPoints, waitingCustomers: waitCusts.size, immediatePoints, immediateCustomers: immCusts.size }
+}
+
 /** Saves point settings inside a transaction and schedules `count` / `ready` jobs when needed. */
-export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>, actorId: number, raw: unknown, now = Date.now(), origin = ''): { ok: true } | { errors: Record<string, string> } {
+export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>, actorId: number, raw: unknown, now = Date.now(), origin = ''): SavePointResult {
   const { sql } = storage
-  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  const timeZone = getSetting(sql, 'shopkit.timezone')
+  const today = dayIn(now, timeZone)
   const prevFrom = getSetting(sql, 'shopkit.pointsFrom')
+  const balanceOn = !!getSetting(sql, 'shopkit.balance')
+  const prevAuto = !!getSetting(sql, 'shopkit.pointsAutoBalance')
+  const prevWhen = getSetting(sql, 'shopkit.pointsWhen')
+  const prevArrival = getSetting(sql, 'shopkit.arrivalDays')
+  const prevWait = getSetting(sql, 'shopkit.waitDays')
   const parsed = validatePointInput(raw, today, prevFrom, {
     use: (getSetting(sql, 'shopkit.pointsUse') || 'rewards') as PointsUse,
     pointValue: getSetting(sql, 'shopkit.pointsValue') || 1_000,
-    autoBalance: !!getSetting(sql, 'shopkit.pointsAutoBalance'),
-    balanceOn: !!getSetting(sql, 'shopkit.balance'),
+    autoBalance: prevAuto,
+    balanceOn,
   })
   if ('errors' in parsed) return parsed
   const input = parsed.value
+
+  // K1: warn & require confirmation before accelerating waiting points into balance or turning Langsung jadi saldo on.
+  const confirmedAuto = !!(raw && typeof raw === 'object' && (raw as Record<string, unknown>).confirmAutoConvert === true)
+  const autoActive = input.enabled && balanceOn && input.use === 'balance' && input.autoBalance
+  const waitingAccelerated = (input.when === 'paid' && prevWhen !== 'paid') || input.waitDays < prevWait || input.arrivalDays < prevArrival
+  if (autoActive && !confirmedAuto && (waitingAccelerated || !prevAuto)) {
+    const impact = waitingAutoConvertImpact(sql, now, timeZone, input)
+    if (waitingAccelerated && impact.immediatePoints > 0) {
+      const amount = impact.immediatePoints * input.pointValue
+      return {
+        status: 409,
+        error: `Sekitar ${formatNumber(impact.immediatePoints)} poin yang masih menunggu dari ${formatNumber(impact.immediateCustomers)} pelanggan langsung menjadi saldo sekitar ${rupiah(amount)}. Ini tidak bisa dibatalkan.`,
+        autoConvertWarning: { points: impact.immediatePoints, customers: impact.immediateCustomers, amount, kind: 'immediate' },
+      }
+    }
+    if (!prevAuto && impact.waitingPoints > 0) {
+      const amount = impact.waitingPoints * input.pointValue
+      return {
+        status: 409,
+        error: `Sekitar ${formatNumber(impact.waitingPoints)} poin yang masih menunggu dari ${formatNumber(impact.waitingCustomers)} pelanggan akan menjadi saldo sekitar ${rupiah(amount)} saat siap dipakai.`,
+        autoConvertWarning: { points: impact.waitingPoints, customers: impact.waitingCustomers, amount, kind: 'when_ready' },
+      }
+    }
+  }
 
   // Check only periods that this save actually changes (empty running period and empty future periods that have not begun).
   // A period with entries keeps its own usable_until and rate (SPEC line 828).
@@ -901,8 +1055,9 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
   const safePage = Math.max(1, Math.floor(page))
   const total = sql.exec<{ n: number }>('SELECT count(*) AS n FROM shopkit_point_entries WHERE customer_id = ?', customer.id).one().n
   const items = sql.exec<PointHistoryEntry>(
-    `SELECT e.id, e.period_id AS periodId, e.delta, e.after, e.kind, e.balance_entry_id AS balanceEntryId, o.number AS orderNumber, e.reason, u.username AS actor, e.at
+    `SELECT e.id, e.period_id AS periodId, e.delta, e.after, e.kind, e.balance_entry_id AS balanceEntryId, b.delta AS convertedAmount, o.number AS orderNumber, e.reason, u.username AS actor, e.at
      FROM shopkit_point_entries e
+     LEFT JOIN shopkit_balance_entries b ON b.id = e.balance_entry_id
      LEFT JOIN shopkit_orders o ON o.id = e.order_id
      LEFT JOIN users u ON u.id = e.actor_id
      WHERE e.customer_id = ?
@@ -910,9 +1065,11 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
     customer.id, HISTORY_PAGE_SIZE, (safePage - 1) * HISTORY_PAGE_SIZE,
   ).toArray()
 
+  const autoConvertActive = !!getSetting(sql, 'shopkit.points') && getSetting(sql, 'shopkit.pointsUse') === 'balance' && !!getSetting(sql, 'shopkit.pointsAutoBalance') && !!getSetting(sql, 'shopkit.balance')
   return {
     periods,
     totals: { usable: totalUsable, balance: totalBalance, pending: totalPending },
+    autoConvert: { active: autoConvertActive, pointValue: getSetting(sql, 'shopkit.pointsValue') || 1_000 },
     history: { items, total, page: safePage, pageSize: HISTORY_PAGE_SIZE },
   }
 }
@@ -934,7 +1091,7 @@ export function adjustPoints(
   actorId: number,
   input: AdjustPointsInput,
   now = Date.now(),
-): { ok: true; balance: number; periodId: number } | { status: 409 | 429; error: string } | { errors: Record<string, string> } | null {
+): { ok: true; balance: number; periodId: number; convertedPoints: number; convertedAmount: number } | { status: 409 | 429; error: string } | { errors: Record<string, string> } | null {
   const { sql } = storage
   const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
   const errors: Record<string, string> = {}
@@ -956,10 +1113,16 @@ export function adjustPoints(
     const current = amountOf(sql, 'shopkit_point_entries', customer.id, period.id)
     if (current !== input.seen) return { status: 409 as const, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }
     if (input.delta < 0 && current + input.delta < 0) return { status: 409 as const, error: 'Poin tidak cukup.' }
-    post(sql, 'shopkit_point_entries', {
+    const lastId = post(sql, 'shopkit_point_entries', {
       customerId: customer.id, periodId: period.id, delta: input.delta, kind: 'staff', reason, actorId, at: now, ...(input.delta < 0 ? { minAfter: 0 } : {}),
     })
-    return { ok: true as const, balance: amountOf(sql, 'shopkit_point_entries', customer.id, period.id), periodId: period.id }
+    const conv = sql.exec<{ pts: number; rp: number }>(
+      `SELECT coalesce(-sum(e.delta), 0) AS pts, coalesce(sum(b.delta), 0) AS rp
+       FROM shopkit_point_entries e LEFT JOIN shopkit_balance_entries b ON b.id = e.balance_entry_id
+       WHERE e.id > ? AND e.customer_id = ? AND e.balance_entry_id IS NOT NULL`,
+      lastId, customer.id,
+    ).one()
+    return { ok: true as const, balance: amountOf(sql, 'shopkit_point_entries', customer.id, period.id), periodId: period.id, convertedPoints: conv.pts, convertedAmount: conv.rp }
   })
 }
 
@@ -1035,7 +1198,7 @@ export function convertPoints(
       customerId: session.customerId,
       delta: amount,
       kind: 'point_convert',
-      reason: `Tukar ${formatNumber(input.points)} poin`,
+      reason: `Dari ${formatNumber(input.points)} poin`,
       actorId: null,
       at: now,
     })

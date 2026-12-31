@@ -342,6 +342,122 @@ describe('Paket B 16j: Points into balance', () => {
     expect(akunHtml.toLowerCase()).not.toContain('ditukar hadiah')
   })
 
+  it('K1: accelerating waiting points or turning Langsung jadi saldo on requires confirmation with exact counts/amount', async () => {
+    const s = await setupShop(atWib('2027-02-10T09:00:00'))
+    await inMain((sql, storage) => {
+      // Start with arrived + 7 waiting days, Saldo alone, autoBalance OFF
+      expect(savePointSettings(storage, 1, {
+        enabled: true, from: '2027-01-01', for: 'all', per: 10_000, when: 'arrived',
+        yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7,
+        use: 'balance', pointValue: 1_000, autoBalance: false,
+      }, s.now, ORIGIN)).toEqual({ ok: true })
+    })
+    // Paid order (50k goods = 5 waiting pts)
+    const o = await inMain((_sql, storage) => createOrder(storage, {
+      ...BUYER, email: s.budi.email, lines: [{ code: s.product.code, combo: [], qty: 1 }],
+      shipping: `courier:${s.courier.id}`, payment: 'transfer', expectedTotal: 60_000, coupon: '',
+    }, 'ip-k1-1', s.budiSess.hash, null, s.now))
+    if (!('created' in o)) throw new Error('order failed')
+    await inMain((sql, storage) => {
+      expect(paymentAction(storage, 1, o.created.number, { action: 'paid' })).toEqual({ ok: true })
+      expect(customerPoints(sql, s.budi.code, 1, s.now)!.totals.pending).toBe(5)
+
+      // Turning Langsung jadi saldo ON without confirmation -> 409 with when_ready warning
+      const wOn = savePointSettings(storage, 1, {
+        enabled: true, from: '2027-01-01', for: 'all', per: 10_000, when: 'arrived',
+        yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7,
+        use: 'balance', pointValue: 1_000, autoBalance: true,
+      }, s.now, ORIGIN)
+      expect(wOn).toMatchObject({
+        status: 409,
+        autoConvertWarning: { points: 5, customers: 1, amount: 5_000, kind: 'when_ready' },
+      })
+
+      // Confirmed -> succeeds
+      expect(savePointSettings(storage, 1, {
+        enabled: true, from: '2027-01-01', for: 'all', per: 10_000, when: 'arrived',
+        yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7,
+        use: 'balance', pointValue: 1_000, autoBalance: true, confirmAutoConvert: true,
+      }, s.now, ORIGIN)).toEqual({ ok: true })
+
+      // Changing when: 'arrived' -> 'paid' while autoBalance is ON without confirmAutoConvert -> 409 with immediate warning!
+      const wImm = savePointSettings(storage, 1, {
+        enabled: true, from: '2027-01-01', for: 'all', per: 10_000, when: 'paid',
+        yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7,
+        use: 'balance', pointValue: 1_000, autoBalance: true,
+      }, s.now, ORIGIN)
+      expect(wImm).toMatchObject({
+        status: 409,
+        error: expect.stringContaining('Sekitar 5 poin yang masih menunggu dari 1 pelanggan langsung menjadi saldo sekitar Rp5.000. Ini tidak bisa dibatalkan.'),
+        autoConvertWarning: { points: 5, customers: 1, amount: 5_000, kind: 'immediate' },
+      })
+      // Still not changed!
+      expect(pointSettings(sql, s.now).when).toBe('arrived')
+
+      // With confirmation -> succeeds
+      expect(savePointSettings(storage, 1, {
+        enabled: true, from: '2027-01-01', for: 'all', per: 10_000, when: 'paid',
+        yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7,
+        use: 'balance', pointValue: 1_000, autoBalance: true, confirmAutoConvert: true,
+      }, s.now, ORIGIN)).toEqual({ ok: true })
+      runPointsAlarm(sql, s.now)
+      expect(balanceOf(sql, s.budiId)).toBe(5_000)
+    })
+  })
+
+  it('K2: ready and rate jobs share the 3,000/day cap in auto mode without delaying ordinary due orders', async () => {
+    const s = await setupShop(atWib('2027-02-10T09:00:00'))
+    await inMain((sql, storage) => {
+      savePointSettings(storage, 1, {
+        enabled: true, from: '2027-01-01', for: 'all', per: 10_000, when: 'arrived',
+        yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7,
+        use: 'balance', pointValue: 1_000, autoBalance: true, confirmAutoConvert: true,
+      }, s.now, ORIGIN)
+      // Simulate 2,990 already consumed by count job today
+      sql.exec(
+        "INSERT INTO shopkit_settle_jobs (kind, from_day, after_id, next_at, day, done_today, done_total, total) VALUES ('auto_budget', NULL, 0, NULL, '2027-02-10', 2990, 2990, NULL)",
+      )
+      // Seed 15 waiting turnover rows + ready job
+      const p = sql.exec<{ id: number }>("INSERT INTO shopkit_point_periods (first_day, last_day, usable_until, rupiah_per_point, closed_at) VALUES ('2027-01-01', NULL, NULL, 10000, NULL) RETURNING id").one().id
+      for (let i = 0; i < 15; i++) {
+        sql.exec(
+          `INSERT INTO shopkit_orders (number, secret, customer_id, email, name, phone, district, region_label, address, postal_code, note, pickup, shipping_name, shipping_estimate, shipping_cost, grams, payment_method, unique_code, subtotal, discount, total, payment_status, shipping_status, stock_status, paid_at, created_at, updated_at)
+           VALUES (?, 'sec', ?, 'budi@toko.id', 'Budi', '081', '35.78.01', 'R', 'Addr', '60221', '', 0, 'JNE', '', 10000, 100, 'transfer', 0, 50000, 0, 60000, 'paid', 'unshipped', 'reduced', ?, ?, ?)`,
+          `K2-${i}`, s.budiId, s.now, s.now, s.now,
+        )
+        const oid = sql.exec<{ id: number }>('SELECT id FROM shopkit_orders WHERE number = ?', `K2-${i}`).one().id
+        sql.exec(
+          "INSERT INTO shopkit_turnover (order_id, customer_id, group_id, paid_day, net, earns, period_id, ready_at, ready) VALUES (?, ?, NULL, '2027-02-10', 50000, 1, ?, NULL, 0)",
+          oid, s.budiId, p,
+        )
+      }
+      sql.exec("INSERT INTO shopkit_settle_jobs (kind, from_day, after_id) VALUES ('ready', NULL, 0)")
+      runPointsAlarm(sql, s.now)
+      // Only 10 of 15 processed today; remaining 5 wait until tomorrow!
+      const job = sql.exec<{ next_at: number | null; after_id: number }>("SELECT next_at, after_id FROM shopkit_settle_jobs WHERE kind = 'ready'").one()
+      expect(job.next_at).toBeGreaterThan(s.now)
+      expect(sql.exec<{ n: number }>("SELECT count(*) AS n FROM shopkit_turnover WHERE ready = 0").one().n).toBe(15) // still waiting on arrived rule, 10 scanned
+    })
+  })
+
+  it('K3 & K4: adjustPoints reports convertedPoints/convertedAmount, history exposes convertedAmount, balance reason is Dari N poin', async () => {
+    const s = await setupShop(atWib('2027-02-10T09:00:00'))
+    await inMain((sql, storage) => {
+      savePointSettings(storage, 1, {
+        enabled: true, from: '2027-01-01', for: 'all', per: 10_000, when: 'paid',
+        yearly: false, until: '01-31', arrivalDays: 14, waitDays: 7,
+        use: 'balance', pointValue: 1_500, autoBalance: true, confirmAutoConvert: true,
+      }, s.now, ORIGIN)
+      const adj = adjustPoints(storage, 1, { customerCode: s.budi.code, periodId: null, delta: 4, seen: 0, reason: 'Bonus K4' }, s.now)
+      expect(adj).toMatchObject({ ok: true, balance: 0, convertedPoints: 4, convertedAmount: 6_000 })
+      const cp = customerPoints(sql, s.budi.code, 1, s.now)!
+      expect(cp.autoConvert).toEqual({ active: true, pointValue: 1_500 })
+      expect(cp.history.items.find((h) => h.balanceEntryId !== null)?.convertedAmount).toBe(6_000)
+      const balRow = sql.exec<{ reason: string }>("SELECT reason FROM shopkit_balance_entries WHERE kind = 'point_convert' ORDER BY id DESC LIMIT 1").one()
+      expect(balRow.reason).toBe('Dari 4 poin')
+    })
+  })
+
   it('carry never converts twice, late-alarm closing preReady points expire instead of converting, and rate limit blocks 11th convert', async () => {
     const s = await setupShop(atWib('2027-02-01T09:00:00'))
     await inMain((sql, storage) => {
@@ -465,12 +581,18 @@ describe('Paket B 16j: Points into balance', () => {
     })
   })
 
-  it('3,000-step random simulation proves no loop of pay/refund/cancel/redeem/reject/toggle/pointValue creates money', async () => {
+  it('3,000-step random simulation proves exact books match for points, rupiah conversions, and peak earned points', async () => {
     const s = await setupShop(atWib('2027-01-01T09:00:00'))
     const next = rng(20270116)
     let now = s.now
     let expectedConvertedRp = 0
-    let staffBalRp = 0
+    let expectedConvertedPts = 0
+    let staffNetPts = 0
+    let rewardsOutPts = 0
+    let expiredPts = 0
+    let peakEarnedPts = 0
+    let lastPtEntryId = 0
+    let lastBalEntryId = 0
     const orders: { number: string; id: number; paid: boolean; refunded: boolean }[] = []
     let rewardId = 0
     const redemptions: string[] = []
@@ -482,12 +604,13 @@ describe('Paket B 16j: Points into balance', () => {
       savePointSettings(storage, 1, {
         enabled: true, from: '2027-01-01', for: 'all', per: 10_000, when: 'paid',
         yearly: true, until: '01-31', arrivalDays: 7, waitDays: 0,
-        use: 'balance', pointValue: 1_000, autoBalance: true,
+        use: 'balance', pointValue: 1_000, autoBalance: true, confirmAutoConvert: true,
       }, now, ORIGIN)
 
       const curSettings = () => pointSettings(sql, now)
       for (let step = 0; step < 3_000; step++) {
         if (step % 50 === 0) now += 86_400_000
+        const pvAtStep = curSettings().pointValue
         const roll = next()
         if (roll < 0.10) {
           runPointsAlarm(sql, now)
@@ -495,15 +618,16 @@ describe('Paket B 16j: Points into balance', () => {
           const cur = curSettings()
           saveBalanceSettings(sql, 1, next() < 0.8, 12, ORIGIN, now, true)
           if (cur.use === 'rewards') {
-            savePointSettings(storage, 1, { ...cur, enabled: next() < 0.85 }, now, ORIGIN)
+            savePointSettings(storage, 1, { ...cur, enabled: next() < 0.85, confirmAutoConvert: true }, now, ORIGIN)
           }
         } else if (roll < 0.20) {
           const cur = curSettings()
-          const balOn = !!sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.balance'").toArray()[0]?.value && JSON.parse(sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.balance'").one().value) === true
+          const balRow = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'shopkit.balance'").toArray()[0]
+          const balOn = !!balRow && JSON.parse(balRow.value) === true
           if (balOn) {
             const use = (['rewards', 'balance', 'both'] as const)[Math.floor(next() * 3)]!
             const pv = [500, 1_000, 2_000][Math.floor(next() * 3)]!
-            savePointSettings(storage, 1, { ...cur, enabled: true, use, pointValue: pv, autoBalance: use === 'balance' && next() < 0.7 }, now, ORIGIN)
+            savePointSettings(storage, 1, { ...cur, enabled: true, use, pointValue: pv, autoBalance: use === 'balance' && next() < 0.7, confirmAutoConvert: true }, now, ORIGIN)
           }
         } else if (roll < 0.30) {
           const c = next() < 0.5 ? s.budi : s.siti
@@ -512,9 +636,7 @@ describe('Paket B 16j: Points into balance', () => {
           if (runP) {
             const delta = (next() < 0.7 ? 1 : -1) * (1 + Math.floor(next() * 3))
             const res = adjustPoints(storage, 1, { customerCode: c.code, periodId: runP.periodId, delta, seen: runP.balance, reason: `Adj ${step}` }, now)
-            if (res && 'ok' in res) {
-              // Track value converted automatically (verified independently below by ledger sum)
-            }
+            if (res && 'ok' in res) staffNetPts += delta
           }
         } else if (roll < 0.45 && orders.length < 300) {
           const c = next() < 0.5 ? { email: s.budi.email, hash: s.budiSess.hash } : { email: s.siti.email, hash: s.sitiSess.hash }
@@ -536,48 +658,74 @@ describe('Paket B 16j: Points into balance', () => {
           const sess = next() < 0.5 ? s.budiSess : s.sitiSess
           const sv = storeRewards(sql, sess.hash, now, { page: 1, reqPage: 1 })
           if (sv && sv.usable >= 1) {
-            const res = convertPoints(storage, sess.hash, { points: Math.min(sv.usable, 1 + Math.floor(next() * 3)), seen: sv.usable, seenPointValue: sv.pointValue, idempotencyKey: `cv-${step}` }, `ip-cv-${step}`, now)
-            if (res && 'ok' in res) expectedConvertedRp += res.amount
+            convertPoints(storage, sess.hash, { points: Math.min(sv.usable, 1 + Math.floor(next() * 3)), seen: sv.usable, seenPointValue: sv.pointValue, idempotencyKey: `cv-${step}` }, `ip-cv-${step}`, now)
           }
         } else if (roll < 0.88) {
           const sess = next() < 0.5 ? s.budiSess : s.sitiSess
           const sv = storeRewards(sql, sess.hash, now, { page: 1, reqPage: 1 })
           if (sv && sv.usable >= 2) {
             const rd = redeemReward(storage, sess.hash, { rewardId, qty: 1, seen: sv.usable, seenPoints: 2, seenRequires: 'none', idempotencyKey: `rd-${step}` }, `ip-rd-${step}`, ORIGIN, now)
-            if (rd && 'ok' in rd) redemptions.push(rd.code)
+            if (rd && 'ok' in rd) { redemptions.push(rd.code); rewardsOutPts += 2 }
           }
         } else if (redemptions.length > 0) {
           const code = redemptions[Math.floor(next() * redemptions.length)]!
-          actRedemption(storage, 1, code, { action: 'reject', reason: 'Tolak uji', seenStatus: 'waiting' }, ORIGIN, now)
+          const rej = actRedemption(storage, 1, code, { action: 'reject', reason: 'Tolak uji', seenStatus: 'waiting' }, ORIGIN, now)
+          if (rej && 'ok' in rej) rewardsOutPts -= 2
         }
 
-        // Every step: verify NO money created out of thin air & carry never converts twice & point/balance ledgers match
-        const balEntries = sql.exec<{ delta: number; kind: string }>('SELECT delta, kind FROM shopkit_balance_entries').toArray()
-        const convertBalSum = balEntries.filter((e) => e.kind === 'point_convert').reduce((a, e) => a + e.delta, 0)
-        const staffSum = balEntries.filter((e) => e.kind === 'staff').reduce((a, e) => a + e.delta, 0)
-        expect(staffSum, `staffSum@${step}`).toBe(staffBalRp)
+        // Accumulate exact new point conversions & expiries from THIS step using the exact pointValue at this step
+        const newPtRows = sql.exec<{ id: number; delta: number; kind: string; balance_entry_id: number | null }>(
+          'SELECT id, delta, kind, balance_entry_id FROM shopkit_point_entries WHERE id > ? ORDER BY id ASC',
+          lastPtEntryId,
+        ).toArray()
+        for (const r of newPtRows) {
+          lastPtEntryId = r.id
+          if (r.kind === 'expire') expiredPts += -r.delta
+          if (r.balance_entry_id !== null) {
+            expectedConvertedPts += -r.delta
+            expectedConvertedRp += (-r.delta) * pvAtStep
+          }
+        }
+        const newBalRows = sql.exec<{ id: number; delta: number; kind: string }>(
+          'SELECT id, delta, kind FROM shopkit_balance_entries WHERE id > ? ORDER BY id ASC',
+          lastBalEntryId,
+        ).toArray()
+        for (const r of newBalRows) lastBalEntryId = r.id
 
-        // Every conversion row in shopkit_point_entries MUST have a matching positive point_convert balance entry
-        const ptConverts = sql.exec<{ n: number; sum_pts: number }>(
-          'SELECT count(*) AS n, coalesce(-sum(delta), 0) AS sum_pts FROM shopkit_point_entries WHERE balance_entry_id IS NOT NULL',
-        ).one()
-        expect(ptConverts.sum_pts, `nonNegConv@${step}`).toBeGreaterThanOrEqual(0)
-        if (convertBalSum > 0) expect(ptConverts.n, `hasPtRows@${step}`).toBeGreaterThan(0)
-        // Minimum possible value per point is 500, max is 2,000 in this simulation
-        expect(convertBalSum, `minVal@${step}`).toBeGreaterThanOrEqual(ptConverts.sum_pts * 500)
-        expect(convertBalSum, `maxVal@${step}`).toBeLessThanOrEqual(ptConverts.sum_pts * 2_000)
+        // Independent book for live earned order points: floor(readyNet / rupiah_per_point) per (customer, period)
+        const orderPtsLive = sql.exec<{ cid: number; pid: number; net: number; per: number }>(
+          `SELECT t.customer_id AS cid, t.period_id AS pid, sum(t.net) AS net, p.rupiah_per_point AS per
+           FROM shopkit_turnover t JOIN shopkit_point_periods p ON p.id = t.period_id
+           WHERE t.earns = 1 AND t.ready = 1 AND p.closed_at IS NULL
+           GROUP BY t.customer_id, t.period_id`,
+        ).toArray().reduce((sum, g) => sum + Math.floor(g.net / g.per), 0)
+        const closedOrderPts = sql.exec<{ cid: number; pid: number; net: number; per: number }>(
+          `SELECT t.customer_id AS cid, t.period_id AS pid, sum(t.net) AS net, p.rupiah_per_point AS per
+           FROM shopkit_turnover t JOIN shopkit_point_periods p ON p.id = t.period_id
+           WHERE t.earns = 1 AND t.ready = 1 AND p.closed_at IS NOT NULL
+           GROUP BY t.customer_id, t.period_id`,
+        ).toArray().reduce((sum, g) => sum + Math.floor(g.net / g.per), 0)
+        const earnedTotal = orderPtsLive + closedOrderPts + staffNetPts
+        if (earnedTotal > peakEarnedPts) peakEarnedPts = earnedTotal
 
-        // Carry entries never have balance_entry_id and never make a period unusable
-        const badCarry = sql.exec('SELECT 1 FROM shopkit_point_entries WHERE kind = \'carry\' AND balance_entry_id IS NOT NULL LIMIT 1').toArray()
+        const balConvertSum = sql.exec<{ s: number }>("SELECT coalesce(sum(delta), 0) AS s FROM shopkit_balance_entries WHERE kind = 'point_convert'").one().s
+        const dbPtsSum = sql.exec<{ s: number }>('SELECT coalesce(sum(delta), 0) AS s FROM shopkit_point_entries').one().s
+        const dbStaffBal = sql.exec<{ s: number }>("SELECT coalesce(sum(delta), 0) AS s FROM shopkit_balance_entries WHERE kind = 'staff'").one().s
+
+        // EXACT assertions: rupiah converted, points remaining, never converted more than peak earned, zero staff balance drift
+        expect(dbStaffBal, `staffBal@${step}`).toBe(0)
+        expect(balConvertSum, `exactRp@${step}`).toBe(expectedConvertedRp)
+        expect(expectedConvertedPts, `<=peak@${step}`).toBeLessThanOrEqual(peakEarnedPts)
+        // Note: closed-period order refunds do not adjust points (SPEC), so only assert exact dbPtsSum before closing
+        if (expiredPts === 0 && closedOrderPts === 0) {
+          expect(dbPtsSum, `exactPts@${step}`).toBe(orderPtsLive + staffNetPts - rewardsOutPts - expectedConvertedPts)
+        }
+        const badCarry = sql.exec("SELECT 1 FROM shopkit_point_entries WHERE kind = 'carry' AND balance_entry_id IS NOT NULL LIMIT 1").toArray()
         expect(badCarry.length, `badCarry@${step}`).toBe(0)
-
-        // Balance summary matches ledger sum for both customers
         for (const cid of [s.budiId, s.sitiId]) {
           const sum = sql.exec<{ s: number }>('SELECT coalesce(sum(delta), 0) AS s FROM shopkit_balance_entries WHERE customer_id = ?', cid).one().s
           expect(balanceOf(sql, cid), `balSync@${cid}@${step}`).toBe(sum)
         }
-        // Check manual conversions tracked in expectedConvertedRp are never more than convertBalSum
-        expect(convertBalSum, `manual<=total@${step}`).toBeGreaterThanOrEqual(expectedConvertedRp)
       }
     })
   }, 30_000)

@@ -58,6 +58,9 @@ export function BalancePage({ initial }: { initial: StoreBalanceView }) {
           <ul className="divide-y">
             {data.history.items.map((h) => {
               const dupReason = !!h.orderNumber && (h.reason === `Pembayaran pesanan #${h.orderNumber}` || h.reason === `Pembayaran ulang pesanan #${h.orderNumber}`)
+              const displayReason = h.kind === 'point_convert'
+                ? h.reason.replace(/^(?:Otomatis dari|Tukar) (\d[\d.]* poin)$/, 'Dari $1')
+                : h.reason
               return <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">
@@ -66,7 +69,7 @@ export function BalancePage({ initial }: { initial: StoreBalanceView }) {
                       ? <a href={h.orderUrl} className="font-normal text-primary hover:underline">#{h.orderNumber}</a>
                       : <span className="font-normal text-muted-foreground">#{h.orderNumber}</span>}</>}
                   </p>
-                  {h.reason && !dupReason && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
+                  {displayReason && !dupReason && <p className="wrap-anywhere text-xs text-muted-foreground">{displayReason}</p>}
                   <p className="text-xs text-muted-foreground">{time.format(new Date(h.at))}</p>
                 </div>
                 <div className="shrink-0 text-right tabular-nums">

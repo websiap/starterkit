@@ -298,17 +298,19 @@ export function PointsPage({ initial }: { initial: StorePointsView }) {
             {data.history.items.map((h) => <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 p-4 text-sm">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="font-medium">
-                  {pointEntryKindLabel(h, true)}
+                  {h.balanceEntryId != null && h.convertedAmount != null
+                    ? `Diubah jadi saldo ${rupiah(h.convertedAmount)}`
+                    : pointEntryKindLabel(h, true)}
                   {h.orderNumber && <span className="text-muted-foreground"> · #{h.orderNumber}</span>}
                 </p>
-                {h.reason && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
+                {h.reason && !(h.balanceEntryId != null && h.reason === 'Diubah jadi saldo') && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
                 <p className="text-xs text-muted-foreground">{time.format(new Date(h.at))}</p>
               </div>
               <div className="shrink-0 text-right tabular-nums">
                 <p className={h.delta > 0 ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'font-semibold text-destructive'}>
                   {h.delta > 0 ? `+${formatNumber(h.delta)}` : formatNumber(h.delta)}
                 </p>
-                <p className="text-xs text-muted-foreground">{showHistoryPeriod && h.period ? `${h.period} · ` : ''}Saldo {formatNumber(h.after)}</p>
+                <p className="text-xs text-muted-foreground">{showHistoryPeriod && h.period ? `${h.period} · ` : ''}Sisa {formatNumber(h.after)} poin</p>
               </div>
             </li>)}
           </ul>
