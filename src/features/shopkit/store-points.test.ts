@@ -256,17 +256,38 @@ describe('16e part 1: /akun/poin, /api/shopkit/points, TC-52 privacy, parity, ro
     expect(result.confirmed).toMatchObject({ ok: true, status: 'cancelled', voidedPoints: 10 })
   })
 
-  it('R3: safeNextPath blocks open redirects including /\\\\evil.example/x', () => {
+  it('R3/B7: safeNextPath blocks open redirects including /..// and 500 random fuzz inputs', () => {
     const origin = 'https://toko.example'
-    expect(safeNextPath('/\\evil.example/x', origin)).toBe('/akun')
-    expect(safeNextPath('//evil.example/x', origin)).toBe('/akun')
-    expect(safeNextPath('https://evil.example/x', origin)).toBe('/akun')
-    expect(safeNextPath('/akun\\evil', origin)).toBe('/akun')
-    expect(safeNextPath('/akun\n/evil', origin)).toBe('/akun')
-    expect(safeNextPath('/akun /evil', origin)).toBe('/akun')
-    expect(safeNextPath('/akun\x00', origin)).toBe('/akun')
+    const bad = [
+      '/\\evil.example/x', '/\\evil.example', '//evil.example/x', '//evil.example',
+      '/\t/evil.example', '/\n/evil.example', 'https://evil.example/x', 'javascript:alert(1)',
+      '/..//evil.example', '/.//evil.example', '/a/..//evil.example', '/%2F/evil.example',
+      ' /x', '\\\\evil.example', '/%5Cevil.example', '/akun\\evil', '/akun\n/evil',
+      '/akun /evil', '/akun\x00', '/\x00/evil.example',
+    ]
+    for (const raw of bad) {
+      const result = safeNextPath(raw, origin)
+      const parsed = new URL(result, origin)
+      expect(parsed.origin, `raw=${JSON.stringify(raw)} result=${JSON.stringify(result)}`).toBe(origin)
+      expect(new URL(parsed.pathname + parsed.search + parsed.hash, origin).origin, `double-parse ${JSON.stringify(raw)}`).toBe(origin)
+      expect(result, `protocol-relative ${JSON.stringify(raw)}`).not.toMatch(/^\/\//)
+    }
     expect(safeNextPath('/akun/poin?page=2#hist', origin)).toBe('/akun/poin?page=2#hist')
     expect(safeNextPath(null, origin)).toBe('/akun')
+
+    // 500 random fuzz strings made of / \ . % @ : ? # \t \n and letters
+    const rng = mulberry32(20261231)
+    const alphabet = ['/','\\','.','%','@',':','?','#','\t','\n','a','b','x','2','F','5','C']
+    for (let i = 0; i < 500; i++) {
+      const len = Math.floor(rng() * 18)
+      let raw = ''
+      for (let j = 0; j < len; j++) raw += alphabet[Math.floor(rng() * alphabet.length)]
+      const result = safeNextPath(raw, origin)
+      const parsed = new URL(result, origin)
+      expect(parsed.origin, `fuzz[${i}] raw=${JSON.stringify(raw)} result=${JSON.stringify(result)}`).toBe(origin)
+      expect(new URL(parsed.pathname + parsed.search + parsed.hash, origin).origin, `fuzz-double[${i}] ${JSON.stringify(raw)}`).toBe(origin)
+      expect(result).not.toMatch(/^\/\//)
+    }
   })
 
   it('R4/B3, R5, R6/B5, R7, R8: non-earning group, qty/stock errors, period name on history, limitYear, empty page', async () => {

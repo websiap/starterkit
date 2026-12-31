@@ -131,7 +131,10 @@ export function safeNextPath(value: string | null | undefined, origin: string, f
   try {
     const parsed = new URL(value, origin)
     if (parsed.origin !== origin) return fallback
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`
+    const normalized = `${parsed.pathname}${parsed.search}${parsed.hash}`
+    if (!/^\/(?![/\\])/.test(normalized)) return fallback
+    if (new URL(normalized, origin).origin !== origin) return fallback
+    return normalized
   } catch {
     return fallback
   }
