@@ -166,6 +166,7 @@ export type StoreBalanceEntry = {
   after: number
   kind: BalanceEntryKind
   orderNumber: string | null
+  orderUrl: string | null
   reason: string
   at: number
 }

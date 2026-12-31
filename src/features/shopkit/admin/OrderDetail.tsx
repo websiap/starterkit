@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Order > Detail Order (`/admin/order/detail/:number`): items with Laba, the buyer's payment reports, Riwayat, and the
 // side column Berdu shows. Payment and shipping actions join in the next steps of Phase 5.
-import { DISPLAY_PAYMENT_METHOD_LABELS } from '../payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, isBalanceClosed } from '../payment'
 import { allowed } from '../access-client'
 import { AdminLink } from './RequireAccess'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -143,11 +143,13 @@ function Box({ title, children, className, action }: { title: string; children: 
 
 function PaymentBox({ order }: { order: AdminOrder }) {
   const s = order.paymentStatus
+  const usedBalance = order.balanceUsed ?? 0
+  const due = dueOf(order.total, usedBalance)
   const text = s === 'awaiting_shipping_cost' || (s === 'cod' && order.shipping.cost === null) ? `Pembeli memilih ${order.shipping.name}; isi ongkos kirimnya supaya pembeli bisa membayar.`
-    : s === 'confirmable' && !order.payments.some((p) => p.status === 'pending') ? 'Pembayaran online masuk, tetapi jumlahnya tidak sama dengan total order. Lihat Riwayat, lalu tandai terbayar atau hubungi pembeli.'
+    : s === 'confirmable' && !order.payments.some((p) => p.status === 'pending') ? `Pembayaran online masuk, tetapi jumlahnya tidak sama dengan ${usedBalance > 0 ? 'sisa bayar' : 'total order'}. Lihat Riwayat, lalu tandai terbayar atau hubungi pembeli.`
     : s === 'confirmable' ? 'Pembeli sudah mengirim konfirmasi pembayaran. Cek mutasi rekening, lalu konfirmasi atau tolak.'
-    : s === 'unpaid' ? `Menunggu ${order.paymentMethod === 'online' ? 'pembayaran online' : 'transfer'} ${order.total === null ? '' : rupiah(order.total)}${order.expiresAt ? `, expired ${time.format(new Date(order.expiresAt))}` : ''}.`
-    : s === 'cod' ? `Dibayar saat barang diterima${order.total === null ? '' : ` (${rupiah(order.total)})`}.`
+    : s === 'unpaid' ? `Menunggu ${order.paymentMethod === 'online' ? 'pembayaran online' : 'transfer'} ${due === null ? '' : rupiah(due)}${order.expiresAt ? `, expired ${time.format(new Date(order.expiresAt))}` : ''}.`
+    : s === 'cod' ? `Dibayar saat barang diterima${due === null ? '' : ` (${rupiah(due)})`}.`
     : s === 'paid' ? `Dibayar${order.paidAt ? ` ${time.format(new Date(order.paidAt))}` : ''}.`
     : null
   return <section className="space-y-3 rounded-xl border bg-card p-4">
@@ -160,6 +162,9 @@ function PaymentBox({ order }: { order: AdminOrder }) {
 
 function Items({ order }: { order: AdminOrder }) {
   const refunds = order.items.reduce((sum, i) => sum + (i.refund?.amount ?? 0), 0)
+  const usedBalance = order.balanceUsed ?? 0
+  const due = dueOf(order.total, usedBalance)
+  const closedBalance = isBalanceClosed(order.paymentStatus, order.balanceState)
   const lines: [string, ReactNode][] = [
     ['Subtotal', rupiah(order.subtotal)],
     [order.shipping.pickup ? 'Ambil di Toko' : `Ongkos kirim (${order.shipping.name})`, order.shipping.cost === null ? 'Menunggu ongkir' : rupiah(order.shipping.cost)],
@@ -191,6 +196,12 @@ function Items({ order }: { order: AdminOrder }) {
       <dl className="space-y-1.5 border-t px-4 py-3 text-sm">
         {lines.map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="tabular-nums">{value}</dd></div>)}
         <div className="flex justify-between gap-4 border-t pt-2 font-semibold"><dt>Total</dt><dd className="tabular-nums">{order.total === null ? 'Menunggu ongkir' : rupiah(order.total)}</dd></div>
+        {usedBalance > 0 && (closedBalance
+          ? <div className="flex justify-between gap-4 text-muted-foreground"><dt>Saldo dikembalikan</dt><dd className="tabular-nums">{rupiah(usedBalance)}</dd></div>
+          : <>
+            <div className="flex justify-between gap-4 text-primary"><dt>Saldo dipakai{order.balanceState === 'returned' ? ' (dikembalikan)' : ''}</dt><dd className="tabular-nums">−{rupiah(usedBalance)}</dd></div>
+            <div className="flex justify-between gap-4 font-semibold"><dt>Sisa bayar</dt><dd className="tabular-nums">{due === null ? '–' : rupiah(due)}</dd></div>
+          </>)}
         {refunds > 0 && <div className="flex justify-between gap-4 text-destructive"><dt>Refund produk</dt><dd className="tabular-nums">−{rupiah(refunds)}</dd></div>}
       </dl>
     </TabsContent>
@@ -214,12 +225,14 @@ function Items({ order }: { order: AdminOrder }) {
 
 function Payments({ order }: { order: AdminOrder }) {
   const STATUS = { pending: 'Menunggu dicek', accepted: 'Diterima', rejected: 'Ditolak' }
+  const usedBalance = order.balanceUsed ?? 0
+  const due = dueOf(order.total, usedBalance)
   return <Box title="Konfirmasi Pembayaran dari Pembeli">
     <ul className="space-y-4">
       {order.payments.map((p, index) => <li key={index} className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[1fr_auto]">
         <dl className="grid grid-cols-[8rem_1fr] gap-y-1">
           <dt className="text-muted-foreground">Waktu Transfer</dt><dd>{p.transferDate}</dd>
-          <dt className="text-muted-foreground">Jumlah</dt><dd className={cn('tabular-nums', order.total !== null && p.amount !== order.total && 'font-medium text-destructive')}>{rupiah(p.amount)}{order.total !== null && p.amount !== order.total && ` (total ${rupiah(order.total)})`}</dd>
+          <dt className="text-muted-foreground">Jumlah</dt><dd className={cn('tabular-nums', due !== null && p.amount !== due && 'font-medium text-destructive')}>{rupiah(p.amount)}{due !== null && p.amount !== due && ` (${usedBalance > 0 ? 'sisa bayar' : 'total'} ${rupiah(due)})`}</dd>
           <dt className="text-muted-foreground">Akun Tujuan</dt><dd>{p.toBank} {p.toNumber} a.n. {p.toName}</dd>
           <dt className="text-muted-foreground">Akun Asal</dt><dd>{p.fromBank} a.n. {p.fromName}</dd>
           <dt className="text-muted-foreground">Status</dt><dd>{STATUS[p.status]} · dikirim {time.format(new Date(p.at))}</dd>

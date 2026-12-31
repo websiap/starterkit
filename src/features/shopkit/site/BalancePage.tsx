@@ -56,22 +56,27 @@ export function BalancePage({ initial }: { initial: StoreBalanceView }) {
         ? <p className="text-sm text-muted-foreground">Belum ada catatan saldo.</p>
         : <>
           <ul className="divide-y">
-            {data.history.items.map((h) => <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  {BALANCE_KIND_LABELS[h.kind] ?? h.kind}
-                  {h.orderNumber && <span className="font-normal text-muted-foreground"> · #{h.orderNumber}</span>}
-                </p>
-                {h.reason && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
-                <p className="text-xs text-muted-foreground">{time.format(new Date(h.at))}</p>
-              </div>
-              <div className="shrink-0 text-right tabular-nums">
-                <p className={h.delta > 0 ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'font-semibold text-destructive'}>
-                  {h.delta > 0 ? `+${rupiah(h.delta)}` : `−${rupiah(Math.abs(h.delta))}`}
-                </p>
-                <p className="text-xs text-muted-foreground">Saldo {rupiah(h.after)}</p>
-              </div>
-            </li>)}
+            {data.history.items.map((h) => {
+              const dupReason = !!h.orderNumber && (h.reason === `Pembayaran pesanan #${h.orderNumber}` || h.reason === `Pembayaran ulang pesanan #${h.orderNumber}`)
+              return <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">
+                    {BALANCE_KIND_LABELS[h.kind] ?? h.kind}
+                    {h.orderNumber && <> · {h.orderUrl
+                      ? <a href={h.orderUrl} className="font-normal text-primary hover:underline">#{h.orderNumber}</a>
+                      : <span className="font-normal text-muted-foreground">#{h.orderNumber}</span>}</>}
+                  </p>
+                  {h.reason && !dupReason && <p className="wrap-anywhere text-xs text-muted-foreground">{h.reason}</p>}
+                  <p className="text-xs text-muted-foreground">{time.format(new Date(h.at))}</p>
+                </div>
+                <div className="shrink-0 text-right tabular-nums">
+                  <p className={h.delta > 0 ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'font-semibold text-destructive'}>
+                    {h.delta > 0 ? `+${rupiah(h.delta)}` : `−${rupiah(Math.abs(h.delta))}`}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Saldo {rupiah(h.after)}</p>
+                </div>
+              </li>
+            })}
           </ul>
           {(data.history.page > 1 || data.history.hasMore) && <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
             <span>Halaman {formatNumber(data.history.page)}</span>

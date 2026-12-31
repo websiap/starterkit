@@ -525,6 +525,33 @@ Complete read-only classification of `shopkit_orders.total` readers in `src/feat
 - **Every order end returning held balance (`returnOrderBalance`, idempotent by `balance_state`):** `cancelOrder` (`orders.ts`), `paymentAction('reject')` & `paymentAction('expire')` (`order-admin.ts`), `expireDue` (`expiry.ts`), `shippingAction('return_received')` for unpaid COD (`order-admin.ts`). Customer deletion refused while any order has `balance_state = 'held'`. No `DELETE FROM shopkit_orders` in app code.
 - **16i temporary guards:** `refund`, `refund_item`, `total`, `method`, and `editOrder` refuse orders with `balance_used > 0 && balance_state === 'held'` (`409`: `"Order yang memakai saldo belum bisa diubah atau direfund di versi ini."`).
 
+## 16h. Sisa bayar on every screen
+
+Single pure helpers in `payment.ts`: `dueOf(total, balanceUsed)`, `effectivePaymentMethod(method, balanceFull)`, `refundableTotalOf(total, balanceUsed, balanceState)`, and `isBalanceClosed(paymentStatus, balanceState)` (true when `balanceState === 'returned'` and status is `cancelled`/`rejected`/`expired`/`failed`/`refunded`).
+
+### Decision for `{{ order_price }}`, `{{ balance_used }}`, and `{{ amount_due }}`
+
+| Use | Value | Why |
+|---|---|---|
+| `{{ order_price }}` | Full order total (`orders.total`) | Preserves meaning for existing shop-saved email & WhatsApp templates (SPEC Decision 5 & line 908). |
+| `{{ balance_used }}` | `rupiah(order.balanceUsed ?? 0)` | Lets shops display balance paid directly in custom templates. |
+| `{{ amount_due }}` | `rupiah(dueOf(order.total, order.balanceUsed ?? 0))` | Lets shops display Sisa bayar directly in custom templates (equals `order_price` when no balance was used). |
+| Balance off / `balanceUsed === 0` | Unchanged (`renderTemplate`) | Byte-for-byte identical to `0.3.1`. |
+| Shop template already contains `{{ amount_due }}` | Unchanged (`renderTemplate`) | Shop explicitly chose how to lay out the numbers. |
+| Default `order_expiring`, `order_unpaid`, `staff_payment_report`, WA `Info Pembayaran` when `balanceUsed > 0` | Rewrites `"sebesar {{ order_price }}"` -> `"sebesar {{ amount_due }} (total {{ order_price }}, saldo dipakai {{ balance_used }})"` (and staff report `"({{ order_price }})"`) | Prompts always ask for Sisa bayar, never the full total. |
+| Any other order email / shop-edited template using `{{ order_price }}` (or summary email) when `balanceUsed > 0` without `{{ amount_due }}` | Appends `Saldo dipakai` + `Sisa bayar` (or `Saldo dikembalikan` when closed, or `dibayar penuh dengan saldo` when full) under `Total:` or before sign-off | Keeps `{{ order_price }}` as full total while preventing buyers, couriers, or staff from paying/collecting the wrong amount. |
+
+### Screen, report, export, and browser-found fixes
+
+- **Admin order detail (`OrderDetail.tsx`):** `PaymentBox` waiting/COD/confirmable-mismatch texts use `dueOf`; totals box adds `Saldo dipakai` + `Sisa bayar` (or `Saldo dikembalikan` when `isBalanceClosed`); payment report comparison compares against `dueOf`.
+- **Admin order list (`OrderList.tsx`):** keeps full `order.total`; adds compact note (`Sisa Rp…`, `Dibayar saldo`, or `Saldo Rp… dikembalikan`) when `balance_used > 0`. Zero extra rows read.
+- **Print (`print.tsx`):** Invoice and Thermal show `Saldo dipakai` + `Sisa bayar` (or `Saldo dikembalikan` when closed); unpaid transfer shows `Sisa yang harus ditransfer`; COD packing slip (`Slip`) prints `COD — Tagih: Rp…` with `dueOf` (prepaid slips still print no price).
+- **Confirmation (`invoice/[number].tsx`, `InvoiceActions.tsx`):** already seeds default form amount with `dueOf`; mismatch text now says `sisa bayar pesanan` when `balanceUsed > 0`; closed returned-balance orders show `Saldo dikembalikan` and NO `Sisa bayar`.
+- **Sales report & Home (`report.ts`, `reports.ts`, `SalesReport.tsx`, `Home.tsx`):** full `total` unchanged whether paid by money or balance; adds `balanceUsed` (`CASE WHEN balance_state = 'held' THEN balance_used ELSE 0 END`) in the same SQL query (**0 extra rows read**). `REPORT_METHOD_LABELS` adds `balance: 'Saldo'`.
+- **CSV export (`exports.ts`):** exact 27 columns of `0.3.1` when balance is off and unused; appends `Saldo Dipakai` and `Sisa Bayar` (null when closed) at the END when balance is on or used; `Metode` uses `effectivePaymentMethod`.
+- **Browser fixes (a–e):** (a) `balance_returned` (`Saldo dikembalikan`) and `balance_reclaimed` (`Saldo dipakai ulang`) added to `ORDER_EVENT_LABELS`, guarded by source-scan test; (b) `isBalanceClosed` on invoice/print/export; (c) `/akun/saldo` links `#orderNumber` to `/invoice/<number>?s=<secret>` and hides duplicate auto-generated `Pembayaran pesanan #…` reason; (d) `"Ijinkan"` -> `"Izinkan"` in `settings.ts` and `BalanceSettings.tsx`; (e) storefront footer year in `Document.tsx` uses `dayIn(Date.now(), general.timezone).slice(0, 4)`.
+- **Measured costs (`order-balance-screens.test.ts`, 34 orders):** `salesReport` = `283 read`, `homeFigures` = `236 read`, `listOrders` = `88 read` (zero extra queries or rows added by 16h; `balance.test.ts` at 5k customers unchanged at `46`/`36`/`15`/`16/14`/`60,003`).
+
 ## Later steps
 
 Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.

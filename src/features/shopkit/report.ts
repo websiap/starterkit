@@ -1,7 +1,7 @@
 // Laporan Penjualan: the query, the answer, and the labels. Pure: shared by the admin page, the routes, and the
 // Durable Object (reports.ts).
 import type { DeliverySetup } from './shipping'
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from './payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, type DisplayPaymentMethod } from './payment'
 
 /** Data (Berdu's): Produk dikurangi Diskon / Harga Total / Laba dikurangi Diskon / Jumlah Order. */
 export type ReportData = 'products' | 'total' | 'profit' | 'orders'
@@ -16,8 +16,8 @@ export type ReportShipping = 'all' | 'unshipped' | 'shipped' | 'delivered' | 're
 export const REPORT_SHIPPING_LABELS: Record<ReportShipping, string> = {
   all: 'Semua', unshipped: 'Belum Dikirim', shipped: 'Terkirim', delivered: 'Semua Sampai', returned: 'Retur',
 }
-export type ReportMethod = 'all' | PaymentMethod
-export const REPORT_METHOD_LABELS: Record<ReportMethod, string> = { all: 'Semua metode', ...PAYMENT_METHOD_LABELS }
+export type ReportMethod = 'all' | DisplayPaymentMethod
+export const REPORT_METHOD_LABELS: Record<ReportMethod, string> = { all: 'Semua metode', ...DISPLAY_PAYMENT_METHOD_LABELS }
 
 /** Payment statuses that count as a failed order, left out of "Semua kecuali gagal" and of Home's sales. */
 export const FAILED_STATUSES = ['failed', 'rejected', 'cancelled', 'expired', 'refunded'] as const
@@ -40,7 +40,7 @@ export type SalesReport = {
   /** Days, or months when the period is longer than 62 days. */
   bucket: 'day' | 'month'
   series: ReportPoint[]
-  totals: { value: number; orders: number; qty: number; total: number; products: number; profit: number }
+  totals: { value: number; orders: number; qty: number; total: number; products: number; profit: number; balanceUsed: number }
   byProduct: ReportRow[]; byVariation: ReportRow[]; byCustomer: ReportRow[]; byProvince: ReportRow[]
 }
 
@@ -97,8 +97,8 @@ export const provinceOf = (regionLabel: string) => regionLabel.split(',').at(-1)
 
 /** Home's figures. */
 export type HomeFigures = {
-  today: { total: number; orders: number }
-  week: { total: number; orders: number }
+  today: { total: number; orders: number; balanceUsed: number }
+  week: { total: number; orders: number; balanceUsed: number }
   needs: { confirmable: number; unshipped: number; refund: number }
 }
 /** The figures a staff account may see; null for the others. */

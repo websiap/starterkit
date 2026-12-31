@@ -98,10 +98,11 @@ function Report({ product }: { product: string | null }) {
     {error ? <EmptyState title="Laporan tidak bisa dimuat" description={error.message} />
       : !report ? <div className="grid place-items-center py-16 text-muted-foreground"><Loader2 className="animate-spin" /></div>
       : <div className={cn('space-y-6 transition-opacity', isFetching && 'opacity-60')}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={cn('grid gap-3 sm:grid-cols-2', !product && report.totals.balanceUsed > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
           <Stat label={REPORT_DATA_LABELS[data]} value={fmt(report.totals.value)} strong />
           <Stat label="Order" value={formatNumber(report.totals.orders)} note={`${formatNumber(report.totals.qty)} barang`} />
           <Stat label={product ? 'Penjualan produk' : 'Harga Total'} value={rupiah(report.totals.total)} note={product ? 'Setelah diskon' : 'Termasuk ongkir dan kode unik'} />
+          {!product && report.totals.balanceUsed > 0 && <Stat label="Dibayar dengan saldo" value={rupiah(report.totals.balanceUsed)} note="Termasuk dalam Harga Total" />}
           {allowed('product.cost') && <Stat label="Laba dikurangi Diskon" value={rupiah(report.totals.profit)} note="Dari barang yang punya harga modal" />}
         </div>
         <section className="space-y-3 rounded-xl border bg-card p-4">

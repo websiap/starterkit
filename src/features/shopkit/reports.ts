@@ -19,7 +19,7 @@ const SHIPPING_WHERE: Record<ReportQuery['shipping'], string> = {
 }
 
 type OrderRow = {
-  id: number; created_at: number; subtotal: number; discount: number; total: number | null; shipping_cost: number | null; name: string; email: string
+  id: number; created_at: number; subtotal: number; discount: number; total: number | null; shipping_cost: number | null; balance_used: number; name: string; email: string
   region_label: string; pickup: number; customer_code: string | null; customer_name: string | null; shipping_off: number; gone: number; given_back: number
 }
 type ItemRow = { order_id: number; product_code: string | null; name: string; variant: string; price: number; cost: number | null; qty: number }
@@ -32,7 +32,8 @@ export function salesReport(sql: SqlStorage, query: ReportQuery): SalesReport {
   const where = `o.created_at >= ? AND o.created_at < ? AND ${PAYMENT_WHERE[query.payment]} AND ${SHIPPING_WHERE[query.shipping]}
     ${query.method === 'all' ? '' : `AND ${ORDER_METHOD_SQL} = '${query.method}'`} ${query.label === null ? '' : `AND ${hasLabelSql('o.id')}`}`
   const args = query.label === null ? [start, end] : [start, end, query.label]
-  const orders = sql.exec<OrderRow>(`SELECT o.id, o.created_at, o.subtotal, o.discount, o.total, o.shipping_cost, o.name, o.email, o.region_label, o.pickup,
+  const orders = sql.exec<OrderRow>(`SELECT o.id, o.created_at, o.subtotal, o.discount, o.total, o.shipping_cost,
+      CASE WHEN o.balance_state = 'held' THEN o.balance_used ELSE 0 END AS balance_used, o.name, o.email, o.region_label, o.pickup,
       c.code AS customer_code, trim(c.first_name || ' ' || c.last_name) AS customer_name,
       (SELECT coalesce(sum(d.amount), 0) FROM shopkit_order_discounts d WHERE d.order_id = o.id AND d.shipping = 1) AS shipping_off,
       -- Products refunded on their own (a PO List's product the store did not make) are not sales.
@@ -60,7 +61,7 @@ export function salesReport(sql: SqlStorage, query: ReportQuery): SalesReport {
     row.value += query.data === 'orders' ? 0 : value
     groups[group].set(key, row)
   }
-  const totals = { value: 0, orders: 0, qty: 0, total: 0, products: 0, profit: 0 }
+  const totals = { value: 0, orders: 0, qty: 0, total: 0, products: 0, profit: 0, balanceUsed: 0 }
 
   for (const o of orders) {
     const all = byOrder.get(o.id) ?? []
@@ -79,6 +80,7 @@ export function salesReport(sql: SqlStorage, query: ReportQuery): SalesReport {
     const value = { products, total, profit, orders: 1 }[query.data]
     const qty = lines.reduce((s, i) => s + i.qty, 0)
     totals.value += value; totals.orders++; totals.qty += qty; totals.total += total; totals.products += products; totals.profit += profit
+    if (!query.product) totals.balanceUsed += o.balance_used
     const point = series.get(keyOf(o.created_at))
     if (point) { point.value += value; point.orders++ }
     for (const i of priced) {
@@ -98,7 +100,7 @@ export function salesReport(sql: SqlStorage, query: ReportQuery): SalesReport {
   return {
     query, bucket,
     series: [...series.values()].map((p) => ({ ...p, value: Math.round(p.value) })),
-    totals: { ...totals, value: Math.round(totals.value), total: Math.round(totals.total), products: Math.round(totals.products), profit: Math.round(totals.profit) },
+    totals: { ...totals, value: Math.round(totals.value), total: Math.round(totals.total), products: Math.round(totals.products), profit: Math.round(totals.profit), balanceUsed: Math.round(totals.balanceUsed) },
     byProduct: rows('byProduct'), byVariation: rows('byVariation'), byCustomer: rows('byCustomer'), byProvince: rows('byProvince'),
   }
 }
@@ -109,9 +111,13 @@ export function homeFigures(sql: SqlStorage, now = Date.now()): HomeFigures {
   const today = dayIn(now, timeZone)
   // The week starts on Monday, as in Indonesia's calendars.
   const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7
-  const sales = (fromDay: string) => sql.exec<{ total: number; orders: number }>(`SELECT coalesce(sum(coalesce(total, subtotal - discount + coalesce(shipping_cost, 0))
-      - (SELECT coalesce(sum(refund_amount), 0) FROM shopkit_order_items i WHERE i.order_id = o.id)), 0) AS total, count(*) AS orders
-    FROM shopkit_orders o WHERE created_at >= ? AND ${PAYMENT_WHERE.valid}`, dayStart(fromDay, timeZone)).one()
+  const sales = (fromDay: string) => {
+    const r = sql.exec<{ total: number; orders: number; balance_used: number }>(`SELECT coalesce(sum(coalesce(total, subtotal - discount + coalesce(shipping_cost, 0))
+        - (SELECT coalesce(sum(refund_amount), 0) FROM shopkit_order_items i WHERE i.order_id = o.id)), 0) AS total, count(*) AS orders,
+        coalesce(sum(CASE WHEN balance_state = 'held' THEN balance_used ELSE 0 END), 0) AS balance_used
+      FROM shopkit_orders o WHERE created_at >= ? AND ${PAYMENT_WHERE.valid}`, dayStart(fromDay, timeZone)).one()
+    return { total: r.total, orders: r.orders, balanceUsed: r.balance_used }
+  }
   const count = (where: string) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM shopkit_orders WHERE ${where}`).one().n
   return {
     today: sales(today), week: sales(addDays(today, -weekday)),

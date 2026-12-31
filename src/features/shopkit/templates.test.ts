@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdminOrder } from './order'
-import { orderVariables, renderTemplate, type TemplateContext } from './templates'
+import { orderVariables, renderOrderTemplate, renderTemplate, type TemplateContext } from './templates'
 
 describe('renderTemplate', () => {
   it('fills {{ variable }} with or without spaces and leaves unknown names as typed', () => {
@@ -70,5 +70,25 @@ describe('orderVariables', () => {
       shipping_province: '', shipping_address: '', discounts: '', discounts_total: 'Rp0', products_minus_discounts: 'Rp100.000',
       tracking_code: 'JT002', tracking_code_courier: 'J&T', tracking_link: 'https://contoh.id/2', weight: '0,5 kg', staff_name: '',
     })
+  })
+
+  it('adds balance_used and amount_due while keeping order_price as the full total', () => {
+    const partial = order({ total: 60_000, balanceUsed: 20_000, balanceState: 'held', balanceFull: false, amountDue: 40_000 })
+    const vars = orderVariables(partial, ctx)
+    expect(vars.order_price).toBe('Rp60.000')
+    expect(vars.balance_used).toBe('Rp20.000')
+    expect(vars.amount_due).toBe('Rp40.000')
+
+    // Balance off / unused stays identical to renderTemplate
+    const noBal = order({ total: 60_000, balanceUsed: 0, balanceState: 'none' })
+    const tpl = 'Total: {{ order_price }}\n\nSalam,\n{{ store_name }}'
+    expect(renderOrderTemplate(tpl, orderVariables(noBal, ctx), noBal, 'order_invoice')).toBe(renderTemplate(tpl, orderVariables(noBal, ctx)))
+
+    // Shop-edited template with {{ amount_due }} is left untouched
+    const optIn = 'Bayar {{ amount_due }} saja.'
+    expect(renderOrderTemplate(optIn, vars, partial, 'order_unpaid')).toBe('Bayar Rp40.000 saja.')
+
+    // Shop-edited template with {{ order_price }} only gets Saldo dipakai + Sisa bayar
+    expect(renderOrderTemplate('Transfer {{ order_price }} ya.', vars, partial, 'order_unpaid')).toBe('Transfer Rp60.000 ya.\n\nSaldo dipakai: Rp20.000\nSisa bayar: Rp40.000')
   })
 })

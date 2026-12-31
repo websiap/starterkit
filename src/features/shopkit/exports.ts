@@ -4,7 +4,7 @@ import { getSetting } from '@/features/settings/server'
 import type { Product } from './contract'
 import { dayStart } from './report'
 import { ADMIN_PAYMENT_LABELS, SHIPPING_STATUS_LABELS, type PaymentStatus } from './order'
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from './payment'
+import { DISPLAY_PAYMENT_METHOD_LABELS, dueOf, effectivePaymentMethod, isBalanceClosed, type PaymentMethod } from './payment'
 import { hasLabelSql, orderLabelsSql } from './labels'
 import { hasPreorderSql, readyOf } from './preorder'
 import { orderReadyLabel } from './format'
@@ -157,6 +157,7 @@ function ordersTable(sql: SqlStorage, filter: ExportFilter): Table {
   if (filter.label !== null) { where.push(hasLabelSql('o.id')); args.push(filter.label) }
   if (filter.preorder) where.push(hasPreorderSql('o.id'))
   type Row = { id: number; number: string; created_at: number; payment_status: PaymentStatus; shipping_status: string; payment_method: PaymentMethod
+    balance_used: number; balance_state: 'none' | 'held' | 'returned'; balance_full: number
     name: string; email: string; phone: string; address: string; region_label: string; postal_code: string; pickup: number; shipping_name: string
     subtotal: number; discount: number; shipping_cost: number | null; unique_code: number; total: number | null; refund_amount: number | null; items_refund: number | null
     note: string; staff_note: string; dropship_name: string | null; customer: string | null; items: string | null; qty: number | null; resi: string | null; labels: string | null
@@ -172,13 +173,15 @@ function ordersTable(sql: SqlStorage, filter: ExportFilter): Table {
         JOIN shopkit_label_sets ls ON ls.id = st.set_id) AS labels
     FROM shopkit_orders o LEFT JOIN shopkit_customers c ON c.id = o.customer_id WHERE ${where.map((w) => `(${w})`).join(' AND ')} ORDER BY o.id DESC LIMIT 50000`, ...args).toArray()
   const time = timeFormat(timeZone)
+  const includeBalance = getSetting(sql, 'shopkit.balance') === true || rows.some((o) => o.balance_used > 0)
   return {
     header: ['Nomor', 'Waktu Order', 'Status Pembayaran', 'Status Pengiriman', 'Metode', 'Nama', 'Email', 'Telepon', 'Alamat', 'Kecamatan, Kota, Provinsi',
       'Kode Pos', 'Kurir', 'Resi', 'Barang', 'Jumlah Barang', 'Pre Order', 'Subtotal', 'Diskon', 'Ongkir', 'Kode Unik', 'Total', 'Refund', 'Dropshipper', 'Catatan',
-      'Catatan Staf', 'Kode Pelanggan', 'Label'],
+      'Catatan Staf', 'Kode Pelanggan', 'Label', ...(includeBalance ? ['Saldo Dipakai', 'Sisa Bayar'] : [])],
     rows: rows.map((o) => [o.number, time.format(new Date(o.created_at)), ADMIN_PAYMENT_LABELS[o.payment_status], SHIPPING_STATUS_LABELS[o.shipping_status as keyof typeof SHIPPING_STATUS_LABELS] ?? o.shipping_status,
-      PAYMENT_METHOD_LABELS[o.payment_method], o.name, o.email, o.phone, o.pickup ? '' : o.address, o.pickup ? 'Ambil di Toko' : o.region_label, o.pickup ? '' : o.postal_code,
+      DISPLAY_PAYMENT_METHOD_LABELS[effectivePaymentMethod(o.payment_method, o.balance_full)], o.name, o.email, o.phone, o.pickup ? '' : o.address, o.pickup ? 'Ambil di Toko' : o.region_label, o.pickup ? '' : o.postal_code,
       o.shipping_name, o.resi ?? '', o.items ?? '', o.qty ?? 0, preorderCell(readyOf(o.preorder_days, o.preorder_date, o.paid_at, timeZone)), o.subtotal, o.discount, o.shipping_cost, o.unique_code, o.total, o.refund_amount === null && o.items_refund === null ? null : (o.refund_amount ?? 0) + (o.items_refund ?? 0), o.dropship_name ?? '',
-      o.note, o.staff_note, o.customer ?? '', o.labels ?? '']),
+      o.note, o.staff_note, o.customer ?? '', o.labels ?? '',
+      ...(includeBalance ? [o.balance_used, isBalanceClosed(o.payment_status, o.balance_state) ? null : dueOf(o.total, o.balance_used)] : [])]),
   }
 }

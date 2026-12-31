@@ -571,8 +571,8 @@ export function storeBalance(sql: SqlStorage, sessionHash: string | null, page =
   if (!enabled && amount <= 0) return null
   const validUntil = amount > 0 ? (bal?.valid_until ?? null) : null
   const safePage = Math.max(1, Math.floor(page))
-  const rows = sql.exec<{ id: number; delta: number; after: number; kind: BalanceEntryKind; order_number: string | null; reason: string; at: number }>(
-    `SELECT e.id, e.delta, e.after, e.kind, o.number AS order_number, e.reason, e.at
+  const rows = sql.exec<{ id: number; delta: number; after: number; kind: BalanceEntryKind; order_number: string | null; order_secret: string | null; reason: string; at: number }>(
+    `SELECT e.id, e.delta, e.after, e.kind, o.number AS order_number, o.secret AS order_secret, e.reason, e.at
      FROM shopkit_balance_entries e
      LEFT JOIN shopkit_orders o ON o.id = e.order_id
      WHERE e.customer_id = ?
@@ -593,6 +593,7 @@ export function storeBalance(sql: SqlStorage, sessionHash: string | null, page =
         after: r.after,
         kind: r.kind,
         orderNumber: r.order_number,
+        orderUrl: r.order_number && r.order_secret ? `/invoice/${encodeURIComponent(r.order_number)}?s=${r.order_secret}` : null,
         reason: r.reason,
         at: r.at,
       })),

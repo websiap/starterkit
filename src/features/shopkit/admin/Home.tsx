@@ -47,8 +47,8 @@ export default function Home() {
     {figures?.delivery && <DeliveryNotice setup={figures.delivery} />}
     {!seesProducts && !seesOrders && !seesSales && waitingRedemptions === null && <p className="text-sm text-muted-foreground">Pilih menu di samping untuk mulai bekerja.</p>}
     {seesSales && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <Figure label="Penjualan hari ini" value={figures?.today ? rupiah(figures.today.total) : '…'} note={figures?.today && `${formatNumber(figures.today.orders)} order`} />
-      <Figure label="Penjualan minggu ini" value={figures?.week ? rupiah(figures.week.total) : '…'} note={figures?.week && `${formatNumber(figures.week.orders)} order sejak Senin`} />
+      <Figure label="Penjualan hari ini" value={figures?.today ? rupiah(figures.today.total) : '…'} note={figures?.today && `${formatNumber(figures.today.orders)} order${figures.today.balanceUsed > 0 ? ` · ${rupiah(figures.today.balanceUsed)} saldo` : ''}`} />
+      <Figure label="Penjualan minggu ini" value={figures?.week ? rupiah(figures.week.total) : '…'} note={figures?.week && `${formatNumber(figures.week.orders)} order sejak Senin${figures.week.balanceUsed > 0 ? ` · ${rupiah(figures.week.balanceUsed)} saldo` : ''}`} />
       <Link to="/admin/report/sales" className="flex items-center justify-between rounded-xl border bg-card p-4 text-sm font-medium hover:bg-muted/50 lg:col-span-2">
         Lihat Laporan Penjualan<ChevronRight className="size-4 text-muted-foreground" /></Link>
     </div>}
