@@ -19,7 +19,8 @@ Rewrite this file (replace, do not append) at the end of every session and whene
    - A bell pattern has up to 24 entries a day (now 16): a boarding school goes from dawn to night.
    - "Mulai dari" when generating: an empty timetable, or a draft whose locked lessons and other classes stay.
    - "Keluarkan ..., taruh di sini" on a refused place: the lessons in the way go back to the tray.
-2. Phase 3: data.
+2. The same for the findings in [`REVIEW.md`](REVIEW.md): faults of the prototype, what the guided page misses, and what SPEC does not have.
+3. Phase 3: data.
 
 ## What exists
 

@@ -115,7 +115,8 @@ function everything() {
 /** One class, teacher, or room: days across and the clock down, so lessons with other bells stand right too. */
 function one() {
   const own = list.filter((b) => view === 'class' ? b.lesson.classes.includes(who) : view === 'teacher' ? b.lesson.teachers.includes(who) : b.room === who)
-  const all = targets(), from = Math.min(...S.BELLS.map((b) => b.start)), to = Math.max(...S.BELLS.flatMap((b) => Object.values(b.days).flat().map((x) => x.end))), scale = 1.35, y = (m) => (m - from) * scale + 28
+  const used = view === 'class' ? [S.bellOf(who)] : [...new Set([...own, ...(picked ? [block(picked)] : [])].map((b) => S.bellOf(b.lesson.classes[0])))], bells = used.length ? used : S.BELLS // a class in the afternoon does not start at 07.00
+  const all = targets(), from = Math.min(...bells.map((b) => b.start)), to = Math.max(...bells.flatMap((b) => Object.values(b.days).flat().map((x) => x.end))), scale = 1.35, y = (m) => (m - from) * scale + 28
   const bell = view === 'class' ? S.bellOf(who) : null
   const box = (day, start, end) => `position:absolute;left:calc(38px + (100% - 38px) / ${WEEK.length} * ${WEEK.indexOf(day)} + 1px);width:calc((100% - 38px) / ${WEEK.length} - 2px);top:${y(start) + 1}px;height:${(end - start) * scale - 2}px`
   const no = view === 'teacher' ? S.teacher(who).no : []
