@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useRef, useState, type FormEvent } from 'react'
-import { PASSWORD_MIN, pinOf, secretLabel, secretWord, you } from '@/app.config'
+import { PASSWORD_MIN, pinOf, roleLabel, secretLabel, secretWord, you } from '@/app.config'
 import type { AuthRole } from '@/features/auth/contract'
 import { request } from '@/ui/shared'
 import { Button } from '@/ui/components/button'
@@ -69,7 +69,7 @@ export default function Password({ forced = false, login, role }: { forced?: boo
     <div>
       <h1 className="text-3xl font-semibold">{forced ? t('Buat {word} baru', { word }) : t('Ganti {word}', { word })}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{forced
-        ? you('Akun Anda masih memakai {word} sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan {word} baru.', 'Akunmu masih memakai {word} sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan {word} baru.', { word })
+        ? you('Akun Anda masih memakai {word} sementara dari {admin}. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan {word} baru.', 'Akunmu masih memakai {word} sementara dari {admin}. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan {word} baru.', { word, admin: roleLabel('admin') })
         : t('Setelah berhasil, masuk kembali dengan {word} baru.', { word })}</p>
     </div>
     <Card>
