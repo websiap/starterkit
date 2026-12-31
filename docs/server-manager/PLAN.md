@@ -60,7 +60,15 @@ Rules for every step:
 - [x] Agent side (agent 0.2.0): the agent keeps its shells while its own connection is down, and the relay resumes them after the hello (SPEC, "Terminal sessions"). Needs the new agent on every server.
 - [x] Agent: read-only mounts left out of the disk metrics.
 
+### 7. Per-grant Linux accounts and Perbarui agent (0.4.0)
+- [x] Per-grant Linux accounts (`servers_0005_linux_user`): ordinary account or explicit root per member per server; old grants stay root; account changes close running and resumable sessions immediately via `afterWrite`; claim and pending session must agree; capability-gated (`linux_user` in `hello.caps`) in both API and relay.
+- [x] Agent 0.3.0 (`agent/linuxuser.go`, `agent/session.go`): pure-Go `/etc/passwd`, `/etc/group`, `/etc/shadow` lookup (`CGO_ENABLED=0`), `SysProcAttr.Credential`, user-owned PTY (`0600`), clean env, `umask 0022`, privileged-group warning (`FRAME.info`), refusal reason in `exit`, verified as root in Docker.
+- [x] Per-server **Perbarui agent** (`servers_0006_agent_updates`, `FRAME.update`, `agent/update.go`): admin-only with `srv_reauth`, capability-gated (`self_update`), downloads only from config URL, verifies SHA-256 and `version`, atomic swap + `.prev` backup + systemd `Restart=on-failure`, automatic crash-loop/timeout rollback, verified end-to-end with real systemd in Docker.
+- [x] Upgrade test from `server-manager/v0.3.2` through both new migrations (`upgrade.test.ts`), release notes `## 0.4.0`.
+
 ## Log
+
+- 2026-12-31: Prepared `0.4.0` locally with agent `0.3.0` (per-grant Linux accounts + **Perbarui agent** button with rollback). Verified Worker tests, Go tests (including root PTY test in Docker), `agent:test-install`, real systemd self-update/rollback in Docker, and Playwright desktop/mobile browser checks on an isolated data copy.
 
 - 2026-12-30: Released `server-manager/v0.3.1` (`2fe053ff`). Terminals end at once when their login session or access is gone (`login_hash`, migration `servers_0004_login`, `afterWrite`); before, a disabled account kept its open root shells. History of deleted servers opens again for admins.
 

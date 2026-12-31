@@ -1,5 +1,21 @@
 Release notes, newest first: `scripts/lib/release-notes.ts` reads them into the installer package. Plain Indonesian, no Markdown markup.
 
+## 0.4.0
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.3.2.
+
+Akses lama yang sudah diberikan tetap memakai akun root. Agent baru (0.3.0) wajib dipasang ulang hanya di server yang memakai akun Linux biasa.
+
+- Admin kini bisa memilih akun Linux biasa yang sudah ada di server atau akun root untuk tiap member di tab Akses.
+- Pilihan pertama adalah akun Linux biasa. Akun root harus dipilih secara sengaja.
+- Tab Akses menyediakan perintah untuk membuat akun biasa tanpa kata sandi login.
+- Aplikasi tidak pernah membuat, mengubah, atau menghapus akun Linux di server.
+- Mengubah akun member langsung menutup semua sesi terminal mereka yang berjalan atau bisa dilanjutkan.
+- Aplikasi menolak membuka terminal akun biasa di agent lama agar tidak terbuka sebagai root.
+- Tab Akses memberi peringatan bila akun termasuk grup yang mudah naik ke root seperti sudo atau docker.
+- Nama akun tampil di kartu server, tab Akses, log perubahan, terminal, dan riwayat sesi.
+- Admin kini bisa memperbarui agent langsung dari halaman server dengan tombol Perbarui agent.
+- Tombol itu hanya muncul untuk agent versi 0.3.0 ke atas. Untuk mendapatkannya, jalankan perintah pemasangan manual sekali lagi di server. Ini tidak wajib bagi server yang tidak memakai akun biasa.
+
 ## 0.3.2
 Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.3.1.
 
