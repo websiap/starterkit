@@ -2,6 +2,7 @@
 // No Hono, no Response, no await between a check and the write that depends on it.
 
 import { decryptSecret, encryptSecret, settingsKeyUsable } from '@/features/settings/crypto'
+import type { AlertEvent } from '@/features/alerts/telegram'
 import {
   bucketStart,
   HISTORY_RANGES,
@@ -267,11 +268,54 @@ export function listSystems(sql: SqlStorage): AgentSystemRow[] {
   ).toArray()
 }
 
+export type AlertStateKind = 'down' | 'cpu' | 'mem' | 'disk'
+
+function readAlertState(sql: SqlStorage, systemId: number, kind: AlertStateKind): { active: number; since: string | null } {
+  return sql.exec<{ active: number; since: string | null }>(
+    'SELECT active, since FROM agents_alert_state WHERE system_id = ? AND kind = ?',
+    systemId,
+    kind,
+  ).toArray()[0] ?? { active: 0, since: null }
+}
+
+function setAlertState(sql: SqlStorage, systemId: number, kind: AlertStateKind, active: 0 | 1, since: string | null): void {
+  sql.exec(
+    `INSERT INTO agents_alert_state (system_id, kind, active, since)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(system_id, kind) DO UPDATE SET active = excluded.active, since = excluded.since`,
+    systemId,
+    kind,
+    active,
+    since,
+  )
+}
+
+function readThreshold(sql: SqlStorage, key: string): number {
+  const row = sql.exec<{ value: string }>('SELECT value FROM settings WHERE key = ?', key).toArray()[0]
+  if (!row) return 0
+  try {
+    const parsed: unknown = JSON.parse(row.value)
+    return typeof parsed === 'number' && Number.isFinite(parsed) && parsed > 0 && parsed <= 100 ? parsed : 0
+  } catch {
+    return 0
+  }
+}
+
+function clearDownAlertState(sql: SqlStorage, systemId: number, name: string, nowIso: string): AlertEvent | null {
+  const state = readAlertState(sql, systemId, 'down')
+  if (state.active !== 1) return null
+  setAlertState(sql, systemId, 'down', 0, null)
+  const sinceMs = state.since ? Date.parse(state.since) : NaN
+  const nowMs = Date.parse(nowIso)
+  const awayMs = Number.isFinite(sinceMs) && Number.isFinite(nowMs) ? Math.max(0, nowMs - sinceMs) : 0
+  return { kind: 'up', serverId: systemId, serverName: name, detail: { awayMs } }
+}
+
 export function recordHandshake(
   sql: SqlStorage,
   tokenHash: string,
   info: HandshakeInfo,
-): { ok: true; systemId: number; name: string } | { ok: false; error: 'not_found' | 'fingerprint_mismatch' } {
+): { ok: true; systemId: number; name: string; alerts: AlertEvent[] } | { ok: false; error: 'not_found' | 'fingerprint_mismatch' } {
   const row = findSystemByTokenHash(sql, tokenHash)
   if (!row) return { ok: false, error: 'not_found' }
   if (row.fingerprint && row.fingerprint !== info.fingerprint) {
@@ -289,7 +333,12 @@ export function recordHandshake(
     now,
     row.id,
   )
-  return { ok: true, systemId: row.id, name: row.name }
+  const alerts: AlertEvent[] = []
+  if (row.status === 'down') {
+    const recovery = clearDownAlertState(sql, row.id, row.name, now)
+    if (recovery) alerts.push(recovery)
+  }
+  return { ok: true, systemId: row.id, name: row.name, alerts }
 }
 
 export function updateSystemFacts(
@@ -401,6 +450,7 @@ export async function rotateToken(
     const hubKey = readHubKeyRow(sql)
     if (!hubKey) return { ok: false as const, error: SERVER_ERRORS.keyMissing, status: 503 as const }
 
+    sql.exec('DELETE FROM agents_alert_state WHERE system_id = ?', id)
     sql.exec(
       `UPDATE agents_systems
        SET token_hash = ?, fingerprint = NULL, status = 'pending', down_since = NULL
@@ -420,21 +470,23 @@ export function markSystemsDown(
   sql: SqlStorage,
   entries: DownReport[],
   downSinceIso = new Date().toISOString(),
-): Array<{ id: number; name: string }> {
+): { marked: Array<{ id: number; name: string }>; alerts: AlertEvent[] } {
   const seenById = new Map<number, string>()
   for (const entry of entries) {
     if (Number.isSafeInteger(entry.id) && entry.id > 0 && entry.lastSeenAt) {
       seenById.set(entry.id, entry.lastSeenAt)
     }
   }
-  if (seenById.size === 0) return []
+  if (seenById.size === 0) return { marked: [], alerts: [] }
   const ids = [...seenById.keys()]
   const placeholders = ids.map(() => '?').join(', ')
   const targets = sql.exec<{ id: number; name: string; last_seen_at: string | null }>(
     `SELECT id, name, last_seen_at FROM agents_systems WHERE status = 'up' AND id IN (${placeholders})`,
     ...ids,
   ).toArray()
-  if (targets.length === 0) return []
+  if (targets.length === 0) return { marked: [], alerts: [] }
+  const alerts: AlertEvent[] = []
+  const downSinceMs = Date.parse(downSinceIso)
   for (const target of targets) {
     const candidate = seenById.get(target.id)!
     // Never move last_seen_at backward if a newer timestamp is already recorded.
@@ -447,15 +499,22 @@ export function markSystemsDown(
       nextLastSeen,
       target.id,
     )
+    const prev = readAlertState(sql, target.id, 'down')
+    if (prev.active === 0) {
+      setAlertState(sql, target.id, 'down', 1, downSinceIso)
+      const lastSeenMs = Date.parse(nextLastSeen)
+      const awayMs = Number.isFinite(downSinceMs) && Number.isFinite(lastSeenMs) ? Math.max(0, downSinceMs - lastSeenMs) : 0
+      alerts.push({ kind: 'down', serverId: target.id, serverName: target.name, detail: { awayMs } })
+    }
   }
-  return targets.map(({ id, name }) => ({ id, name }))
+  return { marked: targets.map(({ id, name }) => ({ id, name })), alerts }
 }
 
 export function markSystemUp(
   sql: SqlStorage,
   systemId: number,
   atIso = new Date().toISOString(),
-): { ok: true; wasDown: boolean; name: string } | { ok: false; error: 'not_found' } {
+): { ok: true; wasDown: boolean; name: string; alerts: AlertEvent[] } | { ok: false; error: 'not_found' } {
   const row = findSystemById(sql, systemId)
   if (!row) return { ok: false, error: 'not_found' }
   const wasDown = row.status === 'down'
@@ -466,7 +525,12 @@ export function markSystemUp(
       systemId,
     )
   }
-  return { ok: true, wasDown, name: row.name }
+  const alerts: AlertEvent[] = []
+  if (wasDown) {
+    const recovery = clearDownAlertState(sql, systemId, row.name, atIso)
+    if (recovery) alerts.push(recovery)
+  }
+  return { ok: true, wasDown, name: row.name, alerts }
 }
 
 export function resetFingerprint(
@@ -484,16 +548,27 @@ export function flushHistory(
   rows: HistoryFlushRow[],
   lastSeenEntries: DownReport[] = [],
   purgeBeforeBucket: number | null = null,
-): { inserted: number; purged: number; lastSeenUpdated: number } {
+): { inserted: number; purged: number; lastSeenUpdated: number; alerts: AlertEvent[] } {
   return storage.transactionSync(() => {
     const sql = storage.sql
-    const existingIds = new Set(
-      sql.exec<{ id: number }>('SELECT id FROM agents_systems').toArray().map(r => r.id),
-    )
+    const existingRows = sql.exec<{ id: number; name: string }>('SELECT id, name FROM agents_systems').toArray()
+    const nameById = new Map(existingRows.map(r => [r.id, r.name]))
+    const thresholds = {
+      cpu: readThreshold(sql, 'alerts.cpuThreshold'),
+      mem: readThreshold(sql, 'alerts.memThreshold'),
+      disk: readThreshold(sql, 'alerts.diskThreshold'),
+    }
+    const alerts: AlertEvent[] = []
+    const nowIso = new Date().toISOString()
+
+    // Evaluate thresholds in chronological bucket order per server so hysteresis transitions
+    // happen deterministically and atomically with the history upsert.
+    const sortedRows = [...rows].sort((a, b) => a.bucket - b.bucket || a.systemId - b.systemId)
 
     let inserted = 0
-    for (const row of rows) {
-      if (!existingIds.has(row.systemId) || !Number.isFinite(row.bucket) || row.samples <= 0) continue
+    for (const row of sortedRows) {
+      const serverName = nameById.get(row.systemId)
+      if (!serverName || !Number.isFinite(row.bucket) || row.samples <= 0) continue
       sql.exec(
         `INSERT INTO agents_history (system_id, bucket, cpu, mem, dsk, tx, rx, load1, samples)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -516,11 +591,48 @@ export function flushHistory(
         Math.round(row.samples),
       )
       inserted += 1
+
+      const committed = sql.exec<{ cpu: number; mem: number; dsk: number }>(
+        'SELECT cpu, mem, dsk FROM agents_history WHERE system_id = ? AND bucket = ?',
+        row.systemId,
+        row.bucket,
+      ).toArray()[0]
+      if (!committed) continue
+
+      const checks: Array<{ kind: 'cpu' | 'mem' | 'disk'; high: 'cpu_high' | 'mem_high' | 'disk_high'; ok: 'cpu_ok' | 'mem_ok' | 'disk_ok'; value: number; threshold: number }> = [
+        { kind: 'cpu', high: 'cpu_high', ok: 'cpu_ok', value: committed.cpu, threshold: thresholds.cpu },
+        { kind: 'mem', high: 'mem_high', ok: 'mem_ok', value: committed.mem, threshold: thresholds.mem },
+        { kind: 'disk', high: 'disk_high', ok: 'disk_ok', value: committed.dsk, threshold: thresholds.disk },
+      ]
+      for (const check of checks) {
+        const state = readAlertState(sql, row.systemId, check.kind)
+        if (check.threshold <= 0) {
+          if (state.active === 1) setAlertState(sql, row.systemId, check.kind, 0, null)
+          continue
+        }
+        if (state.active === 0 && check.value >= check.threshold) {
+          setAlertState(sql, row.systemId, check.kind, 1, nowIso)
+          alerts.push({
+            kind: check.high,
+            serverId: row.systemId,
+            serverName,
+            detail: { value: check.value, threshold: check.threshold },
+          })
+        } else if (state.active === 1 && check.value <= check.threshold - 5) {
+          setAlertState(sql, row.systemId, check.kind, 0, null)
+          alerts.push({
+            kind: check.ok,
+            serverId: row.systemId,
+            serverName,
+            detail: { value: check.value, threshold: check.threshold },
+          })
+        }
+      }
     }
 
     let lastSeenUpdated = 0
     for (const entry of lastSeenEntries) {
-      if (!existingIds.has(entry.id) || !entry.lastSeenAt) continue
+      if (!nameById.has(entry.id) || !entry.lastSeenAt) continue
       const cursor = sql.exec(
         `UPDATE agents_systems
          SET last_seen_at = ?
@@ -538,7 +650,7 @@ export function flushHistory(
       purged = cursor.rowsWritten
     }
 
-    return { inserted, purged, lastSeenUpdated }
+    return { inserted, purged, lastSeenUpdated, alerts }
   })
 }
 
@@ -586,6 +698,7 @@ export function getHistory(
 export function deleteSystem(sql: SqlStorage, id: number): AgentSystemRow | null {
   const row = findSystemById(sql, id)
   if (!row) return null
+  sql.exec('DELETE FROM agents_alert_state WHERE system_id = ?', id)
   sql.exec('DELETE FROM agents_history WHERE system_id = ?', id)
   sql.exec('DELETE FROM agents_systems WHERE id = ?', id)
   return row

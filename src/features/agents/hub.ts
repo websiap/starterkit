@@ -4,6 +4,7 @@
 
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
+import { notifyEvents, type AlertEvent } from '@/features/alerts/telegram'
 import { base64ToBytes } from './crypto'
 import {
   addSampleToBucket,
@@ -329,6 +330,12 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     return pendingDown
   }
 
+  private dispatchAlerts(events: AlertEvent[]): void {
+    if (events.length === 0) return
+    // Fire outside the Db write lock via waitUntil so Telegram latency/failure never blocks polling.
+    this.ctx.waitUntil(notifyEvents(this.env, events))
+  }
+
   private async readPendingBuckets(): Promise<Record<string, PendingBucketEntry>> {
     return (await this.ctx.storage.get<Record<string, PendingBucketEntry>>(PENDING_BUCKETS_KEY)) ?? {}
   }
@@ -435,7 +442,8 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     const purgeBefore = shouldPurge ? currentBucket - HISTORY_RETENTION_SECONDS : null
 
     try {
-      await database(this.env).agentsFlushHistory(rows, lastSeenEntries, purgeBefore)
+      const result = await database(this.env).agentsFlushHistory(rows, lastSeenEntries, purgeBefore)
+      this.dispatchAlerts(result.alerts)
     } catch (err) {
       console.error('Failed to flush agents history; keeping buckets for retry:', err)
       return
@@ -694,7 +702,8 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     }
 
     if (toMarkDown.length > 0) {
-      await database(this.env).agentsMarkSystemsDown(toMarkDown, nowIso)
+      const result = await database(this.env).agentsMarkSystemsDown(toMarkDown, nowIso)
+      this.dispatchAlerts(result.alerts)
       for (const { socket } of staleOpenSockets) {
         const latest = attachmentOf(socket)
         if (latest && !latest.end) saveAttachment(socket, { ...latest, dn: true })
@@ -807,6 +816,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
       if (wasMarkedDown) {
         const recovered = await database(this.env).agentsMarkSystemUp(att.s, nowIso)
         if (recovered.ok) {
+          this.dispatchAlerts(recovered.alerts)
           const latest = attachmentOf(socket)
           if (latest && !latest.end) {
             const { dn: _up, ...rest } = latest
@@ -855,6 +865,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
       await this.scheduleNextAlarm(now)
       return
     }
+    this.dispatchAlerts(recorded.alerts)
 
     const latest = attachmentOf(socket)
     if (!latest || latest.end) return

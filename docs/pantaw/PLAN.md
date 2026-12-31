@@ -1,6 +1,6 @@
 # Pantaw: build plan
 
-Status: Phase 5, step 1 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: Phase 6, step 1 (2027-01-01). Requirements: [`SPEC.md`](SPEC.md). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 ## Execution rules
 
@@ -55,9 +55,9 @@ Exit: the server page lists the running containers. Tests: TC-12.
 
 ### 5. Alerts (`src/features/alerts/`, `agents`)
 
-- [ ] Copy the `alerts` plugin of `usecase/server-manager` (settings, `telegram.ts`, log, test page) and its tests; add the three thresholds.
-- [ ] `agents_alert_state`; Telegram down/recovery alerts using the status transitions from Phase 2; thresholds at each bucket boundary; sending never blocks collection.
-- [ ] Deleting a server and replacing its token clean up as the SPEC says.
+- [x] Copy the `alerts` plugin of `usecase/server-manager` (settings, `telegram.ts`, log, test page) and its tests; add the three thresholds.
+- [x] `agents_alert_state`; Telegram down/recovery alerts using the status transitions from Phase 2; thresholds at each bucket boundary; sending never blocks collection.
+- [x] Deleting a server and replacing its token clean up as the SPEC says.
 
 Exit: Telegram receives down, recovery, and threshold messages. Tests: TC-09, TC-10, TC-11.
 
@@ -87,4 +87,5 @@ Exit: the measured cost fits the Free Plan. Tests: TC-14.
 - 2027-01-01: Fixed Phase 2 down-detection bugs: reconcile orphaned `up` servers in `Db` after socket loss without close handshake (`agentsListUpSystems` once per DO wake-up, read-only, 3-min grace window), and update `last_seen_at` from the last report time when marking a server `down` (`2c1512106`).
 - 2027-01-01: Phase 3 complete (`agents_0003_history` `WITHOUT ROWID` in `rowlessTables`, durable `pendingBuckets` staging on close/replace/rollover with retry on failed flush, single `agentsFlushHistory` RPC per boundary refreshing `last_seen_at` and purging >30d daily, `GET /api/admin/servers/:id?range=24h|7d|30d`, dependency-free SVG `LineChart` preserving gaps, `/admin/servers/:id` page, TC-07 & TC-13 tests; `fbf2d13f4`).
 - 2027-01-01: Phase 4 complete (`AgentHub.fetchContainers` with 10 s timeout and transient per-request waiters, `GET /api/admin/servers/:id/containers`, **Container** section with **Muat ulang** on `/admin/servers/:id`, TC-12 test; `079507da2`).
-- 2027-01-01: Fixed `/admin/servers/:id` UI defects (HTML axis labels at crisp 11 px on 360 px, full `[now - range, now]` X-axis domain with time/date ticks, wrapping long values without ellipsis, tighter chart card spacing); verified in headless Chromium at 1280 and 360 px.
+- 2027-01-01: Fixed `/admin/servers/:id` UI defects (HTML axis labels at crisp 11 px on 360 px, full `[now - range, now]` X-axis domain with time/date ticks, wrapping long values without ellipsis, tighter chart card spacing); verified in headless Chromium at 1280 and 360 px (`1c3b18640`).
+- 2027-01-01: Phase 5 complete (`src/features/alerts/` with `alerts_log`, Telegram settings & 0–100 thresholds, `/admin/alerts`, `agents_0004_alert_state`, once-only down/recovery alerts including orphan socket loss, 5-point hysteresis on 10-min averages inside flush transaction, non-blocking `waitUntil` delivery with token redaction, TC-09/TC-10/TC-11 tests; Chromium checked at 1280 and 360 px).

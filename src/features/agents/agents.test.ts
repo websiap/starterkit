@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SELF, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { decryptSecret } from '@/features/settings/crypto'
 import { dumpChunks, ROWLESS_TABLES } from '@/features/backup/dump'
+import type { AlertsOverview } from '@/features/alerts/contract'
+import { alertsOn, saveAlerts, stubTelegram, TOKEN } from '@/features/alerts/test-kit'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { decodeCbor, encodeCbor } from './cbor'
 import { base64ToBytes, generateHubEd25519Keypair, sha256Hex, signEd25519, verifyEd25519 } from './crypto'
@@ -39,6 +41,7 @@ const mainDb = () => env.DB.get(env.DB.idFromName('main'))
 const mainHub = () => env.AGENT_HUB.getByName(HUB_NAME)
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await runInDurableObject(mainHub(), async (_, state) => {
     for (const socket of state.getWebSockets()) {
       try { socket.close(1000, 'test cleanup') } catch { /* already closed */ }
@@ -346,7 +349,7 @@ describe('TC-03: hub private key encryption & SETTINGS_KEY enforcement', () => {
     const names = await runInDurableObject(mainDb(), (_, state) =>
       state.storage.sql.exec<{ name: string }>('SELECT name FROM _migrations WHERE name LIKE ?', 'agents_%').toArray().map(r => r.name),
     )
-    expect(names).toEqual(['agents_0001_spike', 'agents_0002_systems', 'agents_0003_history'])
+    expect(names).toEqual(['agents_0001_spike', 'agents_0002_systems', 'agents_0003_history', 'agents_0004_alert_state'])
   })
 })
 
@@ -1279,6 +1282,240 @@ describe('TC-12: on-demand Docker containers via AgentHub', () => {
       ((instance as unknown as { containerWaiters: Map<string, unknown> }).containerWaiters).size,
     )
     expect(remainingWaiters).toBe(0)
+
+    conn.ws.close(1000, 'done')
+  })
+})
+
+async function waitForAlertLog(cookie: string, minCount: number) {
+  let overview = await (await call('/api/admin/alerts', { cookie })).json<AlertsOverview>()
+  for (let i = 0; i < 60 && overview.log.length < minCount; i++) {
+    await new Promise(r => setTimeout(r, 25))
+    overview = await (await call('/api/admin/alerts', { cookie })).json<AlertsOverview>()
+  }
+  return overview
+}
+
+describe('TC-09, TC-10, TC-11: Telegram alerts, down/recovery, thresholds, and cleanup', () => {
+  it('TC-09: deleting a server removes history and alert state while keeping alerts_log entries; rotating token clears alert state', async () => {
+    const telegram = stubTelegram()
+    const { cookie } = await bootstrapAdmin()
+    await alertsOn(cookie)
+    const created = await (await call('/api/admin/servers', { method: 'POST', cookie, body: { name: 'Cleanup Host' } })).json<ServerCredentialsResponse>()
+    const id = created.server.id
+
+    const conn = await connectAndVerifyAgent(created.token, 'fp-cleanup', { hostname: 'cleanup-host' })
+    await waitForStatus(id, s => s.reportCount >= 1 && s.factsSynced)
+
+    // Seed history and trigger a down alert.
+    const bucket = bucketStart(Date.now()) - BUCKET_SECONDS
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec(
+        'INSERT INTO agents_history (system_id, bucket, cpu, mem, dsk, tx, rx, load1, samples) VALUES (?, ?, 50, 50, 50, 100, 100, 1, 1)',
+        id,
+        bucket,
+      )
+    })
+    const closed = waitForClose(conn.ws)
+    conn.ws.close(1000, 'drop')
+    await closed
+    await new Promise(r => setTimeout(r, 30))
+
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      const old = Date.now() - DOWN_AFTER_MS - 1000
+      await state.storage.put('pendingDown', { [String(id)]: { ls: old, due: old + DOWN_AFTER_MS } })
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+    })
+    await waitForAlertLog(cookie, 1)
+    expect(telegram.sent.length).toBeGreaterThanOrEqual(1)
+
+    // Rotating token clears alert state and disconnects old token.
+    await call(`/api/admin/servers/${id}/token`, { method: 'POST', cookie })
+    const stateAfterRotate = await runInDurableObject(mainDb(), (_, state) =>
+      state.storage.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM agents_alert_state WHERE system_id = ?', id).toArray()[0]!.c,
+    )
+    expect(stateAfterRotate).toBe(0)
+
+    // Re-seed alert state, then delete the server: history + alert state gone, alerts_log kept!
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec("INSERT INTO agents_alert_state (system_id, kind, active, since) VALUES (?, 'cpu', 1, ?)", id, new Date().toISOString())
+    })
+    expect((await call(`/api/admin/servers/${id}`, { method: 'DELETE', cookie })).status).toBe(200)
+
+    const counts = await runInDurableObject(mainDb(), (_, state) => ({
+      systems: state.storage.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM agents_systems WHERE id = ?', id).toArray()[0]!.c,
+      history: state.storage.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM agents_history WHERE system_id = ?', id).toArray()[0]!.c,
+      alertState: state.storage.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM agents_alert_state WHERE system_id = ?', id).toArray()[0]!.c,
+      logs: state.storage.sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM alerts_log WHERE server_id = ?', id).toArray()[0]!.c,
+    }))
+    expect(counts).toEqual({ systems: 0, history: 0, alertState: 0, logs: 1 })
+  })
+
+  it('TC-10: announces down/recovery once including orphan socket loss, stays silent on quick deploy reconnect and never-connected servers', async () => {
+    const telegram = stubTelegram()
+    const { cookie } = await bootstrapAdmin()
+    await alertsOn(cookie)
+
+    const orphan = await (await call('/api/admin/servers', { method: 'POST', cookie, body: { name: 'Orphan Host' } })).json<ServerCredentialsResponse>()
+    const deploy = await (await call('/api/admin/servers', { method: 'POST', cookie, body: { name: 'Deploy Host' } })).json<ServerCredentialsResponse>()
+    const pending = await (await call('/api/admin/servers', { method: 'POST', cookie, body: { name: 'Pending Host' } })).json<ServerCredentialsResponse>()
+
+    const orphanConn = await connectAndVerifyAgent(orphan.token, 'fp-orphan', { hostname: 'orphan' })
+    const deployConn = await connectAndVerifyAgent(deploy.token, 'fp-deploy', { hostname: 'deploy' })
+    await waitForStatus(orphan.server.id, s => s.reportCount >= 1 && s.factsSynced)
+    await waitForStatus(deploy.server.id, s => s.reportCount >= 1 && s.factsSynced)
+
+    // Both sockets vanish without close/error events (deploy/eviction).
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      for (const sid of [orphan.server.id, deploy.server.id]) {
+        const sock = state.getWebSockets(serverTag(sid))[0]!
+        const att = sock.deserializeAttachment() as Record<string, unknown>
+        sock.serializeAttachment({ ...att, end: true })
+      }
+      await state.storage.delete('pendingDown')
+      ;(instance as unknown as { reconciled: boolean }).reconciled = false
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+    })
+
+    // Deploy host reconnects within seconds: must announce nothing!
+    const deployBack = await connectAndVerifyAgent(deploy.token, 'fp-deploy', { hostname: 'deploy' })
+    await waitForStatus(deploy.server.id, s => s.reportCount >= 1)
+    expect(telegram.sent).toHaveLength(0)
+
+    // Orphan host stays gone past the 3-min grace window: marked down and announced ONCE.
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      const pd = await state.storage.get<Record<string, { ls: number; due: number }>>('pendingDown')
+      pd![String(orphan.server.id)]!.due = Date.now() - 1000
+      await state.storage.put('pendingDown', pd)
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+      // Second alarm must NOT announce down again.
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+    })
+
+    let ov = await waitForAlertLog(cookie, 1)
+    expect(ov.log.map(e => [e.kind, e.server_name, e.status])).toEqual([['down', 'Orphan Host', 'sent']])
+    expect(telegram.sent).toHaveLength(1)
+
+    // Orphan host reconnects: announces recovery ONCE.
+    const orphanBack = await connectAndVerifyAgent(orphan.token, 'fp-orphan', { hostname: 'orphan' })
+    await waitForStatus(orphan.server.id, s => s.reportCount >= 1)
+    ov = await waitForAlertLog(cookie, 2)
+    expect(ov.log.map(e => [e.kind, e.server_name, e.status])).toEqual([
+      ['up', 'Orphan Host', 'sent'],
+      ['down', 'Orphan Host', 'sent'],
+    ])
+    // Pending host never triggered any alert.
+    expect(ov.log.some(e => e.server_id === pending.server.id)).toBe(false)
+    expect(telegram.sent).toHaveLength(2)
+
+    orphanConn.ws.close(1000, 'cleanup')
+    deployConn.ws.close(1000, 'cleanup')
+    deployBack.ws.close(1000, 'cleanup')
+    orphanBack.ws.close(1000, 'cleanup')
+  })
+
+  it('TC-11: evaluates 10-minute threshold alerts with 5-point hysteresis, skips 0, avoids double announce on retry, and logs failures without blocking collection', async () => {
+    const telegram = stubTelegram()
+    const { cookie } = await bootstrapAdmin()
+    await alertsOn(cookie, { 'alerts.cpuThreshold': 80, 'alerts.memThreshold': 0, 'alerts.diskThreshold': 90 })
+
+    const srv = await (await call('/api/admin/servers', { method: 'POST', cookie, body: { name: 'Thresh Host' } })).json<ServerCredentialsResponse>()
+    const id = srv.server.id
+    const b0 = bucketStart(Date.now()) - BUCKET_SECONDS * 6
+
+    // 1. CPU 80 (>=80) starts cpu_high once; mem 99 with threshold 0 raises nothing; disk 89 (<90) raises nothing.
+    const r1 = await database(env).agentsFlushHistory([
+      { systemId: id, bucket: b0, cpu: 80, mem: 99, dsk: 89, tx: 10, rx: 20, load1: 2, samples: 10 },
+    ], [], null)
+    expect(r1.alerts.map(a => a.kind)).toEqual(['cpu_high'])
+
+    // 2. Duplicate/retried flush with CPU 85 stays active and does NOT announce twice.
+    const r2 = await database(env).agentsFlushHistory([
+      { systemId: id, bucket: b0 + 600, cpu: 85, mem: 99, dsk: 89, tx: 10, rx: 20, load1: 2, samples: 10 },
+    ], [], null)
+    expect(r2.alerts).toEqual([])
+
+    // 3. Inside 5-point hysteresis band (76 > 75): stays active, emits nothing.
+    const r3 = await database(env).agentsFlushHistory([
+      { systemId: id, bucket: b0 + 1200, cpu: 76, mem: 99, dsk: 89, tx: 10, rx: 20, load1: 2, samples: 10 },
+    ], [], null)
+    expect(r3.alerts).toEqual([])
+
+    // 4. Drops to 75 (<= 80 - 5): ends once with cpu_ok.
+    const r4 = await database(env).agentsFlushHistory([
+      { systemId: id, bucket: b0 + 1800, cpu: 75, mem: 99, dsk: 89, tx: 10, rx: 20, load1: 2, samples: 10 },
+    ], [], null)
+    expect(r4.alerts.map(a => a.kind)).toEqual(['cpu_ok'])
+
+    // 5. Failed flush rolls back alert_state so retry announces ONCE (not zero, not twice).
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec(`
+        CREATE TRIGGER fail_hist_tc11 BEFORE INSERT ON agents_history
+        BEGIN SELECT RAISE(ABORT, 'transient failure'); END;
+      `)
+    })
+    await runInDurableObject(mainHub(), instance => (instance as unknown as { flushFinishedBuckets: (now: number) => Promise<void> }).flushFinishedBuckets(Date.now()).catch(() => {}))
+    // Use pendingBuckets directly so the real alarm() catches and rolls back cleanly.
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      await state.storage.put('pendingBuckets', {
+        [`${id}:${b0 + 2400}`]: {
+          s: id,
+          bkt: { b: b0 + 2400, n: 1, cpu: 92, mem: 50, dsk: 50, tx: 10, rx: 20, ld: 3 },
+          lr: Date.now() - 60_000,
+        },
+      })
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+    })
+    const activeAfterRollback = await runInDurableObject(mainDb(), (_, state) =>
+      state.storage.sql.exec<{ active: number }>("SELECT active FROM agents_alert_state WHERE system_id = ? AND kind = 'cpu'", id).toArray()[0]?.active ?? 0,
+    )
+    expect(activeAfterRollback).toBe(0)
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec('DROP TRIGGER fail_hist_tc11')
+    })
+
+    // Connect real socket, stage bucket b0 + 2400, fail Telegram send, confirm logged as failed (no token leak) & polling continues!
+    telegram.answer = () => Response.json({ ok: false, description: `Bot error ${TOKEN}` }, { status: 500 })
+    const conn = await connectAndVerifyAgent(srv.token, 'fp-thresh', { hostname: 'thresh-host' })
+    await waitForStatus(id, s => s.reportCount >= 1 && s.factsSynced)
+
+    await runInDurableObject(mainHub(), async (_, state) => {
+      await state.storage.put('pendingBuckets', {
+        [`${id}:${b0 + 2400}`]: {
+          s: id,
+          bkt: { b: b0 + 2400, n: 1, cpu: 92, mem: 50, dsk: 50, tx: 10, rx: 20, ld: 3 },
+          lr: Date.now() - 60_000,
+        },
+      })
+    })
+    const pollPromise = nextBinaryMessage(conn.ws)
+    await runInDurableObject(mainHub(), instance => (instance as unknown as { alarm: () => Promise<void> }).alarm())
+    // Polling still happened immediately despite Telegram failing!
+    const pollReq = decodeCbor(await pollPromise) as Map<unknown, unknown>
+    expect(pollReq.get(0)).toBe(ACTION.GetData)
+
+    const ov = await waitForAlertLog(cookie, 1)
+    expect(ov.log[0]).toMatchObject({ kind: 'cpu_high', server_name: 'Thresh Host', status: 'failed' })
+    expect(JSON.stringify(ov)).not.toContain(TOKEN)
+    // Failed send is NOT retried: only 1 Telegram call happened.
+    expect(telegram.sent).toHaveLength(1)
+
+    // Alerts turned off logs `off`.
+    await saveAlerts(cookie, { 'alerts.enabled': false })
+    const prevBucket = b0 + 3000
+    await runInDurableObject(mainHub(), async (_, state) => {
+      await state.storage.put('pendingBuckets', {
+        [`${id}:${prevBucket}`]: {
+          s: id,
+          bkt: { b: prevBucket, n: 1, cpu: 50, mem: 50, dsk: 50, tx: 10, rx: 20, ld: 1 },
+          lr: Date.now() - 30_000,
+        },
+      })
+    })
+    await runInDurableObject(mainHub(), instance => (instance as unknown as { alarm: () => Promise<void> }).alarm())
+    const ov2 = await waitForAlertLog(cookie, 2)
+    expect(ov2.log[0]).toMatchObject({ kind: 'cpu_ok', server_name: 'Thresh Host', status: 'off' })
+    expect(telegram.sent).toHaveLength(1)
 
     conn.ws.close(1000, 'done')
   })

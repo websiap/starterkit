@@ -72,6 +72,16 @@ const plugin = definePlugin({
     PRIMARY KEY (system_id, bucket)
   ) WITHOUT ROWID;`,
     },
+    {
+      name: 'agents_0004_alert_state',
+      sql: `CREATE TABLE agents_alert_state (
+    system_id INTEGER NOT NULL REFERENCES agents_systems(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('down', 'cpu', 'mem', 'disk')),
+    active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
+    since TEXT,
+    PRIMARY KEY (system_id, kind)
+  ) WITHOUT ROWID;`,
+    },
   ],
   rowlessTables: ['agents_history'],
   serverApi: { prefix: '/api/beszel' },
