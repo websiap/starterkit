@@ -13,7 +13,7 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
-import { pinOf, roleTitle, secretWord } from '@/app.config'
+import { navLabel, pinOf, roleLabel, roleTitle, secretWord } from '@/app.config'
 import { SIGNUP_CAN_OPEN } from './NewGoogleMembers'
 import { useConfirmsAdminChanges } from './OwnPassword'
 import { CreateUserDialog, DeleteUserDialog, MakeAdminDialog, RenameUserDialog, ResetPasswordDialog } from './UserDialogs'
@@ -35,7 +35,7 @@ export default function Users() {
   const table = useDataTable<AuthUser>({ endpoint: '/api/admin/users', facets: FACET_IDS, defaultSort: '-created_at' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
 
-  if (me.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>{t('Hanya admin yang dapat mengelola pengguna.')}</AlertDescription></Alert>
+  if (me.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>{t('Hanya {admin} yang dapat mengelola pengguna.', { admin: roleLabel('admin') })}</AlertDescription></Alert>
 
   /** Role and active changes made from the row menu; failures show as a toast. */
   async function change(user: AuthUser, body: { role?: AuthRole; active?: boolean }, message: string) {
@@ -67,10 +67,10 @@ export default function Users() {
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">{t('Pengguna')}</h1><p className="text-sm text-muted-foreground">{googleOnly ? t('Member masuk dengan akun Google. Tambahkan orang baru dengan email Google-nya. Hanya admin yang memakai kata sandi.') : t('Buat akun dengan {secret} sementara, ubah peran, nonaktifkan, atau hapus.', { secret: pinOf('member') ? t('PIN atau kata sandi') : t('kata sandi') })}</p>
+      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">{t('Pengguna')}</h1><p className="text-sm text-muted-foreground">{googleOnly ? t('{Member} masuk dengan akun Google. Tambahkan orang baru dengan email Google-nya. Hanya {admin} yang memakai kata sandi.', { Member: roleTitle('member'), admin: roleLabel('admin') }) : t('Buat akun dengan {secret} sementara, ubah peran, nonaktifkan, atau hapus.', { secret: pinOf('member') ? t('PIN atau kata sandi') : t('kata sandi') })}</p>
         {googleOnly && (settings['auth.publicSignup']
-          ? <p className="text-sm text-muted-foreground">{t('Pendaftaran publik sedang terbuka: siapa pun yang masuk dengan Google langsung menjadi member dan melihat semua yang bisa dilihat member.')}</p>
-          : SIGNUP_CAN_OPEN && <p className="text-sm text-muted-foreground">{t('Untuk menerima siapa saja, aktifkan Pendaftaran publik di Pengaturan. Siapa pun yang masuk dengan Google lalu langsung menjadi member dan melihat semua yang bisa dilihat member.')}</p>)}</div>
+          ? <p className="text-sm text-muted-foreground">{t('Pendaftaran publik sedang terbuka: siapa pun yang masuk dengan Google langsung menjadi {member} dan melihat semua yang bisa dilihat {member}.', { member: roleLabel('member') })}</p>
+          : SIGNUP_CAN_OPEN && <p className="text-sm text-muted-foreground">{t('Untuk menerima siapa saja, aktifkan Pendaftaran publik di {settings}. Siapa pun yang masuk dengan Google lalu langsung menjadi {member} dan melihat semua yang bisa dilihat {member}.', { settings: navLabel('/admin/settings', t('Pengaturan')), member: roleLabel('member') })}</p>)}</div>
       <Button onClick={() => setDialog({ kind: 'create' })}><Plus />{t('Tambah pengguna')}</Button>
     </div>
 
