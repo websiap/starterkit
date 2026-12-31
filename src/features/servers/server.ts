@@ -1,5 +1,6 @@
 import type { AgentHello, Server } from './contract'
 import { endServerSessions } from './sessions'
+import { markUpdateIfMatched } from './updates'
 
 // Servers, enrollment, and agent status. Runs inside the Durable Object. Tokens and secrets arrive already hashed.
 
@@ -105,6 +106,7 @@ export function agentAllowed(sql: SqlStorage, id: number, secretHash: string): b
 export function agentSeen(sql: SqlStorage, id: number, hello: AgentHello | null, kept: number[] = []) {
   if (hello) {
     endServerSessions(sql, id, 'agent_lost', kept)
+    markUpdateIfMatched(sql, id, hello.version)
     sql.exec('UPDATE srv_servers SET online = 1, last_seen = ?, hostname = ?, os = ?, arch = ?, agent_version = ? WHERE id = ?',
       now(), hello.hostname, hello.os, hello.arch, hello.version, id)
   } else {

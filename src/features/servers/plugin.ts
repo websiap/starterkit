@@ -6,8 +6,10 @@ import * as servers from './server'
 import * as sessions from './sessions'
 import * as access from './access'
 import * as recordings from './recordings'
+import * as updates from './updates'
 import { bookPurge, purgeRecordings } from './recordings'
 import { relayOf } from './relay-client'
+import type { AgentUpdateStatus } from './contract'
 import type { Viewer } from './server'
 
 const plugin = definePlugin({
@@ -113,6 +115,23 @@ const plugin = definePlugin({
   ALTER TABLE srv_access_log_new RENAME TO srv_access_log;
   CREATE INDEX srv_access_log_server ON srv_access_log(server_id, id);`,
     },
+    {
+      // Per-server agent update log and concurrency lock (updates.ts).
+      name: 'servers_0006_agent_updates',
+      sql: `CREATE TABLE srv_agent_updates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_id INTEGER REFERENCES srv_servers(id) ON DELETE SET NULL,
+    server_name TEXT NOT NULL,
+    actor_name TEXT NOT NULL,
+    from_version TEXT NOT NULL,
+    to_version TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('requested', 'restarting', 'succeeded', 'failed')),
+    error TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT
+  );
+  CREATE INDEX srv_agent_updates_server ON srv_agent_updates(server_id, id);`,
+    },
   ],
   // Enrollment tokens (15 minutes) and password confirmations (10 minutes, tied to login sessions, which backups
   // leave out too): a restored backup has no use for them.
@@ -154,6 +173,11 @@ const plugin = definePlugin({
     serversChangeGrant: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: number, body: unknown) => access.changeGrant(sql, { id: actorId }, serverId, userId, body)),
     serversRevoke: write(({ sql }: RpcContext, actorId: number, serverId: number, userId: number) => access.revoke(sql, { id: actorId }, serverId, userId)),
     serversSessionGroups: write(({ sql }: RpcContext, sessionId: number, groups: string[]) => access.recordPrivilegedGroups(sql, sessionId, groups)),
+    serversUpdates: read(({ sql }: RpcContext, serverId: number) => updates.listUpdates(sql, serverId)),
+    serversRequestUpdate: write(({ sql }: RpcContext, actorId: number, serverId: number, fromVersion: string, toVersion: string) =>
+      updates.requestUpdate(sql, actorId, serverId, fromVersion, toVersion)),
+    serversReportUpdate: write(({ sql }: RpcContext, serverId: number, status: AgentUpdateStatus, error: string | null, toVersion?: string, expectedId?: number) =>
+      updates.reportUpdate(sql, serverId, status, error, toVersion, expectedId)),
     serversHistory: read(({ sql }: RpcContext, viewer: Viewer, serverId: number) => recordings.sessionHistory(sql, viewer, serverId)),
     serversDeletedHistory: read(({ sql }: RpcContext) => recordings.deletedHistory(sql)),
     serversRecording: read(({ sql }: RpcContext, viewer: Viewer, serverId: number | null, sessionId: number) => recordings.recordingOf(sql, viewer, serverId, sessionId)),

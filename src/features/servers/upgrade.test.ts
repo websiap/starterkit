@@ -8,6 +8,7 @@ import { applyMigrations, migrations } from '@/server/migrations'
 
 const NEW_MIGRATIONS = [
   'servers_0005_linux_user',
+  'servers_0006_agent_updates',
 ] as const
 
 const V032_MIGRATIONS = [
@@ -48,6 +49,7 @@ const SEEDED_TABLES: { name: string; orderBy: string }[] = [
   { name: 'srv_grants', orderBy: 'server_id, user_id' },
   { name: 'srv_sessions', orderBy: 'id' },
   { name: 'srv_access_log', orderBy: 'id' },
+  { name: 'srv_agent_updates', orderBy: 'id' },
   { name: 'alr_log', orderBy: 'id' },
 ]
 
@@ -78,6 +80,7 @@ describe('upgrade from server-manager/v0.3.2 to 0.4.0', () => {
       const hash = (ch: string) => ch.repeat(64)
 
       // Rewind a fresh database to the exact schema created by server-manager/v0.3.2.
+      sql.exec('DROP TABLE srv_agent_updates')
       sql.exec('ALTER TABLE srv_grants DROP COLUMN linux_user')
       sql.exec('ALTER TABLE srv_grants DROP COLUMN privileged_groups')
       sql.exec('ALTER TABLE srv_sessions DROP COLUMN linux_user')
@@ -98,7 +101,6 @@ describe('upgrade from server-manager/v0.3.2 to 0.4.0', () => {
       }
 
       const beforeMigrations = recorded(sql)
-      const projectTables = projectTablesIn(sql)
 
       sql.exec(
         `INSERT INTO users (id, username, password_hash, role, must_change_password, active, created_at, display_name, avatar_url, display_name_custom, profile_email)
@@ -155,12 +157,13 @@ describe('upgrade from server-manager/v0.3.2 to 0.4.0', () => {
         iso, iso, iso,
       )
 
-      const before = Object.fromEntries(SEEDED_TABLES.map(({ name, orderBy }) => [name, readRows(sql, name, orderBy)]))
+      const before = Object.fromEntries(SEEDED_TABLES.filter(t => t.name !== 'srv_agent_updates').map(({ name, orderBy }) => [name, readRows(sql, name, orderBy)]))
 
       applyMigrations(storage)
       applyMigrations(storage)
 
       const afterMigrations = recorded(sql)
+      const projectTables = projectTablesIn(sql)
       const after = Object.fromEntries(SEEDED_TABLES.map(({ name, orderBy }) => [name, readRows(sql, name, orderBy)]))
 
       // Prove rebuilt srv_access_log accepts `change` action and continues autoincrement after id 2.
@@ -188,6 +191,8 @@ describe('upgrade from server-manager/v0.3.2 to 0.4.0', () => {
         expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, linux_user: 'root', privileged_groups: null })))
       } else if (name === 'srv_sessions' || name === 'srv_access_log') {
         expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, linux_user: 'root' })))
+      } else if (name === 'srv_agent_updates') {
+        expect(result.after[name], name).toEqual([])
       } else {
         expect(result.after[name], name).toEqual(result.before[name])
       }

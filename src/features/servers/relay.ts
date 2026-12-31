@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { database } from '@/server/db'
 import { notifyServer } from '@/features/alerts/telegram'
-import { agentSupportsLinuxUser, DOWN_AFTER_MS, parseHello, parseHelloSessions, parseMetrics, parsePrivilegedGroups, parseSize, parseStoredLinuxUser, RECORDING_MAX_BYTES, recordingPrefix, RESUME_MS, TERMINAL_CLOSE, type AgentHello, type Metrics, type ResumableSession, type SessionEnd, type TerminalEvent } from './contract'
+import { agentSupportsLinuxUser, agentSupportsSelfUpdate, DOWN_AFTER_MS, parseHello, parseHelloSessions, parseMetrics, parsePrivilegedGroups, parseSize, parseStoredLinuxUser, RECORDING_MAX_BYTES, recordingPrefix, RESUME_MS, TERMINAL_CLOSE, type AgentHello, type Metrics, type ResumableSession, type SessionEnd, type TerminalEvent } from './contract'
 import { decodeFrame, encodeFrame, FRAME, frameJson, PING, PONG, type Frame } from './frames'
 
 // One relay per server (`RELAY.getByName(String(serverId))`): it holds the agent's socket and the terminals'
@@ -223,6 +223,20 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     return this.ctx.storage.get<Watch>(WATCH)
   }
 
+  /** Sends a self-update request (`FRAME.update`, no URL) if the connected agent advertised `self_update`. */
+  requestUpdate(toVersion: string): boolean {
+    const agentSocket = this.agent()
+    if (!agentSocket) return false
+    const attachment = attachmentOf<AgentAttachment>(agentSocket)
+    if (!agentSupportsSelfUpdate(attachment?.hello)) return false
+    try {
+      agentSocket.send(encodeFrame(FRAME.update, 0, JSON.stringify({ to: toVersion })))
+      return true
+    } catch {
+      return false
+    }
+  }
+
   /** Whether an agent is connected, what it said in its hello, and its latest metrics. */
   status(): { connected: boolean; hello: AgentHello | null; metrics: Metrics | null } {
     const attachment = this.agent() ? attachmentOf<AgentAttachment>(this.agent()!)! : null
@@ -273,6 +287,14 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
       if (!session || session.linuxUser === 'root') return
       const groups = parsePrivilegedGroups(frameJson(frame))
       if (groups !== null) await database(this.env).serversSessionGroups(frame.session, groups)
+    } else if (frame.type === FRAME.update) {
+      const body = frameJson(frame) as { state?: unknown; to?: unknown; reason?: unknown } | null
+      const state = body?.state
+      const to = typeof body?.to === 'string' && body.to.length > 0 && body.to.length <= 40 ? body.to : undefined
+      const reason = typeof body?.reason === 'string' && body.reason.length > 0 && body.reason.length <= 300 ? body.reason : null
+      if (state === 'restarting') await database(this.env).serversReportUpdate(attachment.serverId, 'restarting', null, to)
+      else if (state === 'ok') await database(this.env).serversReportUpdate(attachment.serverId, 'succeeded', null, to)
+      else if (state === 'failed') await database(this.env).serversReportUpdate(attachment.serverId, 'failed', reason ?? 'Pembaruan agent gagal.', to)
     } else if (frame.type === FRAME.exit) {
       const session = this.sessions.get(frame.session)
       if (!session) return

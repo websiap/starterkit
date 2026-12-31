@@ -40,10 +40,36 @@ export type AgentHello = { version: string; os: string; arch: string; hostname: 
 
 /** Capability advertised in `hello.caps` by agents that enforce non-root Linux accounts in `open` frames. */
 export const CAP_LINUX_USER = 'linux_user'
+/** Capability advertised in `hello.caps` by agents that support per-server self-update via `FRAME.update`. */
+export const CAP_SELF_UPDATE = 'self_update'
 
 /** Whether the connected agent explicitly advertised support for non-root Linux accounts. */
 export const agentSupportsLinuxUser = (hello: AgentHello | null | undefined): boolean =>
   !!hello?.caps?.includes(CAP_LINUX_USER)
+
+/** Whether the connected agent explicitly advertised support for self-update. */
+export const agentSupportsSelfUpdate = (hello: AgentHello | null | undefined): boolean =>
+  !!hello?.caps?.includes(CAP_SELF_UPDATE)
+
+/** Status of a per-server agent update attempt. */
+export type AgentUpdateStatus = 'requested' | 'restarting' | 'succeeded' | 'failed'
+
+/** One logged agent update request for a server. */
+export type AgentUpdate = {
+  id: number
+  server_id: number | null
+  server_name: string
+  actor_name: string
+  from_version: string
+  to_version: string
+  status: AgentUpdateStatus
+  error: string | null
+  started_at: string
+  finished_at: string | null
+}
+
+/** How long an unfinished update holds the per-server lock before an admin may retry. */
+export const AGENT_UPDATE_LOCK_MS = 5 * 60 * 1000
 
 /** Strict POSIX/Linux login name pattern: starts with lowercase letter or underscore, max 32 chars. */
 export const LINUX_USER_PATTERN = /^[a-z_][a-z0-9_-]{0,31}$/
@@ -169,9 +195,9 @@ export type Metrics = {
 }
 
 /** A server with its latest metrics (null while offline or before the first report). */
-export type ServerView = Server & { metrics: Metrics | null; linux_user_supported: boolean }
+export type ServerView = Server & { metrics: Metrics | null; linux_user_supported: boolean; self_update_supported: boolean }
 
-export type ServerDetail = { server: ServerView; sessions: TerminalSession[] }
+export type ServerDetail = { server: ServerView; sessions: TerminalSession[]; updates?: AgentUpdate[] }
 
 /** How long an agent may stay away before the server counts as down and an alert goes out. */
 export const DOWN_AFTER_MS = 2 * 60 * 1000

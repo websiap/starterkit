@@ -14,6 +14,8 @@ export const FRAME = {
   resume: 8,
   /** From the agent when a non-root session opens: `{privileged_groups: string[]}`. */
   info: 9,
+  /** To the agent: `{to}`. Back: `{state: 'restarting' | 'ok' | 'failed', from, to, reason?}`. */
+  update: 10,
 } as const
 
 export type FrameType = (typeof FRAME)[keyof typeof FRAME]
