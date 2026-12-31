@@ -632,7 +632,7 @@ describe('TC-08: summary and running 10-minute bucket sums survive hibernation i
       ld: 2,
     })
 
-    // Confirm socket tags and attachment hold everything (no instance fields on AgentHub).
+    // Confirm socket tags and attachment hold everything (only the cold-start `reconciled` flag lives on AgentHub).
     const inspected = await runInDurableObject(mainHub(), (instance, state) => {
       const sockets = state.getWebSockets(AGENT_TAG)
       const tags = state.getTags(sockets[0]!)
@@ -642,7 +642,7 @@ describe('TC-08: summary and running 10-minute bucket sums survive hibernation i
     })
     expect(inspected.socketCount).toBe(1)
     expect(inspected.tags).toEqual([AGENT_TAG, serverTag(srv.system.id)])
-    expect(inspected.ownDataKeys).toEqual([])
+    expect(inspected.ownDataKeys).toEqual(['reconciled'])
     expect(inspected.att.sum).toEqual(second.summary)
     expect(inspected.att.bkt).toEqual(second.bucket)
 
@@ -868,7 +868,7 @@ describe('Phase 2 down/up status detection in AgentHub alarm', () => {
     const alarmAfterClose = await runInDurableObject(mainHub(), async (_, state) => ({
       sockets: state.getWebSockets(AGENT_TAG).length,
       alarm: await state.storage.getAlarm(),
-      pending: await state.storage.get<Record<string, number>>('pendingDown'),
+      pending: await state.storage.get<Record<string, { ls: number; due: number }>>('pendingDown'),
     }))
     expect(alarmAfterClose.alarm).toBeTruthy()
     expect(Object.keys(alarmAfterClose.pending ?? {})).toEqual([String(srv.system.id)])
@@ -878,15 +878,27 @@ describe('Phase 2 down/up status detection in AgentHub alarm', () => {
     expect((await database(env).agentsFindSystemById(srv.system.id))?.status).toBe('up')
     expect((await database(env).agentsFindSystemById(srv.system.id))?.down_since).toBeNull()
 
-    // Simulate 3 minutes + 1 s without a report: alarm marks it down and clears the alarm.
+    // Simulate 3 minutes + 1 s after a specific last report (newer than handshake time).
+    const lastReportMs = Date.now() - DOWN_AFTER_MS - 1000
+    const lastReportIso = new Date(lastReportMs).toISOString()
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec(
+        'UPDATE agents_systems SET last_seen_at = ? WHERE id = ?',
+        new Date(lastReportMs - 120_000).toISOString(),
+        srv.system.id,
+      )
+    })
     await runInDurableObject(mainHub(), async (instance, state) => {
-      await state.storage.put('pendingDown', { [String(srv.system.id)]: Date.now() - DOWN_AFTER_MS - 1000 })
+      await state.storage.put('pendingDown', { [String(srv.system.id)]: { ls: lastReportMs, due: lastReportMs + DOWN_AFTER_MS } })
       await (instance as unknown as { alarm: () => Promise<void> }).alarm()
     })
 
     const downRow = await database(env).agentsFindSystemById(srv.system.id)
     expect(downRow?.status).toBe('down')
     expect(downRow?.down_since).toBeTruthy()
+    // last_seen_at reflects the last report time, not the older handshake time or down_since.
+    expect(downRow?.last_seen_at).toBe(lastReportIso)
+    expect(downRow?.last_seen_at).not.toBe(downRow?.down_since)
     // Never-connected server stays pending forever.
     expect((await database(env).agentsFindSystemById(pendingSrv.system.id))?.status).toBe('pending')
 
@@ -902,22 +914,97 @@ describe('Phase 2 down/up status detection in AgentHub alarm', () => {
     back.ws.close(1000, 'done')
   })
 
-  it('marks a connected-but-silent agent down after 3 minutes and up again when it reports', async () => {
+  it('reconciles orphaned up servers when a socket vanishes without a close handshake (deploy/eviction)', async () => {
+    const srv = await createTestServer('Evicted Node', 'tok-evicted-001')
+    const conn = await connectAndVerifyAgent(srv.token, 'fp-evicted', { hostname: 'evicted-host' })
+    await waitForStatus(srv.system.id, s => s.reportCount >= 1 && s.factsSynced)
+    const handshakeSeenAt = (await database(env).agentsFindSystemById(srv.system.id))!.last_seen_at!
+
+    // Simulate DO restart/eviction where the socket vanished without firing webSocketClose/webSocketError,
+    // leaving pendingDown empty and reconciled=false while Db still has status='up'.
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      const sock = state.getWebSockets(serverTag(srv.system.id))[0]!
+      const att = sock.deserializeAttachment() as Record<string, unknown>
+      sock.serializeAttachment({ ...att, end: true })
+      await state.storage.delete('pendingDown')
+      await state.storage.deleteAlarm()
+      ;(instance as unknown as { reconciled: boolean }).reconciled = false
+      // First wake via listStatuses() (e.g. admin opening /admin/servers) must re-arm the alarm.
+      await (instance as unknown as { listStatuses: () => Promise<unknown> }).listStatuses()
+    })
+
+    const afterReconcile = await runInDurableObject(mainHub(), async (_, state) => ({
+      alarm: await state.storage.getAlarm(),
+      pending: await state.storage.get<Record<string, { ls: number; due: number }>>('pendingDown'),
+    }))
+    expect(afterReconcile.alarm).toBeTruthy()
+    expect(afterReconcile.pending?.[String(srv.system.id)]).toBeTruthy()
+
+    // Still up immediately after discovery (grace window prevents false downs after normal deploys).
+    await runInDurableObject(mainHub(), instance => (instance as unknown as { alarm: () => Promise<void> }).alarm())
+    expect((await database(env).agentsFindSystemById(srv.system.id))?.status).toBe('up')
+
+    // After the 3-minute grace window expires, alarm marks it down while preserving last_seen_at.
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      const pending = await state.storage.get<Record<string, { ls: number; due: number }>>('pendingDown')
+      const entry = pending![String(srv.system.id)]!
+      await state.storage.put('pendingDown', { [String(srv.system.id)]: { ls: entry.ls, due: Date.now() - 1000 } })
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+    })
+
+    const downRow = await database(env).agentsFindSystemById(srv.system.id)
+    expect(downRow?.status).toBe('down')
+    expect(downRow?.down_since).toBeTruthy()
+    expect(downRow?.last_seen_at).toBe(handshakeSeenAt)
+    expect(await runInDurableObject(mainHub(), (_, state) => state.storage.getAlarm())).toBeNull()
+
+    // Test cold-start alarm discovery when no alarm existed yet was already set before eviction.
+    await database(env).agentsMarkSystemUp(srv.system.id, handshakeSeenAt)
+    await runInDurableObject(mainHub(), async (instance, state) => {
+      await state.storage.delete('pendingDown')
+      ;(instance as unknown as { reconciled: boolean }).reconciled = false
+      await (instance as unknown as { alarm: () => Promise<void> }).alarm()
+    })
+    const rearmed = await runInDurableObject(mainHub(), async (_, state) => ({
+      alarm: await state.storage.getAlarm(),
+      pending: await state.storage.get<Record<string, { ls: number; due: number }>>('pendingDown'),
+    }))
+    expect(rearmed.alarm).toBeTruthy()
+    expect(rearmed.pending?.[String(srv.system.id)]).toBeTruthy()
+
+    conn.ws.close(1000, 'cleanup')
+  })
+
+  it('marks a connected-but-silent agent down after 3 minutes with last_seen_at set to last report, then up when it reports', async () => {
     const srv = await createTestServer('Silent Up Node', 'tok-silent-up-001')
     const conn = await connectAndVerifyAgent(srv.token, 'fp-silent-up', { hostname: 'silent-up-host' })
     await waitForStatus(srv.system.id, s => s.reportCount >= 1 && s.factsSynced)
+
+    // Record an older handshake time in Db, and a newer last report time in the socket attachment.
+    const lastReportMs = Date.now() - DOWN_AFTER_MS - 1000
+    const lastReportIso = new Date(lastReportMs).toISOString()
+    await runInDurableObject(mainDb(), (_, state) => {
+      state.storage.sql.exec(
+        'UPDATE agents_systems SET last_seen_at = ? WHERE id = ?',
+        new Date(lastReportMs - 120_000).toISOString(),
+        srv.system.id,
+      )
+    })
 
     // Simulate 3 min + 1 s since the last report while keeping the WebSocket open.
     const pollPromise = nextBinaryMessage(conn.ws)
     await runInDurableObject(mainHub(), async (instance, state) => {
       const sock = state.getWebSockets(serverTag(srv.system.id))[0]!
       const att = sock.deserializeAttachment() as { lr: number }
-      sock.serializeAttachment({ ...att, lr: Date.now() - DOWN_AFTER_MS - 1000 })
+      sock.serializeAttachment({ ...att, lr: lastReportMs })
       await (instance as unknown as { alarm: () => Promise<void> }).alarm()
     })
 
-    expect((await database(env).agentsFindSystemById(srv.system.id))?.status).toBe('down')
-    expect((await database(env).agentsFindSystemById(srv.system.id))?.down_since).toBeTruthy()
+    const downRow = await database(env).agentsFindSystemById(srv.system.id)
+    expect(downRow?.status).toBe('down')
+    expect(downRow?.down_since).toBeTruthy()
+    expect(downRow?.last_seen_at).toBe(lastReportIso)
+    expect(downRow?.last_seen_at).not.toBe(downRow?.down_since)
 
     // When the agent responds to the poll, it recovers to up and clears down_since.
     const poll = decodeCbor(await pollPromise) as Map<unknown, unknown>

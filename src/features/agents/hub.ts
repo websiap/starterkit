@@ -86,6 +86,30 @@ const NEXT_POLL_KEY = 'nextPollAt'
 const PENDING_DOWN_KEY = 'pendingDown'
 const textEncoder = new TextEncoder()
 
+type PendingDownEntry = {
+  /** Last known report or seen timestamp (epoch ms). */
+  ls: number
+  /** Epoch ms when the server should be marked down if still unreported. */
+  due: number
+}
+
+function normalizePendingEntry(value: unknown): PendingDownEntry | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return { ls: value, due: value + DOWN_AFTER_MS }
+  }
+  if (
+    value
+    && typeof value === 'object'
+    && typeof (value as PendingDownEntry).ls === 'number'
+    && Number.isFinite((value as PendingDownEntry).ls)
+    && typeof (value as PendingDownEntry).due === 'number'
+    && Number.isFinite((value as PendingDownEntry).due)
+  ) {
+    return { ls: (value as PendingDownEntry).ls, due: (value as PendingDownEntry).due }
+  }
+  return null
+}
+
 function nextTickAt(now: number): number {
   return (Math.floor(now / POLL_INTERVAL_MS) + 1) * POLL_INTERVAL_MS
 }
@@ -157,6 +181,10 @@ function toStatus(att: AgentAttachment | null, systemId: number, nextAlarm: numb
 }
 
 export class AgentHub extends DurableObject<Cloudflare.Env> {
+  // Cold-start flag only: resets to false on every deploy/restart/eviction so the next alarm
+  // or status read reconciles any `up` server in Db whose socket vanished without a close event.
+  private reconciled = false
+
   private activeSockets(tag = AGENT_TAG): Array<{ socket: WebSocket; att: AgentAttachment }> {
     const out: Array<{ socket: WebSocket; att: AgentAttachment }> = []
     for (const socket of this.ctx.getWebSockets(tag)) {
@@ -187,11 +215,17 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     }
   }
 
-  private async readPendingDown(): Promise<Record<string, number>> {
-    return (await this.ctx.storage.get<Record<string, number>>(PENDING_DOWN_KEY)) ?? {}
+  private async readPendingDown(): Promise<Record<string, PendingDownEntry>> {
+    const raw = (await this.ctx.storage.get<Record<string, unknown>>(PENDING_DOWN_KEY)) ?? {}
+    const out: Record<string, PendingDownEntry> = {}
+    for (const [key, value] of Object.entries(raw)) {
+      const normalized = normalizePendingEntry(value)
+      if (normalized) out[key] = normalized
+    }
+    return out
   }
 
-  private async savePendingDown(map: Record<string, number>): Promise<void> {
+  private async savePendingDown(map: Record<string, PendingDownEntry>): Promise<void> {
     if (Object.keys(map).length === 0) {
       await this.ctx.storage.delete(PENDING_DOWN_KEY)
     } else {
@@ -202,7 +236,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
   private async trackPendingDown(systemId: number, lastSeenMs: number): Promise<void> {
     if (this.activeSocketFor(systemId)) return
     const map = await this.readPendingDown()
-    map[String(systemId)] = lastSeenMs
+    map[String(systemId)] = { ls: lastSeenMs, due: lastSeenMs + DOWN_AFTER_MS }
     await this.savePendingDown(map)
   }
 
@@ -212,6 +246,40 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     if (!(key in map)) return
     delete map[key]
     await this.savePendingDown(map)
+  }
+
+  /**
+   * Finds any server still marked `up` in Db with no active verified socket and no pendingDown entry
+   * (e.g. its socket vanished during a deploy, restart, or DO eviction without firing close/error).
+   * Runs once per DO wake-up (read-only RPC to Db, zero Db writes).
+   */
+  private async reconcileUpSystems(now: number): Promise<Record<string, PendingDownEntry>> {
+    const pendingDown = await this.readPendingDown()
+    if (this.reconciled) return pendingDown
+
+    const verifiedIds = new Set<number>()
+    for (const { att } of this.activeSockets()) {
+      if (att.ok) verifiedIds.add(att.s)
+    }
+
+    const upSystems = await database(this.env).agentsListUpSystems()
+    let changed = false
+    for (const row of upSystems) {
+      const key = String(row.id)
+      if (verifiedIds.has(row.id) || key in pendingDown) continue
+      const parsedLastSeen = row.last_seen_at ? Date.parse(row.last_seen_at) : NaN
+      const ls = Number.isFinite(parsedLastSeen) ? parsedLastSeen : now
+      // Give a 3-minute grace window from discovery so normal deploys (10 s agent reconnect)
+      // never cause false downs while truly vanished agents still transition to down.
+      pendingDown[key] = { ls, due: now + DOWN_AFTER_MS }
+      changed = true
+    }
+
+    if (changed) {
+      await this.savePendingDown(pendingDown)
+    }
+    this.reconciled = true
+    return pendingDown
   }
 
   private async scheduleNextAlarm(now = Date.now()): Promise<void> {
@@ -243,8 +311,8 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
       await this.ctx.storage.delete(NEXT_POLL_KEY)
     }
 
-    for (const [, lastSeenMs] of pendingEntries) {
-      earliest = Math.min(earliest, lastSeenMs + DOWN_AFTER_MS)
+    for (const [, entry] of pendingEntries) {
+      earliest = Math.min(earliest, entry.due)
     }
 
     await this.ctx.storage.setAlarm(Math.max(now + 100, earliest))
@@ -302,6 +370,14 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
   }
 
   async listStatuses(): Promise<HubSystemStatus[]> {
+    if (!this.reconciled) {
+      const now = Date.now()
+      const pendingBefore = Object.keys(await this.readPendingDown()).length
+      const pendingAfter = await this.reconcileUpSystems(now)
+      if (Object.keys(pendingAfter).length > pendingBefore) {
+        await this.scheduleNextAlarm(now)
+      }
+    }
     const nextAlarm = await this.ctx.storage.getAlarm()
     return this.activeSockets().map(({ att }) => toStatus(att, att.s, nextAlarm))
   }
@@ -328,7 +404,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     const now = Date.now()
     const nowIso = new Date(now).toISOString()
     const active = this.activeSockets()
-    const pendingDown = await this.readPendingDown()
+    const pendingDown = await this.reconcileUpSystems(now)
     const pendingKeys = Object.keys(pendingDown)
     if (active.length === 0 && pendingKeys.length === 0) {
       await this.ctx.storage.delete(NEXT_POLL_KEY)
@@ -358,17 +434,17 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     }
 
     // Check disconnected and connected-but-silent servers against the 3-minute down window.
-    const toMarkDown: number[] = []
+    const toMarkDown: Array<{ id: number; lastSeenAt: string }> = []
     const staleOpenSockets: Array<{ socket: WebSocket; att: AgentAttachment }> = []
     let pendingChanged = false
 
-    for (const [idStr, lastSeenMs] of Object.entries(pendingDown)) {
+    for (const [idStr, entry] of Object.entries(pendingDown)) {
       const id = Number(idStr)
       if (verifiedIds.has(id)) {
         delete pendingDown[idStr]
         pendingChanged = true
-      } else if (now - lastSeenMs >= DOWN_AFTER_MS) {
-        toMarkDown.push(id)
+      } else if (now >= entry.due) {
+        toMarkDown.push({ id, lastSeenAt: new Date(entry.ls).toISOString() })
         delete pendingDown[idStr]
         pendingChanged = true
       }
@@ -377,7 +453,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     for (const entry of verified) {
       const lastSeenMs = entry.att.lr ?? entry.att.ca
       if (!entry.att.dn && now - lastSeenMs >= DOWN_AFTER_MS) {
-        toMarkDown.push(entry.att.s)
+        toMarkDown.push({ id: entry.att.s, lastSeenAt: new Date(lastSeenMs).toISOString() })
         staleOpenSockets.push(entry)
       }
     }

@@ -83,4 +83,5 @@ Exit: the measured cost fits the Free Plan. Tests: TC-14.
 - 2026-12-31: project created; spike passed (`baeb9f522`).
 - 2027-01-01: SPEC approved (user, `024aa2ec8`); plan written.
 - 2027-01-01: Phase 0 complete (`notes` disabled) and Phase 1 complete (`agents_0002_systems`, encrypted hub key with `SETTINGS_KEY`, single `AgentHub` DO with hibernation attachments + bucket sums + one 60 s alarm, spike route removed, TC-03/04/05/06/08 tested, real `beszel-agent` v0.22.0 smoke test passed on port 5190; `256baf8aa`).
-- 2027-01-01: Phase 2 complete (admin server APIs, Beszel install script/compose flags verified against `henrygd/beszel`, `/admin/servers` cards/dialogs/sidebar, 3-minute down/up status detection moved from Phase 5 into `AgentHub`, TC-01/TC-02 + down/up tests).
+- 2027-01-01: Phase 2 complete (admin server APIs, Beszel install script/compose flags verified against `henrygd/beszel`, `/admin/servers` cards/dialogs/sidebar, 3-minute down/up status detection moved from Phase 5 into `AgentHub`, TC-01/TC-02 + down/up tests; `82f5dd0a6`).
+- 2027-01-01: Fixed Phase 2 down-detection bugs: reconcile orphaned `up` servers in `Db` after socket loss without close handshake (`agentsListUpSystems` once per DO wake-up, read-only, 3-min grace window), and update `last_seen_at` from the last report time when marking a server `down`.

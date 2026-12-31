@@ -243,6 +243,12 @@ export function findSystemById(sql: SqlStorage, id: number): AgentSystemRow | nu
   ).toArray()[0] ?? null
 }
 
+export function listUpSystems(sql: SqlStorage): Array<{ id: number; last_seen_at: string | null }> {
+  return sql.exec<{ id: number; last_seen_at: string | null }>(
+    `SELECT id, last_seen_at FROM agents_systems WHERE status = 'up'`,
+  ).toArray()
+}
+
 export function listSystems(sql: SqlStorage): AgentSystemRow[] {
   return sql.exec<AgentSystemRow>(
     `SELECT ${SYSTEM_COLUMNS} FROM agents_systems ORDER BY name COLLATE NOCASE ASC`,
@@ -396,26 +402,41 @@ export async function rotateToken(
   })
 }
 
+export type DownReport = { id: number; lastSeenAt: string }
+
 export function markSystemsDown(
   sql: SqlStorage,
-  systemIds: number[],
-  atIso = new Date().toISOString(),
+  entries: DownReport[],
+  downSinceIso = new Date().toISOString(),
 ): Array<{ id: number; name: string }> {
-  const uniqueIds = [...new Set(systemIds.filter(id => Number.isSafeInteger(id) && id > 0))]
-  if (uniqueIds.length === 0) return []
-  const placeholders = uniqueIds.map(() => '?').join(', ')
-  const targets = sql.exec<{ id: number; name: string }>(
-    `SELECT id, name FROM agents_systems WHERE status = 'up' AND id IN (${placeholders})`,
-    ...uniqueIds,
+  const seenById = new Map<number, string>()
+  for (const entry of entries) {
+    if (Number.isSafeInteger(entry.id) && entry.id > 0 && entry.lastSeenAt) {
+      seenById.set(entry.id, entry.lastSeenAt)
+    }
+  }
+  if (seenById.size === 0) return []
+  const ids = [...seenById.keys()]
+  const placeholders = ids.map(() => '?').join(', ')
+  const targets = sql.exec<{ id: number; name: string; last_seen_at: string | null }>(
+    `SELECT id, name, last_seen_at FROM agents_systems WHERE status = 'up' AND id IN (${placeholders})`,
+    ...ids,
   ).toArray()
   if (targets.length === 0) return []
-  const targetPlaceholders = targets.map(() => '?').join(', ')
-  sql.exec(
-    `UPDATE agents_systems SET status = 'down', down_since = COALESCE(down_since, ?) WHERE status = 'up' AND id IN (${targetPlaceholders})`,
-    atIso,
-    ...targets.map(t => t.id),
-  )
-  return targets
+  for (const target of targets) {
+    const candidate = seenById.get(target.id)!
+    // Never move last_seen_at backward if a newer timestamp is already recorded.
+    const nextLastSeen = target.last_seen_at && target.last_seen_at > candidate ? target.last_seen_at : candidate
+    sql.exec(
+      `UPDATE agents_systems
+       SET status = 'down', down_since = COALESCE(down_since, ?), last_seen_at = ?
+       WHERE id = ? AND status = 'up'`,
+      downSinceIso,
+      nextLastSeen,
+      target.id,
+    )
+  }
+  return targets.map(({ id, name }) => ({ id, name }))
 }
 
 export function markSystemUp(

@@ -74,6 +74,7 @@ const plugin = definePlugin({
     agentsFindSystemById: read(({ sql }: RpcContext, id: number) =>
       agents.findSystemById(sql, id)),
     agentsListSystems: read(({ sql }: RpcContext) => agents.listSystems(sql)),
+    agentsListUpSystems: read(({ sql }: RpcContext) => agents.listUpSystems(sql)),
     agentsRecordHandshake: write((
       { sql }: RpcContext,
       tokenHash: string,
@@ -86,9 +87,9 @@ const plugin = definePlugin({
     ) => agents.updateSystemFacts(sql, systemId, facts)),
     agentsMarkSystemsDown: write((
       { sql }: RpcContext,
-      systemIds: number[],
-      atIso?: string,
-    ) => agents.markSystemsDown(sql, systemIds, atIso)),
+      entries: agents.DownReport[],
+      downSinceIso?: string,
+    ) => agents.markSystemsDown(sql, entries, downSinceIso)),
     agentsMarkSystemUp: write((
       { sql }: RpcContext,
       systemId: number,
