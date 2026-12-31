@@ -82,8 +82,16 @@ func wsURL(origin string) string {
 
 func (a *agent) hello() []byte {
 	hostname, _ := os.Hostname()
-	// `sessions` also tells the relay that this agent keeps its shells when the connection drops.
-	payload, _ := json.Marshal(map[string]any{"version": a.version, "os": osName(), "arch": runtime.GOARCH, "hostname": hostname, "sessions": a.terminals.ids()})
+	// `sessions` tells the relay that this agent keeps its shells when the connection drops.
+	// `caps` advertises features the relay may rely on (here: non-root Linux accounts in `open` frames).
+	payload, _ := json.Marshal(map[string]any{
+		"version":  a.version,
+		"os":       osName(),
+		"arch":     runtime.GOARCH,
+		"hostname": hostname,
+		"sessions": a.terminals.ids(),
+		"caps":     []string{"linux_user"},
+	})
 	return payload
 }
 

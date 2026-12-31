@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -14,12 +15,22 @@ import (
 	"github.com/creack/pty"
 )
 
-// Terminal sessions: one root shell in a PTY per session id the relay opens. Output goes back as data frames;
+// Terminal sessions: one shell in a PTY per session id the relay opens (as root when `user` is absent from the open
+// frame, or as an existing ordinary Linux account using SysProcAttr.Credential). Output goes back as data frames;
 // when the shell ends, an exit frame says so and the session is forgotten.
+//
+// Choice of SysProcAttr.Credential over runuser/su with PAM:
+// - The agent is a static binary (CGO_ENABLED=0) with no dependency on runuser/su or PAM configuration.
+// - No wrapper process sits between the agent and the shell, so cmd.Process.Pid is the shell's PID and process group
+//   leader; Kill(-pid, SIGHUP) ends the shell and its foreground processes identically to root.
+// - The agent controls the exact environment, closes root descriptors (Go opens files with O_CLOEXEC), and chowns the
+//   slave PTY to the user so tmux/screen work.
+// - Trade-off: PAM session modules (pam_limits, pam_motd, pam_env, pam_systemd) are not run; /etc/shadow locked/expired
+//   checks, supplementary groups from /etc/group, a clean env, and umask 0022 are applied explicitly.
 //
 // Sessions outlive the connection to the app: while it is down, a shell runs on and the end of its output is kept.
 // The next hello lists the sessions, and the relay resumes each from the last byte it has, or closes it. One that is
-// not resumed within keepFor is hung up: a root shell nobody can reach must not stay.
+// not resumed within keepFor is hung up: a shell nobody can reach must not stay.
 
 const (
 	maxSessions = 32
@@ -51,16 +62,23 @@ type ptySession struct {
 	closed bool // hung up: nobody waits for its exit
 }
 
+type openRequest struct {
+	size
+	// nil ONLY when the JSON key "user" is absent (meaning root). Any present invalid value is an error.
+	user *string
+}
+
 type sessions struct {
 	mu      sync.Mutex
 	open    map[uint32]*ptySession
 	send    func(frame) error // of the current connection, nil without one
 	shell   []string
 	keepFor time.Duration
+	users   userDB
 }
 
 func newSessions() *sessions {
-	return &sessions{open: map[uint32]*ptySession{}, shell: loginShell(), keepFor: keepFor}
+	return &sessions{open: map[uint32]*ptySession{}, shell: loginShell(), keepFor: keepFor, users: defaultUserDB()}
 }
 
 // attach starts using a new connection. Kept sessions wait for the relay to resume them.
@@ -131,6 +149,15 @@ func shellEnv() []string {
 	return env
 }
 
+func userShellEnv(u linuxUserInfo) []string {
+	return []string{
+		"TERM=xterm-256color", "HOME=" + u.home, "USER=" + u.name, "LOGNAME=" + u.name,
+		"SHELL=" + u.shell,
+		"PATH=/usr/local/bin:/usr/bin:/bin",
+		"LANG=" + envOr("LANG", "C.UTF-8"),
+	}
+}
+
 func envOr(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
 		return value
@@ -140,10 +167,41 @@ func envOr(key, fallback string) string {
 
 func parseSize(payload []byte) (size, error) {
 	var s size
-	if err := json.Unmarshal(payload, &s); err != nil || s.Cols == 0 || s.Rows == 0 {
+	if err := json.Unmarshal(payload, &s); err != nil || s.Cols == 0 || s.Rows == 0 || s.Cols > 1000 || s.Rows > 1000 {
 		return s, errors.New("bad size")
 	}
 	return s, nil
+}
+
+// parseOpenRequest parses an open frame strictly: "user" absent means root; "user" present must be a valid
+// non-root Linux login name string (never null, empty, non-string, or "root").
+func parseOpenRequest(payload []byte) (openRequest, error) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &raw); err != nil || raw == nil {
+		return openRequest{}, errors.New("Permintaan membuka terminal tidak valid.")
+	}
+	colsRaw, hasCols := raw["cols"]
+	rowsRaw, hasRows := raw["rows"]
+	if !hasCols || !hasRows {
+		return openRequest{}, errors.New("Ukuran terminal tidak valid.")
+	}
+	var cols, rows uint16
+	if json.Unmarshal(colsRaw, &cols) != nil || json.Unmarshal(rowsRaw, &rows) != nil || cols == 0 || rows == 0 || cols > 1000 || rows > 1000 {
+		return openRequest{}, errors.New("Ukuran terminal tidak valid.")
+	}
+	req := openRequest{size: size{Cols: cols, Rows: rows}}
+	if userRaw, hasUser := raw["user"]; hasUser {
+		trimmed := bytes.TrimSpace(userRaw)
+		if len(trimmed) == 0 || trimmed[0] != '"' {
+			return openRequest{}, errors.New("Akun Linux pada permintaan terminal tidak valid.")
+		}
+		var name string
+		if json.Unmarshal(trimmed, &name) != nil || !validNonRootUserName(name) {
+			return openRequest{}, errors.New("Akun Linux pada permintaan terminal tidak valid.")
+		}
+		req.user = &name
+	}
+	return req, nil
 }
 
 func (s *sessions) handle(f frame) {
@@ -174,36 +232,106 @@ func (s *sessions) get(id uint32) *ptySession {
 }
 
 func (s *sessions) start(id uint32, payload []byte) {
-	sz, err := parseSize(payload)
+	req, err := parseOpenRequest(payload)
 	if err != nil {
-		s.exit(id, -1)
+		s.exitReason(id, -1, err.Error())
 		return
+	}
+	var target *linuxUserInfo
+	if req.user != nil {
+		info, err := s.users.lookup(*req.user)
+		if err != nil {
+			s.exitReason(id, -1, err.Error())
+			return
+		}
+		target = &info
 	}
 	s.mu.Lock()
 	if _, taken := s.open[id]; taken || len(s.open) >= maxSessions {
 		s.mu.Unlock()
 		if !taken {
-			s.exit(id, -1)
+			s.exitReason(id, -1, "Batas jumlah sesi terminal di server sudah tercapai.")
 		}
 		return
 	}
-	cmd := exec.Command(s.shell[0], s.shell[1:]...)
-	cmd.Env = shellEnv()
-	if home, _ := account(); home != "" {
-		if info, err := os.Stat(home); err == nil && info.IsDir() {
-			cmd.Dir = home
+	var (
+		cmd  *exec.Cmd
+		file *os.File
+	)
+	if target != nil {
+		file, cmd, err = startUserShell(*target, req.size)
+	} else {
+		cmd = exec.Command(s.shell[0], s.shell[1:]...)
+		cmd.Env = shellEnv()
+		if home, _ := account(); home != "" {
+			if info, statErr := os.Stat(home); statErr == nil && info.IsDir() {
+				cmd.Dir = home
+			}
 		}
+		file, err = pty.StartWithSize(cmd, &pty.Winsize{Cols: req.Cols, Rows: req.Rows})
 	}
-	file, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: sz.Cols, Rows: sz.Rows})
 	if err != nil {
 		s.mu.Unlock()
-		s.exit(id, -1)
+		s.exitReason(id, -1, err.Error())
 		return
 	}
 	session := &ptySession{id: id, cmd: cmd, file: file, send: s.send}
 	s.open[id] = session
+	send := s.send
 	s.mu.Unlock()
+	if target != nil && send != nil {
+		infoPayload, _ := json.Marshal(map[string][]string{"privileged_groups": target.privilegedGroups})
+		_ = send(frame{Type: frameInfo, Session: id, Payload: infoPayload})
+	}
 	go s.pump(session)
+}
+
+// startUserShell starts the target user's login shell in their home directory with uid, gid, supplementary groups,
+// a clean environment, and a PTY slave owned by that user (mode 0600) so tmux and screen work.
+func startUserShell(u linuxUserInfo, sz size) (*os.File, *exec.Cmd, error) {
+	master, slave, err := pty.Open()
+	if err != nil {
+		return nil, nil, errors.New("Gagal menyiapkan terminal di server.")
+	}
+	if err := slave.Chown(int(u.uid), int(u.gid)); err != nil {
+		_ = slave.Close()
+		_ = master.Close()
+		return nil, nil, errors.New("Gagal mengatur kepemilikan terminal untuk akun Linux.")
+	}
+	if err := slave.Chmod(0o600); err != nil {
+		_ = slave.Close()
+		_ = master.Close()
+		return nil, nil, errors.New("Gagal mengatur izin terminal untuk akun Linux.")
+	}
+	if err := pty.Setsize(master, &pty.Winsize{Cols: sz.Cols, Rows: sz.Rows}); err != nil {
+		_ = slave.Close()
+		_ = master.Close()
+		return nil, nil, errors.New("Gagal mengatur ukuran terminal.")
+	}
+	cmd := exec.Command(u.shell)
+	// POSIX login shell convention: leading "-" in argv[0] works for bash, dash, sh, zsh, etc.
+	cmd.Args = []string{"-" + filepath.Base(u.shell)}
+	cmd.Dir = u.home
+	cmd.Env = userShellEnv(u)
+	cmd.Stdin = slave
+	cmd.Stdout = slave
+	cmd.Stderr = slave
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Setsid:  true,
+		Setctty: true,
+		Credential: &syscall.Credential{
+			Uid:    u.uid,
+			Gid:    u.gid,
+			Groups: u.groups,
+		},
+	}
+	if err := cmd.Start(); err != nil {
+		_ = slave.Close()
+		_ = master.Close()
+		return nil, nil, errors.New("Gagal menjalankan shell untuk akun Linux tersebut.")
+	}
+	_ = slave.Close()
+	return master, cmd, nil
 }
 
 // resume continues a kept session on this connection: the output from byte `from` on (or from the first line still
@@ -304,7 +432,7 @@ func (session *ptySession) output(data []byte) {
 
 // sendExit tells the exit code when connected. Call with session.mu held.
 func (session *ptySession) sendExit() bool {
-	return session.send != nil && session.send(exitFrame(session.id, session.code)) == nil
+	return session.send != nil && session.send(exitFrame(session.id, session.code, "")) == nil
 }
 
 func (s *sessions) forget(session *ptySession) {
@@ -315,18 +443,26 @@ func (s *sessions) forget(session *ptySession) {
 	}
 }
 
-func exitFrame(id uint32, code int) frame {
+func exitFrame(id uint32, code int, reason string) frame {
+	if reason != "" {
+		payload, _ := json.Marshal(map[string]any{"code": code, "reason": reason})
+		return frame{Type: frameExit, Session: id, Payload: payload}
+	}
 	payload, _ := json.Marshal(map[string]int{"code": code})
 	return frame{Type: frameExit, Session: id, Payload: payload}
 }
 
 // exit reports a session that has no shell (it could not start, or is no longer here).
 func (s *sessions) exit(id uint32, code int) {
+	s.exitReason(id, code, "")
+}
+
+func (s *sessions) exitReason(id uint32, code int, reason string) {
 	s.mu.Lock()
 	send := s.send
 	s.mu.Unlock()
 	if send != nil {
-		_ = send(exitFrame(id, code))
+		_ = send(exitFrame(id, code, reason))
 	}
 }
 

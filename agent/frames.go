@@ -17,6 +17,8 @@ const (
 	frameExit    byte = 7
 	// To the agent: continue a kept session, `{from, cols, rows}`. Back: its output continues at byte `{at}`.
 	frameResume byte = 8
+	// From the agent when a non-root session opens: `{privileged_groups: string[]}`.
+	frameInfo byte = 9
 )
 
 const frameHeader = 5
@@ -38,7 +40,7 @@ func encodeFrame(f frame) []byte {
 }
 
 func decodeFrame(message []byte) (frame, error) {
-	if len(message) < frameHeader || message[0] < frameHello || message[0] > frameResume {
+	if len(message) < frameHeader || message[0] < frameHello || message[0] > frameInfo {
 		return frame{}, errBadFrame
 	}
 	return frame{Type: message[0], Session: binary.BigEndian.Uint32(message[1:frameHeader]), Payload: message[frameHeader:]}, nil

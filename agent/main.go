@@ -1,5 +1,6 @@
 // websiap-agent connects a Linux server to a Server Manager app (docs/server-manager/SPEC.md): it keeps one
-// outbound WebSocket to the app, so the server needs no public IP or open port, and runs root terminals for it.
+// outbound WebSocket to the app, so the server needs no public IP or open port, and runs terminals for it
+// (as root or as an existing ordinary Linux account specified in the open frame).
 package main
 
 import (
@@ -84,6 +85,8 @@ func enroll(origin, token string) error {
 }
 
 func run() error {
+	// Guarantee a predictable default umask for spawned user shells (before starting goroutines).
+	syscall.Umask(0o022)
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
