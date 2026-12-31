@@ -1,5 +1,20 @@
 What changed per version, for the people who use the app (shown by the installer). Newest first.
 
+## 0.6.4
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.6.3.
+
+Data masukan, pusat bantuan, catatan rilis, percakapan di Inbox, widget, dan pengaturan produk Anda tidak berubah. Nama masuk tim tetap tidak terlihat oleh pengunjung.
+
+- Menambah Pengelola, menjadikan seseorang Pengelola, dan mengganti kata sandi Pengelola di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun Pengelola. Aturan ini bisa dimatikan di Pengaturan, bagian Akun & Login.
+- Salah mengisi kata sandi lama berkali-kali saat menggantinya sekarang dibatasi.
+- Pencarian dan filter di tabel Pengguna tidak lagi saling membatalkan saat diubah dengan cepat. Tombol "Atur ulang" juga ikut mengosongkan teks pencarian yang belum sempat dikirim.
+
+Kalau Anda menghubungkan aplikasi AI:
+- Halaman Koneksi MCP sekarang berisi cara memasang untuk setiap aplikasi AI yang diizinkan Pengelola.
+- Token bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun untuk token yang hanya membaca.
+- Tombol "Buat token" muncul di bagian atas setelah Pengelola mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
+- Claude Code dan Codex sekarang tampil dengan namanya sendiri di daftar koneksi.
+
 ## 0.6.3
 Setelah memperbarui, aplikasi tidak bisa kembali ke versi sebelumnya. Unduh backup dulu dari menu Backup.
 
