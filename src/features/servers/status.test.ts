@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm } from 'cloudflare:test'
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
@@ -12,7 +12,11 @@ import shippedVersion from '../../../public/agent/VERSION?raw'
 
 // Phase 5: metrics, and the relay's watch on its agent (down and recovery alerts, an online status gone stale).
 
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+afterEach(async () => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  await runInDurableObject(relayOf(1), (_, state) => state.storage.deleteAll())
+})
 
 const METRICS = { cpu: 12.5, mem_used: 1_000_000, mem_total: 4_000_000, disks: [{ mount: '/', used: 5_000, total: 20_000 }], load: [0.1, 0.2, 0.3], uptime: 3600 }
 const servers = async (cookie: string) => (await call('/api/servers', { cookie })).json<ServerView[]>()

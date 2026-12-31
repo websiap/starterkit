@@ -132,6 +132,12 @@ const plugin = definePlugin({
   );
   CREATE INDEX srv_agent_updates_server ON srv_agent_updates(server_id, id);`,
     },
+    {
+      // Pending credential for reinstalls: the old secret stays valid until the new agent connects and promotes it.
+      name: 'servers_0007_pending_secret',
+      sql: `ALTER TABLE srv_servers ADD COLUMN pending_secret_hash TEXT;
+  ALTER TABLE srv_servers ADD COLUMN pending_secret_expires_at INTEGER;`,
+    },
   ],
   // Enrollment tokens (15 minutes) and password confirmations (10 minutes, tied to login sessions, which backups
   // leave out too): a restored backup has no use for them.
@@ -156,7 +162,7 @@ const plugin = definePlugin({
     serversDelete: write(({ sql }: RpcContext, id: number) => servers.deleteServer(sql, id)),
     serversNewToken: write(({ sql }: RpcContext, id: number, tokenHash: string, expiresAt: number) => servers.newEnrollToken(sql, id, tokenHash, expiresAt)),
     serversEnroll: write(({ sql }: RpcContext, tokenHash: string, secretHash: string) => servers.enroll(sql, tokenHash, secretHash)),
-    serversAgentAllowed: read(({ sql }: RpcContext, id: number, secretHash: string) => servers.agentAllowed(sql, id, secretHash)),
+    serversConnectAgent: write(({ sql }: RpcContext, id: number, secretHash: string) => servers.connectAgent(sql, id, secretHash)),
     serversAgentSeen: write(({ sql }: RpcContext, id: number, hello: AgentHello | null, kept?: number[]) => servers.agentSeen(sql, id, hello, kept)),
     serversGet: read(({ sql }: RpcContext, viewer: Viewer, id: number) => servers.getServer(sql, viewer, id)),
     serversOpenSessions: read(({ sql }: RpcContext, viewer: Viewer, id: number) => sessions.openSessions(sql, viewer, id)),

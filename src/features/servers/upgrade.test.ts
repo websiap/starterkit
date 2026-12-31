@@ -1,6 +1,6 @@
-// Upgrade check: rewinds a fresh database to the exact schema of server-manager/v0.3.2, fills accounts, settings,
-// starter tables, and every servers and alerts data table, applies the migration added for 0.4.0, and proves every
-// old row stays intact (old grants and sessions stay `root`).
+// Upgrade checks: rewinds a fresh database to the exact schemas of server-manager/v0.3.2 and server-manager/v0.4.0,
+// fills accounts, settings, starter tables, and every servers and alerts data table, applies the newer migrations,
+// and proves every old row stays intact.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
@@ -9,6 +9,11 @@ import { applyMigrations, migrations } from '@/server/migrations'
 const NEW_MIGRATIONS = [
   'servers_0005_linux_user',
   'servers_0006_agent_updates',
+  'servers_0007_pending_secret',
+] as const
+
+const V040_NEW_MIGRATIONS = [
+  'servers_0007_pending_secret',
 ] as const
 
 const V032_MIGRATIONS = [
@@ -80,6 +85,8 @@ describe('upgrade from server-manager/v0.3.2 to 0.4.0', () => {
       const hash = (ch: string) => ch.repeat(64)
 
       // Rewind a fresh database to the exact schema created by server-manager/v0.3.2.
+      sql.exec('ALTER TABLE srv_servers DROP COLUMN pending_secret_hash')
+      sql.exec('ALTER TABLE srv_servers DROP COLUMN pending_secret_expires_at')
       sql.exec('DROP TABLE srv_agent_updates')
       sql.exec('ALTER TABLE srv_grants DROP COLUMN linux_user')
       sql.exec('ALTER TABLE srv_grants DROP COLUMN privileged_groups')
@@ -187,7 +194,9 @@ describe('upgrade from server-manager/v0.3.2 to 0.4.0', () => {
     expect(new Set(result.afterMigrations.slice(result.beforeMigrations.length))).toEqual(new Set(NEW_MIGRATIONS))
 
     for (const { name } of SEEDED_TABLES) {
-      if (name === 'srv_grants') {
+      if (name === 'srv_servers') {
+        expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, pending_secret_hash: null, pending_secret_expires_at: null })))
+      } else if (name === 'srv_grants') {
         expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, linux_user: 'root', privileged_groups: null })))
       } else if (name === 'srv_sessions' || name === 'srv_access_log') {
         expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, linux_user: 'root' })))
@@ -198,5 +207,117 @@ describe('upgrade from server-manager/v0.3.2 to 0.4.0', () => {
       }
     }
     expect(result.insertedId).toBe(3)
+  })
+})
+
+describe('upgrade from server-manager/v0.4.0 to 0.4.1', () => {
+  it('keeps every row across all data-holding tables and adds nullable pending secret columns', async () => {
+    const result = await inFreshDb(storage => {
+      const sql = storage.sql
+      const now = 1_767_139_200_000
+      const iso = '2026-12-31T10:00:00.000Z'
+      const hash = (ch: string) => ch.repeat(64)
+
+      // Rewind a fresh database to the exact schema created by server-manager/v0.4.0.
+      sql.exec('ALTER TABLE srv_servers DROP COLUMN pending_secret_hash')
+      sql.exec('ALTER TABLE srv_servers DROP COLUMN pending_secret_expires_at')
+      for (const name of V040_NEW_MIGRATIONS) {
+        sql.exec('DELETE FROM _migrations WHERE name = ?', name)
+      }
+
+      const beforeMigrations = recorded(sql)
+
+      sql.exec(
+        `INSERT INTO users (id, username, password_hash, role, must_change_password, active, created_at, display_name, avatar_url, display_name_custom, profile_email)
+         VALUES (1, 'admin', 'pbkdf2$admin', 'admin', 0, 1, ?, 'Admin Tim', '', 1, ''),
+                (2, 'budi', 'pbkdf2$budi', 'member', 0, 1, ?, 'Budi Ops', '', 1, 'budi@contoh.id')`,
+        iso, iso,
+      )
+      sql.exec(
+        `INSERT INTO settings (key, value, updated_at, updated_by) VALUES
+         ('site.title', '"Server Manager Tim"', ?, 1),
+         ('servers.idleMinutes', '45', ?, 1),
+         ('servers.maxHours', '12', ?, 1),
+         ('alerts.enabled', 'true', ?, 1),
+         ('alerts.chatId', '"-1001234567890"', ?, 1)`,
+        iso, iso, iso, iso, iso,
+      )
+      sql.exec("INSERT INTO auth_google_identities (sub, user_id) VALUES ('google-sub-456', 2)")
+      sql.exec('INSERT INTO auth_recovery_codes (code_hash, used_at) VALUES (?, ?)', hash('b'), now)
+      sql.exec("INSERT INTO auth_verified_emails (email, user_id, google) VALUES ('budi@contoh.id', 2, 1)")
+      sql.exec("INSERT INTO auth_google_waiting (email, user_id) VALUES ('siti@contoh.id', 2)")
+      sql.exec(
+        `INSERT INTO mcp_grants (id, user_id, client_id, resource, scopes, config_fp, user_fp, created_at, idle_expires_at, expires_at, revoked_at, last_refreshed_at, name)
+         VALUES (1, 1, 'https://contoh.id/client', 'https://srv.contoh.id/mcp', 'read', ?, ?, ?, ?, ?, NULL, ?, 'Token 1')`,
+        hash('c'), hash('u'), now, now + 60_000, now + 120_000, now,
+      )
+      sql.exec(
+        `INSERT INTO srv_servers (id, name, secret_hash, online, last_seen, hostname, os, arch, agent_version, created_at)
+         VALUES (1, 'Produksi 1', ?, 1, ?, 'prod-1', 'Ubuntu 24.04', 'amd64', '0.3.0', ?),
+                (2, 'Lama', ?, 1, ?, 'lama-1', 'Debian 12', 'amd64', '0.2.0', ?),
+                (3, 'Baru', NULL, 0, NULL, NULL, NULL, NULL, NULL, ?)`,
+        hash('s'), iso, iso,
+        hash('t'), iso, iso,
+        iso,
+      )
+      sql.exec(
+        `INSERT INTO srv_grants (server_id, user_id, granted_by, created_at, linux_user, privileged_groups)
+         VALUES (1, 2, 1, ?, 'deploy', '["docker"]'),
+                (2, 2, 1, ?, 'root', NULL)`,
+        iso, iso,
+      )
+      sql.exec(
+        `INSERT INTO srv_sessions (id, server_id, server_name, user_id, user_name, created_at, started_at, ended_at, end_reason, recording_purged, login_hash, linux_user)
+         VALUES (1, 1, 'Produksi 1', 2, 'Budi Ops', ?, ?, NULL, NULL, 0, ?, 'deploy'),
+                (2, 2, 'Lama', 1, 'Admin Tim', ?, ?, ?, 'exit', 0, ?, 'root')`,
+        now, iso, hash('l'),
+        now - 10_000, iso, iso, hash('m'),
+      )
+      sql.exec(
+        `INSERT INTO srv_access_log (id, server_id, server_name, action, user_name, actor_name, linux_user, at)
+         VALUES (1, 1, 'Produksi 1', 'grant', 'Budi Ops', 'Admin Tim', 'deploy', ?),
+                (2, 1, 'Produksi 1', 'change', 'Budi Ops', 'Admin Tim', 'deploy', ?)`,
+        iso, iso,
+      )
+      sql.exec(
+        `INSERT INTO srv_agent_updates (id, server_id, server_name, actor_name, from_version, to_version, status, error, started_at, finished_at)
+         VALUES (1, 1, 'Produksi 1', 'Admin Tim', '0.2.0', '0.3.0', 'succeeded', NULL, ?, ?)`,
+        iso, iso,
+      )
+      sql.exec(
+        `INSERT INTO alr_log (id, created_at, kind, server_id, server_name, status, error)
+         VALUES (1, ?, 'down', 1, 'Produksi 1', 'sent', NULL)`,
+        iso,
+      )
+
+      const before = Object.fromEntries(SEEDED_TABLES.map(({ name, orderBy }) => [name, readRows(sql, name, orderBy)]))
+
+      applyMigrations(storage)
+      applyMigrations(storage)
+
+      const afterMigrations = recorded(sql)
+      const projectTables = projectTablesIn(sql)
+      const after = Object.fromEntries(SEEDED_TABLES.map(({ name, orderBy }) => [name, readRows(sql, name, orderBy)]))
+
+      return { beforeMigrations, afterMigrations, projectTables, before, after }
+    })
+
+    expect(result.projectTables).toEqual(
+      SEEDED_TABLES.map(t => t.name).filter(name => name.startsWith('srv_') || name.startsWith('alr_')).sort(),
+    )
+    expect(new Set(result.beforeMigrations)).toEqual(new Set(migrations.map(m => m.name).filter(name => name !== 'servers_0007_pending_secret')))
+    expect(result.beforeMigrations.length).toBe(migrations.length - V040_NEW_MIGRATIONS.length)
+    expect(new Set(result.afterMigrations)).toEqual(new Set(migrations.map(m => m.name)))
+    expect(result.afterMigrations.length).toBe(migrations.length)
+    expect(result.afterMigrations.slice(0, result.beforeMigrations.length)).toEqual(result.beforeMigrations)
+    expect(result.afterMigrations.slice(result.beforeMigrations.length)).toEqual([...V040_NEW_MIGRATIONS])
+
+    for (const { name } of SEEDED_TABLES) {
+      if (name === 'srv_servers') {
+        expect(result.after[name], name).toEqual(result.before[name]!.map(row => ({ ...row, pending_secret_hash: null, pending_secret_expires_at: null })))
+      } else {
+        expect(result.after[name], name).toEqual(result.before[name])
+      }
+    }
   })
 })

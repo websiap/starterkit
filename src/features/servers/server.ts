@@ -1,4 +1,4 @@
-import type { AgentHello, Server } from './contract'
+import { PENDING_SECRET_MS, type AgentHello, type Server } from './contract'
 import { endServerSessions } from './sessions'
 import { markUpdateIfMatched } from './updates'
 
@@ -82,21 +82,57 @@ export function newEnrollToken(sql: SqlStorage, id: number, tokenHash: string, e
 }
 
 /**
- * Trades a valid token for the agent's secret: the token is used up, and the secret replaces any earlier one (the
- * old agent can no longer connect). Returns the server id, or null for an unknown, expired, or used token.
+ * Trades a valid token for the agent's secret (the token is used up).
+ * - First install (`secret_hash IS NULL`): stores the secret directly so the server counts as enrolled.
+ * - Reinstall (`secret_hash IS NOT NULL`): stores the secret as pending (expires after PENDING_SECRET_MS); the old
+ *   secret stays valid and the old agent stays connected until an agent connects with the new secret. A second enroll
+ *   replaces any earlier pending secret.
+ * Returns the server id, or null for an unknown, expired, or used token.
  */
 export function enroll(sql: SqlStorage, tokenHash: string, secretHash: string): number | null {
   const token = sql.exec<{ server_id: number; expires_at: number }>('SELECT server_id, expires_at FROM srv_enroll_tokens WHERE token_hash = ?', tokenHash).toArray()[0]
   if (!token) return null
   sql.exec('DELETE FROM srv_enroll_tokens WHERE token_hash = ?', tokenHash)
   if (token.expires_at <= Date.now()) return null
-  sql.exec('UPDATE srv_servers SET secret_hash = ?, online = 0 WHERE id = ?', secretHash, token.server_id)
+  const current = sql.exec<{ secret_hash: string | null }>('SELECT secret_hash FROM srv_servers WHERE id = ?', token.server_id).toArray()[0]
+  if (!current) return null
+  if (current.secret_hash === null) {
+    sql.exec('UPDATE srv_servers SET secret_hash = ?, pending_secret_hash = NULL, pending_secret_expires_at = NULL, online = 0 WHERE id = ?',
+      secretHash, token.server_id)
+  } else {
+    sql.exec('UPDATE srv_servers SET pending_secret_hash = ?, pending_secret_expires_at = ? WHERE id = ?',
+      secretHash, Date.now() + PENDING_SECRET_MS, token.server_id)
+  }
   return token.server_id
 }
 
-/** Whether `secretHash` is the server's current agent secret. */
-export function agentAllowed(sql: SqlStorage, id: number, secretHash: string): boolean {
-  return sql.exec('SELECT 1 FROM srv_servers WHERE id = ? AND secret_hash = ?', id, secretHash).toArray().length > 0
+/**
+ * Checks whether `secretHash` may connect as server `id`. If it matches an unexpired pending secret, atomically
+ * promotes it to `secret_hash` (clearing pending fields) and reports `promoted: true` so the relay revokes the old
+ * agent socket. An expired pending secret is cleared and refused.
+ */
+export function connectAgent(sql: SqlStorage, id: number, secretHash: string): { allowed: boolean; promoted: boolean } {
+  const row = sql.exec<{ secret_hash: string | null; pending_secret_hash: string | null; pending_secret_expires_at: number | null }>(
+    'SELECT secret_hash, pending_secret_hash, pending_secret_expires_at FROM srv_servers WHERE id = ?',
+    id,
+  ).toArray()[0]
+  if (!row) return { allowed: false, promoted: false }
+  if (row.pending_secret_hash !== null && (row.pending_secret_expires_at === null || row.pending_secret_expires_at <= Date.now())) {
+    sql.exec('UPDATE srv_servers SET pending_secret_hash = NULL, pending_secret_expires_at = NULL WHERE id = ?', id)
+    row.pending_secret_hash = null
+    row.pending_secret_expires_at = null
+  }
+  if (row.secret_hash !== null && row.secret_hash === secretHash) {
+    return { allowed: true, promoted: false }
+  }
+  if (row.pending_secret_hash !== null && row.pending_secret_hash === secretHash) {
+    sql.exec(
+      'UPDATE srv_servers SET secret_hash = pending_secret_hash, pending_secret_hash = NULL, pending_secret_expires_at = NULL WHERE id = ?',
+      id,
+    )
+    return { allowed: true, promoted: true }
+  }
+  return { allowed: false, promoted: false }
 }
 
 /**

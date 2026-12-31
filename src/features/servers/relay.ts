@@ -42,6 +42,7 @@ export const RELAY_HEADERS = {
   login: 'X-Login',
   linuxUser: 'X-Linux-User',
   received: 'X-Received',
+  promoted: 'X-Promoted',
 } as const
 
 /**
@@ -137,7 +138,7 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     const header = (name: string) => request.headers.get(name)
     const serverId = Number(header(RELAY_HEADERS.serverId))
     if (header('Upgrade')?.toLowerCase() !== 'websocket' || !Number.isSafeInteger(serverId) || serverId < 1) return new Response(null, { status: 400 })
-    if (header(RELAY_HEADERS.role) === AGENT) return this.acceptAgent(serverId)
+    if (header(RELAY_HEADERS.role) === AGENT) return this.acceptAgent(serverId, header(RELAY_HEADERS.promoted) === '1')
     const sessionId = Number(header(RELAY_HEADERS.sessionId))
     const login = header(RELAY_HEADERS.login)
     if (header(RELAY_HEADERS.role) === RESUME) {
@@ -175,10 +176,21 @@ export class ServerRelay extends DurableObject<Cloudflare.Env> {
     try { this.agent()?.send(encodeFrame(type, session, payload)) } catch { /* closing */ }
   }
 
-  /** A new agent connection replaces the old one (an agent that reconnected before the old socket timed out). */
-  private async acceptAgent(serverId: number): Promise<Response> {
-    if (this.closeAgents(CLOSE.replaced, 'Diganti koneksi baru')) this.holdSessions()
-    else await this.endAgentSessions()
+  /**
+   * A new agent connection replaces the old one. On a normal reconnect (`promoted = false`) the old agent gets 4000
+   * and keeps its shells if supported. When a pending credential was just promoted (`promoted = true`), the old agent
+   * sockets are closed with 4001 (revoked) and their sessions end before the new socket is accepted, so the new socket
+   * is never closed by the switch and `watch`/`alarm` state stays intact.
+   */
+  private async acceptAgent(serverId: number, promoted: boolean): Promise<Response> {
+    if (promoted) {
+      this.closeAgents(CLOSE.revoked, 'Akses agent dicabut')
+      await this.endAgentSessions()
+    } else if (this.closeAgents(CLOSE.replaced, 'Diganti koneksi baru')) {
+      this.holdSessions()
+    } else {
+      await this.endAgentSessions()
+    }
     const pair = new WebSocketPair()
     pair[1].serializeAttachment({ kind: 'agent', serverId, hello: null } satisfies AgentAttachment)
     this.ctx.acceptWebSocket(pair[1], [AGENT])
