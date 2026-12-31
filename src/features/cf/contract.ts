@@ -113,7 +113,7 @@ export function parseImport(value: unknown): LegacyRow[] | string {
 }
 
 /** Why an account that signs in only with Google cannot export: there is no password to ask for. */
-export const EXPORT_NEEDS_PASSWORD = 'Ekspor token perlu kata sandi, tetapi akun Anda hanya masuk dengan Google. Buat kata sandi dulu lewat Reset kata sandi di halaman Pengguna, masuk dengan kata sandi itu, lalu ulangi.'
+export const EXPORT_NEEDS_PASSWORD = 'Ekspor token perlu kata sandi. Akun Anda belum punya kata sandi. Minta admin lain memasangnya di halaman Pengguna, atau jika Anda satu-satunya admin, minta pemilik akun Cloudflare aplikasi ini membuka pemulihan admin.'
 
 /** Validates a token export: the passphrase of the portable format. The admin's password is checked by `cfExportTokens`. */
 export function parseExport(value: unknown): { password: unknown; passphrase: string } | string {
