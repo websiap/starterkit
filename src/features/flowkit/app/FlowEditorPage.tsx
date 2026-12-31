@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Check, Clock, Copy, Download, ExternalLink, History, KeyRound, Play, Plus, Save, Search, Terminal, Trash2, Zap } from 'lucide-react'
 import { toast } from 'sonner'
+import { getDeprecatedOpenAiModelWarning } from '@/features/flowkit/ai-models'
 import type { AppFieldDef, AppMeta, AppOperationMeta, Connection, FlowDetail, Step, StepType } from '@/features/flowkit/contract'
 import { buildFlowExport } from '@/features/flowkit/templates'
 import { resolveEditorSelectValue } from '@/features/flowkit/schedule'
@@ -477,6 +478,10 @@ export default function FlowEditorPage() {
         </div>
       )
     }
+    const aiModelWarning =
+      selectedStep?.app_key === 'ai' && field.key === 'model'
+        ? getDeprecatedOpenAiModelWarning(String(val ?? ''))
+        : null
     return (
       <div key={field.key} className="space-y-1.5">
         <Label>{field.label}</Label>
@@ -493,6 +498,14 @@ export default function FlowEditorPage() {
           }}
         />
         {field.description && <p className="text-xs text-muted-foreground">{field.description}</p>}
+        {aiModelWarning && (
+          <p
+            role="alert"
+            className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            {aiModelWarning}
+          </p>
+        )}
       </div>
     )
   }

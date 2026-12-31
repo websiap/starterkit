@@ -1,5 +1,11 @@
 // Phase 3 data, AI, and polling integrations:
 // sheets (Google Sheets Service Account JWT WebCrypto), ai (OpenAI/Anthropic/OpenRouter direct fetch), rss (polling).
+import {
+  AI_DEFAULT_MODELS,
+  buildAnthropicPayload,
+  buildChatCompletionPayload,
+  formatAiApiError,
+} from '../ai-models'
 import { isPlainObject } from '../contract'
 import { assertSafeUrl } from './ssrf'
 import type { AppDefinition, OperationContext, OperationResult, PollItem } from './types'
@@ -275,12 +281,6 @@ const AI_DEFAULT_URLS: Record<string, string> = {
   openrouter: 'https://openrouter.ai/api/v1',
 }
 
-const AI_DEFAULT_MODELS: Record<string, string> = {
-  openai: 'gpt-4o-mini',
-  anthropic: 'claude-haiku-4-5-20251001',
-  openrouter: 'openai/gpt-4o-mini',
-}
-
 async function callLlm(
   ctx: OperationContext,
   opts: { systemPrompt: string; prompt: string; model?: string; temperature?: number; maxTokens?: number; jsonMode?: boolean },
@@ -293,7 +293,8 @@ async function callLlm(
     ? assertSafeUrl(ctx.credentials.baseUrl.trim()).toString().replace(/\/+$/, '')
     : null
   const baseUrl = customBase ?? AI_DEFAULT_URLS[provider] ?? AI_DEFAULT_URLS.openai!
-  const model = (opts.model && opts.model.trim()) || AI_DEFAULT_MODELS[provider] || 'gpt-4o-mini'
+  const defaultModel = AI_DEFAULT_MODELS[provider] ?? AI_DEFAULT_MODELS.openai!
+  const model = (opts.model && opts.model.trim()) || defaultModel
   const maxTokens = Math.max(16, Math.min(4096, Math.floor(opts.maxTokens ?? 1024)))
   const temperature = Math.max(0, Math.min(2, opts.temperature ?? 0.3))
 
@@ -305,18 +306,36 @@ async function callLlm(
         'anthropic-version': '2023-06-01',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
+      body: JSON.stringify(buildAnthropicPayload({
         model,
-        max_tokens: maxTokens,
+        systemPrompt: opts.systemPrompt,
+        prompt: opts.prompt,
         temperature,
-        ...(opts.systemPrompt ? { system: opts.systemPrompt } : {}),
-        messages: [{ role: 'user', content: opts.prompt }],
-      }),
+        maxTokens,
+      })),
       signal: AbortSignal.timeout(ctx.httpTimeoutMs),
     })
-    const data = await readJson<{ content: { type?: string; text?: string }[]; usage: Record<string, unknown>; error: { message?: string } }>(res)
-    if (!res.ok) throw new Error(`Anthropic gagal (${res.status}): ${data.error?.message ?? 'unknown error'}`)
+    const data = await readJson<{
+      content: { type?: string; text?: string }[]
+      stop_reason?: string
+      usage: Record<string, unknown>
+      error: { message?: string; type?: string }
+    }>(res)
+    if (!res.ok) {
+      throw new Error(formatAiApiError({
+        provider,
+        status: res.status,
+        model,
+        defaultModel,
+        apiMessage: data.error?.message,
+        apiType: data.error?.type,
+        isCustomBase: customBase !== null,
+      }))
+    }
     const content = (data.content ?? []).filter(b => b.type === 'text').map(b => b.text ?? '').join('')
+    if (!content && data.stop_reason === 'max_tokens') {
+      throw new Error('Batas Max Tokens habis sebelum AI sempat menulis jawaban (sebagian terpakai untuk berpikir). Naikkan nilai Max Tokens di langkah ini.')
+    }
     return { content, model, usage: data.usage ?? {} }
   }
 
@@ -325,15 +344,14 @@ async function callLlm(
   if (opts.systemPrompt) messages.push({ role: 'system', content: opts.systemPrompt })
   messages.push({ role: 'user', content: opts.prompt })
 
-  const payload: Record<string, unknown> = {
+  const payload = buildChatCompletionPayload({
     model,
     messages,
     temperature,
-    max_tokens: maxTokens,
-  }
-  if (opts.jsonMode && provider === 'openai') {
-    payload.response_format = { type: 'json_object' }
-  }
+    maxTokens,
+    jsonMode: opts.jsonMode,
+    provider,
+  })
 
   const res = await ctx.fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -344,9 +362,27 @@ async function callLlm(
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(ctx.httpTimeoutMs),
   })
-  const data = await readJson<{ choices: { message?: { content?: string } }[]; usage: Record<string, unknown>; error: { message?: string } }>(res)
-  if (!res.ok) throw new Error(`AI API gagal (${res.status}): ${data.error?.message ?? 'unknown error'}`)
+  const data = await readJson<{
+    choices: { message?: { content?: string }; finish_reason?: string }[]
+    usage: Record<string, unknown>
+    error: { message?: string; code?: string; type?: string }
+  }>(res)
+  if (!res.ok) {
+    throw new Error(formatAiApiError({
+      provider,
+      status: res.status,
+      model,
+      defaultModel,
+      apiMessage: data.error?.message,
+      apiCode: data.error?.code,
+      apiType: data.error?.type,
+      isCustomBase: customBase !== null,
+    }))
+  }
   const content = data.choices?.[0]?.message?.content ?? ''
+  if (!content && data.choices?.[0]?.finish_reason === 'length') {
+    throw new Error('Batas Max Tokens habis sebelum AI sempat menulis jawaban. Naikkan nilai Max Tokens di langkah ini.')
+  }
   return { content, model, usage: data.usage ?? {} }
 }
 
@@ -369,11 +405,30 @@ const aiApp: AppDefinition = {
       description: 'Kirim prompt ke model LLM dan dapatkan hasil teksnya.',
       type: 'action',
       fields: [
-        { key: 'model', label: 'Model (kosongkan untuk default)', type: 'string', placeholder: 'gpt-4o-mini / claude-haiku-4-5-20251001', supportsVariables: true },
+        {
+          key: 'model',
+          label: 'Model (kosongkan untuk default)',
+          type: 'string',
+          placeholder: 'gpt-6-luna / claude-haiku-4-5-20251001',
+          description: 'Default: OpenAI gpt-6-luna, OpenRouter openai/gpt-6-luna, Anthropic claude-haiku-4-5-20251001. Di alamat resmi OpenAI, gpt-4o, gpt-4o-mini, gpt-4.1, dan gpt-4.1-mini berhenti pada 14 Januari 2027.',
+          supportsVariables: true,
+        },
         { key: 'systemPrompt', label: 'System Prompt (opsional)', type: 'text', supportsVariables: true },
         { key: 'prompt', label: 'Prompt', type: 'text', required: true, supportsVariables: true },
-        { key: 'temperature', label: 'Temperature (0–2)', type: 'number', defaultValue: 0.3 },
-        { key: 'maxTokens', label: 'Max Tokens', type: 'number', defaultValue: 1024 },
+        {
+          key: 'temperature',
+          label: 'Temperature (0–2)',
+          type: 'number',
+          defaultValue: 0.3,
+          description: 'Tidak dipakai untuk gpt-6-luna dan model Claude 4.7 ke atas karena penyedia tidak menerima atau mengabaikan pengaturan ini.',
+        },
+        {
+          key: 'maxTokens',
+          label: 'Max Tokens',
+          type: 'number',
+          defaultValue: 1024,
+          description: 'Batas 16–4096 token. Untuk model Claude terbaru yang berpikir otomatis, naikkan batas ini agar jawaban tidak terpotong.',
+        },
       ],
       async run(ctx: OperationContext): Promise<OperationResult> {
         const prompt = String(ctx.parameters.prompt ?? '').trim()
@@ -394,7 +449,14 @@ const aiApp: AppDefinition = {
       description: 'Minta AI mengekstrak informasi dari teks bebas menjadi objek JSON siap pakai di langkah berikutnya.',
       type: 'action',
       fields: [
-        { key: 'model', label: 'Model (kosongkan untuk default)', type: 'string', supportsVariables: true },
+        {
+          key: 'model',
+          label: 'Model (kosongkan untuk default)',
+          type: 'string',
+          placeholder: 'gpt-6-luna / claude-haiku-4-5-20251001',
+          description: 'Default: OpenAI gpt-6-luna, OpenRouter openai/gpt-6-luna, Anthropic claude-haiku-4-5-20251001. Di alamat resmi OpenAI, gpt-4o, gpt-4o-mini, gpt-4.1, dan gpt-4.1-mini berhenti pada 14 Januari 2027.',
+          supportsVariables: true,
+        },
         { key: 'schemaHint', label: 'Deskripsi Field JSON yang Diminta', type: 'text', required: true, placeholder: 'Contoh: {"nama": string, "nominal": number, "kategori": string}' },
         { key: 'prompt', label: 'Teks Sumber', type: 'text', required: true, supportsVariables: true },
       ],
