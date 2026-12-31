@@ -260,7 +260,7 @@ export class Data {
 
   // Drafts.
 
-  draft(id: number) { return this.rows<{ name: string; status: DraftInfo['status']; placements: string }>('SELECT name, status, placements FROM jadwal_drafts WHERE id = ? AND term_id = ?', id, this.term)[0] ?? refuse('Draf ini sudah dihapus. Muat ulang halaman.') }
+  draft(id: number) { return this.rows<{ name: string; status: DraftInfo['status']; revision: number; placements: string }>('SELECT name, status, revision, placements FROM jadwal_drafts WHERE id = ? AND term_id = ?', id, this.term)[0] ?? refuse('Draf ini sudah dihapus. Muat ulang halaman.') }
   addDraft(name: string, placements: Placement[] | string): number {
     if (this.rows<{ n: number }>("SELECT COUNT(*) AS n FROM jadwal_drafts WHERE term_id = ? AND status = 'draft'", this.term)[0]!.n >= LIMITS.drafts) refuse(TOO_MANY_DRAFTS)
     this.touch('drafts')

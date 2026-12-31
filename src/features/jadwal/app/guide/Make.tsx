@@ -2,7 +2,8 @@
 // Step 6: check the data, let the solver work, and keep each result as a draft (SPEC 8 and 9).
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CircleCheck, CircleX, Loader2, RefreshCw, Square, TriangleAlert, Users, WandSparkles } from 'lucide-react'
+import { CircleCheck, CircleX, LayoutGrid, Loader2, RefreshCw, Square, TriangleAlert, Users, WandSparkles } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { checkData, statusOf, unplaced, type Finding } from '../../check'
@@ -12,6 +13,7 @@ import { compile, moveText, open, why, whyText, type Model, type Placement, type
 import { keep } from '../../solver'
 import { CARD, Chip, Chips, Empty, Field, SELECT, Title } from '../bits'
 import { TIMES, useRun } from '../generate/run'
+import { useLinks } from '../links'
 import { draftKey, useSchool } from '../school'
 import { Drafts } from './Drafts'
 import { useStep } from './steps'
@@ -42,7 +44,7 @@ function Prepare({ model }: { model: Model }) {
   return <>
     <Title text="Buat jadwal" hint="Aplikasi mencari tempat untuk setiap pelajaran tanpa bentrok. Hasilnya menjadi draf baru." />
     <section className="space-y-2" aria-label="Cek data"><h3 className="font-semibold">Cek data</h3>
-      {errors.length + warnings.length ? <Findings errors={errors} warnings={warnings} /> : <p className="flex items-center gap-2 text-sm"><CircleCheck className="size-4 text-success" />Tidak ada masalah pada data.</p>}
+      {errors.length + warnings.length ? <Findings errors={errors} warnings={warnings} from={from?.id} /> : <p className="flex items-center gap-2 text-sm"><CircleCheck className="size-4 text-success" />Tidak ada masalah pada data.</p>}
       {errors.length > 0 && <p className="text-sm text-muted-foreground">Jadwal tetap bisa dibuat, tetapi sebagian pelajaran tidak akan mendapat tempat.</p>}</section>
     <Field group label="Kelas">{() => <div className="flex flex-wrap gap-1.5"><Chip on={all} onClick={() => setOptions({ ...options, skipped: all ? classes.map(({ id }) => id) : [] })}>Semua</Chip>
       <Chips items={classes} value={chosen} onChange={value => setOptions({ ...options, skipped: classes.map(({ id }) => id).filter(id => !value.includes(id)) })} /></div>}</Field>
@@ -55,10 +57,11 @@ function Prepare({ model }: { model: Model }) {
 }
 
 const SHOWN = 8
-function Findings({ errors, warnings }: { errors: Finding[]; warnings: Finding[] }) {
-  const [, go] = useStep(), [all, setAll] = useState(false), rows = [...errors.map(item => ({ ...item, bad: true })), ...warnings.map(item => ({ ...item, bad: false }))]
+/** `from` is the draft to start from: what is wrong with its locked lessons is put right on the board. */
+function Findings({ errors, warnings, from }: { errors: Finding[]; warnings: Finding[]; from: number | undefined }) {
+  const [, go] = useStep(), links = useLinks(), [all, setAll] = useState(false), rows = [...errors.map(item => ({ ...item, bad: true })), ...warnings.map(item => ({ ...item, bad: false }))]
   return <ul className={`${CARD} divide-y px-4`}>{rows.slice(0, all ? undefined : SHOWN).map(({ text, fix, bad }, i) => <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">{bad ? <CircleX aria-label="Masalah" className="size-4 shrink-0 text-destructive" /> : <TriangleAlert aria-label="Perhatian" className="size-4 shrink-0 text-warning" />}
-    <span className="min-w-0 flex-1 basis-60 text-sm">{text}</span>{fix && <Button variant="outline" size="sm" onClick={() => go(fix.step)}>{fix.action}</Button>}</li>)}
+    <span className="min-w-0 flex-1 basis-60 text-sm">{text}</span>{fix && <Button variant="outline" size="sm" onClick={() => go(fix.step)}>{fix.action}</Button>}{!fix && from && <Button asChild variant="outline" size="sm"><Link to={links.board(from)}>Buka di papan</Link></Button>}</li>)}
     {!all && rows.length > SHOWN && <li className="py-2"><Button variant="ghost" size="sm" onClick={() => setAll(true)}>Tampilkan {rows.length - SHOWN} lainnya</Button></li>}</ul>
 }
 
@@ -75,7 +78,7 @@ function Working() {
 }
 
 function Finished({ model }: { model: Model }) {
-  const { state } = useSchool(), { result, start, keep: again, clear } = useRun(), [, go] = useStep(), base = useBase(), { placements, classes, seconds, draft, failed } = result!
+  const { state } = useSchool(), { result, start, keep: again, clear } = useRun(), [, go] = useStep(), links = useLinks(), base = useBase(), { placements, classes, seconds, draft, failed } = result!
   const timetable = useMemo(() => open(model, placements), [model, placements]), status = useMemo(() => statusOf(state, timetable), [state, timetable])
   const left = unplaced(timetable, classes), info = byId(state.drafts, draft), full = draftsOf(state).length >= LIMITS.drafts
   const text = classes && !left.length && !status.clashes ? 'Semua pelajaran kelas yang dipilih mendapat tempat' : status.text
@@ -83,7 +86,7 @@ function Finished({ model }: { model: Model }) {
     {failed && <Alert variant="destructive"><AlertDescription className="space-y-3"><p>Hasilnya belum tersimpan. {failed}</p><Button variant="outline" size="sm" onClick={again}>Simpan lagi</Button></AlertDescription></Alert>}
     <div className={`${CARD} p-5`}><Numbers items={[['Mendapat tempat', `${status.placed} dari ${status.total}`], ['Tanpa guru', status.noTeacher], ['Bentrok', status.clashes], ['Jam kosong kelas', status.classGaps], ['Jam kosong guru', status.teacherGaps], ...(state.sites.length ? [['Hari guru pindah lokasi', status.siteDays] as [string, number]] : [])]} /></div>
     {left.length > 0 && <section className="space-y-2" aria-label="Kenapa tidak mendapat tempat"><h3 className="font-semibold">Kenapa tidak mendapat tempat</h3><Reasons timetable={timetable} blocks={left} /></section>}
-    <div className="flex flex-wrap gap-2">{status.noTeacher > 0 && <Button variant="outline" onClick={() => go('tugas')}><Users />Bagi tugas</Button>}
+    <div className="flex flex-wrap gap-2">{draft !== null && <Button asChild><Link to={links.board(draft)}><LayoutGrid />Buka di papan</Link></Button>}{status.noTeacher > 0 && <Button variant="outline" onClick={() => go('tugas')}><Users />Bagi tugas</Button>}
       <Button variant="outline" disabled={!base || !draft || full} title={full ? TOO_MANY_DRAFTS : 'Mencari lagi dari awal dengan urutan lain; hasilnya draf baru'} onClick={() => start(base!)}><RefreshCw />Coba lagi</Button>{draft !== null && <Button variant="ghost" onClick={clear}>Kembali ke pilihan</Button>}</div></>
 }
 

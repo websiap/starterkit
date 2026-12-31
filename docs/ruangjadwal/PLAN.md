@@ -1,6 +1,6 @@
 # RuangJadwal: build plan
 
-Status: phase 4 done, phase 5 next (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 5 done, phase 6 next (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
@@ -90,18 +90,18 @@ Exit: the sample school gets a complete draft in the browser. Tests: TC-10, TC-1
 
 ### 5. Board
 
-- [ ] The board of all classes, read only, then the views of one class, teacher, and room.
-- [ ] Rekap guru.
-- [ ] Move and swap by choosing and by dragging (`@dnd-kit`, as in `usecase/ruangtim`), with every place coloured; tray, lock, undo.
-- [ ] Automatic save with `revision`; the server's own check; conflicts at the top.
-- [ ] Measure the board of 40 classes on a slow computer (CPU throttled in the browser).
+- [x] The board of all classes, read only, then the views of one class, teacher, and room.
+- [x] Rekap guru.
+- [x] Move and swap by choosing and by dragging, with every place coloured; tray, lock, undo.
+- [x] Automatic save with `revision`; the server's own check; conflicts at the top.
+- [x] Measure the board of 40 classes on a slow computer (CPU throttled in the browser).
 
 Exit: a draft can be finished by hand, on a computer and on a phone. Tests: TC-17, TC-18, TC-19, TC-24.
 
 ### 6. Publish and share
 
 - [ ] Publish with the snapshot, archive, copy to a draft, compare two.
-- [ ] A subject or class that the published timetable has cannot be deleted; TC-29's new clashes are listed on the board (phase 5).
+- [ ] A subject or class that the published timetable has cannot be deleted; the published part of TC-19.
 - [ ] The public link, served from memory; the member's view.
 
 Exit: a teacher opens the link on a phone and sees today. Tests: TC-01, TC-20, TC-21, TC-22.
@@ -148,3 +148,4 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-31: prototypes approved (user). Phase 3 done: a second migration, one route that reads a term's whole state and one that runs a change, the guided page's steps 1 to 5, import, first run, sample, terms. TC-01 (admin data), TC-02 to TC-05, TC-06 for H8 and H9, TC-27 to TC-32, TC-35 have tests; the listing of new clashes in TC-29 waits for the board. Checked in a browser at 1366 and 360 px, from an empty school to a division of tasks, with an `.xlsx` import and a term copied and deleted.
 - 2026-12-31: phase 4 done: `check.ts` (Cek data and what a timetable misses), drafts on the server, the three priorities as settings, the solver in a Web Worker, step 6 with the list of drafts. TC-10, TC-16, TC-33 have tests. Checked in a browser: TC-34 from an empty school to a draft at 1366 and 360 px; TC-23 with 40 classes and 960 blocks: all placed within a second, the page never stood still longer than 17 ms, Berhenti saved the best in 0.25 s; leaving during a run asks; a failed save can be repeated. The production build has the worker in its own file.
 - 2026-12-31: the solver changed after a school that cannot fit was tried: blocks without any place kept others out (36 of 960 left over after 15 s, now 7, all of them impossible). Measured again: 90% with full teachers complete in 10 of 10. The sample's junior classes got one break instead of two: with sections of three periods and few single ones, empty periods could not be avoided.
+- 2026-12-31: phase 5 done: `board.ts` (places, swapping, recap), `saveDraft` with a revision, and the page `/app/papan`. TC-17, TC-18, TC-29, and the draft part of TC-19 have tests; on generated schools nothing the board offers makes a conflict. Dragging has its own small code instead of `@dnd-kit` (SPEC 1, Reuse). TC-24 checked in a browser: by mouse and by keyboard at 1366 px, by tapping at 360 px; also a save without a network, a draft and data changed elsewhere, and leaving within two seconds. Production build with 40 classes and 960 cards: opens in 0.3 s and shows a choice or a move in 0.02 s; with the processor six times slower 1.8 s and at most 0.2 s.

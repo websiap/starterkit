@@ -106,6 +106,7 @@ export const CHANGES = {
   setTimes: object({ kind: ownerKind, id, marks: list(mark, 7 * LIMITS.entries) }),
   setPriority: object({ rule: one<Preference>('classGaps', 'teacherGaps', 'spread'), value: one<Priority>('ignore', 'important', 'veryImportant') }),
   addDraft: object({ placements: list(placement, LIMITS.lessons * LIMITS.blocks) }),
+  saveDraft: object({ id, revision: id, placements: list(placement, LIMITS.lessons * LIMITS.blocks) }),
   renameDraft: object({ id, name: shortName }),
   copyDraft: object({ id }),
   deleteDraft: object({ id }),
@@ -117,7 +118,7 @@ export type Input<C extends Change> = ReturnType<(typeof CHANGES)[C]>
 /** One row of an import: what saving it does, or what is wrong and in which column. */
 export type ImportedRow = { state: 'new' | 'changed' | 'same' } | { state: 'wrong'; column: number; message: string }
 /** What a change answers besides the parts of the state it touched. */
-export type Results = { importRows: { rows: ImportedRow[] }; replaceTeacher: { lessons: number }; share: { left: number }; addTerm: { id: number }; addDraft: { id: number; left: number } }
+export type Results = { importRows: { rows: ImportedRow[] }; replaceTeacher: { lessons: number }; share: { left: number }; addTerm: { id: number }; addDraft: { id: number; left: number }; saveDraft: { revision: number; clashes: number } }
 export type Answer<C extends Change> = { state: Partial<State>; result: C extends keyof Results ? Results[C] : null }
 
 /** Reads a request for a change. Throws BadInput for an unknown one or for wrong input. */

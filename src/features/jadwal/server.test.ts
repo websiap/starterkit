@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import { NEW_BELL, daysOf, planOf } from './bells'
 import { checkData, statusOf } from './check'
@@ -299,4 +299,53 @@ test('the priorities of the soft rules are settings', async () => {
   expect(weightsOf(await state())).toEqual(WEIGHTS)
   await change('setPriority', { rule: 'teacherGaps', value: 'ignore' })
   expect(weightsOf(await state())).toEqual({ ...WEIGHTS, teacherGaps: 0 })
+})
+
+describe('saving a draft from the board', () => {
+  async function drafted() {
+    const app = await small(), { state, change, cookie } = app, school = await state(), solver = createSolver(compile(school), { seed: 1 })
+    solver.run(5_000)
+    const placements = placementsOf(solver.result()), { result: { id } } = await change('addDraft', { placements })
+    return { ...app, id, placements, read: async () => (await call(`/api/admin/jadwal/draft?id=${id}`, { cookie })).json<Draft>() }
+  }
+
+  test('TC-17 a save with an old revision is refused and changes nothing', async () => {
+    const { change, post, read, id, placements } = await drafted(), locked = placements.map(item => ({ ...item, locked: true }))
+    const answer = await change('saveDraft', { id, revision: 1, placements: locked })
+    expect(answer).toMatchObject({ result: { revision: 2, clashes: 0 }, state: { drafts: [{ id, revision: 2 }] } })
+    const response = await post('saveDraft', { id, revision: 1, placements })
+    expect([response.status, await response.json()]).toEqual([409, { error: 'Draf ini sudah diubah di tempat lain. Muat ulang untuk melanjutkan.' }])
+    expect(await read()).toEqual({ id, revision: 2, placements: locked })
+  })
+
+  test('TC-18 a save with an unknown lesson, period, or room, or a block twice, is refused', async () => {
+    const { post, read, id, placements } = await drafted(), before = await read(), [first, ...rest] = placements
+    for (const wrong of [{ lesson: 9999 }, { block: 9 }, { day: 7 }, { period: 24 }, { room: 9999 }, { length: first!.length + 1 }]) {
+      const response = await post('saveDraft', { id, revision: 1, placements: [{ ...first!, ...wrong }, ...rest] })
+      expect([wrong, response.status]).toEqual([wrong, 409])
+    }
+    expect((await post('saveDraft', { id, revision: 1, placements: [first!, ...placements] })).status).toBe(409)
+    expect(await read()).toEqual(before)
+  })
+
+  test('TC-19 a lesson whose blocks changed is not placed in the draft; TC-29 a new teacher keeps every place, and new clashes are found', async () => {
+    const { state, change, read, id, placements } = await drafted(), before = await state(), [first] = placements, own = before.lessons.find(item => item.id === first!.lesson)!
+    await change('saveLesson', { ...own, blocks: [first!.length + 1], fixed: [], together: false })
+    const after = await state(), { placements: kept } = await read()
+    expect(kept).toEqual(placements)
+    const timetable = openTimetable(compile(after), kept)
+    expect(placementsOf(timetable)).toEqual(placements.filter(({ lesson }) => lesson !== own.id))
+    // The board saves what is left of it.
+    expect((await change('saveDraft', { id, revision: 1, placements: placementsOf(timetable) })).result.clashes).toBe(0)
+
+    await change('share', {})
+    const { lessons, teachers } = await state(), at = (item: Placement) => item.day * 100 + item.period, { placements: now } = await read()
+    // Two lessons of different classes at the same time, given to one teacher.
+    const pair = now.flatMap(a => now.filter(b => b.lesson !== a.lesson && at(a) === at(b)).map(b => [a, b] as const))[0]!
+    const teacher = teachers[0]!.id
+    for (const { lesson } of pair) await change('setLessonTeacher', { id: lesson, teacher })
+    expect(lessons.length).toBeGreaterThan(1)
+    expect((await read()).placements).toEqual(now)
+    expect((await change('saveDraft', { id, revision: 2, placements: now })).result.clashes).toBeGreaterThan(0)
+  })
 })

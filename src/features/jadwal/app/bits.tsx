@@ -6,7 +6,7 @@ import { cn } from '@/ui/utils'
 
 export const SELECT = 'h-9 min-w-0 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50'
 export const CARD = 'rounded-xl border bg-card'
-const HUES = [215, 150, 30, 95, 55, 275, 0, 190, 325, 240, 125, 170]
+export const HUES = [215, 150, 30, 95, 55, 275, 0, 190, 325, 240, 125, 170]
 export const COLORS = HUES.map(hue => `hsl(${hue} 55% 60%)`)
 
 export function Title({ text, hint, children }: { text: string; hint: string; children?: ReactNode }) {

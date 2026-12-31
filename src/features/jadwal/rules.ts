@@ -223,6 +223,10 @@ export class Timetable {
 
   /** Periods an owner has on a day. */
   periodsOn(owner: number, day: number) { return this.load[owner * DAYS + day] }
+  /** Empty periods of a class or teacher between the lessons of a day. */
+  gapsOn(owner: number, day: number) { return this.gaps[owner * DAYS + day] }
+  /** 1 on a day that a teacher is at more than one site. */
+  movesOn(owner: number, day: number) { return this.moves[owner * DAYS + day] }
 
   spotOf(b: number): Spot | null { return this.at[b] < 0 ? null : this.model.blocks[b].spots[this.at[b]] }
 

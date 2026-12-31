@@ -47,11 +47,10 @@ Out of scope unless the user asks:
 |---|---|
 | Accounts, users page, logo, settings, backup, data tables, paste import with a preview | `main` |
 | Reading and writing `.xlsx` in the browser (`fflate`), print pages | `usecase/ruangujian` (`xlsx-read.ts`, `xlsx-write.ts`, `app/print/`) |
-| Dragging (`@dnd-kit`) | `usecase/ruangtim` (`app/board/`) |
 | Heavy work in a Web Worker | `usecase/silsilah` (`app/tree/useTreePreparation.ts`) |
 | First-run wizard | `usecase/resto` (`app/SetupWizard.tsx`) |
 
-New here: the solver and the board. No starter change is needed. One plugin, `src/features/jadwal/`; `Db` methods, tables, and migrations start with `jadwal`. The starter's `home`, `notes`, and `mcp` are disabled, and `areas` is `combined`.
+New here: the solver and the board, its dragging too: a board has a thousand cards, and a library that listens on each one is slower than one listener for all. No starter change is needed. One plugin, `src/features/jadwal/`; `Db` methods, tables, and migrations start with `jadwal`. The starter's `home`, `notes`, and `mcp` are disabled, and `areas` is `combined`.
 
 ## 2. Roles and access
 
@@ -236,17 +235,18 @@ Step **Buat jadwal** of the guided page: choose what to place (all classes, or s
 
 ## 10. The board
 
-Screen **Papan**, for one draft: days and periods across, classes down. Other views: one class, one teacher, one room. The lessons not placed yet are in a tray.
+Screen **Papan**, for one draft: days and periods across, classes down. Other views: one class, one teacher, one room, each with its times marked "Tidak bisa"; lessons at the same time stand side by side. The lessons not placed yet are in a tray above the board. A phone opens the view of one class.
 
 - Cells show names as far as they fit, and codes in cells of one period; a teacher is the first name with its title, and more of the name when another teacher has the same (Ahmad F., Ahmad R.); the bar above the board gives everything in full for the lesson pointed at. The names of days stay visible while scrolling, and every lesson in the view of one class, teacher, or room shows its start time.
 - **Rekap guru**: all teachers in one table, with the periods of each day, the week against the load, idle periods, and days with lessons in more than one pattern or at more than one site. A row opens the teacher's timetable.
 - Picking up a lesson colours every place: free, possible by swapping with one lesson, or refused with its reason. A lesson dropped on a refused place goes back. When lessons in the way are all that refuses it, **Keluarkan {lessons}, taruh di sini** puts them in the tray.
-- **Tukar**: dropped on another lesson, both change places when both then fit.
-- Everything also works without dragging: choose a lesson, then a place. This is the way on phones and with a keyboard.
+- **Tukar**: dropped on another lesson, both change places when both then fit; the other one goes to the time that came free, as near its start as it fits. A move keeps the room when it can.
+- Everything also works without dragging: choose a lesson, then a place. This is the way on phones and with a keyboard: the arrow keys go from card to card, and from place to place once a lesson is chosen; Escape cancels. A mouse drags; a finger scrolls and taps.
 - **Kunci** a lesson, or all of a class, teacher, or day. A locked lesson cannot be moved: "Pelajaran ini dikunci."
 - Undo and redo, 50 steps, until the page closes.
 - **Conflicts** can still appear in a draft, when the data changes afterwards. They are listed at the top and marked red; the board never makes a new one.
-- **Saving** is automatic, 2 seconds after the last change, and the page says "Tersimpan" or "Belum tersimpan". A save sends the `revision` it started from. Another one is refused: "Draf ini sudah diubah di tempat lain. Muat ulang untuk melanjutkan."
+- **Saving** is automatic, 2 seconds after the last change, and the page says "Tersimpan" or "Belum tersimpan". A save sends the `revision` it started from. Another one is refused: "Draf ini sudah diubah di tempat lain. Muat ulang untuk melanjutkan." A save that failed for another reason is tried again after 15 seconds or with **Simpan lagi**. Leaving the board saves at once.
+- When the data changed elsewhere so that a placement points to nothing, the save is refused too; the board then reads the data again, leaves out what is gone, saves, and says so.
 - The server checks that each placement points to an existing lesson, block, period, and allowed room, works out the conflicts itself, and returns them.
 
 ## 11. Drafts and publishing

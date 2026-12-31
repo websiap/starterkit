@@ -2,7 +2,7 @@
 import { LIMITS, type FullBell, type FullClass, type FullLesson, type FullTeacher, type State } from './contract'
 import { PRIORITY, WEIGHTS, type BellEntry, type Mark, type Weights } from './rules'
 
-const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
+export const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
 export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 export const byId = <T extends { id: number }>(list: T[], id: number | null) => list.find(item => item.id === id)
 
@@ -183,6 +183,9 @@ export function codeFor(name: string, taken: Iterable<string>): string {
 // The guided page.
 
 export const TOO_MANY_DRAFTS = `Paling banyak ${LIMITS.drafts} draf per semester. Hapus yang tidak dipakai.`
+/** Answers to a save that is out of date. The board reads the draft or the data again. */
+export const STALE_DRAFT = 'Draf ini sudah diubah di tempat lain. Muat ulang untuk melanjutkan.'
+export const STALE_DATA = 'Data sekolah sudah diubah di tempat lain. Muat ulang untuk melanjutkan.'
 /** The drafts that count for the limit; a published or archived timetable does not. */
 export const draftsOf = (state: State) => state.drafts.filter(({ status }) => status === 'draft')
 

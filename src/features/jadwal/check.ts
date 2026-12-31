@@ -78,9 +78,9 @@ export function checkData(state: State, model = compile(state), kept: Fixed[] = 
 }
 
 /** What a timetable has and misses. Only when nothing is missing is it complete. */
-export function statusOf(state: State, timetable: Timetable) {
+export function statusOf(state: State, timetable: Timetable, found = conflicts(timetable)) {
   const total = timetable.at.length, placed = timetable.at.reduce((n, s) => n + (s >= 0 ? 1 : 0), 0)
-  const noTeacher = missing(state).length, clashes = conflicts(timetable).length
+  const noTeacher = missing(state).length, clashes = found.length
   const parts = [total > placed && `${total - placed} pertemuan belum mendapat tempat`, noTeacher && `${noTeacher} pelajaran belum punya guru`, clashes && `${clashes} bentrok`].filter(Boolean)
   return { placed, total, noTeacher, clashes, classGaps: timetable.classGaps, teacherGaps: timetable.teacherGaps, siteDays: timetable.siteDays, complete: !parts.length, text: parts.join(', ') || 'Jadwal lengkap' }
 }

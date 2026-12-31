@@ -2,9 +2,11 @@
 // The drafts of the term. A draft follows the data, so its numbers are worked out here and now.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, Copy, Pencil, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, LayoutGrid, Pencil, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { RowActions } from '@/ui/RowActions'
+import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { cn } from '@/ui/utils'
@@ -13,6 +15,7 @@ import type { Draft, DraftInfo } from '../../contract'
 import { draftsOf } from '../../data'
 import { open, type Model } from '../../rules'
 import { CARD, Field } from '../bits'
+import { useLinks } from '../links'
 import { draftKey, useSchool } from '../school'
 import { Reasons } from './Make'
 
@@ -30,13 +33,14 @@ export function Drafts({ model }: { model: Model }) {
 }
 
 function Row({ draft, model, onRename, onCopy, onDelete }: { draft: DraftInfo; model: Model; onRename: () => void; onCopy: () => void; onDelete: () => void }) {
-  const { state } = useSchool(), [opened, setOpened] = useState(false), { data, error } = useQuery<Draft>({ queryKey: draftKey(draft), staleTime: Infinity })
+  const { state } = useSchool(), links = useLinks(), [opened, setOpened] = useState(false), { data, error } = useQuery<Draft>({ queryKey: draftKey(draft), staleTime: Infinity })
   const timetable = useMemo(() => data && open(model, data.placements), [data, model]), status = useMemo(() => timetable && statusOf(state, timetable), [state, timetable])
   const left = timetable ? unplaced(timetable) : []
   return <li className="space-y-3 p-3 sm:px-4"><div className="flex items-start gap-3">
     <div className="grid min-w-0 flex-1 gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"><div className="min-w-0"><p className="truncate font-medium">{draft.name}</p><p className="text-xs text-muted-foreground">{when.format(new Date(draft.createdAt))}</p></div>
       <div className="min-w-0 text-sm">{status ? <><p className={cn(status.clashes ? 'text-destructive' : status.complete ? 'text-success' : 'text-warning')}>{status.text}</p><p className="text-xs text-muted-foreground tabular-nums">Jam kosong: kelas {status.classGaps}, guru {status.teacherGaps}{state.sites.length > 0 && ` · guru pindah lokasi ${status.siteDays} hari`}</p></> : error ? <p className="text-destructive">{error.message}</p> : <Skeleton className="h-9 w-40" />}
         {left.length > 0 && <button type="button" aria-expanded={opened} className="mt-1 flex items-center gap-1 text-xs font-medium hover:underline" onClick={() => setOpened(!opened)}>Kenapa tidak mendapat tempat<ChevronDown className={cn('size-3.5', opened && 'rotate-180')} /></button>}</div></div>
+    <Button asChild variant="outline" size="sm"><Link to={links.board(draft.id)} aria-label={`Buka ${draft.name} di papan`}><LayoutGrid /><span className="max-sm:hidden">Buka di papan</span></Link></Button>
     <RowActions label={`Aksi untuk ${draft.name}`} actions={[{ label: 'Ubah nama', icon: Pencil, onSelect: onRename }, { label: 'Salin', icon: Copy, onSelect: onCopy }]} danger={[{ label: 'Hapus', icon: Trash2, onSelect: onDelete }]} /></div>
     {opened && timetable && left.length > 0 && <Reasons timetable={timetable} blocks={left} />}</li>
 }

@@ -2,9 +2,9 @@
 // transaction and answers the parts of the state it touched, so the page is up to date without asking again.
 import { NEW_BELL, daysOf } from './bells'
 import { LIMITS, type Answer, type Change, type Input, type Results } from './contract'
-import { lessonsOf, missing, same, share } from './data'
+import { STALE_DATA, STALE_DRAFT, lessonsOf, missing, same, share } from './data'
 import { importRows } from './import'
-import { DAY_NAMES, compile, open, placementsOf, type BellEntry } from './rules'
+import { DAY_NAMES, compile, conflicts, open, placementsOf, type BellEntry } from './rules'
 import { fillSample } from './sample'
 import { Data, Refusal, TABLES, activeTerm, readState, refuse, termExists, type Kind } from './store'
 
@@ -264,6 +264,18 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
     const state = readState(data.sql, data.term)!, kept = placementsOf(open(compile(state), placements))
     const numbers = state.drafts.map(({ name }) => Number(/^Draf (\d+)$/.exec(name)?.[1] ?? 0))
     return { id: data.addDraft(`Draf ${Math.max(0, ...numbers) + 1}`, kept), left: placements.length - kept.length }
+  },
+  /** The board's save: it starts from a revision, and every placement must point to something (TC-17, TC-18). */
+  saveDraft(data, { id, revision, placements }) {
+    const draft = data.draft(id)
+    if (draft.status !== 'draft') refuse('Jadwal ini sudah terbit, jadi tidak bisa diubah.')
+    if (draft.revision !== revision) refuse(STALE_DRAFT)
+    const timetable = open(compile(readState(data.sql, data.term)!), placements), kept = placementsOf(timetable)
+    const allowed = new Set(kept.map(({ lesson, block, room }) => `${lesson} ${block} ${room}`))
+    if (kept.length !== placements.length || placements.some(({ lesson, block, room }) => !allowed.has(`${lesson} ${block} ${room}`))) refuse(STALE_DATA)
+    data.run('UPDATE jadwal_drafts SET placements = ?, revision = revision + 1, updated_at = ? WHERE id = ?', JSON.stringify(kept), new Date().toISOString(), id)
+    data.touch('drafts')
+    return { revision: revision + 1, clashes: conflicts(timetable).length }
   },
   renameDraft(data, { id, name }) {
     data.draft(id)
