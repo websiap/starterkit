@@ -70,13 +70,13 @@ Rules for every step:
 - [x] Reproduced the real fault in Docker with agent `0.2.0` (built from `server-manager/v0.3.2`) inside a web terminal WebSocket (`4006` close, agent exited `0`, cgroup killed `install.sh`, binary updated but `config.json` unchanged, token consumed, server permanently offline).
 - [x] Added tokenless `sh -s update` mode to `install.sh` (verifies config + origin + systemd unit, downloads to `/usr/local/bin` filesystem, checks SHA-256 and `version`, idempotent on latest version, reuses agent `0.3.0` rollback via `update.json` + `.prev`, atomic swap, `systemctl --no-block restart websiap-agent`).
 - [x] Added in-agent guard to token-based `install.sh` (`/proc/self/cgroup` + ancestor process walk) refusing before touching disk or consuming the token.
-- [x] Added `servers_0007_pending_secret` (append-only) and atomic credential promotion on `GET /api/agent/connect` with 1-hour expiry (`PENDING_SECRET_MS`); old agent stays alive until new connects, then gets `4001` and old terminals end (`agent_lost`) without closing the new socket or clearing `watch`/`alarm`.
+- [x] Added `servers_0007_pending_secret` (append-only, `pending_secret_hash` only with no expiry so a reboot after a half-finished install never gets 401) and atomic credential promotion on `GET /api/agent/connect`; old agent stays alive until new connects, then gets `4001` and old terminals end (`agent_lost`) without closing the new socket or clearing `watch`/`alarm`.
 - [x] Updated UI wording and recovery instructions (`ServerPage`, `ServerActions`, `ServerDialogs`, `AccessPanel`, `update-agent.ts`, `enroll.ts`), tests (`servers.test.ts`, `update-agent.test.ts`, `upgrade.test.ts`, `agent/test/install.sh`), and `SPEC.md`.
 - [x] Verified Worker tests, upgrade test from `0.4.0`, Docker systemd install checks `(a)`–`(e)`, and desktop/phone Chromium screenshots on an isolated state copy.
 
 ## Log
 
-- 2027-01-01: Prepared `0.4.1` locally (no agent Go changes, stays `0.3.0`): reproduced the web-terminal reinstall cutoff with agent `0.2.0`, added tokenless `install.sh update`, in-agent guard for token installs, pending secret with 1-hour expiry and atomic switch on connect, plain Indonesian UI separation (**Perbarui agent** vs **Pasang ulang agent**) with offline recovery guidance.
+- 2027-01-01: Prepared `0.4.1` locally (no agent Go changes, stays `0.3.0`): reproduced the web-terminal reinstall cutoff with agent `0.2.0`, added tokenless `install.sh update` (with helpful dual-origin mismatch message), in-agent guard for token installs, pending secret without expiry and atomic switch on connect, plain Indonesian UI separation (**Perbarui agent** vs **Pasang ulang agent**) with offline recovery guidance.
 
 - 2026-12-31: Prepared `0.4.0` locally with agent `0.3.0` (per-grant Linux accounts + **Perbarui agent** button with rollback). Verified Worker tests, Go tests (including root PTY test in Docker), `agent:test-install`, real systemd self-update/rollback in Docker, and Playwright desktop/mobile browser checks on an isolated data copy.
 
