@@ -12,18 +12,29 @@ export type BellEntry = { start: number; end: number; kind: 'lesson' | 'other'; 
 export type Bell = { id: number; days: Record<number, BellEntry[]> }
 export type Teacher = { id: number; name: string; maxPerDay: number | null }
 export type Subject = { id: number; name: string }
-export type Room = { id: number; name: string; capacity: number }
-export type Class = { id: number; name: string; bell: number; room: number | null }
-export type Lesson = { id: number; subject: number; classes: number[]; teachers: number[]; rooms: number[]; blocks: number[]; acrossBreak: boolean }
+export type Room = { id: number; name: string; capacity: number; site: number | null }
+export type Class = { id: number; name: string; bell: number; room: number | null; site: number | null }
+/** Buildings far apart. A school has none, or two or more. */
+export type Site = { id: number; name: string }
+/** A block with a fixed time has that first period. */
+export type FixedTime = { day: number; period: number }
+export type Lesson = { id: number; subject: number; classes: number[]; teachers: number[]; rooms: number[]; blocks: number[]; acrossBreak: boolean
+  /** Takes all of `rooms` at once instead of one of them. */
+  allRooms: boolean
+  /** Per block, in the order of `blocks`; a missing one is free. */
+  fixed: (FixedTime | null)[]
+}
 export type School = {
-  bells: Bell[]; teachers: Teacher[]; subjects: Subject[]; rooms: Room[]; classes: Class[]
+  bells: Bell[]; teachers: Teacher[]; subjects: Subject[]; rooms: Room[]; classes: Class[]; sites: Site[]
+  /** Minutes a teacher needs from one site to another. */
+  travel: number
   times: { kind: OwnerKind; id: number; marks: Mark[] }[]
   lessons: Lesson[]
 }
 /** `period` counts the lesson periods of the day from 1. `room` is null when the lesson does not choose rooms itself. */
 export type Placement = { lesson: number; block: number; length: number; day: number; period: number; room: number | null; locked: boolean }
 
-export type Rule = 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'H6' | 'H7'
+export type Rule = 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'H6' | 'H7' | 'H8' | 'H9'
 /** Why a block cannot be somewhere. `owner` is an index in `Model.owners`, `by` in `Model.blocks`; -1 is none. */
 export type Refusal = { rule: Rule; owner: number; by: number }
 export type Weights = { classGaps: number; teacherGaps: number; spread: number; avoid: number }
@@ -38,13 +49,18 @@ export type Block = {
   /** Owners of the block besides its room: classes, then teachers. */
   owners: number[]
   subject: number
-  /** Rooms it may use, as owners; [-1] when it uses none. */
+  /** Rooms to choose one from, as owners; [-1] when it chooses none. */
   rooms: number[]
+  /** Rooms it takes all of, as owners. */
+  held: number[]
+  fixed: FixedTime | null
+  /** The site when it has no room, as a bit; 0 is none. */
+  site: number
   spots: Spot[]
 }
 type LessonInfo = { id: number; first: number; count: number; oncePerDay: boolean; leastAdjacent: number; choosesRoom: boolean }
 export type Model = {
-  school: School; owners: Owner[]; blocks: Block[]; lessons: LessonInfo[]; atoms: number; bells: number
+  school: School; owners: Owner[]; sites: Int32Array; blocks: Block[]; lessons: LessonInfo[]; atoms: number; bells: number
   /** Periods marked "no" and "avoid", as bits, by owner, bell pattern, and day. */
   no: Int32Array; avoid: Int32Array
   /** Per teacher: minutes before each atom in which one of the teacher's bell patterns has a lesson period. */
@@ -84,6 +100,11 @@ export function compile(school: School): Model {
     if (index === undefined) throw new Error(`Unknown ${kind} ${id}`)
     return index
   }
+  const severalSites = school.sites.length > 1
+  const siteBit = (id: number | null) => { const index = severalSites ? school.sites.findIndex(site => site.id === id) : -1; return index < 0 ? 0 : 1 << index }
+  /** The site of each room, as a bit. */
+  const sites = new Int32Array(owners.length)
+  school.rooms.forEach(({ id, site }) => { sites[find('room', id)] = siteBit(site) })
   const bellIndex = new Map(school.bells.map((bell, index) => [bell.id, index]))
   const classes = new Map(school.classes.map(item => [item.id, item]))
 
@@ -127,10 +148,12 @@ export function compile(school: School): Model {
     const own = lesson.classes.map(id => classes.get(id)!)
     const bell = bellIndex.get(own[0].bell)!
     const home = own.length === 1 ? own[0].room : null
-    const rooms = lesson.rooms.length ? lesson.rooms.map(id => find('room', id)) : [home === null ? -1 : find('room', home)]
+    const allRooms = lesson.allRooms && lesson.rooms.length > 0
+    const held = allRooms ? lesson.rooms.map(id => find('room', id)) : []
+    const rooms = lesson.rooms.length && !allRooms ? lesson.rooms.map(id => find('room', id)) : [home === null || allRooms ? -1 : find('room', home)]
     const first = blocks.length
     lesson.blocks.forEach((length, i) => blocks.push({
-      lesson: index, index: i, length, bell, rooms, subject: find('subject', lesson.subject), spots: spotsFor(bell, length, lesson.acrossBreak),
+      lesson: index, index: i, length, bell, rooms, held, fixed: lesson.fixed[i] ?? null, site: siteBit(own[0].site), subject: find('subject', lesson.subject), spots: spotsFor(bell, length, lesson.acrossBreak),
       owners: [...lesson.classes.map(id => find('class', id)), ...lesson.teachers.map(id => find('teacher', id))],
     }))
     let days = 0
@@ -139,7 +162,7 @@ export function compile(school: School): Model {
     const count = Math.min(lesson.blocks.length, bits(days))
     let least = 7
     for (let set = 0; set < 128; set++) if ((set & ~days) === 0 && bits(set) === count) least = Math.min(least, adjacent(set))
-    return { id: lesson.id, first, count: lesson.blocks.length, oncePerDay: lesson.blocks.length <= bits(days), leastAdjacent: least, choosesRoom: lesson.rooms.length > 0 }
+    return { id: lesson.id, first, count: lesson.blocks.length, oncePerDay: lesson.blocks.length <= bits(days), leastAdjacent: least, choosesRoom: lesson.rooms.length > 0 && !allRooms }
   })
 
   const live = new Int32Array(owners.length * (atoms + 1))
@@ -154,7 +177,7 @@ export function compile(school: School): Model {
   })
   const lengths = school.bells.flatMap(bell => Object.values(bell.days).flat().filter(entry => entry.kind === 'lesson').map(({ start, end }) => end - start)).sort((a, b) => a - b)
 
-  return { school, owners, blocks, lessons, atoms, bells: school.bells.length, no, avoid, live, usualPeriod: lengths[lengths.length >> 1] ?? 45 }
+  return { school, owners, sites, blocks, lessons, atoms, bells: school.bells.length, no, avoid, live, usualPeriod: lengths[lengths.length >> 1] ?? 45 }
 }
 
 /** Blocks on the week. It accepts any placement, also one that breaks a rule: a draft can have conflicts after its data changed. */
@@ -164,17 +187,20 @@ export class Timetable {
   readonly room: Int16Array
   /** Blocks that must not move. Among equals, a clash names one that can. */
   readonly pinned: Uint8Array
-  // The soft rules, counted: empty periods of classes, idle periods of teachers, neighbouring days, "avoid" periods.
+  // The soft rules, counted: empty periods of classes, idle periods of teachers, neighbouring days, "avoid" periods,
+  // and days on which a teacher is at more than one site.
   classGaps = 0
   teacherGaps = 0
   spread = 0
   avoided = 0
+  siteDays = 0
   private readonly count: Uint8Array
   private readonly who: Int16Array
   private readonly onDay: number[][]
   private readonly load: Uint8Array
   private readonly gaps: Uint8Array
   private readonly spreads: Uint8Array
+  private readonly moves: Uint8Array
   private readonly hits: number[] = []
   private readonly found: number[] = []
 
@@ -189,6 +215,7 @@ export class Timetable {
     this.load = new Uint8Array(owners.length * DAYS)
     this.gaps = new Uint8Array(owners.length * DAYS)
     this.spreads = new Uint8Array(lessons.length)
+    this.moves = new Uint8Array(owners.length * DAYS)
   }
 
   /** Periods an owner has on a day. */
@@ -202,6 +229,7 @@ export class Timetable {
     this.room[b] = room
     for (const owner of block.owners) this.occupy(owner, b, block.spots[s])
     if (room >= 0) this.occupy(room, b, block.spots[s])
+    for (const owner of block.held) this.occupy(owner, b, block.spots[s])
     this.avoided += this.avoidedBy(b)
     this.countSpread(block.lesson)
   }
@@ -213,30 +241,49 @@ export class Timetable {
     this.at[b] = -1
     for (const owner of block.owners) this.release(owner, b, spot)
     if (this.room[b] >= 0) this.release(this.room[b], b, spot)
+    for (const owner of block.held) this.release(owner, b, spot)
     this.room[b] = -1
     this.countSpread(block.lesson)
   }
 
   cost(weights: Weights) {
-    return this.classGaps * weights.classGaps + this.teacherGaps * weights.teacherGaps + this.spread * weights.spread + this.avoided * weights.avoid
+    return this.classGaps * weights.classGaps + (this.teacherGaps + this.siteDays) * weights.teacherGaps + this.spread * weights.spread + this.avoided * weights.avoid
   }
 
-  /** H4 and H5, and a block longer than a teacher's day (H6): what no other lesson can change. Null when open. */
+  /** The sites where a block is held in this room, as bits. */
+  private sitesOf(b: number, room: number) {
+    const { blocks, sites } = this.model
+    const { held, site } = blocks[b]
+    if (!held.length) return room < 0 ? site : sites[room]
+    let all = 0
+    for (const owner of held) all |= sites[owner]
+    return all
+  }
+
+  /** Where a placed block is held, when the school has several sites. */
+  siteNames(b: number) { const all = this.sitesOf(b, this.room[b]); return this.model.school.sites.filter((_, i) => all & (1 << i)).map(({ name }) => name).join(' + ') }
+
+  /** Whether a block must not be moved: the user locked it, or its time is fixed. */
+  stays(b: number) { return this.pinned[b] === 1 || this.model.blocks[b].fixed !== null }
+
+  /** H4, H5, and H8, and a block longer than a teacher's day (H6): what no other lesson can change. Null when open. */
   closed(b: number, s: number, room: number): Refusal | null {
     const { no, bells, owners } = this.model
     const block = this.model.blocks[b]
     const spot = block.spots[s]
     if (!spot.fits) return { rule: 'H5', owner: -1, by: -1 }
+    if (block.fixed && (block.fixed.day !== spot.day || block.fixed.period !== spot.period)) return { rule: 'H8', owner: -1, by: -1 }
     const marked = (owner: number) => (no[(owner * bells + block.bell) * DAYS + spot.day] & spot.mask) !== 0
     for (const owner of block.owners) if (marked(owner)) return { rule: 'H4', owner, by: -1 }
     if (marked(block.subject)) return { rule: 'H4', owner: block.subject, by: -1 }
     for (const owner of block.owners) if (owners[owner].maxPerDay && block.length > owners[owner].maxPerDay) return { rule: 'H6', owner, by: -1 }
     if (room >= 0 && marked(room)) return { rule: 'H4', owner: room, by: -1 }
+    for (const owner of block.held) if (marked(owner)) return { rule: 'H4', owner, by: -1 }
     return null
   }
 
   /**
-   * H1, H2, H7, H6, and H3, in this order: calls `hit` for every other block that would have to go before `b` (which
+   * H1, H2, H7, H9, H6, and H3, in this order: calls `hit` for every other block that would have to go before `b` (which
    * must not be placed itself) can have this spot and room. Taking them all away makes the place free. `hit` may be
    * called twice for a block, and stops the search by returning true.
    */
@@ -257,6 +304,16 @@ export class Timetable {
       if (other !== b && this.at[other] >= 0 && blocks[other].spots[this.at[other]].day === spot.day) { hits.push(other); if (hit('H7', -1, other)) return }
     }
 
+    if (this.model.school.travel && this.model.school.sites.length > 1) {
+      const here = this.sitesOf(b, room)
+      for (const owner of block.owners) if (owners[owner].kind === 'teacher') for (const by of this.onDay[owner * DAYS + spot.day]) {
+        if (hits.includes(by)) continue
+        const there = this.sitesOf(by, this.room[by]), all = here | there, other = blocks[by].spots[this.at[by]]
+        const between = other.start < spot.start ? spot.start - other.end : other.start - spot.end
+        if (here && there && all & (all - 1) && between < this.model.school.travel) { hits.push(by); if (hit('H9', owner, by)) return }
+      }
+    }
+
     for (const owner of block.owners) {
       const most = owners[owner].maxPerDay
       if (!most) continue
@@ -267,19 +324,27 @@ export class Timetable {
       for (const pinned of [0, 1]) for (const by of list) if (over > 0 && this.pinned[by] === pinned && !hits.includes(by)) { over -= blocks[by].length; hits.push(by); if (hit('H6', owner, by)) return }
     }
 
-    if (room < 0) return
+    if (room >= 0) this.roomClashes(spot, room, hit)
+    else for (const owner of block.held) if (this.roomClashes(spot, owner, hit)) return
+  }
+
+  /** H3 for one room, after `hits` has the blocks that have to go anyway. True when `hit` stopped the search. */
+  private roomClashes(spot: Spot, room: number, hit: (rule: Rule, owner: number, by: number) => boolean | void): boolean {
+    const { blocks, owners, atoms } = this.model
+    const { hits } = this
     const { capacity } = owners[room]
     if (capacity === 1) {
-      for (const by of this.occupants(room, spot)) if (hit('H3', room, by)) return
-      return
+      for (const by of this.occupants(room, spot)) if (hit('H3', room, by)) return true
+      return false
     }
     for (const atom of spot.atoms) {
       let over = this.count[room * atoms + atom] + 1 - capacity
       if (over <= 0) continue
       const here = this.onDay[room * DAYS + spot.day].filter(by => blocks[by].spots[this.at[by]].atoms.includes(atom))
       for (const by of here) if (hits.includes(by)) over--
-      for (const pinned of [0, 1]) for (const by of here) if (over > 0 && this.pinned[by] === pinned && !hits.includes(by)) { over--; hits.push(by); if (hit('H3', room, by)) return }
+      for (const pinned of [0, 1]) for (const by of here) if (over > 0 && this.pinned[by] === pinned && !hits.includes(by)) { over--; hits.push(by); if (hit('H3', room, by)) return true }
     }
+    return false
   }
 
   /** The first reason why a block that is not placed cannot be here, or null when it can. */
@@ -334,6 +399,7 @@ export class Timetable {
     const { day, mask } = block.spots[this.at[b]]
     const marks = (owner: number) => avoid[(owner * bells + block.bell) * DAYS + day]
     let marked = marks(block.subject) | (this.room[b] >= 0 ? marks(this.room[b]) : 0)
+    for (const owner of block.held) marked |= marks(owner)
     for (const owner of block.owners) marked |= marks(owner)
     return bits(marked & mask)
   }
@@ -356,6 +422,13 @@ export class Timetable {
       gaps = Math.max(0, Math.round((live[base + to] - live[base + from] - taught) / usualPeriod))
     }
     const i = owner * DAYS + day
+    if (kind === 'teacher' && this.model.school.sites.length > 1) {
+      let all = 0
+      for (const b of list) all |= this.sitesOf(b, this.room[b])
+      const moves = all & (all - 1) ? 1 : 0
+      this.siteDays += moves - this.moves[i]
+      this.moves[i] = moves
+    }
     this[kind === 'class' ? 'classGaps' : 'teacherGaps'] += gaps - this.gaps[i]
     this.gaps[i] = gaps
   }
@@ -412,7 +485,7 @@ export function conflicts(timetable: Timetable): Conflict[] {
     if (!spot) return
     const s = timetable.at[b], room = timetable.room[b]
     const add = ({ rule, owner, by }: Refusal) => {
-      const about = by < 0 ? b : rule === 'H1' || rule === 'H2' ? `${Math.min(b, by)} ${Math.max(b, by)}` : rule === 'H7' ? `${block.lesson} ${spot.day}` : spot.day
+      const about = by < 0 ? b : rule === 'H1' || rule === 'H2' || rule === 'H9' ? `${Math.min(b, by)} ${Math.max(b, by)}` : rule === 'H7' ? `${block.lesson} ${spot.day}` : spot.day
       const key = `${rule} ${owner} ${about}`
       if (!found.has(key)) found.set(key, { block: b, rule, owner, by })
     }
@@ -453,7 +526,7 @@ export function why(timetable: Timetable, b: number): Why {
       const blockers = new Set<number>()
       timetable.clashes(b, s, room, (_rule, _owner, by) => { blockers.add(by) })
       const [by] = blockers
-      if (blockers.size === 1 && !timetable.pinned[by]) { result.moves.push({ spot: s, room, by }); break }
+      if (blockers.size === 1 && !timetable.stays(by)) { result.moves.push({ spot: s, room, by }); break }
     }
   })
   result.reasons = [...reasons.values()].sort((a, b) => b.places - a.places)
@@ -462,13 +535,15 @@ export function why(timetable: Timetable, b: number): Why {
 
 // Texts of SPEC 8 and 9.
 
+export const DAY_NAMES = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Ahad']
+
 const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}.${String(minutes % 60).padStart(2, '0')}`
 const names = (model: Model, b: number, kind: OwnerKind) => model.blocks[b].owners.filter(owner => model.owners[owner].kind === kind).map(owner => model.owners[owner].name).join(' + ')
 export const subjectName = (model: Model, b: number) => model.owners[model.blocks[b].subject].name
 export const className = (model: Model, b: number) => names(model, b, 'class')
 
-/** Says why `block` is refused; blocks named in it must be placed. */
-export function refusalText(timetable: Timetable, block: number, { rule, owner, by }: Refusal, day: number): string {
+/** Says why `block` cannot have this spot; blocks named in it must be placed. */
+export function refusalText(timetable: Timetable, block: number, { rule, owner, by }: Refusal, spot: Spot): string {
   const { model } = timetable
   const name = owner < 0 ? '' : model.owners[owner].name
   switch (rule) {
@@ -477,8 +552,14 @@ export function refusalText(timetable: Timetable, block: number, { rule, owner, 
     case 'H3': return `Ruang ${name} sudah dipakai ${className(model, by)}.`
     case 'H4': return `${name} tidak bisa pada jam ini.`
     case 'H5': return `Tidak cukup ${model.blocks[block].length} jam berurutan.`
-    case 'H6': return `${name} sudah ${timetable.periodsOn(owner, day)} jam pada hari ini.`
+    case 'H6': return `${name} sudah ${timetable.periodsOn(owner, spot.day)} jam pada hari ini.`
     case 'H7': return `${subjectName(model, by)} sudah ada pada hari ini.`
+    case 'H8': { const { fixed } = model.blocks[block]; return `${subjectName(model, block)} sudah ditetapkan ${DAY_NAMES[fixed!.day]} jam ${fixed!.period}.` }
+    case 'H9': {
+      const other = timetable.spotOf(by)!
+      const when = other.start < spot.start ? `sampai pukul ${clock(other.end)}` : `mulai pukul ${clock(other.start)}`
+      return `${name} mengajar di ${timetable.siteNames(by)} ${when}, perlu ${model.school.travel} menit untuk pindah.`
+    }
   }
 }
 
@@ -495,6 +576,8 @@ export function whyText(model: Model, block: number, { places, free, reasons }: 
       case 'H3': return `ruang ${name} sudah dipakai`
       case 'H4': return kind === 'room' ? `ruang ${name} tidak bisa` : `${name} tidak bisa`
       case 'H6': return `${name} sudah penuh pada hari itu`
+      case 'H8': return 'waktunya sudah ditetapkan'
+      case 'H9': return `${name} perlu waktu pindah lokasi`
       default: return `${name} sudah ada pada hari itu`
     }
   }

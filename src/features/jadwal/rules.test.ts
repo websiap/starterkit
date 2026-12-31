@@ -17,12 +17,13 @@ const LOWER = day('07.00-07.40 07.40-08.20 | 08.20-08.40 | 08.40-09.20 09.20-10.
 function school(lessons: (Partial<Lesson> & { classes: number[]; teachers: number[] })[], more: Partial<School> = {}): School {
   return {
     bells: [{ id: 1, days: { 1: UPPER, 2: UPPER } }, { id: 2, days: { 1: LOWER, 2: LOWER } }],
+    sites: [], travel: 0,
     teachers: [1, 2, 3].map(id => ({ id, name: `Guru ${id}`, maxPerDay: null })),
     subjects: [{ id: 1, name: 'Fisika' }, { id: 2, name: 'Matematika' }],
-    rooms: [{ id: 1, name: 'Lab', capacity: 1 }, { id: 2, name: 'Lapangan', capacity: 2 }],
-    classes: [{ id: 1, name: '7A', bell: 1, room: null }, { id: 2, name: '7B', bell: 1, room: null }, { id: 3, name: '1A', bell: 2, room: null }, { id: 4, name: '7C', bell: 1, room: null }],
+    rooms: [{ id: 1, name: 'Lab', capacity: 1, site: null }, { id: 2, name: 'Lapangan', capacity: 2, site: null }],
+    classes: [{ id: 1, name: '7A', bell: 1, room: null, site: null }, { id: 2, name: '7B', bell: 1, room: null, site: null }, { id: 3, name: '1A', bell: 2, room: null, site: null }, { id: 4, name: '7C', bell: 1, room: null, site: null }],
     times: [],
-    lessons: lessons.map((lesson, i) => ({ id: i + 1, subject: 1, rooms: [], blocks: [1], acrossBreak: false, ...lesson })),
+    lessons: lessons.map((lesson, i) => ({ id: i + 1, subject: 1, rooms: [], blocks: [1], acrossBreak: false, allRooms: false, fixed: [], ...lesson })),
     ...more,
   }
 }
@@ -34,7 +35,7 @@ function put(data: School, places: Short[]) {
   const found = conflicts(timetable)
   // The slow check of the tests finds the same rules broken.
   expect([...new Set(found.map(({ rule }) => rule))].sort()).toEqual([...new Set(broken(data, placements).map(text => text.slice(0, 2)))])
-  return { timetable, rules: found.map(({ rule }) => rule), texts: found.map(conflict => refusalText(timetable, conflict.block, conflict, timetable.spotOf(conflict.block)!.day)) }
+  return { timetable, rules: found.map(({ rule }) => rule), texts: found.map(conflict => refusalText(timetable, conflict.block, conflict, timetable.spotOf(conflict.block)!)) }
 }
 
 describe('TC-06: each hard rule, just inside and just outside', () => {
@@ -101,6 +102,64 @@ describe('TC-06: each hard rule, just inside and just outside', () => {
     expect(put(school([{ classes: [1], teachers: [1], blocks: [1, 1] }]), [[1, 1, 1, 0], [1, 1, 3, 1]]).texts).toEqual(['Fisika sudah ada pada hari ini.'])
     expect(put(school([{ classes: [1], teachers: [1], blocks: [1, 1, 1] }]), [[1, 1, 1, 0], [1, 1, 3, 1], [1, 2, 1, 2]]).rules).toEqual([])
   })
+
+  test('H8: a block with a fixed time is there and nowhere else', () => {
+    const data = school([{ classes: [1], teachers: [1], blocks: [1, 1], fixed: [{ day: 1, period: 2 }, null] }])
+    expect(put(data, [[1, 1, 2, 0], [1, 2, 4, 1]]).rules).toEqual([])
+    expect(put(data, [[1, 1, 1, 0]]).texts).toEqual(['Fisika sudah ditetapkan Senin jam 2.'])
+    expect(put(data, [[1, 2, 2, 0]]).rules).toEqual(['H8'])
+  })
+
+  test('H9: a teacher gets the time to change site', () => {
+    const data = school([{ classes: [1], teachers: [1] }, { classes: [2], teachers: [1] }, { classes: [2], teachers: [2] }], { sites: [{ id: 1, name: 'Putra' }, { id: 2, name: 'Putri' }], travel: 45 })
+    for (const item of data.classes) item.site = item.id === 2 ? 2 : 1
+    // Periods 1 and 3 have 60 minutes between them, 2 and 3 only the break of 15.
+    expect(put(data, [[1, 1, 1], [2, 1, 3]]).rules).toEqual([])
+    expect(put(data, [[1, 1, 2], [2, 1, 3]]).texts).toEqual(['Guru 1 mengajar di Putri mulai pukul 08.45, perlu 45 menit untuk pindah.'])
+    expect(put(data, [[1, 1, 3], [2, 1, 2]]).texts).toEqual(['Guru 1 mengajar di Putri sampai pukul 08.30, perlu 45 menit untuk pindah.'])
+    expect(put(data, [[1, 1, 2], [2, 2, 3]]).rules).toEqual([])
+    expect(put(data, [[1, 1, 2], [3, 1, 3]]).rules).toEqual([])
+    expect(put(data, [[1, 1, 1], [2, 1, 1]]).rules).toEqual(['H2'])
+    data.travel = 15
+    expect(put(data, [[1, 1, 2], [2, 1, 3]]).rules).toEqual([])
+    data.travel = 16
+    expect(put(data, [[1, 1, 2], [2, 1, 3]]).rules).toEqual(['H9'])
+    data.classes[1].site = 1
+    expect(put(data, [[1, 1, 2], [2, 1, 3]]).rules).toEqual([])
+  })
+})
+
+test('TC-35: a lesson is held where its rooms are, and changing site is a soft cost', () => {
+  const data = school([{ classes: [1], teachers: [1] }, { classes: [2], teachers: [1], rooms: [1, 2] }], { sites: [{ id: 1, name: 'Putra' }, { id: 2, name: 'Putri' }], travel: 15 })
+  for (const item of data.classes) item.site = 1
+  data.rooms[0].site = 1
+  data.rooms[1].site = 2
+  expect(put(data, [[1, 1, 1], [2, 1, 2, 0, 1]]).rules).toEqual([])
+  expect(put(data, [[1, 1, 1], [2, 1, 2, 0, 2]]).rules).toEqual(['H9'])
+  expect(put(data, [[1, 1, 2], [2, 1, 3, 0, 2]]).timetable.siteDays).toBe(1)
+  expect(put(data, [[1, 1, 2], [2, 2, 3, 0, 2]]).timetable.siteDays).toBe(0)
+  // One lesson over the break, another in that break at the other site: nobody can be at both.
+  data.lessons[0].blocks = [2]
+  data.lessons[0].acrossBreak = true
+  data.classes[1].bell = 2
+  data.bells[1].days[1] = day('08.30-08.45')
+  expect(put(data, [[1, 1, 2], [2, 1, 1, 0, 2]]).rules).toEqual(['H9'])
+  expect(put(data, [[1, 1, 2], [2, 1, 1, 0, 1]]).rules).toEqual([])
+})
+
+test('TC-28: a lesson that uses all its rooms needs and holds each of them', () => {
+  const electives = { classes: [1, 2], teachers: [1, 2], rooms: [1, 2], allRooms: true }
+  const data = school([electives, { classes: [4], teachers: [3], rooms: [1] }, { classes: [4], teachers: [3], rooms: [2] }])
+  expect(put(data, [[1, 1, 1], [2, 1, 2, 0, 1]]).rules).toEqual([])
+  expect(put(data, [[1, 1, 1], [2, 1, 1, 0, 1]]).texts).toEqual(['Ruang Lab sudah dipakai 7C.'])
+  // The field takes two lessons at once.
+  expect(put(data, [[1, 1, 1], [3, 1, 1, 0, 2]]).rules).toEqual([])
+  data.rooms[1].capacity = 1
+  expect(put(data, [[1, 1, 1], [3, 1, 1, 0, 2]]).rules).toEqual(['H3'])
+  data.times = [{ kind: 'room', id: 2, marks: [{ day: 1, start: at('07.00'), end: at('07.45'), mark: 'no' }] }]
+  expect(put(data, [[1, 1, 1]]).texts).toEqual(['Lapangan tidak bisa pada jam ini.'])
+  const model = compile(data)
+  expect(placementsOf(open(model, [{ lesson: 1, block: 0, length: 1, day: 1, period: 2, room: null, locked: false }]))).toHaveLength(1)
 })
 
 test('TC-07: a teacher with two bell patterns is compared by clock time', () => {
@@ -161,7 +220,7 @@ describe('soft rules', () => {
 })
 
 test('counts stay right however blocks come and go, also with conflicts', () => {
-  const { school: data, solution } = makeSchool({ seed: 5, classes: 8, fill: 0.8, bells: 2, pairs: 2, coTaught: 0.2, labs: 1 })
+  const { school: data, solution } = makeSchool({ seed: 5, classes: 8, fill: 0.8, bells: 2, pairs: 2, coTaught: 0.2, labs: 1, sites: 2, fixed: 0.1 })
   const model = compile(data)
   const timetable = open(model, solution)
   // Every block to another place without asking, then back.
@@ -169,7 +228,7 @@ test('counts stay right however blocks come and go, also with conflicts', () => 
   const rooms = [...timetable.room]
   model.blocks.forEach((block, b) => { timetable.remove(b); timetable.place(b, (were[b] * 7 + b) % block.spots.length, block.rooms[0]) })
   const again = open(model, placementsOf(timetable))
-  const numbers = ({ classGaps, teacherGaps, spread, avoided }: typeof timetable) => ({ classGaps, teacherGaps, spread, avoided })
+  const numbers = ({ classGaps, teacherGaps, spread, avoided, siteDays }: typeof timetable) => ({ classGaps, teacherGaps, spread, avoided, siteDays })
   expect(numbers(timetable)).toEqual(numbers(again))
   expect(new Set(conflicts(timetable).map(({ rule, owner }) => `${rule} ${owner}`))).toEqual(new Set(conflicts(again).map(({ rule, owner }) => `${rule} ${owner}`)))
   const kinds = [...new Set(conflicts(timetable).map(({ rule }) => rule))].sort()
@@ -177,7 +236,7 @@ test('counts stay right however blocks come and go, also with conflicts', () => 
   expect(kinds.length).toBeGreaterThan(4)
 
   model.blocks.forEach((_, b) => timetable.remove(b))
-  expect(numbers(timetable)).toEqual({ classGaps: 0, teacherGaps: 0, spread: 0, avoided: 0 })
+  expect(numbers(timetable)).toEqual({ classGaps: 0, teacherGaps: 0, spread: 0, avoided: 0, siteDays: 0 })
   model.blocks.forEach((_, b) => timetable.place(b, were[b], rooms[b]))
   expect(conflicts(timetable)).toEqual([])
   expect(numbers(timetable)).toEqual(numbers(open(model, solution)))
@@ -204,4 +263,12 @@ test('why a block has no place, and which lesson could make room', () => {
   expect(reasons.moves.find(({ spot }) => spot === 7)!.by).toBe(6)
   timetable.pinned[6] = 1
   expect(why(timetable, block).moves).toHaveLength(7)
+})
+
+test('no hint moves a lesson that has a fixed time', () => {
+  const data = school([{ classes: [1], teachers: [1], blocks: [2], fixed: [{ day: 1, period: 1 }] }, { classes: [1], teachers: [2] }])
+  const { timetable } = put(data, [[1, 1, 1]])
+  expect(why(timetable, 1)).toMatchObject({ places: 8, free: 6, moves: [] })
+  data.lessons[0].fixed = []
+  expect(why(put(data, [[1, 1, 1]]).timetable, 1).moves).toHaveLength(2)
 })

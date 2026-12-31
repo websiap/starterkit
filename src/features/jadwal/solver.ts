@@ -46,11 +46,23 @@ export function createSolver(model: Model, { seed, weights = WEIGHTS, fixed = []
   for (const { b, s, room } of fixed) { timetable.place(b, s, room); timetable.pinned[b] = 1 }
   const out = new Set([...fixed.map(({ b }) => b), ...skip])
   const mine = blocks.map((_, b) => b).filter(b => !out.has(b))
+  // Blocks with a fixed time come next. One that clashes there is not placed at all.
+  const timed: number[] = []
+  for (const b of mine) {
+    const { fixed: time, spots, rooms } = blocks[b]
+    if (!time) continue
+    const s = spots.findIndex(({ day, period }) => day === time.day && period === time.period)
+    const room = s < 0 ? undefined : rooms.find(room => !timetable.refusal(b, s, room))
+    if (room === undefined) continue
+    timetable.place(b, s, room)
+    timetable.pinned[b] = 1
+    timed.push(b)
+  }
 
   // The places a block can ever have: what the marks, the bells, and the fixed blocks leave open.
   type Option = { s: number; room: number }
   const options: Option[][] = blocks.map(() => [])
-  for (const b of mine) blocks[b].spots.forEach((spot, s) => {
+  for (const b of mine) if (!blocks[b].fixed) blocks[b].spots.forEach((spot, s) => {
     if (spot.fits) for (const room of blocks[b].rooms) if (!timetable.refusal(b, s, room)) options[b].push({ s, room })
   })
   const able = mine.filter(b => options[b].length)
@@ -198,12 +210,13 @@ export function createSolver(model: Model, { seed, weights = WEIGHTS, fixed = []
     /** Works for up to `count` steps; less when it is settled: everything placed, and polishing no longer helps. */
     run(count: number) { for (let i = 0; i < count && !settled; i++) step() },
     progress(): Progress {
-      return { steps, placed: able.length - best.missing, total: mine.length, cost: best.cost - best.missing * UNPLACED, settled }
+      return { steps, placed: timed.length + able.length - best.missing, total: mine.length, cost: best.cost - best.missing * UNPLACED, settled }
     },
     /** The best timetable so far, with the fixed blocks. */
     result(): Timetable {
       const result = new Timetable(model)
       for (const { b, s, room, locked } of fixed) { result.place(b, s, room); if (locked) result.pinned[b] = 1 }
+      for (const b of timed) result.place(b, timetable.at[b], timetable.room[b])
       for (const b of able) if (best.at[b] >= 0) result.place(b, best.at[b], best.room[b])
       return result
     },

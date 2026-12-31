@@ -24,6 +24,11 @@ export type Options = {
   coTaught?: number
   /** Laboratories shared by the whole school. */
   labs?: number
+  /** With 2, the second half of the classes is at another site, and teachers need `travel` minutes to get there. */
+  sites?: 1 | 2
+  travel?: number
+  /** Share of lessons with all their blocks at a fixed time. */
+  fixed?: number
 }
 
 const SHAPES = [[2, 2, 1], [2, 2], [2, 2, 2], [2, 1], [2], [1, 1], [3], [2, 2], [1], [1, 1, 1]]
@@ -39,7 +44,7 @@ function makeBell(id: number, days: number, sections: number[], minutes: number)
   return { id, days: Object.fromEntries(Array.from({ length: days }, (_, day) => [day + 1, entries])) }
 }
 
-export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load = 30, teachers: staff = classes * 2, busy = 0.3, bells = 1, pairs = 0, coTaught = 0, labs = 0 }: Options): { school: School; solution: Placement[] } {
+export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load = 30, teachers: staff = classes * 2, busy = 0.3, bells = 1, pairs = 0, coTaught = 0, labs = 0, sites = 1, travel = 20, fixed = 0 }: Options): { school: School; solution: Placement[] } {
   const random = randomFrom(seed)
   const below = (n: number) => Math.floor(random() * n)
   const shuffled = <T>(list: T[]) => { const copy = [...list]; for (let i = copy.length - 1; i > 0; i--) { const j = below(i + 1); [copy[i], copy[j]] = [copy[j], copy[i]] } return copy }
@@ -48,17 +53,18 @@ export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load =
   const sections = [[periods - 2 * third, third, third], [third, third, periods - 2 * third]]
   const patterns = [makeBell(1, days, sections[0], 45), makeBell(2, days, sections[1], 40)].slice(0, bells)
   const patternOf = (k: number) => (bells === 2 && k >= classes / 2 ? 1 : 0)
+  const siteOf = (k: number) => (sites === 2 ? (k >= classes / 2 ? 2 : 1) : null)
   const lessonTimes = patterns.map(bell => bell.days[1].filter(entry => entry.kind === 'lesson'))
   const sectionOf = sections.map(lengths => lengths.flatMap((length, s) => Array<number>(length).fill(s)))
 
   const subjects = Array.from({ length: 24 }, (_, i) => ({ id: i + 1, name: `Mapel ${i + 1}` }))
   const HALL_SUBJECT = 1, LAB_SUBJECTS = [2, 3]
   const rooms = [
-    ...Array.from({ length: classes }, (_, k) => ({ id: k + 1, name: `R${k + 1}`, capacity: 1 })),
-    { id: classes + 1, name: 'Aula', capacity: 2 },
-    ...Array.from({ length: labs }, (_, i) => ({ id: classes + 2 + i, name: `Lab ${i + 1}`, capacity: 1 })),
+    ...Array.from({ length: classes }, (_, k) => ({ id: k + 1, name: `R${k + 1}`, capacity: 1, site: siteOf(k) })),
+    { id: classes + 1, name: 'Aula', capacity: 2, site: siteOf(0) },
+    ...Array.from({ length: labs }, (_, i) => ({ id: classes + 2 + i, name: `Lab ${i + 1}`, capacity: 1, site: sites === 2 ? 1 + i % 2 : null })),
   ]
-  const labIds = rooms.slice(classes + 1).map(({ id }) => id)
+  const laboratories = rooms.slice(classes + 1)
 
   type Start = { day: number; period: number }
   type Planned = { classes: number[]; subject: number; blocks: number[]; starts: Start[] }
@@ -112,12 +118,13 @@ export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load =
   }
 
   // Teachers and rooms, from the planned times.
-  type Busy = { day: number; start: number; end: number }
+  type Busy = { day: number; start: number; end: number; site?: number | null }
   const times = ({ classes: [k], blocks, starts }: Planned): Busy[] => starts.map(({ day, period }, i) => {
     const list = lessonTimes[patternOf(k)]
-    return { day: day + 1, start: list[period].start, end: list[period + blocks[i] - 1].end }
+    return { day: day + 1, start: list[period].start, end: list[period + blocks[i] - 1].end, site: siteOf(k) }
   })
-  const meet = (a: Busy, b: Busy) => a.day === b.day && a.start < b.end && b.start < a.end
+  /** Too close for one teacher: at once, or at two sites without the time to get there. */
+  const meet = (a: Busy, b: Busy) => { const way = a.site && b.site && a.site !== b.site ? travel : 0; return a.day === b.day && a.start < b.end + way && b.start < a.end + way }
   const teachers: { id: number; subject: number; load: number; busy: Busy[]; perDay: number[] }[] = []
   const hire = (lesson: Planned, except?: number) => {
     const total = lesson.blocks.reduce((a, b) => a + b, 0)
@@ -132,7 +139,7 @@ export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load =
     when.forEach(({ day }, i) => { teacher.perDay[day] += lesson.blocks[i] })
     return teacher.id
   }
-  const labBusy = new Map(labIds.map(id => [id, [] as Busy[]]))
+  const labBusy = new Map(laboratories.map(({ id }) => [id, [] as Busy[]]))
   const solution: Placement[] = []
   const lessons = shuffled(planned).map((lesson, index): Lesson => {
     const id = index + 1
@@ -141,8 +148,9 @@ export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load =
     const when = times(lesson)
     let chosen: (number | null)[] = when.map(() => null)
     let allowed: number[] = []
-    if (lesson.classes.length > 1) { allowed = [classes + 1]; chosen = when.map(() => classes + 1) }
+    if (lesson.classes.length > 1 && siteOf(lesson.classes[0]) === siteOf(0)) { allowed = [classes + 1]; chosen = when.map(() => classes + 1) }
     else if (LAB_SUBJECTS.includes(lesson.subject)) {
+      const labIds = laboratories.filter(({ site }) => site === siteOf(lesson.classes[0])).map(({ id }) => id)
       const labsFree = when.map(time => labIds.find(lab => !labBusy.get(lab)!.some(other => meet(time, other))))
       if (labsFree.length && labsFree.every(lab => lab !== undefined)) {
         allowed = labIds
@@ -151,7 +159,7 @@ export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load =
       }
     }
     lesson.starts.forEach(({ day, period }, block) => solution.push({ lesson: id, block, length: lesson.blocks[block], day: day + 1, period: period + 1, room: chosen[block], locked: false }))
-    return { id, subject: lesson.subject, classes: lesson.classes.map(k => k + 1), teachers: own, rooms: allowed, blocks: lesson.blocks, acrossBreak: false }
+    return { id, subject: lesson.subject, classes: lesson.classes.map(k => k + 1), teachers: own, rooms: allowed, blocks: lesson.blocks, acrossBreak: false, allRooms: false, fixed: fixed && random() < fixed ? lesson.starts.map(({ day, period }) => ({ day: day + 1, period: period + 1 })) : [] }
   })
   // More than two pairs in the hall at once would break the plan: those use no room.
   for (const placement of solution.filter(({ room }) => room === classes + 1)) {
@@ -171,9 +179,10 @@ export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load =
   return {
     solution,
     school: {
-      bells: patterns, subjects, rooms,
+      bells: patterns, subjects, rooms, travel: sites === 2 ? travel : 0,
+      sites: sites === 2 ? [{ id: 1, name: 'Lokasi 1' }, { id: 2, name: 'Lokasi 2' }] : [],
       teachers: teachers.map(({ id, perDay }) => ({ id, name: `Guru ${id}`, maxPerDay: Math.min(16, Math.max(8, ...perDay)) })),
-      classes: Array.from({ length: classes }, (_, k) => ({ id: k + 1, name: `Kelas ${k + 1}`, bell: patternOf(k) + 1, room: k + 1 })),
+      classes: Array.from({ length: classes }, (_, k) => ({ id: k + 1, name: `Kelas ${k + 1}`, bell: patternOf(k) + 1, room: k + 1, site: siteOf(k) })),
       times: teachers.map(teacher => ({ kind: 'teacher' as const, id: teacher.id, marks: spare(teacher) })),
       lessons,
     },
