@@ -15,6 +15,7 @@ const cases: Record<string, Omit<Options, 'seed'>> = {
   '90%, full teachers': { ...usual, fill: 0.9, busy: 0.85 },
   '100 classes, 90%': { ...usual, classes: 100, teachers: 200, fill: 0.9, busy: 0.5 },
   '100%, busy teachers': { ...usual, fill: 1, busy: 0.7 },
+  '90%, rules': { ...usual, fill: 0.9, busy: 0.7, rules: 'kept' },
 }
 /** Periods taught as a share of those a teacher is free, for the first bell pattern. */
 function tightness({ teachers, lessons, times, bells }: School) {
@@ -46,7 +47,7 @@ for (const [name, options] of Object.entries(cases)) {
     const wrong = conflicts(result).length
     if (placed === total && !wrong) complete++
     const planned = solution.length
-    rows.push(`  seed ${seed}: ${tightness(school)}; ${placed}/${total} blocks (${planned} planned), ${filled ? `complete after ${(filled / 1000).toFixed(2)} s` : 'INCOMPLETE'}, stopped at ${((performance.now() - start) / 1000).toFixed(1)} s, ${steps} steps, cost ${cost} (empty periods: classes ${result.classGaps}, teachers ${result.teacherGaps}; neighbouring days ${result.spread}), ${wrong} conflicts`)
+    rows.push(`  seed ${seed}: ${tightness(school)}; ${placed}/${total} blocks (${planned} planned), ${filled ? `complete after ${(filled / 1000).toFixed(2)} s` : 'INCOMPLETE'}, stopped at ${((performance.now() - start) / 1000).toFixed(1)} s, ${steps} steps, cost ${cost} (empty periods: classes ${result.classGaps}, teachers ${result.teacherGaps}; neighbouring days ${result.spread}, uneven ${result.uneven}), ${wrong} conflicts`)
   }
   console.log(`${name}: complete in ${complete} of ${seeds}\n${rows.join('\n')}`)
 }

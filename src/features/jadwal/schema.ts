@@ -142,4 +142,14 @@ ALTER TABLE jadwal_lessons ADD COLUMN fixed TEXT NOT NULL DEFAULT '[]' CHECK(jso
   // day. The tables stay the truth: null means read them.
   name: 'jadwal_0003_lessons_in_one_row',
   sql: 'ALTER TABLE jadwal_terms ADD COLUMN lessons TEXT CHECK(lessons IS NULL OR json_valid(lessons));',
+}, {
+  // SPEC 13: `rule` is a `SchoolRule` without its id.
+  name: 'jadwal_0004_rules',
+  sql: `
+CREATE TABLE jadwal_rules (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  term_id INTEGER NOT NULL REFERENCES jadwal_terms(id) ON DELETE CASCADE,
+  rule TEXT NOT NULL CHECK(json_valid(rule))
+);
+CREATE INDEX jadwal_rules_term ON jadwal_rules(term_id);`,
 }]

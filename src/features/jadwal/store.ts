@@ -4,7 +4,7 @@ import { putSetting } from '@/features/settings/server'
 import { LIMITS, type Draft, type DraftInfo, type FullClass, type FullLesson, type Part, type PublicLink, type State } from './contract'
 import { TOO_MANY_DRAFTS, codeFor, lessonsOf } from './data'
 import { publicOf } from './publish'
-import type { FixedTime, OwnerKind, Placement, Priority } from './rules'
+import type { FixedTime, OwnerKind, Placement, Priority, SchoolRule } from './rules'
 
 /** A change that the rules refuse, with the message for the person. */
 export class Refusal extends Error {}
@@ -41,7 +41,7 @@ export function readLessons(sql: SqlStorage, term: number | null): FullLesson[] 
 
 const parts: { [P in Part]: (sql: SqlStorage, term: number | null, lessons: () => FullLesson[]) => State[P] } = {
   terms: sql => sql.exec<{ id: number; name: string; active: number }>('SELECT id, name, active FROM jadwal_terms ORDER BY id').toArray().map(row => ({ ...row, active: row.active === 1 })),
-  about: sql => ({ school: getSetting(sql, 'jadwal.school'), city: getSetting(sql, 'jadwal.city'), firstDay: Number(getSetting(sql, 'jadwal.firstDay')), load: getSetting(sql, 'jadwal.load'), sample: getSetting(sql, 'jadwal.sample'), priorities: { classGaps: getSetting(sql, 'jadwal.classGaps') as Priority, teacherGaps: getSetting(sql, 'jadwal.teacherGaps') as Priority, spread: getSetting(sql, 'jadwal.spread') as Priority } }),
+  about: sql => ({ school: getSetting(sql, 'jadwal.school'), city: getSetting(sql, 'jadwal.city'), firstDay: Number(getSetting(sql, 'jadwal.firstDay')), load: getSetting(sql, 'jadwal.load'), sample: getSetting(sql, 'jadwal.sample'), priorities: { classGaps: getSetting(sql, 'jadwal.classGaps') as Priority, teacherGaps: getSetting(sql, 'jadwal.teacherGaps') as Priority, spread: getSetting(sql, 'jadwal.spread') as Priority, even: getSetting(sql, 'jadwal.even') as Priority } }),
   travel: sql => getSetting(sql, 'jadwal.travel'),
   sites: sql => sql.exec<{ id: number; name: string }>('SELECT id, name FROM jadwal_sites ORDER BY id').toArray(),
   bells: sql => sql.exec<{ id: number; name: string; days: string }>('SELECT id, name, days FROM jadwal_bells ORDER BY id').toArray().map(({ id, name, days }) => ({ id, name, days: JSON.parse(days) })),
@@ -53,6 +53,7 @@ const parts: { [P in Part]: (sql: SqlStorage, term: number | null, lessons: () =
   rooms: (sql, _, lessons) => visible(sql.exec<State['rooms'][number] & { active: number }>('SELECT id, name, code, capacity, site_id AS site, active FROM jadwal_rooms ORDER BY id').toArray(), lessons, lesson => lesson.rooms),
   classes: (sql, _, lessons) => visible(sql.exec<State['classes'][number] & { active: number }>('SELECT id, name, code, level, bell_id AS bell, room_id AS room, site_id AS site, teacher_id AS teacher, active FROM jadwal_classes ORDER BY id').toArray(), lessons, lesson => lesson.classes),
   times: (sql, term) => sql.exec<{ kind: OwnerKind; id: number; marks: string }>('SELECT owner_kind AS kind, owner_id AS id, marks FROM jadwal_times WHERE term_id = ?', term).toArray().map(row => ({ ...row, marks: JSON.parse(row.marks) })),
+  rules: (sql, term) => sql.exec<{ id: number; rule: string }>('SELECT id, rule FROM jadwal_rules WHERE term_id = ? ORDER BY id', term).toArray().map(({ id, rule }) => ({ id, ...JSON.parse(rule) })),
   drafts: (sql, term) => sql.exec<State['drafts'][number]>('SELECT id, name, status, revision, created_at AS createdAt, published_at AS publishedAt FROM jadwal_drafts WHERE term_id = ? ORDER BY id DESC', term).toArray(),
   link: sql => readLink(sql),
   lessons: (_, __, lessons) => lessons(),
@@ -73,9 +74,12 @@ export function readState(sql: SqlStorage, wanted: number | null): State | null 
   return { term, ...pick(sql, term, PARTS) } as State
 }
 
+/** The data of a published timetable; one from before there were rules has none. */
+const snapshotOf = (text: string): State => ({ rules: [], ...JSON.parse(text) })
+
 export function readDraft(sql: SqlStorage, id: number): Draft | null {
   const row = sql.exec<{ revision: number; placements: string; snapshot: string | null }>('SELECT revision, placements, snapshot FROM jadwal_drafts WHERE id = ?', id).toArray()[0]
-  return row ? { id, revision: row.revision, placements: JSON.parse(row.placements), ...(row.snapshot ? { snapshot: JSON.parse(row.snapshot) } : {}) } : null
+  return row ? { id, revision: row.revision, placements: JSON.parse(row.placements), ...(row.snapshot ? { snapshot: snapshotOf(row.snapshot) } : {}) } : null
 }
 
 const readLink = (sql: SqlStorage): PublicLink | null => {
@@ -93,7 +97,7 @@ export function readPublished(sql: SqlStorage) {
   const kept = shown.get(sql)
   if (kept) return kept
   const row = sql.exec<{ placements: string; snapshot: string; at: string }>("SELECT placements, snapshot, published_at AS at FROM jadwal_drafts WHERE status = 'published' AND term_id = ?", activeTerm(sql)).toArray()[0]
-  const timetable = row && publicOf(JSON.parse(row.snapshot), JSON.parse(row.placements), row.at)
+  const timetable = row && publicOf(snapshotOf(row.snapshot), JSON.parse(row.placements), row.at)
   const now = { link: readLink(sql), school: timetable?.school ?? '', text: timetable ? JSON.stringify(timetable) : null }
   shown.set(sql, now)
   return now
@@ -105,6 +109,9 @@ export const TABLES = { teacher: 'jadwal_teachers', subject: 'jadwal_subjects', 
 export type Kind = keyof typeof TABLES
 const partOf = (kind: Kind) => (kind === 'class' ? 'classes' : `${kind}s` as const)
 const MOST: Record<Kind, [number, string]> = { teacher: [LIMITS.teachers, 'guru'], subject: [LIMITS.subjects, 'mapel'], room: [LIMITS.rooms, 'ruang'], class: [LIMITS.classes, 'kelas'] }
+
+/** How many of these a rule needs; a list of classes or teachers may also be empty, for all of them. */
+export const fewest = ({ kind }: Pick<SchoolRule, 'kind'>, list: 'subjects' | 'classes' | 'teachers') => ((list === 'subjects' && (kind === 'apart' || kind === 'next')) || (list === 'classes' && kind === 'together') ? 2 : 1)
 
 /** The data of one term, to change. Each change is one method call; `change` runs it in a transaction. */
 export class Data {
@@ -183,13 +190,30 @@ export class Data {
       this.touch('classes', 'subjects')
     }
     if (kind === 'subject') this.touch('teachers')
-    if (this.uses(kind, id, false)) {
+    const rest = this.uses(kind, id, false)
+    this.forgetInRules(kind, other => other === id, rest ? this.term : null)
+    if (rest) {
       this.run(`UPDATE ${TABLES[kind]} SET active = 0 WHERE id = ?`, id)
       this.run('DELETE FROM jadwal_times WHERE owner_kind = ? AND owner_id = ? AND term_id = ?', kind, id, this.term)
       if (kind === 'subject') this.run('DELETE FROM jadwal_teacher_subjects WHERE subject_id = ?', id)
     } else {
       this.run('DELETE FROM jadwal_times WHERE owner_kind = ? AND owner_id = ?', kind, id)
       this.run(`DELETE FROM ${TABLES[kind]} WHERE id = ?`, id)
+    }
+  }
+
+  // Rules of the school.
+
+  /** Takes records out of the rules of a term, or of all for null. A rule that is then about too few of them goes. */
+  forgetInRules(kind: Kind, gone: (id: number) => boolean, term: number | null) {
+    if (kind === 'room') return
+    const list = kind === 'class' ? 'classes' : `${kind}s` as const
+    for (const { id, rule: text } of this.rows<{ id: number; rule: string }>('SELECT id, rule FROM jadwal_rules WHERE ? IS NULL OR term_id = ?', term, term)) {
+      const rule = JSON.parse(text) as Omit<SchoolRule, 'id'>, left = rule[list].filter(item => !gone(item))
+      if (left.length === rule[list].length) continue
+      this.touch('rules')
+      if (left.length < fewest(rule, list)) this.run('DELETE FROM jadwal_rules WHERE id = ?', id)
+      else this.run('UPDATE jadwal_rules SET rule = ? WHERE id = ?', JSON.stringify({ ...rule, [list]: left }), id)
     }
   }
 
@@ -317,7 +341,7 @@ export class Data {
 
   /** Empties the school: everything but the terms and the settings. */
   empty() {
-    for (const table of ['drafts', 'times', 'lessons', 'classes', 'teachers', 'subjects', 'rooms', 'sites', 'bells']) this.run(`DELETE FROM jadwal_${table}`)
+    for (const table of ['drafts', 'times', 'rules', 'lessons', 'classes', 'teachers', 'subjects', 'rooms', 'sites', 'bells']) this.run(`DELETE FROM jadwal_${table}`)
     this.run('UPDATE jadwal_terms SET lessons = NULL')
     this.kept = []
     this.setting('jadwal.sample', false)

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { checkData, statusOf, unplaced } from './check'
 import type { State } from './contract'
-import { compile, moveText, open, why, whyText, type Placement } from './rules'
+import { compile, moveText, open, why, whyText, type Placement, type SchoolRule } from './rules'
 import { keep } from './solver'
 import { bell, lesson, school, teacher } from './testing/state'
 
@@ -77,6 +77,35 @@ describe('TC-10 Cek data', () => {
       errors: [], steps: ['mapel', 'tugas', 'tugas'],
       warnings: ['VII-2 belum punya pelajaran.', '1 pelajaran belum punya guru. Tempatnya tetap dicarikan, tanpa melihat jadwal guru.', 'Guru 1: 11 jam mengajar, bisa 12 jam. Jadwalnya akan sulit disusun.'],
     })
+  })
+})
+
+describe('strict rules of the school that cannot be kept', () => {
+  const rule = (more: Partial<SchoolRule> & Pick<SchoolRule, 'kind'>): SchoolRule => ({ id: 1, strict: true, subjects: [], classes: [], teachers: [], edge: 'first', n: 0, ...more })
+  const errors = (own: SchoolRule, lessons: State['lessons'], more: Partial<State> = {}) => said(school({ rules: [own], lessons, teachers: [teacher(1), teacher(2)], ...more })).errors
+  const math = lesson(1, [2, 2, 1], { teachers: [1] }), ipa = lesson(2, [1, 1, 1, 1], { subject: 2, teachers: [2] })
+
+  test('subjects apart that need more days than there are', () => {
+    expect(errors(rule({ kind: 'apart', subjects: [1, 2] }), [math, ipa])).toEqual(['Matematika dan IPA tidak di hari yang sama: VII-1 perlu 7 hari, hanya ada 6.'])
+    expect(errors(rule({ kind: 'apart', subjects: [1, 2] }), [math, { ...ipa, blocks: [2, 1, 1] }])).toEqual([])
+    expect(errors(rule({ kind: 'apart', subjects: [1, 2], strict: false }), [math, ipa])).toEqual([])
+  })
+  test('more periods than the first or last ones of the week, and a block that is too long', () => {
+    expect(errors(rule({ kind: 'only', subjects: [1, 2], n: 1 }), [{ ...math, blocks: [1, 1, 1, 1] }, ipa])).toEqual(['Matematika dan IPA hanya di 1 jam pertama: VII-1 punya 8 jam, hanya ada 6.'])
+    // One teacher for too many classes, which happens sooner than a class with too many periods.
+    const own = rule({ kind: 'only', subjects: [1], n: 1 }), gym = [1, 2, 3].map(id => lesson(id, [1, 1, 1], { classes: [id], teachers: [1] }))
+    expect(errors(own, gym)).toEqual(['Matematika hanya di 1 jam pertama: Guru 1 mengajarnya 9 jam, hanya ada 6.'])
+    expect(errors({ ...own, classes: [1, 2] }, gym)).toEqual([])
+    expect(errors({ ...own, classes: [1, 2] }, gym, { times: [{ kind: 'teacher', id: 1, marks: only(1) }] })).toContain('Matematika hanya di 1 jam pertama: Guru 1 mengajarnya 6 jam, hanya ada 1.')
+    const found = said(school({ rules: [rule({ kind: 'only', subjects: [1], n: 1 })], lessons: [lesson(1, [2], { teachers: [1] })], teachers: [teacher(1)] }))
+    expect([found.errors[0], found.steps[0]]).toEqual(['Matematika VII-1 (2 jam): dari 33 tempat, 33 karena aturan jam mapel.', 'buat'])
+  })
+  test('lessons at the same time with one teacher, another split, or no time that suits both', () => {
+    const own = rule({ kind: 'together', subjects: [1] }), other = (more = {}) => lesson(2, [2, 2, 1], { classes: [2], teachers: [2], ...more })
+    expect(errors(own, [math, other()])).toEqual([])
+    expect(errors(own, [math, other({ teachers: [1] })])).toEqual(['Matematika VII-1 dan VII-2 harus serentak, tetapi gurunya sama: Guru 1.'])
+    expect(errors(own, [math, other({ blocks: [2, 3] })])).toEqual(['Matematika VII-1 dan VII-2 harus serentak, tetapi pembagian jamnya berbeda: 2+2+1 dan 2+3.'])
+    expect(errors(own, [lesson(1, [1], { teachers: [1] }), other({ blocks: [1] })], { times: [{ kind: 'teacher', id: 1, marks: only(1) }, { kind: 'teacher', id: 2, marks: only(2) }] })).toEqual(['Matematika VII-1 dan VII-2 harus serentak, tetapi tidak ada waktu yang bisa untuk keduanya.'])
   })
 })
 

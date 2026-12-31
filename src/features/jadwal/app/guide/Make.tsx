@@ -17,9 +17,10 @@ import { useLinks } from '../links'
 import { draftKey, useSchool } from '../school'
 import { Reasons } from '../timetables/Reasons'
 import { Drafts } from './Drafts'
+import { Rules } from './Rules'
 import { useStep } from './steps'
 
-const RULES: [Preference, string][] = [['classGaps', 'Kelas tidak punya jam kosong di tengah hari'], ['teacherGaps', 'Jam kosong guru di antara pelajaran sedikit'], ['spread', 'Pertemuan satu mapel tersebar dalam seminggu']]
+const RULES: [Preference, string][] = [['classGaps', 'Kelas tidak punya jam kosong di tengah hari'], ['teacherGaps', 'Jam kosong guru di antara pelajaran sedikit'], ['spread', 'Pertemuan satu mapel tersebar dalam seminggu'], ['even', 'Jumlah jam kelas merata tiap hari']]
 const PRIORITIES: [Priority, string][] = [['ignore', 'Abaikan'], ['important', 'Penting'], ['veryImportant', 'Sangat penting']]
 
 export function Make() {
@@ -51,6 +52,7 @@ function Prepare({ model }: { model: Model }) {
       <Chips items={classes} value={chosen} onChange={value => setOptions({ ...options, skipped: classes.map(({ id }) => id).filter(id => !value.includes(id)) })} /></div>}</Field>
     <Field label="Mulai dari" hint={from ? `Pelajaran yang dikunci${all ? '' : ' dan pelajaran kelas lain'} tetap di tempatnya. ${from.name} sendiri tidak berubah.` : all ? 'Semua pelajaran disusun dari awal.' : 'Hanya kelas yang dipilih yang mendapat jadwal.'}>{id => <select id={id} className={`${SELECT} w-full sm:w-72`} value={from?.id ?? 0} onChange={event => setOptions({ ...options, from: Number(event.target.value) })}><option value={0}>Jadwal kosong</option>{draftsOf(state).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select>}</Field>
     <section className="space-y-2" aria-label="Yang diutamakan"><h3 className="text-sm font-medium">Yang diutamakan</h3><div className={`${CARD} divide-y px-4`}>{RULES.map(([rule, label]) => <div key={rule} role="group" aria-label={label} className="flex flex-wrap items-center justify-between gap-2 py-3"><span className="text-sm">{label}</span><div className="flex flex-wrap gap-1.5">{PRIORITIES.map(([value, name]) => <Chip key={value} on={state.about.priorities[rule] === value} onClick={() => void save('setPriority', { rule, value })}>{name}</Chip>)}</div></div>)}</div></section>
+    <Rules />
     <Field group label="Waktu mencari" hint="Berhenti lebih cepat bila sudah tidak bisa lebih baik.">{() => <div className="flex flex-wrap gap-1.5">{TIMES.map(({ limit, label, hint }) => <Chip key={limit} on={options.limit === limit} onClick={() => setOptions({ ...options, limit })}>{label} <span className="opacity-75">({hint})</span></Chip>)}</div>}</Field>
     {full && <p role="status" className="text-sm text-destructive">{TOO_MANY_DRAFTS}</p>}
     <Button size="lg" className="w-full sm:w-auto" disabled={!work || full || !base} onClick={() => start(base!)}><WandSparkles />{errors.length ? 'Tetap buat jadwal' : 'Buat jadwal'}</Button>
@@ -62,7 +64,7 @@ const SHOWN = 8
 function Findings({ errors, warnings, from }: { errors: Finding[]; warnings: Finding[]; from: number | undefined }) {
   const [, go] = useStep(), links = useLinks(), [all, setAll] = useState(false), rows = [...errors.map(item => ({ ...item, bad: true })), ...warnings.map(item => ({ ...item, bad: false }))]
   return <ul className={`${CARD} divide-y px-4`}>{rows.slice(0, all ? undefined : SHOWN).map(({ text, fix, bad }, i) => <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">{bad ? <CircleX aria-label="Masalah" className="size-4 shrink-0 text-destructive" /> : <TriangleAlert aria-label="Perhatian" className="size-4 shrink-0 text-warning" />}
-    <span className="min-w-0 flex-1 basis-60 text-sm">{text}</span>{fix && <Button variant="outline" size="sm" onClick={() => go(fix.step)}>{fix.action}</Button>}{!fix && from && <Button asChild variant="outline" size="sm"><Link to={links.board(from)}>Buka di papan</Link></Button>}</li>)}
+    <span className="min-w-0 flex-1 basis-60 text-sm">{text}</span>{fix && <Button variant="outline" size="sm" onClick={() => (fix.step === 'buat' ? document.getElementById('aturan')?.scrollIntoView({ block: 'start' }) : go(fix.step))}>{fix.action}</Button>}{!fix && from && <Button asChild variant="outline" size="sm"><Link to={links.board(from)}>Buka di papan</Link></Button>}</li>)}
     {!all && rows.length > SHOWN && <li className="py-2"><Button variant="ghost" size="sm" onClick={() => setAll(true)}>Tampilkan {rows.length - SHOWN} lainnya</Button></li>}</ul>
 }
 
@@ -86,6 +88,7 @@ function Finished({ model }: { model: Model }) {
   return <><Title text={text} hint={`${info ? `Disimpan sebagai ${info.name}, selesai` : 'Selesai'} dalam ${Math.max(1, Math.round(seconds))} detik.`} />
     {failed && <Alert variant="destructive"><AlertDescription className="space-y-3"><p>Hasilnya belum tersimpan. {failed}</p><Button variant="outline" size="sm" onClick={again}>Simpan lagi</Button></AlertDescription></Alert>}
     <div className={`${CARD} p-5`}><Numbers items={[['Mendapat tempat', `${status.placed} dari ${status.total}`], ['Tanpa guru', status.noTeacher], ['Bentrok', status.clashes], ['Jam kosong kelas', status.classGaps], ['Jam kosong guru', status.teacherGaps], ...(state.sites.length ? [['Hari guru pindah lokasi', status.siteDays] as [string, number]] : [])]} /></div>
+    {status.wishes.length > 0 && <section className="space-y-2" aria-label="Aturan yang dilanggar"><h3 className="font-semibold">Aturan “Sebisanya” yang belum terpenuhi</h3><ul className={`${CARD} divide-y px-4 text-sm`}>{status.wishes.map(({ id, text, count }) => <li key={id} className="flex justify-between gap-3 py-2.5"><span>{text}</span><span className="shrink-0 text-muted-foreground tabular-nums">{count} kali</span></li>)}</ul></section>}
     {left.length > 0 && <section className="space-y-2" aria-label="Kenapa tidak mendapat tempat"><h3 className="font-semibold">Kenapa tidak mendapat tempat</h3><Reasons timetable={timetable} blocks={left} /></section>}
     <div className="flex flex-wrap gap-2">{draft !== null && <Button asChild><Link to={links.board(draft)}><LayoutGrid />Buka di papan</Link></Button>}{status.noTeacher > 0 && <Button variant="outline" onClick={() => go('tugas')}><Users />Bagi tugas</Button>}
       <Button variant="outline" disabled={!base || !draft || full} title={full ? TOO_MANY_DRAFTS : 'Mencari lagi dari awal dengan urutan lain; hasilnya draf baru'} onClick={() => start(base!)}><RefreshCw />Coba lagi</Button>{draft !== null && <Button variant="ghost" onClick={clear}>Kembali ke pilihan</Button>}</div></>

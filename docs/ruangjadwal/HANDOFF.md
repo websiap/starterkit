@@ -5,22 +5,23 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-31)
 
 - Repository and branch: `usecase/ruangjadwal`, not pushed (the starter's repository is public; push only when the user agrees).
-- Current goal: none open. Phases 1 to 8 of `PLAN.md` are done: the first version is complete, and was never deployed.
+- Current goal: none open. Phases 1 to 9 of `PLAN.md` are done; the app was never deployed.
 - Uncommitted or half-done: nothing.
-- Checks: `bun run check` and `bun run test` pass; the whole flow from `/setup` to paper and a backup, in a production build at 1366 and 360 px (2026-12-31). On a busy machine the suite has tests that pass the limit of 5 seconds; run those files again with `--maxWorkers=2` before looking for a fault.
+- Checks: `bun run check` and `bun run test` pass; the whole flow from `/setup` to paper and a backup, in a production build at 1366 and 360 px (2026-12-31, before phase 9); the rules of phase 9 in a dev copy at both sizes. On a busy machine the suite has tests that pass the limit of 5 seconds; run those files again with `--maxWorkers=2` before looking for a fault.
 
 ## Next
 
-1. The user decides: deploy a trial for one school (`bun run deploy`; not without being asked), then phase 9 (subject rules) after some use.
+1. The user decides: deploy a trial for one school (`bun run deploy`; not without being asked).
 2. To look at on the first deploy: CPU time in Cloudflare's logs for `saveDraft` and `publishDraft`, and rows read a day.
 3. Open an exported file once in Excel or LibreOffice, and print once on paper; here the file was read back as XML and the pages as PDF.
-4. An idea for phase 9 from the last check: no rule spreads the hours of a class evenly over the week, so a class with many free periods can get a day of 2 and a day of 6.
+4. To ask after some use: whether the priority "Jumlah jam kelas merata tiap hari" should stay "Penting" by default. It gives classes with many free periods some more empty ones (numbers in the log of `PLAN.md`).
 
 ## What exists
 
 In `src/features/jadwal/`:
 
 - `rules.ts`, `solver.ts`: the timetable rules and the solver (`compile`, `open`, `createSolver`). `State` of `contract.ts` is also a `School`, so both take it as it is.
+- Rules of the school (SPEC 13): `SchoolRule` in `rules.ts`, `ruleText` in `data.ts`, `checkRules` in `check.ts`, `app/guide/Rules.tsx`. `Data.forgetInRules` takes deleted records out of them. A snapshot has `rules: []`, and one from before phase 9 has none, which `snapshotOf` fills in.
 - `check.ts`: `checkData` (before generating) and `statusOf` (what a timetable misses, in the words the board must use too).
 - `board.ts`: what the board does with a timetable (`placesFor`, `take`, `lock`, `recap`, `lanes`), pure. `app/board/`: `Page.tsx` loads a timetable, `View.tsx` keeps what is shown, `editor.ts` keeps undo and saving, `Board.tsx` the choice and the bar, `Everything.tsx` / `Calendar.tsx` / `Recap.tsx` the views, `hands.ts` the mouse and the arrow keys.
 - `publish.ts`: `freeze` (the data a published timetable keeps, a `State`) and `publicOf` (what the link and members get, every field named). `compare.ts`: `differences`. `app/timetables/`: the page Jadwal, the list of timetables (also below step 6), publishing, the link. `app/viewer/`: the published timetable for a phone, in the app (`Member.tsx`) and on `/j/<code>` (`entry.tsx`, its own small bundle). `app/board/Reading.tsx` shows a published one with the board's views; `Frozen` gives them its data.
@@ -44,6 +45,7 @@ In `src/features/jadwal/`:
 - A term's lessons are read from `jadwal_terms.lessons`, written by `Data.store()` at the end of a change. Change lessons only through `Data`; `state()` of `testing/app.ts` compares the row with the tables in every test. `usage.test.ts` guards what a page costs.
 - A backup file is for `sqlite3`. A Durable Object takes at most 100 KB per statement and cannot turn foreign keys off, so loading one there needs the way of `backup.test.ts`, and a published timetable of 40 classes (165 KB in one statement) needs parameters. After a mistake, use Cloudflare's point-in-time recovery (30 days).
 - Empty periods of a class can be forced by the data: sections between breaks of an odd length need single periods. Cek data does not say so yet.
+- Lessons that must be at the same time only move by hand to a time that is free for all of them; in a full school other lessons must be taken out first.
 - Solver timing: `bun src/features/jadwal/testing/bench.ts`, on a quiet machine (with the test suite beside it, it takes about four times as long).
 - Choices made in `rules.ts` where SPEC is silent: only an entry of kind `other` is a break, not an unlabelled gap; a lesson without its own rooms stores `room: null` and follows its class's home room; an empty first period counts as a gap of the class, one marked "Tidak bisa" does not.
 - A new change: an entry in `CHANGES`, a function in `changes` of `server.ts`, and `data.touch(...)` for what it wrote (`Data`'s own methods do that).

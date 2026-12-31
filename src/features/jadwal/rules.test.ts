@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { compile, conflicts, open, placementsOf, refusalText, why, whyText, type BellEntry, type Lesson, type Placement, type School } from './rules'
+import { Timetable, compile, conflicts, open, placementsOf, refusalText, why, whyText, type BellEntry, type Lesson, type Placement, type School, type SchoolRule } from './rules'
 import { broken } from './testing/check'
 import { makeSchool } from './testing/school'
 
@@ -22,7 +22,7 @@ function school(lessons: (Partial<Lesson> & { classes: number[]; teachers: numbe
     subjects: [{ id: 1, name: 'Fisika' }, { id: 2, name: 'Matematika' }],
     rooms: [{ id: 1, name: 'Lab', capacity: 1, site: null }, { id: 2, name: 'Lapangan', capacity: 2, site: null }],
     classes: [{ id: 1, name: '7A', bell: 1, room: null, site: null }, { id: 2, name: '7B', bell: 1, room: null, site: null }, { id: 3, name: '1A', bell: 2, room: null, site: null }, { id: 4, name: '7C', bell: 1, room: null, site: null }],
-    times: [],
+    times: [], rules: [],
     lessons: lessons.map((lesson, i) => ({ id: i + 1, subject: 1, rooms: [], blocks: [1], acrossBreak: false, allRooms: false, fixed: [], ...lesson })),
     ...more,
   }
@@ -34,7 +34,7 @@ function put(data: School, places: Short[]) {
   const timetable = open(compile(data), placements)
   const found = conflicts(timetable)
   // The slow check of the tests finds the same rules broken.
-  expect([...new Set(found.map(({ rule }) => rule))].sort()).toEqual([...new Set(broken(data, placements).map(text => text.slice(0, 2)))])
+  expect([...new Set(found.map(({ rule }) => rule))].sort()).toEqual([...new Set(broken(data, placements).map(text => text.split(' ')[0]))])
   return { timetable, rules: found.map(({ rule }) => rule), texts: found.map(conflict => refusalText(timetable, conflict.block, conflict, timetable.spotOf(conflict.block)!)) }
 }
 
@@ -219,8 +219,76 @@ describe('soft rules', () => {
   })
 })
 
+describe('TC-38: rules of the school', () => {
+  const rule = (more: Partial<SchoolRule> & Pick<SchoolRule, 'kind'>): SchoolRule => ({ id: 1, strict: true, subjects: [], classes: [], teachers: [], edge: 'first', n: 0, ...more })
+  /** Fisika with teacher 1 and Matematika with teacher 2 in 7A; Fisika with teacher 3 in 7B. */
+  const lessons = [{ classes: [1], teachers: [1] }, { classes: [1], teachers: [2], subject: 2 }, { classes: [2], teachers: [3] }]
+  /** The rule as it is, and as a wish: then nothing is refused, and it is counted. */
+  const both = (own: SchoolRule, places: Short[], data: Parameters<typeof school>[0] = lessons, more = {}) => ({ ...put(school(data, { rules: [own], ...more }), places), wish: put(school(data, { rules: [{ ...own, strict: false }], ...more }), places) })
+
+  test('H10: subjects that are not on one day of a class', () => {
+    const own = rule({ kind: 'apart', subjects: [1, 2] })
+    expect(both(own, [[1, 1, 1], [2, 2, 1], [3, 2, 1]]).rules).toEqual([])
+    const { texts, wish } = both(own, [[1, 1, 1], [2, 1, 4]])
+    expect(texts).toEqual(['Fisika tidak boleh sehari dengan Matematika di 7A.'])
+    expect([wish.rules, wish.timetable.broken]).toEqual([[], 1])
+    // Not for a class that was not chosen.
+    expect(both({ ...own, classes: [2] }, [[1, 1, 1], [2, 1, 4]]).rules).toEqual([])
+  })
+
+  test('H11: subjects that are not right after each other; a break in between is enough', () => {
+    const own = rule({ kind: 'next', subjects: [1, 2] })
+    expect(both(own, [[1, 1, 2], [2, 1, 1]]).texts).toEqual(['Fisika tidak boleh berurutan dengan Matematika di 7A.'])
+    expect(both(own, [[1, 1, 1], [2, 1, 2]]).wish.timetable.broken).toBe(1)
+    expect(both(own, [[1, 1, 2], [2, 1, 3]]).rules).toEqual([])
+    expect(both(own, [[1, 1, 1], [2, 1, 3]]).rules).toEqual([])
+  })
+
+  test('H12: a subject only in the first or last periods', () => {
+    const own = rule({ kind: 'only', subjects: [1], n: 2 })
+    expect(both(own, [[1, 1, 2], [2, 1, 4]]).rules).toEqual([])
+    const { texts, wish } = both(own, [[1, 1, 3]])
+    expect([texts, wish.timetable.broken]).toEqual([['Fisika tidak boleh di jam ini menurut aturan.'], 1])
+    expect(both({ ...own, edge: 'last' }, [[1, 1, 3], [3, 1, 2]]).rules).toEqual(['H12'])
+  })
+
+  test('H13: a subject at the same time in several classes', () => {
+    const own = rule({ kind: 'together', subjects: [1] })
+    expect(both(own, [[1, 1, 2], [3, 1, 2]]).rules).toEqual([])
+    const { texts, wish } = both(own, [[1, 1, 2], [3, 1, 3]])
+    expect([texts, wish.timetable.broken]).toEqual([['Harus bersamaan dengan 7B, yang ada di Senin jam 3.'], 1])
+    expect(both(own, [[1, 1, 2]]).rules).toEqual([])
+    // Blocks of different lengths have nothing to be together with.
+    expect(both(own, [[1, 1, 1], [3, 2, 1]], [lessons[0]!, lessons[1]!, { classes: [2], teachers: [3], blocks: [2] }]).rules).toEqual([])
+  })
+
+  test('H14: days on which a teacher is in two bell patterns', () => {
+    const data = [{ classes: [1], teachers: [1], blocks: [1, 1] }, { classes: [3], teachers: [1], blocks: [1, 1] }], own = rule({ kind: 'patterns', n: 1 })
+    const one: Short[] = [[1, 1, 1], [2, 1, 4], [2, 2, 4, 1]], two: Short[] = [...one, [1, 2, 1, 1]]
+    expect(both(own, one, data).rules).toEqual([])
+    const { texts, wish } = both(own, two, data)
+    expect([texts, wish.timetable.broken]).toEqual([['Guru 1 sudah 1 hari mengajar di lebih dari satu pola jam.'], 1])
+    expect(both({ ...own, teachers: [2] }, two, data).rules).toEqual([])
+    const never = both({ ...own, n: 0 }, one, data)
+    expect([never.texts[0], never.wish.timetable.broken]).toEqual(['Guru 1 tidak boleh mengajar di lebih dari satu pola jam sehari.', 1])
+  })
+
+  test('a rule about what is gone is about nothing', () => {
+    expect(both(rule({ kind: 'apart', subjects: [1, 99] }), [[1, 1, 1], [2, 1, 2]]).rules).toEqual([])
+    expect(both(rule({ kind: 'apart', subjects: [1, 2], classes: [99] }), [[1, 1, 1], [2, 1, 2]]).rules).toEqual([])
+  })
+})
+
+test('the periods of a class are even when no day has more than it needs, or much less', () => {
+  // Four periods in two days: two and two is even, three and one is not.
+  const data = school([1, 2, 3, 4].map(id => ({ classes: [1], teachers: [], subject: id % 2 + 1 })))
+  expect(put(data, [[1, 1, 1], [2, 1, 2], [3, 2, 1], [4, 2, 2]]).timetable.uneven).toBe(0)
+  expect(put(data, [[1, 1, 1], [2, 1, 2], [3, 1, 3], [4, 2, 2]]).timetable.uneven).toBe(1)
+  expect(put(data, [[1, 1, 1], [2, 1, 2], [3, 1, 3], [4, 1, 4]]).timetable.uneven).toBe(3)
+})
+
 test('counts stay right however blocks come and go, also with conflicts', () => {
-  const { school: data, solution } = makeSchool({ seed: 5, classes: 8, fill: 0.8, bells: 2, pairs: 2, coTaught: 0.2, labs: 1, sites: 2, fixed: 0.1 })
+  const { school: data, solution } = makeSchool({ seed: 5, classes: 8, fill: 0.8, bells: 2, pairs: 2, coTaught: 0.2, labs: 1, sites: 2, fixed: 0.1, rules: 'mixed' })
   const model = compile(data)
   const timetable = open(model, solution)
   // Every block to another place without asking, then back.
@@ -228,15 +296,19 @@ test('counts stay right however blocks come and go, also with conflicts', () => 
   const rooms = [...timetable.room]
   model.blocks.forEach((block, b) => { timetable.remove(b); timetable.place(b, (were[b] * 7 + b) % block.spots.length, block.rooms[0]) })
   const again = open(model, placementsOf(timetable))
-  const numbers = ({ classGaps, teacherGaps, spread, avoided, siteDays }: typeof timetable) => ({ classGaps, teacherGaps, spread, avoided, siteDays })
+  const numbers = ({ classGaps, teacherGaps, spread, avoided, siteDays, uneven, broken }: typeof timetable) => ({ classGaps, teacherGaps, spread, avoided, siteDays, uneven, broken })
   expect(numbers(timetable)).toEqual(numbers(again))
+  // The wishes counted along the way are those counted at the end.
+  expect(timetable.broken).toBe(timetable.brokenRules().reduce((sum, n, r) => sum + (data.rules[r].strict ? 0 : n), 0))
+  expect(timetable.broken).toBeGreaterThan(0)
   expect(new Set(conflicts(timetable).map(({ rule, owner }) => `${rule} ${owner}`))).toEqual(new Set(conflicts(again).map(({ rule, owner }) => `${rule} ${owner}`)))
   const kinds = [...new Set(conflicts(timetable).map(({ rule }) => rule))].sort()
-  expect(kinds).toEqual([...new Set(broken(data, placementsOf(timetable)).map(text => text.slice(0, 2)))])
+  expect(kinds).toEqual([...new Set(broken(data, placementsOf(timetable)).map(text => text.split(' ')[0]))])
   expect(kinds.length).toBeGreaterThan(4)
 
   model.blocks.forEach((_, b) => timetable.remove(b))
-  expect(numbers(timetable)).toEqual({ classGaps: 0, teacherGaps: 0, spread: 0, avoided: 0, siteDays: 0 })
+  expect(numbers(timetable)).toEqual({ classGaps: 0, teacherGaps: 0, spread: 0, avoided: 0, siteDays: 0, uneven: numbers(new Timetable(model)).uneven, broken: 0 })
+  expect(timetable.brokenRules().every(n => n === 0)).toBe(true)
   model.blocks.forEach((_, b) => timetable.place(b, were[b], rooms[b]))
   expect(conflicts(timetable)).toEqual([])
   expect(numbers(timetable)).toEqual(numbers(open(model, solution)))

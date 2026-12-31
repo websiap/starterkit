@@ -1,6 +1,6 @@
 # RuangJadwal: build plan
 
-Status: phases 1 to 8 done, the first version is complete and not deployed; phase 9 waits for use (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phases 1 to 9 done, not deployed (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
@@ -121,9 +121,9 @@ Exit: every TC of SPEC has a passing test or a dated browser check in the log. T
 
 ### 9. Second version: subject rules
 
-- [ ] SPEC section 13, first in `rules.ts` and the solver, then in the UI. Starts after the first version is in use.
+- [x] SPEC section 13, first in `rules.ts` and the solver, then in the UI. The user chose to build it before the first deploy.
 
-Exit: each subject rule is followed by the solver and the board. Tests: written in SPEC before this phase starts.
+Exit: each subject rule is followed by the solver and the board. Tests: TC-38, TC-39.
 
 ### Last. Release
 
@@ -152,3 +152,4 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-31: phase 6 done: `publishDraft` with a copy of the data, the page `/app/jadwal` (published, drafts, archive, comparing), published timetables on the board to look at, and `/j/<code>`. TC-01, TC-19 to TC-22 have tests. Checked in a browser at 1366 and 360 px: publishing with blocks missing and with a clash, the archive back to a draft, the link off, on, and renewed, a member, dark mode; the board's checks of phase 5 again. Production build with 40 classes: the public page is 9 kB compressed besides scripts and styles, 34 ms on the server for the first visit and about 11 ms after it, and opens in 0.6 s on a phone with the processor six times slower.
 - 2026-12-31: phase 7 done: the page `/app/jadwal/cetak` (one A4 page per class, teacher, or room; a large table of all classes with a page of codes) and an Excel file made in the browser, both from the board, the list of timetables, and the dialog after publishing. TC-26 has tests. TC-25 checked by printing to PDF and counting: 6 classes give 6 pages and 40 classes 40, also with 20 periods a day, and nothing is cut off; the large table of 40 classes takes 6 pages and one of codes. Checked in a browser at 1366 and 360 px, also a draft with blocks missing, without colour, and in dark mode. The Excel files were read back as XML, not opened in Excel itself.
 - 2026-12-31: phase 8 done. One flow on two empty production builds, at 1366 and 360 px: `/setup`, first run without the sample, the six steps with an `.xlsx` import, generating (TC-34), a second term, publishing with lessons without a teacher, the public link on a phone, printing (pages counted, TC-25), Excel, and a backup. The backups were loaded into `sqlite3` without errors and had the same data, also one of 40 classes from before the third migration; TC-36 does it in tests. Measured with 40 classes: opening a page and every save of the board read 6,480 rows, so about 770 of them would have used up the Free Plan's day. The lessons of a term are now kept in one row (third migration): 520 rows, about 9,500 a day (TC-37). Copying a term writes 6,300 rows of 100,000. On a computer, saving the board of 40 classes takes 10 to 16 ms of calculation; Cloudflare's documentation gives a Durable Object 30 s. `spec-interactive.html` taken out: the app replaces it.
+- 2026-12-31: phase 9 done: five kinds of rules of the school (fourth migration, `jadwal_rules`), each "Harus" or "Sebisanya", in `rules.ts`, the solver, Cek data, the board, and step 6. TC-38 and TC-39 have tests. New priority "Jumlah jam kelas merata tiap hari", from the finding of phase 8. Measured with 40 classes, 90% full: about 30 rules at once are complete in 6 of 6 schools within 9 seconds, 0.3 to 1 second without rules, no conflicts. The new priority halves the uneven days of classes that are 50 to 80% full (for example 484 to 226) and costs them some empty periods (24 to 45 a week in 40 classes); an admin can set it to Abaikan. Checked in a browser at 1366 and 360 px: adding, changing, and deleting rules, a rule that is there already, generating, Cek data to the rules, moving two lessons together and undoing it, and a timetable published before this phase.

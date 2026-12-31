@@ -27,6 +27,8 @@ test('TC-36 a backup loaded into an empty database is the same school, and work 
   const placements = placementsOf(solver.result()), left = compile(await state()).blocks.length - placements.length
   // Something in every table: sites, a name with quotes, an archived and a published timetable, a draft, another term.
   await change('useSites', {})
+  const { subjects: [one, two] } = await state()
+  await change('saveRule', { id: null, kind: 'apart', strict: false, subjects: [one!.id, two!.id], classes: [], teachers: [], edge: 'first', n: 0 })
   await change('addRoom', { name: `Ruang "A'; --"\\`, capacity: 1 })
   const first = (await change('addDraft', { placements })).result.id
   await change('publishDraft', { id: first, revision: 1, left, noTeacher: 0 })

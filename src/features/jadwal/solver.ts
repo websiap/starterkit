@@ -144,7 +144,7 @@ export function createSolver(model: Model, { seed, weights = WEIGHTS, fixed = []
     const before = timetable.cost(weights)
     timetable.remove(b)
     const away = [...findBlockers(b, option)]
-    if (away.length > 3 || away.some(by => timetable.pinned[by])) { timetable.place(b, old.s, old.room); return }
+    if (away.length > 3 + blocks[b].partners.length || away.some(by => timetable.pinned[by])) { timetable.place(b, old.s, old.room); return }
     const were = away.map(by => ({ b: by, s: timetable.at[by], room: timetable.room[by] }))
     for (const by of away) timetable.remove(by)
     timetable.place(b, option.s, option.room)

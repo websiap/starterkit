@@ -20,6 +20,7 @@ const declaration = defineSettings({
     'jadwal.classGaps': priority('Kelas tidak punya jam kosong di tengah hari', 'veryImportant'),
     'jadwal.teacherGaps': priority('Jam kosong guru di antara pelajaran sedikit', 'important'),
     'jadwal.spread': priority('Pertemuan satu mapel tersebar dalam seminggu', 'important'),
+    'jadwal.even': priority('Jumlah jam kelas merata tiap hari', 'important'),
     /** The sample school is loaded, so it can be taken out. */
     'jadwal.sample': { section: 'jadwal', type: 'boolean', label: 'Data contoh', default: false, hidden: true },
   },

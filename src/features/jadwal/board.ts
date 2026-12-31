@@ -52,6 +52,8 @@ function placeAt(timetable: Timetable, b: number, s: number, rooms: number[], ol
     timetable.clashes(b, s, room, (_rule, _owner, other) => { by.add(other) })
     if (![...by].some(other => timetable.stays(other))) ways.push({ room, by: [...by] })
   }
+  const group = along(timetable, b, s, rooms)
+  if (group) return { s, kind: 'swap', text: `Pindah bersama ${group.slice(1).map(put => className(model, put.b)).join(', ')}.`, puts: group, out: [] }
   ways.sort((x, y) => x.by.length - y.by.length)
   if (old >= 0) for (const { room, by } of ways) {
     if (by.length > 1) break
@@ -61,6 +63,24 @@ function placeAt(timetable: Timetable, b: number, s: number, rooms: number[], ol
   const best = ways[0]
   if (best) out = best.by
   return { s, kind: 'no', text: refusalText(timetable, b, first!, spot), puts: best ? [{ b, s, room: best.room }] : [], out: out ?? [] }
+}
+
+/** Moves a block and those that must be at the same time together, when all of them then fit. The block itself comes first. */
+function along(timetable: Timetable, b: number, s: number, rooms: number[]): Put[] | null {
+  const { blocks } = timetable.model, spot = blocks[b]!.spots[s]!
+  const group = blocks[b]!.partners.filter(({ b: other, strict }) => strict && timetable.at[other]! >= 0).map(({ b: other }) => ({ b: other, s: timetable.at[other]!, room: timetable.room[other]! }))
+  if (!group.length || group.some(({ b: other }) => held(timetable, other))) return null
+  for (const { b: other } of group) timetable.remove(other)
+  const puts: Put[] = []
+  for (const [own, starts, choices] of [[b, [s], rooms], ...group.map(({ b: other, room }) => [other, blocks[other]!.spots.flatMap(({ day, start }, i) => (day === spot.day && start === spot.start ? [i] : [])), [room, ...blocks[other]!.rooms.filter(owner => owner !== room)]])] as [number, number[], number[]][]) {
+    const put = starts.flatMap(i => choices.filter(room => !timetable.refusal(own, i, room)).map(room => ({ b: own, s: i, room })))[0]
+    if (!put) break
+    timetable.place(put.b, put.s, put.room)
+    puts.push(put)
+  }
+  for (const put of puts) timetable.remove(put.b)
+  for (const { b: other, s: was, room } of group) timetable.place(other, was, room)
+  return puts.length === group.length + 1 ? puts : null
 }
 
 /** Where `by` goes when `put` takes its place: during the time that came free, as near its start as it fits. */

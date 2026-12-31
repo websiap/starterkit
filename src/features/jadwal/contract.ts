@@ -1,8 +1,8 @@
 // What the server and the pages share: the school's data as one object, and the changes to it. No React, Hono, or
 // database imports.
-import type { Bell, BellEntry, Class, FixedTime, Lesson, Mark, OwnerKind, Placement, Priority, Room, School, Subject, Teacher, Weights } from './rules'
+import type { Bell, BellEntry, Class, FixedTime, Lesson, Mark, OwnerKind, Placement, Priority, Room, School, SchoolRule, Subject, Teacher, Weights } from './rules'
 
-export const LIMITS = { terms: 20, bells: 20, sites: 10, teachers: 200, subjects: 100, rooms: 100, classes: 100, lessons: 1500, entries: 24, blocks: 10, blockLength: 6, load: 60, importRows: 1500, drafts: 30 }
+export const LIMITS = { terms: 20, bells: 20, sites: 10, teachers: 200, subjects: 100, rooms: 100, classes: 100, lessons: 1500, entries: 24, blocks: 10, blockLength: 6, load: 60, importRows: 1500, drafts: 30, rules: 30 }
 
 export type Teaching = 'teacher' | 'class_teacher' | 'none'
 export type FullBell = Bell & { name: string }
@@ -13,7 +13,7 @@ export type FullClass = Class & { code: string; level: string; teacher: number |
 export type FullLesson = Lesson & { note: string }
 export type Term = { id: number; name: string; active: boolean }
 /** The soft rules whose weight a school chooses (SPEC 9). */
-export type Preference = Exclude<keyof Weights, 'avoid'>
+export type Preference = Exclude<keyof Weights, 'avoid' | 'rules'>
 /** A draft without its placements: those are read one draft at a time. */
 export type DraftInfo = { id: number; name: string; status: 'draft' | 'published' | 'archived'; revision: number; createdAt: string; publishedAt: string | null }
 /** `snapshot` is the data of a published or archived timetable as it was then; a draft has none and follows the data. */
@@ -121,7 +121,10 @@ export const CHANGES = {
   share: object({}),
 
   setTimes: object({ kind: ownerKind, id, marks: list(mark, 7 * LIMITS.entries) }),
-  setPriority: object({ rule: one<Preference>('classGaps', 'teacherGaps', 'spread'), value: one<Priority>('ignore', 'important', 'veryImportant') }),
+  setPriority: object({ rule: one<Preference>('classGaps', 'teacherGaps', 'spread', 'even'), value: one<Priority>('ignore', 'important', 'veryImportant') }),
+  /** A new rule for null. What its kind does not use is ignored. */
+  saveRule: object({ id: maybe(id), kind: one<SchoolRule['kind']>('apart', 'next', 'only', 'together', 'patterns'), strict: bool, subjects: ids(20), classes: ids(LIMITS.classes), teachers: ids(LIMITS.teachers), edge: one('first', 'last'), n: int(0, LIMITS.entries) }),
+  deleteRule: object({ id }),
   addDraft: object({ placements: list(placement, LIMITS.lessons * LIMITS.blocks) }),
   saveDraft: object({ id, revision: id, placements: list(placement, LIMITS.lessons * LIMITS.blocks) }),
   renameDraft: object({ id, name: shortName }),

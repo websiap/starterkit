@@ -46,6 +46,18 @@ describe('the places of a block', () => {
     expect(without(timetable, 0).map(({ lesson }) => lesson)).toEqual([2, 3])
   })
 
+  test('lessons that must be at the same time move together', () => {
+    const lessons = [1, 2].map(id => lesson(id, [1], { classes: [id], teachers: [id] })), rules = [{ id: 1, kind: 'together' as const, strict: true, subjects: [1], classes: [], teachers: [], edge: 'first' as const, n: 0 }]
+    const both = school({ rules, teachers: [teacher(1), teacher(2)], lessons: [...lessons, lesson(3, [1], { subject: 2, classes: [2] })] })
+    const timetable = board(both, [at(1, 1, 1), at(2, 1, 1), at(3, 2, 2)]), found = place(timetable, 0, 2, 1)
+    expect(found).toMatchObject({ kind: 'swap', text: 'Pindah bersama VII-2.' })
+    expect(take(timetable, found)).toEqual([at(1, 2, 1), at(2, 2, 1), at(3, 2, 2)])
+    // Class 2 has IPA there, and a locked lesson does not come along.
+    expect(place(timetable, 0, 2, 2)).toMatchObject({ kind: 'no', text: 'Harus bersamaan dengan VII-2, yang ada di Senin jam 1.' })
+    expect(place(board(both, [at(1, 1, 1), at(2, 1, 1, 1, { locked: true })]), 0, 2, 1)).toMatchObject({ kind: 'no', out: [] })
+    expect(placementsOf(timetable)).toEqual([at(1, 1, 1), at(2, 1, 1), at(3, 2, 2)])
+  })
+
   test('a lesson with a fixed time goes only there, and stays there', () => {
     const timed = school({ lessons: [lesson(1, [1], { fixed: [{ day: 2, period: 3 }] })] })
     const away = board(timed, [at(1, 1, 1)])

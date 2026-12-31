@@ -1,4 +1,4 @@
-// The hard rules of SPEC 8 written a second time, slowly and only for tests: two lessons at a time, by clock time,
+// The hard rules of SPEC 8 and 13 written a second time, slowly and only for tests: two lessons at a time, by clock time,
 // without anything from rules.ts but its types. A mistake in rules.ts then shows as a difference.
 import type { OwnerKind, Placement, School } from '../rules'
 
@@ -36,6 +36,15 @@ export function broken(school: School, placements: Placement[]): string[] {
         const between = second.periods[0].start - first.periods[first.periods.length - 1].end
         if (between < school.travel) for (const id of a.lesson.teachers) if (b.lesson.teachers.includes(id)) found.add(`H9 teacher ${id}`)
       }
+      // The rules of the school between two lessons of one class.
+      for (const rule of school.rules) {
+        if (!rule.strict || !rule.subjects.includes(a.lesson.subject) || !rule.subjects.includes(b.lesson.subject) || a.lesson.subject === b.lesson.subject) continue
+        const beside = a.periods.at(-1)!.end === b.periods[0].start || b.periods.at(-1)!.end === a.periods[0].start
+        for (const id of a.lesson.classes) if (b.lesson.classes.includes(id) && (!rule.classes.length || rule.classes.includes(id))) {
+          if (rule.kind === 'apart') found.add(`H10 class ${id}`)
+          if (rule.kind === 'next' && beside) found.add(`H11 class ${id}`)
+        }
+      }
       if (!meet(a, b)) continue
       for (const id of a.lesson.classes) if (b.lesson.classes.includes(id)) found.add(`H1 class ${id}`)
       for (const id of a.lesson.teachers) if (b.lesson.teachers.includes(id)) found.add(`H2 teacher ${id}`)
@@ -46,6 +55,24 @@ export function broken(school: School, placements: Placement[]): string[] {
       if (here.length > school.rooms.find(({ id }) => id === room)!.capacity) found.add(`H3 room ${room}`)
     }
   })
+  for (const rule of school.rules) {
+    if (!rule.strict) continue
+    const own = items.filter(({ lesson }) => rule.subjects.includes(lesson.subject) && (!rule.classes.length || lesson.classes.some(id => rule.classes.includes(id))))
+    if (rule.kind === 'only') for (const { lesson, placement } of own) {
+      const bell = school.bells.find(({ id }) => id === school.classes.find(item => item.id === lesson.classes[0])!.bell)!, count = bell.days[placement.day].filter(({ kind }) => kind === 'lesson').length
+      if (rule.edge === 'first' ? placement.period + placement.length - 1 > rule.n : placement.period <= count - rule.n) found.add(`H12 lesson ${lesson.id}`)
+    }
+    // Only the first lesson of a subject in a class counts.
+    if (rule.kind === 'together') for (const a of own) for (const b of own) {
+      const first = ({ lesson }: typeof a) => lesson.classes.every(id => school.lessons.find(item => item.subject === lesson.subject && item.classes.includes(id))!.id === lesson.id)
+      if (a.lesson.id >= b.lesson.id || a.lesson.subject !== b.lesson.subject || a.placement.block !== b.placement.block || a.placement.length !== b.placement.length || !first(a) || !first(b)) continue
+      if (a.placement.day !== b.placement.day || a.periods[0].start !== b.periods[0].start) found.add(`H13 lesson ${a.lesson.id}`)
+    }
+    if (rule.kind === 'patterns') for (const { id } of school.teachers) if (!rule.teachers.length || rule.teachers.includes(id)) {
+      const mixed = [1, 2, 3, 4, 5, 6, 7].filter(day => new Set(items.filter(({ lesson, placement }) => placement.day === day && lesson.teachers.includes(id)).map(({ lesson }) => school.classes.find(item => item.id === lesson.classes[0])!.bell)).size > 1)
+      if (mixed.length > rule.n) found.add(`H14 teacher ${id}`)
+    }
+  }
   for (const { id, maxPerDay } of school.teachers) if (maxPerDay) for (let day = 1; day <= 7; day++) {
     const total = placements.filter(placement => placement.day === day && school.lessons.find(lesson => lesson.id === placement.lesson)!.teachers.includes(id)).reduce((sum, { length }) => sum + length, 0)
     if (total > maxPerDay) found.add(`H6 teacher ${id}`)

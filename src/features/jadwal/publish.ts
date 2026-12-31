@@ -4,8 +4,8 @@ import type { Card, Published, State } from './contract'
 import { byId, openDays } from './data'
 import { compile, open, roomsOf, type Placement } from './rules'
 
-/** The data that a timetable needs to be shown for good: without the other terms, unavailable times, drafts, and the link. */
-export const freeze = (state: State): State => ({ ...state, terms: state.terms.filter(({ id }) => id === state.term), times: [], drafts: [], link: null })
+/** The data that a timetable needs to be shown for good: without the other terms, unavailable times, rules, drafts, and the link. */
+export const freeze = (state: State): State => ({ ...state, terms: state.terms.filter(({ id }) => id === state.term), times: [], rules: [], drafts: [], link: null })
 
 /** What the public link shows. Every field is named here, so nothing new in the data gets out by itself (SPEC 2). */
 export function publicOf(state: State, placements: Placement[], publishedAt: string): Published {

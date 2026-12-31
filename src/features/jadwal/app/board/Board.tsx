@@ -12,6 +12,7 @@ import { cn } from '@/ui/utils'
 import { blockName, held, lock, placesFor, spotText, take, without, type Place } from '../../board'
 import { statusOf, unplaced } from '../../check'
 import type { Draft, DraftInfo } from '../../contract'
+import { sum } from '../../data'
 import { compile, conflicts, open, refusalText, type Placement } from '../../rules'
 import { useLinks } from '../links'
 import { useSchool } from '../school'
@@ -58,7 +59,7 @@ export function Board({ info, first, reload, onPublish }: { info: DraftInfo; fir
     if (!place || b === null) return
     const where = spotText(timetable, b, s), name = blockName(timetable, b)
     if (place.kind === 'free') return apply(take(timetable, place), `${name} pindah ke ${where}.`, b)
-    if (place.kind === 'swap') return apply(take(timetable, place), `${name} dan ${blockName(timetable, place.puts[1]!.b)} bertukar tempat.`, b)
+    if (place.kind === 'swap') return apply(take(timetable, place), `${name} pindah ke ${where}. ${place.text}`, b)
     if (dragged && !place.out.length) { cancel(); toast.error(`${where}: ${place.text}`, { id: 'papan' }); return }
     setAsked(place)
   }
@@ -126,7 +127,7 @@ export function Board({ info, first, reload, onPublish }: { info: DraftInfo; fir
       {editor.problem && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center gap-3"><p className="flex-1 basis-60">{editor.stale ? editor.problem : `Perubahan belum tersimpan. ${editor.problem}`}</p>{editor.stale ? <Button variant="outline" size="sm" onClick={reload}>Muat ulang</Button> : <Button variant="outline" size="sm" disabled={editor.saving} onClick={editor.save}>Simpan lagi</Button>}</AlertDescription></Alert>}
       <Conflicts items={problems.map(({ block, text }) => ({ b: block, where: `${timeText(timetable, block)}, ${blockName(timetable, block)}`, text }))} onPick={b => { if (view === 'recap') show('class', labels[b]!.classIds[0]); pick(b) }} />
       {view !== 'recap' && <section aria-label="Yang belum selesai" className="rounded-xl border bg-card px-3 py-2">
-        <p className="flex flex-wrap items-center gap-x-3 text-sm"><span className={cn('font-medium', status.clashes ? 'text-destructive' : status.complete && 'text-success')}>{status.text}</span>{status.noTeacher > 0 && <Link className="text-primary underline underline-offset-2" to={links.step('tugas')}>Bagi tugas</Link>}<span className="text-xs text-muted-foreground tabular-nums">Jam kosong: kelas {status.classGaps}, guru {status.teacherGaps}</span></p>
+        <p className="flex flex-wrap items-center gap-x-3 text-sm"><span className={cn('font-medium', status.clashes ? 'text-destructive' : status.complete && 'text-success')}>{status.text}</span>{status.noTeacher > 0 && <Link className="text-primary underline underline-offset-2" to={links.step('tugas')}>Bagi tugas</Link>}<span className="text-xs text-muted-foreground tabular-nums">Jam kosong: kelas {status.classGaps}, guru {status.teacherGaps}</span>{status.wishes.length > 0 && <span className="text-xs text-muted-foreground tabular-nums" title={status.wishes.map(({ text, count }) => `${text}: ${count} kali`).join('\n')}>Aturan “Sebisanya” dilanggar {sum(status.wishes.map(({ count }) => count))} kali</span>}</p>
         {tray.length > 0 && <div {...shelf} className="mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto p-1">{tray.map(b => { const label = labels[b]!, { length, fixed } = model.blocks[b]!; return <Tile key={b} b={b} hue={label.hue} text={fullText(timetable, label, b)} problem="" top={`${label.code} · ${length} jam`} under={label.missing ? `${label.classes} · tanpa guru` : label.classes} picked={picked === b} locked={false} fixed={fixed !== null} missing={label.missing} w="92px" h="38px" /> })}</div>}
       </section>}
       {view !== 'recap' && <About key={info.id} area={area} className="max-sm:hidden" text={b => (labels[b] ? fullText(timetable, labels[b], b) : '')} />}

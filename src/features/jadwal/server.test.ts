@@ -42,7 +42,7 @@ test('input that no page sends is a 400, and a stale term or record a message', 
 test('the first run gives an empty school, once', async () => {
   const { post, state } = await open()
   const { bells, terms, about, lessons } = await state()
-  expect({ bells: bells.map(bell => [bell.name, weekOf(bell)]), terms: terms.map(({ name, active }) => [name, active]), about, lessons }).toEqual({ bells: [['Umum', 45]], terms: [['2026/2027 Ganjil', true]], about: { school: 'Sekolah Contoh', city: 'Bandung', firstDay: 1, load: 24, sample: false, priorities: { classGaps: 'veryImportant', teacherGaps: 'important', spread: 'important' } }, lessons: [] })
+  expect({ bells: bells.map(bell => [bell.name, weekOf(bell)]), terms: terms.map(({ name, active }) => [name, active]), about, lessons }).toEqual({ bells: [['Umum', 45]], terms: [['2026/2027 Ganjil', true]], about: { school: 'Sekolah Contoh', city: 'Bandung', firstDay: 1, load: 24, sample: false, priorities: { classGaps: 'veryImportant', teacherGaps: 'important', spread: 'important', even: 'important' } }, lessons: [] })
   expect((await post('start', { school: 'Lain', city: '', firstDay: 1, term: 'Lain', sample: true })).status).toBe(409)
 })
 
@@ -287,6 +287,38 @@ test('the priorities of the soft rules are settings', async () => {
   expect(weightsOf(await state())).toEqual(WEIGHTS)
   await change('setPriority', { rule: 'teacherGaps', value: 'ignore' })
   expect(weightsOf(await state())).toEqual({ ...WEIGHTS, teacherGaps: 0 })
+})
+
+test('TC-39 rules of the school are kept per term, and follow what is deleted', async () => {
+  const { change, state, mtk, ipa, a, b, agus } = await small(), blank = { id: null, strict: true, subjects: [], classes: [], teachers: [], edge: 'first' as const, n: 0 }
+  await expect(change('saveRule', { ...blank, kind: 'apart', subjects: [mtk] })).rejects.toThrow('Pilih paling sedikit dua mapel.')
+  await expect(change('saveRule', { ...blank, kind: 'together', subjects: [mtk], classes: [a] })).rejects.toThrow('Pilih paling sedikit dua kelas.')
+  await expect(change('saveRule', { ...blank, kind: 'only', subjects: [mtk] })).rejects.toThrow('Tulis paling sedikit 1 jam.')
+  await expect(change('saveRule', { ...blank, kind: 'only', subjects: [9999], n: 2 })).rejects.toThrow('Data ini sudah dihapus.')
+  // What a kind does not use is left out.
+  await change('saveRule', { ...blank, kind: 'apart', subjects: [mtk, ipa], teachers: [agus], n: 5 })
+  await expect(change('saveRule', { ...blank, kind: 'apart', subjects: [mtk, ipa] })).rejects.toThrow('Aturan ini sudah ada.')
+  await change('saveRule', { ...blank, kind: 'only', subjects: [mtk, ipa], classes: [a], edge: 'last', n: 2 })
+  await change('saveRule', { ...blank, kind: 'together', subjects: [mtk], classes: [a, b] })
+  const { rules } = (await change('saveRule', { ...blank, kind: 'patterns', teachers: [agus], n: 0 })).state
+  expect(rules!.map(({ kind, subjects, classes, teachers, n }) => [kind, subjects, classes, teachers, n])).toEqual([['apart', [mtk, ipa], [], [], 0], ['only', [mtk, ipa], [a], [], 2], ['together', [mtk], [a, b], [], 0], ['patterns', [], [], [agus], 0]])
+  await change('saveRule', { ...rules![1]!, strict: false })
+
+  // Another term gets its own copy; deleting there leaves this one alone, except for a record that no term uses any more: Agus has no lessons.
+  const { result: { id: next } } = await change('addTerm', { name: 'Genap', copyFrom: (await state()).term })
+  expect((await state(next)).rules.map(({ kind, strict }) => [kind, strict])).toEqual([['apart', true], ['only', false], ['together', true], ['patterns', true]])
+  await change('deleteSubject', { id: mtk }, next)
+  await change('deleteTeacher', { id: agus }, next)
+  expect((await state(next)).rules.map(({ kind, subjects }) => [kind, subjects])).toEqual([['only', [ipa]]])
+  await change('deleteClass', { id: a }, next)
+  expect((await state(next)).rules).toEqual([])
+  expect((await state()).rules.map(({ kind, subjects }) => [kind, subjects])).toEqual([['apart', [mtk, ipa]], ['only', [mtk, ipa]], ['together', [mtk]]])
+
+  const [first] = (await state()).rules
+  expect((await change('deleteRule', { id: first!.id })).state.rules).toHaveLength(2)
+  await expect(change('saveRule', first!)).rejects.toThrow('Aturan ini sudah dihapus.')
+  await change('emptySchool', {})
+  expect((await state()).rules).toEqual([])
 })
 
 describe('saving a draft from the board', () => {

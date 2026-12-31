@@ -8,7 +8,7 @@ import { importRows } from './import'
 import { freeze, newCode } from './publish'
 import { DAY_NAMES, compile, conflicts, open, placementsOf, type BellEntry, type Placement } from './rules'
 import { fillSample } from './sample'
-import { Data, Refusal, TABLES, activeTerm, forgetPublished, readState, refuse, termExists, type Kind } from './store'
+import { Data, Refusal, TABLES, activeTerm, fewest, forgetPublished, readState, refuse, termExists, type Kind } from './store'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -51,6 +51,8 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
         if (own.classes.length && subjects.has(lesson.subject)) to.putLesson(own)
       }
       to.store()
+      data.run('INSERT INTO jadwal_rules (term_id, rule) SELECT ?, rule FROM jadwal_rules WHERE term_id = ? ORDER BY id', id, copyFrom)
+      for (const [kind, ids] of [['teacher', teachers], ['class', classes], ['subject', subjects]] as const) to.forgetInRules(kind, item => !ids.has(item), id)
       for (const [kind, ids] of [['teacher', teachers], ['class', classes], ['subject', subjects], ['room', rooms]] as const) {
         data.run('INSERT INTO jadwal_times (term_id, owner_kind, owner_id, marks) SELECT ?, owner_kind, owner_id, marks FROM jadwal_times WHERE term_id = ? AND owner_kind = ? AND owner_id IN (SELECT value FROM json_each(?))', id, copyFrom, kind, JSON.stringify([...ids]))
       }
@@ -79,7 +81,8 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
     // Records that only this term still used are not needed any more.
     for (const kind of ['class', 'subject', 'teacher', 'room'] as const) {
       const link = kind === 'subject' ? 'SELECT subject_id FROM jadwal_lessons' : `SELECT ${kind}_id FROM jadwal_lesson_${kind === 'class' ? 'classes' : `${kind}s`}`
-      data.run(`DELETE FROM ${TABLES[kind]} WHERE active = 0 AND id NOT IN (${link})`)
+      const gone = new Set(data.rows<{ id: number }>(`DELETE FROM ${TABLES[kind]} WHERE active = 0 AND id NOT IN (${link}) RETURNING id`).map(row => row.id))
+      if (gone.size) data.forgetInRules(kind, item => gone.has(item), null)
     }
     data.touch('terms')
   },
@@ -261,6 +264,24 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
     data.touch('times')
   },
   setPriority: (data, { rule, value }) => data.setting(`jadwal.${rule}`, value),
+
+  /** The rules of SPEC 13. */
+  saveRule(data, { id, ...input }) {
+    const { kind } = input, patterns = kind === 'patterns'
+    const rule = { ...input, subjects: patterns ? [] : input.subjects, classes: patterns ? [] : input.classes, teachers: patterns ? input.teachers : [], edge: kind === 'only' ? input.edge : 'first' as const, n: patterns || kind === 'only' ? input.n : 0 }
+    if (!patterns && rule.subjects.length < fewest(rule, 'subjects')) refuse(fewest(rule, 'subjects') > 1 ? 'Pilih paling sedikit dua mapel.' : 'Pilih mapelnya.')
+    if (rule.classes.length && rule.classes.length < fewest(rule, 'classes')) refuse('Pilih paling sedikit dua kelas.')
+    if (kind === 'only' && !rule.n) refuse('Tulis paling sedikit 1 jam.')
+    data.exist('subject', rule.subjects); data.exist('class', rule.classes); data.exist('teacher', rule.teachers)
+    const text = JSON.stringify(rule), others = data.rows<{ id: number; rule: string }>('SELECT id, rule FROM jadwal_rules WHERE term_id = ?', data.term).filter(row => row.id !== id)
+    if (others.some(row => row.rule === text)) refuse('Aturan ini sudah ada.')
+    if (id === null) {
+      if (others.length >= LIMITS.rules) refuse(`Paling banyak ${LIMITS.rules} aturan.`)
+      data.run('INSERT INTO jadwal_rules (term_id, rule) VALUES (?, ?)', data.term, text)
+    } else if (!data.rows('UPDATE jadwal_rules SET rule = ? WHERE id = ? AND term_id = ? RETURNING id', text, id, data.term).length) refuse('Aturan ini sudah dihapus. Muat ulang halaman.')
+    data.touch('rules')
+  },
+  deleteRule(data, { id }) { data.run('DELETE FROM jadwal_rules WHERE id = ? AND term_id = ?', id, data.term); data.touch('rules') },
 
   addDraft(data, { placements }) {
     // The data can have changed since the page read it: a place that is gone counts as not placed.

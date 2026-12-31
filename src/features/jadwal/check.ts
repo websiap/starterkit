@@ -1,7 +1,7 @@
 // What is wrong with the data before a timetable is made (SPEC 8, "Cek data"), and what a timetable still misses. Pure.
-import type { State } from './contract'
-import { bellOf, classFree, classHours, freeIn, hoursOf, missing, teacherFree, teacherHours, type StepId } from './data'
-import { DAY_NAMES, Timetable, className, compile, conflicts, refusalText, subjectName, why, whyText } from './rules'
+import type { FullBell, FullClass, State } from './contract'
+import { bellOf, byId, classFree, classHours, freeIn, hoursOf, missing, periodsOf, ruleText, sum, teacherFree, teacherHours, type StepId } from './data'
+import { DAY_NAMES, Timetable, className, compile, conflicts, refusalText, subjectName, why, whyText, type Model } from './rules'
 import type { Fixed } from './solver'
 
 /** One finding and the step where it is put right; the button there says `action`. */
@@ -28,6 +28,8 @@ export function checkData(state: State, model = compile(state), kept: Fixed[] = 
     else if (n && n >= m * 0.9) warnings.push(finding(`${name}: ${n} jam mengajar, bisa ${m} jam. Jadwalnya akan sulit disusun.`, 'tugas', 'Lihat tugasnya'))
   }
 
+  errors.push(...checkRules(state, model))
+
   // Rooms that lessons cannot do without.
   state.rooms.forEach(({ id, name, capacity }) => {
     const own = state.lessons.filter((lesson, l) => {
@@ -52,7 +54,8 @@ export function checkData(state: State, model = compile(state), kept: Fixed[] = 
       const days = spots.flatMap(({ day }, s) => (rooms.some(room => !empty.closed(b, s, room)) ? [day] : []))
       if (!days.length) {
         const reason = why(empty, b), top = model.owners[reason.reasons[0]?.owner ?? -1]?.kind
-        errors.push(finding(whyText(model, b, reason), top === 'teacher' ? 'guru' : top === 'class' ? 'kelas' : 'mapel', top === 'teacher' ? 'Atur waktu guru' : top === 'class' ? 'Atur waktu kelas' : 'Atur mapel'))
+        const [step, action]: readonly [StepId, string] = reason.reasons[0]?.rule === 'H12' ? RULES : top === 'teacher' ? ['guru', 'Atur waktu guru'] : top === 'class' ? ['kelas', 'Atur waktu kelas'] : ['mapel', 'Atur mapel']
+        errors.push(finding(whyText(model, b, reason), step, action))
         return
       }
       for (const day of days) open.add(day)
@@ -77,12 +80,75 @@ export function checkData(state: State, model = compile(state), kept: Fixed[] = 
   return { errors, warnings }
 }
 
+const RULES = ['buat', 'Lihat aturan'] as const
+/** Strict rules of the school (SPEC 13) that cannot be kept, whatever the timetable. */
+function checkRules(state: State, model: Model): Finding[] {
+  const found: string[] = [], openIn = (item: FullClass, day: number) => periodsOf(byId(state.bells, item.bell)!, day).length, days = [1, 2, 3, 4, 5, 6, 7]
+  for (const rule of state.rules) {
+    if (!rule.strict) continue
+    /** A bell pattern with only the periods the rule leaves. */
+    const edgeOf = (bell: FullBell): FullBell => ({ ...bell, days: Object.fromEntries(days.map(day => [day, periodsOf(bell, day).slice(...(rule.edge === 'first' ? [0, rule.n] : [-rule.n]))])) })
+    const { text } = ruleText(state, rule), within = state.classes.filter(({ id }) => !rule.classes.length || rule.classes.includes(id))
+    for (const item of within) {
+      const own = state.lessons.filter(lesson => rule.subjects.includes(lesson.subject) && lesson.classes.includes(item.id))
+      if (rule.kind === 'apart' && new Set(own.map(({ subject }) => subject)).size > 1) {
+        // The days of a subject are its blocks; lessons of one subject can share a day.
+        const need = sum(rule.subjects.map(id => Math.max(0, ...own.filter(({ subject }) => subject === id).map(({ blocks }) => blocks.length)))), have = days.filter(day => openIn(item, day)).length
+        if (need > have) found.push(`${text}: ${item.name} perlu ${need} hari, hanya ada ${have}.`)
+      }
+      if (rule.kind === 'only') {
+        const need = sum(own.map(hoursOf)), have = freeIn(state, 'class', item.id, [edgeOf(byId(state.bells, item.bell)!)])
+        if (need > have) found.push(`${text}: ${item.name} punya ${need} jam, hanya ada ${have}.`)
+      }
+    }
+    if (rule.kind === 'only') for (const { id, name, maxPerDay } of state.teachers) {
+      const own = state.lessons.filter(lesson => lesson.teachers.includes(id) && rule.subjects.includes(lesson.subject) && lesson.classes.some(one => within.some(item => item.id === one)))
+      const need = sum(own.map(hoursOf)), have = freeIn(state, 'teacher', id, [...new Set(own.map(lesson => bellOf(state, lesson)))].map(edgeOf), maxPerDay ?? Infinity)
+      if (need > have) found.push(`${text}: ${name} mengajarnya ${need} jam, hanya ada ${have}.`)
+    }
+    if (rule.kind === 'together') {
+      const seen = new Set<number>(), empty = new Timetable(model)
+      model.blocks.forEach(({ partners, lesson, index }, b) => {
+        const own = partners.filter(partner => partner.rule === state.rules.indexOf(rule) && partner.b > b)
+        if (index || !own.length || seen.has(lesson)) return
+        for (const { b: other } of own) {
+          const one = state.lessons[lesson]!, two = state.lessons[model.blocks[other]!.lesson]!, name = `${subjectName(model, b)} ${className(model, b)} dan ${className(model, other)} harus serentak`
+          const same = one.teachers.find(id => two.teachers.includes(id))
+          if (same !== undefined) { found.push(`${name}, tetapi gurunya sama: ${byId(state.teachers, same)!.name}.`); seen.add(model.blocks[other]!.lesson); continue }
+          if (one.blocks.join('+') !== two.blocks.join('+')) found.push(`${name}, tetapi pembagian jamnya berbeda: ${one.blocks.join('+')} dan ${two.blocks.join('+')}.`)
+          else if (!shareTime(empty, b, other)) found.push(`${name}, tetapi tidak ada waktu yang bisa untuk keduanya.`)
+          else continue
+          seen.add(model.blocks[other]!.lesson)
+        }
+      })
+    }
+  }
+  return found.map(text => ({ text, fix: { step: RULES[0], action: RULES[1] } }))
+}
+/** Whether two blocks can be at the same time when nothing else is there. */
+function shareTime(empty: Timetable, a: number, b: number): boolean {
+  const { blocks } = empty.model, one = blocks[a]!, two = blocks[b]!
+  return one.spots.some((spot, s) => one.rooms.some(room => {
+    if (empty.closed(a, s, room)) return false
+    empty.place(a, s, room)
+    const fits = two.spots.some((other, t) => other.day === spot.day && other.start === spot.start && two.rooms.some(own => !empty.refusal(b, t, own)))
+    empty.remove(a)
+    return fits
+  }))
+}
+
 /** What a timetable has and misses. Only when nothing is missing is it complete. */
 export function statusOf(state: State, timetable: Timetable, found = conflicts(timetable)) {
   const total = timetable.at.length, placed = timetable.at.reduce((n, s) => n + (s >= 0 ? 1 : 0), 0)
   const noTeacher = missing(state).length, clashes = found.length
   const parts = [total > placed && `${total - placed} pertemuan belum mendapat tempat`, noTeacher && `${noTeacher} pelajaran belum punya guru`, clashes && `${clashes} bentrok`].filter(Boolean)
-  return { placed, total, noTeacher, clashes, classGaps: timetable.classGaps, teacherGaps: timetable.teacherGaps, siteDays: timetable.siteDays, complete: !parts.length, text: parts.join(', ') || 'Jadwal lengkap' }
+  return { placed, total, noTeacher, clashes, classGaps: timetable.classGaps, teacherGaps: timetable.teacherGaps, siteDays: timetable.siteDays, wishes: brokenWishes(state, timetable), complete: !parts.length, text: parts.join(', ') || 'Jadwal lengkap' }
+}
+
+/** The rules that are only wishes, and how often this timetable breaks them. */
+function brokenWishes(state: State, timetable: Timetable) {
+  const counts = timetable.brokenRules()
+  return state.rules.flatMap((rule, r) => (counts[r] && !rule.strict ? [{ id: rule.id, count: counts[r], text: ruleText(state, rule).text }] : []))
 }
 
 /** The blocks without a place, of these classes or of all. */

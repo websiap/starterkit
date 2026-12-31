@@ -52,8 +52,8 @@ export function RunProvider({ children }: { children: ReactNode }) {
   function start(base: Placement[]) {
     end()
     const classes = options.skipped.some(id => byId(state.classes, id)) ? state.classes.map(({ id }) => id).filter(id => !options.skipped.includes(id)) : null
-    const { bells, teachers, subjects, rooms, classes: all, sites, travel, times, lessons } = state
-    const order: Order = { school: { bells, teachers, subjects, rooms, classes: all, sites, travel, times, lessons }, weights: weightsOf(state), seed: Math.floor(Math.random() * 2 ** 31), limit: options.limit, classes, base }
+    const { bells, teachers, subjects, rooms, classes: all, sites, travel, times, lessons, rules } = state
+    const order: Order = { school: { bells, teachers, subjects, rooms, classes: all, sites, travel, times, lessons, rules }, weights: weightsOf(state), seed: Math.floor(Math.random() * 2 ** 31), limit: options.limit, classes, base }
     const own = worker.current = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     own.onmessage = ({ data: { progress, seconds, placements } }: MessageEvent<News>) => {
       if (worker.current !== own) return

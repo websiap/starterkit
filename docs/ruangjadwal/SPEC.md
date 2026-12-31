@@ -19,7 +19,7 @@ In scope, first version:
 - A board to move, swap, lock, and undo.
 - Drafts, one published timetable, a public link, printing, and Excel export.
 
-Second version: subject rules (section 13).
+Since the second version: rules of the school (section 13).
 
 Sized for **40 classes, 80 teachers, and 10 periods a day** on the Cloudflare Free Plan. Hard limits: 100 classes, 200 teachers, 100 subjects, 100 rooms, 1,500 lessons per term, 30 drafts per term. The Free Plan allows 5 million rows read and 100,000 written a day in the whole account; over it, the app stops until 00:00 UTC, so what a page costs is tested (TC-37).
 
@@ -105,6 +105,10 @@ The links have a PK over both columns: 0–10 teachers, 1–20 classes, 0–10 r
 
 - All classes of a lesson use the same bell pattern: "Kelas gabungan harus memakai pola jam yang sama."
 - Rooms are the ones the lesson **may** use, and each block gets one of them; with `all_rooms` it takes all of them at once. Without any, the lesson uses the home room when it has one class, else no room.
+
+### `jadwal_rules` (UI: Aturan sekolah)
+
+`id`, `term_id` (cascade), `rule` (JSON: `kind`, `strict`, `subjects`, `classes`, `teachers`, `edge`, `n`; section 13). An empty list of classes or teachers means all.
 
 ### `jadwal_drafts`
 
@@ -195,6 +199,13 @@ One pure module, `rules.ts`, without storage or browser code, is used by the sol
 | H7 | A lesson has two blocks on one day, unless it has more blocks than the class has days | "{mapel} sudah ada pada hari ini." |
 | H8 | A block with a fixed time is somewhere else | "{mapel} sudah ditetapkan {hari} jam {n}." |
 | H9 | A teacher has two lessons on one day at different sites, with fewer minutes between them than it takes to change site | "{guru} mengajar di {lokasi} sampai pukul {jam}, perlu {n} menit untuk pindah." |
+| H10 | Subjects that the school keeps apart are on one day of a class | "{mapel} tidak boleh sehari dengan {mapel} di {kelas}." |
+| H11 | Subjects that may not follow each other do, without a break in between | "{mapel} tidak boleh berurutan dengan {mapel} di {kelas}." |
+| H12 | A subject is outside the first or last periods it is kept to | "{mapel} tidak boleh di jam ini menurut aturan." |
+| H13 | A lesson is not at the same time as the one of another class | "Harus bersamaan dengan {kelas}, yang ada di {hari} jam {n}." |
+| H14 | A teacher is in two bell patterns on too many days | "{guru} sudah {n} hari mengajar di lebih dari satu pola jam." |
+
+H10 to H14 come from the rules of the school that are "Harus" (section 13).
 
 Lessons that end when another starts do not overlap.
 
@@ -207,6 +218,7 @@ A lesson is held at the site of its rooms, or without rooms at the site of its (
 - A block fits nowhere, even in an empty timetable; the text is that of "Not placed" in section 9.
 - A lesson has more blocks than days on which it can be: "{pelajaran}: {n} pertemuan seminggu, tetapi hanya ada {m} hari yang bisa."
 - The lessons that can only be in one room are more than it can hold: "Ruang {ruang}: {n} jam pelajaran, hanya cukup untuk {m} jam."
+- A rule of the school that cannot be kept, with **Lihat aturan**: subjects apart that need more days than a class has; more periods than the first or last ones of the week, for a class or for a teacher; classes at the same time with one teacher, with another split of the hours, or without a time that suits both.
 - Fixed times that clash or do not exist, and lessons that stay in the draft to start from and clash there.
 - Warnings: lessons without a teacher whose subject needs one: "{n} pelajaran belum punya guru. Tempatnya tetap dicarikan, tanpa melihat jadwal guru."; a class without lessons; a teacher whose hours fill 90% or more of their free time.
 
@@ -221,6 +233,7 @@ Step **Buat jadwal** of the guided page: choose what to place (all classes, or s
 - The result is a **new draft** ("Draf 4"); generating never changes an existing one. When it cannot be saved it stays on the page with **Simpan lagi**. The list of drafts stands below, with what each one misses and its empty periods.
 - The same data and seed give the same result for the same number of steps. "Coba lagi" uses another seed.
 - Leaving the page while it runs asks first: "Pembuatan jadwal masih berjalan."
+- The result lists the rules marked Sebisanya that are not kept, with how often; the board shows their number.
 - When something cannot be placed, the rest still is: a block that fits nowhere never costs others their place for long.
 
 **Soft rules**, in order of weight. An unplaced block always weighs more than all of them together.
@@ -231,7 +244,9 @@ Step **Buat jadwal** of the guided page: choose what to place (all classes, or s
 | Few empty periods for a teacher between lessons | Penting |
 | Few days on which a teacher changes site | as empty periods for a teacher |
 | Blocks of a lesson spread over the week, not on days next to each other | Penting |
+| The periods of a class are shared evenly over its days | Penting |
 | Times marked Sebaiknya jangan are avoided | always |
+| Rules of the school marked Sebisanya | always, as Sangat penting |
 
 **Not placed.** Each remaining block says why, from counting every possible place: "Matematika 7A (2 jam): dari 40 tempat, 22 karena Pak Ahmad sudah mengajar, 18 karena 7A sudah terisi." When one lesson is all that blocks a place, it is named: "Bisa di Senin jam 3 kalau Fisika 8B dipindah."
 
@@ -245,6 +260,7 @@ Screen **Papan**, for one draft: days and periods across, classes down. Other vi
 - **Tukar**: dropped on another lesson, both change places when both then fit; the other one goes to the time that came free, as near its start as it fits. A move keeps the room when it can.
 - Everything also works without dragging: choose a lesson, then a place. This is the way on phones and with a keyboard: the arrow keys go from card to card, and from place to place once a lesson is chosen; Escape cancels. A mouse drags; a finger scrolls and taps.
 - **Kunci** a lesson, or all of a class, teacher, or day. A locked lesson cannot be moved: "Pelajaran ini dikunci."
+- Lessons that must be at the same time (H13) move together: "Pindah bersama {kelas}." This needs a time that is free for all of them; they do not swap with others.
 - Undo and redo, 50 steps, until the page closes.
 - **Conflicts** can still appear in a draft, when the data changes afterwards. They are listed at the top and marked red; the board never makes a new one.
 - **Saving** is automatic, 2 seconds after the last change, and the page says "Tersimpan" or "Belum tersimpan". A save sends the `revision` it started from. Another one is refused: "Draf ini sudah diubah di tempat lain. Muat ulang untuk melanjutkan." A save that failed for another reason is tried again after 15 seconds or with **Simpan lagi**. Leaving the board saves at once.
@@ -271,9 +287,23 @@ Screen **Jadwal**: the published timetable and the drafts of the term, each with
 
 The public page is served from memory in the Durable Object and changes only on publishing, with another active term, or with the link, so visits read no rows (three when the object has slept). The timetable is inside the page, so a visit is one request.
 
-## 13. Second version: subject rules
+## 13. Rules of the school
 
-Per pair of subjects, or for one subject, for all or chosen classes: not on the same day; not directly after each other; only in the first or last n periods; at the same time in several classes. Per teacher: at most n days a week with lessons in both of two patterns (morning and afternoon). Each is hard or soft, and is added to `rules.ts`, so the solver, board, and server all follow it. **A rule that the solver does not follow is never shown in the UI.**
+Below the priorities of step 6, **Aturan sekolah** lists the school's own rules; most schools need none. A rule belongs to a term and is copied with it, 30 per term at most. Each is **Harus** (a hard rule of section 8) or **Sebisanya** (a soft rule of section 9), and says in one sentence what it does.
+
+| Kind | UI | For | Id |
+|---|---|---|---|
+| `apart` | Tidak di hari yang sama | two or more subjects, all or chosen classes | H10 |
+| `next` | Tidak berurutan | as above; a break in between is enough | H11 |
+| `only` | Hanya di jam pertama atau terakhir | one or more subjects, `n` periods, all or chosen classes | H12 |
+| `together` | Serentak di beberapa kelas | one or more subjects, all or at least two chosen classes | H13 |
+| `patterns` | Guru di dua pola jam | at most `n` days a week (0 to 6), all or chosen teachers; shown when there are two patterns | H14 |
+
+- `apart` and `next` are about different subjects of one class; two blocks of one subject are H7.
+- `together` pairs the blocks of the lessons by their order, and only blocks of the same length. The solver and the board move them together.
+- A deleted subject, class, or teacher leaves the rules; a rule that is then about too few of them goes.
+- A published timetable keeps no rules: they say how it was made, not what it is.
+- They are part of `rules.ts`, so the solver, board, and server all follow them. **A rule that the solver does not follow is never shown in the UI.**
 
 ## 14. Decisions (user, 2026-12-30)
 
@@ -348,5 +378,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-35 | H9: exactly the time to change site is enough, one minute less is not, before and after the other lesson; a break counts; without sites nothing changes; a solver result never breaks it |
 | TC-36 | A full backup loaded into an empty database shows the same terms, drafts, and published timetable, and work goes on in it |
 | TC-37 | With 40 classes, opening a page, saving the board, publishing, and changing hours each read fewer than 700 rows; saving the board writes one |
+| TC-38 | H10 to H14, each just inside and just outside; as Sebisanya nothing is refused and each breach is counted; the solver places every block of schools with rules and breaks none that is "Harus"; Cek data names the ones that cannot be kept |
+| TC-39 | Rules are checked when saved, never there twice, copied with the term, and follow what is deleted; lessons at the same time move together on the board and come back with one undo |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px (the board of all classes needs a wide screen; phones get the view of one class, teacher, or room).

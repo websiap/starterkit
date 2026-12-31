@@ -1,6 +1,6 @@
 // Calculations on the school's data for the guided page and the server. Pure, like rules.ts.
 import { LIMITS, type FullBell, type FullClass, type FullLesson, type FullTeacher, type State } from './contract'
-import { PRIORITY, WEIGHTS, type BellEntry, type Mark, type Weights } from './rules'
+import { PRIORITY, WEIGHTS, type BellEntry, type Mark, type SchoolRule, type Weights } from './rules'
 
 export const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0)
 export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -235,5 +235,17 @@ export function reasonsLeft(state: State): string {
   }).join('; ')
 }
 
+const listed = (names: string[]) => (names.length < 3 ? names.join(' dan ') : `${names.slice(0, -1).join(', ')}, dan ${names.at(-1)}`)
+/** A rule of the school in words, and for whom it holds. */
+export function ruleText(state: State, { kind, subjects, classes, teachers, edge, n }: Omit<SchoolRule, 'id'>): { text: string; scope: string } {
+  const names = (list: { id: number; name: string }[], ids: number[]) => ids.flatMap(id => byId(list, id)?.name ?? []), what = listed(names(state.subjects, subjects))
+  const text = {
+    apart: `${what} tidak di hari yang sama`, next: `${what} tidak berurutan`, only: `${what} hanya di ${n} jam ${edge === 'first' ? 'pertama' : 'terakhir'}`, together: `${what} serentak di jam yang sama`,
+    patterns: n ? `Mengajar di lebih dari satu pola jam paling banyak ${n} hari seminggu` : 'Tidak mengajar di lebih dari satu pola jam pada hari yang sama',
+  }[kind]
+  const few = (list: string[], all: string) => (!list.length ? all : list.length > 6 ? `${list.slice(0, 5).join(', ')}, dan ${list.length - 5} lainnya` : list.join(', '))
+  return { text, scope: kind === 'patterns' ? few(names(state.teachers, teachers), 'Semua guru') : few(names(state.classes, classes), 'Semua kelas') }
+}
+
 /** What the solver counts for each soft rule, from the school's choices. */
-export const weightsOf = ({ about: { priorities } }: State): Weights => ({ ...WEIGHTS, classGaps: PRIORITY[priorities.classGaps], teacherGaps: PRIORITY[priorities.teacherGaps], spread: PRIORITY[priorities.spread] })
+export const weightsOf = ({ about: { priorities } }: State): Weights => ({ ...WEIGHTS, classGaps: PRIORITY[priorities.classGaps], teacherGaps: PRIORITY[priorities.teacherGaps], spread: PRIORITY[priorities.spread], even: PRIORITY[priorities.even] })

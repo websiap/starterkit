@@ -20,7 +20,7 @@ const order = (placements: Placement[]) => [...placements].sort((a, b) => a.less
 
 test('the generated schools have a solution', () => {
   for (let seed = 1; seed <= 10; seed++) {
-    const { school, solution } = makeSchool({ seed, classes: 8, fill: 0.9, bells: 2, pairs: 2, coTaught: 0.2, labs: 2, busy: 0.6, sites: 2, fixed: 0.2 })
+    const { school, solution } = makeSchool({ seed, classes: 8, fill: 0.9, bells: 2, pairs: 2, coTaught: 0.2, labs: 2, busy: 0.6, sites: 2, fixed: 0.2, rules: 'kept' })
     expect(solution).toHaveLength(school.lessons.flatMap(({ blocks }) => blocks).length)
     expect(broken(school, solution)).toEqual([])
   }
@@ -29,7 +29,7 @@ test('the generated schools have a solution', () => {
 test('TC-11: no result breaks a hard rule, in 50 schools of different kinds', () => {
   let left = 0
   for (let seed = 1; seed <= 50; seed++) {
-    const { school } = makeSchool({ seed, classes: 4 + seed % 5, days: 5 + seed % 2, periods: 8 + seed % 3, fill: 0.7 + (seed % 4) / 10, bells: seed % 3 ? 2 : 1, pairs: seed % 3, coTaught: 0.2, labs: 1 + seed % 2, busy: 0.6, sites: seed % 4 === 1 ? 2 : 1, fixed: seed % 5 === 1 ? 0.2 : 0 })
+    const { school } = makeSchool({ seed, classes: 4 + seed % 5, days: 5 + seed % 2, periods: 8 + seed % 3, fill: 0.7 + (seed % 4) / 10, bells: seed % 3 ? 2 : 1, pairs: seed % 3, coTaught: 0.2, labs: 1 + seed % 2, busy: 0.6, sites: seed % 4 === 1 ? 2 : 1, fixed: seed % 5 === 1 ? 0.2 : 0, ...(seed % 2 ? { rules: 'mixed' } : {}) })
     // A third of the schools have no solution: their teachers may teach fewer periods a day than they need.
     if (seed % 3 === 0) for (const teacher of school.teachers) teacher.maxPerDay = 3
     const { placements, progress } = solve(school, seed, 1000)
@@ -77,6 +77,16 @@ describe('TC-27: blocks with a fixed time', () => {
   })
 })
 
+describe('TC-38: rules of the school', () => {
+  test.each([1, 2, 3, 4, 5])('a school of 16 classes that can keep them all does, seed %i', seed => {
+    const { school, solution } = makeSchool({ seed, classes: 16, fill: 0.85, bells: 2, coTaught: 0.05, labs: 2, pairs: 2, rules: 'kept' })
+    expect(new Set(school.rules.map(({ kind }) => kind)).size).toBeGreaterThan(3)
+    const { placements } = solve(school, seed, 40_000, { untilPlaced: true })
+    expect(broken(school, placements)).toEqual([])
+    expect(placements).toHaveLength(solution.length)
+  })
+})
+
 test('TC-35: two sites with 40 minutes between them', () => {
   for (const seed of [1, 2, 3]) {
     const { school, solution } = makeSchool({ seed, classes: 16, fill: 0.85, bells: 2, coTaught: 0.05, labs: 2, sites: 2, travel: 40 })
@@ -89,7 +99,7 @@ test('TC-35: two sites with 40 minutes between them', () => {
 test('a teacher stays at one site for the day when that is possible', () => {
   const hours = [1, 2, 3, 4].map(n => ({ start: n * 60, end: n * 60 + 60, kind: 'lesson' as const, label: '' }))
   const school: School = {
-    bells: [{ id: 1, days: { 1: hours, 3: hours } }], rooms: [], times: [], subjects: [{ id: 1, name: 'Fisika' }], teachers: [{ id: 1, name: 'Guru 1', maxPerDay: null }],
+    bells: [{ id: 1, days: { 1: hours, 3: hours } }], rooms: [], times: [], rules: [], subjects: [{ id: 1, name: 'Fisika' }], teachers: [{ id: 1, name: 'Guru 1', maxPerDay: null }],
     sites: [{ id: 1, name: 'Putra' }, { id: 2, name: 'Putri' }], travel: 0, classes: [1, 2, 3, 4].map(id => ({ id, name: `Kelas ${id}`, bell: 1, room: null, site: id < 3 ? 1 : 2 })),
     lessons: [1, 2, 3, 4].map(id => ({ id, subject: 1, classes: [id], teachers: [1], rooms: [], blocks: [1], acrossBreak: false, allRooms: false, fixed: [] })),
   }
@@ -141,7 +151,7 @@ test('a choice that turns out wrong is taken back', () => {
   const school: School = {
     bells: [{ id: 1, days: { 1: hours } }], classes: [{ id: 1, name: 'X', bell: 1, room: null, site: null }], rooms: [], sites: [], travel: 0,
     teachers: [1, 2, 3].map(id => ({ id, name: `Guru ${id}`, maxPerDay: null })), subjects: ['Matematika', 'Fisika', 'Kimia'].map((name, i) => ({ id: i + 1, name })),
-    times: [never(1, [3]), never(2, [2]), never(3, [1, 2])],
+    rules: [], times: [never(1, [3]), never(2, [2]), never(3, [1, 2])],
     lessons: [1, 2, 3].map(id => ({ id, subject: id, classes: [1], teachers: [id], rooms: [], blocks: [1], acrossBreak: false, allRooms: false, fixed: [] })),
   }
   for (let seed = 1; seed <= 20; seed++) expect(order(solve(school, seed, 200).placements).map(({ period }) => period)).toEqual([2, 1, 3])

@@ -1,7 +1,7 @@
 // Makes schools for tests and the benchmark. It first plans a timetable and then derives the data from it, so every
 // school has a solution without conflicts. Names are invented numbers, never those of real people.
 import { randomFrom } from '../random'
-import type { Bell, BellEntry, Lesson, Mark, Placement, School } from '../rules'
+import type { Bell, BellEntry, Lesson, Mark, Placement, School, SchoolRule } from '../rules'
 
 export type Options = {
   seed: number
@@ -29,6 +29,8 @@ export type Options = {
   travel?: number
   /** Share of lessons with all their blocks at a fixed time. */
   fixed?: number
+  /** Rules of the school that the solution keeps; with `mixed`, a third of them are only wishes, broken or not. */
+  rules?: 'kept' | 'mixed'
 }
 
 const SHAPES = [[2, 2, 1], [2, 2], [2, 2, 2], [2, 1], [2], [1, 1], [3], [2, 2], [1], [1, 1, 1]]
@@ -44,7 +46,7 @@ function makeBell(id: number, days: number, sections: number[], minutes: number)
   return { id, days: Object.fromEntries(Array.from({ length: days }, (_, day) => [day + 1, entries])) }
 }
 
-export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load = 30, teachers: staff = classes * 2, busy = 0.3, bells = 1, pairs = 0, coTaught = 0, labs = 0, sites = 1, travel = 20, fixed = 0 }: Options): { school: School; solution: Placement[] } {
+export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load = 30, teachers: staff = classes * 2, busy = 0.3, bells = 1, pairs = 0, coTaught = 0, labs = 0, sites = 1, travel = 20, fixed = 0, rules }: Options): { school: School; solution: Placement[] } {
   const random = randomFrom(seed)
   const below = (n: number) => Math.floor(random() * n)
   const shuffled = <T>(list: T[]) => { const copy = [...list]; for (let i = copy.length - 1; i > 0; i--) { const j = below(i + 1); [copy[i], copy[j]] = [copy[j], copy[i]] } return copy }
@@ -176,6 +178,46 @@ export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load =
     return marks
   }
 
+  /** One rule of each kind at a time, for the classes in which the solution keeps it. */
+  const makeRules = (): SchoolRule[] => {
+    const made: Omit<SchoolRule, 'id'>[] = [], blank = { strict: true, subjects: [], classes: [], teachers: [], edge: 'first' as const, n: 0 }
+    const lessonOf = (placement: Placement) => lessons[placement.lesson - 1]
+    const bellPeriods = (k: number) => lessonTimes[patternOf(k)]
+    const timeOf = (placement: Placement) => { const list = bellPeriods(lessonOf(placement).classes[0] - 1); return { start: list[placement.period - 1].start, end: list[placement.period + placement.length - 2].end } }
+    const has = (k: number, subject: number) => solution.filter(placement => lessonOf(placement).subject === subject && lessonOf(placement).classes.includes(k + 1))
+    const keeping = (test: (k: number) => boolean) => Array.from({ length: classes }, (_, k) => k).filter(test).map(k => k + 1)
+    const add = (rule: Partial<SchoolRule> & Pick<SchoolRule, 'kind'>) => { if (made.length < 30) made.push({ ...blank, ...rule }) }
+    for (let i = 0; i < 6; i++) {
+      const [a, b] = shuffled(subjects.slice(1)).map(({ id }) => id), subject = a
+      const both = (k: number) => has(k, a).length > 0 && has(k, b).length > 0
+      const apart = keeping(k => both(k) && !has(k, a).some(x => has(k, b).some(y => x.day === y.day)))
+      if (apart.length) add({ kind: 'apart', subjects: [a, b], classes: apart })
+      const next = keeping(k => both(k) && !has(k, a).some(x => has(k, b).some(y => x.day === y.day && (timeOf(x).end === timeOf(y).start || timeOf(y).end === timeOf(x).start))))
+      if (next.length) add({ kind: 'next', subjects: [a, b], classes: next })
+      const n = Math.ceil(periods / 2), early = keeping(k => has(k, subject).length > 0 && has(k, subject).every(x => x.period + x.length - 1 <= n)), late = keeping(k => has(k, subject).length > 0 && has(k, subject).every(x => x.period > periods - n))
+      if (early.length) add({ kind: 'only', subjects: [subject], classes: early, edge: 'first', n })
+      if (late.length) add({ kind: 'only', subjects: [subject], classes: late, edge: 'last', n })
+    }
+    // Lessons with one block that happen to be at the same time in two classes.
+    const single = solution.filter(x => lessonOf(x).blocks.length === 1 && lessonOf(x).classes.length === 1)
+    for (const x of single) for (const y of single) {
+      if (x.lesson >= y.lesson || made.filter(({ kind }) => kind === 'together').length > 4 || lessonOf(x).subject !== lessonOf(y).subject || x.length !== y.length || x.day !== y.day || timeOf(x).start !== timeOf(y).start) continue
+      add({ kind: 'together', subjects: [lessonOf(x).subject], classes: [...lessonOf(x).classes, ...lessonOf(y).classes] })
+    }
+    if (bells === 2) {
+      const mixedDays = (id: number) => { let count = 0; for (let day = 1; day <= days; day++) if (new Set(solution.filter(x => x.day === day && lessonOf(x).teachers.includes(id)).map(x => patternOf(lessonOf(x).classes[0] - 1))).size > 1) count++; return count }
+      add({ kind: 'patterns', teachers: teachers.map(({ id }) => id).filter(id => mixedDays(id) <= 1), n: 1 })
+    }
+    if (rules === 'mixed') {
+      made.length = Math.min(made.length, 24)
+      made.forEach((rule, i) => { rule.strict = i % 3 > 0 })
+      const wish = { strict: false }
+      add({ kind: 'apart', subjects: [2, 3, 4, 5], ...wish }); add({ kind: 'next', subjects: [6, 7, 8, 9], ...wish }); add({ kind: 'only', subjects: [10, 11], n: 3, ...wish }); add({ kind: 'together', subjects: [12, 13], ...wish })
+      add({ kind: 'patterns', n: 0, ...wish })
+    }
+    return made.map((rule, i) => ({ id: i + 1, ...rule }))
+  }
+
   return {
     solution,
     school: {
@@ -183,6 +225,7 @@ export function makeSchool({ seed, classes, days = 6, periods = 10, fill, load =
       sites: sites === 2 ? [{ id: 1, name: 'Lokasi 1' }, { id: 2, name: 'Lokasi 2' }] : [],
       teachers: teachers.map(({ id, perDay }) => ({ id, name: `Guru ${id}`, maxPerDay: Math.min(16, Math.max(8, ...perDay)) })),
       classes: Array.from({ length: classes }, (_, k) => ({ id: k + 1, name: `Kelas ${k + 1}`, bell: patternOf(k) + 1, room: k + 1, site: siteOf(k) })),
+      rules: rules ? makeRules() : [],
       times: teachers.map(teacher => ({ kind: 'teacher' as const, id: teacher.id, marks: spare(teacher) })),
       lessons,
     },
