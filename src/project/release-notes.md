@@ -10,7 +10,7 @@ Data masukan, pusat bantuan, catatan rilis, percakapan di Inbox, widget, dan pen
 - Pencarian dan filter di tabel Pengguna tidak lagi saling membatalkan saat diubah dengan cepat.
 
 Kalau Anda menghubungkan aplikasi AI:
-- Halaman persetujuan sekarang menyebut bahwa aplikasi AI juga bisa membaca percakapan di Inbox, termasuk nama dan email pengunjung. Dari dulu memang bisa, hanya belum tertulis. Kalau Anda tidak menginginkannya, putuskan aplikasinya di halaman Koneksi MCP.
+- Halaman persetujuan sekarang menyebut bahwa aplikasi AI juga bisa membaca percakapan di Inbox, termasuk nama dan email pengunjung. Dari dulu memang bisa, hanya belum tertulis. Kalau Anda tidak menginginkannya, tekan "Cabut akses" di halaman Koneksi MCP.
 - Halaman Koneksi MCP sekarang berisi cara memasang untuk setiap aplikasi AI yang diizinkan Pengelola.
 - Token bisa diberi nama dan masa berlaku: 7, 30, atau 90 hari, atau 1 tahun untuk token yang hanya membaca.
 - Tombol "Buat token" muncul setelah Pengelola mengizinkan Coding agent di Pengaturan, bagian Akses MCP.
