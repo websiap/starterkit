@@ -372,7 +372,7 @@ function RulesForm({ initial, onSaved }: { initial: PointSettingsView; onSaved: 
               </label>
               <label className="flex cursor-pointer items-start gap-2.5 text-sm">
                 <input type="radio" name="points-yearly" className="mt-0.5 size-4 accent-primary" checked={!form.yearly} onChange={() => set('yearly', false)} />
-                <span><span className="block font-medium">Tidak hangus</span><span className="block text-muted-foreground">Poin terus terkumpul selama program berjalan.</span></span>
+                <span><span className="block font-medium">Tidak hangus</span><span className="block text-muted-foreground">Poin terus terkumpul selama program berjalan.</span><span className="mt-1 block text-xs text-amber-700 dark:text-amber-400">Catatan: aturan Bank Indonesia meminta poin toko punya masa berlaku dan tidak ditukar menjadi rupiah. Sebaiknya periksa pilihan ini dengan penasihat Anda.</span></span>
               </label>
               {errors.yearly && <p className="text-xs text-destructive">{errors.yearly}</p>}
             </fieldset>
@@ -644,6 +644,7 @@ function RewardDialog({ reward, onClose, onSaved }: { reward: RewardView | null;
           <Select id="reward-requires" value={requires}
             options={(['none', 'bank', 'address'] as RewardRequires[]).map((value) => ({ value, label: REQUIRES_LABELS[value] }))}
             onChange={(v) => setRequires(v as RewardRequires)} />
+          {requires === 'bank' && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Catatan: aturan Bank Indonesia meminta poin toko punya masa berlaku dan tidak ditukar menjadi rupiah. Sebaiknya periksa hadiah berupa transfer rekening ini dengan penasihat Anda.</p>}
         </Field>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <Checkbox checked={visible} onCheckedChange={(c) => setVisible(c === true)} />
