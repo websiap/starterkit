@@ -1,5 +1,6 @@
 // Pelanggan (pure: no database): types, labels, and the staff form's checks. Types as in Berdu: Bisa Login (has a
 // password), Tamu (made by a guest checkout), Manual (added by staff).
+import { isAddress } from '@/features/mail/contract'
 import type { FieldErrors } from './contract'
 import { validPhone } from './order'
 
@@ -47,7 +48,7 @@ export type CustomerInput = {
 }
 
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
-export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= CUSTOMER_LIMITS.email
+export const validEmail = (email: string) => isAddress(email) && email.length <= CUSTOMER_LIMITS.email
 
 export function parseCustomer(value: unknown): { value: CustomerInput } | FieldErrors | null {
   if (!value || typeof value !== 'object') return null

@@ -1,5 +1,6 @@
 // Checkout Tertinggal (pure): a checkout the buyer started (email or phone given) without ordering. The checkout page
 // records it under a random token kept in the browser; ordering removes it. One reminder email after a delay.
+import { isAddress } from '@/features/mail/contract'
 import { parseCartLines, type CartInputLine } from './cart-pricing'
 import type { FieldErrors } from './contract'
 
@@ -29,7 +30,7 @@ export function parseAbandoned(value: unknown): { value: AbandonedInput } | Fiel
   if (token === undefined) return null
   const email = text(v.email, 254).toLowerCase()
   const phone = text(v.phone, 30)
-  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  const validEmail = isAddress(email)
   if (!validEmail && phone.replace(/\D/g, '').length < 9) return { errors: { email: 'Isi email atau nomor telepon.' } }
   return { value: { token, email: validEmail ? email : '', name: text(v.name, 100), phone, lines } }
 }

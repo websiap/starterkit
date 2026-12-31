@@ -1,11 +1,12 @@
 // Paket B Stage 1: Rewards, windows, redemptions, privacy, and Poin Akan Hangus notices (Durable Object only).
 // Points and stock are taken synchronously inside one transaction with ledger.ts as the sole writer.
+import { isAddress } from '@/features/mail/contract'
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting, putSetting } from '@/features/settings/server'
 import { dateLabel, formatNumber } from './format'
 import { amountOf, post } from './ledger'
 import { queueCustomerMail, queuePointsMail, sendsEmail } from './notifications'
-import { findOrCreatePeriod, isPeriodUsable, periodOf, usablePointsOf, type PointPeriodRow } from './points'
+import { closePastPeriodsForCustomer, findOrCreatePeriod, isPeriodPastClosing, isPeriodUsable, periodOf, usablePointsOf, type PointPeriodRow } from './points'
 import { addDays, dayIn, dayStart } from './report'
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -140,7 +141,7 @@ export type RedemptionAction =
   | { action: 'reject'; reason: string }
 
 const isValidDay = (day: string) => DAY.test(day) && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day
-const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+const validEmail = (email: string) => isAddress(email)
 
 /** Shortens a bank account number for views without `point.redeem` (keeps last 4 digits only). */
 export function maskBankNumber(value: string): string {
@@ -211,7 +212,7 @@ export function saveReward(
   raw: unknown,
   id: number | null,
   now = Date.now(),
-): { id: number } | { errors: Record<string, string> } | null {
+): { id: number } | { status: 409; error: string } | { errors: Record<string, string> } | null {
   if (!raw || typeof raw !== 'object') return { errors: { form: 'Data tidak valid.' } }
   const v = raw as Record<string, unknown>
   const errors: Record<string, string> = {}
@@ -233,8 +234,17 @@ export function saveReward(
   if (Object.keys(errors).length) return { errors }
 
   if (id !== null) {
-    const exists = sql.exec('SELECT 1 FROM shopkit_rewards WHERE id = ?', id).toArray().length > 0
-    if (!exists) return null
+    const current = sql.exec<{ stock: number | null }>('SELECT stock FROM shopkit_rewards WHERE id = ?', id).toArray()[0]
+    if (!current) return null
+    // Guard against overwriting stock taken concurrently (P3): changing stock requires matching seenStock.
+    const hasSeen = 'seenStock' in v
+    const seenStock = v.seenStock === undefined ? undefined : (v.seenStock === null ? null : v.seenStock)
+    if (hasSeen && seenStock !== current.stock) {
+      return { status: 409, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }
+    }
+    if (!hasSeen && stock !== current.stock) {
+      return { status: 409, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' }
+    }
     sql.exec(
       `UPDATE shopkit_rewards SET name = ?, points = ?, description = ?, image = ?, stock = ?, visible = ?, position = ?, requires = ?, updated_at = ? WHERE id = ?`,
       name, points as number, description, image, stock as number | null, visible ? 1 : 0, position, requires, now, id,
@@ -343,39 +353,68 @@ export function saveRewardWindow(
 
   const timeZone = getSetting(sql, 'shopkit.timezone')
   const today = dayIn(now, timeZone)
-  let period: PointPeriodRow | null = null
+  const currentYear = Number(today.slice(0, 4))
+  const existingWindow = id !== null
+    ? sql.exec<{ period_id: number; first_day: string; last_day: string }>('SELECT period_id, first_day, last_day FROM shopkit_reward_windows WHERE id = ?', id).toArray()[0] ?? null
+    : null
+  if (id !== null && !existingWindow) return null
+
+  // Validate target period bounds BEFORE creating any period row (P1, P9).
+  let existingPeriod: PointPeriodRow | null = null
+  let targetYear: number | null = null
   if (typeof v.periodId === 'number' && Number.isInteger(v.periodId)) {
-    period = periodOf(sql, v.periodId)
-    if (!period) return { errors: { periodId: 'Periode poin tidak ditemukan.' } }
-  } else if (typeof v.year === 'number' && Number.isInteger(v.year) && v.year >= 2000 && v.year <= 2100) {
-    period = findOrCreatePeriod(sql, `${v.year}-01-01`)
+    existingPeriod = periodOf(sql, v.periodId)
+    if (!existingPeriod) return { errors: { periodId: 'Periode poin tidak ditemukan.' } }
   } else {
-    period = findOrCreatePeriod(sql, today)
+    targetYear = typeof v.year === 'number' && Number.isInteger(v.year) ? v.year : currentYear
+    if (id === null && targetYear !== currentYear && targetYear !== currentYear + 1) {
+      return { errors: { year: 'Jadwal baru hanya bisa dibuat untuk tahun ini atau tahun depan.' } }
+    }
+    const dayInYear = `${targetYear}-01-01`
+    existingPeriod = sql.exec<PointPeriodRow>(
+      'SELECT * FROM shopkit_point_periods WHERE first_day <= ? AND (last_day IS NULL OR last_day >= ?) ORDER BY id DESC LIMIT 1',
+      dayInYear, dayInYear,
+    ).toArray()[0] ?? null
   }
 
-  if (period.closed_at !== null || !isPeriodUsable(period, today)) {
+  const yearly = getSetting(sql, 'shopkit.pointsYearly')
+  const until = getSetting(sql, 'shopkit.pointsUntil') || '01-31'
+  const projFirst = existingPeriod ? existingPeriod.first_day : (yearly ? `${targetYear}-01-01` : today)
+  const projUntil = existingPeriod ? existingPeriod.usable_until : (yearly ? `${targetYear! + 1}-${until}` : null)
+
+  if (existingPeriod && (existingPeriod.closed_at !== null || !isPeriodUsable(existingPeriod, today))) {
     return { errors: { periodId: 'Periode poin ini sudah ditutup.' } }
   }
-  if (firstDay < period.first_day) {
+  if (firstDay < projFirst) {
     return { errors: { firstDay: 'Tanggal mulai jadwal tidak boleh sebelum awal periode.' } }
   }
-  if (period.usable_until !== null && lastDay > period.usable_until) {
-    return { errors: { lastDay: `Tanggal akhir jadwal melewati batas Berlaku sampai (${dateLabel(period.usable_until)}).` } }
+  if (projUntil !== null && lastDay > projUntil) {
+    return { errors: { lastDay: `Tanggal akhir jadwal melewati batas Berlaku sampai (${dateLabel(projUntil)}).` } }
   }
 
-  // Windows of one period must not overlap (SPEC line 845).
-  const overlap = sql.exec<{ name: string }>(
-    `SELECT name FROM shopkit_reward_windows
-     WHERE period_id = ? AND id IS NOT ? AND first_day <= ? AND last_day >= ? LIMIT 1`,
-    period.id, id, lastDay, firstDay,
-  ).toArray()[0]
-  if (overlap) {
-    return { errors: { firstDay: `Jadwal bertabrakan dengan "${overlap.name}".` } }
+  if (existingWindow) {
+    const hasRequests = sql.exec('SELECT 1 FROM shopkit_redemptions WHERE window_id = ? LIMIT 1', id).toArray().length > 0
+    if (hasRequests && existingPeriod && existingPeriod.id !== existingWindow.period_id) {
+      return { errors: { periodId: 'Jadwal yang sudah punya penukaran tidak bisa dipindah ke periode lain.' } }
+    }
   }
+
+  // Overlap check against existing period windows BEFORE creating any new period.
+  if (existingPeriod) {
+    const overlap = sql.exec<{ name: string }>(
+      `SELECT name FROM shopkit_reward_windows
+       WHERE period_id = ? AND id IS NOT ? AND first_day <= ? AND last_day >= ? LIMIT 1`,
+      existingPeriod.id, id, lastDay, firstDay,
+    ).toArray()[0]
+    if (overlap) {
+      return { errors: { firstDay: `Jadwal bertabrakan dengan "${overlap.name}".` } }
+    }
+  }
+
+  // All validation passed; now find or create the period safely.
+  const period = existingPeriod ?? findOrCreatePeriod(sql, `${targetYear!}-01-01`)
 
   if (id !== null) {
-    const exists = sql.exec('SELECT 1 FROM shopkit_reward_windows WHERE id = ?', id).toArray().length > 0
-    if (!exists) return null
     sql.exec(
       `UPDATE shopkit_reward_windows SET period_id = ?, name = ?, first_day = ?, last_day = ?, max_per_customer = ?, updated_at = ? WHERE id = ?`,
       period.id, name, firstDay, lastDay, maxPerCustomer as number | null, now, id,
@@ -537,12 +576,19 @@ export function storeRewards(sql: SqlStorage, sessionHash: string | null, now = 
   const upcoming = mode === 'windows' && !win ? nextWindow(sql, today) : null
   const rewards = sql.exec<RewardRow>('SELECT * FROM shopkit_rewards WHERE visible = 1 ORDER BY position ASC, id ASC').toArray()
     .map((r) => formatReward(sql, r))
+  // For a staff "Login Sebagai Pelanggan" session, mask bank numbers and omit addresses (P4).
+  const full = !session.isStaff
   const requests = sql.exec<RedemptionRow>(
     `${REDEMPTION_SELECT} WHERE r.customer_id = ? ORDER BY r.id DESC LIMIT 50`,
     session.customerId,
-  ).toArray().map((r) => formatRedemption(r, true))
+  ).toArray().map((r) => formatRedemption(r, full))
+  const pastNegative = sql.exec<PointPeriodRow>(
+    'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until < ?',
+    today,
+  ).toArray().map((p) => Math.min(0, amountOf(sql, 'shopkit_point_entries', session.customerId, p.id)))
+  const effectiveUsable = usablePointsOf([...open.map((x) => x.balance), ...pastNegative])
   return {
-    usable,
+    usable: effectiveUsable,
     scheduleMode: mode,
     yearMax: getSetting(sql, 'shopkit.rewardYearMax'),
     window: win ? { id: win.id, name: win.name, firstDay: win.first_day, lastDay: win.last_day, maxPerCustomer: win.max_per_customer } : null,
@@ -686,6 +732,9 @@ export function redeemReward(
       return { status: 409 as const, error: 'Stok hadiah ini habis.' }
     }
 
+    // Late alarm: close this customer's past-closing periods first so a minus carries over before spending (P6).
+    closePastPeriodsForCustomer(sql, session.customerId, now)
+
     const open = usablePeriodsOf(sql, session.customerId, today)
     const usableTotal = usablePointsOf(open.map((x) => x.balance))
     if (input.seen !== usableTotal) {
@@ -696,7 +745,8 @@ export function redeemReward(
       return { status: 409 as const, error: 'Poinmu belum cukup untuk hadiah ini.' }
     }
 
-    // Reserve stock atomically inside the same transaction.
+    // Reserve stock atomically inside the same transaction and remember whether stock was taken (P2).
+    const stockTaken = reward.stock !== null ? input.qty : 0
     if (reward.stock !== null) {
       const updated = sql.exec('UPDATE shopkit_rewards SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ? RETURNING id', input.qty, now, reward.id, input.qty).toArray()
       if (!updated.length) return { status: 409 as const, error: 'Stok hadiah ini habis.' }
@@ -705,11 +755,11 @@ export function redeemReward(
     const code = newRedemptionCode(sql)
     const redemptionId = sql.exec<{ id: number }>(
       `INSERT INTO shopkit_redemptions (
-         code, customer_id, reward_id, reward_name, points_each, qty, points_total, voided_points,
+         code, customer_id, reward_id, reward_name, points_each, qty, stock_taken, points_total, voided_points,
          window_id, limit_year, status, requires, bank_name, bank_number, bank_owner, address_json,
          idempotency_key, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      code, session.customerId, reward.id, reward.name, reward.points, input.qty, pointsTotal,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      code, session.customerId, reward.id, reward.name, reward.points, input.qty, stockTaken, pointsTotal,
       windowId, limitYear, reward.requires, bankName, bankNumber, bankOwner, addressJson,
       idemKey, now, now,
     ).one().id
@@ -751,8 +801,9 @@ export function redeemReward(
   })
 }
 
-function restoreStock(sql: SqlStorage, rewardId: number, qty: number, now: number) {
-  sql.exec('UPDATE shopkit_rewards SET stock = stock + ?, updated_at = ? WHERE id = ? AND stock IS NOT NULL', qty, now, rewardId)
+function restoreStock(sql: SqlStorage, rewardId: number, stockTaken: number, now: number) {
+  if (stockTaken <= 0) return
+  sql.exec('UPDATE shopkit_rewards SET stock = stock + ?, updated_at = ? WHERE id = ? AND stock IS NOT NULL', stockTaken, now, rewardId)
 }
 
 export function cancelRedemption(
@@ -769,8 +820,8 @@ export function cancelRedemption(
     if (!getSetting(sql, 'shopkit.points')) {
       return { status: 409 as const, error: 'Program poin sedang nonaktif. Hubungi toko untuk membatalkan penukaran.' }
     }
-    const row = sql.exec<{ id: number; reward_id: number; qty: number; status: RedemptionStatus }>(
-      'SELECT id, reward_id, qty, status FROM shopkit_redemptions WHERE code = ? AND customer_id = ?',
+    const row = sql.exec<{ id: number; reward_id: number; qty: number; stock_taken: number; status: RedemptionStatus }>(
+      'SELECT id, reward_id, qty, stock_taken, status FROM shopkit_redemptions WHERE code = ? AND customer_id = ?',
       code, session.customerId,
     ).toArray()[0]
     if (!row) return null
@@ -802,9 +853,9 @@ export function cancelRedemption(
       }
     }
 
-    restoreStock(sql, row.reward_id, row.qty, now)
+    restoreStock(sql, row.reward_id, row.stock_taken, now)
     sql.exec(
-      "UPDATE shopkit_redemptions SET status = 'cancelled', voided_points = ?, cancelled_at = ?, updated_at = ? WHERE id = ?",
+      "UPDATE shopkit_redemptions SET status = 'cancelled', stock_taken = 0, voided_points = ?, cancelled_at = ?, updated_at = ? WHERE id = ?",
       voidedPoints, now, now, row.id,
     )
     return { ok: true as const, status: 'cancelled' as const, voidedPoints }
@@ -833,9 +884,10 @@ export function actRedemption(
       reward_id: number
       reward_name: string
       qty: number
+      stock_taken: number
       points_total: number
       status: RedemptionStatus
-    }>('SELECT id, customer_id, reward_id, reward_name, qty, points_total, status FROM shopkit_redemptions WHERE code = ?', code).toArray()[0]
+    }>('SELECT id, customer_id, reward_id, reward_name, qty, stock_taken, points_total, status FROM shopkit_redemptions WHERE code = ?', code).toArray()[0]
     if (!row) return null
 
     const mailOrigin = origin || pointsOrigin(sql) || ''
@@ -901,9 +953,9 @@ export function actRedemption(
           })
         }
       }
-      restoreStock(sql, row.reward_id, row.qty, now)
+      restoreStock(sql, row.reward_id, row.stock_taken, now)
       sql.exec(
-        "UPDATE shopkit_redemptions SET status = 'rejected', reject_reason = ?, actor_id = ?, rejected_at = ?, updated_at = ? WHERE id = ?",
+        "UPDATE shopkit_redemptions SET status = 'rejected', stock_taken = 0, reject_reason = ?, actor_id = ?, rejected_at = ?, updated_at = ? WHERE id = ?",
         reason, actorId, now, now, row.id,
       )
       if (row.customer_id !== null && mailOrigin) {
@@ -924,8 +976,20 @@ const EXPIRING_CUSTOMERS_SQL = `SELECT last.customer_id, e.after, c.email
   JOIN shopkit_point_entries e ON e.id = last.last_id
   JOIN shopkit_customers c ON c.id = last.customer_id
   LEFT JOIN shopkit_point_expiry_notices n ON n.customer_id = last.customer_id AND n.period_id = ?
-  WHERE e.after > 0 AND n.customer_id IS NULL AND c.email LIKE '%@%.%' AND c.email NOT LIKE '% %'
+  WHERE e.after > 0 AND n.customer_id IS NULL AND last.customer_id > ?
   ORDER BY last.customer_id ASC LIMIT ?`
+
+/** Computes a customer's overall usable total across all open/unclosed periods (including negative past-closing debt). */
+function effectiveUsableFor(sql: SqlStorage, customerId: number, today: string): number {
+  const rows = sql.exec<PointPeriodRow>('SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL').toArray()
+  const balances: number[] = []
+  for (const p of rows) {
+    const bal = amountOf(sql, 'shopkit_point_entries', customerId, p.id)
+    if (isPeriodUsable(p, today)) balances.push(bal)
+    else if (isPeriodPastClosing(p, today) && bal < 0) balances.push(bal)
+  }
+  return usablePointsOf(balances)
+}
 
 /** Next time (ms) the alarm should wake for Poin Akan Hangus, or null when nothing is due / mail or template is off. */
 export function pointsExpiringDue(sql: SqlStorage, now = Date.now()): number | null {
@@ -945,10 +1009,18 @@ export function pointsExpiringDue(sql: SqlStorage, now = Date.now()): number | n
       earliest = earliest === null ? at : Math.min(earliest, at)
       continue
     }
-    const candidates = sql.exec<{ customer_id: number; after: number; email: string }>(
-      EXPIRING_CUSTOMERS_SQL, p.id, p.id, 1,
-    ).toArray()
-    if (candidates.some((c) => validEmail(c.email))) return now
+    let afterId = 0
+    for (;;) {
+      const rows = sql.exec<{ customer_id: number; after: number; email: string }>(
+        EXPIRING_CUSTOMERS_SQL, p.id, p.id, afterId, EXPIRING_BATCH,
+      ).toArray()
+      if (!rows.length) break
+      for (const c of rows) {
+        if (validEmail(c.email) && effectiveUsableFor(sql, c.customer_id, today) > 0) return now
+      }
+      if (rows.length < EXPIRING_BATCH) break
+      afterId = rows.at(-1)!.customer_id
+    }
   }
   return earliest
 }
@@ -969,20 +1041,30 @@ export function sendPointsExpiringNotices(sql: SqlStorage, now = Date.now()): nu
     if (sent >= EXPIRING_BATCH) break
     const warnDay = addDays(p.usable_until, -EXPIRING_DAYS)
     if (today < warnDay) continue
-    const rows = sql.exec<{ customer_id: number; after: number; email: string }>(
-      EXPIRING_CUSTOMERS_SQL, p.id, p.id, EXPIRING_BATCH - sent,
-    ).toArray()
-    for (const r of rows) {
-      if (!validEmail(r.email)) continue
-      const ok = queueCustomerMail(sql, 'points_expiring', r.customer_id, origin, {
-        points_amount: formatNumber(r.after),
-        usable_until: dateLabel(p.usable_until),
-        points_link: `${origin}/akun/poin`,
-      })
-      if (ok) {
-        sql.exec('INSERT INTO shopkit_point_expiry_notices (customer_id, period_id, sent_at) VALUES (?, ?, ?)', r.customer_id, p.id, now)
-        sent++
+    let afterId = 0
+    while (sent < EXPIRING_BATCH) {
+      const rows = sql.exec<{ customer_id: number; after: number; email: string }>(
+        EXPIRING_CUSTOMERS_SQL, p.id, p.id, afterId, EXPIRING_BATCH,
+      ).toArray()
+      if (!rows.length) break
+      for (const r of rows) {
+        if (sent >= EXPIRING_BATCH) break
+        if (!validEmail(r.email)) continue
+        const usableTotal = effectiveUsableFor(sql, r.customer_id, today)
+        if (usableTotal <= 0) continue
+        const expiringAmount = Math.min(r.after, usableTotal)
+        const ok = queueCustomerMail(sql, 'points_expiring', r.customer_id, origin, {
+          points_amount: formatNumber(expiringAmount),
+          usable_until: dateLabel(p.usable_until),
+          points_link: `${origin}/akun/poin`,
+        })
+        if (ok) {
+          sql.exec('INSERT INTO shopkit_point_expiry_notices (customer_id, period_id, sent_at) VALUES (?, ?, ?)', r.customer_id, p.id, now)
+          sent++
+        }
       }
+      if (rows.length < EXPIRING_BATCH) break
+      afterId = rows.at(-1)!.customer_id
     }
   }
   return sent

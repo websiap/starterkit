@@ -23,6 +23,8 @@ import { deleteCustomer } from './customers'
 import { saveEmailTemplate } from './notifications'
 import { discoveryCacheOf, invalidateAfter, storefrontCacheOf } from './cache'
 import { settleOrder } from './settle'
+import { findOrCreatePeriod } from './points'
+import { isAddress } from '@/features/mail/contract'
 import { putSetting } from '@/features/settings/server'
 import { sessionHash } from '@/features/auth/server'
 import { call } from '../../../tests/helpers'
@@ -235,9 +237,13 @@ describe('TC-40 windows, inclusive edges, yearly max, and non-expiring mode', ()
       expect(saveRewardWindow(sql, { periodId: p2026, year: 2026, name: 'Akhir', firstDay: '2027-01-10', lastDay: '2027-01-31', maxPerCustomer: 2 }, null, t0)).toMatchObject({ id: expect.any(Number) })
     })
 
-    // Berlaku sampai cannot be moved before window 2's end day (2027-01-31).
+    // P5: p2026 already has entries, so changing until to 01-20 is only refused when empty 2027 has a window past it.
+    const nextYearWin = await inMain((sql) => saveRewardWindow(sql, { periodId: null, year: 2027, name: 'Akhir 2027', firstDay: '2028-01-10', lastDay: '2028-01-31', maxPerCustomer: 1 }, null, t0)) as { id: number }
     const badUntil = await inMain((sql, storage) => savePointSettings(storage, 1, { ...pointSettings(sql, t0), until: '01-20' }, t0))
     expect(badUntil).toHaveProperty('errors')
+    await inMain((sql) => { deleteRewardWindow(sql, nextYearWin.id) })
+    expect(await inMain((sql, storage) => savePointSettings(storage, 1, { ...pointSettings(sql, t0), until: '01-20' }, t0))).toEqual({ ok: true })
+    expect(await inMain((sql, storage) => savePointSettings(storage, 1, { ...pointSettings(sql, t0), until: '01-31' }, t0))).toEqual({ ok: true })
 
     // Edge: 1 minute before first_day 00:00 WIB -> refused; first_day 00:00 WIB -> accepted (qty=2 counts as 1 request).
     expect(await inMain((sql, storage) => redeemReward(storage, s.budiSession.hash, { rewardId: rId, qty: 2, seen: 100 }, 'b', 'https://toko.example', jakarta(2026, 6, 9, 23, 59)))).toMatchObject({ status: 409 })
@@ -612,7 +618,7 @@ describe('randomized points + rewards invariants across two year ends', () => {
       const s = await setupRewardStore(clock, true)
       const rA = await s.makeReward({ name: 'R-A', points: 2, stock: 5 })
       const rB = await s.makeReward({ name: 'R-B', points: 3, stock: 4 })
-      const startStock = new Map<number, number>([[rA, 5], [rB, 4]])
+      const startStock = new Map<number, number | null>([[rA, 5], [rB, 4]])
       const customers = [
         { id: s.budiId, code: s.budi.code, hash: s.budiSession.hash },
         { id: s.sitiId, code: s.siti.code, hash: s.sitiSession.hash },
@@ -624,13 +630,14 @@ describe('randomized points + rewards invariants across two year ends', () => {
       const checkAll = async (step: number, label: string) => {
         await inMain((sql) => {
           assertPointRewardInvariants(sql)
-          // Stock invariant: stock == startStock - qty of requests NOT rejected/cancelled.
+          // Stock invariant: stock == startStock - sum(stock_taken of requests NOT rejected/cancelled) (catches P2).
           for (const [rid, start] of startStock.entries()) {
+            const stock = sql.exec<{ stock: number | null }>('SELECT stock FROM shopkit_rewards WHERE id = ?', rid).one().stock
+            if (stock === null || start === null) continue
             const used = sql.exec<{ n: number }>(
-              "SELECT coalesce(sum(qty), 0) AS n FROM shopkit_redemptions WHERE reward_id = ? AND status NOT IN ('rejected', 'cancelled')",
+              "SELECT coalesce(sum(stock_taken), 0) AS n FROM shopkit_redemptions WHERE reward_id = ? AND status NOT IN ('rejected', 'cancelled')",
               rid,
             ).one().n
-            const stock = sql.exec<{ stock: number }>('SELECT stock FROM shopkit_rewards WHERE id = ?', rid).one().stock
             expect(stock, `step ${step} (${label}): reward ${rid} stock`).toBe(start - used)
           }
           // Yearly cap invariant.
@@ -743,8 +750,21 @@ describe('randomized points + rewards invariants across two year ends', () => {
           case 'stock': {
             const rid = pick([rA, rB])
             await inMain((sql) => {
-              sql.exec('UPDATE shopkit_rewards SET stock = stock + 1 WHERE id = ?', rid)
-              startStock.set(rid, startStock.get(rid)! + 1)
+              const cur = sql.exec<{ stock: number | null; name: string; points: number; description: string; image: string | null; visible: number; position: number; requires: 'none' | 'bank' | 'address' }>('SELECT * FROM shopkit_rewards WHERE id = ?', rid).one()
+              const liveTaken = sql.exec<{ n: number }>("SELECT coalesce(sum(stock_taken), 0) AS n FROM shopkit_redemptions WHERE reward_id = ? AND status NOT IN ('rejected', 'cancelled')", rid).one().n
+              if (rng() < 0.25 && cur.stock !== null) {
+                // Switch limited -> unlimited
+                saveReward(sql, { name: cur.name, points: cur.points, description: cur.description, image: cur.image, stock: null, seenStock: cur.stock, visible: !!cur.visible, position: cur.position, requires: cur.requires }, rid, clock)
+                startStock.set(rid, null)
+              } else if (cur.stock === null) {
+                // Switch unlimited -> limited (5)
+                saveReward(sql, { name: cur.name, points: cur.points, description: cur.description, image: cur.image, stock: 5, seenStock: null, visible: !!cur.visible, position: cur.position, requires: cur.requires }, rid, clock)
+                startStock.set(rid, 5 + liveTaken)
+              } else {
+                const next = cur.stock + 1
+                saveReward(sql, { name: cur.name, points: cur.points, description: cur.description, image: cur.image, stock: next, seenStock: cur.stock, visible: !!cur.visible, position: cur.position, requires: cur.requires }, rid, clock)
+                startStock.set(rid, startStock.get(rid)! + 1)
+              }
             })
             break
           }
@@ -752,7 +772,9 @@ describe('randomized points + rewards invariants across two year ends', () => {
             const on = rng() > 0.35
             await inMain((sql, storage) => {
               const cur = pointSettings(sql, clock)
-              savePointSettings(storage, 1, { ...cur, enabled: on, from: on ? yearStartOf(clock) : cur.from }, clock, 'https://toko.example')
+              const per = rng() > 0.7 ? pick([25_000, 50_000, 100_000]) : cur.per
+              const until = rng() > 0.7 ? pick(['01-15', '01-31', '02-15']) : cur.until
+              savePointSettings(storage, 1, { ...cur, enabled: on, per, until, from: on ? yearStartOf(clock) : cur.from }, clock, 'https://toko.example')
             })
             break
           }
@@ -761,8 +783,8 @@ describe('randomized points + rewards invariants across two year ends', () => {
             await inMain((sql) => {
               saveRewardSchedule(sql, { mode, yearMax: 4 })
               if (mode === 'windows') {
-                const y = dayOf(clock).slice(0, 4)
-                saveRewardWindow(sql, { periodId: null, year: Number(y), name: `W-${y}`, firstDay: `${y}-01-01`, lastDay: `${y}-12-31`, maxPerCustomer: 3 }, null, clock)
+                const y = Number(dayOf(clock).slice(0, 4)) + (rng() > 0.6 ? 1 : 0)
+                saveRewardWindow(sql, { periodId: null, year: y, name: `W-${y}`, firstDay: `${y}-01-01`, lastDay: `${y}-12-31`, maxPerCustomer: 3 }, null, clock)
               }
             })
             break
@@ -780,4 +802,140 @@ describe('randomized points + rewards invariants across two year ends', () => {
       expect(clock).toBeGreaterThan(targetClock)
     }, 15_000)
   }
+})
+
+describe('16c review fixes (P1 to P9)', () => {
+  const T = jakarta(2026, 6, 15, 10)
+  const base = { name: 'Voucher', points: 10, description: '', image: null, stock: null as number | null, visible: true, position: 0, requires: 'none' as const }
+
+  it('P1: a window for next year does not freeze next year rate; rejects years beyond this/next; handles tidak hangus', async () => {
+    const s = await setupRewardStore(T)
+    await s.givePoints(s.budiId, '2026-06-01', 5, T)
+    expect(await inMain((sql) => saveRewardWindow(sql, { periodId: null, year: 2027, name: 'Akhir 2027', firstDay: '2027-12-01', lastDay: '2027-12-31', maxPerCustomer: 1 }, null, T))).toHaveProperty('id')
+    // Future year 2028 refused for a new window.
+    expect(await inMain((sql) => saveRewardWindow(sql, { periodId: null, year: 2028, name: 'Terlalu jauh', firstDay: '2028-06-01', lastDay: '2028-06-30', maxPerCustomer: 1 }, null, T))).toHaveProperty('errors')
+    await s.enableAt(T, { per: 100_000 })
+    expect(await inMain((sql) => findOrCreatePeriod(sql, '2027-02-01').rupiah_per_point)).toBe(100_000)
+    // Switching to tidak hangus while 2026 has entries makes 2027 the single open-ended period with no overlap.
+    await s.enableAt(T, { yearly: false, per: 75_000 })
+    expect(await inMain((sql) => findOrCreatePeriod(sql, '2027-02-01'))).toMatchObject({ last_day: null, usable_until: null, rupiah_per_point: 75_000 })
+    await inMain(assertPointRewardInvariants)
+  })
+
+  it('P2: stock is given back only when it was taken', async () => {
+    const s = await setupRewardStore(T)
+    await s.givePoints(s.budiId, '2026-06-01', 50, T)
+    const id = await inMain((sql) => (saveReward(sql, base, null, T) as { id: number }).id)
+    const r = await inMain((_q, st) => redeemReward(st, s.budiSession.hash, { rewardId: id, qty: 3, seen: 50 }, 'k', '', T)) as { code: string }
+    await inMain((sql) => saveReward(sql, { ...base, stock: 5, seenStock: null }, id, T))
+    await inMain((_q, st) => actRedemption(st, 1, r.code, { action: 'reject', reason: 'Tidak jadi' }, '', T))
+    expect(await inMain((sql) => sql.exec<{ stock: number }>('SELECT stock FROM shopkit_rewards WHERE id = ?', id).one().stock)).toBe(5)
+  })
+
+  it('P3: an old form does not overwrite stock that was taken meanwhile', async () => {
+    const s = await setupRewardStore(T)
+    await s.givePoints(s.budiId, '2026-06-01', 50, T)
+    const id = await inMain((sql) => (saveReward(sql, { ...base, stock: 5 }, null, T) as { id: number }).id)
+    await inMain((_q, st) => redeemReward(st, s.budiSession.hash, { rewardId: id, qty: 3, seen: 50 }, 'k', '', T))
+    const saved = await inMain((sql) => saveReward(sql, { ...base, stock: 5, seenStock: 5, description: 'Teks baru' }, id, T))
+    expect(saved).toMatchObject({ status: 409, error: 'Jumlahnya baru saja berubah. Muat ulang halaman.' })
+    expect(await inMain((sql) => sql.exec<{ stock: number }>('SELECT stock FROM shopkit_rewards WHERE id = ?', id).one().stock)).toBe(2)
+  })
+
+  it('P4: staff signed in as the customer do not see the full bank number or address', async () => {
+    const s = await setupRewardStore(T)
+    await s.givePoints(s.budiId, '2026-06-01', 50, T)
+    const bankId = await inMain((sql) => (saveReward(sql, { ...base, requires: 'bank' }, null, T) as { id: number }).id)
+    await inMain((_q, st) => redeemReward(st, s.budiSession.hash, { rewardId: bankId, qty: 1, seen: 50, bankName: 'BCA', bankNumber: '1234567890', bankOwner: 'Budi' }, 'k1', '', T))
+    const addrId = await inMain((sql) => sql.exec<{ id: number }>(
+      "INSERT INTO shopkit_customer_addresses (customer_id, position, name, phone, district, address, postal_code) VALUES (?, 0, 'Budi', '08123', '35.78.01', 'Jl. Rahasia 99', '60222') RETURNING id",
+      s.budiId,
+    ).one().id)
+    const shipId = await inMain((sql) => (saveReward(sql, { ...base, name: 'Kaos', requires: 'address' }, null, T) as { id: number }).id)
+    await inMain((_q, st) => redeemReward(st, s.budiSession.hash, { rewardId: shipId, qty: 1, seen: 40, addressId: addrId }, 'k2', '', T))
+    const staffView = JSON.stringify(await inMain((sql) => storeRewards(sql, s.staffAsBudi.hash, T)))
+    expect(staffView).not.toContain('1234567890')
+    expect(staffView).not.toContain('Jl. Rahasia 99')
+    // Customer's own session still sees their own full data.
+    const ownView = JSON.stringify(await inMain((sql) => storeRewards(sql, s.budiSession.hash, T)))
+    expect(ownView).toContain('1234567890')
+    expect(ownView).toContain('Jl. Rahasia 99')
+  })
+
+  it('P5: Berlaku sampai for the next period is not refused by a window of a period that keeps its own', async () => {
+    const s = await setupRewardStore(T)
+    await s.givePoints(s.budiId, '2026-06-01', 5, T)
+    await inMain((sql) => saveRewardWindow(sql, { periodId: null, name: 'Akhir tahun', firstDay: '2026-12-15', lastDay: '2027-01-31', maxPerCustomer: 1 }, null, T))
+    await s.enableAt(T, { until: '01-15' })
+  })
+
+  it('P6: late alarm: a minus of the closed year counts before the customer spends', async () => {
+    const s = await setupRewardStore(T)
+    await s.givePoints(s.budiId, '2026-06-01', -10, T)
+    await s.givePoints(s.budiId, '2027-01-02', 50, jakarta(2027, 1, 2, 10))
+    const id = await inMain((sql) => (saveReward(sql, { ...base, points: 50 }, null, T) as { id: number }).id)
+    const at = jakarta(2027, 2, 1, 0, 5)
+    expect(await inMain((sql) => customerPoints(sql, s.budi.code, 1, at)?.totals.usable)).toBe(40)
+    const r = await inMain((_q, st) => redeemReward(st, s.budiSession.hash, { rewardId: id, qty: 1, seen: 50 }, 'k', '', at))
+    expect(r).not.toHaveProperty('ok')
+  })
+
+  it('P7: odd email never crashes alarm/checkout/redemption and never loops pointsDue', async () => {
+    const s = await setupRewardStore(T)
+    await inMain((sql) => {
+      enableMail(sql)
+      sql.exec("DELETE FROM shopkit_settle_jobs")
+      sql.exec("UPDATE shopkit_customers SET email = 'budi@ex,ample.com' WHERE id = ?", s.budiId)
+    })
+    expect(isAddress('budi@ex,ample.com')).toBe(false)
+    await s.givePoints(s.budiId, '2026-06-01', 5, T)
+    await s.givePoints(s.sitiId, '2026-06-01', 5, T)
+    const at = jakarta(2027, 1, 10)
+    const r = await inMain((sql) => {
+      const sent = sendPointsExpiringNotices(sql, at)
+      const next = pointsDue(sql, at)
+      return { sent, next, mail: outboxOf(sql).map((m) => m.to_address) }
+    })
+    expect(r.sent).toBe(1)
+    expect(r.mail).toEqual([s.siti.email])
+    expect(r.next).not.toBe(at)
+
+    // Redemption by customer with odd email succeeds without throwing.
+    const rId = await inMain((sql) => (saveReward(sql, { ...base, points: 2 }, null, T) as { id: number }).id)
+    const rd = await inMain((_q, st) => redeemReward(st, s.budiSession.hash, { rewardId: rId, qty: 1, seen: 5 }, 'k', 'https://toko.example', at)) as { ok: true; code: string }
+    expect(rd).toMatchObject({ ok: true })
+    expect(await inMain((_q, st) => actRedemption(st, 1, rd.code, { action: 'approve' }, 'https://toko.example', at))).toMatchObject({ ok: true })
+
+    // Checkout rejects odd email cleanly before creating an order or queueing mail.
+    const prod = await s.send('products', 'POST', productInput(10, {
+      name: 'Buku Email', priceRules: [{ opts: [], minQty: 1, price: 50_000, compareAt: null, cost: null }],
+    })).then((res) => res.json<{ code: string }>())
+    const courier = (await (await s.send('couriers')).json<{ id: number }[]>())[0]!
+    const badCheckout = await call('/api/shopkit/checkout', {
+      method: 'POST', ip: '203.0.115.99',
+      body: { ...BUYER, email: 'budi@ex,ample.com', lines: [{ code: prod.code, combo: [], qty: 1 }], shipping: `courier:${courier.id}`, payment: 'transfer', expectedTotal: 60_000 },
+    })
+    expect(badCheckout.status).toBe(422)
+    // Abandoned checkout reminder with a pre-existing bad email does not throw inside the alarm.
+    await inMain((sql) => {
+      sql.exec("INSERT INTO shopkit_abandoned_checkouts (token, email, name, phone, lines, items, subtotal, origin, reminded_at, created_at, updated_at) VALUES ('tok-bad', 'budi@ex,ample.com', 'Budi', '', '[]', '[]', 50000, 'https://toko.example', NULL, 0, 0)")
+    })
+    const { sendAbandonedReminders } = await import('./abandoned')
+    await expect(inMain((sql) => sendAbandonedReminders(sql, at))).resolves.toBeUndefined()
+  })
+
+  it('P8: a customer with nothing usable (2026 +10, 2027 -50) gets no Poin Akan Hangus', async () => {
+    const s = await setupRewardStore(T)
+    await inMain((sql) => { enableMail(sql) })
+    await s.givePoints(s.budiId, '2026-06-01', 10, T)
+    await s.givePoints(s.budiId, '2027-01-02', -50, jakarta(2027, 1, 2, 10))
+    expect(await inMain((sql) => sendPointsExpiringNotices(sql, jakarta(2027, 1, 10)))).toBe(0)
+  })
+
+  it('P9: a refused window leaves no period behind', async () => {
+    const s = await setupRewardStore(T)
+    const n = await inMain((sql) => periodsOf(sql).length)
+    expect(await inMain((sql) => saveRewardWindow(sql, { periodId: null, year: 2001, name: 'Salah', firstDay: '2001-01-05', lastDay: '2001-01-06', maxPerCustomer: 1 }, null, T))).toHaveProperty('errors')
+    expect(await inMain((sql) => periodsOf(sql).length)).toBe(n)
+  })
 })

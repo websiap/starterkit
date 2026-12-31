@@ -1,5 +1,6 @@
 // Checkout input, the order a buyer sees, and order status labels. Pure: shared by the checkout island, the routes,
 // and the Durable Object.
+import { isAddress } from '@/features/mail/contract'
 import type { OrderReview } from './review'
 import type { CartInputLine, PricedCart, PricedLine } from './cart-pricing'
 import type { DiscountResult, DiscountType } from './discounts'
@@ -143,7 +144,7 @@ export function parseOrderEdit(value: unknown): { value: OrderEdit } | FieldErro
   const s = (key: string) => (v[key] as string).trim()
   if (!s('name') || s('name').length > BUYER_LIMITS.name) errors.name = 'Isi nama pembeli.'
   if (!validPhone(s('phone'))) errors.phone = 'Isi nomor telepon yang benar.'
-  if (s('email').length > BUYER_LIMITS.email || (s('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s('email')))) errors.email = 'Isi email yang benar.'
+  if (s('email').length > BUYER_LIMITS.email || (s('email') && !isAddress(s('email')))) errors.email = 'Isi email yang benar.'
   if (!v.pickup) {
     if (!/^\d{2}\.\d{2}\.\d{2}$/.test(s('district'))) errors.district = 'Pilih kecamatan.'
     if (!s('address') || s('address').length > BUYER_LIMITS.address) errors.address = 'Isi alamat.'
@@ -428,7 +429,7 @@ export function parseCheckout(value: unknown): { value: CheckoutInput } | FieldE
   const L = BUYER_LIMITS
   const errors: Record<string, string> = {}
   const email = text(value.email).toLowerCase()
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > L.email) errors.email = 'Isi email yang benar.'
+  if (!isAddress(email) || email.length > L.email) errors.email = 'Isi email yang benar.'
   const name = text(value.name)
   if (!name || name.length > L.name) errors.name = 'Isi nama penerima.'
   const phone = text(value.phone)

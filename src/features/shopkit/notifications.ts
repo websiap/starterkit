@@ -2,6 +2,7 @@
 // the transaction that writes what it is about. The starter's `mail` outbox delivers it (`mailDeliver` after the
 // write). Nothing is queued while mail is off; staff emails go to every active staff account's profile email.
 import type { ListPage } from '@/features/list/contract'
+import { isAddress } from '@/features/mail/contract'
 import { enqueueMail, mailEnabled } from '@/features/mail/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { getSetting } from '@/features/settings/server'
@@ -65,16 +66,18 @@ const staffName = (sql: SqlStorage, actorId: number | null) => actorId === null 
 const storeName = (sql: SqlStorage) => general(sql).storeName || 'Toko'
 
 function send(sql: SqlStorage, tpl: EmailTemplateView, to: string[], vars: TemplateVariables, ref: string, subjectPrefix = '') {
+  const recipients = to.filter(isAddress)
+  if (!recipients.length) return
   const subject = (subjectPrefix + renderTemplate(tpl.subject, vars).replace(/\s+/g, ' ').trim()).slice(0, 300)
   const text = renderTemplate(tpl.body, vars)
-  for (const address of to) enqueueMail(sql, { to: address, subject, text, ref })
+  for (const address of recipients) enqueueMail(sql, { to: address, subject, text, ref })
 }
 
 function orderVars(sql: SqlStorage, order: AdminOrder, notify: Notify): TemplateVariables {
   return { ...orderVariables(order, { origin: notify.origin, timeZone: getSetting(sql, 'shopkit.timezone') as string, staffName: staffName(sql, notify.actorId), reviews: reviewsOn(sql) }), store_name: storeName(sql) }
 }
 
-const validAddress = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+const validAddress = (email: string) => isAddress(email)
 
 /** Queues an order template's email to its buyer or to staff. Returns whether anything was queued. */
 export function queueOrderMail(sql: SqlStorage, key: EmailKey, number: string, notify: Notify | null, extra: TemplateVariables = {}): boolean {

@@ -1,5 +1,6 @@
 // Checkout Tertinggal (Durable Object only): record, list, remove, the recovery data, and the reminder email.
 import { reserveAttemptKeys } from '@/features/auth/server'
+import { isAddress } from '@/features/mail/contract'
 import { enqueueMail, mailEnabled } from '@/features/mail/server'
 import { getSetting, putSetting } from '@/features/settings/server'
 import { ABANDONED_KEEP_DAYS, recoverPath, type AbandonedCheckout, type AbandonedInput, type AbandonedItem } from './abandoned-cart'
@@ -111,6 +112,6 @@ export function sendAbandonedReminders(sql: SqlStorage, now: number) {
       customer_name: r.name || 'Kak', customer_email: r.email, recover_link: `${r.origin}${recoverPath(r.token)}`,
       products: items.map((i) => `${i.qty} × ${i.name}${i.variant ? ` (${i.variant})` : ''}`).join('\n'), products_total: rupiah(r.subtotal),
     })
-    if (mail) enqueueMail(sql, { to: r.email, subject: mail.subject, text: mail.text, ref: `shopkit:cart:cart_abandoned:${r.id}` })
+    if (mail && isAddress(r.email)) enqueueMail(sql, { to: r.email, subject: mail.subject, text: mail.text, ref: `shopkit:cart:cart_abandoned:${r.id}` })
   }
 }

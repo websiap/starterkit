@@ -229,6 +229,18 @@ export function settlePoints(sql: SqlStorage, customerId: number, periodId: numb
   }
 }
 
+/** Closes every unclosed period past its closing day for one customer (safe to call before spending when alarm is late). */
+export function closePastPeriodsForCustomer(sql: SqlStorage, customerId: number, now = Date.now()): void {
+  const today = dayIn(now, getSetting(sql, 'shopkit.timezone'))
+  const past = sql.exec<PointPeriodRow>(
+    'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL AND usable_until IS NOT NULL AND usable_until < ? ORDER BY usable_until ASC, id ASC',
+    today,
+  ).toArray()
+  for (const period of past) {
+    closeCustomerPeriod(sql, customerId, period, now)
+  }
+}
+
 /**
  * Closes one period for one customer (idempotent and safe to interrupt/resume):
  * 1. Settles any waiting rows that genuinely became ready before `usable_until`.
@@ -497,13 +509,15 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
   if ('errors' in parsed) return parsed
   const input = parsed.value
 
-  // Berlaku sampai may not be earlier than the end of a redeem window of an unclosed period (SPEC line 821).
+  // Check only periods that this save actually changes (empty running period and empty future periods that have not begun).
+  // A period with entries keeps its own usable_until and rate (SPEC line 828).
+  const editablePeriods = sql.exec<PointPeriodRow>(
+    'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL AND (first_day > ? OR (first_day <= ? AND (last_day IS NULL OR last_day >= ?))) ORDER BY first_day ASC, id ASC',
+    today, today, today,
+  ).toArray().filter((p) => !periodHasEntries(sql, p.id))
+
   if (input.yearly) {
-    const periods = sql.exec<PointPeriodRow>(
-      'SELECT * FROM shopkit_point_periods WHERE closed_at IS NULL',
-    ).toArray()
-    for (const p of periods) {
-      if (p.usable_until === null && periodHasEntries(sql, p.id)) continue
+    for (const p of editablePeriods) {
       const targetUntil = `${Number(p.first_day.slice(0, 4)) + 1}-${input.until}`
       const conflict = sql.exec<{ name: string; last_day: string }>(
         'SELECT name, last_day FROM shopkit_reward_windows WHERE period_id = ? AND last_day > ? LIMIT 1',
@@ -511,6 +525,17 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
       ).toArray()[0]
       if (conflict) {
         return { errors: { until: `Berlaku sampai tidak boleh sebelum akhir jadwal "${conflict.name}" (${conflict.last_day}).` } }
+      }
+    }
+  } else {
+    // Switching to "tidak hangus": keep at most one open-ended empty period without overlapping future periods.
+    const emptyRunning = editablePeriods.find((p) => p.first_day <= today)
+    const emptyFuture = editablePeriods.filter((p) => p.first_day > today)
+    if (emptyRunning && emptyFuture.length > 0) {
+      const withWindows = emptyFuture.find((p) =>
+        sql.exec('SELECT 1 FROM shopkit_reward_windows WHERE period_id = ? LIMIT 1', p.id).toArray().length > 0)
+      if (withWindows) {
+        return { errors: { yearly: 'Hapus jadwal tahun depan dulu sebelum pindah ke tidak hangus.' } }
       }
     }
   }
@@ -544,6 +569,12 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
         const year = current.first_day.slice(0, 4)
         const nextLast = input.yearly ? `${year}-12-31` : null
         const nextUntil = input.yearly ? `${Number(year) + 1}-${input.until}` : null
+        if (!input.yearly) {
+          // Empty future periods with no windows are removed so current can become open-ended without overlap.
+          for (const fp of editablePeriods.filter((p) => p.first_day > today)) {
+            sql.exec('DELETE FROM shopkit_point_periods WHERE id = ?', fp.id)
+          }
+        }
         sql.exec(
           'UPDATE shopkit_point_periods SET rupiah_per_point = ?, last_day = ?, usable_until = ? WHERE id = ?',
           input.per, nextLast, nextUntil, current.id,
@@ -559,6 +590,27 @@ export function savePointSettings(storage: Pick<DurableObjectStorage, 'sql' | 't
         }
       } else if (!prevYearly && (input.per !== prevPer || input.yearly !== prevYearly)) {
         sql.exec('UPDATE shopkit_point_periods SET last_day = ? WHERE id = ?', today, current.id)
+      }
+    }
+
+    // Also update empty future periods that have not begun yet so a pre-created window never freezes old settings (P1).
+    const futureEmpty = editablePeriods.filter((p) => p.first_day > today)
+    if (input.yearly) {
+      for (const fp of futureEmpty) {
+        const year = fp.first_day.slice(0, 4)
+        sql.exec(
+          'UPDATE shopkit_point_periods SET rupiah_per_point = ?, last_day = ?, usable_until = ? WHERE id = ?',
+          input.per, `${year}-12-31`, `${Number(year) + 1}-${input.until}`, fp.id,
+        )
+      }
+    } else if (!current || current.closed_at !== null || periodHasEntries(sql, current.id)) {
+      // Running period stays yearly (has entries); earliest empty future period becomes the single open-ended period.
+      const firstFuture = futureEmpty[0]
+      if (firstFuture) {
+        sql.exec(
+          'UPDATE shopkit_point_periods SET rupiah_per_point = ?, last_day = NULL, usable_until = NULL WHERE id = ?',
+          input.per, firstFuture.id,
+        )
       }
     }
 
@@ -642,6 +694,10 @@ export function customerPoints(sql: SqlStorage, customerCode: string, page = 1, 
       usableBalances.push(balance)
       totalBalance += balance
       totalPending += pending
+    } else if (isPeriodPastClosing(p, today) && balance < 0) {
+      // Late alarm: a negative balance from an unclosed past period will carry into the open period (P6).
+      usableBalances.push(balance)
+      totalBalance += balance
     }
   }
   const totalUsable = usablePointsOf(usableBalances)

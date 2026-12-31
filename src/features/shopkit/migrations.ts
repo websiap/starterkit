@@ -1039,6 +1039,7 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
     reward_name TEXT NOT NULL,
     points_each INTEGER NOT NULL CHECK(points_each >= 1),
     qty INTEGER NOT NULL CHECK(qty >= 1),
+    stock_taken INTEGER NOT NULL DEFAULT 0 CHECK(stock_taken >= 0),
     points_total INTEGER NOT NULL CHECK(points_total >= 1),
     voided_points INTEGER NOT NULL DEFAULT 0 CHECK(voided_points >= 0),
     window_id INTEGER REFERENCES shopkit_reward_windows(id),
