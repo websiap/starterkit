@@ -1,6 +1,19 @@
 Release notes of CF Manager, newest first. The installer catalog shows the section of each version as plain text
 (`scripts/lib/release-notes.ts`): simple Indonesian, what to do before upgrading first. Text above the first version is ignored.
 
+## 0.4.4
+
+Unduh backup dulu sebelum memperbarui: versi ini mengubah database, jadi tidak bisa kembali ke 0.4.3.
+
+Simpan juga CF_TOKEN_KEY (ada di kit pemulihan) di tempat terpisah. Tanpa kunci itu, token Cloudflare di dalam backup tidak bisa dibaca.
+
+Token, akun, domain, record DNS, Tunnel, daftar Workers, data Analytics, dan riwayat Aktivitas Anda tidak berubah.
+
+- Menambah admin, menjadikan seseorang admin, dan mengganti kata sandi admin di halaman Pengguna sekarang meminta kata sandi Anda sendiri. Jadi, orang yang memakai perangkat Anda tidak bisa mengambil alih akun admin. Aturan ini bisa dimatikan di Pengaturan, bagian Akun & Login.
+- Admin yang hanya masuk dengan Google belum punya kata sandi, sehingga tidak bisa memasang kata sandinya sendiri di halaman Pengguna atau mengekspor token. Minta admin lain memasangnya atau gunakan pemulihan admin.
+- Salah mengisi kata sandi lama berkali-kali saat menggantinya sekarang dibatasi.
+- Pencarian dan filter di tabel Pengguna tidak lagi saling membatalkan saat diubah dengan cepat.
+
 ## 0.4.3
 
 Perbaikan kotak pencarian di Ringkasan, DNS, Tunnel, Workers, Analytics, dan Aktivitas:
