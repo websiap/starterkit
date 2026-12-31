@@ -61,6 +61,58 @@ describe('permissions', () => {
     expect(pageAllowed(onlyOrders, '/admin/staff/2')).toBe(false)
   })
 
+  it('allows every permission alone (+ prerequisites) to open every list/form link shown to it', () => {
+    const links: { label: string; to: string; shown: (a: Access) => boolean }[] = [
+      // ProductList & ProductForm (view-only mode + product.create post-save/duplicate navigation)
+      { label: 'ProductList Lihat/Edit', to: '/admin/product/edit/P-1', shown: (a) => a.full || a.permissions.includes('product.view') },
+      { label: 'ProductList Duplikat nav', to: '/admin/product/edit/P-1', shown: (a) => a.full || a.permissions.includes('product.create') },
+      { label: 'ProductForm save nav', to: '/admin/product/edit/P-1', shown: (a) => a.full || a.permissions.includes('product.create') },
+      { label: 'ProductList Tambah Produk', to: '/admin/product/new', shown: (a) => a.full || a.permissions.includes('product.create') },
+      { label: 'Inventory product link', to: '/admin/product/edit/P-1', shown: (a) => a.full || a.permissions.includes('product.view') },
+      { label: 'Home low-stock link', to: '/admin/product/edit/P-1', shown: (a) => a.full || a.permissions.includes('product.view') },
+      { label: 'Home Kelola Stok', to: '/admin/product/inventory', shown: (a) => a.full || a.permissions.includes('product.view') },
+      { label: 'GoogleMerchant product link', to: '/admin/product/edit/P-1', shown: (a) => a.full || a.permissions.includes('product.view') },
+      // DiscountList & DiscountForm (view-only mode)
+      { label: 'DiscountList Lihat/Edit', to: '/admin/discount/edit/I-1', shown: (a) => a.full || a.permissions.includes('discount.view') },
+      { label: 'DiscountList Tambah Diskon', to: '/admin/discount/new', shown: (a) => a.full || a.permissions.includes('discount.edit') },
+      // PoList, PoDetail & PoForm (view-only mode)
+      { label: 'PoList Lihat/Edit', to: '/admin/po/edit/PO-1', shown: (a) => a.full || a.permissions.includes('po.view') },
+      { label: 'PoList Rekap', to: '/admin/po/detail/PO-1', shown: (a) => a.full || a.permissions.includes('po.view') },
+      { label: 'PoDetail Lihat periode', to: '/admin/po/edit/PO-1', shown: (a) => a.full || a.permissions.includes('po.view') },
+      { label: 'PoList Buat Periode', to: '/admin/po/new', shown: (a) => a.full || a.permissions.includes('po.manage') },
+      { label: 'PoReport period link', to: '/admin/po/report/PO-1', shown: (a) => a.full || a.permissions.includes('po.report') },
+      // OrderList & OrderDetail
+      { label: 'OrderList Lihat', to: '/admin/order/detail/ORD-1', shown: (a) => a.full || a.permissions.includes('order.view') },
+      { label: 'OrderDetail Edit', to: '/admin/order/edit/ORD-1', shown: (a) => a.full || a.permissions.includes('order.edit') },
+      { label: 'OrderDetail Kirim', to: '/admin/order/fullfill/ORD-1', shown: (a) => a.full || a.permissions.includes('order.shipping') },
+      { label: 'OrderDetail Retur', to: '/admin/order/return/ORD-1', shown: (a) => a.full || a.permissions.includes('order.shipping') },
+      { label: 'DraftList Buat Draft', to: '/admin/order/draft/new', shown: (a) => a.full || a.permissions.includes('order.create') },
+      { label: 'DraftList edit row', to: '/admin/order/draft/edit/DR-1', shown: (a) => a.full || a.permissions.includes('order.create') },
+      // CustomerList & CustomerDetail
+      { label: 'CustomerList detail', to: '/admin/customer/C-1/detail', shown: (a) => a.full || a.permissions.includes('customer.view') },
+      { label: 'CustomerList/Detail Edit', to: '/admin/customer/C-1/edit', shown: (a) => a.full || a.permissions.includes('customer.edit') },
+      { label: 'CustomerList Tambah', to: '/admin/customer/new', shown: (a) => a.full || a.permissions.includes('customer.edit') },
+      // Bundles, Catalogs, Pages, Points
+      { label: 'BundleList edit/new', to: '/admin/product/bundle/edit/B-1', shown: (a) => a.full || a.permissions.includes('product.bundle') },
+      { label: 'BundleList new', to: '/admin/product/bundle/new', shown: (a) => a.full || a.permissions.includes('product.bundle') },
+      { label: 'CatalogList edit', to: '/admin/product/catalog/edit/1', shown: (a) => a.full || a.permissions.includes('product.organize') },
+      { label: 'CatalogList new', to: '/admin/product/catalog/new', shown: (a) => a.full || a.permissions.includes('product.organize') },
+      { label: 'PageList edit', to: '/admin/design/page/edit/1', shown: (a) => a.full || a.permissions.includes('design.pages') },
+      { label: 'PageList new', to: '/admin/design/page/new', shown: (a) => a.full || a.permissions.includes('design.pages') },
+      { label: 'Home waiting redemptions', to: '/admin/customer/redemption', shown: (a) => a.full || a.permissions.includes('point.view') },
+    ]
+    const broken: string[] = []
+    for (const perm of PERMISSIONS) {
+      const access: Access = { full: false, permissions: withViews([perm]) }
+      for (const link of links) {
+        if (link.shown(access) && !pageAllowed(access, link.to)) {
+          broken.push(`${perm} -> ${link.label} (${link.to})`)
+        }
+      }
+    }
+    expect(broken).toEqual([])
+  })
+
   it('adds the view an action needs, refuses unknown keys, and picks a menu\'s first open page', () => {
     expect(withViews(['order.refund', 'old.key'])).toEqual(['order.view', 'order.refund'])
     expect(parseAccess({ full: false, permissions: ['order.all'] })).toBeNull()

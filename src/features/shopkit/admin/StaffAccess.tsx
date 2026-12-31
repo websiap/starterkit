@@ -30,7 +30,8 @@ export default function StaffAccessPage() {
 
 function Editor({ member }: { member: StaffMember }) {
   const [full, setFull] = useState(member.full)
-  const [picked, setPicked] = useState<readonly Permission[]>(member.permissions)
+  // Show prerequisites ticked (matching what saving writes via parseAccess), so an existing row missing one is never unticked and disabled.
+  const [picked, setPicked] = useState<readonly Permission[]>(() => withViews(member.permissions))
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
   const dirty = full !== member.full || (!full && picked.join() !== member.permissions.join())
