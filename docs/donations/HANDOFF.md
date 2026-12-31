@@ -2,28 +2,27 @@
 
 RuangDerma ("Donasi" until 0.2.2) is the app of `usecase/donations`, worktree `../websiap-starterkit-donations`.
 
-## Where the work stands (2026-12-26)
+## Where the work stands (2026-12-31)
 
-Version **0.2.3 is released**: tag `donations/v0.2.3` on `19d4fb4628`; the Release workflow passed. In it:
+Version **0.2.4 is prepared locally** (not tagged or pushed yet), on starter `main` `38c03d5139`. Latest released version on origin is `donations/v0.2.3` (`19d4fb4628`).
 
-- **Name**: `appName` and the installer title are RuangDerma. Technical names stay. The starter names the session cookie after the app, so `src/project/worker.ts` (now `main` in `wrangler.jsonc`) still accepts `donasi_session`. Backup files are now called `backup-ruangderma-...`; nothing reads that name.
-- **Signing up is closed**: `auth.publicSignup` is hidden (`src/project/settings.overrides.ts`), and migration `donations_0027_close_signup` deletes a saved value. It covers new Google accounts too. Existing accounts stay.
-- **Bagikan** gives other apps the campaign's full address on the site that the visitor is on.
-- **No code from another site** any more (esm.sh is gone). Only Turnstile, when an administrator turns it on, loads a script from outside.
-- **Release notes** of every version are in `src/project/release-notes.md`.
+Prepared for 0.2.4:
 
-Checked: typecheck, all tests, `init-project --check`; a real 0.2.2 app with data and signing up open, upgraded in place (sessions, donor links, accounts, donations, own name) and restored from its backup into a new database; the built app in a browser at 1440 and 390 wide, with no request to another site; the Excel file opened with openpyxl.
+- **Starter migrations**: `auth_0007_google_waiting` and `mcp_0004_token_names`. Verified with [upgrade.test.ts](../../src/features/donations/upgrade.test.ts) from the exact 0.2.3 schema across accounts, settings, starter data tables, `mcp_grants`, and all 19 `donations_*` data tables.
+- **Starter features now in RuangDerma**: admin password confirmation when adding an Admin, promoting a CS to Admin, resetting an Admin password, or turning off `auth.confirmAdminChanges`; per-session rate limit on wrong current passwords when changing a password; adding a CS by Google email in Google-only mode (`google_<hex>` internal username, taken over on first Google login); Google guide no longer mentions hidden `Pendaftaran publik`; Backup page reminds that uploaded R2 files are not inside the backup file; `Koneksi MCP` install guide tabs and named/expiring manual tokens (7/30/90 days, or 1 year read-only); overlapping search/filter fix in `Pengguna` and `Kampanye` tables.
+- **Release notes**: `## 0.2.4` added at the top of `src/project/release-notes.md`.
 
 ## Next
 
-1. The app's page in the installer still describes 0.2.2: its name, "Pendaftaran publik", the Bagikan limitation, and esm.sh and Google Fonts under "Dikirim ke mana".
-2. Duitku (PLAN phase 4), modelled on `usecase/event`. Needs a Duitku merchant account with sandbox access from the user.
-3. PLAN phases 10 and 11. Phases 12 and 13 stay optional.
+1. Review, push, and tag `donations/v0.2.4` when ready.
+2. Check whether the app's page in the installer still describes older versions (e.g. `esm.sh`, Google Fonts, or `Pendaftaran publik`).
+3. Duitku (PLAN phase 4), modelled on `usecase/event`. Needs a Duitku merchant account with sandbox access from the user.
+4. PLAN phases 10 and 11. Phases 12 and 13 stay optional.
 
 ## Known, not fixed
 
 - No screen makes a new donor link; the floating WhatsApp button covers the donation box on a laptop; the tab Kedaluwarsa is empty.
-- The starter's Google guide in Pengaturan (`src/features/auth/admin/GoogleGuide.tsx`) still tells the admin to turn on "Pendaftaran publik", which this app hides. Fix on the starter's `main`.
+- Days-left note (`daysLeft` in `public/Listing.tsx`) and the default date of a campaign update (`content.ts`) take "today" from the UTC date, so between 00:00 and 07:00 WIB they are a day behind.
 
 ## What the app is
 
@@ -32,7 +31,8 @@ Checked: typecheck, all tests, `init-project --check`; a real 0.2.2 app with dat
 - Every CS sees every donation and may confirm a transfer; reversing a paid donation is administrator-only (`settlement.ts`). The donation detail has a "Kirim WhatsApp ke donatur" `wa.me` button: a payment reminder while pending, a thank-you with the public `/kuitansi/<invoice>` link once paid. Nothing is sent or recorded.
 - Public: listing at `/` (grid only, search, category tabs), campaign page `/k/<slug>` with the donation box (guest checkout, a fixed "Donasi sekarang" bar on mobile), private invoice through its link, public kuitansi, floating WhatsApp button from `donations.csWhatsapp` (settings section "Kontak CS").
 - Settings sections: Kontak CS, Halaman kampanye, Identitas & tampilan, Wilayah/zona waktu/mata uang, Keamanan & anti-spam (daily limit, Turnstile), Kuitansi.
-- Nobody joins the team by signing up; an administrator makes every account.
+- Nobody joins the team by signing up; an administrator makes every account (`auth.publicSignup` is hidden in `src/project/settings.overrides.ts`).
+- MCP is off by default; `notes` is disabled and `donations` exposes no MCP tools, so only `auth.me` (read-only profile of the connected account) is available.
 - Jobs: only `unique-allocation.release` and `asset.cleanup` remain in `JOB_KINDS`.
 
 Migration `donations_0025_scope` dropped the tables of the features removed on 2026-11-23 (SPEC "Scope"); `donations_parties` stays because donations and assets reference it.
@@ -55,7 +55,6 @@ Migration `donations_0025_scope` dropped the tables of the features removed on 2
 - Form editor (`admin/FormEditor.tsx`): the preview sits beside the editor and is sticky once the section itself is at least 48rem wide (container query `@3xl`, reached by a 1440px window); narrower, the "Pratinjau" button opens it in a sheet.
 - The QR (`uqr`) and Excel (`write-excel-file`) writers are dependencies with exact versions, each a chunk loaded only when used.
 - Job tests: the object's real alarm fires during a test when work is due now, so tests enqueue in the future and run `runJobs` with a clock an hour ahead.
-- Known, not fixed: the days-left note (`daysLeft` in `public/Listing.tsx`) and the default date of a campaign update (`content.ts`) take "today" from the UTC date, so between 00:00 and 07:00 WIB they are a day behind.
 - Never commit donor records, source dumps, password hashes, credentials or private documents.
 
 ## Key implementation constraints
