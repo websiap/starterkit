@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Copy, Link, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
+import { PROJECT, navLabel } from '@/app.config'
 import { canonicalBaseUrl, runtimeOf } from '@/features/mcp/config'
 import type { SettingsMap } from '@/features/settings/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -13,6 +14,11 @@ import { rich } from '@/ui/rich'
 
 /** The saved value of a setting (what the server runs on), not the pending edit. */
 const saved = (settings: SettingsMap, key: string) => { const state = settings[key]; return state && 'value' in state ? state.value : undefined }
+
+/** What write access lets an AI app do: mentions notes only when the `notes` plugin is enabled. */
+export const mcpWriteNotice = (notesOn = !PROJECT.disabled?.includes('notes')) => notesOn
+  ? t('Aplikasi AI yang diberi izin tulis dapat membuat, mengubah, dan menghapus catatan pengguna, termasuk menerbitkannya. Hak akses akun pengguna tetap berlaku, dan pengaturan, kata sandi, peran, serta backup tidak bisa diubah lewat MCP.')
+  : t('Aplikasi AI yang diberi izin tulis hanya dapat mengubah data pada fitur yang menyediakannya. Hak akses akun pengguna tetap berlaku, dan pengaturan, kata sandi, peran, serta backup tidak bisa diubah lewat MCP.')
 
 /**
  * The guide under the MCP settings (docs/mcp/SPEC.md 8 and 10): the address to give an AI app, why MCP is not working
@@ -84,8 +90,8 @@ export default function McpGuide({ settings, off, baseUrlEdit, onUseBaseUrl }: {
       <p><span className="font-medium text-foreground">{t('Menjeda.')}</span> {t('Matikan "Aktifkan MCP" lalu simpan. Semua akses berhenti, tetapi koneksi tetap tersimpan dan berlaku lagi saat Anda mengaktifkannya kembali.')}</p>
       <p><span className="font-medium text-foreground">{t('Memutus.')}</span> {t('"Cabut semua koneksi" mengakhiri setiap koneksi semua pengguna secara permanen. Pengguna harus menyetujui ulang dari awal. Mengubah URL dasar atau daftar klien juga memutus semuanya.')}</p>
       <p><span className="font-medium text-foreground">{t('Coding agent.')}</span> {t('Pilih Coding agent di daftar klien yang diizinkan untuk mengaktifkan koneksi OAuth dan token akses manual.')}</p>
-      <p><span className="font-medium text-foreground">{t('Token akses manual.')}</span> {t('Jika Coding agent diizinkan, pengguna dapat membuat token dengan tombol "Buat token" di halaman Koneksi MCP. Pengguna memilih masa berlakunya: 7 sampai 90 hari, atau 1 tahun untuk token yang hanya membaca. Token tidak dapat diperbarui, dan dapat dicabut. Jaga token seperti kata sandi.')}</p>
-      <p><span className="font-medium text-foreground">{t('Izin tulis.')}</span> {t('Aplikasi AI yang diberi izin tulis dapat membuat, mengubah, dan menghapus catatan pengguna, termasuk menerbitkannya. Hak akses akun pengguna tetap berlaku, dan pengaturan, kata sandi, peran, serta backup tidak bisa diubah lewat MCP.')}</p>
+      <p><span className="font-medium text-foreground">{t('Token akses manual.')}</span> {t('Jika Coding agent diizinkan, pengguna dapat membuat token dengan tombol "Buat token" di halaman {mcp}. Pengguna memilih masa berlakunya: 7 sampai 90 hari, atau 1 tahun untuk token yang hanya membaca. Token tidak dapat diperbarui, dan dapat dicabut. Jaga token seperti kata sandi.', { mcp: navLabel('/app/mcp', t('Koneksi MCP')) })}</p>
+      <p><span className="font-medium text-foreground">{t('Izin tulis.')}</span> {mcpWriteNotice()}</p>
     </div>
 
     {revoke}
