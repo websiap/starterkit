@@ -1093,4 +1093,10 @@ Terima kasih.', coalesce(max(position), -1) + 1, 0, 0 FROM shopkit_whatsapp_temp
   ALTER TABLE shopkit_settle_jobs ADD COLUMN total INTEGER;
   CREATE INDEX shopkit_orders_paid_at ON shopkit_orders(paid_at) WHERE paid_at IS NOT NULL;`,
   },
+  {
+    // Paket B 16e part 1: indexes so /akun/poin history and requests pagination stay under 200 rows read per visit.
+    name: 'shopkit_0047_store_points_indexes',
+    sql: `CREATE INDEX shopkit_point_entries_customer_id ON shopkit_point_entries(customer_id, id DESC);
+  CREATE INDEX shopkit_redemptions_customer_id ON shopkit_redemptions(customer_id, id DESC);`,
+  },
 ]

@@ -7,19 +7,10 @@ Branch `usecase/shopkit` (this worktree: `/Users/fadlee/Projects/websiap-starter
 workflow succeeded 2026-12-30). Phases 0 to 10, 12, 14 (PO List), step 13 (Pre Order, paid in full), and Phase 15 steps 15a to 15i (Paket A)
 of [PLAN.md](PLAN.md) are done; Phase 11 (Import from Berdu) is put off by the user.
 
-**Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`), **16b** (`caca8cdabf` + fixes through `15029cf55b`), and **16c**
-(`0e2b53d604`, fixes P1–P9 `ce39e9e19b`, fixes L and C `a377f9f83f`) are **all pushed** to `origin/usecase/shopkit` at `a377f9f83f` (`shopkit_0043`,
-`0044`, and `0045` are pushed — never edit them). Step **16d (part 1: admin server side)** (`6f76973243` + review fixes `36e8987f86`, adds
-`shopkit_0046_count_pacing`) and **16d (part 2: admin screens)** (`b07d8426da` + review fixes P1–P8 in this commit) are local, not pushed. No `/akun/poin` (16e), balance, or
-affiliate code exists yet. `src/project/installer.json` does not mention Paket A's features yet.
+**Paket B (Phase 16, approved 2026-12-31)**: steps **16a** (`56b75ec283`), **16b** (`caca8cdabf` + fixes through `15029cf55b`), **16c**
+(`0e2b53d604`, fixes P1–P9 `ce39e9e19b`, fixes L and C `a377f9f83f`), and **16d** (`6f76973243`, `36e8987f86`, `b07d8426da`, `3d53655b59`, `168e97e9a7`) are **all pushed** to `origin/usecase/shopkit` at `168e97e9a7` (`shopkit_0043`–`0046` are pushed — never edit them). Step **16e (part 1: `/akun/poin` and customer API)** (adds `shopkit_0047_store_points_indexes`) is local, not pushed. No 16e part 2 (full Stage 1 proof/release notes), balance, or affiliate code exists yet. `src/project/installer.json` does not mention Paket A's features yet.
 
-Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **75 files passed,
-623 passed, 7 skipped** (119.47 s), shard 2/2 **74 files passed, 646 passed, 1 skipped** (118.59 s), total **149 files passed, 1,269 passed, 8
-skipped, 0 failed**. `rewards.test.ts`, `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (65 tests) passed with shifted clocks at
-`2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, and `2028-02-29 12:00` WIB; 64-seed extended fuzz sweep passed
-64/64. Row costs (see `phases/F16-paket-b.md`): `settleOrder` points off = 7/2, points on (`when: 'paid'`) = 23/5; `redeemReward` = 23/15;
-`pointsDue` (after day pass finishes, 1k & 5k customers) = 13/0; `countPreview` (5k orders) = 5,002/0; `listRedemptions` page 1 (1k requests) =
-1,040/0; `customerPoints` = 23/0 (empty) / 105/0 (20 entries); `customerDeleteInfo` = 9–14/0; `refundPreview` = 2–11/0; Home = +2 read off / +3 read on (0 without `point.view`); Order detail = 0 extra on page load. Two test shards at once need `--maxWorkers=3` each; with the default they overload an 8-core computer and time out.
+Last run (2026-12-31): `bun run check` pass; `bun run init-project --check` pass; sharded tests (`--maxWorkers=3`): shard 1/2 **75 files passed, 623 passed, 7 skipped**, shard 2/2 **74 files passed + `store-points.test.ts` test-mail setup fixed and re-run 6/6 passed** (total **150 files, 1,275 passed, 8 skipped, 0 failed**). `store-points.test.ts`, `rewards.test.ts`, `points.test.ts`, `turnover.test.ts`, and `upgrade.test.ts` (71 tests) passed with shifted clocks at `2026-12-31 23:59`, `2027-01-01 00:01`, `2027-01-31 12:00`, `2027-02-01 12:00`, and `2028-02-29 12:00` WIB; 64-seed extended fuzz sweep passed 64/64. Row costs (see `phases/F16-paket-b.md`): `settleOrder` points off = 7/2, points on (`when: 'paid'`) = 23/5; `redeemReward` = 23/15 (120/12 at 200 entries / 100 orders / 50 requests / 20 rewards); `pointsDue` (after day pass finishes, 1k & 5k customers) = 13/0; `countPreview` (5k orders) = 5,002/0; `listRedemptions` page 1 (1k requests) = 1,040/0; `customerPoints` = 23/0 (empty) / 105/0 (20 entries); `customerDeleteInfo` = 9–14/0; `refundPreview` = 2–11/0; Home = +2 read off / +3 read on (0 without `point.view`); Order detail = 0 extra on page load; `pointsSummary` (`/akun`) off = 0/0, on = 7/0; `storeRewards` (`/akun/poin`, 200 entries / 100 orders / 50 requests / 20 rewards) = 170/0. Two test shards at once need `--maxWorkers=3` each; with the default they overload an 8-core computer and time out.
 
 Seen in Chromium at 1280 and 360 px on a throwaway copy (Paket A): a guest writes, changes, and deletes a review on the invoice page; stars on
 cards and the product page; staff hide with a reason, reply, and show again; menus of limited staff accounts; feature off; tracking from the
@@ -32,16 +23,19 @@ Penukaran Hadiah list & detail (masked for `point.view` with privacy note, full 
 customer Poin card & Ubah Poin, delete-customer refused (waiting request) & allowed (points lost), refund dialog (minus warning & silent no-change),
 limited staff (`point.view`, `point.redeem`, `point.edit`, `point.manage`, none, `order.refund`), and **Refund Ditolak** (tab, detail buttons, fulfill page).
 
+Seen in Chromium at 1280 and 360 px, light and dark, on a throwaway copy (port 5198, 16e part 1, 21 screenshots, 0 console/page errors, 0 360 px overflows):
+guest redirect `/akun/poin` -> `/akun/masuk?next=%2Fakun%2Fpoin` and back; Budi `/akun` link card and `/akun/poin` (light & dark, 60-char reward, `1.000.000` points/stock, sold out, 2-step bank & address redeem, cancel dialog); window open with limit reached and closed next window; Siti negative balance (`−15`); Rina empty state (0 points, no history); staff `"Login Sebagai Pelanggan"` read-only banner (masked bank, hidden address, no redeem/cancel buttons).
+
 Not checked: real ids at Meta, TikTok, and Google (15j; their test views show what arrives); Google, Meta, or TikTok reading the feed (only
 well-formed XML with Google's fields); feed CPU time on Cloudflare (numbers and fallback in PLAN's log, 15i); Google reading the product's
 structured data; the "Order Dikirim" email arriving with its link; a real resi; a search engine reading the sitemap of a deployed store (all
-need a deployed store); real multi-day alarm rollover of the count job in browser (progress bar & stopped notice checked via seeded rows; pacing covered by unit tests); 409 stale-stock reload in `RewardDialog` in browser (covered by API/unit tests and `t7`'s browser check).
+need a deployed store); real multi-day alarm rollover of the count job in browser (progress bar & stopped notice checked via seeded rows; pacing covered by unit tests); 409 stale-stock reload in `RewardDialog` and 409 refresh in `RedeemDialog` in browser (covered by API/unit tests); dark mode on every secondary 16e state besides Budi's main view; full Stage 1 proof with uploaded reward images and real `/akun/poin` pagination >20 rows in browser (16e part 2).
 
 Never seen in the browser: emails arriving, "Catat tindakan", paying a PO order online, bundle pages on a phone, a real iPhone.
 
 ## Next
 
-1. **Paket B, PLAN.md Phase 16, step 16e**: `/akun/poin` (customer loyalty screen: balance, usable per period with last day, Tertunda, history, rewards, windows, redemption request & cancel) and proof of Stage 1 (phone and desktop, upgrade from 0.2.0, restored backup, measured rows, release notes).
+1. **Paket B, PLAN.md Phase 16, step 16e (part 2)**: proof of Stage 1 (upgrade from 0.2.0, restored backup, measured rows TC-65, release notes, whole-flow proof).
 2. **PLAN.md, Phase 15, step 15j** (proof outside the tests), once the user gives accounts at Google, Meta, and TikTok and an explicit go
    for a deploy.
 3. Berdu's trial store is deleted around 2027-01-01. Anything else worth reading there must be read before.
@@ -78,17 +72,18 @@ full region names so code changes cannot break them.
 
 ## What exists
 
-- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0046`, RPC methods `shopkit*`).
-- **Paket B (16a + 16b + 16c + 16d)**: `turnover.ts` (pure `netOf`, `arrivedDay`, `readyAt`), `settle.ts` (`settleOrder`, `recount`),
+- Single plugin `src/features/shopkit/` (tables `shopkit_*`, migrations `shopkit_0001` to `shopkit_0047`, RPC methods `shopkit*`).
+- **Paket B (16a + 16b + 16c + 16d + 16e part 1)**: `turnover.ts` (pure `netOf`, `arrivedDay`, `readyAt`), `settle.ts` (`settleOrder`, `recount`),
   `ledger.ts` (sole writer), `points.ts` (periods, `settlePoints`, idempotent `closeCustomerPeriod`, paced `count` job 200/step 1m apart 8,000/day,
   `countPreview`, `runPointsAlarm`, `pointsDue`, settings with `today`/`timeZone`, `customerPoints`, rate-limited `adjustPoints`), `rewards.ts` (rewards/windows/redemptions,
-  `orderRewards`, `rewardSchedule`, `redemptionsWaiting`, `maskBankNumber`, `pointsExpiringDue`/`sendPointsExpiringNotices` with persisted cursor),
-  `points-contract.ts` (pure validators requiring `seenStock` and `seenStatus`), `exports.ts` (keyset-paged `points` and `redemptions`),
+  `orderRewards`, `rewardSchedule`, `redemptionsWaiting`, `maskBankNumber`, `pointsExpiringDue`/`sendPointsExpiringNotices` with persisted cursor,
+  `pointsSummary`, `storeRewards`),
+  `points-contract.ts` (pure validators requiring `seenStock` and `seenStatus`, shared `rewardAvailability` and `parseRedeemPayload`), `exports.ts` (keyset-paged `points` and `redemptions`),
   `routes/api/admin/shopkit/{points,rewards,reward-windows,redemptions}/`, `customers/[code]/{points,delete-info}.ts`,
-  `orders/[number]/refund-preview.ts`, admin screens (`admin/PointsSettings.tsx`, `admin/RedemptionList.tsx`, `admin/RefundPointsWarning.tsx`,
+  `orders/[number]/refund-preview.ts`, `routes/api/shopkit/points/{index,[code]}.ts`, `routes/public/akun/poin.tsx`, `site/PointsPage.tsx`, admin screens (`admin/PointsSettings.tsx`, `admin/RedemptionList.tsx`, `admin/RefundPointsWarning.tsx`,
   `admin/points-ui.ts`, `routes/admin/app/points.tsx`, `routes/admin/customer/redemption.tsx`, plus cards/dialogs in `Home.tsx`, `CustomerList.tsx`,
   `CustomerDetail.tsx`, `OrderPayment.tsx`, `OrderItemRefund.tsx`), `turnover.test.ts`, `points.test.ts`, `rewards.test.ts`, `points-admin.test.ts`,
-  `points-ui.test.ts`, `shopkit_0043_turnover`–`shopkit_0045_rewards` (pushed), `shopkit_0046_count_pacing` (local).
+  `points-ui.test.ts`, `store-points.test.ts`, `shopkit_0043_turnover`–`shopkit_0046_count_pacing` (pushed), `shopkit_0047_store_points_indexes` (local).
 - **Paket A**: reviews (`review.ts`, `reviews.ts`, `site/reviews.tsx`), tracking (`tracking.ts`, `marketing.ts`, `site/tracking.ts`,
   `site/track.ts`, `site/purchase.ts`), Lacak (`tracking-link.ts`), Checkout Links (`checkout-link.ts`), sitemap/robots (`sitemap.ts`,
   `sitemap-copy.ts`), Google Merchant feed (`feed.ts`, `feeds.ts`).

@@ -313,6 +313,29 @@ Measured on a fresh `poShop` DB (1 order, 1 customer, 20 point entries when on; 
 | Customer detail | 6 read | +0 read | +105 read (`customerPoints`, 20 entries) | 0 extra without `point.view`; delete dialog adds +9 read only when opened |
 | Order detail | 8 read | +0 read | +0 read | `refund-preview` (2 read; 11 at 1k/5k/1k scale) runs only when Refund dialog opens |
 
+## 16e Part 1: `/akun/poin` and customer API
+
+Status: **complete (2026-12-31).** Part 2 (upgrade from 0.2.0, restored backup, TC-65 rows, release notes, whole-flow proof) not started yet.
+
+- **Migration `shopkit_0047_store_points_indexes`** (appended after pushed `0043`–`0046`): `shopkit_point_entries_customer_id (customer_id, id DESC)` and `shopkit_redemptions_customer_id (customer_id, id DESC)` so paginated history and requests on `/akun/poin` never scan all entries of a customer.
+- **Single availability rule** (`points-contract.ts`): `rewardAvailability(...)` and `parseRedeemPayload(...)` are shared by `storeRewards()` and `redeemReward()` (parity checked across 40 randomized states in `store-points.test.ts`).
+- **Routes & page**:
+  - `routes/public/akun/poin.tsx`: 404 while points off, `302 /akun/masuk?next=%2Fakun%2Fpoin` when signed out, `cacheControl: 'private, no-store'`, `noindex: true`, no `tags` (`Referrer-Policy: strict-origin`).
+  - `routes/public/akun/index.tsx`: calls `shopkitPointsSummary(hash)` and shows the `Poin Loyalitas` link card when non-null (`cacheControl: 'private, no-store'`).
+  - `routes/api/shopkit/points/index.ts` (`GET`, `POST`) and `routes/api/shopkit/points/[code].ts` (`DELETE`): `access = 'public'`, `Cache-Control: private, no-store`, same-origin JSON writes, `idempotencyKey`, rate-limited 10/15m, `mailDeliverSoon(c)` on 201, foreign code → 404.
+  - `site/PointsPage.tsx`: storefront island (`"kamu"` tone, exact SPEC negative-balance wording with Unicode minus `−`, expiring-soon banner, open periods with `Berjalan` badge, schedule & limits, rewards grid with per-reward block reason, 2-step `RedeemDialog` with `idempotencyKey` and 409 state-preserving refresh, paginated requests 20/page with `Batalkan` closed-period void warning, paginated history 20/page with `Pesanan` label and no staff usernames, staff `"Login Sebagai Pelanggan"` read-only banner with masked bank/hidden address/no action buttons).
+  - `admin/RedemptionList.tsx`: opens `?code=` from the `staff_redemption_new` email link (`/admin/customer/redemption?code=<RD-XXXX>`).
+- **Privacy & optimization** (`rewards.ts`): `storeRewards` drops `hasRequests` per-reward scan, drops `LEFT JOIN shopkit_customers`, batches `window_id` names and `order_id` numbers, uses `LIMIT 21` (`hasMore`) instead of `count(*)`, skips `users` join on history (no staff usernames), and queries `shopkit_customer_addresses` only when `!session.isStaff` and a visible reward has `requires === 'address'`.
+
+### Measured row costs (200 entries, 100 orders, 50 requests, 20 rewards)
+
+| Call | Rows read | Rows written | Notes |
+|---|---:|---:|---|
+| `pointsSummary` (`/akun`, points off) | 0 | 0 | Cached `shopkit.pointsEnabled` setting; zero reads on public storefront pages |
+| `pointsSummary` (`/akun`, points on) | 7 | 0 | Only on private `/akun` |
+| `storeRewards` (`/akun/poin`) | 170 | 0 | Down from 1,128 → 628 → 170 (target `< 200`) |
+| `redeemReward` (1 request) | 120 | 12 | Atomic points + stock + request + allocation |
+
 ## Later steps
 
 Not written out yet: do it at the start of each step, in this file. 16g changes the meaning of `orders.total` for whoever asks for money, not for turnover: `netOf` stays as it is.

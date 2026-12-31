@@ -34,7 +34,7 @@ export default function RedemptionList() {
   const page = Math.max(1, Number(params.get('page') ?? '1') || 1)
   const initialQ = params.get('q') ?? ''
   const [searchInput, setSearchInput] = useState(initialQ)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(() => params.get('code') || null)
 
   useEffect(() => {
     const timer = setTimeout(() => {

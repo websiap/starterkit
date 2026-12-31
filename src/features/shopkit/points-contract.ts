@@ -1,10 +1,121 @@
 // Paket B Stage 1 admin contract (pure: no database, no Hono, no React).
 // Shared by routes/api/admin/shopkit/*, plugin RPCs, and (in Part 2) the admin screens.
 import { MEDIA_KEY, type FieldErrors } from './contract'
+import { dateLabel } from './format'
 
 export const REDEMPTION_CODE = /^RD-[A-Z0-9]{6}$/
 export const REDEMPTION_STATUSES = ['waiting', 'approved', 'done', 'rejected', 'cancelled'] as const
 export type RedemptionStatusParam = (typeof REDEMPTION_STATUSES)[number]
+
+export type RewardUnavailableReason = 'window_closed' | 'year_limit' | 'window_limit' | 'out_of_stock' | 'insufficient_points'
+export type RewardAvailability = {
+  canRedeem: boolean
+  reason: RewardUnavailableReason | null
+  message: string | null
+  missingPoints: number
+}
+
+/**
+ * Single source of truth shared by `/akun/poin` display and `redeemReward` validation.
+ * Priority matches SPEC: schedule closed -> yearly limit -> window limit -> stock -> points.
+ */
+export function rewardAvailability(params: {
+  scheduleMode: 'always' | 'windows'
+  window: { maxPerCustomer: number | null } | null
+  nextWindow: { firstDay: string; lastDay: string } | null
+  yearMax: number
+  yearUsed: number
+  windowUsed: number
+  rewardPoints: number
+  rewardStock: number | null
+  qty: number
+  usable: number
+}): RewardAvailability {
+  if (params.scheduleMode === 'windows' && !params.window) {
+    return {
+      canRedeem: false,
+      reason: 'window_closed',
+      message: params.nextWindow
+        ? `Penukaran dibuka ${dateLabel(params.nextWindow.firstDay)} sampai ${dateLabel(params.nextWindow.lastDay)}.`
+        : 'Belum ada jadwal penukaran yang dibuka.',
+      missingPoints: 0,
+    }
+  }
+  if (params.yearMax > 0 && params.yearUsed >= params.yearMax) {
+    return {
+      canRedeem: false,
+      reason: 'year_limit',
+      message: 'Batas penukaran tahun ini sudah tercapai.',
+      missingPoints: 0,
+    }
+  }
+  if (params.window && params.window.maxPerCustomer !== null && params.windowUsed >= params.window.maxPerCustomer) {
+    return {
+      canRedeem: false,
+      reason: 'window_limit',
+      message: `Kamu sudah menukar ${params.windowUsed} kali di jadwal ini.`,
+      missingPoints: 0,
+    }
+  }
+  if (params.rewardStock !== null && params.rewardStock < params.qty) {
+    return {
+      canRedeem: false,
+      reason: 'out_of_stock',
+      message: 'Stok hadiah ini habis.',
+      missingPoints: 0,
+    }
+  }
+  const needed = params.rewardPoints * params.qty
+  if (params.usable < needed) {
+    return {
+      canRedeem: false,
+      reason: 'insufficient_points',
+      message: 'Poinmu belum cukup untuk hadiah ini.',
+      missingPoints: needed - params.usable,
+    }
+  }
+  return { canRedeem: true, reason: null, message: null, missingPoints: 0 }
+}
+
+/** Validates a customer redemption payload (`POST /api/shopkit/points`). */
+export function parseRedeemPayload(value: unknown): {
+  value: {
+    rewardId: number
+    qty: number
+    seen: number
+    idempotencyKey?: string
+    bankName?: string
+    bankNumber?: string
+    bankOwner?: string
+    addressId?: number
+  }
+} | FieldErrors | null {
+  if (!isRecord(value)) return null
+  const errors: Record<string, string> = {}
+  if (typeof value.rewardId !== 'number' || !Number.isInteger(value.rewardId) || value.rewardId < 1) return null
+  if (typeof value.qty !== 'number' || !Number.isInteger(value.qty) || value.qty < 1 || value.qty > 1000) {
+    errors.qty = 'Jumlah harus bilangan bulat minimal 1.'
+  }
+  if (typeof value.seen !== 'number' || !Number.isInteger(value.seen)) {
+    errors.seen = 'Muat ulang halaman.'
+  }
+  if (value.addressId !== undefined && value.addressId !== null && (typeof value.addressId !== 'number' || !Number.isInteger(value.addressId) || value.addressId < 1)) {
+    errors.addressId = 'Pilih alamat pengiriman.'
+  }
+  if (Object.keys(errors).length) return { errors }
+  return {
+    value: {
+      rewardId: value.rewardId,
+      qty: value.qty as number,
+      seen: value.seen as number,
+      ...(typeof value.idempotencyKey === 'string' && value.idempotencyKey.trim() ? { idempotencyKey: value.idempotencyKey.trim().slice(0, 80) } : {}),
+      ...(typeof value.bankName === 'string' ? { bankName: value.bankName.trim() } : {}),
+      ...(typeof value.bankNumber === 'string' ? { bankNumber: value.bankNumber.trim() } : {}),
+      ...(typeof value.bankOwner === 'string' ? { bankOwner: value.bankOwner.trim() } : {}),
+      ...(typeof value.addressId === 'number' ? { addressId: value.addressId } : {}),
+    },
+  }
+}
 
 export type CountJobProgress = {
   fromDay: string

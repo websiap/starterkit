@@ -20,6 +20,7 @@ const ADDED_AFTER_0_2_0 = [
   'shopkit_0044_points',
   'shopkit_0045_rewards',
   'shopkit_0046_count_pacing',
+  'shopkit_0047_store_points_indexes',
 ] as const
 
 const readRows = (sql: SqlStorage, table: string, orderBy = 'rowid') =>
@@ -292,7 +293,7 @@ const replaySql = (sql: SqlStorage, dump: string) => {
 
 describe('upgrade 0044 -> 0045 (shopkit_point_entries rebuild + backups)', () => {
   it('keeps existing rows, ids, and indexes intact, allows redeem/redeem_return, rejects invalid kinds, and dumps/restores cleanly before and after 0045', async () => {
-    const migs0044 = migrations.filter((m) => m.name !== 'shopkit_0045_rewards')
+    const migs0044 = migrations.slice(0, migrations.findIndex((m) => m.name === 'shopkit_0045_rewards'))
 
     // 1. Pre-0045 database with existing rows in shopkit_point_entries (non-contiguous ids).
     const pre = await runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), async (_instance, { storage }) => {
