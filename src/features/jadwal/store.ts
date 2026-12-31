@@ -15,9 +15,10 @@ type Row = Record<string, SqlStorageValue>
 // Reading.
 
 /** Records in use now, and those out of use that lessons of this term still need. */
-const visible = (kind: 'teacher' | 'subject' | 'room' | 'class') => kind === 'subject'
-  ? 'active = 1 OR id IN (SELECT subject_id FROM jadwal_lessons WHERE term_id = ?)'
-  : `active = 1 OR id IN (SELECT ${kind}_id FROM jadwal_lesson_${kind === 'class' ? 'classes' : `${kind}s`} JOIN jadwal_lessons ON jadwal_lessons.id = lesson_id WHERE term_id = ?)`
+function visible<T extends { id: number; active: number }>(rows: T[], lessons: () => FullLesson[], idsOf: (lesson: FullLesson) => number[]): Omit<T, 'active'>[] {
+  const needed = rows.every(({ active }) => active) ? null : new Set(lessons().flatMap(idsOf))
+  return rows.filter(({ id, active }) => active || needed!.has(id)).map(({ active: _, ...row }) => row)
+}
 
 const grouped = (sql: SqlStorage, query: string, ...params: SqlStorageValue[]) => {
   const map = new Map<number, number[]>()
@@ -25,31 +26,42 @@ const grouped = (sql: SqlStorage, query: string, ...params: SqlStorageValue[]) =
   return map
 }
 
-const parts: { [P in Part]: (sql: SqlStorage, term: number | null) => State[P] } = {
+/** The lessons of a term from their tables. */
+export function lessonsInTables(sql: SqlStorage, term: number | null): FullLesson[] {
+  const link = (kind: string) => grouped(sql, `SELECT lesson_id AS a, ${kind}_id AS b FROM jadwal_lesson_${kind === 'class' ? 'classes' : `${kind}s`} JOIN jadwal_lessons ON jadwal_lessons.id = lesson_id WHERE term_id = ?`, term)
+  const teachers = link('teacher'), classes = link('class'), rooms = link('room')
+  return sql.exec<{ id: number; subject: number; blocks: string; across: number; allRooms: number; fixed: string; note: string }>('SELECT id, subject_id AS subject, blocks, across_break AS across, all_rooms AS allRooms, fixed, note FROM jadwal_lessons WHERE term_id = ? ORDER BY id', term).toArray()
+    .map(({ id, subject, blocks, across, allRooms, fixed, note }) => ({ id, subject, note, blocks: JSON.parse(blocks), fixed: JSON.parse(fixed), acrossBreak: across === 1, allRooms: allRooms === 1, teachers: teachers.get(id) ?? [], classes: classes.get(id) ?? [], rooms: rooms.get(id) ?? [] }))
+}
+/** The same from the row of the term, where `Data.store` puts them. */
+export function readLessons(sql: SqlStorage, term: number | null): FullLesson[] {
+  const kept = sql.exec<{ lessons: string | null }>('SELECT lessons FROM jadwal_terms WHERE id = ?', term).toArray()[0]?.lessons
+  return kept ? JSON.parse(kept) : lessonsInTables(sql, term)
+}
+
+const parts: { [P in Part]: (sql: SqlStorage, term: number | null, lessons: () => FullLesson[]) => State[P] } = {
   terms: sql => sql.exec<{ id: number; name: string; active: number }>('SELECT id, name, active FROM jadwal_terms ORDER BY id').toArray().map(row => ({ ...row, active: row.active === 1 })),
   about: sql => ({ school: getSetting(sql, 'jadwal.school'), city: getSetting(sql, 'jadwal.city'), firstDay: Number(getSetting(sql, 'jadwal.firstDay')), load: getSetting(sql, 'jadwal.load'), sample: getSetting(sql, 'jadwal.sample'), priorities: { classGaps: getSetting(sql, 'jadwal.classGaps') as Priority, teacherGaps: getSetting(sql, 'jadwal.teacherGaps') as Priority, spread: getSetting(sql, 'jadwal.spread') as Priority } }),
   travel: sql => getSetting(sql, 'jadwal.travel'),
   sites: sql => sql.exec<{ id: number; name: string }>('SELECT id, name FROM jadwal_sites ORDER BY id').toArray(),
   bells: sql => sql.exec<{ id: number; name: string; days: string }>('SELECT id, name, days FROM jadwal_bells ORDER BY id').toArray().map(({ id, name, days }) => ({ id, name, days: JSON.parse(days) })),
-  teachers: (sql, term) => {
+  teachers: (sql, _, lessons) => {
     const subjects = grouped(sql, 'SELECT teacher_id AS a, subject_id AS b FROM jadwal_teacher_subjects')
-    return sql.exec<{ id: number; name: string; code: string; maxPerDay: number | null; load: number | null }>(`SELECT id, name, code, max_per_day AS maxPerDay, load FROM jadwal_teachers WHERE ${visible('teacher')} ORDER BY name`, term).toArray().map(row => ({ ...row, subjects: subjects.get(row.id) ?? [] }))
+    return visible(sql.exec<{ id: number; name: string; code: string; maxPerDay: number | null; load: number | null; active: number }>('SELECT id, name, code, max_per_day AS maxPerDay, load, active FROM jadwal_teachers ORDER BY name').toArray(), lessons, lesson => lesson.teachers).map(row => ({ ...row, subjects: subjects.get(row.id) ?? [] }))
   },
-  subjects: (sql, term) => sql.exec<Row>(`SELECT id, name, code, color, teaching, rooms FROM jadwal_subjects WHERE ${visible('subject')} ORDER BY id`, term).toArray().map(row => ({ ...row, rooms: JSON.parse(row.rooms as string) }) as State['subjects'][number]),
-  rooms: (sql, term) => sql.exec<State['rooms'][number]>(`SELECT id, name, code, capacity, site_id AS site FROM jadwal_rooms WHERE ${visible('room')} ORDER BY id`, term).toArray(),
-  classes: (sql, term) => sql.exec<State['classes'][number]>(`SELECT id, name, code, level, bell_id AS bell, room_id AS room, site_id AS site, teacher_id AS teacher FROM jadwal_classes WHERE ${visible('class')} ORDER BY id`, term).toArray(),
+  subjects: (sql, _, lessons) => visible(sql.exec<Omit<State['subjects'][number], 'rooms'> & { rooms: string; active: number }>('SELECT id, name, code, color, teaching, rooms, active FROM jadwal_subjects ORDER BY id').toArray(), lessons, lesson => [lesson.subject]).map(row => ({ ...row, rooms: JSON.parse(row.rooms) })),
+  rooms: (sql, _, lessons) => visible(sql.exec<State['rooms'][number] & { active: number }>('SELECT id, name, code, capacity, site_id AS site, active FROM jadwal_rooms ORDER BY id').toArray(), lessons, lesson => lesson.rooms),
+  classes: (sql, _, lessons) => visible(sql.exec<State['classes'][number] & { active: number }>('SELECT id, name, code, level, bell_id AS bell, room_id AS room, site_id AS site, teacher_id AS teacher, active FROM jadwal_classes ORDER BY id').toArray(), lessons, lesson => lesson.classes),
   times: (sql, term) => sql.exec<{ kind: OwnerKind; id: number; marks: string }>('SELECT owner_kind AS kind, owner_id AS id, marks FROM jadwal_times WHERE term_id = ?', term).toArray().map(row => ({ ...row, marks: JSON.parse(row.marks) })),
   drafts: (sql, term) => sql.exec<State['drafts'][number]>('SELECT id, name, status, revision, created_at AS createdAt, published_at AS publishedAt FROM jadwal_drafts WHERE term_id = ? ORDER BY id DESC', term).toArray(),
   link: sql => readLink(sql),
-  lessons: (sql, term) => {
-    const link = (kind: string) => grouped(sql, `SELECT lesson_id AS a, ${kind}_id AS b FROM jadwal_lesson_${kind === 'class' ? 'classes' : `${kind}s`} JOIN jadwal_lessons ON jadwal_lessons.id = lesson_id WHERE term_id = ?`, term)
-    const teachers = link('teacher'), classes = link('class'), rooms = link('room')
-    return sql.exec<{ id: number; subject: number; blocks: string; across: number; allRooms: number; fixed: string; note: string }>('SELECT id, subject_id AS subject, blocks, across_break AS across, all_rooms AS allRooms, fixed, note FROM jadwal_lessons WHERE term_id = ? ORDER BY id', term).toArray()
-      .map(({ id, subject, blocks, across, allRooms, fixed, note }) => ({ id, subject, note, blocks: JSON.parse(blocks), fixed: JSON.parse(fixed), acrossBreak: across === 1, allRooms: allRooms === 1, teachers: teachers.get(id) ?? [], classes: classes.get(id) ?? [], rooms: rooms.get(id) ?? [] }))
-  },
+  lessons: (_, __, lessons) => lessons(),
 }
 export const PARTS = Object.keys(parts) as Part[]
-export const pick = (sql: SqlStorage, term: number | null, names: Part[]) => Object.fromEntries(names.map(name => [name, parts[name](sql, term)])) as Partial<State>
+export function pick(sql: SqlStorage, term: number | null, names: Part[], known?: FullLesson[]): Partial<State> {
+  const lessons = () => known ??= readLessons(sql, term)
+  return Object.fromEntries(names.map(name => [name, parts[name](sql, term, lessons)]))
+}
 
 export const activeTerm = (sql: SqlStorage) => sql.exec<{ id: number }>('SELECT id FROM jadwal_terms WHERE active = 1').toArray()[0]?.id ?? null
 export const termExists = (sql: SqlStorage, id: number) => sql.exec('SELECT id FROM jadwal_terms WHERE id = ?', id).toArray().length > 0
@@ -104,9 +116,11 @@ export class Data {
 
   private kept: FullLesson[] | null = null
   /** The lessons of the term, read once and kept in step with every change. Each change makes a new list. */
-  get lessons() { return this.kept ??= parts.lessons(this.sql, this.term) }
+  get lessons() { return this.kept ??= readLessons(this.sql, this.term) }
   private keep(list: FullLesson[]) { this.kept = list; this.touch('lessons') }
-  read<P extends Part>(...names: P[]) { return pick(this.sql, this.term, names) as Pick<State, P> }
+  /** Ends a change: puts the lessons, when they changed, in the row that they are read from. */
+  store() { if (this.touched.has('lessons')) this.run('UPDATE jadwal_terms SET lessons = ? WHERE id = ?', JSON.stringify(this.lessons), this.term) }
+  read<P extends Part>(...names: P[]) { return pick(this.sql, this.term, names, this.kept ?? undefined) as Pick<State, P> }
   rows<T extends Row>(query: string, ...params: SqlStorageValue[]) { return this.sql.exec<T>(query, ...params).toArray() }
   run(query: string, ...params: SqlStorageValue[]) { this.sql.exec(query, ...params) }
 
@@ -299,11 +313,12 @@ export class Data {
   setting(key: string, value: unknown) { putSetting(this.sql, key, value, this.actor); this.touch(key === 'jadwal.travel' ? 'travel' : 'about') }
 
   /** The changed parts, to answer. */
-  answer(): Partial<State> { return { ...pick(this.sql, this.term, this.touchedParts.filter(part => part !== 'lessons')), ...(this.touched.has('lessons') ? { lessons: this.lessons } : {}) } }
+  answer(): Partial<State> { return pick(this.sql, this.term, this.touchedParts, this.kept ?? undefined) }
 
   /** Empties the school: everything but the terms and the settings. */
   empty() {
     for (const table of ['drafts', 'times', 'lessons', 'classes', 'teachers', 'subjects', 'rooms', 'sites', 'bells']) this.run(`DELETE FROM jadwal_${table}`)
+    this.run('UPDATE jadwal_terms SET lessons = NULL')
     this.kept = []
     this.setting('jadwal.sample', false)
     this.touch(...PARTS)

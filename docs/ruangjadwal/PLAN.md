@@ -1,6 +1,6 @@
 # RuangJadwal: build plan
 
-Status: phase 7 done, phase 8 next (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phases 1 to 8 done, the first version is complete and not deployed; phase 9 waits for use (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
@@ -115,7 +115,7 @@ Exit: a published timetable goes to paper and to Excel. Tests: TC-25, TC-26.
 
 ### 8. Whole-app check
 
-- [ ] One flow in the browser from `/setup` to the printed page; backup and restore with the app's tables; rows read and written measured against the Free Plan.
+- [x] One flow in the browser from `/setup` to the printed page; backup and restore with the app's tables; rows read and written measured against the Free Plan.
 
 Exit: every TC of SPEC has a passing test or a dated browser check in the log. Tests: none new.
 
@@ -151,3 +151,4 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-31: phase 5 done: `board.ts` (places, swapping, recap), `saveDraft` with a revision, and the page `/app/papan`. TC-17, TC-18, TC-29, and the draft part of TC-19 have tests; on generated schools nothing the board offers makes a conflict. Dragging has its own small code instead of `@dnd-kit` (SPEC 1, Reuse). TC-24 checked in a browser: by mouse and by keyboard at 1366 px, by tapping at 360 px; also a save without a network, a draft and data changed elsewhere, and leaving within two seconds. Production build with 40 classes and 960 cards: opens in 0.3 s and shows a choice or a move in 0.02 s; with the processor six times slower 1.8 s and at most 0.2 s.
 - 2026-12-31: phase 6 done: `publishDraft` with a copy of the data, the page `/app/jadwal` (published, drafts, archive, comparing), published timetables on the board to look at, and `/j/<code>`. TC-01, TC-19 to TC-22 have tests. Checked in a browser at 1366 and 360 px: publishing with blocks missing and with a clash, the archive back to a draft, the link off, on, and renewed, a member, dark mode; the board's checks of phase 5 again. Production build with 40 classes: the public page is 9 kB compressed besides scripts and styles, 34 ms on the server for the first visit and about 11 ms after it, and opens in 0.6 s on a phone with the processor six times slower.
 - 2026-12-31: phase 7 done: the page `/app/jadwal/cetak` (one A4 page per class, teacher, or room; a large table of all classes with a page of codes) and an Excel file made in the browser, both from the board, the list of timetables, and the dialog after publishing. TC-26 has tests. TC-25 checked by printing to PDF and counting: 6 classes give 6 pages and 40 classes 40, also with 20 periods a day, and nothing is cut off; the large table of 40 classes takes 6 pages and one of codes. Checked in a browser at 1366 and 360 px, also a draft with blocks missing, without colour, and in dark mode. The Excel files were read back as XML, not opened in Excel itself.
+- 2026-12-31: phase 8 done. One flow on two empty production builds, at 1366 and 360 px: `/setup`, first run without the sample, the six steps with an `.xlsx` import, generating (TC-34), a second term, publishing with lessons without a teacher, the public link on a phone, printing (pages counted, TC-25), Excel, and a backup. The backups were loaded into `sqlite3` without errors and had the same data, also one of 40 classes from before the third migration; TC-36 does it in tests. Measured with 40 classes: opening a page and every save of the board read 6,480 rows, so about 770 of them would have used up the Free Plan's day. The lessons of a term are now kept in one row (third migration): 520 rows, about 9,500 a day (TC-37). Copying a term writes 6,300 rows of 100,000. On a computer, saving the board of 40 classes takes 10 to 16 ms of calculation; Cloudflare's documentation gives a Durable Object 30 s. `spec-interactive.html` taken out: the app replaces it.

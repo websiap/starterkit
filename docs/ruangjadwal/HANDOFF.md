@@ -5,14 +5,16 @@ Rewrite this file (replace, do not append) at the end of every session and whene
 ## Where the work stands (2026-12-31)
 
 - Repository and branch: `usecase/ruangjadwal`, not pushed (the starter's repository is public; push only when the user agrees).
-- Current goal: `PLAN.md` phase 8, the whole app from `/setup` to print. Phase 7 is done: any timetable goes to paper and to Excel.
+- Current goal: none open. Phases 1 to 8 of `PLAN.md` are done: the first version is complete, and was never deployed.
 - Uncommitted or half-done: nothing.
-- Checks: `bun run check` and `bun run test` pass; browser checks of printing (pages counted in the PDF) and Excel at 1366 and 360 px (2026-12-31). On a busy machine the suite has tests that pass the limit of 5 seconds; run those files again with `--maxWorkers=2` before looking for a fault.
+- Checks: `bun run check` and `bun run test` pass; the whole flow from `/setup` to paper and a backup, in a production build at 1366 and 360 px (2026-12-31). On a busy machine the suite has tests that pass the limit of 5 seconds; run those files again with `--maxWorkers=2` before looking for a fault.
 
 ## Next
 
-1. Phase 8 (`PLAN.md`): one run from `/setup` to print, backup and restore with the app's tables, and the rows read and written against the Free Plan. Open an exported file in Excel or LibreOffice once; here it was only read back as XML.
-2. `spec-interactive.html` still shows the SPEC of 2026-12-30; bring it up to date or take it out.
+1. The user decides: deploy a trial for one school (`bun run deploy`; not without being asked), then phase 9 (subject rules) after some use.
+2. To look at on the first deploy: CPU time in Cloudflare's logs for `saveDraft` and `publishDraft`, and rows read a day.
+3. Open an exported file once in Excel or LibreOffice, and print once on paper; here the file was read back as XML and the pages as PDF.
+4. An idea for phase 9 from the last check: no rule spreads the hours of a class evenly over the week, so a class with many free periods can get a day of 2 and a day of 6.
 
 ## What exists
 
@@ -39,7 +41,8 @@ In `src/features/jadwal/`:
 - Cards and places on the board have no handlers: the board reads `data-b` (block) and `data-s` (spot) from the page. A place must lie above the chosen card, because moving it by one period puts the place on the card itself.
 - What the public link shows is kept in memory (`readPublished` in `store.ts`). A change that touches `terms` or `link` forgets it; a new change of what is published must touch one of them.
 - Publishing raises `revision`, so the page reads the timetable again with its `snapshot` (`draftKey` has the revision).
-- A save of the board reads the whole term on the server; measure it against the Free Plan in phase 8.
+- A term's lessons are read from `jadwal_terms.lessons`, written by `Data.store()` at the end of a change. Change lessons only through `Data`; `state()` of `testing/app.ts` compares the row with the tables in every test. `usage.test.ts` guards what a page costs.
+- A backup file is for `sqlite3`. A Durable Object takes at most 100 KB per statement and cannot turn foreign keys off, so loading one there needs the way of `backup.test.ts`, and a published timetable of 40 classes (165 KB in one statement) needs parameters. After a mistake, use Cloudflare's point-in-time recovery (30 days).
 - Empty periods of a class can be forced by the data: sections between breaks of an odd length need single periods. Cek data does not say so yet.
 - Solver timing: `bun src/features/jadwal/testing/bench.ts`, on a quiet machine (with the test suite beside it, it takes about four times as long).
 - Choices made in `rules.ts` where SPEC is silent: only an entry of kind `other` is a break, not an unlabelled gap; a lesson without its own rooms stores `room: null` and follows its class's home room; an empty first period counts as a gap of the class, one marked "Tidak bisa" does not.

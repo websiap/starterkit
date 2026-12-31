@@ -136,4 +136,10 @@ ALTER TABLE jadwal_classes ADD COLUMN teacher_id INTEGER REFERENCES jadwal_teach
 ALTER TABLE jadwal_classes ADD COLUMN site_id INTEGER REFERENCES jadwal_sites(id);
 ALTER TABLE jadwal_lessons ADD COLUMN all_rooms INTEGER NOT NULL DEFAULT 0 CHECK(all_rooms IN (0, 1));
 ALTER TABLE jadwal_lessons ADD COLUMN fixed TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(fixed));`,
+}, {
+  // The lessons of a term as one JSON value (`FullLesson[]`), written with every change of them. Reading them from their
+  // four tables takes 6,000 rows at 40 classes, on every page and every save of the board; the Free Plan has 5 million a
+  // day. The tables stay the truth: null means read them.
+  name: 'jadwal_0003_lessons_in_one_row',
+  sql: 'ALTER TABLE jadwal_terms ADD COLUMN lessons TEXT CHECK(lessons IS NULL OR json_valid(lessons));',
 }]

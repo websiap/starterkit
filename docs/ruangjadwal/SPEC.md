@@ -4,7 +4,7 @@ Status: approved by the user on 2026-12-30 (this document, not the build); chang
 
 RuangJadwal makes a school's weekly lesson timetable. The person in charge enters teachers, classes, subjects, rooms, and who teaches what; the app places every lesson without clashes, and the rest is finished by hand on a board. One deploy serves one school. The way of working follows aSc Timetables (behaviour only: never its code, text, or images). The rules come from the timetable workspace of Absensi Santri; its code is not ported, because its solver never moves a lesson once placed and ignores rooms and subject rules.
 
-Companions: [`spec-interactive.html`](spec-interactive.html) (overview and rule simulator) and [`prototypes/`](prototypes/index.html) (screens). This file wins on any disagreement. Build order: [`PLAN.md`](PLAN.md).
+Companion: [`prototypes/`](prototypes/index.html) (screens). This file wins on any disagreement. Build order: [`PLAN.md`](PLAN.md).
 
 ## 1. Scope
 
@@ -21,7 +21,7 @@ In scope, first version:
 
 Second version: subject rules (section 13).
 
-Sized for **40 classes, 80 teachers, and 10 periods a day** on the Cloudflare Free Plan. Hard limits: 100 classes, 200 teachers, 100 subjects, 100 rooms, 1,500 lessons per term, 30 drafts per term.
+Sized for **40 classes, 80 teachers, and 10 periods a day** on the Cloudflare Free Plan. Hard limits: 100 classes, 200 teachers, 100 subjects, 100 rooms, 1,500 lessons per term, 30 drafts per term. The Free Plan allows 5 million rows read and 100,000 written a day in the whole account; over it, the app stops until 00:00 UTC, so what a page costs is tested (TC-37).
 
 The UI is in Indonesian (`id-ID`).
 
@@ -71,6 +71,8 @@ Ids are integers. `created_at` and `updated_at` are ISO strings in UTC. Times of
 ### `jadwal_terms`
 
 `id`, `name` UNIQUE (1–60, "2026/2027 Ganjil"), `active` (exactly one is), `created_at`.
+
+`lessons` has the term's lessons as one JSON value, written in the same transaction as every change of them, so that a page or a save of the board reads them in one row instead of 6,000. The tables below stay the truth; null means read them.
 
 ### `jadwal_bells` (UI: Pola jam)
 
@@ -344,5 +346,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-33 | A result, a draft, and publishing name the lessons without a teacher; an activity is not counted |
 | TC-34 | Browser: an empty school gets a timetable on the guided page alone, at desktop width and at 360 px |
 | TC-35 | H9: exactly the time to change site is enough, one minute less is not, before and after the other lesson; a break counts; without sites nothing changes; a solver result never breaks it |
+| TC-36 | A full backup loaded into an empty database shows the same terms, drafts, and published timetable, and work goes on in it |
+| TC-37 | With 40 classes, opening a page, saving the board, publishing, and changing hours each read fewer than 700 rows; saving the board writes one |
 
 Plus: `bun run check` and `bun run test` pass, and each page works at desktop width and at 360 px (the board of all classes needs a wide screen; phones get the view of one class, teacher, or room).

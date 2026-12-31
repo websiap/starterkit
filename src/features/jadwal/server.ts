@@ -50,6 +50,7 @@ const changes: { [C in Exclude<Change, 'start'>]: (data: Data, input: Input<C>) 
         const own = { ...lesson, id: null, teachers: lesson.teachers.filter(x => teachers.has(x)), classes: lesson.classes.filter(x => classes.has(x)), rooms: lesson.rooms.filter(x => rooms.has(x)) }
         if (own.classes.length && subjects.has(lesson.subject)) to.putLesson(own)
       }
+      to.store()
       for (const [kind, ids] of [['teacher', teachers], ['class', classes], ['subject', subjects], ['room', rooms]] as const) {
         data.run('INSERT INTO jadwal_times (term_id, owner_kind, owner_id, marks) SELECT ?, owner_kind, owner_id, marks FROM jadwal_times WHERE term_id = ? AND owner_kind = ? AND owner_id IN (SELECT value FROM json_each(?))', id, copyFrom, kind, JSON.stringify([...ids]))
       }
@@ -337,6 +338,7 @@ export function change<C extends Change>(storage: Storage, actor: number, term: 
       const run = changes[name as Exclude<Change, 'start'>] as (data: Data, input: unknown) => unknown
       const result = run(data, input) ?? null
       if (name === 'importRows' && !(input as Input<'importRows'>).commit) throw new Undo({ state: {}, result })
+      data.store()
       shows = data.has('terms', 'link')
       return { state: data.answer(), result } as Answer<C>
     })
@@ -358,5 +360,6 @@ function start(sql: SqlStorage, actor: number, { school, city, firstDay, term, s
   const data = new Data(sql, id, actor)
   data.setting('jadwal.school', school); data.setting('jadwal.city', city); data.setting('jadwal.firstDay', String(firstDay))
   if (sample) { fillSample(data); data.setting('jadwal.sample', true) } else addDefaultBell(data)
+  data.store()
   return { state: readState(sql, id)!, result: null }
 }

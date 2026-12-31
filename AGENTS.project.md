@@ -6,7 +6,7 @@ Rules for agents working on `ruangjadwal`, on top of `AGENTS.md` (which comes fr
 
 1. `docs/ruangjadwal/HANDOFF.md`: where the work stands and what is next.
 2. This file.
-3. `docs/ruangjadwal/SPEC.md`: what the app does. It wins over the prototypes and `spec-interactive.html`.
+3. `docs/ruangjadwal/SPEC.md`: what the app does. It wins over the prototypes.
 4. `docs/ruangjadwal/PLAN.md`: build order, step status, and the log.
 
 ## Reference product
@@ -40,7 +40,7 @@ One name per concept, in code and in the UI.
 - The solver runs in a Web Worker in the browser, never in the Worker or the Durable Object.
 - Never commit real names of teachers or students; test data is generated.
 - A rule that reads then writes runs inside one `write(...)`, with no `await` between the check and the write.
-- Prototypes (`docs/ruangjadwal/prototypes/`) and `spec-interactive.html` are in Indonesian, like the UI. They show intent; they are not the source of truth.
+- Prototypes (`docs/ruangjadwal/prototypes/`) are in Indonesian, like the UI. They show intent; they are not the source of truth.
 - Rewrite `docs/ruangjadwal/HANDOFF.md` at the end of every session, in the same commit as the work.
 
 ## Development
