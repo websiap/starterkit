@@ -22,7 +22,38 @@ export const HISTORY_RETENTION_DAYS = 30
 export const HISTORY_RETENTION_SECONDS = HISTORY_RETENTION_DAYS * 24 * 60 * 60
 export const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const DOWN_AFTER_MS = 3 * 60_000
+export const CONTAINER_TIMEOUT_MS = 10_000
 export const DEFAULT_AGENT_PORT = 45876
+
+export const CONTAINER_ERRORS = {
+  disconnected: 'Server sedang tidak tersambung.',
+  timeout: 'Agent tidak menjawab. Coba lagi.',
+} as const
+
+export type ContainerView = {
+  id: string
+  name: string
+  image: string
+  status: string
+  health: number
+  cpu: number
+  mem: number
+}
+
+export type ContainersResponse = {
+  containers: ContainerView[]
+}
+
+export type FetchContainersResult =
+  | { ok: true; containers: ContainerView[] }
+  | { ok: false; error: 'disconnected' | 'timeout'; message: string }
+
+export function containerHealthLabel(health: number): string {
+  if (health === 2) return 'Sehat'
+  if (health === 3) return 'Tidak sehat'
+  if (health === 1) return 'Memulai'
+  return '-'
+}
 
 export type HistoryRange = '24h' | '7d' | '30d'
 

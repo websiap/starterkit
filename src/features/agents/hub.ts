@@ -11,6 +11,8 @@ import {
   bucketStart,
   bucketToFlushRow,
   CLOSE,
+  CONTAINER_ERRORS,
+  CONTAINER_TIMEOUT_MS,
   decodeAgentResponse,
   DEFAULT_DATA_CACHE_TIME_MS,
   DOWN_AFTER_MS,
@@ -26,7 +28,9 @@ import {
   serverTag,
   summarizeReport,
   type BucketSums,
+  type ContainerView,
   type DecodedFingerprint,
+  type FetchContainersResult,
   type HistoryFlushRow,
   type HubSummary,
 } from './contract'
@@ -148,6 +152,10 @@ function shortError(message: string): string {
   return message.slice(0, 120)
 }
 
+function round2Num(n: number): number {
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
+}
+
 function saveAttachment(socket: WebSocket, attachment: AgentAttachment): number {
   let candidate: AgentAttachment = attachment.err
     ? { ...attachment, err: shortError(attachment.err) }
@@ -202,6 +210,22 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
   // Cold-start flag only: resets to false on every deploy/restart/eviction so the next alarm
   // or status read reconciles any `up` server in Db whose socket vanished without a close event.
   private reconciled = false
+  // Transient per-request waiters for on-demand container fetches (scoped to one active RPC call;
+  // nothing relies on this surviving hibernation between requests).
+  private containerWaiters = new Map<string, {
+    systemId: number
+    resolve: (result: FetchContainersResult) => void
+    timer: ReturnType<typeof setTimeout>
+  }>()
+
+  private rejectContainerWaiters(systemId: number, result: FetchContainersResult): void {
+    for (const [key, waiter] of this.containerWaiters.entries()) {
+      if (waiter.systemId !== systemId) continue
+      clearTimeout(waiter.timer)
+      this.containerWaiters.delete(key)
+      waiter.resolve(result)
+    }
+  }
 
   private activeSockets(tag = AGENT_TAG): Array<{ socket: WebSocket; att: AgentAttachment }> {
     const out: Array<{ socket: WebSocket; att: AgentAttachment }> = []
@@ -217,6 +241,11 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
   }
 
   private closeSocketsFor(systemId: number, code: number, reason: string): void {
+    this.rejectContainerWaiters(systemId, {
+      ok: false,
+      error: 'disconnected',
+      message: CONTAINER_ERRORS.disconnected,
+    })
     for (const socket of this.ctx.getWebSockets(serverTag(systemId))) {
       const att = attachmentOf(socket)
       if (att && !att.end) saveAttachment(socket, { ...att, end: true })
@@ -553,6 +582,39 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     return sent ? { sent: true, id } : { sent: false }
   }
 
+  /**
+   * Fetches the server's current Docker containers directly from its connected agent on demand.
+   * Waits up to 10 seconds; containers are never stored in Db or socket attachments.
+   */
+  async fetchContainers(systemId: number, timeoutMs = CONTAINER_TIMEOUT_MS): Promise<FetchContainersResult> {
+    const active = this.activeSocketFor(systemId)
+    if (!active || !active.att.ok) {
+      return { ok: false, error: 'disconnected', message: CONTAINER_ERRORS.disconnected }
+    }
+    const { socket, att } = active
+    const id = att.nid
+    const key = `${systemId}:${id}`
+    const waitMs = Math.max(50, Math.min(timeoutMs, CONTAINER_TIMEOUT_MS))
+
+    saveAttachment(socket, { ...att, nid: id + 1 })
+
+    return new Promise<FetchContainersResult>(resolve => {
+      const timer = setTimeout(() => {
+        this.containerWaiters.delete(key)
+        resolve({ ok: false, error: 'timeout', message: CONTAINER_ERRORS.timeout })
+      }, waitMs)
+
+      this.containerWaiters.set(key, { systemId, resolve, timer })
+
+      const sent = this.sendBinary(socket, encodeGetDataRequest({ cacheTimeMs: DEFAULT_DATA_CACHE_TIME_MS, includeDetails: false }, id))
+      if (!sent) {
+        clearTimeout(timer)
+        this.containerWaiters.delete(key)
+        resolve({ ok: false, error: 'disconnected', message: CONTAINER_ERRORS.disconnected })
+      }
+    })
+  }
+
   async disconnectSystem(systemId: number, reason = 'Disconnected by admin', options?: { dropBuckets?: boolean }): Promise<void> {
     if (options?.dropBuckets) {
       await this.dropBucketsFor(systemId)
@@ -704,10 +766,28 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
 
     // GetData response: update attachment only (zero Db writes per steady-state poll).
     if (att.ok && decoded.systemData) {
+      const waiterKey = decoded.id !== undefined ? `${att.s}:${decoded.id}` : null
+      const waiter = waiterKey ? this.containerWaiters.get(waiterKey) : undefined
+      if (waiter && waiterKey) {
+        clearTimeout(waiter.timer)
+        this.containerWaiters.delete(waiterKey)
+        const containers: ContainerView[] = decoded.systemData.containers.map(c => ({
+          id: c.id,
+          name: c.name,
+          image: c.image,
+          status: c.status,
+          health: c.health,
+          cpu: round2Num(c.cpu),
+          mem: round2Num(c.mem),
+        }))
+        waiter.resolve({ ok: true, containers })
+      }
+
       const summary = summarizeReport(decoded.systemData, payloadBytes, nowIso)
       const currentBucket = bucketStart(now)
-      const rolledOverBucket = att.bkt && att.bkt.n > 0 && att.bkt.b < currentBucket ? att.bkt : null
-      const bkt = addSampleToBucket(rolledOverBucket ? null : att.bkt, decoded.systemData, now)
+      // Do not skew the 10-minute bucket average on ad-hoc container refreshes.
+      const rolledOverBucket = !waiter && att.bkt && att.bkt.n > 0 && att.bkt.b < currentBucket ? att.bkt : null
+      const bkt = waiter ? att.bkt : addSampleToBucket(rolledOverBucket ? null : att.bkt, decoded.systemData, now)
       const wasMarkedDown = Boolean(att.dn)
       const { err: _cleared, ...withoutErr } = att
       saveAttachment(socket, {
@@ -799,6 +879,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
   override async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
     const att = attachmentOf(socket)
     if (att && !att.end) {
+      this.rejectContainerWaiters(att.s, { ok: false, error: 'disconnected', message: CONTAINER_ERRORS.disconnected })
       saveAttachment(socket, { ...att, end: true })
       if (att.bkt && att.bkt.n > 0) {
         await this.stageBucket(att.s, att.bkt, att.lr)
@@ -815,6 +896,7 @@ export class AgentHub extends DurableObject<Cloudflare.Env> {
     const att = attachmentOf(socket)
     const msg = error instanceof Error ? error.message : String(error)
     if (att && !att.end) {
+      this.rejectContainerWaiters(att.s, { ok: false, error: 'disconnected', message: CONTAINER_ERRORS.disconnected })
       saveAttachment(socket, { ...att, end: true, err: msg })
       if (att.bkt && att.bkt.n > 0) {
         await this.stageBucket(att.s, att.bkt, att.lr)

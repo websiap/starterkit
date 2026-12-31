@@ -22,6 +22,7 @@ import {
   formatUptime,
   statusMeta,
 } from './format'
+import { ContainersSection } from './ContainersSection'
 import { LineChart } from './LineChart'
 
 const RANGE_OPTIONS: HistoryRange[] = ['24h', '7d', '30d']
@@ -186,5 +187,7 @@ export default function ServerDetailPage() {
         />
       </div>
     </section>
+
+    <ContainersSection serverId={String(server.id)} />
   </div>
 }

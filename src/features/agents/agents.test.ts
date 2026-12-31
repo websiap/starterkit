@@ -14,6 +14,7 @@ import {
   BUCKET_SECONDS,
   bucketStart,
   CLOSE,
+  CONTAINER_ERRORS,
   dockerComposeYaml,
   DOWN_AFTER_MS,
   HANDSHAKE_TIMEOUT_MS,
@@ -27,6 +28,7 @@ import {
   SERVER_ERRORS,
   serverTag,
   type DecodedCombinedData,
+  type ContainersResponse,
   type ServerCredentialsResponse,
   type ServerDetailResponse,
   type ServerListResponse,
@@ -635,17 +637,21 @@ describe('TC-08: summary and running 10-minute bucket sums survive hibernation i
       ld: 2,
     })
 
-    // Confirm socket tags and attachment hold everything (only the cold-start `reconciled` flag lives on AgentHub).
+    // Confirm socket tags and attachment hold everything (no cached data fields on AgentHub;
+    // only the cold-start `reconciled` flag and empty transient `containerWaiters` map exist).
     const inspected = await runInDurableObject(mainHub(), (instance, state) => {
       const sockets = state.getWebSockets(AGENT_TAG)
       const tags = state.getTags(sockets[0]!)
       const att = sockets[0]!.deserializeAttachment() as Record<string, unknown>
-      const keys = Object.keys(instance as unknown as Record<string, unknown>).filter(k => k !== 'ctx' && k !== 'env')
-      return { socketCount: sockets.length, tags, att, ownDataKeys: keys }
+      const rec = instance as unknown as Record<string, unknown>
+      const keys = Object.keys(rec).filter(k => k !== 'ctx' && k !== 'env').sort()
+      const waitersSize = (rec.containerWaiters as Map<string, unknown>).size
+      return { socketCount: sockets.length, tags, att, ownDataKeys: keys, waitersSize }
     })
     expect(inspected.socketCount).toBe(1)
     expect(inspected.tags).toEqual([AGENT_TAG, serverTag(srv.system.id)])
-    expect(inspected.ownDataKeys).toEqual(['reconciled'])
+    expect(inspected.ownDataKeys).toEqual(['containerWaiters', 'reconciled'])
+    expect(inspected.waitersSize).toBe(0)
     expect(inspected.att.sum).toEqual(second.summary)
     expect(inspected.att.bkt).toEqual(second.bucket)
 
@@ -1200,5 +1206,77 @@ describe('TC-13: backup includes hub key and servers, excludes agents_history ro
     expect(dump).toContain('INSERT INTO "agents_hub_keys"')
     expect(dump).toContain('INSERT INTO "agents_systems"')
     expect(dump).toContain('Backup Node')
+  })
+})
+
+describe('TC-12: on-demand Docker containers via AgentHub', () => {
+  it('returns live containers without storing them, enforces admin access, and returns exact disconnected & timeout messages', async () => {
+    const { cookie: adminCookie } = await bootstrapAdmin()
+    const memberCookie = await accountSession(adminCookie, 'pegawai2', 'member')
+    const res = await call('/api/admin/servers', { method: 'POST', cookie: adminCookie, body: { name: 'Docker Host' } })
+    const created = await res.json<ServerCredentialsResponse>()
+
+    // Access control & missing server
+    expect((await call(`/api/admin/servers/${created.server.id}/containers`)).status).toBe(401)
+    expect((await call(`/api/admin/servers/${created.server.id}/containers`, { cookie: memberCookie })).status).toBe(403)
+    expect((await call('/api/admin/servers/99999/containers', { cookie: adminCookie })).status).toBe(404)
+
+    // Disconnected agent answers with exact SPEC message.
+    const disc = await call(`/api/admin/servers/${created.server.id}/containers`, { cookie: adminCookie })
+    expect(disc.status).toBe(503)
+    expect(await disc.json()).toEqual({ error: CONTAINER_ERRORS.disconnected })
+
+    // Connect agent and answer the on-demand container fetch with 2 containers.
+    const conn = await connectAndVerifyAgent(created.token, 'fp-docker', { hostname: 'docker-host' })
+    await waitForStatus(created.server.id, s => s.reportCount >= 1 && s.factsSynced)
+
+    const reqPromise = nextBinaryMessage(conn.ws)
+    const apiPromise = call(`/api/admin/servers/${created.server.id}/containers`, { cookie: adminCookie })
+    const req = decodeCbor(await reqPromise) as Map<unknown, unknown>
+    expect(req.get(0)).toBe(ACTION.GetData)
+    const reqId = req.get(2) as number
+
+    const containersPayload = encodeCbor(new Map<number, unknown>([
+      [0, reqId],
+      [1, new Map<number, unknown>([
+        [0, new Map<number, unknown>([[0, 10], [4, 25], [11, 40], [28, [0.5, 0.4, 0.3]]])],
+        [1, new Map<number, unknown>([[5, 999], [6, 10], [7, 25], [8, 40], [10, '0.22.0'], [19, [0.5, 0.4, 0.3]]])],
+        [2, [
+          new Map<number, unknown>([[0, 'nginx'], [1, 1.25], [2, 64.5], [5, 2], [6, 'Up 3 hours (healthy)'], [7, 'c1'], [8, 'nginx:alpine']]),
+          new Map<number, unknown>([[0, 'worker'], [1, 3.5], [2, 256.2], [5, 3], [6, 'Up 10 min (unhealthy)'], [7, 'c2'], [8, 'app:latest']]),
+        ]],
+      ])],
+    ]))
+    conn.ws.send(containersPayload)
+
+    const okRes = await apiPromise
+    expect(okRes.status).toBe(200)
+    const body = await okRes.json<ContainersResponse>()
+    expect(body.containers).toEqual([
+      { id: 'c1', name: 'nginx', image: 'nginx:alpine', status: 'Up 3 hours (healthy)', health: 2, cpu: 1.25, mem: 64.5 },
+      { id: 'c2', name: 'worker', image: 'app:latest', status: 'Up 10 min (unhealthy)', health: 3, cpu: 3.5, mem: 256.2 },
+    ])
+
+    // Containers are NOT persisted in Db or socket attachment.
+    const dbDump = JSON.stringify(await database(env).agentsFindSystemById(created.server.id))
+    expect(dbDump).not.toContain('nginx:alpine')
+    const attDump = await runInDurableObject(mainHub(), (_, state) =>
+      JSON.stringify(state.getWebSockets(serverTag(created.server.id))[0]!.deserializeAttachment()),
+    )
+    expect(attDump).not.toContain('nginx:alpine')
+
+    // Silent agent times out with exact SPEC message.
+    const silentReqPromise = nextBinaryMessage(conn.ws)
+    const timedOut = await mainHub().fetchContainers(created.server.id, 100)
+    await silentReqPromise
+    expect(timedOut).toEqual({ ok: false, error: 'timeout', message: CONTAINER_ERRORS.timeout })
+
+    // No leaked waiter entries after timeout.
+    const remainingWaiters = await runInDurableObject(mainHub(), instance =>
+      ((instance as unknown as { containerWaiters: Map<string, unknown> }).containerWaiters).size,
+    )
+    expect(remainingWaiters).toBe(0)
+
+    conn.ws.close(1000, 'done')
   })
 })
