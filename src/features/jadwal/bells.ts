@@ -1,5 +1,6 @@
 // A bell pattern is stored as the clock times of every day. People think of it as a few numbers: when it starts, how
 // long a period is, how many periods each day has, and the breaks. These go from the one to the other and back.
+import { LIMITS } from './contract'
 import type { BellEntry } from './rules'
 
 export type Break = { after: number; minutes: number; label: string }
@@ -42,4 +43,19 @@ export function planOf(days: Record<number, BellEntry[]>): Plan {
   if (!usual) return { ...NEW_BELL, minutes, counts: Array<number>(7).fill(0) }
   const own = shapes.filter(day => day.count && !fits(usual, day)).map(({ day, start, breaks }) => [day, { start, breaks }])
   return { start: usual.start, breaks: usual.breaks, minutes, counts: shapes.map(({ count }) => count), own: Object.fromEntries(own) }
+}
+
+/** What the server would refuse in a plan, for the person who changed it. */
+export function planProblem(plan: Plan): string | null {
+  const days = Object.values(daysOf(plan))
+  if (days.some(list => list.length > LIMITS.entries)) return `Paling banyak ${LIMITS.entries} jam dan istirahat dalam sehari.`
+  if (days.some(list => (list.at(-1)?.end ?? 0) > 1440)) return 'Jam terakhir selesai lewat tengah malam.'
+  return null
+}
+
+export const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}.${String(minutes % 60).padStart(2, '0')}`
+/** "7", "07.00", "7:15", or "715" as minutes after midnight, or null. */
+export function readClock(text: string): number | null {
+  const [, h, m = '0'] = /^\s*(\d{1,2})(?:[.:]?(\d{2}))?\s*$/.exec(text) ?? []
+  return h !== undefined && Number(h) < 24 && Number(m) < 60 ? Number(h) * 60 + Number(m) : null
 }

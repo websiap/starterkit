@@ -1,6 +1,6 @@
 # RuangJadwal: build plan
 
-Status: phase 2: SPEC changed after the review, prototypes being changed (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
+Status: phase 3 done, phase 4 next (2026-12-31). Requirements: [`SPEC.md`](SPEC.md); screens: [`prototypes/`](prototypes/index.html). Where the work stands: [`HANDOFF.md`](HANDOFF.md).
 
 The riskiest part comes first: phase 1 builds the rules and the solver without any UI, and a decision gate follows it. If the solver cannot fill the target size, the work stops there and the user decides.
 
@@ -63,19 +63,19 @@ Not complete: 100% filled with teachers at 74% (1 seed, 25 s: 1,491 of 1,513 blo
 - [x] Papan, Pelajaran, and Buat jadwal as HTML in `prototypes/` (`websiap-prototype`), in Indonesian, with invented names.
 - [x] One guided page, tried by five invented schools (`REVIEW.md`); changes to SPEC made first (decisions 12 to 20).
 - [x] The prototypes follow the new SPEC; faults of `REVIEW.md` gone.
-- [ ] Reviewed by the user.
+- [x] Reviewed by the user (2026-12-31).
 
 Exit: the user approved the guided page and the board. Tests: none.
 
 ### 3. Data
 
-- [ ] The schema of SPEC 3 as it is now (nothing is deployed, so the first migration is changed).
-- [ ] `rules.ts` and `solver.ts`: fixed times (H8), `all_rooms`, lessons without teachers, sites and the time to change them (H9).
-- [ ] The guided page, steps 1 to 5, with terms and bell patterns.
-- [ ] Unavailable times grid.
-- [ ] Pelajaran khusus; Bagikan otomatis; Ganti guru; the calculation of teachers.
-- [ ] Import: pasting (`main`) and `.xlsx` (`usecase/ruangujian`, `xlsx-read.ts`).
-- [ ] First run, sample data, copy a term.
+- [x] The schema of SPEC 3 as it is now, in a second migration, so local data stays.
+- [x] `rules.ts` and `solver.ts`: fixed times (H8), `all_rooms`, lessons without teachers, sites and the time to change them (H9).
+- [x] The guided page, steps 1 to 5, with terms and bell patterns.
+- [x] Unavailable times grid.
+- [x] Pelajaran khusus; Bagikan otomatis; Ganti guru; the calculation of teachers.
+- [x] Import: pasting (`main`) and `.xlsx` (`usecase/ruangujian`, `xlsx-read.ts`).
+- [x] First run, sample data, copy a term.
 
 Exit: a school's data can be entered from nothing, or loaded as the sample. Tests: TC-02, TC-03, TC-04, TC-05, TC-27 to TC-32, TC-35.
 
@@ -83,6 +83,7 @@ Exit: a school's data can be entered from nothing, or loaded as the sample. Test
 
 - [ ] Cek data, with links to where each problem is fixed.
 - [ ] The solver in a Web Worker (pattern from `usecase/silsilah`), progress, Berhenti, Coba lagi.
+- [ ] Step 6 of the guided page; until then the page has five steps.
 - [ ] The result as a new draft; the list of drafts; reasons for blocks not placed.
 
 Exit: the sample school gets a complete draft in the browser. Tests: TC-10, TC-16, TC-23, TC-33, TC-34.
@@ -100,6 +101,7 @@ Exit: a draft can be finished by hand, on a computer and on a phone. Tests: TC-1
 ### 6. Publish and share
 
 - [ ] Publish with the snapshot, archive, copy to a draft, compare two.
+- [ ] A subject or class that the published timetable has cannot be deleted; TC-29's new clashes are listed on the board (phase 5).
 - [ ] The public link, served from memory; the member's view.
 
 Exit: a teacher opens the link on a phone and sees today. Tests: TC-01, TC-20, TC-21, TC-22.
@@ -143,3 +145,4 @@ Exit: each subject rule is followed by the solver and the board. Tests: written 
 - 2026-12-31: prototypes tried by five workers as five invented schools; findings in [`REVIEW.md`](REVIEW.md). Two faults of the board fixed.
 - 2026-12-31: SPEC extended with the findings, and the prototypes changed to follow it (three workers, then a review that fixed what the tests had missed: saving a subject no longer changes its fixed times or a lesson's own rooms, single periods of a day off can be opened, short teacher names are never the same). Checked in a browser at 1366 and 360 px: an empty school from the first step to the board, fixed times, class teachers, electives, replacing a teacher, comparing drafts.
 - 2026-12-31: time to change site added as an option (user), in SPEC and the prototypes.
+- 2026-12-31: prototypes approved (user). Phase 3 done: a second migration, one route that reads a term's whole state and one that runs a change, the guided page's steps 1 to 5, import, first run, sample, terms. TC-01 (admin data), TC-02 to TC-05, TC-06 for H8 and H9, TC-27 to TC-32, TC-35 have tests; the listing of new clashes in TC-29 waits for the board. Checked in a browser at 1366 and 360 px, from an empty school to a division of tasks, with an `.xlsx` import and a term copied and deleted.

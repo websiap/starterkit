@@ -119,9 +119,9 @@ One row: `code` (16 random characters), `enabled`.
 
 ## 4. First run and settings
 
-After `/setup`, an admin gives the school's name, city, first day of the week (Senin default; Sabtu or Ahad for schools that are off on Jumat), and the name of the semester. Then the guided page of section 5 opens: empty, or with the sample (6 classes, 14 teachers, 40 lessons), removable in one click while nothing else was added.
+After `/setup`, an admin gives the school's name, city, first day of the week (Senin default; Sabtu or Ahad for schools that are off on Jumat), and the name of the semester. Then the guided page of section 5 opens: empty, or with the sample (6 classes, 14 teachers, 71 lessons with a complete division of tasks). **Hapus data contoh** empties the school again, after a question that says it also takes what was added since; the school's name and the terms stay.
 
-Settings (starter engine): `jadwal.school`, `jadwal.city`, `jadwal.firstDay`, `jadwal.load` (full load of a teacher, 24 periods a week), `jadwal.travel` (0–240 minutes to change site, default 15), and the three priorities of section 9.
+Settings (starter engine): `jadwal.school`, `jadwal.city`, `jadwal.firstDay`, `jadwal.load` (full load of a teacher, 24 periods a week), `jadwal.travel` (0–240 minutes to change site, default 15), `jadwal.sample` (hidden: the sample is loaded), and the three priorities of section 9.
 
 **Semester.** A new term may copy the lessons and unavailable times of another. Teachers, classes, subjects, rooms, and bell patterns are shared by all terms. Deleting a term deletes its lessons and drafts, after typing its name; the active one is refused: "Semester aktif tidak bisa dihapus."
 
@@ -152,9 +152,9 @@ Screen **Susun jadwal**: everything needed for a timetable on one page, in six s
 Rules for all lists:
 
 - A missing code is made from the name, and can be changed.
-- **Import** by pasting cells or from `.xlsx`, both through the same preview: rows new, changed, or wrong before anything is saved. A known code updates its row. Every row is saved or none.
-- "Nama wajib diisi.", "Nama sudah dipakai.", "Kode sudah dipakai.", "Pola jam \"{name}\" tidak ada."
-- A teacher or room that a lesson uses cannot be deleted or deactivated: "{name} masih dipakai di {n} pelajaran." A subject or class is deleted with its lessons, after a question that has the count; it is refused when the published timetable of the term has them.
+- **Import** by pasting cells or from `.xlsx`, both through the same preview: rows new, changed, or wrong before anything is saved. A known code updates its row. Every row is saved or none; wrong rows can be left out only by saying so. An empty cell leaves what is there.
+- "Nama wajib diisi.", "Nama sudah dipakai: {name}.", "Kode sudah dipakai: {code}.", "Pola jam \"{name}\" tidak ada."
+- A teacher or room that a lesson of this term uses cannot be deleted: "{name} masih dipakai di {n} pelajaran." A record that only another term uses goes out of use (`active` 0): it stays in that term and leaves the lists of the others, and adding its name brings it back. A subject or class is deleted with its lessons, after a question that has the count; it is refused when the published timetable of the term has them.
 - A pattern that a class uses cannot be deleted: "Pola jam ini masih dipakai {n} kelas."
 
 ## 6. Unavailable times
@@ -172,7 +172,7 @@ Most lessons come from the tables of steps 3 and 5. **Pelajaran khusus** opens o
 - A lesson: subject, classes, teachers, blocks, rooms, whether a block may continue over a break. Blocks are picked from suggestions for a weekly total (5 → 2+2+1, 3+2, 1×5) or typed as `2+2+1`.
 - **Tambah untuk beberapa kelas** makes the same lesson separately for each chosen class. **Gabungkan** makes one lesson for all of them together. The form says which in words: "4 pelajaran, satu per kelas" or "1 pelajaran untuk 4 kelas sekaligus".
 - **Memakai semua ruang** (`all_rooms`) is for lessons that split up: **electives** are one combined lesson of the classes (subject "Pilihan A"), with a teacher and a room for each choice, all at the same time. The note says who teaches what.
-- **Import**: class, subject, teacher, blocks, room. Several classes or teachers in a cell are separated with `+` and mean together. Names or codes both match. An unknown one is an error, never created.
+- **Import**: class, subject, teacher, blocks, room. Several classes, teachers, or rooms in a cell are separated with `+` and mean together; rooms separated with a comma are a choice. A row for a class and subject that already have a lesson changes that lesson. Names or codes both match. An unknown one is an error, never created.
 - "Pilih paling sedikit satu kelas.", "Blok harus ditulis seperti 2+2+1.", "Guru \"{name}\" tidak ada."
 - A lesson may be saved without a teacher. When its subject needs one, it counts as missing: in step 5, in Cek data, in the result, on the board, and when publishing.
 - The same subject and class twice is allowed (two teachers who share the hours), with a note: "Kelas ini sudah punya pelajaran {mapel}."
@@ -308,7 +308,7 @@ Each check is a Vitest test through `call()` or `Db` RPC, unless marked as a bro
 | TC-01 | An anonymous visitor and a member cannot read or change master data, lessons, or drafts; a member reads the published timetable |
 | TC-02 | Overlapping periods in a bell pattern are refused with the day and period |
 | TC-03 | An import with one wrong row saves nothing; a known code updates its row |
-| TC-04 | A record in use cannot be deleted or deactivated, and the message has the count |
+| TC-04 | A record in use cannot be deleted, and the message has the count; one that only another term uses stays there |
 | TC-05 | Classes with different bell patterns cannot share a lesson |
 | TC-06 | H1–H9: for each, one placement just inside the rule and one just outside |
 | TC-07 | H2 across patterns: 07.00–07.45 and 07.40–08.20 clash for one teacher; 07.00–07.45 and 07.45–08.25 do not |

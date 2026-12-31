@@ -173,3 +173,48 @@ export function codeFor(name: string, taken: Iterable<string>): string {
   if (free) return free
   for (let n = 1; ; n++) if (!used.has(flat.slice(0, 2) + n)) return flat.slice(0, 2) + n
 }
+
+// The guided page.
+
+export type StepId = 'jam' | 'kelas' | 'mapel' | 'guru' | 'tugas'
+export type Step = { id: StepId; label: string; note: string; state: 'done' | 'todo' | 'bad' }
+export const orderOf = (state: State) => DAYS.map((_, i) => (state.about.firstDay - 1 + i) % 7 + 1)
+/** The days that some pattern uses, from the first day of the school's week. */
+export const openDays = (state: State) => orderOf(state).filter(day => state.bells.some(bell => periodsOf(bell, day).length))
+export const bellOfClass = (state: State, item: FullClass) => byId(state.bells, item.bell)!
+export const overfull = (state: State) => state.classes.filter(item => classHours(state, item.id) > weekOf(bellOfClass(state, item)))
+export const overloaded = (state: State) => state.teachers.filter(({ id }) => teacherHours(state, id) > teacherFree(state, id))
+/** Subjects with hours that nobody can teach yet. */
+export const uncovered = (state: State) => state.subjects.filter(({ id, teaching }) => teaching !== 'none' && taught(state, id) > 0 && (teaching === 'class_teacher'
+  ? state.lessons.some(lesson => lesson.subject === id && !lesson.teachers.length && !byId(state.classes, lesson.classes[0]!)!.teacher)
+  : !state.teachers.some(teacher => teacher.subjects.includes(id))))
+
+/** What each step has, and what it still needs. */
+export function stepsOf(state: State): Step[] {
+  const { classes, lessons, subjects, teachers } = state
+  const over = levelsOf(overfull(state)), none = uncovered(state).length, left = missing(state).length, heavy = overloaded(state).length
+  const weeks = [...new Set(state.bells.map(weekOf))]
+  return [
+    { id: 'jam', label: 'Jam belajar', note: `${weeks.join(' / ')} jam seminggu`, state: classes.length ? 'done' : 'todo' },
+    { id: 'kelas', label: 'Kelas', note: classes.length ? `${classes.length} kelas` : 'Belum ada', state: classes.length ? 'done' : 'todo' },
+    { id: 'mapel', label: 'Mapel', note: over.length ? `${over.join(', ')} kelebihan jam` : lessons.length ? `${subjects.length} mapel` : 'Belum ada', state: over.length ? 'bad' : lessons.length && classes.every(({ id }) => classHours(state, id)) ? 'done' : 'todo' },
+    { id: 'guru', label: 'Guru', note: !teachers.length ? 'Belum ada' : none ? `${none} mapel tanpa guru` : `${teachers.length} guru`, state: teachers.length && !none ? 'done' : 'todo' },
+    { id: 'tugas', label: 'Pembagian tugas', note: heavy ? `${heavy} guru kelebihan jam` : left ? `${left} belum dibagi` : lessons.length ? 'Semua sudah dibagi' : 'Belum ada', state: heavy ? 'bad' : left || !lessons.length ? 'todo' : 'done' },
+  ]
+}
+
+/** The teachers a number of periods needs: by load, but not fewer than the lessons that run at the same time. */
+export function teachersNeeded(hours: number, load: number, week: number) {
+  const byLoad = Math.ceil(hours / Math.max(1, load)), atOnce = Math.ceil(hours / Math.max(1, week))
+  return { need: Math.max(byLoad, atOnce), atOnce, limited: atOnce > byLoad }
+}
+
+/** Why lessons have no teacher after sharing out, per subject. */
+export function reasonsLeft(state: State): string {
+  const found = new Map<number, number>()
+  for (const { subject } of missing(state)) found.set(subject, (found.get(subject) ?? 0) + 1)
+  return [...found].map(([id, n]) => {
+    const { name, teaching } = byId(state.subjects, id)!, without = uncovered(state).some(item => item.id === id)
+    return `${name} (${n}, ${without ? teaching === 'class_teacher' ? 'guru kelas belum dipilih' : 'belum ada guru mapel' : 'beban atau jam kosong guru penuh'})`
+  }).join('; ')
+}

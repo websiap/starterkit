@@ -10,10 +10,10 @@ const CLASSES: [string, number][] = [['VII-A', 0], ['VII-B', 0], ['VIII-A', 0], 
 const ROOMS: [string, number][] = [['Lab IPA', 1], ['Lab Komputer', 1], ['Lapangan', 2]]
 const SUBJECTS = [['Matematika', 'MTK'], ['B. Indonesia', 'BIN'], ['B. Inggris', 'BIG'], ['IPA', 'IPA'], ['IPS', 'IPS'], ['PAI', 'PAI'], ['PPKn', 'PKN'], ['PJOK', 'PJK'], ['Seni Budaya', 'SBD'], ['Informatika', 'INF'], ['B. Arab', 'ARB'], ['Tahfiz', 'THF'], ['Fisika', 'FIS'], ['Kimia', 'KIM'], ['Biologi', 'BIO'], ['Sejarah', 'SEJ']]
 const off = (day: number): Mark => ({ day, start: 0, end: 1440, mark: 'no' })
-/** Name, code, and the times they cannot. */
-const TEACHERS: [string, string, Mark[]?][] = [
+/** Name, code, the times they cannot, and a load of their own. */
+const TEACHERS: [string, string, Mark[]?, number?][] = [
   ['Fauzan Hakim', 'FZH'], ['Ratna Dewi', 'RTD'], ['Salsabila Nur', 'SLN'], ['Teguh Pratama', 'TGP'], ['Wulan Sari', 'WLS', [off(3)]], ['Bagus Wicaksono', 'BGW', [off(6)]], ['Hendra Kusuma', 'HDK', [off(1)]],
-  ['Laila Rahma', 'LLR'], ['Yusuf Ramadhan', 'YSR'], ['Dimas Aryo', 'DMA', [off(2), off(5), off(6)]], ['Rizky Maulana', 'RZM'], ['Nadia Putri', 'NDP', [off(5)]], ['Hasan Basri', 'HSB'], ['Umar Said', 'UMS'],
+  ['Laila Rahma', 'LLR'], ['Yusuf Ramadhan', 'YSR'], ['Dimas Aryo', 'DMA', [off(2), off(5), off(6)]], ['Rizky Maulana', 'RZM'], ['Nadia Putri', 'NDP', [off(5)]], ['Hasan Basri', 'HSB'], ['Umar Said', 'UMS', undefined, 30],
 ]
 /** Subject, teacher, classes, blocks, and rooms, counted from 1. Classes in an inner list have the lesson together. */
 const LESSONS: [number, number, (number | number[])[], number[], number[]?][] = [
@@ -29,8 +29,8 @@ export function fillSample(data: Data) {
   const roomsOf = (subject: number) => LESSONS.find(lesson => lesson[0] === subject)?.[4]?.map(room => rooms[room - 1]!) ?? []
   const subjects = SUBJECTS.map(([name, code], i) => data.add('subject', name!, { color: i % 12, rooms: JSON.stringify(roomsOf(i + 1)) }, code))
   const classes = CLASSES.map(([name, bell]) => data.add('class', name, { level: name.split('-')[0]!, bell_id: bells[bell]! }))
-  const teachers = TEACHERS.map(([name, code, marks], i) => {
-    const id = data.add('teacher', name, {}, code)
+  const teachers = TEACHERS.map(([name, code, marks, load = null], i) => {
+    const id = data.add('teacher', name, { load }, code)
     data.setTeacherSubjects(id, [...new Set(LESSONS.filter(lesson => lesson[1] === i + 1).map(lesson => subjects[lesson[0] - 1]!))])
     if (marks) data.run("INSERT INTO jadwal_times VALUES (?, 'teacher', ?, ?)", data.term, id, JSON.stringify(marks))
     return id

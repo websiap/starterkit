@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { NEW_BELL, daysOf, planOf, type Plan } from './bells'
 import type { FullLesson, FullTeacher, State } from './contract'
-import { codeFor, hoursOf, parseSplit, readTeachers, share, shortNames, splitOptions, splitWords, teacherHours } from './data'
+import { codeFor, hoursOf, parseSplit, readTeachers, share, shortNames, splitOptions, splitWords, stepsOf, teacherHours, teachersNeeded } from './data'
 
 const bell = { id: 1, name: 'Umum', days: daysOf(NEW_BELL) }
 const teacher = (id: number, more: Partial<FullTeacher> = {}): FullTeacher => ({ id, name: `Guru ${id}`, code: `G${id}`, load: null, maxPerDay: null, subjects: [1], ...more })
@@ -95,4 +95,18 @@ test('a code from a name', () => {
   for (let i = 0; i < 40; i++) taken.push(codeFor('Ahmad Fauzi', taken))
   expect(new Set(taken).size).toBe(40)
   expect(taken.every(code => code.length <= 12)).toBe(true)
+})
+
+test('each step says what it has and what is missing', () => {
+  const notes = (state: State) => stepsOf(state).map(({ note, state }) => `${state}: ${note}`)
+  expect(notes(school({ classes: [] }))).toEqual(['todo: 45 jam seminggu', 'todo: Belum ada', 'todo: Belum ada', 'todo: Belum ada', 'todo: Belum ada'])
+  const lessons = [1, 2, 3].map(id => lesson(id, [2], { classes: [id] }))
+  expect(notes(school({ lessons, teachers: [teacher(1, { subjects: [2] })] })).slice(2)).toEqual(['done: 2 mapel', 'todo: 1 mapel tanpa guru', 'todo: 3 belum dibagi'])
+  const heavy = school({ lessons: Array.from({ length: 8 }, (_, i) => lesson(i + 1, [6], { teachers: [1] })), teachers: [teacher(1)] })
+  expect(notes(heavy).slice(2)).toEqual(['bad: VII kelebihan jam', 'done: 1 guru', 'bad: 1 guru kelebihan jam'])
+})
+
+test('teachers needed: by load, but never fewer than the lessons at the same time', () => {
+  expect(teachersNeeded(240, 24, 45)).toEqual({ need: 10, atOnce: 6, limited: false })
+  expect(teachersNeeded(240, 60, 40)).toEqual({ need: 6, atOnce: 6, limited: true })
 })

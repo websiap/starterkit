@@ -44,7 +44,9 @@ const blocks = list(int(1, LIMITS.blockLength), LIMITS.blocks)
 const time: Reader<FixedTime> = object({ day: int(1, 7), period: int(1, LIMITS.entries) })
 const times: Reader<(FixedTime | null)[]> = list(maybe(time), LIMITS.blocks)
 const entry: Reader<BellEntry> = object({ start: int(0, 1440), end: int(0, 1440), kind: one('lesson', 'other'), label: text(40) })
-const days: Reader<Record<number, BellEntry[]>> = object({ 1: list(entry, LIMITS.entries), 2: list(entry, LIMITS.entries), 3: list(entry, LIMITS.entries), 4: list(entry, LIMITS.entries), 5: list(entry, LIMITS.entries), 6: list(entry, LIMITS.entries), 7: list(entry, LIMITS.entries) })
+/** A day that is missing is off, as it is stored. */
+const day: Reader<BellEntry[]> = value => (value === undefined ? [] : list(entry, LIMITS.entries)(value))
+const days: Reader<Record<number, BellEntry[]>> = object({ 1: day, 2: day, 3: day, 4: day, 5: day, 6: day, 7: day })
 const ownerKind: Reader<OwnerKind> = one('teacher', 'class', 'subject', 'room')
 const mark: Reader<Mark> = object({ day: int(1, 7), start: int(0, 1440), end: int(0, 1440), mark: one('no', 'avoid') })
 

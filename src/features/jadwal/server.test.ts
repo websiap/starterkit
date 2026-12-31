@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
-import { NEW_BELL, daysOf } from './bells'
+import { NEW_BELL, daysOf, planOf } from './bells'
 import type { Answer, Change, Input, State } from './contract'
-import { classHours, missing, teacherFree, teacherHours, weekOf } from './data'
+import { classHours, loadOf, missing, teacherFree, teacherHours, weekOf } from './data'
 import { compile } from './rules'
 import { createSolver } from './solver'
 
@@ -61,7 +61,7 @@ test('the sample is a school that fits, and can be taken out', async () => {
   const { state, change } = await open(true), school = await state()
   expect([school.classes.length, school.teachers.length, school.lessons.length, missing(school).length, school.about.sample]).toEqual([6, 14, 71, 0, true])
   for (const item of school.classes) expect(classHours(school, item.id), item.name).toBeLessThanOrEqual(weekOf(school.bells.find(({ id }) => id === item.bell)!))
-  for (const teacher of school.teachers) expect(teacherHours(school, teacher.id), teacher.name).toBeLessThan(teacherFree(school, teacher.id) * 0.9)
+  for (const teacher of school.teachers) expect(teacherHours(school, teacher.id), teacher.name).toBeLessThanOrEqual(Math.min(loadOf(school, teacher), teacherFree(school, teacher.id) * 0.89))
   const solver = createSolver(compile(school), { seed: 1 })
   solver.run(20_000)
   const { placed, total } = solver.progress()
@@ -76,6 +76,14 @@ test('TC-02 periods that overlap are refused with day and period', async () => {
   await expect(change('saveBell', { id: null, name: 'Pagi', days })).rejects.toThrow('Jam ke-3 hari Selasa bertabrakan dengan jam sebelumnya.')
   await expect(change('saveBell', { id: null, name: 'umum', days: daysOf(NEW_BELL) })).rejects.toThrow('Nama sudah dipakai.')
   expect((await state()).bells).toHaveLength(1)
+})
+
+test('a pattern can be saved and copied as it is stored', async () => {
+  const { change, state } = await open(), [bell] = (await state()).bells
+  await change('saveBell', { id: null, name: 'Salinan', days: bell!.days })
+  const { bells } = await state()
+  expect(bells.map(({ days }) => days)).toEqual([bell!.days, bell!.days])
+  expect(planOf(bells[1]!.days)).toEqual(NEW_BELL)
 })
 
 test('TC-03 an import saves every row or none, and a known code updates its row', async () => {

@@ -1,8 +1,8 @@
-import { CalendarDays } from 'lucide-react'
+import { ListChecks } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 export default defineClient({
   nav: [
-    { area: 'app', path: '/app', label: 'Jadwal', icon: CalendarDays, order: 0 },
+    { area: 'app', path: '/app', label: 'Susun jadwal', icon: ListChecks, order: 0 },
   ],
 })
