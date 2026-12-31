@@ -183,7 +183,10 @@ function BulkDeleteDialog({
     <DialogContent className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{deletedScope ? 'Hapus riwayat server yang dihapus' : 'Hapus riwayat sesi'}</DialogTitle>
-        <DialogDescription>Pilih sesi yang sudah selesai berdasarkan waktu berakhirnya. Sesi yang masih berjalan, bisa dilanjutkan, atau menunggu koneksi tidak pernah dihapus.</DialogDescription>
+        <DialogDescription>
+          Pilih sesi yang sudah selesai berdasarkan waktu berakhirnya. Sesi yang masih berjalan, bisa dilanjutkan, atau menunggu koneksi tidak pernah dihapus.
+          {deletedScope ? ' Termasuk sesi lama yang tidak tampil di daftar karena rekamannya sudah terhapus.' : ''}
+        </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
         <div className="space-y-2">
@@ -260,7 +263,7 @@ export function SessionHistory({ serverId, admin }: { serverId: ServerScope; adm
   if (!data) return <p role="status" className="text-sm text-muted-foreground">Memuat riwayat…</p>
 
   return <div className="space-y-4">
-    {admin && data.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2">
+    {admin && (deleted || data.length > 0) && <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-xs text-muted-foreground">
         {deleted
           ? `Menampilkan paling banyak ${DELETED_HISTORY_MAX.toLocaleString('id-ID')} sesi terbaru yang rekamannya masih tersimpan.`

@@ -241,6 +241,34 @@ describe('deleted servers, restored backup message, and deleted user names', () 
     ])
   })
 
+  it('counts and deletes purged rows of deleted servers even when the list is empty', async () => {
+    const admin = await bootstrapAdmin()
+    expect((await reauth(admin.cookie, PASSWORD)).status).toBe(200)
+    const oldIso = '2026-06-01T00:00:00.000Z'
+    const purgedId = await dbSql(sql =>
+      sql.exec<{ id: number }>(
+        `INSERT INTO srv_sessions (server_id, server_name, user_id, user_name, linux_user, created_at, started_at, ended_at, end_reason, recording_purged)
+         VALUES (NULL, 'Arsip Lama', ?, 'owner', 'root', 1000, ?, ?, 'exit', 1) RETURNING id`,
+        admin.user.id, oldIso, oldIso,
+      ).one().id,
+    )
+
+    // The deleted-servers list hides purged rows.
+    const listed = await (await call('/api/servers/deleted/sessions', { cookie: admin.cookie })).json<SessionHistoryEntry[]>()
+    expect(listed).toEqual([])
+
+    // Preview and bulk delete still include the purged row without queueing R2 deletion.
+    const preview = await (await call('/api/admin/servers/deleted/sessions/delete?range=all', { cookie: admin.cookie })).json<HistoryDeletePreview>()
+    expect(preview).toEqual({ range: 'all', count: 1, skipped: 0 })
+    const deleted = await (await call('/api/admin/servers/deleted/sessions/delete', { method: 'POST', cookie: admin.cookie, body: { range: 'all' } })).json<HistoryDeleteResult>()
+    expect(deleted).toEqual({ deleted: 1, skipped: 0, range: 'all' })
+
+    expect(await dbSql(sql => sql.exec('SELECT id FROM srv_sessions WHERE id = ?', purgedId).toArray())).toEqual([])
+    expect(await dbSql(sql => sql.exec('SELECT session_id FROM srv_recording_deletes WHERE session_id = ?', purgedId).toArray())).toEqual([])
+    const log = await (await call('/api/admin/servers/deleted/sessions/deletions', { cookie: admin.cookie })).json<HistoryDeletionEntry[]>()
+    expect(log).toMatchObject([{ server_id: null, server_name: 'Arsip Lama', kind: 'bulk', range_days: null, deleted_count: 1 }])
+  })
+
   it('answers clearly when a restored backup brings back a row whose R2 recording is gone', async () => {
     const { admin, server } = await setup()
     const iso = '2026-12-01T00:00:00.000Z'
